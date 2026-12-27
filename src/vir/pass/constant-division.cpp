@@ -11,6 +11,9 @@
  * difference of two pointers, has no remainder to round away: a shift by the divisor's zeros and
  * the product with the inverse of the rest modulo 2^64.  The numbers are vir/integer-division.h's.
  *
+ * A signed dividend whose sign bit is known to be clear (vir::known_bits_compute) needs neither the
+ * correction by its sign nor, by a power of two, the rounding: `x % 16` of a masked x is an and.
+ *
  * Both C++ analyses and C end here.  It runs behind the simplifier, whose rules for a division
  * (the dividend is below the divisor; an exact quotient times its divisor) do not know the
  * products, and in front of the passes that hoist a loop's constants.
@@ -119,6 +122,17 @@ struct Quotient {
                        by.shift);
     }
 
+    /* by d; x, signed, is not negative */
+    uint32_t of_nonnegative(uint32_t x, uint64_t d) const
+    {
+        if (std::has_single_bit(d))
+            return of_unsigned(x, d);
+        const vir::SignedDivision by = vir::signed_division(d, bits);
+        if (by.added)
+            return of_unsigned(x, d);
+        return high_signed(x, by.multiplier, by.shift);
+    }
+
     /* by the magnitude d, rounded towards zero */
     uint32_t of_signed(uint32_t x, uint64_t d) const
     {
@@ -187,6 +201,21 @@ bool divides_by_constant(const vir::Function *f, uint32_t v, uint64_t *d)
 
 bool constant_division_run(vir::Function *f, vir::PassContext *ctx)
 {
+    uint32_t *known = f->scratch;
+    bool any_signed = false, any_division = false;
+    uint64_t by_constant = 0;
+
+    for (uint32_t v = f->constant_count; v < f->insn_count; v++) {
+        if (!divides_by_constant(f, v, &by_constant))
+            continue;
+        any_division = true;
+        any_signed = any_signed || f->insns[v].op == vir::Op::Sdiv ||
+                     f->insns[v].op == vir::Op::Srem;
+    }
+    if (!any_division)
+        return false;
+    if (any_signed && !vir::known_bits_compute(f, ctx, known))
+        any_signed = false;
     vir::Editor ed(f);
     uint32_t done = 0;
 
@@ -222,7 +251,11 @@ bool constant_division_run(vir::Function *f, vir::PassContext *ctx)
                 const bool negative = static_cast<int64_t>(d) < 0;
                 if (negative)
                     d = -d;
-                made = by.of_signed(in.a, d);
+                /* (z of the value's z | s << 8: it is below 2^z) */
+                if (any_signed && (known[in.a] & 0xff) < by.bits)
+                    made = by.of_nonnegative(in.a, d);
+                else
+                    made = by.of_signed(in.a, d);
                 if (negative && !remainder)
                     made = by.add(vir::Op::Neg, in.type, made);
             } else {

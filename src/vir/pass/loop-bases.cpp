@@ -15,6 +15,7 @@
  *
  * At most BASES_MAX new bases to a loop; two accesses of one base, x and scale share it.
  */
+#include <algorithm>
 #include <array>
 #include "common/scoped-cleanup.h"
 
@@ -86,6 +87,23 @@ bool is_outside(const LoopFinder &finder, uint32_t v)
            finder.in_loop[holder(finder.f, v)] != finder.stamp;
 }
 
+/* everything that reads v, the scaled index of address p, is an address like it in p's block:
+   `y[k + i] += a * x[k + i]`, whose two arrays each get a base, and v goes */
+bool read_by_addresses(const LoopFinder &finder, const uint8_t *uses,
+                       uint32_t v, uint32_t p)
+{
+    const vir::Function *f = finder.f;
+    const vir::Block &k = f->blocks[holder(f, p)];
+    uint32_t left = uses[v];
+
+    for (uint32_t w = std::max(v + 1, k.first);
+         left && w < k.first + k.insn_count; w++)
+        if (f->insns[w].op == vir::Op::Ptradd && f->insns[w].b == v &&
+            is_outside(finder, f->insns[w].a))
+            left--;
+    return !left;
+}
+
 /* ptradd p of the loop as an access; false when no part of its index is fixed */
 bool access_of(const LoopFinder &finder, const uint8_t *uses, uint32_t p,
                Access *access)
@@ -97,8 +115,9 @@ bool access_of(const LoopFinder &finder, const uint8_t *uses, uint32_t p,
     *access = {.address = p, .base = f->insns[p].a};
     if ((f->insns[v].op == vir::Op::Mul || f->insns[v].op == vir::Op::Shl) &&
         integer_of(f, f->insns[v].b, &k)) {
-        if (uses[v] != 1 || k <= 0 || k > INT32_MAX ||
-            (f->insns[v].op == vir::Op::Shl && k > 30))
+        if (k <= 0 || k > INT32_MAX ||
+            (f->insns[v].op == vir::Op::Shl && k > 30) ||
+            (uses[v] != 1 && !read_by_addresses(finder, uses, v, p)))
             return false;
         access->step = k;
         if (f->insns[v].op == vir::Op::Shl)

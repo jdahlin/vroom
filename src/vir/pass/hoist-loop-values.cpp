@@ -14,9 +14,9 @@
  * A value made in front holds a register all through the loop, where the operation held one from
  * there to its reader.  So the values that live through the loop are counted: those the loop
  * reads from outside, its parameters, and what would move, less what only that read.  When they
- * are more than the registers, and more than without the pass, just the slow operations move (a
- * division, a square root), since a reload costs less.  A loop that calls has the registers a call
- * keeps: no float ones.
+ * are more than the registers, and more than without the pass, just what a reload costs less than
+ * moves: the slow operations (a division, a square root), and a computation of several
+ * instructions.  A loop that calls has the registers a call keeps: no float ones.
  *
  * Not worth a register, and left where they are unless something that moves reads them: a
  * comparison (the branch or select reads the flags), a displacement or a scale (an address has room
@@ -47,7 +47,7 @@ constexpr uint32_t
     COMPUTED = 8, /* ... that has no room for a scale: no address, no sum */
     BITS = 4;
 
-enum class Taken { Nothing, SlowOnes, All };
+enum class Taken { Nothing, DearerThanReload, All };
 
 using ClassCounts = std::array<uint32_t, 2>; /* integers, floats */
 
@@ -123,6 +123,21 @@ bool is_worth_register(const vir::Function *f, const vir::Insn &in,
     }
 }
 
+/* in, invariant, and what it reads of the loop take more than one instruction */
+bool is_chain(const Values &s, vir::Insn *in)
+{
+    vir::OperandIterator it = {};
+    const uint32_t *o = nullptr;
+
+    vir::operand_iterator_init(&it, s.f, in, false);
+    while ((o = vir::operand_iterator_next(&it))) {
+        if (*o >= s.f->constant_count && (s.bits(*o) & INVARIANT) &&
+            is_worth_register(s.f, s.f->insns[*o], true))
+            return true;
+    }
+    return false;
+}
+
 /* the instructions that could move; whether there is any */
 bool invariants_find(Values *s)
 {
@@ -183,8 +198,8 @@ ClassCounts values_choose(Values *s, uint32_t header, Taken taken, bool *any)
                 continue;
             if ((bits & INVARIANT) && (bits & READ) && !(bits & MOVES) &&
                 !cold && is_worth_register(f, *in, bits & COMPUTED) &&
-                (taken == Taken::All ||
-                 (taken == Taken::SlowOnes && is_slow(*in))))
+                (taken == Taken::All || (taken == Taken::DearerThanReload &&
+                                         (is_slow(*in) || is_chain(*s, in)))))
                 s->add(v, MOVES);
             const bool moves = s->bits(v) & MOVES;
             *any = *any || moves;
@@ -251,7 +266,7 @@ bool loop_values_move(Values *s, uint32_t header, uint32_t pre)
         invariants_find(s);
         const ClassCounts before =
             values_choose(s, header, Taken::Nothing, &none);
-        Taken taken = Taken::SlowOnes;
+        Taken taken = Taken::DearerThanReload;
         if (fits(s, now, before))
             taken = Taken::All;
         s->loop_number++;
