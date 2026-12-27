@@ -689,6 +689,11 @@ static const VirbuildPass virbuild_passes[] = {
      .vir = vir::pass_find("hoist-loop-loads", 16),
      .option = &cc::Optimizations::
                    hoist_loop_loads}, /* vir/pass/hoist-loop-loads.cpp */
+    /* the terms of a sum that the loop does not change are one, for the next one to take */
+    {.name = "group-invariants",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("group-invariants", 16)},
     /* what a loop computes from values it does not change, made once in front of it */
     {.name = "hoist-loop-values",
      .run = nullptr,

@@ -241,6 +241,7 @@ bool rotate_form_run(vir::Function *f, vir::PassContext *ctx);
 bool carry_placement_run(vir::Function *f, vir::PassContext *ctx);
 bool dead_params_run(vir::Function *f, vir::PassContext *ctx);
 bool factor_sums_run(vir::Function *f, vir::PassContext *ctx);
+bool group_invariants_run(vir::Function *f, vir::PassContext *ctx);
 bool vector_scalars_run(vir::Function *f, vir::PassContext *ctx);
 bool loop_bases_run(vir::Function *f, vir::PassContext *ctx);
 bool thread_branches_run(vir::Function *f, vir::PassContext *ctx);

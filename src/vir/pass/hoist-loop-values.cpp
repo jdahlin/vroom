@@ -9,7 +9,8 @@
  * A natural loop with one block in front of it, the preheader (natural-loop.h).  An instruction
  * moves when it is pure and each operand is a constant, from outside, or moves too.  It then also
  * runs where the loop never would have reached it, so one that overflow makes undefined loses
- * that mark, unless every round runs it; a division, which can trap, stays (`U`, not `P`).
+ * that mark, unless the loop always runs it once it is entered; an integer division, which can trap,
+ * moves only then.
  *
  * A value made in front holds a register all through the loop, where the operation held one from
  * there to its reader.  So the values that live through the loop are counted: those the loop
@@ -58,7 +59,14 @@ struct Values : LoopMotion {
     uint32_t *known = nullptr;
     uint32_t loop_number = 0;
     bool calls = false;
+    /* runs[] tells which blocks run whenever the loop is entered; there is a cycle inside, behind the header */
+    bool certain = false, inner_cycle = false;
 
+    /* b runs whenever the loop of header is entered */
+    bool is_reached(uint32_t b, uint32_t header) const
+    {
+        return certain && runs[b] == stamp && (!inner_cycle || b == header);
+    }
     uint32_t bits(uint32_t v) const
     {
         if (known[v] >> BITS != loop_number)
@@ -75,14 +83,23 @@ struct Values : LoopMotion {
     }
 };
 
-bool is_slow(const vir::Insn &in)
+bool is_division(const vir::Insn &in)
 {
-    return in.op == vir::Op::Fdiv || in.op == vir::Op::Fsqrt;
+    return in.op == vir::Op::Sdiv || in.op == vir::Op::Udiv ||
+           in.op == vir::Op::Srem || in.op == vir::Op::Urem;
 }
 
-/* in may run where the program would not have (and when: VIR 7.3) */
-bool is_movable(const vir::Function *f, const vir::Insn &in)
+bool is_slow(const vir::Insn &in)
 {
+    return in.op == vir::Op::Fdiv || in.op == vir::Op::Fsqrt || is_division(in);
+}
+
+/* in may run where the program would not have (and when: VIR 7.3); reached: the program does run
+   it, if not yet */
+bool is_movable(const vir::Function *f, const vir::Insn &in, bool reached)
+{
+    if (is_division(in) && !vir::type_is_vector(in.type))
+        return reached;
     if ((vir::opcode_info(in.op).effects &
          ~static_cast<uint32_t>(vir::VirEffectF | vir::VirEffectUf)) !=
             vir::VirEffectP ||
@@ -139,7 +156,7 @@ bool is_chain(const Values &s, vir::Insn *in)
 }
 
 /* the instructions that could move; whether there is any */
-bool invariants_find(Values *s)
+bool invariants_find(Values *s, uint32_t header)
 {
     const vir::Function *f = s->f;
     bool any = false;
@@ -147,6 +164,7 @@ bool invariants_find(Values *s)
     s->calls = false;
     for (uint32_t i = 0; i < s->count; i++) {
         const vir::Block &k = f->blocks[s->order[i]];
+        const bool reached = s->is_reached(s->order[i], header);
 
         for (uint32_t v = k.first + k.parameter_count;
              v < k.first + k.insn_count; v++) {
@@ -154,7 +172,7 @@ bool invariants_find(Values *s)
 
             if (vir::op_is_call(in.op) && !(k.flags & vir::VirBlockFlagCold))
                 s->calls = true;
-            if ((s->home[v] & HOIST_MOVED) || !is_movable(f, in))
+            if ((s->home[v] & HOIST_MOVED) || !is_movable(f, in, reached))
                 continue;
             vir::OperandIterator it = {};
             const uint32_t *o = nullptr;
@@ -253,8 +271,15 @@ bool loop_values_move(Values *s, uint32_t header, uint32_t pre)
     std::copy(s->queue, s->queue + s->count, s->order);
     std::sort(s->order, s->order + s->count,
               [](uint32_t a, uint32_t b) { return a < b; });
+    /* (a first test that is known to go on: the body runs then too) */
+    uint32_t without = VIR_BLOCK_NONE;
+    if (loop_first_round_runs(s, header, pre))
+        without = header;
+    s->inner_cycle = false;
+    s->certain = loop_is_plain(f, *s, s->count) &&
+                 hoist_runs_mark(s, header, s->count, without, &s->inner_cycle);
     s->loop_number++;
-    if (!invariants_find(s))
+    if (!invariants_find(s, header))
         return false;
     bool any = false, none = false;
     ClassCounts now = values_choose(s, header, Taken::All, &any);
@@ -263,27 +288,22 @@ bool loop_values_move(Values *s, uint32_t header, uint32_t pre)
     /* (any count of the registers but the smallest loops': counted again without) */
     if (!fits(s, now, {})) {
         s->loop_number++;
-        invariants_find(s);
+        invariants_find(s, header);
         const ClassCounts before =
             values_choose(s, header, Taken::Nothing, &none);
         Taken taken = Taken::DearerThanReload;
         if (fits(s, now, before))
             taken = Taken::All;
         s->loop_number++;
-        invariants_find(s);
+        invariants_find(s, header);
         values_choose(s, header, taken, &any);
         if (!any)
             return false;
     }
-    bool inner_cycle = false;
-    const bool certain =
-        loop_is_plain(f, *s, s->count) &&
-        hoist_runs_mark(s, header, s->count, VIR_BLOCK_NONE, &inner_cycle);
     for (uint32_t i = 0; i < s->count; i++) {
         const uint32_t b = s->order[i];
         const vir::Block &k = f->blocks[b];
-        const bool runs =
-            certain && s->runs[b] == s->stamp && (!inner_cycle || b == header);
+        const bool runs = s->is_reached(b, header);
 
         for (uint32_t v = k.first + k.parameter_count;
              v < k.first + k.insn_count; v++) {

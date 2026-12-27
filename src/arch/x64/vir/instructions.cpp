@@ -3238,8 +3238,12 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
     case vir::Op::Srem:
     case vir::Op::Urem: {
         bool sign = i->op == vir::Op::Sdiv || i->op == vir::Op::Srem;
-        x64_record_emit_three_registers(e, X64OpMov, sz, R11, c,
-                                        X64RegisterNone);
+        /* (a divisor that ends here may be in edx, which the dividend's upper half takes) */
+        if (c == Rdx) {
+            x64_record_emit_three_registers(e, X64OpMov, sz, R11, c,
+                                            X64RegisterNone);
+            c = R11;
+        }
         if (sign)
             x64_record_emit_three_registers(e, X64OpCqo, sz, Rdx, Rax,
                                             X64RegisterNone);
@@ -3251,8 +3255,8 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         } else {
             selected_21 = X64OpDiv;
         }
-        x64_record_emit_three_registers(e, selected_21, sz, X64RegisterNone,
-                                        R11, X64RegisterNone);
+        x64_record_emit_three_registers(e, selected_21, sz, X64RegisterNone, c,
+                                        X64RegisterNone);
         return;
     }
     case vir::Op::Vinsert: {
