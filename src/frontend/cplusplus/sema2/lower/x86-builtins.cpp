@@ -464,6 +464,13 @@ X86Builtins::machine_operator(Expression e, const ::codegen::X86Operator &op,
             lowering.discarded(argument, b);
     if (op.kind == Kind::Dot)
         return dot_operator(e, op, into);
+    if (op.kind == Kind::Load) {
+        auto layout = lowering.context.layout(e.type());
+        Value from = lowering.expression(*e.arguments().begin(), b);
+        Value to = destination(e, into);
+        vectors.copy(to, layout->alignment, from, 1, layout->size);
+        return to;
+    }
     if (op.kind == Kind::Mixed || op.kind == Kind::Gather ||
         op.kind == Kind::Zero)
         return mixed_operator(e, op, into);

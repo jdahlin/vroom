@@ -35,6 +35,7 @@ struct X86Operator {
                    or the bits of a mask in an integer */
         Gather, /* argument 2 the indices, 1 the address they count from; 0 the source of the
                    lanes that the mask, 3, leaves out (masked) */
+        Load, /* argument 0 the address, of any alignment */
         Zero, /* no operand: a vector of any value, zero here */
     };
     uint32_t code = 0;

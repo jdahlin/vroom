@@ -2265,6 +2265,38 @@ static bool virbuild_float_builtin(CodegenContext *e, uint32_t n,
     return true;
 }
 
+/* lddqu */
+static bool virbuild_load_builtin(CodegenContext *e, uint32_t n,
+                                  CodegenValue *result)
+{
+    cc::Unit *c = e->compile_context;
+    const cc::Node *x = N(n);
+    uint32_t fn = e->walk_state->function_symbol;
+    if (e->walk_state->inline_call)
+        fn = e->walk_state->inline_call->function;
+    if (!codegen::x64_load_code(c, n, fn))
+        return false;
+    const uint64_t bytes = codegen_type_size(c, x->ty);
+    vir::Type type = vir::Type::I64x2;
+    if (bytes == 32)
+        type = virbuild_wide_type(e, bytes);
+    if (type == vir::Type::Void)
+        return false;
+    CodegenValue v = virbuild_walk_value_emit(e, c->lists[x->b]);
+    const int from = virbuild_walk_value_to_register(e, &v);
+    const uint32_t made = virbuild_insn_append(
+        e, vir::Op::Load, type, virbuild_memory_flags_make(8, 1, false),
+        virbuild_register_read(e, from, vir::Type::Ptr), 0, 0);
+    virbuild_tfree(e, from);
+    CodegenLvalue d = {.kind = CodegenLvalueFrame,
+                       .align = 16,
+                       .offset = virbuild_walk_slot_temporary(e, bytes, 16)};
+    virbuild_vector_store(e, made, type, &d);
+    *result = VCC_LITERAL(CodegenValue, .kind = CodegenValueRegister,
+                          .register_number = (uint8_t)virbuild_laddr(e, &d));
+    return true;
+}
+
 /* a builtin whose vectors are of several widths (X86Operator::Kind::Mixed), or
    a vector of any value */
 static bool virbuild_mixed_builtin(CodegenContext *e, uint32_t n,
@@ -2497,6 +2529,7 @@ VPRIV CodegenValue virbuild_x86_instruction(CodegenContext *e, uint32_t n)
     }
     if (CODEGEN_IS_X64(c) && (virbuild_float_builtin(e, n, &whole) ||
                               virbuild_mixed_builtin(e, n, &whole) ||
+                              virbuild_load_builtin(e, n, &whole) ||
                               virbuild_gather_builtin(e, n, &whole)))
         return whole;
     int crossing = 0;

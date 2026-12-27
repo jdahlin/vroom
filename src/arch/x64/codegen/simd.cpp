@@ -857,7 +857,9 @@ static constexpr const char *const x64_x86_operators[] = {
     "alignq",       "palignr",     "shufi32x4",     "shufi64x2",
     "pshldw",       "pshldd",      "pshldq",        "pshrdw",
     "pshrdd",       "pshrdq",      "pmultishiftqb", "permb",
-    "permw",        "bzhi"};
+    "permw",        "bzhi",        "psadbw",        "pmovmskb",
+    "movmskpd",     "pblendw",     "prold",         "prolq",
+    "prord",        "prorq"};
 
 /* whether the operator can be emitted on zmm registers: a byte or word
    compare, through a mask register; no other compare, and no shuffle */
@@ -1229,6 +1231,7 @@ static const struct X64HalvedBuiltin {
     {.name = "ia32_pmulhuw", .mnemonic = "pmulhuw", .count = false},
     {.name = "ia32_pmulhrsw", .mnemonic = "pmulhrsw", .count = false},
     {.name = "ia32_pshufb", .mnemonic = "pshufb", .count = false},
+    {.name = "ia32_psadbw", .mnemonic = "psadbw", .count = false},
 };
 
 /* the code of the half's instruction of such a builtin, node n; the target
@@ -1423,6 +1426,94 @@ static constexpr auto x64_mixed_builtins = std::to_array<X64MixedBuiltin>({
      .immediate = 2,
      .mask = 3,
      .immediate_bits = 7},
+    {.name = "ia32_pmovmskb256", .mnemonic = "pmovmskb", .operands = 1},
+    {.name = "ia32_movmskpd256", .mnemonic = "movmskpd", .operands = 1},
+    {.name = "ia32_ptestz256", .mnemonic = "ptestz", .operands = 2},
+    {.name = "ia32_ptestc256", .mnemonic = "ptestc", .operands = 2},
+    {.name = "ia32_pshufd256",
+     .mnemonic = "pshufd",
+     .operands = 1,
+     .immediate = 1,
+     .immediate_bits = 255},
+    {.name = "ia32_pshufhw256",
+     .mnemonic = "pshufhw",
+     .operands = 1,
+     .immediate = 1,
+     .immediate_bits = 255},
+    {.name = "ia32_pshuflw256",
+     .mnemonic = "pshuflw",
+     .operands = 1,
+     .immediate = 1,
+     .immediate_bits = 255},
+    {.name = "ia32_pslldqi256_byteshift",
+     .mnemonic = "pslldq",
+     .operands = 1,
+     .immediate = 1,
+     .immediate_bits = 255},
+    {.name = "ia32_psrldqi256_byteshift",
+     .mnemonic = "psrldq",
+     .operands = 1,
+     .immediate = 1,
+     .immediate_bits = 255},
+    {.name = "ia32_pshufd512",
+     .mnemonic = "pshufd",
+     .operands = 1,
+     .immediate = 1,
+     .immediate_bits = 255},
+    {.name = "ia32_pshufhw512",
+     .mnemonic = "pshufhw",
+     .operands = 1,
+     .immediate = 1,
+     .immediate_bits = 255},
+    {.name = "ia32_pshuflw512",
+     .mnemonic = "pshuflw",
+     .operands = 1,
+     .immediate = 1,
+     .immediate_bits = 255},
+    {.name = "ia32_pslldqi512_byteshift",
+     .mnemonic = "pslldq",
+     .operands = 1,
+     .immediate = 1,
+     .immediate_bits = 255},
+    {.name = "ia32_psrldqi512_byteshift",
+     .mnemonic = "psrldq",
+     .operands = 1,
+     .immediate = 1,
+     .immediate_bits = 255},
+    {.name = "ia32_pblendw256",
+     .mnemonic = "pblendw",
+     .operands = 2,
+     .immediate = 2,
+     .immediate_bits = 255},
+    {.name = "ia32_prold512",
+     .mnemonic = "prold",
+     .operands = 1,
+     .immediate = 1,
+     .immediate_bits = 255},
+    {.name = "ia32_prolq512",
+     .mnemonic = "prolq",
+     .operands = 1,
+     .immediate = 1,
+     .immediate_bits = 255},
+    {.name = "ia32_prord512",
+     .mnemonic = "prord",
+     .operands = 1,
+     .immediate = 1,
+     .immediate_bits = 255},
+    {.name = "ia32_prorq512",
+     .mnemonic = "prorq",
+     .operands = 1,
+     .immediate = 1,
+     .immediate_bits = 255},
+    {.name = "ia32_psllv16si", .mnemonic = "psllvd", .operands = 2},
+    {.name = "ia32_psrlv16si", .mnemonic = "psrlvd", .operands = 2},
+    {.name = "ia32_psllv8di", .mnemonic = "psllvq", .operands = 2},
+    {.name = "ia32_psrlv8di", .mnemonic = "psrlvq", .operands = 2},
+    {.name = "ia32_psllv32hi", .mnemonic = "psllvw", .operands = 2},
+    {.name = "ia32_psrlv32hi", .mnemonic = "psrlvw", .operands = 2},
+    {.name = "ia32_psrav16si", .mnemonic = "psravd", .operands = 2},
+    {.name = "ia32_psrav8di", .mnemonic = "psravq", .operands = 2},
+    {.name = "ia32_psrav32hi", .mnemonic = "psravw", .operands = 2},
     {.name = "ia32_cvtb2mask512", .mnemonic = "pmovb2m", .operands = 1},
     {.name = "ia32_cvtw2mask512", .mnemonic = "pmovw2m", .operands = 1},
     {.name = "ia32_cvtd2mask512", .mnemonic = "pmovd2m", .operands = 1},
@@ -1688,6 +1779,22 @@ VPRIV bool x64_gather_builtin_code(CodegenContext *e, uint32_t n,
 {
     uint32_t fn = e->walk_state->function_symbol;
     return codegen::x64_gather_code(e->compile_context, e, n, fn, out);
+}
+
+/* lddqu: a load of 16 or 32 bytes from any address */
+VPRIV bool x64_load_code(cc::Unit *c, uint32_t n, uint32_t fn)
+{
+    const cc::Node *x = N(n);
+    if (x->c != 2)
+        return false;
+    const auto row = static_cast<unsigned>(c->ipool[N(c->lists[x->b + 1])->a]);
+    const X86Features features = cc::x86_features_get(c, fn);
+    if (x->aux == cc::CcBuiltinX86Instruction)
+        return !strcmp(frontend::x86_instructions[row].mnemonic, "lddqu") &&
+               x86_feature_has(features, X86_FEATURE_SSE3);
+    return x->aux == cc::CcBuiltinX86Stencil &&
+           !strcmp(x64_x86_stencil_name(row), "ia32_lddqu256") &&
+           x86_feature_has(features, X86_FEATURE_AVX2);
 }
 
 VPRIV bool x64_mixed_builtin_code(CodegenContext *e, uint32_t n,
@@ -2025,6 +2132,11 @@ X86Operator x64_operator_of(cc::Unit *c, uint32_t n, uint32_t fn)
     const cc::Node *x = N(n);
     if (x->op != cc::AstNodeBuiltin || !x->c)
         return out;
+    if (codegen::x64_load_code(c, n, fn)) {
+        out.kind = X86Operator::Kind::Load;
+        out.operands = 1;
+        return out;
+    }
     bool count = false;
     if (codegen_type_is_vector(c, x->ty) && codegen_type_size(c, x->ty) >= 32 &&
         x64_halved_code(c, n, fn, &out.code, &count)) {
