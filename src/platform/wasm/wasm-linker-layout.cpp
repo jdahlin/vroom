@@ -48,11 +48,11 @@ uint32_t global_add(Link *l, const char *name, bool is_mutable)
 }
 
 /* a global of the linker's, under a name of the table */
-void global_define(Link *l, uint32_t symbol, uint32_t global)
+void global_define(Link *l, uint32_t symbol, uint32_t global, uint32_t flags)
 {
     Symbol *s = &l->symbols[symbol];
     s->kind = wasm::SymbolKind::Global;
-    s->flags = 0;
+    s->flags = flags;
     s->state = Definition::Defined;
     s->file = none;
     s->chunk = none;
@@ -62,11 +62,28 @@ void global_define(Link *l, uint32_t symbol, uint32_t global)
     s->lazy_file = none;
 }
 
-uint32_t global_variable_create(Link *l, const char *name, bool is_mutable)
+uint32_t global_variable_create(Link *l, const char *name, bool is_mutable,
+                                uint32_t flags)
 {
     bool inserted = false;
     uint32_t symbol = symbol_insert(l, text_of(name), &inserted);
-    global_define(l, symbol, global_add(l, name, is_mutable));
+    global_define(l, symbol, global_add(l, name, is_mutable), flags);
+    return symbol;
+}
+
+/* a global the loader gives a module at an address of its choice */
+uint32_t undefined_global_create(Link *l, const char *name, bool is_mutable)
+{
+    bool inserted = false;
+    uint32_t symbol = symbol_insert(l, text_of(name), &inserted);
+    Symbol *s = &l->symbols[symbol];
+    s->kind = wasm::SymbolKind::Global;
+    s->flags = wasm::symbol_undefined;
+    s->state = Definition::Undefined;
+    s->value_type = pointer_type(l);
+    s->is_mutable = is_mutable;
+    s->used_in_object = true;
+    l->options.allow_undefined.push_back(text_of(name));
     return symbol;
 }
 
@@ -81,7 +98,8 @@ uint32_t optional_global_create(Link *l, const char *name, bool is_mutable)
     } else if (symbol == none || symbol_is_defined(l->symbols[symbol])) {
         return none;
     }
-    global_define(l, symbol, global_add(l, name, is_mutable));
+    global_define(l, symbol, global_add(l, name, is_mutable),
+                  wasm::symbol_hidden);
     return symbol;
 }
 
@@ -121,7 +139,8 @@ void data_set(Link *l, uint32_t symbol, uint64_t value)
 
 void global_set(Link *l, uint32_t symbol, uint64_t value)
 {
-    if (symbol != none)
+    if (symbol != none && (symbol_is_defined(l->symbols[symbol]) ||
+                           symbol_is_shared(l->symbols[symbol])))
         l->globals[l->symbols[symbol].element].value = value;
 }
 
@@ -164,11 +183,23 @@ void synthetic_symbols_create(Link *l)
     Known *k = &l->known;
     k->call_ctors = synthetic_function_add(
         l, "__wasm_call_ctors", wasm::symbol_hidden, null_signature(l));
-    k->stack_pointer = global_variable_create(l, "__stack_pointer", true);
+    if (l->options.is_pic) {
+        k->stack_pointer = undefined_global_create(l, "__stack_pointer", true);
+        k->memory_base = undefined_global_create(l, "__memory_base", false);
+        k->table_base = undefined_global_create(l, "__table_base", false);
+        symbol_mark_live(l, k->memory_base);
+        symbol_mark_live(l, k->table_base);
+    } else {
+        k->stack_pointer =
+            global_variable_create(l, "__stack_pointer", true, 0);
+    }
     if (l->options.shared_memory) {
-        k->tls_base = global_variable_create(l, "__tls_base", true);
-        k->tls_size = global_variable_create(l, "__tls_size", false);
-        k->tls_align = global_variable_create(l, "__tls_align", false);
+        k->tls_base =
+            global_variable_create(l, "__tls_base", true, wasm::symbol_hidden);
+        k->tls_size =
+            global_variable_create(l, "__tls_size", false, wasm::symbol_hidden);
+        k->tls_align = global_variable_create(l, "__tls_align", false,
+                                              wasm::symbol_hidden);
         uint8_t parameter = pointer_type(l);
         k->init_tls = synthetic_function_add(
             l, "__wasm_init_tls", wasm::symbol_hidden,
@@ -180,16 +211,21 @@ void optional_symbols_create(Link *l)
 {
     Known *k = &l->known;
     k->dso_handle = optional_data_create(l, text_of("__dso_handle"), 0);
-    k->data_end = optional_data_create(l, text_of("__data_end"), 0);
-    k->rodata_start = optional_data_create(l, text_of("__rodata_start"), 0);
-    k->rodata_end = optional_data_create(l, text_of("__rodata_end"), 0);
-    k->stack_low = optional_data_create(l, text_of("__stack_low"), 0);
-    k->stack_high = optional_data_create(l, text_of("__stack_high"), 0);
-    k->global_base = optional_data_create(l, text_of("__global_base"), 0);
-    k->heap_base = optional_data_create(l, text_of("__heap_base"), 0);
-    k->heap_end = optional_data_create(l, text_of("__heap_end"), 0);
-    k->memory_base = optional_global_create(l, "__memory_base", false);
-    k->table_base = optional_global_create(l, "__table_base", false);
+    /* (a shared module's data is laid out by the loader) */
+    if (!l->options.shared) {
+        k->data_end = optional_data_create(l, text_of("__data_end"), 0);
+        k->rodata_start = optional_data_create(l, text_of("__rodata_start"), 0);
+        k->rodata_end = optional_data_create(l, text_of("__rodata_end"), 0);
+    }
+    if (!l->options.is_pic) {
+        k->stack_low = optional_data_create(l, text_of("__stack_low"), 0);
+        k->stack_high = optional_data_create(l, text_of("__stack_high"), 0);
+        k->global_base = optional_data_create(l, text_of("__global_base"), 0);
+        k->heap_base = optional_data_create(l, text_of("__heap_base"), 0);
+        k->heap_end = optional_data_create(l, text_of("__heap_end"), 0);
+        k->memory_base = optional_global_create(l, "__memory_base", false);
+        k->table_base = optional_global_create(l, "__table_base", false);
+    }
     k->first_page_end =
         optional_data_create(l, text_of("__wasm_first_page_end"), 0);
     /* an object built for threads names __tls_base in a link without them:
@@ -261,6 +297,27 @@ void function_mismatch_report(Link *l, uint32_t id, const FunctionUse &use)
                 file_name(l, s.file));
 }
 
+/* a call of another module's function with a type it does not have */
+void shared_mismatch_report(Link *l, uint32_t id, const FunctionUse &use)
+{
+    const Symbol &s = l->symbols[id];
+    Text name = symbol_display(l, s.name);
+    Text first = signature_display(l, s.signature);
+    Text second = signature_display(l, use.signature);
+    uint32_t first_file = s.file;
+    uint32_t second_file = use.file;
+    if (second_file < first_file) {
+        std::swap(first, second);
+        std::swap(first_file, second_file);
+    }
+    error(l,
+          "function signature mismatch: %.*s\n>>> defined as %.*s in %s\n>>> "
+          "defined as %.*s in %s",
+          text_length(name), name.p, text_length(first), first.p,
+          file_name(l, first_file), text_length(second), second.p,
+          file_name(l, second_file));
+}
+
 struct Variant {
     uint32_t symbol;
     uint32_t signature;
@@ -306,6 +363,15 @@ void function_variants_resolve(Link *l)
         uint32_t id = function_use_other(l, use);
         if (id == none)
             continue;
+        if (symbol_is_shared(l->symbols[id])) {
+            if (!function_use_is_call(l, use))
+                continue;
+            if (l->options.any_shared_signature)
+                l->symbols[id].signature = use.signature;
+            else
+                shared_mismatch_report(l, id, use);
+            continue;
+        }
         if (!symbol_is_defined(l->symbols[id]) &&
             std::find(settled.begin(), settled.end(), id) == settled.end()) {
             settled.push_back(id);
@@ -332,14 +398,17 @@ void function_variants_resolve(Link *l)
 
 void weak_undefined_handle(Link *l)
 {
+    if (l->options.is_pic)
+        return; /* another module may define it */
     uint32_t count = l->symbol_order.size();
     for (uint32_t i = 0; i < count; i++) {
         uint32_t id = l->symbol_order[i];
         Symbol s = l->symbols[id];
         /* (also one an archive could define: a weak reference takes no
            member) */
-        if (symbol_is_defined(s) || !symbol_is_weak(s) || !s.used_in_object ||
-            s.kind != wasm::SymbolKind::Function || s.signature == none)
+        if (symbol_is_defined(s) || symbol_is_shared(s) || !symbol_is_weak(s) ||
+            !s.used_in_object || s.kind != wasm::SymbolKind::Function ||
+            s.signature == none)
             continue;
         Text shown = symbol_display(l, s.name);
         Text debug_name =
@@ -405,6 +474,10 @@ bool symbol_is_exported(Link *l, const Symbol &s)
     if (!symbol_is_defined(s) ||
         (s.flags & wasm::symbol_binding_mask) == wasm::symbol_local)
         return false;
+    /* (the one the loader chooses may be this module's) */
+    if (l->options.shared && symbol_is_live(l, s) && symbol_is_weak(s) &&
+        !symbol_is_hidden(s))
+        return true;
     if (l->options.export_all ||
         (l->options.export_dynamic && !symbol_is_hidden(s)))
         return true;
@@ -538,6 +611,8 @@ void live_mark(Link *l)
         }
     }
     m->queue.release();
+    if (l->options.is_pic)
+        symbol_mark_live(l, l->known.call_ctors);
     /* constructors that stayed are called */
     for (uint32_t file : l->objects) {
         for (const InitFunction &init : l->files[file].init_functions) {
@@ -548,7 +623,27 @@ void live_mark(Link *l)
     }
 }
 
-void function_table_resolve(Link *l)
+/* the table, the loader's or an embedder's */
+static void function_table_import(Link *l)
+{
+    Text name = text_of("__indirect_function_table");
+    bool inserted = false;
+    uint32_t symbol = symbol_insert(l, name, &inserted);
+    Symbol *s = &l->symbols[symbol];
+    s->kind = wasm::SymbolKind::Table;
+    s->flags = wasm::symbol_undefined;
+    s->state = Definition::Undefined;
+    s->value_type = wasm::type_funcref;
+    s->referenced = true;
+    s->used_in_object = true;
+    s->import_module = text_of("env");
+    s->import_name = name;
+    s->has_import_module = true;
+    s->has_import_name = true;
+    l->known.function_table = symbol;
+}
+
+void function_table_resolve(Link *l, bool required)
 {
     Text name = text_of("__indirect_function_table");
     uint32_t existing = symbol_find(l, name);
@@ -574,11 +669,13 @@ void function_table_resolve(Link *l)
             s->has_import_module = true;
             s->has_import_name = true;
             l->known.function_table = existing;
+        } else if (required) {
+            function_table_import(l);
         }
         return;
     }
     if ((existing == none || !symbol_is_live(l, l->symbols[existing])) &&
-        !l->options.export_table)
+        !l->options.export_table && !required)
         return;
     Table table = {};
     table.file = none;
@@ -868,6 +965,8 @@ void memory_lay_out(Link *l)
     uint64_t at = 0;
     const uint64_t page = wasm::page_size;
     auto stack_place = [&]() {
+        if (o.is_pic)
+            return; /* the program's */
         at = valign_up(at, 16);
         data_set(l, k->stack_low, at);
         if (o.stack_size != valign_up(o.stack_size, 16))
@@ -897,6 +996,7 @@ void memory_lay_out(Link *l)
     data_set(l, k->first_page_end, page);
     for (uint32_t i = 0; i < l->segments.size(); i++) {
         OutputSegment *s = &l->segments[i];
+        l->static_alignment = std::max(l->static_alignment, s->alignment);
         at = valign_up(at, uint64_t{1} << s->alignment);
         s->start = at;
         at += s->size;
@@ -926,6 +1026,8 @@ void memory_lay_out(Link *l)
         at += 4;
     }
     data_set(l, k->data_end, at);
+    if (o.is_pic)
+        l->static_size = at - data_start;
     if (!o.stack_first)
         stack_place();
     if (k->heap_base != none) {
@@ -974,7 +1076,9 @@ void memory_lay_out(Link *l)
     } else if (o.no_growable_memory) {
         maximum = at;
     }
-    if (o.shared_memory && !maximum)
+    if (o.shared_memory && !maximum && o.is_pic)
+        maximum = limit;
+    else if (o.shared_memory && !maximum)
         maximum = at;
     l->max_memory_pages = maximum / page;
     /* __start_NAME and __stop_NAME of a segment, where they are named */
@@ -989,6 +1093,53 @@ void memory_lay_out(Link *l)
             l, text_format(l, "__stop_%.*s", text_length(s.name), s.name.p),
             s.start + s.size);
     }
+}
+
+/* A constant expression without extended-const holds __memory_base alone:
+   the segments that the loader fills become one (wasm-ld's
+   combineActiveOutputSegments). */
+void segments_combine(Link *l)
+{
+    auto is_active = [l](const OutputSegment &s) {
+        return segment_in_data_section(l, s) && !s.passive;
+    };
+    uint32_t active = 0;
+    for (const OutputSegment &s : l->segments)
+        if (is_active(s))
+            active++;
+    if (active < 2)
+        return;
+    common::vector<OutputSegment> segments = {};
+    segments.push_back({.name = text_of(".data")});
+    bool first = true;
+    for (OutputSegment &s : l->segments) {
+        if (!is_active(s)) {
+            segments.push_back(s);
+            continue;
+        }
+        OutputSegment *to = &segments[0];
+        if (first)
+            to->start = s.start;
+        first = false;
+        for (uint32_t chunk : s.chunks) {
+            l->chunks[chunk].output_offset += s.start - to->start;
+            to->chunks.push_back(chunk);
+        }
+        to->alignment = std::max(to->alignment, s.alignment);
+        to->size = s.start + s.size - to->start;
+        s.chunks.release();
+    }
+    l->segments.release();
+    l->segments = segments;
+    for (uint32_t i = 0; i < l->segments.size(); i++) {
+        l->segments[i].index = i;
+        for (uint32_t chunk : l->segments[i].chunks)
+            l->chunks[chunk].output = i;
+    }
+    /* (strings cut out of a chunk are in the merged one) */
+    for (Chunk &c : l->chunks)
+        if (c.kind == ChunkKind::Segment && c.merge && c.parent != none)
+            c.output = l->chunks[c.parent].output;
 }
 
 /* ---------------- features ---------------- */
@@ -1068,6 +1219,8 @@ void features_check(Link *l, bool infer)
 
 void features_populate(Link *l)
 {
+    if (l->options.is_pic)
+        feature_allow(l, text_of("mutable-globals"));
     for (Text feature : l->options.extra_features)
         feature_allow(l, feature);
     bool infer = !l->options.has_features;
@@ -1084,6 +1237,7 @@ void features_populate(Link *l)
     /* zeros of an imported memory are not known to be there */
     if (l->options.import_memory && !feature_allowed(l, "bulk-memory"))
         l->emit_bss = true;
+    l->extended_const = feature_allowed(l, "extended-const");
     std::sort(l->allowed_features.begin(), l->allowed_features.end(),
               [](const Text &a, const Text &b) {
                   uint32_t n = std::min(a.n, b.n);
@@ -1102,9 +1256,21 @@ bool should_import(Link *l, const Symbol &s)
         return false;
     if (!symbol_is_live(l, s) || !s.used_in_object)
         return false;
-    if (!symbol_is_undefined(s) || symbol_is_weak(s))
+    if (symbol_is_shared(s))
+        return true;
+    /* another module's definition may come before a weak one */
+    if (l->options.shared && symbol_is_weak(s) && symbol_is_defined(s) &&
+        !symbol_is_hidden(s))
+        return true;
+    if (!symbol_is_undefined(s))
         return false;
-    if (l->options.import_undefined ||
+    if (symbol_is_weak(s) && !l->options.is_pic)
+        return false;
+    /* (its address comes from GOT.func) */
+    if (l->options.is_pic && s.kind == wasm::SymbolKind::Function &&
+        !s.called_directly)
+        return false;
+    if (l->options.is_pic || l->options.import_undefined ||
         l->options.unresolved == Unresolved::ImportDynamic)
         return true;
     if (option_names(l->options.allow_undefined, s.name))
@@ -1169,8 +1335,26 @@ void import_add(Link *l, uint32_t symbol)
     l->imports.push_back(symbol);
 }
 
+/* which functions a call instruction names; other uses take the address */
+void direct_calls_mark(Link *l)
+{
+    for (uint32_t file : l->objects) {
+        const File &f = l->files[file];
+        for (uint32_t chunk : f.functions) {
+            const Chunk &c = l->chunks[chunk];
+            for (uint32_t i = 0; i < c.relocation_count; i++) {
+                const Relocation &reloc = l->relocations[c.relocations + i];
+                if (reloc.type == wasm::Reloc::FunctionIndexLeb)
+                    l->symbols[f.symbols[reloc.index]].called_directly = true;
+            }
+        }
+    }
+}
+
 void imports_calculate(Link *l)
 {
+    if (l->options.is_pic)
+        direct_calls_mark(l);
     /* an imported function table is table 0: objects older than table
        numbers assume it */
     if (l->known.function_table != none &&
@@ -1244,6 +1428,97 @@ void undefined_report(Link *l, uint32_t file, uint32_t symbol)
     l->symbols[symbol].is_stub = true;
 }
 
+/* whether another module may define what the symbol names: its address is
+   then an imported global's value */
+bool requires_got_import(Link *l, const Symbol &s)
+{
+    const Options &o = l->options;
+
+    if (symbol_is_shared(s))
+        return true;
+    if (!o.is_pic && o.unresolved != Unresolved::ImportDynamic)
+        return false;
+    if (symbol_is_hidden(s) ||
+        (s.flags & wasm::symbol_binding_mask) == wasm::symbol_local)
+        return false;
+    return !symbol_is_defined(s) || (o.shared && !o.symbolic);
+}
+
+void table_entry_add(Link *l, uint32_t id)
+{
+    Symbol *s = &l->symbols[id];
+    if (table_index_of(l, *s) != none || s->is_stub)
+        return;
+    auto index =
+        static_cast<uint32_t>(l->options.table_base + l->table_entries.size());
+    if (symbol_is_defined(*s) && s->chunk != none)
+        l->chunks[s->chunk].table_index = index;
+    else
+        s->table_index = index;
+    l->table_entries.push_back(id);
+}
+
+/* a global that holds the address of the symbol: imported, or the module's */
+void got_entry_add(Link *l, uint32_t id)
+{
+    Symbol *s = &l->symbols[id];
+    if (s->got_index != none)
+        return;
+    if (requires_got_import(l, *s)) {
+        s->got_index = l->imported_globals++;
+        s->got_imported = true;
+        /* (the loader may choose this module's: it must see it) */
+        if (l->options.is_pic)
+            s->force_export = true;
+        l->got_imports.push_back(id);
+        return;
+    }
+    s->got_index = 0;
+    l->got_symbols.push_back(id);
+    if (s->kind != wasm::SymbolKind::Function)
+        return;
+    if (l->known.function_table == none)
+        function_table_resolve(l, true);
+    table_entry_add(l, id);
+}
+
+/* a use of an address that only the loader knows */
+void loaded_address_scan(Link *l, uint32_t file, const Relocation &reloc,
+                         uint32_t id)
+{
+    const Symbol &s = l->symbols[id];
+    if (!l->options.is_pic && !symbol_is_shared(s) &&
+        (!symbol_is_undefined(s) ||
+         l->options.unresolved != Unresolved::ImportDynamic))
+        return;
+    switch (reloc.type) {
+    case wasm::Reloc::TableIndexSleb:
+    case wasm::Reloc::TableIndexSleb64:
+    case wasm::Reloc::MemoryAddrSleb:
+    case wasm::Reloc::MemoryAddrLeb:
+    case wasm::Reloc::MemoryAddrSleb64:
+    case wasm::Reloc::MemoryAddrLeb64: {
+        Text shown = symbol_display(l, s.name);
+        error(l,
+              "%s: relocation %s cannot be used against symbol `%.*s`; "
+              "recompile with -fPIC",
+              file_name(l, file), wasm::reloc_name(reloc.type),
+              text_length(shown), shown.p);
+        return;
+    }
+    case wasm::Reloc::TableIndexI32:
+    case wasm::Reloc::TableIndexI64:
+    case wasm::Reloc::MemoryAddrI32:
+    case wasm::Reloc::MemoryAddrI64:
+        /* (stored by __wasm_apply_data_relocs) */
+        if (requires_got_import(l, s))
+            got_entry_add(l, id);
+        return;
+    default:
+        return;
+    }
+}
+
 void chunk_scan(Link *l, uint32_t chunk)
 {
     Chunk c = l->chunks[chunk];
@@ -1266,23 +1541,14 @@ void chunk_scan(Link *l, uint32_t chunk)
         case wasm::Reloc::TableIndexSleb64:
         case wasm::Reloc::TableIndexRelSleb:
         case wasm::Reloc::TableIndexRelSleb64:
-            if (table_index_of(l, *s) == none && !s->is_stub) {
-                auto index = static_cast<uint32_t>(l->options.table_base +
-                                                   l->table_entries.size());
-                if (symbol_is_defined(*s) && s->chunk != none)
-                    l->chunks[s->chunk].table_index = index;
-                else
-                    s->table_index = index;
-                l->table_entries.push_back(id);
-            }
+            if (!requires_got_import(l, *s))
+                table_entry_add(l, id);
             break;
         case wasm::Reloc::GlobalIndexLeb:
         case wasm::Reloc::GlobalIndexI32:
             /* the address of data or of a function, held in a global */
-            if (s->kind != wasm::SymbolKind::Global && s->got_index == none) {
-                s->got_index = 0;
-                l->got_symbols.push_back(id);
-            }
+            if (s->kind != wasm::SymbolKind::Global)
+                got_entry_add(l, id);
             break;
         case wasm::Reloc::MemoryAddrTlsSleb:
         case wasm::Reloc::MemoryAddrTlsSleb64: {
@@ -1291,7 +1557,7 @@ void chunk_scan(Link *l, uint32_t chunk)
             const char *type = "R_WASM_MEMORY_ADDR_TLS_SLEB";
             if (reloc.type == wasm::Reloc::MemoryAddrTlsSleb64)
                 type = "R_WASM_MEMORY_ADDR_TLS_SLEB64";
-            if (!symbol_is_defined(*s)) {
+            if (!symbol_is_defined(*s) && !symbol_is_shared(*s)) {
                 error(l,
                       "%s: relocation %s cannot be used against an "
                       "undefined symbol `%.*s`",
@@ -1320,16 +1586,17 @@ void chunk_scan(Link *l, uint32_t chunk)
         default:
             break;
         }
+        loaded_address_scan(l, c.file, reloc, id);
         s = &l->symbols[id];
-        if (l->options.unresolved == Unresolved::ImportDynamic &&
-            symbol_is_undefined(*s) && !symbol_is_weak(*s) &&
-            s->kind == wasm::SymbolKind::Data &&
-            reloc.type != wasm::Reloc::GlobalIndexLeb &&
-            reloc.type != wasm::Reloc::GlobalIndexI32) {
+        if ((symbol_is_undefined(*s) || symbol_is_shared(*s)) &&
+            (reloc.type == wasm::Reloc::TableIndexRelSleb ||
+             reloc.type == wasm::Reloc::TableIndexRelSleb64 ||
+             reloc.type == wasm::Reloc::MemoryAddrRelSleb ||
+             reloc.type == wasm::Reloc::MemoryAddrRelSleb64)) {
             Text shown = symbol_display(l, s->name);
             error(l,
-                  "%s: relocation %s cannot be used against symbol `%.*s`; "
-                  "recompile with -fPIC",
+                  "%s: relocation %s is not supported against an undefined "
+                  "symbol `%.*s`",
                   file_name(l, c.file), wasm::reloc_name(reloc.type),
                   text_length(shown), shown.p);
             s = &l->symbols[id];
@@ -1378,22 +1645,193 @@ void function_table_finalize(Link *l)
 
 /* ---------------- the linker's own functions ---------------- */
 
-void synthetic_init_functions_create(Link *l)
+void put(common::Buffer *b, uint8_t byte)
+{
+    common::buffer_append(b, &byte, 1);
+}
+
+void put_uleb(common::Buffer *b, uint64_t value)
+{
+    std::array<uint8_t, 10> scratch = {};
+    size_t n = common::leb128_unsigned_store(scratch.data(), value);
+    common::buffer_append(b, scratch.data(), n);
+}
+
+void put_sleb(common::Buffer *b, int64_t value)
+{
+    std::array<uint8_t, 10> scratch = {};
+    size_t n = common::leb128_signed_store(scratch.data(), value);
+    common::buffer_append(b, scratch.data(), n);
+}
+
+void put_i32_const(common::Buffer *b, int64_t value)
+{
+    put(b, wasm::op_i32_const);
+    put_sleb(b, value);
+}
+
+void put_number_const(common::Buffer *b, bool is_64, uint64_t value)
+{
+    if (is_64) {
+        put(b, wasm::op_i64_const);
+        put_sleb(b, static_cast<int64_t>(value));
+    } else {
+        put(b, wasm::op_i32_const);
+        put_sleb(b, static_cast<int32_t>(static_cast<uint32_t>(value)));
+    }
+}
+
+void put_pointer_const(Link *l, common::Buffer *b, uint64_t value)
+{
+    put_number_const(b, l->options.is_64, value);
+}
+
+void put_memory_operand(common::Buffer *b)
+{
+    put_uleb(b, 2); /* aligned to 4 bytes */
+    put_uleb(b, 0);
+}
+
+inline constexpr uint8_t op_block = 0x02;
+inline constexpr uint8_t op_br = 0x0c;
+inline constexpr uint8_t op_br_table = 0x0e;
+inline constexpr uint8_t op_drop = 0x1a;
+inline constexpr uint8_t op_local_get = 0x20;
+inline constexpr uint8_t op_local_set = 0x21;
+inline constexpr uint8_t op_local_tee = 0x22;
+inline constexpr uint8_t op_i32_store = 0x36;
+inline constexpr uint8_t op_i64_store = 0x37;
+inline constexpr uint8_t op_i32_add = 0x6a;
+inline constexpr uint8_t op_i64_add = 0x7c;
+inline constexpr uint8_t op_misc_prefix = 0xfc;
+inline constexpr uint8_t op_atomics_prefix = 0xfe;
+inline constexpr uint8_t misc_memory_init = 0x08;
+inline constexpr uint8_t misc_data_drop = 0x09;
+inline constexpr uint8_t misc_memory_fill = 0x0b;
+inline constexpr uint8_t atomic_notify = 0x00;
+inline constexpr uint8_t atomic_wait32 = 0x01;
+inline constexpr uint8_t atomic_store32 = 0x17;
+inline constexpr uint8_t atomic_cmpxchg32 = 0x48;
+
+uint32_t global_index_of(Link *l, uint32_t symbol)
+{
+    const Symbol &s = l->symbols[symbol];
+    if (symbol_is_defined(s))
+        return l->globals[s.element].index;
+    return s.index;
+}
+
+void put_add(common::Buffer *b, bool is_64)
+{
+    if (is_64)
+        put(b, op_i64_add);
+    else
+        put(b, op_i32_add);
+}
+
+void put_global_get(Link *l, common::Buffer *b, uint32_t symbol)
+{
+    put(b, wasm::op_global_get);
+    put_uleb(b, global_index_of(l, symbol));
+}
+
+/* Instructions that store the addresses the chunk's data holds, where the
+   loader decides them (wasm-ld's generateRelocationCode); whether there are
+   any */
+bool data_relocs_write(Link *l, uint32_t chunk, common::Buffer *b)
+{
+    const Known &k = l->known;
+    const Chunk c = l->chunks[chunk];
+    const bool in_tls = c.output != none && l->segments[c.output].tls;
+    bool written = false;
+
+    for (uint32_t i = 0; c.file != none && i < c.relocation_count; i++) {
+        const Relocation reloc = l->relocations[c.relocations + i];
+        if (reloc.type == wasm::Reloc::TypeIndexLeb)
+            continue;
+        const Symbol &s = l->symbols[l->files[c.file].symbols[reloc.index]];
+        /* (the module's own globals are numbered after the data's code) */
+        const bool in_global =
+            s.got_imported || (s.got_index != none && s.got_index);
+        if (!l->options.is_pic && !in_global)
+            continue;
+        const bool of_table = reloc.type == wasm::Reloc::TableIndexI32 ||
+                              reloc.type == wasm::Reloc::TableIndexI64;
+        const bool wide = reloc.type == wasm::Reloc::TableIndexI64 ||
+                          reloc.type == wasm::Reloc::MemoryAddrI64;
+        if (!of_table && !wide && reloc.type != wasm::Reloc::MemoryAddrI32) {
+            error(l, "invalid runtime relocation type in data section: %s",
+                  wasm::reloc_name(reloc.type));
+            continue;
+        }
+        uint64_t at = chunk_address(l, chunk, reloc.offset);
+        if (l->options.is_pic && l->options.shared_memory && in_tls)
+            at = chunk_offset(l, chunk, reloc.offset);
+        put_pointer_const(l, b, at);
+        if (l->options.is_pic) {
+            uint32_t base = k.memory_base;
+            if (in_tls)
+                base = k.tls_base;
+            put_global_get(l, b, base);
+            put_add(b, l->options.is_64);
+        }
+        if (in_global) {
+            put(b, wasm::op_global_get);
+            put_uleb(b, s.got_index);
+            if (reloc.addend) {
+                put_number_const(b, wide, static_cast<uint64_t>(reloc.addend));
+                put_add(b, wide);
+            }
+        } else {
+            uint32_t base = k.memory_base;
+            if (of_table)
+                base = k.table_base;
+            else if (s.flags & wasm::symbol_tls)
+                base = k.tls_base;
+            put_global_get(l, b, base);
+            put_number_const(b, wide, relocation_value(l, chunk, reloc));
+            put_add(b, wide);
+        }
+        if (wide)
+            put(b, op_i64_store);
+        else
+            put(b, op_i32_store);
+        put_memory_operand(b);
+        written = true;
+    }
+    return written;
+}
+
+/* __wasm_apply_data_relocs, which the loader calls before the constructors */
+void data_relocs_function_create(Link *l)
 {
     Known *k = &l->known;
-    bool passive = false;
-    for (const OutputSegment &s : l->segments)
-        passive = passive || segment_needs_passive_init(l, s);
-    if (passive) {
-        k->init_memory = synthetic_function_add(
-            l, "__wasm_init_memory", wasm::symbol_hidden, null_signature(l));
-        symbol_mark_live(l, k->init_memory);
-        if (l->options.shared_memory)
-            symbol_mark_live(l, k->tls_base);
-        k->start_function = k->init_memory;
+    common::Buffer body = {};
+    bool written = false;
+
+    put_uleb(&body, 0);
+    for (uint32_t i = 0; i < l->segments.size(); i++) {
+        if (l->options.shared_memory && l->segments[i].tls)
+            continue;
+        for (uint32_t j = 0; j < l->segments[i].chunks.size(); j++)
+            if (data_relocs_write(l, l->segments[i].chunks[j], &body))
+                written = true;
     }
-    if (!l->options.shared_memory)
-        return;
+    if (written) {
+        put(&body, wasm::op_end);
+        k->apply_data_relocs =
+            synthetic_function_add(l, "__wasm_apply_data_relocs",
+                                   wasm::symbol_exported, null_signature(l));
+        symbol_mark_live(l, k->apply_data_relocs);
+        function_body_set(l, l->symbols[k->apply_data_relocs].chunk, body);
+    }
+    common::buffer_release(&body);
+}
+
+/* what each thread runs once it has its thread-local data */
+void thread_functions_create(Link *l)
+{
+    Known *k = &l->known;
     /* a thread's copies of the addresses of its thread-local data */
     bool tls_globals = false;
     for (uint32_t id : l->got_symbols)
@@ -1406,26 +1844,10 @@ void synthetic_init_functions_create(Link *l)
         symbol_mark_live(l, k->tls_base);
     }
     bool tls_relocations = false;
-    for (const OutputSegment &s : l->segments) {
-        if (!s.tls)
-            continue;
-        for (uint32_t chunk : s.chunks) {
-            Chunk c = l->chunks[chunk];
-            tls_relocations = tls_relocations || c.relocation_count;
-            /* (wasm-ld stores such an address when the thread starts) */
-            for (uint32_t i = 0; c.file != none && i < c.relocation_count;
-                 i++) {
-                const Relocation &reloc = l->relocations[c.relocations + i];
-                if (reloc.type != wasm::Reloc::TypeIndexLeb &&
-                    l->symbols[l->files[c.file].symbols[reloc.index]]
-                            .got_index != none)
-                    error(l,
-                          "%s: thread-local data that holds the address of "
-                          "a symbol reached through the GOT is not supported",
-                          file_name(l, c.file));
-            }
-        }
-    }
+    for (const OutputSegment &s : l->segments)
+        for (uint32_t chunk : s.chunks)
+            tls_relocations =
+                tls_relocations || (s.tls && l->chunks[chunk].relocation_count);
     if (tls_relocations) {
         k->apply_tls_relocs =
             synthetic_function_add(l, "__wasm_apply_tls_relocs",
@@ -1435,6 +1857,42 @@ void synthetic_init_functions_create(Link *l)
     /* __wasm_init_tls sets __tls_base */
     if (symbol_is_live(l, l->symbols[k->init_tls]))
         symbol_mark_live(l, k->tls_base);
+}
+
+void synthetic_init_functions_create(Link *l)
+{
+    Known *k = &l->known;
+    bool passive = false;
+    data_relocs_function_create(l);
+    for (const OutputSegment &s : l->segments)
+        passive = passive || segment_needs_passive_init(l, s);
+    if (passive) {
+        k->init_memory = synthetic_function_add(
+            l, "__wasm_init_memory", wasm::symbol_hidden, null_signature(l));
+        symbol_mark_live(l, k->init_memory);
+        if (l->options.shared_memory)
+            symbol_mark_live(l, k->tls_base);
+        k->start_function = k->init_memory;
+    }
+    if (l->options.shared_memory)
+        thread_functions_create(l);
+    /* the module's own globals of addresses, where a constant expression
+       cannot add */
+    bool globals = false;
+    for (uint32_t id : l->got_symbols)
+        globals = globals || !(l->symbols[id].flags & wasm::symbol_tls);
+    if (!l->options.is_pic || l->extended_const || !globals)
+        return;
+    k->apply_global_relocs =
+        synthetic_function_add(l, "__wasm_apply_global_relocs",
+                               wasm::symbol_hidden, null_signature(l));
+    symbol_mark_live(l, k->apply_global_relocs);
+    k->start_function = k->apply_global_relocs;
+    if (k->init_memory == none)
+        return;
+    k->start_function = synthetic_function_add(
+        l, "__wasm_start", wasm::symbol_hidden, null_signature(l));
+    symbol_mark_live(l, k->start_function);
 }
 
 void function_add(Link *l, uint32_t chunk)
@@ -1524,71 +1982,6 @@ void init_functions_calculate(Link *l)
               });
 }
 
-void put(common::Buffer *b, uint8_t byte)
-{
-    common::buffer_append(b, &byte, 1);
-}
-
-void put_uleb(common::Buffer *b, uint64_t value)
-{
-    std::array<uint8_t, 10> scratch = {};
-    size_t n = common::leb128_unsigned_store(scratch.data(), value);
-    common::buffer_append(b, scratch.data(), n);
-}
-
-void put_sleb(common::Buffer *b, int64_t value)
-{
-    std::array<uint8_t, 10> scratch = {};
-    size_t n = common::leb128_signed_store(scratch.data(), value);
-    common::buffer_append(b, scratch.data(), n);
-}
-
-void put_i32_const(common::Buffer *b, int64_t value)
-{
-    put(b, wasm::op_i32_const);
-    put_sleb(b, value);
-}
-
-void put_pointer_const(Link *l, common::Buffer *b, uint64_t value)
-{
-    if (l->options.is_64) {
-        put(b, wasm::op_i64_const);
-        put_sleb(b, static_cast<int64_t>(value));
-    } else {
-        put(b, wasm::op_i32_const);
-        put_sleb(b, static_cast<int32_t>(static_cast<uint32_t>(value)));
-    }
-}
-
-void put_memory_operand(common::Buffer *b)
-{
-    put_uleb(b, 2); /* aligned to 4 bytes */
-    put_uleb(b, 0);
-}
-
-inline constexpr uint8_t op_block = 0x02;
-inline constexpr uint8_t op_br = 0x0c;
-inline constexpr uint8_t op_br_table = 0x0e;
-inline constexpr uint8_t op_drop = 0x1a;
-inline constexpr uint8_t op_local_get = 0x20;
-inline constexpr uint8_t op_misc_prefix = 0xfc;
-inline constexpr uint8_t op_atomics_prefix = 0xfe;
-inline constexpr uint8_t misc_memory_init = 0x08;
-inline constexpr uint8_t misc_data_drop = 0x09;
-inline constexpr uint8_t misc_memory_fill = 0x0b;
-inline constexpr uint8_t atomic_notify = 0x00;
-inline constexpr uint8_t atomic_wait32 = 0x01;
-inline constexpr uint8_t atomic_store32 = 0x17;
-inline constexpr uint8_t atomic_cmpxchg32 = 0x48;
-
-uint32_t global_index_of(Link *l, uint32_t symbol)
-{
-    const Symbol &s = l->symbols[symbol];
-    if (symbol_is_defined(s))
-        return l->globals[s.element].index;
-    return s.index;
-}
-
 /* wasm-ld's createInitMemoryFunction: the passive segments copied in once,
    by the first thread to come, the others waiting for it */
 void init_memory_function_write(Link *l)
@@ -1602,13 +1995,38 @@ void init_memory_function_write(Link *l)
         flag = l->symbols[k->init_memory_flag].value;
     common::Buffer body = {};
     common::Buffer *b = &body;
-    put_uleb(b, 0);
+    const bool pic = l->options.is_pic;
+    /* a module whose addresses are no constants keeps two of them */
+    constexpr uint32_t flag_local = 0;
+    constexpr uint32_t tls_local = 1;
+    if (pic && shared) {
+        put_uleb(b, 1);
+        put_uleb(b, 2);
+        put(b, pointer_type(l));
+    } else {
+        put_uleb(b, 0);
+    }
+    auto put_flag_address = [&]() {
+        if (pic) {
+            put(b, op_local_get);
+            put_uleb(b, flag_local);
+        } else {
+            put_pointer_const(l, b, flag);
+        }
+    };
+    if (shared && pic) {
+        put_global_get(l, b, k->memory_base);
+        put_pointer_const(l, b, flag);
+        put_add(b, l->options.is_64);
+        put(b, op_local_set);
+        put_uleb(b, flag_local);
+    }
     if (shared) {
         for (int i = 0; i < 3; i++) {
             put(b, op_block);
             put(b, wasm::type_void);
         }
-        put_pointer_const(l, b, flag);
+        put_flag_address();
         put_i32_const(b, 0);
         put_i32_const(b, 1);
         put(b, op_atomics_prefix);
@@ -1625,11 +2043,24 @@ void init_memory_function_write(Link *l)
         if (!segment_needs_passive_init(l, s))
             continue;
         put_pointer_const(l, b, s.start);
+        if (pic) {
+            put_global_get(l, b, k->memory_base);
+            put_add(b, l->options.is_64);
+        }
         if (shared && s.tls) {
             /* the first thread uses the segment itself as its copy */
-            put_pointer_const(l, b, s.start);
+            if (pic) {
+                put(b, op_local_tee);
+                put_uleb(b, tls_local);
+            } else {
+                put_pointer_const(l, b, s.start);
+            }
             put(b, wasm::op_global_set);
             put_uleb(b, global_index_of(l, k->tls_base));
+            if (pic) {
+                put(b, op_local_get);
+                put_uleb(b, tls_local);
+            }
         }
         put_i32_const(b, 0);
         if (s.bss) {
@@ -1646,12 +2077,12 @@ void init_memory_function_write(Link *l)
         }
     }
     if (shared) {
-        put_pointer_const(l, b, flag);
+        put_flag_address();
         put_i32_const(b, 2);
         put(b, op_atomics_prefix);
         put_uleb(b, atomic_store32);
         put_memory_operand(b);
-        put_pointer_const(l, b, flag);
+        put_flag_address();
         put_i32_const(b, -1);
         put(b, op_atomics_prefix);
         put_uleb(b, atomic_notify);
@@ -1660,7 +2091,7 @@ void init_memory_function_write(Link *l)
         put(b, op_br);
         put_uleb(b, 1);
         put(b, wasm::op_end);
-        put_pointer_const(l, b, flag);
+        put_flag_address();
         put_i32_const(b, 1);
         put(b, wasm::op_i64_const);
         put_sleb(b, -1);
@@ -1711,7 +2142,8 @@ void command_export_wrappers_create(Link *l)
 {
     Known *k = &l->known;
     const Symbol &ctors = l->symbols[k->call_ctors];
-    if (ctors.used_in_object || symbol_is_exported(l, ctors))
+    if (l->options.is_pic || ctors.used_in_object ||
+        symbol_is_exported(l, ctors))
         return;
     if (l->init_functions.empty() && k->call_dtors == none)
         return;
@@ -1827,10 +2259,7 @@ void apply_global_tls_relocs_function_write(Link *l)
         put(b, wasm::op_global_get);
         put_uleb(b, global_index_of(l, k->tls_base));
         put_pointer_const(l, b, data_symbol_address(l, s));
-        if (l->options.is_64)
-            put(b, 0x7c); /* i64.add */
-        else
-            put(b, 0x6a); /* i32.add */
+        put_add(b, l->options.is_64);
         put(b, wasm::op_global_set);
         put_uleb(b, s.got_index);
     }
@@ -1841,13 +2270,61 @@ void apply_global_tls_relocs_function_write(Link *l)
 
 void apply_tls_relocs_function_write(Link *l)
 {
-    /* (every address is known at link time: nothing to apply) */
     if (l->known.apply_tls_relocs == none)
         return;
     common::Buffer body = {};
     put_uleb(&body, 0);
+    for (uint32_t i = 0; i < l->segments.size(); i++)
+        for (uint32_t j = 0;
+             l->segments[i].tls && j < l->segments[i].chunks.size(); j++)
+            data_relocs_write(l, l->segments[i].chunks[j], &body);
     put(&body, wasm::op_end);
     function_body_set(l, l->symbols[l->known.apply_tls_relocs].chunk, body);
+    common::buffer_release(&body);
+}
+
+/* the module's own globals of addresses: a base and the place above it */
+void apply_global_relocs_function_write(Link *l)
+{
+    const Known &k = l->known;
+    if (k.apply_global_relocs == none)
+        return;
+    common::Buffer body = {};
+    common::Buffer *b = &body;
+    put_uleb(b, 0);
+    for (uint32_t id : l->got_symbols) {
+        const Symbol &s = l->symbols[id];
+        if ((s.flags & wasm::symbol_tls) || !symbol_is_defined(s) || s.is_stub)
+            continue;
+        if (s.kind == wasm::SymbolKind::Function) {
+            put_global_get(l, b, k.table_base);
+            put_pointer_const(l, b, table_index_of(l, s));
+        } else {
+            put_global_get(l, b, k.memory_base);
+            put_pointer_const(l, b, data_symbol_address(l, s));
+        }
+        put_add(b, l->options.is_64);
+        put(b, wasm::op_global_set);
+        put_uleb(b, s.got_index);
+    }
+    put(b, wasm::op_end);
+    function_body_set(l, l->symbols[k.apply_global_relocs].chunk, body);
+    common::buffer_release(&body);
+}
+
+void start_function_write(Link *l)
+{
+    const Known &k = l->known;
+    if (k.apply_global_relocs == none || k.init_memory == none)
+        return;
+    common::Buffer body = {};
+    put_uleb(&body, 0);
+    for (uint32_t symbol : {k.apply_global_relocs, k.init_memory}) {
+        put(&body, wasm::op_call);
+        put_uleb(&body, function_index_of(l, l->symbols[symbol]));
+    }
+    put(&body, wasm::op_end);
+    function_body_set(l, l->symbols[k.start_function].chunk, body);
     common::buffer_release(&body);
 }
 
@@ -2000,7 +2477,8 @@ uint32_t table_index_of(Link *l, const Symbol &s)
 
 uint32_t function_index_of(Link *l, const Symbol &s)
 {
-    if (symbol_is_defined(s) && s.chunk != none)
+    /* (a weak function of a shared module is called through its import) */
+    if (symbol_is_defined(s) && s.chunk != none && !s.has_index)
         return l->chunks[s.chunk].index;
     if (s.stub != none)
         return l->chunks[l->symbols[s.stub].chunk].index;
@@ -2101,6 +2579,8 @@ void layout_run(Link *l)
     features_populate(l);
     if (l->errors)
         return;
+    if (l->options.is_pic && !l->extended_const)
+        segments_combine(l);
     imports_calculate(l);
     relocations_scan(l);
     function_table_finalize(l);
@@ -2109,7 +2589,9 @@ void layout_run(Link *l)
     init_functions_calculate(l);
     if (l->errors)
         return;
+    apply_global_relocs_function_write(l);
     init_memory_function_write(l);
+    start_function_write(l);
     call_ctors_function_write(l);
     command_export_wrappers_create(l);
     apply_global_tls_relocs_function_write(l);

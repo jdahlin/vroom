@@ -86,9 +86,8 @@ static void canary_guard_push(Lowering *lowering)
 {
     const char *type = address_type(lowering);
 
-    common::buffer_format_append(
-        lowering->out, "\t%s.const\t0\n\t%s.load\t__stack_chk_guard\n", type,
-        type);
+    library_data_push(lowering, "__stack_chk_guard");
+    common::buffer_format_append(lowering->out, "\t%s.load\t0\n", type);
 }
 
 VPRIV void epilogue(Lowering *lowering)
@@ -237,9 +236,8 @@ static void invoke_lower(Lowering *lowering, uint32_t value)
         line_unsigned(lowering, "i32.const", number);
         line(lowering, "i32.store\t0");
         context_address_push(lowering);
-        common::buffer_format_append(
-            out, "\t%s.const\t.Lvcclsda%u\n\t%s.store\t%u\n", type,
-            lowering->context->top_symbol, type, word);
+        label_push(lowering, ".Lvcclsda", lowering->context->top_symbol);
+        common::buffer_format_append(out, "\t%s.store\t%u\n", type, word);
         line_unsigned(lowering, "local.get", lowering->exception_local);
         library_call(lowering, "_Unwind_CallPersonality", personality.data(),
                      'i');

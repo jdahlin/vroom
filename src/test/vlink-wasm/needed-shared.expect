@@ -1,0 +1,3 @@
+failed
+wasm-ld: error: pic-use32.o: undefined symbol: nowhere
+wasm-ld: error: pic-use32.o: undefined symbol: nowhere

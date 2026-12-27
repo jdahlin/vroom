@@ -94,7 +94,7 @@ char *judge(void *context, const Instance &instance)
     argv.push_back(text_dup("wasm-ld"));
     if (!k->arguments) {
         for (const char *a : {"-m", "wasm32", "--no-entry", "--allow-undefined",
-                              "--export-all", "--whole-archive"})
+                              "--export-all", "--whole-archive", "-Bdynamic"})
             argv.push_back(text_dup(a));
         argv.push_back(k->name);
     } else {
@@ -168,7 +168,7 @@ int run_suite(const Host &h, const Options &o)
         context.cases.push_back({.name = line, .arguments = colon + 1});
         collector.test(line);
     }
-    for (const char *suffix : {".o", ".a"}) {
+    for (const char *suffix : {".o", ".a", ".so"}) {
         char **names = nullptr;
         int n = directory_names(context.directory, suffix, &names);
         for (int i = 0; i < n; i++) {

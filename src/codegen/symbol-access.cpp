@@ -72,8 +72,12 @@ VPRIV bool codegen_symbol_needs_got(cc::Unit *c, uint32_t ref)
                 codegen_symbol_canonical(c, CODEGEN_REFERENCE_INDEX(ref));
             const Attrs *a = codegen_symbol_attributes(c, s);
 
+            /* (WebAssembly has no other way to a weak symbol that may stay
+               undefined: a base's sum is never null) */
             if (codegen_symbol_visibility(c, s) != obj::StvDefault)
-                return false;
+                return CODEGEN_IS_WASM(c) &&
+                       (y.flags & cc::AstSymbolFlagWeak) &&
+                       !(y.flags & cc::AstSymbolFlagDefined);
             if (c->o->pic == 2)
                 return true;
             if (a && a->alias)

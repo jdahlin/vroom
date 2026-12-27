@@ -1053,6 +1053,7 @@ bool handle_tls_model(Job *job, const char *a, const char *val)
 
 bool handle_visibility(Job *job, const char *a, const char *val)
 {
+    job->has_visibility = true;
     if (!strcmp(val, "default")) {
         job->default_visibility = obj::StvDefault;
     } else if (!strcmp(val, "hidden") || !strcmp(val, "internal")) {

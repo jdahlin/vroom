@@ -1,0 +1,4 @@
+failed
+wasm-ld: error: pic-use-static32.o: relocation R_WASM_MEMORY_ADDR_LEB cannot be used against symbol `own_data`; recompile with -fPIC
+wasm-ld: error: pic-use-static32.o: relocation R_WASM_MEMORY_ADDR_SLEB cannot be used against symbol `own_data`; recompile with -fPIC
+wasm-ld: error: pic-use-static32.o: relocation R_WASM_TABLE_INDEX_SLEB cannot be used against symbol `own_fn`; recompile with -fPIC

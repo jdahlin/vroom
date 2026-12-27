@@ -153,7 +153,14 @@ namespace
 
 /* ---------------- the command line ---------------- */
 
-enum class InputKind : uint8_t { File, Library, WholeArchive, NoWholeArchive };
+enum class InputKind : uint8_t {
+    File,
+    Library,
+    WholeArchive,
+    NoWholeArchive,
+    Dynamic, /* shared modules may be given */
+    Static
+};
 
 struct Input {
     InputKind kind;
@@ -236,13 +243,10 @@ void z_option(Link *l, const char *text)
     /* (the other -z keywords are ELF's: ignored, as wasm-ld ignores them) */
 }
 
-const std::array<const char *, 18> ignored_flags = {
+const std::array<const char *, 15> ignored_flags = {
     "start-group",
     "end-group",
-    "Bstatic",
-    "Bdynamic",
-    "static",
-    "no-pie",
+    "experimental-pic",
     "color-diagnostics",
     "no-color-diagnostics",
     "print-gc-sections",
@@ -253,7 +257,7 @@ const std::array<const char *, 18> ignored_flags = {
     "lto-debug-pass-manager",
     "disable-verify",
     "save-temps",
-    "no-shlib-sigcheck",
+    "shlib-sigcheck",
     "stats",
 };
 
@@ -309,6 +313,16 @@ bool option_parse(Link *l, Arguments *a, common::vector<Input> *inputs)
     else if ((v = value_of(l, a, "l")) || (v = value_of(l, a, "library")))
         inputs->push_back({.kind = InputKind::Library, .text = v});
 
+    else if (flag_is(arg, "Bdynamic") || flag_is(arg, "dy") ||
+             flag_is(arg, "call_shared"))
+        inputs->push_back({.kind = InputKind::Dynamic, .text = nullptr});
+    else if (flag_is(arg, "Bstatic") || flag_is(arg, "static") ||
+             flag_is(arg, "dn") || flag_is(arg, "non_shared"))
+        inputs->push_back({.kind = InputKind::Static, .text = nullptr});
+    else if (flag_is(arg, "no-shlib-sigcheck"))
+        o->any_shared_signature = true;
+    else if ((v = value_of(l, a, "rpath")))
+        o->runtime_paths.push_back(text_of(v));
     else if ((v = value_of(l, a, "z")))
         z_option(l, v);
     else if ((v = value_of(l, a, "O")))
@@ -332,9 +346,10 @@ bool option_parse(Link *l, Arguments *a, common::vector<Input> *inputs)
         o->has_export_memory = true;
     } else if (flag_is(arg, "export-all"))
         o->export_all = true;
-    else if (flag_is(arg, "export-dynamic") || flag_is(arg, "E"))
+    else if (flag_is(arg, "export-dynamic") || flag_is(arg, "E")) {
         o->export_dynamic = true;
-    else if (flag_is(arg, "export-table"))
+        o->has_export_dynamic = true;
+    } else if (flag_is(arg, "export-table"))
         o->export_table = true;
     else if ((v = value_of(l, a, "export-memory"))) {
         o->export_memory = true;
@@ -410,12 +425,21 @@ bool option_parse(Link *l, Arguments *a, common::vector<Input> *inputs)
         o->merge_data_segments = true;
     else if (flag_is(arg, "no-merge-data-segments"))
         o->merge_data_segments = false;
-    else if (flag_is(arg, "no-export-dynamic"))
+    else if (flag_is(arg, "no-export-dynamic")) {
         o->export_dynamic = false;
-    else if (flag_is(arg, "import-table"))
+        o->has_export_dynamic = true;
+    } else if (flag_is(arg, "import-table"))
         o->import_table = true;
     else if (flag_is(arg, "growable-table"))
         o->growable_table = true;
+    else if (flag_is(arg, "shared"))
+        o->shared = true;
+    else if (flag_is(arg, "pie"))
+        o->pie = true;
+    else if (flag_is(arg, "no-pie"))
+        o->pie = false;
+    else if (flag_is(arg, "Bsymbolic"))
+        o->symbolic = true;
     else if (flag_is(arg, "shared-memory"))
         o->shared_memory = true;
     else if (flag_is(arg, "no-shared-memory"))
@@ -457,9 +481,7 @@ bool option_parse(Link *l, Arguments *a, common::vector<Input> *inputs)
         inputs->push_back({.kind = InputKind::WholeArchive, .text = ""});
     else if (flag_is(arg, "no-whole-archive"))
         inputs->push_back({.kind = InputKind::NoWholeArchive, .text = ""});
-    else if (flag_is(arg, "r") || flag_is(arg, "relocatable") ||
-             flag_is(arg, "shared") || flag_is(arg, "pie") ||
-             flag_is(arg, "experimental-pic") || flag_is(arg, "Bsymbolic"))
+    else if (flag_is(arg, "r") || flag_is(arg, "relocatable"))
         error(l, "%s is not supported for WebAssembly", arg);
     else {
         for (const char *name : ignored_flags)
@@ -505,11 +527,18 @@ struct Loaded {
     bool whole_archive;
 };
 
-bool library_find(Link *l, const char *name, port::FileMapping *m,
+bool library_find(Link *l, const char *name, bool dynamic, port::FileMapping *m,
                   const char **path)
 {
     return std::ranges::any_of(
         l->options.search_paths, [&](const char *directory) {
+            if (dynamic) {
+                Text shared = text_format(l, "%s/lib%s.so", directory, name);
+                if (port::file_map_at(l->directory, shared.p, m)) {
+                    *path = shared.p;
+                    return true;
+                }
+            }
             Text candidate = text_format(l, "%s/lib%s.a", directory, name);
             if (!port::file_map_at(l->directory, candidate.p, m))
                 return false;
@@ -522,6 +551,7 @@ void inputs_load(Link *l, const common::vector<Input> &inputs,
                  common::vector<Loaded> *loaded)
 {
     bool whole = false;
+    bool dynamic = l->options.is_pic;
     for (const Input &input : inputs) {
         Loaded file = {};
         file.whole_archive = whole;
@@ -532,8 +562,15 @@ void inputs_load(Link *l, const common::vector<Input> &inputs,
         case InputKind::NoWholeArchive:
             whole = false;
             continue;
+        case InputKind::Dynamic:
+            dynamic = true;
+            continue;
+        case InputKind::Static:
+            dynamic = false;
+            continue;
         case InputKind::Library:
-            if (!library_find(l, input.text, &file.mapping, &file.path)) {
+            if (!library_find(l, input.text, dynamic, &file.mapping,
+                              &file.path)) {
                 error(l, "unable to find library -l%s", input.text);
                 continue;
             }
@@ -547,6 +584,10 @@ void inputs_load(Link *l, const common::vector<Input> &inputs,
             break;
         }
         l->mappings.push_back(file.mapping);
+        if (!dynamic && is_shared_module(file.mapping.p, file.mapping.n)) {
+            error(l, "attempted static link of dynamic object %s", file.path);
+            continue;
+        }
         loaded->push_back(file);
     }
 }
@@ -676,7 +717,10 @@ void inputs_add(Link *l, const common::vector<Loaded> &loaded)
             uint32_t id =
                 file_add(l, text_copy(l, file.path, strlen(file.path)),
                          file.mapping.p, file.mapping.n, false);
-            object_parse(l, id);
+            if (is_shared_module(file.mapping.p, file.mapping.n))
+                shared_file_parse(l, id);
+            else
+                object_parse(l, id);
         } else {
             error(l, "unknown file type: %s", file.path);
         }
@@ -794,9 +838,11 @@ void link_release(Link *l)
     o->extra_features.release();
     o->keep_sections.release();
     o->search_paths.release();
+    o->runtime_paths.release();
     l->mappings.release();
     l->files.release();
     l->objects.release();
+    l->shared_files.release();
     l->chunks.release();
     l->relocations.release();
     l->pieces.release();
@@ -824,6 +870,7 @@ void link_release(Link *l)
     l->functions.release();
     l->output_globals.release();
     l->got_symbols.release();
+    l->got_imports.release();
     l->address_globals.release();
     l->output_tags.release();
     l->output_tables.release();
@@ -841,6 +888,8 @@ void known_reset(Known *k)
     k->call_dtors = none;
     k->init_memory = none;
     k->init_tls = none;
+    k->apply_data_relocs = none;
+    k->apply_global_relocs = none;
     k->apply_tls_relocs = none;
     k->apply_global_tls_relocs = none;
     k->start_function = none;
@@ -886,7 +935,9 @@ void link_steps(Link *l, const common::vector<Loaded> &loaded)
                   "entry symbol not defined (pass --no-entry to suppress): %s",
                   o->entry);
     }
-    uint32_t dtors = undefined_handle(l, text_of("__wasm_call_dtors"));
+    uint32_t dtors = none;
+    if (!o->shared)
+        dtors = undefined_handle(l, text_of("__wasm_call_dtors"));
     if (dtors != none && symbol_is_defined(l->symbols[dtors]) &&
         l->symbols[dtors].kind == wasm::SymbolKind::Function) {
         const Symbol &s = l->symbols[dtors];
@@ -914,7 +965,7 @@ void link_steps(Link *l, const common::vector<Loaded> &loaded)
     strings_split(l);
     lazy_symbols_demote(l);
     live_mark(l);
-    function_table_resolve(l);
+    function_table_resolve(l, false);
     if (l->errors)
         return;
     layout_run(l);
@@ -933,6 +984,43 @@ void link_steps(Link *l, const common::vector<Loaded> &loaded)
     port::file_close(fd);
 }
 
+/* what -shared and -pie imply and exclude, and the defaults they change
+   (wasm-ld's setConfigs and checkOptions) */
+void position_independent_options(Link *l)
+{
+    Options *o = &l->options;
+
+    o->is_pic = o->shared || o->pie;
+    if (o->no_entry)
+        o->entry = "";
+    else if (!o->entry && o->shared)
+        o->entry = "__wasm_call_ctors";
+    else if (!o->entry)
+        o->entry = "_start";
+    if (o->symbolic && !o->shared)
+        warning(l, "-Bsymbolic is only meaningful when combined with -shared");
+    if (!o->is_pic) {
+        if (!o->table_base)
+            o->table_base = 1; /* 0 is the null pointer */
+        return;
+    }
+    if (o->shared && o->pie)
+        error(l, "-shared and -pie may not be used together");
+    if (o->export_table)
+        error(l, "-shared/-pie is incompatible with --export-table");
+    o->import_table = true;
+    if (o->shared && !o->has_export_dynamic)
+        o->export_dynamic = true;
+    if (o->shared && o->has_export_memory)
+        error(l, "--export-memory is incompatible with --shared");
+    if (o->shared)
+        o->import_memory = true;
+    if (o->global_base)
+        error(l, "--global-base may not be used with -shared/-pie");
+    if (o->table_base)
+        error(l, "--table-base may not be used with -shared/-pie");
+}
+
 int link_run(int argc, char **argv, port::Dir dirfd, FILE *err)
 {
     auto *l = static_cast<Link *>(calloc(1, sizeof(Link)));
@@ -946,13 +1034,11 @@ int link_run(int argc, char **argv, port::Dir dirfd, FILE *err)
     known_reset(&l->known);
     Options *o = &l->options;
     o->output = "a.out";
-    o->entry = "_start";
     o->gc_sections = true;
     o->merge_data_segments = true;
     o->optimize = 1;
     o->stack_first = true;
     o->stack_size = 64 * 1024;
-    o->table_base = 1;
     o->check_features = true;
     o->demangle = true;
     o->unresolved = Unresolved::Error;
@@ -973,11 +1059,10 @@ int link_run(int argc, char **argv, port::Dir dirfd, FILE *err)
     }
     if (version)
         fprintf(l->err, "vlink (compatible with wasm-ld)\n");
-    if (o->no_entry)
-        o->entry = "";
+    position_independent_options(l);
     if (!o->has_export_memory)
         o->export_memory = !o->import_memory;
-    if (!o->stack_first && !o->has_global_base)
+    if (!o->stack_first && !o->has_global_base && !o->is_pic)
         o->global_base = 1024;
     if (o->export_table && o->import_table)
         error(l, "--import-table and --export-table may not be used together");

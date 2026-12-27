@@ -62,3 +62,26 @@ export-section-bounds: -m wasm32 section32.o --no-entry --export-if-defined=__st
 mismatch: -m wasm32 mismatch32.o mismatch-other32.o --allow-undefined --export=other
 mismatch-order: -m wasm32 mismatch-other32.o mismatch32.o --allow-undefined --export=other
 mismatch-64: -m wasm64 mismatch-other64.o mismatch64.o --allow-undefined --export-all
+# (loadable modules: the objects are -fPIC -O1, oneNN.so is `wasm-ld -shared` of src/one.c)
+shared: -m wasm32 -shared pic-other32.o pic32.o --unresolved-symbols=import-dynamic
+shared-undefined: -m wasm32 -shared pic-other32.o
+shared-symbolic: -m wasm32 -shared -Bsymbolic pic-other32.o pic32.o
+shared-hidden: -m wasm32 -shared --no-export-dynamic pic32.o
+shared-extended-const: -m wasm32 -shared pic32.o --extra-features=extended-const
+shared-absolute: -m wasm32 -shared pic-use-static32.o
+shared-tls: -m wasm32 -shared --shared-memory --max-memory=1048576 pic-tls32.o
+shared-tls-single: -m wasm32 -shared pic-tls32.o
+shared-64: -m wasm64 -shared pic-other64.o pic64.o
+shared-tls-64: -m wasm64 -shared --shared-memory pic-tls64.o
+pie: -m wasm32 -pie --no-entry --export-all pic-other32.o pic32.o
+pie-shared: -m wasm32 -pie -shared pic32.o
+main-module: -m wasm32 --no-entry --export-dynamic --unresolved-symbols=import-dynamic pic-other32.o pic32.o
+main-module-64: -m wasm64 --no-entry --export-dynamic --unresolved-symbols=import-dynamic pic-other64.o pic64.o
+needed: -m wasm32 --no-entry --export-all --allow-undefined -Bdynamic pic-use32.o ./one32.so -rpath=/lib
+needed-first: -m wasm32 --no-entry --export-all --allow-undefined -Bdynamic one32.so pic-use32.o
+needed-shared: -m wasm32 -shared pic-use32.o one32.so
+needed-64: -m wasm64 --no-entry --export-all --allow-undefined -Bdynamic pic-use64.o one64.so
+needed-static: -m wasm32 --no-entry pic-use32.o one32.so
+needed-absolute: -m wasm32 --no-entry --export-all --allow-undefined -Bdynamic pic-use-static32.o one32.so
+needed-mismatch: -m wasm32 -shared pic-mismatch32.o one32.so
+needed-any-signature: -m wasm32 -shared --no-shlib-sigcheck pic-mismatch32.o one32.so

@@ -98,7 +98,8 @@ struct Chunk {
     uint32_t section_index; /* a custom section's, in its file */
 };
 
-enum class Definition : uint8_t { Undefined, Lazy, Defined };
+/* (Shared: another module, given to the link, defines it) */
+enum class Definition : uint8_t { Undefined, Lazy, Shared, Defined };
 
 struct Symbol {
     Text name;
@@ -129,7 +130,9 @@ struct Symbol {
     bool has_index;
     uint32_t table_index;
     uint32_t got_index;
-    uint32_t lazy_file; /* Lazy: the archive member that defines it */
+    bool got_imported;    /* the GOT entry is GOT.mem's or GOT.func's */
+    bool called_directly; /* by a call instruction of an object */
+    uint32_t lazy_file;   /* Lazy: the archive member that defines it */
 };
 
 struct Global {
@@ -283,6 +286,7 @@ struct Options {
     bool merge_data_segments{};
     bool export_all{};
     bool export_dynamic{};
+    bool has_export_dynamic{};
     bool export_table{};
     bool import_table{};
     bool growable_table{};
@@ -295,6 +299,11 @@ struct Options {
     bool shared_memory{};
     bool stack_first{};
     bool no_growable_memory{};
+    bool shared{};
+    bool pie{};
+    bool symbolic{};             /* -Bsymbolic */
+    bool any_shared_signature{}; /* --no-shlib-sigcheck */
+    bool is_pic{}; /* shared or pie: the loader chooses the bases */
     bool import_undefined{};
     Unresolved unresolved{};
     bool strip_all{};
@@ -322,6 +331,7 @@ struct Options {
     common::vector<Text> extra_features;
     common::vector<Text> keep_sections;
     common::vector<const char *> search_paths;
+    common::vector<Text> runtime_paths; /* -rpath */
 };
 
 /* the symbols the linker knows by name */
@@ -330,6 +340,8 @@ struct Known {
     uint32_t call_dtors;
     uint32_t init_memory;
     uint32_t init_tls;
+    uint32_t apply_data_relocs;
+    uint32_t apply_global_relocs;
     uint32_t apply_tls_relocs;
     uint32_t apply_global_tls_relocs;
     uint32_t start_function;
@@ -367,7 +379,8 @@ struct Link {
     common::vector<port::FileMapping> mappings;
 
     common::vector<File> files;
-    common::vector<uint32_t> objects; /* files taken, in wasm-ld's order */
+    common::vector<uint32_t> objects;      /* files taken, in wasm-ld's order */
+    common::vector<uint32_t> shared_files; /* the modules the loader needs */
     common::vector<Chunk> chunks;
     common::vector<Relocation> relocations;
     common::vector<Piece> pieces;
@@ -408,6 +421,7 @@ struct Link {
     common::vector<uint32_t> functions;       /* chunks, in index order */
     common::vector<uint32_t> output_globals;  /* globals */
     common::vector<uint32_t> got_symbols;     /* globals that hold an address */
+    common::vector<uint32_t> got_imports;     /* symbols the loader finds */
     common::vector<uint32_t> address_globals; /* exported data symbols */
     common::vector<uint32_t> output_tags;
     common::vector<uint32_t> output_tables;
@@ -419,6 +433,9 @@ struct Link {
     uint64_t memory_pages{};
     uint64_t max_memory_pages{};
     uint64_t code_size{};
+    uint64_t static_size{};      /* of the data, for dylink.0 */
+    uint32_t static_alignment{}; /* log2 */
+    bool extended_const{};       /* constant expressions may add */
     common::Buffer out{};
 };
 
@@ -446,6 +463,7 @@ uint32_t symbol_insert(Link *l, Text name, bool *inserted);
 Symbol symbol_blank(Text name);
 uint32_t symbol_add_local(Link *l, const Symbol &symbol);
 bool symbol_is_defined(const Symbol &s);
+bool symbol_is_shared(const Symbol &s);
 bool symbol_is_undefined(const Symbol &s);
 bool symbol_is_weak(const Symbol &s);
 bool symbol_is_hidden(const Symbol &s);
@@ -454,6 +472,9 @@ void symbol_mark_live(Link *l, uint32_t symbol);
 uint32_t file_add(Link *l, Text name, const uint8_t *data, size_t size,
                   bool lazy);
 /* reads an object and resolves its symbols; a lazy file is taken */
+/* whether the bytes are a module made to be loaded (-shared) */
+bool is_shared_module(const uint8_t *data, size_t size);
+void shared_file_parse(Link *l, uint32_t file);
 void object_parse(Link *l, uint32_t file);
 /* the symbols a lazy member would define enter the table as lazy */
 void object_parse_lazy(Link *l, uint32_t file);
@@ -472,7 +493,8 @@ void weak_undefined_handle(Link *l);
 void lazy_symbols_demote(Link *l);
 void strings_split(Link *l);
 void live_mark(Link *l);
-void function_table_resolve(Link *l);
+/* the function table's symbol; `required` where nothing names it yet */
+void function_table_resolve(Link *l, bool required);
 bool symbol_is_exported(Link *l, const Symbol &s);
 /* everything between the live chunks and the bytes */
 void layout_run(Link *l);
@@ -490,6 +512,8 @@ bool segment_in_data_section(Link *l, const OutputSegment &s);
 bool segment_needs_passive_init(Link *l, const OutputSegment &s);
 
 /* ---- wasm-linker-write.cpp ---- */
+/* the number a relocation of the chunk stands for */
+uint64_t relocation_value(Link *l, uint32_t chunk, const Relocation &reloc);
 void module_write(Link *l);
 
 } // namespace ld::wasmlink

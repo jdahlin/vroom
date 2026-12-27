@@ -717,6 +717,11 @@ bool symbol_is_defined(const Symbol &s)
     return s.state == Definition::Defined;
 }
 
+bool symbol_is_shared(const Symbol &s)
+{
+    return s.state == Definition::Shared;
+}
+
 bool symbol_is_undefined(const Symbol &s)
 {
     return s.state == Definition::Undefined;
@@ -1102,7 +1107,10 @@ static uint32_t symbol_add_defined(Link *l, const Symbol &next)
         return symbol;
     const Symbol &s = l->symbols[symbol];
     bool replace = false;
-    if (!symbol_is_defined(s) || (symbol_is_weak(s) && !symbol_is_weak(next))) {
+    if (symbol_is_shared(s)) {
+        replace = !symbol_is_weak(next);
+    } else if (!symbol_is_defined(s) ||
+               (symbol_is_weak(s) && !symbol_is_weak(next))) {
         replace = true;
     } else if (!symbol_is_weak(next)) {
         Text name = symbol_display(l, s.name);
@@ -1115,6 +1123,22 @@ static uint32_t symbol_add_defined(Link *l, const Symbol &next)
     if (replace)
         symbol_replace(l, symbol, next);
     return symbol;
+}
+
+/* a definition of another module: it stands behind every one of this link */
+static void symbol_add_shared(Link *l, const Symbol &next)
+{
+    bool inserted = false;
+    uint32_t symbol = symbol_insert(l, next.name, &inserted);
+    const Symbol &s = l->symbols[symbol];
+    if (!inserted && s.state != Definition::Lazy) {
+        /* (a type that differs: function_variants_resolve) */
+        if (!symbol_type_check(l, symbol, next) || symbol_is_defined(s))
+            return;
+        if (symbol_is_shared(s) && s.kind == wasm::SymbolKind::Function)
+            return;
+    }
+    symbol_replace(l, symbol, next);
 }
 
 static void symbol_add_lazy(Link *l, Text name, uint32_t file)
@@ -1694,6 +1718,116 @@ bool object_read(Parse *p)
     return true;
 }
 
+/* a name in the module's export section */
+void shared_export_add(Parse *p, const common::vector<uint32_t> &tag_types,
+                       Text name, uint8_t kind, uint32_t index)
+{
+    Symbol s = symbol_blank(name);
+    s.state = Definition::Shared;
+    s.file = p->file;
+    /* (each module has its own) */
+    if (text_is(name, "__wasm_apply_data_relocs") ||
+        text_is(name, "__wasm_call_ctors") ||
+        text_starts_with(name, "__start_") || text_starts_with(name, "__stop_"))
+        return;
+    const uint32_t functions = p->function_imports.size();
+    const uint32_t tags = p->tag_imports.size();
+    switch (kind) {
+    case wasm::external_function:
+        if (index < functions || index - functions >= p->function_types.size())
+            return;
+        s.kind = wasm::SymbolKind::Function;
+        s.signature = file_of(p)->types[p->function_types[index - functions]];
+        break;
+    case wasm::external_global: /* the address of data */
+        if (index < p->global_imports.size())
+            return;
+        s.kind = wasm::SymbolKind::Data;
+        break;
+    case wasm::external_tag:
+        if (index < tags || index - tags >= tag_types.size())
+            return;
+        s.kind = wasm::SymbolKind::Tag;
+        s.signature = tag_types[index - tags];
+        break;
+    default:
+        return;
+    }
+    symbol_add_shared(p->l, s);
+}
+
+/* the flags dylink.0 gives an export: a thread-local one's */
+void shared_flags_read(Link *l, uint32_t file, Reader r)
+{
+    while (r.ok && r.p < r.end) {
+        const uint8_t kind = read_u8(&r);
+        const uint32_t size = read_u32(&r);
+        const uint8_t *payload = read_bytes(&r, size);
+        constexpr uint8_t export_info = 3;
+        if (!r.ok || kind != export_info)
+            continue;
+        Reader inner = reader_of(payload, size);
+        const uint32_t count = read_u32(&inner);
+        for (uint32_t i = 0; inner.ok && i < count; i++) {
+            const Text name = read_text(&inner);
+            const uint32_t flags = read_u32(&inner);
+            const uint32_t symbol = symbol_find(l, name);
+            if (inner.ok && symbol != none &&
+                symbol_is_shared(l->symbols[symbol]) &&
+                l->symbols[symbol].file == file)
+                l->symbols[symbol].flags = flags;
+        }
+    }
+}
+
+bool shared_read(Parse *p, common::vector<uint32_t> *tag_types)
+{
+    if (!sections_read(p))
+        return false;
+    for (const SectionRef &s : p->sections) {
+        Reader r = reader_of(s.payload, s.size);
+        bool ok = true;
+        switch (static_cast<wasm::SectionId>(s.id)) {
+        case wasm::SectionId::Type:
+            ok = types_read(p, s);
+            break;
+        case wasm::SectionId::Import:
+            ok = imports_read(p, s);
+            break;
+        case wasm::SectionId::Function:
+            ok = functions_read(p, s);
+            break;
+        case wasm::SectionId::Tag:
+            for (uint32_t i = read_u32(&r); r.ok && i; i--) {
+                read_u8(&r);
+                const uint32_t type = read_u32(&r);
+                if (!r.ok || type >= file_of(p)->types.size())
+                    return fail(p, "invalid tag type");
+                tag_types->push_back(file_of(p)->types[type]);
+            }
+            break;
+        case wasm::SectionId::Export:
+            for (uint32_t i = read_u32(&r); r.ok && i; i--) {
+                const Text name = read_text(&r);
+                const uint8_t kind = read_u8(&r);
+                const uint32_t index = read_u32(&r);
+                if (r.ok)
+                    shared_export_add(p, *tag_types, name, kind, index);
+            }
+            break;
+        default:
+            break;
+        }
+        if (!ok)
+            return false;
+        if (!r.ok)
+            return fail(p, "malformed section");
+    }
+    shared_flags_read(p->l, p->file,
+                      reader_of(p->sections[0].payload, p->sections[0].size));
+    return true;
+}
+
 } // namespace
 
 uint32_t file_add(Link *l, Text name, const uint8_t *data, size_t size,
@@ -1707,6 +1841,34 @@ uint32_t file_add(Link *l, Text name, const uint8_t *data, size_t size,
     f.live = !lazy;
     l->files.push_back(f);
     return l->files.size() - 1;
+}
+
+bool is_shared_module(const uint8_t *data, size_t size)
+{
+    if (size < 8 || memcmp(data, "\0asm", 4) != 0)
+        return false;
+    Reader r = reader_of(data + 8, size - 8);
+    if (read_u8(&r) != static_cast<uint8_t>(wasm::SectionId::Custom))
+        return false;
+    read_u32(&r);
+    const Text name = read_text(&r);
+    return r.ok && text_is(name, "dylink.0");
+}
+
+/* a module the loader will bring: what it exports, and nothing in the output
+   but its name */
+void shared_file_parse(Link *l, uint32_t file)
+{
+    Parse p = {};
+    common::vector<uint32_t> tag_types = {};
+
+    l->files[file].parsed = true;
+    p.l = l;
+    p.file = file;
+    if (shared_read(&p, &tag_types))
+        l->shared_files.push_back(file);
+    tag_types.release();
+    parse_release(&p);
 }
 
 void object_parse(Link *l, uint32_t file)

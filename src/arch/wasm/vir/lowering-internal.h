@@ -210,6 +210,8 @@ VPRIV void function_declare(Lowering *lowering, uint32_t reference,
 VPRIV int call_jump_kind(Lowering *lowering, const vir::Insn *call);
 VPRIV void setjmp_region_open(Lowering *lowering);
 VPRIV void setjmp_catch_lower(Lowering *lowering);
+VPRIV void library_data_push(Lowering *lowering, const char *name);
+VPRIV void label_push(Lowering *lowering, const char *label, uint32_t number);
 VPRIV void library_thread_local_push(Lowering *lowering, const char *name);
 VPRIV void thread_local_push(Lowering *lowering, uint32_t reference);
 VPRIV void declaration_add(Lowering *lowering, const char *directive,

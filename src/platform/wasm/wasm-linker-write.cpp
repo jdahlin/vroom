@@ -53,6 +53,31 @@ void put_pointer_const(Link *l, common::Buffer *b, uint64_t value)
     put(b, wasm::op_end);
 }
 
+/* a constant expression: so far above __memory_base or __table_base; the
+   place itself in a module at a known address */
+void put_based_const(Link *l, common::Buffer *b, uint32_t base, uint64_t value)
+{
+    if (!l->options.is_pic) {
+        put_pointer_const(l, b, value);
+        return;
+    }
+    put(b, wasm::op_global_get);
+    put_uleb(b, l->symbols[base].index);
+    if (value) {
+        /* (needs extended-const; without it `value` is 0) */
+        if (l->options.is_64) {
+            put(b, wasm::op_i64_const);
+            put_sleb(b, static_cast<int64_t>(value));
+            put(b, 0x7c); /* i64.add */
+        } else {
+            put(b, wasm::op_i32_const);
+            put_sleb(b, static_cast<int32_t>(static_cast<uint32_t>(value)));
+            put(b, 0x6a); /* i32.add */
+        }
+    }
+    put(b, wasm::op_end);
+}
+
 void put_limits(common::Buffer *b, uint32_t flags, uint64_t minimum,
                 uint64_t maximum)
 {
@@ -75,6 +100,13 @@ void custom_emit(Link *l, Text name, const common::Buffer &body)
     put_uleb(&l->out, common::leb128_unsigned_length(name.n) + name.n + body.n);
     put_text(&l->out, name);
     common::buffer_append(&l->out, body.p, body.n);
+}
+
+void subsection_emit(common::Buffer *to, uint8_t id, const common::Buffer &body)
+{
+    put(to, id);
+    put_uleb(to, body.n);
+    common::buffer_append(to, body.p, body.n);
 }
 
 /* ---------------- relocations ---------------- */
@@ -111,6 +143,8 @@ uint32_t element_index_of(Link *l, const Symbol &s)
         return s.index;
     return 0;
 }
+
+} // namespace
 
 uint64_t relocation_value(Link *l, uint32_t chunk, const Relocation &reloc)
 {
@@ -192,6 +226,9 @@ uint64_t relocation_value(Link *l, uint32_t chunk, const Relocation &reloc)
     }
 }
 
+namespace
+{
+
 /* the chunk's bytes at `to`, relocated */
 void chunk_write(Link *l, uint32_t chunk, uint8_t *to)
 {
@@ -244,6 +281,90 @@ uint32_t memory_flags(Link *l)
     return flags;
 }
 
+/* "dylink.0", the first section: what the loader has to know
+   (tool-conventions, DynamicLinking.md) */
+void dylink_section_write(Link *l)
+{
+    if (!l->options.is_pic && l->shared_files.empty() &&
+        l->options.unresolved != Unresolved::ImportDynamic)
+        return;
+    common::Buffer b = {};
+    common::Buffer part = {};
+    put_uleb(&part, l->static_size);
+    put_uleb(&part, l->static_alignment);
+    put_uleb(&part, l->table_entries.size());
+    put_uleb(&part, 0);
+    subsection_emit(&b, 1, part);
+    if (!l->shared_files.empty()) {
+        part.n = 0;
+        put_uleb(&part, l->shared_files.size());
+        for (uint32_t file : l->shared_files) {
+            Text name = l->files[file].name;
+            for (uint32_t i = name.n; i; i--)
+                if (name.p[i - 1] == '/') {
+                    name.p += i;
+                    name.n -= i;
+                    break;
+                }
+            put_text(&part, name);
+        }
+        subsection_emit(&b, 2, part);
+    }
+    /* thread-local exports, whose value is above __tls_base, and weak
+       imports, which may stay undefined */
+    common::Buffer exported = {};
+    common::Buffer imported = {};
+    uint32_t export_count = 0;
+    uint32_t import_count = 0;
+    for (uint32_t id : l->symbol_order) {
+        const Symbol &s = l->symbols[id];
+        if (!symbol_is_live(l, s))
+            continue;
+        if (s.kind == wasm::SymbolKind::Data && symbol_is_exported(l, s) &&
+            (s.flags & wasm::symbol_tls)) {
+            put_text(&exported, s.name);
+            put_uleb(&exported, s.flags);
+            export_count++;
+        }
+        if (symbol_is_undefined(s) && symbol_is_weak(s)) {
+            Text module = text_of("env");
+            Text name = s.name;
+            if (s.has_import_module)
+                module = s.import_module;
+            if (s.has_import_name)
+                name = s.import_name;
+            put_text(&imported, module);
+            put_text(&imported, name);
+            put_uleb(&imported, s.flags);
+            import_count++;
+        }
+    }
+    if (export_count) {
+        part.n = 0;
+        put_uleb(&part, export_count);
+        common::buffer_append(&part, exported.p, exported.n);
+        subsection_emit(&b, 3, part);
+    }
+    if (import_count) {
+        part.n = 0;
+        put_uleb(&part, import_count);
+        common::buffer_append(&part, imported.p, imported.n);
+        subsection_emit(&b, 4, part);
+    }
+    if (!l->options.runtime_paths.empty()) {
+        part.n = 0;
+        put_uleb(&part, l->options.runtime_paths.size());
+        for (const Text &path : l->options.runtime_paths)
+            put_text(&part, path);
+        subsection_emit(&b, 5, part);
+    }
+    custom_emit(l, text_of("dylink.0"), b);
+    common::buffer_release(&imported);
+    common::buffer_release(&exported);
+    common::buffer_release(&part);
+    common::buffer_release(&b);
+}
+
 void type_section_write(Link *l)
 {
     if (l->types.empty())
@@ -265,7 +386,7 @@ void type_section_write(Link *l)
 
 void import_section_write(Link *l)
 {
-    uint32_t count = l->imports.size();
+    uint32_t count = l->imports.size() + l->got_imports.size();
     if (l->options.import_memory)
         count++;
     if (!count)
@@ -319,6 +440,20 @@ void import_section_write(Link *l)
             break;
         }
         }
+    }
+    for (uint32_t id : l->got_imports) {
+        const Symbol &s = l->symbols[id];
+        const char *module = "GOT.mem";
+        if (s.kind == wasm::SymbolKind::Function)
+            module = "GOT.func";
+        put_text(&b, text_of(module));
+        put_text(&b, s.name);
+        put(&b, wasm::external_global);
+        if (l->options.is_64)
+            put(&b, wasm::type_i64);
+        else
+            put(&b, wasm::type_i32);
+        put(&b, 1); /* mutable: the loader sets it once it knows */
     }
     section_emit(l, wasm::SectionId::Import, b);
     common::buffer_release(&b);
@@ -400,9 +535,15 @@ void global_section_write(Link *l)
         const Symbol &s = l->symbols[id];
         bool tls = (s.flags & wasm::symbol_tls) != 0;
         put(&b, pointer);
-        /* (a thread sets its own in __wasm_apply_global_tls_relocs) */
-        put(&b, static_cast<uint8_t>(tls && l->options.shared_memory &&
-                                     !s.is_stub));
+        /* (a thread sets its own in __wasm_apply_global_tls_relocs, and
+           __wasm_apply_global_relocs those above a base) */
+        const bool is_function = s.kind == wasm::SymbolKind::Function;
+        const bool based = l->options.is_pic && !tls && !s.is_stub &&
+                           (is_function || symbol_is_defined(s));
+        bool is_mutable = tls && l->options.shared_memory;
+        if (l->options.is_pic && !tls && !l->extended_const)
+            is_mutable = true;
+        put(&b, static_cast<uint8_t>(is_mutable && !s.is_stub));
         uint64_t value = 0;
         if (s.kind == wasm::SymbolKind::Function) {
             if (table_index_of(l, s) != none)
@@ -415,7 +556,12 @@ void global_section_write(Link *l)
         } else if (symbol_is_defined(s)) {
             value = s.value;
         }
-        put_pointer_const(l, &b, value);
+        if (based && l->extended_const && is_function)
+            put_based_const(l, &b, l->known.table_base, value);
+        else if (based && l->extended_const)
+            put_based_const(l, &b, l->known.memory_base, value);
+        else
+            put_pointer_const(l, &b, value);
     }
     for (uint32_t id : l->address_globals) {
         put(&b, pointer);
@@ -464,7 +610,7 @@ void element_section_write(Link *l)
     } else {
         put_uleb(&b, 0);
     }
-    put_pointer_const(l, &b, l->options.table_base);
+    put_based_const(l, &b, l->known.table_base, l->options.table_base);
     if (table)
         put(&b, 0); /* the kind: function */
     put_uleb(&b, l->table_entries.size());
@@ -534,7 +680,7 @@ void data_section_write(Link *l)
             put_uleb(&b, wasm::data_passive);
         } else {
             put_uleb(&b, 0);
-            put_pointer_const(l, &b, s.start);
+            put_based_const(l, &b, l->known.memory_base, s.start);
         }
         put_uleb(&b, s.size);
         size_t at = b.n;
@@ -627,6 +773,12 @@ void name_section_write(Link *l)
         put_text(&names, symbol_display(l, s.name));
         count++;
     }
+    for (uint32_t id : l->got_imports) {
+        const Symbol &s = l->symbols[id];
+        put_uleb(&names, s.got_index);
+        put_text(&names, symbol_display(l, s.name));
+        count++;
+    }
     for (uint32_t global : l->output_globals) {
         Global g = l->globals[global];
         if (!g.name.n)
@@ -638,6 +790,9 @@ void name_section_write(Link *l)
     for (uint32_t id : l->got_symbols) {
         Symbol s = l->symbols[id];
         Text shown = symbol_display(l, s.name);
+        if (s.kind == wasm::SymbolKind::Function && s.chunk != none &&
+            l->chunks[s.chunk].debug_name.n)
+            shown = l->chunks[s.chunk].debug_name;
         const char *prefix = "GOT.data.internal.";
         if (s.kind == wasm::SymbolKind::Function)
             prefix = "GOT.func.internal.";
@@ -733,6 +888,7 @@ void module_write(Link *l)
 {
     const std::array<uint8_t, 8> header = {0, 'a', 's', 'm', 1, 0, 0, 0};
     common::buffer_append(&l->out, header.data(), header.size());
+    dylink_section_write(l);
     type_section_write(l);
     import_section_write(l);
     function_section_write(l);

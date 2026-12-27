@@ -404,8 +404,7 @@ one pointer, and has the scope placement instead.
     program at both widths: identical modules, right output under node 26.
     ASan+UBSan over 2,100 corrupted objects and archives: no report, no
     hang.
-  - **Not there**: `-r`, `-shared`, `-pie` and `--experimental-pic` (not
-    needed for static programs), LTO bitcode inputs ("unknown file type"),
+  - **Not there**: `-r`, LTO bitcode inputs ("unknown file type"),
     thin archives, thread-local data initialized with the address of a
     symbol reached through the GOT (an error).  A function signature
     mismatch is a warning; wasm-ld also makes a trapping stub.  The name
@@ -501,3 +500,15 @@ one pointer, and has the scope placement instead.
   pass in node (3,111 tests, 162 of them skipped by CPython itself).  Left
   of W15: `vlink -shared`, for loadable modules, which `test_call` and
   `test_capi` want.
+- 2026-12-27, **W15: loadable modules.**  `v++ -fPIC` addresses a symbol from
+  `__memory_base` and `__table_base` or through `GOT.mem` and `GOT.func`, and
+  `vlink` makes modules (`-shared`, `-pie`, a main module by
+  `--unresolved-symbols=import-dynamic`) and takes them as inputs
+  (`-Bdynamic`, `-l`, `-rpath`): of 1,728 links compared with wasm-ld 24, both
+  widths, with threads and `extended-const`, each gives the same bytes or fails
+  alike (24 name another of two errors).  emcc's
+  `MAIN_MODULE`/`SIDE_MODULE` programs run in node with `dlopen` and with a
+  module named at link time (virtual calls, exceptions, function pointers and
+  data across the two), -O0 to -O3, wasm32 and wasm64.  Definitions are hidden
+  by default now, as clang's driver has it, and the assembler has `.incbin`
+  and `.dc`.  Left: CPython with its extension modules.

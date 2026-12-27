@@ -1,0 +1,14 @@
+failed
+wasm-ld: error: pic-other32.o: undefined symbol: operator delete(void*, unsigned long)
+wasm-ld: error: pic-other32.o: relocation R_WASM_MEMORY_ADDR_REL_SLEB is not supported against an undefined symbol `hid`
+wasm-ld: error: pic-other32.o: undefined symbol: hid
+wasm-ld: error: pic-other32.o: undefined symbol: own_fn
+wasm-ld: error: pic-other32.o: undefined symbol: __heap_base
+wasm-ld: error: pic-other32.o: undefined symbol: ext_data
+wasm-ld: error: pic-other32.o: undefined symbol: __cxa_atexit
+wasm-ld: error: pic-other32.o: undefined symbol: ext_fn
+wasm-ld: error: pic-other32.o: undefined symbol: own_fn
+wasm-ld: error: pic-other32.o: undefined symbol: ext_data
+wasm-ld: error: pic-other32.o: undefined symbol: hid
+wasm-ld: error: pic-other32.o: undefined symbol: own_data
+wasm-ld: error: pic-other32.o: undefined symbol: vtable for __cxxabiv1::__class_type_info

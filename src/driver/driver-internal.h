@@ -162,6 +162,7 @@ struct Job {
         finite_loops, /* -ffinite-loops 1, -fno-finite-loops -1; 0: by the language */
         no_red_zone, /* -mno-red-zone: nothing below the stack pointer (x86-64) */
         default_visibility, /* -fvisibility=: STV_*; internal is hidden, as clang */
+        has_visibility,     /* -fvisibility= was given */
         inlines_hidden,     /* -f[no-]visibility-inlines-hidden */
         merge_constants; /* -f[no-]merge-all-constants (C++) */
     X86Features x64_features, x64_features_disabled, x64_features_raw,
@@ -248,6 +249,15 @@ VPRIV int depfile_write(const pp::Context *p, const char *cwd,
                         const char *depfile, const char *target, int nosys,
                         int phony, const char *first, const char *out,
                         int outfd, int errfd);
+/* a definition's visibility where no attribute gives it: clang's driver makes
+   it hidden for WebAssembly */
+static inline int symbol_visibility(const struct driver::Job *job)
+{
+    if (job->target_wasm && !job->has_visibility)
+        return obj::StvHidden;
+    return job->default_visibility;
+}
+
 /* exceptions on: C++ unless -fno-exceptions, C with -fexceptions (clang's defaults) */
 static inline int exceptions(const struct driver::Job *job)
 {

@@ -182,8 +182,8 @@ static bool has_threads(const Lowering *lowering)
     return (lowering->features & ::wasm::FeatureAtomics) != 0;
 }
 
-/* one of the linker's globals of a thread's variables: where they are, of an
-   address's type and set by each thread, or their size or alignment */
+/* one of the linker's globals: __tls_base, set by each thread, or a constant
+   (the size and alignment of a thread's variables, the bases above) */
 VPRIV void thread_global_declare(Lowering *lowering, const char *name)
 {
     const bool is_base = !strcmp(name, "__tls_base");
@@ -200,39 +200,127 @@ VPRIV void thread_global_declare(Lowering *lowering, const char *name)
     declaration_add(lowering, "\t.globaltype\t", name, type);
 }
 
-/* before the symbol's constant, and after it */
-static void thread_local_begin(Lowering *lowering)
+/* How code reaches a symbol.  In a module at an address the loader chooses
+   (-fPIC, -fpie): what the module defines is so far above __memory_base, a
+   function's place in the table above __table_base; what another module may
+   define is an imported global's value, GOT.mem's or GOT.func's. */
+enum class Reach : uint8_t {
+    Constant,
+    MemoryBase,
+    TableBase,
+    Got,
+    Thread,
+    GotThread
+};
+
+static bool is_position_independent(const Lowering *lowering)
 {
-    if (has_threads(lowering)) {
-        thread_global_declare(lowering, "__tls_base");
-        line(lowering, "global.get\t__tls_base");
+    return lowering->unit->o->pic != 0;
+}
+
+/* before the symbol's name, and after it */
+static void symbol_begin(Lowering *lowering, Reach reach)
+{
+    const char *base = nullptr;
+
+    switch (reach) {
+    case Reach::Got:
+    case Reach::GotThread:
+        common::vtext_string_append(lowering->out, "\tglobal.get\t");
+        return;
+    case Reach::MemoryBase:
+        base = "__memory_base";
+        break;
+    case Reach::TableBase:
+        base = "__table_base";
+        break;
+    case Reach::Thread:
+        base = "__tls_base";
+        break;
+    case Reach::Constant:
+        break;
+    }
+    if (base) {
+        thread_global_declare(lowering, base);
+        common::buffer_format_append(lowering->out, "\tglobal.get\t%s\n", base);
     }
     common::buffer_format_append(lowering->out, "\t%s.const\t",
                                  address_type(lowering));
 }
 
-static void thread_local_end(Lowering *lowering)
+static void symbol_end(Lowering *lowering, Reach reach, int64_t offset = 0)
 {
-    if (!has_threads(lowering)) {
-        common::vtext_char_append(lowering->out, '\n');
-        return;
-    }
-    common::vtext_string_append(lowering->out, "@TLSREL\n");
-    address_add(lowering);
+    static constexpr std::array<const char *, 6> relocations = {
+        "", "@MBREL", "@TBREL", "@GOT", "@TLSREL", "@GOT@TLS"};
+
+    common::buffer_format_append(lowering->out, "%s",
+                                 relocations[std::to_underlying(reach)]);
+    if (offset)
+        common::buffer_format_append(lowering->out, "%+lld",
+                                     static_cast<long long>(offset));
+    common::vtext_char_append(lowering->out, '\n');
+    if (reach == Reach::MemoryBase || reach == Reach::TableBase ||
+        reach == Reach::Thread)
+        address_add(lowering);
 }
 
 VPRIV void thread_local_push(Lowering *lowering, uint32_t reference)
 {
-    thread_local_begin(lowering);
+    const bool is_got = is_position_independent(lowering) &&
+                        codegen_symbol_needs_got(lowering->unit, reference);
+    Reach reach = Reach::Constant;
+
+    if (has_threads(lowering) && is_got)
+        reach = Reach::GotThread;
+    else if (has_threads(lowering))
+        reach = Reach::Thread;
+    else if (is_got)
+        reach = Reach::Got;
+    else if (is_position_independent(lowering))
+        reach = Reach::MemoryBase;
+    symbol_begin(lowering, reach);
     codegen_reference_name_append(lowering->unit, lowering->out, reference);
-    thread_local_end(lowering);
+    symbol_end(lowering, reach);
 }
 
+/* (one of another module's) */
 VPRIV void library_thread_local_push(Lowering *lowering, const char *name)
 {
-    thread_local_begin(lowering);
+    Reach reach = Reach::Constant;
+
+    if (has_threads(lowering) && is_position_independent(lowering))
+        reach = Reach::GotThread;
+    else if (has_threads(lowering))
+        reach = Reach::Thread;
+    else if (is_position_independent(lowering))
+        reach = Reach::Got;
+    symbol_begin(lowering, reach);
     common::vtext_string_append(lowering->out, name);
-    thread_local_end(lowering);
+    symbol_end(lowering, reach);
+}
+
+/* the address of data the library defines */
+VPRIV void library_data_push(Lowering *lowering, const char *name)
+{
+    Reach reach = Reach::Constant;
+
+    if (is_position_independent(lowering))
+        reach = Reach::Got;
+    symbol_begin(lowering, reach);
+    common::vtext_string_append(lowering->out, name);
+    symbol_end(lowering, reach);
+}
+
+/* the address of the unit's own data with this label and number */
+VPRIV void label_push(Lowering *lowering, const char *label, uint32_t number)
+{
+    Reach reach = Reach::Constant;
+
+    if (is_position_independent(lowering))
+        reach = Reach::MemoryBase;
+    symbol_begin(lowering, reach);
+    common::buffer_format_append(lowering->out, "%s%u", label, number);
+    symbol_end(lowering, reach);
 }
 
 /* a float constant: a hexadecimal literal, which the assembler reads back
@@ -325,16 +413,30 @@ VPRIV void value_push(Lowering *lowering, uint32_t value)
 
         if (kind >= CodegenReferenceTlsLe)
             fail(lowering, "a thread-local reference");
-        if (reference_is_function(lowering, in->a)) {
+        const bool is_function = reference_is_function(lowering, in->a);
+        if (is_function) {
             if (addend)
                 fail(lowering, "a function's address with an offset");
             function_reference_declare(lowering, in->a);
         }
-        common::vtext_char_append(out, '\t');
-        common::vtext_string_append(out, address_type(lowering));
-        common::vtext_string_append(out, ".const\t");
-        codegen_reference_offset_append(lowering->unit, out, in->a, addend);
-        common::vtext_char_append(out, '\n');
+        Reach reach = Reach::Constant;
+        if (is_position_independent(lowering) &&
+            codegen_symbol_needs_got(lowering->unit, in->a))
+            reach = Reach::Got;
+        else if (is_position_independent(lowering) && is_function)
+            reach = Reach::TableBase;
+        else if (is_position_independent(lowering))
+            reach = Reach::MemoryBase;
+        symbol_begin(lowering, reach);
+        codegen_reference_name_append(lowering->unit, out, in->a);
+        if (reach == Reach::Got)
+            symbol_end(lowering, reach);
+        else
+            symbol_end(lowering, reach, addend);
+        if (reach == Reach::Got && addend) {
+            address_constant(lowering, addend);
+            address_add(lowering);
+        }
         address_widen(lowering);
         return;
     }

@@ -72,7 +72,8 @@ static void job_assemble_wasm(driver::Job *job, const driver::Environment *env,
         .wasm32 = job->target_wasm == 32,
         .emscripten = job->target_wasm_os == driver::WasmOsEmscripten,
         .mvp_call_indirect = !(job->wasm_features & table_features),
-        .file_name = job->main_file};
+        .file_name = job->main_file,
+        .directory = env->cwd};
     uint8_t *made = nullptr;
     size_t size = 0;
     std::array<char, 512> message{};
@@ -573,7 +574,7 @@ static cc::Options job_build_cc_options(const driver::Job *job,
                : job->pic        ? 2
                : job->pie        ? 1
                                  : 0,
-        .default_visibility = job->default_visibility,
+        .default_visibility = driver::symbol_visibility(job),
         .inlines_hidden = job->inlines_hidden,
         .merge_constants = job->merge_constants,
         .pfe_m = job->patchable_entry_before,
