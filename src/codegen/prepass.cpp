@@ -97,7 +97,7 @@ VPRIV bool codegen_target_supports_sve(cc::Unit *c)
 VPRIV bool codegen_target_supports_bitint(cc::Unit *c)
 {
     if (PP_IS_X86_64(c->o->target) || c->o->target == pp::PpLinuxAarch64 ||
-        c->o->target == pp::PpDarwin)
+        c->o->target == pp::PpDarwin || CODEGEN_IS_WASM(c))
         return true;
     for (uint32_t i = 1; i < codegen_symbol_count(c); i++) {
         const cc::Sym *s = &c->syms[i];

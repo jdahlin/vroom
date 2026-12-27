@@ -211,7 +211,8 @@ CC_PRIVATE cc::AstQualifiedType type_bitint(cc::Context *c, unsigned bits,
         kind = cc::AstTypeInt128;
     }
     unsigned int selected_2 = 0;
-    if (size > 8 && CC_X86_64(c)) {
+    /* (WebAssembly, as clang: a wide one is aligned as long long) */
+    if (size > 8 && (CC_X86_64(c) || PP_IS_WASM(c->o->target))) {
         selected_2 = 8;
     } else {
         selected_2 = size;

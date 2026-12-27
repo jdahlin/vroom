@@ -552,8 +552,10 @@ VPRIV bool virbuild_small_vector_result(CodegenContext *e,
                                         uint32_t *es, uint32_t *stride)
 {
     cc::Unit *c = e->compile_context;
-    if (CODEGEN_IS_X64(c) || !codegen_type_is_vector(c, t) ||
-        codegen_type_is_bool_vector(c, t) || codegen_type_size(c, t) > 4)
+    /* (WebAssembly: such a vector is in memory, arch/wasm/codegen/abi.cpp) */
+    if (CODEGEN_IS_X64(c) || CODEGEN_IS_WASM(c) ||
+        !codegen_type_is_vector(c, t) || codegen_type_is_bool_vector(c, t) ||
+        codegen_type_size(c, t) > 4)
         return false;
     auto size = static_cast<uint32_t>(codegen_type_size(c, t));
     *n = T(c, t)->n;
@@ -615,7 +617,8 @@ VPRIV int virbuild_bool_vector_result(CodegenContext *e, cc::AstQualifiedType t,
                                       uint32_t *n)
 {
     cc::Unit *c = e->compile_context;
-    if (CODEGEN_IS_X64(c) || !codegen_type_is_bool_vector(c, t))
+    if (CODEGEN_IS_X64(c) || CODEGEN_IS_WASM(c) ||
+        !codegen_type_is_bool_vector(c, t))
         return 0;
     *n = T(c, t)->n;
     if (*n == 1) /* (as a record of one byte: in w0) */
@@ -1105,8 +1108,8 @@ static uint32_t virbuild_call_signature_make(CodegenContext *e,
             r.eightbyte_count = static_cast<uint8_t>(lanes);
             for (auto &piece_class : r.classes)
                 piece_class = WalkArgumentInteger;
-        } else if (!CODEGEN_IS_X64(c) && codegen_type_is_bool_vector(c, rt) &&
-                   T(c, rt)->n != 1) {
+        } else if (!CODEGEN_IS_X64(c) && !CODEGEN_IS_WASM(c) &&
+                   codegen_type_is_bool_vector(c, rt) && T(c, rt)->n != 1) {
             snprintf(context->failure_detail, sizeof context->failure_detail,
                      "a64 boolean vector result of %u lanes", T(c, rt)->n);
             virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
