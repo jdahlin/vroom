@@ -1102,6 +1102,10 @@ bool TemplateRules::deduce_or_base(Type p, Type a,
         return true;
     OwnedArray<Class> bases;
     base_matches(*derived, context.specialization(*pattern), bases);
+    /* (a unit that does not define the class has it without any: it depends
+       on the definition when there is one) */
+    if (context.watch() && !bases.empty())
+        context.uses_defined(*derived);
     OwnedArray<Deduced> only;
     Optional<Class> matched;
     /* (the list grows: a base that gives no deduction has its own bases
@@ -1137,7 +1141,10 @@ bool TemplateRules::deduce_or_base(Type p, Type a,
 void TemplateRules::base_matches(Class derived, Specialization pattern,
                                  OwnedArray<Class> &found) const
 {
-    for (BaseClass b : derived.bases()) {
+    context.aside(true);
+    BaseList direct = derived.bases();
+    context.aside(false);
+    for (BaseClass b : direct) {
         auto of = b.base.specialization();
         if (!of || (!pattern.of().parameter_position() &&
                     !(Declaration(of->of()) == Declaration(pattern.of())))) {

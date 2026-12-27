@@ -3,4 +3,11 @@
 #include "leaning-derived.h"
 struct Drawn : other::Root {
 };
+struct Turns {
+    operator long() const;
+};
+struct Turned : Turns {
+};
+struct Crate : Boxed<int> {
+};
 #endif
