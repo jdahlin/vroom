@@ -386,9 +386,17 @@ bool PassingRules::vector(const VectorShape &of, bool result,
 {
     using Lane = VectorShape::Lane;
     Extent extent = {.size = of.size, .align = of.align};
-    /* (WebAssembly: LLVM's choice, by whether there is simd128: not yet) */
-    if (vir::target_is_wasm(target))
-        return false;
+    /* WebAssembly, as the C front end here (arch/wasm/codegen/abi.cpp): one
+       of 16 bytes is one v128, any other in memory, which no other
+       compiler defines */
+    if (vir::target_is_wasm(target)) {
+        if (of.lane == Lane::Bit)
+            return false;
+        out = in_memory(extent, result);
+        if (of.size == 16)
+            out = one_register(vir::VirClassV128, of.size, of.align);
+        return true;
+    }
     if (microsoft) {
         /* (of 16 bytes or more an argument is by the address of a copy as
            any other, a result in xmm0, a wider one through a pointer; 8 or
