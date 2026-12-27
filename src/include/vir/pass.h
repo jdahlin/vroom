@@ -251,6 +251,8 @@ bool float_extremes_run(vir::Function *f, vir::PassContext *ctx);
 bool unread_stores_run(vir::Function *f, vir::PassContext *ctx);
 /* two floats that a loop carries and computes alike are two lanes (vir/pass/loop-pairs.cpp) */
 bool loop_pairs_run(vir::Function *f, vir::PassContext *ctx);
+/* what straight code computes alike is computed in lanes (vir/pass/slp.cpp) */
+bool slp_run(vir::Function *f, vir::PassContext *ctx);
 /* two floats computed alike and stored side by side are two lanes (vir/pass/float-pairs.cpp) */
 bool float_pairs_run(vir::Function *f, vir::PassContext *ctx);
 /* two chained compares of floats side by side in memory are one of two lanes

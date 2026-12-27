@@ -542,6 +542,8 @@ enum { CcDisabledBuiltinWords = 6 }; /* generated libbuiltins.h indices */
       1) /* the prologue moves to the paths that need a frame */                \
     X(vectorize, "vectorize",                                                   \
       2) /* the loop vectorizer (vir/pass/vectorize.cpp) */                     \
+    X(slp_vectorize, "slp-vectorize",                                           \
+      2) /* VIR: straight code in lanes (vir/pass/slp.cpp) */                   \
     X(unroll_loops, "unroll-loops",                                             \
       2) /* VIR: small counted loops run several rounds at a time */            \
     X(hoist_loop_constants, "hoist-loop-constants",                             \

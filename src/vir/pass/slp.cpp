@@ -1,0 +1,1259 @@
+/*
+ * slp (from -O2; x86-64): what straight code computes several times alike is computed once, in the
+ * lanes of vectors.
+ *
+ *     v2 = load.8 p                       v2:f64x2 = load.8 p
+ *     v3 = fmul v2, v0                    v3 = fmul v2, (v0, v0)
+ *     store.8 q, v3                =>     store.8 q, v3
+ *     v4 = load.8 p+8
+ *     v5 = fmul v4, v0
+ *     store.8 q+8, v5
+ *
+ * Two doubles or longs, four floats or ints.  It starts from
+ *   - stores side by side in memory, and
+ *   - the terms of a sum of doubles (`s + f(x) + f(y)`: the sum itself keeps its order),
+ * and goes from their values back to the operands.  Each set of values, one a lane, is a group:
+ *   - one operation, or additions in some lanes and subtractions in the others (a - b is a + -b,
+ *     and the signs are one xor),
+ *   - loads side by side,
+ *   - lanes of other groups in another order, one shuffle, or
+ *   - gathered: put together of scalars or constants.
+ * A value is in one group at most, and a group serves every reader, so all that starts in a block
+ * makes one graph: the butterfly of a Fourier transform stores eight numbers made of the same
+ * eight.  A value that something else still reads is taken out of its lane.
+ *
+ * What hangs together is made when it is fewer instructions than the scalars are (costs
+ * below; a division counts for several).  If it is not, the start that gains least alone is given up and
+ * the rest looked at again.
+ *
+ * Then the block is written again with each group as one instruction.  A group is made where its
+ * last member was, or earlier when something reads it before, behind everything that it depends on:
+ * its operands and the accesses of the same memory.  When two groups wait for each other there is
+ * no such order, and a start is given up likewise.
+ *
+ * Within a block, between calls and other effects.  A load of what the block stored in smaller
+ * pieces is no group: the processor cannot forward those to it.
+ *
+ * As LLVM's SLP vectorizer, whose graph this is; float-pairs and loop-pairs do two floats, half a
+ * vector, for which most of these costs differ.
+ */
+#include <algorithm>
+#include <array>
+#include <climits>
+
+#include "common/scoped-cleanup.h"
+#include "vir/alias.h"
+#include "vir/byte-shuffle.h"
+#include "vir/edit.h"
+#include "vir/pass.h"
+#include "accessed-bytes.h"
+
+namespace vir
+{
+
+namespace
+{
+
+constexpr uint32_t LANES_MAX = 4, GROUPS_MAX = 512, STARTS_MAX = 64,
+                   REGION_MAX = 4096, ACCESSES_MAX = 512, ROOTS_MAX = 128,
+                   DEPTH_MAX = 24, SCORE_DEPTH = 2;
+constexpr uint32_t NONE = ~uint32_t{0};
+/* what a graph has to save: the move out of the upper lane of a sum's term is on the way to the
+   result, where the scalar was there at once */
+constexpr int GAIN_LEAST = 1, GAIN_LEAST_SUM = 3;
+
+using Lanes = std::array<uint32_t, LANES_MAX>;
+
+enum class GroupKind : uint8_t { Operation, Load, Store, Gather };
+
+struct Group {
+    GroupKind kind = GroupKind::Gather;
+    uint8_t negated = 0; /* the lanes that subtract among additions */
+    vir::Op op = vir::Op::Nop;
+    vir::Type type = vir::Type::Void; /* of the vector */
+    uint32_t count = 0;               /* lanes */
+    Lanes lanes = {};
+    std::array<uint32_t, 2> operands = {NONE, NONE}; /* groups */
+    uint32_t part = 0; /* the first group of what hangs together */
+    uint32_t value = 0;
+    uint8_t state = 0;
+};
+
+/* the values that a graph starts from: stores, or terms of a sum */
+struct Start {
+    Lanes lanes = {};
+    uint32_t count = 0;
+    int alone = 0; /* what it gains without the others */
+};
+
+/* an address as base + index * scale + offset */
+struct Address {
+    uint32_t base = 0, index = 0, extension = 0;
+    uint64_t scale = 0;
+    uint64_t offset = 0;
+};
+
+struct Access {
+    uint32_t insn = 0;
+    Bytes bytes;
+};
+
+vir::Type vector_type(vir::Type lane)
+{
+    switch (lane) {
+    case vir::Type::F64:
+        return vir::Type::F64x2;
+    case vir::Type::F32:
+        return vir::Type::F32x4;
+    case vir::Type::I32:
+        return vir::Type::I32x4;
+    case vir::Type::I64:
+        return vir::Type::I64x2;
+    default:
+        return vir::Type::Void;
+    }
+}
+
+bool is_float(vir::Type lane)
+{
+    return lane == vir::Type::F64 || lane == vir::Type::F32;
+}
+
+bool is_shift(vir::Op op)
+{
+    return op == vir::Op::Shl || op == vir::Op::Lshr || op == vir::Op::Ashr;
+}
+
+bool is_unary(vir::Op op)
+{
+    return op == vir::Op::Fneg || op == vir::Op::Fabs || op == vir::Op::Fsqrt;
+}
+
+bool commutes(vir::Op op)
+{
+    return op == vir::Op::Fadd || op == vir::Op::Fmul || op == vir::Op::Add ||
+           op == vir::Op::Mul || op == vir::Op::And || op == vir::Op::Or ||
+           op == vir::Op::Xor;
+}
+
+/* whether op is done lane by lane on vectors of `lane` */
+bool has_lanes(vir::Op op, vir::Type lane)
+{
+    switch (op) {
+    case vir::Op::Fadd:
+    case vir::Op::Fsub:
+    case vir::Op::Fmul:
+    case vir::Op::Fdiv:
+    case vir::Op::Fneg:
+    case vir::Op::Fabs:
+    case vir::Op::Fsqrt:
+    case vir::Op::Fmin:
+    case vir::Op::Fmax:
+        return is_float(lane);
+    case vir::Op::Add:
+    case vir::Op::Sub:
+    case vir::Op::And:
+    case vir::Op::Or:
+    case vir::Op::Xor:
+        return lane == vir::Type::I32 || lane == vir::Type::I64;
+    case vir::Op::Mul:
+    case vir::Op::Shl:
+    case vir::Op::Lshr:
+    case vir::Op::Ashr:
+        return lane == vir::Type::I32;
+    default:
+        return false;
+    }
+}
+
+bool are_opposite(vir::Op x, vir::Op y)
+{
+    return (x == vir::Op::Fadd && y == vir::Op::Fsub) ||
+           (x == vir::Op::Fsub && y == vir::Op::Fadd);
+}
+
+struct Slp {
+    vir::Function *f = nullptr;
+    const uint8_t *escaped = nullptr;
+    const uint32_t *uses = nullptr;
+    /* the instructions looked at, and the first value of the loop they are in */
+    uint32_t first = 0, end = 0, loop_first = 0;
+
+    Group *groups = nullptr;
+    uint32_t group_count = 0;
+    /* per instruction of the region */
+    uint32_t *group_of = nullptr;  /* its group, NONE */
+    uint32_t *in_lanes = nullptr;  /* its uses that read its group instead */
+    uint32_t *access_of = nullptr; /* its number in accesses, NONE */
+    uint8_t *state = nullptr;
+
+    std::array<Access, ACCESSES_MAX> accesses = {};
+    uint32_t access_count = 0;
+    std::array<Address, ROOTS_MAX> roots = {};
+    uint32_t root_count = 0;
+    std::array<Start, STARTS_MAX> starts = {};
+    uint32_t start_count = 0;
+
+    bool in_region(uint32_t v) const
+    {
+        return v >= first && v < end;
+    }
+    bool is_constant(uint32_t v) const
+    {
+        const vir::Op op = f->insns[v].op;
+        return op == vir::Op::Iconst || op == vir::Op::Fconst;
+    }
+    uint32_t group(uint32_t v) const
+    {
+        if (!in_region(v))
+            return NONE;
+        return group_of[v - first];
+    }
+
+    bool integer(uint32_t v, uint64_t *k) const;
+    Address address_split(uint32_t v) const;
+    bool access_add(uint32_t v);
+    bool accesses_find();
+    bool conflict(uint32_t x, uint32_t y) const;
+    int64_t apart(uint32_t x, uint32_t y) const;
+    bool are_beside(const Lanes &lanes, uint32_t count) const;
+    bool was_stored(const Lanes &lanes, uint32_t count) const;
+
+    uint32_t score(uint32_t x, uint32_t y, uint32_t depth) const;
+    bool operation_match(const Lanes &lanes, uint32_t count,
+                         uint8_t *negated) const;
+    bool are_independent(const Lanes &lanes, uint32_t count);
+    void operands_order(const Lanes &lanes, uint32_t count, Lanes *a,
+                        Lanes *b) const;
+    uint32_t group_add(const Group &made);
+    uint32_t build(const Lanes &lanes, uint32_t count, uint32_t depth);
+    bool start_build(const Start &start);
+
+    bool shuffle_find(const Group &g, std::array<uint32_t, 2> *from,
+                      ByteShuffle *bytes) const;
+    int operation_cost(vir::Op op, vir::Type lane, bool is_vector) const;
+    int gather_cost(const Group &g) const;
+    bool are_overwritten(uint32_t g) const;
+    bool has_folded_loads(const Group &g) const;
+    int gain(const Group &g) const;
+    uint32_t part_of(uint32_t g) const;
+    void parts_join(uint32_t x, uint32_t y);
+    void parts_find();
+    bool still_read(uint32_t v) const;
+
+    void clear();
+    void starts_find();
+    void start_add(const Lanes &lanes, uint32_t count);
+    bool starts_build(uint32_t start, uint32_t count);
+    void start_drop(uint32_t part);
+    bool choose();
+
+    bool value_place(vir::Editor *ed, uint32_t v);
+    bool scalar_place(vir::Editor *ed, uint32_t v);
+    bool group_place(vir::Editor *ed, uint32_t g);
+    bool accesses_place(vir::Editor *ed, uint32_t v);
+    bool place(vir::Editor *ed);
+    void group_make(vir::Editor *ed, Group *g);
+    uint32_t gathered(vir::Editor *ed, const Group &g) const;
+};
+
+/* ---- memory ---- */
+
+bool Slp::integer(uint32_t v, uint64_t *k) const
+{
+    const vir::Insn &in = f->insns[v];
+    if (in.op != vir::Op::Iconst)
+        return false;
+    *k = in.b | static_cast<uint64_t>(in.c) << 32;
+    if (in.type == vir::Type::I32)
+        *k = static_cast<uint64_t>(int64_t{static_cast<int32_t>(in.b)});
+    return true;
+}
+
+/* the constants of an address, those added to its index too: a[j] and a[j + 1] */
+Address Slp::address_split(uint32_t v) const
+{
+    Address address;
+    uint64_t k = 0;
+
+    while (f->insns[v].op == vir::Op::Ptradd && integer(f->insns[v].b, &k))
+        address.offset += k, v = f->insns[v].a;
+    address.base = v;
+    if (f->insns[v].op != vir::Op::Ptradd)
+        return address;
+    uint32_t index = f->insns[v].b;
+    uint32_t base = f->insns[v].a;
+    while (f->insns[base].op == vir::Op::Ptradd &&
+           integer(f->insns[base].b, &k))
+        address.offset += k, base = f->insns[base].a;
+    address.base = base;
+    address.scale = 1;
+    for (;;) {
+        const vir::Insn &in = f->insns[index];
+        const bool wraps =
+            in.type == vir::Type::I32 && !(in.flags & vir::VirInsnFlagNsw);
+        if (in.op == vir::Op::Add && !wraps && integer(in.b, &k)) {
+            address.offset += k * address.scale;
+        } else if (in.op == vir::Op::Sub && !wraps && integer(in.b, &k)) {
+            address.offset -= k * address.scale;
+        } else if (in.op == vir::Op::Mul && in.type == vir::Type::I64 &&
+                   integer(in.b, &k)) {
+            address.scale *= k;
+        } else if (in.op == vir::Op::Shl && in.type == vir::Type::I64 &&
+                   integer(in.b, &k) && k < 64) {
+            address.scale <<= k;
+        } else if (in.op == vir::Op::Ext && !address.extension &&
+                   in.type == vir::Type::I64 &&
+                   f->insns[in.a].type == vir::Type::I32 &&
+                   (in.flags & vir::VirInsnFlagMs) &&
+                   VIR_INSN_FLAG_WIDTH_LOG2(in.flags) == 2) {
+            address.extension = 1;
+        } else {
+            break;
+        }
+        index = in.a;
+    }
+    address.index = index;
+    return address;
+}
+
+bool Slp::access_add(uint32_t v)
+{
+    if (access_count == ACCESSES_MAX)
+        return false;
+    const vir::Insn &in = f->insns[v];
+    Bytes bytes = accessed_bytes(f, in, escaped);
+    if (!bytes.is_private && bytes.root < f->insn_count) {
+        const Address address = address_split(in.a);
+        uint32_t r = 0;
+        while (r < root_count && (roots[r].base != address.base ||
+                                  roots[r].index != address.index ||
+                                  roots[r].extension != address.extension ||
+                                  roots[r].scale != address.scale))
+            r++;
+        if (r == ROOTS_MAX)
+            return false;
+        if (r == root_count)
+            roots[root_count++] = address;
+        /* (behind the values and the slots that accessed_bytes names) */
+        bytes.root = f->insn_count + f->slot_count + r;
+        bytes.offset = static_cast<int64_t>(address.offset);
+    }
+    access_of[v - first] = access_count;
+    accesses[access_count++] = {.insn = v, .bytes = bytes};
+    return true;
+}
+
+bool Slp::accesses_find()
+{
+    access_count = root_count = 0;
+    for (uint32_t v = first; v < end; v++) {
+        access_of[v - first] = NONE;
+        const vir::Op op = f->insns[v].op;
+        if ((op == vir::Op::Load || op == vir::Op::Store) && !access_add(v))
+            return false;
+    }
+    return true;
+}
+
+/* accesses number x and y, one of them a store, may be of the same bytes */
+bool Slp::conflict(uint32_t x, uint32_t y) const
+{
+    const Access &p = accesses[x], &q = accesses[y];
+    return (f->insns[p.insn].op == vir::Op::Store ||
+            f->insns[q.insn].op == vir::Op::Store) &&
+           may_overlap(p.bytes, q.bytes);
+}
+
+/* how many bytes y is behind x in memory, 0 when that is not known */
+int64_t Slp::apart(uint32_t x, uint32_t y) const
+{
+    const Bytes &p = accesses[access_of[x - first]].bytes,
+                &q = accesses[access_of[y - first]].bytes;
+    if (p.root != q.root || p.is_private != q.is_private)
+        return 0;
+    return static_cast<int64_t>(static_cast<uint64_t>(q.offset) -
+                                static_cast<uint64_t>(p.offset));
+}
+
+/* loads, or stores, of whole lanes, one behind the other */
+bool Slp::are_beside(const Lanes &lanes, uint32_t count) const
+{
+    for (uint32_t i = 0; i < count; i++) {
+        const vir::Insn &in = f->insns[lanes[i]];
+        vir::Type lane = in.type;
+        if (in.op == vir::Op::Store)
+            lane = f->insns[in.b].type;
+        if (!in_region(lanes[i]) || access_of[lanes[i] - first] == NONE ||
+            in.op != f->insns[lanes[0]].op ||
+            (1u << VIR_INSN_FLAG_WIDTH_LOG2(in.flags)) != vir::type_size(lane))
+            return false;
+        if (i && apart(lanes[i - 1], lanes[i]) != vir::type_size(lane))
+            return false;
+    }
+    return true;
+}
+
+/* a store in front of the loads wrote some of their bytes */
+bool Slp::was_stored(const Lanes &lanes, uint32_t count) const
+{
+    for (uint32_t i = 0; i < count; i++) {
+        const uint32_t load = access_of[lanes[i] - first];
+        for (uint32_t j = 0; j < load; j++)
+            if (accesses[j].bytes.root == accesses[load].bytes.root &&
+                conflict(j, load))
+                return true;
+    }
+    return false;
+}
+
+/* ---- the graph ---- */
+
+/* how well x and y go side by side in two lanes */
+uint32_t Slp::score(uint32_t x, uint32_t y, uint32_t depth) const
+{
+    const vir::Insn &p = f->insns[x], &q = f->insns[y];
+
+    if (x == y || (is_constant(x) && is_constant(y)))
+        return 2;
+    if (!in_region(x) || !in_region(y) || p.type != q.type)
+        return 0;
+    if (p.op == vir::Op::Load && q.op == vir::Op::Load) {
+        const int64_t distance = apart(x, y);
+        if (distance == vir::type_size(p.type))
+            return 4;
+        return 3 * (distance == -int64_t{vir::type_size(p.type)});
+    }
+    const bool alike = p.op == q.op;
+    if ((!alike && !are_opposite(p.op, q.op)) || !has_lanes(p.op, p.type))
+        return 0;
+    uint32_t sum = 1 + alike;
+    if (!depth)
+        return sum;
+    if (is_unary(p.op) || is_shift(p.op))
+        return sum + score(p.a, q.a, depth - 1);
+    uint32_t operands = score(p.a, q.a, depth - 1) + score(p.b, q.b, depth - 1);
+    if (commutes(p.op) || commutes(q.op))
+        operands = std::max(operands, score(p.a, q.b, depth - 1) +
+                                          score(p.b, q.a, depth - 1));
+    return sum + operands;
+}
+
+/* the values are one operation, or additions and subtractions, done in this region */
+bool Slp::operation_match(const Lanes &lanes, uint32_t count,
+                          uint8_t *negated) const
+{
+    const vir::Insn &low = f->insns[lanes[0]];
+    uint8_t subtracts = 0;
+    bool mixed = false;
+
+    if (!has_lanes(low.op, low.type))
+        return false;
+    for (uint32_t i = 0; i < count; i++) {
+        const vir::Insn &in = f->insns[lanes[i]];
+        if (!in_region(lanes[i]) || in.type != low.type)
+            return false;
+        if (in.op != low.op) {
+            if (!are_opposite(low.op, in.op))
+                return false;
+            mixed = true;
+        }
+        if (in.op == vir::Op::Fsub)
+            subtracts |= static_cast<uint8_t>(1u << i);
+        /* (what an integer operation promises of its result is dropped) */
+        if (is_float(in.type) && in.flags != low.flags)
+            return false;
+        uint64_t k = 0;
+        if (is_shift(in.op) && (in.b != low.b || !integer(in.b, &k)))
+            return false;
+        for (uint32_t j = 0; j < i; j++)
+            if (lanes[i] == lanes[j])
+                return false;
+    }
+    *negated = 0;
+    if (mixed)
+        *negated = subtracts;
+    return true;
+}
+
+/* no value is computed from another one of them */
+bool Slp::are_independent(const Lanes &lanes, uint32_t count)
+{
+    const auto [low, high] =
+        std::minmax_element(lanes.begin(), lanes.begin() + count);
+    uint8_t *read = state;
+
+    std::fill(read + (*low - first), read + (*high - first) + 1, uint8_t{0});
+    for (uint32_t v = *high; v >= *low; v--) {
+        const bool member = std::find(lanes.begin(), lanes.begin() + count,
+                                      v) != lanes.begin() + count;
+        if (member && read[v - first])
+            return false;
+        if (!member && !read[v - first])
+            continue;
+        vir::OperandIterator it = {};
+        vir::operand_iterator_init(&it, f, &f->insns[v], false);
+        for (const uint32_t *o = nullptr;
+             (o = vir::operand_iterator_next(&it));)
+            if (*o >= *low && *o < *high)
+                read[*o - first] = 1;
+    }
+    return true;
+}
+
+/* the operands lane by lane, those of an operation that commutes in the better order */
+void Slp::operands_order(const Lanes &lanes, uint32_t count, Lanes *a,
+                         Lanes *b) const
+{
+    for (uint32_t i = 0; i < count; i++) {
+        const vir::Insn &in = f->insns[lanes[i]];
+        (*a)[i] = in.a, (*b)[i] = in.b;
+        if (!i)
+            continue;
+        uint32_t &x = (*a)[i - 1], &y = (*b)[i - 1];
+        const uint32_t straight = score(x, in.a, SCORE_DEPTH) +
+                                  score(y, in.b, SCORE_DEPTH),
+                       crossed = score(x, in.b, SCORE_DEPTH) +
+                                 score(y, in.a, SCORE_DEPTH);
+        if (crossed <= straight)
+            continue;
+        if (commutes(in.op))
+            (*a)[i] = in.b, (*b)[i] = in.a;
+        else if (i == 1 && commutes(f->insns[lanes[0]].op))
+            std::swap(x, y);
+    }
+}
+
+uint32_t Slp::group_add(const Group &made)
+{
+    if (group_count == GROUPS_MAX)
+        return NONE;
+    groups[group_count] = made;
+    if (made.kind != GroupKind::Gather)
+        for (uint32_t i = 0; i < made.count; i++)
+            group_of[made.lanes[i] - first] = group_count;
+    return group_count++;
+}
+
+/* the group of these values; NONE: too many */
+uint32_t Slp::build(const Lanes &lanes, uint32_t count, uint32_t depth)
+{
+    for (uint32_t g = 0; g < group_count; g++)
+        if (groups[g].count == count && groups[g].lanes == lanes &&
+            groups[g].kind != GroupKind::Store)
+            return g;
+    const vir::Type lane = f->insns[lanes[0]].type;
+    Group made = {.type = vector_type(lane), .count = count, .lanes = lanes};
+    bool is_free = depth < DEPTH_MAX;
+    for (uint32_t i = 0; i < count; i++)
+        is_free = is_free && in_region(lanes[i]) && group(lanes[i]) == NONE;
+    if (!is_free)
+        return group_add(made);
+    const bool loads = are_beside(lanes, count) && !was_stored(lanes, count);
+    if (!loads && count == 2 &&
+        score(lanes[1], lanes[0], SCORE_DEPTH) >
+            score(lanes[0], lanes[1], SCORE_DEPTH)) {
+        /* (the other way round, and then shuffled) */
+        if (build({lanes[1], lanes[0]}, count, depth + 1) == NONE)
+            return NONE;
+        return group_add(made);
+    }
+    if (loads) {
+        made.kind = GroupKind::Load;
+        return group_add(made);
+    }
+    if (!operation_match(lanes, count, &made.negated) ||
+        !are_independent(lanes, count))
+        return group_add(made);
+    made.kind = GroupKind::Operation;
+    made.op = f->insns[lanes[0]].op;
+    if (made.negated)
+        made.op = vir::Op::Fadd;
+    Lanes a = {}, b = {};
+    operands_order(lanes, count, &a, &b);
+    const uint32_t g = group_add(made);
+    if (g == NONE)
+        return NONE;
+    const uint32_t x = build(a, count, depth + 1);
+    uint32_t y = NONE;
+    groups[g].operands[0] = x;
+    if (x == NONE || is_unary(made.op) || is_shift(made.op)) {
+        if (x == NONE)
+            return NONE;
+        return g;
+    }
+    y = build(b, count, depth + 1);
+    groups[g].operands[1] = y;
+    if (y == NONE)
+        return NONE;
+    return g;
+}
+
+bool Slp::start_build(const Start &start)
+{
+    for (uint32_t i = 0; i < start.count; i++)
+        if (group(start.lanes[i]) != NONE)
+            return true; /* (in the group of another already) */
+    if (f->insns[start.lanes[0]].op != vir::Op::Store)
+        return build(start.lanes, start.count, 0) != NONE;
+    Lanes values = {};
+    for (uint32_t i = 0; i < start.count; i++)
+        values[i] = f->insns[start.lanes[i]].b;
+    const Group store = {.kind = GroupKind::Store,
+                         .type = vector_type(f->insns[values[0]].type),
+                         .count = start.count,
+                         .lanes = start.lanes};
+    const uint32_t g = group_add(store);
+    if (g == NONE)
+        return false;
+    groups[g].operands[0] = build(values, start.count, 0);
+    return groups[g].operands[0] != NONE;
+}
+
+/* ---- costs, in instructions ---- */
+
+/* every lane of a gathered group is one of at most two others: the shuffle */
+bool Slp::shuffle_find(const Group &g, std::array<uint32_t, 2> *from,
+                       ByteShuffle *bytes) const
+{
+    const uint32_t size = 16 / g.count;
+
+    if (g.kind != GroupKind::Gather)
+        return false;
+    *from = {NONE, NONE};
+    for (uint32_t i = 0; i < g.count; i++) {
+        const uint32_t source = group(g.lanes[i]);
+        if (source == NONE)
+            return false;
+        uint32_t side = 0;
+        while (side < 2 && (*from)[side] != NONE && (*from)[side] != source)
+            side++;
+        if (side == 2)
+            return false;
+        (*from)[side] = source;
+        uint32_t lane = 0;
+        while (groups[source].lanes[lane] != g.lanes[i])
+            lane++;
+        for (uint32_t k = 0; k < size; k++)
+            (*bytes)[i * size + k] =
+                static_cast<uint8_t>(side * 16 + lane * size + k);
+    }
+    return byte_shuffle_classify(*bytes).kind != ByteShuffleKind::None;
+}
+
+int Slp::operation_cost(vir::Op op, vir::Type lane, bool is_vector) const
+{
+    if (op == vir::Op::Fdiv || op == vir::Op::Fsqrt)
+        return 6; /* (the divider is busy that long, and for a vector no longer) */
+    if (op == vir::Op::Mul && lane == vir::Type::I32 && is_vector)
+        return 6; /* (SSE2 multiplies two lanes at a time) */
+    return 1;
+}
+
+int Slp::gather_cost(const Group &g) const
+{
+    std::array<uint32_t, 2> from = {};
+    ByteShuffle bytes = {};
+    bool constants = true, invariant = loop_first != 0, equal = true;
+
+    for (uint32_t i = 0; i < g.count; i++) {
+        constants = constants && is_constant(g.lanes[i]);
+        invariant = invariant && g.lanes[i] < loop_first;
+        equal = equal && g.lanes[i] == g.lanes[0];
+    }
+    /* (in front of the loop: hoist-loop-values) */
+    if (constants || invariant)
+        return 0;
+    if (shuffle_find(g, &from, &bytes))
+        return 1;
+    const bool floats = is_float(f->insns[g.lanes[0]].type);
+    if (equal)
+        return 2 - floats;
+    if (floats)
+        return static_cast<int>(g.count) - 1;
+    return 2 * static_cast<int>(g.count) - 1;
+}
+
+/* only one instruction reads each scalar, which may then compute in its register */
+bool Slp::are_overwritten(uint32_t g) const
+{
+    for (uint32_t i = 0; i < groups[g].count; i++) {
+        const uint32_t v = groups[g].lanes[i];
+        if (!in_region(v) || is_constant(v) || uses[v] != 1)
+            return false;
+    }
+    return true;
+}
+
+/* loads that are the memory operand of the scalar operation, and no instruction of their own */
+bool Slp::has_folded_loads(const Group &g) const
+{
+    const uint32_t a = g.operands[0], b = g.operands[1];
+
+    if (g.kind != GroupKind::Operation || b == NONE || !are_overwritten(a) ||
+        !are_overwritten(b))
+        return false;
+    return groups[b].kind == GroupKind::Load ||
+           (groups[a].kind == GroupKind::Load && commutes(g.op));
+}
+
+/* something reads v that no group is made for */
+bool Slp::still_read(uint32_t v) const
+{
+    return uses[v] > in_lanes[v - first];
+}
+
+/* how many instructions the group saves */
+int Slp::gain(const Group &g) const
+{
+    if (g.kind == GroupKind::Gather)
+        return -gather_cost(g);
+    const int count = static_cast<int>(g.count);
+    if (g.kind == GroupKind::Store)
+        return count - 1;
+    const vir::Type lane = f->insns[g.lanes[0]].type;
+    int saved = count - 1;
+    if (g.kind == GroupKind::Operation)
+        saved = count * operation_cost(g.op, lane, false) -
+                operation_cost(g.op, lane, true) - (g.negated != 0) -
+                count * has_folded_loads(g);
+    for (uint32_t i = 0; i < g.count; i++)
+        if (still_read(g.lanes[i])) {
+            /* (the lowest float is where a scalar is; an integer has to move) */
+            if (!is_float(lane))
+                saved -= 1 + (i != 0);
+            else if (i)
+                saved--;
+        }
+    return saved;
+}
+
+uint32_t Slp::part_of(uint32_t g) const
+{
+    while (groups[g].part != g)
+        g = groups[g].part;
+    return g;
+}
+
+void Slp::parts_join(uint32_t x, uint32_t y)
+{
+    x = part_of(x), y = part_of(y);
+    groups[std::max(x, y)].part = std::min(x, y);
+}
+
+/* which groups hang together, and which uses of their values are in lanes */
+void Slp::parts_find()
+{
+    std::array<uint32_t, 2> from = {};
+    ByteShuffle bytes = {};
+
+    std::fill(in_lanes, in_lanes + (end - first), 0);
+    for (uint32_t g = 0; g < group_count; g++)
+        groups[g].part = g;
+    for (uint32_t g = 0; g < group_count; g++) {
+        for (const uint32_t source : groups[g].operands) {
+            if (source == NONE)
+                continue;
+            const Group &read = groups[source];
+            const bool shuffled = shuffle_find(read, &from, &bytes);
+            if (read.kind != GroupKind::Gather || shuffled)
+                parts_join(g, source);
+            for (const uint32_t other : from)
+                if (shuffled && other != NONE)
+                    parts_join(g, other);
+            if (read.kind == GroupKind::Gather && !shuffled)
+                continue;
+            for (uint32_t i = 0; i < read.count; i++)
+                in_lanes[read.lanes[i] - first]++;
+        }
+    }
+    /* (scalars put together for several: the first pays) */
+    for (uint32_t g = 0; g < group_count; g++)
+        for (const uint32_t source : groups[g].operands)
+            if (source != NONE && groups[source].part == source &&
+                groups[source].kind == GroupKind::Gather && source > g)
+                groups[source].part = part_of(g);
+}
+
+/* ---- where to start ---- */
+
+void Slp::start_add(const Lanes &lanes, uint32_t count)
+{
+    if (start_count < STARTS_MAX)
+        starts[start_count++] = {.lanes = lanes, .count = count};
+}
+
+void Slp::starts_find()
+{
+    start_count = 0;
+    /* the stores in the order of their addresses: runs of them side by side */
+    std::array<uint32_t, ACCESSES_MAX> stores;
+    uint32_t store_count = 0;
+    for (uint32_t j = 0; j < access_count; j++)
+        if (f->insns[accesses[j].insn].op == vir::Op::Store)
+            stores[store_count++] = j;
+    std::sort(stores.begin(), stores.begin() + store_count,
+              [this](uint32_t x, uint32_t y) {
+                  const Bytes &p = accesses[x].bytes, &q = accesses[y].bytes;
+                  if (p.is_private != q.is_private)
+                      return q.is_private;
+                  if (p.root != q.root)
+                      return p.root < q.root;
+                  if (p.offset != q.offset)
+                      return p.offset < q.offset;
+                  return x < y;
+              });
+    Lanes run = {}, values = {};
+    uint32_t found = 0;
+    for (uint32_t j = 0; j < store_count; j++) {
+        const uint32_t store = accesses[stores[j]].insn;
+        const uint32_t value = f->insns[store].b;
+        const vir::Type lane = f->insns[value].type;
+        if (found && (f->insns[values[0]].type != lane ||
+                      !are_beside({run[found - 1], store}, 2)))
+            found = 0;
+        if (!found)
+            run = values = {};
+        run[found] = store, values[found++] = value;
+        if (vector_type(lane) == vir::Type::Void) {
+            found = 0;
+            continue;
+        }
+        uint8_t negated = 0;
+        if (found < 16 / vir::type_size(lane))
+            continue;
+        if (operation_match(values, found, &negated))
+            start_add(run, found);
+        found = 0;
+    }
+
+    /* two terms added one after the other */
+    for (uint32_t v = first; v < end; v++) {
+        const vir::Insn &sum = f->insns[v];
+        if (sum.type != vir::Type::F64 ||
+            (sum.op != vir::Op::Fadd && sum.op != vir::Op::Fsub))
+            continue;
+        Lanes best = {};
+        uint32_t most = 0;
+        for (uint32_t side = 0; side < 1u + (sum.op == vir::Op::Fadd); side++) {
+            uint32_t before = sum.a, term = sum.b;
+            if (side)
+                std::swap(before, term);
+            const vir::Insn &in = f->insns[before];
+            if (!in_region(before) || uses[before] != 1 ||
+                (in.op != vir::Op::Fadd && in.op != vir::Op::Fsub))
+                continue;
+            for (uint32_t k = 0; k < 1u + (in.op == vir::Op::Fadd); k++) {
+                uint32_t other = in.b;
+                if (k)
+                    other = in.a;
+                uint8_t negated = 0;
+                const Lanes lanes = {other, term};
+                if (!in_region(other) || !in_region(term) || uses[other] != 1 ||
+                    uses[term] != 1 || group(other) != NONE ||
+                    group(term) != NONE ||
+                    !operation_match(lanes, 2, &negated) || negated)
+                    continue;
+                const uint32_t fit = score(other, term, SCORE_DEPTH);
+                if (fit > most)
+                    most = fit, best = lanes;
+            }
+        }
+        if (!most)
+            continue;
+        start_add(best, 2);
+        group_of[best[0] - first] = group_of[best[1] - first] = 0;
+    }
+    std::fill(group_of, group_of + (end - first), NONE);
+}
+
+/* ---- which to make ---- */
+
+void Slp::clear()
+{
+    for (uint32_t g = 0; g < group_count; g++)
+        for (uint32_t i = 0; i < groups[g].count; i++)
+            if (in_region(groups[g].lanes[i]))
+                group_of[groups[g].lanes[i] - first] = NONE;
+    group_count = 0;
+}
+
+/* the graph of `count` starts */
+bool Slp::starts_build(uint32_t start, uint32_t count)
+{
+    clear();
+    for (uint32_t s = start; s < start + count; s++)
+        if (!start_build(starts[s]))
+            return false;
+    parts_find();
+    return true;
+}
+
+/* gives up the start of `part` (NONE: of any) that gains least alone */
+void Slp::start_drop(uint32_t part)
+{
+    uint32_t least = NONE;
+    for (uint32_t s = 0; s < start_count; s++) {
+        const uint32_t g = group(starts[s].lanes[0]);
+        if (part != NONE && (g == NONE || part_of(g) != part))
+            continue;
+        if (least == NONE || starts[s].alone < starts[least].alone)
+            least = s;
+    }
+    if (least == NONE)
+        least = start_count - 1;
+    for (uint32_t s = least; s + 1 < start_count; s++)
+        starts[s] = starts[s + 1];
+    start_count--;
+}
+
+/* leaves the groups that are worth it and have an order */
+bool Slp::choose()
+{
+    for (uint32_t s = 0; s < start_count; s++) {
+        starts[s].alone = INT_MIN; /* (no order, or too large) */
+        if (!starts_build(s, 1) || !place(nullptr))
+            continue;
+        starts[s].alone = 0;
+        for (uint32_t g = 0; g < group_count; g++)
+            starts[s].alone += gain(groups[g]);
+    }
+    while (start_count) {
+        if (!starts_build(0, start_count) || !place(nullptr)) {
+            start_drop(NONE);
+            continue;
+        }
+        uint32_t losing = NONE;
+        for (uint32_t p = 0; p < group_count && losing == NONE; p++) {
+            if (part_of(p) != p)
+                continue;
+            int sum = 0, least = GAIN_LEAST_SUM;
+            for (uint32_t g = p; g < group_count; g++) {
+                if (part_of(g) != p)
+                    continue;
+                sum += gain(groups[g]);
+                if (groups[g].kind == GroupKind::Store)
+                    least = GAIN_LEAST;
+            }
+            if (sum < least)
+                losing = p;
+        }
+        if (losing == NONE)
+            return true;
+        start_drop(losing);
+    }
+    return false;
+}
+
+/* ---- the block written again; without an editor, whether there is an order ---- */
+
+constexpr uint8_t STARTED = 1, PLACED = 2;
+
+bool Slp::value_place(vir::Editor *ed, uint32_t v)
+{
+    if (!in_region(v))
+        return true;
+    if (group(v) != NONE)
+        return group_place(ed, group(v));
+    return scalar_place(ed, v);
+}
+
+/* the accesses in front of v that may be of the same bytes */
+bool Slp::accesses_place(vir::Editor *ed, uint32_t v)
+{
+    const uint32_t access = access_of[v - first];
+    if (access == NONE)
+        return true;
+    for (uint32_t j = 0; j < access; j++) {
+        const uint32_t before = accesses[j].insn;
+        if (conflict(j, access) &&
+            (group(v) == NONE || group(before) != group(v)) &&
+            !value_place(ed, before))
+            return false;
+    }
+    return true;
+}
+
+bool Slp::scalar_place(vir::Editor *ed, uint32_t v)
+{
+    uint8_t &placed = state[v - first];
+    if (placed)
+        return placed == PLACED;
+    placed = STARTED;
+    vir::OperandIterator it = {};
+    vir::operand_iterator_init(&it, f, &f->insns[v], false);
+    for (const uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
+        if (!value_place(ed, *o))
+            return false;
+    if (!accesses_place(ed, v))
+        return false;
+    if (ed)
+        ed->copy(v);
+    placed = PLACED;
+    return true;
+}
+
+bool Slp::group_place(vir::Editor *ed, uint32_t number)
+{
+    Group *g = &groups[number];
+    if (g->state)
+        return g->state == PLACED;
+    g->state = STARTED;
+    std::array<uint32_t, 2> from = {};
+    ByteShuffle bytes = {};
+    if (shuffle_find(*g, &from, &bytes)) {
+        for (const uint32_t source : from)
+            if (source != NONE && !group_place(ed, source))
+                return false;
+    } else if (g->kind == GroupKind::Gather) {
+        for (uint32_t i = 0; i < g->count; i++)
+            if (!value_place(ed, g->lanes[i]))
+                return false;
+    }
+    for (const uint32_t source : g->operands)
+        if (source != NONE && !group_place(ed, source))
+            return false;
+    if (g->kind == GroupKind::Load || g->kind == GroupKind::Store) {
+        if (!value_place(ed, f->insns[g->lanes[0]].a))
+            return false;
+        for (uint32_t i = 0; i < g->count; i++)
+            if (!accesses_place(ed, g->lanes[i]))
+                return false;
+    }
+    if (ed)
+        group_make(ed, g);
+    g->state = PLACED;
+    return true;
+}
+
+bool Slp::place(vir::Editor *ed)
+{
+    std::fill(state, state + (end - first), uint8_t{0});
+    for (uint32_t g = 0; g < group_count; g++)
+        groups[g].state = 0;
+    for (uint32_t v = first; v < end; v++) {
+        const uint32_t g = group(v);
+        if (g == NONE) {
+            if (!scalar_place(ed, v))
+                return false;
+            continue;
+        }
+        const Lanes &lanes = groups[g].lanes;
+        if (v == *std::max_element(lanes.begin(),
+                                   lanes.begin() + groups[g].count) &&
+            !group_place(ed, g))
+            return false;
+    }
+    return true;
+}
+
+/* instructions made at the source location of `at` */
+struct LaneBuilder {
+    vir::Editor *ed = nullptr;
+    uint32_t at = 0;
+
+    uint32_t insn(vir::Op op, vir::Type type, uint32_t a, uint32_t b = 0,
+                  uint32_t c = 0, uint16_t flags = 0) const
+    {
+        return ed->insert(
+            vir::Insn{
+                .op = op, .type = type, .flags = flags, .a = a, .b = b, .c = c},
+            at);
+    }
+    uint32_t as(uint32_t v, vir::Type type) const
+    {
+        if (ed->f->insns[v].type == type)
+            return v;
+        return insn(vir::Op::Bitcast, type, v);
+    }
+    uint32_t constant(const std::array<uint32_t, 4> &words,
+                      vir::Type type) const
+    {
+        return as(insn(vir::Op::Vconst, vir::Type::I64x2,
+                       vir::extra_add(ed->f, words.data(), 4)),
+                  type);
+    }
+};
+
+/* the vector of scalars, or of lanes of other groups */
+uint32_t Slp::gathered(vir::Editor *ed, const Group &g) const
+{
+    const LaneBuilder make = {.ed = ed, .at = g.lanes[0]};
+    std::array<uint32_t, 2> from = {};
+    ByteShuffle bytes = {};
+    std::array<uint32_t, 4> words = {};
+
+    if (shuffle_find(g, &from, &bytes)) {
+        if (from[1] == NONE)
+            from[1] = from[0];
+        for (uint32_t i = 0; i < 16; i++)
+            words[i / 4] |= uint32_t{bytes[i]} << (i % 4 * 8);
+        const uint32_t x = make.as(groups[from[0]].value, vir::Type::I64x2),
+                       y = make.as(groups[from[1]].value, vir::Type::I64x2);
+        return make.as(make.insn(vir::Op::Vshuffle, vir::Type::I64x2, x, y,
+                                 vir::extra_add(ed->f, words.data(), 4)),
+                       g.type);
+    }
+    bool constants = true, equal = true;
+    for (uint32_t i = 0; i < g.count; i++) {
+        constants = constants && is_constant(g.lanes[i]);
+        equal = equal && g.lanes[i] == g.lanes[0];
+    }
+    if (constants && !equal) {
+        for (uint32_t i = 0; i < g.count; i++) {
+            const vir::Insn &in = f->insns[g.lanes[i]];
+            if (g.count == 4)
+                words[i] = in.b;
+            else
+                words[2 * i] = in.b, words[2 * i + 1] = in.c;
+        }
+        return make.constant(words, g.type);
+    }
+    uint32_t v = make.insn(vir::Op::Vsplat, g.type, ed->resolve(g.lanes[0]));
+    for (uint32_t i = 1; i < g.count && !equal; i++)
+        v = make.insn(vir::Op::Vinsert, g.type, v, ed->resolve(g.lanes[i]), i);
+    return v;
+}
+
+void Slp::group_make(vir::Editor *ed, Group *g)
+{
+    const vir::Insn low = f->insns[g->lanes[0]];
+    const LaneBuilder make = {.ed = ed, .at = g->lanes[0]};
+
+    if (g->kind == GroupKind::Gather) {
+        g->value = gathered(ed, *g);
+        return;
+    }
+    if (g->kind == GroupKind::Operation) {
+        const uint32_t a = groups[g->operands[0]].value;
+        uint32_t b = 0;
+        uint16_t flags = 0;
+        if (is_float(low.type))
+            flags = low.flags;
+        if (is_shift(g->op))
+            b = low.b;
+        else if (g->operands[1] != NONE)
+            b = groups[g->operands[1]].value;
+        if (g->negated) {
+            std::array<uint32_t, 4> signs = {};
+            const uint32_t size = 4 / g->count;
+            for (uint32_t i = 0; i < g->count; i++)
+                if (g->negated >> i & 1)
+                    signs[(i + 1) * size - 1] = 0x80000000;
+            b = make.as(make.insn(vir::Op::Xor, vir::Type::I64x2,
+                                  make.as(b, vir::Type::I64x2),
+                                  make.constant(signs, vir::Type::I64x2)),
+                        g->type);
+        }
+        g->value = make.insn(g->op, g->type, a, b, 0, flags);
+    } else {
+        /* (as aligned as the lowest; a vector's access has no alias tag) */
+        const uint16_t flags =
+            low.flags & static_cast<uint16_t>(~vir::VirInsnFlagMs);
+        if (g->kind == GroupKind::Store) {
+            make.insn(vir::Op::Store, vir::Type::Void, ed->resolve(low.a),
+                      groups[g->operands[0]].value, 0, flags);
+            return;
+        }
+        g->value =
+            make.insn(vir::Op::Load, g->type, ed->resolve(low.a), 0, 0, flags);
+    }
+    for (uint32_t i = 0; i < g->count; i++)
+        if (still_read(g->lanes[i]))
+            ed->replace(g->lanes[i],
+                        make.insn(vir::Op::Vextract, low.type, g->value, i));
+}
+
+/* v ends a region: a call, an atomic, a volatile access, anything that is more than its value */
+bool is_boundary(const vir::Insn &in)
+{
+    if (in.op == vir::Op::Load || in.op == vir::Op::Store)
+        return in.flags & vir::VirInsnFlagVol;
+    /* (no fenv function: what an operation raises is not seen; a division that would trap
+       still does) */
+    const uint32_t effects =
+        vir::opcode_info(in.op).effects &
+        ~static_cast<uint32_t>(vir::VirEffectUf | vir::VirEffectF);
+    return effects != vir::VirEffectP;
+}
+
+} // namespace
+
+bool slp_run(vir::Function *f, vir::PassContext *ctx)
+{
+    if (f->target != vir::Target::X8664linux || ctx->no_vectors ||
+        (f->flags & vir::VirFunctionFlagFenv) || !vir::cfg_build(f))
+        return false;
+    const uint32_t insn_count = f->insn_count, block_count = f->block_count;
+    common::AutoFree uses =
+        static_cast<uint32_t *>(calloc(insn_count, sizeof(uint32_t)));
+    common::AutoFree loop_first =
+        static_cast<uint32_t *>(calloc(block_count, sizeof(uint32_t)));
+    common::AutoFree words = static_cast<uint32_t *>(
+        malloc(size_t{3} * REGION_MAX * sizeof(uint32_t)));
+    common::AutoFree state = static_cast<uint8_t *>(malloc(REGION_MAX));
+    common::AutoFree groups =
+        static_cast<Group *>(malloc(GROUPS_MAX * sizeof(Group)));
+    common::AutoFree slp = static_cast<Slp *>(malloc(sizeof(Slp)));
+    if (!uses || !loop_first || !words || !state || !groups || !slp)
+        return false;
+    for (uint32_t v = f->constant_count; v < insn_count; v++) {
+        vir::OperandIterator it = {};
+
+        vir::operand_iterator_init(&it, f, &f->insns[v], false);
+        for (const uint32_t *o = nullptr;
+             (o = vir::operand_iterator_next(&it));)
+            uses[*o]++;
+    }
+    loops_note(f, loop_first);
+    *slp = Slp{.f = f,
+               .escaped = vir::alias::slots_escaping(f),
+               .uses = uses,
+               .groups = groups,
+               .group_of = words,
+               .in_lanes = words + REGION_MAX,
+               .access_of = words + size_t{2} * REGION_MAX,
+               .state = state};
+    vir::Editor ed(f);
+    bool changed = false;
+    for (uint32_t b = 0; b < block_count; b++) {
+        const vir::Block old = f->blocks[b];
+        const uint32_t end = old.first + old.insn_count;
+        uint32_t copied = old.first;
+        bool rebuilt = false;
+
+        for (uint32_t v = old.first + old.parameter_count; v < end;) {
+            uint32_t to = v;
+            while (to < end && !is_boundary(f->insns[to]) &&
+                   to - v < REGION_MAX)
+                to++;
+            slp->first = v, slp->end = to, slp->loop_first = loop_first[b];
+            v = to + (to == v);
+            if (slp->end - slp->first < 4)
+                continue;
+            slp->group_count = 0;
+            std::fill(slp->group_of, slp->group_of + (to - slp->first), NONE);
+            if (!slp->accesses_find())
+                continue;
+            slp->starts_find();
+            if (!slp->start_count || !slp->choose())
+                continue;
+            if (!rebuilt)
+                ed.block_restart(b);
+            rebuilt = changed = true;
+            for (; copied < slp->first; copied++)
+                ed.copy(copied);
+            slp->place(&ed);
+            copied = to;
+            ctx->changes += slp->group_count;
+        }
+        for (; rebuilt && copied < end; copied++)
+            ed.copy(copied);
+    }
+    if (!changed || !ed.finish())
+        return false;
+    vir::dead_values_remove(f);
+    return true;
+}
+
+} // namespace vir
