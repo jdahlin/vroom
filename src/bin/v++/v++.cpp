@@ -271,7 +271,7 @@ static int vxx_vlink_spawn(int argc, char **argv, void *ctx)
     char self[4096], path[4200];
 
     (void)argc, (void)ctx;
-    if (!port::executable_path(self, sizeof self) ||
+    if (port::process_executable(self, sizeof self) <= 0 ||
         !port::path_last_separator(self)) {
         fprintf(stderr, "vcc: error: cannot find vlink\n");
         return 1;
@@ -441,6 +441,9 @@ int main(int argc, char **argv)
         return driver::mingw_link_run(argc, argv, &e, vxx_vlink_spawn, nullptr);
     if (driver::linux_link_wanted(argc, argv))
         return driver::linux_link_run(argc, argv, &e, vxx_vlink_spawn, nullptr);
+    if (driver::darwin_link_wanted(argc, argv))
+        return driver::darwin_link_run(argc, argv, &e, vxx_vlink_spawn,
+                                       nullptr);
     const char *triple = nullptr;
     if (driver::link_requested(argc, argv, &triple)) {
         if (!triple)

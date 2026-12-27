@@ -17,6 +17,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
   # program by vlink's Mach-O linker (members only for the symbols a program leaves undefined)
   add_library(libvcc STATIC runtime/small-float-convert.c runtime/float-rounding.c runtime/float-encoding.c
     runtime/complex-arithmetic.c runtime/real-math.c runtime/libm-apple.c)
+  add_dependencies(vlink libvcc) # (it links the archive beside itself)
   set_target_properties(libvcc PROPERTIES OUTPUT_NAME vcc ARCHIVE_OUTPUT_DIRECTORY "${OUT}")
   target_compile_options(libvcc PRIVATE -Wall -Wextra ${vcc_werror_flag} -O2 -ffreestanding -fno-builtin -fno-stack-protector -nostdinc)
   target_include_directories(libvcc PRIVATE runtime)

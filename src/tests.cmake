@@ -11,6 +11,19 @@ vcc_add_test(NAME driver-link-linux COMMAND ${OUT}/v++ ${SRC}/test/driver/link-l
 vcc_add_test(NAME driver-link-linux-run COMMAND ${OUT}/link-linux)
 vcc_test_properties(driver-link-linux PROPERTIES LABELS "x86;fast" FIXTURES_SETUP link-linux)
 vcc_test_properties(driver-link-linux-run PROPERTIES LABELS "x86;fast" FIXTURES_REQUIRED link-linux)
+# ... the same on arm64 macOS (driver/link-darwin.cpp), at every level: the SDK's libc++, .tbd stubs and frameworks
+if(APPLE)
+  foreach(level 0 1 2 3)
+    vcc_add_test(NAME driver-link-darwin-O${level} COMMAND ${OUT}/v++ -std=c++20 -O${level} ${SRC}/test/driver/link-darwin.cpp -o ${OUT}/link-darwin-O${level})
+    vcc_add_test(NAME driver-link-darwin-O${level}-run COMMAND ${OUT}/link-darwin-O${level})
+    vcc_test_properties(driver-link-darwin-O${level} PROPERTIES LABELS "macos" FIXTURES_SETUP link-darwin-O${level})
+    vcc_test_properties(driver-link-darwin-O${level}-run PROPERTIES LABELS "macos" FIXTURES_REQUIRED link-darwin-O${level})
+  endforeach()
+  vcc_add_test(NAME driver-link-darwin-libraries COMMAND ${OUT}/v++ ${SRC}/test/driver/link-darwin-libraries.c -lz -framework Cocoa -o ${OUT}/link-darwin-libraries)
+  vcc_add_test(NAME driver-link-darwin-libraries-run COMMAND ${OUT}/link-darwin-libraries)
+  vcc_test_properties(driver-link-darwin-libraries PROPERTIES LABELS "macos" FIXTURES_SETUP link-darwin-libraries)
+  vcc_test_properties(driver-link-darwin-libraries-run PROPERTIES LABELS "macos" FIXTURES_REQUIRED link-darwin-libraries)
+endif()
 # ... with a linker script, before and after the source: -T takes a value, which the compile must not look for
 vcc_add_test(NAME driver-link-script COMMAND ${OUT}/v++ -T ${SRC}/test/driver/empty.ld -DSTATUS=0 ${SRC}/test/driver/link-script.c -o ${OUT}/link-script)
 vcc_add_test(NAME driver-link-script-last COMMAND ${OUT}/v++ -DSTATUS=0 ${SRC}/test/driver/link-script.c -T ${SRC}/test/driver/empty.ld -o ${OUT}/link-script-last)
@@ -80,7 +93,7 @@ vcc_test_properties(lex-tokens-release-colour PROPERTIES LABELS fast PASS_REGULA
 vcc_add_test(NAME driver-command-lines COMMAND ${OUT}/command-lines-test ${OUT}/command-lines)
 vcc_test_properties(driver-command-lines PROPERTIES LABELS "x86;fast")
 # a target v++ has no link step for: an error, not some other output
-foreach(target aarch64-linux-gnu x86_64-pc-windows-msvc arm64-apple-macos)
+foreach(target aarch64-linux-gnu x86_64-pc-windows-msvc)
   vcc_add_test(NAME driver-no-link-${target} COMMAND ${OUT}/v++ --target=${target} ${SRC}/test/driver/link-linux.c -o ${OUT}/no-link)
   vcc_test_properties(driver-no-link-${target} PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION "cannot link for ${target}")
   vcc_add_test(NAME driver-no-link-${target}-status COMMAND ${OUT}/v++ --target=${target} ${SRC}/test/driver/link-linux.c -o ${OUT}/no-link)
