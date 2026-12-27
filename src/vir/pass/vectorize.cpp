@@ -104,8 +104,12 @@ struct Access {
     uint32_t insn, position;
     bool store;
 };
+constexpr uint32_t MAX_ROUNDS = 4; /* vector iterations in one trip */
+
 struct Reduction {
     uint32_t parameter, update, operand, accumulator, accumulator_next;
+    /* sums_split: the accumulators of the second round and those behind it, and what they are next */
+    std::array<uint32_t, MAX_ROUNDS - 1> more, more_next;
 };
 /* a parameter of a new block: its operand per predecessor (VB: VPH, VB; J: VPRE, VX, VPH) */
 struct NewParameter {
@@ -240,14 +244,17 @@ struct State {
         offset_par; /* VB's byte offset of the vector iterations (0: no address uses it) */
     uint32_t nv_count; /* the elements the vector iterations cover */
     uint32_t
-        unroll; /* vector iterations a trip of the vector loop may hold: 1 or 2 */
+        unroll; /* vector iterations a trip of the vector loop may hold: 1, 2 or 4 */
     uint32_t
         chunk; /* the count of elements is a multiple of this: vf * unroll */
     uint32_t trip;         /* the elements one trip of the vector loop covers */
     uint32_t first_staged; /* the first instruction this loop's rewrite made */
-    bool unrolled;         /* the body is there twice */
-    uint32_t vf, esz, lg;  /* lanes; an element's bytes in memory, their log2 */
-    bool halves;           /* 16-bit lanes, of elements of 2 bytes or 1 */
+    bool unrolled;         /* the body is there `unroll` times */
+    uint32_t sum_accumulators; /* what the target asks for (PassContext) */
+    bool sums_split; /* each round adds to integer accumulators of its own */
+    uint32_t zero_lanes;  /* what those start from (in VPH) */
+    uint32_t vf, esz, lg; /* lanes; an element's bytes in memory, their log2 */
+    bool halves;          /* 16-bit lanes, of elements of 2 bytes or 1 */
     bool
         rest; /* what a loop of eight bytes a time left, now four (vectorize-rest) */
     vir::Type ity, fty; /* ... its integer and float types */
@@ -2756,7 +2763,9 @@ bool header_parameter_classify(State *state, uint32_t p)
                       .update = nx,
                       .operand = operand,
                       .accumulator = 0,
-                      .accumulator_next = 0};
+                      .accumulator_next = 0,
+                      .more = {},
+                      .more_next = {}};
         r.kind = Kind::Red;
     } else if ((ty == state->fty ||
                 (ty == state->ity && insn.op == vir::Op::Select)) &&
@@ -3063,6 +3072,7 @@ uint32_t body_parameters_make(State *state, uint32_t nv)
         state->reductions[i].accumulator =
             parameter_new(state, vb, vector_type(state, state->ity), z, 0, 0);
     }
+    state->zero_lanes = z;
     for (uint32_t i = 0; i < state->nfold; i++) {
         uint32_t p = state->fold[i].p;
 
@@ -3335,41 +3345,24 @@ bool folds_build(State *state)
     return true;
 }
 
-/* The vector body a second time, in the same block: the loop then runs two vector iterations a
- * trip (the scalar loop takes up to 2 * vf - 1 elements instead of vf - 1; the count is made a
- * multiple of 2 * vf).  A value of the body that a parameter's next value is read as in the
- * copy: the offset and the inductions advanced by one vector iteration, the pointers likewise,
- * a sum's accumulator the first copy's result.  Copies in the order of the originals, so no
- * access passes another.  A body with a call or an asm (a list of extra words), or too long, is
- * left as it is (unrolled stays false); the count is still a multiple of 2 * vf then. */
-void body_unroll(State *state)
+/* what the parameters of VB are in round `round` of the trip (from 1): from[k] is read as to[k];
+ * returns how many.  The offset and the inductions are advanced by that many vector iterations
+ * from the parameter, the pointers likewise; a sum in lanes is the round's own accumulator when
+ * the sums are split, else, as every float sum, what the round before made */
+uint32_t round_parameters_make(State *state, uint32_t round, uint32_t *from,
+                               uint32_t *to)
 {
-    vir::Function *f = state->f;
-    uint32_t vb = state->vector_body_block;
-    constexpr uint32_t LIMIT = 192;
-    std::array<uint32_t, 2 * LIMIT + 96> from = {}, to = {};
-    std::array<uint32_t, LIMIT> body = {};
-    uint32_t n = 0, nb = 0;
+    const vir::Function *f = state->f;
+    const uint32_t vb = state->vector_body_block;
+    const int64_t elements = int64_t{state->vf} * round;
+    uint32_t n = 0;
 
-    if (state->unroll == 1)
-        return;
-    for (uint32_t v = state->first_staged; v < f->insn_count; v++) {
-        if (state->block_of[v] != vb || f->insns[v].op == vir::Op::Bparam)
-            continue;
-        vir::Op op = f->insns[v].op;
-        if (nb == LIMIT || op == vir::Op::Call || op == vir::Op::Asm ||
-            op == vir::Op::Asmgoto || op == vir::Op::Invoke ||
-            op == vir::Op::Switch || op == vir::Op::Ibr)
-            return;
-        body[nb++] = v;
-    }
     if (state->offset_par) {
         from[n] = state->offset_par;
-        to[n++] = insn_append(state, vb, vir::Op::Add, vir::Type::I64, 0,
-                              state->offset_par,
-                              constant_integer(state, vb, vir::Type::I64,
-                                               int64_t{state->vf} * state->esz),
-                              0);
+        to[n++] = insn_append(
+            state, vb, vir::Op::Add, vir::Type::I64, 0, state->offset_par,
+            constant_integer(state, vb, vir::Type::I64, elements * state->esz),
+            0);
     }
     for (uint32_t i = 0; i < state->nind; i++) {
         vir::Type ty = f->insns[state->ind[i]].type;
@@ -3383,7 +3376,7 @@ void body_unroll(State *state)
             constant_integer(
                 state, vb, addend_type(ty),
                 static_cast<int64_t>(static_cast<uint64_t>(state->indk[i]) *
-                                     state->vf)),
+                                     static_cast<uint64_t>(elements))),
             0);
     }
     for (uint32_t i = 0; i < state->npin; i++)
@@ -3393,39 +3386,86 @@ void body_unroll(State *state)
                 state, vb, vb, state->pin[i].a, state->pin[i].par,
                 constant_integer(state, vb, vir::Type::I64,
                                  info_get(state, state->pin[i].a)->step *
-                                     state->vf));
+                                     elements));
         }
-    for (const auto &reduction :
+    for (Reduction &reduction :
          common::vspan(state->reductions.data(), state->reduction_count)) {
         from[n] = reduction.accumulator;
-        to[n++] = reduction.accumulator_next;
+        if (state->sums_split &&
+            f->insns[reduction.parameter].type != state->fty)
+            to[n++] = reduction.more[round - 1] =
+                parameter_new(state, vb, vector_type(state, state->ity),
+                              state->zero_lanes, 0, 0);
+        else
+            to[n++] = reduction.accumulator_next;
     }
-    uint32_t params = n;
+    return n;
+}
 
-    for (uint32_t k = 0; k < nb; k++) {
-        vir::Insn in = f->insns[body[k]];
-        vir::OperandIterator it = {};
+/* The vector body again, in the same block, until it is there `unroll` times: the loop then runs
+ * as many vector iterations a trip (the scalar loop takes up to unroll * vf - 1 elements instead
+ * of vf - 1; the count is made a multiple of unroll * vf).  Copies in the order of the originals,
+ * so no access passes another.  A body with a call or an asm (a list of extra words), or too long,
+ * is left as it is (unrolled stays false); the count is still a multiple of unroll * vf then. */
+void body_unroll(State *state)
+{
+    vir::Function *f = state->f;
+    uint32_t vb = state->vector_body_block;
+    constexpr uint32_t LIMIT = 192;
+    std::array<uint32_t, LIMIT + 96> from = {}, to = {};
+    std::array<uint32_t, LIMIT> body = {};
+    std::array<uint32_t, 8> first_next = {};
+    uint32_t nb = 0;
 
-        vir::operand_iterator_init(&it, f, &in, false);
-        while (uint32_t *word = vir::operand_iterator_next(&it))
-            for (uint32_t m = n; m-- > 0;)
-                if (from[m] == *word) {
-                    *word = to[m];
-                    break;
-                }
-        uint32_t c =
-            insn_append(state, vb, in.op, in.type, in.flags, in.a, in.b, in.c);
-        if (!c)
+    if (state->unroll == 1)
+        return;
+    for (uint32_t v = state->first_staged; v < f->insn_count; v++) {
+        if (state->block_of[v] != vb || f->insns[v].op == vir::Op::Bparam)
+            continue;
+        vir::Op op = f->insns[v].op;
+        if (nb == LIMIT || op == vir::Op::Call || op == vir::Op::Asm ||
+            op == vir::Op::Asmgoto || op == vir::Op::Invoke ||
+            op == vir::Op::Switch || op == vir::Op::Ibr)
             return;
-        from[n] = body[k];
-        to[n++] = c;
+        body[nb++] = v;
     }
     for (uint32_t r = 0; r < state->reduction_count; r++)
-        for (uint32_t m = params; m < n; m++)
-            if (from[m] == state->reductions[r].accumulator_next) {
-                state->reductions[r].accumulator_next = to[m];
-                break;
-            }
+        first_next[r] = state->reductions[r].accumulator_next;
+    for (uint32_t round = 1; round < state->unroll; round++) {
+        uint32_t n =
+            round_parameters_make(state, round, from.data(), to.data());
+
+        const uint32_t params = n;
+        for (uint32_t k = 0; k < nb; k++) {
+            vir::Insn in = f->insns[body[k]];
+            vir::OperandIterator it = {};
+
+            vir::operand_iterator_init(&it, f, &in, false);
+            while (uint32_t *word = vir::operand_iterator_next(&it))
+                for (uint32_t m = n; m-- > 0;)
+                    if (from[m] == *word) {
+                        *word = to[m];
+                        break;
+                    }
+            uint32_t c = insn_append(state, vb, in.op, in.type, in.flags, in.a,
+                                     in.b, in.c);
+            if (!c)
+                return;
+            from[n] = body[k];
+            to[n++] = c;
+        }
+        for (uint32_t r = 0; r < state->reduction_count; r++)
+            for (uint32_t m = params; m < n; m++)
+                if (from[m] == first_next[r]) {
+                    Reduction &reduction = state->reductions[r];
+
+                    if (reduction.more[round - 1])
+                        reduction.more_next[round - 1] = to[m];
+                    else
+                        reduction.accumulator_next = to[m];
+                    break;
+                }
+    }
     state->unrolled = true;
 }
 
@@ -3438,7 +3478,7 @@ bool latch_build(State *state, uint32_t cnt, NewTerminator *terminator)
     body_unroll(state);
     state->trip = state->vf;
     if (state->unrolled)
-        state->trip = 2 * state->vf;
+        state->trip = state->unroll * state->vf;
 
     for (uint32_t i = 0; i < state->nind; i++) {
         uint32_t p = state->ind[i];
@@ -3461,9 +3501,14 @@ bool latch_build(State *state, uint32_t cnt, NewTerminator *terminator)
         parameter_operand_set(state, state->indb[i], 1, state->indn[i]);
     }
     for (const auto &reduction :
-         common::vspan(state->reductions.data(), state->reduction_count))
+         common::vspan(state->reductions.data(), state->reduction_count)) {
         parameter_operand_set(state, reduction.accumulator, 1,
                               reduction.accumulator_next);
+        for (uint32_t k = 0; k < reduction.more.size(); k++)
+            if (reduction.more[k])
+                parameter_operand_set(state, reduction.more[k], 1,
+                                      reduction.more_next[k]);
+    }
     for (uint32_t i = 0; i < state->npin; i++)
         if (!state->pin[i].offset)
             parameter_operand_set(
@@ -3550,8 +3595,14 @@ bool join_build(State *state, uint32_t *jp)
                     fin = state->reductions[i].accumulator_next;
                     break;
                 }
+                fin = state->reductions[i].accumulator_next;
+                for (uint32_t next : state->reductions[i].more_next)
+                    if (next)
+                        fin = insn_append(state, vx, vir::Op::Add,
+                                          vector_type(state, state->ity), 0,
+                                          fin, next, 0);
                 fin = insn_append(state, vx, vir::Op::Vreduce, state->ity, 0,
-                                  state->reductions[i].accumulator_next, 0, 0);
+                                  fin, 0, 0);
                 fin = insn_append(state, vx, vir::Op::Add, state->ity, 0, init,
                                   fin, 0);
             }
@@ -3713,6 +3764,38 @@ bool terminator_redirect(State *state, uint32_t b, uint32_t old, uint32_t to,
     return true;
 }
 
+/* How many vector iterations a trip holds, and whether each has integer sums of its own
+ * (sums_split), as many as the target asks for: an addition waits for the last one to the same
+ * register.  Four only for a short loop that sums and stores nothing, since what the vector loop
+ * leaves is up to four vectors of elements; and only while all the sums' registers leave half of
+ * the sixteen to the rest of the loop. */
+uint32_t rounds_choose(State *state)
+{
+    constexpr uint32_t SUM_REGISTERS = 8, SHORT_LOOP = 16;
+    const vir::Function *f = state->f;
+    uint32_t sums = 0, size = 0, stores = 0;
+
+    state->sums_split = false;
+    if (state->ncarry || state->nfold || state->rest)
+        return 1;
+    for (const auto &reduction :
+         common::vspan(state->reductions.data(), state->reduction_count))
+        sums += f->insns[reduction.parameter].type != state->fty;
+    if (!sums || state->sum_accumulators < 2 || 2 * sums > SUM_REGISTERS)
+        return 2;
+    state->sums_split = true;
+    for (uint32_t b : state->loop_blocks_range())
+        size += f->blocks[b].insn_count;
+    for (const auto &entry :
+         common::vspan(state->accesses.data(), state->access_count))
+        stores += entry.store;
+    if (state->sum_accumulators < MAX_ROUNDS || stores ||
+        sums != state->reduction_count || size > SHORT_LOOP ||
+        MAX_ROUNDS * sums > SUM_REGISTERS)
+        return 2;
+    return MAX_ROUNDS;
+}
+
 /* Whether a loop with accesses that are not side by side still does less on lanes.  Such an access
    is one of each lane: a load each and what joins them, a store each and what takes it out.  Work
    on lanes saves all but one of `vf` rounds of itself.  (Skia's memset stores four numbers a round:
@@ -3850,9 +3933,7 @@ bool loop_vectorize(State *state)
     state->vector_exit_block = block_new(state);
     state->join_block = block_new(state);
     uint32_t d = 0;
-    state->unroll = 1;
-    if (!state->ncarry && !state->nfold && !state->rest)
-        state->unroll = 2;
+    state->unroll = rounds_choose(state);
     state->chunk = state->vf * state->unroll;
     if (!preheader_build(state, test, &d, &term[0]))
         return false;
@@ -4424,6 +4505,7 @@ bool loops_vectorize(vir::Function *f, vir::PassContext *ctx, bool rest)
                   .touched = vectorize_arrays.touched,
                   .in_loop = vectorize_arrays.in_loop,
                   .x64 = f->target == vir::Target::X8664linux,
+                  .sum_accumulators = ctx->sum_accumulators,
                   .rest = rest,
                   .old_block_count = f->block_count,
                   .next_block = f->block_count,

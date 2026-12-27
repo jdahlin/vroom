@@ -146,6 +146,8 @@ struct PassContext {
     bool no_vectors; /* -mgeneral-regs-only, -mno-sse */
     uint32_t
         vector_bytes; /* the widest vector the function may use; 0: not said, 16 */
+    /* the accumulators vectorize spreads an integer sum over: 1 (0 too), 2 or 4 */
+    uint32_t sum_accumulators;
     bool
         aligned_accesses; /* -mstrict-align: none wider than its claimed alignment */
     bool

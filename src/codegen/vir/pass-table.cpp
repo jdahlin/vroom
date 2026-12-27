@@ -1231,6 +1231,8 @@ static bool virbuild_pass_vir_run(CodegenContext *e, const VirbuildPass *p)
     ctx.pointers_wrap = e->unit->options->wrapv;
     if (e->vir_builder->f.target == vir::Target::X8664linux) {
         ctx.x86_operator_code = x64_x86_operator_code;
+        ctx.sum_accumulators = static_cast<uint32_t>(
+            e->unit->options->x86_tuning.sum_accumulators);
         if (x86_feature_has(
                 cc::x86_features_get(e->compile_context,
                                      e->walk_state->function_symbol),
