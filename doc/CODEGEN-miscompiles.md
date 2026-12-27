@@ -62,10 +62,25 @@ Template:
 | Each instruction form names the class and width of its operands, and one matcher asks for them | 2026-12-26 (registers by their number) | EVEX has it; the other x86-64 families check by hand |
 | Whether a value is its bytes or the address of them is part of its type, not something each reader has to ask | 2026-12-26 (tied asm input) | open |
 | What a record reads as an operand and what it only keeps of its result are two answers of its description | 2026-12-27 (reload in front of a sum) | open |
+| That an instruction reads the value is asked once, in front of every rule for how it may read it | 2026-12-27 (load in front of an fma) | open: each rule asks |
 | A multi-result instruction's outputs are live from the instruction, in the liveness model | 2026-12-15 | see PLAN-invariants.md |
 | A checker that does not share the checked code's view | 2026-12-15 | see PLAN-invariants.md |
 
 ## Entries
+
+### 2026-12-27 x86-64: a vector load in front of an fma that does not read it is lost
+- **Symptom**: the value loaded was 0, and the fma computed with the memory in place of a factor.  `-O2` and `-O3`, vectors of 256
+  and 512 bits of floats, with a load, an unrelated `_mm256_fmadd_ps` right behind it, and then the load's one use.
+- **Reduced**: `vcc/avx-load-in-front-of-fma.c`; found by a review of #1758, which had the same mistake for scalars.
+- **Root cause**: `x64_vir_next_reads_memory` says whether the next instruction, the value's one reader, can have it in memory.  That the
+  next instruction is the reader was never established: the value has one use, somewhere.  The other rules of the function
+  find out as they look at which operand it is; an fma can read any of its three from memory, so its rule looked at none.
+- **Why nothing caught it**: intrinsic programs load right in front of the use, so the fma was the reader.  `vcc/avx-load-fold.c`
+  tests that loads are folded, no case has a load that must not be.  `vir-equiv` does not run x86 operations.
+- **Fix and test**: the commit that adds this entry; the test's floats, at both widths, fail without it.  The other folds of
+  `folds.cpp` were read for the same: each names the operand.
+- **Class**: a comment ("its one reader") taken for a check.
+- **Structure**: whether the next instruction reads the value is one question in front of the rules for its form.
 
 ### 2026-12-27 x86-64: a sum reads the slot of the value its result replaces
 - **Symptom**: `d3 + d7` was `d11 + d7`: `addsd 56(%rsp)` of another variable's slot.  `-O1` to `-O3`, functions with more doubles
