@@ -103,7 +103,13 @@ void Function::mark_inline(Context &context)
 
 void Function::mark_defined_in_class(Context &context, bool written)
 {
-    if (written || !context.attaches_to_module())
+    /* (a local class's: emitted where the function around it is, which may
+       be inline and another unit's.  clang's is emitted by the unit of the
+       module, used or not) */
+    bool local = false;
+    for (Optional<Scope> in = scope(); in; in = in->enclosing())
+        local = local || in->is_block();
+    if (written || local || !context.attaches_to_module())
         mark_inline(context);
 }
 

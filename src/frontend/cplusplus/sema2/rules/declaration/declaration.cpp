@@ -231,16 +231,24 @@ void DeclarationRules::linkage_specification(LinkageSpecification written)
     syntax::LinkageBody body = syntax::linkage_body(written);
     if (!body.contained)
         return;
-    LinkageSpecified specified(context, c, !body.braced, true);
-    if (!body.braced) {
-        declaration(syntax::Declaration(body.contained));
-        return;
+    bool attached = context.attaches_to_module();
+    {
+        LinkageSpecified specified(context, c, !body.braced, true);
+        /* (what is instantiated from here is attached as this is) */
+        if (attached)
+            context.enter_module_text(SyntaxRef(written).first_token());
+        if (!body.braced) {
+            declaration(syntax::Declaration(body.contained));
+        } else {
+            for (syntax::Declaration d :
+                 DeclarationSeq(body.contained).declarations()) {
+                context.begins(context.location(d));
+                declaration(d);
+            }
+        }
     }
-    for (syntax::Declaration d :
-         DeclarationSeq(body.contained).declarations()) {
-        context.begins(context.location(d));
-        declaration(d);
-    }
+    if (attached)
+        context.enter_module_text(SyntaxRef(written).end_token());
 }
 
 } // namespace cplusplus::sema2

@@ -13,6 +13,7 @@ void Range::go() { if (!k)
 void Range::import(int a, int b) { k += a * b; }
 const char *import(int) { return __func__; }
 int imported() { Range r; r.go(); return r.k + strcmp(import(1), "import"); }
+int locals() { return holds(3, true) + unwrap(Wrapped<int>{5}) + elsewhere(Wrapped<int>{6}); }
 int names() {
     const char *out[2];
     visited(Element(), out);
