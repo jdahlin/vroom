@@ -155,8 +155,8 @@ The arm64 Linux kernel compiled and booted Debian in November 2026. That has not
 
 Open pull requests, not in `main`:
 
-- **Faster code:** straight-line code in vectors ([#1761](https://github.com/jdahlin/vroom/pull/1761)), and fused multiply-adds in C and BMI's bit instructions on x86-64 ([#1758](https://github.com/jdahlin/vroom/pull/1758))
-- **Faster compiles:** `vbuild --share-headers` analyses the headers that C++ files have in common once ([#1759](https://github.com/jdahlin/vroom/pull/1759), draft)
+- **Faster code:** straight-line code in vectors ([#1761](https://github.com/jdahlin/vroom/pull/1761))
+- **Faster compiles:** `vbuild --share-headers` analyses the headers that C++ files have in common once ([#1759](https://github.com/jdahlin/vroom/pull/1759))
 - **WebAssembly:** wasm32 and wasm64 as targets, for C and C++ ([#1732](https://github.com/jdahlin/vroom/pull/1732))
 
 [TODO.md](TODO.md) has the known defects, and [doc/PLAN-release.md](doc/PLAN-release.md) what 1.0 needs.
