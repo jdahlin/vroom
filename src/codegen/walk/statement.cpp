@@ -421,7 +421,7 @@ walk_initializer_elements_store_t(CodegenContext *e, const CodegenLvalue *d,
             bytes = codegen_type_size(c, AST_QUALIFIED_TYPE(T(c, ty)->n, 0));
         }
         if (codegen_type_is_vector(c, ty))
-            e->copied_vector = ty;
+            codegen_copied_vector_set(e, ty, v.align_log2, d->align);
         WalkVolatileCopy source(e, walk_volatile_object(c, init), false);
         Target::op_copy(e, rd, rs, bytes);
         e->copied_vector = 0;

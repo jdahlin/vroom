@@ -605,6 +605,50 @@ static bool vir_broadcast_load_fold(X64VirContext *context, uint32_t b,
 }
 } // namespace x64
 
+/* v is a multiple of 16: an index scaled, a constant */
+static bool vir_is_multiple_of_16(const vir::Function *f, uint32_t v)
+{
+    const vir::Insn &in = f->insns[v];
+    int64_t k = 0;
+
+    if (in.op == vir::Op::Iconst)
+        return !(x64_vir_constant_bits(&in) & 15);
+    if (in.op == vir::Op::Mul)
+        return x64_vir_value_immediate(f, in.b, &k) && !(k & 15);
+    return in.op == vir::Op::Shl && x64_vir_value_immediate(f, in.b, &k) &&
+           k >= 4;
+}
+
+/* the address v is aligned to 16 bytes by what it is made of: a variable of this unit that is, or a
+   slot, and multiples of 16 */
+static bool vir_address_is_aligned(const X64VirContext *context, uint32_t v)
+{
+    const vir::Function *f = context->function;
+
+    while (f->insns[v].op == vir::Op::Ptradd) {
+        if (!vir_is_multiple_of_16(f, f->insns[v].b))
+            return false;
+        v = f->insns[v].a;
+    }
+    const vir::Insn &base = f->insns[v];
+    if ((base.op != vir::Op::Symaddr && base.op != vir::Op::Slotaddr) ||
+        (x64_vir_constant_bits(&base) & 15))
+        return false;
+    if (base.op == vir::Op::Slotaddr)
+        return f->slot[base.a].align >= 16;
+    cc::Unit *c = context->context->compile_context;
+    if (CODEGEN_REFERENCE_KIND(base.a) != CodegenReferenceSymbol ||
+        codegen_symbol_needs_got(c, base.a))
+        return false;
+    const uint32_t symbol = CODEGEN_REFERENCE_INDEX(base.a);
+    const SymbolInfo variable = SymbolInfo::of(c, symbol, false);
+    return variable.kind == cc::AstSymbolVariable &&
+           (variable.flags & cc::AstSymbolFlagDefined) &&
+           !(variable.flags & cc::AstSymbolFlagWeak) &&
+           !variable.attributes->alias &&
+           codegen_symbol_alignment(c, symbol) >= 16;
+}
+
 /* Whether load v, of 32 or 64 bytes or 16 aligned ones, can be the next instruction's memory
  * operand (VEX and EVEX ones need no alignment; x64_vir_next_reads_memory).
  * Nothing between may move the address registers. */
@@ -644,8 +688,9 @@ VPRIV bool x64_vir_vector_load_fold(X64VirContext *context, uint32_t b,
         return x64::vir_broadcast_load_fold(context, b, v, base, index);
     /* (SSE's operands are aligned; -O0 has clang's loads) */
     return (vir::type_size(load->type) > 16 ||
-            ((load->flags >> 4 & 15) >= 4 &&
-             context->context->unit->options->opt)) &&
+            (context->context->unit->options->opt &&
+             (VIR_INSN_FLAG_ALIGN_LOG2(load->flags) >= 4 ||
+              vir_address_is_aligned(context, load->a)))) &&
            !(load->flags & vir::VirInsnFlagVol) &&
            x64_vir_next_reads_memory(context, b, v, 0) &&
            x64_vir_edits_spare(context, b, v + 1, base, index);
