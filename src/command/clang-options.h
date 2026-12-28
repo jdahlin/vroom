@@ -5,8 +5,8 @@
  * toggle, set, text or append (clang-reading.h) or number; one whose value is
  * an enumeration's gets a table of ValueName and one_of; one that has to look
  * further gets a function above the table.  What clang refuses is refused in
- * clang's words.  The linker's options, behind -Wl, are in
- * gnu-linker-options.cpp.
+ * clang's words.  The linker's options are GNU ld's front end's
+ * (gnu-linker-options.h); what clang shares with it is passed on.
  * Boundary: included by clang.cpp alone, which reads the words by it and can
  * so ask for an option by options.id("MT") while it is compiled.
  */
@@ -24,8 +24,6 @@ using vroom::CodegenRequest;
 using vroom::COptions;
 using vroom::CxxOptions;
 using vroom::IncludeKind;
-using vroom::LinkInputKind;
-using vroom::LinkOutput;
 using vroom::MacroActionKind;
 using vroom::OutputOptions;
 using vroom::PreprocessorOptions;
@@ -120,7 +118,7 @@ static void standard(Reading &reading, const Argument &argument)
             value_find(cxx_standards, text_after(argument.value, plus + 2));
         const std::string_view family = text_first(argument.value, plus);
         if (!value || (family != "c" && family != "gnu")) {
-            value_refuse(reading, argument);
+            reading.value_refuse(argument);
             return;
         }
         reading.cxx.standard = *value;
@@ -130,7 +128,7 @@ static void standard(Reading &reading, const Argument &argument)
     }
     const auto *value = value_find(c_standards, argument.value);
     if (!value) {
-        value_refuse(reading, argument);
+        reading.value_refuse(argument);
         return;
     }
     reading.c.standard = *value;
@@ -223,27 +221,36 @@ static void pedantic(Reading &reading, const Argument & /*argument*/)
 
 /* ---- the link ---- */
 
+/* -Wl,WORD,...: to the linker, one by one */
 static void linker_words(Reading &reading, const Argument &argument)
 {
     std::string_view rest = argument.value;
     while (true) {
         const size_t comma = rest.find(',');
-        linker_word_read(reading, text_first(rest, comma));
+        gnu_linker::word_read(reading.linker, text_first(rest, comma));
         if (comma == rest.npos)
             return;
-        rest.remove_prefix(comma + 1);
+        rest = text_after(rest, comma + 1);
     }
 }
 
+/* -Xlinker WORD */
 static void linker_word(Reading &reading, const Argument &argument)
 {
-    linker_word_read(reading, argument.value);
+    gnu_linker::word_read(reading.linker, argument.value);
 }
 
-static void pie(Reading &reading, const Argument &argument)
+/* an option that is the linker's too: it goes over as it stands */
+static void pass_on(Reading &reading, const Argument &argument)
 {
-    reading.link_kind = argument.on ? LinkOutput::PositionIndependentExecutable
-                                    : LinkOutput::Executable;
+    gnu_linker::word_read(reading.linker, argument.word);
+    if (argument.value_is_a_word)
+        gnu_linker::word_read(reading.linker, argument.value);
+}
+
+static void export_dynamic(Reading &reading, const Argument & /*argument*/)
+{
+    gnu_linker::word_read(reading.linker, "-export-dynamic");
 }
 
 static void no_standard_libraries(Reading &reading,
@@ -374,27 +381,20 @@ static constexpr OptionTable options(
             .either_dash(),
 
         /* the link */
-        Row::joined_or_separate("l", link_input<LinkInputKind::Library>, "NAME",
-                                "Link the library NAME"),
-        Row::joined_or_separate("L", append<&R::library_directories>, "DIR",
+        Row::joined_or_separate("l", pass_on, "NAME", "Link the library NAME"),
+        Row::joined_or_separate("L", pass_on, "DIR",
                                 "Look for libraries in DIR"),
         Row::joined("Wl,", linker_words, "WORD,...", "Words for the linker"),
         Row::separate("Xlinker", linker_word),
-        Row::flag("shared", set<&R::link_kind, LinkOutput::SharedLibrary>,
-                  "Make a shared library")
+        Row::flag("shared", pass_on, "Make a shared library").either_dash(),
+        Row::flag("static", set<&R::link_static, true>, "Use no shared library")
             .either_dash(),
-        Row::flag("static", set<&R::link_kind, LinkOutput::StaticExecutable>,
-                  "Use no shared library")
-            .either_dash(),
-        Row::flag("r", set<&R::link_kind, LinkOutput::Relocatable>),
-        Row::toggle("pie", pie),
-        Row::flag("rdynamic",
-                  set<&R::elf, &vroom::ElfLinkOptions::export_dynamic, true>),
-        Row::flag("s", set<&R::link, &vroom::LinkOptions::strip, true>),
-        Row::joined_or_separate(
-            "T", text<&R::elf, &vroom::ElfLinkOptions::linker_script>),
-        Row::joined_or_separate("e",
-                                text<&R::link, &vroom::LinkOptions::entry>),
+        Row::flag("r", pass_on),
+        Row::toggle("pie", pass_on),
+        Row::flag("rdynamic", export_dynamic),
+        Row::flag("s", pass_on),
+        Row::joined_or_separate("T", pass_on),
+        Row::joined_or_separate("e", pass_on),
         Row::flag("pthread",
                   set<&R::toolchain, &ToolchainRequest::threads, true>,
                   "The program has threads"),
@@ -408,7 +408,8 @@ static constexpr OptionTable options(
                   set<&R::toolchain, &ToolchainRequest::static_compiler_runtime,
                       true>),
         one_of<&R::toolchain, &ToolchainRequest::cxx_library, cxx_libraries>(
-            "stdlib", "LIBRARY", "The C++ library"),
+            "stdlib", "LIBRARY", "The C++ library")
+            .or_empty(),
     }));
 
 } // namespace command::clang

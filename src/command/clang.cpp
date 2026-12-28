@@ -19,17 +19,6 @@ using vroom::Action;
 using vroom::Severity;
 using vroom::SourceInput;
 
-void Reading::report(Severity severity, std::string_view id,
-                     std::initializer_list<std::string_view> parts)
-{
-    common::Buffer message = {};
-    for (const std::string_view part : parts)
-        common::buffer_append(&message, part.data(), part.size());
-    command.diagnostics.add(
-        {.severity = severity, .id = id, .message = {message.p, message.n}});
-    common::buffer_release(&message);
-}
-
 /* ---- inputs ---- */
 
 static std::string_view file_name(std::string_view path)
@@ -41,10 +30,10 @@ static std::string_view file_name(std::string_view path)
 /* the path without its extension */
 static std::string_view stem(std::string_view path)
 {
-    const size_t dot = file_name(path).rfind('.');
-    if (dot == path.npos || !dot)
-        return path;
-    return text_first(path, path.size() - file_name(path).size() + dot);
+    const size_t dot = path.rfind('.');
+    const size_t slash = path.rfind('/');
+    const size_t name = slash == path.npos ? 0 : slash + 1;
+    return dot == path.npos || dot <= name ? path : text_first(path, dot);
 }
 
 static constexpr std::array suffixes = {
@@ -103,7 +92,7 @@ static void input_read(Reading &reading, std::string_view word)
         reading.report(Severity::Error, "err_drv_unknown_stdin_type",
                        {"-E or -x required when input is from standard input"});
     else
-        reading.invocation.inputs.push_back(vroom::LinkInput{.text = word});
+        gnu_linker::word_read(reading.linker, word);
 }
 
 /* ---- the words ---- */
@@ -137,16 +126,14 @@ static void words_read(Reading &reading,
         OptionMatch<Reading> match =
             is_feature ? features.match(word) : options.match(word);
         if (!match.option) {
-            reading.report(Severity::Error, "err_drv_unknown_argument",
-                           {"unknown argument: '", word, "'"});
+            reading.unknown_refuse(word);
             continue;
         }
         if (match.value == ValuePlace::NextWord && i + 1 < words.size()) {
             match.argument.value = words[++i];
+            match.argument.value_is_a_word = true;
         } else if (match.value != ValuePlace::InWord) {
-            reading.report(
-                Severity::Error, "err_drv_missing_argument",
-                {"argument to '", word, "' is missing (expected 1 value)"});
+            reading.value_missing(word);
             continue;
         }
         if (!is_feature)
@@ -154,50 +141,31 @@ static void words_read(Reading &reading,
         if (match.option->apply)
             match.option->apply(reading, match.argument);
     }
-    linker_words_end(reading);
 }
 
 /* ---- the environment ---- */
 
 static void environment_read(Reading &reading, const CommandLine &line)
 {
-    vroom::Storage &storage = reading.invocation.storage;
-    reading.invocation.time = line.now;
     for (const EnvironmentVariable &variable : line.environment) {
-        if (variable.name == "SOURCE_DATE_EPOCH") {
-            if (!number_parse(variable.value, reading.invocation.time))
-                reading.report(Severity::Error, "err_drv_invalid_value",
-                               {"environment variable 'SOURCE_DATE_EPOCH' ('",
-                                variable.value, "') must be a number"});
-        } else if (variable.name == "CPATH" && !variable.value.empty()) {
-            /* as -I, behind the command's own; an empty part is "." */
-            std::string_view rest = storage.text_copy(variable.value);
-            while (true) {
-                const size_t colon = rest.find(':');
-                const std::string_view part = text_first(rest, colon);
-                reading.directories.push_back(
-                    {.kind = vroom::IncludeKind::User,
-                     .path = part.empty() ? "." : part});
-                if (colon == rest.npos)
-                    break;
-                rest.remove_prefix(colon + 1);
-            }
+        if (variable.name != "CPATH" || variable.value.empty())
+            continue;
+        /* as -I, behind the command's own; an empty part is "." */
+        std::string_view rest =
+            reading.invocation.storage.text_copy(variable.value);
+        while (true) {
+            const size_t colon = rest.find(':');
+            const std::string_view part = text_first(rest, colon);
+            reading.directories.push_back({.kind = vroom::IncludeKind::User,
+                                           .path = part.empty() ? "." : part});
+            if (colon == rest.npos)
+                break;
+            rest = text_after(rest, colon + 1);
         }
     }
 }
 
 /* ---- after the last word ---- */
-
-static std::string_view join(vroom::Storage &storage, std::string_view a,
-                             std::string_view b)
-{
-    common::Buffer text = {};
-    common::buffer_append(&text, a.data(), a.size());
-    common::buffer_append(&text, b.data(), b.size());
-    const std::string_view kept = storage.text_copy({text.p, text.n});
-    common::buffer_release(&text);
-    return kept;
-}
 
 static std::string_view output_extension(Action action)
 {
@@ -221,7 +189,8 @@ static void outputs_name(Reading &reading, SourceInput &source,
     if (action != Action::Link && reading.output)
         source.outputs.main = *reading.output;
     else if (writes_code)
-        source.outputs.main = join(storage, base, output_extension(action));
+        source.outputs.main =
+            storage.text_join({base, output_extension(action)});
 
     if (!reading.depfile_wanted) {
         if (!reading.dependencies_only)
@@ -232,12 +201,12 @@ static void outputs_name(Reading &reading, SourceInput &source,
         /* beside the output that -o names, or by the source's name */
         const bool by_output = reading.output && sources == 1;
         source.outputs.depfile =
-            join(storage, by_output ? stem(*reading.output) : base, ".d");
+            storage.text_join({by_output ? stem(*reading.output) : base, ".d"});
     }
     if (source.outputs.depfile_targets.empty()) {
         const std::string_view target = reading.output && action != Action::Link
                                             ? *reading.output
-                                            : join(storage, base, ".o");
+                                            : storage.text_join({base, ".o"});
         source.outputs.depfile_targets =
             storage.array_copy<std::string_view>({&target, &target + 1});
     }
@@ -287,44 +256,16 @@ static void sources_finish(Reading &reading)
 
 static void link_finish(Reading &reading)
 {
+    gnu_linker::Reading &linker = reading.linker;
     const vroom::Target &target = reading.toolchain.target;
-    vroom::Storage &storage = reading.invocation.storage;
-    vroom::LinkOptions &link = reading.link;
-
-    link.output = reading.output.value_or("a.out");
-    link.library_directories =
-        storage.array_copy<std::string_view>(reading.library_directories);
-    link.run_directories =
-        storage.array_copy<std::string_view>(reading.run_directories);
-    link.kind = reading.link_kind.value_or(
-        target.system == vroom::System::Linux
-            ? vroom::LinkOutput::PositionIndependentExecutable
-            : vroom::LinkOutput::Executable);
-    const bool has_elf = target.system == vroom::System::Linux ||
-                         target.system == vroom::System::None;
-    const vroom::ElfLinkOptions &elf = reading.elf;
-    if (!has_elf && (!elf.soname.empty() || !elf.version_script.empty() ||
-                     !elf.linker_script.empty() || elf.build_id))
-        reading.report(Severity::Error, "err_drv_unsupported_opt_for_target",
-                       {"unsupported linker option for this target: it is for "
-                        "ELF files"});
-    switch (target.system) {
-    case vroom::System::Linux:
-    case vroom::System::None:
-        link.format = reading.elf;
-        break;
-    case vroom::System::Darwin:
-        link.format = vroom::MachLinkOptions{};
-        break;
-    case vroom::System::Windows:
-        link.format = vroom::PeLinkOptions{};
-        break;
-    case vroom::System::Wasi:
-    case vroom::System::Emscripten:
-        link.format = vroom::WasmLinkOptions{};
-        break;
-    }
-    reading.invocation.link = link;
+    /* what clang tells the linker, unless the command did */
+    if (reading.output)
+        linker.link.output = *reading.output;
+    if (reading.link_static)
+        linker.kind = vroom::LinkOutput::StaticExecutable;
+    else if (!linker.kind && target.system == vroom::System::Linux)
+        linker.kind = vroom::LinkOutput::PositionIndependentExecutable;
+    gnu_linker::finish(linker, target);
 }
 
 static void finish(Reading &reading, const CommandLine &line,
@@ -349,7 +290,6 @@ static void finish(Reading &reading, const CommandLine &line,
 
     invocation.action =
         reading.dependencies_only ? Action::Dependencies : reading.action;
-    invocation.directory = storage.text_copy(line.directory);
     invocation.preprocessor = reading.preprocessor;
     invocation.preprocessor.actions =
         storage.array_copy<vroom::MacroAction>(reading.macros);
@@ -412,31 +352,18 @@ void help_print(common::Buffer &text)
 ParsedCommand parse(const CommandLine &line)
 {
     ParsedCommand command;
-    command.status = vroom::Status::Ok;
-    vroom::Invocation &invocation = command.invocation.emplace();
-    Reading reading = {.command = command, .invocation = invocation};
-
-    /* the invocation's own copy: every value is a part of it */
     List<std::string_view> words;
-    for (const std::string_view word : line.words)
-        words.push_back(invocation.storage.text_copy(word));
+    command_begin(command, line, words);
+    Reading reading(command);
     if (!words.empty())
         reading.cxx_program = file_name(words[0]).contains("++");
-
     Given given;
     words_read(reading, words, given);
-    if (command.question) {
-        command.invocation.reset();
-    } else {
+    if (!command.question) {
         environment_read(reading, line);
         finish(reading, line, given);
     }
-    if (command.diagnostics.has_error()) {
-        if (command.status == vroom::Status::Ok)
-            command.status = vroom::Status::Failed;
-        command.invocation.reset();
-        command.question.reset();
-    }
+    command_end(command);
     return command;
 }
 

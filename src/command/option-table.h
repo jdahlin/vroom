@@ -117,7 +117,8 @@ enum class Dashes : uint8_t { One, Two, Either };
 struct Argument {
     std::string_view word; /* all of it, for messages */
     std::string_view value;
-    bool on = true; /* false: the -no- form of a Toggle */
+    bool on = true;               /* false: the -no- form of a Toggle */
+    bool value_is_a_word = false; /* it stood behind the option */
 };
 
 template <class State> struct Option {
@@ -130,6 +131,13 @@ template <class State> struct Option {
     Dashes dashes = Dashes::One;
     Choices choices; /* the only values there are, if so */
 
+    /* this row, with a value that may be left out behind the "=" */
+    consteval Option or_empty() const
+    {
+        Option changed = *this;
+        changed.form = Form::EqualsOrEmpty;
+        return changed;
+    }
     /* this row, written with two dashes, or with one or two */
     consteval Option two_dashes() const
     {

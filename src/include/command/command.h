@@ -24,8 +24,8 @@
 namespace command
 {
 
-/* which compiler's command line */
-enum class Dialect : uint8_t { Clang, Msvc };
+/* whose command line */
+enum class Dialect : uint8_t { Clang, Msvc, GnuLinker };
 
 struct EnvironmentVariable {
     std::string_view name, value;

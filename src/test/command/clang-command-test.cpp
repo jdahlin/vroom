@@ -1,7 +1,8 @@
 /*
  * clang-command-test.cpp: clang's command line (src/command/clang.cpp): what
  * each kind of option does to the invocation, what depends on several words,
- * and what is refused, in clang's words.  Expectations are clang 23's.
+ * and what is refused, in clang's words; and GNU ld's, alone and behind -Wl,.
+ * Expectations are clang 23's.
  * Exit status 0: all hold.  The test clang-command.
  */
 #include <initializer_list>
@@ -9,6 +10,7 @@
 #include <string_view>
 
 #include "command/clang.h"
+#include "command/gnu-linker.h"
 #include "common/vector.h"
 
 namespace
@@ -186,6 +188,64 @@ void link_order()
           "-shared -o");
 }
 
+/* the same words mean the same to ld itself and behind -Wl, */
+void linker_alone()
+{
+    constexpr std::array<std::string_view, 9> words = {
+        "ld", "-shared", "--soname=s", "a.o", "-(", "-lx", "-)", "-rpath", "/r"};
+    const command::ParsedCommand direct = command::parse(
+        command::Dialect::GnuLinker,
+        {.words = {words.data(), words.data() + words.size()},
+         .directory = "/work",
+         .default_target = "x86_64-linux-gnu"});
+    const command::ParsedCommand passed =
+        parse({"-shared", "-Wl,--soname=s", "a.o", "-Wl,-(", "-lx", "-Wl,-)",
+               "-Wl,-rpath,/r"});
+    check(direct.invocation && passed.invocation, "a link, twice");
+    if (!direct.invocation || !passed.invocation)
+        return;
+    const vroom::Invocation &one = *direct.invocation;
+    const vroom::Invocation &other = *passed.invocation;
+    check(one.link.kind == vroom::LinkOutput::SharedLibrary &&
+              other.link.kind == one.link.kind &&
+              one.link.run_directories.size() == 1 &&
+              other.link.run_directories.size() == 1,
+          "ld and -Wl, agree on the link");
+    check(one.inputs.size() == 4 && other.inputs.size() == 4,
+          "ld and -Wl, agree on how many inputs");
+    for (uint32_t i = 0; i < one.inputs.size() && i < other.inputs.size(); i++) {
+        const auto *a = std::get_if<vroom::LinkInput>(&one.inputs[i]);
+        const auto *b = std::get_if<vroom::LinkInput>(&other.inputs[i]);
+        check(a && b && a->kind == b->kind && a->text == b->text,
+              "ld and -Wl, agree on each input");
+    }
+    check(!one.toolchain.startup_files && !one.toolchain.default_libraries &&
+              other.toolchain.startup_files,
+          "clang adds startup files, ld does not");
+
+    /* ld makes an executable where clang makes a PIE */
+    constexpr std::array<std::string_view, 4> plain = {"ld", "a.o", "-m",
+                                                       "aarch64linux"};
+    const command::ParsedCommand arm = command::parse(
+        command::Dialect::GnuLinker,
+        {.words = {plain.data(), plain.data() + plain.size()},
+         .default_target = "x86_64-linux-gnu"});
+    check(arm.invocation &&
+              arm.invocation->link.kind == vroom::LinkOutput::Executable &&
+              arm.invocation->toolchain.target.architecture ==
+                  vroom::Architecture::A64,
+          "ld's own default, and -m");
+    const command::ParsedCommand static_link =
+        parse({"-static", "a.o", "-s", "-T", "x.ld", "-Lone", "-L", "two"});
+    check(static_link.invocation &&
+              static_link.invocation->link.kind ==
+                  vroom::LinkOutput::StaticExecutable &&
+              static_link.invocation->link.strip &&
+              static_link.invocation->link.library_directories.size() == 2 &&
+              static_link.invocation->link.library_directories[1] == "two",
+          "what clang shares with ld is passed on");
+}
+
 void warnings()
 {
     using vroom::WarningState;
@@ -259,6 +319,9 @@ void refusals()
     refuses({"-fvisibilityhidden", "-c", "a.c"},
             "unknown argument: '-fvisibilityhidden'");
     refuses({"--nostdinc", "-c", "a.c"}, "unknown argument: '--nostdinc'");
+    refuses({"-Wl,--bogus", "a.o"}, "unknown argument: '--bogus'");
+    refuses({"a.o", "-shared", "-Wl,-rpath"},
+            "argument to '-rpath' is missing (expected 1 value)");
     refuses({"-std=foo", "-c", "a.c"}, "invalid value 'foo' in '-std=foo'");
     refuses({"-std=c++20", "-c", "a.c"},
             "invalid argument '-std=c++20' not allowed with 'C'");
@@ -280,6 +343,8 @@ void questions()
          {"-print-resource-dir", "--print-resource-dir"})
         check(parse({word}).question == command::Question::ResourceDirectory,
               "one dash or two, by one row");
+    check(parse({"-stdlib=", "-c", "a.c"}).status == vroom::Status::Ok,
+          "clang takes an empty -stdlib=");
     check(parse({"-march=", "-c", "a.c"}).status == vroom::Status::Ok,
           "clang takes an empty -march=");
     const command::ParsedCommand jobs = parse({"-###", "-c", "a.c"});
@@ -302,6 +367,7 @@ int main()
     languages();
     outputs();
     link_order();
+    linker_alone();
     warnings();
     surroundings();
     refusals();

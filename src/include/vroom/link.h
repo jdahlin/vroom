@@ -57,6 +57,8 @@ struct ElfLinkOptions {
     std::string_view soname;
     std::string_view version_script;
     std::string_view linker_script;
+    /* what starts the program; empty: the toolchain's, if it has one */
+    std::string_view dynamic_linker;
     bool export_dynamic = false;
     bool build_id = false;
 };

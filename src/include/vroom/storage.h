@@ -11,6 +11,8 @@
 #ifndef VCC_VROOM_STORAGE_H
 #define VCC_VROOM_STORAGE_H
 
+#include <algorithm>
+#include <initializer_list>
 #include <string.h>
 #include <string_view>
 #include <type_traits>
@@ -33,6 +35,20 @@ class Storage
             memcpy(copy, text.data(), text.size());
         copy[text.size()] = 0;
         return {copy, text.size()};
+    }
+
+    /* the parts, one behind the other, as one text */
+    std::string_view text_join(std::initializer_list<std::string_view> parts)
+    {
+        size_t size = 0;
+        for (const std::string_view part : parts)
+            size += part.size();
+        char *joined = static_cast<char *>(memory.allocate(size + 1));
+        char *end = joined;
+        for (const std::string_view part : parts)
+            end = std::copy(part.begin(), part.end(), end);
+        *end = 0;
+        return {joined, size};
     }
 
     /* a copy of the elements; what they point to is not copied */

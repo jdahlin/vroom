@@ -55,7 +55,8 @@ struct LinkJob {
     LinkOptions options;
     common::VspanRange<const LinkInput> inputs;
     common::VspanRange<const std::string_view> system_library_directories;
-    std::string_view dynamic_linker; /* empty: the program has none */
+    /* the toolchain's, for a link whose options name none */
+    std::string_view dynamic_linker;
 };
 
 /* Files to one archive (vbuild's edges; no compiler command asks for one) */
