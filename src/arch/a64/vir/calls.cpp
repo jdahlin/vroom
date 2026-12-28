@@ -51,7 +51,7 @@ VPRIV void a64_vir_call_lower(A64VirContext *context, uint32_t b, uint32_t i,
     /* (past the register constraint's operands: in memory, and loaded last) */
     bool late = false;
 
-    a64_vir_arguments_assign(CODEGEN_IS_DARWIN(e->compile_context),
+    a64_vir_arguments_assign(target_is_darwin(e->compile_context),
                              &f->extra[in->b], common::vspan(a, ng), &stk);
     for (uint32_t k = 0; k < ng; k++) {
         uint8_t r = context->operand_registers[1 + k];
@@ -218,7 +218,7 @@ VPRIV void a64_vir_parameter_lower(A64VirContext *context, const vir::Insn *in,
     if (ng > A64_VIR_OPERAND_MAX || word >= ng)
         a64_vir_fail(context, VIRBUILD_FAILURE(lowering_parameter));
     a = VALLOCA(A64VirArgument, ng);
-    a64_vir_arguments_assign(CODEGEN_IS_DARWIN(e->compile_context),
+    a64_vir_arguments_assign(target_is_darwin(e->compile_context),
                              &f->extra[f->signature], common::vspan(a, ng),
                              &stk);
     if (a[word].reg != vir::VirRegisterNone) {

@@ -51,7 +51,7 @@ VPRIV void virbuild_function_start(CodegenContext *e)
     uint32_t flags = 0;
     uint32_t symbol = e->walk_state->function_symbol;
 
-    if (T(c, SymbolInfo::of(c, symbol, false).type)->flags &
+    if (ast_type(c, SymbolInfo::of(c, symbol, false).type)->flags &
         cc::AstTypeFlagVariadic)
         flags = vir::VirFunctionFlagVariadic;
     if (codegen_body_flags(c, symbol) & cc::AstBodyFlagFenvAccess)
@@ -59,16 +59,15 @@ VPRIV void virbuild_function_start(CodegenContext *e)
     /* (a failure's longjmp can leave the last function's) */
     context->editor = nullptr;
     vir::Target target = vir::Target::A64Linux;
-    if (CODEGEN_IS_X64(c))
+    if (target_is_x64(c))
         target = vir::Target::X8664linux;
-    else if (CODEGEN_IS_DARWIN(c))
+    else if (target_is_darwin(c))
         target = vir::Target::A64Darwin;
-    else if (CODEGEN_IS_WASM(c))
+    else if (target_is_wasm(c))
         target = c->o->target == pp::PpWasm32 ? vir::Target::Wasm32
                                               : vir::Target::Wasm64;
     vir::function_begin(&context->f, target,
-                        CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol, symbol),
-                        flags);
+                        reference_make(CodegenReferenceSymbol, symbol), flags);
 }
 
 /* an instruction at the end of block b.  The walker appends to one block after the other; a

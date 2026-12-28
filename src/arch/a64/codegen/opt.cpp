@@ -568,7 +568,7 @@ static bool backward(CodegenContext *e, uint32_t k)
 
 /*
  * A cell is a frame range [off, off+size) of one slot() allocation (the
- * records' CODEGEN_SLOT_TAG) that every access reaches with an A64_OP_LD/A64_OP_ST of exactly
+ * records' slot_tag) that every access reaches with an A64_OP_LD/A64_OP_ST of exactly
  * that range: no other access of the allocation overlaps it, nor does an
  * untagged one (volatile accesses stay untagged).  Another allocation at the
  * same offsets lives at another time.  Per block:
@@ -579,7 +579,7 @@ static bool backward(CodegenContext *e, uint32_t k)
  *   - a store overwritten in the block before any load goes;
  *
  * and a cell that is never loaded loses all its stores.  If an address
- * points into the allocation (or just past its end: CODEGEN_SLOT_TAG_SECOND) the cell is
+ * points into the allocation (or just past its end: slot_tag_second) the cell is
  * escaped: a call, inline asm or a store elsewhere may write it (forwarding
  * stops there) and anything may read it (no store goes).  An untagged
  * address turns the pass off for the function.
@@ -638,7 +638,7 @@ static void slots(CodegenContext *e)
 
         if (i->rn != A64RegisterFrame || i->opcode == DELETED)
             continue;
-        id = CODEGEN_SLOT_TAG(i);
+        id = slot_tag(i);
         if (i->opcode == A64OpLd || i->opcode == A64OpSt) {
             record_slot_collect(cells, id, i->immediate, 1u << i->size);
         } else if (i->opcode == A64OpLdf || i->opcode == A64OpStf) {
@@ -650,8 +650,8 @@ static void slots(CodegenContext *e)
             if (!id)
                 return; /* an address vcc cannot place */
             record_slot_escape(cells, id);
-            if (CODEGEN_SLOT_TAG_SECOND(i) < na)
-                record_slot_escape(cells, CODEGEN_SLOT_TAG_SECOND(i));
+            if (slot_tag_second(i) < na)
+                record_slot_escape(cells, slot_tag_second(i));
         }
     }
     if (!record_slot_finish(cells))
@@ -665,7 +665,7 @@ static void slots(CodegenContext *e)
         sl.rc[k] = -1;
         if (i->rn != A64RegisterFrame ||
             (i->opcode != A64OpLd && i->opcode != A64OpSt) ||
-            !(id = CODEGEN_SLOT_TAG(i)))
+            !(id = slot_tag(i)))
             continue;
         cell = record_slot_find(cells, id, i->immediate, 1u << i->size);
         if (!(cells->flags[cell] & RecordSlotBad))
@@ -750,7 +750,7 @@ static void slots(CodegenContext *e)
     /* a cell no load reads: its stores go */
     for (uint32_t q = 0; q < nst; q++) {
         A64Record *i = &in[sl.rc[q]];
-        uint32_t cell = CODEGEN_SLOT_TAG(i);
+        uint32_t cell = slot_tag(i);
 
         if (i->opcode != A64OpSt)
             continue; /* (deleted meanwhile) */
@@ -1282,7 +1282,7 @@ static bool pure(const A64Record *i)
     case A64OpAdr:
         return true;
     case A64OpLd: /* a stack slot vcc placed (volatile ones are untagged) */
-        return i->rn == A64RegisterFrame && CODEGEN_SLOT_TAG(i);
+        return i->rn == A64RegisterFrame && slot_tag(i);
     default:
         return false;
     }

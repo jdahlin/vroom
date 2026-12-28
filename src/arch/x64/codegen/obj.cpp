@@ -92,7 +92,7 @@ VPRIV bool x64_record_object_prepare(CodegenContext *e, const Record *i,
             return false;
         break;
     case X64OpCall:
-        if (CODEGEN_IS_WIN64(e->compile_context) &&
+        if (target_is_win64(e->compile_context) &&
             codegen_symbol_needs_got(e->compile_context, i->reference))
             return false; /* (callq *__imp_f(%rip): text) */
         break;
@@ -269,11 +269,10 @@ VPRIV int x64_function_commit(CodegenCommitContext *context, const char *p,
         }
         if (i->opcode == X64OpCall) {
             uint32_t target = codegen_commit_symbol_find(context, i->reference);
-            bool plt =
-                context->compile_context->o->pic &&
-                (CODEGEN_REFERENCE_KIND(i->reference) == CodegenReferenceName ||
-                 codegen_symbol_needs_got(context->compile_context,
-                                          i->reference));
+            bool plt = context->compile_context->o->pic &&
+                       (reference_kind(i->reference) == CodegenReferenceName ||
+                        codegen_symbol_needs_got(context->compile_context,
+                                                 i->reference));
             int selected = 0;
             if (plt) {
                 selected = as::XmPlt;

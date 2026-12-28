@@ -26,8 +26,8 @@ VPRIV void codegen_reference_claim(CodegenContext *e, uint32_t ref)
     cc::Unit *c = e->compile_context;
 
     codegen_log_append(e, CodegenLogReference, ref);
-    if (CODEGEN_REFERENCE_KIND(ref) == CodegenReferenceString) {
-        uint32_t i = CODEGEN_REFERENCE_INDEX(ref);
+    if (reference_kind(ref) == CodegenReferenceString) {
+        uint32_t i = reference_index(ref);
 
         if (!std::atomic_load_explicit(&unit->strings_done[i],
                                        std::memory_order_relaxed) &&
@@ -35,10 +35,10 @@ VPRIV void codegen_reference_claim(CodegenContext *e, uint32_t ref)
             codegen_work_enqueue(unit, 0x80000000u | i);
         return;
     }
-    if (CODEGEN_REFERENCE_KIND(ref) != CodegenReferenceSymbol)
+    if (reference_kind(ref) != CodegenReferenceSymbol)
         return;
     {
-        uint32_t s = codegen_symbol_canonical(c, CODEGEN_REFERENCE_INDEX(ref));
+        uint32_t s = codegen_symbol_canonical(c, reference_index(ref));
         SymbolInfo y = SymbolInfo::of(c, s, false);
 
         /* an undefined symbol the tail names: .weak, or an explicit .hidden/.protected (clang

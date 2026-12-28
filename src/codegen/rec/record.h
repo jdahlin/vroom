@@ -22,7 +22,7 @@ struct Record {
         struct {
             int32_t offset;
             uint32_t reference;
-        }; /* memory: displacement, symbol (CODEGEN_REFERENCE_MAKE(), 0: none) */
+        }; /* memory: displacement, symbol (reference_make(), 0: none) */
         uint32_t label;
     };
 };

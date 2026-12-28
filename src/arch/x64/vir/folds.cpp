@@ -638,10 +638,10 @@ static bool vir_address_is_aligned(const X64VirContext *context, uint32_t v)
     if (base.op == vir::Op::Slotaddr)
         return f->slot[base.a].align >= 16;
     cc::Unit *c = context->context->compile_context;
-    if (CODEGEN_REFERENCE_KIND(base.a) != CodegenReferenceSymbol ||
+    if (reference_kind(base.a) != CodegenReferenceSymbol ||
         codegen_symbol_needs_got(c, base.a))
         return false;
-    const uint32_t symbol = CODEGEN_REFERENCE_INDEX(base.a);
+    const uint32_t symbol = reference_index(base.a);
     const SymbolInfo variable = SymbolInfo::of(c, symbol, false);
     return variable.kind == cc::AstSymbolVariable &&
            (variable.flags & cc::AstSymbolFlagDefined) &&
@@ -1334,7 +1334,7 @@ VPRIV bool vir_is_direct_operand(const X64VirContext *context,
     if (x64_vir_is_frame_operand(f, value))
         return true;
     if (!context || addr->op != vir::Op::Symaddr ||
-        CODEGEN_REFERENCE_KIND(addr->a) >= CodegenReferenceTlsLe ||
+        reference_kind(addr->a) >= CodegenReferenceTlsLe ||
         codegen_symbol_needs_got(context->context->compile_context, addr->a))
         return false;
     int64_t offset = x64_vir_constant_bits(addr);

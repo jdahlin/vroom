@@ -334,12 +334,12 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
     bool returns_twice = false;
     A64VirContext a64_vir_context = {.context = nullptr};
     cc::Unit *c = e->compile_context;
-    const cc::Ctype *ft = T(c, c->syms[s].ty);
+    const cc::Ctype *ft = ast_type(c, c->syms[s].ty);
 
     *why = nullptr;
     /* Keep the allocation policy the same with and without CFI at -O0 and
      * -O1. The unwinder cannot yet describe saved d registers. */
-    a64_vir_registers_describe(&regs, CODEGEN_IS_DARWIN(c),
+    a64_vir_registers_describe(&regs, target_is_darwin(c),
                                e->unit->options->opt >= 2 &&
                                    !e->unit->options->cfi &&
                                    !a64_vir_vectors_cross_call(f));
@@ -385,7 +385,7 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
                                                                  1);
         a64_vir_thread_state_instance.needs_fallthrough.resize_for_overwrite(
             f->insn_count + 1);
-        a64_vir_context.ret32 = KIND(c, ft->base) != cc::AstTypeVoid &&
+        a64_vir_context.ret32 = ast_type_kind(c, ft->base) != cc::AstTypeVoid &&
                                 codegen_type_is_integer(c, ft->base) &&
                                 codegen_type_size(c, ft->base) <= 4;
         a64_vir_context.tail =
@@ -398,10 +398,10 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
                            f->insn_count)));
         /* (a variadic function's save areas are stored at the entry, in the frame) */
         bool variadic_saves =
-            (f->flags & vir::VirFunctionFlagVariadic) && !CODEGEN_IS_DARWIN(c);
+            (f->flags & vir::VirFunctionFlagVariadic) && !target_is_darwin(c);
         if (e->unit->options->optimize.shrink_wrap &&
             !e->unit->cleanups_disabled && !variadic_saves &&
-            !(e->unit->options->cfi && !CODEGEN_IS_DARWIN(c))) {
+            !(e->unit->options->cfi && !target_is_darwin(c))) {
             memset(a64_vir_thread_state_instance.needs_fallthrough.data(), 0,
                    f->insn_count);
             for (uint32_t b = 0; b < f->block_count; b++)
@@ -485,7 +485,7 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
     codegen::debug_points_lower(e, &a64_vir_context.drv, a64_vir_debug_mark,
                                 &e->record_count);
     a64_vir_context.drv.low32 = a64_vir_context.low32;
-    a64_vir_context.ret32 = KIND(c, ft->base) != cc::AstTypeVoid &&
+    a64_vir_context.ret32 = ast_type_kind(c, ft->base) != cc::AstTypeVoid &&
                             codegen_type_is_integer(c, ft->base) &&
                             codegen_type_size(c, ft->base) <= 4;
     a64_vir_context.tail =
@@ -594,7 +594,7 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
     bool starts_va_list = false;
     for (uint32_t v = f->constant_count; v < f->insn_count; v++)
         starts_va_list |= f->insns[v].op == vir::Op::VaStart;
-    if (e->is_variadic && !CODEGEN_IS_DARWIN(c) && starts_va_list)
+    if (e->is_variadic && !target_is_darwin(c) && starts_va_list)
         a64::vir_variadic_save_areas_store(&a64_vir_context);
     a64_vir_function_body_lower(&a64_vir_context);
     codegen::debug_ranges_make(e, f, a64_vir_context.slot_offsets,

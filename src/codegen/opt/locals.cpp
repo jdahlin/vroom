@@ -27,7 +27,8 @@ VPRIV bool em_local_eligible(CodegenContext *e, uint32_t s)
            !e->unit->local_needs_memory[s] &&
            !(y->flags & cc::AstSymbolFlagAddressTaken) &&
            !(AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AstQualifierVolatile) &&
-           !(T(c, t)->flags & (cc::AstTypeFlagVla | cc::AstTypeFlagAtomic)) &&
+           !(ast_type(c, t)->flags &
+             (cc::AstTypeFlagVla | cc::AstTypeFlagAtomic)) &&
            !a->cleanup && !(y->sc == cc::AstStorageRegister && a->asmname);
 }
 } // namespace codegen

@@ -35,9 +35,9 @@ bool wasm_abi_field_is_empty(cc::Unit *c, const cc::Field &field)
         return !field.name;
     cc::AstQualifiedType t = field.ty;
     while (codegen_type_is_array(c, t)) {
-        if (!T(c, t)->n)
+        if (!ast_type(c, t)->n)
             return true;
-        t = T(c, t)->base;
+        t = ast_type(c, t)->base;
     }
     return codegen_type_is_record(c, t) && wasm_abi_is_empty(c, t);
 }
@@ -45,7 +45,7 @@ bool wasm_abi_field_is_empty(cc::Unit *c, const cc::Field &field)
 /* clang's isEmptyRecord: every field is empty */
 bool wasm_abi_is_empty(cc::Unit *c, cc::AstQualifiedType t)
 {
-    const cc::Tag *tag = &c->types.tags[T(c, t)->aux];
+    const cc::Tag *tag = &c->types.tags[ast_type(c, t)->aux];
 
     return std::ranges::all_of(tag->fields_range(), [c](const auto &field) {
         return wasm_abi_field_is_empty(c, field);
@@ -57,7 +57,7 @@ bool wasm_abi_is_empty(cc::Unit *c, cc::AstQualifiedType t)
 bool wasm_abi_single_element(cc::Unit *c, cc::AstQualifiedType t,
                              cc::AstQualifiedType *element)
 {
-    const cc::Ctype *type = T(c, t);
+    const cc::Ctype *type = ast_type(c, t);
     const cc::Tag *tag = &c->types.tags[type->aux];
     bool found = false;
 
@@ -73,9 +73,9 @@ bool wasm_abi_single_element(cc::Unit *c, cc::AstQualifiedType t,
         if (found)
             return false;
         while (codegen_type_is_array(c, member)) {
-            if (T(c, member)->n != 1)
+            if (ast_type(c, member)->n != 1)
                 return false;
-            member = T(c, member)->base;
+            member = ast_type(c, member)->base;
         }
         if (codegen_type_is_record(c, member)) {
             if (!wasm_abi_single_element(c, member, element))
@@ -107,8 +107,8 @@ VPRIV void wasm_abi_classify(cc::Unit *c, cc::AstQualifiedType t,
         /* (clang's useFirstFieldIfTransparentUnion: a transparent union
            is passed as its first member) */
         bool as_member = false;
-        if (T(c, t)->flags & cc::AstTypeFlagTransparent) {
-            const cc::Tag *tag = &c->types.tags[T(c, t)->aux];
+        if (ast_type(c, t)->flags & cc::AstTypeFlagTransparent) {
+            const cc::Tag *tag = &c->types.tags[ast_type(c, t)->aux];
 
             auto fields = tag->fields_range();
 
@@ -127,7 +127,7 @@ VPRIV void wasm_abi_classify(cc::Unit *c, cc::AstQualifiedType t,
         t = element;
         a->is_single_element = true;
     }
-    int k = KIND(c, t);
+    int k = ast_type_kind(c, t);
     if (codegen_type_is_array(c, t) || codegen_type_is_bitint_big(c, t) ||
         (codegen_type_is_vector(c, t) && size != 16) || size > 16) {
         /* (a _BitInt over 128 bits, as clang where it has them; a vector that
@@ -222,13 +222,13 @@ VPRIV void wasm_abi_function_signature(cc::Unit *c, cc::AstQualifiedType type,
                                        common::vector<char> *parameters,
                                        char *result)
 {
-    const cc::Ctype *function = T(c, type);
+    const cc::Ctype *function = ast_type(c, type);
     const char address = wasm_abi_address_letter(c);
     WalkArgument a{};
 
     parameters->clear();
     *result = 0;
-    if (KIND(c, function->base) != cc::AstTypeVoid) {
+    if (ast_type_kind(c, function->base) != cc::AstTypeVoid) {
         wasm_abi_classify(c, function->base, &a, false);
         if (a.is_simd)
             *result = 'v';

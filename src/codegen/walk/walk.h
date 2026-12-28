@@ -307,9 +307,9 @@ static inline bool walk_slot_free_take(WalkState *state, uint64_t size,
    evaluation of an argument may make other calls in between.  (em_: one copy for both walkers) */
 static inline void em_abi(CodegenContext *e, cc::AstQualifiedType fty)
 {
-    e->msabi = CODEGEN_IS_X64(e->compile_context) &&
+    e->msabi = target_is_x64(e->compile_context) &&
                (fty ? cc::func_abi(e->compile_context, fty) == cc::CcFnabiMs
-                    : CODEGEN_IS_WIN64(e->compile_context));
+                    : target_is_win64(e->compile_context));
 }
 
 /* for the scope of one copy: which of its sides is a volatile object, beside what an

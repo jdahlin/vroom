@@ -390,25 +390,24 @@ VPRIV uint32_t debug_location_encode(CodegenContext *e, uint32_t location)
     uint32_t n = e->debug_inline_locations.size();
 
     /* (a location id that would read as an encoded one keeps no call) */
-    if (!e->debug_inline_current || location >= CODEGEN_DEBUG_INLINE_LOCATION)
+    if (!e->debug_inline_current || location >= debug_inline_location)
         return location;
     if (n && e->debug_inline_locations[n - 1].location == location &&
         e->debug_inline_locations[n - 1].inline_call == e->debug_inline_current)
-        return CODEGEN_DEBUG_INLINE_LOCATION | (n - 1);
-    if (n >= ~CODEGEN_DEBUG_INLINE_LOCATION)
+        return debug_inline_location | (n - 1);
+    if (n >= ~debug_inline_location)
         return location;
     e->debug_inline_locations.push_back(
         {.location = location, .inline_call = e->debug_inline_current});
-    return CODEGEN_DEBUG_INLINE_LOCATION | n;
+    return debug_inline_location | n;
 }
 
 VPRIV uint32_t debug_location_decode(const CodegenContext *e,
                                      uint32_t *location)
 {
-    uint32_t k = *location & ~CODEGEN_DEBUG_INLINE_LOCATION;
+    uint32_t k = *location & ~debug_inline_location;
 
-    if ((*location & CODEGEN_DEBUG_INLINE_LOCATION) !=
-            CODEGEN_DEBUG_INLINE_LOCATION ||
+    if ((*location & debug_inline_location) != debug_inline_location ||
         k >= e->debug_inline_locations.size())
         return 0;
     *location = e->debug_inline_locations[k].location;

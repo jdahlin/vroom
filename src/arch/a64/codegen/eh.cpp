@@ -141,7 +141,7 @@ VPRIV void a64_lsda_append(CodegenContext *e, common::Buffer *b, uint32_t s)
                 codegen_eh_chain_node(&chain, c, e->eh_nodes[m].symbol);
         cs_action[k] = codegen_eh_action_record(e, &e->eh_lsda, &chain);
     }
-    bool darwin = CODEGEN_IS_DARWIN(c);
+    bool darwin = target_is_darwin(c);
     if (darwin)
         common::vtext_string_append(
             b, "\t.section\t\"__TEXT,__gcc_except_tab\",\"a\",@progbits\n");

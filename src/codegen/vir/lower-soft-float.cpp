@@ -30,17 +30,17 @@ enum SoftKind {
 SoftKind soft_kind_of(CodegenContext *e, cc::AstQualifiedType t)
 {
     cc::Unit *c = e->compile_context;
-    int k = KIND(c, t);
+    int k = ast_type_kind(c, t);
 
     if (k == cc::AstTypeFloat16)
         return SoftHalf;
     if (k == cc::AstTypeBfloat16)
         return SoftBfloat;
-    if (k == cc::AstTypeLongDouble && CODEGEN_IS_X64(c) &&
+    if (k == cc::AstTypeLongDouble && target_is_x64(c) &&
         codegen_type_size(c, t) == 16)
         return SoftX87;
     if (k == cc::AstTypeFloat128 ||
-        (k == cc::AstTypeLongDouble && !CODEGEN_IS_X64(c) &&
+        (k == cc::AstTypeLongDouble && !target_is_x64(c) &&
          codegen_type_size(c, t) == 16))
         return SoftQuad;
     return SoftNone;
@@ -280,7 +280,7 @@ uint32_t half_extend(CodegenContext *e, SoftKind s, uint32_t x, vir::Type ty)
             virbuild_constant_integer(e, vir::Type::I32, 16), 0);
         x = virbuild_insn_append(e, vir::Op::Bitcast, vir::Type::F32, 0, x, 0,
                                  0);
-    } else if (CODEGEN_IS_X64(e->compile_context)) {
+    } else if (target_is_x64(e->compile_context)) {
         cc::AstQualifiedType t = primitive(cc::AstTypeFloat16);
         uint32_t b = half_as_float_bits(e, x);
         x = codegen::virbuild_helper_call(e, CodegenLibraryExtendhfsf2,
@@ -300,7 +300,7 @@ uint32_t half_round(CodegenContext *e, SoftKind s, uint32_t x, vir::Type ty)
     cc::AstQualifiedType t = primitive(cc::AstTypeFloat);
     if (ty == vir::Type::F64)
         t = primitive(cc::AstTypeDouble);
-    if (s == SoftHalf && !CODEGEN_IS_X64(e->compile_context))
+    if (s == SoftHalf && !target_is_x64(e->compile_context))
         return virbuild_insn_append(e, vir::Op::Htrunc, vir::Type::I32, 0, x, 0,
                                     0);
     int helper = 0;
@@ -491,7 +491,7 @@ bool x87_convert(CodegenContext *e, CodegenValue v, cc::AstQualifiedType from,
 {
     cc::Unit *c = e->compile_context;
     SoftKind fs = soft_kind_of(e, from), ts = soft_kind_of(e, to);
-    int fk = KIND(c, from), tk = KIND(c, to);
+    int fk = ast_type_kind(c, from), tk = ast_type_kind(c, to);
 
     if (fs != SoftX87 && ts != SoftX87)
         return false;
@@ -556,7 +556,7 @@ bool x87_convert(CodegenContext *e, CodegenValue v, cc::AstQualifiedType from,
         wide = to;
     if (!codegen_type_is_float(c, wide) &&
         virbuild_walk_type_size(c, wide) > 8) {
-        int ik = KIND(c, wide);
+        int ik = ast_type_kind(c, wide);
         if (ik != cc::AstTypeInt128 && ik != cc::AstTypeUint128)
             virbuild_fail(e, VIRBUILD_FAILURE(wide_integer));
         if (to_wide) {
@@ -726,7 +726,7 @@ uint32_t runtime_reference(Runtime h)
         CodegenLibraryAtomicExchange,
         CodegenLibraryAtomicCompareExchange,
     };
-    return CODEGEN_FIXED_REFERENCE(helpers[static_cast<size_t>(h)]);
+    return fixed_reference(helpers[static_cast<size_t>(h)]);
 }
 } // namespace gen
 
@@ -737,7 +737,7 @@ VPRIV CodegenValue virbuild_quad_wide_convert(CodegenContext *e, CodegenValue v,
                                               cc::AstQualifiedType to)
 {
     cc::Unit *c = e->compile_context;
-    int fk = KIND(c, from), tk = KIND(c, to);
+    int fk = ast_type_kind(c, from), tk = ast_type_kind(c, to);
     bool to_wide = tk == cc::AstTypeInt128 || tk == cc::AstTypeUint128;
     if (!to_wide && fk != cc::AstTypeInt128 && fk != cc::AstTypeUint128)
         virbuild_fail(e, VIRBUILD_FAILURE(wide_integer));
@@ -870,10 +870,10 @@ VPRIV CodegenValue virbuild_soft_cvt(CodegenContext *e, CodegenValue v,
 {
     cc::Unit *c = e->compile_context;
     SoftKind fs = soft_kind_of(e, from), ts = soft_kind_of(e, to);
-    int fk = KIND(c, from), tk = KIND(c, to);
+    int fk = ast_type_kind(c, from), tk = ast_type_kind(c, to);
 
     /* (Windows x64's long double, x87's by reference: not yet) */
-    if (CODEGEN_IS_WIN64(c) &&
+    if (target_is_win64(c) &&
         (fk == cc::AstTypeLongDouble || tk == cc::AstTypeLongDouble))
         virbuild_fail(e, VIRBUILD_FAILURE(unsupported_floating_type));
     if (fs == ts && fs != SoftNone && fs != SoftQuad)

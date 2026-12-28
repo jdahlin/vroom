@@ -21,12 +21,12 @@ static bool walker_switch_values(CodegenContext *e, uint32_t n)
     WalkState *state = e->walk_state;
     if (!e->unit->options->opt || e->unit->cleanups_disabled ||
         e->dry_run_depth || state->inline_call || !state->cleanups.empty() ||
-        CODEGEN_IS_DARWIN(c) || Target::op_nfree(e) < 3)
+        target_is_darwin(c) || Target::op_nfree(e) < 3)
         return false;
     EmSwitchValuesRecipe p{};
     if (!em_switch_values_plan(c, n, &p) || !em_switch_values_queue(e, n, &p))
         return false;
-    CodegenValue v = walk_value_emit_t<Target>(e, N(n)->a);
+    CodegenValue v = walk_value_emit_t<Target>(e, ast_node(c, n)->a);
     int r = walk_value_to_register_t<Target>(e, &v), w = p.selector_bits / 8;
     if (p.lo)
         v = Target::op_bin(e, lex::LexTokenMinus, w, false, v,
@@ -49,10 +49,10 @@ static bool walker_switch_values(CodegenContext *e, uint32_t n)
     if (shift)
         v = Target::op_bin(e, lex::LexTokenLessLess, 8, false, v,
                            codegen_value_constant(shift));
-    CodegenLvalue table = {
-        .kind = CodegenLvalueSymbol,
-        .align = p.element_bytes,
-        .reference = CODEGEN_REFERENCE_MAKE(CodegenReferenceTable, n)};
+    CodegenLvalue table = {.kind = CodegenLvalueSymbol,
+                           .align = p.element_bytes,
+                           .reference =
+                               reference_make(CodegenReferenceTable, n)};
     int base = Target::op_laddr(e, &table);
     v = Target::op_bin(e, lex::LexTokenPlus, 8, false, v,
                        VCC_LITERAL(CodegenValue, .kind = CodegenValueRegister,

@@ -157,7 +157,7 @@ static void codegen_context_init(CodegenContext *e, CodegenUnit *unit,
     memset(static_cast<void *>(e), 0, sizeof(*e));
     e->unit = unit;
     e->compile_context = c;
-    e->record_capacity = CODEGEN_RECORD_CAPACITY;
+    e->record_capacity = record_capacity;
     e->records = static_cast<A64Record *>(port::job_region_acquire(
         &r[0], static_cast<size_t>(e->record_capacity) * sizeof(A64Record),
         "emit.in"));
@@ -178,7 +178,7 @@ static void codegen_context_init(CodegenContext *e, CodegenUnit *unit,
     e->case_labels = static_cast<uint32_t *>(port::job_region_acquire(
         &r[7], static_cast<size_t>(c->nnode) * sizeof(uint32_t) + 4096,
         "emit.caselbl"));
-    e->label_capacity = CODEGEN_LABEL_CAPACITY;
+    e->label_capacity = label_capacity;
     e->label_reference_counts =
         static_cast<uint32_t *>(port::job_region_acquire(
             &r[8], static_cast<size_t>(e->label_capacity) * sizeof(uint32_t),
@@ -192,15 +192,15 @@ static void codegen_context_init(CodegenContext *e, CodegenUnit *unit,
         static_cast<size_t>(codegen_symbol_count(c)) * sizeof(uint32_t) + 4096,
         "emit.weakref"));
     e->round_log = static_cast<uint32_t *>(port::job_region_acquire(
-        &r[13], CODEGEN_LOG_CAPACITY * sizeof(uint32_t), "emit.rlog"));
+        &r[13], log_capacity * sizeof(uint32_t), "emit.rlog"));
     e->slot_allocations =
         static_cast<CodegenSlotAllocation *>(port::job_region_acquire(
             &r[14],
-            static_cast<size_t>(CODEGEN_SLOT_ALLOCATION_CAPACITY) *
+            static_cast<size_t>(slot_allocation_capacity) *
                 (sizeof(CodegenSlotAllocation) + sizeof(uint32_t)),
             "emit.sla"));
-    e->live_slots = reinterpret_cast<uint32_t *>(
-        e->slot_allocations + CODEGEN_SLOT_ALLOCATION_CAPACITY);
+    e->live_slots = reinterpret_cast<uint32_t *>(e->slot_allocations +
+                                                 slot_allocation_capacity);
     /* exceptions (arm64): call sites (at most one per two labels) and cleanup nodes (at most one
        per declaration of a cleanup variable: by node, as reached, so nsym) */
     e->eh_node_capacity = codegen_symbol_count(c) + 64;
@@ -296,7 +296,7 @@ static void codegen_work_item_run(CodegenContext *e, uint32_t it)
         return;
     }
     bool function = SymbolInfo::of(c, it, false).kind == cc::AstSymbolFunction;
-    if (function && CODEGEN_IS_X64(c)) {
+    if (function && target_is_x64(c)) {
         codegen::virbuild_function_compile(e, it);
     } else if (function) {
         if (!codegen_round_chunk_reuse(e, it))
@@ -469,10 +469,10 @@ static void function_chunks_order(CodegenUnit *unit, cc::Unit *c)
                     uint32_t tag = ch.log[2 * at], ref = ch.log[2 * at + 1];
                     at++;
                     if (tag != CodegenLogReference ||
-                        CODEGEN_REFERENCE_KIND(ref) != CodegenReferenceSymbol)
+                        reference_kind(ref) != CodegenReferenceSymbol)
                         continue;
-                    uint32_t t = codegen_symbol_canonical(
-                        c, CODEGEN_REFERENCE_INDEX(ref));
+                    uint32_t t =
+                        codegen_symbol_canonical(c, reference_index(ref));
                     if (t < symbols && first[t] && !seen[t] &&
                         !codegen_symbol_is_root(c, t))
                         next = t;
@@ -555,11 +555,10 @@ static void codegen_assembler_error_report(cc::Unit *c, const char *fmt, ...)
 /* the object's machine and format: x86-64 COFF for Windows (PLAN-win64.md WIN5), Mach-O, else ELF */
 static void codegen_object_target_set(cc::Unit *c, obj::ElfObj *obj)
 {
-    obj::elf_set_machine(obj,
-                         CODEGEN_IS_X64(c) ? obj::EmX8664 : obj::EmAarch64);
-    if (CODEGEN_IS_WIN64(c))
+    obj::elf_set_machine(obj, target_is_x64(c) ? obj::EmX8664 : obj::EmAarch64);
+    if (target_is_win64(c))
         obj::set_format(obj, obj::ObjCoff);
-    else if (CODEGEN_IS_DARWIN(c))
+    else if (target_is_darwin(c))
         obj::set_format(obj, obj::ObjMachO);
     else
         obj::set_format(obj, obj::ObjElf);
@@ -587,10 +586,9 @@ static int codegen_chunks_commit(cc::Unit *c, const cc::Options *o,
     uint32_t *cache = nullptr;
     int r = 0;
 
-    context.label_word_offsets =
-        static_cast<uint32_t *>(port::job_region_acquire(
-            &rr[0], CODEGEN_LABEL_CAPACITY * sizeof(uint32_t),
-            "emit.loff")); /* labels of one function */
+    context.label_word_offsets = static_cast<uint32_t *>(
+        port::job_region_acquire(&rr[0], label_capacity * sizeof(uint32_t),
+                                 "emit.loff")); /* labels of one function */
     port::vtext_region_init(&context.name_buffer, &rr[1], 1 << 20, "emit.nb");
     cache = static_cast<uint32_t *>(port::job_region_acquire(
         &rr[2], need * sizeof(uint32_t), "emit.rcache"));
@@ -599,8 +597,8 @@ static int codegen_chunks_commit(cc::Unit *c, const cc::Options *o,
     context.label_cache = context.string_cache + c->nstr + 64;
     if (!wb) {
         /* (a word more than six per record, one fixup, one branch) */
-        constexpr size_t records = CODEGEN_RECORD_CAPACITY;
-        constexpr size_t labels = CODEGEN_LABEL_CAPACITY;
+        constexpr size_t records = record_capacity;
+        constexpr size_t labels = label_capacity;
         wb = static_cast<uint32_t *>(
             codegen_memory_reserve(8 * records * sizeof *wb));
         lsym = static_cast<uint32_t *>(
@@ -792,7 +790,7 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
     unit.symbol_referenced =
         static_cast<std::atomic<uint8_t> *>(port::job_region_acquire(
             &er[1], codegen_symbol_count(c) + 64, "emit.extref"));
-    unit.refptr = CODEGEN_IS_WIN64(c)
+    unit.refptr = target_is_win64(c)
                       ? static_cast<decltype(unit.refptr)>(
                             calloc(codegen_symbol_count(c) + 64, 1))
                       : nullptr; /* (Windows only: the .refptr. stubs) */
@@ -870,13 +868,13 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
     unit.cleanups_disabled = getenv("VCC_NOOPT") != nullptr;
     unit.object_text = getenv("VCC_OBJ_TEXT") != nullptr;
     /* WebAssembly: the lowering writes text, arch/wasm/as assembles it */
-    if (CODEGEN_IS_WASM(c))
+    if (target_is_wasm(c))
         unit.object_text = true;
     /* -g: the line table is the assembler's, from the printer's .loc */
-    if (o->debug && !CODEGEN_IS_X64(c))
+    if (o->debug && !target_is_x64(c))
         unit.object_text = true;
     /* unwind tables: .eh_frame is the assembler's, from the printer's .cfi_* */
-    if (o->cfi && !CODEGEN_IS_X64(c))
+    if (o->cfi && !target_is_x64(c))
         unit.object_text = true;
     /* Lazy walks own only their function's automatic variables. Globals and
 	   static objects can be modified by other functions (including ones not
@@ -989,7 +987,7 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
     codegen::function_chunks_order(&unit, c);
     port::vtext_region_init(&hdr, &er[12], static_cast<size_t>(1) << 26,
                             "emit.hdr");
-    if (CODEGEN_IS_X64(c) && (o->xcf & 1))
+    if (target_is_x64(c) && (o->xcf & 1))
         /* -fcf-protection=branch: GNU_PROPERTY_X86_FEATURE_1_AND = IBT, as clang's start of file */
         common::vtext_string_append(
             &hdr, "\t.section\t.note.gnu.property,\"a\",@note\n\t.p2align\t3, "
@@ -999,7 +997,7 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
     else if (c->o->target == pp::PpWasm32)
         common::vtext_string_append(&hdr,
                                     "\t.globaltype\t__stack_pointer, i32\n");
-    else if (CODEGEN_IS_WASM(c))
+    else if (target_is_wasm(c))
         common::vtext_string_append(&hdr,
                                     "\t.globaltype\t__stack_pointer, i64\n");
     else
@@ -1014,7 +1012,7 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
         } else {
             dir = ".";
         }
-        bool v5 = CODEGEN_DWARF_VERSION(c) >= 5;
+        bool v5 = dwarf_version(c) >= 5;
         size_t dl = strlen(dir);
 
         const char *selected = nullptr;
@@ -1054,7 +1052,7 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
         unit.debug_files.release();
     }
     for (uint32_t i = 0; i < c->ntlasm; i++) {
-        const AstAsmStatement *a = &c->asms[N(c->tlasm[i])->a];
+        const AstAsmStatement *a = &c->asms[ast_node(c, c->tlasm[i])->a];
 
         common::vtext_string_append(&hdr, c->strs[a->tmpl - 1].s);
         common::vtext_string_append(&hdr, "\n\t.text\n");
@@ -1092,7 +1090,7 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
                         codegen_symbol_name_append(c, &tail, entry);
                         common::vtext_char_append(&tail, '\n');
                     }
-                    if (visibility != obj::StvDefault && !CODEGEN_IS_WIN64(c)) {
+                    if (visibility != obj::StvDefault && !target_is_win64(c)) {
                         if (visibility == obj::StvHidden)
                             common::vtext_string_append(&tail, "\t.hidden\t");
                         else
@@ -1116,18 +1114,18 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
                 /* Darwin: clang's (#pragma weak) aliases are local, .weak_reference on a definition */
                 /* clang: an ifunc is global even when static */
                 common::vtext_string_append(
-                    &tail, CODEGEN_IS_DARWIN(c)                ? ""
+                    &tail, target_is_darwin(c)                 ? ""
                            : (y.flags & cc::AstSymbolFlagWeak) ? "\t.weak\t"
                            : y.storage == cc::AstStorageStatic && !a->ifunc
                                ? ""
                                : "\t.globl\t");
-                if (!CODEGEN_IS_DARWIN(c) &&
+                if (!target_is_darwin(c) &&
                     (y.storage != cc::AstStorageStatic ||
                      (y.flags & cc::AstSymbolFlagWeak) || a->ifunc)) {
                     codegen_symbol_name_append(c, &tail, s);
                     common::vtext_char_append(&tail, '\n');
                 }
-                if (!CODEGEN_IS_WIN64(c)) { /* (COFF: no .type) */
+                if (!target_is_win64(c)) { /* (COFF: no .type) */
                     common::vtext_string_append(&tail, "\t.type\t");
                     codegen_symbol_name_append(c, &tail, s);
                     const char *selected_3 = nullptr;
@@ -1142,8 +1140,8 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
                 }
                 /* (as clang: the alias's own visibility) */
                 int visibility = codegen_symbol_visibility(c, s);
-                if (visibility != obj::StvDefault && !CODEGEN_IS_DARWIN(c) &&
-                    !CODEGEN_IS_WIN64(c)) {
+                if (visibility != obj::StvDefault && !target_is_darwin(c) &&
+                    !target_is_win64(c)) {
                     if (visibility == obj::StvHidden)
                         common::vtext_string_append(&tail, "\t.hidden\t");
                     else
@@ -1155,7 +1153,7 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
                 codegen_symbol_name_append(c, &tail, s);
                 common::vtext_string_append(
                     &tail,
-                    CODEGEN_IS_DARWIN(c)
+                    target_is_darwin(c)
                         ? ", _"
                         : ", "); /* (an assembler name: Mach-O's prefix) */
                 common::vtext_string_append(&tail, c->strs[a->alias - 1].s);
@@ -1184,16 +1182,16 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
             free(unit.debug_frames[i]);
         }
         free(unit.debug_frames);
-        if (CODEGEN_IS_WASM(c))
+        if (target_is_wasm(c))
             wasm_unit_tail_append(c, &tail);
-        else if (CODEGEN_IS_WIN64(c))
+        else if (target_is_win64(c))
             win64_tail(c, &tail, unit.refptr,
                        std::atomic_load_explicit(&unit.stack_guard_refptr,
                                                  std::memory_order_relaxed));
         else {
             /* exceptions: the word holding the personality routine's address, the operand of
                .cfi_personality 155 (arch/x64/codegen/print.cpp) */
-            if (c->eh_personality && !CODEGEN_IS_DARWIN(c))
+            if (c->eh_personality && !target_is_darwin(c))
                 common::buffer_format_append(
                     &tail,
                     "\t.section\t.data.rel.ro,\"aw\",@progbits\n"
@@ -1202,10 +1200,10 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
                     c->eh_personality);
             common::vtext_string_append(
                 &tail, "\t.section\t\".note.GNU-stack\",\"\",@progbits\n");
-            if (CODEGEN_IS_DARWIN(c))
+            if (target_is_darwin(c))
                 a64_darwin_start_table_append(c, &tail, unit);
             /* the linker may move, drop and replace each symbol's part */
-            if (CODEGEN_IS_DARWIN(c))
+            if (target_is_darwin(c))
                 common::vtext_string_append(&tail,
                                             "\t.subsections_via_symbols\n");
         }
@@ -1230,7 +1228,7 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
                     common::vtext_append(&all,
                                          static_cast<const char *>(entry.data),
                                          entry.length);
-                if (CODEGEN_IS_WASM(c)) {
+                if (target_is_wasm(c)) {
                     std::array<char, 256> error = {};
                     ::wasm::AssembleOptions options;
                     options.wasm32 = c->o->target == pp::PpWasm32;
@@ -1262,7 +1260,7 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
         } else if (!unit.errors && write_out && !*again) {
             static thread_local common::Buffer all, mo;
 
-            if (CODEGEN_IS_DARWIN(c)) {
+            if (target_is_darwin(c)) {
                 /* -S for Mach-O: the text in Apple's dialect (darwin.c) */
                 if (!all.p) {
                     port::vtext_init(&all, static_cast<size_t>(1) << 32);

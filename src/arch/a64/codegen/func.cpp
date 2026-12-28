@@ -597,12 +597,12 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
     }
     /* Darwin: whole pairs, x19 and x20 at the top, the one order that compact
        unwind information describes */
-    for (int r = 27; CODEGEN_IS_DARWIN(c) && r >= 19; r -= 2)
+    for (int r = 27; target_is_darwin(c) && r >= 19; r -= 2)
         if (e->callee_saved_used & (3u << r)) {
             cs[static_cast<size_t>(ncs++)] = r + 1;
             cs[static_cast<size_t>(ncs++)] = r;
         }
-    for (int r = 19; !CODEGEN_IS_DARWIN(c) && r <= 28; r++)
+    for (int r = 19; !target_is_darwin(c) && r <= 28; r++)
         if (e->callee_saved_used & (1u << r))
             cs[static_cast<size_t>(ncs++)] = r;
     /* [ext:gnu_attributes] x9-x15, and for preserve_all q8-q31, saved
@@ -666,7 +666,7 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
             e->records[k].condition == A64NopPrologue) {
             if (!leaf && !bp && !e->dynamic_frame && e->frame_alignment <= 16 &&
                 preserve == AstPreserveNothing &&
-                !(e->unit->options->cfi && !CODEGEN_IS_DARWIN(c)) &&
+                !(e->unit->options->cfi && !target_is_darwin(c)) &&
                 a64_function_is_frameless(e, k))
                 kpro = k;
             else
@@ -680,7 +680,7 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
             if (entry.opcode == A64OpTail)
                 entry.shift = 0;
     a64_tail_expand(e, cs.data(), ncs, csave, leaf,
-                    e->unit->options->cfi && !CODEGEN_IS_DARWIN(c));
+                    e->unit->options->cfi && !target_is_darwin(c));
     A64_RECORD_PASS_END(e, A64RecordPassTailExpand);
     if (kpro != UINT32_MAX)
         for (kpro = 0; e->records[kpro].opcode != A64OpNop ||
@@ -754,7 +754,7 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
     /* prologue; with unwind tables the CFA is x29 + 16 once the frame is set up (as clang) */
     bool cfi = e->unit->options->cfi;
     /* Darwin: compact unwind information describes the body alone, as clang */
-    bool darwin = CODEGEN_IS_DARWIN(c);
+    bool darwin = target_is_darwin(c);
     bool epilogue_cfi = cfi && !darwin;
 
     bool eh = cfi && a64_eh_wanted(e);
@@ -1039,7 +1039,7 @@ static void a64_canary_guard_load(CodegenContext *e)
         i->reference = static_cast<uint32_t>(rb->n - st);
         return;
     }
-    uint32_t ref = CODEGEN_FIXED_REFERENCE(CodegenLibraryStackChkGuard);
+    uint32_t ref = fixed_reference(CodegenLibraryStackChkGuard);
 
     codegen_reference_note(e, ref);
     a64_record_emit_symbol(e, A64OpLdgot, 1, 0, RX16, 0, ref, 0);
@@ -1064,7 +1064,7 @@ VPRIV void a64_canary_check_emit(CodegenContext *e)
     a64_canary_guard_load(e);
     a64_record_emit_three_registers(e, A64OpSubs, 1, Zr, RX16, RX17);
     a64_branch_condition_emit(e, A64ConditionEq, ok);
-    uint32_t fail = CODEGEN_FIXED_REFERENCE(CodegenLibraryStackChkFail);
+    uint32_t fail = fixed_reference(CodegenLibraryStackChkFail);
     codegen_reference_note(e, fail);
     a64_record_emit(e, A64OpBl)->reference = fail;
     a64_label_define_forced(e, ok);

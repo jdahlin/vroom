@@ -60,7 +60,7 @@ VPRIV int virbuild_atomic_bits(CodegenContext *e, int operation, int size,
                                int rp, int rv)
 {
     const cc::Unit *c = e->compile_context;
-    if (!CODEGEN_IS_WASM(c) || !(c->o->wasm_features & ::wasm::FeatureAtomics))
+    if (!target_is_wasm(c) || !(c->o->wasm_features & ::wasm::FeatureAtomics))
         return -1;
     ::wasm::AtomicBits bits = ::wasm::AtomicBits::And;
     if (operation == lex::LexTokenPipe)
@@ -83,11 +83,11 @@ VPRIV int virbuild_atomic_bits(CodegenContext *e, int operation, int size,
 
 VPRIV int virbuild_tlsaddr(CodegenContext *e, uint32_t ref, int model)
 {
-    if (!CODEGEN_IS_X64(e->compile_context) && model <= 2) {
+    if (!target_is_x64(e->compile_context) && model <= 2) {
         /* arm64: tlsaddr, lowered as the direct emitter's sequences (x0, x1); on Darwin
            model 3, the TLV thunk */
         int r = virbuild_treg(e);
-        if (CODEGEN_IS_DARWIN(e->compile_context))
+        if (target_is_darwin(e->compile_context))
             model = 3;
 
         virbuild_register_write(
@@ -98,9 +98,9 @@ VPRIV int virbuild_tlsaddr(CodegenContext *e, uint32_t ref, int model)
     }
     /* Windows has one model (_tls_index and the TEB's array), as the direct
        emitter: an extern or exported variable is reached the same way. */
-    if (CODEGEN_IS_WIN64(e->compile_context))
+    if (target_is_win64(e->compile_context))
         model = 0;
-    if (!CODEGEN_IS_X64(e->compile_context) || model > 2)
+    if (!target_is_x64(e->compile_context) || model > 2)
         virbuild_fail(e, VIRBUILD_FAILURE(thread_local));
     int r = virbuild_treg(e);
     uint32_t addr = 0;
@@ -122,30 +122,25 @@ VPRIV int virbuild_tlsaddr(CodegenContext *e, uint32_t ref, int model)
         uint32_t operands = virbuild_extra_append(e, &none, 1);
         uint32_t fn = virbuild_constant_make(
             e, vir::Op::Symaddr, vir::Type::Ptr,
-            CODEGEN_REFERENCE_MAKE(CodegenReferenceTlsGd,
-                                   CODEGEN_REFERENCE_INDEX(ref)),
-            0, 0);
+            reference_make(CodegenReferenceTlsGd, reference_index(ref)), 0, 0);
         uint32_t call = virbuild_insn_append(e, vir::Op::Call, vir::Type::I64,
                                              0, fn, sig, operands);
         addr = virbuild_value_convert(e, call, vir::Type::Ptr);
     } else if (model == 1) {
         uint32_t base = virbuild_constant_make(
             e, vir::Op::Symaddr, vir::Type::Ptr,
-            CODEGEN_REFERENCE_MAKE(CodegenReferenceTlsBase, 0), 0, 0);
+            reference_make(CodegenReferenceTlsBase, 0), 0, 0);
         uint32_t offset = virbuild_constant_make(
             e, vir::Op::Symaddr, vir::Type::Ptr,
-            CODEGEN_REFERENCE_MAKE(CodegenReferenceTlsOffset,
-                                   CODEGEN_REFERENCE_INDEX(ref)),
-            0, 0);
+            reference_make(CodegenReferenceTlsOffset, reference_index(ref)), 0,
+            0);
         addr = virbuild_insn_append(
             e, vir::Op::Ptradd, vir::Type::Ptr, 0, base,
             virbuild_value_convert(e, offset, vir::Type::I64), 0);
     } else {
         addr = virbuild_constant_make(
             e, vir::Op::Symaddr, vir::Type::Ptr,
-            CODEGEN_REFERENCE_MAKE(CodegenReferenceTlsLe,
-                                   CODEGEN_REFERENCE_INDEX(ref)),
-            0, 0);
+            reference_make(CodegenReferenceTlsLe, reference_index(ref)), 0, 0);
     }
     virbuild_register_write(e, r, addr);
     return r;
@@ -222,7 +217,7 @@ VPRIV void virbuild_long_jump(CodegenContext *e, int rbuf)
  * input. Keep both as SSA values so the x86 allocator sees the tie. */
 VPRIV bool virbuild_asm_is_crc32q(cc::Unit *c, const AstAsmStatement *a)
 {
-    if (!CODEGEN_IS_X64(c) || !a->extended || a->go || a->vol || a->nout != 1 ||
+    if (!target_is_x64(c) || !a->extended || a->go || a->vol || a->nout != 1 ||
         a->nin != 1 || a->nclob || a->nlabel ||
         strcmp(c->strs[a->tmpl - 1].s, "crc32q %1, %0") ||
         strcmp(c->strs[a->ops[0].constraint - 1].s, "+r") ||
@@ -230,7 +225,7 @@ VPRIV bool virbuild_asm_is_crc32q(cc::Unit *c, const AstAsmStatement *a)
         return false;
 
     for (unsigned k = 0; k < 2; k++) {
-        const cc::Node *operand = N(a->ops[k].expr);
+        const cc::Node *operand = ast_node(c, a->ops[k].expr);
         if (operand->op != cc::AstNodeVariable ||
             !codegen_symbol_is_local_variable(c, operand->a) ||
             SymbolInfo::of(c, operand->a, false).storage ==
@@ -299,7 +294,7 @@ bool virbuild_asm_barrier(CodegenContext *e, const AstAsmStatement *a)
     if (!asm_template_equals(t, "")) {
         bool known = false;
 
-        if (!CODEGEN_IS_X64(c) || a->nin)
+        if (!target_is_x64(c) || a->nin)
             return false;
         for (const AsmBarrierKind &k : asm_barrier_kinds)
             if (asm_template_equals(t, k.text)) {
@@ -335,16 +330,17 @@ bool virbuild_asm_barrier(CodegenContext *e, const AstAsmStatement *a)
 VPRIV void virbuild_asm(CodegenContext *e, uint32_t n)
 {
     cc::Unit *c = e->compile_context;
-    const AstAsmStatement *a = &c->asms[N(n)->a];
+    const AstAsmStatement *a = &c->asms[ast_node(c, n)->a];
     if (virbuild_asm_barrier(e, a))
         return;
-    if (codegen::virbuild_asm_operands(e, N(n)->a))
+    if (codegen::virbuild_asm_operands(e, ast_node(c, n)->a))
         return;
     if (!virbuild_asm_is_crc32q(c, a))
         virbuild_fail(e, VIRBUILD_FAILURE(inline_assembly));
     uint32_t out = a->ops[0].expr;
     CodegenLvalue dest = virbuild_walk_lvalue_emit(e, out);
-    CodegenValue acc = virbuild_walk_lvalue_reload(e, &dest, N(out)->ty);
+    CodegenValue acc =
+        virbuild_walk_lvalue_reload(e, &dest, ast_node(c, out)->ty);
     CodegenValue word = virbuild_walk_value_emit(e, a->ops[1].expr);
     uint32_t seed = virbuild_walker_value_get(e, &acc, vir::Type::I64);
     uint32_t data = virbuild_walker_value_get(e, &word, vir::Type::I64);
@@ -353,7 +349,7 @@ VPRIV void virbuild_asm(CodegenContext *e, uint32_t n)
                             virbuild_insn_append(e, vir::Op::Crc32c64,
                                                  vir::Type::I64, 3, seed, data,
                                                  0));
-    virbuild_walk_lvalue_store_register(e, &dest, N(out)->ty, r);
+    virbuild_walk_lvalue_store_register(e, &dest, ast_node(c, out)->ty, r);
     virbuild_tfree(e, r);
     if (dest.kind == CodegenLvalueRegister)
         virbuild_tfree(e, dest.register_number);
@@ -364,7 +360,7 @@ VPRIV void virbuild_variadic_start(CodegenContext *e, int rap)
 {
     /* (the lowering starts the function's own kind of va_list) */
     const VirbuildContext *context = e->vir_builder;
-    if (CODEGEN_IS_X64(e->compile_context) &&
+    if (target_is_x64(e->compile_context) &&
         e->msabi !=
             vir::signature_is_ms(context->f.extra[context->function_signature]))
         virbuild_fail(e, VIRBUILD_FAILURE(variadic_start));
@@ -385,7 +381,7 @@ gen::Passing virbuild_va_passing(CodegenContext *e, cc::AstQualifiedType t)
     p.kind = gen::Passing::Kind::Registers;
     p.size = size;
     p.align = 8;
-    if (CODEGEN_IS_X64(c)) {
+    if (target_is_x64(c)) {
         WalkArgument a;
 
         /* (Windows x64: one word, the value or the address of a copy) */
@@ -414,7 +410,7 @@ gen::Passing virbuild_va_passing(CodegenContext *e, cc::AstQualifiedType t)
         }
         return p;
     }
-    if (CODEGEN_IS_WASM(c)) {
+    if (target_is_wasm(c)) {
         WalkArgument a;
 
         virbuild_classify(e, t, &a, true);
@@ -428,10 +424,10 @@ gen::Passing virbuild_va_passing(CodegenContext *e, cc::AstQualifiedType t)
         }
         return p;
     }
-    bool apple = CODEGEN_IS_DARWIN(c);
+    bool apple = target_is_darwin(c);
 
     if (!apple && codegen_type_is_bool_vector(c, t) &&
-        (T(c, t)->n == 64 || T(c, t)->n == 128))
+        (ast_type(c, t)->n == 64 || ast_type(c, t)->n == 128))
         virbuild_fail(e, VIRBUILD_FAILURE(variadic_argument));
     int members = 0, bytes = 0;
 
@@ -644,9 +640,9 @@ static CodegenValue integer_result(CodegenContext *e, uint32_t value)
    to nearest on WebAssembly, which has no other */
 VPRIV CodegenValue virbuild_flt_rounds(CodegenContext *e, uint32_t n)
 {
-    if (CODEGEN_IS_WASM(e->compile_context))
+    if (target_is_wasm(e->compile_context))
         return codegen_value_constant(1);
-    if (CODEGEN_IS_X64(e->compile_context)) {
+    if (target_is_x64(e->compile_context)) {
         /* (as clang: -mgeneral-regs-only has no control word to read) */
         if (x64_target_has_no_x87(e))
             return codegen_value_constant(1);

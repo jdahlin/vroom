@@ -64,9 +64,9 @@ VPRIV void *codegen_item_room_need(CodegenContext *e, size_t n)
 VPRIV uint32_t codegen_commit_symbol_find(CodegenCommitContext *context,
                                           uint32_t ref)
 {
-    uint32_t *slot = nullptr, i = CODEGEN_REFERENCE_INDEX(ref), y = 0;
+    uint32_t *slot = nullptr, i = reference_index(ref), y = 0;
 
-    switch (CODEGEN_REFERENCE_KIND(ref)) {
+    switch (reference_kind(ref)) {
     case CodegenReferenceSymbol:
         slot = &context->symbol_cache[codegen_symbol_canonical(
             context->compile_context, i)];
@@ -170,7 +170,7 @@ static int codegen_commit_data(CodegenCommitContext *context,
                 uint32_t kind = RAarch64Abs64;
                 if (rel[k].image_relative)
                     kind = RVccCoffImgrel32;
-                else if (!CODEGEN_IS_X64(context->compile_context)) {
+                else if (!target_is_x64(context->compile_context)) {
                     if (sz == 4)
                         kind = RAarch64Abs32;
                 } else if (sz == 1)
@@ -194,8 +194,7 @@ static int codegen_commit_symbol_header(CodegenCommitContext *context,
 {
     obj::ElfObj *o = context->object;
     uint32_t y = codegen_commit_symbol_find(
-                 context,
-                 CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol, h->symbol)),
+                 context, reference_make(CodegenReferenceSymbol, h->symbol)),
              frag = 0;
 
     if (h->bind) {
@@ -209,7 +208,7 @@ static int codegen_commit_symbol_header(CodegenCommitContext *context,
         obj::elf_symp(o, y)->flags &= ~obj::EsymTemp;
     }
     frag = as::fragment_current(context->assembler);
-    if (CODEGEN_IS_X64(context->compile_context)) {
+    if (target_is_x64(context->compile_context)) {
         /* x86 alignment participates in branch relaxation, including when
 		 * an earlier branch has split the current subsection into frags. */
         context->name_buffer.n = 0;
@@ -249,7 +248,7 @@ static int codegen_commit_function_end(CodegenCommitContext *context,
 {
     obj::ElfObj *o = context->object;
     uint32_t y = codegen_commit_symbol_find(
-                 context, CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol, s)),
+                 context, reference_make(CodegenReferenceSymbol, s)),
              l = 0;
     obj::ElfVal a{}, b{};
 
@@ -334,7 +333,7 @@ VPRIV int codegen_commit_chunk(CodegenCommitContext *context, const char *p,
                 context->object,
                 codegen_commit_symbol_find(
                     context,
-                    CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol, z->symbol)));
+                    reference_make(CodegenReferenceSymbol, z->symbol)));
 
             y->size = z->size;
             y->flags &= ~obj::EsymSizeExpr;

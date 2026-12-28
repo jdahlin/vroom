@@ -414,7 +414,7 @@ class FunctionBuilder
 {
   public:
     /* f is the function VIR's thread context builds into (vir::function_begin);
-       symbol is the reference the back end resolves (CODEGEN_REFERENCE_MAKE).
+       symbol is the reference the back end resolves (reference_make).
        wraps: signed arithmetic wraps round (-fwrapv), whatever binary() is told */
     FunctionBuilder(vir::Function *f, vir::Target target, uint32_t symbol,
                     Signature &signature, bool windows = false,

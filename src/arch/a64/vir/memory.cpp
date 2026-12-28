@@ -304,9 +304,9 @@ VPRIV void a64_vir_memory_block_lower(A64VirContext *context,
 
     if (a64_vir_insn_is_big_memory(context->function, in)) {
         e->has_calls = true;
-        a64_record_emit(e, A64OpBl)->reference = CODEGEN_FIXED_REFERENCE(
-            in->op == vir::Op::Memcpy ? CodegenLibraryMemcpy
-                                      : CodegenLibraryMemset);
+        a64_record_emit(e, A64OpBl)->reference =
+            fixed_reference(in->op == vir::Op::Memcpy ? CodegenLibraryMemcpy
+                                                      : CodegenLibraryMemset);
         return;
     }
     if (in->op == vir::Op::Memset &&

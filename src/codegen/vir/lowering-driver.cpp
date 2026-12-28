@@ -15,9 +15,9 @@ VPRIV bool virbuild_call_returns_twice(CodegenContext *e,
     uint32_t s = 0;
 
     if (callee->op != vir::Op::Symaddr ||
-        CODEGEN_REFERENCE_KIND(callee->a) != CodegenReferenceSymbol)
+        reference_kind(callee->a) != CodegenReferenceSymbol)
         return false;
-    s = codegen_symbol_canonical(c, CODEGEN_REFERENCE_INDEX(callee->a));
+    s = codegen_symbol_canonical(c, reference_index(callee->a));
     return (codegen_symbol_attributes(c, s)->flags &
             CcAttributeFlagTailReturnsTwice) ||
            codegen_name_returns_twice(SymbolInfo::of(c, s, false).name_id);
@@ -609,11 +609,11 @@ VPRIV bool virbuild_call_is_sibling(CodegenContext *e, const vir::Function *f,
     if (f->insns[i].op ==
         vir::Op::Invoke) /* (its frame must stay for the landing pad) */
         return false;
-    if (!tail || (t->op == vir::Op::Symaddr &&
-                  CODEGEN_REFERENCE_KIND(t->a) == CodegenReferenceSymbol &&
-                  !em_tail_target_ok(e, codegen_symbol_canonical(
-                                            e->compile_context,
-                                            CODEGEN_REFERENCE_INDEX(t->a)))))
+    if (!tail ||
+        (t->op == vir::Op::Symaddr &&
+         reference_kind(t->a) == CodegenReferenceSymbol &&
+         !em_tail_target_ok(e, codegen_symbol_canonical(
+                                   e->compile_context, reference_index(t->a)))))
         return false;
     /* a result in memory: the callee writes where this call says, which a
        jump would not tell it (arm64's x8 is no argument register of a tail

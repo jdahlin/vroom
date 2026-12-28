@@ -1333,9 +1333,9 @@ static bool virbuild_symbol_owns_storage(const void *data, uint32_t ref)
 {
     const auto *c = static_cast<const cc::Unit *>(data);
 
-    if (CODEGEN_REFERENCE_KIND(ref) != CodegenReferenceSymbol)
+    if (reference_kind(ref) != CodegenReferenceSymbol)
         return false;
-    SymbolInfo y = SymbolInfo::of(c, CODEGEN_REFERENCE_INDEX(ref), false);
+    SymbolInfo y = SymbolInfo::of(c, reference_index(ref), false);
     if (y.kind != cc::AstSymbolVariable || (y.flags & cc::AstSymbolFlagWeak) ||
         !(y.flags & (cc::AstSymbolFlagDefined | cc::AstSymbolFlagTentative)))
         return false;
@@ -1371,7 +1371,7 @@ static bool virbuild_pass_vir_run(CodegenContext *e, const VirbuildPass *p)
     }
     ctx.no_vectorize = !on->vectorize; /* (unroll asks too) */
     ctx.no_vectors = e->unit->options->general_regs_only;
-    ctx.shuffles_any_bytes = CODEGEN_IS_WASM(e->compile_context);
+    ctx.shuffles_any_bytes = target_is_wasm(e->compile_context);
     ctx.no_math_errno = e->unit->options->no_math_errno;
     ctx.calls_sqrt = !e->unit->options->opt && !ctx.no_math_errno;
     ctx.aligned_accesses = e->unit->options->strict_align;
@@ -1525,7 +1525,7 @@ static const char *virbuild_function_name(CodegenContext *e, char *buf,
     return buf;
 }
 
-/* the name of a symbol reference of the builder's VIR (CODEGEN_REFERENCE_MAKE): the assembler's,
+/* the name of a symbol reference of the builder's VIR (reference_make): the assembler's,
    kind.N for the TLS forms */
 static void virbuild_reference_name(void *context, uint32_t reference,
                                     char *buffer, size_t n)
@@ -1533,8 +1533,7 @@ static void virbuild_reference_name(void *context, uint32_t reference,
     static const std::array<const char *, 9> kinds = {
         "", "", "", "", "", "tlsle", "tlsbase", "tlsoffset", "tlsgd"};
     auto *e = static_cast<CodegenContext *>(context);
-    uint32_t k = CODEGEN_REFERENCE_KIND(reference),
-             i = CODEGEN_REFERENCE_INDEX(reference);
+    uint32_t k = reference_kind(reference), i = reference_index(reference);
     std::array<char, 4096> text;
     common::Buffer t = {};
     common::buffer_fixed(&t, text.data(), text.size());

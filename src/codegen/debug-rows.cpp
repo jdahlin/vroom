@@ -65,8 +65,7 @@ VPRIV bool codegen_debug_location_get(CodegenContext *e, uint32_t loc,
     if (!*line)
         return false;
     *file = codegen_debug_file_find(e, name, len) +
-            (CODEGEN_DWARF_VERSION(e->compile_context) <
-             5); /* (DWARF 4: no file 0) */
+            (dwarf_version(e->compile_context) < 5); /* (DWARF 4: no file 0) */
     return true;
 }
 

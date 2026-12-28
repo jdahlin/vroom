@@ -68,7 +68,7 @@ sources or this linker's.
   is a per-function chunk of assembly text or binary items; with
   `unit.object_text` the text goes through `as::run` to the object, which
   arm64 with `-g` already does.
-- `codegen/` tests the target with `CODEGEN_IS_DARWIN/X64/WIN64`, about 90
+- `codegen/` tests the target with `target_is_darwin/X64/WIN64`, about 90
   uses, nearly all binary: **"not x64" means arm64** today.  A third CPU gets
   arm64's ABI choices silently unless each site is audited.
 - **VIR's pointer is 64 bits by specification** (`SPEC-vir.md` 213;

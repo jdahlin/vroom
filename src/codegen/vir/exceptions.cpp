@@ -113,7 +113,7 @@ VPRIV uint32_t virbuild_eh_unwind_block(CodegenContext *e)
 static uint32_t virbuild_eh_landingpad(CodegenContext *e,
                                        const CodegenEhChain *k, bool selector)
 {
-    std::array<uint32_t, 2 + 2 * CODEGEN_EH_CHAIN_TYPES> clauses;
+    std::array<uint32_t, 2 + 2 * eh_chain_types_max> clauses;
     uint32_t n = 2;
 
     /* (the landingpad keeps no sign of clauses left out) */
@@ -126,15 +126,13 @@ static uint32_t virbuild_eh_landingpad(CodegenContext *e,
             clauses[n++] = vir::LANDINGPAD_FILTER | k->filter_count;
             for (uint32_t j = 0; j < k->filter_count; j++) {
                 codegen_reference_note(
-                    e, CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol,
-                                              k->filter[j]));
-                clauses[n++] = CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol,
-                                                      k->filter[j]) +
-                               1;
+                    e, reference_make(CodegenReferenceSymbol, k->filter[j]));
+                clauses[n++] =
+                    reference_make(CodegenReferenceSymbol, k->filter[j]) + 1;
             }
         } else if (k->types[i]) {
             clauses[n++] =
-                CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol, k->types[i]) + 1;
+                reference_make(CodegenReferenceSymbol, k->types[i]) + 1;
         } else {
             clauses[n++] = 0;
         }
@@ -167,7 +165,7 @@ static void virbuild_eh_chain(CodegenContext *e, uint32_t m, CodegenEhChain *k)
 static void virbuild_eh_runtime_call(CodegenContext *e, uint32_t fn,
                                      uint32_t exception)
 {
-    uint32_t ref = CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol, fn);
+    uint32_t ref = reference_make(CodegenReferenceSymbol, fn);
 
     codegen_reference_note(e, ref);
     if (exception) { /* fn(exception), through a slot as the walker passes arguments */
@@ -299,9 +297,8 @@ VPRIV void virbuild_eh_pads(CodegenContext *e)
                 }
                 uint32_t id = virbuild_insn_append(
                     e, vir::Op::Ehtypeid, vir::Type::I32, 0,
-                    CODEGEN_REFERENCE_MAKE(
-                        CodegenReferenceSymbol,
-                        codegen_symbol_canonical(c, h[2 * i])),
+                    reference_make(CodegenReferenceSymbol,
+                                   codegen_symbol_canonical(c, h[2 * i])),
                     0, 0);
                 uint32_t sel = virbuild_value_convert(
                     e,

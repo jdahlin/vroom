@@ -87,25 +87,77 @@
 namespace codegen
 {
 
-#define N(i) (&c->nodes[i])
+/* what the type predicates read: the unit's type table, from a context (the C front end's) or
+   a table alone */
+struct TypeView {
+    const cc::AstTypeTable &types;
+    TypeView(const cc::Unit *c) : types(c->types)
+    {
+    }
+    TypeView(const cc::AstTypeTable &table) : types(table)
+    {
+    }
+    const TypeView *operator->() const
+    {
+        return this;
+    }
+};
+
+/* node i of the unit */
+inline cc::Node *ast_node(cc::Unit *c, uint32_t i)
+{
+    return &c->nodes[i];
+}
+inline const cc::Node *ast_node(const cc::Unit *c, uint32_t i)
+{
+    return &c->nodes[i];
+}
+/* the type t without its qualifiers, and its kind */
+inline const auto *ast_type(TypeView c, cc::AstQualifiedType t)
+{
+    return AST_TYPE_OF(c, t);
+}
+inline auto ast_type_kind(TypeView c, cc::AstQualifiedType t)
+{
+    return AST_TYPE_KIND_OF(c, t);
+}
 /* Apple arm64 (Mach-O): '_' names, GOT for symbols outside the TU, variadic
  * arguments on the stack, va_list a char *, stack arguments packed */
-#define CODEGEN_IS_DARWIN(c) ((c)->o->target == pp::PpDarwin)
+inline bool target_is_darwin(const cc::Unit *c)
+{
+    return c->o->target == pp::PpDarwin;
+}
 /* the x86-64 CPU: codegen/walk/ and arch/x64/codegen/ generate the functions, for
  * x86-64 Linux and Windows x64 */
-#define CODEGEN_IS_X64(c) PP_IS_X86_64((c)->o->target)
+inline bool target_is_x64(const cc::Unit *c)
+{
+    return PP_IS_X86_64(c->o->target);
+}
 /* Windows x64 (MinGW-w64, PLAN-win64.md): the OS branches (COFF, SEH unwind directives, the
  * Microsoft calling convention, LLP64) */
-#define CODEGEN_IS_WIN64(c) ((c)->o->target == pp::PpWin64)
+inline bool target_is_win64(const cc::Unit *c)
+{
+    return c->o->target == pp::PpWin64;
+}
 /* WebAssembly, either width (doc/PLAN-wasm.md): arch/wasm/vir/ lowers VIR to
  * the assembler's text; where the walker asks "not x86-64" it gets arm64's
  * answers unless this is asked first */
-#define CODEGEN_IS_WASM(c) pp::target_is_wasm((c)->o->target)
+inline bool target_is_wasm(const cc::Unit *c)
+{
+    return pp::target_is_wasm(c->o->target);
+}
 /* data as .long and .quad (arm64's assemblers read .word and .xword) */
-#define CODEGEN_HAS_GNU_DIRECTIVES(c) (CODEGEN_IS_X64(c) || CODEGEN_IS_WASM(c))
+inline bool has_gnu_directives(const cc::Unit *c)
+{
+    return target_is_x64(c) || target_is_wasm(c);
+}
 /* -g's DWARF version: -gdwarf-N, else clang's default (MinGW 4, else 5); below 5 the main file is .file 1 */
-#define CODEGEN_DWARF_VERSION(c)                                               \
-    ((c)->o->dbg_version ? (c)->o->dbg_version : CODEGEN_IS_WIN64(c) ? 4 : 5)
+inline int dwarf_version(const cc::Unit *c)
+{
+    if (c->o->dbg_version)
+        return c->o->dbg_version;
+    return target_is_win64(c) ? 4 : 5;
+}
 
 /*
  * Whether the symbol's definition is in this TU's object: a defined or
@@ -116,11 +168,12 @@ namespace codegen
  */
 /* a symbol offset the relocation itself can carry: ELF RELA 32 bits here, a
  * Mach-O ARM64_RELOC_ADDEND 24 bits signed (clang adds the rest in code) */
-#define CODEGEN_SYMBOL_OFFSET_FITS(c, off)                                     \
-    (CODEGEN_IS_DARWIN(c) ? (off) >= -(1 << 23) && (off) < (1 << 23)           \
-                          : (off) >= INT32_MIN && (off) <= INT32_MAX)
-#define T(c, t) AST_TYPE_OF(c, t)
-#define KIND(c, t) AST_TYPE_KIND_OF(c, t)
+inline bool symbol_offset_fits(const cc::Unit *c, int64_t offset)
+{
+    if (target_is_darwin(c))
+        return offset >= -(1 << 23) && offset < (1 << 23);
+    return offset >= INT32_MIN && offset <= INT32_MAX;
+}
 
 } // namespace codegen
 #include "../arch/a64/codegen/instruction.h"
@@ -148,9 +201,18 @@ enum {
        variable's address (__tls_get_addr through the TLSGD sequence) */
     CodegenReferenceTlsGd = 8
 };
-#define CODEGEN_REFERENCE_MAKE(k, i) (((uint32_t)(k) << 28) | (uint32_t)(i))
-#define CODEGEN_REFERENCE_KIND(r) ((r) >> 28)
-#define CODEGEN_REFERENCE_INDEX(r) ((r) & 0x0fffffffu)
+constexpr uint32_t reference_make(uint32_t kind, uint32_t index)
+{
+    return kind << 28 | index;
+}
+constexpr uint32_t reference_kind(uint32_t reference)
+{
+    return reference >> 28;
+}
+constexpr uint32_t reference_index(uint32_t reference)
+{
+    return reference & 0x0fffffffu;
+}
 
 /* ---------------- emitter state ---------------- */
 
@@ -338,7 +400,7 @@ struct CodegenDebugScope {
 struct CodegenDebugPosition {
     uint32_t scope, location;
 };
-#define CODEGEN_DEBUG_INLINE_LOCATION 0xf0000000u
+inline constexpr uint32_t debug_inline_location = 0xf0000000u;
 inline constexpr uint8_t CODEGEN_DEBUG_NO_FRAME_BASE = 0xff;
 inline constexpr uint8_t CODEGEN_DEBUG_CFA_FRAME_BASE =
     0xfe; /* DW_OP_call_frame_cfa */
@@ -348,7 +410,7 @@ struct DebugInline {
     uint32_t parent, function, call_location;
 };
 /* an instruction's location in an inlined call, as VIR carries it: the
-   location id CODEGEN_DEBUG_INLINE_LOCATION | index into these */
+   location id debug_inline_location | index into these */
 struct DebugInlineLocation {
     uint32_t location, inline_call;
 };
@@ -540,13 +602,13 @@ enum : uint8_t {
     CodegenLabelStateDropped
 };
 
-#define CODEGEN_TEMPORARY_COUNT 17
+inline constexpr uint32_t temporary_count = 17;
 /* a stack slot handed out by slot() (offsets are reused across scopes) */
 struct CodegenSlotAllocation {
     int64_t offset;
     uint64_t size;
 };
-#define CODEGEN_SLOT_ALLOCATION_CAPACITY (1u << 20)
+inline constexpr uint32_t slot_allocation_capacity = 1u << 20;
 /*
  * At -O1 and up a record addressing a frame slot (A64_OP_LD/A64_OP_ST, add/sub
  * immediate with rn A64_REGISTER_FRAME) names the live allocation it is inside in
@@ -554,11 +616,17 @@ struct CodegenSlotAllocation {
  * reused once a scope ends, so this tells opt.c which accesses belong to
  * one object.  An address at the start of an allocation that is also just
  * past the end of the live one below names that one too, in cond | sh << 8
- * (CODEGEN_SLOT_TAG_SECOND).  a64_function_finish clears the tags before the frame layout.
+ * (slot_tag_second).  a64_function_finish clears the tags before the frame layout.
  */
-#define CODEGEN_SLOT_TAG(i) ((uint32_t)(i)->rm | (uint32_t)(i)->ra << 8)
-#define CODEGEN_SLOT_TAG_SECOND(i)                                             \
-    ((uint32_t)(i)->condition | (uint32_t)(i)->shift << 8)
+template <class Instruction> uint32_t slot_tag(const Instruction *i)
+{
+    return static_cast<uint32_t>(i->rm) | static_cast<uint32_t>(i->ra) << 8;
+}
+template <class Instruction> uint32_t slot_tag_second(const Instruction *i)
+{
+    return static_cast<uint32_t>(i->condition) | static_cast<uint32_t>(i->shift)
+                                                     << 8;
+}
 
 struct CodegenJumpTable {
     uint32_t table_label, first_entry, entry_count;
@@ -584,29 +652,29 @@ struct CodegenDebugRow {
 /* The LSDA's type and action tables of one function (codegen/eh-table.cpp, doc/PLAN-vir-eh.md E3): the
    catch types in first-use order (a filter value is the 1-based index; symbol 0 is catch (...)) and one
    action chain per distinct list of catch types a call site can see. */
-#define CODEGEN_EH_TYPES 32
-#define CODEGEN_EH_CHAINS 32
-#define CODEGEN_EH_CHAIN_TYPES 32
+inline constexpr uint32_t eh_types_max = 32;
+inline constexpr uint32_t eh_chains_max = 32;
+inline constexpr uint32_t eh_chain_types_max = 32;
 struct CodegenEhChain {
     uint32_t types
-        [CODEGEN_EH_CHAIN_TYPES]; /* catch types, innermost first (0: catch (...), the chain's end) */
+        [eh_chain_types_max]; /* catch types, innermost first (0: catch (...), the chain's end) */
     uint32_t count;
     bool
         cleanup; /* a cleanup runs on the way (the chain ends in filter 0 unless it ends in catch (...)) */
     bool closed; /* a catch (...) was added: nothing outside it is reachable */
     uint16_t offset; /* in the action table, of the first record */
     /* a filter (AST_CATCH_FILTER), the chain's last entry in types: its catch types */
-    uint32_t filter[CODEGEN_EH_CHAIN_TYPES], filter_count;
+    uint32_t filter[eh_chain_types_max], filter_count;
     /* more clauses or allowed types than a chain holds: an error */
     bool overflow;
 };
 /* types[i] of a chain: the filter of the chain's filter[] */
 constexpr uint32_t CODEGEN_EH_FILTER = 0xfffffffeu;
 struct CodegenEhLsda {
-    uint32_t ttype_entries[CODEGEN_EH_TYPES], ttype_count;
-    CodegenEhChain chains[CODEGEN_EH_CHAINS];
+    uint32_t ttype_entries[eh_types_max], ttype_count;
+    CodegenEhChain chains[eh_chains_max];
     uint32_t chain_count, action_table_size;
-    uint8_t action_table[CODEGEN_EH_CHAINS * (CODEGEN_EH_CHAIN_TYPES + 1) * 2];
+    uint8_t action_table[eh_chains_max * (eh_chain_types_max + 1) * 2];
     /* the exception specification table (after the type table's base): per filter its types' indices
        (uleb128, below 128), then 0; a filter value is -(1 + the offset of its list) */
     uint8_t exception_specs[64];
@@ -861,8 +929,11 @@ enum {
     CodegenLibraryStackChkFail,
     CodegenLibraryClearCache
 };
-#define CODEGEN_FIXED_REFERENCE(k)                                             \
-    CODEGEN_REFERENCE_MAKE(CodegenReferenceName, 0x8000000u + (uint32_t)(k))
+constexpr uint32_t fixed_reference(int k)
+{
+    return reference_make(CodegenReferenceName,
+                          0x8000000u + static_cast<uint32_t>(k));
+}
 
 /* a shuffle as VIR operations: `steps` shifts of each operand, then one
    instruction on the two (or, one operand, on the first) */
@@ -1035,9 +1106,9 @@ static inline void codegen_lvalue_advance(CodegenLvalue *l, uint64_t bytes)
 }
 
 /* of one function; one with more is refused */
-#define CODEGEN_RECORD_CAPACITY (1u << 24)
-#define CODEGEN_LABEL_CAPACITY (1u << 22)
-#define CODEGEN_LOG_CAPACITY ((size_t)1 << 28)
+inline constexpr uint32_t record_capacity = 1u << 24;
+inline constexpr uint32_t label_capacity = 1u << 22;
+inline constexpr size_t log_capacity = size_t{1} << 28;
 
 /* ---------------- calls ---------------- */
 
@@ -1077,21 +1148,6 @@ VPRIV bool codegen_symbol_is_root(cc::Unit *c, uint32_t s);
 /* psabi-warnings.cpp: -Wpsabi; the number that -Werror made errors */
 VPRIV int codegen_psabi_warn(cc::Unit *c);
 /* type.c */
-/* what the type predicates read: the unit's type table, from a context (the C front end's) or
-   a table alone */
-struct TypeView {
-    const cc::AstTypeTable &types;
-    TypeView(const cc::Unit *c) : types(c->types)
-    {
-    }
-    TypeView(const cc::AstTypeTable &table) : types(table)
-    {
-    }
-    const TypeView *operator->() const
-    {
-        return this;
-    }
-};
 
 static inline cc::AstQualifiedType codegen_type_primitive(int k);
 /* the integer a register and an address are computed in: size_t, but on
@@ -1116,7 +1172,8 @@ static inline bool codegen_type_is_in_memory(codegen::TypeView c,
                                              cc::AstQualifiedType t)
 {
     return codegen_type_is_record(c, t) &&
-           (c->types.tags[T(c, t)->aux].flags & cc::AstRecordFlagCallsInMemory);
+           (c->types.tags[ast_type(c, t)->aux].flags &
+            cc::AstRecordFlagCallsInMemory);
 }
 static inline bool codegen_type_is_array(codegen::TypeView c,
                                          cc::AstQualifiedType t);
@@ -1805,17 +1862,11 @@ VPRIV void codegen_function_walk_ensure(CodegenUnit *unit, cc::Unit *c,
 VPRIV uint8_t *codegen_function_once_flags(cc::Unit *c);
 /* unwritten-statics.cpp */
 VPRIV uint8_t *codegen_unwritten_statics(cc::Unit *c);
-#ifndef WALK_INLINE_ONCE_MAX
-#define WALK_INLINE_ONCE_MAX                                                   \
-    4000 /* under VIR: a static function with one call */
-#endif
-#ifndef WALK_INLINE_VIR_MAX
-#define WALK_INLINE_VIR_MAX                                                    \
-    150 /* under VIR: AST nodes of a callee with what it inlines (codegen_inline_size) */
-#endif
-#ifndef WALK_INLINE_CONSTANT_FACTOR
-#define WALK_INLINE_CONSTANT_FACTOR 4
-#endif
+/* under VIR: a static function with one call */
+inline constexpr uint32_t walk_inline_once_max = 4000;
+/* under VIR: AST nodes of a callee with what it inlines (codegen_inline_size) */
+inline constexpr uint32_t walk_inline_vir_max = 150;
+inline constexpr uint32_t walk_inline_constant_factor = 4;
 VPRIV void codegen_inline_sizes_init(
     CodegenUnit *unit, cc::Unit *c,
     void *
@@ -1859,64 +1910,65 @@ static inline bool codegen_kind_is_integer(int k)
 static inline bool codegen_type_is_bitint_big(codegen::TypeView c,
                                               cc::AstQualifiedType t)
 {
-    int k = KIND(c, t);
+    int k = ast_type_kind(c, t);
     return k == cc::AstTypeBitint || k == cc::AstTypeUnsignedBitint;
 }
 static inline bool codegen_type_is_integer(codegen::TypeView c,
                                            cc::AstQualifiedType t)
 {
-    return codegen_kind_is_integer(KIND(c, t));
+    return codegen_kind_is_integer(ast_type_kind(c, t));
 }
 static inline bool codegen_type_is_bitint(codegen::TypeView c,
                                           cc::AstQualifiedType t)
 {
-    return ((KIND(c, t) >= cc::AstTypeChar &&
-             KIND(c, t) <= cc::AstTypeUint128) ||
+    return ((ast_type_kind(c, t) >= cc::AstTypeChar &&
+             ast_type_kind(c, t) <= cc::AstTypeUint128) ||
             codegen_type_is_bitint_big(c, t)) &&
-           !(T(c, t)->flags & cc::AstTypeFlagAtomic) && T(c, t)->n;
+           !(ast_type(c, t)->flags & cc::AstTypeFlagAtomic) &&
+           ast_type(c, t)->n;
 }
 static inline bool codegen_type_is_pointer(codegen::TypeView c,
                                            cc::AstQualifiedType t)
 {
-    return KIND(c, t) == cc::AstTypePointer;
+    return ast_type_kind(c, t) == cc::AstTypePointer;
 }
 static inline bool codegen_type_is_float(codegen::TypeView c,
                                          cc::AstQualifiedType t)
 {
-    int k = KIND(c, t);
+    int k = ast_type_kind(c, t);
     return k >= cc::AstTypeBfloat16 && k <= cc::AstTypeFloat128;
 }
 static inline bool codegen_type_is_record(codegen::TypeView c,
                                           cc::AstQualifiedType t)
 {
-    int k = KIND(c, t);
+    int k = ast_type_kind(c, t);
     return k == cc::AstTypeStruct || k == cc::AstTypeUnion;
 }
 static inline bool codegen_type_is_array(codegen::TypeView c,
                                          cc::AstQualifiedType t)
 {
-    return KIND(c, t) == cc::AstTypeArray;
+    return ast_type_kind(c, t) == cc::AstTypeArray;
 }
 static inline bool codegen_type_is_function(codegen::TypeView c,
                                             cc::AstQualifiedType t)
 {
-    return KIND(c, t) == cc::AstTypeFunction;
+    return ast_type_kind(c, t) == cc::AstTypeFunction;
 }
 static inline bool codegen_type_is_void(codegen::TypeView c,
                                         cc::AstQualifiedType t)
 {
-    return KIND(c, t) == cc::AstTypeVoid;
+    return ast_type_kind(c, t) == cc::AstTypeVoid;
 }
 static inline bool codegen_type_is_vector(codegen::TypeView c,
                                           cc::AstQualifiedType t)
 {
-    return KIND(c, t) == cc::AstTypeVector;
+    return ast_type_kind(c, t) == cc::AstTypeVector;
 }
 static inline bool codegen_type_is_bool_vector(codegen::TypeView c,
                                                cc::AstQualifiedType t)
 {
     return codegen_type_is_vector(c, t) &&
-           KIND(c, T(c, t)->base) == cc::AstTypeBool;
+           ast_type_kind(c, ast_type(c, t)->base) == cc::AstTypeBool;
 }
 /* passed and returned like a record (vcc's own convention for vectors) */
 static inline bool codegen_type_is_record_like(codegen::TypeView c,
@@ -1929,18 +1981,20 @@ static inline bool codegen_type_is_record_like(codegen::TypeView c,
 static inline bool codegen_type_is_sve(codegen::TypeView c,
                                        cc::AstQualifiedType t)
 {
-    return KIND(c, t) == cc::AstTypeSveBuiltin && T(c, t)->size != 8;
+    return ast_type_kind(c, t) == cc::AstTypeSveBuiltin &&
+           ast_type(c, t)->size != 8;
 }
 /* WebAssembly's __externref_t: a value no memory holds, sizeless as SVE's */
 static inline bool codegen_type_is_externref(codegen::TypeView c,
                                              cc::AstQualifiedType t)
 {
-    return KIND(c, t) == cc::AstTypeSveBuiltin && T(c, t)->size == 8;
+    return ast_type_kind(c, t) == cc::AstTypeSveBuiltin &&
+           ast_type(c, t)->size == 8;
 }
 static inline bool codegen_type_is_sve_predicate(codegen::TypeView c,
                                                  cc::AstQualifiedType t)
 {
-    return codegen_type_is_sve(c, t) && T(c, t)->size == 32;
+    return codegen_type_is_sve(c, t) && ast_type(c, t)->size == 32;
 }
 static inline bool codegen_type_is_aggregate(codegen::TypeView c,
                                              cc::AstQualifiedType t)
@@ -1952,7 +2006,7 @@ static inline bool codegen_type_is_aggregate(codegen::TypeView c,
 static inline uint64_t codegen_type_size(codegen::TypeView c,
                                          cc::AstQualifiedType t)
 {
-    return T(c, t)->size;
+    return ast_type(c, t)->size;
 }
 
 /* a VLA somewhere in t's pointer/array chain (int a[n], int (*p)[n][4]) */
@@ -1960,7 +2014,7 @@ static inline bool codegen_type_is_variably_modified(codegen::TypeView c,
                                                      cc::AstQualifiedType t)
 {
     for (;;) {
-        const cc::Ctype *a = T(c, t);
+        const cc::Ctype *a = ast_type(c, t);
 
         if (a->kind == cc::AstTypeArray && (a->flags & cc::AstTypeFlagVla))
             return true;
@@ -1972,7 +2026,7 @@ static inline bool codegen_type_is_variably_modified(codegen::TypeView c,
 static inline uint32_t codegen_type_alignment(codegen::TypeView c,
                                               cc::AstQualifiedType t)
 {
-    return T(c, t)->align;
+    return ast_type(c, t)->align;
 }
 static inline bool codegen_type_is_signed(cc::Unit *c, cc::AstQualifiedType t)
 {
@@ -2018,7 +2072,7 @@ static inline CodegenValue codegen_value_none()
 static inline void codegen_log_append(CodegenContext *e, uint32_t tag,
                                       uint32_t v)
 {
-    if (e->round_log_count + 2 > CODEGEN_LOG_CAPACITY) [[unlikely]] {
+    if (e->round_log_count + 2 > log_capacity) [[unlikely]] {
         common::job_fail("emit log full");
     }
     e->round_log[e->round_log_count++] = tag;

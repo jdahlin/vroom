@@ -182,7 +182,7 @@ static X64SimdPlan x64_simd_plan_for(CodegenContext *e, int op,
 {
     cc::Unit *c = e->compile_context;
     X64SimdPlan none = {};
-    cc::AstQualifiedType et = T(c, vt)->base;
+    cc::AstQualifiedType et = ast_type(c, vt)->base;
     auto size = static_cast<unsigned>(codegen_type_size(c, et));
     bool shift =
         op == lex::LexTokenLessLess || op == lex::LexTokenGreaterGreater;
@@ -600,10 +600,10 @@ static const X64StencilGroup *x64_stencil_select(CodegenContext *e, uint32_t n,
                                                  uint32_t *key)
 {
     cc::Unit *c = e->compile_context;
-    const cc::Node *x = N(n);
+    const cc::Node *x = ast_node(c, n);
     const uint32_t *arg = &c->lists[x->b];
     unsigned count = x->c - 1;
-    auto row = static_cast<unsigned>(c->ipool[N(arg[count])->a]);
+    auto row = static_cast<unsigned>(c->ipool[ast_node(c, arg[count])->a]);
     const X64Stencil *s = &x64_stencil_kinds[x64_stencil_rows[row]];
     const char *features = x64_stencil_features_names[s->features];
 
@@ -650,8 +650,9 @@ static const X64Instruction *x64_instruction_select(CodegenContext *e,
                                                     uint32_t n)
 {
     cc::Unit *c = e->compile_context;
-    const cc::Node *x = N(n);
-    auto row = static_cast<unsigned>(c->ipool[N(c->lists[x->b + x->c - 1])->a]);
+    const cc::Node *x = ast_node(c, n);
+    auto row = static_cast<unsigned>(
+        c->ipool[ast_node(c, c->lists[x->b + x->c - 1])->a]);
     const X64Instruction *in = &frontend::x86_instructions[row];
     uint32_t fn = e->walk_state->function_symbol;
     if (e->walk_state->inline_call)
@@ -680,7 +681,7 @@ static void x64_instruction_append(CodegenContext *e, common::Buffer *rb,
                                    uint32_t n)
 {
     cc::Unit *c = e->compile_context;
-    const cc::Node *x = N(n);
+    const cc::Node *x = ast_node(c, n);
     const X64Instruction *in = x64_instruction_select(e, n);
     const uint32_t *arg = &c->lists[x->b];
     unsigned operands = x->c - 1;
@@ -777,8 +778,9 @@ static void x64_instruction_append(CodegenContext *e, common::Buffer *rb,
    its block (not a constant) */
 static bool x64_stencil_operand_in_block(cc::Unit *c, uint32_t n, unsigned i)
 {
-    const cc::Node *x = N(n);
-    auto row = static_cast<unsigned>(c->ipool[N(c->lists[x->b + x->c - 1])->a]);
+    const cc::Node *x = ast_node(c, n);
+    auto row = static_cast<unsigned>(
+        c->ipool[ast_node(c, c->lists[x->b + x->c - 1])->a]);
 
     if (x->aux == cc::CcBuiltinX86Instruction)
         return !(
@@ -794,7 +796,7 @@ VPRIV bool x64_x86_stencil_operand(CodegenContext *e, uint32_t n, unsigned i)
 
 bool x64_stencil_operands(cc::Unit *c, uint32_t n, uint32_t *in_block)
 {
-    const cc::Node *x = N(n);
+    const cc::Node *x = ast_node(c, n);
 
     if (x->op != cc::AstNodeBuiltin ||
         (x->aux != cc::CcBuiltinX86Stencil &&
@@ -816,11 +818,11 @@ VPRIV void x64_x86_stencil_append(CodegenContext *e, common::Buffer *rb,
                                   uint32_t n)
 {
     cc::Unit *c = e->compile_context;
-    if (N(n)->aux == cc::CcBuiltinX86Instruction) {
+    if (ast_node(c, n)->aux == cc::CcBuiltinX86Instruction) {
         x64_instruction_append(e, rb, n);
         return;
     }
-    if (N(n)->aux == cc::CcBuiltinFltRounds) {
+    if (ast_node(c, n)->aux == cc::CcBuiltinFltRounds) {
         common::vtext_string_append(rb, "\tfnstcw\t(%rdi)");
         return;
     }
@@ -864,7 +866,7 @@ VPRIV void x64_x86_stencil_append(CodegenContext *e, common::Buffer *rb,
 VPRIV void x64_x86_stencil_check(CodegenContext *e, uint32_t n)
 {
     cc::Unit *c = e->compile_context;
-    if (N(n)->aux == cc::CcBuiltinX86Instruction) {
+    if (ast_node(c, n)->aux == cc::CcBuiltinX86Instruction) {
         x64_instruction_select(e, n);
         return;
     }
@@ -1146,11 +1148,11 @@ VPRIV bool x64_vector_plan_get(CodegenContext *e, int op,
         x64_simd_plan_for(e, op, vt, a_vector, b_vector, unary,
                           static_cast<unsigned>(codegen_type_size(c, vt)));
 
-    if (!p.op || codegen_type_is_float(c, T(c, vt)->base) ||
+    if (!p.op || codegen_type_is_float(c, ast_type(c, vt)->base) ||
         op == lex::LexTokenLessLess || op == lex::LexTokenGreaterGreater)
         return false;
     out->dwords = op == lex::LexTokenStar && !unary &&
-                  codegen_type_size(c, T(c, vt)->base) == 4;
+                  codegen_type_size(c, ast_type(c, vt)->base) == 4;
     if (out->dwords) {
         if (!x64_x86_operator_find("pmuludq", &out->code))
             return false;
@@ -1172,8 +1174,8 @@ VPRIV bool x64_x86_operation_code(CodegenContext *e, int op,
         e, op, vt, true, true, false,
         static_cast<unsigned>(codegen_type_size(e->compile_context, vt)));
     bool dwords = op == lex::LexTokenStar &&
-                  codegen_type_size(c, T(c, vt)->base) == 4 &&
-                  !codegen_type_is_float(c, T(c, vt)->base);
+                  codegen_type_size(c, ast_type(c, vt)->base) == 4 &&
+                  !codegen_type_is_float(c, ast_type(c, vt)->base);
 
     if (dwords && p.op && codegen_type_size(c, vt) >= 32) {
         /* (a ymm or zmm register: AVX2's and AVX-512's vpmulld) */
@@ -1199,7 +1201,7 @@ VPRIV bool x64_x86_constant_argument(CodegenContext *e, uint32_t n,
 
     if (cc::eval(c, n, out) && out->kind == cc::CcValueInteger)
         return true;
-    const cc::Node *x = N(n);
+    const cc::Node *x = ast_node(c, n);
     WalkState *state = e->walk_state;
 
     if (x->op != cc::AstNodeVariable ||
@@ -1217,12 +1219,12 @@ VPRIV bool x64_x86_constant_argument(CodegenContext *e, uint32_t n,
 static bool x64_table_code(cc::Unit *c, CodegenContext *e, uint32_t n,
                            uint32_t fn, uint32_t *code, unsigned *operands)
 {
-    const cc::Node *x = N(n);
+    const cc::Node *x = ast_node(c, n);
     if (x->aux != cc::CcBuiltinX86Instruction)
         return false;
     const uint32_t *arg = &c->lists[x->b];
     unsigned count = x->c - 1;
-    auto row = static_cast<unsigned>(c->ipool[N(arg[count])->a]);
+    auto row = static_cast<unsigned>(c->ipool[ast_node(c, arg[count])->a]);
     const X64Instruction *in = &frontend::x86_instructions[row];
     int feature = x86_feature_find(in->feature);
 
@@ -1312,7 +1314,7 @@ static const struct X64HalvedBuiltin {
 static bool x64_halved_code(cc::Unit *c, uint32_t n, uint32_t fn,
                             uint32_t *code, bool *count)
 {
-    const cc::Node *x = N(n);
+    const cc::Node *x = ast_node(c, n);
     /* (of the instruction table, the front end's own lane operations) */
     if (x->aux == cc::CcBuiltinX86Instruction && x->c == 3) {
         unsigned operands = 0;
@@ -1322,7 +1324,8 @@ static bool x64_halved_code(cc::Unit *c, uint32_t n, uint32_t fn,
     }
     if (x->aux != cc::CcBuiltinX86Stencil || x->c != 3)
         return false;
-    auto row = static_cast<unsigned>(c->ipool[N(c->lists[x->b + 2])->a]);
+    auto row =
+        static_cast<unsigned>(c->ipool[ast_node(c, c->lists[x->b + 2])->a]);
     const char *name = x64_x86_stencil_name(row);
     size_t length = strlen(name);
     unsigned feature = X86_FEATURE_AVX2;
@@ -1739,13 +1742,13 @@ static bool x64_has_extension(X86Features features, const char *mnemonic)
 static bool x64_mixed_code(cc::Unit *c, CodegenContext *e, uint32_t n,
                            uint32_t fn, X86Operator *out)
 {
-    const cc::Node *x = N(n);
+    const cc::Node *x = ast_node(c, n);
     if (x->aux != cc::CcBuiltinX86Stencil || !x->c)
         return false;
     const uint32_t *arg = &c->lists[x->b];
     const unsigned count = x->c - 1;
-    const char *name =
-        x64_x86_stencil_name(static_cast<unsigned>(c->ipool[N(arg[count])->a]));
+    const char *name = x64_x86_stencil_name(
+        static_cast<unsigned>(c->ipool[ast_node(c, arg[count])->a]));
     const X86Features features = cc::x86_features_get(c, fn);
     auto held = [&](cc::AstQualifiedType type) {
         const uint64_t bytes = codegen_type_size(c, type);
@@ -1766,9 +1769,10 @@ static bool x64_mixed_code(cc::Unit *c, CodegenContext *e, uint32_t n,
             return false;
         uint64_t widest = codegen_type_size(c, x->ty);
         for (unsigned i = 0; i < m.operands; i++) {
-            if (!held(N(arg[i])->ty))
+            if (!held(ast_node(c, arg[i])->ty))
                 return false;
-            widest = std::max(widest, codegen_type_size(c, N(arg[i])->ty));
+            widest =
+                std::max(widest, codegen_type_size(c, ast_node(c, arg[i])->ty));
         }
         int64_t known = 0;
         if (m.immediate >= 0) {
@@ -1821,13 +1825,13 @@ static bool x64_gather_code(cc::Unit *c, CodegenContext *e, uint32_t n,
         {.builtin = "ia32_gatherd_q256", .flags = qwords},
         {.builtin = "ia32_gatherd_pd256", .flags = qwords | floats},
     });
-    const cc::Node *x = N(n);
+    const cc::Node *x = ast_node(c, n);
     if (x->aux != cc::CcBuiltinX86Stencil || x->c != 6 ||
         !codegen_type_is_vector(c, x->ty))
         return false;
     const uint32_t *arg = &c->lists[x->b];
-    const char *name =
-        x64_x86_stencil_name(static_cast<unsigned>(c->ipool[N(arg[5])->a]));
+    const char *name = x64_x86_stencil_name(
+        static_cast<unsigned>(c->ipool[ast_node(c, arg[5])->a]));
     const Gather *found = nullptr;
     for (const Gather &gather : gathers)
         if (!strcmp(name, gather.builtin))
@@ -1844,7 +1848,7 @@ static bool x64_gather_code(cc::Unit *c, CodegenContext *e, uint32_t n,
     } else {
         /* (a dword index: a lane of the result for each of its lanes) */
         int64_t lanes = 0xffff;
-        if (codegen_type_size(c, N(arg[2])->ty) == 32)
+        if (codegen_type_size(c, ast_node(c, arg[2])->ty) == 32)
             lanes = 0xff;
         if (!x86_feature_has(features, X86_FEATURE_AVX512BW) ||
             !x64_known_argument(c, e, arg[3], &mask) || (mask & lanes) != lanes)
@@ -1869,10 +1873,11 @@ VPRIV bool x64_gather_builtin_code(CodegenContext *e, uint32_t n,
 /* lddqu: a load of 16 or 32 bytes from any address */
 VPRIV bool x64_load_code(cc::Unit *c, uint32_t n, uint32_t fn)
 {
-    const cc::Node *x = N(n);
+    const cc::Node *x = ast_node(c, n);
     if (x->c != 2)
         return false;
-    const auto row = static_cast<unsigned>(c->ipool[N(c->lists[x->b + 1])->a]);
+    const auto row =
+        static_cast<unsigned>(c->ipool[ast_node(c, c->lists[x->b + 1])->a]);
     const X86Features features = cc::x86_features_get(c, fn);
     if (x->aux == cc::CcBuiltinX86Instruction)
         return !strcmp(frontend::x86_instructions[row].mnemonic, "lddqu") &&
@@ -1949,11 +1954,11 @@ VPRIV bool x64_mask_memory_code(cc::Unit *c, uint32_t n, uint32_t fn,
          .flags = compress | qwords,
          .kind = Kind::MaskStore},
     });
-    const cc::Node *x = N(n);
+    const cc::Node *x = ast_node(c, n);
     if (x->aux != cc::CcBuiltinX86Stencil || x->c != 4)
         return false;
     std::string_view name = x64_x86_stencil_name(
-        static_cast<unsigned>(c->ipool[N(c->lists[x->b + 3])->a]));
+        static_cast<unsigned>(c->ipool[ast_node(c, c->lists[x->b + 3])->a]));
     constexpr std::string_view prefix = "ia32_";
     constexpr std::string_view suffix = "_mask";
     if (!name.starts_with(prefix) || !name.ends_with(suffix) ||
@@ -2040,13 +2045,13 @@ static constexpr auto x64_ternary_builtins = std::to_array<X64TernaryBuiltin>({
 static bool x64_ternary_code(cc::Unit *c, CodegenContext *e, uint32_t n,
                              uint32_t fn, X86Operator *out)
 {
-    const cc::Node *x = N(n);
+    const cc::Node *x = ast_node(c, n);
     if (x->aux != cc::CcBuiltinX86Stencil || x->c < 4 ||
         !codegen_type_is_vector(c, x->ty) || codegen_type_size(c, x->ty) != 64)
         return false;
     const uint32_t *arg = &c->lists[x->b];
     const char *name = x64_x86_stencil_name(
-        static_cast<unsigned>(c->ipool[N(arg[x->c - 1])->a]));
+        static_cast<unsigned>(c->ipool[ast_node(c, arg[x->c - 1])->a]));
     const X86Features features = cc::x86_features_get(c, fn);
     if (!x86_feature_has(features, X86_FEATURE_AVX512BW))
         return false;
@@ -2103,7 +2108,7 @@ static bool x64_float_code(cc::Unit *c, CodegenContext *e, uint32_t n,
 {
     if (x64_ternary_code(c, e, n, fn, out))
         return true;
-    const cc::Node *x = N(n);
+    const cc::Node *x = ast_node(c, n);
     if (x->aux != cc::CcBuiltinX86Stencil || !x->c ||
         !codegen_type_is_vector(c, x->ty))
         return false;
@@ -2124,8 +2129,8 @@ static bool x64_float_code(cc::Unit *c, CodegenContext *e, uint32_t n,
     }
     const uint32_t *arg = &c->lists[x->b];
     unsigned count = x->c - 1;
-    const char *name =
-        x64_x86_stencil_name(static_cast<unsigned>(c->ipool[N(arg[count])->a]));
+    const char *name = x64_x86_stencil_name(
+        static_cast<unsigned>(c->ipool[ast_node(c, arg[count])->a]));
     auto constant = [&](unsigned i, int64_t *known) {
         return x64_known_argument(c, e, arg[i], known);
     };
@@ -2336,7 +2341,7 @@ VPRIV bool x64_float_builtin_code(CodegenContext *e, uint32_t n,
 X86Operator x64_operator_of(cc::Unit *c, uint32_t n, uint32_t fn)
 {
     X86Operator out;
-    const cc::Node *x = N(n);
+    const cc::Node *x = ast_node(c, n);
     if (x->op != cc::AstNodeBuiltin || !x->c)
         return out;
     if (codegen::x64_load_code(c, n, fn)) {
@@ -2363,8 +2368,8 @@ X86Operator x64_operator_of(cc::Unit *c, uint32_t n, uint32_t fn)
     unsigned operands = 0;
     /* vmovmskps of a whole ymm register */
     if (x->aux == cc::CcBuiltinX86Stencil && x->c == 2 &&
-        !strcmp(x64_x86_stencil_name(
-                    static_cast<unsigned>(c->ipool[N(c->lists[x->b + 1])->a])),
+        !strcmp(x64_x86_stencil_name(static_cast<unsigned>(
+                    c->ipool[ast_node(c, c->lists[x->b + 1])->a])),
                 "ia32_movmskps256") &&
         x86_feature_has(cc::x86_features_get(c, fn), X86_FEATURE_AVX2) &&
         x64_x86_operator_find("movmskps", &out.code)) {
@@ -2387,7 +2392,7 @@ X86Operator x64_operator_of(cc::Unit *c, uint32_t n, uint32_t fn)
         out.kind = X86Operator::Kind::Whole;
     }
     for (unsigned i = 0; i < operands; i++) {
-        cc::AstQualifiedType at = N(arg[i])->ty;
+        cc::AstQualifiedType at = ast_node(c, arg[i])->ty;
         if (!codegen_type_is_vector(c, at) || codegen_type_size(c, at) != bytes)
             out.kind = X86Operator::Kind::None;
     }
@@ -2457,10 +2462,11 @@ bool x64_shuffle_of(const int *bytes, X86Shuffle *out)
 VPRIV int x64_x86_crossing_builtin(CodegenContext *e, uint32_t n)
 {
     cc::Unit *c = e->compile_context;
-    const cc::Node *x = N(n);
+    const cc::Node *x = ast_node(c, n);
     if (x->aux != cc::CcBuiltinX86Stencil || x->c < 2)
         return 0;
-    auto row = static_cast<unsigned>(c->ipool[N(c->lists[x->b + x->c - 1])->a]);
+    auto row = static_cast<unsigned>(
+        c->ipool[ast_node(c, c->lists[x->b + x->c - 1])->a]);
     const char *name = x64_x86_stencil_name(row);
     uint32_t fn = e->walk_state->function_symbol;
     if (e->walk_state->inline_call)

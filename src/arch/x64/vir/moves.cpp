@@ -919,15 +919,15 @@ VPRIV void x64_vir_constant_materialize(X64VirContext *context, uint8_t dst,
                                         d, X64RegisterNone, X64RegisterNone)
             ->immediate = static_cast<int64_t>(bits);
     } else if (i->op == vir::Op::Symaddr &&
-               CODEGEN_REFERENCE_KIND(i->a) >= CodegenReferenceTlsLe) {
+               reference_kind(i->a) >= CodegenReferenceTlsLe) {
         Record *r = x64_record_emit(context->context, X64OpTls);
         r->registers[0] = static_cast<uint8_t>(d);
-        if (CODEGEN_REFERENCE_KIND(i->a) == CodegenReferenceTlsBase)
+        if (reference_kind(i->a) == CodegenReferenceTlsBase)
             r->condition = 3;
-        if (CODEGEN_REFERENCE_KIND(i->a) == CodegenReferenceTlsOffset)
+        if (reference_kind(i->a) == CodegenReferenceTlsOffset)
             r->condition = 4;
-        r->reference = CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol,
-                                              CODEGEN_REFERENCE_INDEX(i->a));
+        r->reference =
+            reference_make(CodegenReferenceSymbol, reference_index(i->a));
         x64_vir_addend_add(context, d, x64_vir_constant_bits(i));
     } else if (i->op == vir::Op::Symaddr &&
                codegen_symbol_needs_got(context->context->compile_context,

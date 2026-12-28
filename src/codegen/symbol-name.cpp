@@ -20,15 +20,15 @@ namespace codegen
 
 VPRIV common::IntegerType integer_type(cc::Unit *c, cc::AstQualifiedType t)
 {
-    int k = KIND(c, t);
+    int k = ast_type_kind(c, t);
 
     if (k == cc::AstTypePointer)
         return {.bits = static_cast<unsigned>(codegen_type_size(c, t)) * 8,
                 .is_signed = false};
     unsigned bits = 0;
-    if (codegen_type_is_integer(c, t) && T(c, t)->n &&
-        !(T(c, t)->flags & cc::AstTypeFlagAtomic)) {
-        bits = T(c, t)->n;
+    if (codegen_type_is_integer(c, t) && ast_type(c, t)->n &&
+        !(ast_type(c, t)->flags & cc::AstTypeFlagAtomic)) {
+        bits = ast_type(c, t)->n;
     } else {
         bits = static_cast<unsigned>(codegen_type_size(c, t)) * 8;
     }
@@ -37,12 +37,12 @@ VPRIV common::IntegerType integer_type(cc::Unit *c, cc::AstQualifiedType t)
 
 uint32_t codegen_label_reference(uint32_t l)
 {
-    return CODEGEN_REFERENCE_MAKE(CodegenReferenceLabel, l);
+    return reference_make(CodegenReferenceLabel, l);
 }
 
 VPRIV I128 codegen_integer_truncate(cc::Unit *c, I128 v, cc::AstQualifiedType t)
 {
-    if (KIND(c, t) == cc::AstTypeBool)
+    if (ast_type_kind(c, t) == cc::AstTypeBool)
         return v != 0;
     return common::integer_extend(codegen::integer_type(c, t),
                                   static_cast<U128>(v));
@@ -154,7 +154,7 @@ VPRIV uint8_t codegen_body_flags(const cc::Unit *c, uint32_t s)
 
     if (y->kind != cc::AstSymbolFunction || !y->body)
         return 0;
-    return N(y->body)->flags;
+    return ast_node(c, y->body)->flags;
 }
 
 VPRIV const Attrs *codegen_symbol_attributes(const cc::Unit *c, uint32_t s)
@@ -253,11 +253,11 @@ VPRIV void codegen_symbol_name_append(cc::Unit *c, common::Buffer *b,
         common::vtext_unsigned_append(b, s);
         return;
     }
-    if (CODEGEN_IS_DARWIN(c))
+    if (target_is_darwin(c))
         common::vtext_char_append(b, '_');
     /* WebAssembly, as clang: the C library's entry calls main by the name
        its parameters give it (a wasm call checks the callee's type) */
-    if (CODEGEN_IS_WASM(c) && y.kind == cc::AstSymbolFunction && !y.local &&
+    if (target_is_wasm(c) && y.kind == cc::AstSymbolFunction && !y.local &&
         y.name_length == 4 && !memcmp(y.name, "main", 4) && !*prefix) {
         common::vector<char> parameters;
         char result = 0;
@@ -266,11 +266,11 @@ VPRIV void codegen_symbol_name_append(cc::Unit *c, common::Buffer *b,
         /* (a definition without a prototype, main(argc, argv) int argc; ...:
            its parameters are the body's) */
         size_t count = parameters.size();
-        if (T(c, y.type)->flags & cc::AstTypeFlagNoPrototype) {
+        if (ast_type(c, y.type)->flags & cc::AstTypeFlagNoPrototype) {
             SymbolInfo definition = SymbolInfo::of(c, s, true);
 
             if (definition.body)
-                count = N(definition.body)->aux;
+                count = ast_node(c, definition.body)->aux;
         }
         /* (a front end that builds VIR: the function's signature) */
         if (c->prebuilt_functions) {
@@ -290,7 +290,7 @@ VPRIV void codegen_symbol_name_append(cc::Unit *c, common::Buffer *b,
         }
     }
     /* (as LLVM: a longjmp whose address is taken is the one that throws) */
-    if (CODEGEN_IS_WASM(c) && y.kind == cc::AstSymbolFunction && !y.local &&
+    if (target_is_wasm(c) && y.kind == cc::AstSymbolFunction && !y.local &&
         (c->o->wasm_features & ::wasm::FeatureExceptionHandling) &&
         (CODEGEN_IDENTIFIER_IS(y.name_id, "longjmp") ||
          CODEGEN_IDENTIFIER_IS(y.name_id, "_longjmp")) &&
@@ -299,7 +299,7 @@ VPRIV void codegen_symbol_name_append(cc::Unit *c, common::Buffer *b,
         return;
     }
     /* LLVM's x86 assembler requires quotes around non-ASCII names */
-    bool quoted = (CODEGEN_IS_X64(c) || CODEGEN_IS_WASM(c)) &&
+    bool quoted = (target_is_x64(c) || target_is_wasm(c)) &&
                   codegen_symbol_name_is_quoted(c, s);
     if (quoted)
         common::vtext_char_append(b, '"');
@@ -334,9 +334,9 @@ VPRIV bool codegen_symbol_name_is_quoted(cc::Unit *c, uint32_t s)
 VPRIV void codegen_reference_name_append(cc::Unit *c, common::Buffer *b,
                                          uint32_t r)
 {
-    uint32_t i = CODEGEN_REFERENCE_INDEX(r);
+    uint32_t i = reference_index(r);
 
-    switch (CODEGEN_REFERENCE_KIND(r)) {
+    switch (reference_kind(r)) {
     case CodegenReferenceSymbol:
         codegen_symbol_name_append(c, b, i);
         break;
@@ -353,7 +353,7 @@ VPRIV void codegen_reference_name_append(cc::Unit *c, common::Buffer *b,
         common::vtext_unsigned_append(b, i);
         break;
     case CodegenReferenceName:
-        if (CODEGEN_IS_DARWIN(c))
+        if (target_is_darwin(c))
             common::vtext_char_append(b, '_');
         if (i >= 0x8000000u) {
             common::vtext_string_append(
@@ -384,9 +384,9 @@ VPRIV void codegen_reference_offset_append(cc::Unit *c, common::Buffer *b,
 const char *gen::runtime_name(uint32_t reference)
 {
     constexpr uint32_t first = 0x8000000u;
-    const uint32_t i = CODEGEN_REFERENCE_INDEX(reference);
-    if (CODEGEN_REFERENCE_KIND(reference) != CodegenReferenceName ||
-        i < first || i - first >= codegen_fixed_function_names.size())
+    const uint32_t i = reference_index(reference);
+    if (reference_kind(reference) != CodegenReferenceName || i < first ||
+        i - first >= codegen_fixed_function_names.size())
         return nullptr;
     return codegen_fixed_function_names[i - first];
 }

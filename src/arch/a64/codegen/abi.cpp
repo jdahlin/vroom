@@ -23,7 +23,7 @@ enum { A64AbiHfaVector = 0x100 };
    member of a homogeneous aggregate (clang) */
 static bool a64_abi_no_data(cc::Unit *c, cc::AstQualifiedType t)
 {
-    const cc::Ctype *y = T(c, t);
+    const cc::Ctype *y = ast_type(c, t);
 
     return y->kind == cc::AstTypeStruct &&
            (c->types.tags[y->aux].flags & cc::AstRecordFlagNoData);
@@ -32,7 +32,7 @@ static bool a64_abi_no_data(cc::Unit *c, cc::AstQualifiedType t)
 static int a64_abi_hfa_scan(cc::Unit *c, cc::AstQualifiedType t, int *base,
                             uint64_t *n)
 {
-    const cc::Ctype *y = T(c, t);
+    const cc::Ctype *y = ast_type(c, t);
 
     if (y->kind == cc::AstTypeVector) {
         int b = static_cast<int>(y->size) | A64AbiHfaVector;
@@ -97,7 +97,7 @@ VPRIV int a64_abi_hfa_classify(cc::Unit *c, cc::AstQualifiedType t, int *n)
     uint64_t m = 0;
 
     if (codegen_type_is_bool_vector(c, t) &&
-        (T(c, t)->n == 64 || T(c, t)->n == 128))
+        (ast_type(c, t)->n == 64 || ast_type(c, t)->n == 128))
         return 0;
     if (!codegen_type_is_record_like(c, t) ||
         !a64_abi_hfa_scan(c, t, &base, &m) || m > 4)
@@ -126,9 +126,9 @@ VPRIV int a64_abi_hfa_float_classify(cc::Unit *c, cc::AstQualifiedType t,
  * Apple's ABI takes the type's alignment */
 VPRIV uint32_t a64_abi_type_alignment(cc::Unit *c, cc::AstQualifiedType t)
 {
-    const cc::Ctype *ct = T(c, t);
+    const cc::Ctype *ct = ast_type(c, t);
 
-    if (CODEGEN_IS_DARWIN(c))
+    if (target_is_darwin(c))
         return codegen_type_alignment(c, t);
     if (codegen_type_is_record(c, t))
         return c->types.tags[ct->aux].ualign;

@@ -250,7 +250,7 @@ static const vir::Function *virbuild_inline_callee(void *context, uint32_t s,
         return nullptr;
     if (y.attributes->alias)
         return nullptr;
-    if (CODEGEN_IS_X64(c) &&
+    if (target_is_x64(c) &&
         !x86_features_subset(cc::x86_features_get(c, s),
                              cc::x86_features_get(c, caller)))
         return nullptr;
@@ -569,14 +569,13 @@ static void virbuild_references_note(CodegenContext *e)
             codegen_reference_note(e, in.a);
         /* a thread-local's address names its symbol too (an inline
            variable is emitted only if something does) */
-        uint32_t kind = CODEGEN_REFERENCE_KIND(in.a);
+        uint32_t kind = reference_kind(in.a);
         if (in.op == vir::Op::Tlsaddr ||
             (in.op == vir::Op::Symaddr && (kind == CodegenReferenceTlsLe ||
                                            kind == CodegenReferenceTlsOffset ||
                                            kind == CodegenReferenceTlsGd)))
-            codegen_reference_note(
-                e, CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol,
-                                          CODEGEN_REFERENCE_INDEX(in.a)));
+            codegen_reference_note(e, reference_make(CodegenReferenceSymbol,
+                                                     reference_index(in.a)));
         if (in.op == vir::Op::Landingpad)
             virbuild_clause_references_note(e, &context->f.extra[in.a]);
     }
@@ -641,7 +640,7 @@ static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
 static bool virbuild_function_lower(CodegenContext *e, uint32_t s,
                                     const char **why)
 {
-    const bool is_x64 = CODEGEN_IS_X64(e->compile_context);
+    const bool is_x64 = target_is_x64(e->compile_context);
 
     e->vir_failure_reason = nullptr;
     e->vir_try = true;
@@ -655,7 +654,7 @@ static bool virbuild_function_lower(CodegenContext *e, uint32_t s,
         return false;
     }
     bool ok = false;
-    if (CODEGEN_IS_WASM(e->compile_context))
+    if (target_is_wasm(e->compile_context))
         ok = wasm_vir_function_lower(e, s, why);
     else if (is_x64)
         ok = x64_vir_function_lower(e, s, why);

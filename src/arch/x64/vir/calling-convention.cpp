@@ -248,7 +248,7 @@ VPRIV bool x64_vir_reads_float_constant(const X64VirContext *target,
         return false;
     }
     /* (Windows' functions have no pool: x64_vir_constant_materialize) */
-    if (target && CODEGEN_IS_WIN64(target->context->compile_context))
+    if (target && target_is_win64(target->context->compile_context))
         return false;
     const vir::Insn &constant = f->insns[in.b];
     return f->target == vir::Target::X8664linux &&
@@ -316,7 +316,7 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
     const vir::Insn *i = &f->insns[v];
     const auto *target = static_cast<const X64VirContext *>(ctx);
     bool r10 = target && target->scratch_register10;
-    bool windows = target && CODEGEN_IS_WIN64(target->context->compile_context);
+    bool windows = target && target_is_win64(target->context->compile_context);
     if (i->op == vir::Op::Param) {
         x->result = x64_vir_parameter(target, i).reg;
     } else if (i->op == vir::Op::Setjmp) {
@@ -400,8 +400,8 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         }
         const vir::Insn *callee = &f->insns[i->a];
         if (callee->op == vir::Op::Symaddr &&
-            (CODEGEN_REFERENCE_KIND(callee->a) < CodegenReferenceTlsLe ||
-             CODEGEN_REFERENCE_KIND(callee->a) == CodegenReferenceTlsGd) &&
+            (reference_kind(callee->a) < CodegenReferenceTlsLe ||
+             reference_kind(callee->a) == CodegenReferenceTlsGd) &&
             !callee->b && !callee->c)
             x->mem |= 1;
         if (r10) {

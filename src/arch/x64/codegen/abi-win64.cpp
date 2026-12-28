@@ -36,7 +36,7 @@ VPRIV void x64w_classify(CodegenContext *e, cc::AstQualifiedType t,
 {
     cc::Unit *c = e->compile_context;
     uint64_t size = codegen_type_size(c, t);
-    int k = KIND(c, t);
+    int k = ast_type_kind(c, t);
 
     *a = VCC_LITERAL(WalkArgument, .is_vector = codegen_type_is_vector(c, t),
                      .is_unnamed = unnamed,
@@ -57,11 +57,11 @@ VPRIV void x64w_classify(CodegenContext *e, cc::AstQualifiedType t,
             a->is_in_memory = true;
         return;
     }
-    if (codegen_type_is_vector(c, t) && T(c, t)->n == 1 &&
+    if (codegen_type_is_vector(c, t) && ast_type(c, t)->n == 1 &&
         !codegen_type_is_bool_vector(c, t) && size <= 8) {
         /* one lane: LLVM scalarizes it, so the element's register (v1hi in rax, v1sf in xmm0) */
         a->eightbyte_count = 1;
-        if (codegen_type_is_float(c, T(c, t)->base)) {
+        if (codegen_type_is_float(c, ast_type(c, t)->base)) {
             a->classes[0] = WalkArgumentSse;
         } else {
             a->classes[0] = WalkArgumentInteger;
@@ -92,7 +92,7 @@ VPRIV void x64w_classify(CodegenContext *e, cc::AstQualifiedType t,
         a->is_sse_up = true; /* MinGW: returned in xmm0 */
         return;
     }
-    if (k == cc::AstTypeLongDouble && !CODEGEN_IS_WIN64(c)) {
+    if (k == cc::AstTypeLongDouble && !target_is_win64(c)) {
         a->is_in_memory = a->is_x87 =
             true; /* ms_abi elsewhere (no MinGW rule): by reference, returned in st(0) */
         return;

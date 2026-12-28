@@ -61,7 +61,7 @@ VPRIV void codegen_expression_known_bits(CodegenContext *e, uint32_t n,
                                          uint64_t *k, uint64_t *v)
 {
     cc::Unit *c = e->compile_context;
-    const cc::Node *x = N(n);
+    const cc::Node *x = ast_node(c, n);
     int w = 0;
     if (codegen_type_is_integer(c, x->ty)) {
         w = static_cast<int>(codegen_type_size(c, x->ty)) * 8;
@@ -90,7 +90,7 @@ VPRIV void codegen_expression_known_bits(CodegenContext *e, uint32_t n,
         codegen_expression_known_bits(e, x->b, k, v);
         break;
     case cc::AstNodeCast: {
-        const cc::Node *a = N(x->a);
+        const cc::Node *a = ast_node(c, x->a);
         int aw = 0;
         if (codegen_type_is_integer(c, a->ty)) {
             aw = static_cast<int>(codegen_type_size(c, a->ty)) * 8;
@@ -158,12 +158,14 @@ VPRIV void codegen_expression_known_bits(CodegenContext *e, uint32_t n,
             break;
         case lex::LexTokenLessLess:
         case lex::LexTokenGreaterGreater: {
-            int bw = static_cast<int>(codegen_type_size(c, N(x->b)->ty)) * 8;
+            int bw =
+                static_cast<int>(codegen_type_size(c, ast_node(c, x->b)->ty)) *
+                8;
             uint64_t s = vb;
 
             if (~kb & (bw >= 64 ? ~0ull : (1ull << bw) - 1))
                 return; /* an unknown shift count */
-            if (bw < 64 && codegen_type_is_signed(c, N(x->b)->ty) &&
+            if (bw < 64 && codegen_type_is_signed(c, ast_node(c, x->b)->ty) &&
                 (s >> (bw - 1) & 1))
                 return; /* negative */
             if (s >= static_cast<uint64_t>(w))
@@ -215,7 +217,7 @@ VPRIV void codegen_expression_known_bits(CodegenContext *e, uint32_t n,
             return;
         codegen_expression_known_bits(e, x->a, &ka, &va);
         {
-            const cc::Node *cn = N(x->a);
+            const cc::Node *cn = ast_node(c, x->a);
             int cw = 0;
             if (codegen_type_is_integer(c, cn->ty)) {
                 cw = static_cast<int>(codegen_type_size(c, cn->ty)) * 8;

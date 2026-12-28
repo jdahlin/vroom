@@ -17,7 +17,7 @@ static bool em_unused_int(cc::Unit *c, cc::AstQualifiedType t)
     return codegen_type_is_integer(c, t) && !codegen_type_is_bitint(c, t) &&
            !codegen_type_is_wide(c, t) && codegen_type_size(c, t) - 1 < 8 &&
            !(AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AstQualifierVolatile) &&
-           !(T(c, t)->flags & cc::AstTypeFlagAtomic);
+           !(ast_type(c, t)->flags & cc::AstTypeFlagAtomic);
 }
 
 /* Deliberately excludes loads through addresses, division, shifts, FP and
@@ -29,7 +29,7 @@ static bool em_unused_pure(cc::Unit *c, uint32_t n, unsigned *left)
     if (!n || !*left)
         return false;
     --*left;
-    x = N(n);
+    x = ast_node(c, n);
     if (!em_unused_int(c, x->ty))
         return false;
     switch (x->op) {
@@ -120,13 +120,13 @@ VPRIV unsigned em_unused_init(CodegenContext *e, const cc::Node *decl,
         return EmUnusedOmit;
     /* Brace/zero initializer records belong to the initializer walker, not
 	 * the value emitter. Keep that path rather than treating them as values. */
-    if (N(decl->b)->op == cc::AstNodeInitializer ||
-        N(decl->b)->op == cc::AstNodeZero ||
-        N(decl->b)->op == cc::AstNodeString)
+    if (ast_node(c, decl->b)->op == cc::AstNodeInitializer ||
+        ast_node(c, decl->b)->op == cc::AstNodeZero ||
+        ast_node(c, decl->b)->op == cc::AstNodeString)
         return EmUnusedKeep;
     /* Evaluating a value rather than an effects-only expression preserves
 	 * internal conversions and traps. The final integer conversion is unused. */
-    if (!em_unused_int(c, N(decl->b)->ty))
+    if (!em_unused_int(c, ast_node(c, decl->b)->ty))
         return EmUnusedKeep;
     if (em_unused_pure(c, decl->b, &budget)) {
         return EmUnusedOmit;

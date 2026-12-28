@@ -34,7 +34,7 @@ static bool sv_integer(cc::Unit *c, cc::AstQualifiedType t)
     uint64_t z = codegen_type_size(c, t);
     return codegen_type_is_integer(c, t) && !codegen_type_is_bitint(c, t) &&
            !codegen_type_is_bitint_big(c, t) &&
-           !(T(c, t)->flags & cc::AstTypeFlagAtomic) &&
+           !(ast_type(c, t)->flags & cc::AstTypeFlagAtomic) &&
            (z == 1 || z == 2 || z == 4 || z == 8);
 }
 
@@ -44,7 +44,7 @@ static bool sv_constant(Svproof *p, uint32_t n, uint64_t *v)
     cc::Unit *c = p->c;
     if (!n || !p->budget--)
         return false;
-    const cc::Node *x = N(n);
+    const cc::Node *x = ast_node(c, n);
     if (!sv_integer(c, x->ty))
         return false;
     uint64_t unused = 0;
@@ -81,7 +81,7 @@ static bool sv_terminal(Svproof *p, uint32_t n, unsigned depth)
     cc::Unit *c = p->c;
     if (!n || !p->budget-- || depth > 4)
         return false;
-    const cc::Node *x = N(n);
+    const cc::Node *x = ast_node(c, n);
     if (x->op == cc::AstNodeBlock) {
         for (uint32_t i = 0; i < x->c; i++)
             if (!sv_terminal(p, c->lists[x->b + i], depth + 1))
@@ -90,13 +90,13 @@ static bool sv_terminal(Svproof *p, uint32_t n, unsigned depth)
     }
     bool ret = x->op == cc::AstNodeReturn;
     if (ret || (x->op == cc::AstNodeExpression && x->a &&
-                N(x->a)->op == cc::AstNodeAssign)) {
+                ast_node(c, x->a)->op == cc::AstNodeAssign)) {
         if ((p->first == p->n && !p->pending_default) || p->assigned)
             return false;
         uint32_t expr = x->a, destination = 0;
         cc::AstQualifiedType ty = 0;
         if (!ret) {
-            const cc::Node *a = N(expr), *lhs = N(a->a);
+            const cc::Node *a = ast_node(c, expr), *lhs = ast_node(c, a->a);
             if (a->aux || lhs->op != cc::AstNodeVariable)
                 return false;
             const cc::Sym *s = &c->syms[lhs->a];
@@ -113,15 +113,15 @@ static bool sv_terminal(Svproof *p, uint32_t n, unsigned depth)
         } else {
             if (!expr)
                 return false;
-            ty = N(expr)->ty;
+            ty = ast_node(c, expr)->ty;
         }
         if (!sv_integer(c, ty))
             return false;
-        if (p->mode_set &&
-            (p->is_return != ret ||
-             AST_QUALIFIED_TYPE_UNQUALIFIED(p->ty) !=
-                 AST_QUALIFIED_TYPE_UNQUALIFIED(ty) ||
-             (!ret && N(p->destination)->a != N(destination)->a)))
+        if (p->mode_set && (p->is_return != ret ||
+                            AST_QUALIFIED_TYPE_UNQUALIFIED(p->ty) !=
+                                AST_QUALIFIED_TYPE_UNQUALIFIED(ty) ||
+                            (!ret && ast_node(c, p->destination)->a !=
+                                         ast_node(c, destination)->a)))
             return false;
         uint64_t value = 0;
         if (!sv_constant(p, expr, &value))
@@ -157,10 +157,10 @@ static bool sv_terminal(Svproof *p, uint32_t n, unsigned depth)
 VPRIV bool em_switch_values_plan(cc::Unit *c, uint32_t n,
                                  EmSwitchValuesRecipe *r)
 {
-    if (n > 0x0fffffffu || N(n)->op != cc::AstNodeSwitch)
+    if (n > 0x0fffffffu || ast_node(c, n)->op != cc::AstNodeSwitch)
         return false;
-    const cc::Node *sw = N(n), *body = N(sw->b);
-    cc::AstQualifiedType ct = N(sw->a)->ty;
+    const cc::Node *sw = ast_node(c, n), *body = ast_node(c, sw->b);
+    cc::AstQualifiedType ct = ast_node(c, sw->a)->ty;
     unsigned bits = static_cast<unsigned>(codegen_type_size(c, ct)) * 8;
     if (body->op != cc::AstNodeBlock || body->c < 7 || body->c > 128 ||
         !sv_integer(c, ct) || (bits != 32 && bits != 64))
@@ -168,11 +168,11 @@ VPRIV bool em_switch_values_plan(cc::Unit *c, uint32_t n,
     Svproof p = {.c = c, .budget = 128};
     for (uint32_t i = 0; i < body->c; i++) {
         uint32_t s = c->lists[body->b + i];
-        while (s && (N(s)->op == cc::AstNodeCase ||
-                     N(s)->op == cc::AstNodeDefault)) {
+        while (s && (ast_node(c, s)->op == cc::AstNodeCase ||
+                     ast_node(c, s)->op == cc::AstNodeDefault)) {
             if (!p.budget-- || p.assigned)
                 return false;
-            const cc::Node *x = N(s);
+            const cc::Node *x = ast_node(c, s);
             if (x->op == cc::AstNodeDefault) {
                 if (p.default_seen)
                     return false;
@@ -216,7 +216,7 @@ VPRIV bool em_switch_values_plan(cc::Unit *c, uint32_t n,
     if (covered < 6 || covered * 2 < slots || distinct < 3)
         return false;
     /* A literal selector already has a cheaper existing selected-case path. */
-    if (N(sw->a)->op == cc::AstNodeNumber)
+    if (ast_node(c, sw->a)->op == cc::AstNodeNumber)
         return false;
     *r = VCC_LITERAL(EmSwitchValuesRecipe, .lo = lo, .fallback = p.fallback,
                      .ty = p.ty, .destination = p.destination,
@@ -284,7 +284,7 @@ VPRIV void em_switch_values_reset(CodegenContext *e)
 VPRIV void em_switch_values_emit(CodegenContext *e)
 {
     for (EmSwitchValuesData *t = e->switch_values; t; t = t->next) {
-        uint32_t ref = CODEGEN_REFERENCE_MAKE(CodegenReferenceTable, t->node);
+        uint32_t ref = reference_make(CodegenReferenceTable, t->node);
         unsigned p2 = 0;
         if (t->bytes == 8) {
             p2 = 3;
@@ -297,13 +297,13 @@ VPRIV void em_switch_values_emit(CodegenContext *e)
         }
         size_t len = static_cast<size_t>(t->slots) * t->bytes,
                h = codegen_item_open(e, CodegenItemText);
-        if (CODEGEN_IS_WASM(e->compile_context))
+        if (target_is_wasm(e->compile_context))
             common::buffer_format_append(
                 &e->out, "\t.section\t.rodata..Lswitch.values.%u,\"\",@\n",
-                CODEGEN_REFERENCE_INDEX(ref));
+                reference_index(ref));
         else
             common::vtext_string_append(
-                &e->out, CODEGEN_IS_WIN64(e->compile_context)
+                &e->out, target_is_win64(e->compile_context)
                              ? "\t.section\t.rdata,\"dr\"\n"
                              : "\t.section\t.rodata,\"a\",@progbits\n");
         common::buffer_format_append(&e->out, "\t.p2align\t%u\n", p2);
@@ -324,7 +324,7 @@ VPRIV void em_switch_values_emit(CodegenContext *e)
                                               switch_value_bytes(t)[i]);
                 common::vtext_char_append(&e->out, '\n');
             }
-            if (CODEGEN_IS_WASM(e->compile_context)) {
+            if (target_is_wasm(e->compile_context)) {
                 common::vtext_string_append(&e->out, "\t.size\t");
                 codegen_reference_name_append(e->compile_context, &e->out, ref);
                 common::buffer_format_append(&e->out, ", %zu\n", len);

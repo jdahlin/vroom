@@ -11,17 +11,17 @@ namespace codegen
 VPRIV uint32_t em_double_unary(CodegenContext *e, uint32_t n)
 {
     cc::Unit *c = e->compile_context;
-    const cc::Node *x = N(n), *inner = nullptr, *operand = nullptr;
+    const cc::Node *x = ast_node(c, n), *inner = nullptr, *operand = nullptr;
     uint64_t size = 0;
 
     if (!e->unit->options->opt || e->unit->cleanups_disabled ||
         x->op != cc::AstNodeUnary ||
         (x->aux != lex::LexTokenMinus && x->aux != lex::LexTokenTilde))
         return 0;
-    inner = N(x->a);
+    inner = ast_node(c, x->a);
     if (inner->op != cc::AstNodeUnary || inner->aux != x->aux)
         return 0;
-    operand = N(inner->a);
+    operand = ast_node(c, inner->a);
     if (AST_QUALIFIED_TYPE_UNQUALIFIED(x->ty) !=
             AST_QUALIFIED_TYPE_UNQUALIFIED(inner->ty) ||
         AST_QUALIFIED_TYPE_UNQUALIFIED(x->ty) !=

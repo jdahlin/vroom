@@ -147,14 +147,12 @@ VPRIV uint32_t local_new(Lowering *lowering, char letter)
 
 VPRIV bool reference_is_function(const Lowering *lowering, uint32_t reference)
 {
-    switch (CODEGEN_REFERENCE_KIND(reference)) {
+    switch (reference_kind(reference)) {
     case CodegenReferenceSymbol:
-        return SymbolInfo::of(lowering->unit,
-                              CODEGEN_REFERENCE_INDEX(reference), false)
+        return SymbolInfo::of(lowering->unit, reference_index(reference), false)
                    .kind == cc::AstSymbolFunction;
     case CodegenReferenceName:
-        return reference !=
-               CODEGEN_FIXED_REFERENCE(CodegenLibraryStackChkGuard);
+        return reference != fixed_reference(CodegenLibraryStackChkGuard);
     default:
         return false;
     }
@@ -394,7 +392,7 @@ VPRIV void value_push(Lowering *lowering, uint32_t value)
     case vir::Op::Symaddr: {
         auto addend =
             static_cast<int64_t>(in->b | static_cast<uint64_t>(in->c) << 32);
-        uint32_t kind = CODEGEN_REFERENCE_KIND(in->a);
+        uint32_t kind = reference_kind(in->a);
 
         if (kind >= CodegenReferenceTlsLe)
             fail(lowering, "a thread-local reference");
@@ -1110,7 +1108,7 @@ static void block_operation(Lowering *lowering, const vir::Insn *in,
     type.parameters.push_back(second);
     type.parameters.push_back(address);
     type.result = address;
-    function_declare(lowering, CODEGEN_FIXED_REFERENCE(function), type);
+    function_declare(lowering, fixed_reference(function), type);
     line(lowering, call);
     line(lowering, "drop");
 }
@@ -1342,7 +1340,7 @@ static void computation_lower(Lowering *lowering, uint32_t value)
         line_unsigned(lowering, "i32.const",
                       codegen_eh_ttype_index(lowering->context,
                                              &lowering->tables,
-                                             CODEGEN_REFERENCE_INDEX(in->a)));
+                                             reference_index(in->a)));
         break;
     case vir::Op::Landingpad: /* (its values: the invoke's catch) */
     case vir::Op::Nop:

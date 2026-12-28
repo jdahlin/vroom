@@ -290,7 +290,7 @@ VPRIV void x64_begin(CodegenContext *e, uint32_t s)
     context->msfn =
         cc::func_abi(e->compile_context, e->compile_context->syms[s].ty) ==
         cc::CcFnabiMs;
-    context->winframe = CODEGEN_IS_WIN64(e->compile_context) || context->msfn;
+    context->winframe = target_is_win64(e->compile_context) || context->msfn;
     context->csmask = 0;
     context->allocated_callee_saved = 0;
     context->wsave = 0;
@@ -417,7 +417,7 @@ VPRIV void x64_finish(CodegenContext *e, uint32_t s, uint32_t result)
     codegen_symbol_header_append(e, b, s, true, "\t.text\n", 16);
     x64_function_print(e, b, s);
     size_t text = codegen_item_open(e, CodegenItemText);
-    if (e->unit->options->pfe_n && !CODEGEN_IS_WIN64(e->compile_context)) {
+    if (e->unit->options->pfe_n && !target_is_win64(e->compile_context)) {
         /* the patchable entry's address (the M nops before it, else the entry itself) */
         common::vtext_string_append(
             b,

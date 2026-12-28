@@ -965,8 +965,7 @@ VPRIV bool wasm_vir_function_lower(CodegenContext *e, uint32_t s,
     common::vtext_char_append(b, ' ');
     wasm::signature_append(b, lowering.signature);
     common::vtext_char_append(b, '\n');
-    wasm::outside_names_append(
-        c, b, CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol, s));
+    wasm::outside_names_append(c, b, reference_make(CodegenReferenceSymbol, s));
     if (!lowering.local_types.empty()) {
         common::vtext_string_append(b, "\t.local\t");
         for (uint32_t i = 0; i < lowering.local_types.size(); i++) {

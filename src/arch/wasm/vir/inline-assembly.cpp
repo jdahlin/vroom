@@ -147,7 +147,7 @@ void function_test_lower(Lowering *lowering, uint32_t value, uint32_t node,
     const cc::Node *argument = &c->nodes[c->lists[c->nodes[node].b]];
     Signature signature;
 
-    wasm_abi_function_signature(c, T(c, argument->ty)->base,
+    wasm_abi_function_signature(c, ast_type(c, argument->ty)->base,
                                 &signature.parameters, &signature.result);
     address_push(lowering, from);
     /* (wasm64's table has 64-bit indexes.  clang 23 wraps the pointer to 32

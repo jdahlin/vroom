@@ -126,7 +126,7 @@ VPRIV void a64_vir_asm_lower(A64VirContext *context, uint32_t b,
     for (uint32_t k = 0; k < nops; k++) {
         op[k].type = a->ops[k].type;
         if (a->ops[k].expr)
-            op[k].type = N(a->ops[k].expr)->ty;
+            op[k].type = ast_node(c, a->ops[k].expr)->ty;
         op[k].name = a->ops[k].name;
         op[k].is_output = k < a->nout;
     }

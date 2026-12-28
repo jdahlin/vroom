@@ -64,8 +64,8 @@ VPRIV bool virbuild_function_finish(CodegenContext *e)
     if (context
             ->eh_used) { /* exceptions: the personality routine (frontend/c ast_builder_exceptions_ready) */
         f->flags |= vir::VirFunctionFlagEh;
-        f->personality = CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol,
-                                                c->eh_personality_sym);
+        f->personality =
+            reference_make(CodegenReferenceSymbol, c->eh_personality_sym);
     }
     f->signature = context->function_signature;
     codegen::debug_locals_in_memory(e);
@@ -131,7 +131,7 @@ static bool virbuild_pass_is_of_target(const CodegenContext *e,
                                        const struct VirbuildPass *p)
 {
     if ((p->flags & VirbuildPassFlagTargetX64) &&
-        CODEGEN_IS_X64(e->compile_context))
+        target_is_x64(e->compile_context))
         return true;
     return (p->flags & VirbuildPassFlagTargetWasmSimd) &&
            virbuild_has_wasm_simd(e);

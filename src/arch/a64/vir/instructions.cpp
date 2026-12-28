@@ -857,7 +857,7 @@ VPRIV void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
             t = RX16;
         }
 
-        if (!CODEGEN_IS_DARWIN(e->compile_context)) {
+        if (!target_is_darwin(e->compile_context)) {
             if (l.kind == CodegenLvalueSymbol) {
                 a64_reference_address_emit(e, RX17, l.reference, l.offset);
                 l = VCC_LITERAL(CodegenLvalue, .kind = CodegenLvalueRegister,
@@ -1046,13 +1046,12 @@ VPRIV void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
         a64_record_emit_move_immediate(
             e, 0, rd,
             static_cast<int64_t>(codegen_eh_ttype_index(
-                e, &e->eh_lsda, CODEGEN_REFERENCE_INDEX(in->a))));
+                e, &e->eh_lsda, reference_index(in->a))));
         return;
     case vir::Op::Resume: { /* _Unwind_Resume(exception) */
         cc::Unit *c = e->compile_context;
         int r = a64_vir_operand_general_register(context, 0, RX16);
-        uint32_t ref =
-            CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol, c->eh_resume_sym);
+        uint32_t ref = reference_make(CodegenReferenceSymbol, c->eh_resume_sym);
 
         if (!c->eh_resume_sym)
             a64_vir_fail(context, VIRBUILD_FAILURE(exceptions_lowering));

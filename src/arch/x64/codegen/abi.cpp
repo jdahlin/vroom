@@ -40,21 +40,21 @@ static int x64_abi_class_merge(int a, int b)
    an element of such a type, or a whole record, gives MEMORY */
 static bool x64_abi_type_is_atomic(cc::Unit *c, cc::AstQualifiedType t)
 {
-    return T(c, t)->flags & cc::AstTypeFlagAtomic;
+    return ast_type(c, t)->flags & cc::AstTypeFlagAtomic;
 }
 
 /* [impl.clang]: a record that ends in a flexible array member is of class
    MEMORY, whatever its size without the array */
 static bool x64_abi_record_is_flexible(cc::Unit *c, cc::AstQualifiedType t)
 {
-    return c->types.tags[T(c, t)->aux].flags & cc::AstRecordFlagFlexible;
+    return c->types.tags[ast_type(c, t)->aux].flags & cc::AstRecordFlagFlexible;
 }
 
 /* the classes of the eightbytes of t at byte offset off; false: memory */
 static bool x64_abi_classes_find(cc::Unit *c, cc::AstQualifiedType t,
                                  uint64_t off, int cls[2])
 {
-    const cc::Ctype *x = T(c, t);
+    const cc::Ctype *x = ast_type(c, t);
     int k = x->kind;
 
     if (k == cc::AstTypeStruct || k == cc::AstTypeUnion) {
@@ -163,7 +163,7 @@ static bool x64_abi_classes_find(cc::Unit *c, cc::AstQualifiedType t,
    the features */
 static bool x64_abi_vector_of_int128(cc::Unit *c, cc::AstQualifiedType t)
 {
-    int element = KIND(c, T(c, t)->base);
+    int element = ast_type_kind(c, ast_type(c, t)->base);
 
     return element == cc::AstTypeInt128 || element == cc::AstTypeUint128;
 }
@@ -186,7 +186,7 @@ static bool x64_abi_classes_are_wide(const int *cls, uint64_t size)
 static bool x64_abi_wide_classes_find(cc::Unit *c, cc::AstQualifiedType t,
                                       uint64_t off, int cls[8])
 {
-    const cc::Ctype *x = T(c, t);
+    const cc::Ctype *x = ast_type(c, t);
     uint64_t size = codegen_type_size(c, t);
 
     if (off + size > 64)
@@ -280,7 +280,7 @@ static bool x64_abi_type_is_wide_record(cc::Unit *c, cc::AstQualifiedType t)
 /* Clang retains the i1-vector ABI through singleton aggregate wrappers. */
 static uint32_t x64_abi_bool_lane_count(cc::Unit *c, cc::AstQualifiedType t)
 {
-    const cc::Ctype *ty = T(c, t);
+    const cc::Ctype *ty = ast_type(c, t);
     if (codegen_type_is_bool_vector(c, t))
         return ty->n;
     if (codegen_type_is_array(c, t) &&
@@ -348,10 +348,10 @@ VPRIV void x64_abi_classify_named(CodegenContext *e, cc::AstQualifiedType t,
         }
         a->classes[0] = a->classes[1] =
             codegen_type_is_float(c, t) ? WalkArgumentSse : WalkArgumentInteger;
-        if (KIND(c, t) == cc::AstTypeLongDouble)
+        if (ast_type_kind(c, t) == cc::AstTypeLongDouble)
             a->is_in_memory = true, a->eightbyte_count = 0,
             a->is_x87 = true; /* passed in memory, returned in st(0) */
-        if (KIND(c, t) == cc::AstTypeFloat128)
+        if (ast_type_kind(c, t) == cc::AstTypeFloat128)
             a->eightbyte_count = 1, a->classes[0] = WalkArgumentSse,
             a->is_sse_up = true; /* SSE + SSEUP: one xmm register */
         return;
@@ -380,8 +380,9 @@ VPRIV void x64_abi_classify_named(CodegenContext *e, cc::AstQualifiedType t,
         return;
     }
     if (codegen_type_is_record(c, t) &&
-        (c->types.tags[T(c, t)->aux].flags & cc::AstRecordFlagComplex) &&
-        KIND(c, c->types.tags[T(c, t)->aux].f[0].ty) == cc::AstTypeLongDouble) {
+        (c->types.tags[ast_type(c, t)->aux].flags & cc::AstRecordFlagComplex) &&
+        ast_type_kind(c, c->types.tags[ast_type(c, t)->aux].f[0].ty) ==
+            cc::AstTypeLongDouble) {
         a->is_in_memory = true,
         a->is_x87 =
             true; /* COMPLEX_X87: passed in memory, returned in st(0) (real), st(1) */
@@ -503,9 +504,8 @@ VPRIV void x64_abi_features_check(CodegenContext *e, uint32_t ref,
                                   cc::AstQualifiedType rt)
 {
     cc::Unit *c = e->compile_context;
-    if (CODEGEN_REFERENCE_KIND(ref) == CodegenReferenceSymbol) {
-        X86Features features =
-            cc::x86_features_get(c, CODEGEN_REFERENCE_INDEX(ref));
+    if (reference_kind(ref) == CodegenReferenceSymbol) {
+        X86Features features = cc::x86_features_get(c, reference_index(ref));
         uint32_t caller = e->walk_state->function_symbol;
         if (e->walk_state->inline_call)
             caller = e->walk_state->inline_call->function;

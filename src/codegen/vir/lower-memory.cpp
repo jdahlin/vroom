@@ -36,7 +36,8 @@ VPRIV void virbuild_debug_locals_place(CodegenContext *e,
                     cc::Unit *c = e->compile_context;
                     l.is_indirect =
                         d.constant.b != 0 &&
-                        KIND(c, SymbolInfo::of(c, l.symbol, false).type) !=
+                        ast_type_kind(
+                            c, SymbolInfo::of(c, l.symbol, false).type) !=
                             cc::AstTypePointer;
                     l.is_placed = true;
                 }
@@ -867,7 +868,7 @@ static uint32_t virbuild_copy_address(CodegenContext *e, uint32_t value,
     }
     /* (a global's: its symbol further on, g+8(%rip) in one operand) */
     if (base.op == vir::Op::Symaddr &&
-        CODEGEN_REFERENCE_KIND(base.a) == CodegenReferenceSymbol) {
+        reference_kind(base.a) == CodegenReferenceSymbol) {
         uint64_t offset = (static_cast<uint64_t>(base.c) << 32 | base.b) + at;
         if (static_cast<int64_t>(offset) == static_cast<int32_t>(offset))
             return virbuild_constant_make(e, vir::Op::Symaddr, vir::Type::Ptr,
@@ -903,7 +904,7 @@ VPRIV vir::Type virbuild_vector_type(CodegenContext *e, cc::AstQualifiedType vt,
                                      int *lane)
 {
     cc::Unit *c = e->compile_context;
-    cc::AstQualifiedType element = T(c, vt)->base;
+    cc::AstQualifiedType element = ast_type(c, vt)->base;
     int size = static_cast<int>(codegen_type_size(c, element));
 
     *lane = 8;
@@ -924,7 +925,7 @@ VPRIV vir::Type virbuild_wide_type(CodegenContext *e, uint64_t bytes)
 {
     cc::Unit *c = e->compile_context;
 
-    if (!CODEGEN_IS_X64(c) || (bytes != 32 && bytes != 64))
+    if (!target_is_x64(c) || (bytes != 32 && bytes != 64))
         return vir::Type::Void;
     unsigned feature = X86_FEATURE_AVX2;
     vir::Type type = vir::Type::I64x4;
@@ -943,7 +944,7 @@ VPRIV bool virbuild_has_wasm_simd(const CodegenContext *e)
 {
     const cc::Unit *c = e->compile_context;
 
-    return CODEGEN_IS_WASM(c) &&
+    return target_is_wasm(c) &&
            (c->o->wasm_features & ::wasm::FeatureSimd128) != 0;
 }
 
@@ -1004,7 +1005,7 @@ VPRIV void virbuild_copy(CodegenContext *e, int rdst, int rsrc, uint64_t n)
     vir::Type wide = virbuild_wide_type(e, n);
 
     if ((n == 16 || wide != vir::Type::Void) && e->copied_vector &&
-        (CODEGEN_IS_X64(e->compile_context) || virbuild_has_wasm_simd(e)) &&
+        (target_is_x64(e->compile_context) || virbuild_has_wasm_simd(e)) &&
         codegen_type_size(e->compile_context, e->copied_vector) == n &&
         !codegen_type_is_bool_vector(e->compile_context, e->copied_vector)) {
         /* a vector: one value, which slot promotion can keep in a register */
@@ -1026,7 +1027,7 @@ VPRIV void virbuild_copy(CodegenContext *e, int rdst, int rsrc, uint64_t n)
         virbuild_insn_append(
             e, vir::Op::Store, vir::Type::Void, to, d,
             virbuild_insn_append(e, vir::Op::Load, type, from, s, 0, 0), 0);
-    } else if (e->copied_vector && CODEGEN_IS_X64(e->compile_context) &&
+    } else if (e->copied_vector && target_is_x64(e->compile_context) &&
                n > 64 && n <= 512 &&
                !codegen_type_is_bool_vector(e->compile_context,
                                             e->copied_vector) &&
@@ -1148,12 +1149,12 @@ VPRIV bool virbuild_local(CodegenContext *e, uint32_t s, CodegenLvalue *l)
         } else {
             ty = vir::Type::I32;
         }
-    } else if (KIND(c, t) == cc::AstTypeFloat)
+    } else if (ast_type_kind(c, t) == cc::AstTypeFloat)
         ty = vir::Type::F32;
-    else if (KIND(c, t) == cc::AstTypeDouble)
+    else if (ast_type_kind(c, t) == cc::AstTypeDouble)
         ty = vir::Type::F64;
-    else if (KIND(c, t) == cc::AstTypeFloat16 ||
-             KIND(c, t) == cc::AstTypeBfloat16)
+    else if (ast_type_kind(c, t) == cc::AstTypeFloat16 ||
+             ast_type_kind(c, t) == cc::AstTypeBfloat16)
         ty = vir::Type::I32; /* (a half's bits, SPEC-vir.md 7.6) */
     else if (codegen_type_is_externref(c, t))
         ty = vir::Type::Externref;

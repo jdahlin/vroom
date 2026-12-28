@@ -435,7 +435,7 @@ static void x64_vir_frame_lower(X64VirContext *context, const vir::Insn *i,
     if (i->op == vir::Op::Retaddr) {
         l.offset = 8;
         x64_record_emit_memory(e, X64OpLd, 8, d, &l, false);
-    } else if (!level && CODEGEN_IS_WIN64(e->compile_context)) {
+    } else if (!level && target_is_win64(e->compile_context)) {
         /* Windows: the establisher frame (rbp less the save area, as clang's
            llvm.frameaddress), which MinGW's setjmp hands UCRT's unwinding longjmp */
         x64_record_emit_three_registers(e, X64OpFrameaddr, 8, d,
@@ -1762,7 +1762,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             ->immediate = 15;
         x64_record_emit_three_registers(e, X64OpAndi, 8, d, d, X64RegisterNone)
             ->immediate = -16;
-        if (CODEGEN_IS_WIN64(e->compile_context)) {
+        if (target_is_win64(e->compile_context)) {
             /* Windows commits the stack a guard page at a time: ___chkstk_ms touches each
                page, rax the size (it keeps every register; rax's value waits in the
                scratch register) */
@@ -2160,7 +2160,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         x64_record_emit_three_registers(e, X64OpMovi, 4, d, X64RegisterNone,
                                         X64RegisterNone)
             ->immediate = codegen_eh_ttype_index(e, &e->walk_state->eh_lsda,
-                                                 CODEGEN_REFERENCE_INDEX(i->a));
+                                                 reference_index(i->a));
         return;
     case vir::Op::Proj:
         if (context->function->insns[i->a].op == vir::Op::Asm &&
@@ -2198,7 +2198,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
     case vir::Op::Resume: { /* _Unwind_Resume(exception) */
         cc::Unit *c2 = e->compile_context;
         uint32_t ref =
-            CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol, c2->eh_resume_sym);
+            reference_make(CodegenReferenceSymbol, c2->eh_resume_sym);
 
         if (!c2->eh_resume_sym)
             x64_vir_fail(context, VIRBUILD_FAILURE(exceptions_lowering));
@@ -2272,9 +2272,8 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         /* a sibling call: nothing on the stack, and al free for the callee's
            address (a variadic call through a pointer needs both) */
         const vir::Insn *target = &context->function->insns[i->a];
-        bool tls_gd =
-            target->op == vir::Op::Symaddr &&
-            CODEGEN_REFERENCE_KIND(target->a) == CodegenReferenceTlsGd;
+        bool tls_gd = target->op == vir::Op::Symaddr &&
+                      reference_kind(target->a) == CodegenReferenceTlsGd;
         bool sibling =
             !musttail && !tls_gd && i->op == vir::Op::Call && !total &&
             !callms &&
@@ -2494,8 +2493,8 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                 e, X64OpCallr, 8, X64RegisterNone, callee_register,
                 X64RegisterNone);
         } else if (tls_gd) {
-            uint32_t variable = CODEGEN_REFERENCE_MAKE(
-                CodegenReferenceSymbol, CODEGEN_REFERENCE_INDEX(target->a));
+            uint32_t variable = reference_make(CodegenReferenceSymbol,
+                                               reference_index(target->a));
             codegen_reference_note(e, variable);
             call = x64_record_emit(e, X64OpTls);
             call->registers[0] = Rax;

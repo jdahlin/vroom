@@ -867,7 +867,7 @@ CodegenValue virbuild_big_pack(CodegenContext *e, cc::AstQualifiedType t,
                                uint32_t *w)
 {
     cc::Unit *c = e->compile_context;
-    unsigned n = virbuild_big_word_count(e, t), rem = T(c, t)->n & 63;
+    unsigned n = virbuild_big_word_count(e, t), rem = ast_type(c, t)->n & 63;
     if (rem) {
         uint32_t k = virbuild_constant_integer(e, vir::Type::I64, 64 - rem);
         vir::Op op = vir::Op::Lshr;
@@ -1276,7 +1276,7 @@ static bool virbuild_vector_op(CodegenContext *e, int op,
                                vir::Type *type, int *lane)
 {
     cc::Unit *c = e->compile_context;
-    cc::AstQualifiedType element = T(c, vt)->base;
+    cc::AstQualifiedType element = ast_type(c, vt)->base;
     bool real = codegen_type_is_float(c, element);
     uint64_t size = codegen_type_size(c, element);
 
@@ -1396,7 +1396,7 @@ static int virbuild_divide_shift(CodegenContext *e, int op,
                                  bool b_vector, int rb)
 {
     cc::Unit *c = e->compile_context;
-    cc::AstQualifiedType element = T(c, vt)->base;
+    cc::AstQualifiedType element = ast_type(c, vt)->base;
     int64_t divisor = 0;
 
     if (op != lex::LexTokenSlash || !a_vector || b_vector ||
@@ -1424,7 +1424,8 @@ static bool virbuild_vector_planned(CodegenContext *e, int op,
     cc::Unit *c = e->compile_context;
     X64VectorPlan p{};
     const vir::Type type = vir::Type::I64x2;
-    auto size = static_cast<unsigned>(codegen_type_size(c, T(c, vt)->base));
+    auto size =
+        static_cast<unsigned>(codegen_type_size(c, ast_type(c, vt)->base));
 
     if (!x64_vector_plan_get(e, op, vt, a_vector, b_vector, unary, &p))
         return false;
@@ -1517,11 +1518,11 @@ static bool virbuild_vector_lanes(CodegenContext *e, int op,
     }
     uint32_t code = 0;
     bool swapped = false;
-    auto size = static_cast<unsigned>(
-        codegen_type_size(e->compile_context, T(e->compile_context, vt)->base));
+    auto size = static_cast<unsigned>(codegen_type_size(
+        e->compile_context, ast_type(e->compile_context, vt)->base));
     if (unary && op == lex::LexTokenTilde &&
         !codegen_type_is_float(e->compile_context,
-                               T(e->compile_context, vt)->base)) {
+                               ast_type(e->compile_context, vt)->base)) {
         /* ~a: a xor all ones, which a compared with itself gives */
         uint32_t x = virbuild_vector_load(e, vir::Type::I64x2, 8, ra, at);
         uint32_t ones =
@@ -1545,7 +1546,7 @@ static bool virbuild_vector_lanes(CodegenContext *e, int op,
     }
     if (!unary && a_vector && !b_vector &&
         !codegen_type_is_float(e->compile_context,
-                               T(e->compile_context, vt)->base) &&
+                               ast_type(e->compile_context, vt)->base) &&
         x64_x86_operation_code(e, op, vt, &code, &swapped) && !swapped) {
         /* a vector and a scalar: the scalar in every lane */
         type = virbuild_vector_type(e, vt, &lane);
@@ -1587,7 +1588,7 @@ static bool virbuild_vector_lanes(CodegenContext *e, int op,
     }
     if (unary && op == lex::LexTokenMinus &&
         codegen_type_is_float(e->compile_context,
-                              T(e->compile_context, vt)->base)) {
+                              ast_type(e->compile_context, vt)->base)) {
         /* -a: the sign bit flipped */
         auto sign_bits = static_cast<int64_t>(0x8000000000000000);
 
@@ -1605,7 +1606,7 @@ static bool virbuild_vector_lanes(CodegenContext *e, int op,
     }
     if (!unary && a_vector != b_vector &&
         codegen_type_is_float(e->compile_context,
-                              T(e->compile_context, vt)->base) &&
+                              ast_type(e->compile_context, vt)->base) &&
         x64_x86_operation_code(e, op, vt, &code, &swapped)) {
         /* a float vector and a scalar: the scalar's bits in every lane */
         type = virbuild_vector_type(e, vt, &lane);
@@ -1709,7 +1710,7 @@ static bool virbuild_wasm_vector_operation(CodegenContext *e, int op,
                                            bool unary)
 {
     cc::Unit *c = e->compile_context;
-    const cc::AstQualifiedType element = T(c, vt)->base;
+    const cc::AstQualifiedType element = ast_type(c, vt)->base;
     gen::Scalar lane{};
 
     if (codegen_type_is_bool_vector(c, vt) ||
@@ -1805,8 +1806,8 @@ static bool virbuild_wasm_vector_convert(CodegenContext *e, int ra,
 
     if (codegen_type_is_bool_vector(c, from) ||
         codegen_type_is_bool_vector(c, to) ||
-        !virbuild_wasm_lane(e, T(c, from)->base, &source) ||
-        !virbuild_wasm_lane(e, T(c, to)->base, &target))
+        !virbuild_wasm_lane(e, ast_type(c, from)->base, &source) ||
+        !virbuild_wasm_lane(e, ast_type(c, to)->base, &target))
         return false;
     const gen::LaneOperand x = virbuild_wasm_vector(e, ra);
     const gen::LaneOperand out = virbuild_wasm_result(e, d);
@@ -1830,18 +1831,19 @@ VPRIV bool virbuild_vector_convert(CodegenContext *e, int ra,
 {
     cc::Unit *c = e->compile_context;
 
-    if (CODEGEN_IS_WASM(c))
+    if (target_is_wasm(c))
         return virbuild_wasm_vector_convert(e, ra, from, to, d);
-    if (!CODEGEN_IS_X64(c) || x64_target_has_no_simd(e) ||
+    if (!target_is_x64(c) || x64_target_has_no_simd(e) ||
         codegen_type_is_bool_vector(c, from) ||
         codegen_type_is_bool_vector(c, to))
         return false;
-    cc::AstQualifiedType fe = T(c, from)->base, te = T(c, to)->base;
+    cc::AstQualifiedType fe = ast_type(c, from)->base,
+                         te = ast_type(c, to)->base;
     uint64_t bytes = codegen_type_size(c, from);
 
     if (codegen_type_is_float(c, fe) && codegen_type_is_float(c, te) &&
-        KIND(c, fe) != cc::AstTypeBfloat16 &&
-        KIND(c, te) != cc::AstTypeBfloat16 &&
+        ast_type_kind(c, fe) != cc::AstTypeBfloat16 &&
+        ast_type_kind(c, te) != cc::AstTypeBfloat16 &&
         ((codegen_type_size(c, fe) == 2 && codegen_type_size(c, te) == 4) ||
          (codegen_type_size(c, fe) == 4 && codegen_type_size(c, te) == 2))) {
         /* half floats: vcvtph2ps and vcvtps2ph (round to nearest), 8 or 16
@@ -2082,20 +2084,20 @@ static bool virbuild_vector_operation_part(CodegenContext *e, int op,
     part_lvalue.offset += at;
     const CodegenLvalue *d = &part_lvalue;
     cc::Unit *c = e->compile_context;
-    if (!CODEGEN_IS_X64(c))
+    if (!target_is_x64(c))
         return false;
     vir::Type wide = virbuild_wide_type(e, bytes);
 
     /* (a floating comparison goes by halves: its one-instruction form on the
        whole vector compares with the wrong predicate) */
     bool floating_compare =
-        codegen_type_is_float(c, T(c, vt)->base) &&
+        codegen_type_is_float(c, ast_type(c, vt)->base) &&
         (op == lex::LexTokenEqualEqual || op == lex::LexTokenExclamationEqual ||
          op == lex::LexTokenLess || op == lex::LexTokenLessEqual ||
          op == lex::LexTokenGreater || op == lex::LexTokenGreaterEqual);
 
     if (wide != vir::Type::Void && unary && op == lex::LexTokenTilde &&
-        !codegen_type_is_float(c, T(c, vt)->base)) {
+        !codegen_type_is_float(c, ast_type(c, vt)->base)) {
         uint32_t x = virbuild_vector_load(e, wide, 8, ra, at);
         uint32_t ones = virbuild_insn_append(
             e, vir::Op::Vsplat, wide, 0,
@@ -2139,7 +2141,7 @@ static bool virbuild_vector_operation_part(CodegenContext *e, int op,
                 std::swap(x, y);
             if (plan.bias) {
                 const auto lane_bits = static_cast<unsigned>(
-                    8 * codegen_type_size(c, T(c, vt)->base));
+                    8 * codegen_type_size(c, ast_type(c, vt)->base));
                 uint64_t signs = 0;
                 for (unsigned bit = lane_bits - 1; bit < 64; bit += lane_bits)
                     signs |= uint64_t{1} << bit;
@@ -2180,7 +2182,8 @@ static bool virbuild_vector_operation_part(CodegenContext *e, int op,
         else if (op == lex::LexTokenLessEqual ||
                  op == lex::LexTokenGreaterEqual)
             predicate = 2;
-        auto size = static_cast<unsigned>(codegen_type_size(c, T(c, vt)->base));
+        auto size =
+            static_cast<unsigned>(codegen_type_size(c, ast_type(c, vt)->base));
         const char *mnemonic = "cmpps";
 
         if (size == 8)
@@ -2211,11 +2214,11 @@ static bool virbuild_vector_operation_part(CodegenContext *e, int op,
         return true;
     }
     if (wide != vir::Type::Void && unary && op == lex::LexTokenMinus &&
-        codegen_type_is_float(c, T(c, vt)->base)) {
+        codegen_type_is_float(c, ast_type(c, vt)->base)) {
         /* -a on a wide float vector: the sign bit flipped */
         auto sign_bits = static_cast<int64_t>(0x8000000000000000);
 
-        if (codegen_type_size(c, T(c, vt)->base) == 4)
+        if (codegen_type_size(c, ast_type(c, vt)->base) == 4)
             sign_bits = static_cast<int64_t>(0x8000000080000000);
         uint32_t sign = virbuild_insn_append(
             e, vir::Op::Vsplat, wide, 0,
@@ -2262,7 +2265,8 @@ static bool virbuild_vector_operation_part(CodegenContext *e, int op,
         uint32_t code = 0;
         bool swapped = false, shift = op == lex::LexTokenLessLess ||
                                       op == lex::LexTokenGreaterGreater;
-        auto size = static_cast<unsigned>(codegen_type_size(c, T(c, vt)->base));
+        auto size =
+            static_cast<unsigned>(codegen_type_size(c, ast_type(c, vt)->base));
         bool known = false;
 
         if (shift)
@@ -2340,14 +2344,14 @@ VPRIV bool virbuild_vector_operation(CodegenContext *e, int op,
                                      const CodegenLvalue *d, bool unary)
 {
     cc::Unit *c = e->compile_context;
-    if (CODEGEN_IS_WASM(c))
+    if (target_is_wasm(c))
         return virbuild_wasm_vector_operation(e, op, vt, a_vector, b_vector, ra,
                                               rb, d, unary);
-    if (!CODEGEN_IS_X64(c))
+    if (!target_is_x64(c))
         return false;
     unsigned bytes = static_cast<unsigned>(codegen_type_size(c, vt)),
              width = 16;
-    cc::AstQualifiedType element = T(c, vt)->base;
+    cc::AstQualifiedType element = ast_type(c, vt)->base;
 
     /* (the instructions below are for float and double lanes: a sign bit or a
        cmpps on _Float16, long double or __float128 lanes is wrong) */
@@ -2386,7 +2390,7 @@ VPRIV bool virbuild_vector_choice(CodegenContext *e, bool larger,
                     {"pmaxsb", "pmaxsw", "pmaxsd", "pmaxsq"}}}}};
     cc::Unit *c = e->compile_context;
     const uint64_t bytes = codegen_type_size(c, vt);
-    const cc::AstQualifiedType element = T(c, vt)->base;
+    const cc::AstQualifiedType element = ast_type(c, vt)->base;
     const uint64_t lane = codegen_type_size(c, element);
     gen::Scalar wasm_lane{};
     if (virbuild_wasm_lane(e, element, &wasm_lane)) {
@@ -2451,7 +2455,7 @@ VPRIV bool virbuild_vector_pick(CodegenContext *e, const int32_t *from,
 VPRIV bool virbuild_vector_shuffle(CodegenContext *e, const int *bytes, int ra,
                                    int rb, const CodegenLvalue *d)
 {
-    if (!CODEGEN_IS_X64(e->compile_context) ||
+    if (!target_is_x64(e->compile_context) ||
         !x64_vector_shuffle_exists(e, bytes))
         return false;
     X64X86Shuffle shuffle = {};
@@ -2467,7 +2471,7 @@ static CodegenValue virbuild_halved_builtin(CodegenContext *e, uint32_t n,
                                             vir::Type wide)
 {
     cc::Unit *c = e->compile_context;
-    const cc::Node *x = N(n);
+    const cc::Node *x = ast_node(c, n);
     const uint32_t *arg = &c->lists[x->b];
     std::array<int, 2> r;
     for (unsigned i = 0; i < 2; i++) {
@@ -2541,7 +2545,7 @@ static bool virbuild_float_builtin(CodegenContext *e, uint32_t n,
                                    CodegenValue *result)
 {
     cc::Unit *c = e->compile_context;
-    const cc::Node *x = N(n);
+    const cc::Node *x = ast_node(c, n);
     X86Operator op;
     if (!x64_float_builtin_code(e, n, &op))
         return false;
@@ -2568,7 +2572,8 @@ static bool virbuild_float_builtin(CodegenContext *e, uint32_t n,
             /* (a number, not a vector) */
             if ((op.mask_first && !from) || (op.mask_last && from == 2))
                 value[i] = virbuild_register_read(
-                    e, r[from], virbuild_mask_type(c, N(arg[from])->ty));
+                    e, r[from],
+                    virbuild_mask_type(c, ast_node(c, arg[from])->ty));
             else
                 value[i] = virbuild_vector_load(e, wide, 8, r[from], 0);
         }
@@ -2591,7 +2596,7 @@ static bool virbuild_load_builtin(CodegenContext *e, uint32_t n,
                                   CodegenValue *result)
 {
     cc::Unit *c = e->compile_context;
-    const cc::Node *x = N(n);
+    const cc::Node *x = ast_node(c, n);
     uint32_t fn = e->walk_state->function_symbol;
     if (e->walk_state->inline_call)
         fn = e->walk_state->inline_call->function;
@@ -2623,7 +2628,7 @@ static bool virbuild_mask_memory_builtin(CodegenContext *e, uint32_t n,
                                          CodegenValue *result)
 {
     cc::Unit *c = e->compile_context;
-    const cc::Node *x = N(n);
+    const cc::Node *x = ast_node(c, n);
     uint32_t fn = e->walk_state->function_symbol;
     if (e->walk_state->inline_call)
         fn = e->walk_state->inline_call->function;
@@ -2631,7 +2636,7 @@ static bool virbuild_mask_memory_builtin(CodegenContext *e, uint32_t n,
     if (!codegen::x64_mask_memory_code(c, n, fn, &op))
         return false;
     const uint32_t *arg = &c->lists[x->b];
-    const uint64_t bytes = codegen_type_size(c, N(arg[1])->ty);
+    const uint64_t bytes = codegen_type_size(c, ast_node(c, arg[1])->ty);
     vir::Type type = vir::Type::I64x2;
     if (bytes != 16)
         type = virbuild_wide_type(e, bytes);
@@ -2644,8 +2649,8 @@ static bool virbuild_mask_memory_builtin(CodegenContext *e, uint32_t n,
     }
     const uint32_t address = virbuild_register_read(e, r[0], vir::Type::Ptr);
     const uint32_t vector = virbuild_vector_load(e, type, 8, r[1], 0);
-    const uint32_t mask =
-        virbuild_register_read(e, r[2], virbuild_mask_type(c, N(arg[2])->ty));
+    const uint32_t mask = virbuild_register_read(
+        e, r[2], virbuild_mask_type(c, ast_node(c, arg[2])->ty));
     if (op.kind == X86Operator::Kind::MaskStore) {
         virbuild_insn_append(e, vir::Op::X86MaskStore, vir::Type::Void, op.code,
                              address, vector, mask);
@@ -2673,7 +2678,7 @@ static bool virbuild_mixed_builtin(CodegenContext *e, uint32_t n,
                                    CodegenValue *result)
 {
     cc::Unit *c = e->compile_context;
-    const cc::Node *x = N(n);
+    const cc::Node *x = ast_node(c, n);
     X86Operator op;
     if (!x64_mixed_builtin_code(e, n, &op))
         return false;
@@ -2689,7 +2694,7 @@ static bool virbuild_mixed_builtin(CodegenContext *e, uint32_t n,
     const uint32_t *arg = &c->lists[x->b];
     std::array<vir::Type, 2> from = {type, type};
     for (size_t i = 0; i < op.operands; i++)
-        from[i] = type_of(N(arg[i])->ty);
+        from[i] = type_of(ast_node(c, arg[i])->ty);
     if (type == vir::Type::Void || from[0] == vir::Type::Void ||
         from[1] == vir::Type::Void)
         return false;
@@ -2743,7 +2748,7 @@ static bool virbuild_gather_builtin(CodegenContext *e, uint32_t n,
                                     CodegenValue *result)
 {
     cc::Unit *c = e->compile_context;
-    const cc::Node *x = N(n);
+    const cc::Node *x = ast_node(c, n);
     X86Operator op;
     if (!x64_gather_builtin_code(e, n, &op))
         return false;
@@ -2753,7 +2758,7 @@ static bool virbuild_gather_builtin(CodegenContext *e, uint32_t n,
     if (wide == vir::Type::Void)
         return false;
     /* the index vector: as wide as the result, or half of it for qwords */
-    uint64_t index_bytes = codegen_type_size(c, N(arg[2])->ty);
+    uint64_t index_bytes = codegen_type_size(c, ast_node(c, arg[2])->ty);
     vir::Type index_type = wide;
 
     if (index_bytes == 16)
@@ -2811,19 +2816,19 @@ static bool virbuild_gather_builtin(CodegenContext *e, uint32_t n,
 static CodegenValue virbuild_x86_stencil(CodegenContext *e, uint32_t n)
 {
     cc::Unit *c = e->compile_context;
-    const cc::Node *x = N(n);
+    const cc::Node *x = ast_node(c, n);
     const uint32_t *arg = &c->lists[x->b];
     unsigned count = x->c - 1;
 
     x64_x86_stencil_check(e, n);
     uint64_t result_size = 0;
-    if (KIND(c, x->ty) != cc::AstTypeVoid)
+    if (ast_type_kind(c, x->ty) != cc::AstTypeVoid)
         result_size =
             (codegen_type_size(c, x->ty) + 15) & ~static_cast<uint64_t>(15);
     uint64_t size = result_size;
     for (unsigned i = 0; i < count; i++)
         if (x64_x86_stencil_operand(e, n, i))
-            size += (codegen_type_size(c, N(arg[i])->ty) + 15) &
+            size += (codegen_type_size(c, ast_node(c, arg[i])->ty) + 15) &
                     ~static_cast<uint64_t>(15);
     if (!size)
         size = 16;
@@ -2835,7 +2840,7 @@ static CodegenValue virbuild_x86_stencil(CodegenContext *e, uint32_t n)
     for (unsigned i = 0; i < count; i++) {
         if (!x64_x86_stencil_operand(e, n, i))
             continue;
-        cc::AstQualifiedType t = N(arg[i])->ty;
+        cc::AstQualifiedType t = ast_node(c, arg[i])->ty;
         virbuild_walk_initializer_emit(e, &operand, t, arg[i]);
         operand.offset += static_cast<int64_t>((codegen_type_size(c, t) + 15) &
                                                ~static_cast<uint64_t>(15));
@@ -2897,7 +2902,8 @@ VPRIV uint32_t virbuild_x86_rounding_mode(CodegenContext *e, uint32_t n)
 VPRIV CodegenValue virbuild_wasm_function_test(CodegenContext *e, uint32_t n)
 {
     cc::Unit *c = e->compile_context;
-    CodegenValue pointer = virbuild_walk_value_emit(e, c->lists[N(n)->b]);
+    CodegenValue pointer =
+        virbuild_walk_value_emit(e, c->lists[ast_node(c, n)->b]);
     const uint32_t descriptor =
         vir_asm_descriptor(0, 0, codegen::A64AsmOperandRegister);
     const std::array<uint32_t, 6> words = {1, 1, descriptor, descriptor, 0, 0};
@@ -2920,12 +2926,12 @@ VPRIV CodegenValue virbuild_wasm_function_test(CodegenContext *e, uint32_t n)
 VPRIV CodegenValue virbuild_wasm_builtin(CodegenContext *e, uint32_t n)
 {
     cc::Unit *c = e->compile_context;
-    const cc::Node *x = N(n);
+    const cc::Node *x = ast_node(c, n);
     const uint32_t *arg = &c->lists[x->b];
     const uint32_t count = x->c - 1;
     const frontend::WasmBuiltin &row =
         frontend::wasm_builtins[static_cast<size_t>(
-            c->ipool[N(arg[count])->a])];
+            c->ipool[ast_node(c, arg[count])->a])];
     std::array<gen::Value, 3> values{};
     std::array<uint8_t, 16> bytes{};
     uint32_t operands = 0;
@@ -2939,7 +2945,7 @@ VPRIV CodegenValue virbuild_wasm_builtin(CodegenContext *e, uint32_t n)
                              "'%s': vcc has no half-precision instructions",
                              row.name);
     for (uint32_t k = 0; k < count; k++) {
-        const cc::AstQualifiedType type = N(arg[k])->ty;
+        const cc::AstQualifiedType type = ast_node(c, arg[k])->ty;
         cc::Value constant{};
 
         if (frontend::wasm_builtin_takes_constant(row, k)) {
@@ -3016,13 +3022,13 @@ static bool virbuild_bits_builtin(CodegenContext *e, uint32_t n,
         {.name = "ia32_bzhi_", .op = vir::Op::X86, .mnemonic = "bzhi"},
     });
     cc::Unit *c = e->compile_context;
-    const cc::Node *x = N(n);
+    const cc::Node *x = ast_node(c, n);
     if (x->aux != cc::CcBuiltinX86Stencil || x->c < 2 || x->c > 3)
         return false;
     const uint32_t *argument = &c->lists[x->b];
     const uint32_t count = x->c - 1;
     const char *name = x64_x86_stencil_name(
-        static_cast<unsigned>(c->ipool[N(argument[count])->a]));
+        static_cast<unsigned>(c->ipool[ast_node(c, argument[count])->a]));
     uint32_t fn = e->walk_state->function_symbol;
     if (e->walk_state->inline_call)
         fn = e->walk_state->inline_call->function;
@@ -3062,17 +3068,17 @@ static bool virbuild_bits_builtin(CodegenContext *e, uint32_t n,
 VPRIV CodegenValue virbuild_x86_instruction(CodegenContext *e, uint32_t n)
 {
     cc::Unit *c = e->compile_context;
-    const cc::Node *x = N(n);
+    const cc::Node *x = ast_node(c, n);
     uint32_t code = 0;
     unsigned operands = 0;
 
     CodegenValue whole{};
-    if (CODEGEN_IS_X64(c) && x->aux == cc::CcBuiltinX86Stencil && x->c == 3 &&
+    if (target_is_x64(c) && x->aux == cc::CcBuiltinX86Stencil && x->c == 3 &&
         !codegen_type_is_vector(c, x->ty) &&
         virbuild_wide_type(e, 32) != vir::Type::Void) {
         const uint32_t *arg = &c->lists[x->b];
-        const char *name =
-            x64_x86_stencil_name(static_cast<unsigned>(c->ipool[N(arg[2])->a]));
+        const char *name = x64_x86_stencil_name(
+            static_cast<unsigned>(c->ipool[ast_node(c, arg[2])->a]));
         if (!strcmp(name, "ia32_ptestz256") ||
             !strcmp(name, "ia32_ptestc256")) {
             const char *mnemonic = "ptestz";
@@ -3095,7 +3101,7 @@ VPRIV CodegenValue virbuild_x86_instruction(CodegenContext *e, uint32_t n)
                                .register_number = (uint8_t)result);
         }
     }
-    if (CODEGEN_IS_X64(c) && (virbuild_float_builtin(e, n, &whole) ||
+    if (target_is_x64(c) && (virbuild_float_builtin(e, n, &whole) ||
                               virbuild_bits_builtin(e, n, &whole) ||
                               virbuild_mixed_builtin(e, n, &whole) ||
                               virbuild_load_builtin(e, n, &whole) ||
@@ -3103,7 +3109,7 @@ VPRIV CodegenValue virbuild_x86_instruction(CodegenContext *e, uint32_t n)
                               virbuild_gather_builtin(e, n, &whole)))
         return whole;
     int crossing = 0;
-    if (CODEGEN_IS_X64(c))
+    if (target_is_x64(c))
         crossing = x64_x86_crossing_builtin(e, n);
     if (crossing) {
         const uint32_t *argument = &c->lists[x->b];
@@ -3154,7 +3160,7 @@ VPRIV CodegenValue virbuild_x86_instruction(CodegenContext *e, uint32_t n)
                            .register_number = (uint8_t)virbuild_laddr(e, &out));
     }
     bool count = false;
-    if (CODEGEN_IS_X64(c) && codegen_type_is_vector(c, x->ty) &&
+    if (target_is_x64(c) && codegen_type_is_vector(c, x->ty) &&
         codegen_type_size(c, x->ty) >= 32 &&
         x64_x86_halved_code(e, n, &code, &count)) {
         vir::Type wide = virbuild_wide_type(e, codegen_type_size(c, x->ty));
@@ -3165,10 +3171,10 @@ VPRIV CodegenValue virbuild_x86_instruction(CodegenContext *e, uint32_t n)
     }
 
     /* vmovmskps of a whole ymm register */
-    if (CODEGEN_IS_X64(c) && x->aux == cc::CcBuiltinX86Stencil && x->c == 2 &&
+    if (target_is_x64(c) && x->aux == cc::CcBuiltinX86Stencil && x->c == 2 &&
         !codegen_type_is_vector(c, x->ty) &&
-        !strcmp(x64_x86_stencil_name(
-                    static_cast<unsigned>(c->ipool[N(c->lists[x->b + 1])->a])),
+        !strcmp(x64_x86_stencil_name(static_cast<unsigned>(
+                    c->ipool[ast_node(c, c->lists[x->b + 1])->a])),
                 "ia32_movmskps256") &&
         virbuild_wide_type(e, 32) != vir::Type::Void) {
         uint32_t movmsk = 0;
@@ -3188,10 +3194,10 @@ VPRIV CodegenValue virbuild_x86_instruction(CodegenContext *e, uint32_t n)
         }
     }
     /* movmsk and pmovmskb: a 16-byte vector to a general register */
-    if (CODEGEN_IS_X64(c) && !codegen_type_is_vector(c, x->ty) &&
+    if (target_is_x64(c) && !codegen_type_is_vector(c, x->ty) &&
         x64_x86_builtin_code(e, n, &code, &operands) && operands == 1) {
         const uint32_t *arg = &c->lists[x->b];
-        cc::AstQualifiedType at = N(arg[0])->ty;
+        cc::AstQualifiedType at = ast_node(c, arg[0])->ty;
 
         if (codegen_type_is_vector(c, at) && codegen_type_size(c, at) == 16 &&
             codegen_type_size(c, x->ty) == 4) {
@@ -3217,10 +3223,10 @@ VPRIV CodegenValue virbuild_x86_instruction(CodegenContext *e, uint32_t n)
         const uint32_t *aa = &c->lists[x->b];
         snprintf(e->vir_builder->failure_detail,
                  sizeof e->vir_builder->failure_detail, "%s",
-                 x64_x86_stencil_name(
-                     static_cast<unsigned>(c->ipool[N(aa[x->c - 1])->a])));
+                 x64_x86_stencil_name(static_cast<unsigned>(
+                     c->ipool[ast_node(c, aa[x->c - 1])->a])));
     }
-    if (!CODEGEN_IS_X64(c))
+    if (!target_is_x64(c))
         virbuild_fail(e, VIRBUILD_FAILURE(vector_operation));
     /* 16 bytes, or the whole of a 256- or 512-bit register the function may
        use: then every operand as wide as the result; anything else of a
@@ -3237,7 +3243,7 @@ VPRIV CodegenValue virbuild_x86_instruction(CodegenContext *e, uint32_t n)
     const uint32_t *arg = &c->lists[x->b];
     std::array<int, 2> r = {-1, -1};
     for (unsigned i = 0; whole_registers && i < operands; i++) {
-        cc::AstQualifiedType at = N(arg[i])->ty;
+        cc::AstQualifiedType at = ast_node(c, arg[i])->ty;
         if (!codegen_type_is_vector(c, at) || codegen_type_size(c, at) != bytes)
             whole_registers = false;
     }
@@ -3271,7 +3277,7 @@ VPRIV CodegenValue virbuild_bigcvt(CodegenContext *e, CodegenValue v,
     cc::Unit *c = e->compile_context;
     bool fb = codegen_type_is_bitint_big(c, from),
          tb = codegen_type_is_bitint_big(c, to);
-    int fk = KIND(c, from), tk = KIND(c, to);
+    int fk = ast_type_kind(c, from), tk = ast_type_kind(c, to);
     bool fw = fk == cc::AstTypeInt128 || fk == cc::AstTypeUint128;
     bool tw = tk == cc::AstTypeInt128 || tk == cc::AstTypeUint128;
     if (tk == cc::AstTypeVoid) {
@@ -3606,8 +3612,8 @@ static CodegenValue virbuild_wide_float_convert(CodegenContext *e,
                                                 bool to_wide)
 {
     cc::Unit *c = e->compile_context;
-    bool single = KIND(c, to_wide ? from : to) == cc::AstTypeFloat;
-    bool sign = KIND(c, to_wide ? to : from) == cc::AstTypeInt128;
+    bool single = ast_type_kind(c, to_wide ? from : to) == cc::AstTypeFloat;
+    bool sign = ast_type_kind(c, to_wide ? to : from) == cc::AstTypeInt128;
     int helper = 0;
     if (to_wide) {
         if (sign) {
@@ -3657,25 +3663,25 @@ VPRIV CodegenValue virbuild_wcvt(CodegenContext *e, CodegenValue v,
                                  cc::AstQualifiedType to)
 {
     cc::Unit *c = e->compile_context;
-    bool fw = KIND(c, from) == cc::AstTypeInt128 ||
-              KIND(c, from) == cc::AstTypeUint128;
-    bool tw =
-        KIND(c, to) == cc::AstTypeInt128 || KIND(c, to) == cc::AstTypeUint128;
+    bool fw = ast_type_kind(c, from) == cc::AstTypeInt128 ||
+              ast_type_kind(c, from) == cc::AstTypeUint128;
+    bool tw = ast_type_kind(c, to) == cc::AstTypeInt128 ||
+              ast_type_kind(c, to) == cc::AstTypeUint128;
     if (fw && tw)
         return v;
     cc::AstQualifiedType other_type = from;
     if (fw)
         other_type = to;
-    int other = KIND(c, other_type);
+    int other = ast_type_kind(c, other_type);
     if ((fw || tw) &&
         (other == cc::AstTypeFloat || other == cc::AstTypeDouble ||
          (other == cc::AstTypeLongDouble && /* (Apple's and MSVC's) */
           codegen_type_size(c, other_type) == 8)))
         return virbuild_wide_float_convert(e, v, from, to, tw);
-    if ((fw || tw) && other == cc::AstTypeLongDouble && CODEGEN_IS_X64(c))
+    if ((fw || tw) && other == cc::AstTypeLongDouble && target_is_x64(c))
         return codegen::virbuild_soft_cvt(e, v, from, to); /* (x87) */
     if ((fw || tw) && (other == cc::AstTypeFloat128 ||
-                       (other == cc::AstTypeLongDouble && !CODEGEN_IS_X64(c))))
+                       (other == cc::AstTypeLongDouble && !target_is_x64(c))))
         return codegen::virbuild_quad_wide_convert(e, v, from, to);
     if (codegen_type_is_float(c, from) || codegen_type_is_float(c, to) ||
         (!fw && !tw))
@@ -3700,7 +3706,7 @@ VPRIV CodegenValue virbuild_wcvt(CodegenContext *e, CodegenValue v,
     uint32_t w[2];
     virbuild_wide_unpack(e, v, w);
     int q = virbuild_treg(e);
-    if (KIND(c, to) == cc::AstTypeBool) {
+    if (ast_type_kind(c, to) == cc::AstTypeBool) {
         uint32_t bits = virbuild_insn_append(e, vir::Op::Or, vir::Type::I64, 0,
                                              w[0], w[1], 0);
         virbuild_register_write(
@@ -3721,7 +3727,7 @@ VPRIV CodegenValue virbuild_wcvt(CodegenContext *e, CodegenValue v,
 
 VPRIV vir::Type virbuild_float_type(CodegenContext *e, cc::AstQualifiedType t)
 {
-    int k = KIND(e->compile_context, t);
+    int k = ast_type_kind(e->compile_context, t);
 
     if (k == cc::AstTypeFloat)
         return vir::Type::F32;
@@ -4000,7 +4006,7 @@ VPRIV CodegenValue virbuild_root4(CodegenContext *e, CodegenValue a)
 VPRIV CodegenValue virbuild_pcmpstr(CodegenContext *e, uint32_t n)
 {
     cc::Unit *c = e->compile_context;
-    const cc::Node *x = N(n);
+    const cc::Node *x = ast_node(c, n);
     const uint32_t *arg = &c->lists[x->b];
     uint32_t fn = e->walk_state->function_symbol;
     if (e->walk_state->inline_call)
@@ -4009,7 +4015,7 @@ VPRIV CodegenValue virbuild_pcmpstr(CodegenContext *e, uint32_t n)
 
     if (x->aux == cc::CcBuiltinX86Crc32 &&
         x86_feature_has(features, X86_FEATURE_CRC32)) {
-        int size = virbuild_walk_type_size(c, N(arg[1])->ty);
+        int size = virbuild_walk_type_size(c, ast_node(c, arg[1])->ty);
         CodegenValue crc = virbuild_walk_value_emit(e, arg[0]);
         uint32_t seed = virbuild_walker_value_get(e, &crc, vir::Type::I64);
         if (crc.kind == CodegenValueRegister)
@@ -4218,7 +4224,7 @@ VPRIV CodegenValue virbuild_cvt(CodegenContext *e, CodegenValue v,
         return VCC_LITERAL(CodegenValue, .kind = CodegenValueRegister,
                            .register_number = (uint8_t)r);
     }
-    if (KIND(c, to) == cc::AstTypeBool) {
+    if (ast_type_kind(c, to) == cc::AstTypeBool) {
         vir::Type a = virbuild_float_type(e, from);
 
         x = virbuild_walker_value_get(e, &v, a);
@@ -4248,7 +4254,7 @@ VPRIV CodegenValue virbuild_cvt(CodegenContext *e, CodegenValue v,
         } else {
             selected_3 = vir::Op::F2u;
         }
-        if (CODEGEN_IS_X64(c) && !sg && it == vir::Type::I64) {
+        if (target_is_x64(c) && !sg && it == vir::Type::I64) {
             uint64_t limit_bits = 0x43e0000000000000ull; /* 2^63 as double */
             if (a == vir::Type::F32)
                 limit_bits = 0x5f000000ull; /* 2^63 as float */

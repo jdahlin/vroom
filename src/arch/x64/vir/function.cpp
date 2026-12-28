@@ -724,8 +724,8 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
     e->x64_context->interrupt = 0;
     if (interrupt)
         e->x64_context->interrupt = static_cast<int>(
-            T(e->compile_context,
-              SymbolInfo::of(e->compile_context, sym, false).type)
+            ast_type(e->compile_context,
+                     SymbolInfo::of(e->compile_context, sym, false).type)
                 ->n);
     e->walk_state->statement_depth =
         e->walk_state->temporary_slot_in_use_count =
@@ -829,8 +829,8 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
     x64_vir_context.loops = &context->loops;
     {
         const cc::Ctype *ft =
-            T(e->compile_context,
-              SymbolInfo::of(e->compile_context, sym, false).type);
+            ast_type(e->compile_context,
+                     SymbolInfo::of(e->compile_context, sym, false).type);
         auto *frame_address = static_cast<uint8_t *>(
             calloc(static_cast<size_t>(f->insn_count) + 1, 1));
 
@@ -842,7 +842,7 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
                 x64_vir_parameter(&x64_vir_context, &f->insns[i]).object_size)
                 frame_address[i] = 1;
         x64_vir_context.ret32 =
-            KIND(e->compile_context, ft->base) != cc::AstTypeVoid &&
+            ast_type_kind(e->compile_context, ft->base) != cc::AstTypeVoid &&
             codegen_type_is_integer(e->compile_context, ft->base) &&
             codegen_type_size(e->compile_context, ft->base) <= 4;
         /* (a result in memory: the return still loads its address) */

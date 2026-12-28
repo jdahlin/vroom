@@ -34,12 +34,12 @@ VPRIV uint32_t codegen_eh_ttype_index(CodegenContext *e, CodegenEhLsda *l,
     for (uint32_t i = 0; i < l->ttype_count; i++)
         if (l->ttype_entries[i] == symbol)
             return i + 1;
-    if (l->ttype_count == 63 || l->ttype_count == CODEGEN_EH_TYPES)
+    if (l->ttype_count == 63 || l->ttype_count == eh_types_max)
         codegen_fatal_report(e, 0, "too many exception types in one function");
     l->ttype_entries[l->ttype_count++] = symbol;
     if (symbol) /* (the type_info object is emitted if it is this unit's) */
-        codegen_reference_note(
-            e, CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol, symbol));
+        codegen_reference_note(e,
+                               reference_make(CodegenReferenceSymbol, symbol));
     return l->ttype_count;
 }
 
@@ -51,7 +51,7 @@ static uint32_t codegen_eh_exception_spec_add(CodegenContext *e,
                                               CodegenEhLsda *l,
                                               const CodegenEhChain *k)
 {
-    std::array<uint8_t, CODEGEN_EH_CHAIN_TYPES + 1> list;
+    std::array<uint8_t, eh_chain_types_max + 1> list;
     uint32_t n = 0;
 
     for (uint32_t i = 0; i < k->filter_count; i++)
@@ -90,8 +90,8 @@ VPRIV void codegen_eh_chain_node(CodegenEhChain *k, cc::Unit *c,
         if (t & AST_CATCH_FILTER) {
             /* a filter: its types, the chain's last entry (the function's outermost scope) */
             const uint32_t *list = c->lists + (t & ~AST_CATCH_FILTER);
-            if (k->count == CODEGEN_EH_CHAIN_TYPES ||
-                list[0] > CODEGEN_EH_CHAIN_TYPES) {
+            if (k->count == eh_chain_types_max ||
+                list[0] > eh_chain_types_max) {
                 k->overflow = true;
                 return;
             }
@@ -108,7 +108,7 @@ VPRIV void codegen_eh_chain_node(CodegenEhChain *k, cc::Unit *c,
                 t = UINT32_MAX; /* (an inner handler of the type comes first: this one is never reached) */
         if (t == UINT32_MAX)
             continue;
-        if (k->count == CODEGEN_EH_CHAIN_TYPES) {
+        if (k->count == eh_chain_types_max) {
             k->overflow = true;
             return;
         }
@@ -143,7 +143,7 @@ VPRIV uint32_t codegen_eh_action_record(CodegenContext *e, CodegenEhLsda *l,
                     k->filter_count * sizeof k->filter[0]))
             return o->offset + 1u;
     }
-    if (l->chain_count == CODEGEN_EH_CHAINS)
+    if (l->chain_count == eh_chains_max)
         codegen_fatal_report(e, 0,
                              "too many exception handlers in one function");
     CodegenEhChain *o = &l->chains[l->chain_count++];
@@ -215,7 +215,7 @@ VPRIV void codegen_lsda_tables_append(common::Buffer *b, cc::Unit *c,
     for (uint32_t i = l->ttype_count; i > 0; i--) {
         if (!l->ttype_entries[i - 1])
             common::vtext_string_append(b, "\t.long\t0\n");
-        else if (CODEGEN_IS_DARWIN(c)) {
+        else if (target_is_darwin(c)) {
             common::vtext_string_append(b, "\t.long\t");
             codegen_symbol_name_append(c, b, l->ttype_entries[i - 1]);
             common::vtext_string_append(b, "@GOT-.\n");
@@ -226,21 +226,21 @@ VPRIV void codegen_lsda_tables_append(common::Buffer *b, cc::Unit *c,
     /* the exception specifications follow the base */
     for (auto spec : common::vspan(l->exception_specs, l->exception_specs_size))
         common::buffer_format_append(b, "\t.byte\t%u\n", spec);
-    if (CODEGEN_IS_DARWIN(c))
+    if (target_is_darwin(c))
         return; /* (the GOT holds the type_infos' addresses) */
     /* the indirect cells: the type_info's address, a data relocation */
     for (uint32_t i = 1; i <= l->ttype_count; i++) {
         if (!l->ttype_entries[i - 1])
             continue;
         /* (COFF: a self-relative offset needs the cell in the table's own section) */
-        if (!CODEGEN_IS_WIN64(c))
+        if (!target_is_win64(c))
             common::vtext_string_append(
                 b, "\t.pushsection\t.data.rel.ro,\"aw\",@progbits\n");
         common::buffer_format_append(
             b, "\t.p2align\t3\n.Lvccty%u_%u:\n\t.quad\t", id, i);
         codegen_symbol_name_append(c, b, l->ttype_entries[i - 1]);
         common::vtext_char_append(b, '\n');
-        if (!CODEGEN_IS_WIN64(c))
+        if (!target_is_win64(c))
             common::vtext_string_append(b, "\t.popsection\n");
     }
 }
@@ -267,26 +267,26 @@ VPRIV uint32_t codegen_eh_vir_action_record(CodegenContext *e, CodegenEhLsda *l,
         for (uint32_t c = 0; c < n && !chain.closed; c++) {
             uint32_t t = f->extra[x->a + 2 + c];
 
-            if (chain.count == CODEGEN_EH_CHAIN_TYPES) {
+            if (chain.count == eh_chain_types_max) {
                 chain.overflow = true;
                 break;
             }
             if (t & vir::LANDINGPAD_FILTER) {
                 /* a filter: its count, then its types' references + 1 */
                 uint32_t m = t & ~vir::LANDINGPAD_FILTER;
-                if (m > CODEGEN_EH_CHAIN_TYPES)
+                if (m > eh_chain_types_max)
                     chain.overflow = true;
                 for (uint32_t j = 0;
-                     j < m && j < CODEGEN_EH_CHAIN_TYPES && c + 1 + j < n; j++)
+                     j < m && j < eh_chain_types_max && c + 1 + j < n; j++)
                     chain.filter[chain.filter_count++] =
-                        CODEGEN_REFERENCE_INDEX(f->extra[x->a + 3 + c + j] - 1);
+                        reference_index(f->extra[x->a + 3 + c + j] - 1);
                 chain.types[chain.count++] = CODEGEN_EH_FILTER;
                 break;
             }
             if (!t)
                 chain.closed = true;
             else
-                t = CODEGEN_REFERENCE_INDEX(t - 1);
+                t = reference_index(t - 1);
             chain.types[chain.count++] = t;
         }
         break;

@@ -13,8 +13,8 @@ namespace codegen
 
 VPRIV uint32_t codegen_expression_casts_strip(cc::Unit *c, uint32_t n)
 {
-    while (N(n)->op == cc::AstNodeCast)
-        n = N(n)->a;
+    while (ast_node(c, n)->op == cc::AstNodeCast)
+        n = ast_node(c, n)->a;
     return n;
 }
 
@@ -25,9 +25,9 @@ VPRIV bool codegen_expression_has_side_effects(cc::Unit *c, uint32_t n)
 
     if (!n)
         return false;
-    x = N(n);
+    x = ast_node(c, n);
     if (((AST_QUALIFIED_TYPE_QUALIFIERS(x->ty) & cc::AstQualifierVolatile) ||
-         (T(c, x->ty)->flags & cc::AstTypeFlagAtomic)) &&
+         (ast_type(c, x->ty)->flags & cc::AstTypeFlagAtomic)) &&
         (x->op == cc::AstNodeVariable || x->op == cc::AstNodeDereference ||
          x->op == cc::AstNodeMember || x->op == cc::AstNodeIndex))
         return true;

@@ -1302,7 +1302,7 @@ static bool symbol_offset(cc::Unit *c, const vir::Function *f,
         return false;
     const vir::Insn &symbol = f->insns[in.a];
     if (symbol.op != vir::Op::Symaddr ||
-        CODEGEN_REFERENCE_KIND(symbol.a) >= CodegenReferenceTlsLe ||
+        reference_kind(symbol.a) >= CodegenReferenceTlsLe ||
         codegen_symbol_needs_got(c, symbol.a))
         return false;
     const int64_t from = x64_vir_constant_bits(&symbol);

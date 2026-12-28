@@ -364,7 +364,7 @@ VPRIV RecordEffects x64_record_effects(const CodegenContext *e, const Record *i)
             f.flags |=
                 X_W; /* initial-exec uses addq, local-exec LEA does not */
         }
-        if (e && CODEGEN_IS_WIN64(e->compile_context))
+        if (e && target_is_win64(e->compile_context))
             f.defines |=
                 X64_REGISTER_BIT(R11); /* Windows: _tls_index through r11 */
     } else if (i->opcode == X64OpRep) {
