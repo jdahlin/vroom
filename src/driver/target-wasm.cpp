@@ -8,6 +8,8 @@
 #include "arch/wasm/features.h"
 #include "driver-internal.h"
 #include "port/fd.h"
+#include <array>
+#include <string_view>
 
 namespace driver
 {
@@ -35,6 +37,49 @@ static const wasm::FeatureName *wasm_feature_find(const char *name)
         if (!strcmp(f.name, name))
             return &f;
     return nullptr;
+}
+
+/* the -mno- options that contradict -pthread, -fwasm-exceptions or -fpic,
+   which clang refuses; whether there are none */
+static bool wasm_options_agree(driver::Job *job, int argc, char **argv)
+{
+    struct Contradiction {
+        const char *option;
+        const char *other;
+        bool is_given;
+    };
+    const auto refused = std::to_array<Contradiction>({
+        {.option = "-pthread",
+         .other = "-mno-atomics",
+         .is_given = job->wasm_threads != 0},
+        {.option = "-pthread",
+         .other = "-mno-bulk-memory",
+         .is_given = job->wasm_threads != 0},
+        {.option = "-pthread",
+         .other = "-mno-mutable-globals",
+         .is_given = job->wasm_threads != 0},
+        {.option = "-pthread",
+         .other = "-mno-sign-ext",
+         .is_given = job->wasm_threads != 0},
+        {.option = "-fwasm-exceptions",
+         .other = "-mno-exception-handling",
+         .is_given = job->wasm_exceptions != 0},
+        {.option = "-fPIC",
+         .other = "-mno-mutable-globals",
+         .is_given = job->pic != 0},
+    });
+
+    for (int i = 1; i < argc; i++)
+        for (const Contradiction &c : refused)
+            if (c.is_given && !strcmp(argv[i], c.other)) {
+                dprintf(job->errfd,
+                        "vcc: error: invalid argument '%s' not allowed with "
+                        "'%s'\n",
+                        c.option, c.other);
+                job->status = 1;
+                return false;
+            }
+    return true;
 }
 
 /* 0 to go on; 1: the job ends (status and message set) */
@@ -111,6 +156,17 @@ VPRIV int target_wasm_features_check(driver::Job *job, int argc, char **argv)
         const char *name = a + 2;
         if (off)
             name = a + 5;
+        constexpr std::string_view model = "-mexec-model=";
+        const std::string_view option = a;
+        const bool is_model = option.starts_with(model);
+        if (option.starts_with("-mabi=") ||
+            (is_model && !option.ends_with("=command") &&
+             !option.ends_with("=reactor"))) {
+            dprintf(job->errfd,
+                    "vcc: error: unsupported option '%s' for WebAssembly\n", a);
+            job->status = 1;
+            return 1;
+        }
         const wasm::FeatureName *f = wasm_feature_find(name);
         if (!f)
             continue; /* not a feature switch: the option table has it or reports it */
@@ -120,7 +176,7 @@ VPRIV int target_wasm_features_check(driver::Job *job, int argc, char **argv)
             features |= f->bit | f->implies;
     }
     job->wasm_features = features;
-    return 0;
+    return !wasm_options_agree(job, argc, argv);
 }
 
 /* what the features and modes add to the base table (which is -mcpu=generic's) */

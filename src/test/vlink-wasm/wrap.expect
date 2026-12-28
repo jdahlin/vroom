@@ -1,0 +1,2 @@
+failed
+wasm-ld: error: --wrap=add is not supported for WebAssembly

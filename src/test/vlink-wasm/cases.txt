@@ -85,3 +85,7 @@ needed-static: -m wasm32 --no-entry pic-use32.o one32.so
 needed-absolute: -m wasm32 --no-entry --export-all --allow-undefined -Bdynamic pic-use-static32.o one32.so
 needed-mismatch: -m wasm32 -shared pic-mismatch32.o one32.so
 needed-any-signature: -m wasm32 -shared --no-shlib-sigcheck pic-mismatch32.o one32.so
+# (--build-id takes no argument after it: the next one is an input)
+build-id-alone: -m wasm32 a32.o --build-id nope.o
+# (vlink's own answer: wasm-ld wraps)
+wrap: -m wasm32 a32.o b32.o --wrap=add

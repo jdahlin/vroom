@@ -366,6 +366,19 @@ void webassembly()
         CHECK(run({target, "-c", "w.s", "-o", "x.o"}) == 0);
         CHECK(contains("x.o", "asm") && contains("x.o", "in_w"));
     }
+    /* what contradicts itself or is another target's is an error, as clang's */
+    const char *wasm32 = "--target=wasm32-unknown-emscripten";
+    for (const auto &[given, against] : std::to_array<std::array<const char *, 2>>({
+             {"-pthread", "-mno-atomics"},
+             {"-pthread", "-mno-bulk-memory"},
+             {"-fwasm-exceptions", "-mno-exception-handling"},
+             {"-fPIC", "-mno-mutable-globals"},
+             {"-O1", "-mabi=multivalue"},
+             {"-O1", "-mexec-model=foo"},
+         })) {
+        CHECK(run({wasm32, given, against, "-c", "w.s", "-o", "x.o"}) != 0);
+        CHECK(run({wasm32, given, "-c", "w.s", "-o", "x.o"}) == 0);
+    }
 }
 
 /* a --sysroot has the C library's headers and libstdc++'s, never the host's */

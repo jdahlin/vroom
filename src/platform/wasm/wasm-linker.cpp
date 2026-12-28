@@ -1,7 +1,7 @@
 /*
  * vlink's WebAssembly linker: the command line (wasm-ld's), the steps of a
  * link in wasm-ld's order (lld/wasm/Driver.cpp), messages, and the entry
- * points.  -r, -shared and -pie are not implemented: they are errors.
+ * points.  -shared and -pie are; -r is an error.
  */
 #include "common/digest.h"
 #include "common/itanium-demangle.h"
@@ -243,7 +243,7 @@ void z_option(Link *l, const char *text)
     /* (the other -z keywords are ELF's: ignored, as wasm-ld ignores them) */
 }
 
-const std::array<const char *, 15> ignored_flags = {
+const std::array<const char *, 16> ignored_flags = {
     "start-group",
     "end-group",
     "experimental-pic",
@@ -259,14 +259,17 @@ const std::array<const char *, 15> ignored_flags = {
     "save-temps",
     "shlib-sigcheck",
     "stats",
+    "build-id",
 };
 
-const std::array<const char *, 14> ignored_values = {
-    "mllvm",        "error-limit",    "threads",
-    "lto-O",        "lto-partitions", "thinlto-cache-dir",
-    "thinlto-jobs", "soname",         "Map",
-    "why-extract",  "build-id",       "page-size",
-    "reproduce",    "lto-CGO",
+const std::array<const char *, 6> ignored_values = {
+    "threads", "mllvm", "error-limit", "soname", "Map", "reproduce",
+};
+
+/* those whose value is after a '=' and never the next argument */
+const std::array<const char *, 6> ignored_joined_values = {
+    "build-id",     "lto-partitions", "thinlto-cache-dir",
+    "thinlto-jobs", "why-extract",    "page-size",
 };
 
 bool option_parse(Link *l, Arguments *a, common::vector<Input> *inputs)
@@ -483,6 +486,8 @@ bool option_parse(Link *l, Arguments *a, common::vector<Input> *inputs)
         inputs->push_back({.kind = InputKind::NoWholeArchive, .text = ""});
     else if (flag_is(arg, "r") || flag_is(arg, "relocatable"))
         error(l, "%s is not supported for WebAssembly", arg);
+    else if ((v = value_of(l, a, "wrap")))
+        error(l, "--wrap=%s is not supported for WebAssembly", v);
     else {
         for (const char *name : ignored_flags)
             if (flag_is(arg, name))
@@ -490,8 +495,13 @@ bool option_parse(Link *l, Arguments *a, common::vector<Input> *inputs)
         for (const char *name : ignored_values)
             if (value_of(l, a, name))
                 return true;
-        if (!strncmp(arg, "--lto-", 6) || !strncmp(arg, "--thinlto-", 10) ||
-            !strncmp(arg, "--wrap", 6))
+        for (const char *name : ignored_joined_values) {
+            const char *have = long_name(arg);
+            const size_t n = strlen(name);
+            if (have && !strncmp(have, name, n) && have[n] == '=')
+                return true;
+        }
+        if (!strncmp(arg, "--lto-", 6) || !strncmp(arg, "--thinlto-", 10))
             return true;
         error(l, "unknown argument: %s", arg);
         return false;
