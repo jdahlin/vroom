@@ -44,6 +44,33 @@ only `build/`, `work/` and hidden files are not looked at.  A compile without `-
 the current directory: give it `-o`.  A script of `src/scripts/` removes its files on every
 exit.  (`vtest SUITE` by itself writes below `build/`.)
 
+## Generated-code speed
+
+`vtest llvm-test-suite` is the standard benchmark set: 34 programs of llvm-test-suite in six groups, each
+built and linked by `v++`, run under `perf stat` and compared with clang's build at the same level.  All three
+levels take a few minutes on one core.  It needs `src/scripts/fetch-testsuites.sh llvm-test-suite` and perf, so it
+is not in CI.
+```
+build/linux/src/vtest llvm-test-suite -O 1 -j 1      # -O 0, 1 or 2; -k memory: one group; -k lua: one program
+build/linux/src/vtest llvm-test-suite -O 2 --vflags=-fvir-passes=-if-conversion   # without one pass: what it is worth
+build/linux/src/vtest llvm-test-suite --bless        # measure clang again (the only mode that runs clang)
+```
+
+| Group | Work | Aimed at |
+|---|---|---|
+| `branches` | puzzles, game search, Dhrystone | branches, if-conversion, jump threading |
+| `memory` | trees, lists, graph and channel routing | loads and stores, addresses, calls |
+| `loops` | floating point over arrays | vectorizer, unrolling, loop-invariant code |
+| `bits` | big integers, MD5, 3DES, RC4 | carries, rotates, byte stores, register pressure |
+| `c++` | template abstraction, small objects | inlining, aggregates, constant folding |
+| `programs` | Lua, Ogg encoder, espresso, bc, PAQ8 | everything together |
+
+- A case fails when its output differs from that of clang's build, or when it retires more instructions than its
+  limit times clang's.  Dhrystone and the Adobe programs print nothing when they succeed: only their exit
+  status is checked.  Lower a program's limits in the change that makes it faster.
+- Cycles are printed and not judged: they move with the machine's load, and clang's were measured on one machine.
+- The report ends with the geometric mean of each group, so that a gain in one does not hide a loss in another.
+
 ## Selecting and running cases
 
 vtest's options follow pytest's where they overlap:
