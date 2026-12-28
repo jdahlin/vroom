@@ -4,7 +4,7 @@
  * each round had an lea of it, a copy and a jump back (the speed suite's boxes).
  *
  * TARGET: x86_64-linux-gnu
- * FLAGS: -fno-unroll-loops
+ * FLAGS: -fno-unroll-loops -fno-vectorize
  * TEXT: hits: \tcmpps
  * WITHOUT: hits: jmp
  * NO-TEXT: hits: boxes\(%rip\)(.|\n)*boxes\(%rip\)

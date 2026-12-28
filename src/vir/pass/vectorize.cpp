@@ -120,6 +120,16 @@ struct Access {
 };
 constexpr uint32_t MAX_ROUNDS = 4; /* vector iterations in one trip */
 
+/* loads, or stores, of every field of an array's records, one of each field a round: whole vectors
+   and shuffles between those and the fields' lanes */
+struct Record {
+    std::array<uint32_t, 4> fields =
+        {}; /* the accesses' instructions, by address */
+    uint32_t count = 0;
+    uint32_t made_at = 0; /* the first of the loads, the last of the stores */
+};
+constexpr uint32_t RECORDS_MAX = 16;
+
 /* how an integer reduction joins two values.  Each may be done in any order, lane by lane:
    sums wrap */
 enum class Join : uint8_t {
@@ -234,6 +244,8 @@ struct State {
     uint32_t access_count{};
     std::array<uint32_t, 64> gathers{};
     uint32_t gather_count{};
+    std::array<Record, RECORDS_MAX> records{};
+    uint32_t record_count{};
     std::array<uint32_t, 64> invariant_loads{}; /* loads taken as invariant */
     uint32_t invariant_load_count{};
     std::array<Reduction, 8> reductions{};
@@ -271,14 +283,19 @@ struct State {
     };
     std::array<Series, 2> series{};
     uint32_t series_count{};
+    /* an access's index, or 64 + an invariant load's, and how far around it the other fields of its
+       record are that are checked with it */
+    struct Side {
+        uint32_t access = 0;
+        int64_t from = 0, to = 0;
+    };
     struct Check {
-        uint32_t a, b;
+        Side a, b;
         bool
             strict; /* they may not start at one element either: a load passes the store */
     };
     std::array<Check, 8> chk{};
-    uint32_t
-        nchk{}; /* pairs whose ranges must not meet (run time): an access's index, or 64 + an invariant load's */
+    uint32_t nchk{}; /* pairs whose ranges must not meet (run time) */
     struct Wrap {
         uint32_t value;
         int64_t step;
@@ -490,6 +507,11 @@ bool info_is_constant(const Info *x)
 {
     return x->kind == Kind::Inv && x->is_exact && !x->term_value &&
            x->has_object == Object::None;
+}
+/* what a comparison is that does not hold (0), or does (1) */
+bool is_truth(const Info *x, int64_t value)
+{
+    return info_is_constant(x) && x->constant == value;
 }
 bool info_is_linear(const Info *x)
 {
@@ -1063,7 +1085,8 @@ void classify_extension(State *state, const vir::Insn &in, uint32_t q,
                                    !(in.flags & vir::VirInsnFlagMs))))) {
         r->kind = Kind::
             Vec; /* (a mask or two shifts; 16-bit lanes: the low half is kept) */
-    } else if (from_i32 && state->ity == vir::Type::I32 && info_is_lane(o[0])) {
+    } else if (from_i32 && state->ity == vir::Type::I32 &&
+               (info_is_lane(o[0]) || o[0]->kind == Kind::Mask)) {
         r->kind = Kind::
             W32; /* (the walker selects int values as i64 and truncates) */
     } else {
@@ -1266,6 +1289,11 @@ bool insn_classify(State *state, uint32_t q)
         case vir::Op::And:
         case vir::Op::Or:
         case vir::Op::Xor:
+            if (o[0]->kind == Kind::Mask && o[1]->kind == Kind::Mask) {
+                r.kind = Kind::Mask;
+                break;
+            }
+            [[fallthrough]];
         case vir::Op::Neg:
         case vir::Op::Not:
             classify_lanewise(state, q, allinv,
@@ -1345,6 +1373,10 @@ bool insn_classify(State *state, uint32_t q)
                      (in.type == state->ity || in.type == state->fty) &&
                      info_is_lane(o[1]) && info_is_lane(o[2]))
                 r.kind = Kind::Vec;
+            else if (o[0]->kind == Kind::Mask && in.type == vir::Type::I32 &&
+                     ((o[1]->kind == Kind::Mask && is_truth(o[2], 0)) ||
+                      (o[2]->kind == Kind::Mask && is_truth(o[1], 1))))
+                r.kind = Kind::Mask; /* (both hold; one of them does) */
             else if (o[0]->kind == Kind::Mask && in.type == vir::Type::I64 &&
                      state->ity == vir::Type::I32 &&
                      (o[1]->kind == Kind::W32 || info_is_constant(o[1])) &&
@@ -1477,16 +1509,63 @@ bool insn_classify(State *state, uint32_t q)
     return true;
 }
 
-/* the ranges of x and y must be checked apart when the loop is entered (at most 8 pairs, as LLVM) */
+/* the bytes from access x to access y, a field of the same record of one array; false: it is none */
+bool field_distance(State *state, uint32_t x, uint32_t y, int64_t *distance)
+{
+    *distance = 0;
+    if (x == y)
+        return true;
+    if (x >= 64 || y >= 64)
+        return false;
+    const Info *a = info_get(state, state->insn(state->accesses[x].insn).a),
+               *b = info_get(state, state->insn(state->accesses[y].insn).a);
+    *distance = b->constant - a->constant;
+    return a->step > state->esz && a->step == b->step &&
+           a->has_object == b->has_object &&
+           a->object_value == b->object_value &&
+           a->term_value == b->term_value && a->term_factor == b->term_factor &&
+           *distance < a->step && -*distance < a->step;
+}
+
+/* access x is one that side's range covers */
+bool side_covers(State *state, const State::Side &side, uint32_t x)
+{
+    int64_t distance = 0;
+
+    return field_distance(state, side.access, x, &distance) &&
+           distance >= side.from && distance <= side.to;
+}
+
+/* side with access x in its range; false: no field of the same record */
+bool side_widen(State *state, State::Side *side, uint32_t x)
+{
+    int64_t distance = 0;
+
+    if (!field_distance(state, side->access, x, &distance))
+        return false;
+    side->from = std::min(side->from, distance);
+    side->to = std::max(side->to, distance);
+    return side->from == side->to ||
+           side->to - side->from <
+               info_get(state, state->insn(state->accesses[x].insn).a)->step;
+}
+
+/* the ranges of x and y must be checked apart when the loop is entered (at most 8 pairs, as LLVM; the
+   fields of one record are one range) */
 bool range_pair_add(State *state, uint32_t x, uint32_t y)
 {
-    for (const auto &entry : common::vspan(state->chk.data(), state->nchk))
-        if (entry.a == x && entry.b == y)
+    for (auto &entry : common::vspan(state->chk.data(), state->nchk)) {
+        State::Side a = entry.a, b = entry.b;
+        if (side_widen(state, &a, x) && side_widen(state, &b, y)) {
+            entry.a = a, entry.b = b;
             return true;
+        }
+    }
     if (state->nchk == 8)
         return vectorize_reject(
             state, "more than 8 pairs of accesses to tell apart at run time");
-    state->chk[state->nchk++] = {.a = x, .b = y, .strict = false};
+    state->chk[state->nchk++] = {
+        .a = {.access = x}, .b = {.access = y}, .strict = false};
     return true;
 }
 
@@ -1560,18 +1639,140 @@ bool store_near(State *state, uint32_t q, uint32_t k)
     if (accesses_distinct(state, q, store))
         return false;
     for (auto &check : common::vspan(state->chk.data(), state->nchk)) {
-        const uint32_t other = check.a == k ? check.b : check.a;
-        if ((check.a == k || check.b == k) && other < 64 &&
-            state->accesses[other].insn == q) {
-            check.strict = true;
-            return false;
+        for (uint32_t j = 0; j < state->access_count; j++) {
+            if (state->accesses[j].insn != q)
+                continue;
+            if ((side_covers(state, check.a, k) &&
+                 side_covers(state, check.b, j)) ||
+                (side_covers(state, check.b, k) &&
+                 side_covers(state, check.a, j))) {
+                check.strict = true;
+                return false;
+            }
         }
     }
     /* (the distance is known, dependences_check's) */
     const Info *s = info_get(state, state->insn(store).a),
                *a = info_get(state, state->insn(q).a);
+    if ((s->constant - a->constant) % s->step)
+        return false; /* (another field) */
     const int64_t d = (s->constant - a->constant) / s->step;
     return d < state->vf && -d < static_cast<int64_t>(state->vf);
+}
+
+/* access k is of the same array's records as `like`, and does the same with them */
+bool is_of_record(State *state, const Access &like, uint32_t k)
+{
+    const Access &access = state->accesses[k];
+    const vir::Insn &in = state->insn(access.insn),
+                    &first = state->insn(like.insn);
+    const Info *x = info_get(state, in.a), *y = info_get(state, first.a);
+
+    if (access.store != like.store || x->has_object != y->has_object ||
+        x->object_value != y->object_value || x->step != y->step ||
+        x->term_value != y->term_value || x->term_factor != y->term_factor)
+        return false;
+    if (access.store)
+        return state->insn(in.b).type == state->insn(first.b).type;
+    return in.type == first.type;
+}
+
+bool is_field(const Record &record, uint32_t q)
+{
+    for (const uint32_t field :
+         common::vspan(record.fields.data(), record.count))
+        if (field == q)
+            return true;
+    return false;
+}
+
+/* whether the accesses of `record` may all be done where the first load, or the last store, is.  A
+   load passes the stores in front of it, a store what is behind it: those are of other places */
+bool record_moves(State *state, const Record &record, bool store)
+{
+    for (uint32_t j = 0; j < state->access_count; j++) {
+        const Access &field = state->accesses[j];
+        if (is_field(record, field.insn))
+            for (uint32_t k = 0; k < state->access_count; k++) {
+                const Access &other = state->accesses[k];
+                if (store && other.position > field.position &&
+                    !is_field(record, other.insn) &&
+                    store_near(state, other.insn, j))
+                    return false;
+                if (!store && other.store && other.position < field.position &&
+                    store_near(state, field.insn, k))
+                    return false;
+            }
+    }
+    return true;
+}
+
+/* the records the loop reads or writes every field of (two or four fields of a lane's size, so many
+   that whole vectors hold them) */
+void records_find(State *state)
+{
+    const auto size = static_cast<int64_t>(state->esz);
+
+    state->record_count = 0;
+    if (!state->x64 || state->lg < 2 || state->words || state->rest)
+        return;
+    for (uint32_t i = 0; i < state->access_count; i++) {
+        const Access like = state->accesses[i];
+        const Info *address = info_get(state, state->insn(like.insn).a);
+        const int64_t count = address->step / size;
+
+        if ((count != 2 && (count != 4 || state->vf != 4)) ||
+            address->step % size || state->record_count == RECORDS_MAX ||
+            (!like.store && state->infos[like.insn].kind != Kind::Vec))
+            continue;
+        /* (the first record is where the lowest field is) */
+        int64_t lowest = address->constant;
+        for (uint32_t k = 0; k < state->access_count; k++)
+            if (is_of_record(state, like, k))
+                lowest = std::min(
+                    lowest,
+                    info_get(state, state->insn(state->accesses[k].insn).a)
+                        ->constant);
+        const int64_t start =
+            address->constant - (address->constant - lowest) % address->step;
+        if (address->constant != start)
+            continue; /* (found from its first field) */
+        Record record = {.count = static_cast<uint32_t>(count)};
+        uint32_t found = 0, at = like.position;
+        record.made_at = like.insn;
+        for (uint32_t k = 0; k < state->access_count; k++) {
+            const Access &access = state->accesses[k];
+            if (!is_of_record(state, like, k))
+                continue;
+            const int64_t offset =
+                info_get(state, state->insn(access.insn).a)->constant - start;
+            if (offset < 0 || offset >= address->step)
+                continue;
+            found++; /* (one twice: more than there are fields, or one is missing) */
+            if (offset % size == 0)
+                record.fields[static_cast<size_t>(offset / size)] = access.insn;
+            if (like.store ? access.position > at : access.position < at) {
+                at = access.position;
+                record.made_at = access.insn;
+            }
+        }
+        bool whole = found == record.count;
+        for (const uint32_t field :
+             common::vspan(record.fields.data(), record.count))
+            whole = whole && field;
+        if (whole && record_moves(state, record, like.store))
+            state->records[state->record_count++] = record;
+    }
+}
+
+/* the record that access q is a field of; null: none */
+const Record *record_of(const State *state, uint32_t q)
+{
+    for (const Record &record :
+         common::vspan(state->records.data(), state->record_count))
+        if (is_field(record, q))
+            return &record;
+    return nullptr;
 }
 
 /* load reads what store wrote in the round before: it takes the value, from its register */
@@ -2079,6 +2280,7 @@ uint32_t series_make(State *state, uint32_t v)
 
 uint32_t address_make(State *state, uint32_t q, bool *rev);
 uint32_t vector_make(State *s, uint32_t v);
+uint32_t constant_lanes(State *state, vir::Type lanes, int64_t k);
 
 uint32_t mask_make(State *s_state, uint32_t v)
 {
@@ -2091,13 +2293,31 @@ uint32_t mask_make(State *s_state, uint32_t v)
     if (x->lanes)
         return x->lanes;
     vir::Insn in = s_state->insn(v);
-    if (!(a = vector_make(s_state, in.a)) || !(b = vector_make(s_state, in.b)))
-        return 0;
-    vir::Op op = vir::Op::Vfcmp;
-    if (in.op == vir::Op::Icmp)
-        op = vir::Op::Vicmp;
-    r = insn_append(s_state, s_state->vector_body_block, op,
-                    vector_type(s_state, s_state->ity), in.flags & 15, a, b, 0);
+    const vir::Type lanes = vector_type(s_state, s_state->ity);
+    if (in.op == vir::Op::Fcmp || in.op == vir::Op::Icmp) {
+        if (!(a = vector_make(s_state, in.a)) ||
+            !(b = vector_make(s_state, in.b)))
+            return 0;
+        vir::Op op = vir::Op::Vfcmp;
+        if (in.op == vir::Op::Icmp)
+            op = vir::Op::Vicmp;
+        r = insn_append(s_state, s_state->vector_body_block, op, lanes,
+                        in.flags & 15, a, b, 0);
+    } else { /* (of two comparisons) */
+        vir::Op op = in.op;
+        uint32_t other = in.b;
+        if (op == vir::Op::Select) {
+            op = vir::Op::And;
+            if (info_get(s_state, in.b)->kind != Kind::Mask) {
+                op = vir::Op::Or;
+                other = in.c;
+            }
+        }
+        if (!(a = mask_make(s_state, in.a)) || !(b = mask_make(s_state, other)))
+            return 0;
+        r = insn_append(s_state, s_state->vector_body_block, op, lanes, 0, a, b,
+                        0);
+    }
     s_state->infos[v].lanes = r;
     return r;
 }
@@ -2118,6 +2338,13 @@ uint32_t lanes_narrow(State *state, uint32_t v)
                         constant_integer(state, vph, vir::Type::I32,
                                          static_cast<int32_t>(x->constant)),
                         0, 0);
+    } else if (x->kind == Kind::W32 && in.op == vir::Op::Ext &&
+               info_get(state, in.a)->kind == Kind::Mask) {
+        if (!(a = mask_make(state, in.a)))
+            return 0;
+        r = insn_append(state, state->vector_body_block, vir::Op::And,
+                        vir::Type::I32x4, 0, a,
+                        constant_lanes(state, vir::Type::I32x4, 1), 0);
     } else if (x->kind == Kind::W32 && in.op == vir::Op::Ext) {
         return vector_make(state, in.a);
     } else if (x->kind == Kind::W32 && in.op == vir::Op::Select) {
@@ -2280,6 +2507,102 @@ uint32_t lanes_gather(State *state, const vir::Insn &in, uint32_t a,
                                 addr, in.b, 0);
     }
     return lanes_join(state, val.data(), in.type);
+}
+
+/* the 4-byte words of x (0 to 3) and y (4 to 7) that `words` names */
+uint32_t words_shuffle(State *state, uint32_t x, uint32_t y,
+                       const std::array<uint32_t, 4> &words)
+{
+    std::array<uint32_t, 4> choices = {};
+
+    for (size_t k = 0; k < 4; k++)
+        choices[k] = words[k] * 0x04040404 + 0x03020100;
+    const uint32_t list = vir::extra_add(state->f, choices.data(), 4);
+    return insn_append(state, state->vector_body_block, vir::Op::Vshuffle,
+                       state->insn(x).type, 0, x, y, list);
+}
+
+/* the vectors that hold records, from the lanes of each field (to_fields: the other way), in place */
+void record_turn(State *state, std::array<uint32_t, 4> &x, uint32_t count,
+                 bool to_fields)
+{
+    using Words = std::array<uint32_t, 4>;
+    constexpr Words LOW = {0, 4, 1, 5}, HIGH = {2, 6, 3, 7},
+                    LOW_HALVES = {0, 1, 4, 5}, HIGH_HALVES = {2, 3, 6, 7},
+                    EVEN = {0, 2, 4, 6}, ODD = {1, 3, 5, 7};
+    const std::array<uint32_t, 4> from = x;
+    Words low = LOW, high = HIGH;
+
+    if (state->vf == 2)
+        low = LOW_HALVES, high = HIGH_HALVES;
+    else if (count == 2 && to_fields)
+        low = EVEN, high = ODD;
+    const uint32_t a = words_shuffle(state, from[0], from[1], low),
+                   b = words_shuffle(state, from[0], from[1], high);
+    if (count == 2) {
+        x[0] = a, x[1] = b;
+        return;
+    }
+    /* (four by four: the same either way) */
+    const uint32_t c = words_shuffle(state, from[2], from[3], low),
+                   d = words_shuffle(state, from[2], from[3], high);
+    x[0] = words_shuffle(state, a, c, LOW_HALVES);
+    x[1] = words_shuffle(state, a, c, HIGH_HALVES);
+    x[2] = words_shuffle(state, b, d, LOW_HALVES);
+    x[3] = words_shuffle(state, b, d, HIGH_HALVES);
+}
+
+/* the address of vector k of those that hold `record`; 0 with a reason */
+uint32_t record_address(State *state, const Record &record, uint32_t k)
+{
+    const uint32_t vb = state->vector_body_block, first = record.fields[0];
+    bool rev = false;
+    const uint32_t a = address_make(state, first, &rev);
+
+    if (!a || !k)
+        return a;
+    return address_advance(
+        state, vb, vb, state->insn(first).a, a,
+        constant_integer(state, vb, vir::Type::I64, int64_t{k} * 16));
+}
+
+/* the lanes of every load of `record` */
+bool record_load(State *state, const Record &record)
+{
+    const vir::Insn in = state->insn(record.fields[0]);
+    std::array<uint32_t, 4> x = {};
+
+    for (uint32_t k = 0; k < record.count; k++) {
+        const uint32_t a = record_address(state, record, k);
+        if (!a)
+            return false;
+        x[k] = insn_append(state, state->vector_body_block, vir::Op::Load,
+                           vector_type(state, in.type), in.flags, a, 0, 0);
+    }
+    record_turn(state, x, record.count, true);
+    for (uint32_t k = 0; k < record.count; k++)
+        state->infos[record.fields[k]].lanes = x[k];
+    return !state->why;
+}
+
+/* every store of `record` */
+bool record_store(State *state, const Record &record)
+{
+    const vir::Insn in = state->insn(record.fields[0]);
+    std::array<uint32_t, 4> x = {};
+
+    for (uint32_t k = 0; k < record.count; k++)
+        if (!(x[k] = vector_make(state, state->insn(record.fields[k]).b)))
+            return false;
+    record_turn(state, x, record.count, false);
+    for (uint32_t k = 0; k < record.count; k++) {
+        const uint32_t a = record_address(state, record, k);
+        if (!a)
+            return false;
+        insn_append(state, state->vector_body_block, vir::Op::Store,
+                    vir::Type::Void, in.flags, a, x[k], 0);
+    }
+    return !state->why;
 }
 
 /* the last lane of x, then those of y but its last */
@@ -2964,11 +3287,11 @@ uint32_t index_wraps(State *state, uint32_t v, int64_t step, uint32_t nv)
                        0);
 }
 
-/* [lo, hi): the bytes access x (range_pair_add's index) touches in the vector iterations;
-   span = 4 * nv */
-bool range_compute(State *state, uint32_t x, uint32_t span, uint32_t *lo,
-                   uint32_t *hi)
+/* [lo, hi): the bytes the accesses of `side` touch in the vector iterations; span = 4 * nv */
+bool range_compute(State *state, const State::Side &side, uint32_t span,
+                   uint32_t *lo, uint32_t *hi)
 {
+    const uint32_t x = side.access;
     uint32_t q = 0, vph = state->vector_header_block;
     if (x >= 64) {
         q = state->invariant_loads[x - 64];
@@ -3004,6 +3327,16 @@ bool range_compute(State *state, uint32_t x, uint32_t span, uint32_t *lo,
                                                state->insn(q).flags)),
                           0);
     } else if (info_get(state, a)->step > 0) {
+        if (side.from != side.to) { /* (the lowest field to the highest) */
+            s = insn_append(
+                state, vph, vir::Op::Ptradd, vir::Type::Ptr, 0, s,
+                constant_integer(state, vph, vir::Type::I64, side.from), 0);
+            span =
+                insn_append(state, vph, vir::Op::Add, vir::Type::I64, 0, span,
+                            constant_integer(state, vph, vir::Type::I64,
+                                             side.to - side.from),
+                            0);
+        }
         *lo = s, *hi = insn_append(state, vph, vir::Op::Ptradd, vir::Type::Ptr,
                                    0, s, span, 0);
     } else {
@@ -4283,6 +4616,8 @@ bool load_build(State *state, uint32_t q, const vir::Insn &in)
         state->infos[q].lanes = x;
         return x != 0;
     }
+    if (const Record *record = record_of(state, q))
+        return record_load(state, *record);
     if (!(a = address_make(state, q, &rev)))
         return false;
     int64_t stride = info_get(state, in.a)->step;
@@ -4333,6 +4668,8 @@ bool store_build(State *state, uint32_t q, const vir::Insn &in)
     if (state->words)
         return (a = address_make(state, q, &rev)) &&
                words_store(state, in.b, a, rev);
+    if (const Record *record = record_of(state, q))
+        return record->made_at != q || record_store(state, *record);
     const uint32_t stored = clamped_by_narrowing(state, in.b);
     if (!(x = vector_make(state, stored)) ||
         !(a = address_make(state, q, &rev)))
@@ -4721,7 +5058,7 @@ bool join_build(State *state, uint32_t *jp)
 bool distance_check_build(State *state, const State::Check &check,
                           uint32_t *hit)
 {
-    const uint32_t x = check.a, y = check.b;
+    const uint32_t x = check.a.access, y = check.b.access;
     uint32_t vph = state->vector_header_block;
 
     *hit = 0;
@@ -4894,7 +5231,8 @@ uint32_t rounds_choose(State *state)
 /* Whether a loop with accesses that are not side by side still does less on lanes.  Such an access
    is one of each lane: a load each and what joins them, a store each and what takes it out.  Work
    on lanes saves all but one of `vf` rounds of itself.  (Skia's memset stores four numbers a round:
-   on lanes eight extractions more for the same eight stores.) */
+   on lanes eight extractions more for the same eight stores.)  Not so where every field of a record
+   is taken: records_find. */
 bool strided_lanes_pay(State *state)
 {
     const vir::Function *f = state->f;
@@ -4905,8 +5243,12 @@ bool strided_lanes_pay(State *state)
          common::vspan(state->accesses.data(), state->access_count)) {
         const int64_t step = info_get(state, f->insns[access.insn].a)->step;
 
+        const Record *record = record_of(state, access.insn);
+
         if (step == lane || step == -lane || state->words)
             saved += state->vf - 1;
+        else if (record) /* (a vector each, and one or two shuffles) */
+            saved += state->vf - 1, taken_apart += record->count / 2;
         else
             taken_apart += state->vf;
     }
@@ -4938,6 +5280,7 @@ bool loop_vectorize(State *state)
     std::array<uint32_t, 40> jp;
     std::array<NewTerminator, 5> term;
 
+    state->record_count = 0;
     state->nfold = state->ncarry = state->gather_count = state->access_count =
         state->invariant_load_count = state->series_count =
             state->reduction_count = state->nind = state->nstep = state->nchk =
@@ -5014,11 +5357,12 @@ bool loop_vectorize(State *state)
         return false;
     if (state->words && !words_check(state))
         return false;
+    if (!dependences_check(state) || !forwards_check(state))
+        return false;
+    records_find(state);
     if (!strided_lanes_pay(state))
         return vectorize_reject(
             state, "more work to take the lanes apart than they save");
-    if (!dependences_check(state) || !forwards_check(state))
-        return false;
     if (state->rest && state->nchk)
         return vectorize_reject(state,
                                 "the rest of a loop whose accesses may meet");
