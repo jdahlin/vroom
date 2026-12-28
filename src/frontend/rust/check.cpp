@@ -203,8 +203,7 @@ bool Checker::check_function(Type *of)
     Function &f = *of->function;
     for (uint32_t i = 0; i < most; i++) {
         f.checked_for = of;
-        f.is_refused = !check_body(of);
-        if (f.is_refused)
+        if (!check_body(of))
             return false;
         if (f.checked_for == of)
             return true;

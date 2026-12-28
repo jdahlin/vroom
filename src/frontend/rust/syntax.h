@@ -1010,7 +1010,6 @@ struct Function {
     List<TypeSyntax *> opaques; /* the result's `impl A` */
     /* the instance that its body was checked for last */
     const Type *checked_for = nullptr;
-    bool is_refused = false; /* that check found an error */
     /* what moves in it has been looked at, for all instances */
     bool is_flow_checked = false;
     bool has_checked_lifetimes = false;
