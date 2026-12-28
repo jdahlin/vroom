@@ -1680,9 +1680,9 @@ Checked TemplateParameterRules::non_type_parameter(
     }
     if (parts.default_argument)
         parameter.default_argument = context.location(parts.default_argument);
-    Optional<Location> named;
+    StructuralPlace named;
     if (id)
-        named = parameter.where;
+        named.id = parameter.where;
     /* /6 */
     if (Checked checked =
             TemplateRules(context).structural(*type, parameter.where, named);

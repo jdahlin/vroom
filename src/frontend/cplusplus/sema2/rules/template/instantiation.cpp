@@ -1345,6 +1345,11 @@ TemplateRules::initialize_subobject(Substitution &substitution, Function used,
         !once)
         return once;
     Restore<Optional<Type>> constructed(substitution.subobject_type, base);
+    Optional<Location> named;
+    if (target.as_data_member())
+        named = target.where();
+    Restore<Optional<Location>> member(context.within.member_initialized,
+                                       named);
     auto value = substitution.initializer(initializer);
     if (!value)
         return value.failure();
@@ -2429,6 +2434,9 @@ Checked TemplateRules::instantiate_base(Substitution &substitution,
     auto valid = expanded(substitution, pattern, types);
     if (!valid)
         return valid.failure();
+    if (!*valid && context.invalidity.cause == Invalidity::Cause::Unknown)
+        if (Checked told = substitution.arguments_valid(pattern); !told)
+            return told;
     if (!*valid)
         return invalid_type(context, where, "class.derived",
                             "a base class invalid with the template's "
@@ -2441,7 +2449,10 @@ Checked TemplateRules::instantiate_base(Substitution &substitution,
                                           "base specifier must name a class"));
             continue;
         }
-        if (Checked complete_base = complete(*base); !complete_base) {
+        Optional<Location> asked = needed_at;
+        Checked complete_base = complete(type, where);
+        needed_at = asked;
+        if (!complete_base) {
             failed.add(complete_base.failure());
             continue;
         }

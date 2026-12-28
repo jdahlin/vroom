@@ -1089,8 +1089,7 @@ FriendRules::friend_class(syntax::ElaboratedClassSpecifier written)
     if (!declared) {
         declared = context.declare_hidden_class(
             target, context.location(written.identifier()), name, key);
-        if (!(effects.symbol == SymbolAttributes()))
-            declared->add_symbol_attributes(context, effects.symbol);
+        declared->add_symbol_attributes(context, effects.symbol);
         ClassRules(rules).note_displacement(written.identifier(), *declared);
     } else if (declared->where() != context.location(written.identifier())) {
         ClassRules(rules).note_displacement(written.identifier(), *declared);

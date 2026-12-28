@@ -460,6 +460,16 @@ Failed OverloadResolution::none_viable(const char *message,
             at, "over.sub", "no viable overloaded operator[] for type '{}'",
             object->type());
     else if (name.is_constructor() && !candidates.empty() &&
+             candidates[0].function.object_class() && context.initialized &&
+             context.initialized->cast_from &&
+             context.initialized->class_ ==
+                 *candidates[0].function.object_class())
+        operator_failed = context.ill_formed(
+            at, "expr.static.cast",
+            "no matching conversion for {} from '{}' to {}",
+            context.initialized->cast, *context.initialized->cast_from,
+            WrittenType(context, context.initialized->class_).text());
+    else if (name.is_constructor() && !candidates.empty() &&
              candidates[0].function.object_class())
         operator_failed = context.ill_formed(
             at, "over.match.viable",

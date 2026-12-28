@@ -68,6 +68,10 @@ Failed invalid_type(Context &context, Location at, const char *subclause,
             return incomplete_variable_type(context, at, Type::of_class(*c));
         return context.ill_formed(at, "temp.res", "no type named '{}' in '{}'",
                                   why.name, context.bound_type(why.type));
+    case Invalidity::Cause::NoMemberNamed:
+        return context.ill_formed(at, "temp.res",
+                                  "no member named '{}' in '{}'", why.name,
+                                  context.bound_type(why.type));
     case Invalidity::Cause::PackIndex:
         return context.ill_formed(at, "ext:clang_pack_indexing",
                                   "invalid index {} for pack '{}' of size {}",
@@ -86,7 +90,8 @@ Failed invalid_type(Context &context, Location at, const char *subclause,
             GroupedInteger{static_cast<common::Int128>(why.count)});
     case Invalidity::Cause::NotStructural:
         if (Checked allowed = TemplateRules(context).structural(
-                context.bound_type(why.type), at);
+                context.bound_type(why.type), at,
+                {.how = StructuralPlace::How::Substituted, .argument = at});
             !allowed)
             return allowed.failure();
         break;
@@ -762,6 +767,10 @@ Substituted<Type> Substitution::member_type(Type written)
        it */
     if (!first && c->is_pattern() && c->dependent_base_count())
         return made(**named);
+    if (!first && parts->arguments)
+        return invalid({.cause = Invalidity::Cause::NoMemberNamed,
+                        .type = parts->qualifier.stored(),
+                        .name = parts->name});
     if (!first)
         return invalid({.cause = Invalidity::Cause::NoTypeNamed,
                         .type = parts->qualifier.stored(),

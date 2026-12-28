@@ -484,8 +484,12 @@ Substitution::dependent(Expression pattern,
         if (written == DependentConstruct::Subobject ||
             written == DependentConstruct::BracedSubobject)
             kind = InitializedEntity::Kind::Base;
-        InitializationRules initialization(context,
-                                           {.kind = kind, .place = at});
+        InitializedEntity entity{.kind = kind, .place = at};
+        if (written == DependentConstruct::Cast) {
+            entity.kind = InitializedEntity::Kind::Temporary;
+            entity.cast = cast_spelling(WrittenCast::Functional);
+        }
+        InitializationRules initialization(context, entity);
         /* [dcl.init.list]/3: T{args} */
         if (written == DependentConstruct::Braced ||
             written == DependentConstruct::BracedSubobject) {

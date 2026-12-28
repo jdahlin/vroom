@@ -599,6 +599,19 @@ static void spell_arguments(const Diagnostics &d, DiagnosticText &out,
     out.append(">");
 }
 
+void Diagnostics::append_typed_class(DiagnosticText &out, Class c) const
+{
+    append_qualified_name(out, c);
+    if (auto made = c.specialization())
+        spell_arguments(*this, out, *made, true);
+}
+
+void Diagnostics::append_template_argument(DiagnosticText &out,
+                                           Specialization s, uint32_t i) const
+{
+    spell_argument(*this, out, s, i, false);
+}
+
 void Diagnostics::append_template_arguments(DiagnosticText &out,
                                             Specialization s) const
 {
@@ -800,8 +813,7 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
         d.naming->append(out, *named);
     } else if (class_) {
         d.append_qualified_name(out, *class_);
-        if (auto s = class_->specialization())
-            spell_arguments(d, out, *s, none_value);
+        d.append_class_arguments(out, *class_);
     } else if (auto written = type.dependent_specialization()) {
         d.append_qualified_name(out, written->of());
         spell_arguments(d, out, *written, none_value);
@@ -856,9 +868,8 @@ void Diagnostics::append_qualified_name(DiagnosticText &out,
     if (auto owner = named_owner(d)) {
         if (owner->as_namespace() || owner->as_class()) {
             append_qualified_name(out, *owner);
-            auto c = owner->as_class();
-            if (auto made = c ? c->specialization() : none_value)
-                append_template_arguments(out, *made);
+            if (auto c = owner->as_class())
+                append_class_arguments(out, *c);
             out.append("::");
         }
     }
@@ -879,8 +890,20 @@ void Diagnostics::append_qualified_name(DiagnosticText &out,
 void Diagnostics::append_argument(DiagnosticText &out, Declaration d) const
 {
     append_qualified_name(out, d);
-    auto c = d.as_class();
-    if (auto made = c ? c->specialization() : none_value)
+    if (auto c = d.as_class())
+        append_class_arguments(out, *c);
+}
+
+void Diagnostics::append_class_arguments(DiagnosticText &out, Class c) const
+{
+    auto made = c.specialization();
+    if (!made)
+        return;
+    DiagnosticText written;
+    if (c.explicitly() == Explicitly::Specialized &&
+        written_arguments(Declaration(c).where(), written))
+        out.append(written);
+    else
         append_template_arguments(out, *made);
 }
 

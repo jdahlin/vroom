@@ -15,6 +15,7 @@
 #include "../declaration/declarations.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
+#include "../initialization/dangling.h"
 #include "../overload/overloaded-address.h"
 #include "../statement/range-for.h"
 #include "../statement/statements.h"
@@ -347,6 +348,10 @@ Analysed<Statement> Substitution::statement(Statement pattern)
                void, as the return type made allows */
             if (deduces_return() || !*operand || (*operand)->type().is_void())
                 made = StatementRules(context).returned(at, *operand, false);
+            else if (Checked outlives = DanglingRules(context).returned(
+                         *context.enclosing_return_type(), **operand);
+                     !outlives)
+                return outlives.failure();
             if (!made || !pattern.is_musttail())
                 return made;
             return StatementRules(context).tail_return(*made);
@@ -685,7 +690,8 @@ Checked Substitution::implied_types_valid(Statement pattern, Expression held)
             failures.add(made.failure());
         if (!made || *made)
             continue;
-        bool repeated = false;
+        bool repeated = !told.empty() &&
+                        context.invalidity.cause == Invalidity::Cause::Unknown;
         for (const Invalidity &before : told)
             repeated = repeated || before.same_part(context.invalidity);
         if (repeated)

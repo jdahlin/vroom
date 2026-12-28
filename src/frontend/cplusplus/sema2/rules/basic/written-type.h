@@ -10,14 +10,31 @@
 namespace cplusplus::sema2
 {
 
+/* where the type of a non-type template parameter is written */
+struct StructuralPlace {
+    enum class How : uint8_t {
+        Declared,
+        /* ... with a placeholder, `argument` being of the type */
+        Placeholder,
+        /* ... for a deduced class type, of which `argument` is */
+        Deduced,
+        /* ... naming earlier parameters, whose arguments are in it */
+        Substituted
+    };
+    How how = How::Declared;
+    /* the parameter's declarator-id */
+    Optional<Location> id;
+    Optional<Location> argument;
+};
+
 class WrittenType
 {
   public:
     /* the class `c` of the object being initialized (Context::initialized),
        else as types are named */
     WrittenType(Context &context, Class c);
-    /* `type`, of the template parameter declared at `id` */
-    WrittenType(Context &context, Type type, Optional<Location> id);
+    /* `type`, of a non-type template parameter */
+    WrittenType(Context &context, Type type, StructuralPlace place);
     /* in quotes: 'PT' (aka 'N::P<int>') */
     const char *text() const
     {

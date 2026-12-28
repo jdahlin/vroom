@@ -121,6 +121,8 @@ InitializationRules::direct_initialize(Type destination, Location at,
     auto form = DependentConstruct::Parenthesized;
     if (entity.kind == InitializedEntity::Kind::Base)
         form = DependentConstruct::Subobject;
+    if (*entity.cast)
+        form = DependentConstruct::Cast;
     /* [temp.dep.expr]: T(args) of a dependent T, or of as many arguments as
        a pack has elements, made at instantiation; so the constructor of a
        class for a type-dependent argument */
@@ -273,8 +275,8 @@ Analysed<Expression> InitializationRules::parenthesized_aggregate(
         if (values[0].type().is_void() && values[0].is_value_dependent())
             return ExpressionRules(context).made_dependent(
                 at, DependentForm::Construct,
-                static_cast<uint8_t>(DependentConstruct::Parenthesized),
-                values.span(), Type::of_class(c));
+                static_cast<uint8_t>(DependentConstruct::Cast), values.span(),
+                Type::of_class(c));
         bool converts = !elements.empty();
         if (converts) {
             auto sequence = ConversionSequenceRules(context).implicit(
@@ -394,6 +396,8 @@ Analysed<Expression> InitializationRules::value_initialize(Type destination,
         auto form = DependentConstruct::Parenthesized;
         if (entity.kind == InitializedEntity::Kind::Base)
             form = DependentConstruct::Subobject;
+        if (*entity.cast)
+            form = DependentConstruct::Cast;
         return ExpressionRules(context).made_dependent(
             at, DependentForm::Construct, static_cast<uint8_t>(form), {},
             destination);
@@ -1991,6 +1995,13 @@ InitializationRules::converted_constant(Type destination, Expression value,
         return context.ill_formed(value.where(), "expr.const",
                                   "conversion from '{}' to '{}' is not "
                                   "allowed in a converted constant expression",
+                                  from, to);
+    /* (no conversion of [conv] gives an integer of an address) */
+    if (to.is_integral() && to != Type::fundamental(FundamentalType::Bool) &&
+        (from.as_function_type() || from.as_pointer() || from.as_array()))
+        return context.ill_formed(value.where(), "expr.const",
+                                  "value of type '{}' is not implicitly "
+                                  "convertible to '{}'",
                                   from, to);
     /* (narrowing judged on the value before it is converted, so the
        conversion's own change-of-value warning is not given too) */

@@ -18,6 +18,7 @@
 #include "../../context/context.h"
 #include "../../context/equivalence.h"
 #include "../../context/unexpanded.h"
+#include "../basic/written-type.h"
 #include "../expression/expressions.h"
 
 namespace cplusplus::sema2
@@ -664,9 +665,7 @@ class TemplateRules
     Checked dependent_value_converts(Type type, Expression value, Location at);
     Expression argument_expression(const TemplateArgument &argument,
                                    Location at);
-    /* (`id`: the parameter's name, for how its type is written) */
-    Checked structural(Type type, Location at,
-                       Optional<Location> id = none_value);
+    Checked structural(Type type, Location at, StructuralPlace place = {});
     Checked designated(ConstantAddress address, Type type, Location at);
     bool designates_templated_local(ConstantAddress address) const;
     Analysed<Variable> parameter_object(Type type, uint32_t block,
@@ -1309,6 +1308,10 @@ class Substitution
             return none_value;
         return elements.argument(*element);
     }
+
+    /* [temp.arg.nontype]: `pattern`, a template-id that is invalid with the
+       arguments: the error of the first of its own that is */
+    Checked arguments_valid(Type pattern);
 
   private:
     Substituted<Type> invalid(const Invalidity &why);

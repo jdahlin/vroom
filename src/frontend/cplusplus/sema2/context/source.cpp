@@ -694,7 +694,8 @@ bool SourceReader::written_type_before(Location id, DiagnosticText &out)
     return first < id.token && (is_word_character(last) || last == '>');
 }
 
-bool SourceReader::written_type_from(Location first, DiagnosticText &out)
+bool SourceReader::written_type_from(Location first, DiagnosticText &out,
+                                     bool braced)
 {
     TokenIndex t = first.token;
     bool allocated = tokens.spells(t, "new");
@@ -709,7 +710,7 @@ bool SourceReader::written_type_from(Location first, DiagnosticText &out)
             (tokens.spells(t, "(") || tokens.spells(t, "{") ||
              (allocated && (tokens.spells(t, ";") || tokens.spells(t, ",") ||
                             tokens.spells(t, ")") || tokens.spells(t, "}")))))
-            return !out.empty();
+            return !out.empty() && !(braced && tokens.spells(t, "("));
         if (tokens.spells(t, "<"))
             angles++;
         else if (tokens.spells(t, ">"))
@@ -721,6 +722,30 @@ bool SourceReader::written_type_from(Location first, DiagnosticText &out)
         /* (no T(...) after all; the end of the file is spelled as nothing) */
         if (angles < 0 || !append_type_token(tokens, t, out))
             return false;
+    }
+}
+
+bool SourceReader::written_arguments(Location name, DiagnosticText &out) const
+{
+    TokenIndex t = name.token + 1;
+    if (!tokens.spells(t, "<"))
+        return false;
+    int angles = 0;
+    for (;; t++) {
+        if (tokens.spells(t, "<"))
+            angles++;
+        else if (tokens.spells(t, ">"))
+            angles--;
+        else if (tokens.spells(t, ">>"))
+            angles -= 2;
+        else if (tokens.spells(t, ";") || tokens.spells(t, "{") ||
+                 tokens.spells(t, "("))
+            return false;
+        /* (`>>` that ends an enclosing list too is no list's own end) */
+        if (angles < 0 || !append_type_token(tokens, t, out))
+            return false;
+        if (!angles)
+            return true;
     }
 }
 

@@ -32,10 +32,16 @@ static void append_unqualified(DiagnosticText &out, std::string_view text)
     }
 }
 
-/* whether `text` has the name of a parameter of a template that `d`, being
-   instantiated, is made from: clang names its argument there */
-static bool names_parameter(const Context &context, Optional<Declaration> d,
-                            std::string_view text)
+/* where the argument of the template parameter `name` is, of a template that
+   `d`, being instantiated, is made from */
+struct NamedArgument {
+    Specialization of;
+    uint32_t position;
+};
+
+static Optional<NamedArgument> named_argument(const Context &context,
+                                              Optional<Declaration> d,
+                                              std::string_view name)
 {
     for (; d; d = d->scope().owner()) {
         Optional<Specialization> made;
@@ -45,20 +51,60 @@ static bool names_parameter(const Context &context, Optional<Declaration> d,
             made = c->specialization();
         if (!made)
             continue;
+        uint32_t next = 0;
         for (TemplateParameter parameter : made->of().origin().parameters()) {
-            if (!parameter.name)
+            uint32_t position = next++;
+            if (!parameter.name || position >= made->argument_count())
                 continue;
             size_t length = 0;
             const char *spelled = context.spelling(*parameter.name, &length);
-            std::string_view name(spelled, length);
-            for (size_t at = text.find(name); at != std::string_view::npos;
-                 at = text.find(name, at + 1))
-                if ((!at || !is_word(text[at - 1])) &&
-                    (at + length == text.size() || !is_word(text[at + length])))
-                    return true;
+            if (std::string_view(spelled, length) == name)
+                return NamedArgument{.of = *made, .position = position};
         }
     }
-    return false;
+    return none_value;
+}
+
+/* `text` with the arguments of the template parameters it names, as clang
+   names them; a pack's expansion with its elements */
+static void append_with_arguments(const Context &context, Declaration within,
+                                  std::string_view text, DiagnosticText &out)
+{
+    size_t at = 0;
+    while (at < text.size()) {
+        size_t end = at;
+        while (end < text.size() && is_word(text[end]))
+            end++;
+        if (end == at) {
+            out.append(text.data() + at, 1);
+            at++;
+            continue;
+        }
+        auto named = named_argument(context, within, text.substr(at, end - at));
+        bool member = at >= 2 && text[at - 1] == ':' && text[at - 2] == ':';
+        if (!named || member) {
+            out.append(text.data() + at, end - at);
+            at = end;
+            continue;
+        }
+        Specialization of = named->of;
+        if (of.argument(named->position).kind != TemplateArgumentKind::Pack) {
+            context.append_template_argument(out, of, named->position);
+            at = end;
+            continue;
+        }
+        size_t dots = std::min(text.find("...", end), text.size());
+        Specialization pack = of.elements(named->position);
+        for (uint32_t i = 0; i < pack.argument_count(); i++) {
+            if (i)
+                out.append(", ");
+            context.append_template_argument(out, pack, i);
+            out.append(text.data() + end, dots - end);
+        }
+        if (!pack.argument_count())
+            out.drop_separator();
+        at = std::min(dots + 3, text.size());
+    }
 }
 
 WrittenType::WrittenType(Context &context, Class c)
@@ -67,25 +113,51 @@ WrittenType::WrittenType(Context &context, Class c)
     context.format(canonical, "{}", Declaration(c));
     const Optional<Context::Initialized> &object = context.initialized;
     bool known = false;
-    if (object && object->class_ == c && !object->cast_from) {
+    if (object && object->class_ == c) {
         if (object->declared)
             known = context.written_type_before(object->at, written);
         else
             known = context.written_type_from(object->at, written);
     }
     if (auto within = context.enclosing_function();
-        known && within && context.instantiation_depth)
-        known = !names_parameter(context, Declaration(*within),
-                                 {written.text(), written.size()});
+        known && within && context.instantiation_depth) {
+        DiagnosticText named;
+        append_with_arguments(context, Declaration(*within),
+                              {written.text(), written.size()}, named);
+        written.clear();
+        written.append(named);
+    }
     quote(canonical, written, known);
 }
 
-WrittenType::WrittenType(Context &context, Type type, Optional<Location> id)
+WrittenType::WrittenType(Context &context, Type type, StructuralPlace place)
 {
     DiagnosticText canonical, written;
     context.format(canonical, "{}", type);
-    bool known = id && context.written_type_before(*id, written);
+    bool known = false;
+    if (place.id)
+        known = context.written_type_before(*place.id, written);
+    else if (place.argument)
+        known = context.written_type_from(*place.argument, written, true);
+    /* (what it is deduced to: clang says no more) */
+    if (known && place.how == StructuralPlace::How::Deduced) {
+        out.append("'");
+        out.append(written);
+        out.append("'");
+        return;
+    }
     quote(canonical, written, known);
+    /* (the parameter's own type, with the arguments before it in it) */
+    if (auto c = type.as_class();
+        c && c->specialization() &&
+        place.how == StructuralPlace::How::Substituted &&
+        std::string_view(out.text(), out.size()).find(" (aka ") ==
+            std::string_view::npos) {
+        out.clear();
+        out.append("'");
+        context.append_typed_class(out, *c);
+        out.append("'");
+    }
 }
 
 void WrittenType::quote(const DiagnosticText &canonical,

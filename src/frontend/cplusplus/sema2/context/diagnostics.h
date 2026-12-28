@@ -247,6 +247,14 @@ class Diagnostics : public SourceReader
     static constexpr size_t name_bound = 1 << 16;
     /* a specialization's template-argument-list, "<int, 3>" */
     void append_template_arguments(DiagnosticText &out, Specialization s) const;
+    /* a class's, if any: of an explicit specialization, as its declaration
+       has them ([impl.clang]) */
+    void append_class_arguments(DiagnosticText &out, Class c) const;
+    /* ... its argument `i`, no pack */
+    void append_template_argument(DiagnosticText &out, Specialization s,
+                                  uint32_t i) const;
+    /* a class with its arguments' types said too: "A<char, 1UL>" */
+    void append_typed_class(DiagnosticText &out, Class c) const;
     /* ... as the type of what `declarator` declares */
     void append_declaration(DiagnosticText &out, Type type,
                             const DiagnosticText &declarator) const;

@@ -316,7 +316,7 @@ Checked ClassRules::template_attributes(SyntaxElement at, SyntaxElement id,
         effects.symbol.drop_symbols();
     }
     /* ([impl.clang]: the last declaration's, not all of them) */
-    if (!(asked == of.symbol_attributes()))
+    if (!(asked == of.symbol_attributes()) || asked.advice.any())
         context.set_symbol_attributes(of, asked);
     effects.symbol.no_specializations = false;
     effects.symbol.no_specializations_message = none_value;
@@ -828,7 +828,7 @@ ClassRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
         if (type && !type->as_class())
             return context.not_yet(written, "temp.explicit",
                                    "an explicit instantiation of this type");
-        if (type && !(effects.symbol == SymbolAttributes()))
+        if (type)
             type->as_class()->add_symbol_attributes(context, effects.symbol);
         return type;
     }
@@ -897,8 +897,7 @@ ClassRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
                                      context.location(written.identifier()));
             !same)
             return same.failure();
-        if (!(effects.symbol == SymbolAttributes()))
-            declared->add_symbol_attributes(context, effects.symbol);
+        declared->add_symbol_attributes(context, effects.symbol);
         /* (asked only when there is something to add: a unit that names the
            class alone may not have its definition) */
         SymbolAttributes placed = declared->symbol_attributes();
@@ -920,8 +919,7 @@ ClassRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
     if (*found) {
         /* ([ext:gnu_attributes]: an explicit instantiation's) */
         auto named = (*found)->as_class();
-        if (place.explicit_instantiation && named &&
-            !(effects.symbol == SymbolAttributes()))
+        if (place.explicit_instantiation && named)
             named->add_symbol_attributes(context, effects.symbol);
         else if (names_guid && named) {
             if (Checked same = same_guid(context, *named, effects.symbol,

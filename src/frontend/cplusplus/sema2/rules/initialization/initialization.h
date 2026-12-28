@@ -132,6 +132,12 @@ class InitializationRules
            that was written) */
         if (context.initialized && context.initialized->at == at)
             return context.initialized;
+        if (entity.kind == InitializedEntity::Kind::Variable &&
+            context.within.member_initialized)
+            return Context::Initialized{.class_ = c,
+                                        .at =
+                                            *context.within.member_initialized,
+                                        .declared = true};
         /* (without an identifier, no declaration has it) */
         if (entity.kind == InitializedEntity::Kind::Variable &&
             !entity.written && !entity.declared)

@@ -1595,16 +1595,28 @@ UseAdvice Declaration::use_advice() const
         UseAdvice nearer = advice;
         advice = from->symbol_attributes().advice;
         advice.merge(nearer);
+        /* ([impl.clang]: an explicit specialization of a class or variable
+           template has its own alone) */
         Optional<Specialization> made;
-        if (auto c = from->as_class())
+        if (auto c = from->as_class()) {
+            if (c->explicitly() == Explicitly::Specialized)
+                return advice;
             made = c->specialization();
-        else if (auto f = from->as_function())
+        } else if (auto f = from->as_function()) {
             made = f->specialization();
-        else if (auto v = from->as_variable())
+        } else if (auto v = from->as_variable()) {
+            if (v->explicitly() == Explicitly::Specialized)
+                return advice;
             made = v->specialization();
+        }
         Optional<Declaration> pattern;
-        if (made)
+        if (made) {
+            /* (a template declared and not defined has its own) */
+            nearer = advice;
+            advice = Declaration(made->of()).symbol_attributes().advice;
+            advice.merge(nearer);
             pattern = made->of().pattern();
+        }
         if (!pattern)
             pattern = from->instantiated_from();
         from = pattern;
@@ -3163,6 +3175,16 @@ bool Class::has_conversion_function() const
 bool Class::has_lost_members() const
 {
     return record().lost_members;
+}
+
+bool Class::may_lack_members() const
+{
+    if (has_lost_members())
+        return true;
+    for (BaseClass base : bases())
+        if (base.base.may_lack_members())
+            return true;
+    return false;
 }
 
 ClassKey Class::key() const

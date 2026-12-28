@@ -39,18 +39,6 @@ bool names_reference(const Context &context, Expression object)
     return variable && variable->type().as_reference();
 }
 
-/* whether `c` or a base is without members its instantiation did not make,
-   which was reported */
-static bool may_lack_members(Class c)
-{
-    if (c.has_lost_members())
-        return true;
-    for (BaseClass base : c.bases())
-        if (may_lack_members(base.base))
-            return true;
-    return false;
-}
-
 /* [impl.sema2]: `name` was refused as a member of `c` or of a base */
 static Optional<uint32_t> refused_member(const Context &context, Class c,
                                          Name name)
@@ -159,7 +147,7 @@ Checked ExpressionRules::names_member_template(SyntaxElement id, Class c)
     if (member->found.empty()) {
         if (auto origin = refused_member(context, c, name))
             return context.refused_quietly(*origin);
-        if (may_lack_members(c))
+        if (c.may_lack_members())
             return Failed{Failure::Diagnosed};
         return context.ill_formed(id, "expr.ref",
                                   "no member named '{}' in '{}'", name,
@@ -525,7 +513,7 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(
         if (auto variable = object.named().as_variable();
             variable && variable->declared_type().has_placeholder())
             return dependent;
-    if (found.empty() && may_lack_members(*class_))
+    if (found.empty() && class_->may_lack_members())
         return Failed{Failure::Diagnosed};
     /* [impl.clang]: a local class of a template is dependent */
     if (found.empty() && Declaration(*class_).scope().is_block() &&

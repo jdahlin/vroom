@@ -22,7 +22,7 @@ sema2-enable-if-ill-formed.cpp:35:5: error: no matching function for call to 'on
 sema2-enable-if-ill-formed.cpp:8:5: note: candidate disabled: n is not one
     8 | int one(int n) IF(n == 1, "n is not one");
       |     ^
-sema2-enable-if-ill-formed.cpp:36:5: error: no matching constructor for initialization of 'S' [over.match.viable]
+sema2-enable-if-ill-formed.cpp:36:5: error: no matching conversion for functional-style cast from 'int' to 'S' [expr.static.cast]
    36 |     S(0);
       |     ^
 sema2-enable-if-ill-formed.cpp:15:14: note: candidate disabled: not positive

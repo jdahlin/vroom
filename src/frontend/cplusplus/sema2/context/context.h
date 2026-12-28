@@ -118,6 +118,8 @@ struct Invalidity {
         NoMembers,
         /* no type `name` in the class `type` */
         NoTypeNamed,
+        /* ... no member at all, asked for as a template's name */
+        NoMemberNamed,
         /* [dcl.ref]/1: to `type`, cv void */
         ReferenceToVoid,
         /* [meta.trans.other]: of the enumeration `type`, incomplete */
@@ -184,6 +186,8 @@ struct OperandState {
     bool in_expanded_head = false;
     /* [class.base.init]: a mem-initializer is being analysed */
     bool in_mem_initializer = false;
+    /* ... of the data member declared here */
+    Optional<Location> member_initialized;
     /* [dcl.fct.default]/9: the function parameter scope whose default
        argument is being analysed, in which no parameter is evaluated */
     Optional<Scope> default_argument_of;

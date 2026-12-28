@@ -67,6 +67,8 @@ Substitution::looked_up_member(ScopedMember member, Location at)
     if (found->empty() && member.of && is_undefined_specialization(*member.of))
         return incomplete_variable_type(context, at,
                                         Type::of_class(*member.of));
+    if (found->empty() && member.of && member.of->may_lack_members())
+        return Failed{Failure::Diagnosed};
     if (found->empty())
         return context.ill_formed(at, "basic.lookup.qual",
                                   "no member named '{}' in '{}'", parts->name,

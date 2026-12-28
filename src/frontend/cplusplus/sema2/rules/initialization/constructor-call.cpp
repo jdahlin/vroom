@@ -358,8 +358,8 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
     bool elided = arguments.size() == 1 && arguments[0].is_prvalue() &&
                   arguments[0].kind() != ExpressionKind::BracedList &&
                   of_class(arguments[0].type(), c);
-    if (Checked checked = object_made(at, c, elided); !checked)
-        return checked.failure();
+    if (Checked whole = TemplateRules(context).complete(type, at); !whole)
+        return whole.failure();
     /* (what its instantiation did not make, which was reported, may be the
        constructor; clang still reports a cast) */
     if (c.has_lost_members() && !elided && !context.is_trapping()) {
@@ -370,6 +370,8 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
                                       entity.cast, arguments[0].type(), type);
         return Failed{Failure::Diagnosed};
     }
+    if (Checked checked = object_made(at, c, elided); !checked)
+        return checked.failure();
     SpecialMemberRules special(context);
     if (arguments.size() == 1)
         if (auto object = same_class_object(c, arguments[0], list_arguments))
@@ -378,6 +380,8 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
         auto form = DependentConstruct::Parenthesized;
         if (entity.kind == InitializedEntity::Kind::Base)
             form = DependentConstruct::Subobject;
+        if (*entity.cast)
+            form = DependentConstruct::Cast;
         return ExpressionRules(context).made_dependent(
             at, DependentForm::Construct, static_cast<uint8_t>(form),
             arguments.span(), type);

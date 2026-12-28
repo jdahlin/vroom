@@ -409,9 +409,11 @@ struct SymbolAttributes {
             abi_tag = other.abi_tag;
         requests |=
             other.requests & static_cast<uint16_t>(SymbolRequest::Excluded);
+        advice.merge(other.advice);
     }
     void drop_symbols()
     {
+        advice = {};
         visibility = SymbolVisibility::Unsaid;
         type_visibility = SymbolVisibility::Unsaid;
         abi_tag = none_value;

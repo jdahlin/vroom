@@ -293,8 +293,11 @@ class SourceReader
        of a type is there (`auto`) */
     bool written_type_before(Location id, DiagnosticText &out);
     /* ... that of the T(...), T{...} or new-expression that starts at
-       `first` */
-    bool written_type_from(Location first, DiagnosticText &out);
+       `first`; `braced`: of a T{...} alone, a T(...) being a call maybe */
+    bool written_type_from(Location first, DiagnosticText &out,
+                           bool braced = false);
+    /* ... the template-argument-list after the template-name at `name` */
+    bool written_arguments(Location name, DiagnosticText &out) const;
     /* the identifier is spelled `text` */
     bool spells(SyntaxElement identifier, const char *text);
     /* [ext:clang_nullability]: _Nullable between the class-key `written`
