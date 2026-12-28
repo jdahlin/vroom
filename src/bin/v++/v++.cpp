@@ -30,6 +30,7 @@
 #include "port/clock.h"
 #include "port/phase-times.h"
 #include "port/fd.h"
+#include "port/response-files.h"
 #include "driver/options-help.h"
 #include "common/cmdlib.h"
 #include "port/command-line-help.h"
@@ -431,6 +432,10 @@ int main(int argc, char **argv)
         return run_batch_command(argc, argv);
 
     driver::Environment e = {.outfd = 1, .errfd = 2};
+    /* before asking whether to link: a -c may be in a response file */
+    common::Owned<common::BlockArena<>> response_words;
+    port::response_files_expand(&argc, &argv, port::CURRENT_DIR,
+                                &response_words);
     if (driver::mingw_link_wanted(argc, argv))
         return driver::mingw_link_run(argc, argv, &e, vxx_vlink_spawn, nullptr);
     if (driver::linux_link_wanted(argc, argv))

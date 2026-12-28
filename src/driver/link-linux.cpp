@@ -252,9 +252,10 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
                        "yet (vlink links arm64 executables only)\n");
         return 1;
     }
-    if (static_pie)
-        dprintf(errfd, "vcc: warning: -static-pie is not implemented yet: the "
-                       "program is linked dynamically\n");
+    if (static_pie &&
+        !unimplemented_link_option_report(argc, argv, errfd, "-static-pie",
+                                          "the program is linked dynamically"))
+        return 1;
     std::array<char, PATH_MAX> gcc{}, libc{};
 
     /* a Rust crate's sysroot is Rust's library: the C one is the host's */

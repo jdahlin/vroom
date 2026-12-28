@@ -58,8 +58,14 @@ const char *edge_kind_name(EdgeKind k)
     return "?";
 }
 
-uint64_t hash_command(const std::string &s)
+// what an edge runs: its command and, as in ninja, its response file's text,
+// which the command names but does not show
+uint64_t hash_command(const Edge *e)
 {
+    std::string s = e->command();
+    std::string content = e->get("rspfile_content");
+    if (!content.empty())
+        s += ";rspfile=" + content;
     return common::hash_fnv1a(s.data(), s.size());
 }
 
@@ -809,8 +815,7 @@ struct Builder {
                 *dirty = true;
                 return true;
             }
-        } else if (!generator &&
-                   it->second.command_hash != hash_command(e->command())) {
+        } else if (!generator && it->second.command_hash != hash_command(e)) {
             explain = "command changed for " + e->outputs[0]->path;
             *dirty = true;
             return true;
@@ -861,7 +866,7 @@ struct Builder {
     {
         Edge *e = f.edge;
         LogEntry entry;
-        entry.command_hash = hash_command(e->command());
+        entry.command_hash = hash_command(e);
         entry.duration_ms = f.duration_ms;
         entry.peak_rss_kb = f.peak_rss_kb;
         std::string depfile = e->get("depfile");
