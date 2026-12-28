@@ -22,9 +22,9 @@
  * makes one graph: the butterfly of a Fourier transform stores eight numbers made of the same
  * eight.  A value that something else still reads is taken out of its lane.
  *
- * What hangs together is made when it is fewer instructions than the scalars are (costs
- * below; a division counts for several).  If it is not, the start that gains least alone is given up and
- * the rest looked at again.
+ * What hangs together is made when it is fewer instructions than the scalars are (costs below;
+ * a division counts for several).  If it is not, the starts that gain least alone are given up
+ * and the rest looked at again.
  *
  * Then the block is written again with each group as one instruction.  A group is made where its
  * last member was, or earlier when something reads it before, behind everything that it depends on:
@@ -82,7 +82,10 @@ struct Group {
 struct Start {
     Lanes lanes = {};
     uint32_t count = 0;
-    int alone = 0; /* what it gains without the others */
+    int alone = 0; /* what it gains without the others, once tried */
+    bool tried = false;
+    bool loses = false;
+    uint32_t part = 0;
 };
 
 /* an address as base + index * scale + offset */
@@ -244,7 +247,9 @@ struct Slp {
     void starts_find();
     void start_add(const Lanes &lanes, uint32_t count);
     bool starts_build(uint32_t start, uint32_t count);
-    void start_drop(uint32_t part);
+    bool starts_judge();
+    void starts_try_alone();
+    void starts_drop();
     bool choose();
 
     bool value_place(vir::Editor *ed, uint32_t v);
@@ -745,7 +750,6 @@ void Slp::parts_find()
     std::array<uint32_t, 2> from = {};
     ByteShuffle bytes = {};
 
-    std::fill(in_lanes, in_lanes + (end - first), 0);
     for (uint32_t g = 0; g < group_count; g++)
         groups[g].part = g;
     for (uint32_t g = 0; g < group_count; g++) {
@@ -874,12 +878,14 @@ void Slp::clear()
 {
     for (uint32_t g = 0; g < group_count; g++)
         for (uint32_t i = 0; i < groups[g].count; i++)
-            if (in_region(groups[g].lanes[i]))
+            if (in_region(groups[g].lanes[i])) {
                 group_of[groups[g].lanes[i] - first] = NONE;
+                in_lanes[groups[g].lanes[i] - first] = 0;
+            }
     group_count = 0;
 }
 
-/* the graph of `count` starts */
+/* the graph of `count` starts; false: too large */
 bool Slp::starts_build(uint32_t start, uint32_t count)
 {
     clear();
@@ -890,62 +896,111 @@ bool Slp::starts_build(uint32_t start, uint32_t count)
     return true;
 }
 
-/* gives up the start of `part` (NONE: of any) that gains least alone */
-void Slp::start_drop(uint32_t part)
+/* notes each start's part and whether that loses; whether one does */
+bool Slp::starts_judge()
 {
-    uint32_t least = NONE;
+    std::array<int, GROUPS_MAX> sums;
+    std::array<int, GROUPS_MAX> least;
+    std::fill(sums.begin(), sums.begin() + group_count, 0);
+    std::fill(least.begin(), least.begin() + group_count, GAIN_LEAST_SUM);
+    for (uint32_t g = 0; g < group_count; g++) {
+        const uint32_t part = part_of(g);
+        sums[part] += gain(groups[g]);
+        if (groups[g].kind == GroupKind::Store)
+            least[part] = GAIN_LEAST;
+    }
+    bool loses = false;
     for (uint32_t s = 0; s < start_count; s++) {
         const uint32_t g = group(starts[s].lanes[0]);
-        if (part != NONE && (g == NONE || part_of(g) != part))
-            continue;
-        if (least == NONE || starts[s].alone < starts[least].alone)
-            least = s;
+        /* (no group: its values are computed of each other) */
+        starts[s].part = NONE;
+        starts[s].loses = true;
+        if (g != NONE) {
+            starts[s].part = part_of(g);
+            starts[s].loses = sums[starts[s].part] < least[starts[s].part];
+        }
+        loses = loses || starts[s].loses;
     }
-    if (least == NONE)
-        least = start_count - 1;
-    for (uint32_t s = least; s + 1 < start_count; s++)
-        starts[s] = starts[s + 1];
-    start_count--;
+    return loses;
 }
 
-/* leaves the groups that are worth it and have an order */
-bool Slp::choose()
+/* what each start of a losing part gains without the others; the graph is then no more */
+void Slp::starts_try_alone()
 {
-    /* what has no order, is too large or is no group alone would only take others with it */
-    uint32_t kept = 0;
     for (uint32_t s = 0; s < start_count; s++) {
-        if (!starts_build(s, 1) || !place(nullptr) ||
-            group(starts[s].lanes[0]) == NONE)
+        if (!starts[s].loses || starts[s].tried)
+            continue;
+        uint32_t others = 0;
+        for (uint32_t t = 0; t < start_count; t++)
+            others += t != s && starts[t].part == starts[s].part;
+        if (!others || starts[s].part == NONE)
+            continue; /* (given up whatever it gains) */
+        starts[s].tried = true;
+        if (!starts_build(s, 1))
             continue;
         starts[s].alone = 0;
         for (uint32_t g = 0; g < group_count; g++)
             starts[s].alone += gain(groups[g]);
-        starts[kept++] = starts[s];
     }
+}
+
+/* gives up a quarter of the starts of each losing part, those that gain least alone, and all
+   that are no group */
+void Slp::starts_drop()
+{
+    std::array<bool, STARTS_MAX> dropped = {};
+    for (uint32_t s = 0; s < start_count; s++) {
+        if (!starts[s].loses || dropped[s])
+            continue;
+        const uint32_t part = starts[s].part;
+        uint32_t members = 0;
+        for (uint32_t t = s; t < start_count; t++)
+            members += starts[t].part == part;
+        uint32_t drops = std::max(members / 4, 1u);
+        if (part == NONE)
+            drops = members;
+        for (; drops; drops--) {
+            uint32_t worst = NONE;
+            for (uint32_t t = s; t < start_count; t++)
+                if (starts[t].part == part && !dropped[t] &&
+                    (worst == NONE || starts[t].alone < starts[worst].alone))
+                    worst = t;
+            dropped[worst] = true;
+        }
+        for (uint32_t t = s; t < start_count; t++)
+            if (starts[t].part == part)
+                starts[t].loses = false; /* (the part is done) */
+    }
+    uint32_t kept = 0;
+    for (uint32_t s = 0; s < start_count; s++)
+        if (!dropped[s])
+            starts[kept++] = starts[s];
     start_count = kept;
+}
+
+/* leaves the groups that are worth it and have an order.  The graph of all starts is made again
+   only when a part of it loses, and placed when none does: most blocks take one round */
+bool Slp::choose()
+{
     while (start_count) {
-        if (!starts_build(0, start_count) || !place(nullptr)) {
-            start_drop(NONE);
+        if (!starts_build(0, start_count)) {
+            start_count /= 2;
             continue;
         }
-        uint32_t losing = NONE;
-        for (uint32_t p = 0; p < group_count && losing == NONE; p++) {
-            if (part_of(p) != p)
-                continue;
-            int sum = 0, least = GAIN_LEAST_SUM;
-            for (uint32_t g = p; g < group_count; g++) {
-                if (part_of(g) != p)
-                    continue;
-                sum += gain(groups[g]);
-                if (groups[g].kind == GroupKind::Store)
-                    least = GAIN_LEAST;
-            }
-            if (sum < least)
-                losing = p;
+        if (starts_judge()) {
+            starts_try_alone();
+            starts_drop();
+            continue;
         }
-        if (losing == NONE)
+        if (place(nullptr))
             return true;
-        start_drop(losing);
+        /* two groups wait for each other: first without the starts for which that is so alone */
+        uint32_t kept = 0;
+        const uint32_t all = start_count;
+        for (uint32_t s = 0; s < all; s++)
+            if (starts_build(s, 1) && place(nullptr))
+                starts[kept++] = starts[s];
+        start_count = kept - (kept == all);
     }
     return false;
 }
@@ -1236,6 +1291,7 @@ bool slp_run(vir::Function *f, vir::PassContext *ctx)
                 continue;
             slp->group_count = 0;
             std::fill(slp->group_of, slp->group_of + (to - slp->first), NONE);
+            std::fill(slp->in_lanes, slp->in_lanes + (to - slp->first), 0);
             if (!slp->accesses_find())
                 continue;
             slp->starts_find();
