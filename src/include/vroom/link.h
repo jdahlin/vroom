@@ -11,6 +11,7 @@
 #ifndef VCC_VROOM_LINK_H
 #define VCC_VROOM_LINK_H
 
+#include <optional>
 #include <stdint.h>
 #include <string_view>
 #include <variant>
@@ -100,7 +101,9 @@ struct MachLinkOptions {
 };
 struct PeLinkOptions {
     std::string_view import_library;
-    bool console = true; /* the subsystem; false: windows */
+    /* the subsystem: console, or windows; empty: as the program's entry has it
+       (main or WinMain) */
+    std::optional<bool> console;
 };
 struct WasmLinkOptions {
     bool has_entry = true;
@@ -137,7 +140,7 @@ struct LinkOptions {
     std::string_view map;     /* a list of what went where; empty: none */
     Stripped stripped = Stripped::Nothing;
     LocalSymbols local_symbols = LocalSymbols::All;
-    bool collect_garbage = false;
+    std::optional<bool> collect_garbage; /* empty: as the format's linkers do */
     bool garbage_listed = false;
     bool relaxes = true; /* code gets shorter where addresses allow */
     bool warnings_are_errors = false;

@@ -5,14 +5,13 @@
  *     -> object_make -> dependencies -> outputs
  *
  * The layers end a job that cannot go on by a jump (common/fail.h), which runs
- * no destructor: guarded() is the one place it lands.  All that a stage has to
+ * no destructor: job_guarded() is the one place it lands.  All that a stage has to
  * give back is in Compile, which is outside of it.
  */
 #include "compile.h"
 
 #include <array>
 #include <errno.h>
-#include <setjmp.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -28,8 +27,10 @@
 #include "compile-target.h"
 #include "depfile.h"
 #include "diagnostic-collect.h"
+#include "job-boundary.h"
 #include "obj/obj.h"
 #include "output-files.h"
+#include "scratch-file.h"
 #include "port/file.h"
 #include "port/path.h"
 #include "port/sync.h"
@@ -73,44 +74,6 @@ static void workspace_give(Workspace *workspace)
 }
 
 /* ---- a compile's state ---- */
-
-/* a file that a layer writes text to, read back when it is done */
-class ScratchFile
-{
-  public:
-    ScratchFile() = default;
-    ScratchFile(const ScratchFile &) = delete;
-    ScratchFile &operator=(const ScratchFile &) = delete;
-    ~ScratchFile()
-    {
-        if (handle >= 0)
-            port::file_temporary_close(handle, path.data());
-    }
-    bool open()
-    {
-        handle = port::file_temporary("vroom", path.data(), path.size());
-        return handle >= 0;
-    }
-    int descriptor() const
-    {
-        return handle;
-    }
-    /* false: errno says why */
-    bool read(List<uint8_t> &to) const
-    {
-        port::MappedFile mapping;
-        port::FileStat information{};
-        if (!port::file_map_fd(handle, &mapping, &information))
-            return false;
-        to.append_range(common::VspanRange<const uint8_t>(
-            mapping.p, mapping.p + mapping.n));
-        return true;
-    }
-
-  private:
-    int handle = -1;
-    std::array<char, 4096> path{};
-};
 
 namespace
 {
@@ -500,43 +463,32 @@ static void source_assemble(Compile &compile)
 
 /* ---- the boundary ---- */
 
-enum class Ended : uint8_t { ByReturn, ByFailure, ByBug };
+struct Stage {
+    void (*run)(Compile &);
+    Compile *compile;
+};
 
-/* `stage` with a place for the layers to jump to.  (No object with a
-   destructor may live here: a jump runs none) */
-static Ended guarded(void (*stage)(Compile &), Compile &compile,
+static void stage_enter(void *context)
+{
+    const auto *stage = static_cast<const Stage *>(context);
+    if (pp::Context *unit = stage->compile->unit)
+        pp::fatal_jump_set(unit, common::job_context_get().exit);
+    stage->run(*stage->compile);
+}
+
+static Ended guarded(void (*run)(Compile &), Compile &compile,
                      bool &shared_is_whole)
 {
-    jmp_buf exit;
-    const common::JobContext before = common::job_context_get();
-    const int held = port::mutexes_held();
-    if (setjmp(exit)) {
-        const bool held_more = port::mutexes_held() > held;
-        port::mutexes_release(held);
-        common::job_context_set(before);
-        if (common::job_failure_status() != common::internal_error_status)
-            return Ended::ByFailure;
-        if (held_more)
+    Stage stage = {.run = run, .compile = &compile};
+    const JobEnd end = job_guarded(stage_enter, &stage,
+                                   {.messages = compile.scratch.messages,
+                                    .name = compile.setup.options.main});
+    if (end.how == Ended::ByBug) {
+        compile.workspace = nullptr; /* it may be in any state */
+        if (end.held_lock)
             shared_is_whole = false;
-        /* it may be in any state */
-        compile.workspace = nullptr;
-        return Ended::ByBug;
     }
-    common::job_context_set({.exit = &exit,
-                             .fail_fd = compile.scratch.messages,
-                             .name = compile.setup.options.main,
-                             .fail_echoes = false});
-    if (compile.unit)
-        pp::fatal_jump_set(compile.unit, &exit);
-    stage(compile);
-    common::job_context_set(before);
-    /* (a part that ran on another thread, or was tried) */
-    if (common::job_internal_error) {
-        common::job_failure_status();
-        compile.workspace = nullptr;
-        return Ended::ByBug;
-    }
-    return Ended::ByReturn;
+    return end.how;
 }
 
 /* ---- what was read ---- */

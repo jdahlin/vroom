@@ -164,7 +164,7 @@ void mingw_runtime(const Toolchain &toolchain, const LinkOptions &link,
         if (use.threads)
             list.library("pthread");
         const auto *format = std::get_if<PeLinkOptions>(&link.format);
-        if (format && !format->console) {
+        if (format && format->console == false) {
             list.library("gdi32");
             list.library("comdlg32");
         }

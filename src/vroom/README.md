@@ -1,8 +1,8 @@
 # vroom: the toolchain as a library
 
 Compile, link and archive by typed requests instead of command lines.  New code
-beside `driver/`, which it will replace: the interface is whole, planning and compiling
-are written, linking and archiving are stubs that answer `Status::Unimplemented`.  No tool
+beside `driver/`, which it will replace: the interface is whole, planning, compiling and
+linking are written, archiving is a stub that answers `Status::Unimplemented`.  No tool
 uses it yet.
 
 ```
@@ -22,8 +22,8 @@ frontend/ codegen/ as/ ld/
 | `files.h` | the only way to read a file | knows no include path | written |
 | `toolchain.h` | finds headers, startup files, libraries; says which a source or a link gets | the only place that looks; reads no environment | written |
 | `plan.h` | cuts an invocation into jobs | decides, does nothing | written |
-| `session.h` | runs jobs, holds what they share | nothing in it changes a result | `run` and `compile` written, `link` and `archive` stubs |
-| `staged-link.h` | a link that is given its objects as they are compiled | their order changes nothing | the interface and its checks; the work is still in `finish` |
+| `session.h` | runs jobs, holds what they share | nothing in it changes a result | `run`, `compile` and `link` written, `archive` a stub |
+| `staged-link.h` | a link that is given its objects as they are compiled | their order changes nothing | written; the work is still all in `finish` |
 | `stop.h` | asks running work to end | an argument of a call, never in a job | written |
 | `executor.h` | many compiles, in this process or in workers | knows no graph or priority | this process written, workers a stub |
 | `kept.h` | a list of values that own something | add and look | written |
@@ -74,8 +74,10 @@ are used.  `vroom-scheduler-test --measure N` says what N kept commands cost.
 | `diagnostic-collect` | the engine's records and the layers' loose lines as `Diagnostics` |
 | `depfile` | make's rule |
 | `output-files` | all files of a job, or none |
+| `job-boundary` | where a layer that gives up lands; the link's too |
+| `scratch-file` | a file in memory for a layer that can only write to one |
 
-- The layers give up by a jump, which runs no destructor.  `guarded()` is the one place it lands;
+- The layers give up by a jump, which runs no destructor.  `job_guarded()` is the one place it lands;
   what a stage must give back is in `Compile`, outside of it.
 - A layer that can only write to a file descriptor gets a scratch file in memory, read back at the end.
 - A failure is `Failed` when the program is wrong, `SystemFailed` for a limit, no memory or a file
@@ -100,6 +102,36 @@ What a compile does not do yet, and says (`unimplemented()`):
 - Rust gets no `--sysroot`; a job has no place for one.
 - WebAssembly's own exceptions (`-fwasm-exceptions`) cannot be asked for.
 - A `StopFlag` is looked at between the stages, not in them.
+
+## How a job is linked
+
+The four linkers (ELF in `ld/`, Mach-O, PE and WebAssembly in `platform/`) are used as they are:
+`link-words.cpp` says a `LinkJob` in the format's own command line, and `link.cpp` runs
+`ld::link_with` on it.
+
+- Two things go beside the words, in `ld/link-host.h`: inputs whose bytes are in memory, by name, and
+  a call for each file the linker reads or looks for in vain.  From it come the result's dependencies.
+- An object from memory keeps its name in messages; a second one of the same name is `unit.c (2)`.
+- A linker's text becomes records: a line `PROGRAM: error: ...` starts one, the lines below it
+  (`>>> referenced by ...`) are its notes.
+- The output is the linker's to write: the ELF one replaces the file at the end, PE and WebAssembly write
+  it in place.
+- ELF links of one process run one at a time, and PE links too: those linkers keep state of the process.
+- `vroom-link-test` gives the same words to `ld::ld_main` and to the library and compares file and
+  messages: `vlink-opts`' cases, then a small program for each other format, from disk and from memory.
+  `vroom-link-test --command DIR clang++ a.o -o b` runs one real command.
+
+What a link does not do yet, and says (`unimplemented()`): `-u` for ELF and Mach-O; a static
+position-independent program; a shared library for arm64 Linux without a linker script; `-z execstack`;
+`-r` but for ELF; for macOS also `-e`, a map and whole archives.
+
+... and does not say:
+
+- For macOS, `-s` removes debug information alone.
+- `libvcc.a` (Mach-O) and `vccrt.lib` (MSVC) are found beside the running program, which is not in the job.
+- The `.tbd` files that another one re-exports are not among the dependencies.
+- `--hash-style` changes nothing: vlink writes both tables.
+- A `StopFlag` is looked at before the link, not in it.
 
 ## How a toolchain is found
 

@@ -303,4 +303,59 @@ void text_collect(std::string_view text, Diagnostics &diagnostics)
     diagnostics.add(*last);
 }
 
+/* a linker's line, or null when it goes on with the message before */
+static const LineStart *linker_start_take(std::string_view &line)
+{
+    /* (their names for themselves) */
+    for (const std::string_view program :
+         {"vld: ", "vlink: ", "link: ", "wasm-ld: "}) {
+        if (!line.starts_with(program))
+            continue;
+        std::string_view rest = line;
+        rest.remove_prefix(program.size());
+        const LineStart *start = start_take(rest);
+        if (start)
+            line = rest;
+        return start;
+    }
+    return start_take(line);
+}
+
+void linker_text_collect(std::string_view text, Diagnostics &diagnostics)
+{
+    static constexpr std::string_view mark = ">>> ";
+    Diagnostic last;
+    bool has_last = false;
+    List<Diagnostic> notes;
+    while (!text.empty()) {
+        std::string_view line = text;
+        const size_t end = text.find('\n');
+        if (end != text.npos)
+            line.remove_suffix(text.size() - end);
+        text.remove_prefix(end == text.npos ? text.size() : end + 1);
+        if (line.empty())
+            continue;
+        const LineStart *start = linker_start_take(line);
+        if (!start && has_last) {
+            if (line.starts_with(mark))
+                line.remove_prefix(mark.size());
+            notes.push_back({.severity = Severity::Note, .message = line});
+            continue;
+        }
+        if (has_last) {
+            last.notes = notes;
+            diagnostics.add(last);
+        }
+        last = {.severity = start ? start->severity : Severity::Remark,
+                .id = "linker",
+                .message = line};
+        has_last = true;
+        notes.clear();
+    }
+    if (!has_last)
+        return;
+    last.notes = notes;
+    diagnostics.add(last);
+}
+
 } // namespace vroom

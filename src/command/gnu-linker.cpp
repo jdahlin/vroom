@@ -131,6 +131,11 @@ ParsedCommand parse(const CommandLine &line)
             toolchain.target.abi = vroom::Abi::Itanium;
         }
         finish(reading, toolchain.target);
+        /* a linker knows no loader's path of its own; its caller says it */
+        if (auto *elf = std::get_if<vroom::ElfLinkOptions>(
+                &reading.invocation.link.format);
+            elf && elf->dynamic_linker.empty())
+            elf->interpreted = false;
         if (invocation.inputs.empty())
             reading.report(Severity::Error, "err_drv_no_input_files",
                            {"no input files"});

@@ -48,7 +48,10 @@ struct CompileResult {
 struct LinkResult {
     Status status = Status::Failed;
     Diagnostics diagnostics;
+    /* files alone, by path: not the objects that compiles of this process made */
     Dependencies dependencies;
+    /* what LinkOptions::garbage_listed asked for */
+    common::Owned<common::vector<uint8_t>> listing;
 };
 
 struct ArchiveResult {

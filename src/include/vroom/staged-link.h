@@ -7,8 +7,8 @@
  * Boundary: the output is that of Session::link with the same objects: their
  * place is the job's, never the order they came in.  It waits for nothing and
  * knows no compile; who has an object that failed gives the link up.
- * State: the interface and its checks are written; all the work is still done
- * in finish().
+ * State: works, but saves no time yet: all the work is done in finish(), as the
+ * linkers take all their inputs at once.
  * Lifetime: the session, the job and every object's bytes outlive finish().
  * Threads: one at a time.
  */

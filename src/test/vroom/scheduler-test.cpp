@@ -7,7 +7,7 @@
  * Executor, keeps objects in memory, and uses them again when nothing changed.
  * Boundary: a test, not the start of vbuild: no graph file, no dirtiness of
  * files, and the order of the jobs is the order of the commands.
- * Linking is a stub: a build ends where a link has all its objects.  The
+ * The build's directory is made up, so a build ends where a link opens it.  The
  * sources are given, or missing where a compile is to fail.
  *
  *   vroom-scheduler-test              the tests; exit status 0: all hold
@@ -367,7 +367,7 @@ void compiles_all()
     given.sources_give("int shared(int x) { return x + 1; }\n");
     const Counts made = given.run(store, 2, nullptr);
     check(made.compiled == 3 && !made.failed && made.linked == 2 &&
-              given.last_link() == vroom::Status::Unimplemented,
+              given.last_link() == vroom::Status::SystemFailed,
           "with its sources, both links get their objects");
     Scheduler later;
     if (!build_add(later, false))
@@ -387,7 +387,7 @@ void uses_objects_again()
     objects_put(first, store);
     const Counts all = first.run(store, 2, nullptr);
     check(all.reused == 3 && !all.compiled && all.linked == 2 &&
-              first.last_link() == vroom::Status::Unimplemented,
+              first.last_link() == vroom::Status::SystemFailed,
           "with every object at hand, both links reach the linker");
 
     Scheduler second;

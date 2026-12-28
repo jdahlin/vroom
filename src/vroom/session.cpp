@@ -1,6 +1,6 @@
 /*
  * session.cpp: the session and its jobs (vroom/session.h).
- * run() and compile() are written; the link and the archive are stubs.
+ * run(), compile() and link() are written; the archive is a stub.
  */
 #include "vroom/session.h"
 
@@ -8,6 +8,7 @@
 
 #include "compile.h"
 #include "frontend/lex/lex.h"
+#include "link.h"
 #include "vroom/kept.h"
 #include "vroom/prefix.h"
 #include "vroom/serialize.h"
@@ -63,7 +64,10 @@ LinkResult Session::link(const LinkJob &job,
         result.status = Status::Failed;
         return result;
     }
-    result.status = unimplemented(result.diagnostics, "linking");
+    bool is_whole = true;
+    result = link_run(job, objects, is_whole);
+    if (!is_whole)
+        shared_is_whole = false;
     return result;
 }
 

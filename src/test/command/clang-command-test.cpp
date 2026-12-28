@@ -729,7 +729,7 @@ void link_order()
     check(invocation.link.run_directories.size() == 1 &&
               invocation.link.run_directories[0] == "/r",
           "a linker's value in the next -Wl");
-    check(invocation.link.collect_garbage, "-Xlinker");
+    check(invocation.link.collect_garbage == true, "-Xlinker");
     check(invocation.link.kind == vroom::LinkOutput::SharedLibrary &&
               invocation.link.output == "l.so",
           "-shared -o");

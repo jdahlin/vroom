@@ -25,5 +25,9 @@ void records_collect(const diag::Engine &engine, Diagnostics &diagnostics);
    under it, as the layers write them; any other line is a remark */
 void text_collect(std::string_view text, Diagnostics &diagnostics);
 
+/* The same for a linker's: "PROGRAM: error: ..." starts a message, and the
+   lines up to the next one are its notes */
+void linker_text_collect(std::string_view text, Diagnostics &diagnostics);
+
 } // namespace vroom
 #endif

@@ -214,7 +214,10 @@ void links_in_stages()
         vroom::LinkInput{.text = "x.o"},
         vroom::LinkInput{.kind = vroom::LinkInputKind::Library, .text = "m"},
         vroom::CompiledInput{.compile = 1}};
-    const vroom::LinkJob job = {.inputs = {inputs, inputs + 4}};
+    vroom::LinkOptions options;
+    options.output = "vroom-library-test.made"; /* (never made) */
+    const vroom::LinkJob job = {.options = options,
+                                .inputs = {inputs, inputs + 4}};
     vroom::Diagnostics diagnostics;
     vroom::StagedLink link(session, job);
     check(link.object_add(3, {.name = "b.o"}, diagnostics) ==
@@ -229,9 +232,13 @@ void links_in_stages()
     check(link.finish().status == vroom::Status::Failed,
           "a missing object is an error");
     check(link.object_add(0, {.name = "a.o"}, diagnostics) ==
-                  vroom::Status::Ok &&
-              link.finish().status == vroom::Status::Unimplemented,
-          "with all of them it reaches the linker");
+              vroom::Status::Ok,
+          "the last one can come later");
+    const vroom::LinkResult whole = link.finish();
+    check(whole.status == vroom::Status::Failed &&
+              whole.diagnostics.has_error() &&
+              whole.diagnostics.all()[0].id == "linker",
+          "with all of them it reaches the linker (they are no objects)");
     vroom::StagedLink none(session, job);
     check(none.finish().status == vroom::Status::Failed,
           "without any object it does not");
@@ -455,9 +462,10 @@ void stubs_say_so()
           "a compile reaches the reporter, without its source");
 
     const vroom::LinkResult link = session.link({}, {});
-    check(link.status == vroom::Status::Unimplemented &&
-              link.diagnostics.has_error(),
-          "a link is unimplemented");
+    check(link.status == vroom::Status::Failed && link.diagnostics.has_error(),
+          "a link of nothing is an error");
+    check(session.archive({}, {}).status == vroom::Status::Unimplemented,
+          "an archive is unimplemented");
     const command::ParsedCommand parsed =
         command::parse(command::Dialect::Msvc, {});
     check(parsed.status == vroom::Status::Unimplemented &&

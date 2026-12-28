@@ -46,7 +46,8 @@ struct FileRead {
    or a cache needs to know whether to run it again */
 struct Dependencies {
     Storage storage;
-    common::Owned<common::vector<FileRead>> read; /* in first use */
+    common::Owned<common::vector<FileRead>>
+        read; /* in first use; a link's, by path */
     /* paths that were looked for and had no file: one appearing there changes
        the result, which a depfile cannot say */
     common::Owned<common::vector<std::string_view>> absent;
