@@ -478,6 +478,9 @@ Info *info_get(State *state, uint32_t v)
         x->has_object = Object::Ptr, x->object_value = v;
     } else {
         x->term_value = v, x->term_factor = 1;
+        for (uint32_t i = 0; i < state->none; i++)
+            if (state->one[i] == v) /* (the vector loop runs when it is) */
+                x->term_value = 0, x->term_factor = 0, x->constant = 1;
     }
     return x;
 }
@@ -882,11 +885,85 @@ void classify_shift(const State *state, const vir::Insn &in, const Operands &o,
         r->kind = Kind::Vec;
 }
 
+/* whether v counts the rounds of a loop around this one (`v = v + 1`): it is 1 in one of them at
+   most, and as a step the test for that would cost all the others (a sieve's step is a prime) */
+bool value_counts_rounds(const State *state, uint32_t v)
+{
+    const vir::Function *f = state->f;
+    const uint32_t b = state->block_of[v];
+
+    if (f->insns[v].op != vir::Op::Bparam || b == VIR_BLOCK_NONE)
+        return false;
+    const vir::Block &header = f->blocks[b];
+    for (uint32_t i = 0; i < header.predecessor_count; i++) {
+        const uint32_t t =
+            vir::block_terminator(f, f->extra[header.predecessor_first + i]);
+        if (!t || f->insns[t].op != vir::Op::Br)
+            continue;
+        const vir::Insn &next =
+            f->insns[f->extra[f->insns[t].c + (v - header.first)]];
+        int64_t step = 0;
+        if (next.op == vir::Op::Add && next.a == v &&
+            integer_constant(f, next.b, &step) && step)
+            return true;
+    }
+    return false;
+}
+
+/* whether all that the loop does with q is to address memory */
+bool only_addresses(const State *state, uint32_t q, uint32_t depth)
+{
+    const vir::Function *f = state->f;
+
+    if (!depth)
+        return false;
+    for (const uint32_t b : state->loop_blocks_range()) {
+        const vir::Block &block = f->blocks[b];
+        for (uint32_t v = block.first; v < block.first + block.insn_count;
+             v++) {
+            vir::Insn in = f->insns[v];
+            bool reads = false;
+            vir::OperandIterator it =
+                vir::operand_iterator(state->f, &in, false);
+            while (const uint32_t *o = vir::operand_iterator_next(&it))
+                reads = reads || *o == q;
+            if (!reads || (in.op == vir::Op::Ptradd && in.a != q))
+                continue;
+            if ((in.op != vir::Op::Ext && in.op != vir::Op::Add &&
+                 in.op != vir::Op::Mul && in.op != vir::Op::Shl) ||
+                !only_addresses(state, v, depth - 1))
+                return false;
+        }
+    }
+    return true;
+}
+
+/* q is `i * k` that only addresses memory, k an unknown value from outside the loop: the stride of
+   a row or of an interleaved channel, which is often 1.  The vector loop then runs when it is
+   (LLVM versions such a loop too), and it counts as 1: noted in state->one */
+void stride_is_one(State *state, const vir::Insn &in, uint32_t q, Operands &o)
+{
+    if (in.op != vir::Op::Mul || state->none == state->one.size())
+        return;
+    for (const size_t k : {size_t{0}, size_t{1}}) {
+        const std::array<uint32_t, 2> w = {in.a, in.b};
+        if (o[k]->kind != Kind::Inv || o[k]->has_object != Object::None ||
+            info_is_constant(o[k]) || o[1 - k]->kind != Kind::Lin ||
+            defined_in_loop(state, w[k]) || value_counts_rounds(state, w[k]) ||
+            !only_addresses(state, q, 6))
+            continue;
+        state->one[state->none++] = w[k];
+        o[k]->term_value = 0, o[k]->term_factor = 0, o[k]->constant = 1;
+        return;
+    }
+}
+
 /* the kind of a mul or shl */
 void classify_multiplicative(State *state, const vir::Insn &in, uint32_t q,
                              Operands &o, bool allinv, Info *r)
 {
     int kc = -1;
+    stride_is_one(state, in, q, o);
     if (info_is_constant(o[1])) {
         kc = 1;
     } else if (in.op == vir::Op::Mul && info_is_constant(o[0])) {
@@ -2939,31 +3016,6 @@ bool range_compute(State *state, uint32_t x, uint32_t span, uint32_t *lo,
                           back, 0);
     }
     return true;
-}
-
-/* whether v counts the rounds of a loop around this one (`v = v + 1`): it is 1 in one of them at
-   most, and as a step the test for that would cost all the others (a sieve's step is a prime) */
-bool value_counts_rounds(const State *state, uint32_t v)
-{
-    const vir::Function *f = state->f;
-    const uint32_t b = state->block_of[v];
-
-    if (f->insns[v].op != vir::Op::Bparam || b == VIR_BLOCK_NONE)
-        return false;
-    const vir::Block &header = f->blocks[b];
-    for (uint32_t i = 0; i < header.predecessor_count; i++) {
-        const uint32_t t =
-            vir::block_terminator(f, f->extra[header.predecessor_first + i]);
-        if (!t || f->insns[t].op != vir::Op::Br)
-            continue;
-        const vir::Insn &next =
-            f->insns[f->extra[f->insns[t].c + (v - header.first)]];
-        int64_t step = 0;
-        if (next.op == vir::Op::Add && next.a == v &&
-            integer_constant(f, next.b, &step) && step)
-            return true;
-    }
-    return false;
 }
 
 /* nx = p + *K: adds and subtracts of constants on the way from parameter p to its next value.
