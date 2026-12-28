@@ -21,30 +21,9 @@ VPRIV bool code_drop(Lowering *lowering, std::string_view text)
         memcmp(out->p + out->n - text.size(), text.data(), text.size()) != 0)
         return false;
     out->n -= text.size();
-    return true;
-}
-
-/* `i64.const N`, the last line, made an i32's */
-static bool constant_narrow(Lowering *lowering)
-{
-    constexpr std::string_view constant = "\ti64.const\t";
-    common::Buffer *out = lowering->out;
-
-    if (!out->n)
-        return false;
-    size_t start = out->n - 1;
-    while (start && out->p[start - 1] != '\n')
-        start--;
-    const std::string_view last(out->p + start, out->n - start);
-    if (!last.starts_with(constant))
-        return false;
-    /* (a number, not a symbol's address) */
-    char *end = nullptr;
-    const int64_t value = strtoll(out->p + start + constant.size(), &end, 10);
-    if (*end != '\n')
-        return false;
-    out->n = start;
-    integer_constant(lowering, 'i', value);
+    while (!lowering->local_lines.empty() &&
+           lowering->local_lines.back().start >= out->n)
+        lowering->local_lines.pop_back();
     return true;
 }
 
@@ -52,11 +31,7 @@ VPRIV void line(Lowering *lowering, const char *text)
 {
     common::Buffer *out = lowering->out;
 
-    /* (narrowed right after it was widened) */
-    if (!strcmp(text, "i32.wrap_i64") &&
-        (code_drop(lowering, "\ti64.extend_i32_u\n") ||
-         code_drop(lowering, "\ti64.extend_i32_s\n") ||
-         constant_narrow(lowering)))
+    if (line_combine(lowering, text))
         return;
     common::vtext_char_append(out, '\t');
     common::vtext_string_append(out, text);
@@ -67,6 +42,7 @@ VPRIV void line_unsigned(Lowering *lowering, const char *text, uint64_t n)
 {
     common::Buffer *out = lowering->out;
 
+    local_line_record(lowering, text, n);
     common::vtext_char_append(out, '\t');
     common::vtext_string_append(out, text);
     common::vtext_char_append(out, '\t');
@@ -79,13 +55,10 @@ static void computation_lower(Lowering *lowering, uint32_t value);
 /* "\tTYPE.OPERATION\n" */
 static void typed(Lowering *lowering, char letter, const char *operation)
 {
-    common::Buffer *out = lowering->out;
+    std::array<char, 48> text{};
 
-    common::vtext_char_append(out, '\t');
-    common::vtext_string_append(out, letter_name(letter));
-    common::vtext_char_append(out, '.');
-    common::vtext_string_append(out, operation);
-    common::vtext_char_append(out, '\n');
+    snprintf(text.data(), text.size(), "%s.%s", letter_name(letter), operation);
+    line(lowering, text.data());
 }
 
 VPRIV void integer_constant(Lowering *lowering, char letter, int64_t value)
@@ -473,6 +446,10 @@ VPRIV void value_push(Lowering *lowering, uint32_t value)
         computation_lower(lowering, value);
     } else {
         local_get(lowering, value);
+        if (lowering->short_fit[value] & FitUnsigned)
+            line(lowering, "i64.extend_i32_u");
+        else if (lowering->short_fit[value])
+            line(lowering, "i64.extend_i32_s");
     }
 }
 
@@ -480,6 +457,8 @@ VPRIV void value_pop(Lowering *lowering, uint32_t value)
 {
     if (is_short_pointer(lowering, value))
         address_narrow(lowering);
+    else if (lowering->short_fit[value])
+        line(lowering, "i32.wrap_i64");
     local_set(lowering, value);
 }
 
@@ -498,8 +477,11 @@ static char letter_of(const Lowering *lowering, uint32_t value)
 VPRIV void condition_push(Lowering *lowering, uint32_t value)
 {
     value_push(lowering, value);
-    if (letter_of(lowering, value) == 'l')
-        line(lowering, "i64.eqz\n\ti32.eqz");
+    if (letter_of(lowering, value) == 'l') {
+        line(lowering, "i64.eqz");
+        line(lowering, "i32.eqz");
+    }
+    condition_shorten(lowering);
 }
 
 /* the two operands of a binary operation, then it */
@@ -695,7 +677,23 @@ static void integer_compare(Lowering *lowering, const vir::Insn *in)
         typed(lowering, 'i', names[in->flags & 15]);
         return;
     }
-    binary(lowering, in, names[in->flags & 15]);
+    /* (as unsigned numbers of 32 bits, two that are; as signed ones, which
+       are in the same order as unsigned ones of 64 too) */
+    uint32_t code = in->flags & 15;
+    if (type_letter(lowering, lowering->function->insns[in->a].type) == 'l') {
+        const uint8_t fit =
+            value_fit(lowering, in->a) & value_fit(lowering, in->b);
+
+        if (fit) {
+            if (!(fit & FitSigned) && code >= 2 && code <= 5)
+                code += 4;
+            low_push(lowering, in->a);
+            low_push(lowering, in->b);
+            typed(lowering, 'i', names[code]);
+            return;
+        }
+    }
+    binary(lowering, in, names[code]);
 }
 
 static void float_compare(Lowering *lowering, const vir::Insn *in)

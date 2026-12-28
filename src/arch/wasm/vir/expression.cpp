@@ -236,6 +236,80 @@ static bool constant_of(const Lowering *lowering, uint32_t value,
     return true;
 }
 
+/* how the value of 64 bits follows from its low half (Fit, a mask) */
+VPRIV uint8_t value_fit(const Lowering *lowering, uint32_t value)
+{
+    const vir::Insn *in = &lowering->function->insns[value];
+    constexpr uint8_t both = FitUnsigned | FitSigned;
+    int64_t constant = 0;
+
+    switch (in->op) {
+    case vir::Op::Iconst: {
+        uint8_t fit = FitNone;
+
+        constant_of(lowering, value, &constant);
+        if (constant >= 0 && constant <= UINT32_MAX)
+            fit |= FitUnsigned;
+        if (constant >= INT32_MIN && constant <= INT32_MAX)
+            fit |= FitSigned;
+        return fit;
+    }
+    case vir::Op::P2i:
+        if (lowering->is_32)
+            return FitUnsigned;
+        return FitNone;
+    case vir::Op::And:
+        if (constant_of(lowering, in->b, &constant) && constant >= 0 &&
+            constant <= INT32_MAX)
+            return both;
+        return FitNone;
+    case vir::Op::Load:
+    case vir::Op::Ext:
+        if ((in->flags & 3) == 3)
+            return FitNone;
+        if (in->flags & vir::VirInsnFlagMs)
+            return FitSigned;
+        if ((in->flags & 3) < 2)
+            return both;
+        return FitUnsigned;
+    default:
+        return FitNone;
+    }
+}
+
+VPRIV void short_values_find(Lowering *lowering)
+{
+    vir::Function *f = lowering->function;
+    static thread_local common::vector<uint32_t> low, all;
+
+    lowering->short_fit.assign(f->insn_count, 0);
+    if (!lowering->is_32)
+        return;
+    low.assign(f->insn_count, 0);
+    all.assign(f->insn_count, 0);
+    for (uint32_t v = f->constant_count; v < f->insn_count; v++) {
+        vir::Insn *in = &f->insns[v];
+        vir::OperandIterator it = vir::operand_iterator(f, in, false);
+        const bool reads_low = in->op == vir::Op::I2p ||
+                               in->op == vir::Op::Trunc ||
+                               in->op == vir::Op::Ptradd;
+
+        while (const uint32_t *operand = vir::operand_iterator_next(&it)) {
+            if (*operand >= f->insn_count)
+                continue;
+            all[*operand]++;
+            if (reads_low ||
+                (in->op == vir::Op::Icmp && (value_fit(lowering, in->a) &
+                                             value_fit(lowering, in->b)) != 0))
+                low[*operand]++;
+        }
+    }
+    for (uint32_t v = f->constant_count; v < f->insn_count; v++)
+        if (f->insns[v].type == vir::Type::I64 && lowering->place[v] == v &&
+            !is_parameter(lowering, &f->insns[v]) && low[v] * 2 >= all[v])
+            lowering->short_fit[v] = value_fit(lowering, v);
+}
+
 /* the low half of instruction `in`'s value, computed in 32 bits; false:
    that takes more than the operands' low halves */
 VPRIV bool low_compute(Lowering *lowering, const vir::Insn *in)
@@ -324,7 +398,8 @@ VPRIV void low_push(Lowering *lowering, uint32_t value)
         parameter_push(lowering, in, 'i');
         return;
     }
-    if (in->type == vir::Type::Ptr && lowering->is_32 &&
+    if (((in->type == vir::Type::Ptr && lowering->is_32) ||
+         lowering->short_fit[value]) &&
         lowering->locals[value] != UINT32_MAX) {
         local_get(lowering, value);
         return;
@@ -335,8 +410,9 @@ VPRIV void low_push(Lowering *lowering, uint32_t value)
 
 /* the address `value`, on the stack, less what is returned: a constant the
    access itself adds, without wrapping around, as the address space of
-   WebAssembly does not.  Only from a pointer the program has as such: one
-   a pass computed may be below its object. */
+   WebAssembly does not.  A pointer the program has as such is in its object;
+   one a pass computed may be below it, and below 0, but not by a constant
+   the size of the page at 0 that has no object in it. */
 VPRIV uint32_t access_address_push(Lowering *lowering, uint32_t value)
 {
     const vir::Function *f = lowering->function;
@@ -355,6 +431,12 @@ VPRIV uint32_t access_address_push(Lowering *lowering, uint32_t value)
     } else if (in->op == vir::Op::Ptradd && lowering->place[value] != value &&
                constant_of(lowering, in->b, &offset) && offset > 0 &&
                offset <= INT32_MAX) {
+        constexpr int64_t empty_bytes = 1024; /* wasm-ld's --global-base */
+
+        if (offset <= empty_bytes) {
+            address_push(lowering, in->a);
+            return static_cast<uint32_t>(offset);
+        }
         switch (f->insns[in->a].op) {
         case vir::Op::Param:
         case vir::Op::Load:

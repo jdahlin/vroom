@@ -496,6 +496,16 @@ one pointer, and has the scope placement instead.
   is generous on every target: a JSON writer's calls make one object 684 KB
   against 106.  The limits are `codegen/vir/build-attempt.cpp`'s, no
   business of this target.
+- 2026-12-28, **W13: size, in the lowering.**  Locals are numbered once the
+  body is written, only those read, a type's in a row (`locals.cpp`);
+  conditions, comparisons and narrowings are combined with their operands
+  (`peephole.cpp`); an access adds a constant of up to 1024 itself; on wasm32 a
+  number that fits 32 bits has an i32 local; a branch to a block that only
+  returns is a return.  SQLite at `-O2` for wasm32: 1,710,693 bytes of code
+  before, 1,462,780 now, clang 23 1,082,143; after `wasm-opt -O2` 1,328,549,
+  1,181,210 and 961,866.  Left: block arguments copied between locals that
+  could be one, counters of 64 bits over 32-bit addresses, and the inliner
+  above.
 - 2026-12-27, **W15: `packages/ports/ffmpeg-tests`** builds FFmpeg 9.1 with
   threads and simd128 and runs FATE's tests that need no samples, but the
   groups of one per pixel and sample format: 687 tests, in node.  Three are

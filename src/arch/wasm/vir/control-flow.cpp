@@ -49,6 +49,72 @@ static uint32_t last_target(const vir::Function *f, uint32_t block)
     }
 }
 
+/* The branches to a block that only returns are returns: a predecessor's
+   `br` with the result in a local is no shorter.  Not when the frame has to be
+   put back first. */
+VPRIV void returns_spread(vir::Function *f)
+{
+    if (f->slot_count)
+        return;
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        vir::Insn *in = &terminator_of(f, b);
+
+        if (in->op != vir::Op::Br || in->a == b)
+            continue;
+        const vir::Block *target = &f->blocks[in->a];
+        const vir::Insn *result = &terminator_of(f, in->a);
+        const uint32_t parameters_end = target->first + target->parameter_count;
+
+        if (result->op != vir::Op::Ret ||
+            target->insn_count != target->parameter_count + 1)
+            continue;
+        uint32_t count = 0;
+        if (result->c)
+            count = f->extra[result->c];
+        if (count > 1)
+            continue;
+        vir::Insn jump = *result;
+        if (count) {
+            uint32_t value = f->extra[result->c + 1];
+
+            if (value >= target->first && value < parameters_end)
+                value = f->extra[in->c + value - target->first];
+            const std::array<uint32_t, 2> list = {1, value};
+            jump.c = vir::extra_add(f, list.data(), list.size());
+        }
+        *in = jump;
+    }
+}
+
+/* the branches to a block that only branches on: to where it goes */
+static void empty_blocks_skip(vir::Function *f)
+{
+    constexpr uint32_t longest = 8;
+
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        vir::Insn *in = &terminator_of(f, b);
+        vir::OperandIterator it{};
+
+        if (in->op != vir::Op::Br && in->op != vir::Op::Brif &&
+            in->op != vir::Op::Switch)
+            continue;
+        it = vir::operand_iterator(f, in, true);
+        while (uint32_t *target = vir::operand_iterator_next(&it))
+            for (uint32_t k = 0; k < longest; k++) {
+                const vir::Block *block = &f->blocks[*target];
+                const vir::Insn *only = &terminator_of(f, *target);
+
+                if (block->insn_count != 1 || block->parameter_count ||
+                    only->op != vir::Op::Br ||
+                    f->blocks[only->a].parameter_count)
+                    break;
+                *target = only->a;
+            }
+        if (in->op == vir::Op::Brif && in->b == in->c)
+            *in = {.op = vir::Op::Br, .a = in->b};
+    }
+}
+
 /* the blocks in reverse postorder, the last target of each right after it
    when it can be: order (NONE: not reached) and sequence */
 static void blocks_order(Lowering *lowering)
@@ -226,6 +292,8 @@ VPRIV void control_flow_analyse(Lowering *lowering)
         s->is_ladder = terminator_of(f, b).op == vir::Op::Ibr;
     if (s->is_ladder)
         return;
+    empty_blocks_skip(f);
+    f->valid = 0; /* (returns_spread's branches, too) */
     if (!vir::cfg_build(f) || !vir::dominators_build(f))
         fail(lowering, "a malformed control flow graph");
     blocks_order(lowering);
@@ -435,6 +503,7 @@ VPRIV void branch_lower(Lowering *lowering, const vir::Insn *in)
     condition_push(lowering, in->a);
     if (falls_through(lowering, in->b)) {
         line(lowering, "i32.eqz");
+        condition_shorten(lowering);
         jump_if(lowering, in->c);
         return;
     }

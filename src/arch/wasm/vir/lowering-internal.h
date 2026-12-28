@@ -51,6 +51,16 @@ struct Structure {
     uint32_t labels{}, next{};
 };
 
+/* a value of 64 bits that its low half is, extended by either or both */
+inline constexpr uint8_t FitNone = 0, FitUnsigned = 1, FitSigned = 2;
+
+/* a line `local.get`, `.set` or `.tee` of the body */
+struct LocalLine {
+    uint32_t start = 0; /* in the body's text */
+    uint32_t local = 0;
+    char operation = 0; /* g, s or t */
+};
+
 struct Lowering {
     CodegenContext *context{};
     cc::Unit *unit{};
@@ -70,6 +80,11 @@ struct Lowering {
     /* the locals after the parameters, a letter each */
     common::vector<char> local_types;
     uint32_t parameter_count{};
+    /* the body's lines that name a local, and each local's number in the end
+       (locals.cpp) */
+    common::vector<LocalLine> local_lines;
+    common::vector<uint32_t> local_numbers;
+    bool has_assembly{};
     /* per argument group: its first parameter */
     common::vector<uint32_t> group_parameters;
     Signature signature;
@@ -90,6 +105,8 @@ struct Lowering {
      lowest address; UINT64_MAX for the others */
     common::vector<uint64_t> wide_offsets;
     uint32_t scratch_local{}; /* an i64 */
+    /* wasm32, per value of 64 bits whose local is an i32: how it widens (Fit) */
+    common::vector<uint8_t> short_fit;
     /* the result is written through parameter 0 (no sret of VIR's: a
      result of several words, or of a vector) */
     bool result_by_address{};
@@ -124,6 +141,31 @@ struct Lowering {
 };
 
 VPRIV VNORETURN VCOLD void fail(Lowering *lowering, const char *what);
+
+/* peephole.cpp */
+/* whether `text`, an instruction, is written in some shorter way, together
+   with the last ones */
+VPRIV bool line_combine(Lowering *lowering, std::string_view text);
+/* the i32 on the stack is only asked whether it is zero */
+VPRIV void condition_shorten(Lowering *lowering);
+VPRIV std::string_view last_line(const Lowering *lowering);
+
+/* expression.cpp */
+VPRIV uint8_t value_fit(const Lowering *lowering, uint32_t value);
+/* which values' locals are an i32 (short_fit) */
+VPRIV void short_values_find(Lowering *lowering);
+
+/* control-flow.cpp */
+VPRIV void returns_spread(vir::Function *f);
+
+/* locals.cpp */
+/* the line `text` of `local`, about to be written */
+VPRIV void local_line_record(Lowering *lowering, const char *text,
+                             uint64_t local);
+/* once the body is written: local_numbers, and local_types as they are then */
+VPRIV void locals_number(Lowering *lowering);
+/* the body with the locals so numbered */
+VPRIV void body_append(const Lowering *lowering, common::Buffer *out);
 
 /* calls.cpp */
 VPRIV char type_letter(const Lowering *lowering, vir::Type type);

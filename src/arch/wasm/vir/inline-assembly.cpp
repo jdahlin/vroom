@@ -173,6 +173,7 @@ VPRIV void assembly_lower(Lowering *lowering, uint32_t value)
                             f->extra[in->b + 4]);
         return;
     }
+    lowering->has_assembly = true;
     const AstAsmStatement *statement = &lowering->unit->asms[in->a];
     const uint32_t outputs = f->extra[in->b], inputs = f->extra[in->b + 1];
     common::vector<Operand> operands;

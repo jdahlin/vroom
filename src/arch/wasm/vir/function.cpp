@@ -109,6 +109,23 @@ VPRIV void epilogue(Lowering *lowering)
     line(lowering, "global.set\t__stack_pointer");
 }
 
+/* a result, as the signature has it */
+static void return_value_push(Lowering *lowering, uint32_t value)
+{
+    const vir::Function *f = lowering->function;
+    char have = type_letter(lowering, f->insns[value].type);
+
+    const bool narrows = have == 'l' && lowering->signature.result == 'i';
+    if (narrows)
+        low_push(lowering, value);
+    else
+        value_push(lowering, value);
+    if (have == 'i' && lowering->signature.result == 'l')
+        line(lowering, "i64.extend_i32_u");
+    else if (!narrows && have != lowering->signature.result)
+        fail(lowering, "a return of another type than the result's");
+}
+
 static void return_lower(Lowering *lowering, const vir::Insn *in)
 {
     const vir::Function *f = lowering->function;
@@ -140,18 +157,7 @@ static void return_lower(Lowering *lowering, const vir::Insn *in)
     } else if (lowering->signature.result) {
         if (count != 1)
             fail(lowering, "a return of several values");
-        uint32_t value = f->extra[in->c + 1];
-        char have = type_letter(lowering, f->insns[value].type);
-
-        const bool narrows = have == 'l' && lowering->signature.result == 'i';
-        if (narrows)
-            low_push(lowering, value);
-        else
-            value_push(lowering, value);
-        if (have == 'i' && lowering->signature.result == 'l')
-            line(lowering, "i64.extend_i32_u");
-        else if (!narrows && have != lowering->signature.result)
-            fail(lowering, "a return of another type than the result's");
+        return_value_push(lowering, f->extra[in->c + 1]);
     }
     epilogue(lowering);
     line(lowering, "return");
@@ -532,6 +538,8 @@ static uint32_t letter_index(char letter)
 /* the letter of a value's local: an address is one of the machine's */
 static char local_letter(const Lowering *lowering, const vir::Insn *in)
 {
+    if (lowering->short_fit[in - lowering->function->insns])
+        return 'i';
     if (in->type == vir::Type::Ptr)
         return address_letter(lowering);
     return type_letter(lowering, in->type);
@@ -725,8 +733,9 @@ static void debug_frame_store(Lowering *lowering, uint32_t s)
     /* (all in the function's scope: no address of a block's is printed) */
     for (CodegenDebugLocal &local : e->debug_locals)
         local.scope = 0;
-    if (lowering->frame_bytes && lowering->frame_local < 128)
-        base = static_cast<uint8_t>(lowering->frame_local);
+    const uint32_t frame = lowering->local_numbers[lowering->frame_local];
+    if (lowering->frame_bytes && frame < 128)
+        base = static_cast<uint8_t>(frame);
     codegen_debug_frame_store(e, s, base,
                               static_cast<int64_t>(lowering->frame_bytes), 0);
 }
@@ -864,6 +873,8 @@ VPRIV bool wasm_vir_function_lower(CodegenContext *e, uint32_t s,
     lowering.function = &builder->f;
     lowering.out = &body;
     lowering.local_types.clear();
+    lowering.local_lines.clear();
+    lowering.has_assembly = false;
     lowering.declared.clear();
     lowering.declarations.clear();
     lowering.library_declared.clear();
@@ -914,7 +925,10 @@ VPRIV bool wasm_vir_function_lower(CodegenContext *e, uint32_t s,
         lowering.resume_local = wasm::local_new(&lowering, 'i');
         lowering.setjmp_value_local = wasm::local_new(&lowering, 'i');
     }
+    if (!lowering.setjmp_count && !lowering.has_invoke && !has_alloca)
+        wasm::returns_spread(lowering.function);
     wasm::expressions_find(&lowering);
+    wasm::short_values_find(&lowering);
     wasm::locals_assign(&lowering);
     wasm::frame_lay_out(&lowering);
     wasm::control_flow_analyse(&lowering);
@@ -928,6 +942,7 @@ VPRIV bool wasm_vir_function_lower(CodegenContext *e, uint32_t s,
             common::buffer_format_append(&body, ", %u\n", ++unreached);
         }
 
+    wasm::locals_number(&lowering);
     /* the chunk: the header, the functions named, the locals, the body */
     common::Buffer *b = &e->out;
     size_t start = b->n;
@@ -955,7 +970,7 @@ VPRIV bool wasm_vir_function_lower(CodegenContext *e, uint32_t s,
         wasm::debug_frame_store(&lowering, s);
         common::buffer_format_append(b, ".Lfb%u:\n", s);
     }
-    common::vtext_append(b, body.p, body.n);
+    wasm::body_append(&lowering, b);
     if (c->o->debug)
         common::buffer_format_append(b, ".Lfe%u:\n", s);
     wasm::exception_table_append(&lowering, b);
