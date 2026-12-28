@@ -1556,7 +1556,7 @@ void prefix_hide(pp::Context *p)
         common::region_alloc(&p->permanent_region, s->hidden_ids));
     memset(s->guards, 0, s->hidden_ids);
     for (uint32_t i = 0; i < s->files.size(); i++) {
-        bool fresh;
+        bool fresh = false;
         uint32_t guard =
             pp::skeleton_get(s->files[i].file, &fresh)->guard_macro;
 
