@@ -23,9 +23,11 @@
 // have ended is compiled alone, by the caller.
 #include "unit-watch.h"
 #include "vbuild.h"
+#include "port/clock.h"
 #include "port/file.h"
 
 #include <fcntl.h>
+#include <poll.h>
 #include <signal.h>
 #include <spawn.h>
 #include <sys/mman.h>
@@ -36,6 +38,7 @@
 #include <time.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <array>
 #include <cctype>
 #include <cerrno>
@@ -60,7 +63,8 @@ namespace vbuild
 namespace
 {
 
-// What a child tells of its compile, after the server's 'F' (forked)
+// What a child tells of its compile, after the server's 'F' (forked) and its
+// own process number
 struct ChildRecord {
     int32_t status;
     int32_t missed;
@@ -373,6 +377,9 @@ void become_job(Request &request, driver::BoundaryFiles *files)
     cplusplus::process_ends_after_job = true;
     port::process_shares_job = true;
     server.record = request.record;
+    const pid_t self = getpid();
+    (void)port::file_write_all(
+        server.record, reinterpret_cast<const char *>(&self), sizeof self);
     server.names = std::move(request.names);
     files->main_file = server.names[0].c_str();
     files->output_file = name_or_none(server.names[1]);
@@ -713,7 +720,9 @@ SharedGroup::~SharedGroup()
     end();
 }
 
-// (mu held, or no job left) The server is told to end, and waited for
+// (mu held, or no job left) The server is ended, and waited for: it waits
+// for a job, or analyses what no job asks for any more.  Killed: one that is
+// stopped would not end by itself
 void SharedGroup::end()
 {
     if (requests >= 0) {
@@ -722,6 +731,7 @@ void SharedGroup::end()
     }
     if (process <= 0)
         return;
+    kill(process, SIGKILL);
     int status = 0;
     struct rusage ru;
     std::memset(&ru, 0, sizeof ru);
@@ -770,6 +780,40 @@ bool SharedGroup::start(const std::string &cwd)
     requests = ends[0];
     process = pid;
     return true;
+}
+
+int64_t monotonic_ms()
+{
+    return int64_t(port::clock_seconds() * 1000);
+}
+
+// `fd` has something to read, or its other end is closed, before the clock
+// is at `until` (0: no limit).  A process ends itself after shared_time_limit
+// (compile_server, become_job), but not one that is stopped
+bool answers(int fd, int64_t until)
+{
+    for (;;) {
+        int wait = -1;
+        if (until)
+            wait = int(std::clamp<int64_t>(until - monotonic_ms(), 0, 1 << 30));
+        struct pollfd asked = {.fd = fd, .events = POLLIN, .revents = 0};
+        int n = poll(&asked, 1, wait);
+        if (n > 0)
+            return true;
+        if (n == 0 && monotonic_ms() >= until)
+            return false;
+        if (n < 0 && errno != EINTR)
+            return true;
+    }
+}
+
+// when a process asked something now is taken for stopped: it would have
+// ended itself 2 seconds before
+int64_t answer_until()
+{
+    if (!shared_time_limit)
+        return 0;
+    return monotonic_ms() + (int64_t(shared_time_limit) + 2) * 1000;
 }
 
 // The job's compile as a child of the group's server.  The answer says
@@ -858,18 +902,36 @@ SharedResult SharedGroup::ask(const std::string &cwd, const SharedJob &job,
     // (first that there is a child, which the server says before it forks:
     // others may find the server gone while this one runs)
     char answer[1 + sizeof(ChildRecord)];
-    ssize_t begins;
-    do {
-        begins = read(record[0], answer, 1);
-    } while (begins < 0 && errno == EINTR);
+    ssize_t begins = 0;
+    if (answers(record[0], answer_until())) {
+        do {
+            begins = read(record[0], answer, 1);
+        } while (begins < 0 && errno == EINTR);
+    }
     size_t have = size_t(std::max<ssize_t>(begins, 0));
     if (have) {
         std::lock_guard<std::mutex> lock(mu);
         if (process == served)
             forked++;
     }
+    // (then its process, which the child says first)
+    pid_t child_process = 0;
+    const int64_t until = answer_until();
+    bool stopped = false;
+    if (have && answers(record[0], until)) {
+        ssize_t n;
+        do {
+            n = read(record[0], &child_process, sizeof child_process);
+        } while (n < 0 && errno == EINTR);
+        if (n != sizeof child_process)
+            child_process = 0;
+    }
     char buf[65536];
-    for (;;) {
+    while (have) {
+        if (!answers(output[0], until)) {
+            stopped = true;
+            break;
+        }
         ssize_t n = read(output[0], buf, sizeof buf);
         if (n < 0 && errno == EINTR)
             continue;
@@ -878,7 +940,11 @@ SharedResult SharedGroup::ask(const std::string &cwd, const SharedJob &job,
         r->output.append(buf, size_t(n));
     }
     close(output[0]);
-    while (have && have < sizeof answer) {
+    while (have && !stopped && have < sizeof answer) {
+        if (!answers(record[0], until)) {
+            stopped = true;
+            break;
+        }
         ssize_t n = read(record[0], answer + have, sizeof answer - have);
         if (n < 0 && errno == EINTR)
             continue;
@@ -886,10 +952,13 @@ SharedResult SharedGroup::ask(const std::string &cwd, const SharedJob &job,
             break;
         have += size_t(n);
     }
+    // (it has not closed its end: the process is still that child)
+    if (stopped && child_process > 0)
+        kill(child_process, SIGKILL);
     close(record[0]);
     if (have == 0) {
         // the server ended before this job: its -include files do not
-        // compile to a boundary, or they changed
+        // compile to a boundary, or they changed; or it is stopped
         std::lock_guard<std::mutex> lock(mu);
         gone(served);
         r->output.clear();

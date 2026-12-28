@@ -54,7 +54,8 @@ directory's time for one that was not there, and each link that leads to no file
 `failed` or `no-server`.
 
 A server or a child that dies, or takes longer than `--shared-time-limit=SECONDS` (300), is no
-result: its compiles run alone (`failed`, reason `ended`).
+result: its compiles run alone (`failed`, reason `ended`).  Each ends itself then; one that does
+not, being stopped (SIGSTOP), is killed by vbuild 2 seconds later.
 
 `--verify-shared` runs each shared command alone as well and compares the exit status, what was
 printed, the object and the depfile; a difference fails the build and keeps both copies.  It
@@ -70,7 +71,7 @@ The interface is `PrefixWatch` in `include/frontend/cplusplus/prefix-fact.h`.  A
 |---|---|
 | `macro` | reads a macro as another than it was when the shared file was read, or uses the guard of a file it has not reached |
 | `included-after-macros` | defined a macro, which no shared file defines, whose name is in the text of a header it includes later |
-| `included-nested` | includes a shared file inside braces, `extern "C"`, or a `#pragma pack` or visibility |
+| `included-within` | includes a shared file with something else in effect around it than where it was read |
 | `depends-on` | uses a declaration, definition or default argument of a file not reached by then, or finds a function that an unreached file's hides |
 | `altered` | uses an entity that an unreached file gave an attribute, `inline`, an explicit instantiation or a specialization |
 | `found-since` | declares a function that a lookup made for the headers would have found |
@@ -82,10 +83,19 @@ and included, in order.  At the boundary the macros go back to what they were be
 unit reaches a file, its record is replayed and each read compared
 (`frontend/pp/translation-unit.cpp`).  A read is any name met in a line that was not skipped, a
 macro or not: a header read before another's `#define long int` is not that of a unit which
-includes the two the other way.  The depfile's entries come out in the unit's order.  Of
+includes the two the other way.  A `#define` that would replace another macro of the unit's is
+a miss too: alone it is a warning.  The depfile's entries come out in the unit's order.  Of
 an `#ifndef X`, `typedef`, `#define X` that several files have, each file's is run
 (`PrefixDeclaredOnce`), so whichever the unit reaches declares it.  One in a namespace declares
 another name: then a unit with the macro defined before is a miss.
+
+**What is around an `#include`.**  Pragmas and what their pops would give back, pushed macros, open
+braces and language linkage, a declaration begun, the system-header state: `prefix-fact.h` lists
+all that the front end carries into a file and how each is compared, with where the file was read
+or, below another shared file, where that one included it.  A shared file that does not leave it as
+it found it ends the server.  Linkage counts only for a file with a function or a variable: glibc's
+`bits/` headers of typedefs are included both ways, and counting it for all left 230 files of
+Skia's 551 shared instead of 503.
 
 **What an answer leans on.**  The headers' own analysis is checked too: for each file the unit
 reaches, what its declarations asked must hold with what the unit has reached by then.  So must
@@ -137,8 +147,8 @@ depfile is equal.
 
 | | Plain | Shared | Files that shared |
 |---|---:|---:|---:|
-| Skia, `libskia` | 1,184 G | **312 G** | 506 of 551 (92 %) |
-| Skia, `dm` | not measured | 1,820 G | 1,543 of 1,787 (86 %) |
+| Skia, `libskia` | 1,184 G | **315 G** | 503 of 551 (91 %) |
+| Skia, `dm` | not measured | 1,828 G | 1,541 of 1,787 (86 %) |
 | Stockfish 17.1 | 84.8 G | **52.1 G** | 21 of 23 |
 
 Time and memory of the same builds, the median of three runs, all processes counted (the
@@ -208,8 +218,9 @@ preprocessor's tables, and only the analysis knows what it looked up.
   that wait.  Less often would let a header pass that was written meanwhile.
 - An explicit instantiation definition in a shared file is emitted by every unit, so each file
   that does not include it is a miss.  Exact, and rare.
-- 41 files of `dm` are `found-since`, not traced.  A file included in `extern "C"` is a miss also
-  when that changes nothing.
+- 41 files of `dm` are `found-since`, not traced.  A file with a
+  function, included in `extern "C"` by one and outside by another, is a miss also when each
+  function says its linkage itself.
 - The order of messages with a stop differs from the plain compile's for the parser's warnings;
   vbuild does not see it, as a compile that prints is a miss.
 - `share_from` and the snapshots of `stable-array.h` are left of the first design (TODO.md,

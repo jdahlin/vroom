@@ -29,6 +29,41 @@
  *    pp::prefix_name_read or prefix_macro_read, also when it finds none
  *  - what a declaration leaves for the lowering outside the scopes (assembly
  *    at file scope) has its place, and is left out beyond the unit
+ *
+ * Around an #include: what the front end carries from the text before an
+ * #include into the file, and from the file to the text after it.  Of each,
+ * either the file was read with the same as the unit has there, or the unit is
+ * compiled alone (ReachedWithin, unless another is named).  Something new that
+ * a directive, a pragma or a token leaves for later text goes on this list, into
+ * the comparison, and into a file src/test/vbuild/boundary/within-*.cpp.
+ *  - the layout pragmas (pack, ms_struct, options align, vtordisp, init_seg),
+ *    GCC visibility, clang attribute push, the floating-point environment:
+ *    the value and each one that a pop would give back
+ *    (SourceFiles::pragmas_hash)
+ *  - weak and redefine_extname: none before it in the unit
+ *  - GCC diagnostic: the state and each one that a pop would give back
+ *  - push_macro: only for a file with a pop_macro of what it did not push,
+ *    and then none pushed in the unit
+ *  - the system-header state: the same, a system header or not
+ *  - the place on the search path: the same, for a file with an #include_next
+ *    or __has_include_next
+ *  - open braces: none, or the same linkage; for a file without a function or
+ *    variable, any linkage.  In other braces a file is only what it was in
+ *    those
+ *  - a declaration begun: none
+ *  - macros: each the file reads (MacroUsed, ReachedAfterMacros), and each it
+ *    defines that the unit has as another, which is a warning (MacroUsed);
+ *    __INCLUDE_LEVEL__ is another in the unit always
+ *  - the path (ReachedByOtherPath)
+ *  - include guards and #pragma once: a file is the unit's from the first
+ *    #include of it on (Reached)
+ *  - __COUNTER__, __DATE__, __TIME__, __TIMESTAMP__, __BASE_FILE__: no
+ *    -include file expands one, or nothing is shared
+ * After it: each -include file, and each file that one includes, leaves all of
+ * this as it found it but macros, or nothing is shared (pp::prefix_unbalanced;
+ * and a floating-point pragma, which the lowering of the whole unit goes by).
+ * The other pragmas (poison, STDC FP_CONTRACT, optimize, section, ...) keep
+ * nothing that vcc acts on.
  */
 #pragma once
 #include <cstddef>
@@ -46,9 +81,9 @@ enum class PrefixFact : uint8_t {
     /* ... by another path than the -include files did: __FILE__, and what the
        file includes from beside it, are named otherwise */
     ReachedByOtherPath,
-    /* ... inside braces, or with a #pragma pack or visibility in effect:
-       the file was read outside them */
-    ReachedNested,
+    /* ... with something else in effect around the #include than where the
+       file was read: see "around an #include" above */
+    ReachedWithin,
     /* the macro `path` (its name) is read otherwise than without the
        -include files: by the unit, defined by a file it had not included by
        then; or by a file the unit reaches, which was read with the macro as

@@ -338,25 +338,35 @@ struct LeadingPart {
 };
 
 /* compile.h, prefix_watch: the files the unit reaches, each with the number
-   of tokens the unit had when it did, told as Reached now and, once the
-   tokens are all made, as what they were reached within */
+   of tokens the unit had when it did, told as Reached; and for the
+   preprocessor, what the front end has in effect at an #include, of the unit
+   or of an -include file (pp::PrefixWithin) */
 struct PrefixReached {
     const CplusplusCompileOptions *options;
     TokenStream &tokens;
-    struct File {
-        const char *path;
+    /* the braces open after the tokens below `counted`: each as what a
+       declaration in them has of it */
+    static constexpr uint32_t LinkageCplusplus = 0, LinkageC = 1, Other = 2;
+    OwnedArray<uint32_t> braces;
+    uint32_t counted = 0;
+    /* the #includes at file scope, or in a linkage-specification: where a
+       declaration has to begin (begins_declarations) */
+    struct Include {
+        const char *path; /* the file's, of one the unit reaches */
         uint32_t position;
     };
-    OwnedArray<File> files;
-    /* the unit's first token */
-    uint32_t first = 0;
+    OwnedArray<Include> includes;
+    /* from the boundary on: the #pragma weak and redefine_extname before it,
+       of the -include files */
+    bool in_unit = false;
+    size_t symbol_pragmas = 0;
 
     static uint32_t shown(void *context, const char *path, bool macros_changed,
-                          bool path_differs)
+                          bool path_differs, bool within_differs)
     {
         auto &reached = *static_cast<PrefixReached *>(context);
         auto position = static_cast<uint32_t>(reached.tokens.made());
-        reached.files.append({.path = path, .position = position});
+        reached.includes.append({.path = path, .position = position});
         reached.tell(cplusplus::PrefixFact::Reached, path, position);
         if (macros_changed)
             reached.tell(cplusplus::PrefixFact::ReachedAfterMacros, path,
@@ -364,36 +374,150 @@ struct PrefixReached {
         if (path_differs)
             reached.tell(cplusplus::PrefixFact::ReachedByOtherPath, path,
                          position);
+        if (within_differs)
+            reached.tell(cplusplus::PrefixFact::ReachedWithin, path, position);
         return position;
     }
     void tell(cplusplus::PrefixFact fact, const char *path, uint32_t position)
     {
         options->prefix_watch->tell(fact, path, position);
     }
-    /* [dcl.link], [namespace.def], #pragma pack: a file reached with a
-       brace open or a layout or visibility pragma in effect has its
-       declarations inside them */
-    void nested()
+
+    static pp::PrefixWithin within(void *context)
     {
-        int32_t depth = 0;
-        uint32_t at = first;
-        LayoutPragmas outside = tokens.layout_pragma_at(TokenIndex(first));
-        for (const File &file : files) {
-            for (; at < file.position; at++) {
+        return static_cast<PrefixReached *>(context)->now();
+    }
+    /* the pragmas, and [dcl.link], [namespace.def]: what is open around the
+       next token.  Two places in linkage-specifications of one language are
+       the same; any other place in braces, or in the middle of a declaration,
+       is only itself */
+    pp::PrefixWithin now()
+    {
+        const auto made = static_cast<uint32_t>(tokens.made());
+        for (; counted < made; counted++) {
+            PreprocessingOpOrPunc punctuator =
+                tokens[TokenIndex(counted)].op_or_punc;
+            if (punctuator == PreprocessingOpOrPunc::LeftBrace)
+                braces.append(brace(counted));
+            else if (punctuator == PreprocessingOpOrPunc::RightBrace &&
+                     !braces.empty())
+                braces.resize(braces.size() - 1);
+        }
+        uint32_t scope = LinkageCplusplus;
+        for (uint32_t open : braces) {
+            scope = open;
+            if (open >= Other)
+                break;
+        }
+        if (scope < Other && !between_declarations(made))
+            scope = Other + made;
+        if (scope < Other && !in_unit)
+            includes.append({.path = "", .position = made});
+        size_t asked = 0;
+        if (in_unit)
+            asked = tokens.files.symbol_pragmas.size() - symbol_pragmas;
+        uint32_t other = 0;
+        if (scope >= Other)
+            other = scope;
+        return {.in_effect =
+                    common::hash_combine(common::hash_combine(other, asked),
+                                         tokens.files.pragmas_hash()),
+                .tokens = made,
+                .c_linkage = scope == LinkageC};
+    }
+    /* [dcl.link]/1: functions and variables have a language linkage.  A file
+       has none for certain when it is typedefs, and classes and enumerations
+       without a friend, a template or a declarator (/5: the members' names
+       have none) */
+    static bool has_linkage(void *context, uint32_t from)
+    {
+        TokenStream &tokens = static_cast<PrefixReached *>(context)->tokens;
+        const auto made = static_cast<uint32_t>(tokens.made());
+        while (from < made) {
+            if (tokens.spells(TokenIndex(from), "__extension__")) {
+                from++;
+                continue;
+            }
+            const bool names_type = tokens.spells(TokenIndex(from), "typedef");
+            if (!names_type && !tokens.spells(TokenIndex(from), "struct") &&
+                !tokens.spells(TokenIndex(from), "union") &&
+                !tokens.spells(TokenIndex(from), "enum"))
+                return true;
+            const uint32_t first = from;
+            uint32_t depth = 0;
+            for (;; from++) {
+                if (from == made || tokens.spells(TokenIndex(from), "friend") ||
+                    tokens.spells(TokenIndex(from), "template"))
+                    return true;
                 PreprocessingOpOrPunc punctuator =
-                    tokens[TokenIndex(at)].op_or_punc;
+                    tokens[TokenIndex(from)].op_or_punc;
                 if (punctuator == PreprocessingOpOrPunc::LeftBrace)
                     depth++;
                 else if (punctuator == PreprocessingOpOrPunc::RightBrace)
                     depth--;
+                else if (punctuator == PreprocessingOpOrPunc::Semicolon &&
+                         !depth)
+                    break;
             }
-            if (depth ||
-                tokens.layout_pragma_at(TokenIndex(file.position)) != outside ||
-                tokens.visibility_pragma_at(TokenIndex(file.position)) !=
-                    PragmaVisibility::None)
-                tell(cplusplus::PrefixFact::ReachedNested, file.path,
-                     file.position);
+            /* `struct A;`, `struct A { ... };` */
+            if (!names_type && from != first + 2 &&
+                tokens[TokenIndex(from - 1)].op_or_punc !=
+                    PreprocessingOpOrPunc::RightBrace)
+                return true;
+            from++;
         }
+        return false;
+    }
+    uint32_t brace(uint32_t at)
+    {
+        if (at < 2 || !tokens.spells(TokenIndex(at - 2), "extern"))
+            return Other + at;
+        if (tokens.spells(TokenIndex(at - 1), "\"C\""))
+            return LinkageC;
+        if (tokens.spells(TokenIndex(at - 1), "\"C++\""))
+            return LinkageCplusplus;
+        return Other + at;
+    }
+    /* the token before `at` can end a declaration */
+    bool between_declarations(uint32_t at)
+    {
+        if (!at)
+            return true;
+        PreprocessingOpOrPunc last = tokens[TokenIndex(at - 1)].op_or_punc;
+        return last == PreprocessingOpOrPunc::Semicolon ||
+               last == PreprocessingOpOrPunc::RightBrace ||
+               last == PreprocessingOpOrPunc::LeftBrace;
+    }
+    /* ... and once the declarations are parsed: an #include behind a `}` that
+       did not end one (`struct A {}`, #include, `a;`).  Gives its file, or
+       none */
+    Optional<const char *> in_declaration(const SyntaxTree &tree,
+                                          const OwnedArray<NodeIndex> &of) const
+    {
+        uint32_t i = 0;
+        for (const Include &include : includes) {
+            while (i < of.size() &&
+                   tree[of[i]].end_token.index() <= include.position)
+                i++;
+            if (i < of.size() && is_within(tree, of[i], include.position))
+                return include.path;
+        }
+        return none_value;
+    }
+    static bool is_within(const SyntaxTree &tree, NodeIndex node, uint32_t at)
+    {
+        const SyntaxNode &n = tree[node];
+        if (at <= n.first_token.index() || at >= n.end_token.index())
+            return false;
+        if (n.kind != SyntaxKind::LinkageSpecification &&
+            n.kind != SyntaxKind::DeclarationSeq)
+            return true;
+        for (uint32_t i = 0; i < n.child_count; i++) {
+            SyntaxChild child = tree.children(node)[i];
+            if (!child.is_token() && is_within(tree, child.node(), at))
+                return true;
+        }
+        return false;
     }
 };
 
@@ -411,6 +535,9 @@ static bool leading_part(const CplusplusCompileOptions *o, pp::Context *p,
 {
     if (o->prefix_watch) {
         pp::prefix_track(p);
+        pp::prefix_around_set(p, {.within = PrefixReached::within,
+                                  .has_linkage = PrefixReached::has_linkage,
+                                  .context = &reached});
         analysis.watched_by(*o->prefix_watch);
     }
     OwnedArray<NodeIndex> leading;
@@ -431,10 +558,12 @@ static bool leading_part(const CplusplusCompileOptions *o, pp::Context *p,
             *o->boundary_missed = true;
         }
     }
-    /* (one that a file leaves in effect would be in effect in a unit that
-       does not include that file) */
+    /* (what a file leaves in effect would be in effect in a unit that does
+       not include that file) */
     if (o->prefix_watch &&
-        (tokens.files.pragmas_in_effect() || pp::pragmas_in_effect(p))) {
+        (tokens.files.pragmas_in_effect() || pp::pragmas_in_effect(p) ||
+         pp::prefix_unbalanced(p) ||
+         reached.in_declaration(*parse.tree, leading))) {
         part.missed = true;
         *o->boundary_missed = true;
     }
@@ -443,8 +572,11 @@ static bool leading_part(const CplusplusCompileOptions *o, pp::Context *p,
     if (o->prefix_watch && part.analysed) {
         pp::prefix_hide(p);
         pp::prefix_shown_set(p, PrefixReached::shown, &reached);
-        reached.first = static_cast<uint32_t>(tokens.made());
-        analysis.unit_begins(reached.first);
+        const auto first = static_cast<uint32_t>(tokens.made());
+        reached.includes.resize(0);
+        reached.in_unit = true;
+        reached.symbol_pragmas = tokens.files.symbol_pragmas.size();
+        analysis.unit_begins(first);
     }
     /* (the text styles keep the last message back until the next) */
     diag::pending_text_flush(pp::diagnostics(p));
@@ -501,7 +633,10 @@ analyse_translation_unit(const CplusplusCompileOptions *o, pp::Context *p,
     /* 1: the parse */
     (*parse.parser).translation_unit();
     if (o->prefix_watch) {
-        reached.nested();
+        OwnedArray<NodeIndex> declarations;
+        (*parse.tree).declarations(&declarations);
+        if (auto path = reached.in_declaration(*parse.tree, declarations))
+            reached.tell(cplusplus::PrefixFact::ReachedWithin, *path, 0);
         const char *macro = pp::prefix_hidden_macro(p);
         if (!*macro && leading.analysed)
             macro = pp::prefix_macro_read_otherwise(p);

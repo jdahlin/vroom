@@ -50,11 +50,15 @@
  *   named       named-*.cpp with named.h, which has using-declarations of functions that are named and not
  *               called, and a typedef that two files declare once, one of them in a namespace
  *   instantiated  instantiated-*.cpp with instantiated.h, a file of which instantiates a template explicitly
- *   packed, weakened, diagnosed   with a file that leaves a #pragma in effect: nothing is shared
+ *   within      within-*.cpp with within.h: what is in effect around an #include (pragmas, macros pushed, braces,
+ *               a declaration begun, a system header) is in the unit what it was where the file was read, or the
+ *               unit is missed
+ *   packed, weakened, diagnosed, rounded, unbalanced, counted   with a file that leaves a #pragma in effect,
+ *               for the next file or for the whole unit, or has a __COUNTER__: nothing is shared
  *   renamed     renamed-*.cpp with renamed.h, whose headers define macros that the text of others of them names
  *   language    language-*.cpp compiled as C: nothing is shared, each is its own object
- *   time-limit, killed-child, killed-server   slow-*.cpp with slow.h: --shared-time-limit=1 or a command of the
- *               build ends a compile, or the server, and the build is still the compiles alone
+ *   time-limit, killed-child, killed-server, stopped-child, stopped-server   slow-*.cpp with slow.h:
+ *               --shared-time-limit=1 or a command of the build ends a compile, or the server, or stops it, and the build is still the compiles alone
  *   differs     differs-*.cpp with differs.h, one of which has __TIME__: --verify-shared fails the build
  * A build is run at -j 1, and at -j 6 with --verify-shared, which leaves the output of the compile alone in place:
  * the first run is the one that compares what a child wrote.
@@ -125,16 +129,24 @@ struct Build {
         TimeLimit,   /* --shared-time-limit=1 */
         KilledChild, /* a command of the build kills one */
         KilledServer,
+        StoppedChild, /* ... stops one, which then does nothing */
+        StoppedServer,
         Differs, /* --verify-shared is to fail */
     };
     Disturbed disturbed = Disturbed::No;
     char *directory = nullptr;
 };
 
+bool stops(const Build &build)
+{
+    return build.disturbed == Build::Disturbed::StoppedChild ||
+           build.disturbed == Build::Disturbed::StoppedServer;
+}
+
 bool kills(const Build &build)
 {
     return build.disturbed == Build::Disturbed::KilledChild ||
-           build.disturbed == Build::Disturbed::KilledServer;
+           build.disturbed == Build::Disturbed::KilledServer || stops(build);
 }
 
 /* the rule of a command that ends a child of the server, or the server when
@@ -146,7 +158,7 @@ constexpr const char *kill_rule =
     "grep -qs compile-server /proc/$$s/cmdline || continue; "
     "for c in $$(cat /proc/$$s/task/$$s/children); do "
     "sleep 0.2; test -d /proc/$$c || continue; "
-    "kill -KILL $$%s && touch $out && exit 0; "
+    "kill -%s $$%s && touch $out && exit 0; "
     "done; done; sleep 0.01; done\n";
 
 void flags_of(const Build &build, const Unit &unit,
@@ -178,8 +190,12 @@ void flags_of(const Build &build, const Unit &unit,
         flags->push_back(text_dup(flag));
     if (build.oversized && !strcmp(unit.expect, "no-server"))
         flags->push_back(text_format("-DOVERSIZED=%067000d", 0));
-    if (build.added)
+    if (build.added) {
+        /* (a file beside the unit is found by the search path too) */
+        flags->push_back(text_dup("-I"));
+        flags->push_back(text_dup(suite.fixtures));
         return;
+    }
     flags->push_back(text_dup("-include"));
     flags->push_back(text_dup(unit.prefix));
 }
@@ -357,9 +373,13 @@ char *build_and_compare(Build &build, int jobs)
     }
     if (kills(build)) {
         const char *victim = "c";
-        if (build.disturbed == Build::Disturbed::KilledServer)
+        if (build.disturbed == Build::Disturbed::KilledServer ||
+            build.disturbed == Build::Disturbed::StoppedServer)
             victim = "s";
-        fprintf(f, kill_rule, victim);
+        const char *signal_name = "KILL";
+        if (stops(build))
+            signal_name = "STOP";
+        fprintf(f, kill_rule, signal_name, victim);
         fprintf(f, "build %s/rewritten: kill\n", directory);
     }
     if (build.changed) {
@@ -412,6 +432,9 @@ char *build_and_compare(Build &build, int jobs)
         verify = "--verify-shared=100%";
     if (build.disturbed == Build::Disturbed::TimeLimit)
         verify = "--shared-time-limit=1";
+    /* (more than a compile takes: what is left waiting is what is stopped) */
+    if (stops(build))
+        verify = "--shared-time-limit=4";
     char *command =
         text_format("cd '%s' && rm -rf .vbuild && timeout 120 '%s' %s %s -k 0 "
                     "-j %d -d report=report.tsv 2>&1",
@@ -435,7 +458,8 @@ char *build_and_compare(Build &build, int jobs)
     }
     if (build.disturbed != Build::Disturbed::No) {
         const char *ended = "ended\tfailed\n";
-        if (build.disturbed == Build::Disturbed::KilledServer)
+        if (build.disturbed == Build::Disturbed::KilledServer ||
+            build.disturbed == Build::Disturbed::StoppedServer)
             ended = "\tno-server\n";
         if (!strstr(report, ended))
             return text_format("-j %d: nothing was ended\n%s\n%s", jobs, report,
@@ -680,6 +704,8 @@ enum class How {
     TimeLimit,
     KilledChild,
     KilledServer,
+    StoppedChild,
+    StoppedServer,
     Differs,
     Chosen
 };
@@ -688,7 +714,7 @@ struct Kind {
     const char *fixtures;
     How how;
 };
-constexpr std::array<Kind, 35> kinds = {{
+constexpr std::array<Kind, 41> kinds = {{
     {.tag = "cxx-run", .fixtures = "", .how = How::Named},
     {.tag = "warn", .fixtures = "warn", .how = How::Named},
     {.tag = "dated", .fixtures = "dated", .how = How::Named},
@@ -716,6 +742,10 @@ constexpr std::array<Kind, 35> kinds = {{
     {.tag = "altered", .fixtures = "altered", .how = How::Added},
     {.tag = "instantiated", .fixtures = "instantiated", .how = How::Added},
     {.tag = "defined", .fixtures = "defined", .how = How::Added},
+    {.tag = "within", .fixtures = "within", .how = How::Added},
+    {.tag = "unbalanced", .fixtures = "unbalanced", .how = How::Added},
+    {.tag = "counted", .fixtures = "counted", .how = How::Added},
+    {.tag = "rounded", .fixtures = "rounded", .how = How::Added},
     {.tag = "packed", .fixtures = "packed", .how = How::Added},
     {.tag = "weakened", .fixtures = "weakened", .how = How::Added},
     {.tag = "diagnosed", .fixtures = "diagnosed", .how = How::Added},
@@ -723,6 +753,8 @@ constexpr std::array<Kind, 35> kinds = {{
     {.tag = "time-limit", .fixtures = "slow", .how = How::TimeLimit},
     {.tag = "killed-child", .fixtures = "slow", .how = How::KilledChild},
     {.tag = "killed-server", .fixtures = "slow", .how = How::KilledServer},
+    {.tag = "stopped-child", .fixtures = "slow", .how = How::StoppedChild},
+    {.tag = "stopped-server", .fixtures = "slow", .how = How::StoppedServer},
     {.tag = "differs", .fixtures = "differs", .how = How::Differs},
     {.tag = "language", .fixtures = "language", .how = How::Added},
     {.tag = "chosen", .fixtures = "chosen", .how = How::Chosen},
@@ -756,6 +788,10 @@ char *judge_build(void *, const Instance &instance)
         build.disturbed = Build::Disturbed::KilledChild;
     if (kind->how == How::KilledServer)
         build.disturbed = Build::Disturbed::KilledServer;
+    if (kind->how == How::StoppedChild)
+        build.disturbed = Build::Disturbed::StoppedChild;
+    if (kind->how == How::StoppedServer)
+        build.disturbed = Build::Disturbed::StoppedServer;
     if (kind->how == How::Differs)
         build.disturbed = Build::Disturbed::Differs;
     build.added = kind->how != How::Named && kind->how != How::Changed &&

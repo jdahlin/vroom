@@ -69,8 +69,8 @@ const char *fact_name(PrefixFact fact)
         return "included-after-macros";
     case PrefixFact::ReachedByOtherPath:
         return "included-by-other-path";
-    case PrefixFact::ReachedNested:
-        return "included-nested";
+    case PrefixFact::ReachedWithin:
+        return "included-within";
     case PrefixFact::MacroUsed:
         return "macro";
     }

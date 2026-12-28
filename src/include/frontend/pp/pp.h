@@ -170,6 +170,28 @@ bool main_enter(pp::Context *p, const pp::LaterMain &main);
  * what each reads, defines and includes is recorded.
  */
 void prefix_track(Context *p);
+/* what the front end has in effect at the #include that is run now.  The
+   preprocessor adds its own (macros pushed, #pragma diagnostic, whether the
+   file is a system header) */
+struct PrefixWithin {
+    uint64_t in_effect; /* equal numbers: the same */
+    uint32_t tokens;    /* made so far */
+    bool c_linkage;     /* apart: it is nothing to many files */
+    /* the preprocessor's: where the file was found, from which its
+       #include_next goes on */
+    int32_t search_directory = 0;
+};
+struct PrefixAround {
+    PrefixWithin (*within)(void *context);
+    /* the tokens made since `tokens` declare something that has a language
+       linkage */
+    bool (*has_linkage)(void *context, uint32_t tokens);
+    void *context;
+};
+/* from prefix_track on */
+void prefix_around_set(Context *p, const PrefixAround &around);
+/* a file read so far ended with something else in effect than it began */
+bool prefix_unbalanced(const Context *p);
 /* before main_enter: what they did is hidden until the unit includes them */
 void prefix_hide(Context *p);
 bool prefix_hides(const Context *p);
@@ -190,10 +212,12 @@ const char *prefix_macro_read_otherwise(Context *p);
    includes it: told once for each, in the order the unit reaches them.
    macros_changed: the unit has by now defined a macro of a name that the
    file's text has and no hidden file defines.  path_differs: the
-   unit reaches it by another path than it was read by.  It
+   unit reaches it by another path than it was read by.  within_differs: ...
+   with something else in effect that the file goes by (PrefixWithin).  It
    gives how many tokens the unit has made by then */
 using PrefixShown = uint32_t (*)(void *context, const char *path,
-                                 bool macros_changed, bool path_differs);
+                                 bool macros_changed, bool path_differs,
+                                 bool within_differs);
 void prefix_shown_set(Context *p, PrefixShown shown, void *context);
 /* which stretch between two #include lines `loc` is in, of a file that
    prefix_hide hid; UINT64_MAX: in none */

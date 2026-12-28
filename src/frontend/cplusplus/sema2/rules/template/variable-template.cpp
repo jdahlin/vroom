@@ -523,6 +523,10 @@ Checked VariableTemplateRules::explicit_variable(
         published.add(of, arguments, *made);
         published.explicitly(*made, Explicitly::Specialized);
     }
+    if (Checked asked =
+            VariableRules(rules).variable_effects(*made, meaning.effects);
+        !asked)
+        return asked;
     if (!defines)
         return done;
     Location at = context.location(meaning.id);

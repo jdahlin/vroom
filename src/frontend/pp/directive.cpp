@@ -527,6 +527,8 @@ VPRIV int pragma_run(pp::Context *p, const char *s, size_t n, uint32_t loc,
         uint32_t id = pp::pragma_macro_name_read(q, static_cast<size_t>(e - q));
 
         PP_HEADER_CACHE_REGION_REJECT(p);
+        if (p->prefix) [[unlikely]]
+            pp::prefix_pops(p, id);
         for (uint32_t i = p->pushed_macro_count; i-- > 0;)
             if (p->pushed_macros[i].id == id) {
                 if (p->prefix) [[unlikely]]
@@ -837,6 +839,8 @@ VPRIV int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out)
     case pp::PpDirectiveInclude:
     case pp::PpDirectiveIncludeNext:
     case pp::PpDirectiveImport:
+        if (p->prefix && d->kind == pp::PpDirectiveIncludeNext) [[unlikely]]
+            pp::prefix_asks_next(p);
         if (p->collecting_arguments) [[unlikely]] {
             diag::Info n = {.what = "note",
                             .loc = p->collecting_location,

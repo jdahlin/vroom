@@ -1117,8 +1117,11 @@ class SourceFiles
     VisibilityPragma visibility_pragma;
     OwnedArray<VisibilityPragma> visibility_stack;
     uint32_t visibility_pushes = 0;
-    /* one of the pragmas above is in effect, or pushed and not popped */
+    /* one of the pragmas above is in effect, or pushed and not popped, or
+       leaves its mark on the whole unit */
     bool pragmas_in_effect() const;
+    /* what they have in effect, and what each open push would give back */
+    uint64_t pragmas_hash() const;
     /* [ext:gnu_pragmas] #pragma weak and redefine_extname, in order */
     OwnedArray<SymbolPragma> symbol_pragmas;
     /* text that is not a file: the predefined macros, the command line's,

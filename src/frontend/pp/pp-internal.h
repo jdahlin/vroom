@@ -384,6 +384,7 @@ struct PrefixLink {
     uint8_t entered;     /* an edge's: the file was read there, not skipped
                             (one only named: it is a system header) */
     uint32_t at;         /* an edge's: the location behind that #include */
+    pp::PrefixWithin within; /* an edge's: prefix_within there */
 };
 struct PrefixFile {
     const lex::File *file;
@@ -403,6 +404,14 @@ struct PrefixFile {
     /* shown: how many tokens the unit had made by then; and the first of
        PrefixState::orders that is its */
     uint32_t position, orders;
+    /* prefix_within where the record was read, and the `sys` of that */
+    pp::PrefixWithin within;
+    uint8_t within_system;
+    /* it goes by the language linkage around it; it has a pop_macro of what
+       it did not push; it has an #include_next */
+    uint8_t has_linkage, pops, asks_next;
+    uint8_t shown_c_linkage; /* the unit's around it */
+    uint32_t pushed;         /* how many macros were pushed before it */
 };
 /* a record read a macro: what it was then (null: not defined), and how many
    #include lines the record had run by then */
@@ -443,6 +452,8 @@ struct PrefixOnceGroup {
 struct PrefixMacroEffect {
     uint32_t id, next, step;
     const pp::Macro *macro;
+    /* the record's first of this macro after that step */
+    bool first;
 };
 /* what a macro was before the first record changed it */
 struct PrefixMacroBefore {
@@ -460,6 +471,7 @@ struct PrefixState {
     /* by identifier: the record that defined or undefined the macro last,
        + 1 */
     pp::PermanentVector<uint32_t> definer;
+    pp::PermanentVector<uint32_t> last_effect; /* its last of `effects`, + 1 */
     pp::PermanentVector<pp::PrefixMacroEffect> effects;
     /* the macros the records changed, each as it was before the first */
     pp::PermanentVector<pp::PrefixMacroBefore> before;
@@ -507,6 +519,10 @@ struct PrefixState {
     pp::PermanentVector<const char *> read; /* prefix_file_names */
     pp::PrefixShown shown;                  /* pp::prefix_shown_set's */
     void *shown_context;
+    pp::PrefixAround around;          /* pp::prefix_around_set's */
+    pp::PrefixWithin included_within; /* at the #include being run */
+    uint8_t included_system;
+    bool unbalanced; /* pp::prefix_unbalanced */
 };
 struct Context {
     pp::PrefixState *prefix;  /* null: no shared prefix */
@@ -800,9 +816,16 @@ VPRIV void prefix_entered(pp::Context *p, const pp::PpContext *c);
 VPRIV bool prefix_condition(pp::Context *p, const pp::PpContext *c,
                             const pp::DirectiveSpan *d);
 VPRIV void prefix_reached(pp::Context *p, const lex::File *f, const char *path,
-                          bool skipped);
+                          uint8_t sys, int32_t sdir, bool skipped);
 VPRIV void prefix_included(pp::Context *p, const pp::PpContext *from,
-                           const lex::File *to, const char *path, uint8_t sys);
+                           const lex::File *to, const char *path, uint8_t sys,
+                           int32_t sdir);
+/* the current file has an #include_next or __has_include_next */
+VPRIV void prefix_asks_next(pp::Context *p);
+/* a pop_macro of id is run */
+VPRIV void prefix_pops(pp::Context *p, uint32_t id);
+/* the file of c, included, ends */
+VPRIV void prefix_left(pp::Context *p, const pp::PpContext *c);
 VPRIV void prefix_named(pp::Context *p, const pp::PpContext *from,
                         const char *path, uint8_t sys);
 VPRIV bool macro_is_same(const pp::Macro *a, const pp::Macro *b);

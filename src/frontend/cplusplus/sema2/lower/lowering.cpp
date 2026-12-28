@@ -107,7 +107,8 @@ Value constant_value(Scalar scalar, int64_t value, FunctionBuilder &b)
 }
 
 /* [ext:gnu_attributes] used, constructor, destructor: emitted though nothing
-   refers to it */
+   refers to it (asked_of: a specialization has its template's too, as
+   clang's) */
 static bool is_kept(const SymbolAttributes &asked)
 {
     return asked.used || asked.before_main || asked.after_main;
@@ -176,7 +177,7 @@ void Lowering::translation_unit(const char *main_path)
                specialization declared inline is defined where it is used,
                as any inline function) */
             if (f->explicitly() == Explicitly::Specialized &&
-                defined_where_used(*f) && !is_kept(f->symbol_attributes()))
+                defined_where_used(*f) && !is_kept(asked_of(*f)))
                 continue;
             explicit_instantiation(*f);
         }
@@ -320,7 +321,7 @@ void Lowering::explicit_variables(Optional<Location> at)
         if (!v || !v->is_defined() || symbols[v->index()])
             continue;
         if (v->explicitly() == Explicitly::Specialized &&
-            object_linkage(*v) == ObjectLinkage::Vague)
+            object_linkage(*v) == ObjectLinkage::Vague && !asked_of(*v).used)
             continue;
         if (at && !context.precedes(v->definition_where(), *at))
             return;
@@ -557,7 +558,7 @@ void Lowering::scope(Scope region)
                 function(*f);
                 continue;
             }
-            if (f->body() && is_kept(f->symbol_attributes()))
+            if (f->body() && is_kept(asked_of(*f)))
                 function_symbol(*f);
             /* [abi:vague-vtable]: a key function declared inline after its
                class: the virtual table is where it is defined, used or not */

@@ -624,6 +624,8 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
         pp::token_raw_next(p, &r);
         if (r.kind != lex::LexTokenRightParen)
             PP_ERROR(p, t->loc, "missing ')' after __has_include");
+        if (p->prefix && m->builtin == pp::PpBuiltinHasIncludeNext) [[unlikely]]
+            pp::prefix_asks_next(p);
         {
             const lex::File *hf = pp::include_find(
                 p, fc, buf.data(), n, angled,
