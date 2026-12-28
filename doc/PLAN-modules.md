@@ -218,8 +218,13 @@ CMake goes from 3.25 to 3.28 at least, for `FILE_SET CXX_MODULES`.
   | module and twelve imports, `--no-share-headers` | 15.2 G |
   | module and twelve imports, shared | 2.4 G |
 
+  Without `dyndep` too, where the command names the module files.  {fmt}'s module and eight files that import it:
+  58.3 G by Ninja, 14.5 G by `vbuild`.
+
   Not shared: files compiled with `-g`, and files with an `#include` before the imports.
-  With Ninja nothing is shared, so part 2 (the analysed form in the module file) is needed there.
+  With Ninja nothing is shared, so part 2 (the analysed form in the module file) is needed there: open, a decision for
+  the owner.  It is what [RESEARCH-header-sharing.md](RESEARCH-header-sharing.md) calls option F, an image on disk, and
+  advises against until someone needs that speed without `vbuild`; its tables were not made to be mapped (section 6).
 - MO7: done, but for MSVC, macOS and musl, which CI tries.  `vir` is a module (`vcc_cxx_module` in
   `cmake/functions.cmake`), imported by `virtest`, `viralloc`, `vtest`'s suites of vir, `codegen/gen.h` and so by
   `sema2/lower` and the Rust front end.  Its macros are constants and functions of namespace `vir`, but for the

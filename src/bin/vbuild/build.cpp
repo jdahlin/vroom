@@ -999,8 +999,34 @@ struct Builder {
         }
     }
 
+    // The wanted compiles no dyndep file is of whose command says itself where
+    // the modules are.  (A response file or a source that the build makes may
+    // not be there yet, or be the last build's.)
+    std::vector<Edge *> edges_naming_modules() const
+    {
+        std::vector<Edge *> found;
+        for (Edge *e : wanted) {
+            std::vector<std::string> words;
+            std::string cwd;
+            if (!e->get("dyndep").empty() || !compile_argv(e, &words, &cwd))
+                continue;
+            bool names = false, responds = false;
+            for (const std::string &word : words) {
+                names = names || word.starts_with("-fmodule-file=") ||
+                        word.starts_with("-fprebuilt-module-path=");
+                responds = responds || word.starts_with("@");
+            }
+            for (size_t i = 0; i < e->explicit_ins; i++)
+                responds = responds || e->inputs[i]->in_edge;
+            if (names && !responds)
+                found.push_back(e);
+        }
+        return found;
+    }
+
     // Groups of two compiles or more, of those whose dyndep file is there now
-    // (which modules they import is known, and where those will be), whose
+    // (which modules they import is known, and where those will be) or whose
+    // command names the modules, whose
     // sources begin with the same imports.  Each of them analyses those
     // first, so where the server is at its boundary is where they all are
     void find_import_groups(const std::vector<Edge *> &edges)
@@ -1463,6 +1489,7 @@ struct Builder {
         compute_priorities();
         if (!opts.dry_run && !opts.no_share_headers)
             find_groups();
+        find_import_groups(edges_naming_modules());
         for (Edge *e : wanted) {
             e->pending = inputs_awaited(e);
             if (e->pending == 0)
