@@ -1564,8 +1564,8 @@ static void virbuild_dump_slots_number(vir::Function *f, common::Buffer *line)
 /* the simplifier folds loads of reference: a dump does not have its data */
 static bool virbuild_reference_is_constant(void *context, uint32_t reference)
 {
-    return virbuild_is_constant_object(
-        static_cast<CodegenContext *>(context)->compile_context, reference);
+    return virbuild_has_known_data(static_cast<CodegenContext *>(context),
+                                   reference);
 }
 
 VPRIV void virbuild_dump_slots_unnumber(CodegenContext *e)

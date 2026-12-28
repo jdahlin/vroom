@@ -328,6 +328,8 @@ class Machine
     bool write(uint64_t addr, uint64_t n, const uint8_t *in);
     uint64_t pool_add(uint32_t n);
     const char *symbol_name(uint32_t s);
+    bool library_power(std::string_view name, const vir::Insn &call,
+                       const uint32_t *args, Value *result) const;
     std::string_view called_name(uint32_t s);
     uint32_t slot_number(uint32_t s) const
     {
@@ -610,6 +612,66 @@ bool Machine::read(uint64_t addr, uint64_t n, uint8_t *out)
         report_.symbols = true;
     for (uint64_t i = 0; i < n; i++)
         out[i] = byte_read(addr + i);
+    return true;
+}
+
+/* what const-calls makes of a call: a power of an int, as the run-time library computes it, or
+   pow's of the exponent 0 or 1, or of 1 */
+bool Machine::library_power(std::string_view name, const vir::Insn &call,
+                            const uint32_t *args, Value *result) const
+{
+    const bool is_single = call.type == vir::Type::F32;
+    const uint64_t base = values_[args[0]].lo, second = values_[args[1]].lo;
+    double x = 0, product = 1;
+
+    if ((!is_single && call.type != vir::Type::F64) ||
+        f_->insns[args[0]].type != call.type)
+        return false;
+    if (is_single)
+        x = as_f32(base);
+    else
+        x = as_f64(base);
+    if (name == "pow" || name == "powf") {
+        double exponent = 0;
+        if (is_single)
+            exponent = as_f32(second);
+        else
+            exponent = as_f64(second);
+        if (x != 1 && exponent != 0 && exponent != 1)
+            return false;
+        if (x != 1 && exponent == 1) {
+            result->lo = base;
+            return true;
+        }
+    } else if (name == "__powidf2" || name == "__powisf2") {
+        const auto n = static_cast<int32_t>(second);
+        auto left = static_cast<uint32_t>(n);
+        bool first = true;
+
+        if (n < 0)
+            left = 0 - left;
+        /* (each product rounded to its type) */
+        for (; left; left >>= 1) {
+            if (left & 1 && first)
+                product = x;
+            else if (left & 1)
+                product *= x;
+            first = first && !(left & 1);
+            x *= x;
+            if (is_single) {
+                product = static_cast<float>(product);
+                x = static_cast<float>(x);
+            }
+        }
+        if (n < 0)
+            product = 1 / product;
+    } else {
+        return false;
+    }
+    if (is_single)
+        result->lo = from_f32(static_cast<float>(product));
+    else
+        result->lo = from_f64(product);
     return true;
 }
 
@@ -1469,6 +1531,8 @@ bool Machine::call(const vir::Insn *in, uint32_t id)
             return true;
         }
     }
+    if (direct && n == 2 && library_power(name, *in, args, &values_[id]))
+        return true;
     /* (the simplifier knows a literal's bytes, and so the result; the unit does not hold them) */
     if (direct && (name == "strcmp" || name == "strlen"))
         for (uint32_t k = 0; k < n; k++)

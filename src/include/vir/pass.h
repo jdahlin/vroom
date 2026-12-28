@@ -57,7 +57,9 @@ enum class LibraryFunction : uint8_t {
     Trunc,
     Truncf,
     Pow,
-    Powf
+    Powf,
+    Powi, /* the run-time library's: a power of an int */
+    Powif
 };
 /* a function of the C library that math-calls computes: its arguments and result have one type */
 struct MathFunction {

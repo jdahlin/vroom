@@ -13,7 +13,7 @@ namespace
 using codegen::gen::AliasTag;
 
 /* a union's member, or part of one: "a non-static data member of a union" may
-   be read where another was written ([ext:gnu]: as clang) */
+   be read where another was written ([ext:gnu_attributes]: as clang) */
 bool is_in_union(Expression e)
 {
     while (true) {

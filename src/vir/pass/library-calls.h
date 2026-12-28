@@ -26,6 +26,8 @@ inline constexpr auto named_functions = std::to_array<NamedFunction>({
     {.name = "memcpy", .function = vir::LibraryFunction::Memcpy},
     {.name = "pow", .function = vir::LibraryFunction::Pow},
     {.name = "powf", .function = vir::LibraryFunction::Powf},
+    {.name = "__powidf2", .function = vir::LibraryFunction::Powi},
+    {.name = "__powisf2", .function = vir::LibraryFunction::Powif},
 });
 
 /* the library's function that `in` calls, None: it may be another */

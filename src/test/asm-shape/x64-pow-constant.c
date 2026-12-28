@@ -1,9 +1,10 @@
-/* pow with the exponent 2 is a multiplication, and 1 to any power is 1.
+/* pow with the exponent 2 is a multiplication where errno is not looked at, and 1 to any power is 1.
  *
  * Why: C++ expression templates write pow(x, n) for every power, and the exponent is a constant once
  * they are inlined (llvm-test-suite's tramp3d-v4 spent a third of its time in such calls).
  *
  * TARGET: x86_64-linux-gnu
+ * FLAGS: -fno-math-errno
  * WITH: square: mulsd
  * WITHOUT: square: call|jmp
  * WITHOUT: one: call|jmp

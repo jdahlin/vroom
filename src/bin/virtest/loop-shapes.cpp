@@ -436,7 +436,7 @@ constexpr auto shapes = std::to_array<Shape>({
              "v19:i32 = add v11, v17;v13:i64 = add v10, 1 nsw;"
              "br b1(v13, v19);b3:;$r32 v11",
      .pools = {"4|8", "-16|-12|-8|-4|0|4"},
-     .rewritten = {4},
+     .rewritten = {6},
      .pass = "vectorize",
      .slot = FILLED},
     /* compared at run time: the pass does not see that the distance is a constant, which Z3 needs */

@@ -73,6 +73,11 @@ static const char *virbuild_library_callee(CodegenContext *e,
 
     if (const vir::MathFunction *m = codegen_math_function(e->unit, c, index))
         return m->name;
+    /* (C's builtins, which name the run-time library's: library-function.cpp) */
+    if (CODEGEN_IDENTIFIER_IS(y.name_id, "__builtin_powi"))
+        return "__powidf2";
+    if (CODEGEN_IDENTIFIER_IS(y.name_id, "__builtin_powif"))
+        return "__powisf2";
     /* (a definition in this unit is what runs after inlining, as clang) */
     if ((y.flags & cc::AstSymbolFlagDefined) || y.body ||
         !virbuild_symbol_is_library(e->unit, c, index))
@@ -101,6 +106,10 @@ static const char *virbuild_library_callee(CodegenContext *e,
         return "pow";
     if (CODEGEN_IDENTIFIER_IS(y.name_id, "powf"))
         return "powf";
+    if (CODEGEN_IDENTIFIER_IS(y.name_id, "__powidf2"))
+        return "__powidf2";
+    if (CODEGEN_IDENTIFIER_IS(y.name_id, "__powisf2"))
+        return "__powisf2";
     return nullptr;
 }
 
@@ -174,6 +183,10 @@ static vir::LibraryFunction virbuild_host_library_function(const void *host,
         return vir::LibraryFunction::Pow;
     if (name && !strcmp(name, "powf"))
         return vir::LibraryFunction::Powf;
+    if (name && !strcmp(name, "__powidf2"))
+        return vir::LibraryFunction::Powi;
+    if (name && !strcmp(name, "__powisf2"))
+        return vir::LibraryFunction::Powif;
     if (name) {
         const vir::MathFunction *m =
             vir::math_function_find(name, strlen(name));
@@ -373,6 +386,16 @@ static bool virbuild_initial_value(CodegenContext *e, const SymbolInfo &y,
     return true;
 }
 
+/* the simplifier may ask for the bytes that reference has all through the program's run */
+VPRIV bool virbuild_has_known_data(const CodegenContext *e, uint32_t reference)
+{
+    const uint8_t *unwritten = e->unit->unwritten_statics;
+
+    return (CODEGEN_REFERENCE_KIND(reference) == CodegenReferenceSymbol &&
+            unwritten && unwritten[CODEGEN_REFERENCE_INDEX(reference)]) ||
+           virbuild_is_constant_object(e->compile_context, reference);
+}
+
 static bool virbuild_host_constant_data(const void *host, uint32_t reference,
                                         int64_t offset, uint32_t width,
                                         vir::ConstantData *data)
@@ -380,12 +403,7 @@ static bool virbuild_host_constant_data(const void *host, uint32_t reference,
     auto *e = static_cast<CodegenContext *>(const_cast<void *>(host));
     const cc::Unit *c = e->compile_context;
 
-    const bool is_unwritten =
-        CODEGEN_REFERENCE_KIND(reference) == CodegenReferenceSymbol &&
-        e->unit->unwritten_statics &&
-        e->unit->unwritten_statics[CODEGEN_REFERENCE_INDEX(reference)];
-    if ((!is_unwritten && !virbuild_is_constant_object(c, reference)) ||
-        offset < 0)
+    if (!virbuild_has_known_data(e, reference) || offset < 0)
         return false;
     SymbolInfo y = SymbolInfo::of(c, CODEGEN_REFERENCE_INDEX(reference), false);
     if (!y.raw)

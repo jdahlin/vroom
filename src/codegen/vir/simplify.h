@@ -11,6 +11,7 @@ VPRIV uint64_t virbuild_symbol_size(const void *data, uint32_t ref);
 VPRIV vir::SimplifyHost virbuild_simplify_host(CodegenContext *e);
 /* reference is an object whose data never change and are known here */
 VPRIV bool virbuild_is_constant_object(const cc::Unit *c, uint32_t reference);
+VPRIV bool virbuild_has_known_data(const CodegenContext *e, uint32_t reference);
 
 } // namespace codegen
 #endif

@@ -14,8 +14,13 @@
  *     v3:f64 = call @pow(v1, 2.0)              v3:f64 = fmul v1, v1
  *
  * pow and powf are no such functions, for errno, but with the exponent 2, 1 or 0, or of 1, they are
- * a product, their argument or 1 (C11 F.10.4.4: also of a NaN).  An overflow in the product sets no
- * errno, as in clang.
+ * a product, their argument or 1 (C11 F.10.4.4: also of a NaN).  The product only where errno is not
+ * looked at (-fno-math-errno): the function sets it when the square overflows.
+ *
+ *     v3:f64 = call @__powidf2(v1, 5)          v2 = fmul v1, v1;  v4 = fmul v2, v2;  v3 = fmul v1, v4
+ *
+ * __builtin_powi with a constant exponent is the products that the function makes, in its order, so
+ * the same number (LLVM's ExpandPowI); there is no errno.  Not at -Oz.
  *
  * Not in a function that reads the floating-point environment: a rounded number raises `inexact`
  * in some libraries.  As LLVM's EarlyCSE and constant folding of llvm.floor.
@@ -30,6 +35,7 @@
 #include "common/hash.h"
 #include "common/scoped-cleanup.h"
 #include "../float-constants.h"
+#include "vir/edit.h"
 #include "vir/pass.h"
 
 namespace vir
@@ -180,10 +186,98 @@ bool Calls::power_simplify(uint32_t q)
         in = {.op = vir::Op::Nop, .type = vir::Type::Void};
         return true;
     }
-    if (exponent != 2)
+    if (exponent != 2 || !ctx->no_math_errno)
         return false;
     in = {.op = vir::Op::Fmul, .type = in.type, .a = x, .b = x};
     return true;
+}
+
+/* q calls __powidf2 or __powisf2 with a constant exponent */
+bool is_integer_power(const vir::Function *f, const vir::PassContext *ctx,
+                      uint32_t q, int32_t *exponent)
+{
+    const vir::Insn &in = f->insns[q];
+    const vir::LibraryFunction function = library_function_called(f, ctx, in);
+
+    if ((function != vir::LibraryFunction::Powi &&
+         function != vir::LibraryFunction::Powif) ||
+        f->extra[in.c] != 2 || f->insns[f->extra[in.c + 1]].type != in.type ||
+        (in.type != vir::Type::F64 && in.type != vir::Type::F32))
+        return false;
+    const vir::Insn &n = f->insns[f->extra[in.c + 2]];
+    *exponent = static_cast<int32_t>(n.b);
+    return n.op == vir::Op::Iconst;
+}
+
+/* x to the power `exponent` at the end of ed's open block, at q's source location */
+uint32_t integer_power_make(vir::Editor &ed, uint32_t q, uint32_t x,
+                            int32_t exponent)
+{
+    const vir::Type type = ed.f->insns[q].type;
+    auto made = [&](vir::Op op, uint32_t a, uint32_t b) {
+        return ed.insert(vir::Insn{.op = op, .type = type, .a = a, .b = b}, q);
+    };
+    auto one = [&] {
+        auto bits = std::bit_cast<uint64_t>(1.0);
+        if (type == vir::Type::F32)
+            bits = std::bit_cast<uint32_t>(1.0f);
+        return ed.insert(vir::Insn{.op = vir::Op::Fconst,
+                                   .type = type,
+                                   .b = static_cast<uint32_t>(bits),
+                                   .c = static_cast<uint32_t>(bits >> 32)},
+                         q);
+    };
+    uint32_t left = static_cast<uint32_t>(exponent), product = 0;
+
+    if (exponent < 0)
+        left = 0 - left;
+    for (; left; left >>= 1) {
+        if (left & 1) {
+            if (product)
+                product = made(vir::Op::Fmul, product, x);
+            else
+                product = x;
+        }
+        if (left > 1)
+            x = made(vir::Op::Fmul, x, x);
+    }
+    if (!product)
+        return one();
+    if (exponent < 0)
+        return made(vir::Op::Fdiv, one(), product);
+    return product;
+}
+
+/* the powers of a constant int, without their calls; how many there were */
+uint32_t integer_powers_expand(vir::Function *f, const vir::PassContext *ctx)
+{
+    uint32_t count = 0;
+    int32_t exponent = 0;
+    vir::Editor ed(f);
+
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        const vir::Block block = f->blocks[b];
+        const uint32_t end = block.first + block.insn_count;
+        const uint32_t before = count;
+
+        for (uint32_t v = block.first; v < end; v++)
+            if (is_integer_power(f, ctx, v, &exponent))
+                count++;
+        if (count == before)
+            continue;
+        ed.block_restart(b);
+        for (uint32_t v = block.first; v < end; v++) {
+            if (is_integer_power(f, ctx, v, &exponent))
+                ed.replace(v, integer_power_make(ed, v,
+                                                 f->extra[f->insns[v].c + 1],
+                                                 exponent));
+            else
+                ed.copy(v);
+        }
+    }
+    if (count)
+        ed.finish();
+    return count;
 }
 
 /* the call q of block b: nothing, a constant, an earlier one or itself, marked; whether that is a
@@ -284,6 +378,12 @@ bool const_calls_run(vir::Function *f, vir::PassContext *ctx)
 {
     if (f->flags & vir::VirFunctionFlagFenv)
         return false;
+    uint32_t expanded = 0;
+    if (!ctx->minimum_size)
+        expanded = integer_powers_expand(f, ctx);
+    ctx->changes += expanded;
+    if (vir::is_failed())
+        return true;
     Calls calls = {.f = f, .ctx = ctx, .same = f->scratch};
     uint32_t first = f->constant_count;
     while (first < f->insn_count && !calls.is_const(first) &&
@@ -291,10 +391,10 @@ bool const_calls_run(vir::Function *f, vir::PassContext *ctx)
         first++;
     if (first == f->insn_count || !vir::cfg_build(f) ||
         !vir::dominators_build(f))
-        return false;
+        return expanded != 0;
     common::AutoFree uses = static_cast<uint8_t *>(calloc(f->insn_count, 1));
     if (!uses)
-        return false;
+        return expanded != 0;
     vir::uses_count(f, uses.get());
     calls.uses = uses.get();
     calls.holder = vir::context_get()->auxiliary;
@@ -310,7 +410,7 @@ bool const_calls_run(vir::Function *f, vir::PassContext *ctx)
                 changed++;
     }
     if (!changed)
-        return false;
+        return expanded != 0;
     ctx->changes += changed;
     for (uint32_t v = f->constant_count; v < f->insn_count; v++) {
 
