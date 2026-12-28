@@ -266,18 +266,19 @@ vbuild --share-headers
 A build ends with a short summary, which `--quiet` leaves out: the wall and CPU time, the largest process, how many files shared headers, what the sharing itself took, and the most frequent reasons why a file did not share. For example, Skia:
 
 ```
-vbuild: 551 compiles and 0 other commands in 10.9 s, 40.7 s of CPU time; largest process 263 MB
-vbuild: headers shared by 447 of 551 compiles, 97 tried and compiled alone
-vbuild: sharing took 6 servers, 2.1 s of CPU time, largest 187 MB; 2.5 s more in tries not used
-vbuild: not shared because of searched-before (48), depends-on (20), altered (15), included-within (8)
+vbuild: 551 compiles and 0 other commands in 18.8 s, 42.5 s of CPU time; largest process 262 MB
+vbuild: headers shared by 451 of 551 compiles, 93 tried and compiled alone
+vbuild: sharing took 6 servers, 2.5 s of CPU time, largest 187 MB; 2.7 s more in tries not used
+vbuild: not shared because of searched-before (45), altered (18), depends-on (16), included-within (8)
 ```
 
-Cold builds at `-O3` with six jobs, on a loaded x86-64 machine:
+Cold builds with six jobs, on a loaded x86-64 machine (vcc at `-O2`, the others at `-O3`):
 
 | Project | Instructions, plain | Shared | Fewer | Wall time | Files that shared |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Skia (`libskia`) | 1,199 G | 449 G | **2.7×** | 23 s → 11 s | 447 of 551 |
-| Stockfish 17.1 | 85.6 G | 61.4 G | **1.4×** | 1.7 s → 1.4 s | 18 of 23 |
+| Skia (`libskia`) | 1,199 G | 441 G | **2.7×** | 43 s → 19 s | 451 of 551 |
+| Stockfish 17.1 | 85.5 G | 59.9 G | **1.4×** | 3.2 s → 2.4 s | 18 of 23 |
+| vcc itself | 3,504 G | 1,312 G | **2.7×** | 87 s → 41 s | 1,003 of 1,210 |
 
 Every object equals the plain compile's. [doc/PLAN-header-sharing.md](doc/PLAN-header-sharing.md) has the rules, more measurements and what is open.
 
