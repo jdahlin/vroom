@@ -1181,9 +1181,45 @@ const Trait *Program::nearest_of(const OwnedArray<const Trait *> &traits,
     return nullptr;
 }
 
+/* `call` or the like of what is called itself, a closure or a function */
+bool Program::is_callable_without_impl(Type *definition)
+{
+    const Trait *t = definition->function->trait;
+    return t &&
+           (t->marker == Marker::Callable ||
+            t->marker == Marker::AsyncCallable) &&
+           !implementation_of(definition);
+}
+
+/* the function of a closure, or of a coroutine, is told where its call is, or
+   what goes on with it.  An async function's has the attribute of that,
+   and an async closure's */
+bool Program::is_tracked_closure(const Type &closure) const
+{
+    const ClosureType &c = *closure.closure;
+    if (c.expression->is_tracked)
+        return true;
+    if (!c.in || (!c.expression->is_whole_body && !c.outer))
+        return false;
+    const Function &around = *c.in->function;
+    bool is_tracked = around.is_tracked;
+    if (!c.expression->is_whole_body)
+        is_tracked =
+            c.expression->has_parameters_of && is_tracked_closure(*c.outer);
+    return is_tracked &&
+           unit.has_feature(*around.module->root(), "async_fn_track_caller");
+}
+
 bool Program::is_tracked(Type *definition)
 {
     const Function *f = definition->function;
+    if (is_resuming(*definition))
+        return is_tracked_closure(*TypeTable::known(definition->arguments[0]));
+    if (is_callable_without_impl(definition)) {
+        /* (not core's impls for a reference to one) */
+        const Type *of = TypeTable::known(definition->arguments[0]);
+        return of->is(Type::Kind::Closure) && is_tracked_closure(*of);
+    }
     if (f->trait)
         if (const Type *own = implementation_of(definition))
             f = own->function;

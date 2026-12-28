@@ -43,6 +43,7 @@ enum class Lint : uint8_t {
     VariantBindings,
     WhileTrue,
     RedundantSemicolons,
+    UngatedAsyncTrackCaller,
     DeadCode,
     ForbiddenGroups,
     UnusedParentheses,

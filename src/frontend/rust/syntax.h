@@ -772,6 +772,7 @@ struct Expression {
     bool is_unsafe = false;  /* unsafe { } */
     bool is_inclusive = false;
     bool is_parenthesized = false;
+    Location opened;             /* ... where its ( is */
     bool is_arm = false;         /* all that a match's arm does */
     bool is_move = false;        /* a closure's */
     bool is_constant = false;    /* ... `const || a` */
@@ -864,6 +865,12 @@ struct Expression {
     bool is_extended = false;
     /* a place whose value moves away here (flow.cpp) */
     bool moves_away = false;
+    /* a Closure that is #[track_caller] itself (Program::is_tracked_closure) */
+    bool is_tracked = false;
+    /* a Call of a value whose type is `&F`, by the impl that core has for that:
+       the call of what is behind it is there */
+    bool calls_reference = false;
+    uint32_t peeled_as_written = 0;
     /* an If or a Match, whose branches may have such temporaries */
     bool may_keep = false;
     /* the types of a closure in each instance of its function */

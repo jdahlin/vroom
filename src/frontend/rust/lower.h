@@ -55,8 +55,11 @@ class CrateLowering
     bool run();
 
     Form form_of(Type *t);
-    /* a closure's function, which is made with the one it is in */
+    /* a closure's function, which is made with the one it is in.  It is told
+       where the call is, if it asks (Program::is_tracked_closure) */
     Symbol closure_symbol(Type *closure);
+    /* ... for a pointer to a function, whose call tells nothing */
+    Symbol pointed_closure_symbol(Type *closure);
     /* the symbol of an instance, which is made if it is not yet */
     Symbol function_symbol(Type *definition);
     /* ... that a call by its name calls: with where that is, if the function
@@ -128,7 +131,7 @@ class CrateLowering
         tables.resize(from);
     }
     /* the function of a call through the Fn traits (objects.cpp) */
-    Symbol callable_symbol(Type *definition);
+    Symbol callable_symbol(Type *definition, bool is_tracked = false);
     /* the function that drops a t at its parameter */
     Symbol drop_symbol(Type *of);
     void refuse_destructor(Type *t, Location at);
@@ -259,6 +262,7 @@ class CrateLowering
         Callable,
         Drop,
         Untracked,
+        Pointed,   /* pointed_closure_symbol's */
         Coroutine, /* a coroutine's body (lower-coroutines.cpp) */
         Resuming   /* the trait's function that runs it */
     };
@@ -476,6 +480,7 @@ class FunctionLowering
     /* the code for a call that panics, behind the function's own */
     void finish_unwinding();
     /* calls definition from where it is */
+    void run_pointed(Type *closure, const SignatureTypes &signature);
     void run_untracked(Type *definition, const SignatureTypes &signature);
     /* writes e's value, or what `called` returns, to its parameter */
     void refuse_drop(Type *t, Location at);
@@ -492,6 +497,8 @@ class FunctionLowering
     }
     /* where the code being made is, for a panic: a Location */
     Value location();
+    /* where core calls what is behind a reference that is called itself */
+    Location referring() const;
     /* the place of the expression being made; the function's own caller's */
     Location current;
     Value caller;

@@ -2864,6 +2864,12 @@ void Checker::erase_closures()
 void Checker::erase()
 {
     for (Expression *e : expressions) {
+        /* (the references that are written: a parameter may stand for more) */
+        e->peeled_as_written = 0;
+        if (e->kind == Expression::Kind::Call && !e->callee && e->left)
+            static_cast<void>(peel(e->left->type, e->peeled_as_written));
+    }
+    for (Expression *e : expressions) {
         e->type = types.erase(e->type);
         if (e->adjusted)
             e->adjusted = types.erase(e->adjusted);
@@ -2893,6 +2899,9 @@ void Checker::erase()
         uint32_t count = 0;
         Type *t = peel(f->type, count);
         e->peeled = count;
+        /* (one that is written is taken off by the call itself) */
+        e->calls_reference =
+            count > e->peeled_as_written || e->peeled_as_written > 1;
         /* (a type with impls of the Fn traits: core's own do) */
         if (t->is(Type::Kind::Object))
             e->calls_by =

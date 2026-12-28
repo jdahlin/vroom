@@ -289,6 +289,8 @@ class Program
     SignatureTypes lowered_signature(Type *definition);
     /* reference.attributes.codegen.track_caller */
     bool is_tracked(Type *definition);
+    bool is_callable_without_impl(Type *definition);
+    bool is_tracked_closure(const Type &closure) const;
     /* that of traits, which all have an item of one name, that all the others
        are supertraits of, with supertrait_item_shadowing; null: none */
     const Trait *nearest_of(const OwnedArray<const Trait *> &traits,

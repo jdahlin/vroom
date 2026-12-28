@@ -147,7 +147,8 @@ same values, are made at the function's end.  What a half-done destructor or
 assignment has left is a `Rest`.  std's `rust_eh_personality` reads the tables,
 which have C++'s form.  `catch_unwind` is one invoke with a catch-all pad; a
 panic in a pad, or out of an `extern "C"` function, ends the process.
-`#[track_caller]` is a hidden last parameter (`CrateLowering::called_symbol`).
+`#[track_caller]` is a hidden last parameter (`CrateLowering::called_symbol`), also of
+a closure and of what goes on with a coroutine (`Program::is_tracked_closure`).
 Without a library, and with 1.49's or only `core`, `panic!` prints std's message
 and ends the process with 101, in any thread.
 
@@ -739,8 +740,7 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
      known when its body is lowered: `Program::lay_out_coroutine()`.  Open:
      - It is often larger than rustc's: a variable that was moved from has its
        bytes still, and so has one whose address a call was given.
-     - `async_drop`, and `#[track_caller]` on an async function or closure,
-       which is as if it were not there.
+     - `async_drop`, which is as if it were not there.
      - An assignment that nothing reaches to a variable without `mut` is an
        error.
   6. What `#[cfg]` or `#[test]` leaves out is skipped token by token

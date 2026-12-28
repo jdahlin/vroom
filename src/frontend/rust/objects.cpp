@@ -602,22 +602,28 @@ SignatureTypes Program::callable_signature(Type *definition)
 /* the function `call`, `call_mut` or `call_once` of what is called without an
    impl: a function, a pointer to one, a closure or a reference to one of
    these; or call_once of an impl, by its self's address */
-Symbol CrateLowering::callable_symbol(Type *definition)
+Symbol CrateLowering::callable_symbol(Type *definition, bool is_tracked)
 {
-    if (definition->symbol)
-        return definition->symbol;
+    uint32_t *kept = &definition->symbol;
+    if (is_tracked)
+        kept = &definition->tracked_symbol;
+    if (*kept)
+        return *kept;
     vir::ContextScope inner;
-    definition->symbol = private_function(".Lcall.%u");
+    const Symbol symbol = private_function(".Lcall.%u");
+    *kept = symbol;
+    Role role = Role::Callable;
+    SignatureTypes types;
     if (program.is_resuming(*definition)) {
-        lower_body(definition, definition->symbol, Role::Resuming,
-                   program.lowered_signature(definition),
-                   definition->function->at);
-        return definition->symbol;
+        role = Role::Resuming;
+        types = program.lowered_signature(definition);
+    } else {
+        types = program.callable_signature(definition);
     }
-    lower_body(definition, definition->symbol, Role::Callable,
-               program.callable_signature(definition),
-               definition->function->at);
-    return definition->symbol;
+    if (is_tracked)
+        types.parameters = with_location(program, types.parameters);
+    lower_body(definition, symbol, role, types, definition->function->at);
+    return symbol;
 }
 
 void FunctionLowering::run_callable(Type *definition,
@@ -627,6 +633,10 @@ void FunctionLowering::run_callable(Type *definition,
     receive(signature, received);
     Value at = load_scalar(Scalar::Ptr, received[0]);
     Type *of = definition->arguments[0];
+    current = definition->function->starts;
+    constexpr size_t own_parameters = 2;
+    if (received.size() > own_parameters)
+        caller = load_scalar(Scalar::Ptr, received[own_parameters]);
     if (Type *own = program.implementation_of(definition)) {
         const std::array<Value, 2> arguments = {
             load(of, at), load(signature.parameters[1], received[1])};
@@ -673,6 +683,12 @@ void FunctionLowering::run_callable(Type *definition,
         arguments.push_back(
             load(field.type,
                  b.offset(received[1], static_cast<int64_t>(field.offset))));
+    if (of->is(Type::Kind::Closure) && program.is_tracked_closure(*of)) {
+        if (definition->arguments[0]->is(Type::Kind::Reference))
+            current = referring();
+        arguments.push_back(location());
+        parameters = with_location(program, parameters);
+    }
     if (dropped)
         own(dropped, self_address);
     const Value made = call(callee, parameters, signature.result,

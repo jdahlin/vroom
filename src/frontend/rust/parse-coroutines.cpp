@@ -82,11 +82,22 @@ Expression *Parser::coroutine_expression()
         (at(TokenKind::Move) && ahead(1).kind != TokenKind::LeftBrace))
         return coroutine_closure(e);
     const bool had_yield = has_yield;
+    e->is_tracked = std::exchange(is_tracked_next, false);
     e->is_move = take(TokenKind::Move);
     e->left = block_expression();
     e->left->ends_temporaries = true;
     has_yield = had_yield;
     return e;
+}
+
+/* f has the attributes given: #[track_caller] or not */
+void Parser::track(Function &f, const Attributes &given)
+{
+    f.is_tracked = given.is_tracked;
+    if (f.is_tracked && f.coroutine != Coroutine::None &&
+        !unit.has_feature(*scope->root(), "async_fn_track_caller"))
+        unit.lint(Lint::UngatedAsyncTrackCaller, given.tracked_at,
+                  "`#[track_caller]` on async functions is a no-op");
 }
 
 /* f's result is what its body's coroutine ends with, or gives */

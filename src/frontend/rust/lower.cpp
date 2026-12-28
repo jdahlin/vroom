@@ -292,7 +292,7 @@ static Type *of_allocator(Program &program, const Function &f)
 Symbol CrateLowering::called_symbol(Type *definition)
 {
     if (program.is_resuming(*definition))
-        return callable_symbol(definition);
+        return callable_symbol(definition, program.is_tracked(definition));
     if (Type *own = program.implementation_of(definition))
         definition = own;
     if (definition->function->has_other_in_constant) {
@@ -549,6 +549,21 @@ Symbol CrateLowering::closure_symbol(Type *closure)
     if (!closure->closure->in)
         pending_closures.push_back(closure);
     return closure->symbol;
+}
+
+Symbol CrateLowering::pointed_closure_symbol(Type *closure)
+{
+    const Symbol own = closure_symbol(closure);
+    if (!program.is_tracked_closure(*closure))
+        return own;
+    if (closure->tracked_symbol)
+        return closure->tracked_symbol;
+    const vir::ContextScope inner;
+    closure->tracked_symbol = private_function(".Luntracked.%u");
+    lower_body(closure, closure->tracked_symbol, Role::Pointed,
+               program.closure_signature(closure),
+               closure->closure->expression->at);
+    return closure->tracked_symbol;
 }
 
 /* the crate's tests, by their names, which these are: a::b::f */
@@ -1131,14 +1146,16 @@ void CrateLowering::make_closure(Type *closure)
         program.layout_of(closure);
         return;
     }
-    lower_body(closure, closure->symbol, Role::Closure,
-               program.closure_signature(closure),
+    SignatureTypes own = program.closure_signature(closure);
+    if (program.is_tracked_closure(*closure))
+        own.parameters = with_location(program, own.parameters);
+    lower_body(closure, closure->symbol, Role::Closure, own,
                closure->closure->expression->at);
     /* (now, while the tree is this instance's) */
     Type *once = program.once_made(closure);
     if (once == closure->closure->result)
         return;
-    SignatureTypes types = program.closure_signature(closure);
+    SignatureTypes types = own;
     types.result = once;
     program.layout_of(once);
     lower_body(closure, once_symbol(closure), Role::Once, types,
@@ -1254,6 +1271,9 @@ void CrateLowering::lower_body(Type *of, Symbol symbol, Role role,
         break;
     case Role::Once:
         lowering.run_once(types);
+        break;
+    case Role::Pointed:
+        lowering.run_pointed(of, types);
         break;
     case Role::Coroutine:
         lowering.run_coroutine();
@@ -1594,6 +1614,21 @@ Value FunctionLowering::location()
     return b.symbol_address(crate.location_symbol(current));
 }
 
+Location FunctionLowering::referring() const
+{
+    const Trait &shared = *program.call_shared_trait;
+    for (const Impl *i = shared.first_impl; i; i = i->next_of_trait) {
+        if (!i->self_type ||
+            i->self_type->kind != TypeSyntax::Kind::Reference ||
+            i->functions.empty())
+            continue;
+        const Block *body = i->functions[0]->body;
+        if (body && body->tail)
+            return body->tail->at;
+    }
+    return shared.functions[0]->starts;
+}
+
 void FunctionLowering::run_untracked(Type *definition,
                                      const SignatureTypes &signature)
 {
@@ -1603,6 +1638,20 @@ void FunctionLowering::run_untracked(Type *definition,
     for (uint32_t i = 0; i < signature.parameters.count; i++)
         given.push_back(load(signature.parameters[i], received[i]));
     return_value(call_function(definition, given.data(), result_address));
+}
+
+void FunctionLowering::run_pointed(Type *closure,
+                                   const SignatureTypes &signature)
+{
+    OwnedArray<Value> received, given;
+    receive(signature, received);
+    current = closure->closure->expression->at;
+    for (uint32_t i = 0; i < signature.parameters.count; i++)
+        given.push_back(load(signature.parameters[i], received[i]));
+    given.push_back(location());
+    return_value(call(b.symbol_address(crate.closure_symbol(closure)),
+                      with_location(program, signature.parameters),
+                      signature.result, given.data(), result_address, nullptr));
 }
 
 void FunctionLowering::receive(const SignatureTypes &signature,
@@ -1756,6 +1805,8 @@ void FunctionLowering::run_closure(const SignatureTypes &signature)
     const ClosureType &c = *instance->closure;
     OwnedArray<Value> received;
     receive(signature, received);
+    if (program.is_tracked_closure(*instance))
+        caller = load_scalar(Scalar::Ptr, received[received.size() - 1]);
     captured = &c.captures;
     plan_moves(c.expression->left, nullptr);
     uint32_t first = 0;

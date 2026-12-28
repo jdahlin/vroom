@@ -20,6 +20,32 @@ extern "C++" {
 namespace rust
 {
 
+/* where a panic of e's own is: an operator's is at its left operand, a call's
+   at what is called.  What is in parentheses begins with them, but for a method,
+   whose name it is */
+static Location place_of(const Expression &e)
+{
+    using Kind = Expression::Kind;
+    if (e.is_parenthesized && e.kind != Kind::MethodCall)
+        return e.opened;
+    const bool is_operator =
+        e.kind == Kind::Binary || e.kind == Kind::CompoundAssign;
+    if (!is_operator && e.kind != Kind::Call && e.kind != Kind::Index)
+        return e.at;
+    const Expression *from = e.left;
+    while (from && from->left && !from->is_parenthesized &&
+           (from->kind == Kind::Binary || from->kind == Kind::MethodCall ||
+            from->kind == Kind::Field || from->kind == Kind::Try ||
+            from->kind == Kind::Cast || from->kind == Kind::Call ||
+            from->kind == Kind::Index))
+        from = from->left;
+    if (from && from->is_parenthesized)
+        return from->opened;
+    if (is_operator)
+        return from->at;
+    return e.at;
+}
+
 using codegen::gen::scalar_is_signed;
 
 /* ---- places ---- */
@@ -306,7 +332,7 @@ Reached FunctionLowering::reach(Expression *e)
         return {.address = b.symbol_address(shared_data)};
     if (e->adjustment == Adjustment::None) {
         const Location outer = current;
-        current = e->at;
+        current = place_of(*e);
         const Reached at = reach_place(e);
         current = outer;
         if (at.address.id)
@@ -931,23 +957,8 @@ Location first_place(const Expression &e)
             from->kind == Expression::Kind::Try ||
             from->kind == Expression::Kind::Cast))
         from = from->left;
-    return from->at;
-}
-
-/* where a panic of e's own is: an operator's is at its left operand */
-static Location place_of(const Expression &e)
-{
-    if (e.kind != Expression::Kind::Binary &&
-        e.kind != Expression::Kind::CompoundAssign)
-        return e.at;
-    const Expression *from = e.left;
-    while (from->left && !from->is_parenthesized &&
-           (from->kind == Expression::Kind::Binary ||
-            from->kind == Expression::Kind::MethodCall ||
-            from->kind == Expression::Kind::Field ||
-            from->kind == Expression::Kind::Try ||
-            from->kind == Expression::Kind::Cast))
-        from = from->left;
+    if (from != &e && from->is_parenthesized)
+        return from->opened;
     return from->at;
 }
 
@@ -1031,7 +1042,7 @@ Value FunctionLowering::evaluate_adjusted(Expression *e, Value into)
                       e->adjusted->element, into);
     case Adjustment::FunctionValue:
         if (e->type->is(Type::Kind::Closure))
-            return b.symbol_address(crate.closure_symbol(e->type));
+            return b.symbol_address(crate.pointed_closure_symbol(e->type));
         return b.symbol_address(crate.function_symbol(e->type));
     case Adjustment::Diverges:
         evaluate_kind(e, {});

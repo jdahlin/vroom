@@ -173,6 +173,7 @@ struct Attributes {
     bool is_never_null = false;
     bool is_promotable = false;
     bool is_tracked = false;   /* #[track_caller] */
+    Location tracked_at;       /* ... where that is */
     bool is_internal = false;  /* #[rustc_std_internal_symbol] */
     bool never_panics = false; /* #[rustc_nounwind] */
     bool is_unchecked = false; /* #[rustc_do_not_const_check] */
@@ -827,6 +828,9 @@ class Parser
     Coroutine coroutine_next = Coroutine::None;
     /* the closure that is next has the attribute #[coroutine]; the one that is
        being read has a `yield` */
+    void track(Function &f, const Attributes &given);
+    void track_next(const Attributes &given, Location at);
+    bool is_tracked_next = false; /* #[track_caller] is before it */
     bool is_coroutine_next = false, has_yield = false;
     Coroutine coroutine_word();
     bool at_coroutine_block() const;

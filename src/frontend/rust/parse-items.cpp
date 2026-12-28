@@ -894,6 +894,7 @@ void Parser::attribute(Attributes &given)
             expect(TokenKind::CloseGroup);
     } else if (unit.is_named(name, "track_caller")) {
         given.is_tracked = true;
+        given.tracked_at = where;
     } else if (unit.is_named(name, "eii") ||
                unit.is_named(name, "unsafe_eii")) {
         declares_implementable(given, where, unit.is_named(name, "unsafe_eii"));
@@ -3911,7 +3912,7 @@ void Parser::trait_members(Trait *t, Members &out)
         f->is_constant = are_constant;
         f->is_c = qualified.is_c;
         f->features = given.features;
-        f->is_tracked = given.is_tracked;
+        track(*f, given);
         f->never_panics = given.never_panics;
         f->must_use = given.must_use;
         f->is_unchecked = given.is_unchecked;
@@ -4172,7 +4173,7 @@ void Parser::implementation_members(Impl *i, Members &out)
         f->link_name = given.symbol_of(f->name);
         f->is_promotable = given.is_promotable;
         f->features = given.features;
-        f->is_tracked = given.is_tracked;
+        track(*f, given);
         f->never_panics = given.never_panics;
         f->must_use = given.must_use;
         f->is_unchecked = given.is_unchecked;
@@ -4475,7 +4476,7 @@ void Parser::known_item(const Attributes &given)
         }
         f->is_promotable = given.is_promotable;
         f->features = given.features;
-        f->is_tracked = given.is_tracked;
+        track(*f, given);
         f->never_panics = given.never_panics;
         f->must_use = given.must_use;
         f->is_unchecked = given.is_unchecked;

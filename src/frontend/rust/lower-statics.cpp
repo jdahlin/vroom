@@ -248,7 +248,7 @@ bool CrateLowering::write_adjusted(Expression &e, Type *t, uint64_t at,
     case Adjustment::FunctionValue: {
         Symbol function = 0;
         if (e.type->is(Type::Kind::Closure))
-            function = closure_symbol(e.type);
+            function = pointed_closure_symbol(e.type);
         else
             function = function_symbol(e.type);
         out.addresses.push_back({.offset = static_cast<uint32_t>(at),

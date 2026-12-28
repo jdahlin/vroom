@@ -42,7 +42,9 @@ static constexpr uint32_t New = 0, Ended = 1, Running = 2, Suspended = 3;
 
 void FunctionLowering::coroutine_signature(Signature &signature)
 {
-    for (Scalar s : {Scalar::Ptr, Scalar::Ptr, Scalar::Ptr, Scalar::I32})
+    /* (the last: where it is resumed, if it asks for that) */
+    for (Scalar s :
+         {Scalar::Ptr, Scalar::Ptr, Scalar::Ptr, Scalar::I32, Scalar::Ptr})
         signature.parameter(s, false);
 }
 
@@ -208,6 +210,8 @@ void FunctionLowering::run_coroutine()
     resumption.given = b.parameter(1, Scalar::Ptr);
     resumption.out = b.parameter(2, Scalar::Ptr);
     resumption.how = b.parameter(3, Scalar::I32);
+    if (program.is_tracked_closure(*instance))
+        caller = b.parameter(4, Scalar::Ptr);
     resumption.type = resumed_type(instance);
     captured = &c.captures;
     const Value now =
@@ -288,11 +292,20 @@ void FunctionLowering::run_resuming(Type *definition,
     receive(signature, received);
     Type *coroutine = definition->arguments[0];
     program.layout_of(coroutine);
+    current = definition->function->starts;
+    Value from = b.integer(vir::Type::Ptr, 0);
+    if (definition->function->parameters.count < received.size()) {
+        caller = load_scalar(Scalar::Ptr, received[received.size() - 1]);
+        received.pop_back();
+    }
+    if (program.is_tracked_closure(*coroutine))
+        from = location();
     /* (a &mut to it, or a Pin of one) */
-    std::array<Value, 4> given{load_scalar(Scalar::Ptr, received[0]),
+    std::array<Value, 5> given{load_scalar(Scalar::Ptr, received[0]),
                                {},
                                {},
-                               b.integer(vir::Type::I32, 0)};
+                               b.integer(vir::Type::I32, 0),
+                               from};
     given[1] = b.integer(vir::Type::Ptr, 0);
     if (coroutine->closure->coroutine == Coroutine::Yielding)
         given[1] = received[1];
@@ -313,9 +326,12 @@ void FunctionLowering::drop_coroutine(Type *t, Value address)
 {
     program.layout_of(t);
     const Value none = b.integer(vir::Type::Ptr, 0);
-    const std::array<Value, 4> given{
+    Value from = none;
+    if (program.is_tracked_closure(*t))
+        from = location();
+    const std::array<Value, 5> given{
         address, none, none,
-        b.to_piece(b.integer(vir::Type::I32, 1), Scalar::I32)};
+        b.to_piece(b.integer(vir::Type::I32, 1), Scalar::I32), from};
     Signature of_body;
     coroutine_signature(of_body);
     b.unwind_to(unwinds_to());

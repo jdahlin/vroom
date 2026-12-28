@@ -157,20 +157,23 @@ Value FunctionLowering::call_function(Type *definition, const Value *arguments,
         return intrinsic(definition, arguments, into);
     if (program.is_through_table(*definition))
         return call_dispatched(definition, arguments, into);
-    if (definition->function->trait &&
-        (definition->function->trait->marker == Marker::Callable ||
-         definition->function->trait->marker == Marker::AsyncCallable) &&
-        !program.implementation_of(definition)) {
-        std::array<Value, 2> given = {arguments[0], arguments[1]};
+    if (program.is_callable_without_impl(definition)) {
+        std::array<Value, 3> given = {arguments[0], arguments[1], {}};
         if (program.takes_value(*definition->function)) {
             Type *of = definition->arguments[0];
             given[0] = spill(of, given[0]);
             if (form_of(of) == Form::Nothing)
                 given[0] = make_slot(1, 1);
         }
-        const SignatureTypes own = program.callable_signature(definition);
-        return call(b.symbol_address(crate.callable_symbol(definition)),
-                    own.parameters, own.result, given.data(), into, nullptr);
+        SignatureTypes own = program.callable_signature(definition);
+        const bool is_tracked = program.is_tracked(definition);
+        if (is_tracked) {
+            given[2] = location();
+            own.parameters = with_location(program, own.parameters);
+        }
+        return call(
+            b.symbol_address(crate.callable_symbol(definition, is_tracked)),
+            own.parameters, own.result, given.data(), into, nullptr);
     }
     SignatureTypes signature = program.lowered_signature(definition);
     const Value callee = b.symbol_address(crate.called_symbol(definition));
@@ -220,6 +223,14 @@ Value FunctionLowering::call_closure(Expression *e, Value into)
     if (is_moved)
         hold(*e, t, at.address);
     evaluate_arguments(*e, e->items, arguments);
+    if (program.is_tracked_closure(*t)) {
+        if (e->calls_reference)
+            arguments.push_back(
+                b.symbol_address(crate.location_symbol(referring())));
+        else
+            arguments.push_back(location());
+        signature.parameters = with_location(program, signature.parameters);
+    }
     consume(first);
     /* (one that is called once drops itself) */
     const size_t callee = scheduled.size();

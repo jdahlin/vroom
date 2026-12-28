@@ -330,6 +330,15 @@ void Parser::cannot_remove(Location where)
                "removing an expression is not supported in this position");
 }
 
+/* what follows the attributes given, which are at `at`, is an expression */
+void Parser::track_next(const Attributes &given, Location at)
+{
+    is_tracked_next = given.is_tracked;
+    if (given.is_tracked)
+        gate(at, "closure_track_caller",
+             "`#[track_caller]` on closures is currently unstable");
+}
+
 Expression *Parser::unary()
 {
     Location where = current.at;
@@ -342,9 +351,7 @@ Expression *Parser::unary()
         if (!begins_fragment && !at(TokenKind::LeftBrace))
             gate(where, "stmt_expr_attributes",
                  "attributes on expressions are experimental");
-        if (given.is_tracked && !at(TokenKind::Async))
-            gate(where, "closure_track_caller",
-                 "`#[track_caller]` on closures is currently unstable");
+        track_next(given, where);
         if (given.is_left_out && !matching)
             cannot_remove(where);
     }
@@ -699,6 +706,7 @@ Expression *Parser::parenthesized()
         cannot_remove(where);
     if (items.size() == 1 && !is_tuple) {
         items[0]->is_parenthesized = true;
+        items[0]->opened = where;
         return items[0];
     }
     Expression *e = make(Expression::Kind::Tuple, where);
@@ -718,7 +726,10 @@ void Parser::argument(OwnedArray<Expression *> &items, Enclosed as)
 /* one of a call's, a tuple's or an array's; #[cfg] may leave it out */
 void Parser::element(OwnedArray<Expression *> &items)
 {
-    bool is_left_out = attributes(Around::Expression).is_left_out;
+    const Location where = current.at;
+    const Attributes given = attributes(Around::Expression);
+    bool is_left_out = given.is_left_out;
+    track_next(given, where);
     /* ($e:expr, if it is all of the element: with the attributes in it) */
     if (at(TokenKind::OpenGroup) && ahead(1).kind == TokenKind::Hash) {
         const Stream before = here();
@@ -1009,6 +1020,7 @@ Expression *Parser::closure()
     depth++;
     const bool is_coroutine = is_coroutine_next, had_yield = has_yield;
     is_coroutine_next = has_yield = false;
+    e->is_tracked = std::exchange(is_tracked_next, false);
     /* for<'a> |x: &'a u8| -> ...; `use ||`, whose captures are its own too */
     if (at(TokenKind::For))
         gate(current.at, "closure_lifetime_binder",
