@@ -117,14 +117,38 @@ directories behind.
 
 ## Numbers
 
-2026-12-27, x86-64, six cores, libc++, `-O3`, `-j 6`, a cold build, `instructions:u`.  The
-machine was loaded, so instructions first.  Every object and depfile is equal.
+2026-12-28, x86-64, six cores, libc++, `-O3`, `-j 6`, a cold build of the merge with main of that
+day, `instructions:u`.  The machine was loaded (load 12), so instructions first.  Every object and
+depfile is equal.
 
 | | Plain | Shared | Files that shared |
 |---|---:|---:|---:|
-| Skia, `libskia` | 1,180 G | **313 G** | 504 of 551 (91 %) |
-| Skia, `dm` | not measured on this main | 1,825 G | 1,540 of 1,787 (86 %) |
-| Stockfish 17.1 | 84.4 G | **51.6 G** | 21 of 23 |
+| Skia, `libskia` | 1,184 G | **312 G** | 506 of 551 (92 %) |
+| Skia, `dm` | not measured | 1,820 G | 1,543 of 1,787 (86 %) |
+| Stockfish 17.1 | 84.8 G | **52.1 G** | 21 of 23 |
+
+Time and memory of the same builds, the median of three runs, all processes counted (the
+children too, which no `getrusage` of the build sees: from the cgroup's `cpu.stat` and `perf`):
+
+| | Skia plain | Skia shared | Stockfish plain | Stockfish shared |
+|---|---:|---:|---:|---:|
+| User CPU, s | 97.5 | **26.4** | 6.7 | **4.3** |
+| System CPU, s | 13.6 | **5.6** | 1.2 | **0.8** |
+| Minor page faults | 10.1 M | **2.6 M** | 0.54 M | **0.28 M** |
+| Wall, s | 31.2 | **11.3** | 2.7 | **2.0** |
+| Peak PSS, all processes, MB | **445** | 575 | 510 | **457** |
+
+Private dirty memory of a process, its largest as sampled from `/proc` every 5 ms or more, so a
+short one's peak may be missed (MB; one run):
+
+| | Skia median | Skia p90 | Skia max | Stockfish median | Stockfish max |
+|---|---:|---:|---:|---:|---:|
+| A plain compile | 63 | 78 | 123 | 77 | 190 |
+| A forked child | **9** | 18 | 81 | **24** | 184 |
+| A server (Skia has five, Stockfish one) | 88 | | 144 | 82 | 82 |
+
+The servers, which stay until their group is done, are what makes Skia's total larger than the
+plain build's.
 
 A compile that shares nothing, against main: the front end +0.33 % on ten standard headers
 (1,793.8 to 1,799.7 M), none on an empty file (budget: +0.5 %).
@@ -132,18 +156,17 @@ A compile that shares nothing, against main: the front end +0.33 % on ten standa
 (Until the review these were 299, 1,780 and 49.5 G.  They were taken with a change to what is
 measured for inlining that is not in this branch; it also changes the object of `SkBitmap`.)
 
-Peak memory of a cold Skia at `-j 6`, all processes (PSS): about 600 MB shared, 416 MB plain.
 Taking the server's freed memory from its heap before the forks was tried and removed: no
 difference in memory, page faults or instructions.
 
-Wall time of a cold Skia on the loaded machine (load 8 to 9): 6.2, 6.3 and 6.5 s shared, 18.8 s
+Wall time of a cold Skia at a lower load (8 to 9), the day before: 6.2, 6.3 and 6.5 s shared, 18.8 s
 plain (one run).  Clang 23 under ninja took 38.7 s earlier the same day, so this is about six
 times clang; the goal of ten (3.9 s) is not reached.
 
 The last round of checks (a review that looked for wrong results) costs Skia 5 %: 516 files
 shared before it, one of them with a wrong object.
 
-Skia's 47 others: `SkSwizzlePriv.h` altered by another file 6, compiled alone from the start 5,
+Skia's 45 others: `SkSwizzlePriv.h` altered by another file 6, compiled alone from the start 5,
 `SK_CPU_X64_LEVEL` 4, and causes of three files or fewer.
 
 Measured and not built, so that it is not tried again: lexed tokens in shared memory (at most

@@ -244,6 +244,25 @@ v++ -O2 foo.c -o foo
 
 On arm64 Linux `v++` links programs but no shared libraries (`-shared`) yet. On the other platforms compile with `-c` and link with the system's linker. `v++ --help` lists the options, and `v++ --explain ID` explains many of the diagnostics. For benchmarks use the `release` preset, which makes a faster compiler. [doc/BUILDING.md](doc/BUILDING.md) has the other presets and options.
 
+### Building with vbuild
+
+`vbuild` builds what Ninja builds, from the same `build.ninja`, with the compiler in its own process:
+
+```sh
+vbuild --share-headers
+```
+
+**Header sharing is experimental**, and `vbuild` only chooses headers to share when `--share-headers` asks for it. It analyses the headers that several C++ files have in common once, and compiles each file from there. A file whose result could differ from its own command's is compiled alone. `--verify-shared` compiles every shared file alone as well and compares the two. It needs Linux.
+
+Cold builds at `-O3` with six jobs, on a loaded x86-64 machine:
+
+| Project | Instructions, plain | Shared | Fewer | Wall time | Files that shared |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Skia (`libskia`) | 1,184 G | 315 G | **3.8×** | 31 s → 11 s | 503 of 551 |
+| Stockfish 17.1 | 84.8 G | 52.1 G | **1.6×** | 2.7 s → 2.0 s | 21 of 23 |
+
+Every object equals the plain compile's. [doc/PLAN-header-sharing.md](doc/PLAN-header-sharing.md) has the rules, more measurements and what is open.
+
 ### Building on Windows
 
 vcc builds with MSVC (`cl`) on Windows x64 with the same commands as on Linux and macOS, from any prompt
