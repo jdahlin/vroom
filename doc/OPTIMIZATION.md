@@ -223,6 +223,7 @@ last unmarked one changed the function.
 | `load-sink` | `-O1` | x86-64: a load moves to right before its one reader, which then reads memory itself.  Not yet (`src/test/vir/pass/load-sink/keep-todo-*`): a float compare's or conversion's load, one from another block |
 | `sum-order` | `-O1` | the terms of a chain of sums, or of an `and`, `or` or `xor`, are joined in the order in which they are there, when the result is there earlier for it |
 | `carry-chains` | `-O1` | x86-64: a sum or difference of more than one word is `adc` or `sbb`, with the carry of the word before still in the flags (`-fno-carry-flags`: off) |
+| `shared-constants` | `-O1` | a floating-point constant that a block reads more than once without a call between is loaded once, at most six at a time |
 | `byte-loads` | `-O1` | a number put together from bytes loaded side by side is one load, with a `bswap` for the opposite order (not under `-mstrict-align` unless known to be aligned) |
 | `byte-swap` | `-O1` | shifts, masks and ors that reverse a value's bytes are one `bswap` |
 | `rotate-form` | `-O1` | x86-64: rotates |

@@ -223,6 +223,12 @@ VPRIV bool x64_vir_reads_float_constant(const X64VirContext *target,
                                         const vir::Insn &in);
 VPRIV bool x64_vir_is_constant_splat(const vir::Function *f,
                                      const vir::Insn *i);
+/* a float made of a constant's bits, which needs no register for them: from the pool */
+VPRIV bool x64_vir_is_constant_float(const vir::Function *f,
+                                     const vir::Insn &in);
+/* the float of these bits, `size` bytes of them, in vector register d */
+VPRIV void x64_vir_float_materialize(X64VirContext *context, int d, int size,
+                                     int64_t bits);
 VPRIV bool x64_vir_sign_lower(X64VirContext *context, const vir::Insn *i, int d,
                               int a);
 VPRIV void x64_vir_constant_splat_lower(X64VirContext *context,

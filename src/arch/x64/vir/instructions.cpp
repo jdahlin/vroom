@@ -2689,6 +2689,12 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
     case vir::Op::I2p:
     case vir::Op::Trunc:
     case vir::Op::Bitcast:
+        if (x64_vir_is_constant_float(context->function, *i)) {
+            x64_vir_float_materialize(
+                context, d, sz,
+                x64_vir_constant_bits(&context->function->insns[i->a]));
+            return;
+        }
         /* An i32 value does not promise anything about the upper GPR bits;
 		 * a later unsigned EXT is responsible for clearing them if needed. */
         if (d == a)

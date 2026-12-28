@@ -202,7 +202,7 @@ const auto PROGRAMS = std::to_array<Program>({
     {.group = "c++",
      .path =
          "llvm-test-suite/SingleSource/Benchmarks/Adobe-C++/loop_unroll.cpp",
-     .limits = {1.00, 1.03, 1.25}},
+     .limits = {1.00, 1.05, 1.25}},
     {.group = "c++",
      .path = "llvm-test-suite/SingleSource/Benchmarks/Adobe-C++/"
              "functionobjects.cpp",

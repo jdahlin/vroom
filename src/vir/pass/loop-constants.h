@@ -6,6 +6,7 @@
 #pragma once
 #include <bit>
 
+#include "vir/edit.h"
 #include "vir/vir.h"
 
 namespace vir
@@ -90,6 +91,18 @@ inline bool constant_is_pinned(bool x64, const vir::Insn &user,
     if (c.op == vir::Op::Fconst)
         return c.b || c.c;
     return c.op == vir::Op::Symaddr;
+}
+
+/* the value of the Fconst k, made in a register before instruction at */
+inline uint32_t float_constant_make(vir::Editor &ed, vir::Insn k, uint32_t at)
+{
+    vir::Type bits = vir::Type::I64;
+    if (k.type == vir::Type::F32)
+        bits = vir::Type::I32;
+    const uint32_t made = ed.insert(
+        vir::Insn{.op = vir::Op::Iconst, .type = bits, .b = k.b, .c = k.c}, at);
+    return ed.insert(
+        vir::Insn{.op = vir::Op::Bitcast, .type = k.type, .a = made}, at);
 }
 
 } // namespace vir

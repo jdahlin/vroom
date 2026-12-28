@@ -487,7 +487,8 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         x->operand_count = 2;
         x->mem = 2;
     }
-    if (x64_vir_is_constant_splat(f, i)) { /* (from memory, or made) */
+    if (x64_vir_is_constant_splat(f, i) ||
+        x64_vir_is_constant_float(f, *i)) { /* (from memory, or made) */
         x->operand_count = 1;
         x->mem |= 1;
     }

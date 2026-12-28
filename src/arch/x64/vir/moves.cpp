@@ -305,6 +305,14 @@ VPRIV bool x64_vir_is_constant_splat(const vir::Function *f, const vir::Insn *i)
                                         f->insns[i->a].op == vir::Op::Fconst);
 }
 
+VPRIV bool x64_vir_is_constant_float(const vir::Function *f,
+                                     const vir::Insn &in)
+{
+    return in.op == vir::Op::Bitcast &&
+           (in.type == vir::Type::F32 || in.type == vir::Type::F64) &&
+           f->insns[in.a].op == vir::Op::Iconst;
+}
+
 /* the 64 bits every pair of a constant splat's lanes hold */
 static uint64_t splat_pattern(const vir::Function *f, const vir::Insn *i)
 {
@@ -858,26 +866,39 @@ VPRIV void x64_vir_constant_vector_lower(X64VirContext *context, uint32_t b,
     x64_vir_text_append(context, text.data());
 }
 
+VPRIV void x64_vir_float_materialize(X64VirContext *context, int d, int size,
+                                     int64_t bits)
+{
+    X64LoweringContext *x64 = context->context->x64_context;
+    if (!bits) { /* (+0.0: xorps, as clang) */
+        x64_record_emit_three_registers(context->context, X64OpFxor, 16, d, d,
+                                        d);
+        return;
+    }
+    if (!x64->winframe) {
+        const uint32_t place = codegen::x64_float_pool_index(x64, bits);
+        if (place < x64->float_pool.size()) {
+            x64_record_emit_three_registers(context->context, X64OpFld, size, d,
+                                            X64RegisterNone, X64RegisterNone)
+                ->label = place;
+            return;
+        }
+    }
+    x64_record_emit_move_immediate(context->context, context->general_temporary,
+                                   bits);
+    x64_record_emit_three_registers(context->context, X64OpMov, size, d,
+                                    context->general_temporary,
+                                    X64RegisterNone);
+}
+
 VPRIV void x64_vir_constant_materialize(X64VirContext *context, uint8_t dst,
                                         uint32_t v)
 {
     const vir::Insn *i = &context->function->insns[v];
     int d = x64_vir_register_number(dst);
-    X64LoweringContext *x64_lowering_context = context->context->x64_context;
-    if (i->op == vir::Op::Fconst && d >= Xmm0 &&
-        !x64_vir_constant_bits(i)) { /* (+0.0: xorps, as clang) */
-        x64_record_emit_three_registers(context->context, X64OpFxor, 16, d, d,
-                                        d);
-    } else if (i->op == vir::Op::Fconst && d >= Xmm0 &&
-               !x64_lowering_context->winframe &&
-               codegen::x64_float_pool_index(x64_lowering_context,
-                                             x64_vir_constant_bits(i)) <
-                   x64_lowering_context->float_pool.size()) {
-        Record *r = x64_record_emit_three_registers(
-            context->context, X64OpFld, x64_vir_type_size(i->type), d,
-            X64RegisterNone, X64RegisterNone);
-        r->label = codegen::x64_float_pool_index(x64_lowering_context,
-                                                 x64_vir_constant_bits(i));
+    if (i->op == vir::Op::Fconst && d >= Xmm0) {
+        x64_vir_float_materialize(context, d, x64_vir_type_size(i->type),
+                                  x64_vir_constant_bits(i));
     } else if (i->op == vir::Op::Fconst) {
         x64_record_emit_move_immediate(context->context,
                                        context->general_temporary,

@@ -326,6 +326,8 @@ bool guard_loops_run(vir::Function *f, vir::PassContext *ctx);
 bool float_parameters_run(vir::Function *f, vir::PassContext *ctx);
 /* a sum of more than one word takes the carry of the word before from the flags (carry-chains.cpp) */
 bool sum_order_run(vir::Function *f, vir::PassContext *ctx);
+/* a float constant that a block reads more than once is loaded once */
+bool shared_constants_run(vir::Function *f, vir::PassContext *ctx);
 bool carry_chains_run(vir::Function *f, vir::PassContext *ctx);
 /* a number put together from bytes loaded side by side is one load (byte-loads.cpp) */
 bool byte_loads_run(vir::Function *f, vir::PassContext *ctx);
