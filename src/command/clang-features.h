@@ -18,8 +18,11 @@ namespace command::clang
 using vroom::Action;
 using vroom::CFamilyOptions;
 using vroom::CodegenRequest;
+using vroom::CodegenSettings;
 using vroom::COptions;
 using vroom::CxxOptions;
+using vroom::FloatOptions;
+using vroom::Optimization;
 using vroom::PrecompiledHeader;
 
 /* ---- the language ---- */
@@ -81,6 +84,208 @@ static void signed_overflow(Reading &reading, const Argument &argument)
     reading.codegen.signed_overflow = argument.on
                                           ? vroom::SignedOverflow::Wraps
                                           : vroom::SignedOverflow::Undefined;
+}
+
+static void strict_overflow(Reading &reading, const Argument &argument)
+{
+    signed_overflow(reading, {.on = !argument.on});
+}
+
+template <Optimization One>
+static void optimization(Reading &reading, const Argument &argument)
+{
+    reading.codegen.optimizations_on.set(One, argument.on);
+    reading.codegen.optimizations_off.set(One, !argument.on);
+}
+
+static constexpr std::array thread_local_models = {
+    ValueName{"global-dynamic", vroom::ThreadLocalModel::GlobalDynamic},
+    ValueName{"local-dynamic", vroom::ThreadLocalModel::LocalDynamic},
+    ValueName{"initial-exec", vroom::ThreadLocalModel::InitialExec},
+    ValueName{"local-exec", vroom::ThreadLocalModel::LocalExec}};
+
+static void builtin_disable(Reading &reading, const Argument &argument)
+{
+    reading.builtins_disabled.push_back(argument.value);
+}
+
+/* COUNT[,BEFORE] */
+static void patchable_entry(Reading &reading, const Argument &argument)
+{
+    vroom::PatchableEntry entry;
+    std::string_view before = argument.value;
+    const std::string_view count = text_cut(before, ',');
+    if (!number_parse(count, entry.count) ||
+        (count.size() < argument.value.size() &&
+         !number_parse(before, entry.before))) {
+        reading.value_refuse(argument);
+        return;
+    }
+    if (entry.before > entry.count)
+        reading.report(vroom::Severity::Error,
+                       "err_drv_unsupported_fpatchable_function_entry_argument",
+                       {"the second argument of '-fpatchable-function-entry' "
+                        "must be smaller than the first argument"});
+    reading.settings.patchable_entry = entry;
+}
+
+template <vroom::StackProtector Level>
+static void stack_protector(Reading &reading, const Argument &argument)
+{
+    reading.codegen.stack_protector =
+        argument.on ? Level : vroom::StackProtector::None;
+}
+
+static void branch_checks(Reading &reading, const Argument &argument)
+{
+    const std::string_view what = argument.value;
+    const bool all = what.empty() || what == "full";
+    if (!all && what != "branch" && what != "return" && what != "none") {
+        reading.value_refuse(argument);
+        return;
+    }
+    reading.branches.targets_marked = all || what == "branch";
+    reading.branches.shadow_stack = all || what == "return";
+}
+
+static void automatic_variables(Reading &reading, const Argument &argument)
+{
+    if (argument.value != "zero" && argument.value != "pattern" &&
+        argument.value != "uninitialized") {
+        reading.value_refuse(argument);
+        return;
+    }
+    reading.settings.variables_zeroed = argument.value == "zero";
+    not_implemented<Unimplemented::PatternInitialization>(
+        reading, {.word = argument.word, .on = argument.value == "pattern"});
+}
+
+static void cleared_registers(Reading &reading, const Argument &argument)
+{
+    not_implemented<Unimplemented::ClearedRegisters>(
+        reading, {.word = argument.word, .on = argument.value != "skip"});
+}
+
+/* ---- checks at run time ---- */
+
+/* the names that include array-bounds, the one check that is implemented */
+static bool has_array_bounds(std::string_view name)
+{
+    return name == "array-bounds" || name == "bounds" || name == "undefined" ||
+           name == "all";
+}
+
+/* a list of checks to make; -fno-sanitize=: to leave out */
+template <bool On>
+static void sanitizers(Reading &reading, const Argument &argument)
+{
+    std::string_view rest = argument.value;
+    while (!rest.empty()) {
+        const std::string_view name = text_cut(rest, ',');
+        bool known = has_array_bounds(name) && (name != "all" || !On);
+        if (known)
+            reading.settings.array_bounds_checked = On;
+        for (size_t i = 0; i < sanitizer_names.size(); i++) {
+            if (sanitizer_names[i] != name && name != "all")
+                continue;
+            reading.unimplemented.sanitizers[i] = On;
+            known = known || name != "all";
+        }
+        if (!known)
+            reading.report(
+                vroom::Severity::Error, "err_drv_unsupported_option_argument",
+                {"unsupported argument '", name, "' to option '",
+                 text_first(argument.word, argument.word.find('=') + 1), "'"});
+    }
+}
+
+/* a failed check traps: all, or those of a list */
+template <bool On>
+static void sanitizer_traps(Reading &reading, const Argument &argument)
+{
+    std::string_view rest = argument.value;
+    if (rest.empty())
+        rest = "all";
+    while (!rest.empty())
+        if (has_array_bounds(text_cut(rest, ',')))
+            reading.settings.failed_check_traps = On;
+}
+
+/* ---- arithmetic ---- */
+
+/* what -ffast-math allows and -fno-fast-math forbids, but for what each says of
+   NaN and infinities */
+static void unsafe_math(Reading &reading, const Argument &argument)
+{
+    FloatOptions &floating = reading.floating;
+    floating.signed_zeros = !argument.on;
+    floating.reassociates = argument.on;
+    floating.reciprocals = argument.on;
+    floating.approximate_functions = argument.on;
+    if (argument.on) {
+        floating.contraction = vroom::FloatContraction::Fast;
+        reading.codegen.float_exceptions = vroom::FloatExceptions::Ignored;
+    } else if (floating.contraction == vroom::FloatContraction::Fast) {
+        floating.contraction = vroom::FloatContraction::Expression;
+    }
+}
+
+static void finite_math(Reading &reading, const Argument &argument)
+{
+    reading.floating.nans = !argument.on;
+    reading.floating.infinities = !argument.on;
+}
+
+static void fast_math(Reading &reading, const Argument &argument)
+{
+    unsafe_math(reading, argument);
+    finite_math(reading, argument);
+    reading.codegen.math_errno.reset();
+    if (argument.on) {
+        reading.codegen.math_errno = false;
+        reading.floating.rounding_mode_varies = false;
+    }
+}
+
+static void trapping_math(Reading &reading, const Argument &argument)
+{
+    reading.codegen.float_exceptions = argument.on
+                                           ? vroom::FloatExceptions::Strict
+                                           : vroom::FloatExceptions::Ignored;
+}
+
+static constexpr std::array float_exceptions = {
+    ValueName{"ignore", vroom::FloatExceptions::Ignored},
+    ValueName{"maytrap", vroom::FloatExceptions::MayTrap},
+    ValueName{"strict", vroom::FloatExceptions::Strict}};
+
+static constexpr std::array contractions = {
+    ValueName{"off", vroom::FloatContraction::Off},
+    ValueName{"on", vroom::FloatContraction::Expression},
+    ValueName{"fast", vroom::FloatContraction::Fast},
+    ValueName{"fast-honor-pragmas", vroom::FloatContraction::Fast}};
+
+/* a name for a choice of all of them */
+static void float_model(Reading &reading, const Argument &argument)
+{
+    const std::string_view model = argument.value;
+    if (model == "fast" || model == "aggressive") {
+        fast_math(reading, argument);
+        if (model == "fast")
+            finite_math(reading, {.on = false});
+        return;
+    }
+    if (model != "precise" && model != "strict") {
+        reading.value_refuse(argument);
+        return;
+    }
+    fast_math(reading, {.on = false});
+    reading.floating.contraction = vroom::FloatContraction::Expression;
+    if (model == "strict") {
+        reading.floating.contraction = vroom::FloatContraction::Off;
+        reading.floating.rounding_mode_varies = true;
+        reading.codegen.float_exceptions = vroom::FloatExceptions::Strict;
+    }
 }
 
 /* ---- the table ---- */
@@ -169,7 +374,7 @@ static constexpr OptionTable features(
             "PIE",
             relocation<vroom::Relocation::PositionIndependentExecutable>),
         Row::toggle("wrapv", signed_overflow, "Signed overflow wraps"),
-        one_of<&R::codegen, &CodegenRequest::visibility, visibilities>(
+        one_of<&R::settings, &CodegenSettings::visibility, visibilities>(
             "visibility", "KIND", "Which symbols a shared library shows"),
         Row::toggle(
             "omit-frame-pointer",
@@ -180,14 +385,179 @@ static constexpr OptionTable features(
                     toggle<&R::codegen, &CodegenRequest::unwind_tables>),
         /* (clang has no -fno-freestanding) */
         Row::flag("freestanding",
-                  set<&R::codegen, &CodegenRequest::freestanding, true>,
+                  set<&R::settings, &CodegenSettings::freestanding, true>,
                   "There may be no C library"),
         Row::flag("hosted",
-                  set<&R::codegen, &CodegenRequest::freestanding, false>),
+                  set<&R::settings, &CodegenSettings::freestanding, false>),
         Row::toggle("function-sections",
-                    toggle<&R::codegen, &CodegenRequest::function_sections>),
+                    toggle<&R::settings, &CodegenSettings::function_sections>),
         Row::toggle("data-sections",
-                    toggle<&R::codegen, &CodegenRequest::data_sections>),
+                    toggle<&R::settings, &CodegenSettings::data_sections>),
+        Row::toggle("strict-overflow", strict_overflow),
+        Row::toggle(
+            "visibility-inlines-hidden",
+            toggle<&R::settings, &CodegenSettings::inline_members_hidden>,
+            "... but no inline member function"),
+        Row::toggle("merge-all-constants",
+                    toggle<&R::settings, &CodegenSettings::constants_merged>,
+                    "Constants that are equal may be one object"),
+        Row::toggle("builtin", toggle<&R::settings, &CodegenSettings::builtins>,
+                    "A function like memcpy is known by its name"),
+        Row::joined("no-builtin-", builtin_disable, "NAME", "... but not NAME"),
+        Row::toggle("jump-tables",
+                    toggle<&R::settings, &CodegenSettings::jump_tables>,
+                    "A switch may be a table"),
+        Row::toggle("finite-loops",
+                    toggle<&R::codegen, &CodegenRequest::finite_loops>,
+                    "A loop that does nothing ends"),
+        /* (clang has no -fno-instrument-functions) */
+        Row::flag(
+            "instrument-functions",
+            set<&R::settings, &CodegenSettings::functions_instrumented, true>,
+            "Call a function at each entry and exit"),
+        one_of<&R::settings, &CodegenSettings::thread_local_model,
+               thread_local_models>("tls-model", "MODEL",
+                                    "How thread-local variables are reached"),
+        Row::equals("patchable-function-entry", patchable_entry, "N[,BEFORE]",
+                    "Room to patch at each function's entry"),
+        Row::toggle("stack-protector",
+                    stack_protector<vroom::StackProtector::Basic>,
+                    "Check that no array was written past"),
+        Row::flag("stack-protector-strong",
+                  stack_protector<vroom::StackProtector::Strong>),
+        Row::flag("stack-protector-all",
+                  stack_protector<vroom::StackProtector::All>),
+        Row::equals_or_alone("cf-protection", branch_checks, "WHAT",
+                             "Control flow can be checked: branch, return, "
+                             "full or none"),
+        Row::equals("trivial-auto-var-init", automatic_variables, "HOW",
+                    "What a variable without a value has: zero or "
+                    "uninitialized"),
+        Row::equals("zero-call-used-regs", cleared_registers),
+        Row::equals_or_separate(
+            "debug-compilation-dir",
+            text<&R::debug, &vroom::DebugOptions::directory>, "DIR",
+            "The directory that debug information names"),
+
+        /* checks at run time */
+        Row::equals("sanitize", sanitizers<true>, "CHECKS",
+                    "Check at run time: array-bounds"),
+        Row::equals("no-sanitize", sanitizers<false>),
+        Row::equals_or_alone("sanitize-trap", sanitizer_traps<true>, "CHECKS",
+                             "A failed check traps"),
+        Row::equals_or_alone("no-sanitize-trap", sanitizer_traps<false>),
+        Row::toggle("sanitize-undefined-trap-on-error",
+                    toggle<&R::settings, &CodegenSettings::failed_check_traps>),
+
+        /* arithmetic */
+        Row::toggle("fast-math", fast_math, "Arithmetic need not be IEEE's"),
+        Row::toggle("unsafe-math-optimizations", unsafe_math),
+        Row::toggle("finite-math-only", finite_math,
+                    "There is no NaN and no infinity"),
+        Row::toggle("honor-nans", toggle<&R::floating, &FloatOptions::nans>),
+        Row::toggle("honor-infinities",
+                    toggle<&R::floating, &FloatOptions::infinities>),
+        Row::toggle("signed-zeros",
+                    toggle<&R::floating, &FloatOptions::signed_zeros>),
+        Row::toggle("associative-math",
+                    toggle<&R::floating, &FloatOptions::reassociates>),
+        Row::toggle("reciprocal-math",
+                    toggle<&R::floating, &FloatOptions::reciprocals>),
+        Row::toggle("approx-func",
+                    toggle<&R::floating, &FloatOptions::approximate_functions>),
+        Row::toggle("math-errno",
+                    toggle<&R::codegen, &CodegenRequest::math_errno>,
+                    "Mathematical functions set errno"),
+        Row::toggle("rounding-math",
+                    toggle<&R::floating, &FloatOptions::rounding_mode_varies>,
+                    "The program changes the rounding mode"),
+        Row::toggle("trapping-math", trapping_math,
+                    "The program looks at floating-point exceptions"),
+        one_of<&R::codegen, &CodegenRequest::float_exceptions,
+               float_exceptions>("fp-exception-behavior", "HOW", "... so far"),
+        one_of<&R::floating, &FloatOptions::contraction, contractions>(
+            "fp-contract", "HOW", "Whether a * b + c is one operation"),
+        Row::equals("fp-model", float_model, "MODEL",
+                    "All of these: precise, strict, fast or aggressive"),
+
+        /* one optimization, whatever the level (doc/OPTIMIZATION.md) */
+        Row::toggle("inline", optimization<Optimization::Inlining>,
+                    "Inline calls"),
+        Row::toggle("inline-functions",
+                    optimization<Optimization::InlineFunctions>),
+        Row::toggle("rotate-loops", optimization<Optimization::RotateLoops>,
+                    "Put a loop's test at its end"),
+        Row::toggle("shrink-wrap", optimization<Optimization::ShrinkWrap>,
+                    "Move a prologue to the paths that need it"),
+        Row::toggle("vectorize", optimization<Optimization::Vectorize>,
+                    "Vectorize loops"),
+        Row::toggle("tree-vectorize", optimization<Optimization::Vectorize>),
+        Row::toggle("slp-vectorize", optimization<Optimization::SlpVectorize>,
+                    "Vectorize straight code"),
+        Row::toggle("tree-slp-vectorize",
+                    optimization<Optimization::SlpVectorize>),
+        Row::toggle("unroll-loops", optimization<Optimization::UnrollLoops>,
+                    "Run several rounds of a loop at a time"),
+        Row::toggle("hoist-loop-constants",
+                    optimization<Optimization::HoistLoopConstants>),
+        Row::toggle("address-clone", optimization<Optimization::AddressClone>),
+        Row::toggle("carry-flags", optimization<Optimization::CarryFlags>),
+        Row::toggle("redundant-extensions",
+                    optimization<Optimization::RedundantExtensions>),
+        Row::toggle("sink-increments",
+                    optimization<Optimization::SinkIncrements>),
+        Row::toggle("hoist-loop-loads",
+                    optimization<Optimization::HoistLoopLoads>),
+        Row::toggle("hoist-loop-values",
+                    optimization<Optimization::HoistLoopValues>),
+        Row::toggle("hoist-loop-addresses",
+                    optimization<Optimization::HoistLoopAddresses>),
+        Row::toggle("delete-null-pointer-checks",
+                    optimization<Optimization::DeleteNullPointerChecks>),
+        Row::toggle("sorted-tables", optimization<Optimization::SortedTables>),
+        Row::toggle("strict-aliasing",
+                    optimization<Optimization::StrictAliasing>,
+                    "An access of one type writes no other"),
+        Row::toggle("optimize-sibling-calls",
+                    optimization<Optimization::SiblingCalls>,
+                    "A call at the end is a jump"),
+
+        /* asked for and not there */
+        Row::equals_or_alone(
+            "lto", not_implemented<Unimplemented::LinkTimeOptimization>)
+            .or_off(),
+        Row::equals_or_alone("profile-generate",
+                             not_implemented<Unimplemented::ProfileGenerate>)
+            .or_off(),
+        Row::equals_or_alone("profile-instr-generate",
+                             not_implemented<Unimplemented::ProfileGenerate>)
+            .or_off(),
+        Row::equals_or_alone("profile-use",
+                             not_implemented<Unimplemented::ProfileUse>)
+            .or_off(),
+        Row::equals_or_alone("profile-instr-use",
+                             not_implemented<Unimplemented::ProfileUse>)
+            .or_off(),
+        Row::equals_or_alone("profile-sample-use",
+                             not_implemented<Unimplemented::ProfileUse>)
+            .or_off(),
+        Row::toggle("profile-arcs", not_implemented<Unimplemented::Coverage>),
+        Row::toggle("test-coverage", not_implemented<Unimplemented::Coverage>),
+        Row::toggle("coverage-mapping",
+                    not_implemented<Unimplemented::Coverage>),
+        Row::toggle("xray-instrument", not_implemented<Unimplemented::Xray>),
+        Row::equals_or_alone("openmp", not_implemented<Unimplemented::OpenMp>)
+            .or_off(),
+        Row::toggle("trapv", not_implemented<Unimplemented::TrappingOverflow>),
+        Row::toggle("stack-clash-protection",
+                    not_implemented<Unimplemented::StackClashProtection>),
+        Row::toggle("common", not_implemented<Unimplemented::CommonSymbols>),
+        Row::equals_or_alone("time-trace",
+                             not_implemented<Unimplemented::TimeTrace>)
+            .or_off(),
+        Row::toggle("signaling-nans",
+                    not_implemented<Unimplemented::SignalingNans>),
+
         Row::equals(
             "error-limit",
             number<&R::diagnostics, &vroom::DiagnosticOptions::error_limit>,

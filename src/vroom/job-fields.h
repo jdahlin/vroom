@@ -28,13 +28,15 @@ enum class Effect : uint8_t {
 
 template <class V> void fields_visit(V &visitor, const Target &target)
 {
-    const auto &[architecture, system, abi, cpu, tuning, features] = target;
+    const auto &[architecture, system, abi, cpu, tuning, features,
+                 system_version] = target;
     visitor(Effect::Everything, architecture);
     visitor(Effect::Everything, system);
     visitor(Effect::Everything, abi);
     visitor(Effect::Everything, cpu); /* predefines macros */
     visitor(Effect::AfterHeaders, tuning);
     visitor(Effect::Everything, features);
+    visitor(Effect::Everything, system_version); /* availability */
 }
 
 template <class V> void fields_visit(V &visitor, const CFamilyOptions &options)
@@ -184,24 +186,121 @@ void fields_visit(V &visitor, const PreprocessorOptions &options)
     visitor(Effect::AfterHeaders, markers);
 }
 
-template <class V> void fields_visit(V &visitor, const CodegenOptions &options)
+template <class V> void fields_visit(V &visitor, const OptimizationSet &set)
 {
-    const auto &[level, relocation, signed_overflow, visibility, debug,
-                 frame_pointer, unwind_tables, freestanding, function_sections,
-                 data_sections] = options;
-    /* __OPTIMIZE__, __PIC__ and __STDC_HOSTED__ follow from three of these:
-       headers can tell */
+    const auto &[bits] = set;
+    visitor(Effect::AfterHeaders, bits);
+}
+
+template <class V> void fields_visit(V &visitor, const FloatOptions &options)
+{
+    const auto &[contraction, nans, infinities, signed_zeros, reassociates,
+                 reciprocals, approximate_functions, rounding_mode_varies] =
+        options;
+    /* (constant evaluation and macros ask) */
+    visitor(Effect::Everything, contraction);
+    visitor(Effect::Everything, nans);
+    visitor(Effect::Everything, infinities);
+    visitor(Effect::Everything, signed_zeros);
+    visitor(Effect::Everything, reassociates);
+    visitor(Effect::Everything, reciprocals);
+    visitor(Effect::Everything, approximate_functions);
+    visitor(Effect::Everything, rounding_mode_varies);
+}
+
+template <class V> void fields_visit(V &visitor, const DebugOptions &options)
+{
+    const auto &[level, dwarf_version, directory, producer] = options;
+    visitor(Effect::AfterHeaders, level);
+    visitor(Effect::AfterHeaders, dwarf_version);
+    visitor(Effect::AfterHeaders, directory);
+    visitor(Effect::AfterHeaders, producer);
+}
+
+template <class V> void fields_visit(V &visitor, const StackGuard &guard)
+{
+    const auto &[place, register_name, symbol, offset] = guard;
+    visitor(Effect::AfterHeaders, place);
+    visitor(Effect::AfterHeaders, register_name);
+    visitor(Effect::AfterHeaders, symbol);
+    visitor(Effect::AfterHeaders, offset);
+}
+
+template <class V>
+void fields_visit(V &visitor, const BranchProtection &options)
+{
+    const auto &[targets_marked, shadow_stack, return_thunks, call_thunks,
+                 thunk_calls_padded] = options;
+    /* __CET__ tells of the first two */
+    visitor(Effect::Everything, targets_marked);
+    visitor(Effect::Everything, shadow_stack);
+    visitor(Effect::AfterHeaders, return_thunks);
+    visitor(Effect::AfterHeaders, call_thunks);
+    visitor(Effect::AfterHeaders, thunk_calls_padded);
+}
+
+template <class V> void fields_visit(V &visitor, const PatchableEntry &entry)
+{
+    const auto &[count, before] = entry;
+    visitor(Effect::AfterHeaders, count);
+    visitor(Effect::AfterHeaders, before);
+}
+
+template <class V>
+void fields_visit(V &visitor, const CodegenSettings &settings)
+{
+    const auto &[level, visibility, inline_members_hidden, code_model,
+                 thread_local_model, floating, debug, stack_guard, branches,
+                 patchable_entry, freestanding, builtins, builtins_disabled,
+                 function_sections, data_sections, jump_tables,
+                 constants_merged, functions_instrumented, variables_zeroed,
+                 strict_alignment, general_registers_only, red_zone,
+                 array_bounds_checked, failed_check_traps] = settings;
+    /* Everything: what a predefined macro or a builtin tells a header of, as
+       __OPTIMIZE__ and __STDC_HOSTED__ do */
     visitor(Effect::Everything, level);
-    visitor(Effect::Everything, relocation);
-    visitor(Effect::Everything, freestanding);
-    /* constant evaluation asks */
-    visitor(Effect::Everything, signed_overflow);
     visitor(Effect::Everything, visibility);
-    visitor(Effect::AfterHeaders, debug);
-    visitor(Effect::AfterHeaders, frame_pointer);
-    visitor(Effect::AfterHeaders, unwind_tables);
+    visitor(Effect::Everything, inline_members_hidden);
+    visitor(Effect::Everything, code_model);
+    visitor(Effect::AfterHeaders, thread_local_model);
+    visitor(Effect::Everything, floating);
+    visitor(Effect::Everything, debug);
+    visitor(Effect::Everything, stack_guard);
+    visitor(Effect::Everything, branches);
+    visitor(Effect::Everything, patchable_entry);
+    visitor(Effect::Everything, freestanding);
+    visitor(Effect::Everything, builtins);
+    visitor(Effect::Everything, builtins_disabled);
     visitor(Effect::AfterHeaders, function_sections);
     visitor(Effect::AfterHeaders, data_sections);
+    visitor(Effect::AfterHeaders, jump_tables);
+    visitor(Effect::AfterHeaders, constants_merged);
+    visitor(Effect::AfterHeaders, functions_instrumented);
+    visitor(Effect::AfterHeaders, variables_zeroed);
+    visitor(Effect::Everything, strict_alignment);
+    visitor(Effect::Everything, general_registers_only);
+    visitor(Effect::AfterHeaders, red_zone);
+    visitor(Effect::AfterHeaders, array_bounds_checked);
+    visitor(Effect::AfterHeaders, failed_check_traps);
+}
+
+template <class V> void fields_visit(V &visitor, const CodegenOptions &options)
+{
+    const auto &[settings, optimizations, relocation, signed_overflow,
+                 float_exceptions, stack_protector, math_errno, finite_loops,
+                 frame_pointer, unwind_tables] = options;
+    /* (__PIC__, __SSP__, __NO_MATH_ERRNO__, and constant evaluation, which asks
+       of overflow) */
+    visitor(Effect::Everything, settings);
+    visitor(Effect::Everything, optimizations);
+    visitor(Effect::Everything, relocation);
+    visitor(Effect::Everything, signed_overflow);
+    visitor(Effect::Everything, float_exceptions);
+    visitor(Effect::Everything, stack_protector);
+    visitor(Effect::Everything, math_errno);
+    visitor(Effect::AfterHeaders, finite_loops);
+    visitor(Effect::AfterHeaders, frame_pointer);
+    visitor(Effect::AfterHeaders, unwind_tables);
 }
 
 template <class V> void fields_visit(V &visitor, const WarningChoice &choice)

@@ -13,6 +13,7 @@
 #include <optional>
 #include <string_view>
 
+#include "clang-unimplemented.h"
 #include "command-reading.h"
 #include "command/clang.h"
 #include "gnu-linker-reading.h"
@@ -66,11 +67,21 @@ struct Reading : CommandReading {
     List<std::string_view> embed_directories;
     List<vroom::PathPrefix> shown_prefixes;
     vroom::PrecompiledHeader precompiled;
-    vroom::CodegenRequest codegen;
+    vroom::CodegenRequest codegen; /* its `settings` are the next ones */
+    vroom::CodegenSettings settings;
+    vroom::FloatOptions floating;
+    vroom::DebugOptions debug;
+    vroom::StackGuard stack_guard;
+    vroom::BranchProtection branches;
+    List<std::string_view> builtins_disabled;
+    UnimplementedOptions unimplemented;
     vroom::DiagnosticOptions diagnostics;
     List<vroom::WarningChoice> warnings;
+    bool unused_quiet = false; /* -Qunused-arguments */
     vroom::ToolchainRequest toolchain;
     std::string_view triple;
+    List<std::string_view> cpu_features;
+    std::string_view x86_word; /* an option that only x86-64 has */
 
     /* -M and its family */
     bool dependencies_only = false; /* -M, -MM */
@@ -97,6 +108,14 @@ template <vroom::Action Stop>
 void stop_after(Reading &reading, const Argument & /*argument*/)
 {
     reading.action = std::min(reading.action, Stop);
+}
+
+/* the option is taken, and a warning will say what does not happen */
+template <Unimplemented What>
+void not_implemented(Reading &reading, const Argument &argument)
+{
+    reading.unimplemented.words[static_cast<size_t>(What)] =
+        argument.on ? argument.word : std::string_view();
 }
 
 } // namespace command::clang

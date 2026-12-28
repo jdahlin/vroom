@@ -7,6 +7,7 @@
  * -std fits its source.
  */
 #include "clang-features.h"
+#include "clang-machine.h"
 #include "clang-options.h"
 #include "clang-reading.h"
 #include "make-quote.h"
@@ -139,8 +140,10 @@ static void words_expand(common::VspanRange<const std::string_view> words,
     }
 }
 
-/* a -f word is looked for among the features alone */
+/* a -f word is looked for among the features alone, and a -m word among the
+   machine's */
 static_assert(!options.has_any(features.prefix()));
+static_assert(!options.has_any(machine.prefix()));
 
 /* which of `options` the command has */
 using Given = OptionSet<options.all().size()>;
@@ -150,6 +153,8 @@ static OptionMatch<Reading> option_match(std::string_view word, Given &given)
 {
     if (word.starts_with(features.prefix()))
         return features.match(word);
+    if (word.starts_with(machine.prefix()))
+        return machine.match(word);
     const OptionMatch<Reading> match = options.match(word);
     if (!match.option)
         return rust_options.match(word);
@@ -356,6 +361,183 @@ static void link_finish(Reading &reading)
     gnu_linker::finish(linker, target);
 }
 
+/* What the command says of `group`, by its last word on it: whether its
+   warnings are on, and are errors */
+struct WarningChoiceResult {
+    bool on = true;
+    bool is_error = false;
+};
+static WarningChoiceResult warning_find(const Reading &reading,
+                                        std::string_view group)
+{
+    using vroom::WarningState;
+    bool on = true, all_are_errors = false;
+    std::optional<bool> is_error;
+    for (const vroom::WarningChoice &choice : reading.warnings) {
+        const bool is_all = choice.group.empty();
+        if (!is_all && choice.group != group)
+            continue;
+        const bool raises = choice.state == WarningState::Error;
+        if (is_all) {
+            all_are_errors = raises;
+            continue;
+        }
+        if (raises || choice.state == WarningState::NotError)
+            is_error = raises;
+        if (choice.state != WarningState::NotError)
+            on = choice.state != WarningState::Off;
+    }
+    return {.on = on, .is_error = is_error.value_or(all_are_errors)};
+}
+
+/* a warning about the command line; after the last word, since any of them may
+   turn it off */
+static void warn(Reading &reading, std::string_view group, std::string_view id,
+                 std::initializer_list<std::string_view> parts)
+{
+    const WarningChoiceResult choice = warning_find(reading, group);
+    if (!choice.on || reading.diagnostics.warnings_off)
+        return;
+    vroom::Storage text;
+    reading.command.diagnostics.add(
+        {.severity = choice.is_error ? Severity::Error : Severity::Warning,
+         .id = id,
+         .message = text.text_join(parts),
+         .group = group,
+         .raised_to_error = choice.is_error});
+}
+
+static constexpr std::string_view unused_group = "unused-command-line-argument";
+
+static void unused_options_warn(Reading &reading, const Given &given)
+{
+    if (reading.unused_quiet || reading.dependencies_only ||
+        reading.depfile_wanted)
+        return;
+    for (const OptionId id :
+         {options.id("MT"), options.id("MQ"), options.id("MP")})
+        if (given.has(id))
+            warn(reading, unused_group, "warn_drv_unused_argument",
+                 {"argument unused during compilation: '", options.prefix(),
+                  options.all()[static_cast<size_t>(id)].name, "'"});
+}
+
+static void unimplemented_warn_one(Reading &reading,
+                                   std::initializer_list<std::string_view> word,
+                                   std::string_view effect)
+{
+    vroom::Storage text;
+    warn(reading, unused_group, "warn_not_implemented",
+         {text.text_join(word), " is not implemented yet: ", effect});
+}
+
+static bool has_c_source(const Reading &reading)
+{
+    for (const vroom::Input &input : reading.invocation.inputs)
+        if (const auto *source = std::get_if<SourceInput>(&input))
+            if (std::holds_alternative<vroom::COptions>(source->language))
+                return true;
+    return false;
+}
+
+static void unimplemented_warn(Reading &reading)
+{
+    if (reading.unused_quiet || reading.invocation.action == Action::Check)
+        return;
+    const vroom::CodegenSettings &settings = reading.settings;
+    const bool checks_bounds = settings.array_bounds_checked &&
+                               settings.failed_check_traps &&
+                               !has_c_source(reading);
+    UnimplementedOptions &asked = reading.unimplemented;
+    if (!has_c_source(reading)) /* tentative definitions are C's */
+        asked.words[static_cast<size_t>(Unimplemented::CommonSymbols)] = {};
+    for (size_t i = 0; i < unimplemented_count; i++)
+        if (!asked.words[i].empty())
+            unimplemented_warn_one(reading, {asked.words[i]},
+                                   unimplemented_effects[i]);
+    /* (the first name is "undefined", which array-bounds is a part of) */
+    for (size_t i = 0; i < sanitizer_names.size(); i++)
+        if (asked.sanitizers[i])
+            unimplemented_warn_one(reading, {"-fsanitize=", sanitizer_names[i]},
+                                   !i && checks_bounds
+                                       ? "only array bounds are checked"
+                                       : "nothing is checked");
+    /* (made in C++ alone, and only as traps) */
+    std::string_view missing;
+    if (!settings.failed_check_traps)
+        missing = "without -fsanitize-trap=array-bounds nothing is checked";
+    else if (has_c_source(reading))
+        missing = "in C nothing is checked";
+    if (settings.array_bounds_checked && !asked.sanitizers[0] &&
+        !missing.empty())
+        unimplemented_warn_one(reading, {"-fsanitize=array-bounds"}, missing);
+}
+
+static bool has_code_model(vroom::Architecture architecture,
+                           vroom::CodeModel model)
+{
+    if (model == vroom::CodeModel::Small)
+        return true;
+    if (architecture == vroom::Architecture::X64)
+        return model != vroom::CodeModel::Tiny;
+    return architecture == vroom::Architecture::A64 &&
+           (model == vroom::CodeModel::Tiny ||
+            model == vroom::CodeModel::Large);
+}
+
+/* what only one processor has, asked of another */
+static void machine_check(Reading &reading, std::string_view triple)
+{
+    const vroom::Architecture architecture =
+        reading.toolchain.target.architecture;
+    const bool is_x64 = architecture == vroom::Architecture::X64;
+    const bool is_a64 = architecture == vroom::Architecture::A64;
+    std::string_view &branches =
+        reading.unimplemented
+            .words[static_cast<size_t>(Unimplemented::BranchProtectionA64)];
+    std::string_view wrong;
+    if (!is_x64 && !reading.x86_word.empty())
+        wrong = reading.x86_word;
+    else if (!is_x64 && reading.branches.call_thunks)
+        wrong = "-mretpoline-external-thunk";
+    else if (!is_a64 && reading.settings.strict_alignment)
+        wrong = "-mstrict-align";
+    else if (!is_a64 && !branches.empty())
+        wrong = branches;
+    if (!wrong.empty())
+        reading.report(
+            Severity::Error, "err_drv_unsupported_opt_for_target",
+            {"unsupported option '", wrong, "' for target '", triple, "'"});
+    for (const auto &model : code_models)
+        if (model.value == reading.settings.code_model &&
+            !has_code_model(architecture, model.value))
+            reading.report(Severity::Error,
+                           "err_drv_unsupported_option_argument_for_target",
+                           {"unsupported argument '", model.name,
+                            "' to option '-mcmodel=' for target '", triple,
+                            "'"});
+    /* (the entry's room is made on x86-64) */
+    if (is_a64 && reading.settings.patchable_entry.count)
+        reading.unimplemented
+            .words[static_cast<size_t>(Unimplemented::PatchableEntryA64)] =
+            "-fpatchable-function-entry";
+}
+
+/* the parts of the request that the options wrote one by one */
+static vroom::CodegenRequest codegen_finish(Reading &reading)
+{
+    vroom::Storage &storage = reading.invocation.storage;
+    vroom::CodegenRequest codegen = reading.codegen;
+    codegen.settings = reading.settings;
+    codegen.settings.floating = reading.floating;
+    codegen.settings.debug = reading.debug;
+    codegen.settings.stack_guard = reading.stack_guard;
+    codegen.settings.branches = reading.branches;
+    codegen.settings.builtins_disabled =
+        storage.array_copy<std::string_view>(reading.builtins_disabled);
+    return codegen;
+}
+
 static void finish(Reading &reading, const CommandLine &line,
                    const Given &given)
 {
@@ -368,14 +550,9 @@ static void finish(Reading &reading, const CommandLine &line,
         reading.report(Severity::Error, "err_target_unknown_triple",
                        {"unknown target triple '", triple, "'"});
 
-    if (!reading.dependencies_only && !reading.depfile_wanted)
-        for (const OptionId id :
-             {options.id("MT"), options.id("MQ"), options.id("MP")})
-            if (given.has(id))
-                reading.report(
-                    Severity::Warning, "warn_drv_unused_argument",
-                    {"argument unused during compilation: '", options.prefix(),
-                     options.all()[static_cast<size_t>(id)].name, "'"});
+    machine_check(reading, triple);
+    reading.toolchain.target.features =
+        storage.array_copy<std::string_view>(reading.cpu_features);
 
     invocation.action =
         reading.dependencies_only ? Action::Dependencies : reading.action;
@@ -389,7 +566,7 @@ static void finish(Reading &reading, const CommandLine &line,
     invocation.preprocessor.shown_prefixes =
         storage.array_copy<vroom::PathPrefix>(reading.shown_prefixes);
     invocation.preprocessor.precompiled = reading.precompiled;
-    invocation.codegen = reading.codegen;
+    invocation.codegen = codegen_finish(reading);
     invocation.diagnostics = reading.diagnostics;
     invocation.diagnostics.warnings =
         storage.array_copy<vroom::WarningChoice>(reading.warnings);
@@ -404,6 +581,8 @@ static void finish(Reading &reading, const CommandLine &line,
                        {"no input files"});
     sources_finish(reading);
     link_finish(reading);
+    unused_options_warn(reading, given);
+    unimplemented_warn(reading);
 }
 
 static void append(common::Buffer &text, std::string_view part)
@@ -441,6 +620,7 @@ void help_print(common::Buffer &text)
 {
     help_table_print(options, text);
     help_table_print(features, text);
+    help_table_print(machine, text);
     help_table_print(rust_options, text);
 }
 

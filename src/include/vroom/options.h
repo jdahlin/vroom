@@ -40,6 +40,9 @@ struct Target {
     std::string_view tuning; /* scheduling only; empty: as `cpu` */
     /* features over the CPU's, in order: "+avx2", "-lse" */
     common::VspanRange<const std::string_view> features;
+    /* the oldest release of the system the program runs on, "11.0"; empty: the
+       toolchain's choice */
+    std::string_view system_version;
 };
 
 /* ---- the language ---- */
@@ -241,34 +244,170 @@ enum class SignedOverflow : uint8_t { Undefined, Wraps };
 enum class Visibility : uint8_t { Default, Hidden, Protected };
 enum class DebugInfo : uint8_t { None, LineTables, Full };
 
-/* Code generation with every choice made: what the library compiles by */
-struct CodegenOptions {
+/* One optimization that a level turns on and a command can turn on or off by
+   itself (doc/OPTIMIZATION.md says what each does) */
+enum class Optimization : uint8_t {
+    Inlining,        /* calls of functions that need not be inlined */
+    InlineFunctions, /* the same, where nothing was said of Inlining */
+    RotateLoops,
+    ShrinkWrap,
+    Vectorize,
+    SlpVectorize,
+    UnrollLoops,
+    HoistLoopConstants,
+    AddressClone,
+    CarryFlags,
+    RedundantExtensions,
+    SinkIncrements,
+    HoistLoopLoads,
+    HoistLoopValues,
+    HoistLoopAddresses,
+    DeleteNullPointerChecks,
+    SortedTables,
+    StrictAliasing,
+    SiblingCalls /* the last one */
+};
+inline constexpr uint32_t optimization_count =
+    static_cast<uint32_t>(Optimization::SiblingCalls) + 1;
+
+struct OptimizationSet {
+    uint32_t bits = 0;
+
+    constexpr bool has(Optimization one) const
+    {
+        return bits >> static_cast<uint32_t>(one) & 1;
+    }
+    constexpr void set(Optimization one, bool is_in)
+    {
+        const uint32_t bit = uint32_t{1} << static_cast<uint32_t>(one);
+        bits = is_in ? bits | bit : bits & ~bit;
+    }
+};
+static_assert(optimization_count <= 32);
+
+/* a * b + c in one rounding: Expression within one expression, Fast also
+   across statements */
+enum class FloatContraction : uint8_t { Off, Expression, Fast };
+/* how much a program can see of the exceptions its arithmetic raises */
+enum class FloatExceptions : uint8_t { Ignored, MayTrap, Strict };
+
+/* What of IEEE 754 generated code keeps to; as it stands here, all */
+struct FloatOptions {
+    FloatContraction contraction = FloatContraction::Expression;
+    bool nans = true;
+    bool infinities = true;
+    bool signed_zeros = true;
+    bool reassociates = false; /* (a + b) + c as a + (b + c) */
+    bool reciprocals = false;  /* a / b as a * (1 / b) */
+    bool approximate_functions = false;
+    bool rounding_mode_varies = false; /* the program may change it */
+};
+
+enum class ThreadLocalModel : uint8_t {
+    GlobalDynamic,
+    LocalDynamic,
+    InitialExec,
+    LocalExec
+};
+/* how far apart code and data may be */
+enum class CodeModel : uint8_t { Small, Tiny, Kernel, Medium, Large };
+
+/* which functions check that nothing wrote past their arrays */
+enum class StackProtector : uint8_t { None, Basic, Strong, All };
+enum class StackGuardPlace : uint8_t {
+    Default, /* the system's */
+    Global,  /* the variable `symbol` */
+    ThreadLocal,
+    SystemRegister /* at an offset from it */
+};
+struct StackGuard {
+    StackGuardPlace place = StackGuardPlace::Default;
+    std::string_view register_name; /* a segment or system register */
+    std::string_view symbol;        /* empty: __stack_chk_guard */
+    std::optional<int32_t> offset;
+};
+
+/* Against attacks on indirect jumps, on x86-64 */
+struct BranchProtection {
+    bool targets_marked = false; /* endbr64 where one may land */
+    bool shadow_stack = false;   /* returns can be checked by one */
+    /* returns and indirect calls go through thunks the program has */
+    bool return_thunks = false;
+    bool call_thunks = false;
+    bool thunk_calls_padded = false; /* room to patch them */
+};
+
+/* room at a function's entry to be patched at run time, in instructions */
+struct PatchableEntry {
+    uint32_t count = 0;
+    uint32_t before = 0; /* of them, in front of the entry point */
+};
+
+struct DebugOptions {
+    DebugInfo level = DebugInfo::None;
+    uint8_t dwarf_version = 0;  /* 0: the usual one */
+    std::string_view directory; /* recorded in place of the command's */
+    std::string_view producer;  /* empty: vroom */
+};
+
+/* The choices of code generation whose default is the same everywhere */
+struct CodegenSettings {
     OptimizationLevel level = OptimizationLevel::O0;
-    Relocation relocation = Relocation::Static;
-    SignedOverflow signed_overflow = SignedOverflow::Undefined;
     Visibility visibility = Visibility::Default;
-    DebugInfo debug = DebugInfo::None;
-    bool frame_pointer = true;
-    bool unwind_tables = false;
+    bool inline_members_hidden = false; /* C++ member functions */
+    CodeModel code_model = CodeModel::Small;
+    /* the most general model a thread-local variable's access has */
+    ThreadLocalModel thread_local_model = ThreadLocalModel::GlobalDynamic;
+    FloatOptions floating;
+    DebugOptions debug;
+    StackGuard stack_guard;
+    BranchProtection branches;
+    PatchableEntry patchable_entry;
     bool freestanding = false; /* no function has a meaning by its name */
+    bool builtins = true;      /* ... nor has one otherwise */
+    /* functions without one, by name */
+    common::VspanRange<const std::string_view> builtins_disabled;
     bool function_sections = false;
     bool data_sections = false;
+    bool jump_tables = true;
+    bool constants_merged = false;       /* also objects that must differ */
+    bool functions_instrumented = false; /* __cyg_profile_func_enter */
+    bool variables_zeroed = false;       /* those without an initializer */
+    bool strict_alignment = false;       /* no unaligned access is made */
+    bool general_registers_only = false;
+    bool red_zone = true; /* where the ABI has one */
+    bool array_bounds_checked = false;
+    bool failed_check_traps = false; /* false: it is reported */
+};
+
+/* Code generation with every choice made: what the library compiles by */
+struct CodegenOptions {
+    CodegenSettings settings;
+    OptimizationSet optimizations;
+    Relocation relocation = Relocation::Static;
+    SignedOverflow signed_overflow = SignedOverflow::Undefined;
+    FloatExceptions float_exceptions = FloatExceptions::Ignored;
+    StackProtector stack_protector = StackProtector::None;
+    bool math_errno = true;    /* sqrt(-1) sets errno */
+    bool finite_loops = false; /* one that does nothing may be taken to end */
+    bool frame_pointer = true;
+    bool unwind_tables = false;
 };
 
 /* Code generation as a command asked for it.  An empty optional is "not said",
    which differs from every value: its default depends on the target, the
    language and other options, and codegen_options_resolve alone knows how */
 struct CodegenRequest {
-    OptimizationLevel level = OptimizationLevel::O0;
+    CodegenSettings settings;
+    OptimizationSet optimizations_on, optimizations_off; /* by name */
     std::optional<Relocation> relocation;
     std::optional<SignedOverflow> signed_overflow;
-    Visibility visibility = Visibility::Default;
-    DebugInfo debug = DebugInfo::None;
+    std::optional<FloatExceptions> float_exceptions;
+    std::optional<StackProtector> stack_protector;
+    std::optional<bool> math_errno;
+    std::optional<bool> finite_loops;
     std::optional<bool> frame_pointer;
     std::optional<bool> unwind_tables;
-    bool freestanding = false;
-    bool function_sections = false;
-    bool data_sections = false;
 };
 
 /* the one place where what was not said gets its value */

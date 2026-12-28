@@ -13,6 +13,7 @@
 #ifndef VCC_COMMAND_CLANG_OPTIONS_H
 #define VCC_COMMAND_CLANG_OPTIONS_H
 
+#include "clang-features.h"
 #include "clang-reading.h"
 #include "make-quote.h"
 #include "text.h"
@@ -22,9 +23,10 @@ namespace command::clang
 
 using vroom::Action;
 using vroom::CFamilyOptions;
-using vroom::CodegenRequest;
+using vroom::CodegenSettings;
 using vroom::COptions;
 using vroom::CxxOptions;
+using vroom::DebugOptions;
 using vroom::IncludeKind;
 using vroom::MacroActionKind;
 using vroom::OutputOptions;
@@ -227,6 +229,7 @@ static constexpr std::array optimization_levels = {
     ValueName{"1", vroom::OptimizationLevel::O1},
     ValueName{"2", vroom::OptimizationLevel::O2},
     ValueName{"3", vroom::OptimizationLevel::O3},
+    ValueName{"fast", vroom::OptimizationLevel::O3},
     ValueName{"g", vroom::OptimizationLevel::O1},
     ValueName{"s", vroom::OptimizationLevel::Size},
     ValueName{"z", vroom::OptimizationLevel::MinimumSize}};
@@ -238,21 +241,31 @@ static void optimization_level(Reading &reading, const Argument &argument)
         reading.report(Severity::Warning, "warn_drv_optimization_value",
                        {"optimization level '", argument.word,
                         "' is not supported; using '-O3' instead"});
-        reading.codegen.level = vroom::OptimizationLevel::O3;
+        reading.settings.level = vroom::OptimizationLevel::O3;
         return;
     }
-    choice<&R::codegen, &CodegenRequest::level, optimization_levels>(reading,
-                                                                     argument);
+    if (argument.value == "fast")
+        fast_math(reading, argument);
+    choice<&R::settings, &CodegenSettings::level, optimization_levels>(
+        reading, argument);
 }
 
-static void cpu(Reading &reading, const Argument &argument)
+static void split_dwarf_off(Reading &reading, const Argument & /*argument*/)
 {
-    reading.toolchain.target.cpu = argument.value;
+    not_implemented<Unimplemented::SplitDwarf>(reading, {.on = false});
 }
 
-static void tuning(Reading &reading, const Argument &argument)
+/* -gdwarf-N: debug information too, when there is none yet */
+static void dwarf_version(Reading &reading, const Argument &argument)
 {
-    reading.toolchain.target.tuning = argument.value;
+    uint8_t version = 0;
+    if (!number_parse(argument.value, version) || version < 2 || version > 5) {
+        reading.unknown_refuse(argument.word);
+        return;
+    }
+    reading.debug.dwarf_version = version;
+    if (reading.debug.level == vroom::DebugInfo::None)
+        reading.debug.level = vroom::DebugInfo::Full;
 }
 
 /* ---- warnings ---- */
@@ -349,9 +362,6 @@ static constexpr OptionTable options(
         Row::equals("target", text<&R::triple>, "TRIPLE", "Compile for TRIPLE")
             .two_dashes(),
         Row::separate("target", text<&R::triple>),
-        Row::equals_or_empty("march", cpu, "CPU", "Use what CPU has"),
-        Row::equals_or_empty("mcpu", cpu),
-        Row::equals_or_empty("mtune", tuning, "CPU", "Schedule for CPU"),
         Row::equals_or_separate("sysroot",
                                 text<&R::toolchain, &ToolchainRequest::sysroot>,
                                 "DIR", "Look for the system in DIR")
@@ -455,17 +465,55 @@ static constexpr OptionTable options(
         /* code generation */
         Row::joined_or_empty("O", optimization_level, "LEVEL",
                              "Optimize: 0, 1, 2, 3, g, s or z"),
+        Row::flag("g",
+                  set<&R::debug, &DebugOptions::level, vroom::DebugInfo::Full>,
+                  "Debug information"),
+        Row::flag("g0",
+                  set<&R::debug, &DebugOptions::level, vroom::DebugInfo::None>),
         Row::flag(
-            "g",
-            set<&R::codegen, &CodegenRequest::debug, vroom::DebugInfo::Full>,
-            "Debug information"),
+            "g1",
+            set<&R::debug, &DebugOptions::level, vroom::DebugInfo::LineTables>),
         Row::flag(
-            "g0",
-            set<&R::codegen, &CodegenRequest::debug, vroom::DebugInfo::None>),
-        Row::flag("g1", set<&R::codegen, &CodegenRequest::debug,
-                            vroom::DebugInfo::LineTables>),
-        Row::flag("gline-tables-only", set<&R::codegen, &CodegenRequest::debug,
-                                           vroom::DebugInfo::LineTables>),
+            "gline-tables-only",
+            set<&R::debug, &DebugOptions::level, vroom::DebugInfo::LineTables>),
+        /* (which debugger it is for makes no difference) */
+        Row::flag("g2",
+                  set<&R::debug, &DebugOptions::level, vroom::DebugInfo::Full>),
+        Row::flag("g3",
+                  set<&R::debug, &DebugOptions::level, vroom::DebugInfo::Full>),
+        Row::flag("gfull",
+                  set<&R::debug, &DebugOptions::level, vroom::DebugInfo::Full>),
+        Row::flag("glldb",
+                  set<&R::debug, &DebugOptions::level, vroom::DebugInfo::Full>),
+        Row::flag("ggdb",
+                  set<&R::debug, &DebugOptions::level, vroom::DebugInfo::Full>),
+        Row::flag(
+            "ggdb1",
+            set<&R::debug, &DebugOptions::level, vroom::DebugInfo::LineTables>),
+        Row::flag("ggdb2",
+                  set<&R::debug, &DebugOptions::level, vroom::DebugInfo::Full>),
+        Row::flag("ggdb3",
+                  set<&R::debug, &DebugOptions::level, vroom::DebugInfo::Full>),
+        Row::flag("gdwarf",
+                  set<&R::debug, &DebugOptions::level, vroom::DebugInfo::Full>),
+        Row::flag("ggdb0",
+                  set<&R::debug, &DebugOptions::level, vroom::DebugInfo::None>),
+        Row::joined("gdwarf-", dwarf_version, "VERSION",
+                    "... of DWARF 2, 3, 4 or 5"),
+        Row::equals_or_alone("gsplit-dwarf",
+                             not_implemented<Unimplemented::SplitDwarf>),
+        Row::flag("gno-split-dwarf", split_dwarf_off),
+        Row::separate("dwarf-debug-producer",
+                      text<&R::debug, &DebugOptions::producer>),
+
+        /* asked for and not there */
+        Row::flag("coverage", not_implemented<Unimplemented::Coverage>)
+            .either_dash(),
+        Row::flag("pg", not_implemented<Unimplemented::CallCounts>),
+        Row::equals_or_alone("save-temps",
+                             not_implemented<Unimplemented::SavedTemporaries>)
+            .either_dash(),
+        Row::flag("emit-llvm", not_implemented<Unimplemented::LlvmOutput>),
 
         /* warnings */
         Row::joined_or_empty("W", warning, "[no-]GROUP",
@@ -474,6 +522,8 @@ static constexpr OptionTable options(
             "w",
             set<&R::diagnostics, &vroom::DiagnosticOptions::warnings_off, true>,
             "No warnings"),
+        Row::flag("Qunused-arguments", set<&R::unused_quiet, true>,
+                  "Do not warn of options without effect"),
         Row::flag("pedantic", pedantic<vroom::WarningState::On>).either_dash(),
         Row::flag("pedantic-errors", pedantic<vroom::WarningState::Error>)
             .either_dash(),

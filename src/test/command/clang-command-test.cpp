@@ -82,18 +82,266 @@ void codegen()
     if (!parsed.invocation)
         return;
     const vroom::CodegenRequest &request = parsed.invocation->codegen;
-    check(request.level == vroom::OptimizationLevel::O3, "the last -O holds");
+    check(request.settings.level == vroom::OptimizationLevel::O3, "the last -O holds");
     check(request.signed_overflow == vroom::SignedOverflow::Wraps, "-fwrapv");
     check(request.relocation == vroom::Relocation::Static, "-fno-pic");
-    check(request.visibility == vroom::Visibility::Hidden, "-fvisibility=");
+    check(request.settings.visibility == vroom::Visibility::Hidden, "-fvisibility=");
     check(request.frame_pointer == false, "-fomit-frame-pointer");
     check(request.unwind_tables == false, "-fno-unwind-tables");
-    check(request.debug == vroom::DebugInfo::Full, "-g");
+    check(request.settings.debug.level == vroom::DebugInfo::Full, "-g");
 
     const command::ParsedCommand silent = parse({"-c", "a.c"});
     check(silent.invocation && !silent.invocation->codegen.relocation &&
               !silent.invocation->codegen.signed_overflow,
           "what is not said stays unsaid");
+}
+
+/* clang 23's -###, for x86-64 Linux: the options it hands its compiler */
+struct MathCase {
+    const char *what;
+    Words words;
+    vroom::FloatOptions floating;
+    bool math_errno;
+    vroom::FloatExceptions exceptions;
+};
+
+bool same(const vroom::FloatOptions &a, const vroom::FloatOptions &b)
+{
+    return a.contraction == b.contraction && a.nans == b.nans &&
+           a.infinities == b.infinities && a.signed_zeros == b.signed_zeros &&
+           a.reassociates == b.reassociates && a.reciprocals == b.reciprocals &&
+           a.approximate_functions == b.approximate_functions &&
+           a.rounding_mode_varies == b.rounding_mode_varies;
+}
+
+void math()
+{
+    using vroom::FloatExceptions;
+    constexpr vroom::FloatOptions precise;
+    constexpr vroom::FloatOptions fast = {
+        .contraction = vroom::FloatContraction::Fast,
+        .nans = false,
+        .infinities = false,
+        .signed_zeros = false,
+        .reassociates = true,
+        .reciprocals = true,
+        .approximate_functions = true};
+    vroom::FloatOptions finite;
+    finite.nans = finite.infinities = false;
+    vroom::FloatOptions unsafe = fast;
+    unsafe.nans = unsafe.infinities = true;
+    vroom::FloatOptions strict;
+    strict.contraction = vroom::FloatContraction::Off;
+    strict.rounding_mode_varies = true;
+    vroom::FloatOptions signed_fast = fast;
+    signed_fast.signed_zeros = true;
+    signed_fast.reassociates = false;
+    vroom::FloatOptions trapping_fast = fast;
+    trapping_fast.reassociates = false;
+    vroom::FloatOptions ordered;
+    ordered.signed_zeros = false;
+    ordered.reassociates = true;
+
+    const FloatExceptions ignored = FloatExceptions::Ignored;
+    const FloatExceptions seen = FloatExceptions::Strict;
+    const MathCase cases[] = {
+        {"nothing", {}, precise, true, ignored},
+        {"-ffast-math", {"-ffast-math"}, fast, false, ignored},
+        {"-Ofast", {"-Ofast"}, fast, false, ignored},
+        {"-ffast-math taken back",
+         {"-ffast-math", "-fno-fast-math"},
+         precise,
+         true,
+         ignored},
+        {"-ffinite-math-only", {"-ffinite-math-only"}, finite, true, ignored},
+        {"-funsafe-math-optimizations",
+         {"-funsafe-math-optimizations"},
+         unsafe,
+         true,
+         ignored},
+        {"unsafe taken back",
+         {"-ffast-math", "-fno-unsafe-math-optimizations"},
+         finite,
+         false,
+         ignored},
+        {"-ffp-model=fast", {"-ffp-model=fast"}, unsafe, false, ignored},
+        {"-ffp-model=aggressive",
+         {"-ffp-model=aggressive"},
+         fast,
+         false,
+         ignored},
+        {"-ffp-model=strict", {"-ffp-model=strict"}, strict, true, seen},
+        {"-ffp-model=precise",
+         {"-ffast-math", "-ffp-model=precise"},
+         precise,
+         true,
+         ignored},
+        {"-ftrapping-math", {"-ftrapping-math"}, precise, true, seen},
+        {"fast with signed zeros",
+         {"-ffast-math", "-fsigned-zeros"},
+         signed_fast,
+         false,
+         ignored},
+        {"fast with errno",
+         {"-ffast-math", "-fmath-errno"},
+         fast,
+         true,
+         ignored},
+        {"fast with traps",
+         {"-ffast-math", "-ftrapping-math"},
+         trapping_fast,
+         false,
+         seen},
+        {"-fassociative-math alone",
+         {"-fassociative-math"},
+         precise,
+         true,
+         ignored},
+        {"-fassociative-math with what it needs",
+         {"-fassociative-math", "-fno-signed-zeros", "-fno-trapping-math"},
+         ordered,
+         true,
+         ignored},
+    };
+    for (const MathCase &one : cases) {
+        common::Owned<common::vector<std::string_view>> line;
+        for (const char *word : {"clang", "-c", "a.c"})
+            line.push_back(word);
+        for (const std::string_view word : one.words)
+            line.push_back(word);
+        const command::ParsedCommand parsed = command::clang::parse(
+            {.words = line, .default_target = "x86_64-linux-gnu"});
+        check(parsed.invocation.has_value(), one.what);
+        if (!parsed.invocation)
+            continue;
+        const vroom::CodegenOptions options = vroom::codegen_options_resolve(
+            parsed.invocation->codegen, parsed.invocation->toolchain.target,
+            vroom::COptions{});
+        check(same(options.settings.floating, one.floating) &&
+                  options.math_errno == one.math_errno &&
+                  options.float_exceptions == one.exceptions,
+              one.what);
+    }
+}
+
+/* the one message is a warning, or an error, that says `message` */
+void says(Words words, vroom::Severity severity, std::string_view message)
+{
+    const command::ParsedCommand parsed = parse(words);
+    const auto &all = parsed.diagnostics.all();
+    if (all.size() == 1 && all[0].severity == severity &&
+        all[0].message == message)
+        return;
+    fprintf(stderr, "clang-command-test: failed: did not say: %.*s\n",
+            static_cast<int>(message.size()), message.data());
+    for (const vroom::Diagnostic &one : all)
+        fprintf(stderr, "  said: %.*s\n", static_cast<int>(one.message.size()),
+                one.message.data());
+    failures++;
+}
+
+void machine()
+{
+    const command::ParsedCommand parsed =
+        parse({"-c", "a.c", "-mno-red-zone", "-mcmodel=kernel", "-mavx2",
+               "-mno-sse4", "-mfunction-return=thunk-extern",
+               "-mstack-protector-guard=tls", "-mstack-protector-guard-reg=gs",
+               "-mstack-protector-guard-offset=-8", "-march=x86-64-v3",
+               "-fcf-protection=branch", "-fpatchable-function-entry=5,2"});
+    check(parsed.invocation.has_value(), "options of the machine");
+    if (!parsed.invocation)
+        return;
+    const vroom::CodegenSettings &settings =
+        parsed.invocation->codegen.settings;
+    const vroom::Target &target = parsed.invocation->toolchain.target;
+    check(!settings.red_zone &&
+              settings.code_model == vroom::CodeModel::Kernel &&
+              settings.branches.return_thunks &&
+              settings.branches.targets_marked &&
+              !settings.branches.shadow_stack,
+          "-m options");
+    check(settings.stack_guard.place == vroom::StackGuardPlace::ThreadLocal &&
+              settings.stack_guard.register_name == "gs" &&
+              settings.stack_guard.offset == -8,
+          "the stack protector's guard");
+    check(target.cpu == "x86-64-v3" && target.features.size() == 2 &&
+              target.features[0] == "+avx2" && target.features[1] == "-sse4.1",
+          "-march and the features");
+    check(settings.patchable_entry.count == 5 &&
+              settings.patchable_entry.before == 2,
+          "-fpatchable-function-entry");
+    refuses({"-c", "a.c", "-mfoo"}, "unknown argument: '-mfoo'");
+    refuses({"-c", "a.c", "-mstrict-align"},
+            "unsupported option '-mstrict-align' for target "
+            "'x86_64-linux-gnu'");
+    refuses({"-c", "a.c", "--target=aarch64-linux-gnu", "-msse2"},
+            "unsupported option '-msse2' for target 'aarch64-linux-gnu'");
+    refuses({"-c", "a.c", "-mcmodel=tiny"},
+            "unsupported argument 'tiny' to option '-mcmodel=' for target "
+            "'x86_64-linux-gnu'");
+    refuses({"-c", "a.c", "-fpatchable-function-entry=1,3"},
+            "the second argument of '-fpatchable-function-entry' must be "
+            "smaller than the first argument");
+    refuses({"-c", "a.c", "-gdwarf-9"}, "unknown argument: '-gdwarf-9'");
+    refuses({"-c", "a.c", "-ftrivial-auto-var-init=x"},
+            "invalid value 'x' in '-ftrivial-auto-var-init=x'");
+}
+
+void optimizations()
+{
+    const command::ParsedCommand parsed =
+        parse({"-c", "a.c", "-fno-tree-vectorize", "-funroll-loops",
+               "-fno-unroll-loops", "-frotate-loops", "-fno-builtin-memcpy",
+               "-fno-builtin", "-gdwarf-4", "-fstack-protector-strong"});
+    check(parsed.invocation.has_value(), "optimizations by name");
+    if (!parsed.invocation)
+        return;
+    const vroom::CodegenRequest &request = parsed.invocation->codegen;
+    using vroom::Optimization;
+    check(request.optimizations_off.has(Optimization::Vectorize) &&
+              request.optimizations_off.has(Optimization::UnrollLoops) &&
+              !request.optimizations_on.has(Optimization::UnrollLoops) &&
+              request.optimizations_on.has(Optimization::RotateLoops),
+          "the last word on one holds");
+    check(!request.settings.builtins &&
+              request.settings.builtins_disabled.size() == 1 &&
+              request.settings.builtins_disabled[0] == "memcpy",
+          "-fno-builtin and -fno-builtin-NAME");
+    check(request.settings.debug.level == vroom::DebugInfo::Full &&
+              request.settings.debug.dwarf_version == 4,
+          "-gdwarf-4");
+    check(request.stack_protector == vroom::StackProtector::Strong,
+          "-fstack-protector-strong");
+}
+
+void not_implemented()
+{
+    constexpr std::string_view lto =
+        "-flto=thin is not implemented yet: nothing is optimized at link time";
+    says({"-c", "a.c", "-flto=thin"}, vroom::Severity::Warning, lto);
+    says({"-c", "a.c", "-flto=thin", "-Werror"}, vroom::Severity::Error, lto);
+    says({"-c", "a.c", "-flto=thin", "-Werror",
+          "-Wno-error=unused-command-line-argument"},
+         vroom::Severity::Warning, lto);
+    for (const Words quiet :
+         {Words{"-c", "a.c", "-flto=thin", "-fno-lto"},
+          Words{"-c", "a.c", "-flto", "-w"},
+          Words{"-c", "a.c", "-flto", "-Qunused-arguments"},
+          Words{"-c", "a.c", "-flto", "-Wno-unused-command-line-argument"},
+          Words{"-c", "a.cc", "-fcommon"},
+          Words{"-c", "a.c", "-fsanitize=address,null", "-fno-sanitize=all"},
+          Words{"-c", "a.cc", "-fsanitize=array-bounds", "-fsanitize-trap"}})
+        check(parse(quiet).status == vroom::Status::Ok &&
+                  parse(quiet).diagnostics.all().empty(),
+              "no warning when it was taken back, or none is wanted");
+    says({"-c", "a.c", "-fsanitize=address"}, vroom::Severity::Warning,
+         "-fsanitize=address is not implemented yet: nothing is checked");
+    says({"-c", "a.cc", "-fsanitize=undefined", "-fsanitize-trap=undefined"},
+         vroom::Severity::Warning,
+         "-fsanitize=undefined is not implemented yet: only array bounds are "
+         "checked");
+    refuses({"-c", "a.c", "-fsanitize=foo"},
+            "unsupported argument 'foo' to option '-fsanitize='");
 }
 
 void languages()
@@ -484,6 +732,10 @@ void questions()
 int main()
 {
     codegen();
+    math();
+    machine();
+    optimizations();
+    not_implemented();
     languages();
     language_options();
     rust();

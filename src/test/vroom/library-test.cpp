@@ -140,7 +140,7 @@ void codegen_defaults()
               !options.unwind_tables && !options.frame_pointer,
           "WebAssembly: none of them");
 
-    request.level = vroom::OptimizationLevel::O2;
+    request.settings.level = vroom::OptimizationLevel::O2;
     request.relocation = vroom::Relocation::Static;
     request.unwind_tables = false;
     options =
@@ -151,6 +151,24 @@ void codegen_defaults()
     options =
         vroom::codegen_options_resolve(request, linux_x64, vroom::CxxOptions{});
     check(options.unwind_tables, "C++ exceptions need unwind tables");
+
+    check(options.optimizations.has(vroom::Optimization::UnrollLoops) &&
+              options.optimizations.has(vroom::Optimization::Inlining) &&
+              options.math_errno && options.finite_loops,
+          "O2: loops are unrolled");
+    request.settings.level = vroom::OptimizationLevel::MinimumSize;
+    request.optimizations_off.set(vroom::Optimization::InlineFunctions, true);
+    request.settings.floating.reassociates = true;
+    options =
+        vroom::codegen_options_resolve(request, mac, vroom::CxxOptions{});
+    check(!options.optimizations.has(vroom::Optimization::UnrollLoops) &&
+              !options.optimizations.has(vroom::Optimization::Vectorize) &&
+              !options.optimizations.has(vroom::Optimization::Inlining) &&
+              options.optimizations.has(vroom::Optimization::SlpVectorize),
+          "for size: neither unrolled nor vectorized; and what was said");
+    check(!options.settings.floating.reassociates && !options.math_errno &&
+              options.stack_protector == vroom::StackProtector::Basic,
+          "signed zeros forbid another order; macOS's defaults");
 }
 
 void diagnostics_own_their_text()
@@ -204,7 +222,7 @@ void keys()
           "the output's name is not in the key");
     other = job;
     other.source.path = "b.cpp";
-    other.codegen.debug = vroom::DebugInfo::Full;
+    other.codegen.settings.debug.level = vroom::DebugInfo::Full;
     check(vroom::compile_job_key(other, "1") != key &&
               vroom::prefix_key(other, "1") == prefix,
           "another source with -g shares the prefix, not the result");

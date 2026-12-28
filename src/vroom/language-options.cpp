@@ -51,7 +51,7 @@ LanguageOptions language_options_resolve(const LanguageOptions &language,
         fill(cxx->char8_type, cxx->standard >= CxxStandard::Cxx20);
         fill(cxx->aligned_new, cxx->standard >= CxxStandard::Cxx17);
     } else if (auto *rust = std::get_if<RustOptions>(&resolved)) {
-        const bool is_debug = codegen.level == OptimizationLevel::O0;
+        const bool is_debug = codegen.settings.level == OptimizationLevel::O0;
         fill(rust->debug_assertions, is_debug);
         fill(rust->overflow_checks, *rust->debug_assertions);
         fill(rust->unsafe_checks, *rust->debug_assertions);

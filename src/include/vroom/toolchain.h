@@ -44,6 +44,7 @@ struct ToolchainRequest {
     bool startup_files = true;
     bool default_libraries = true;
     bool threads = false;
+    bool wide_entry = false; /* Windows: the program starts at wmain */
     bool static_compiler_runtime = false;
 };
 
