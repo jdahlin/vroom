@@ -1809,8 +1809,11 @@ Analysed<Expression> ExpressionRules::resolved_call(
     if (!passed)
         return passed.failure();
     if (converted.size() == 1)
-        if (auto same = library_identity(place, *best, converted[0]))
+        if (auto same = library_identity(place, *best, converted[0])) {
+            context.library_identities.append(
+                {.made = same->index(), .function = best->index()});
             return *same;
+        }
     /* (its definition is needed now that it is called) */
     if (is_library_identity(context, *best)) {
         if (!library_identity_signature(*best))

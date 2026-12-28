@@ -1,15 +1,15 @@
-sema2-enable-if-ill-formed.cpp:9:29: error: 'enable_if' attribute expression never produces a constant expression [ext:gnu_attributes]
+sema2-enable-if-ill-formed.cpp:9:19: error: 'enable_if' attribute expression never produces a constant expression [ext:gnu_attributes]
     9 | int never(int) IF(global, "");
-      |                             ^
-sema2-enable-if-ill-formed.cpp:10:27: error: 'enable_if' attribute requires exactly 2 arguments [ext:gnu_attributes]
+      |                   ^
+sema2-enable-if-ill-formed.cpp:10:23: error: 'enable_if' attribute requires exactly 2 arguments [ext:gnu_attributes]
    10 | int no_message(int n) IF(n);
-      |                           ^
-sema2-enable-if-ill-formed.cpp:11:31: error: expected string literal as argument of 'enable_if' attribute [ext:gnu_attributes]
+      |                       ^
+sema2-enable-if-ill-formed.cpp:11:30: error: expected string literal as argument of 'enable_if' attribute [ext:gnu_attributes]
    11 | int bad_message(int n) IF(n, 1);
-      |                               ^
-sema2-enable-if-ill-formed.cpp:12:25: warning: 'enable_if' attribute only applies to functions [-Wignored-attributes]
+      |                              ^
+sema2-enable-if-ill-formed.cpp:12:14: warning: 'enable_if' attribute only applies to functions [-Wignored-attributes]
    12 | int variable IF(true, "");
-      |                         ^
+      |              ^
 sema2-enable-if-ill-formed.cpp:34:5: error: no matching function for call to 'one' [over.match.viable]
    34 |     one(2);
       |     ^

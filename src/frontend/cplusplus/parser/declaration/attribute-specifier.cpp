@@ -45,8 +45,7 @@ constexpr const char *ignored_by_the_parser[] = {
     "lifetime_capture_by", "lifetime_capture_by_this", "annotate",
     "annotate_type",
     /* -Wunsafe-buffer-usage */
-    "unsafe_buffer_usage", "nomerge", "unused", "warn_unused_result",
-    "warn_unused", "cold", "hot"};
+    "unsafe_buffer_usage", "nomerge", "unused", "cold", "hot"};
 
 bool parser_ignores(const char *name, size_t length)
 {

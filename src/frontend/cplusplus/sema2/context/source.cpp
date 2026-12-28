@@ -91,6 +91,16 @@ bool SourceReader::in_system_macro(Location at) const
     return tokens.spelled_in_system_header(at.token);
 }
 
+bool SourceReader::in_macro_body(Location at) const
+{
+    return tokens.in_macro_body(at.token);
+}
+
+SourceLocation SourceReader::invocation_end(Location at) const
+{
+    return tokens.invocation_end(at.token);
+}
+
 SourceFiles::FloatingRoundingMode SourceReader::rounding_at(Location at) const
 {
     if (!tokens.files.floating_point_pragma_seen)

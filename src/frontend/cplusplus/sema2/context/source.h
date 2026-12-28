@@ -259,6 +259,10 @@ class SourceReader
     /* [impl.clang]: whether a macro of a system header has the token (a left
        parenthesis or `register`) */
     bool in_system_macro(Location at) const;
+    /* TokenStream::in_macro_body */
+    bool in_macro_body(Location at) const;
+    /* TokenStream::invocation_end */
+    SourceLocation invocation_end(Location at) const;
     /* [ext:gnu_asm_labels]: whether `name` is a register of the target */
     bool names_register(Name name) const;
     /* ... the number of the one the target calls `name`, if it is a general

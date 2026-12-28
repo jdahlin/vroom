@@ -47,6 +47,9 @@ sema2-using-if-exists-members.cpp:24:28: error: reference to unresolved using de
       |                     |
       |                     using declaration annotated with 'using_if_exists' here
 sema2-using-if-exists-members.cpp:24:21: note: using declaration annotated with 'using_if_exists' here
+sema2-using-if-exists-members.cpp:24:40: warning: expression result unused [-Wunused-value]
+   24 | void h() { using N::y UIE; y; { int y; y; } }
+      |                                        ^
 sema2-using-if-exists-members.cpp:20:74: error: reference to unresolved using declaration 'm' [namespace.udecl]
    20 | template <class T> struct R : T { using T::m UIE; int f() { return this->m; } };
       |                                            -                             ^
@@ -56,4 +59,4 @@ sema2-using-if-exists-members.cpp:20:74: error: reference to unresolved using de
       |                      - in instantiation of member function 'R::f' requested here
 sema2-using-if-exists-members.cpp:20:44: note: using declaration annotated with 'using_if_exists' here
 sema2-using-if-exists-members.cpp:21:22: note: in instantiation of member function 'R::f' requested here
-10 errors generated.
+1 warning and 10 errors generated.

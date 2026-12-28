@@ -1582,6 +1582,29 @@ Optional<Name> Declaration::unavailable_message() const
     return message;
 }
 
+UseAdvice Declaration::use_advice() const
+{
+    UseAdvice advice;
+    Optional<Declaration> from = *this;
+    while (from) {
+        UseAdvice nearer = advice;
+        advice = from->symbol_attributes().advice;
+        advice.merge(nearer);
+        Optional<Specialization> made;
+        if (auto c = from->as_class())
+            made = c->specialization();
+        else if (auto f = from->as_function())
+            made = f->specialization();
+        Optional<Declaration> pattern;
+        if (made)
+            pattern = made->of().pattern();
+        if (!pattern)
+            pattern = from->instantiated_from();
+        from = pattern;
+    }
+    return advice;
+}
+
 Optional<Name> Declaration::abi_tag() const
 {
     if (auto own = symbol_attributes().abi_tag)

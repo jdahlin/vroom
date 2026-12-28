@@ -1026,6 +1026,7 @@ EnumerationRules::enumeration_head(const syntax::EnumHeadParts &head,
     SymbolAttributes given;
     given.packed = effects.symbol.packed;
     given.guid = effects.symbol.guid;
+    given.advice = effects.symbol.advice;
     if (head.qualified)
         return context.not_yet(head.name, "dcl.enum",
                                "an enum-head-name with a "

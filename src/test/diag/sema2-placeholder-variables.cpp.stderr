@@ -24,6 +24,9 @@ sema2-placeholder-variables.cpp:33:5: error: ambiguous reference to placeholder 
 sema2-placeholder-variables.cpp:30:11: note: placeholder declared here
 sema2-placeholder-variables.cpp:30:14: note: placeholder declared here
 sema2-placeholder-variables.cpp:32:9: note: placeholder declared here
+sema2-placeholder-variables.cpp:31:5: warning: expression result unused [-Wunused-value]
+   31 |     [_ = 1, _ = 2] {};
+      |     ^
 sema2-placeholder-variables.cpp:43:16: error: redefinition of '_' [basic.def.odr]
    42 |     int _;
       |         - previous definition is here
@@ -42,4 +45,4 @@ sema2-placeholder-variables.cpp:50:5: error: ambiguous reference to placeholder 
       |     ^
 sema2-placeholder-variables.cpp:48:9: note: placeholder declared here
 sema2-placeholder-variables.cpp:49:9: note: placeholder declared here
-6 errors generated.
+1 warning and 6 errors generated.

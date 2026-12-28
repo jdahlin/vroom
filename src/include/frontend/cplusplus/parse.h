@@ -109,10 +109,16 @@ class TokenStream
     PreprocessingToken preprocessing(TokenIndex i);
     /* the token's preprocessing_token::expansion */
     SourceLocation expansion(TokenIndex i);
+    /* where the macro invocation that made the token ends, as __LINE__ has it;
+       of another token, its place */
+    SourceLocation invocation_end(TokenIndex i);
     /* whether the token is spelled in a system header: written there, or in
        a macro defined there (clang issues no -Wold-style-cast for MAP_FAILED);
        answered for a left parenthesis and `register` only, when the C preprocessor reads */
     bool spelled_in_system_header(TokenIndex i);
+    /* the token is of a macro's replacement list, not of the text around the
+       invocation or of its arguments (in a system header: any macro's) */
+    bool in_macro_body(TokenIndex i);
 
     Preprocessor &pp;
     SourceFiles &files;
@@ -161,6 +167,11 @@ class TokenStream
     /* the left parentheses and `register`s the C preprocessor read from a system header's
        macro, in token order */
     OwnedArray<TokenIndex> system_spelled;
+    /* the tokens of macro arguments, where the invocation is not a system
+       header's (in_macro_body), in token order */
+    OwnedArray<TokenIndex> argument_tokens;
+    bool in_order(const OwnedArray<TokenIndex> &listed, TokenIndex i) const;
+    void note_argument(pp::CxxToken &t);
     /* the tokens at which source_files::layout_pragma changed, and what it
        changed to */
     OwnedArray<TokenIndex> layout_change_at;
@@ -212,7 +223,9 @@ class TokenStream
     struct ExpansionRun {
         TokenIndex first = 0;
         SourceLocation expansion = 0;
+        SourceLocation end = 0;
     };
+    Optional<const ExpansionRun &> expansion_run(TokenIndex i);
     OwnedArray<ExpansionRun> expansion_runs;
     SourceLocation last_expansion = 0;
     /* the preprocessing token rebuilt from a token: pieces()'s answer for

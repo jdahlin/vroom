@@ -212,6 +212,47 @@ struct NoDebug {
     }
 };
 
+/* what warnings are asked for where the entity is used.  Like NoDebug it asks
+   nothing of the symbol, and attributes that differ in this alone are the
+   same */
+struct UseAdvice {
+    /* [dcl.attr.nodiscard]/2: a discarded call, or object of the type, is
+       warned of; the spelling is in the warning ([impl.clang]) */
+    enum class Discard : uint8_t {
+        Unsaid,
+        Nodiscard,
+        WarnUnusedResult,
+        GnuWarnUnusedResult,
+        ClangWarnUnusedResult,
+    };
+    /* [ext:gnu_attributes] pure, const: a call does nothing but return */
+    enum class Purity : uint8_t { Unsaid, Pure, Const };
+    Discard discard = Discard::Unsaid;
+    Purity purity = Purity::Unsaid;
+    Optional<Name> discard_message;
+    /* warn_unused: a class whose temporary object, made for nothing, is
+       warned of though its constructor may do something */
+    bool object = false;
+
+    bool any() const
+    {
+        return object || discard != Discard::Unsaid || purity != Purity::Unsaid;
+    }
+    void merge(const UseAdvice &other)
+    {
+        if (other.discard != Discard::Unsaid) {
+            discard = other.discard;
+            discard_message = other.discard_message;
+        }
+        purity = std::max(purity, other.purity);
+        object = object || other.object;
+    }
+    friend bool operator==(const UseAdvice &, const UseAdvice &)
+    {
+        return true;
+    }
+};
+
 /* [ext:gnu_attributes], [ext:gnu_asm_labels]: what a function's or
    variable's declarations ask of its symbol beyond the standard */
 struct SymbolAttributes {
@@ -258,6 +299,7 @@ struct SymbolAttributes {
     bool unchecked_bounds = false;
     uint16_t requests = 0;
     NoDebug no_debug;
+    UseAdvice advice;
     /* tls_model("NAME"): of a thread_local variable */
     ThreadModel tls_model = ThreadModel::Unsaid;
     /* no_specializations, no_specializations("message"): of a class or
@@ -400,6 +442,7 @@ struct SymbolAttributes {
         nothrow = nothrow || other.nothrow;
         unchecked_bounds = unchecked_bounds || other.unchecked_bounds;
         no_debug.asked = no_debug.asked || other.no_debug.asked;
+        advice.merge(other.advice);
         requests |= other.requests;
         if (other.tls_model != ThreadModel::Unsaid)
             tls_model = other.tls_model;
@@ -549,6 +592,8 @@ class Declaration : public Handle<DeclarationIndex>
     bool asks(SymbolRequest request) const;
     /* unavailable("message") of it or of what it is instantiated from */
     Optional<Name> unavailable_message() const;
+    /* ... and those of what it is instantiated from */
+    UseAdvice use_advice() const;
     /* [abi:mangle.abi-tag]: its own tag, or that of the pattern it was
        instantiated from */
     Optional<Name> abi_tag() const;

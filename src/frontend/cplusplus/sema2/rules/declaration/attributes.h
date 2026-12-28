@@ -44,6 +44,9 @@ enum class AttributeMeaning : uint8_t {
        an optimizer or a tool ([dcl.attr.grammar]/6 for an
        implementation's) */
     Hint,
+    /* [dcl.attr.nodiscard], warn_unused_result; pure and const (UseAdvice) */
+    Discard,
+    Purity,
     NamesLock,
     /* clang's trivial_abi, of a class */
     TrivialAbi,

@@ -145,24 +145,24 @@ sema2-recovery-not-yet.cpp:147:25: error: vcc does not analyse the attribute 'ob
 sema2-recovery-not-yet.cpp:151:37: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
   151 | typedef float Matrix __attribute__((objc_gc(2, 2)));
       |                                     ^
-sema2-recovery-not-yet.cpp:157:13: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+sema2-recovery-not-yet.cpp:157:5: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
   157 |     REFUSE(A);
-      |             ^
-sema2-recovery-not-yet.cpp:159:13: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+      |     ^
+sema2-recovery-not-yet.cpp:159:5: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
   159 |     REFUSE(B);
-      |             ^
-sema2-recovery-not-yet.cpp:161:13: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+      |     ^
+sema2-recovery-not-yet.cpp:161:5: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
   161 |     REFUSE(C);
-      |             ^
+      |     ^
 sema2-recovery-not-yet.cpp:167:23: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
   167 |     Initialized() : a(REFUSED), b(REFUSED)
       |                       ^
 sema2-recovery-not-yet.cpp:167:35: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
   167 |     Initialized() : a(REFUSED), b(REFUSED)
       |                                   ^
-sema2-recovery-not-yet.cpp:169:17: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+sema2-recovery-not-yet.cpp:169:9: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
   169 |         REFUSE(A);
-      |                 ^
+      |         ^
 sema2-recovery-not-yet.cpp:174:38: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
   174 | void parameters(int a __attribute__((objc_gc(2, 2))),
       |                                      ^
@@ -185,15 +185,15 @@ sema2-recovery-not-yet.cpp:186:18: note: in instantiation of template class 'Mem
 sema2-recovery-not-yet.cpp:194:1: error: 'virtual' can only be specified inside the class definition [dcl.fct.spec]
   194 | virtual void Owner::member()
       | ^
-sema2-recovery-not-yet.cpp:196:13: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+sema2-recovery-not-yet.cpp:196:5: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
   196 |     REFUSE(A);
-      |             ^
+      |     ^
 sema2-recovery-not-yet.cpp:198:1: error: 'explicit' can only be specified inside the class definition [dcl.fct.spec]
   198 | explicit void stray()
       | ^
-sema2-recovery-not-yet.cpp:200:13: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+sema2-recovery-not-yet.cpp:200:5: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
   200 |     REFUSE(B);
-      |             ^
+      |     ^
 sema2-recovery-not-yet.cpp:207:25: error: expected class name [class.derived]
   207 | struct Repeated : Good, Number, Later, Good {};
       |                         ^
@@ -247,12 +247,12 @@ sema2-recovery-not-yet.cpp:236:29: error: invalid lvalue in asm output [ext:gnu_
 sema2-recovery-not-yet.cpp:236:39: error: invalid input constraint '=r' in asm [ext:gnu_asm_statements]
   236 |     asm("" : "bad"(a), "=r"(1) : "=r"(b), "r"(nothing_here));
       |                                       ^
-sema2-recovery-not-yet.cpp:238:17: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+sema2-recovery-not-yet.cpp:238:9: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
   238 |         REFUSE(A);
-      |                 ^
-sema2-recovery-not-yet.cpp:240:17: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
+      |         ^
+sema2-recovery-not-yet.cpp:240:9: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
   240 |         REFUSE(B);
-      |                 ^
+      |         ^
 sema2-recovery-not-yet.cpp:252:11: error: 'hidden' is a private member of 'Sealed' [class.access]
   252 |     auto [p, q] = s;
       |           ^

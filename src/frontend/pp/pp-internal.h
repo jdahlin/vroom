@@ -546,6 +546,11 @@ struct Context {
     pp::Ptok cxx_ahead;
     bool cxx_has_ahead;
     uint32_t cxx_expansion, cxx_ahead_expansion; /* of the last token read */
+    uint32_t cxx_expansion_end, cxx_ahead_expansion_end;
+    /* the last invocation of a function-like macro in a file: its name, and
+       its closing parenthesis, where the tokens it makes are */
+    uint32_t invocation_name = 0;
+    uint32_t invocation_end = 0;
     /* the file entries that spelled the last ones, most recent first, while
        file_count is cxx_spelling_file_count */
     std::array<uint32_t, 4> cxx_spelling_files;

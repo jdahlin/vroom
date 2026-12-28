@@ -245,6 +245,7 @@ StatementRules::iteration_statement(IterationStatement written)
             /* [stmt.for]/1: as an expression-statement's */
             auto discarded = expressions.discarded(*analysed);
             failed.add(discarded);
+            unused_result(*analysed);
             if (discarded)
                 increment = *discarded;
             failed.add(

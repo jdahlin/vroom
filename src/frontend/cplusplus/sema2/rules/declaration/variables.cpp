@@ -1050,6 +1050,8 @@ Checked VariableRules::initialized_variable(const ObjectDeclaration &object,
        deduction takes, = E and (E), copy-initialize it here) */
     Analysed<Expression> value = [&] {
         EnteredScope in_head(context, place.head.value_or(context.scope()));
+        Restore<bool> constant(context.within.constant_initializer,
+                               object.is_constexpr() || object.class_member);
         return initial_value(initialization, type, deduced, object.initializer);
     }();
     if (!value) {

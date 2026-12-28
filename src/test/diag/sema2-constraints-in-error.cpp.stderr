@@ -70,4 +70,7 @@ sema2-constraints-in-error.cpp:52:33: error: no matching function for call to 'u
 sema2-constraints-in-error.cpp:59:17: error: no member named 'E' in namespace 'M' [basic.lookup.qual]
    59 |     M::template E<int>;
       |                 ^
-17 errors generated.
+sema2-constraints-in-error.cpp:58:17: warning: expression result unused [-Wunused-value]
+   58 |     N::template E<int>;
+      |                 ^
+1 warning and 17 errors generated.

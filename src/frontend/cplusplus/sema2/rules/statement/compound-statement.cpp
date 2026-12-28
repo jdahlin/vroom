@@ -47,7 +47,7 @@ StatementRules::compound_statement(syntax::CompoundStatement written,
     BlockScope block(context);
     context.restrict_entry(entry);
     ScratchFrame<sema2::Statement> statements(context.scratch);
-    uint32_t operators = context.binary_count();
+    uint32_t unused = context.unused_values.size();
     Failures failed;
     Optional<sema2::Statement> previous;
     Optional<ExpressionStatement> last;
@@ -105,6 +105,8 @@ StatementRules::compound_statement(syntax::CompoundStatement written,
     bool of_function =
         context.scope().enclosing()->kind() == ScopeKind::FunctionParameters;
     if (of_function)
+        unused_values(unused);
+    if (of_function)
         (void)ConstantExpressionRules(context).check_addressed(
             context.enclosing_function());
     if (failed) {
@@ -125,8 +127,6 @@ StatementRules::compound_statement(syntax::CompoundStatement written,
             (void)fallthrough_not_last(*previous);
         return failed.failed();
     }
-    if (context.binary_count() != operators)
-        unused_values(statements);
     if (last) {
         auto analysed = value_statement(*last);
         if (!analysed)

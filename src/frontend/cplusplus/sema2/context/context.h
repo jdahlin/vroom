@@ -127,6 +127,10 @@ struct OperandState {
     /* [expr.const]: a condition that is manifestly constant-evaluated is
        being analysed */
     bool constant_condition = false;
+    /* [impl.clang]: the initializer of a constexpr variable or of a static data
+       member is being analysed, whose commas are not warned of outside a
+       function */
+    bool constant_initializer = false;
     /* [dcl.fct.default]: a default argument is being analysed */
     bool in_default_argument = false;
     /* [dcl.fct.default]: the default argument of a template's function is
@@ -1368,6 +1372,16 @@ class Context : public Diagnostics
         Location at;
     };
     OwnedArray<StatementAssertion> statement_assertions;
+    /* [impl.clang]: where the function being analysed discards a value, warned
+       of at its end (StatementRules::unused_values) */
+    OwnedArray<Location> unused_values;
+    /* [impl.clang]: the calls of std::move and its like, which became their
+       arguments (ExpressionRules::library_identity) */
+    struct LibraryIdentity {
+        ExpressionIndex made;
+        DeclarationIndex function;
+    };
+    OwnedArray<LibraryIdentity> library_identities;
     /* ... of the class-head being analysed, the class's once it is declared
        (DeclarationRules::class_body) */
     OwnedArray<StatementAssertion> class_head_assertions;

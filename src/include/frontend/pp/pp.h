@@ -283,6 +283,8 @@ const diag::Engine *diagnostics(const pp::Context *p);
 
 /* is loc in a system header */
 int location_is_in_system_header(const pp::Context *p, uint32_t loc);
+/* whether both are in one file, included once */
+bool locations_share_file(const pp::Context *p, uint32_t a, uint32_t b);
 /* is loc in the main file (not a header, not <built-in>) */
 int location_is_in_main_file(const pp::Context *p, uint32_t loc);
 /* where the file loc is in was included, 0 if it was not */

@@ -33,6 +33,12 @@ class StatementRules
     explicit StatementRules(Context &context) : context(context)
     {
     }
+    /* [impl.clang] -Wunused-result, -Wunused-value and -Wunused-comparison
+       (unused-result.cpp): of a discarded-value expression, before it is
+       converted to one, a statement's or a comma's left operand; and the values
+       of a function's body, from the `from`th on, at its end */
+    void unused_result(Expression discarded, bool before_comma = false);
+    void unused_values(uint32_t from);
     /* [stmt.pre]/1 */
     Analysed<Statement> statement(syntax::Statement written);
     /* [stmt.block] */
@@ -194,8 +200,6 @@ class StatementRules
     Analysed<Optional<Statement>>
     comparison_statement(syntax::SimpleDeclaration written);
     Analysed<Statement> value_statement(ExpressionStatement written);
-    void unused_result(Expression discarded);
-    void unused_values(const ScratchFrame<Statement> &statements);
     /* [stmt.dcl] */
     Analysed<Statement>
     declaration_statement(syntax::SimpleDeclaration written);

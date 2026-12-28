@@ -1099,6 +1099,8 @@ class Substitution
     /* what failed in the declaration-statement last made: initializers
        alone, its variables declared */
     bool only_initializers = false;
+    /* the statement substituted next is the value of a statement expression */
+    bool keeps_value = false;
     /* a sizeof... stays as the pattern writes it
        (TemplateRules::alias_as_written) */
     bool keeps_pack_counts = false;

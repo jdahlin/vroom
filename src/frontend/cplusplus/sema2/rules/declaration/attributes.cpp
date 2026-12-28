@@ -113,7 +113,7 @@ constexpr auto rules = std::to_array<AttributeRule>({
          "enums, enumerators, labels, non-static data members, Objective-C "
          "methods, functions, and function pointers",
          "dcl.attr.unused", true),
-    rule("nodiscard", AttributeMeaning::Hint, standard,
+    rule("nodiscard", AttributeMeaning::Discard, standard,
          function | subject_bit(AttributeSubject::Class) |
              subject_bit(AttributeSubject::Enumeration),
          "Objective-C methods, enums, structs, unions, classes, functions, "
@@ -162,10 +162,15 @@ constexpr auto rules = std::to_array<AttributeRule>({
     hint("alloc_align"),
     hint("malloc"),
     hint("malloc_span"),
-    hint("pure"),
-    hint("const"),
+    rule("pure", AttributeMeaning::Purity, vendor, anything, "",
+         "dcl.attr.grammar"),
+    rule("const", AttributeMeaning::Purity, vendor, anything, "",
+         "dcl.attr.grammar"),
     hint("leaf"),
-    hint("warn_unused_result"),
+    rule("warn_unused_result", AttributeMeaning::Discard, vendor, anything, "",
+         "dcl.attr.grammar"),
+    rule("warn_unused", AttributeMeaning::Discard, vendor, anything, "",
+         "dcl.attr.grammar"),
     hint("format"),
     hint("format_arg"),
     hint("modular_format"),
@@ -864,6 +869,28 @@ Checked thread_model(Context &context, const syntax::SyntaxAttribute &a,
     return done;
 }
 
+/* [dcl.attr.nodiscard]/1, and GNU's older name for it */
+void discard_advice(Context &context, const syntax::SyntaxAttribute &a,
+                    const SourceReader::AttributeToken &token,
+                    UseAdvice &advice)
+{
+    using enum UseAdvice::Discard;
+    if (token.names("warn_unused")) {
+        advice.object = true;
+        return;
+    }
+    advice.discard = WarnUnusedResult;
+    if (token.names("nodiscard"))
+        advice.discard = Nodiscard;
+    else if (token.scope == Namespace::Gnu && !a.gnu)
+        advice.discard = GnuWarnUnusedResult;
+    else if (token.scope == Namespace::Clang)
+        advice.discard = ClangWarnUnusedResult;
+    if (a.arguments)
+        advice.discard_message =
+            context.string_name(syntax::attribute_only_argument(a.arguments));
+}
+
 /* an attribute with an effect, taken by the declaration */
 Checked effect(Context &context, const syntax::SyntaxAttribute &a,
                const AttributeRule &r, AttributeEffects &effects)
@@ -1525,6 +1552,16 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
     case AttributeMeaning::NoDebug:
         if (taken)
             effects->symbol.no_debug.asked = true;
+        return done;
+    case AttributeMeaning::Discard:
+        if (taken)
+            discard_advice(context, a, token, effects->symbol.advice);
+        return done;
+    case AttributeMeaning::Purity:
+        if (taken)
+            effects->symbol.advice.purity = token.names("const")
+                                                ? UseAdvice::Purity::Const
+                                                : UseAdvice::Purity::Pure;
         return done;
     case AttributeMeaning::Annotate:
         return annotation(context, a, subject);

@@ -106,6 +106,7 @@ static void cxx_read(pp::Context *p, pp::Ptok *t)
     if (p->cxx_has_ahead) {
         *t = p->cxx_ahead;
         p->cxx_expansion = p->cxx_ahead_expansion;
+        p->cxx_expansion_end = p->cxx_ahead_expansion_end;
         p->cxx_has_ahead = false;
         return;
     }
@@ -122,6 +123,10 @@ static void cxx_read(pp::Context *p, pp::Ptok *t)
     }
     if (!p->cxx_expansion && (t->flags & pp::PpTokenFlagFromMacro))
         p->cxx_expansion = t->loc;
+    /* (clang's place of an invocation, where the C front end takes the end) */
+    p->cxx_expansion_end = p->cxx_expansion;
+    if (p->cxx_expansion && p->cxx_expansion == p->invocation_end)
+        p->cxx_expansion = p->invocation_name;
     if (p->cxx_expansion)
         t->flags |= pp::PpTokenFlagFromMacro;
 }
@@ -143,6 +148,7 @@ static const pp::Ptok *cxx_touching(pp::Context *p, const pp::Ptok *t)
     pp::temporary_hold(p, 1); /* t's spelling stays */
     pp::cxx_read(p, &p->cxx_ahead);
     p->cxx_ahead_expansion = p->cxx_expansion;
+    p->cxx_ahead_expansion_end = p->cxx_expansion_end;
     pp::temporary_hold(p, held);
     p->cxx_has_ahead = true;
     bool apart = p->cxx_ahead.s != t->s + t->len;
@@ -329,6 +335,7 @@ void cxx_token_next(pp::Context *p, pp::CxxToken *t)
         pp::cxx_read(p, k);
     }
     t->expansion = p->cxx_expansion;
+    t->expansion_end = p->cxx_expansion_end;
     if (k->kind == lex::LexTokenUnknown) [[unlikely]]
         pp::cxx_invalid_report(p, k);
     else if (k->kind == lex::LexTokenIdentifier) {

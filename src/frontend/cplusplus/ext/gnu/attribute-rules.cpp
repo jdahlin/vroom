@@ -150,6 +150,7 @@ static constexpr auto with_effect = std::to_array<std::string_view>({
     "using_if_exists",
     "vector_size",
     "visibility",
+    "warn_unused",
     "warn_unused_result",
     "warning",
     "weak",

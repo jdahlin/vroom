@@ -84,10 +84,13 @@ Analysed<Expression> Substitution::statement_expression(Expression pattern)
     ScratchFrame<Statement> made(context.scratch);
     Optional<Statement> last;
     Failures failed;
+    uint32_t left = pattern.body().statements().size();
     for (Statement s : pattern.body().statements()) {
         if (last)
             made.append(*last);
         last = none_value;
+        /* (the last one's value is not discarded) */
+        keeps_value = --left == 0;
         auto one = statement(s);
         if (!one) {
             failed.add(one.failure());
@@ -262,11 +265,13 @@ Analysed<Substitution::Deduced> Substitution::deduced(Variable pattern)
 Analysed<Statement> Substitution::statement(Statement pattern)
 {
     Restore<bool> empty(empty_arrays, true);
+    const bool kept = std::exchange(keeps_value, false);
     Location at = pattern.where();
     switch (pattern.kind()) {
     case StatementKind::Compound: {
         /* [basic.scope.block]: its own block scope */
         BlockScope block(context);
+        uint32_t unused = context.unused_values.size();
         ScratchFrame<Statement> made(context.scratch);
         Failures failed;
         for (Statement s : pattern.statements()) {
@@ -297,6 +302,8 @@ Analysed<Statement> Substitution::statement(Statement pattern)
         /* (the function's body) */
         bool of_function = context.scope().enclosing()->kind() ==
                            ScopeKind::FunctionParameters;
+        if (of_function)
+            StatementRules(context).unused_values(unused);
         if (of_function)
             if (Checked checked =
                     ConstantExpressionRules(context).check_addressed(
@@ -341,6 +348,8 @@ Analysed<Statement> Substitution::statement(Statement pattern)
         auto discarded = ExpressionRules(context).discarded(**operand);
         if (!discarded)
             return discarded.failure();
+        if (!kept)
+            StatementRules(context).unused_result(**operand);
         return new (context) ExpressionStatementNode(at, *discarded);
     }
     case StatementKind::Declaration:
@@ -416,6 +425,7 @@ Analysed<Statement> Substitution::statement(Statement pattern)
             auto discarded = ExpressionRules(context).discarded(**increment);
             if (!discarded)
                 return discarded.failure();
+            StatementRules(context).unused_result(**increment);
             increment = Optional<Expression>(*discarded);
         }
         auto body = substatement(pattern.body(), ScopeEntry::Free);
