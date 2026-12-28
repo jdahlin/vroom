@@ -73,7 +73,7 @@ static bool load_narrow(Lowering *lowering)
         const size_t less = word.size() - word_load.size();
         memmove(start + word_load.size(), start + word.size(),
                 last.size() - word.size());
-        lowering->out->n -= less;
+        code_shorten(lowering, less);
     }
     memcpy(start, word_load.data(), word_load.size());
     return true;

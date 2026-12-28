@@ -1,6 +1,7 @@
 /*
  * The debug-info suite: what -g describes (src/test/debug-info, the old src/scripts/debug-info.py).
- * Each program is compiled at -O0 for x86-64 and arm64 Linux; every function's signature (result,
+ * Each program is compiled at -O0 for x86-64 and arm64 Linux and for WebAssembly of both widths;
+ * every function's signature (result,
  * parameters, the types under them, members and enumerators included), rendered from the DIEs
  * llvm-dwarfdump prints, is the line of the checked-in expectation, which is clang's rendering
  * (made once by the Python this replaces).  llvm-dwarfdump verifies the object, and no debug
@@ -485,7 +486,9 @@ void collect_debug_info(const Host &h, const Options &o, Collected *out)
         size_t length = 0;
         char *source = file_text(path, &length);
         bool inlines = source && strstr(source, "inline-frames");
-        for (const char *target : {"x86_64-linux-gnu", "aarch64-linux-gnu"}) {
+        for (const char *target :
+             {"x86_64-linux-gnu", "aarch64-linux-gnu",
+              "wasm32-unknown-emscripten", "wasm64-unknown-emscripten"}) {
             Test &test = collector.test(text_format("%s %s", names[i], target))
                              .source(path)
                              .directory(directory);

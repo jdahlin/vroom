@@ -504,6 +504,12 @@ out and a `throw` calls the library, as with clang.
   is generous on every target: a JSON writer's calls make one object 684 KB
   against 106.  The limits are `codegen/vir/build-attempt.cpp`'s, no
   business of this target.
+- 2026-12-28, **W11: the debug information is tested.**  `debug-info` has both
+  targets (signatures, types and inlined calls, `llvm-dwarfdump --verify`) and
+  `dwarf` that `-g` does not change the code, which it did: a `.loc` between
+  two instructions kept them from being combined.  The rows are now beside the
+  body (`locals.cpp`), inlined calls have their entries, and a value computed
+  where it is read has a row of its own.  Left of W11: direct objects.
 - 2026-12-28, **W13: size, in the lowering.**  Locals are numbered once the
   body is written, only those read, a type's in a row (`locals.cpp`);
   conditions, comparisons and narrowings are combined with their operands

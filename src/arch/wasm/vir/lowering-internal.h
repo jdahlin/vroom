@@ -31,12 +31,6 @@ struct Signature {
     char result = 0;
 };
 
-/* a source position, the last a line-table row was written for */
-struct DebugPosition {
-    uint32_t location = UINT32_MAX;
-    uint32_t file = 0, row = 0, column = 0;
-};
-
 /* how the blocks nest (control-flow.cpp), per block; VIR_BLOCK_NONE for none */
 struct Structure {
     bool is_ladder{};               /* no structure: the ladder in its loop */
@@ -137,7 +131,7 @@ struct Lowering {
     bool has_invoke{};
     CodegenEhLsda tables{};
     Structure structure;
-    DebugPosition debug_position; /* -g: the last row's */
+    uint32_t debug_location = UINT32_MAX; /* -g: the last row's */
 };
 
 VPRIV VNORETURN VCOLD void fail(Lowering *lowering, const char *what);
@@ -180,10 +174,15 @@ VPRIV char group_piece_letter(const Lowering *lowering, const uint32_t *group,
                               uint32_t piece);
 
 /* instructions.cpp */
+/* -g: what comes next computes `value`; the location before it, for
+   debug_row_leave once that is done */
+VPRIV uint32_t debug_row_enter(Lowering *lowering, uint32_t value);
+VPRIV void debug_row_leave(Lowering *lowering, uint32_t outer);
 VPRIV void instruction_lower(Lowering *lowering, uint32_t value);
 VPRIV void value_push(Lowering *lowering, uint32_t value);
 VPRIV void value_pop(Lowering *lowering, uint32_t value);
 VPRIV void line(Lowering *lowering, const char *text);
+VPRIV void code_shorten(Lowering *lowering, size_t bytes);
 VPRIV bool code_drop(Lowering *lowering, std::string_view text);
 /* an address of a small copy: the value it is, or a local, and bytes on */
 struct CopyAddress {

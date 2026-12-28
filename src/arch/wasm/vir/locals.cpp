@@ -106,18 +106,59 @@ VPRIV void locals_number(Lowering *lowering)
         lowering->local_types.push_back(letter);
 }
 
+namespace
+{
+/* the body on its way out, with the line-table rows between its lines */
+struct BodyCopy {
+    const Lowering *lowering = nullptr;
+    common::Buffer *out = nullptr;
+    size_t from = 0;
+    uint32_t row = 0;
+
+    /* what is before `end`, and the rows up to it */
+    void copy_to(size_t end)
+    {
+        CodegenContext *e = lowering->context;
+
+        for (; row < e->debug_rows.size() &&
+               e->debug_rows[row].record_index <= end;
+             row++) {
+            const size_t at = e->debug_rows[row].record_index;
+            if (at > from)
+                text_copy(at);
+            if (debug_row_is_printed(e, row))
+                codegen_debug_row_append(e, out, e->top_symbol, row);
+        }
+        text_copy(end);
+    }
+
+    void text_copy(size_t end)
+    {
+        common::vtext_append(out, lowering->out->p + from, end - from);
+        from = end;
+    }
+};
+} // namespace
+
 VPRIV void body_append(const Lowering *lowering, common::Buffer *out)
 {
     const common::Buffer *body = lowering->out;
-    size_t from = 0;
+    BodyCopy copy = {.lowering = lowering, .out = out};
 
     for (const LocalLine &line : lowering->local_lines) {
         const uint32_t number = lowering->local_numbers[line.local];
         if (number == line.local)
             continue;
-        common::vtext_append(out, body->p + from, line.start - from);
-        from = line.start;
-        while (body->p[from++] != '\n') {
+        const bool is_dropped = number == no_local && line.operation == 's';
+        /* (nor is a result nobody reads widened) */
+        constexpr std::string_view widened = "\ti64.extend_i32_u\n";
+        if (is_dropped && line.start >= copy.from + widened.size() &&
+            std::string_view(body->p, line.start).ends_with(widened)) {
+            copy.copy_to(line.start - widened.size());
+            copy.from = line.start;
+        }
+        copy.copy_to(line.start);
+        while (body->p[copy.from++] != '\n') {
         }
         if (number != no_local) {
             const char *text = "\tlocal.get\t";
@@ -128,14 +169,10 @@ VPRIV void body_append(const Lowering *lowering, common::Buffer *out)
             common::vtext_string_append(out, text);
             common::vtext_unsigned_append(out, number);
             common::vtext_char_append(out, '\n');
-        } else if (line.operation == 's') {
-            /* (nor is the result widened) */
-            constexpr std::string_view widened = "\ti64.extend_i32_u\n";
-            if (std::string_view(out->p, out->n).ends_with(widened))
-                out->n -= widened.size();
+        } else if (is_dropped) {
             common::vtext_string_append(out, "\tdrop\n");
         }
     }
-    common::vtext_append(out, body->p + from, body->n - from);
+    copy.copy_to(body->n);
 }
 } // namespace codegen::wasm

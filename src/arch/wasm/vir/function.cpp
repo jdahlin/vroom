@@ -740,37 +740,56 @@ static void debug_frame_store(Lowering *lowering, uint32_t s)
                               static_cast<int64_t>(lowering->frame_bytes), 0);
 }
 
-/* -g: the line-table row of instruction `value`, if a run of one source
-   location (*run) starts there or, at a block's start, is under way */
-static void debug_row_lower(Lowering *lowering, uint32_t value, uint32_t *run)
+/* -g: the code from here on is of `location`, one the front end gave.  The
+   row is kept with its place in the body, and body_append prints it: a line
+   between two instructions would keep them from being combined */
+static void debug_row_add(Lowering *lowering, uint32_t location)
 {
-    DebugPosition *last = &lowering->debug_position;
-    const vir::Function *f = lowering->function;
     CodegenContext *e = lowering->context;
 
+    if (location == lowering->debug_location)
+        return;
+    lowering->debug_location = location;
+    const uint32_t inline_call = debug_location_decode(e, &location);
+    const uint32_t row = e->debug_rows.size();
+    CodegenDebugRow next = {.record_index =
+                                static_cast<uint32_t>(lowering->out->n),
+                            .file = 0,
+                            .line = 0,
+                            .column = 0,
+                            .inline_call = inline_call,
+                            .mark = 0};
+    if (!codegen_debug_location_get(e, location, &next.file, &next.line,
+                                    &next.column))
+        return;
+    if (row) {
+        const CodegenDebugRow &last = e->debug_rows[row - 1];
+        if (next.file == last.file && next.line == last.line &&
+            next.column == last.column && inline_call == last.inline_call)
+            return;
+    }
+    e->debug_rows.push_back(next);
+}
+
+VPRIV uint32_t debug_row_enter(Lowering *lowering, uint32_t value)
+{
+    const vir::Function *f = lowering->function;
+    const uint32_t outer = lowering->debug_location;
+
     if (!lowering->unit->o->debug)
-        return;
-    while (*run < f->location_count && f->locations[*run].first <= value)
-        ++*run;
-    if (!*run)
-        return;
-    uint32_t location = f->locations[*run - 1].source_location;
-    if (location == last->location)
-        return;
-    last->location = location;
-    debug_location_decode(e, &location);
-    uint32_t file = 0, row = 0, column = 0;
-    if (!codegen_debug_location_get(e, location, &file, &row, &column) ||
-        (file == last->file && row == last->row && column == last->column))
-        return;
-    const char *end = "";
-    if (!last->row)
-        end = " prologue_end";
-    last->file = file;
-    last->row = row;
-    last->column = column;
-    common::buffer_format_append(lowering->out, "\t.loc\t%u %u %u%s\n", file,
-                                 row, column, end);
+        return outer;
+    const auto runs = common::vspan(f->locations, f->location_count);
+    const auto *next =
+        std::ranges::upper_bound(runs, value, {}, &vir::Location::first);
+    if (next != runs.begin())
+        debug_row_add(lowering, (next - 1)->source_location);
+    return outer;
+}
+
+VPRIV void debug_row_leave(Lowering *lowering, uint32_t outer)
+{
+    if (outer != UINT32_MAX)
+        debug_row_add(lowering, outer);
 }
 
 /* the code of one block */
@@ -779,25 +798,16 @@ VPRIV void block_lower(Lowering *lowering, uint32_t b)
     vir::Function *f = lowering->function;
     const vir::Block *block = &f->blocks[b];
     const uint32_t end = block->first + block->insn_count;
-    uint32_t run = 0;
 
     lowering->block = b;
     lowering->nesting = 0;
-    if (lowering->unit->o->debug) {
-        const auto runs = common::vspan(f->locations, f->location_count);
-
-        run = static_cast<uint32_t>(
-            std::ranges::upper_bound(runs, block->first, {},
-                                     &vir::Location::first) -
-            runs.begin());
-    }
     for (uint32_t v = block->first; lowering->setjmp_count && v < end; v++)
         if (call_jump_kind(lowering, &f->insns[v]) == 1) {
             setjmp_region_open(lowering);
             break;
         }
     for (uint32_t v = block->first; v < end; v++) {
-        debug_row_lower(lowering, v, &run);
+        debug_row_enter(lowering, v);
         if (is_terminator(f->insns[v].op))
             terminator_lower(lowering, v);
         else
@@ -809,7 +819,8 @@ static void body_lower(Lowering *lowering)
 {
     const vir::Function *f = lowering->function;
 
-    lowering->debug_position = {};
+    lowering->debug_location = UINT32_MAX;
+    lowering->context->debug_rows.clear();
     prologue(lowering);
     for (uint32_t v = 0; v < f->constant_count; v++)
         if (vector_is_wide(lowering, f->insns[v].type) &&
@@ -973,6 +984,7 @@ VPRIV bool wasm_vir_function_lower(CodegenContext *e, uint32_t s,
     wasm::body_append(&lowering, b);
     if (c->o->debug)
         common::buffer_format_append(b, ".Lfe%u:\n", s);
+    codegen_debug_scopes_store(e, s);
     wasm::exception_table_append(&lowering, b);
     const Attrs *attributes = codegen_symbol_attributes(c, s);
     if (attributes->constructor)

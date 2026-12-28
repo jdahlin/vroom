@@ -12,6 +12,18 @@
 namespace codegen::wasm
 {
 
+/* the code ends `bytes` earlier; a line-table row of what was there is now
+   the row of what comes instead */
+VPRIV void code_shorten(Lowering *lowering, size_t bytes)
+{
+    common::Buffer *out = lowering->out;
+    common::vector<CodegenDebugRow> &rows = lowering->context->debug_rows;
+
+    out->n -= bytes;
+    for (uint32_t r = rows.size(); r && rows[r - 1].record_index > out->n; r--)
+        rows[r - 1].record_index = static_cast<uint32_t>(out->n);
+}
+
 /* takes `text` off the end of the code, if it ends so */
 VPRIV bool code_drop(Lowering *lowering, std::string_view text)
 {
@@ -20,7 +32,7 @@ VPRIV bool code_drop(Lowering *lowering, std::string_view text)
     if (out->n < text.size() ||
         memcmp(out->p + out->n - text.size(), text.data(), text.size()) != 0)
         return false;
-    out->n -= text.size();
+    code_shorten(lowering, text.size());
     while (!lowering->local_lines.empty() &&
            lowering->local_lines.back().start >= out->n)
         lowering->local_lines.pop_back();
@@ -443,7 +455,9 @@ VPRIV void value_push(Lowering *lowering, uint32_t value)
         low_push(lowering, value);
         address_widen(lowering);
     } else if (lowering->place[value] != value) {
+        const uint32_t outer = debug_row_enter(lowering, value);
         computation_lower(lowering, value);
+        debug_row_leave(lowering, outer);
     } else {
         local_get(lowering, value);
         if (lowering->short_fit[value] & FitUnsigned)

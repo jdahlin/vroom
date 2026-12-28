@@ -392,8 +392,13 @@ VPRIV void low_push(Lowering *lowering, uint32_t value)
         value_push(lowering, value);
         return;
     }
-    if (lowering->place[value] != value && low_compute(lowering, in))
-        return;
+    if (lowering->place[value] != value) {
+        const uint32_t outer = debug_row_enter(lowering, value);
+        const bool is_done = low_compute(lowering, in);
+        debug_row_leave(lowering, outer);
+        if (is_done)
+            return;
+    }
     if (is_parameter(lowering, in)) {
         parameter_push(lowering, in, 'i');
         return;

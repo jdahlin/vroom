@@ -1,0 +1,2 @@
+f ("a":pointer(char:DW_ATE_signed_char:1), "i":long:DW_ATE_signed:8) -> int:DW_ATE_signed:4
+main () -> int:DW_ATE_signed:4

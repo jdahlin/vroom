@@ -1,0 +1,3 @@
+by_value ("w":structure wide{"v":long:DW_ATE_signed:8[6]@0//}48) -> long:DW_ATE_signed:8
+main () -> int:DW_ATE_signed:4
+work ("a":int:DW_ATE_signed:4, "b":long:DW_ATE_signed:8, "q":structure pair{"x":int:DW_ATE_signed:4@0//;"name":pointer(const(char:DW_ATE_signed_char:1))@8//}16, "c":char:DW_ATE_signed_char:1, "d":double:DW_ATE_float:8, "e":int:DW_ATE_signed:4, "f":int:DW_ATE_signed:4, "g":int:DW_ATE_signed:4, "eighth":long:DW_ATE_signed:8, "stacked":structure wide{"v":long:DW_ATE_signed:8[6]@0//}48) -> int:DW_ATE_signed:4
