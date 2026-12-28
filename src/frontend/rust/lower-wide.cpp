@@ -246,7 +246,7 @@ Value FunctionLowering::count_bits(Intrinsic what, Type *t, Value x)
                                size_constant(uint64_t{1} << (past - 1)));
     }
     if (what == Intrinsic::CountOnes)
-        return b.convert(b.population(words[0], false), Scalar::U64,
+        return b.convert(b.bits(vir::Op::Popcnt, words[0]), Scalar::U64,
                          Scalar::U32);
     vir::Op op = vir::Op::Ctz;
     if (what == Intrinsic::LeadingZeros) {

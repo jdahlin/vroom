@@ -718,8 +718,6 @@ class FunctionBuilder
 
     /* clz, ctz, popcnt or bswap of an i32 or i64, of its type */
     Value bits(vir::Op op, Value a, uint16_t flags = 0);
-    /* the one bits of an i32 or i64; without the instruction, their sum */
-    Value population(Value x, bool instruction);
     /* x o y in infinite precision, `stored` its low bits; whether `to`
        does not hold it */
     Value mixed_overflow(Binary o, Signed x, Signed y, Scalar to,

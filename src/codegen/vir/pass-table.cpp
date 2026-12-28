@@ -67,6 +67,18 @@ static bool virbuild_pass_wasm_operators(CodegenContext *e)
     return changed;
 }
 
+static bool virbuild_pass_x86_population(CodegenContext *e)
+{
+    if (x86_feature_has(cc::x86_features_get(e->compile_context,
+                                             e->walk_state->function_symbol),
+                        X86_FEATURE_POPCNT))
+        return false;
+    const bool changed = codegen::x64_vir_population_expand(&e->vir_builder->f);
+    if (vir::is_failed())
+        virbuild_fail(e, VIRBUILD_FAILURE(build_failed));
+    return changed;
+}
+
 static bool virbuild_pass_x86_vector_elements(CodegenContext *e)
 {
     return codegen::x64_vir_vector_elements_build(&e->vir_builder->f) != 0;
@@ -151,6 +163,12 @@ static const VirbuildPass virbuild_passes[] = {
      .run = virbuild_pass_canon,
      .flags = VirbuildPassFlagRequired | VirbuildPassFlagPassesLast,
      .vir = nullptr}, /* vir/vir.cpp */
+    /* a count of bits where there is no POPCNT, behind the inliner: whose function it is in is
+       known now */
+    {.name = "x86-population",
+     .run = virbuild_pass_x86_population,
+     .flags = VirbuildPassFlagRequired | VirbuildPassFlagTargetX64,
+     .vir = nullptr}, /* arch/x64/vir/population.cpp */
     /* a call of the function to itself, returned as it is, becomes a jump to its start
        (vir/pass/tail-recursion.cpp), as clang's tail recursion elimination */
     {.name = "tail-recursion",

@@ -147,7 +147,6 @@ class BackEnd final : public codegen::gen::LaneTables
     {
     }
     vir::Target target() const;
-    bool has_popcount(Symbol function);
     /* the widest vector register the function uses, and the widest with
        integer instructions, in bytes (x86-64: 0 without SSE2) */
     struct VectorRegisters {

@@ -451,7 +451,6 @@ void Lowering::implicit_member_body(const ImplicitMember &member)
 void Lowering::begin_function(Symbol symbol, bool terminates)
 {
     building = symbol;
-    popcount_instruction = back_end.has_popcount(symbol);
     vectors = back_end.vector_registers(symbol);
     parameters_as_written = false;
     /* (what the last one placed: the table is as long as the unit) */

@@ -130,7 +130,9 @@ static BitIdiom x64_vir_bit_idiom(X64VirContext *context, uint32_t b,
     uint32_t other = next.a;
     if (other == v)
         other = next.b;
-    if (in.op == vir::Op::Not) {
+    if (in.op == vir::Op::Not ||
+        (in.op == vir::Op::Xor && x64_vir_value_immediate(f, in.b, &k) &&
+         k == -1)) {
         /* (a constant is the immediate of an `and`) */
         if (is_and && !x64_vir_value_immediate(f, other, &k))
             return BitIdiom::Complement;

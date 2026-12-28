@@ -174,11 +174,6 @@ void BackEnd::returns_int32(Symbol function)
             &unit, cc::ast_builder_type_basic(cc::AstTypeInt)));
 }
 
-bool BackEnd::has_popcount(Symbol function)
-{
-    return cc::ast_builder_has_popcount(&unit, function.reference());
-}
-
 BackEnd::VectorRegisters BackEnd::vector_registers(Symbol function)
 {
     uint32_t s = function.reference();

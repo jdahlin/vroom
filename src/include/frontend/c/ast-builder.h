@@ -294,9 +294,6 @@ struct AstBuilderCatch {
 };
 /* whether the translation unit has exceptions (landing pads are made) */
 bool ast_builder_exceptions_enabled(cc::Unit *unit);
-/* whether function s may use a population count instruction: false for
-   x86-64 without POPCNT */
-bool ast_builder_has_popcount(cc::Unit *unit, uint32_t s);
 /* the bytes of function s's widest vector register (x86-64: AVX, AVX-512) */
 uint32_t ast_builder_vector_bytes(cc::Unit *unit, uint32_t s);
 uint32_t ast_builder_integer_vector_bytes(cc::Unit *unit, uint32_t s);

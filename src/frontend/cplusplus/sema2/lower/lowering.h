@@ -1206,8 +1206,6 @@ class Lowering
                                              codegen::gen::FunctionBuilder &b);
     /* the value the last compound assignment lowered read (E++'s) */
     Optional<codegen::gen::Value> last_old_left;
-    /* the function being lowered may use popcnt */
-    bool popcount_instruction = false;
     BackEnd::VectorRegisters vectors;
     /* the function being lowered, and the names of its static locals so
        far ([abi:mangling-scope]'s discriminators) */

@@ -899,6 +899,8 @@ static bool vir_upper_half_is_clear(const vir::Function *f, uint32_t v,
     case vir::Op::Urem:
     case vir::Op::Smulhi:
     case vir::Op::Umulhi:
+    case vir::Op::Popcnt:
+    case vir::Op::X86: /* (movmskps and its kin, a ptest's movzbl) */
         return true;
     case vir::Op::Bitcast:
         return vir::register_class(f->insns[i->a].type);
