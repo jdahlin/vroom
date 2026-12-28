@@ -39,7 +39,6 @@
  */
 #include <algorithm>
 #include <array>
-#include <limits>
 
 #include "common/scoped-cleanup.h"
 #include "vir/alias.h"
@@ -250,7 +249,7 @@ struct Slp {
 
     bool value_place(vir::Editor *ed, uint32_t v);
     bool scalar_place(vir::Editor *ed, uint32_t v);
-    bool group_place(vir::Editor *ed, uint32_t g);
+    bool group_place(vir::Editor *ed, uint32_t number);
     bool accesses_place(vir::Editor *ed, uint32_t v);
     bool place(vir::Editor *ed);
     void group_make(vir::Editor *ed, Group *g);
@@ -860,6 +859,9 @@ void Slp::starts_find()
         }
         if (!most)
             continue;
+        /* (nothing reads the lanes of a sum's terms in their order: the better one) */
+        if (score(best[1], best[0], SCORE_DEPTH) > most)
+            std::swap(best[0], best[1]);
         start_add(best, 2);
         group_of[best[0] - first] = group_of[best[1] - first] = 0;
     }
@@ -909,15 +911,18 @@ void Slp::start_drop(uint32_t part)
 /* leaves the groups that are worth it and have an order */
 bool Slp::choose()
 {
+    /* what has no order, is too large or is no group alone would only take others with it */
+    uint32_t kept = 0;
     for (uint32_t s = 0; s < start_count; s++) {
-        starts[s].alone =
-            std::numeric_limits<int>::min(); /* (no order, or too large) */
-        if (!starts_build(s, 1) || !place(nullptr))
+        if (!starts_build(s, 1) || !place(nullptr) ||
+            group(starts[s].lanes[0]) == NONE)
             continue;
         starts[s].alone = 0;
         for (uint32_t g = 0; g < group_count; g++)
             starts[s].alone += gain(groups[g]);
+        starts[kept++] = starts[s];
     }
+    start_count = kept;
     while (start_count) {
         if (!starts_build(0, start_count) || !place(nullptr)) {
             start_drop(NONE);

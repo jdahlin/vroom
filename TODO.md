@@ -306,6 +306,10 @@ by its effect, whoever found it and however sure it is.
 
 **Counts as tier 3: missing features and diagnostics**
 
+- [ ] **`slp` leaves a region with more than 512 loads and stores alone** (`src/vir/pass/slp.cpp`, `ACCESSES_MAX`): it could
+  take the first 512.  Validated by a `.vir` case of 600.
+- [ ] **n-body is 2 to 3 % slower since `slp`** (llvm-test-suite, 1.07 to 1.10 of clang's cycles at `-O2`), and nobody has measured
+  why; the likely cause is the two velocities loaded at once behind two single stores.  Validated by the benchmark.
 - [ ] **R24-5 [P, reviewer] `-fno-optimize-sibling-calls` is ignored by `tail-recursion.cpp`**, as are
   `disable_tail_calls` and `not_tail_called`: seen in `void` functions; a function returning a
   value kept its call.
