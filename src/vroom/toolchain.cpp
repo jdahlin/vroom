@@ -103,13 +103,11 @@ Result<Toolchain> toolchain_find(const ToolchainRequest &request, Files &files)
         darwin_find(request, search, found);
         break;
     case System::Windows:
-        if (request.target.abi == Abi::Microsoft) {
+        if (request.target.abi == Abi::Microsoft)
             msvc_find(request, search, found);
-            break;
-        }
-        result.status =
-            unimplemented(result.diagnostics, "finding this system's parts");
-        return result;
+        else
+            mingw_find(request, search, found);
+        break;
     case System::Wasi:
     case System::Emscripten:
         wasm_find(request, search, found);
@@ -215,19 +213,43 @@ std::string_view toolchain_headers_missing(const Toolchain &toolchain,
 
 /* ---- a link ---- */
 
+/* whether a link cannot do without the part */
+static bool is_needed(const Toolchain &toolchain, ToolchainPart part,
+                      const RuntimeUse &use)
+{
+    switch (part) {
+    case ToolchainPart::MacosSdk:
+    case ToolchainPart::VisualStudio:
+    case ToolchainPart::WindowsSdk:
+        return true;
+    case ToolchainPart::Gcc:
+        /* (LLVM-MinGW has GCC's files without a GCC) */
+        return toolchain.compiler_directory.empty();
+    case ToolchainPart::StartupFiles:
+        return use.startup_files;
+    case ToolchainPart::CompilerRuntime:
+        /* (WebAssembly's gives little: a program may do without) */
+        return use.default_libraries &&
+               toolchain.target.system == System::Windows;
+    case ToolchainPart::CompilerHeaders:
+    case ToolchainPart::CLibraryHeaders:
+    case ToolchainPart::Libstdcxx:
+    case ToolchainPart::Libcxx:
+        break;
+    }
+    return false;
+}
+
 /* the first of the parts that a link needs and that is not there */
 static std::string_view link_missing(const Toolchain &toolchain,
                                      const RuntimeUse &use, Storage &storage)
 {
-    if (!use.startup_files && !use.default_libraries)
-        return {};
     std::string_view missing;
     for (const ToolchainPart part :
          {ToolchainPart::MacosSdk, ToolchainPart::VisualStudio,
           ToolchainPart::WindowsSdk, ToolchainPart::Gcc,
-          ToolchainPart::StartupFiles})
-        if (missing.empty() &&
-            (part != ToolchainPart::StartupFiles || use.startup_files))
+          ToolchainPart::StartupFiles, ToolchainPart::CompilerRuntime})
+        if (missing.empty() && is_needed(toolchain, part, use))
             missing = toolchain_missing(toolchain, part, storage);
     return missing;
 }
@@ -264,6 +286,8 @@ Result<RuntimeInputs> toolchain_runtime(const Toolchain &toolchain,
     case System::Windows:
         if (toolchain.target.abi == Abi::Microsoft)
             msvc_runtime(link, list);
+        else
+            mingw_runtime(toolchain, link, library, result.value, list);
         break;
     case System::Wasi:
     case System::Emscripten:

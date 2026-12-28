@@ -23,7 +23,7 @@ struct GccInstallation {
     std::string_view cxx_headers, cxx_headers_shown;
 };
 
-/* The newest GCC for one of the triples below the `roots`.  One that has C++
+/* The newest GCC for one of the triples in the `roots`, which are whole paths.  One that has C++
    headers is preferred to a newer one without: clang 23 takes the newer, says
    that it will not in the future, and then finds no <vector> */
 [[nodiscard]] GccInstallation

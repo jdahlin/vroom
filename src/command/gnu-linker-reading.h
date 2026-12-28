@@ -29,6 +29,7 @@ struct Reading : CommandReading {
         return invocation.link;
     }
     vroom::ElfLinkOptions elf; /* the link's, if its target has ELF files */
+    vroom::PeLinkOptions pe;   /* ... if it has Windows' */
     std::optional<vroom::LinkOutput> kind;           /* empty: not said */
     std::optional<vroom::Architecture> architecture; /* -m */
     List<std::string_view> library_directories, run_directories;

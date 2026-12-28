@@ -28,7 +28,7 @@ static bool system_parse(std::string_view name, vroom::System &system)
         system = vroom::System::Linux;
     else if (name.starts_with("macos") || name.starts_with("darwin"))
         system = vroom::System::Darwin;
-    else if (name.starts_with("windows"))
+    else if (name.starts_with("windows") || name.starts_with("mingw"))
         system = vroom::System::Windows;
     else if (name.starts_with("wasi"))
         system = vroom::System::Wasi;
@@ -50,16 +50,18 @@ bool target_triple_parse(std::string_view triple, vroom::Target &target)
         !architecture_parse(text_first(triple, end), target.architecture))
         return false;
     bool found = false;
-    std::string_view environment;
+    std::string_view system, environment;
     while (end != triple.npos) {
         const size_t start = end + 1;
         end = triple.find('-', start);
         const std::string_view part = text_first(
             text_after(triple, start), end == triple.npos ? end : end - start);
-        if (found)
+        if (found) {
             environment = part;
-        else
+        } else {
+            system = part;
             found = system_parse(part, target.system);
+        }
     }
     /* (Android and x32 are not among those we know) */
     const bool is_linux = target.system == vroom::System::Linux;
@@ -69,6 +71,7 @@ bool target_triple_parse(std::string_view triple, vroom::Target &target)
     target.c_library = is_linux && environment == "musl" ? vroom::CLibrary::Musl
                                                          : vroom::CLibrary::Gnu;
     const bool microsoft = target.system == vroom::System::Windows &&
+                           !system.starts_with("mingw") &&
                            !environment.starts_with("gnu");
     target.abi = microsoft ? vroom::Abi::Microsoft : vroom::Abi::Itanium;
     return found;

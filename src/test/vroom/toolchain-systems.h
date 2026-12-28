@@ -91,15 +91,6 @@ inline constexpr System macos = {
     .libraries = "/usr/lib ",
     .dynamic_linker = ""};
 
-inline constexpr System windows = {
-    .target = "x86_64-pc-windows-msvc",
-    .sysroot = "",
-    .files = "/VS/VC/Tools/MSVC/14.44.35207/include/vcruntime.h /VS/VC/Tools/MSVC/14.44.35207/atlmfc/include/afx.h /VS/VC/Tools/MSVC/14.44.35207/lib/x64/msvcrt.lib /VS/VC/Tools/MSVC/14.44.35207/atlmfc/lib/x64/mfc.lib /Kits/Include/10.0.22621.0/ucrt/stdio.h /Kits/Include/10.0.22621.0/shared/winerror.h /Kits/Include/10.0.22621.0/um/windows.h /Kits/Include/10.0.22621.0/winrt/a.h /Kits/Include/10.0.22621.0/cppwinrt/a.h /Kits/Include/10.0.26100.0/ucrt/stdio.h /Kits/Include/10.0.26100.0/shared/winerror.h /Kits/Include/10.0.26100.0/um/windows.h /Kits/Include/10.0.26100.0/winrt/a.h /Kits/Include/10.0.26100.0/cppwinrt/a.h /Kits/Lib/10.0.22621.0/ucrt/x64/a.lib /Kits/Lib/10.0.22621.0/um/x64/a.lib /Kits/Lib/10.0.26100.0/ucrt/x64/a.lib /Kits/Lib/10.0.26100.0/um/x64/a.lib /vroom/include/stddef.h ",
-    .cxx_headers = "S:/vroom/include S:/VS/VC/Tools/MSVC/14.44.35207/include S:/VS/VC/Tools/MSVC/14.44.35207/atlmfc/include S:/Kits/Include/10.0.26100.0/ucrt S:/Kits/Include/10.0.26100.0/shared S:/Kits/Include/10.0.26100.0/um S:/Kits/Include/10.0.26100.0/winrt S:/Kits/Include/10.0.26100.0/cppwinrt ",
-    .c_headers = "S:/vroom/include S:/VS/VC/Tools/MSVC/14.44.35207/include S:/VS/VC/Tools/MSVC/14.44.35207/atlmfc/include S:/Kits/Include/10.0.26100.0/ucrt S:/Kits/Include/10.0.26100.0/shared S:/Kits/Include/10.0.26100.0/um S:/Kits/Include/10.0.26100.0/winrt S:/Kits/Include/10.0.26100.0/cppwinrt ",
-    .libraries = "/VS/VC/Tools/MSVC/14.44.35207/lib/x64 /VS/VC/Tools/MSVC/14.44.35207/atlmfc/lib/x64 /Kits/Lib/10.0.26100.0/ucrt/x64 /Kits/Lib/10.0.26100.0/um/x64 ",
-    .dynamic_linker = ""};
-
 inline constexpr System emscripten = {
     .target = "wasm32-unknown-emscripten",
     .sysroot = "",
@@ -116,6 +107,33 @@ inline constexpr System wasi = {
     .cxx_headers = "S:/include/wasm32-wasip1/c++/v1 S:/vroom/include S:/include/wasm32-wasip1 S:/include ",
     .c_headers = "S:/vroom/include S:/include/wasm32-wasip1 S:/include ",
     .libraries = "/lib/wasm32-wasip1 ",
+    .dynamic_linker = ""};
+
+inline constexpr System windows = {
+    .target = "x86_64-pc-windows-msvc",
+    .sysroot = "",
+    .files = "/VS/VC/Tools/MSVC/14.44.35207/include/vcruntime.h /VS/VC/Tools/MSVC/14.44.35207/atlmfc/include/afx.h /VS/VC/Tools/MSVC/14.44.35207/lib/x64/msvcrt.lib /VS/VC/Tools/MSVC/14.44.35207/atlmfc/lib/x64/mfc.lib /Kits/Include/10.0.22621.0/ucrt/stdio.h /Kits/Include/10.0.22621.0/shared/winerror.h /Kits/Include/10.0.22621.0/um/windows.h /Kits/Include/10.0.22621.0/winrt/a.h /Kits/Include/10.0.22621.0/cppwinrt/a.h /Kits/Include/10.0.26100.0/ucrt/stdio.h /Kits/Include/10.0.26100.0/shared/winerror.h /Kits/Include/10.0.26100.0/um/windows.h /Kits/Include/10.0.26100.0/winrt/a.h /Kits/Include/10.0.26100.0/cppwinrt/a.h /Kits/Lib/10.0.22621.0/ucrt/x64/a.lib /Kits/Lib/10.0.22621.0/um/x64/a.lib /Kits/Lib/10.0.26100.0/ucrt/x64/a.lib /Kits/Lib/10.0.26100.0/um/x64/a.lib /vroom/include/stddef.h ",
+    .cxx_headers = "S:/vroom/include S:/VS/VC/Tools/MSVC/14.44.35207/include S:/VS/VC/Tools/MSVC/14.44.35207/atlmfc/include S:/Kits/Include/10.0.26100.0/ucrt S:/Kits/Include/10.0.26100.0/shared S:/Kits/Include/10.0.26100.0/um S:/Kits/Include/10.0.26100.0/winrt S:/Kits/Include/10.0.26100.0/cppwinrt ",
+    .c_headers = "S:/vroom/include S:/VS/VC/Tools/MSVC/14.44.35207/include S:/VS/VC/Tools/MSVC/14.44.35207/atlmfc/include S:/Kits/Include/10.0.26100.0/ucrt S:/Kits/Include/10.0.26100.0/shared S:/Kits/Include/10.0.26100.0/um S:/Kits/Include/10.0.26100.0/winrt S:/Kits/Include/10.0.26100.0/cppwinrt ",
+    .libraries = "/VS/VC/Tools/MSVC/14.44.35207/lib/x64 /VS/VC/Tools/MSVC/14.44.35207/atlmfc/lib/x64 /Kits/Lib/10.0.26100.0/ucrt/x64 /Kits/Lib/10.0.26100.0/um/x64 ",
+    .dynamic_linker = ""};
+
+inline constexpr System mingw_llvm = {
+    .target = "x86_64-w64-mingw32",
+    .sysroot = "--sysroot=/",
+    .files = "/x86_64-w64-mingw32/include/windows.h /include/c++/v1/vector /x86_64-w64-mingw32/lib/crt2.o /x86_64-w64-mingw32/lib/crt2u.o /x86_64-w64-mingw32/lib/dllcrt2.o /x86_64-w64-mingw32/lib/crtbegin.o /x86_64-w64-mingw32/lib/crtend.o /x86_64-w64-mingw32/lib/libmingw32.a /x86_64-w64-mingw32/lib/libc++.a /x86_64-w64-mingw32/lib/libgcc.a /vroom/include/stddef.h ",
+    .cxx_headers = "S:/include/c++/v1 S:/vroom/include S:/x86_64-w64-mingw32/include S:/include ",
+    .c_headers = "S:/vroom/include S:/x86_64-w64-mingw32/include S:/include ",
+    .libraries = "/x86_64-w64-mingw32/lib ",
+    .dynamic_linker = ""};
+
+inline constexpr System mingw_debian = {
+    .target = "x86_64-w64-mingw32",
+    .sysroot = "",
+    .files = "/usr/x86_64-w64-mingw32/include/windows.h /usr/x86_64-w64-mingw32/lib/crt2.o /usr/x86_64-w64-mingw32/lib/crt2u.o /usr/x86_64-w64-mingw32/lib/dllcrt2.o /usr/x86_64-w64-mingw32/lib/libmingw32.a /usr/lib/gcc/x86_64-w64-mingw32/13-posix/crtbegin.o /usr/lib/gcc/x86_64-w64-mingw32/13-posix/crtend.o /usr/lib/gcc/x86_64-w64-mingw32/13-posix/libgcc.a /usr/lib/gcc/x86_64-w64-mingw32/13-posix/libstdc++.a /usr/lib/gcc/x86_64-w64-mingw32/13-posix/include/c++/vector /usr/lib/gcc/x86_64-w64-mingw32/13-posix/include/c++/x86_64-w64-mingw32/bits/c++config.h /usr/lib/gcc/x86_64-w64-mingw32/13-posix/include/c++/backward/hash_map /usr/lib/gcc/x86_64-w64-mingw32/13-win32/crtbegin.o /usr/lib/gcc/x86_64-w64-mingw32/13-win32/crtend.o /usr/lib/gcc/x86_64-w64-mingw32/13-win32/libgcc.a /usr/lib/gcc/x86_64-w64-mingw32/13-win32/libstdc++.a /usr/lib/gcc/x86_64-w64-mingw32/13-win32/include/c++/vector /usr/lib/gcc/x86_64-w64-mingw32/13-win32/include/c++/x86_64-w64-mingw32/bits/c++config.h /usr/lib/gcc/x86_64-w64-mingw32/13-win32/include/c++/backward/hash_map /vroom/include/stddef.h ",
+    .cxx_headers = "S:/usr/lib/gcc/x86_64-w64-mingw32/13-win32/include/c++ S:/usr/lib/gcc/x86_64-w64-mingw32/13-win32/include/c++/x86_64-w64-mingw32 S:/usr/lib/gcc/x86_64-w64-mingw32/13-win32/include/c++/backward S:/vroom/include S:/usr/x86_64-w64-mingw32/include ",
+    .c_headers = "S:/vroom/include S:/usr/x86_64-w64-mingw32/include ",
+    .libraries = "/usr/lib/gcc/x86_64-w64-mingw32/13-win32 /usr/x86_64-w64-mingw32/lib ",
     .dynamic_linker = ""};
 
 inline constexpr auto expectations = std::to_array<Expected>({
@@ -245,18 +263,6 @@ inline constexpr auto expectations = std::to_array<Expected>({
     Expected{.system = &macos,
              .command = "clang++ x.cc -pthread",
              .link = "OBJECT -lc++ -lSystem "},
-    Expected{.system = &windows,
-             .command = "clang++ x.cc",
-             .link = "OBJECT -llibcmt -loldnames "},
-    Expected{.system = &windows,
-             .command = "clang x.c",
-             .link = "OBJECT -llibcmt -loldnames "},
-    Expected{.system = &windows,
-             .command = "clang++ x.cc -shared",
-             .link = "OBJECT -llibcmt -loldnames "},
-    Expected{.system = &windows,
-             .command = "clang++ x.cc -nostdlib",
-             .link = "OBJECT "},
     Expected{.system = &emscripten,
              .command = "clang++ x.cc",
              .link = "/lib/wasm32-emscripten/crt1.o OBJECT -lc++ -lc++abi -lc /vroom/lib/wasm32-unknown-emscripten/libclang_rt.builtins.a "},
@@ -283,6 +289,57 @@ inline constexpr auto expectations = std::to_array<Expected>({
              .link = "/lib/wasm32-wasip1/crt1-command.o OBJECT -lc /vroom/lib/wasm32-unknown-wasip1/libclang_rt.builtins.a "},
     Expected{.system = &wasi,
              .command = "clang++ x.cc -shared",
-             .link = "--entry=_initialize /lib/wasm32-wasip1/crt1-reactor.o OBJECT -lc++ -lc++abi -lc /vroom/lib/wasm32-unknown-wasip1/libclang_rt.builtins.a "}});
+             .link = "--entry=_initialize /lib/wasm32-wasip1/crt1-reactor.o OBJECT -lc++ -lc++abi -lc /vroom/lib/wasm32-unknown-wasip1/libclang_rt.builtins.a "},
+    Expected{.system = &windows,
+             .command = "clang++ x.cc",
+             .link = "OBJECT -llibcmt -loldnames "},
+    Expected{.system = &windows,
+             .command = "clang x.c",
+             .link = "OBJECT -llibcmt -loldnames "},
+    Expected{.system = &windows,
+             .command = "clang++ x.cc -shared",
+             .link = "OBJECT -llibcmt -loldnames "},
+    Expected{.system = &windows,
+             .command = "clang++ x.cc -nostdlib",
+             .link = "OBJECT "},
+    Expected{.system = &mingw_llvm,
+             .command = "clang x.c",
+             .link = "/x86_64-w64-mingw32/lib/crt2.o /x86_64-w64-mingw32/lib/crtbegin.o OBJECT -lmingw32 -lgcc -lgcc_eh -lmoldname -lmingwex -lmsvcrt -ladvapi32 -lshell32 -luser32 -lkernel32 -lmingw32 -lgcc -lgcc_eh -lmoldname -lmingwex -lmsvcrt -lkernel32 /x86_64-w64-mingw32/lib/crtend.o "},
+    Expected{.system = &mingw_llvm,
+             .command = "clang++ x.cc -stdlib=libc++",
+             .link = "/x86_64-w64-mingw32/lib/crt2.o /x86_64-w64-mingw32/lib/crtbegin.o OBJECT -lc++ -lmingw32 -lgcc_s -lgcc -lmoldname -lmingwex -lmsvcrt -ladvapi32 -lshell32 -luser32 -lkernel32 -lmingw32 -lgcc_s -lgcc -lmoldname -lmingwex -lmsvcrt -lkernel32 /x86_64-w64-mingw32/lib/crtend.o "},
+    Expected{.system = &mingw_llvm,
+             .command = "clang++ x.cc -stdlib=libc++ -static",
+             .link = "/x86_64-w64-mingw32/lib/crt2.o /x86_64-w64-mingw32/lib/crtbegin.o OBJECT -lc++ --start-group -lmingw32 -lgcc -lgcc_eh -lmoldname -lmingwex -lmsvcrt -ladvapi32 -lshell32 -luser32 -lkernel32 --end-group /x86_64-w64-mingw32/lib/crtend.o "},
+    Expected{.system = &mingw_llvm,
+             .command = "clang++ x.cc -stdlib=libc++ -shared",
+             .link = "--entry=DllMainCRTStartup /x86_64-w64-mingw32/lib/dllcrt2.o /x86_64-w64-mingw32/lib/crtbegin.o OBJECT -lc++ -lmingw32 -lgcc_s -lgcc -lmoldname -lmingwex -lmsvcrt -ladvapi32 -lshell32 -luser32 -lkernel32 -lmingw32 -lgcc_s -lgcc -lmoldname -lmingwex -lmsvcrt -lkernel32 /x86_64-w64-mingw32/lib/crtend.o "},
+    Expected{.system = &mingw_llvm,
+             .command = "clang++ x.cc -stdlib=libc++ -municode",
+             .link = "/x86_64-w64-mingw32/lib/crt2u.o /x86_64-w64-mingw32/lib/crtbegin.o OBJECT -lc++ -lmingw32 -lgcc_s -lgcc -lmoldname -lmingwex -lmsvcrt -ladvapi32 -lshell32 -luser32 -lkernel32 -lmingw32 -lgcc_s -lgcc -lmoldname -lmingwex -lmsvcrt -lkernel32 /x86_64-w64-mingw32/lib/crtend.o "},
+    Expected{.system = &mingw_llvm,
+             .command = "clang++ x.cc -stdlib=libc++ -pthread",
+             .link = "/x86_64-w64-mingw32/lib/crt2.o /x86_64-w64-mingw32/lib/crtbegin.o OBJECT -lc++ -lmingw32 -lgcc_s -lgcc -lmoldname -lmingwex -lmsvcrt -lpthread -ladvapi32 -lshell32 -luser32 -lkernel32 -lmingw32 -lgcc_s -lgcc -lmoldname -lmingwex -lmsvcrt -lkernel32 /x86_64-w64-mingw32/lib/crtend.o "},
+    Expected{.system = &mingw_llvm,
+             .command = "clang++ x.cc -stdlib=libc++ -static-libgcc",
+             .link = "/x86_64-w64-mingw32/lib/crt2.o /x86_64-w64-mingw32/lib/crtbegin.o OBJECT -lc++ -lmingw32 -lgcc -lgcc_eh -lmoldname -lmingwex -lmsvcrt -ladvapi32 -lshell32 -luser32 -lkernel32 -lmingw32 -lgcc -lgcc_eh -lmoldname -lmingwex -lmsvcrt -lkernel32 /x86_64-w64-mingw32/lib/crtend.o "},
+    Expected{.system = &mingw_llvm,
+             .command = "clang++ x.cc -stdlib=libc++ -static-libstdc++",
+             .link = "/x86_64-w64-mingw32/lib/crt2.o /x86_64-w64-mingw32/lib/crtbegin.o OBJECT -Bstatic -lc++ -Bdynamic -lmingw32 -lgcc_s -lgcc -lmoldname -lmingwex -lmsvcrt -ladvapi32 -lshell32 -luser32 -lkernel32 -lmingw32 -lgcc_s -lgcc -lmoldname -lmingwex -lmsvcrt -lkernel32 /x86_64-w64-mingw32/lib/crtend.o "},
+    Expected{.system = &mingw_llvm,
+             .command = "clang++ x.cc -stdlib=libc++ -nostdlib++",
+             .link = "/x86_64-w64-mingw32/lib/crt2.o /x86_64-w64-mingw32/lib/crtbegin.o OBJECT -lmingw32 -lgcc_s -lgcc -lmoldname -lmingwex -lmsvcrt -ladvapi32 -lshell32 -luser32 -lkernel32 -lmingw32 -lgcc_s -lgcc -lmoldname -lmingwex -lmsvcrt -lkernel32 /x86_64-w64-mingw32/lib/crtend.o "},
+    Expected{.system = &mingw_llvm,
+             .command = "clang++ x.cc -stdlib=libc++ -nodefaultlibs",
+             .link = "/x86_64-w64-mingw32/lib/crt2.o /x86_64-w64-mingw32/lib/crtbegin.o OBJECT /x86_64-w64-mingw32/lib/crtend.o "},
+    Expected{.system = &mingw_debian,
+             .command = "clang++ x.cc",
+             .link = "/usr/x86_64-w64-mingw32/lib/crt2.o /usr/lib/gcc/x86_64-w64-mingw32/13-win32/crtbegin.o OBJECT -lstdc++ -lmingw32 -lgcc_s -lgcc -lmoldname -lmingwex -lmsvcrt -ladvapi32 -lshell32 -luser32 -lkernel32 -lmingw32 -lgcc_s -lgcc -lmoldname -lmingwex -lmsvcrt -lkernel32 /usr/lib/gcc/x86_64-w64-mingw32/13-win32/crtend.o "},
+    Expected{.system = &mingw_debian,
+             .command = "clang x.c",
+             .link = "/usr/x86_64-w64-mingw32/lib/crt2.o /usr/lib/gcc/x86_64-w64-mingw32/13-win32/crtbegin.o OBJECT -lmingw32 -lgcc -lgcc_eh -lmoldname -lmingwex -lmsvcrt -ladvapi32 -lshell32 -luser32 -lkernel32 -lmingw32 -lgcc -lgcc_eh -lmoldname -lmingwex -lmsvcrt -lkernel32 /usr/lib/gcc/x86_64-w64-mingw32/13-win32/crtend.o "},
+    Expected{.system = &mingw_debian,
+             .command = "clang++ x.cc -static",
+             .link = "/usr/x86_64-w64-mingw32/lib/crt2.o /usr/lib/gcc/x86_64-w64-mingw32/13-win32/crtbegin.o OBJECT -lstdc++ --start-group -lmingw32 -lgcc -lgcc_eh -lmoldname -lmingwex -lmsvcrt -ladvapi32 -lshell32 -luser32 -lkernel32 --end-group /usr/lib/gcc/x86_64-w64-mingw32/13-win32/crtend.o "}});
 
 #endif

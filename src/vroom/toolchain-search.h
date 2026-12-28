@@ -151,7 +151,8 @@ void linux_runtime(const Toolchain &toolchain, const LinkOptions &link,
 void darwin_runtime(const LinkOptions &link, RuntimeList &list);
 void msvc_runtime(const LinkOptions &link, RuntimeList &list);
 void mingw_runtime(const Toolchain &toolchain, const LinkOptions &link,
-                   CxxLibrary library, RuntimeList &list);
+                   CxxLibrary library, RuntimeInputs &inputs,
+                   RuntimeList &list);
 void wasm_runtime(const Toolchain &toolchain, const LinkOptions &link,
                   RuntimeInputs &inputs, RuntimeList &list);
 

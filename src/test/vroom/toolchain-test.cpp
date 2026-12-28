@@ -473,6 +473,28 @@ void finds_older_wasm_sysroots()
           "Emscripten's own headers are first");
 }
 
+void replaces_libgcc()
+{
+    const Machine machine(
+        "/m/x86_64-w64-mingw32/lib/crt2.o /m/x86_64-w64-mingw32/lib/crtbegin.o "
+        "/m/include/c++/v1/vector "
+        "/vroom/lib/x86_64-w64-windows-gnu/libvccrt.a");
+    vroom::Session session({.system = machine.source()});
+    const Prepared prepared = prepare(
+        session, "clang++ x.cc --sysroot=/m -stdlib=libc++ -mwindows -static",
+        "x86_64-w64-mingw32");
+    vroom::Storage storage;
+    check(prepared.status == vroom::Status::Ok &&
+              text_of(*prepared.value.plan.link, storage)
+                  .ends_with("OBJECT -lc++ --start-group -lmingw32 "
+                             "/vroom/lib/x86_64-w64-windows-gnu/libvccrt.a "
+                             "-lunwind -lmoldname -lmingwex -lmsvcrt -lgdi32 "
+                             "-lcomdlg32 -ladvapi32 -lshell32 -luser32 "
+                             "-lkernel32 --end-group "
+                             "/m/x86_64-w64-mingw32/lib/crtend.o "),
+          "a MinGW without libgcc gets vroom's runtime library");
+}
+
 /* ---- this machine ---- */
 
 const char *verdict_name(vroom::Verdict verdict)
@@ -551,5 +573,6 @@ int main(int argc, char **argv)
     finds_an_sdk();
     finds_visual_studio();
     finds_older_wasm_sysroots();
+    replaces_libgcc();
     return failures != 0;
 }

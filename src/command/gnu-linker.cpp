@@ -73,7 +73,7 @@ static vroom::LinkFormat format_make(Reading &reading,
     if (target.system == vroom::System::Darwin)
         return vroom::MachLinkOptions{};
     if (target.system == vroom::System::Windows)
-        return vroom::PeLinkOptions{};
+        return reading.pe;
     return vroom::WasmLinkOptions{};
 }
 

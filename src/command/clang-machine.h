@@ -45,6 +45,12 @@ static void unicode(Reading &reading, const Argument & /*argument*/)
         {.kind = vroom::MacroActionKind::Define, .text = "UNICODE"});
 }
 
+template <bool Console>
+static void console(Reading &reading, const Argument & /*argument*/)
+{
+    reading.linker.pe.console = Console;
+}
+
 static constexpr std::array code_models = {
     ValueName{"small", vroom::CodeModel::Small},
     ValueName{"tiny", vroom::CodeModel::Tiny},
@@ -235,6 +241,9 @@ static constexpr OptionTable machine(
                     "The oldest macOS the program runs on"),
         Row::equals("macosx-version-min", system_version),
         Row::flag("unicode", unicode, "A Windows program with wide names"),
+        Row::flag("windows", console<false>,
+                  "A Windows program without a console"),
+        Row::flag("console", console<true>, "A Windows program with a console"),
         Row::toggle(
             "ms-bitfields",
             toggle<&R::family, &vroom::CFamilyOptions::microsoft_bitfields>,

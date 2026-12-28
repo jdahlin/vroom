@@ -62,9 +62,6 @@ constexpr std::array layouts = {
                                 "aarch64-unknown-linux-musl",
                                 "aarch64-linux-musl"}}};
 
-constexpr std::array<std::string_view, 3> gcc_roots = {
-    "/usr/lib64/gcc", "/usr/lib/gcc", "/usr/lib/gcc-cross"};
-
 const LinuxLayout *layout_of(const Target &target)
 {
     for (const LinuxLayout &layout : layouts)
@@ -158,8 +155,11 @@ void linux_find(const ToolchainRequest &request, Search &search,
         search.compiler_headers(request.resource_directory);
         return;
     }
+    const std::array roots = {search.below_sysroot({"/usr/lib64/gcc"}),
+                              search.below_sysroot({"/usr/lib/gcc"}),
+                              search.below_sysroot({"/usr/lib/gcc-cross"})};
     const GccInstallation gcc =
-        gcc_find(request, search, gcc_roots, layout->gcc_triples);
+        gcc_find(request, search, roots, layout->gcc_triples);
     found.compiler_directory = gcc.directory;
     found.dynamic_linker = layout->dynamic_linker;
 

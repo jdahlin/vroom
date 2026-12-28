@@ -102,6 +102,9 @@ static void threads(Reading &reading, const Argument &argument)
         reading.value_refuse(argument);
 }
 
+static constexpr std::array subsystems = {ValueName{"console", true},
+                                          ValueName{"windows", false}};
+
 static constexpr std::array hash_styles = {
     ValueName{"both", vroom::SymbolHash::Both},
     ValueName{"gnu", vroom::SymbolHash::Gnu},
@@ -300,6 +303,10 @@ static constexpr OptionTable options(
         Row::equals_or_separate("error-limit",
                                 number<&R::link, &LinkOptions::error_limit>),
         Row::equals_or_separate("threads", threads, "N", "Use N threads"),
+        Row::equals_or_separate(
+            "subsystem",
+            choice<&R::pe, &vroom::PeLinkOptions::console, subsystems>, "NAME",
+            "Windows: console, or windows for a program without one"),
         Row::toggle("fatal-warnings",
                     toggle<&R::link, &LinkOptions::warnings_are_errors>),
         Row::flag("noinhibit-exec",

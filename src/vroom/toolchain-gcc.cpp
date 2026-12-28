@@ -95,8 +95,7 @@ GccInstallation gcc_find(const ToolchainRequest &request, Search &search,
         search.note(ToolchainPart::Gcc, Verdict::Used, given);
         return choice.best;
     }
-    for (const std::string_view root : roots) {
-        const std::string_view directory = search.below_sysroot({root});
+    for (const std::string_view directory : roots) {
         const common::VspanRange<const std::string_view> there =
             search.names(directory);
         if (there.empty())
