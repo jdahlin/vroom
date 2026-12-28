@@ -208,6 +208,11 @@ Analysed<Expression> ExpressionRules::measure(Location at, Location written,
                                   "invalid application of '{}' to a "
                                   "function type",
                                   spelled);
+    if (type.is_externref())
+        return context.ill_formed(at, label,
+                                  "invalid application of '{}' to sizeless "
+                                  "type '{}'",
+                                  spelled, type);
     if (Checked made = TemplateRules(context).complete(type, at); !made)
         return made.failure();
     if (!type.is_complete())

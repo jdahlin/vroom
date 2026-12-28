@@ -321,6 +321,8 @@ class WasmLaneOperations final : public LaneOperations
     Value instruction(const char *shape, const char *operation, Value x,
                       Value y, vir::Type type = vir::Type::I64x2,
                       uint32_t lane = 0);
+    /* the null __externref_t */
+    Value null_reference();
     /* a call of one of clang's __builtin_wasm_ functions on its arguments, a
        vector's as an i64x2 value; `bytes` are a shuffle's constants.  A
        vector it returns is an i64x2 value too */

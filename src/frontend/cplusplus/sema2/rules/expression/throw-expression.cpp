@@ -60,6 +60,9 @@ Analysed<Expression> ExpressionRules::throw_value(Location at,
                                   "cannot throw object of incomplete type "
                                   "'{}'",
                                   type);
+    if (type.is_externref())
+        return context.ill_formed(at, "except.throw",
+                                  "cannot throw a WebAssembly reference type");
     Type object = context.adjusted_parameter(type).unqualified();
     auto pointer = object.as_pointer();
     Type complete = object;

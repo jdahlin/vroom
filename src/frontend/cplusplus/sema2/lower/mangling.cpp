@@ -2478,6 +2478,11 @@ void Mangler::type(Type written)
             writer.source_name("__bf16", 6);
             return;
         }
+        if (written.is_externref()) {
+            writer.write(itanium::Terminal::UVendorType);
+            writer.source_name("externref_t", 11);
+            return;
+        }
         writer.write(builtin(written.fundamental_type()));
         return;
     }

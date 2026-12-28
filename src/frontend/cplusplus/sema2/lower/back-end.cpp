@@ -430,6 +430,8 @@ static cc::AstQualifiedType object_type(cc::Unit &unit,
     case Scalar::U32:
         basic = cc::AstTypeUnsignedInt;
         break;
+    /* (a local's slot: static storage has none) */
+    case Scalar::Externref:
     case Scalar::I64:
         basic = cc::AstTypeLongLong;
         break;

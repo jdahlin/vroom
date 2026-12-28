@@ -733,6 +733,13 @@ Value WasmLaneOperations::builtin(const frontend::WasmBuiltin &row,
         x[0], x[1], x[2], at);
 }
 
+Value WasmLaneOperations::null_reference()
+{
+    return builtin(*frontend::wasm_builtin_named("__builtin_wasm_ref_null_"
+                                                 "extern"),
+                   nullptr, 0, {});
+}
+
 /* (each row names an instruction, and has its count of operands) */
 static_assert(std::ranges::all_of(
     frontend::wasm_builtins, [](const frontend::WasmBuiltin &row) {

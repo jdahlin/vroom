@@ -1165,7 +1165,8 @@ DeclarationRules::pack_index_specifier(ClangPackIndexSpecifier written)
 /* [impl.clang]: the typedef-names every translation unit starts with,
    reserved ([lex.name]/3) and so of no declaration: __builtin_va_list
    (x86-64 System V's array of one __va_list_tag, AAPCS64's struct
-   std::__va_list, Windows' char *) and __int128's */
+   std::__va_list, Windows' char *), __int128's, and WebAssembly's
+   __externref_t */
 static Optional<Type> predeclared_type(Context &context,
                                        SyntaxElement identifier)
 {
@@ -1173,6 +1174,8 @@ static Optional<Type> predeclared_type(Context &context,
         return Type::fundamental(FundamentalType::Int128);
     if (context.spells(identifier, "__uint128_t"))
         return Type::fundamental(FundamentalType::UnsignedInt128);
+    if (context.is_wasm() && context.spells(identifier, "__externref_t"))
+        return Type::fundamental(FundamentalType::Externref);
     if (!context.spells(identifier, "__builtin_va_list"))
         return none_value;
     return context.builtin_va_list(context.location(identifier));

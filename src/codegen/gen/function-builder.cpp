@@ -34,6 +34,7 @@ uint32_t scalar_size(Scalar s)
     case Scalar::U64:
     case Scalar::F64:
     case Scalar::Ptr:
+    case Scalar::Externref:
         return 8;
     }
     return 8;
@@ -59,6 +60,8 @@ vir::Type scalar_type(Scalar s)
         return vir::Type::F64;
     case Scalar::Ptr:
         return vir::Type::Ptr;
+    case Scalar::Externref:
+        return vir::Type::Externref;
     case Scalar::I64:
     case Scalar::U64:
         return vir::Type::I64;
@@ -67,11 +70,17 @@ vir::Type scalar_type(Scalar s)
     }
 }
 
+/* whether a scalar is in a signature as it is anywhere */
+static bool is_its_piece(Scalar s)
+{
+    return scalar_is_float(s) || s == Scalar::Ptr || s == Scalar::Externref;
+}
+
 /* the type a scalar has as a register piece of a signature (9.1): VC_INT's
    is i64 or ptr */
 static vir::Type piece_type(Scalar s)
 {
-    if (scalar_is_float(s) || s == Scalar::Ptr)
+    if (is_its_piece(s))
         return scalar_type(s);
     return vir::Type::I64;
 }
@@ -91,6 +100,8 @@ void Signature::group(common::Owned<common::vector<uint32_t>> &out, Scalar s,
         piece = vir::VirClassF32;
     else if (s == Scalar::F64)
         piece = vir::VirClassF64;
+    else if (s == Scalar::Externref)
+        piece = vir::VirClassExternref;
     out.push_back(VIR_GROUP_WORD0(vir::VirGroupReg, 1, piece, 0, 0, 0, flags));
     /* (the size and alignment its stack slot takes when the registers run
        out: Apple's arm64 packs scalars by them) */
@@ -698,7 +709,7 @@ Value FunctionBuilder::parameter(uint32_t g, Scalar s)
 /* a scalar from its signature piece (an integer in a whole register) */
 Value FunctionBuilder::to_piece(Value v, Scalar s)
 {
-    if (scalar_is_float(s) || s == Scalar::Ptr)
+    if (is_its_piece(s))
         return v;
     /* (a 4-byte integer's upper half is unspecified in an argument or result, as clang
        leaves it: zero-extended, which a 32-bit operation already did; narrower ones are
@@ -713,7 +724,7 @@ Value FunctionBuilder::to_piece(Value v, Scalar s)
 
 Value FunctionBuilder::from_piece(Value v, Scalar s)
 {
-    if (scalar_is_float(s) || s == Scalar::Ptr)
+    if (is_its_piece(s))
         return v;
     return convert(v, Scalar::I64, s);
 }

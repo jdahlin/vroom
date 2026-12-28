@@ -414,7 +414,7 @@ static Type signature_type(Context &context, const char *&next)
         /* a vector of 16 bytes of it */
         bool vector = false;
     };
-    static constexpr std::array<Letter, 28> letters = {{
+    static constexpr std::array<Letter, 29> letters = {{
         {.letter = 'v', .type = FundamentalType::Void},
         {.letter = 'b', .type = FundamentalType::Bool},
         {.letter = 'c', .type = FundamentalType::Char},
@@ -433,6 +433,7 @@ static Type signature_type(Context &context, const char *&next)
         {.letter = 'x', .type = FundamentalType::Float16},
         {.letter = 'y', .type = FundamentalType::Fp16},
         {.letter = 'g', .type = FundamentalType::Bfloat16},
+        {.letter = 'r', .type = FundamentalType::Externref},
         {.letter = 'F', .type = FundamentalType::Float, .vector = true},
         {.letter = 'E', .type = FundamentalType::Double, .vector = true},
         {.letter = 'B', .type = FundamentalType::Char, .vector = true},

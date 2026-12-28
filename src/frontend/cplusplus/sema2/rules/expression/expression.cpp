@@ -1276,6 +1276,10 @@ ExpressionRules::built_in_address_or_indirection(Location at, bool star,
             return context.ill_formed(operand.where(), "expr.unary.op",
                                       "the address of an rvalue");
         }
+        if (operand.type().is_externref())
+            return context.ill_formed(at, "impl.clang",
+                                      "cannot take address of WebAssembly "
+                                      "reference");
         /* [class.bit]/3: "The address-of operator & shall not be applied
            to a bit-field" */
         if (designates_bit_field(operand))

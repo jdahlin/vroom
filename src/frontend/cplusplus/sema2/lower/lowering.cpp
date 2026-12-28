@@ -39,6 +39,8 @@ Optional<Scalar> Lowering::scalar_of(Type type) const
     if (type.as_pointer() || type.as_reference() || type.as_block_pointer() ||
         type.fundamental_type() == FundamentalType::StdNullptrT)
         return Scalar::Ptr;
+    if (type.is_externref())
+        return Scalar::Externref;
     /* [abi:member-pointers]: a pointer to data member is a ptrdiff_t (one
        to a member function is no scalar: held_in_memory()), an int in the
        Microsoft ABI */
@@ -101,6 +103,8 @@ Optional<Scalar> Lowering::scalar_of(Type type) const
 Value constant_value(Scalar scalar, int64_t value, FunctionBuilder &b)
 {
     vir::Type type = codegen::gen::scalar_type(scalar);
+    if (scalar == Scalar::Externref)
+        return codegen::gen::WasmLaneOperations(b).null_reference();
     if (codegen::gen::scalar_is_float(scalar))
         return b.floating(type, std::bit_cast<double>(value));
     return b.integer(type, value);

@@ -699,6 +699,10 @@ SourceReader::fundamental_layout(FundamentalType type) const
         break;
     case FundamentalType::StdNullptrT:
         return pointer_layout();
+    /* (of its local alone: nothing can ask for it) */
+    case FundamentalType::Externref:
+        bytes = 8;
+        break;
     /* [impl.clang]: 24 bytes (psABI 3.5.7) and 32 (AAPCS64 B.3) */
     case FundamentalType::BuiltinVaListTag:
         return ObjectLayout{.size = 24, .alignment = 8};

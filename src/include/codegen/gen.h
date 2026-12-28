@@ -51,6 +51,7 @@ enum class Scalar : uint8_t {
     F32,
     F64,
     Ptr,
+    Externref, /* WebAssembly's, in its local alone */
 };
 uint32_t scalar_size(Scalar s);
 bool scalar_is_signed(Scalar s);
