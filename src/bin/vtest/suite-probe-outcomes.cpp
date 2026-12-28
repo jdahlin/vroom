@@ -9,6 +9,10 @@
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#ifdef __linux__
+#include <sys/prctl.h>
+#endif
 
 namespace vtest_suite
 {
@@ -50,7 +54,14 @@ namespace
 char *judge(void *data, const Instance &instance)
 {
     auto &probes = *static_cast<common::vector<OutcomeProbe> *>(data);
-    if (probes[instance.index].run())
+    const OutcomeProbe &probe = probes[instance.index];
+#ifdef __linux__
+    /* one that crashes on purpose leaves no core: the time to write it, or the system's core handler, would count as the
+       case's (RLIMIT_CORE does not stop a handler) */
+    if (!strcmp(probe.expected, "CRASH"))
+        prctl(PR_SET_DUMPABLE, 0);
+#endif
+    if (probe.run())
         return text_dup("fails on purpose");
     return nullptr;
 }
