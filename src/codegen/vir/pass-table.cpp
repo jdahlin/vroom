@@ -873,12 +873,6 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagTargetX64,
      .vir = vir::pass_find("common-values", 13)},
-    /* the symbols the byte offsets read, made once in front of the loop */
-    {.name = "hoist-loop-constants-again",
-     .run = nullptr,
-     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagVectorGate,
-     .vir = vir::pass_find("hoist-loop-constants", 20),
-     .option = &cc::Optimizations::hoist_loop_constants},
     /* a small vector loop of an even constant trip count runs its body twice a round, as
        clang's partial unrolling does (vir/pass/unroll-two.cpp) */
     {.name = "unroll-two",
@@ -892,7 +886,8 @@ static const VirbuildPass virbuild_passes[] = {
      .vir = vir::pass_find("unroll-counted", 14),
      .option =
          &cc::Optimizations::unroll_loops}, /* vir/pass/unroll-counted.cpp */
-    /* the rounds of a constant count, a constant */
+    /* the rounds of a constant count, a constant; in front of the hoister, whose pinned
+       addresses the simplifier folds back into their uses */
     {.name = "simplify-counted",
      .run = nullptr,
      .flags = VirbuildPassFlagIfPreviousChanged,
@@ -902,6 +897,12 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagIfPreviousChanged,
      .vir = vir::pass_find("address-offsets", 15)},
+    /* the symbols the byte offsets read, made once in front of the loop */
+    {.name = "hoist-loop-constants-again",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagVectorGate,
+     .vir = vir::pass_find("hoist-loop-constants", 20),
+     .option = &cc::Optimizations::hoist_loop_constants},
     {.name = "hoist-loop-addresses",
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
