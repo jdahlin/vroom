@@ -285,6 +285,9 @@ static Optional<Expression> failed_condition(Context &context, Expression e)
             return left;
         return failed_condition(context, written.right());
     }
+    if (written.kind() == ExpressionKind::Literal &&
+        TemplateRules(context).unmet_concept(written))
+        return written;
     if (written.kind() == ExpressionKind::Literal)
         return none_value;
     auto value = InitializationRules(context).constant_value(e);
@@ -321,9 +324,13 @@ Failed StaticAssertRules::static_assert_failed(StaticAssertDeclaration written,
     if (shown.kind() != ExpressionKind::Literal)
         reported = syntax::without_parentheses(reported);
     Location at = context.location(reported);
-    if (shown != whole)
+    if (shown != whole && shown.kind() != ExpressionKind::Literal)
         at = context.qualified_start(beginning(shown));
     Failed failed = assertion_failed(context, at, requirement, told);
+    if (auto asked = TemplateRules(context).unmet_concept(shown);
+        asked && !context.is_trapping())
+        TemplateRules(context).explain_concept(
+            *asked, context.qualified_start(shown.where()), "because");
     if (shown.kind() != ExpressionKind::Binary)
         return failed;
     Expression left = unconverted(shown.left());

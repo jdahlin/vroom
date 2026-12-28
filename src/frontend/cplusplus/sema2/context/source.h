@@ -298,6 +298,10 @@ class SourceReader
                            bool braced = false);
     /* ... the template-argument-list after the template-name at `name` */
     bool written_arguments(Location name, DiagnosticText &out) const;
+    /* ... the requirement that starts at `first`: its expression or type,
+       and the token after it, or after the } around it */
+    Location written_requirement(Location first, DiagnosticText &out) const;
+    bool opens_arguments(TokenIndex t) const;
     /* the identifier is spelled `text` */
     bool spells(SyntaxElement identifier, const char *text);
     /* [ext:clang_nullability]: _Nullable between the class-key `written`

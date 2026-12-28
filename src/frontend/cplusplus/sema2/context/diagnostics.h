@@ -416,6 +416,38 @@ class Diagnostics : public SourceReader
         uint32_t outer_refused;
     };
 
+    /* [impl.clang]: while one lives, what the first error a Trap opened next
+       traps would have said, for the note that explains the answer */
+    class Trapped
+    {
+      public:
+        explicit Trapped(Diagnostics &d) : d(d), outer(d.explained)
+        {
+            d.explained = *this;
+        }
+        ~Trapped()
+        {
+            d.explained = outer;
+        }
+        Trapped(const Trapped &) = delete;
+        Trapped &operator=(const Trapped &) = delete;
+        Optional<Location> at() const
+        {
+            return where;
+        }
+        const char *text() const
+        {
+            return message.text();
+        }
+
+      private:
+        friend class Diagnostics;
+        Diagnostics &d;
+        Optional<Trapped &> outer;
+        Optional<Location> where;
+        DiagnosticText message;
+    };
+
     /* [temp.deduct]/8: "invalid types and expressions ... in the immediate
        context" alone fail a deduction: while one lives, inside whatever
        Traps, errors are reported (a definition instantiated for a
@@ -426,9 +458,10 @@ class Diagnostics : public SourceReader
         explicit Reported(Diagnostics &d)
             : d(d), trapping(d.trapping), trapped(d.trapped_count),
               deleted(d.deleted_error), unchosen(d.unchosen_error),
-              depth(d.deleted_depth)
+              depth(d.deleted_depth), explained(d.explained)
         {
             d.trapping = 0;
+            d.explained = none_value;
         }
         /* (what the traps made inside have trapped is theirs: an enclosing
            one does not see it) */
@@ -439,6 +472,7 @@ class Diagnostics : public SourceReader
             d.deleted_error = deleted;
             d.unchosen_error = unchosen;
             d.deleted_depth = depth;
+            d.explained = explained;
         }
         Reported(const Reported &) = delete;
         Reported &operator=(const Reported &) = delete;
@@ -450,6 +484,7 @@ class Diagnostics : public SourceReader
         uint32_t deleted;
         uint32_t unchosen;
         uint32_t depth;
+        Optional<Trapped &> explained;
     };
 
   private:
@@ -537,6 +572,9 @@ class Diagnostics : public SourceReader
     OwnedArray<FailureRecord> records;
     uint32_t refusal_origin = 0;
     uint32_t trapping = 0;
+    Optional<Trapped &> explained;
+    /* an error is trapped */
+    void trap(Location at, const char *message);
     /* the counts when the innermost Trap opened */
     uint32_t innermost_trapped = 0;
     uint32_t innermost_refused = 0;

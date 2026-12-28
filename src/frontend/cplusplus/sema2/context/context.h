@@ -122,6 +122,7 @@ struct Invalidity {
         NoMemberNamed,
         /* [dcl.ref]/1: to `type`, cv void */
         ReferenceToVoid,
+        VoidParameter,
         /* [meta.trans.other]: of the enumeration `type`, incomplete */
         UnderlyingIncomplete,
         /* [temp.param]/6: `type`, of a non-type template parameter, is not
@@ -1352,6 +1353,15 @@ class Context : public Diagnostics
     /* the literals satisfaction_value() made for UnsatisfiedByAssignment, as
        they were made: ascending */
     OwnedArray<ExpressionIndex> false_by_assignment;
+    /* ... those of concept-ids (true ones no substitution asked), with what
+       each asked: ascending */
+    struct ConceptValue {
+        ExpressionIndex value;
+        SpecializationIndex asked;
+    };
+    OwnedArray<ConceptValue> concept_values;
+    /* the concept-id whose value `value` is */
+    Optional<SpecializationIndex> concept_id_of(Expression value) const;
     /* why constraints were not satisfied, since the operation that asks
        (ConstraintFailuresSince) began: what its diagnostic says */
     struct ConstraintFailures {

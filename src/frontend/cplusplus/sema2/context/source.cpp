@@ -753,6 +753,88 @@ bool SourceReader::written_arguments(Location name, DiagnosticText &out) const
     }
 }
 
+/* (spaced as clang prints an expression: around a binary operator, after a
+   comma) */
+Location SourceReader::written_requirement(Location first,
+                                           DiagnosticText &out) const
+{
+    TokenIndex t = first.token;
+    bool compound = tokens.spells(t, "{");
+    if (compound)
+        t++;
+    uint32_t open = 0;
+    uint32_t angles = 0;
+    bool operand = false;
+    for (; open || !tokens.spells(t, ";"); t++) {
+        OwnedBuffer spelling;
+        size_t length = tokens.spelling(t, spelling.get());
+        std::string_view text(spelling->p, length);
+        if (text.empty() || (compound && !open && text == "}"))
+            break;
+        if (text == "(" || text == "[" || text == "{")
+            open++;
+        if (text == ")" || text == "]" || text == "}")
+            open--;
+        bool closes = angles && (text == ">" || text == ">>");
+        bool opens = text == "<" && operand && opens_arguments(t);
+        if (closes)
+            angles -= static_cast<uint32_t>(text.size());
+        angles += static_cast<uint32_t>(opens);
+        bool word = is_word_character(text.front());
+        bool begins = word || text.front() == '"' || text.front() == '\'';
+        bool ends =
+            begins || text == ")" || text == "]" || text == "}" || closes;
+        bool joins = ends || text == "(" || text == "[" || text == "{" ||
+                     text == "," || text == "." || text == "->" ||
+                     text == "::" || text == "++" || text == "--" || opens;
+        if (!joins && operand) {
+            out.append(" ");
+            out.append(text.data(), text.size());
+            if (!angles)
+                out.append(" ");
+            operand = false;
+            continue;
+        }
+        if (word && !out.empty() && is_word_character(out.last()))
+            out.append(" ");
+        out.append(text.data(), text.size());
+        if (text == ",")
+            out.append(" ");
+        if (text != "++" && text != "--")
+            operand = ends;
+    }
+    if (compound)
+        t++;
+    return Location(t);
+}
+
+/* [temp.names]/3: the < at `t`, after a name, begins a
+   template-argument-list: a > ends it in the same expression */
+bool SourceReader::opens_arguments(TokenIndex t) const
+{
+    if (!tokens.identifier(t - 1))
+        return false;
+    uint32_t angles = 0;
+    uint32_t open = 0;
+    for (; open || !tokens.spells(t, ";"); t++) {
+        if (tokens.spells(t, "(") || tokens.spells(t, "{"))
+            open++;
+        else if (!open && (tokens.spells(t, ")") || tokens.spells(t, "}")))
+            return false;
+        else if (tokens.spells(t, ")") || tokens.spells(t, "}"))
+            open--;
+        else if (!open && tokens.spells(t, "<"))
+            angles++;
+        else if (!open && tokens.spells(t, ">"))
+            angles--;
+        else if (!open && tokens.spells(t, ">>"))
+            angles -= std::min(angles, 2U);
+        if (!angles)
+            return true;
+    }
+    return false;
+}
+
 bool SourceReader::spells(SyntaxElement identifier, const char *text)
 {
     return tokens.spells(identifier.token(), text);

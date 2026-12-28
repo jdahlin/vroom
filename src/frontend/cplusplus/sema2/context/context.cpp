@@ -47,6 +47,16 @@ bool Context::is_false_by_assignment(Expression e) const
     return i && false_by_assignment[i - 1] == e.index();
 }
 
+Optional<SpecializationIndex> Context::concept_id_of(Expression value) const
+{
+    uint32_t i = concept_values.size();
+    while (i && value.index().precedes(concept_values[i - 1].value))
+        i--;
+    if (i && concept_values[i - 1].value == value.index())
+        return concept_values[i - 1].asked;
+    return none_value;
+}
+
 void Context::parenthesized(Expression e)
 {
     uint8_t &count = storage.expressions[e.index()].parentheses;

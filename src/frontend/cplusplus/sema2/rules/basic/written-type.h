@@ -41,6 +41,12 @@ class WrittenType
         return out.text();
     }
 
+    /* the template-argument-list written after the template-name at `name`,
+       with the arguments of `made`, the specialization it is in, into `out`;
+       false when it names what is no parameter of it */
+    static bool arguments_within(const Context &context, Location name,
+                                 Specialization made, DiagnosticText &out);
+
   private:
     void quote(const DiagnosticText &canonical, const DiagnosticText &written,
                bool known);

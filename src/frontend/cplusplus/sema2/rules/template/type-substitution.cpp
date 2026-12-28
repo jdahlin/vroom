@@ -103,6 +103,9 @@ Failed invalid_type(Context &context, Location at, const char *subclause,
     case Invalidity::Cause::NotAtomic:
         return context.ill_formed(at, "ext:clang_atomic", why.atomic_fault,
                                   context.bound_type(why.type));
+    case Invalidity::Cause::VoidParameter:
+        return context.ill_formed(at, "dcl.fct",
+                                  "argument may not have 'void' type");
     case Invalidity::Cause::ReferenceToVoid:
         return context.ill_formed(at, "dcl.ref",
                                   "cannot form a reference to '{}'",

@@ -351,8 +351,8 @@ Analysed<Expression> ExpressionRules::variable_template_id(
             *of, given.span(), context.location(written));
         if (!satisfied)
             return satisfied.failure();
-        return context.satisfaction_value(context.location(written),
-                                          *satisfied);
+        return TemplateRules(context).concept_value(
+            context.location(written), *satisfied, *of, given.span());
     }
     /* [temp.dep.expr]: a specialization may have another type */
     if (dependent) {

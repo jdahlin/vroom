@@ -409,6 +409,8 @@ static const char *operator_symbol(Name name)
 {
     if (name == Name::operator_co_await())
         return "co_await";
+    if (name.operator_token() == PreprocessingOpOrPunc::LeftBracket)
+        return "[]";
     return preprocessing_op_or_punc_spelling(name.operator_token());
 }
 
@@ -427,8 +429,18 @@ Failed OverloadResolution::none_viable(const char *message,
     context.none_chosen();
     Optional<Failed> operator_failed;
     /* (clang: of an operator, its operands' types) */
-    if (operator_form && arguments.size() == 2 &&
-        is_assignment_operator(name.operator_token()))
+    if (operator_form &&
+        name.operator_token() == PreprocessingOpOrPunc::PlusPlus)
+        operator_failed = context.ill_formed(
+            at, "expr.pre.incr", "cannot increment value of type '{}'",
+            arguments[0].type());
+    else if (operator_form &&
+             name.operator_token() == PreprocessingOpOrPunc::MinusMinus)
+        operator_failed = context.ill_formed(
+            at, "expr.pre.incr", "cannot decrement value of type '{}'",
+            arguments[0].type());
+    else if (operator_form && arguments.size() == 2 &&
+             is_assignment_operator(name.operator_token()))
         operator_failed = context.ill_formed(
             at, "over.match.oper", "no viable overloaded '{}'",
             preprocessing_op_or_punc_spelling(name.operator_token()));
@@ -620,14 +632,6 @@ Failed OverloadResolution::object_not_bound(Function f)
     return failed;
 }
 
-/* the operator of an operator-function-id, as clang writes it */
-static const char *operator_text(Name name)
-{
-    if (name.operator_token() == PreprocessingOpOrPunc::Count)
-        return "co_await";
-    return preprocessing_op_or_punc_spelling(name.operator_token());
-}
-
 /* [dcl.fct.def.delete]/2: "the program is ill-formed" when the best
    viable function is deleted ([over.match.best]/3 has chosen it); clang
    notes every candidate, the viable ones first */
@@ -673,9 +677,15 @@ Failed OverloadResolution::deleted_chosen(Function chosen,
     bool called_object =
         object && name.is_operator() &&
         name.operator_token() == PreprocessingOpOrPunc::LeftParenthesis;
+    /* (an operator that only a member function can be) */
+    bool of_object =
+        object && name.is_operator() &&
+        (name.operator_token() == PreprocessingOpOrPunc::LeftBracket ||
+         name.operator_token() == PreprocessingOpOrPunc::Arrow);
     /* (clang's words of a member function that is the only one named) */
     if (chosen.object_class() && candidates.size() == 1 &&
-        !chosen.specialization() && !operator_form && !called_object) {
+        !chosen.specialization() && !operator_form && !called_object &&
+        !of_object) {
         Failed failed = context.ill_formed(
             at, "dcl.fct.def.delete", "attempt to use a deleted function{}",
             context.deleted_text(chosen));
@@ -688,11 +698,11 @@ Failed OverloadResolution::deleted_chosen(Function chosen,
     if (object)
         message = "call to deleted member function '{}'{}";
     Optional<Failed> stated;
-    if (operator_form)
+    if (operator_form || of_object)
         stated = context.ill_formed(
             at, "dcl.fct.def.delete",
             "overload resolution selected deleted operator '{}'{}",
-            operator_text(chosen.name()), context.deleted_text(chosen));
+            operator_symbol(chosen.name()), context.deleted_text(chosen));
     else if (called_object)
         stated = context.ill_formed(
             at, "dcl.fct.def.delete",

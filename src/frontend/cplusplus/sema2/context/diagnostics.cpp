@@ -51,11 +51,20 @@ Failed Diagnostics::ill_formed(SyntaxElement at, const char *rule,
     return ill_formed(location(at), rule, message);
 }
 
+void Diagnostics::trap(Location at, const char *message)
+{
+    trapped_count++;
+    if (!explained || explained->where || trapping != 1)
+        return;
+    explained->where = at;
+    explained->message.append(message);
+}
+
 Failed Diagnostics::ill_formed(Location at, const char *rule,
                                const char *message)
 {
     if (trapping) {
-        trapped_count++;
+        trap(at, message);
         return {Failure::Diagnosed};
     }
     notes_dropped = false;
@@ -119,7 +128,7 @@ Checked Diagnostics::extension_error(Location at, const char *group,
                                      const char *message)
 {
     if (trapping) {
-        trapped_count++;
+        trap(at, message);
         return Failed{Failure::Diagnosed};
     }
     warn(at,

@@ -385,6 +385,20 @@ class TemplateRules
        false by performing an assignment again: of its conjuncts the first
        false one is a concept-id false by one */
     bool explained_by_assignment(Expression failed);
+    /* [impl.clang]: the notes that say why a constraint is not satisfied
+       (constraint-explanation.cpp) */
+    Expression concept_value(Location at, Satisfaction found, Template concept_,
+                             CheckedSpan<const TemplateArgument> arguments);
+    /* the concept-id whose value, false, `value` is */
+    Optional<Specialization> unmet_concept(Expression value) const;
+    Specialization concept_id(Template concept_,
+                              CheckedSpan<const TemplateArgument> arguments);
+    /* (`written`: the concept-id as it is spelled, or nothing) */
+    void explain_concept(Specialization asked, Location at, const char *because,
+                         std::string_view written = {});
+    void explain_constraint(Expression constraint, Template of,
+                            Specialization arguments);
+    void append_compared(DiagnosticText &out, Expression e);
     /* clang's errors of the assignments recorded from `start` on
        (context.constraint_failures.assignments), forgotten then */
     void explain_assignments(uint32_t start);
@@ -1088,6 +1102,8 @@ class Substitution
     /* [temp.constr.constr]: whether `constraint` is satisfied by these
        arguments (requirements.cpp) */
     Analysed<Satisfaction> satisfied(Expression constraint);
+    /* ... the notes of why it is not */
+    void explain(Expression constraint, const char *because);
     /* [expr.prim.req]/6: whether the requirements of the
        requires-expression `pattern` hold with these arguments */
     Analysed<Satisfaction> requirements(Expression pattern);
@@ -1505,6 +1521,16 @@ class Substitution
        constraint may (else one that does cannot be decided) */
     bool requirement_waits = false;
     bool may_wait = false;
+    /* why the requirement that fails does is noted */
+    bool explains_requirements = false;
+    void explain_type(Location at, const Diagnostics::Trapped &why);
+    /* the arguments of the template whose constraint is explained */
+    Optional<Specialization> explained_with;
+    /* the template-id `id` as it is written, with those (a type-constraint's
+       after `first`); nothing where they do not say */
+    void written_id(DiagnosticText &out, Expression id, Optional<Type> first);
+    void explain_requirement(Expression pattern,
+                             const Diagnostics::Trapped &why);
     /* a nested-requirement's constraint is being checked */
     bool in_nested_requirement = false;
     /* a requires-expression around this one is being rebuilt */

@@ -1067,6 +1067,8 @@ Evaluated Evaluator::locate(Expression glvalue, bool extend)
         return locate_type_info(glvalue);
     /* [declval]: a type trait's operand is no object */
     case ExpressionKind::Assigned:
+    /* [except.throw]/3: the exception object's, known when it is thrown */
+    case ExpressionKind::Caught:
         return violated(Violation::None, glvalue);
     default:
         break;

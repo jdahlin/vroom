@@ -40,9 +40,27 @@ struct NamedArgument {
 };
 
 static Optional<NamedArgument> named_argument(const Context &context,
-                                              Optional<Declaration> d,
+                                              Specialization made,
                                               std::string_view name)
 {
+    uint32_t next = 0;
+    for (TemplateParameter parameter : made.of().origin().parameters()) {
+        uint32_t position = next++;
+        if (!parameter.name || position >= made.argument_count())
+            continue;
+        size_t length = 0;
+        const char *spelled = context.spelling(*parameter.name, &length);
+        if (std::string_view(spelled, length) == name)
+            return NamedArgument{.of = made, .position = position};
+    }
+    return none_value;
+}
+
+static Optional<NamedArgument> named_argument(const Context &context,
+                                              Declaration within,
+                                              std::string_view name)
+{
+    Optional<Declaration> d = within;
     for (; d; d = d->scope().owner()) {
         Optional<Specialization> made;
         if (auto f = d->as_function())
@@ -51,23 +69,16 @@ static Optional<NamedArgument> named_argument(const Context &context,
             made = c->specialization();
         if (!made)
             continue;
-        uint32_t next = 0;
-        for (TemplateParameter parameter : made->of().origin().parameters()) {
-            uint32_t position = next++;
-            if (!parameter.name || position >= made->argument_count())
-                continue;
-            size_t length = 0;
-            const char *spelled = context.spelling(*parameter.name, &length);
-            if (std::string_view(spelled, length) == name)
-                return NamedArgument{.of = *made, .position = position};
-        }
+        if (auto found = named_argument(context, *made, name))
+            return found;
     }
     return none_value;
 }
 
 /* `text` with the arguments of the template parameters it names, as clang
    names them; a pack's expansion with its elements */
-static void append_with_arguments(const Context &context, Declaration within,
+template <class Within>
+static void append_with_arguments(const Context &context, Within within,
                                   std::string_view text, DiagnosticText &out)
 {
     size_t at = 0;
@@ -105,6 +116,16 @@ static void append_with_arguments(const Context &context, Declaration within,
             out.drop_separator();
         at = std::min(dots + 3, text.size());
     }
+}
+
+bool WrittenType::arguments_within(const Context &context, Location name,
+                                   Specialization made, DiagnosticText &out)
+{
+    DiagnosticText written;
+    if (made.of().depth() || !context.written_arguments(name, written))
+        return false;
+    append_with_arguments(context, made, {written.text(), written.size()}, out);
+    return true;
 }
 
 WrittenType::WrittenType(Context &context, Class c)

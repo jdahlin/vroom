@@ -122,7 +122,8 @@ Analysed<Expression> Substitution::variable_template_id(Expression pattern)
             TemplateRules(context).concept_satisfied(of, made.span(), at);
         if (!satisfied)
             return satisfied.failure();
-        return context.satisfaction_value(at, *satisfied);
+        return TemplateRules(context).concept_value(at, *satisfied, of,
+                                                    made.span());
     }
     auto variable =
         TemplateRules(context).variable_specialization(of, made.span(), at);

@@ -173,6 +173,12 @@ void ExpressionPrinter::literal(Expression e)
     Type type = e.type();
     FundamentalType which = type.representation();
     ConstantValue value = e.value();
+    if (auto asked = context.concept_id_of(e)) {
+        Specialization id = context.specialization(*asked);
+        context.append_name(out, id.of().name());
+        context.append_template_arguments(out, id);
+        return;
+    }
     /* (a null pointer: an argument, converted) */
     if (type.fundamental_type() == FundamentalType::StdNullptrT ||
         type.as_pointer() || type.as_member_pointer()) {
