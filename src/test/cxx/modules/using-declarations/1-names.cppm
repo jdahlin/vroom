@@ -25,3 +25,11 @@ int now(int x) { using unseen::six; return later(x) + six(); }
 struct Sixes : unseen::Six { using unseen::Six::six; };
 inline int at_once = later(1);
 }
+
+// ... and one of what its own scope has already, which makes no declaration, exports that
+export using ::plain_variable;
+export using ::plain_function;
+export using ::PlainClass;
+export using ::PlainAlias;
+export using ::PlainEnumeration;
+namespace N { export using N::kept_there; }

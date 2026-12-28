@@ -1337,6 +1337,15 @@ void Context::export_around(Scope in)
         storage.declarations[around->index()].exported = true;
 }
 
+void Context::export_again(Declaration known)
+{
+    if (!exporting || current.kind() != ScopeKind::Namespace)
+        return;
+    export_around(current);
+    storage.module_units.share(known.index(), storage.module_units.current(),
+                               true);
+}
+
 DeclarationIndex Context::create(Name name, Location at, Declared declared,
                                  Scope in)
 {

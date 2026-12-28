@@ -253,6 +253,7 @@ Analysed<Optional<Declaration>> UsingRules::introduce(Location id,
                 context.note(earlier.where(), "conflicting declaration");
                 return failed;
             }
+            context.export_again(*hidden);
             return Optional<Declaration>();
         }
     for (auto entry = here.begin(); entry != here.end(); ++entry) {
@@ -262,6 +263,7 @@ Analysed<Optional<Declaration>> UsingRules::introduce(Location id,
            declarations are allowed": the same entity again */
         if (earlier == target || NameLookup::same_entity(earlier, target)) {
             context.declared_again(entry.entry().introduction(), id);
+            context.export_again(entry.entry().introduction());
             return Optional<Declaration>();
         }
         if (earlier.kind() == DeclarationKind::UnresolvedUsing &&

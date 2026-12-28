@@ -2299,6 +2299,9 @@ class Context : public Diagnostics
     {
         return exporting;
     }
+    /* /5: an exported using-declaration of what the scope has already, which
+       makes no declaration: `known` is exported here */
+    void export_again(Declaration known);
 
     /* [dcl.fct.def.general]: the function whose body is being analysed */
     Optional<Type> enclosing_return_type() const

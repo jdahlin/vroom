@@ -18,5 +18,9 @@ int main() {
     if (x + c != 9 || X::seven() != 7) return 6;
     if (uses(c) != 111) return 7;
     if (now(1) != 13 || at_once != 7 || Sixes{}.six != 6) return 8;
+    PlainAlias held{N::kept_there};
+    PlainClass &same_class = held;
+    PlainEnumeration none{};
+    if (plain_variable + plain_function() + same_class.held + none != 12) return 9;
     return 0;
 }
