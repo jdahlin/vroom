@@ -1513,10 +1513,11 @@ VPRIV void dyn_write(ld::Context *ctx)
     }
     if (dt_flags)
         XDYN(30, dt_flags); /* DT_FLAGS */
-    if (ctx->options.pie || ctx->options.znow)
-        XDYN(0x6ffffffb, (ctx->options.znow ? 1u : 0) |
-                             (ctx->options.pie ? 0x08000000u
-                                               : 0)); /* DT_FLAGS_1: NOW, PIE */
+    if (ctx->options.pie || ctx->options.znow || ctx->options.znodelete)
+        XDYN(0x6ffffffb,
+             (ctx->options.znow ? 1u : 0) | (ctx->options.znodelete ? 8u : 0) |
+                 (ctx->options.pie ? 0x08000000u
+                                   : 0)); /* DT_FLAGS_1: NOW, NODELETE, PIE */
     XDYN(0, 0);
 #undef XDYN
 }

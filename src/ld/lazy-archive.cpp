@@ -95,13 +95,16 @@ VPRIV void lazy_object_add(ld::Context *ctx, ld::PendingMember p)
 
     for (uint32_t k = 0; y && k < n; k++)
         if (y[k].st_shndx != ld::ShnUndef)
-            ctx->inputs.lazy_symbols[ld::name_key(str + y[k].st_name)].state =
-                ld::LdLazySymbolDefined;
+            ctx->inputs
+                .lazy_symbols[ld::name_key(
+                    ld::resolved_name(ctx, str + y[k].st_name))]
+                .state = ld::LdLazySymbolDefined;
     for (uint32_t k = 0; y && k < n; k++)
         if (y[k].st_shndx == ld::ShnUndef)
             ld::lazy_object_reference(
                 ctx,
-                &ctx->inputs.lazy_symbols[ld::name_key(str + y[k].st_name)],
+                &ctx->inputs.lazy_symbols[ld::name_key(
+                    ld::resolved_name(ctx, str + y[k].st_name))],
                 y[k].st_info >> 4 == ld::StbWeak,
                 (y[k].st_other & 3) != ld::StvDefault);
 }
@@ -125,8 +128,8 @@ VPRIV void lazy_archive_process(ld::Context *ctx, uint32_t c0, uint32_t c1)
         for (uint32_t k = 0; y && k < n && !ctx->inputs.lazy_taken[c]; k++) {
             if (y[k].st_shndx == ld::ShnUndef)
                 continue;
-            ld::LazySymbol *l =
-                &ctx->inputs.lazy_symbols[ld::name_key(str + y[k].st_name)];
+            ld::LazySymbol *l = &ctx->inputs.lazy_symbols[ld::name_key(
+                ld::resolved_name(ctx, str + y[k].st_name))];
 
             if (l->state == ld::LdLazySymbolUndefined && !l->weak)
                 ld::lazy_member_extract(ctx, c);

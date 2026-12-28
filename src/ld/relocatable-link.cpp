@@ -199,10 +199,10 @@ static void relocatable_input_section_write(void *arg, size_t j)
                 y->st_shndx < o->section_header_count) {
                 ld::InputSection *t =
                     &ctx->inputs.sections[o->first_input_section + y->st_shndx];
+                /* (lld's copyRelocations: debug information of a COMDAT
+                   member another file's copy replaced) */
                 if (t->kind == ld::LdSectionKindNone)
-                    ld::error_report(
-                        ctx, "%s:(%s): relocation against discarded section %s",
-                        o->path, is->name, t->name);
+                    ns = type = 0;
                 else
                     addend += t->offset;
             }

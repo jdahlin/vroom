@@ -447,6 +447,8 @@ VPRIV bool arguments_parse(ld::Context *ctx, int argc, char **argv)
                 ctx->options.no_relro = false;
             else if (!strcmp(v, "now"))
                 ctx->options.znow = true;
+            else if (!strcmp(v, "nodelete"))
+                ctx->options.znodelete = true;
             else if (!strcmp(v, "lazy"))
                 ctx->options.znow = false;
             else if (!strcmp(v, "max-page-size") ||

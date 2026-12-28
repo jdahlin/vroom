@@ -120,7 +120,7 @@ struct Options {
     bool garbage_collect_sections,
         print_garbage_collected_sections; /* --gc-sections, --print-gc-sections */
     bool no_relro;                        /* -z norelro: no PT_GNU_RELRO */
-    bool pie, no_dynlinker, as_needed, export_dynamic, znow;
+    bool pie, no_dynlinker, as_needed, export_dynamic, znow, znodelete;
     const char *dynlinker;
     bool
         eh_frame_header; /* --eh-frame-hdr: .eh_frame_hdr and PT_GNU_EH_FRAME */
@@ -140,6 +140,7 @@ struct Object {
        (an object of 0xff00 sections or more), or none */
     const uint32_t *extended_section_indices;
     uint32_t symbol_count, first_global_index;
+    bool versioned;           /* some global is a name@V or name@@V */
     const char *string_table; /* symbol string table */
     const char *section_name_table;
     uint32_t first_input_section; /* ISec id of section 0 */
@@ -341,7 +342,8 @@ struct GlobalSymbol {
     std::atomic<uint8_t>
         needs_tlsgd; /* a general-dynamic TLS access names it (shared objects) */
     uint32_t tlsgd_index;   /* its pair of .got slots, the first's index */
-    uint16_t version;       /* VERSION index: 0 local, 1 global, 2.. named */
+    uint16_t version;       /* VERSION index: 0 local, 1 global, 2.. named; and
+                         SymbolVersionHidden: name@V, not the default */
     uint32_t dynamic_index; /* index in .dynsym, 0 if not exported */
     uint32_t dso1, dsym, pltidx;
     std::atomic<uint8_t> needplt, needcopy, canon;
@@ -477,6 +479,8 @@ struct PatternSubject {
     common::Buffer cxx_name;
     common::ItaniumDemangler *demangler;
 };
+
+inline constexpr uint16_t SymbolVersionHidden = 0x8000; /* VERSYM_HIDDEN */
 
 /* VERSION: named nodes get version indices 2.. in order (1 is the file) */
 struct VersionNode {
@@ -1101,6 +1105,7 @@ VPRIV void version_definitions_write(ld::Context *ctx, uint8_t *vd,
                                      uint32_t soname_offset,
                                      const uint32_t *name_offsets);
 VPRIV void symbol_versions_assign(ld::Context *ctx);
+VPRIV const char *resolved_name(const ld::Context *ctx, const char *name);
 VPRIV bool input_section_is_live(ld::Context *ctx, uint32_t isec);
 VPRIV void dynamic_symbol_define(ld::Context *ctx);
 VPRIV void dynamic_sections_build(ld::Context *ctx);
