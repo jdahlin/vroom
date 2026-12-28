@@ -67,6 +67,18 @@ static bool virbuild_pass_wasm_operators(CodegenContext *e)
     return changed;
 }
 
+static bool virbuild_pass_x86_population(CodegenContext *e)
+{
+    if (x86_feature_has(cc::x86_features_get(e->compile_context,
+                                             e->walk_state->function_symbol),
+                        X86_FEATURE_POPCNT))
+        return false;
+    const bool changed = codegen::x64_vir_population_expand(&e->vir_builder->f);
+    if (vir::is_failed())
+        virbuild_fail(e, VIRBUILD_FAILURE(build_failed));
+    return changed;
+}
+
 static bool virbuild_pass_x86_vector_elements(CodegenContext *e)
 {
     return codegen::x64_vir_vector_elements_build(&e->vir_builder->f) != 0;
@@ -151,6 +163,12 @@ static const VirbuildPass virbuild_passes[] = {
      .run = virbuild_pass_canon,
      .flags = VirbuildPassFlagRequired | VirbuildPassFlagPassesLast,
      .vir = nullptr}, /* vir/vir.cpp */
+    /* a count of bits where there is no POPCNT, behind the inliner: whose function it is in is
+       known now */
+    {.name = "x86-population",
+     .run = virbuild_pass_x86_population,
+     .flags = VirbuildPassFlagRequired | VirbuildPassFlagTargetX64,
+     .vir = nullptr}, /* arch/x64/vir/population.cpp */
     /* a call of the function to itself, returned as it is, becomes a jump to its start
        (vir/pass/tail-recursion.cpp), as clang's tail recursion elimination */
     {.name = "tail-recursion",
@@ -244,6 +262,11 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("simplify", 8)}, /* vir/pass/simplify.cpp */
+    /* `4 * k < 128` as k < 32, which the loop passes read (vir/pass/scaled-tests.cpp) */
+    {.name = "scaled-tests",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("scaled-tests", 12)},
     /* a number behind `n == 5` is 5: behind the simplifier, which folded the 5, and in front of
        unroll-branches-again, whose loops then have a known count (vir/pass/tested-values.cpp) */
     {.name = "tested-values",
@@ -277,7 +300,7 @@ static const VirbuildPass virbuild_passes[] = {
        dropped */
     {.name = "aggregate-copy",
      .run = virbuild_pass_slots_drop_unused,
-     .flags = 0,
+     .flags = VirbuildPassFlagOwnForm,
      .vir = vir::pass_find("aggregate-copy",
                            14)}, /* vir/pass/aggregate-copy.cpp */
     /* ... from constants: loaded from read-only data (vir/pass/vector-constants.cpp) */
@@ -290,7 +313,7 @@ static const VirbuildPass virbuild_passes[] = {
        (the set intrinsics): the slot is then only stored to, for promote-again */
     {.name = "vector-elements",
      .run = nullptr,
-     .flags = 0,
+     .flags = VirbuildPassFlagOwnForm,
      .vir = vir::pass_find("vector-elements",
                            15)}, /* vir/pass/vector-elements.cpp */
     /* -O0, -O1, x86-64: the same pass on the unoptimized VIR, where the lanes of a set intrinsic
@@ -339,7 +362,8 @@ static const VirbuildPass virbuild_passes[] = {
     /* a slot filled in pieces and read whole (vir/pass/merge-stores.cpp) */
     {.name = "merge-slot-stores",
      .run = nullptr,
-     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious |
+              VirbuildPassFlagOwnForm,
      .vir = vir::pass_find("merge-slot-stores", 17)},
     /* ... and copied whole: the elements it was filled by were too many to copy one by one, the
        vectors they are now are not (a pattern of sixteen 16-bit lanes stored in a loop) */
@@ -364,13 +388,15 @@ static const VirbuildPass virbuild_passes[] = {
        (vir/pass/pair-loads.cpp) */
     {.name = "pair-loads",
      .run = nullptr,
-     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious |
+              VirbuildPassFlagOwnForm,
      .vir = vir::pass_find("pair-loads", 10)},
     /* ... and where the two are a loop or a branch apart, the slot gets one width, for
        promote-again */
     {.name = "slot-halves",
      .run = nullptr,
-     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious |
+              VirbuildPassFlagOwnForm,
      .vir = vir::pass_find("slot-halves", 11)}, /* vir/pass/slot-halves.cpp */
 
     /* simplifying can free a slot's address (an inlined call's pointer argument parked as an
@@ -383,7 +409,8 @@ static const VirbuildPass virbuild_passes[] = {
     /* a parameter that carries a double's bits, as a copied record's slot leaves it */
     {.name = "float-parameters",
      .run = nullptr,
-     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious |
+              VirbuildPassFlagOwnForm,
      .vir = vir::pass_find("float-parameters", 16)},
     /* after promote-again changed something (the last row before this that is not one of the
        mechanical ones): a block parameter whose operands are all one value is that value,
@@ -415,7 +442,7 @@ static const VirbuildPass virbuild_passes[] = {
        lambda captures by reference is known through the closure alone, and that was a slot */
     {.name = "merge-slot-stores-freed",
      .run = nullptr,
-     .flags = VirbuildPassFlagFromO1,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOwnForm,
      .vir = vir::pass_find("merge-slot-stores", 17)},
     {.name = "promote-freed",
      .run = virbuild_pass_slots_drop_unused,
@@ -512,7 +539,7 @@ static const VirbuildPass virbuild_passes[] = {
     {.name = "slot-halves-unread",
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged |
-              VirbuildPassFlagWithPrevious,
+              VirbuildPassFlagWithPrevious | VirbuildPassFlagOwnForm,
      .vir = vir::pass_find("slot-halves", 11)},
     {.name = "promote-unread",
      .run = virbuild_pass_slots_drop_unused,
@@ -567,6 +594,11 @@ static const VirbuildPass virbuild_passes[] = {
      .flags = 0,
      .vir = vir::pass_find("sorted-table", 12),
      .option = &cc::Optimizations::sorted_tables},
+    /* the sum of a short or a char is one of int, extended where it is read behind the loop */
+    {.name = "demanded-bytes-summed",
+     .run = nullptr,
+     .flags = VirbuildPassFlagVectorGate,
+     .vir = vir::pass_find("demanded-bytes", 14)},
     /* the loop vectorizer and the loop constants (one pass: the constants go in front of the
        vector loop when there is one) */
     {.name = "vectorize",
@@ -578,6 +610,11 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagVectorGate | VirbuildPassFlagIfPreviousChanged,
      .vir = vir::pass_find("vectorize-rest", 14)},
+    /* of a loop with a constant count: how often the vector loop runs, and no rest where it left none */
+    {.name = "simplify-vectorized",
+     .run = nullptr,
+     .flags = VirbuildPassFlagVectorGate | VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("simplify", 8)},
     /* a loop that looks for the first element equal to a key: two aligned vectors a round
        (vir/pass/search-loops.cpp) */
     {.name = "search-loops",
@@ -656,6 +693,11 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagTargetX64,
      .vir = vir::pass_find("float-pairs", 11)},
+    /* a number put together from bytes loaded side by side is one load (vir/pass/byte-loads.cpp) */
+    {.name = "byte-loads",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("byte-loads", 10)},
     /* constants, or one value, stored side by side are stored at once (vir/pass/merge-stores.cpp) */
     {.name = "merge-stores",
      .run = nullptr,
@@ -710,7 +752,7 @@ static const VirbuildPass virbuild_passes[] = {
      .vir = vir::pass_find("lane-division", 13)},
     {.name = "address-clone",
      .run = nullptr,
-     .flags = VirbuildPassFlagFromO1,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagFixedPoint,
      .vir = vir::pass_find("address-clone", 13),
      .option =
          &cc::Optimizations::address_clone}, /* vir/pass/address-clone.cpp */
@@ -845,12 +887,6 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagTargetX64,
      .vir = vir::pass_find("common-values", 13)},
-    /* the symbols the byte offsets read, made once in front of the loop */
-    {.name = "hoist-loop-constants-again",
-     .run = nullptr,
-     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagVectorGate,
-     .vir = vir::pass_find("hoist-loop-constants", 20),
-     .option = &cc::Optimizations::hoist_loop_constants},
     /* a small vector loop of an even constant trip count runs its body twice a round, as
        clang's partial unrolling does (vir/pass/unroll-two.cpp) */
     {.name = "unroll-two",
@@ -864,11 +900,23 @@ static const VirbuildPass virbuild_passes[] = {
      .vir = vir::pass_find("unroll-counted", 14),
      .option =
          &cc::Optimizations::unroll_loops}, /* vir/pass/unroll-counted.cpp */
+    /* the rounds of a constant count, a constant; in front of the hoister, whose pinned
+       addresses the simplifier folds back into their uses */
+    {.name = "simplify-counted",
+     .run = nullptr,
+     .flags = VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("simplify", 8)},
     /* the copies' `i + 1` (vir/pass/address-offsets.cpp) */
     {.name = "address-offsets-unrolled",
      .run = nullptr,
      .flags = VirbuildPassFlagIfPreviousChanged,
      .vir = vir::pass_find("address-offsets", 15)},
+    /* the symbols the byte offsets read, made once in front of the loop */
+    {.name = "hoist-loop-constants-again",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagVectorGate,
+     .vir = vir::pass_find("hoist-loop-constants", 20),
+     .option = &cc::Optimizations::hoist_loop_constants},
     {.name = "hoist-loop-addresses",
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
@@ -914,6 +962,14 @@ static const VirbuildPass virbuild_passes[] = {
      .vir = vir::pass_find("loop-carried-loads", 18),
      .option = &cc::Optimizations::
                    hoist_loop_loads}, /* vir/pass/loop-carried-loads.cpp */
+    /* the simplifier behind the unrollers has made one address of `a[i] += x`'s two again, which
+       none of the accesses then takes as its operand; behind the hoisters, which take a load whose
+       address is made in front of the loop (vir/pass/address-clone.cpp) */
+    {.name = "address-clone-unrolled",
+     .run = nullptr,
+     .flags = VirbuildPassFlagTargetX64 | VirbuildPassFlagFixedPoint,
+     .vir = vir::pass_find("address-clone", 13),
+     .option = &cc::Optimizations::address_clone},
     /* a counter that is left for its loop's test alone: behind the passes that unroll loops and make
        pointers of indices */
     /* what each way to a load has in a register already (vir/pass/joined-loads.cpp) */
@@ -1015,6 +1071,24 @@ static const VirbuildPass virbuild_passes[] = {
      .run = virbuild_pass_shift_counts,
      .flags = VirbuildPassFlagFromO1,
      .vir = nullptr}, /* shift-counts.cpp */
+    /* behind every pass that knows a sum by its shape */
+    {.name = "sum-order",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("sum-order", 9)}, /* vir/pass/sum-order.cpp */
+    /* sums of more than one word: behind every pass that could part a carry from its sum */
+    {.name = "carry-chains",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagTargetX64,
+     .vir = vir::pass_find("carry-chains", 12),
+     .option = &cc::Optimizations::carry_flags}, /* vir/pass/carry-chains.cpp */
+    /* behind the simplifier, which would read the constant itself again, and the passes that look
+       for one as an operand */
+    {.name = "shared-constants",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("shared-constants",
+                           16)}, /* vir/pass/shared-constants.cpp */
     {.name = "compact",
      .run = nullptr,
      .flags = PassOffByDefault,
@@ -1530,8 +1604,8 @@ static void virbuild_dump_slots_number(vir::Function *f, common::Buffer *line)
 /* the simplifier folds loads of reference: a dump does not have its data */
 static bool virbuild_reference_is_constant(void *context, uint32_t reference)
 {
-    return virbuild_is_constant_object(
-        static_cast<CodegenContext *>(context)->compile_context, reference);
+    return virbuild_has_known_data(static_cast<CodegenContext *>(context),
+                                   reference);
 }
 
 VPRIV void virbuild_dump_slots_unnumber(CodegenContext *e)

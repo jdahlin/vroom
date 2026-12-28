@@ -1015,12 +1015,17 @@ VPRIV void virbuild_copy(CodegenContext *e, int rdst, int rsrc, uint64_t n)
             type = wide;
             lane = 8;
         }
-        uint32_t fl = virbuild_memory_flags_make(
-            lane, static_cast<uint32_t>(lane), false);
+        /* (a lane's alignment at least, as every vector's access; more is a promise that an SSE
+           operation with the operand in memory relies on) */
+        const auto least = static_cast<uint32_t>(lane);
+        const uint32_t from = virbuild_memory_flags_make(
+                           lane, std::max(least, e->copied_from_align), false),
+                       to = virbuild_memory_flags_make(
+                           lane, std::max(least, e->copied_to_align), false);
 
         virbuild_insn_append(
-            e, vir::Op::Store, vir::Type::Void, fl, d,
-            virbuild_insn_append(e, vir::Op::Load, type, fl, s, 0, 0), 0);
+            e, vir::Op::Store, vir::Type::Void, to, d,
+            virbuild_insn_append(e, vir::Op::Load, type, from, s, 0, 0), 0);
     } else if (e->copied_vector && CODEGEN_IS_X64(e->compile_context) &&
                n > 64 && n <= 512 &&
                !codegen_type_is_bool_vector(e->compile_context,

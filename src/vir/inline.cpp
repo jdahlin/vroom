@@ -653,7 +653,8 @@ uint32_t expanded_size(const vir::Function *g, const vir::InlineHost &host,
         if (!vir::op_is_call(in.op) || g->insns[in.a].op != vir::Op::Symaddr ||
             g->insns[in.a].b || g->insns[in.a].c)
             continue;
-        const vir::Function *h = host.callee(host.context, g->insns[in.a].a);
+        const vir::Function *h =
+            host.callee(host.context, g->insns[in.a].a, nullptr);
 
         if (!h || h == g)
             continue;
@@ -734,8 +735,9 @@ uint32_t sites_find(vir::Function *f, const vir::InlineHost &host,
                 f->insns[in.a].op != vir::Op::Symaddr || f->insns[in.a].b ||
                 f->insns[in.a].c)
                 continue;
+            const vir::CallSite asked = {.f = f, .insn = i};
             const vir::Function *g =
-                host.callee(host.context, f->insns[in.a].a);
+                host.callee(host.context, f->insns[in.a].a, &asked);
             if (!g)
                 continue;
             /* (an always_inline call is left only where the function would grow
@@ -871,8 +873,9 @@ void outer_pads_split(vir::Function *f, const vir::InlineHost &host)
             const uint32_t pad = invoke_pad(f, in);
             if (asked[pad] || outer_pad_of(f, pad).goes_on != VIR_BLOCK_NONE)
                 continue;
+            const vir::CallSite site = {.f = f, .insn = i};
             const vir::Function *g =
-                host.callee(host.context, f->insns[in.a].a);
+                host.callee(host.context, f->insns[in.a].a, &site);
             if (!g)
                 continue;
             const Shape shape = shape_of(g);
@@ -1089,6 +1092,63 @@ bool is_free(const vir::Function *g, const vir::Insn &in)
 
 constexpr uint32_t CALL_COST = 5;
 
+/* the loads and stores in g of the caller's variables whose addresses the call passes, values in a
+   copy; none of an address that g uses for more */
+uint32_t site_accesses(const vir::CallSite &site, const vir::Function *g)
+{
+    constexpr uint32_t ADDRESS_MAX = 32;
+    const vir::Function *f = site.f;
+    const vir::Insn &call = f->insns[site.insn];
+    std::array<uint32_t, ADDRESS_MAX> accesses = {};
+    uint32_t addresses = 0;
+
+    if (signature_length(f->extra, call.b) !=
+        signature_length(g->extra, g->signature))
+        return 0;
+    /* by value of g: the address it is of, from 1 */
+    common::AutoFree of = static_cast<uint8_t *>(calloc(g->insn_count, 1));
+    if (!of)
+        common::out_of_memory();
+    for (uint32_t i = g->constant_count; i < g->insn_count; i++) {
+        const vir::Insn &in = g->insns[i];
+        if (in.op == vir::Op::Param) {
+            if (in.type == vir::Type::Ptr && addresses < ADDRESS_MAX &&
+                (group_in_memory(f, call, in.a) ||
+                 slot_address(f, argument_of(f, call, in.a, in.b))))
+                of[i] = static_cast<uint8_t>(++addresses);
+            continue;
+        }
+        if (!addresses)
+            continue;
+        if (in.op == vir::Op::Ptradd && in.b < g->constant_count) {
+            of[i] = of[in.a];
+            continue;
+        }
+        const bool accesses_memory =
+            in.op == vir::Op::Load || in.op == vir::Op::Store;
+        /* (only read) */
+        vir::OperandIterator it =
+            vir::operand_iterator(const_cast<vir::Function *>(g),
+                                  const_cast<vir::Insn *>(&in), false);
+        for (const uint32_t *p = nullptr;
+             (p = vir::operand_iterator_next(&it));) {
+            if (!of[*p])
+                continue;
+            uint32_t &count = accesses[of[*p] - 1U];
+            if (!accesses_memory || p != &in.a ||
+                in.flags & vir::VirInsnFlagVol)
+                count = UINT32_MAX;
+            else if (count != UINT32_MAX)
+                count++;
+        }
+    }
+    uint32_t saved = 0;
+    for (const uint32_t count : accesses)
+        if (count != UINT32_MAX)
+            saved += count;
+    return saved;
+}
+
 } // namespace
 
 uint32_t inline_cost(const vir::Function *g)
@@ -1104,7 +1164,8 @@ uint32_t inline_cost(const vir::Function *g)
     return cost;
 }
 
-uint32_t inline_optimized_cost(const vir::Function *g)
+uint32_t inline_optimized_cost(const vir::Function *g,
+                               const vir::CallSite *site)
 {
     uint32_t cost = 0, count = 0, vectors = 0;
     for (uint32_t i = g->constant_count; i < g->insn_count; i++) {
@@ -1123,6 +1184,8 @@ uint32_t inline_optimized_cost(const vir::Function *g)
     for (uint32_t i = 1; i < g->insn_count; i++)
         if (g->insns[i].op == vir::Op::Param || is_displacement(g, g->insns[i]))
             saved++;
+    if (site)
+        saved += site_accesses(*site, g);
     cost -= std::min(cost, saved);
     uint32_t threshold = 100;
     if (g->block_count == 1)

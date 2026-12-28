@@ -21,6 +21,7 @@
 #include <utility>
 
 #include "simplify/simplify-internal.h"
+#include "vir/alias.h"
 #include "vir/edit.h"
 #include "common/scoped-cleanup.h"
 #include "port/reserve.h"
@@ -350,6 +351,16 @@ void address_offsets_fold(State *state)
     }
 }
 
+/* a call that only computes its result: with the result unread it is nothing */
+bool only_computes(const vir::Insn &call)
+{
+    return vir::op_is_call(call.op) &&
+           call.flags &
+               (vir::VirInsnFlagCallPure | vir::VirInsnFlagCallConst) &&
+           !(call.flags &
+             (vir::VirInsnFlagCallMusttail | vir::VirInsnFlagCallNoreturn));
+}
+
 /* what nothing reads goes (a nop; FP status flags are not kept: no FENV_ACCESS); conversions_only:
    only the conversions the walker puts on a value (a call's result taken and dropped,
    f(); at -O0: its ext.4s or i2p), nothing the source computes */
@@ -382,6 +393,9 @@ void dead_remove(State *state, bool conversions_only)
             continue;
         if (op == vir::Op::Load) {
             if (f->insns[q].flags & vir::VirInsnFlagVol)
+                continue;
+        } else if (op == vir::Op::Call) {
+            if (!only_computes(f->insns[q]))
                 continue;
         } else if (((eff & static_cast<uint32_t>(
                                ~(vir::VirEffectUf | vir::VirEffectF))) !=
@@ -678,8 +692,10 @@ bool constant_data_load_value(State *state, uint32_t q, uint32_t *value)
     const vir::Insn in = state->f->insns[q];
     const uint32_t width = 1u << VIR_INSN_FLAG_WIDTH_LOG2(in.flags);
 
+    const bool is_float =
+        in.type == vir::Type::F32 || in.type == vir::Type::F64;
     if ((in.type != vir::Type::I32 && in.type != vir::Type::I64 &&
-         in.type != vir::Type::Ptr) ||
+         in.type != vir::Type::Ptr && !is_float) ||
         !state->host || !state->host->constant_data)
         return false;
     Address address = {};
@@ -703,9 +719,15 @@ bool constant_data_load_value(State *state, uint32_t q, uint32_t *value)
                                static_cast<uint32_t>(addend >> 32));
         return *value != 0;
     }
-    if (in.type == vir::Type::Ptr)
-        return false;
     auto k = static_cast<uint64_t>(data.value);
+    if (is_float && width == vir::type_size(in.type)) {
+        *value = constant_make(state, vir::Op::Fconst, in.type, 0,
+                               static_cast<uint32_t>(k),
+                               static_cast<uint32_t>(k >> 32));
+        return *value != 0;
+    }
+    if (is_float || (in.type == vir::Type::Ptr && k))
+        return false;
     if ((in.flags & vir::VirInsnFlagMs) && width < 8 &&
         (k >> (8 * width - 1) & 1))
         k -= uint64_t{1} << (8 * width);
@@ -1090,6 +1112,58 @@ bool commit(State *state)
 
 /* a brif on a constant becomes a br to the target it takes (C4: neither target takes
    parameters); canon then drops the block no longer reached */
+/* &other != this, of a local variable's address: decided (vir/alias.h).  It is written as a compare
+   of a value with itself, which the rules fold; the variable can be promoted then */
+bool frame_compares_decide(vir::Function *f, const vir::PassContext *ctx)
+{
+    vir::alias::Pointers pointers;
+    bool any = false;
+
+    for (uint32_t q = f->constant_count; q < f->insn_count && f->slot_count;
+         q++) {
+        vir::Insn &in = f->insns[q];
+        if (in.op != vir::Op::Icmp || (in.flags & 15) > 1 ||
+            f->insns[in.a].type != vir::Type::Ptr)
+            continue;
+        if (!pointers.f)
+            pointers = vir::alias::pointers_describe(f, ctx);
+        if (!vir::alias::compares_frame_address(pointers, in))
+            continue;
+        in.b = in.a;
+        in.flags ^= 1; /* eq: a != a */
+        any = true;
+    }
+    return any;
+}
+
+/* an invoke that only computes a result nothing reads is a jump to its normal block; canon drops
+   the landing pad no longer reached */
+bool unread_invokes_fold(vir::Function *f)
+{
+    common::AutoFree<uint8_t> uses = nullptr;
+    bool any = false;
+
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        const uint32_t t = vir::block_terminator(f, b);
+        if (!t || f->insns[t].op != vir::Op::Invoke ||
+            !only_computes(f->insns[t]))
+            continue;
+        if (!uses) {
+            uses = static_cast<uint8_t *>(calloc(f->insn_count, 1));
+            if (!uses)
+                return any;
+            vir::uses_count(f, uses.get());
+        }
+        if (uses[t])
+            continue;
+        const uint32_t *list = &f->extra[f->insns[t].c];
+        f->insns[t] = vir::Insn{
+            .op = vir::Op::Br, .type = vir::Type::Void, .a = list[1 + list[0]]};
+        any = true;
+    }
+    return any;
+}
+
 bool constant_branches_fold(vir::Function *f)
 {
     bool any = false;
@@ -1140,6 +1214,7 @@ static bool simplify_once(vir::Function *f, vir::PassContext *ctx, bool *folded,
     using vir::simplify::repeated_branches_fold;
     using vir::simplify::State;
     using vir::simplify::state_init;
+    using vir::simplify::unread_invokes_fold;
     using vir::simplify::uses_count;
     State state;
 
@@ -1180,7 +1255,10 @@ static bool simplify_once(vir::Function *f, vir::PassContext *ctx, bool *folded,
     }
     if (constants_only)
         return changed;
-    if (vir::cfg_build(f) && constant_branches_fold(f)) {
+    if (!vir::cfg_build(f))
+        return changed;
+    const bool constant = constant_branches_fold(f);
+    if (unread_invokes_fold(f) || constant) {
         if (!vir::canon(f))
             return false;
         vir::parameters_trivial_remove(f, ctx);
@@ -1192,7 +1270,7 @@ static bool simplify_once(vir::Function *f, vir::PassContext *ctx, bool *folded,
 /* rounds while a branch folds, at most budget (SPEC-vir 10.4) */
 bool simplify_run(vir::Function *f, vir::PassContext *ctx)
 {
-    bool any = false, folded = true;
+    bool any = vir::simplify::frame_compares_decide(f, ctx), folded = true;
 
     for (uint32_t round = 0; folded && round < ctx->budget; round++)
         any |= simplify_once(f, ctx, &folded, false);

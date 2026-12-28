@@ -179,9 +179,9 @@ void prefix_track(Context *p);
    preprocessor adds its own (macros pushed, #pragma diagnostic, whether the
    file is a system header) */
 struct PrefixWithin {
-    uint64_t in_effect; /* equal numbers: the same */
-    uint32_t tokens;    /* made so far */
-    bool c_linkage;     /* apart: it is nothing to many files */
+    uint64_t in_effect = 0; /* equal numbers: the same */
+    uint32_t tokens = 0;    /* made so far */
+    bool c_linkage = false; /* apart: it is nothing to many files */
     /* the preprocessor's: where the file was found, from which its
        #include_next goes on */
     int32_t search_directory = 0;

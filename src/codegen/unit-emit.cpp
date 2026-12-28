@@ -891,6 +891,8 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
         }
     /* VIR: the functions called once, which its walker inlines whatever their size */
     unit.once = codegen_function_once_flags(c);
+    if (o->opt >= 1)
+        unit.unwritten_statics = codegen_unwritten_statics(c);
     if (unit.once)
         codegen_inline_sizes_init(
             &unit, c,
@@ -955,7 +957,7 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
 	 * thread-local scratch (optimizer, VIR) lives as long as they do instead of
 	 * being leaked by a thread per round. */
     if (c->prebuilt_functions && c->prebuilt_functions->reduces() &&
-        o->opt >= 1 && !o->debug && !o->sprot) {
+        o->opt >= 1 && o->optimize.inlining) {
         codegen::virbuild_functions_reduce(&ctx[0]);
         /* (a function called once may be called from the copies of its caller) */
         free(unit.once);
@@ -977,6 +979,8 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
     free(unit.function_flags);
     free(unit.once);
     unit.once = nullptr;
+    free(unit.unwritten_statics);
+    unit.unwritten_statics = nullptr;
     /* stitch */
     std::sort(unit.chunks, unit.chunks + unit.chunk_count,
               [](const CodegenChunk &x, const CodegenChunk &y) {

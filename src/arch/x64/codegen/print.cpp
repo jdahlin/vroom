@@ -24,7 +24,7 @@ static constexpr auto x64_two_address_kind =
                                          {X64OpOr, X64TiedCommutative},
                                          {X64OpXor, X64TiedCommutative},
                                          {X64OpImul, X64TiedCommutative},
-                                         {X64OpAdc, X64Tied},
+                                         {X64OpAdc, X64TiedCommutative},
                                          {X64OpSbb, X64Tied},
                                          {X64OpAddi, X64Tied},
                                          {X64OpSubi, X64Tied},
@@ -1410,7 +1410,10 @@ VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
         case X64OpAdc:
         case X64OpSbb:
             x64_mnemonic_append(b, alu[i->opcode], sz);
-            x64_register_name_append(b, i->registers[2], sz);
+            if (i->registers[2] == X64RegisterNone)
+                x64_immediate_append(b, i->immediate);
+            else
+                x64_register_name_append(b, i->registers[2], sz);
             common::vtext_string_append(b, ", ");
             x64_register_name_append(b, i->registers[0], sz);
             break;
@@ -1454,8 +1457,12 @@ VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
             common::vtext_string_append(b, ", ");
             x64_register_name_append(b, i->registers[1], sz);
             break;
+        case X64OpBt:
         case X64OpCmpi:
-            x64_mnemonic_append(b, "cmp", sz);
+            if (i->opcode == X64OpBt)
+                x64_mnemonic_append(b, "bt", sz);
+            else
+                x64_mnemonic_append(b, "cmp", sz);
             x64_immediate_append(b, i->immediate);
             common::vtext_string_append(b, ", ");
             x64_register_name_append(b, i->registers[1], sz);
@@ -1523,6 +1530,10 @@ VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
                 name = "or";
             else if (i->condition == X64OpImul)
                 name = "imul";
+            else if (i->condition == X64OpAdc)
+                name = "adc";
+            else if (i->condition == X64OpSbb)
+                name = "sbb";
             x64_mnemonic_append(b, name, sz);
             x64_memory_operand_append(e, b, i);
             common::vtext_string_append(b, ", ");

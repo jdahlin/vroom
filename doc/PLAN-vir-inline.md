@@ -6,8 +6,11 @@ rest of I5 are open.
 
 ## What is built
 
-- The callee is the saved VIR of a C++ function of the same unit, as the front
-  end made it (not optimized first, so there is no order between threads).  Calls
+- The callee is the saved VIR of a C++ function of the same unit, optimized once,
+  callees before callers, on one thread before the unit's code generation starts
+  (`virbuild_functions_reduce`; the rows marked `VirbuildPassFlagOwnForm` are left
+  to the caller).  `tramp3d-v4` at `-O2` (2026-12-28): 378 to 23 G instructions to
+  compile, 8.3 to 1.2 MB of text.  Calls
   inside a copy are inlined in later rounds: at most 64 rounds, the caller at
   most 40000 instructions (`codegen/vir/build-attempt.cpp`).
 - Policy (`virbuild_inline_callee`, same file), from `-O1`: cost
@@ -27,16 +30,13 @@ rest of I5 are open.
   `conic-eval-tan0` 1.83 without it, 1.17 with it).  What a measured
   function calls is inlined there by the first limits alone, so the measures need no
   order.
-- Open: using the measured function as the copy (I2's snapshot), which would pay the measure
-  back.
 - Exceptions: at an `invoke` a callee's calls become invokes of the same pad; a
   callee with pads of its own stays a call there.
 - Not inlined: variadic and noreturn callees, `asm goto`, labels' addresses,
   `va_arg`, `alloca`, `setjmp`, `musttail`.
 - A round leaves the function uncanonical; `canon` runs once after the last one.
 - `-fvir-passes` neither names nor skips it: it runs before the pass table.
-- Open: the measured function as the copy, which would pay the measure back;
-  constant arguments in the cost.  A callee of the caller's recursion
+- Open: constant arguments in the cost.  A callee of the caller's recursion
   group is not rejected (TODO.md).  `sites_find` and `expanded_size` are computed
   again per call site and round.
 

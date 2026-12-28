@@ -186,6 +186,8 @@ constexpr uint32_t INLINE_COST_DECLARED_MAX = 80;
 constexpr uint32_t INLINE_COST_ONCE_MAX = 2000;
 constexpr uint32_t INLINE_COST_OPTIMIZED_MAX = 45;
 constexpr uint32_t INLINE_COST_OPTIMIZED_DECLARED_MAX = 65;
+/* what a call saves of its callee is asked up to this many times the largest */
+constexpr uint32_t INLINE_SITE_FACTOR = 4;
 constexpr uint32_t INLINE_COST_MEASURED_MAX = 1000;
 constexpr uint32_t INLINE_CALLER_MAX = 40000;
 /* ... for always_inline calls */
@@ -223,7 +225,8 @@ static bool virbuild_inline_unsure(const CodegenUnit *unit, const cc::Unit *c,
            !codegen_is_noinline(unit, y.flags);
 }
 
-static const vir::Function *virbuild_inline_callee(void *context, uint32_t s)
+static const vir::Function *virbuild_inline_callee(void *context, uint32_t s,
+                                                   const vir::CallSite *site)
 {
     auto *e = static_cast<CodegenContext *>(context);
     cc::Unit *c = e->compile_context;
@@ -263,10 +266,16 @@ static const vir::Function *virbuild_inline_callee(void *context, uint32_t s)
         max = INLINE_COST_ONCE_MAX;
     /* (while one is measured no other's measure is asked for, so that it does
        not depend on which was first) */
-    if (!always && c->prebuilt_functions->inline_cost(s) > max &&
-        ((e->measures_inline_cost && !e->reduces_functions) ||
-         c->prebuilt_functions->optimized_cost(s) > optimized_max))
-        return nullptr;
+    if (!always && c->prebuilt_functions->inline_cost(s) > max) {
+        if (e->measures_inline_cost && !e->reduces_functions)
+            return nullptr;
+        const uint32_t cost = c->prebuilt_functions->optimized_cost(s);
+        /* (a call does not save the most of a large one: not asked) */
+        if (cost > optimized_max &&
+            (!site || cost > INLINE_SITE_FACTOR * optimized_max ||
+             vir::inline_optimized_cost(g, site) > optimized_max))
+            return nullptr;
+    }
     /* a callee that calls setjmp is not inlined, as the walker's rule and
        LLVM's: in the caller, promotion would keep in registers what a
        longjmp to the copy's setjmp finds in memory */
@@ -493,10 +502,14 @@ static void virbuild_function_reduce(CodegenContext *e, uint32_t s)
     auto *c = e->compile_context;
     const uint32_t cost =
         std::min(virbuild_optimized_cost(e, s), UINT32_MAX - 1);
-    if (cost == UINT32_MAX - 1 || e->vir_failure_reason || vir::is_failed())
+    if (cost == UINT32_MAX - 1 || e->vir_failure_reason || vir::is_failed()) {
         c->prebuilt_functions->optimized_cost_set(s, UINT32_MAX - 1);
-    else
-        c->prebuilt_functions->reduced_set(s, &e->vir_builder->f, cost);
+        return;
+    }
+    c->prebuilt_functions->reduced_set(s, &e->vir_builder->f, cost);
+    /* (the objects of what was inlined are its own now: -fstack-protector) */
+    if (e->unit->options->sprot && e->walk_state->stack_pointer_needed)
+        c->prebuilt_functions->stack_object_note(s);
 }
 
 VPRIV void virbuild_functions_reduce(CodegenContext *e)
@@ -582,10 +595,12 @@ VPRIV bool virbuild_pass_inline_found(CodegenContext *e)
         return false;
     vir::Function *f = &e->vir_builder->f;
     bool any = false;
-    for (uint32_t i = f->constant_count; i < f->insn_count && !any; i++)
+    for (uint32_t i = f->constant_count; i < f->insn_count && !any; i++) {
+        const vir::CallSite site = {.f = f, .insn = i};
         any = vir::op_is_call(f->insns[i].op) &&
               f->insns[f->insns[i].a].op == vir::Op::Symaddr &&
-              virbuild_inline_callee(e, f->insns[f->insns[i].a].a);
+              virbuild_inline_callee(e, f->insns[f->insns[i].a].a, &site);
+    }
     if (!any)
         return false;
     uint32_t made = 0;

@@ -493,42 +493,6 @@ Value FunctionBuilder::bits(vir::Op op, Value a, uint16_t flags)
         op, a.type, flags, a);
 }
 
-/* the one bits of an i32 or i64; without the instruction, the sums of
-   neighbouring bit fields */
-Value FunctionBuilder::population(Value x, bool instruction)
-{
-    if (instruction)
-        return bits(vir::Op::Popcnt, x);
-    vir::Type t = x.type;
-    auto of = [&](Binary what, Value l, Value m) {
-        return binary(what, l, m, false, false);
-    };
-    auto repeated = [&](uint64_t v) {
-        if (t == vir::Type::I32)
-            v = static_cast<uint32_t>(v);
-        return integer(t, static_cast<int64_t>(v));
-    };
-    auto shifted = [&](Value y, uint64_t by) {
-        return of(Binary::Shr, y, repeated(by));
-    };
-    Value halves = shifted(x, 1);
-    Value odd_bits = of(Binary::And, halves, repeated(0x5555555555555555));
-    x = of(Binary::Sub, x, odd_bits);
-    Value pairs = repeated(0x3333333333333333);
-    Value low_pairs = of(Binary::And, x, pairs);
-    Value quarters = shifted(x, 2);
-    Value high_pairs = of(Binary::And, quarters, pairs);
-    x = of(Binary::Add, low_pairs, high_pairs);
-    Value nibbles = shifted(x, 4);
-    Value summed = of(Binary::Add, x, nibbles);
-    x = of(Binary::And, summed, repeated(0x0f0f0f0f0f0f0f0f));
-    uint64_t top = 56;
-    if (t == vir::Type::I32)
-        top = 24;
-    Value bytes = of(Binary::Mul, x, repeated(0x0101010101010101));
-    return shifted(bytes, top);
-}
-
 /* x o y (o: Add, Sub or Mul; x and y as i64) in infinite precision,
    `stored` its low bits (i64); whether type `to` does not hold it */
 Value FunctionBuilder::mixed_overflow(Binary o, Signed x, Signed y, Scalar to,
@@ -908,6 +872,7 @@ Place FunctionBuilder::unit_piece(const Place &p, uint32_t done)
         piece.address = offset(p.address, static_cast<int64_t>(done));
     piece.scalar = unit_scalar(bytes);
     piece.width = 0;
+    piece.tag = AliasTag::Anything;
     return piece;
 }
 
@@ -952,10 +917,12 @@ Value FunctionBuilder::load(const Place &p)
         t == vir::Type::I32) {
         if (scalar_is_signed(p.scalar))
             flags |= vir::VirInsnFlagMs;
-        Value wide = emit<vir::Op::Load>(vir::Type::I64, flags, p.address, 0);
+        Value wide = emit<vir::Op::Load>(vir::Type::I64, flags, p.address,
+                                         static_cast<uint32_t>(p.tag));
         return emit<vir::Op::Trunc>(0, wide);
     }
-    return emit<vir::Op::Load>(t, flags, p.address, 0);
+    return emit<vir::Op::Load>(t, flags, p.address,
+                               static_cast<uint32_t>(p.tag));
 }
 
 /* a vector access's width field is its lane's size (SPEC-vir.md 7.5.1) */
@@ -1198,7 +1165,8 @@ void FunctionBuilder::store(const Place &p, Value v)
         }
         return;
     }
-    emit<vir::Op::Store>(memory_flags(p), p.address, v, 0);
+    emit<vir::Op::Store>(memory_flags(p), p.address, v,
+                         static_cast<uint32_t>(p.tag));
 }
 
 Value FunctionBuilder::binary(Binary op, Value a, Value b, bool is_signed,

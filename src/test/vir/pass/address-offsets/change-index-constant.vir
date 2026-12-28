@@ -19,4 +19,4 @@ b0:
   v6:i64 = ext.4u v5
   ret v6
 }
-+; pass address-offsets @f: changed, 0 instructions
++; pass address-offsets @f: changed, 10 instructions

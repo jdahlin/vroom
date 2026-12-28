@@ -407,6 +407,8 @@ struct CodegenUnit {
         inline_parameter_reads; /* parameter references outside a direct (void)param discard */
     uint8_t *
         once; /* VIR lowering on: per function, bit 0 when its one reference is a direct call (codegen_function_once_flags), bit 1 when it calls setjmp (prepass); else NULL */
+    /* per symbol: a static variable whose loads are its initial value (codegen_unwritten_statics); or NULL */
+    uint8_t *unwritten_statics;
     /* VIR lowering on (with once): the direct call graph the prepass records, per
 	   function its size with the callees it inlines and its recursion group, computed
 	   on first use (codegen_inline_size, codegen_recursion_group) */
@@ -504,6 +506,8 @@ struct CodegenValue {
     uint8_t kind; /* V_* */
     uint8_t register_number,
         register_high; /* CODEGEN_VALUE_REGISTER: r; CODEGEN_VALUE_REGISTER_PAIR: r (low), r2 (high) */
+    uint8_t
+        align_log2; /* of a value in memory: what its address is aligned to (0: not known) */
     uint32_t reference; /* CODEGEN_VALUE_ADDRESS */
     I128
         integer; /* CODEGEN_VALUE_CONSTANT value / CODEGEN_VALUE_ADDRESS addend */
@@ -641,6 +645,8 @@ struct CodegenContext {
     bool access_is_pointer; /* ... and whether it is of a pointer type */
     cc::AstQualifiedType
         copied_vector; /* the 16-byte vector type a copy moves, or 0 */
+    uint32_t copied_from_align,
+        copied_to_align; /* ... and what its two addresses are aligned to */
     uint32_t
         current_location; /* innermost statement being generated (diagnostics) */
     uint32_t reuse_from,
@@ -1008,6 +1014,15 @@ struct CodegenLvalue {
     int64_t record_offset;
     uint64_t record_size;
 };
+
+/* the next copy moves a vector of type t from an address aligned to 1 << from_log2 to one aligned to `to` */
+inline void codegen_copied_vector_set(CodegenContext *e, cc::AstQualifiedType t,
+                                      uint32_t from_log2, uint32_t to)
+{
+    e->copied_vector = t;
+    e->copied_from_align = 1U << from_log2;
+    e->copied_to_align = std::max(to, 1U);
+}
 
 /* a member or an element `bytes` into the object at l: aligned as far as that offset keeps l's alignment */
 static inline void codegen_lvalue_advance(CodegenLvalue *l, uint64_t bytes)
@@ -1787,6 +1802,8 @@ VPRIV bool codegen_target_supports_bitint(cc::Unit *c);
 VPRIV void codegen_function_walk_ensure(CodegenUnit *unit, cc::Unit *c,
                                         uint32_t s);
 VPRIV uint8_t *codegen_function_once_flags(cc::Unit *c);
+/* unwritten-statics.cpp */
+VPRIV uint8_t *codegen_unwritten_statics(cc::Unit *c);
 #ifndef WALK_INLINE_ONCE_MAX
 #define WALK_INLINE_ONCE_MAX                                                   \
     4000 /* under VIR: a static function with one call */

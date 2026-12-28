@@ -6,12 +6,12 @@
 // STAGE: address-clone
 // CHECK: add_one: ptradd @b, 0
 // CHECK: add_one: ptradd @a, 0
-// CHECK: add_one: ext.4s v\d+
+// CHECK: add_one: ext.4s v\d\d+
 // CHECK-NEXT: add_one: mul v\d+, 4
 // CHECK-NEXT: add_one: ptradd v\d+, v\d+
 float a[32000], b[32000];
-void add_one(void)
+void add_one(int count)
 {
-    for (int i = 0; i < 32000; i++)
+    for (int i = 0; i < count; i++)
         a[i] = b[i] + 1.0f;
 }

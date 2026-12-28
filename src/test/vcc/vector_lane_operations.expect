@@ -1,0 +1,9 @@
+vtest-expect exit=0
+signed_bytes 0 0 0
+unsigned_bytes 0 0 0
+signed_words 0 0 0
+unsigned_words 0 0 0
+signed_dwords 0 0 0
+unsigned_dwords 0 0 0
+-763270
+712359

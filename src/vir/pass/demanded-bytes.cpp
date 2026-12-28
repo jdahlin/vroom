@@ -15,7 +15,7 @@
  * Backwards, to a fixed point, in f->scratch: the bytes of each value that are read, 0, 1, 2, 4 or
  * 8.  A narrow store or return reads its own; the low bytes of a sum, a difference, a product or a
  * bitwise operation take only those of the operands, a right shift by a constant as many bits
- * more; a call an argument's lower half, where the type has no more; an extension reads its source, a mask the bytes it has; the arguments of a jump what the
+ * more and a left shift as many fewer (`(uint64_t)mask << 32` of an int: not its sign); a call an argument's lower half, where the type has no more; an extension reads its source, a mask the bytes it has; the arguments of a jump what the
  * parameters are read for.  Any other reader reads all of it.
  *
  * An extension to 64 bits that is not needed becomes ext.4u, no instruction on either target.  An
@@ -117,10 +117,14 @@ struct Demand {
             raise(in.a, n);
             raise(in.b, n);
             return true;
-        case vir::Op::Shl:
-            raise(in.a, n);
+        case vir::Op::Shl: {
+            uint32_t read = n;
+            if (n && word_constant(f, in.b, &k) && k < uint64_t{8} * n)
+                read = bytes_of(8 * n - static_cast<uint32_t>(k));
+            raise(in.a, read);
             raise(in.b, EveryByte);
             return true;
+        }
         case vir::Op::Lshr:
         case vir::Op::Ashr:
             if (!word_constant(f, in.b, &k) || k >= 64)
@@ -269,7 +273,9 @@ bool demanded_bytes_run(vir::Function *f, vir::PassContext *ctx)
             continue;
         }
         if (may_be_marked_no_wrap(in.op) && is_word(in.type) &&
-            demand.bytes[i] < vir::type_size(in.type))
+            (demand.bytes[i] < vir::type_size(in.type) ||
+             (in.op == vir::Op::Shl &&
+              demand.bytes[in.a] < vir::type_size(in.type))))
             in.flags = 0;
         vir::OperandIterator it = vir::operand_iterator(f, &in, false);
         while ((p = vir::operand_iterator_next(&it)))

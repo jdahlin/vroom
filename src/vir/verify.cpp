@@ -731,6 +731,23 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
         }
     }
     /* T6 */
+    if (op == vir::Op::Carry) {
+        const vir::Op of = f->insns[in->a].op;
+
+        if (in->a + 1 != f->blocks[b].first + i ||
+            (of != vir::Op::Add && of != vir::Op::Sub && of != vir::Op::Addc &&
+             of != vir::Op::Subb)) {
+            vir::verify_fail(v, "T6", b, i,
+                             "carry: not right behind the add, sub, addc or "
+                             "subb it reads");
+            return;
+        }
+    }
+    if ((op == vir::Op::Addc || op == vir::Op::Subb) &&
+        opty[2] != vir::Type::I32) {
+        vir::verify_fail(v, "T2", b, i, "%s: the carry is no i32", oi->name);
+        return;
+    }
     if (op == vir::Op::Proj) {
         const vir::Insn *pr = &f->insns[in->a];
         uint32_t n = 0;

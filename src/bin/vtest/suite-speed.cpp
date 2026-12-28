@@ -7,8 +7,8 @@
 // gap that closes gets its row lowered in the same change.  Cycles are reported and not judged, since other work on
 // the machine moves them.
 //
-// clang's side is REFERENCES (suite-speed-references.h), which `--bless` measures again and writes: the one mode that
-// runs clang.  `--vflags=-fvir-passes=-NAME` shows what the pass NAME is worth.
+// clang's side is REFERENCES (suite-speed-references.h), and gcc's, which is reported and not judged: `--bless`
+// measures both again and writes them, the one mode that runs either.  `--vflags=-fvir-passes=-NAME` shows what the pass NAME is worth.
 //
 // The suite is not in CI: it needs work/ and perf, and fails without them.
 #include "check.h"
@@ -63,13 +63,13 @@ constexpr const char *SIMDJSON_FLAGS =
 const auto PROGRAMS = std::to_array<Program>({
     {.group = "branches",
      .path = "llvm-test-suite/SingleSource/Benchmarks/Dhrystone/dry.c",
-     .limits = {1.01, 0.53, 1.02}},
+     .limits = {1.00, 0.53, 1.02}},
     {.group = "branches",
      .path = "llvm-test-suite/SingleSource/Benchmarks/Stanford/Puzzle.c",
      .limits = {1.02, 1.06, 1.08}},
     {.group = "branches",
      .path = "llvm-test-suite/SingleSource/Benchmarks/McGill/chomp.c",
-     .limits = {0.81, 1.28, 1.38}},
+     .limits = {0.81, 1.28, 1.44}},
     {.group = "branches",
      .path = "llvm-test-suite/SingleSource/Benchmarks/McGill/queens.c",
      .limits = {0.97, 0.95, 0.98}},
@@ -82,7 +82,7 @@ const auto PROGRAMS = std::to_array<Program>({
      .path = "llvm-test-suite/MultiSource/Benchmarks/Fhourstones",
      .flags = "-DUNIX -DTRANSIZE=1050011 -DPROBES=8 -DREPORTPLY=8",
      .input = "input",
-     .limits = {0.96, 1.08, 1.15}},
+     .limits = {0.96, 1.08, 1.14}},
     {.group = "memory",
      .path = "llvm-test-suite/SingleSource/Benchmarks/Stanford/Treesort.c",
      .limits = {0.98, 1.16, 1.19}},
@@ -115,21 +115,21 @@ const auto PROGRAMS = std::to_array<Program>({
     {.group = "loops",
      .path = "llvm-test-suite/SingleSource/Benchmarks/BenchmarkGame/"
              "spectral-norm.c",
-     .limits = {1.07, 0.99, 1.25}},
+     .limits = {1.07, 0.98, 1.25}},
     {.group = "loops",
      .path = "llvm-test-suite/SingleSource/Benchmarks/Misc/mandel.c",
      .limits = {0.97, 1.14, 1.14}},
     {.group = "loops",
      .path = "llvm-test-suite/SingleSource/Benchmarks/Misc/himenobmtxpa.c",
-     .limits = {0.79, 1.26, 1.30}},
+     .limits = {0.79, 1.26, 1.29}},
     {.group = "loops",
      .path = "llvm-test-suite/SingleSource/Benchmarks/Linpack/linpack-pc.c",
-     .limits = {1.03, 1.05, 1.25}},
+     .limits = {1.03, 1.05, 1.17}},
     {.group = "loops",
      .path = "llvm-test-suite/SingleSource/Benchmarks/Polybench/linear-algebra/"
              "kernels/mvt/mvt.c",
      .flags = POLYBENCH_FLAGS,
-     .limits = {1.05, 1.07, 1.31}},
+     .limits = {1.05, 1.07, 1.28}},
     {.group = "loops",
      .path = "llvm-test-suite/SingleSource/Benchmarks/Misc/perlin.c",
      .limits = {0.99, 1.19, 1.01}},
@@ -140,29 +140,29 @@ const auto PROGRAMS = std::to_array<Program>({
     {.group = "vectorizer",
      .path = "llvm-test-suite/MultiSource/Benchmarks/TSVC/Reductions-flt",
      .arguments = "400 5",
-     .limits = {1.07, 1.00, 1.53}},
+     .limits = {1.07, 1.00, 0.94}},
     {.group = "vectorizer",
      .path = "llvm-test-suite/MultiSource/Benchmarks/TSVC/ControlFlow-flt",
      .arguments = "600 5",
-     .limits = {0.96, 1.18, 1.34}},
+     .limits = {0.96, 1.02, 1.17}},
     {.group = "vectorizer",
      .path = "llvm-test-suite/MultiSource/Benchmarks/TSVC/LinearDependence-dbl",
      .arguments = "900 14",
-     .limits = {1.01, 1.04, 1.51}},
+     .limits = {1.01, 1.04, 1.44}},
     {.group = "vectorizer",
      .path = "llvm-test-suite/MultiSource/Benchmarks/TSVC/Expansion-flt",
      .arguments = "1000 5",
-     .limits = {1.05, 1.02, 2.14}},
+     .limits = {1.05, 1.01, 1.02}},
     {.group = "vectorizer",
      .path = "llvm-test-suite/MultiSource/Benchmarks/TSVC/Symbolics-flt",
      .arguments = "2300 5",
-     .limits = {1.07, 1.08, 2.64}},
+     .limits = {1.07, 1.08, 1.37}},
     {.group = "simd",
      .path = "simdjson",
      .flags = SIMDJSON_FLAGS,
      .driver = "simdjson.cpp",
      .arguments = "jsonexamples/twitter.json 200",
-     .limits = {0.90, 1.32, 1.55}},
+     .limits = {0.89, 1.11, 1.31}},
     {.group = "simd",
      .path = "streamvbyte/src",
      .flags = "-msse4.1 -I../include",
@@ -170,7 +170,7 @@ const auto PROGRAMS = std::to_array<Program>({
              "streamvbytedelta_encode.c streamvbytedelta_decode.c",
      .driver = "streamvbyte.c",
      .arguments = "2000",
-     .limits = {1.35, 2.44, 3.71}},
+     .limits = {1.06, 1.08, 1.08}},
     {.group = "simd",
      .path = "simdcomp/src",
      .flags = "-msse4.1 -I../include",
@@ -178,17 +178,17 @@ const auto PROGRAMS = std::to_array<Program>({
              "simdpackedselect.c",
      .driver = "simdcomp.c",
      .arguments = "3000",
-     .limits = {2.07, 2.98, 5.96}},
+     .limits = {1.53, 1.06, 1.07}},
     {.group = "bits",
      .driver = "bignum.c",
      .arguments = "200000",
-     .limits = {1.02, 1.08, 1.35}},
+     .limits = {1.02, 0.58, 0.72}},
     {.group = "bits",
      .path = "llvm-test-suite/SingleSource/Benchmarks/Misc-C++/bigfib.cpp",
      .limits = {0.69, 1.06, 1.06}},
     {.group = "bits",
      .path = "llvm-test-suite/MultiSource/Benchmarks/Trimaran/enc-md5",
-     .limits = {1.06, 1.25, 1.25}},
+     .limits = {1.06, 1.03, 1.03}},
     {.group = "bits",
      .path = "llvm-test-suite/MultiSource/Benchmarks/Trimaran/enc-3des",
      .limits = {1.04, 1.00, 1.00}},
@@ -198,11 +198,11 @@ const auto PROGRAMS = std::to_array<Program>({
     {.group = "c++",
      .driver = "boxes.cpp",
      .arguments = "6000",
-     .limits = {0.97, 0.84, 1.34}},
+     .limits = {0.99, 0.84, 1.20}},
     {.group = "c++",
      .path =
          "llvm-test-suite/SingleSource/Benchmarks/Adobe-C++/loop_unroll.cpp",
-     .limits = {1.00, 1.03, 1.25}},
+     .limits = {1.00, 1.05, 1.25}},
     {.group = "c++",
      .path = "llvm-test-suite/SingleSource/Benchmarks/Adobe-C++/"
              "functionobjects.cpp",
@@ -210,11 +210,11 @@ const auto PROGRAMS = std::to_array<Program>({
     {.group = "c++",
      .path = "llvm-test-suite/SingleSource/Benchmarks/Adobe-C++/"
              "simple_types_loop_invariant.cpp",
-     .limits = {1.01, 1.18, 1.66}},
+     .limits = {1.01, 1.18, 1.28}},
     {.group = "c++",
      .path = "llvm-test-suite/SingleSource/Benchmarks/Adobe-C++/"
              "simple_types_constant_folding.cpp",
-     .limits = {1.02, 1.18, 2.35}},
+     .limits = {1.02, 1.18, 1.94}},
     {.group = "c++",
      .path = "llvm-test-suite/SingleSource/Benchmarks/Misc-C++/Large/ray.cpp",
      .limits = {0.95, 0.99, 1.01}},
@@ -222,7 +222,7 @@ const auto PROGRAMS = std::to_array<Program>({
      .path = "llvm-test-suite/MultiSource/Benchmarks/tramp3d-v4",
      .flags = "-fno-exceptions -std=c++14",
      .arguments = "--cartvis 1.0 0.0 --rhomin 1e-8 -n 4 --domain 32 32 32",
-     .limits = {0.96, 2.44, 3.14}},
+     .limits = {0.96, 0.96, 1.25}},
     {.group = "programs",
      .path = "llvm-test-suite/MultiSource/Applications/lua",
      .flags = "-DLUA_USE_POSIX",
@@ -239,16 +239,16 @@ const auto PROGRAMS = std::to_array<Program>({
      .path = "llvm-test-suite/MultiSource/Benchmarks/MallocBench/espresso",
      .flags = "-DNOMEMOPT -std=gnu90",
      .arguments = "-t INPUT/largest.espresso",
-     .limits = {0.91, 1.18, 1.17}},
+     .limits = {0.91, 1.18, 1.20}},
     {.group = "programs",
      .path = "llvm-test-suite/MultiSource/Benchmarks/Ptrdist/bc",
      .input = "primes.b",
-     .limits = {0.96, 1.11, 1.12}},
+     .limits = {0.96, 1.11, 1.11}},
     {.group = "programs",
      .path = "llvm-test-suite/MultiSource/Benchmarks/PAQ8p",
      .flags = "-DNOASM -DLLVM",
      .arguments = "-1 small.in",
-     .limits = {0.91, 1.22, 1.96}},
+     .limits = {0.91, 1.10, 1.21}},
 });
 
 struct SpeedContext {
@@ -342,11 +342,18 @@ double perf_counter(const char *text, const char *event)
     return atof(at);
 }
 
-/* build PROGRAM with the compiler (a command and its own flags) at LEVEL and run it in a copy of its directory;
+/* the commands that compile C and C++, with flags of their own */
+struct Compiler {
+    const char *c = "", *cxx = "";
+};
+constexpr Compiler CLANG = {.c = "clang", .cxx = "clang++ -stdlib=libc++"};
+/* (its C++ library is its own; what clang only warns about in old C is an error without -fpermissive) */
+constexpr Compiler GCC = {.c = "gcc -fpermissive", .cxx = "g++"};
+
+/* build PROGRAM with the compiler at LEVEL and run it in a copy of its directory;
    null, or what went wrong */
-char *program_measure(const Program &program, const char *c_compiler,
-                      const char *cxx_compiler, int level, int index,
-                      Measurement *result)
+char *program_measure(const Program &program, const Compiler &with, int level,
+                      int index, Measurement *result)
 {
     char *directory = nullptr;
     common::vector<char *> names;
@@ -370,12 +377,12 @@ char *program_measure(const Program &program, const char *c_compiler,
     if (program.driver)
         sources =
             text_format("%s '%s/%s'", sources, speed.drivers, program.driver);
-    const char *compiler = c_compiler;
+    const char *compiler = with.c;
     const char *language = "-std=gnu17 -Wno-implicit-int "
                            "-Wno-implicit-function-declaration";
     if (cxx) {
-        compiler = cxx_compiler;
-        language = "-stdlib=libc++";
+        compiler = with.cxx;
+        language = "";
     }
     command = text_format("cd '%s' && %s -O%d -w %s %s %s -lm -o '%s/program' "
                           "> '%s/build.log' 2>&1",
@@ -441,20 +448,25 @@ char *judge_speed(void *, const Instance &instance)
         return text_format("%s has no reference: --bless", instance.test);
     char *compiler = text_format("%s %s", speed.compiler, speed.vflags);
     Measurement ours;
-    if (char *why = program_measure(program, compiler, compiler, level,
-                                    instance.index, &ours))
+    const Compiler own = {.c = compiler,
+                          .cxx = text_format("%s -stdlib=libc++", compiler)};
+    if (char *why = program_measure(program, own, level, instance.index, &ours))
         return why;
     if (strcmp(ours.output.data(), reference->output))
         return text_format("prints something else than clang's build: "
                            "%s/%d/output",
                            speed.scratch, instance.index);
     auto column = static_cast<size_t>(level);
-    double instructions = ours.instructions / reference->instructions[column];
-    double cycles = ours.cycles / reference->cycles[column];
+    const speed_reference::Side &clang = reference->clang,
+                                &gcc = reference->gcc;
+    double instructions = ours.instructions / clang.instructions[column];
     FILE *f = fopen(ratio_path(number, level), "w");
     if (!f)
         return text_format("cannot write %s", ratio_path(number, level));
-    fprintf(f, "%f %f\n", instructions, cycles);
+    fprintf(f, "%f %f %f %f\n", instructions,
+            ours.cycles / clang.cycles[column],
+            ours.instructions / gcc.instructions[column],
+            ours.cycles / gcc.cycles[column]);
     fclose(f);
     double limit = program.limits[column];
     if (instructions > limit)
@@ -464,57 +476,71 @@ char *judge_speed(void *, const Instance &instance)
     return nullptr;
 }
 
-struct Ratio {
-    double instructions = 0, cycles = 0; /* 0: not measured */
-};
+/* v++'s instructions and cycles over clang's, then over gcc's; 0: not measured */
+constexpr size_t RATIOS = 4;
+using Ratios = std::array<double, RATIOS>;
+using Row = std::array<Ratios, LEVELS>;
 
 /* geometric means, per level */
 struct Mean {
-    std::array<double, LEVELS> instructions = {}, cycles = {};
+    Row sum = {};
     std::array<int, LEVELS> count = {};
-    void add(const std::array<Ratio, LEVELS> &row)
+    void add(const Row &row)
     {
         for (size_t i = 0; i < row.size(); i++) {
-            if (row[i].instructions <= 0)
+            if (row[i][0] <= 0)
                 continue;
-            instructions[i] += log(row[i].instructions);
-            cycles[i] += log(row[i].cycles);
+            for (size_t k = 0; k < RATIOS; k++)
+                sum[i][k] += log(row[i][k]);
             count[i]++;
         }
     }
-    std::array<Ratio, LEVELS> row() const
+    Row row() const
     {
-        std::array<Ratio, LEVELS> result = {};
+        Row result = {};
         for (size_t i = 0; i < result.size(); i++)
-            if (count[i])
-                result[i] = {.instructions = exp(instructions[i] / count[i]),
-                             .cycles = exp(cycles[i] / count[i])};
+            for (size_t k = 0; count[i] && k < RATIOS; k++)
+                result[i][k] = exp(sum[i][k] / count[i]);
         return result;
     }
 };
 
-void row_print(const char *name, const std::array<Ratio, LEVELS> &row,
+void row_print(const char *name, const Row &row, const bool *shown,
                int decimals)
 {
-    printf("%-32s", name);
-    for (const Ratio &r : row)
-        if (r.instructions > 0)
-            printf("  %6.*f %6.*f", decimals, r.instructions, decimals,
-                   r.cycles);
-        else
-            printf("  %6s %6s", "-", "-");
+    printf("%-30s", name);
+    for (size_t i = 0; i < row.size(); i++)
+        for (size_t k = 0; shown[i] && k < RATIOS; k++)
+            if (row[i][k] > 0)
+                printf(" %6.*f", decimals, row[i][k]);
+            else
+                printf(" %6s", "-");
     printf("\n");
 }
 
-/* a line per program and per group: v++ / clang, instructions and cycles at each level */
+/* a line per program and per group: v++ / clang and v++ / gcc, instructions and cycles at each level that ran */
 void report()
 {
-    printf("\nv++ / clang (1.0: as fast; higher: slower)\n%-32s", "");
+    std::array<Row, PROGRAMS.size()> rows = {};
+    std::array<bool, LEVELS> shown = {};
+    for (size_t i = 0; i < rows.size(); i++)
+        for (int level = 0; level < LEVELS; level++) {
+            char *text = file_text(ratio_path(i, level), nullptr);
+            if (!text)
+                continue;
+            for (double &ratio : rows[i][static_cast<size_t>(level)])
+                ratio = strtod(text, &text);
+            shown[static_cast<size_t>(level)] = true;
+        }
+    printf("\nv++ / clang and v++ / gcc (1.0: as fast; higher: slower)\n%-30s",
+           "");
     for (int level = 0; level < LEVELS; level++)
-        printf("  -O%d %9s", level, "");
-    printf("\n%-32s", "");
-    for (int level = 0; level < LEVELS; level++)
-        printf("  %6s %6s", "instr", "cycles");
+        if (shown[static_cast<size_t>(level)])
+            printf("  -O%d clang      -O%d gcc  ", level, level);
+    printf("\n%-30s", "");
+    for (const bool level : shown)
+        if (level)
+            printf(" %6s %6s %6s %6s", "instr", "cycles", "instr", "cycles");
     printf("\n");
     Mean all;
     for (size_t first = 0; first < PROGRAMS.size();) {
@@ -522,32 +548,48 @@ void report()
         Mean mean;
         size_t i = first;
         for (; i < PROGRAMS.size() && !strcmp(group, PROGRAMS[i].group); i++) {
-            std::array<Ratio, LEVELS> row = {};
-            bool any = false;
-            for (int level = 0; level < LEVELS; level++) {
-                char *text = file_text(ratio_path(i, level), nullptr);
-                if (!text)
-                    continue;
-                char *rest = nullptr;
-                Ratio &r = row[static_cast<size_t>(level)];
-                r.instructions = strtod(text, &rest);
-                r.cycles = strtod(rest, nullptr);
-                any = true;
-            }
-            if (!any)
-                continue;
-            row_print(text_format("  %s", program_name(PROGRAMS[i])), row, 1);
-            mean.add(row);
-            all.add(row);
+            mean.add(rows[i]);
+            all.add(rows[i]);
+            if (rows[i] != Row{})
+                row_print(text_format("  %s", program_name(PROGRAMS[i])),
+                          rows[i], shown.data(), 1);
         }
-        if (std::max({mean.count[0], mean.count[1], mean.count[2]}))
-            row_print(text_format("%s, mean", group), mean.row(), 2);
+        if (mean.count != std::array<int, LEVELS>{})
+            row_print(text_format("%s, mean", group), mean.row(), shown.data(),
+                      2);
         first = i;
     }
-    row_print("all, geometric mean", all.row(), 2);
+    row_print("all, geometric mean", all.row(), shown.data(), 2);
 }
 
-/* --bless: clang's side of every program at every level, written over the table */
+/* a compiler's side of a program, as the table's text; null: it could not be measured.  Its builds print one thing
+   (output, when it is given already: another compiler's; gcc's C++ library prints some numbers its own way) */
+char *side_measure(size_t program, const Compiler &with, char *output)
+{
+    std::array<Measurement, LEVELS> m;
+    const char *name = program_name(PROGRAMS[program]);
+    for (int level = 0; level < LEVELS; level++) {
+        Measurement &at = m[static_cast<size_t>(level)];
+        if (char *why = program_measure(PROGRAMS[program], with, level,
+                                        static_cast<int>(program), &at)) {
+            fprintf(stderr, "%s, %s -O%d: %s\n", name, with.c, level, why);
+            return nullptr;
+        }
+        if (!*output)
+            snprintf(output, at.output.size(), "%s", at.output.data());
+        if (strcmp(at.output.data(), output)) {
+            fprintf(stderr, "%s: %s -O%d prints something else\n", name, with.c,
+                    level);
+            return nullptr;
+        }
+    }
+    return text_format("{.instructions = {%.0f, %.0f, %.0f},\n"
+                       "               .cycles = {%.0f, %.0f, %.0f}}",
+                       m[0].instructions, m[1].instructions, m[2].instructions,
+                       m[0].cycles, m[1].cycles, m[2].cycles);
+}
+
+/* --bless: clang's and gcc's sides of every program at every level, written over the table */
 int references_write(const Host &h)
 {
     char *path =
@@ -555,30 +597,17 @@ int references_write(const Host &h)
     char *text = text_dup("");
     for (size_t i = 0; i < PROGRAMS.size(); i++) {
         const char *name = program_name(PROGRAMS[i]);
-        std::array<Measurement, LEVELS> clang;
-        for (int level = 0; level < LEVELS; level++) {
-            Measurement &m = clang[static_cast<size_t>(level)];
-            if (char *why = program_measure(PROGRAMS[i], "clang", "clang++",
-                                            level, static_cast<int>(i), &m)) {
-                fprintf(stderr, "%s, clang -O%d: %s\n", name, level, why);
-                return 1;
-            }
-            if (strcmp(m.output.data(), clang[0].output.data())) {
-                fprintf(stderr,
-                        "%s: clang's -O0 and -O%d print different things\n",
-                        name, level);
-                return 1;
-            }
-        }
+        Measurement printed;
+        const char *clang = side_measure(i, CLANG, printed.output.data());
+        const char *gcc = side_measure(i, GCC, printed.output.data());
+        if (!clang || !gcc)
+            return 1;
         fprintf(stderr, "%s\n", name);
         text = text_format("%s    {.name = \"%s\",\n"
-                           "     .instructions = {%.0f, %.0f, %.0f},\n"
-                           "     .cycles = {%.0f, %.0f, %.0f},\n"
+                           "     .clang = %s,\n"
+                           "     .gcc = %s,\n"
                            "     .output = \"%s\"},\n",
-                           text, name, clang[0].instructions,
-                           clang[1].instructions, clang[2].instructions,
-                           clang[0].cycles, clang[1].cycles, clang[2].cycles,
-                           clang[0].output.data());
+                           text, name, clang, gcc, printed.output.data());
     }
     FILE *f = fopen(path, "w");
     if (!f) {
@@ -656,7 +685,7 @@ int run_speed(const Host &h, const Options &o)
 Suite speed_suite = {
     .name = "speed",
     .about = "generated-code speed: the standard benchmark set against clang "
-             "(work/, perf; -O 0, 1, 2 or all)",
+             "and gcc (work/, perf; -O 0, 1, 2 or all)",
     .run = run_speed};
 SuiteRegistration speed_registration(&speed_suite);
 

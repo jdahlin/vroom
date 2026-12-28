@@ -1188,6 +1188,13 @@ def x86_row(row):
     return (row['spelling'], ''.join(codes), mnemonic, form, row['features'])
 
 
+# SSE2's lane operations clang has as generic builtins (__builtin_elementwise_min,
+# _add_sat, ...), for the C front end: no program can spell a name with a space
+X86_LANE_OPERATIONS = ('pminub', 'pmaxub', 'pminsw', 'pmaxsw',
+                       'paddsb', 'paddsw', 'paddusb', 'paddusw',
+                       'psubsb', 'psubsw', 'psubusb', 'psubusw')
+
+
 def x86_instruction_rows(reader):
     """the (spelling, signature, mnemonic, form, feature) rows, and a comment
     for each builtin that is not generated"""
@@ -1212,6 +1219,8 @@ def x86_instruction_rows(reader):
             if made[3] not in dict(X86_FORMS):
                 raise ValueError(f'{name}: unknown form {made[3]}')
             rows.append(made)
+    rows += [(' ' + name, 'BBB', name, 'Binary', 'sse2')
+             for name in X86_LANE_OPERATIONS]
     return rows, skipped
 
 

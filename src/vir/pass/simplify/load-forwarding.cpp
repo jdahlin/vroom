@@ -204,11 +204,14 @@ bool bytes_are_unwritten(const State *state, uint32_t lo, uint32_t hi,
             continue;
         if (in->op != vir::Op::Store)
             return false;
-        /* (a plain store of another alias tag than the bytes' own does not write them) */
-        if (!(in->flags & vir::VirInsnFlagVol) &&
-            !vir::may_alias(tag, vir::access_tag(in)))
-            continue;
+        /* (a plain store of another alias tag than the bytes' own does not write them; to the same
+           address, a program that reads them as two types, it does, as in LLVM) */
         address_decompose(state, in->a, &b);
+        if (!(in->flags & vir::VirInsnFlagVol) &&
+            !vir::may_alias(tag, vir::access_tag(in)) &&
+            (b.base != address->base || b.slot != address->slot ||
+             b.off != address->off))
+            continue;
         auto sw = static_cast<int64_t>(access_bytes(f, in));
         /* (a wider access than the scalar global is not inside it: an int store through a
            pointer leaves a char global alone) */

@@ -55,7 +55,11 @@ enum class LibraryFunction : uint8_t {
     Ceil,
     Ceilf,
     Trunc,
-    Truncf
+    Truncf,
+    Pow,
+    Powf,
+    Powi, /* the run-time library's: a power of an int */
+    Powif
 };
 /* a function of the C library that math-calls computes: its arguments and result have one type */
 struct MathFunction {
@@ -200,7 +204,9 @@ bool bisect_item(const vir::PassContext *ctx, const char *pass,
 /* flags of a registry row */
 enum {
     VirPassTargetFacts =
-        1 /* reads vir_target_facts_get (there is no such table yet) */
+        1, /* reads vir_target_facts_get (there is no such table yet) */
+    VirPassLate =
+        2 /* makes what holds only where it stands (a carry behind its sum): no pass that rewrites sums may follow */
 };
 
 struct PassInfo {
@@ -277,6 +283,7 @@ bool pair_compares_run(vir::Function *f, vir::PassContext *ctx);
 /* a block from which every path traps is marked cold, which puts it behind the others
    (vir/pass/cold-blocks.cpp) */
 bool cold_blocks_run(vir::Function *f, vir::PassContext *ctx);
+bool scaled_tests_run(vir::Function *f, vir::PassContext *ctx);
 bool step_compare_run(vir::Function *f, vir::PassContext *ctx);
 /* a number that a branch found equal to a constant is that behind it
    (vir/pass/tested-values.cpp) */
@@ -317,6 +324,13 @@ bool separate_loops_run(vir::Function *f, vir::PassContext *ctx);
 bool guard_loops_run(vir::Function *f, vir::PassContext *ctx);
 /* block parameters that carry a float's bits carry the float (float-parameters.cpp) */
 bool float_parameters_run(vir::Function *f, vir::PassContext *ctx);
+/* a sum of more than one word takes the carry of the word before from the flags (carry-chains.cpp) */
+bool sum_order_run(vir::Function *f, vir::PassContext *ctx);
+/* a float constant that a block reads more than once is loaded once */
+bool shared_constants_run(vir::Function *f, vir::PassContext *ctx);
+bool carry_chains_run(vir::Function *f, vir::PassContext *ctx);
+/* a number put together from bytes loaded side by side is one load (byte-loads.cpp) */
+bool byte_loads_run(vir::Function *f, vir::PassContext *ctx);
 /* shifts and ors that reverse a value's bytes: bswap (byte-swap.cpp) */
 bool byte_swap_run(vir::Function *f, vir::PassContext *ctx);
 /* what every round stores in one place is stored behind the loop (sink-loop-stores.cpp) */

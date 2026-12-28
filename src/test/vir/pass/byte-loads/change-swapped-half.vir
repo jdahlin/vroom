@@ -1,0 +1,36 @@
+; PASSES: canon,byte-loads
+; CHANGES: yes
+; two bytes, the highest first: what bswap leaves in the upper half is shifted down
+vir 1
+target x86_64-linux
+sig %s = (int, int) -> int
+func @f %s {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:ptr = ptradd v0, 1
+  v3:i32 = load.1u v2
+  v4:ptr = ptradd v0, 0
+  v5:i32 = load.1u v4
+  v6:i32 = shl v5, 8:i32
+  v7:i32 = or v3, v6
+  v8:i64 = ext.4u v7
+  ret v8
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:ptr = ptradd v0, 0
+  v3:i32 = load.2u v2
+  v4:i32 = bswap v3
+  v5:i32 = lshr v4, 16
+  v6:i64 = ext.4u v5
+  ret v6
+}
+; pass byte-loads @f: changed, 1 instructions

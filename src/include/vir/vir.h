@@ -287,7 +287,13 @@ enum class Op : uint8_t {
         125, /* WebAssembly with simd128: the instruction c names (arch/wasm/vector-operators.h) */
     Wasmeffect =
         126, /* WebAssembly: ... that traps or has an effect, or has three operands; the flags name it */
-    TargetFirst = 128, /* 128-255: target instructions introduced by lowering */
+    Addc =
+        127, /* x86-64: a + b + c, c the i32 0 or 1 that a word before carried */
+    Subb =
+        128, /* x86-64: a - b - c, c the i32 0 or 1 that a word before borrowed */
+    Carry =
+        129, /* x86-64: whether the add, sub, addc or subb a, right in front of it, carried or borrowed */
+    TargetFirst = 144, /* 144-255: target instructions introduced by lowering */
 };
 inline constexpr uint32_t op_count = 256;
 
@@ -1111,9 +1117,6 @@ unsigned value_leading_zero_bits(
     unsigned depth); /* i64 v: high bits known to be zero; 0 when unknown */
 /* icmp's condition cc of two constants of type ty */
 bool compare_constants(uint32_t cc, vir::Type ty, int64_t a, int64_t b);
-/* Read exactly 2/4/8 big-endian bytes; private consecutive expression in [first, limit). */
-unsigned big_endian_read_match(const vir::Function *f, const uint8_t *uses,
-                               uint32_t first, uint32_t limit, uint32_t *last);
 /* v is shl.nsw.i32 followed by its signed widening; widening may precede scaling. */
 bool sign_extend_shift_match(const vir::Function *f, uint32_t v,
                              unsigned *count);

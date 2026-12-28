@@ -140,18 +140,7 @@ uint32_t hoist_pin_make(vir::Editor &ed, const vir::Function *f, uint32_t c,
                                    .a = c,
                                    .b = constant(k.type, 0)},
                          at);
-    if (k.type == vir::Type::F32)
-        return ed.insert(vir::Insn{.op = vir::Op::Bitcast,
-                                   .type = vir::Type::F32,
-                                   .a = constant(vir::Type::I32, k.b)},
-                         at);
-    return ed.insert(
-        vir::Insn{.op = vir::Op::Bitcast,
-                  .type = vir::Type::F64,
-                  .a = constant(vir::Type::I64, static_cast<uint64_t>(k.b) |
-                                                    static_cast<uint64_t>(k.c)
-                                                        << 32)},
-        at);
+    return vir::float_constant_make(ed, k, at);
 }
 
 /* the blocks that change rebuilt, the preheaders in front of their loops (a lower number) */

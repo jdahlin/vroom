@@ -45,6 +45,7 @@ enum class AttributeMeaning : uint8_t {
        implementation's) */
     Hint,
     NamesLock,
+    MayAlias,
     /* clang's trivial_abi, of a class */
     TrivialAbi,
     /* clang's ptrauth_vtable_pointer, of a class */
@@ -79,6 +80,8 @@ enum class AttributeMeaning : uint8_t {
     Target,
     GnuInline,
     Nothrow,
+    Pure,
+    Const,
     Overloadable,
     AlwaysInline,
     /* ... with no more to it than its bit (AttributeRule::request) */

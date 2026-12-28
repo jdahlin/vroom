@@ -3,6 +3,7 @@
 // ROW: promote-again
 // LEVEL: -O1
 // TARGETS: x64 arm64
+// FLAGS: -fno-inline
 // STAGE: promote-again
 // CHECK-NOT: chosen: = load
 // CHECK-NOT: chosen: store
