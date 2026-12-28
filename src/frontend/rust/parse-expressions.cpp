@@ -1367,6 +1367,39 @@ void Parser::attributed_statement(OwnedArray<Statement> &out, Expression *&tail)
     }
     const uint32_t gated = unit.gated.size();
     Attributes given = attributes(Around::Block);
+    /* (what a macro is given is only looked at) */
+    if (matching && at(TokenKind::OpenGroup) &&
+        (current.fragment == Fragment::Item ||
+         current.fragment == Fragment::Statement)) {
+        skip_tree();
+        return;
+    }
+    /* `$e;` of a macro's call is that call's statement: it may become items */
+    if (!matching && at(TokenKind::OpenGroup) &&
+        ahead(1).kind == TokenKind::Identifier &&
+        ahead(2).kind == TokenKind::Not && opens(ahead(3).kind) &&
+        given.begins == position) {
+        const uint32_t end = closing(position);
+        if (closing(position + 3) + 1 == end &&
+            tokens[end + 1].kind == TokenKind::Semicolon) {
+            const Stream outside = here();
+            OwnedArray<Token> call;
+            for (uint32_t i = position + 1; i < end; i++)
+                call.push_back(tokens[i]);
+            call.push_back(tokens[end + 1]);
+            call.push_back(tokens[end]);
+            call.back().kind = TokenKind::End;
+            tokens = unit.pool.list(call);
+            go_to(0);
+            statement(out, tail);
+            go_back(outside);
+            if (!failed) {
+                skip_tree();
+                advance();
+            }
+            return;
+        }
+    }
     /* (what an empty statement has goes with it) */
     const bool is_fragment = at(TokenKind::OpenGroup) &&
                              ahead(1).kind == TokenKind::Semicolon &&

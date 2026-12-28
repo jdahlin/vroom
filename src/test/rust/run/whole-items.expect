@@ -1,0 +1,13 @@
+vtest-expect exit=0
+1 1
+2
+struct item
+statement statement
+Point { x: 3, y: 4 } true 7
+7 8
+6
+2
+22
+12
+false
+10

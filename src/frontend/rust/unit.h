@@ -346,7 +346,8 @@ class Unit
     OwnedArray<LintRange> lint_ranges;
     OwnedArray<CommandLevel> command_levels;
     LintLevel highest_level = LintLevel::Forbid; /* --cap-lints */
-    bool has_levels = false; /* one is there, or is being read */
+    bool has_whole_items = false; /* a macro has matched an item or statement */
+    bool has_levels = false;      /* one is there, or is being read */
     OwnedArray<FoundLint> found_lints;
     OwnedArray<ExternCrate> extern_crates;
     OwnedArray<UnstableLint> unstable_lints;

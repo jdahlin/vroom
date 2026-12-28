@@ -478,11 +478,20 @@ void Parser::item_macro(Visibility visible, const Attributes &given)
 
 /* ---- matching ---- */
 
+/* an item or a statement that a macro has matched */
+static bool is_whole_item(const Token &t)
+{
+    return t.kind == TokenKind::OpenGroup &&
+           (t.fragment == Fragment::Item || t.fragment == Fragment::Statement);
+}
+
 /* ... with a fragment that another macro matched, which is one token
    (reference.macros-by-example.transcription.fragment) */
 bool Parser::group_begins(Fragment wanted) const
 {
     const Fragment given = current.fragment;
+    const bool is_whole =
+        given == Fragment::Item || given == Fragment::Statement;
     switch (wanted) {
     case Fragment::Expression:
         return given == Fragment::Expression || given == Fragment::Literal ||
@@ -509,7 +518,9 @@ bool Parser::group_begins(Fragment wanted) const
     case Fragment::Path:
     case Fragment::Pattern:
     case Fragment::PatternAlternative:
-        return given != Fragment::Block;
+        return given != Fragment::Block && !is_whole;
+    case Fragment::Visibility:
+        return !is_whole;
     case Fragment::Identifier:
     case Fragment::Lifetime:
         return false;
@@ -645,6 +656,10 @@ void Parser::fragment(Fragment fragment)
         break;
     case Fragment::Item:
         attributes();
+        if (is_whole_item(current) && current.fragment == Fragment::Item) {
+            skip_tree();
+            break;
+        }
         if (at(TokenKind::Const) && ahead(1).kind == TokenKind::LeftBrace) {
             advance();
             skip_tree();
@@ -680,7 +695,9 @@ void Parser::fragment(Fragment fragment)
         break;
     case Fragment::Statement:
         attributes();
-        if (at_item()) {
+        if (is_whole_item(current)) {
+            skip_tree();
+        } else if (at_item()) {
             skip_item();
         } else if (take(TokenKind::Semicolon)) {
             break;
@@ -706,6 +723,99 @@ void Parser::fragment(Fragment fragment)
         skip_tree();
         break;
     }
+}
+
+/* ---- items and statements that were matched ---- */
+
+/* the statement that begins at tokens[n] is a `let` */
+static bool is_let(const List<Token> &tokens, uint32_t n)
+{
+    uint32_t depth = 0;
+    for (; n < tokens.count; n++) {
+        const TokenKind kind = tokens[n].kind;
+        if (kind == TokenKind::OpenGroup || kind == TokenKind::Hash)
+            continue;
+        if (opens(kind))
+            depth++;
+        else if (closes(kind) && depth)
+            depth--;
+        else if (!depth)
+            return kind == TokenKind::Let;
+    }
+    return false;
+}
+
+/* A matched item or statement is one token to the macros it is handed to, and
+   its own tokens to everything else: tokens[from..to) with only those left
+   whole that are in a macro's call */
+static void unwrap(const List<Token> &tokens, uint32_t from, uint32_t to,
+                   OwnedArray<Token> &out)
+{
+    struct Group {
+        bool is_unwrapped = false, is_let = false;
+    };
+    OwnedArray<Group> open;
+    uint32_t in_call = 0; /* delimiters since the call's */
+    for (uint32_t i = from; i < to; i++) {
+        const Token &t = tokens[i];
+        if (in_call) {
+            in_call += opens(t.kind);
+            in_call -= closes(t.kind);
+            out.push_back(t);
+            continue;
+        }
+        /* m!(..), and macro_rules! m(..) */
+        uint32_t bang = i;
+        if (i >= from + 3 && tokens[i - 1].kind == TokenKind::Identifier)
+            bang = i - 1;
+        const bool is_call = bang >= from + 2 &&
+                             tokens[bang - 1].kind == TokenKind::Not &&
+                             tokens[bang - 2].kind == TokenKind::Identifier;
+        if (opens(t.kind) && t.kind != TokenKind::OpenGroup && is_call) {
+            in_call = 1;
+        } else if (t.kind == TokenKind::OpenGroup) {
+            open.push_back({.is_unwrapped = is_whole_item(t),
+                            .is_let = t.fragment == Fragment::Statement &&
+                                      is_let(tokens, i)});
+            if (open.back().is_unwrapped)
+                continue;
+        } else if (t.kind == TokenKind::CloseGroup && !open.empty()) {
+            const Group group = open.back();
+            open.pop_back();
+            /* (a `let` is over where its fragment is) */
+            Token end = t;
+            end.kind = TokenKind::Semicolon;
+            end.fragment = {};
+            if (group.is_let && (i + 1 >= tokens.count ||
+                                 tokens[i + 1].kind != TokenKind::Semicolon))
+                out.push_back(end);
+            if (group.is_unwrapped)
+                continue;
+        }
+        out.push_back(t);
+    }
+}
+
+/* at the delimiter of a call of a macro that has no rules, whose arguments have
+   such an item: the same call without.  outside: at the delimiter */
+bool Parser::enter_unwrapped(Stream &outside)
+{
+    if (!unit.has_whole_items)
+        return false;
+    const uint32_t from = position, end = closing(position);
+    OwnedArray<Token> made;
+    made.push_back(tokens[from]);
+    unwrap(tokens, from + 1, end, made);
+    if (made.size() == end - from)
+        return false;
+    made.push_back(tokens[end]);
+    Token after = tokens[end];
+    after.kind = TokenKind::End;
+    made.push_back(after);
+    outside = here();
+    tokens = unit.pool.list(made);
+    go_to(0);
+    return true;
 }
 
 /* >> taken as two: what the first is */
@@ -752,6 +862,8 @@ List<Token> Parser::matched_tokens(Fragment kind)
     case Fragment::PatternAlternative:
     case Fragment::Path:
     case Fragment::Type:
+    case Fragment::Item:
+    case Fragment::Statement:
         /* (one already, handed on, is not wrapped again) */
         is_group =
             first.kind != TokenKind::OpenGroup || closing(from) + 1 != position;
@@ -764,6 +876,8 @@ List<Token> Parser::matched_tokens(Fragment kind)
     group.kind = TokenKind::OpenGroup;
     group.fragment = kind;
     group.at = first.at;
+    unit.has_whole_items =
+        unit.has_whole_items || (is_group && is_whole_item(group));
     if (is_group)
         taken.push_back(group);
     if (position > from)
@@ -989,6 +1103,18 @@ void Parser::go_back(const Stream &to)
    token of what the first predicate that holds has.  outside: as expand()'s */
 bool Parser::enter_selection(const Path &name, Stream &outside)
 {
+    Stream given;
+    if (enter_unwrapped(given)) {
+        if (!enter_selection(name, outside))
+            return false;
+        const Stream chosen = here();
+        go_back(given);
+        skip_tree();
+        outside = here();
+        tokens = chosen.tokens;
+        go_to(0);
+        return true;
+    }
     const uint32_t end = closing(position);
     advance();
     uint32_t from = 0, to = 0;
@@ -1204,7 +1330,14 @@ bool Parser::expand_rules(const MacroRules &m, MacroRule::Use use, uint32_t end,
     }
     const uint32_t open = position;
     if (m.program || m.is_quote) {
-        if (!run_program(m, end, call, made)) {
+        const Stream given = here();
+        Stream outside;
+        uint32_t last = end;
+        if (enter_unwrapped(outside))
+            last = tokens.count - 2;
+        const bool has_run = run_program(m, last, call, made);
+        go_back(given);
+        if (!has_run) {
             stop();
             return false;
         }
@@ -1232,6 +1365,11 @@ bool Parser::expand_rules(const MacroRules &m, MacroRule::Use use, uint32_t end,
         if (!transcribe(unit, m, rule, last, call, made)) {
             stop();
             return false;
+        }
+        if (unit.has_whole_items) {
+            const List<Token> written = unit.pool.list(made);
+            made.clear();
+            unwrap(written, 0, written.count, made);
         }
         Token after = tokens[end];
         after.kind = TokenKind::End;

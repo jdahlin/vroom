@@ -431,6 +431,14 @@ Expression *Parser::token_macro(Name macro, TokenKind end, Expression *call)
 
 Expression *Parser::built_in_macro(Path *name)
 {
+    Stream outside;
+    if (enter_unwrapped(outside)) {
+        Expression *made = built_in_macro(name);
+        go_back(outside);
+        if (!failed)
+            skip_tree();
+        return made;
+    }
     Name macro = name->last().name;
     Expression *call = make(Expression::Kind::Tuple, name->at);
     note_call(*name);

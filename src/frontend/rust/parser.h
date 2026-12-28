@@ -716,6 +716,7 @@ class Parser
     bool included_file(uint32_t &file, bool is_raw);
     bool enter_file(const Path &name, bool are_items, Stream &outside);
     bool enter_selection(const Path &name, Stream &outside);
+    bool enter_unwrapped(Stream &outside);
     bool enter_call(const Path &name, Stream &outside);
     Expression *macro_expression(Path *name);
     TypeSyntax *pattern_type();
