@@ -179,9 +179,14 @@ Captured compile_run(const Case &c, const Probe &p, const char *tag,
                 port::mutex_unlock(&tools);
             } else if (!strcmp(argv[0], "v++")) {
                 InnerLink inner = {.directory = &dir, .out = out, .err = err};
-                r.status = driver::linux_link_run(
-                    static_cast<int>(argv.size()) - 1, argv.data(), &e,
-                    link_inside, &inner);
+                /* as v++'s main chooses: a Mac's link, or a Linux one */
+                const int count = static_cast<int>(argv.size()) - 1;
+                if (driver::darwin_link_wanted(count, argv.data()))
+                    r.status = driver::darwin_link_run(count, argv.data(), &e,
+                                                       link_inside, &inner);
+                else
+                    r.status = driver::linux_link_run(count, argv.data(), &e,
+                                                      link_inside, &inner);
             } else
                 r.status = ld::ld_main(static_cast<int>(argv.size()) - 1,
                                        argv.data(), dir.dir(), err, out);
