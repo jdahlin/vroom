@@ -300,6 +300,9 @@ bool CrateLowering::keep_address(const vir::RunMemory &memory, const Type &t,
             return false;
     } else if (place.kind != vir::RunPlace::Kind::Symbol) {
         Type *to = t.element;
+        /* (what is in front of a slice or an object is not made data yet) */
+        if (to->is(Type::Kind::Adt) && program.unsized_tail(to))
+            return false;
         const Layout &layout = program.layout_of(to);
         uint64_t size = layout.size;
         uint32_t align = std::max(layout.align, 1u);
@@ -371,7 +374,10 @@ bool CrateLowering::keep(const vir::RunMemory &memory, Type *t, uint64_t at,
     case Type::Kind::Reference:
     case Type::Kind::Pointer:
     case Type::Kind::Function: {
-        if (t->is(Type::Kind::Function) || !t->element->is(Type::Kind::Object))
+        const Type *tail = nullptr;
+        if (!t->is(Type::Kind::Function))
+            tail = program.unsized_tail(t->element);
+        if (!tail || !tail->is(Type::Kind::Object))
             return keep_address(memory, *t, at, out, depth);
         /* (what it points to, of a type that only its table knows, is not made
            data) */

@@ -231,13 +231,20 @@ bool CrateLowering::write_adjusted(Expression &e, Type *t, uint64_t at,
     switch (e.adjustment) {
     case Adjustment::None:
         return write_static_value(e, t, at, out);
-    case Adjustment::Unsize:
-        if (t->element->is(Type::Kind::Object))
-            write_address(out, at + 8,
-                          table_symbol(e.type->element, t->element));
+    case Adjustment::Unsize: {
+        /* (a Box, or a trait object as one of a supertrait) */
+        if (t->is(Type::Kind::Adt))
+            return false;
+        Type *from = e.type->element, *to = t->element;
+        program.reach_tails(from, to);
+        if (from->is(Type::Kind::Object))
+            return false;
+        if (to->is(Type::Kind::Object))
+            write_address(out, at + 8, table_symbol(from, to));
         else
-            write_bytes(out, at + 8, e.type->element->length, 8);
+            write_bytes(out, at + 8, from->length, 8);
         return write_static_value(e, e.type, at, out);
+    }
     case Adjustment::FunctionValue: {
         Symbol function = 0;
         if (e.type->is(Type::Kind::Closure))

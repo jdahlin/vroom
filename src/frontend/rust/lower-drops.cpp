@@ -797,6 +797,10 @@ void FunctionLowering::drop_parts(Type *t, Value address, Owned *place)
     if (program.is_lang(*t, "manually_drop") ||
         (t->is(Type::Kind::Adt) && t->adt->is_union))
         return;
+    if (t->is(Type::Kind::Array) && !place) {
+        drop_at(t, address);
+        return;
+    }
     if (t->is(Type::Kind::Array)) {
         /* (one that something was moved out of: as in rustc, the last of the
            elements that are moved alone and of the runs between them is first,

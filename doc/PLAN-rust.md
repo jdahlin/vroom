@@ -257,7 +257,8 @@ What differs from rustc:
   (`$e:expr [`) is accepted;
 - a `vis`, `item`, `meta` or `stmt` fragment given on to another macro can be
   taken apart there;
-- a macro given on by `use` is visible wherever its module is.
+- a macro given on by `use` is visible wherever its module is.  The compiler's own
+  (`core::format_args!`) can be named by a path or a `use` too.
 
 **Procedural macros.**  A crate of them is a program:
 `v++ --crate-type=proc-macro m.rs -o m`, and `--extern m=m` names it where they are
@@ -747,6 +748,12 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
      first.  Open.
   7. `--extern`, `--edition` and the lint options are accepted, and ignored,
      where no input is a Rust file.  Open.
+  8. (done, x86-64) ripgrep 14.1.1 with the 31 crates it needs, compiled in one run
+     with 1.97's library.  `tests/tests.rs`, built by cargo, passes all 299 with our `rg`
+     at `-O0` and at `-O2`, as it does with cargo's; 13 searches over `src/` print the
+     same (by hand).  The crates' `cfg`s were taken from cargo's build, whose build
+     scripts we do not run.  Not done: the unit tests of its own crates (`globset`,
+     `grep-*`, `ignore`), arm64, and times against rustc's `-O`.
 
 ## Tests
 

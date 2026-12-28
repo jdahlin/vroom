@@ -665,6 +665,7 @@ class Program
     bool takes_value(const Function &f) const;
     bool is_wrapped(const Function &f) const;
     Type *unsized_tail(Type *t);
+    void reach_tails(Type *&from, Type *&to);
     SignatureTypes callable_signature(Type *definition);
     bool is_coercible(const Type &t) const;
     Type *box_of(Type *content);

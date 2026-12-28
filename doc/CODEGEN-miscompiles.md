@@ -2954,3 +2954,16 @@ Template:
   the deleted `operator==` without it.
 - **Class**: an order that the ABI fixes, taken from the order of the implementation.
 - **Structure**: clang's tests of virtual tables compared by the entries of the table, as `cxx-mangle` does symbols.
+
+### 2026-12-28 Rust: a constant reference to a struct that ends in a slice has no length
+- **Symptom**: `static A: &Aligned<[u8], u32> = &Aligned { align: [], bytes: *b"..." }` had a length of 0, and one that ends
+  in a `dyn Trait` crashed at its first call.  Every target and level; the same in a function's body was right.
+- **Reduced**: `test/rust/run/constant-tails.rs`; found by ripgrep's test `f196_persistent_config` (bstr's tables).
+- **Root cause**: `write_adjusted` took the length or the table of what the pointer is to, not of the struct's last field.
+  A constant that is run had the same fault: `keep` looked for an object only directly behind the pointer, and
+  `keep_address` took the struct's size without its tail.
+- **Why nothing caught it**: the tests' constants were references to slices and objects themselves.
+- **Fix and test**: `Program::reach_tails`, which `unsize` in a body uses too; the run refuses what it cannot make data.
+  The test's output differs without it.
+- **Class**: one conversion written twice, for a body and for a constant.
+- **Structure**: one function that says what a pointer has beside its address.

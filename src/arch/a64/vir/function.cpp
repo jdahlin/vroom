@@ -424,7 +424,7 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
                             ((f->insns[i].flags &
                               vir::VirInsnFlagCallMusttail) &&
                              !a64_vir_call_has_stack_arguments(
-                                 CODEGEN_IS_DARWIN(c), f, f->insns[i])) ||
+                                 f->target, f, f->insns[i])) ||
                             (a64_vir_context.tail &&
                              a64_vir_call_is_sibling_candidate(&a64_vir_context,
                                                                b, i));

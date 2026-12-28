@@ -684,14 +684,20 @@ void FunctionLowering::run_callable(Type *definition,
 
 /* ---- calls ---- */
 
-Value FunctionLowering::unsize(Value v, Type *from, Type *to, Value into)
+/* what a pointer to `to` has beside the address is of these, where one to
+   `from` becomes one: of what is at the ends of two structs */
+void Program::reach_tails(Type *&from, Type *&to)
 {
-    /* (what is at the ends of two structs) */
     while (to->is(Type::Kind::Adt)) {
         const uint32_t last = to->adt->variants[0].fields.count - 1;
-        from = program.layout_of(from).variants[0][last].type;
-        to = program.layout_of(to).variants[0][last].type;
+        from = layout_of(from).variants[0][last].type;
+        to = layout_of(to).variants[0][last].type;
     }
+}
+
+Value FunctionLowering::unsize(Value v, Type *from, Type *to, Value into)
+{
+    program.reach_tails(from, to);
     if (!to->is(Type::Kind::Object))
         return make_fat(v, size_constant(from->length), into);
     Value table;
