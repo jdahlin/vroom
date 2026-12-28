@@ -127,6 +127,10 @@ Value FunctionLowering::atomic(Type *definition, const Value *arguments,
         return into;
     }
     default:
+        /* (a pointer's bits are changed with a usize) */
+        if (own == Scalar::Ptr)
+            return b.convert(update(how, types.usize, at, arguments[1]),
+                             scalar_of(*types.usize), own);
         return update(how, t, at, arguments[1]);
     }
 }
