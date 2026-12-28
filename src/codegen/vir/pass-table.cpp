@@ -262,6 +262,11 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("simplify", 8)}, /* vir/pass/simplify.cpp */
+    /* `4 * k < 128` as k < 32, which the loop passes read (vir/pass/scaled-tests.cpp) */
+    {.name = "scaled-tests",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("scaled-tests", 12)},
     /* a number behind `n == 5` is 5: behind the simplifier, which folded the 5, and in front of
        unroll-branches-again, whose loops then have a known count (vir/pass/tested-values.cpp) */
     {.name = "tested-values",
@@ -738,7 +743,7 @@ static const VirbuildPass virbuild_passes[] = {
      .vir = vir::pass_find("lane-division", 13)},
     {.name = "address-clone",
      .run = nullptr,
-     .flags = VirbuildPassFlagFromO1,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagFixedPoint,
      .vir = vir::pass_find("address-clone", 13),
      .option =
          &cc::Optimizations::address_clone}, /* vir/pass/address-clone.cpp */
@@ -948,6 +953,14 @@ static const VirbuildPass virbuild_passes[] = {
      .vir = vir::pass_find("loop-carried-loads", 18),
      .option = &cc::Optimizations::
                    hoist_loop_loads}, /* vir/pass/loop-carried-loads.cpp */
+    /* the simplifier behind the unrollers has made one address of `a[i] += x`'s two again, which
+       none of the accesses then takes as its operand; behind the hoisters, which take a load whose
+       address is made in front of the loop (vir/pass/address-clone.cpp) */
+    {.name = "address-clone-unrolled",
+     .run = nullptr,
+     .flags = VirbuildPassFlagTargetX64 | VirbuildPassFlagFixedPoint,
+     .vir = vir::pass_find("address-clone", 13),
+     .option = &cc::Optimizations::address_clone},
     /* a counter that is left for its loop's test alone: behind the passes that unroll loops and make
        pointers of indices */
     /* what each way to a load has in a register already (vir/pass/joined-loads.cpp) */

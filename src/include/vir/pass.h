@@ -281,6 +281,7 @@ bool pair_compares_run(vir::Function *f, vir::PassContext *ctx);
 /* a block from which every path traps is marked cold, which puts it behind the others
    (vir/pass/cold-blocks.cpp) */
 bool cold_blocks_run(vir::Function *f, vir::PassContext *ctx);
+bool scaled_tests_run(vir::Function *f, vir::PassContext *ctx);
 bool step_compare_run(vir::Function *f, vir::PassContext *ctx);
 /* a number that a branch found equal to a constant is that behind it
    (vir/pass/tested-values.cpp) */
