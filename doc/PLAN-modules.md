@@ -181,7 +181,9 @@ CMake goes from 3.25 to 3.28 at least, for `FILE_SET CXX_MODULES`.
   end, so MO3 lands after it.
 - MO4: interface and internal partitions done (the test `partitions`), the private fragment
   parsed and analysed.
-- MO5: done, but for a real project with modules from `packages/`.  The scan is
+- MO5: done.  The real project is {fmt} 12.2.1 (`packages/ports/fmt-tests`): its module `fmt`, twenty of the library's
+  headers in the global module fragment, by `FILE_SET CXX_MODULES`; its 22 test programs, `module-test` among them, pass,
+  built by Ninja and by `vbuild`.  vcpkg's toolchain file names v++ as the scanner.  The scan is
   `v++ -format=p1689 -- COMPILER ARGUMENTS` (`driver/module-scan.cpp`): the same bytes as
   `clang-scan-deps`'s on the test modules.  A CMake project with a `FILE_SET CXX_MODULES`
   builds with v++ alone, by Ninja and by `vbuild` (`dyndep`): clean, after an edit of an
@@ -196,6 +198,14 @@ CMake goes from 3.25 to 3.28 at least, for `FILE_SET CXX_MODULES`.
   | clang 23 | 1.65 G | 0.12 G |
 
   An import analyses all of the module's text again, so it costs what the headers do.
+  {fmt}'s module, and a program with one `fmt::print` (instructions, `-O2`):
+
+  | | the module | `import fmt;` | `fmt/format.h` | all that the module exports, included |
+  |---|---:|---:|---:|---:|
+  | v++ | 8.12 G | 6.29 G | 1.39 G | 5.44 G |
+  | clang 23 | 21.19 G | 0.17 G | 2.11 G | 9.72 G |
+
+  So with Ninja a file is dearer by the import than by the one header it needs, until part 2.
 
   In `vbuild`: done.  Files that begin with the same imports and are compiled with the same
   options share one analysis of them (`bin/vbuild/share-imports.cpp`): a compile server forks

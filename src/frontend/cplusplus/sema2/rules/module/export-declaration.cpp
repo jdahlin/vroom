@@ -154,13 +154,25 @@ void ModuleRules::exported_names(Optional<Declaration> last)
                                shown_name(declared));
 }
 
+/* a declaration being analysed is a namespace's (a template's is analysed in
+   its parameters' region) */
+static bool at_namespace_scope(const Context &context)
+{
+    Scope around = context.scope();
+    while (around.is_template_parameters())
+        around = *around.enclosing();
+    return around.kind() == ScopeKind::Namespace;
+}
+
 /* [module.interface]/5: of an exported using-declaration, "all entities to
    which all of the using-declarators ultimately refer (if any) shall have been
    introduced with a name having external linkage" (its note 1: not so of a
    typedef-name) */
 Checked ModuleRules::exported_target(SyntaxElement id, Declaration target)
 {
-    if (!context.exports() || target.as_type_alias())
+    /* (a function body's and a class's own are not exported) */
+    if (!context.exports() || target.as_type_alias() ||
+        !at_namespace_scope(context))
         return done;
     const char *linkage = "";
     /* ([basic.link]/3.3: "a data member of an anonymous union") */
@@ -177,16 +189,6 @@ Checked ModuleRules::exported_target(SyntaxElement id, Declaration target)
         target.name(), linkage);
     context.note(target.where(), "target of using declaration");
     return failed;
-}
-
-/* a declaration being analysed is a namespace's (a template's is analysed in
-   its parameters' region) */
-static bool at_namespace_scope(const Context &context)
-{
-    Scope around = context.scope();
-    while (around.is_template_parameters())
-        around = *around.enclosing();
-    return around.kind() == ScopeKind::Namespace;
 }
 
 Checked redeclared_in_module(Context &context, SyntaxElement id,

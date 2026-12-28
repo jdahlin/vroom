@@ -16,3 +16,12 @@ export using N::Small;
 export using N::width;
 export using N::operator+;
 export namespace X { using N::Plain; using N::seven; }
+
+// a using-declaration in a function's body or in a class is not exported, though what holds it is
+namespace unseen { int six() { return 6; } struct Six { int six = 6; }; }
+template <class T> T later(T x) { using unseen::six; return x + six(); }
+export {
+int now(int x) { using unseen::six; return later(x) + six(); }
+struct Sixes : unseen::Six { using unseen::Six::six; };
+inline int at_once = later(1);
+}

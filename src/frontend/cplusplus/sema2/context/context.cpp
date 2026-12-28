@@ -1618,7 +1618,7 @@ ImportedUnit::~ImportedUnit()
 
 InstantiationUnit::InstantiationUnit(Context &context, Location pattern)
     : context(context), from(context.storage.module_units.current()),
-      attached(context.attached), exporting(context.exporting)
+      attached(context.attached), exporting(context.exporting, false)
 {
     if (!context.several_module_units())
         return;
@@ -1627,7 +1627,6 @@ InstantiationUnit::InstantiationUnit(Context &context, Location pattern)
         context.module_units().text_at(Context::number(pattern));
     context.enter_module_unit(written.unit);
     context.attached = written.attached;
-    context.exporting = false;
 }
 
 InstantiationUnit::~InstantiationUnit()

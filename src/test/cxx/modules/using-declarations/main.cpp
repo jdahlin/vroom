@@ -17,5 +17,6 @@ int main() {
     X::Plain x{6};
     if (x + c != 9 || X::seven() != 7) return 6;
     if (uses(c) != 111) return 7;
+    if (now(1) != 13 || at_once != 7 || Sixes{}.six != 6) return 8;
     return 0;
 }
