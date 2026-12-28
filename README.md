@@ -85,7 +85,7 @@ Many options are accepted so that build systems keep working, without doing anyt
 | `-g1`, `-gline-tables-only` | 🟡 | the same full debug info as `-g` |
 | `-gsplit-dwarf`, `-gz` | ❌ | no `.dwo` file; nothing is compressed |
 | **Sanitizers and hardening** | | |
-| `-fsanitize=address`, `thread`, `memory`, `leak` | ❌ | no checks, and no warning about it |
+| `-fsanitize=address`, `thread`, `memory`, `leak` | ❌ | no checks |
 | `-fsanitize=undefined` | ❌ | no checks; only `array-bounds` works, in C++ and with `-fsanitize-trap=array-bounds` |
 | `-fstack-protector`, `-strong`, `-all` | ✅ | an overflowed buffer stops the program |
 | `-ftrivial-auto-var-init=zero` | ✅ | `=pattern` does nothing |
