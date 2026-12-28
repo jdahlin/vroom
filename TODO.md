@@ -1978,6 +1978,11 @@ in `src/test/cxx/run` (or the suite named) that compiles and passes.
   "'_Noreturn' can only appear on functions".  Validated by a case of `vtest diag`.
 - Debug information has a function's locals at `-O0` only, all in the function's scope; from `-O1` on a local has no location, as
   WebAssembly's locals are not described (`DW_OP_WASM_location` in a location list).  Validated by `vtest debug-info`.
+- `vlink --no-gc-sections` drops the functions of a duplicate COMDAT, which wasm-ld keeps in the module.  Validated by a
+  case of `vlink-wasm`, whose expectation is wasm-ld's module.
+- `vlink --build-id` is accepted and writes no `build_id` section; wasm-ld writes one.  Validated by a case of `vlink-wasm`.
+- An unknown `-m` option (`-mfoo`) is accepted silently, on arm64 too; clang: "unknown argument".  Validated by
+  `driver-command-lines`.
 
 ## Left of sections on the first C++ analysis (2026-12-25)
 

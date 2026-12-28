@@ -31,11 +31,27 @@ it no longer compiled.
 |---|---|
 | Assembler `arch/wasm/as/` (1 640) | Restored and ported (W1) |
 | Object writer `platform/wasm/wasm.cpp` (720) | Restored and ported (W1) |
-| Linker `ld/wasmld.cpp` (2 600) | Rewritten after lld/wasm as `platform/wasm/wasm-linker*.cpp`, per-link context (W2) |
+| Linker `ld/wasmld.cpp` (2 600) | Written anew as `platform/wasm/wasm-linker*.cpp`, per-link context (W2), after LLVM's lld ("Where the linker comes from") |
 | Driver, predefines, type table, `vasm`/`vlink` hooks (~60 files) | Redone from the removal diff; tables regenerated from clang 23 (W0) |
 | Code generator `arch/wasm/codegen/` (7 960) | **Not restored.** It walked the AST; the target is now a VIR lowering (W4-W6) |
 | Harnesses `bench/vcc-wasm*.py`, `contrib/wasm`, CI job (~1 700) | Not restored: the tests are vtest suites with a wasm target (W3) |
 | `src/port/wasm/`, the explorer, self-build | Out of scope here; W12 names what brings them back |
+
+## Where the linker comes from
+
+`src/platform/wasm/wasm-linker{,-input,-layout,-write}.cpp` and
+`wasm-linker-internal.h` follow LLVM's lld (`lld/wasm`, Apache-2.0 with the LLVM
+exception; vroom is MIT) in more than behaviour: the steps of a link and their
+order, the chunks and symbol kinds, the resolution rules, the functions the
+linker writes, the names of many of these and the texts of its messages are
+lld's.  The first version was written from knowledge of lld's design and from
+what `wasm-ld` was seen to do.  For loadable modules, `-shared`, `-pie` and
+shared inputs (`8560dc0120`), lld's sources were open while the code was
+written: `Writer.cpp`, `SyntheticSections.cpp`, `Relocations.cpp`,
+`InputChunks.cpp`, `OutputSections.cpp`, `Symbols.cpp`, `SymbolTable.cpp`,
+`Driver.cpp` and `Options.td`.  No file was copied and the code is not a line by
+line translation, but it is not independent of lld either, and nothing in the
+tree says so by a notice yet.  What follows from that is the owner's decision.
 
 ## Measured starting point (2026-12-27)
 
