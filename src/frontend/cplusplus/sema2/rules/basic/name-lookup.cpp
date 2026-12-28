@@ -94,6 +94,8 @@ LookupResult NameLookup::declared_in(Scope region, Name name) const
 
 bool NameLookup::follows(Scope region, UsingDirectiveIndex directive) const
 {
+    if (!context.sees_directive(directive))
+        return false;
     if (!limited())
         return true;
     auto limit = limit_in(region);

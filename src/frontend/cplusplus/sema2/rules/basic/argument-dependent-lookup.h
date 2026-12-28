@@ -77,6 +77,11 @@ class ArgumentDependentLookup
     void found_in(Scope region);
     /* `of_class` has no definition so far: Context::EarlyLookup */
     void record_undefined(Scope of_class);
+    /* [basic.lookup.argdep]/4: a namespace's declaration in Y, with the
+       module units of the instantiation context and of the associated
+       entities */
+    bool is_visible(Declaration d) const;
+    void associate_module(Declaration entity, Scope region);
 
     Context &context;
     Name name;
@@ -94,6 +99,13 @@ class ArgumentDependentLookup
     uint32_t operand_count = 0;
     std::array<Optional<Type>, 2> operand_types = {};
     uint32_t with = 0; /* Context::searched_with, when watched */
+    /* /4.4: the modules that associated entities are attached to, with the
+       namespace of each */
+    struct AttachedEntity {
+        Name module;
+        Scope region;
+    };
+    OwnedArray<AttachedEntity> attached;
     /* the namespace searched now (one past it), and where in it */
     uint32_t searched = 0;
     LookupResult::Iterator at;

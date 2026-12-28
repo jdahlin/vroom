@@ -491,6 +491,13 @@ class Lowering
                             codegen::gen::FunctionBuilder &b);
     bool initialized_without_effects(Variable v);
     bool initialized_with_effects(Variable v);
+    bool defined_elsewhere(Variable v);
+    /* [impl.clang]: the imported unit has something to initialize, or one
+       that it imports: its initializer is to be called */
+    bool has_initializer(ModuleUnitNumber unit);
+    bool has_initialized_objects(Scope region, ModuleUnitNumber unit);
+    bool imports_initialized_units();
+    void call_imported_initializers(codegen::gen::FunctionBuilder &b);
     /* those not made unless used, whose warnings were given */
     IndexSet<DeclarationIndex> warned_static_storage;
     bool constant_object(Variable v);
@@ -1139,6 +1146,7 @@ class Lowering
     bool runs_by_itself(const DynamicInitializer &d);
     void order_of_initializers();
     void dynamic_initialization(const char *main_path);
+    void module_initializer(const OwnedArray<Symbol> &calls);
     void check_inlined_features(Function f, Location at);
     void refuse(Location at, const char *subclause, const char *what);
 

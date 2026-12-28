@@ -513,7 +513,8 @@ Optional<MemberFunctionBody> FriendRules::friend_function_template(
     context.befriend(befriending, *declared);
     if (!definition)
         return none_value;
-    pattern.mark_inline(context);
+    pattern.mark_defined_in_class(context,
+                                  static_cast<bool>(specifiers.inline_));
     return MemberFunctionBody{.function = pattern,
                               .parameters = meaning.parameters,
                               .body = syntax::FunctionBody()};

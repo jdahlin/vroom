@@ -67,8 +67,8 @@ written yet; none is wrong.  An older `-std=` is accepted and mostly analysed by
 What the first analysis did and this one does not is in
 [PLAN-sema2-migration.md](PLAN-sema2-migration.md).
 
-**Missing:** importing a module or header unit and code for a module unit,
-contracts, reflection, and all C++ code for MinGW (only
+**Missing:** header units (`import <vector>;`; named modules are there,
+[PLAN-modules.md](PLAN-modules.md)), contracts, reflection, and all C++ code for MinGW (only
 `-fsyntax-only` works there).
 
 **Sizes.**  A translation unit's object data, its assembly text and the C front end's heap are

@@ -131,7 +131,8 @@ void DeclarationRules::unnamed_namespace_definition(
     Optional<Namespace> extended;
     for (auto cursor = here.first_directive(); cursor;) {
         Namespace nominated = context.next_directive(cursor);
-        if (nominated.is_unnamed() && nominated.scope() == here)
+        if (nominated.is_unnamed() && nominated.scope() == here &&
+            context.sees(nominated))
             extended = nominated;
     }
     if (extended && inline_ && !extended->is_inline()) {

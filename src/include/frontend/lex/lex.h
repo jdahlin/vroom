@@ -98,6 +98,10 @@ enum {
     LexTokenFlagSpaceBefore = 2, /* preceded by whitespace or a comment */
     LexTokenFlagSpliced = 4, /* contains a line splice: use lex_token_spell() */
     LexTokenFlagRawString = 8, /* raw string literal */
+    /* never a macro's name: the lexer sets it on none, the preprocessor on
+       the tokens of text that is preprocessed already (module_text_enter);
+       PpTokenFlagNoExpand's bit */
+    LexTokenFlagNoExpand = 16,
 };
 
 /* <, <=, >, >=, == or != */

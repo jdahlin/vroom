@@ -76,6 +76,8 @@ struct Environment {
        of its depfile.  Whether the job's result is that of the command is
        the caller's to tell from the facts */
     cplusplus::PrefixWatch *cxx_prefix_watch;
+    /* write the modules each source provides and needs, as P1689 (driver/module-scan.cpp) */
+    bool module_scan;
 };
 
 /* the compile a command line asks for, one job for each input; argv[0] is ignored.  Returns the exit status. */
@@ -88,6 +90,9 @@ void depfile_target_add(char *targets, size_t size, const char *target,
    so that a job with no thread stays so (a process that forks in
    Environment::cxx_boundary); on, the default, also after it was off */
 void read_ahead_set(bool on);
+/* clang-scan-deps' command line, `-format=p1689 -- COMPILER ARGUMENTS`: where the compiler's begins (for job_run, with
+ * Environment::module_scan), or 0 (driver/module-scan.cpp) */
+int module_scan_command(int argc, char **argv);
 /* x86_64-w64-mingw32 without -c/-S/-E: compile the sources (driver_job_run) and link them with the
  * MinGW-w64 CRT and libvccrt.a (driver/link-mingw.cpp); LINK runs the linker on the vlink argv it is given */
 using LinkerFunction = int(int argc, char **argv, void *ctx);

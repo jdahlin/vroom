@@ -464,6 +464,7 @@ static int job_compile_cplusplus(driver::Job *job, pp::Context *p,
         o.boundary_missed = env->cxx_boundary_missed;
         o.prefix_watch = env->cxx_prefix_watch;
     }
+    o.module_unit = job->module_unit;
     int failed = cplusplus::compile_pipeline(&o, p, co) || pp::error_count(p);
     pp::options_restore(p, &job->pp_options);
     return failed;
@@ -817,13 +818,20 @@ static void job_preprocess(driver::Job *job, pp::Context *p,
     }
     if (pp::error_count(p)) {
         /* clang: -E to stdout still prints the text; with -o it writes no file */
-        if (!job->compare_file && !job->object_mode &&
+        if (!job->compare_file && !job->object_mode && !job->module_scan &&
             !job->dependency_print_mode &&
             (!job->output_file ||
              !strcmp(job->output_file, "-"))) /* -M: nothing */
             driver::output_write(env->cwd, job->output_file, env->outfd, text,
                                  length, job->errfd);
         job->status = 1;
+    } else if (job->module_scan) {
+        job->status = driver::module_scan_write(job, env, {text, length});
+        if (!job->status && job->depfile)
+            job->status = driver::depfile_write(
+                p, env->cwd, job->depfile, job->depfile_target,
+                job->depfile_omit_system, job->dependency_phony,
+                job->depfile_first_input, nullptr, -1, job->errfd);
     } else if (job->compare_file) {
         job->status = driver::tokens_compare(text, length, job->compare_file,
                                              !job->compare_no_cache);
@@ -1077,6 +1085,19 @@ static bool job_resolve_mode_and_outputs(driver::Job *job,
         job->status = 1;
         return false;
     }
+    if (env->module_scan) {
+        job->module_scan = true;
+        job->preprocess_explicit = 1;
+    }
+    /* (the unit is preprocessed again for it, from the files the lexer keeps) */
+    if (cplusplus::process_ends_after_job && job->module_unit &&
+        (job->precompile || job->module_output))
+        cplusplus::process_ends_after_job = false;
+    if (job->precompile) {
+        job->object_mode = 0;
+        job->emit_assembly = 0;
+        job->syntax_only = 1;
+    }
     if (job->preprocess_explicit) { /* clang: -E wins over -c, -S, -fsyntax-only */
         job->object_mode = 0;
         job->emit_assembly = 0;
@@ -1177,6 +1198,10 @@ static void job_execute(driver::Job *job, pp::Context *p,
     }
     if (job->syntax_only) {
         driver::job_compile(job, p, env);
+        /* ([impl.clang]: -fmodule-output is of module units alone) */
+        if (!job->status && job->module_unit &&
+            (job->precompile || job->module_output))
+            job->status = driver::module_file_write(job, env);
         if (job->pch_build && !job->status)
             job->status = driver::pch_write(job, p, env->cwd, job->output_file,
                                             argc, argv);

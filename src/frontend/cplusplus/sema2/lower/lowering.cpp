@@ -175,7 +175,8 @@ void Lowering::translation_unit(const char *main_path)
        specializations, used or not (first: a use finds the symbol) */
     for (uint32_t i = 0; i < context.explicit_instantiation_count(); i++)
         if (auto f = context.explicit_instantiation(i).as_function();
-            f && f->constexpr_kind() != ConstexprKind::Consteval &&
+            f && !context.is_other_units(*f) &&
+            f->constexpr_kind() != ConstexprKind::Consteval &&
             !f->is_templated()) {
             /* ([temp.expl.spec]/14, [dcl.inline]/6: an explicit
                specialization declared inline is defined where it is used,
@@ -305,7 +306,8 @@ void Lowering::kept_instantiations()
 void Lowering::explicit_specializations()
 {
     for (uint32_t i = 0; i < context.explicit_instantiation_count(); i++) {
-        if (auto c = context.explicit_instantiation(i).as_class()) {
+        if (auto c = context.explicit_instantiation(i).as_class();
+            c && !context.is_other_units(*c)) {
             if (c->explicitly() == Explicitly::Specialized)
                 scope(c->members());
             else if (c->is_dynamic())
@@ -322,7 +324,8 @@ void Lowering::explicit_variables(Optional<Location> at)
     for (; next_explicit < context.explicit_instantiation_count();
          next_explicit++) {
         auto v = context.explicit_instantiation(next_explicit).as_variable();
-        if (!v || !v->is_defined() || symbols[v->index()])
+        if (!v || !v->is_defined() || symbols[v->index()] ||
+            context.is_other_units(*v))
             continue;
         if (v->explicitly() == Explicitly::Specialized &&
             object_linkage(*v) == ObjectLinkage::Vague && !asked_of(*v).used)
@@ -557,6 +560,8 @@ void Lowering::scope(Scope region)
             if (instantiated || inlined_alone(*f))
                 continue;
             if (!defined_where_used(*f)) {
+                if (context.is_other_units(*f))
+                    continue;
                 number_closures(*f);
                 function(*f);
                 continue;
@@ -570,12 +575,17 @@ void Lowering::scope(Scope region)
                     of && f->is_virtual() && key_function(*of) == f)
                     define_tables(*of);
         } else if (auto v = d.as_variable()) {
+            /* (an inline one of another module unit's: where it is used) */
+            if (context.is_other_units(d))
+                continue;
             explicit_variables(v->definition_where());
             variable(*v);
             initialize_dynamically(*v);
         } else if (auto n = d.as_namespace()) {
             scope(n->members());
         } else if (auto c = d.as_class()) {
+            if (c->has_module_tables() && !context.is_other_units(d))
+                define_tables(*c);
             scope(c->members());
         }
     }
@@ -2938,6 +2948,7 @@ Symbol Lowering::variant_symbol(Optional<Function> f, bool local,
        suppressed, and no unit need define it) */
     emitted =
         !f || (f->body() && !inlined_alone(*f) && !context.is_imported(*f) &&
+               (made_where_used(*f) || !context.is_other_units(*f)) &&
                (f->explicitly() != Explicitly::InstantiatedElsewhere ||
                 asked_of(*f).always_inline));
     if (!emitted)

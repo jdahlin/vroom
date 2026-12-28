@@ -7,6 +7,7 @@
 #include "common/attributes.h"
 #include "common/literal.h"
 #include "pp-internal.h"
+#include "frontend/pp/cxx.h"
 
 namespace pp
 {
@@ -943,6 +944,39 @@ VPRIV void file_enter(pp::Context *p, const lex::File *f, const char *path,
     }
     if (k)
         pp::header_cache_region_begin(p, k);
+}
+
+void module_text_enter(pp::Context *p, const char *path, const char *text,
+                       size_t length)
+{
+    static_assert(static_cast<int>(lex::LexTokenFlagNoExpand) ==
+                  static_cast<int>(pp::PpTokenFlagNoExpand));
+    auto *f = static_cast<lex::File *>(
+        common::region_alloc(&p->permanent_region, sizeof(lex::File)));
+
+    memset(f, 0, sizeof(*f));
+    const char *name = pp::string_copy(p, path, strlen(path));
+    pp::text_file_lex(p, f, name, text, length);
+    /* (the tokens are this context's own: text_file_lex made them) */
+    auto *tokens = const_cast<lex::Token *>(f->tok);
+    for (uint32_t i = 0; i < f->ntok; i++)
+        if (tokens[i].kind == lex::LexTokenIdentifier)
+            tokens[i].flags |= lex::LexTokenFlagNoExpand;
+    pp::file_enter(p, f, name, -1);
+    p->contexts[p->context_depth - 1].barrier = 1;
+}
+
+void module_text_leave(pp::Context *p)
+{
+    pp::PpContext *c = &p->contexts[p->context_depth - 1];
+
+    if (c->type != pp::PpContextFile || !c->barrier)
+        VBUG("no module's text to leave");
+    if (p->diagnostics.pragma_transition_count) [[unlikely]]
+        diag::pragma_file_end(&p->diagnostics,
+                              p->files[c->file_index].included_from);
+    p->file_context_count--;
+    p->context_depth--;
 }
 
 VPRIV void include_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,

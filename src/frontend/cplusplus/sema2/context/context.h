@@ -2142,6 +2142,8 @@ class Context : public Diagnostics
     struct Lost {
         Failure why = Failure::Unsupported;
         bool of_template = false;
+        /* not lost: the names an analysed declaration may declare again */
+        bool redeclares = false;
     };
     void names_refused(SyntaxElement e)
     {
@@ -2216,12 +2218,59 @@ class Context : public Diagnostics
 
     /* [module.unit]: the part of the translation unit analysed now, and the
        module it is of (none: no module unit) */
-    void enter_module(ModuleUnitPart part, Name module)
+    void enter_module(ModuleUnitPart part, Name module);
+    /* [module.import]: the translation unit's text has other module units'
+       in it, whose declarations are apart */
+    void follow_module_units();
+    bool several_module_units() const
     {
-        unit_part = part;
-        named_module = module;
-        attached = true;
+        return storage.module_units.several;
     }
+    void enter_module_unit(ModuleUnitNumber unit);
+    ModuleUnits::Repeated repeated_declaration(uint64_t digest)
+    {
+        return storage.module_units.repeated(digest);
+    }
+    void repeated_declares(uint32_t entry, DeclarationIndex first)
+    {
+        storage.module_units.repeated_declares(entry, first,
+                                               next_declaration());
+    }
+    /* the text from here on: of the unit analysed, attached or not */
+    void enter_module_text(TokenIndex first)
+    {
+        storage.module_units.enter_text(
+            first.index(), storage.module_units.current(), attached);
+    }
+    /* the unit analysed imports `unit` */
+    void import_module_unit(ModuleUnitNumber unit, bool exported)
+    {
+        storage.module_units.import(storage.module_units.current(), unit,
+                                    exported);
+    }
+    const ModuleUnits &module_units() const
+    {
+        return storage.module_units;
+    }
+    /* what was declared from `from` to `to` in namespaces the unit analysed
+       declares as well; so do the global module's declarations of `name` in
+       the current scope */
+    void share_with_unit(DeclarationIndex from, DeclarationIndex to);
+    void share_name(Name name);
+    /* its definition is in the object of another module unit, unless one is
+       made wherever it is used */
+    bool is_other_units(Declaration entity) const;
+    bool sees_directive(UsingDirectiveIndex directive) const;
+    /* the unit analysed sees a declaration of a namespace */
+    bool sees(Declaration declared) const
+    {
+        return !storage.module_units.filters ||
+               storage.seen_from(storage.module_units.current(),
+                                 declared.index());
+    }
+    /* ... or another unit of the instantiation context does
+       ([module.context]) */
+    bool sees_from_context(Declaration declared) const;
     /* [module.import]/7: ... or it needs one that is not found: nothing after
        it is analysed */
     void lose_module()
@@ -2248,6 +2297,12 @@ class Context : public Diagnostics
     Optional<Name> module_name() const
     {
         return named_module;
+    }
+    /* [impl.clang]: the unit is an interface unit or a partition, which has
+       an initializer of its own */
+    bool has_module_initializer() const
+    {
+        return named_module && module_initializer;
     }
     /* [module.unit]/7: a declaration made now is attached to the named
        module */
@@ -2782,6 +2837,7 @@ class Context : public Diagnostics
         return name_refused(d, {});
     }
     bool name_refused(SyntaxElement d, Lost lost);
+    void share_global(DeclarationIndex declared);
     /* the slots `new (context)` gives expression nodes, in turn */
     alignas(16) std::array<std::array<unsigned char, 16 + 64>, 8> node_slots{};
     uint32_t next_node_slot = 0;
@@ -2803,6 +2859,9 @@ class Context : public Diagnostics
     friend class ConceptScope;
     friend class LinkageSpecified;
     friend class ExportedDeclarations;
+    friend class ImportedUnit;
+    friend class InstantiationUnit;
+    friend class ReachableNames;
     Storage::DeclarationRecord &get_declaration(Declaration declaration)
     {
         check_element(declaration.stored_in(storage));
@@ -2981,11 +3040,15 @@ class Context : public Diagnostics
     bool c_language = false;
     bool cxx_language = false;
     bool linkage_direct = false;
+    bool module_initializer = false;
     bool attached = false;
     bool exporting = false;
     ModuleUnitPart unit_part = ModuleUnitPart::Global;
     Optional<Name> named_module;
     bool module_lost = false;
+    /* [module.context]/1: the units the instantiations under way are from
+       and are asked for in */
+    OwnedArray<ModuleUnitNumber> instantiation_units;
 };
 
 /* [dcl.link]/2: while it lives, the declarations analysed have the
@@ -3022,6 +3085,63 @@ class ExportedDeclarations
 
   private:
     Restore<bool> exporting;
+};
+
+/* [module.import]/7: while it lives, the declarations analysed are those of
+   the imported unit `unit`, written from `first` to `end` */
+class ImportedUnit
+{
+  public:
+    ImportedUnit(Context &context, ModuleUnitNumber unit, TokenIndex first,
+                 TokenIndex end);
+    ~ImportedUnit();
+    ImportedUnit(const ImportedUnit &) = delete;
+    ImportedUnit &operator=(const ImportedUnit &) = delete;
+
+  private:
+    Context &context;
+    ModuleUnitNumber importer;
+    TokenIndex end;
+    bool importer_attaches;
+    Restore<bool> c_language, cxx_language, linkage_direct;
+    Restore<bool> module_initializer, attached, exporting;
+    Restore<ModuleUnitPart> unit_part;
+    Restore<Optional<Name>> named_module;
+    Restore<Scope> current;
+    Restore<SyntaxElement> analysed;
+};
+
+/* while it lives, what is written at `pattern` is instantiated: its names are
+   looked up, and what it declares is, where it was written; and in argument-
+   dependent lookup from where the instantiation is asked for too
+   ([module.context]/3, /5) */
+class InstantiationUnit
+{
+  public:
+    InstantiationUnit(Context &context, Location pattern);
+    ~InstantiationUnit();
+    InstantiationUnit(const InstantiationUnit &) = delete;
+    InstantiationUnit &operator=(const InstantiationUnit &) = delete;
+
+  private:
+    Context &context;
+    ModuleUnitNumber from;
+    Restore<bool> attached, exporting;
+};
+
+/* [module.reach]: while it lives, a lookup the language makes itself (of a
+   library class that an expression's meaning names) finds what is declared in
+   any unit, visible or not */
+class ReachableNames
+{
+  public:
+    explicit ReachableNames(Context &context)
+        : filters(context.storage.module_units.filters, false)
+    {
+    }
+
+  private:
+    Restore<bool> filters;
 };
 
 /* [namespace.def]/1, [class.mem]/1: while it lives, analysis is in the

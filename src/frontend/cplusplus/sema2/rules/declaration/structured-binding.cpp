@@ -706,6 +706,7 @@ Analysed<Optional<uint64_t>> StructuredBindingRules::binding_size(Location at,
 /* the class template `name` of namespace std, if one is declared */
 Optional<Template> std_class_template(Context &context, const char *name)
 {
+    ReachableNames reachable(context);
     auto found = context.global_scope().find(context.name_of("std"));
     if (!found)
         return none_value;

@@ -1,6 +1,6 @@
 # C++20 modules: in v++, then for vcc's own components
 
-Steps MO1-MO9, a proposal (2026-12-28); nothing of it is done.  Two goals, in this order:
+Steps MO1-MO9 (2026-12-28); what is done is under Status.  Two goals, in this order:
 
 1. **v++ compiles named modules**: interface units, partitions, implementation units and
    imports, with clang's command line, so that CMake and Ninja build a project with it.
@@ -32,9 +32,11 @@ The last row was the hard condition for goal 2, as modules cannot import in a ci
 What an import costs, and most of the work, is decided by what the file (`.pcm`, clang's
 suffix) holds.  Two parts, made in two steps:
 
-1. **The unit after phase 4**: its tokens with their spellings and places, the module's
-   name, its imports, and the options that must match.  An import parses and analyses them
-   into the importing unit, with the declarations attached to their module (MO3).
+1. **The unit after phase 4**, as text with line markers (what `-E` prints), after the
+   module's name and the language it was made with (`frontend/cplusplus/module-file.h`).
+   The preprocessor reads it at the import's `;`, expanding no macro in it; its own imports
+   are read the same way, each unit once.  An import parses and analyses it into the
+   importing unit, with the declarations attached to their module (MO3).
 2. **The analysis**: the syntax tree and `sema2`'s tables, read in place of analysing
    again (MO6).
 
@@ -83,8 +85,8 @@ variables attached to a module are emitted as clang does.  Needs no import: a mo
 
 **MO2. The command line.**  `-x c++-module`, `.cppm`, `--precompile`, `-fmodule-output[=F]`,
 `-fmodule-file=M=F`, `-fprebuilt-module-path=D`; the file with part 1; clang's errors for a missing file, a
-wrong option and a file of another vcc.  The file's version is vcc's build: it is a cache,
-never an exchange format, and clang's `.pcm` files are not read.
+wrong option and a damaged file.  The file has a format version, not vcc's build: it holds
+source text, which any vcc reads the same.  Clang's `.pcm` files are not read.
 *Validate:* `src/test/diag` for the errors; damaged files fail cleanly.
 
 **MO3. Import.**  Of a primary interface, by any unit and by the module's own
@@ -166,4 +168,18 @@ CMake goes from 3.25 to 3.28 at least, for `FILE_SET CXX_MODULES`.
 
 ## Status
 
-2026-12-28: proposed.  MO3 and pull request 1759 change the same parts of the front end, so MO3 starts after it.
+2026-12-28, on `cxx/module-units`:
+
+- MO1: done.  Symbols as clang's (`vtest cxx-mangle-unit -k module`).
+- MO2: done, but for a module file as a compile's input (`-c M.pcm`).  A `.cppm` without a
+  module-declaration is an error only where its module file is written.
+- MO3: done: `vtest cxx-modules` (programs) and `cxx-modules-refused` (what an import does not
+  make visible: errors on the lines where clang has them).  A module and its importer may
+  include the same standard headers.  Pull request 1759 changes the same parts of the front
+  end, so MO3 lands after it.
+- MO4: interface and internal partitions done (the test `partitions`), the private fragment
+  parsed and analysed.
+- MO5: the scan is done, `v++ -format=p1689 -- COMPILER ARGUMENTS` (`driver/module-scan.cpp`):
+  the same bytes as `clang-scan-deps`'s on the test modules, and a CMake project with a
+  `FILE_SET CXX_MODULES` builds with v++ alone and Ninja.  `dyndep` in `vbuild` is written,
+  not run yet.  Left: a real project with modules.

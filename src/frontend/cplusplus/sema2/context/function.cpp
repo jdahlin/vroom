@@ -94,6 +94,12 @@ void Function::mark_inline(Context &context)
     record.inline_ = true;
 }
 
+void Function::mark_defined_in_class(Context &context, bool written)
+{
+    if (written || !context.attaches_to_module())
+        mark_inline(context);
+}
+
 void Function::mark_declared_outside(Context &context)
 {
     mutable_record(context).declared_outside = true;

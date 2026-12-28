@@ -113,6 +113,7 @@ Checked CoroutineRules::allowed(Function function)
 Analysed<Optional<Declaration>>
 CoroutineRules::library_declaration(const char *name)
 {
+    ReachableNames reachable(context);
     auto library =
         context.lookup_in(context.global_scope(), context.name_of("std"))
             .first();

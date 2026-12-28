@@ -1010,19 +1010,19 @@ class Substitution
     Substitution(Context &context, Location at, uint16_t depth,
                  CheckedSpan<const TemplateArgument> arguments)
         : context(context), instantiating(context.instantiating, true),
-          point(at), depth(depth), arguments(arguments)
+          written_in(context, at), point(at), depth(depth), arguments(arguments)
     {
     }
     Substitution(Context &context, Location at, uint16_t depth,
                  Specialization arguments)
         : context(context), instantiating(context.instantiating, true),
-          point(at), depth(depth), arguments(arguments)
+          written_in(context, at), point(at), depth(depth), arguments(arguments)
     {
     }
     /* (of no template's own arguments: enclosing() gives those) */
     Substitution(Context &context, Location at)
         : context(context), instantiating(context.instantiating, true),
-          point(at), depth(UINT16_MAX)
+          written_in(context, at), point(at), depth(UINT16_MAX)
     {
     }
     Substitution(const Substitution &) = delete;
@@ -1287,6 +1287,7 @@ class Substitution
   private:
     Context &context;
     Restore<bool> instantiating;
+    InstantiationUnit written_in;
     /* Types substituted are kept (Context::substituted_types), so that one
        written again in the pattern is not substituted again: by the
        `generation` of this substitution, another once what a type made

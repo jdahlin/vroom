@@ -497,7 +497,10 @@ Analysed<Variable> VariableRules::variable_defined(
        variables" */
     bool constexpr_member =
         declared->is_constexpr() && context.scope().kind() == ScopeKind::Class;
-    if (initialized && (declared->is_inline() || constexpr_member))
+    /* [impl.clang]: and of those of a named module that other units can name */
+    bool of_module =
+        declared->is_attached_to_module() && !declared->has_internal_linkage();
+    if (initialized && (declared->is_inline() || constexpr_member || of_module))
         context.closures_written_in(closures, *declared, 0);
     if (!initialized)
         return initialized.failure();

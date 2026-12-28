@@ -67,7 +67,17 @@ void DeclarationRules::declaration(syntax::Declaration written)
     Optional<Declaration> last = context.scope().last();
     PackNames own(context);
     SymbolPragmaRules(context).before(written);
+    Optional<uint32_t> repeatable;
+    if (context.several_module_units() && !holds &&
+        context.scope().kind() == ScopeKind::Namespace) {
+        repeatable = ModuleRules(context).repeats(written);
+        if (repeatable && *repeatable == ModuleRules::repeated)
+            return;
+    }
+    DeclarationIndex first = context.next_declaration();
     analyse_declaration(written);
+    if (repeatable)
+        context.repeated_declares(*repeatable, first);
     (void)ConstantExpressionRules(context).check_invocations(
         context.enclosing_function());
     if (holds)

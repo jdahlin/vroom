@@ -62,11 +62,14 @@ inline DeclarationIndex through_using(const Storage &storage,
 }
 
 /* `at`, or the first after it of its name that a member function of the
-   class does not hide ([namespace.udecl]/14) */
+   class does not hide ([namespace.udecl]/14) and that the module unit
+   analysed sees ([basic.scope.namespace]/2) */
 inline Optional<DeclarationIndex> visible(const Storage &storage,
                                           Optional<DeclarationIndex> at)
 {
-    while (at && storage.declarations[*at].hidden)
+    while (at && (storage.declarations[*at].hidden ||
+                  (storage.module_units.filters &&
+                   !storage.seen_from(storage.module_units.current(), *at))))
         at = storage.declarations[*at].same_name;
     return at;
 }

@@ -225,7 +225,8 @@ void TemplateRules::define_constructed_members(uint32_t &next)
         if (auto freed = made.class_.deallocation(); freed && freed->function)
             (void)use(*freed->function, made.at);
         auto key = made.class_.key_function();
-        if (made.class_.is_polymorphic() && (!key || key->body())) {
+        if (made.class_.is_polymorphic() &&
+            (!key || key->body() || made.class_.has_module_tables())) {
             VirtualBasesMet met;
             OwnedArray<Function> inherited;
             inherited_virtual_functions(
@@ -621,6 +622,7 @@ TemplateRules::function_default_argument(Function used, uint32_t place,
     if (Checked room = may_nest(used.where()); !room)
         return room.failure();
     Deeper deeper(context.instantiation_depth);
+    InstantiationUnit written_in(context, used.where());
     /* [class.access]/8: "The names in a default argument are bound at the
        point of declaration, and access is checked at that point rather than
        at any points of use of the default argument" */
@@ -678,6 +680,7 @@ void TemplateRules::analyse_waiting(Function pattern)
     Restore<bool> none(context.instantiating, false);
     Restore<uint32_t> nested(context.instantiation_depth, 0);
     Restore<uint32_t> use(context.defining_use, 0);
+    InstantiationUnit written_in(context, waiting.at);
     EnteredScope in(context, waiting.around);
     DeclarationRules declarations(context);
     auto body = FunctionDefinitionRules(declarations)
@@ -979,6 +982,7 @@ Checked TemplateRules::instantiate_definition(Variable used, Variable pattern)
     if (Checked room = may_nest(at); !room)
         return room;
     Deeper deeper(context.instantiation_depth);
+    InstantiationUnit written_in(context, at);
     DefinitionApart apart(context);
     Substitution substitution(context, at);
     if (!in || !enclose(*in, substitution))
@@ -1228,6 +1232,7 @@ Checked TemplateRules::instantiate_exception(Substitution &substitution,
                                       "exceeded maximum depth of {}",
                                       context.template_depth());
         Deeper deeper(context.instantiation_depth);
+        InstantiationUnit written_in(context, pattern.where());
         DefinitionApart apart(context);
         EnteredScope template_scope(context, pattern.scope());
         OwnedArray<uint32_t> counts;
@@ -1483,6 +1488,7 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
     if (Checked room = may_nest(pattern.where()); !room)
         return room;
     Deeper deeper(context.instantiation_depth);
+    InstantiationUnit written_in(context, pattern.where());
     /* [dcl.fct.def.default]/5: "defined at the point where it is explicitly
        defaulted", for these arguments */
     if (pattern.is_defaulted_later())
@@ -2802,6 +2808,7 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
     if (Checked room = may_nest(pattern.where()); !room)
         return room;
     Deeper deeper(context.instantiation_depth);
+    InstantiationUnit written_in(context, pattern.where());
     /* [class.pre]/2: a specialization of a final class template is final */
     if (pattern.is_final())
         context.make_final(made);

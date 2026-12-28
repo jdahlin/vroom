@@ -382,6 +382,7 @@ static bool holds_location(Context &context, Class implementation)
 /* std::source_location::__impl, which clang asks to be defined before */
 Analysed<Class> SourceLocationRules::implementation_class(Location written)
 {
+    ReachableNames reachable(context);
     Optional<Class> found;
     Optional<Namespace> std_;
     if (auto named = context.global_scope().find(context.name_of("std")))

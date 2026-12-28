@@ -38,6 +38,16 @@ CxxDirectiveKeyword cxx_directive_keyword(const pp::CxxToken &t);
 void cxx_token_next(pp::Context *p, pp::CxxToken *t);
 
 /*
+ * The text of an imported module unit, as -E printed it: its tokens come next,
+ * then an end of file, after which module_text_leave goes on where the import
+ * stands.  No identifier in it is a macro's name, and it defines none.  `path`
+ * is the module file's, for messages; its line markers name the sources.
+ */
+void module_text_enter(pp::Context *p, const char *path, const char *text,
+                       size_t length);
+void module_text_leave(pp::Context *p);
+
+/*
  * Where t's characters are written.  t.token.loc is where the token appears,
  * which for one of a macro's body is where the macro was used (a
  * function-like macro: its closing parenthesis, not its name); this is in the

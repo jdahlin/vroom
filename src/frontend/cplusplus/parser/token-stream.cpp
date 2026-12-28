@@ -150,10 +150,20 @@ void TokenStream::read_c(pp::CxxToken &t)
         return;
     }
     t = {};
+    if (leaves_unit) [[unlikely]] {
+        leaves_unit = false;
+        modules.leave(*c_source);
+    }
     for (;;) {
         pp::cxx_token_next(&*c_source, &t);
-        if (t.token.kind != pp::PpTokenKindDirectiveLine)
+        if (t.token.kind != pp::PpTokenKindDirectiveLine) {
+            if (follows_modules) [[unlikely]]
+                modules.follow(*c_source, t, tokens.size());
+            if (t.token.kind == lex::LexTokenEof && modules.in_imported_unit())
+                [[unlikely]]
+                leaves_unit = true;
             return;
+        }
         size_t length = 0;
         const char *text = pp::cxx_pragma_text(&t, &length);
         if (text) {
@@ -310,8 +320,12 @@ void TokenStream::make_more_c(TokenIndex i)
             if (c_ahead.token.kind != lex::LexTokenLeftParen)
                 made.kind = TokenKind::Identifier;
         }
-        if (kind == lex::LexTokenEof)
-            complete = true;
+        if (kind == lex::LexTokenEof) {
+            if (leaves_unit)
+                unit_ends++;
+            else
+                complete = true;
+        }
     }
     pp::temporary_hold(&*c_source, 0);
 }

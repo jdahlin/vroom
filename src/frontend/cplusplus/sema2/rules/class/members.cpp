@@ -1033,7 +1033,9 @@ void MemberRules::member_function_definition(
                 befriended->where() != context.location(meaning->id));
             return;
         }
-        Function(*befriended).mark_inline(context);
+        Function(*befriended)
+            .mark_defined_in_class(context,
+                                   static_cast<bool>(specifiers.inline_));
         bodies->append({.function = *befriended,
                         .parameters = meaning->parameters,
                         .body = written.function_body(),
@@ -1056,7 +1058,8 @@ void MemberRules::member_function_definition(
         !FunctionRules(rules).noreturn_declared(
             *meaning, written.attribute_specifier_seq(), *declared, true))
         return;
-    Function(*declared).mark_inline(context);
+    Function(*declared).mark_defined_in_class(
+        context, static_cast<bool>(specifiers.inline_));
     rules.declared_explicit(*declared, specifiers);
     /* [dcl.fct.def.delete]/1: a member deleted in its class (its first
        declaration: [class.mem]/5 declares a member once) has no body to

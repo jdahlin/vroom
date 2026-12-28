@@ -71,10 +71,15 @@ Lowering::TableHome Lowering::found_table_home(Class c)
         if (how == Explicitly::Instantiated)
             return TableHome::Instantiated;
     }
+    if (c.has_module_tables()) {
+        if (context.is_other_units(c))
+            return TableHome::Elsewhere;
+        return TableHome::Here;
+    }
     auto key = key_function(c);
     if (!key)
         return TableHome::Vague;
-    if (!key->body())
+    if (!key->body() || (!key->is_inline() && context.is_other_units(*key)))
         return TableHome::Elsewhere;
     /* ([impl.clang]: each unit that defines an inline one has the tables) */
     if (key->is_inline())
@@ -161,7 +166,8 @@ Symbol Lowering::vtable_data(const VtableRequest &asked,
     Explicitly how = Explicitly::No;
     bool explicit_ =
         asked.of.is_instantiated(how) && how == Explicitly::Instantiated;
-    bool kept = !asked.construction() && (explicit_ || key_function(asked.of));
+    bool kept = !asked.construction() && (explicit_ || key_function(asked.of) ||
+                                          asked.of.has_module_tables());
     Symbol made =
         back_end.defined_data(name, data, word, table_linkage(home), kept);
     if (home != TableHome::Unit)

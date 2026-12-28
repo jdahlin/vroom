@@ -265,6 +265,10 @@ void Specializations::declare_explicitly(Declaration of, Explicitly &kind,
     if (declared != Explicitly::InstantiatedElsewhere || !owner ||
         !owner->as_class() || owner->as_class()->explicitly() != declared)
         context.altered_explicitly(of);
+    /* (whose object has it) */
+    if (defined_here && context.storage.module_units.several)
+        context.storage.module_units.share(
+            of.index(), context.storage.module_units.current());
     if (defined_here && !was)
         context.made_explicitly(of);
 }

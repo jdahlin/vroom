@@ -395,7 +395,8 @@ class BackEnd final : public codegen::gen::LaneTables
     Symbol string_literal(const uint8_t *bytes, uint32_t count, uint8_t size);
     /* a function `void name()` local to the object file, that the
        program's start runs ([basic.start.dynamic]/5) */
-    Symbol start_function(const char *name, size_t length);
+    Symbol start_function(const char *name, size_t length,
+                          bool internal = true);
     /* a variable of external linkage defined in another translation unit */
     Symbol declared_object(const char *name, size_t length,
                            codegen::gen::Scalar scalar);

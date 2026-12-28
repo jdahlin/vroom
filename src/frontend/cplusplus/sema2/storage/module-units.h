@@ -1,0 +1,129 @@
+/*
+ * module-units.h: [module.import] the module units analysed in one
+ * translation unit, which of them each declaration is of, and what each sees
+ * of the others.  A translation unit that imports nothing has none of this but
+ * one test (`filters`) on the way of a lookup.
+ */
+#pragma once
+
+#include "../model/declaration.h"
+#include "../model/index.h"
+#include "frontend/cplusplus/hash-table.h"
+#include "frontend/cplusplus/module-imports.h"
+#include "frontend/cplusplus/owned.h"
+
+namespace cplusplus::sema2
+{
+
+class ModuleUnits
+{
+  public:
+    /* the declarations made from `next` on are of `unit`, which is where
+       names are looked up from */
+    void enter(ModuleUnitNumber unit, DeclarationIndex next);
+    ModuleUnitNumber current() const
+    {
+        return looking;
+    }
+    /* the text from token `first` on is of `unit`, in the purview of a named
+       module or not */
+    void enter_text(uint32_t first, ModuleUnitNumber unit, bool attached);
+    struct Text {
+        uint32_t first;
+        ModuleUnitNumber unit;
+        bool attached;
+    };
+    Text text_at(uint32_t token) const;
+    /* `importer` imports `unit`, whose own imports are known */
+    void import(ModuleUnitNumber importer, ModuleUnitNumber unit,
+                bool exported);
+    /* the module a unit is of, without its partition (none: of no module,
+       or not known yet) */
+    void name(ModuleUnitNumber unit, Name module);
+    Optional<Name> module_of(ModuleUnitNumber unit) const;
+    /* the unit a declaration was made in */
+    ModuleUnitNumber unit_of(DeclarationIndex declaration) const;
+    /* `unit` declares it as well */
+    void share(DeclarationIndex declaration, ModuleUnitNumber unit);
+    bool is_shared(DeclarationIndex declaration, ModuleUnitNumber unit) const;
+    /* how the names of `of` are seen from `from` */
+    enum class Sight : uint8_t {
+        None,
+        Exported,   /* the exported ones */
+        SameModule, /* ... and those of module linkage */
+    };
+    Sight sight(ModuleUnitNumber from, ModuleUnitNumber of) const;
+    /* the units whose own import-declarations or module-declaration
+       `importer` has, in order, and nothing after the last */
+    Optional<ModuleUnitNumber> direct_import(ModuleUnitNumber importer,
+                                             uint32_t &next) const;
+    /* a declaration the units may have in common, by a digest of its place
+       and tokens: what it declared where the first had it; `before`: that was
+       another unit than the current one, which has it now */
+    struct Repeated {
+        uint32_t entry = 0;
+        DeclarationIndex first, end;
+        bool before = false;
+    };
+    Repeated repeated(uint64_t digest);
+    void repeated_declares(uint32_t entry, DeclarationIndex first,
+                           DeclarationIndex end);
+    /* [module.import]/3: more than one unit is analysed */
+    bool several = false;
+    /* ... and a lookup finds what the current one sees */
+    bool filters = false;
+
+  private:
+    struct Run {
+        DeclarationIndex first;
+        ModuleUnitNumber unit = own_module_unit;
+    };
+    struct Import {
+        ModuleUnitNumber importer, unit;
+        bool exported;
+        bool direct;
+    };
+    struct SharedKey {
+        DeclarationIndex declaration;
+        ModuleUnitNumber unit = 0;
+        friend constexpr bool operator==(SharedKey, SharedKey) = default;
+        constexpr uint64_t hashed() const
+        {
+            return uint64_t{declaration.hashed()} << 32 | unit;
+        }
+    };
+    /* the import of `unit` by `importer`, its own or through another's */
+    Optional<uint32_t> imported(ModuleUnitNumber importer,
+                                ModuleUnitNumber unit) const;
+    void add(Import made);
+    bool same_module(ModuleUnitNumber a, ModuleUnitNumber b) const;
+
+    OwnedArray<Text> texts;
+    struct Common {
+        DeclarationIndex first, end;
+        /* the next of the same digest: the same place and tokens again in
+           one unit */
+        Optional<uint32_t> next;
+    };
+    OwnedArray<Common> commons;
+    unordered_map<uint64_t, uint32_t> common_first;
+    /* the units that have each */
+    struct CommonKey {
+        uint32_t entry = 0;
+        ModuleUnitNumber unit = 0;
+        friend constexpr bool operator==(CommonKey, CommonKey) = default;
+        constexpr uint64_t hashed() const
+        {
+            return uint64_t{entry} << 32 | unit;
+        }
+    };
+    unordered_map<CommonKey, bool> had;
+    ModuleUnitNumber looking = own_module_unit;
+    /* in the order of the declarations */
+    OwnedArray<Run> runs;
+    OwnedArray<Import> imports;
+    OwnedArray<Optional<Name>> modules;
+    unordered_map<SharedKey, bool> shared;
+};
+
+} // namespace cplusplus::sema2

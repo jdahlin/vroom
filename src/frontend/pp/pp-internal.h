@@ -1160,10 +1160,10 @@ static inline void token_fill_from_lexer(pp::Ptok *t, const lex::Token *v,
 
     memcpy(&li, &v->len, 8);
     memcpy(&kf, &v->kind, 4);
-    kf &= 0xffu | static_cast<uint32_t>(lex::LexTokenFlagLineStart |
-                                        lex::LexTokenFlagSpaceBefore |
-                                        lex::LexTokenFlagSpliced |
-                                        lex::LexTokenFlagRawString)
+    kf &= 0xffu | static_cast<uint32_t>(
+                      lex::LexTokenFlagLineStart |
+                      lex::LexTokenFlagSpaceBefore | lex::LexTokenFlagSpliced |
+                      lex::LexTokenFlagRawString | lex::LexTokenFlagNoExpand)
                       << 8; /* ctr = 0 */
     lk = loc | static_cast<uint64_t>(kf) << 32;
     t->s = src + v->off;

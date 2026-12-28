@@ -75,6 +75,10 @@ class Mangler
     /* ... of any type */
     void type_name(Type of);
 
+    /* [impl.clang]: the function that initializes the module unit `module`
+       (a partition's name with its colon) */
+    void module_initializer_symbol(Name module);
+
     /* the symbol written names an entity unique to the translation unit
        ([basic.link]): it is local to the object file */
     bool unit_local() const
@@ -278,6 +282,10 @@ class Mangler
     void nested_name(Declaration entity, Optional<Specialization> dependent);
     void prefix(Declaration enclosing);
     void unqualified_name(Declaration entity);
+    Optional<Declaration> module_member(Declaration entity) const;
+    void module_name(Name module);
+    void module_prefix(Declaration entity);
+    void module_subnames(Name module, std::string_view name);
     void unnamed_type_name(Declaration entity);
     void entity_name(Declaration entity,
                      Optional<Specialization> dependent = none_value);
@@ -347,6 +355,9 @@ class Mangler
         bool names_template = false;
         /* a dependent <template-prefix>, `type` its member's name */
         bool prefix = false;
+        /* the first `module_length` characters of a module's name */
+        Optional<Name> module;
+        uint32_t module_length = 0;
     };
     OwnedArray<Candidate> candidates;
     /* same_encoding's: no <substitution> is written */

@@ -46,6 +46,7 @@ void DeclaredNames::release()
     missed = {};
     template_parameters_in_effect = {};
     current_scope = global_namespace;
+    read_module = {};
     dependent_found = 0;
     complete_contexts = 0;
     befriended = {};
@@ -123,6 +124,8 @@ DeclaredNames::find_uncached(ScopeIndex in, uint32_t name, unsigned depth,
     size_t hidden = 0; /* one past its index */
     for (size_t i = latest_named(s, name); i; i = named_before(s, name, i)) {
         const Declaration &d = declarations[i - 1];
+        if (d.seen_in && d.seen_in != read_module.module)
+            continue;
         if (ignoring_non_types && d.kind != NameKind::TypeName &&
             d.kind != NameKind::TemplateName)
             continue;
@@ -410,8 +413,15 @@ void DeclaredNames::declare_in(ScopeIndex in, uint32_t name, NameKind kind,
        of is a dependent type ([temp.dep.type]) */
     if (scopes[in].kind == ScopeKind::TemplateParameter)
         dependent = true;
-    add(scopes[in],
-        {.name = name, .kind = kind, .scope = region, .dependent = dependent});
+    uint32_t seen_in = 0;
+    if (scopes[in].kind == ScopeKind::Namespace && !read_module.exporting &&
+        kind != NameKind::NamespaceName)
+        seen_in = read_module.module;
+    add(scopes[in], {.name = name,
+                     .kind = kind,
+                     .scope = region,
+                     .dependent = dependent,
+                     .seen_in = seen_in});
     journal.append(in.index());
     /* ([temp.local]/1: a class template's injected-class-name, whose region
        is the class's own, makes no other class's member of the name a

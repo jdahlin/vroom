@@ -181,11 +181,9 @@ void Analysis::lower(cc::Unit &unit, const char *main_path)
     Context &context = s.context;
     const SyntaxContext syntax(s.parser.tree, s.parser.tokens, s.parser);
     SyntaxScope views(syntax);
-    /* [impl.sema2]: the names of a module unit's entities carry its module's
-       (clang's W1X in _ZW1X1fv), and it has an initializer of its own */
-    if (context.module_name()) {
+    if (context.module_name() && context.microsoft_layout()) {
         context.not_yet(context.translation_unit, "module.unit",
-                        "the code of a module unit");
+                        "the code of a module unit on this target");
         return;
     }
     context.lowering_begins();

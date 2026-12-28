@@ -23,6 +23,7 @@
 #include "frontend/cplusplus/cplusplus.h"
 #include "frontend/cplusplus/flags.h"
 #include "frontend/cplusplus/keywords.h"
+#include "frontend/cplusplus/module-imports.h"
 #include "frontend/cplusplus/syntax-kinds.h"
 #include "port/cpu.h"
 #include "frontend/pp/cxx.h"
@@ -80,8 +81,15 @@ class TokenStream
     bool at_end(TokenIndex i)
     {
         make_through(i);
-        return i.index() + 1 >= tokens.size() && complete;
+        return (i.index() + 1 >= tokens.size() && complete) ||
+               (unit_ends && tokens[i].kind == TokenKind::EndOfFile);
     }
+    /* [module.import]: the module units whose tokens are among these, each
+       after its import's ';' and ended by an end-of-file token of its own,
+       where at_end() is true as well */
+    ModuleImports modules;
+    /* C++20 on: set with modules.configure() */
+    bool follows_modules = false;
     /* the preprocessing tokens token i was made of: more than one for
        concatenated string literals ([lex.phases]/1.6) */
     const PreprocessingToken *pieces(TokenIndex i, size_t *count,
@@ -224,6 +232,11 @@ class TokenStream
     /* the run expansion() found last: lookups go mostly in token order */
     size_t last_run = 0;
     bool complete = false;
+    /* the end-of-file tokens of imported units made so far */
+    uint32_t unit_ends = 0;
+    /* the end-of-file token read last was an imported unit's: the source goes
+       on after the import */
+    bool leaves_unit = false;
     /* the tokens up to i exist: almost always, so tested here */
     void make_through(TokenIndex i)
     {
@@ -653,6 +666,7 @@ class DeclaredNames
             dst.unknown_base = src.unknown_base;
         });
         current_scope = base.current_scope;
+        read_module = base.read_module;
         dependent_found = base.dependent_found;
         member_template_names.clone_from(base.member_template_names);
         template_parameters_in_effect.clone_from(
@@ -971,6 +985,24 @@ class DeclaredNames
     }
     void rollback(Mark m);
 
+    /* the module of the unit being read, one past the number of its first
+       unit in this translation unit, and whether what is declared is
+       exported ([module.interface]/2) */
+    struct ReadModule {
+        uint32_t module = 1;
+        bool exporting = false;
+    };
+    const ReadModule &reading() const
+    {
+        return read_module;
+    }
+    void read(ReadModule of)
+    {
+        if (of.module != read_module.module)
+            epoch++;
+        read_module = of;
+    }
+
     size_t declaration_count(ScopeIndex region) const
     {
         return scopes[region].declarations.size();
@@ -990,6 +1022,9 @@ class DeclaredNames
         /* a type or template that depends on a template parameter
            ([temp.dep.type]) */
         bool dependent = false;
+        /* [basic.scope.namespace]/2: a namespace's declaration that is not
+           exported: the module whose units see it (ReadModule); 0: all */
+        uint32_t seen_in = 0;
     };
     /* a large region's declarations by name: the latest of each (index plus
        one), and the one before each */
@@ -1050,6 +1085,7 @@ class DeclaredNames
     /* the region's, every declaration of it entered */
     ByName &names_of(const Scope &s) const;
     ScopeIndex current_scope = 0;
+    ReadModule read_module;
     /* each change, to undo: a declaration added (where) or a scope searched
        with another (where, with the high bit) */
     OwnedArray<uint32_t> journal;
@@ -1440,6 +1476,9 @@ class Parser
     NodeIndex module_partition();
     NodeIndex module_declaration();
     NodeIndex module_import_declaration();
+    void imported_unit();
+    uint32_t module_read(ModuleUnitNumber unit) const;
+    void translation_unit_declarations();
     NodeIndex export_declaration();
     NodeIndex module_unit_rest(bool global_fragment);
     /* [basic.link]/2: what ends each part of a module unit */

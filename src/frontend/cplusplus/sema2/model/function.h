@@ -536,6 +536,9 @@ class Function : public Declaration
        clause's rule to decide): */
     /* [dcl.inline]/2: inline */
     void mark_inline(Context &context);
+    /* [class.mfct]/1, [class.friend]/7: ... defined in a class, inline if it
+       is attached to the global module, or declared so (`written`) */
+    void mark_defined_in_class(Context &context, bool written);
     /* ... a member's, declared so outside its class */
     void mark_inline_out_of_class(Context &context);
     void mark_declared_outside(Context &context);

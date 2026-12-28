@@ -54,8 +54,16 @@ void analyse_leading_declarations(Context &context,
 void analyse_translation_unit(Context &context, syntax::TranslationUnit written,
                               uint32_t leading)
 {
+    if (context.module_imports().unit_count() > 1)
+        context.follow_module_units();
     if (!leading)
         predeclare_size_t(context, written);
+    analyse_module_unit(context, written, leading);
+}
+
+void analyse_module_unit(Context &context, syntax::TranslationUnit written,
+                         uint32_t leading)
+{
     DeclarationRules declarations(context);
     /* [module.global.frag]/1: its declarations are attached to the global
        module; the module-declaration it needs is after it (clang's words) */
@@ -87,6 +95,8 @@ void analyse_translation_unit(Context &context, syntax::TranslationUnit written,
 void end_of_translation_unit(Context &context)
 {
     SymbolPragmaRules(context).finish();
+    if (context.module_name() || context.several_module_units())
+        ModuleRules(context).define_tables(context.global_scope());
     TemplateRules(context).define_used();
     (void)ConstantExpressionRules(context).check_addressed(none_value);
     ConstantExpressionRules(context).check_awaited();

@@ -1,0 +1,31 @@
+main.cpp:4:9: error: use of undeclared identifier 'module_only' [basic.lookup.unqual]
+    4 | int b = module_only();
+      |         ^
+main.cpp:5:9: error: use of undeclared identifier 'internal' [basic.lookup.unqual]
+    5 | int c = internal();
+      |         ^
+main.cpp:7:1: error: a type-name that names nothing declared [basic.lookup.unqual]
+    7 | Hidden e;
+      | ^
+main.cpp:8:1: error: a type-name that names nothing declared [basic.lookup.unqual]
+    8 | Global f;
+      | ^
+main.cpp:9:9: error: use of undeclared identifier 'global_function' [basic.lookup.unqual]
+    9 | int g = global_function(with_global());
+      |         ^
+main.cpp:10:9: error: use of undeclared identifier 'from_inner' [basic.lookup.unqual]
+   10 | int h = from_inner();
+      |         ^
+main.cpp:11:26: error: no member named 'unexported' in namespace 'N' [basic.lookup.qual]
+   11 | int i = N::exported + N::unexported;
+      |                          ^
+main.cpp:12:9: error: use of undeclared identifier 'Closed' [basic.lookup.qual]
+   12 | int j = Closed::one;
+      |         ^
+main.cpp:15:5: error: declaration of 'visible' in the global module follows declaration in module outer [basic.link]
+   15 | int visible();
+      |     ^
+2-outer.cppm:5:12: note: previous declaration is here
+    5 | export int visible();
+      |            ^
+9 errors generated.

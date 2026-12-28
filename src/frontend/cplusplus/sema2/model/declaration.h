@@ -532,6 +532,8 @@ class Declaration : public Handle<DeclarationIndex>
     /* [module.unit]/7: a namespace's member attached to the named module
        of this translation unit, not to the global module */
     bool is_attached_to_module() const;
+    /* [module.interface]/2: its first declaration is exported */
+    bool is_exported() const;
     /* [basic.link]/4: ... "and is not exported": its name has module
        linkage */
     bool has_module_linkage() const;

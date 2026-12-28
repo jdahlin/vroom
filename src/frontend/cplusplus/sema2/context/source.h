@@ -75,6 +75,11 @@ class SourceReader
     explicit SourceReader(TokenStream &tokens) : tokens(tokens)
     {
     }
+    /* [module.import]: the module units whose tokens are among the unit's */
+    const ModuleImports &module_imports() const
+    {
+        return tokens.modules;
+    }
     /* where the syntax was written (a node: its first token) */
     /* clang's extension `id` is an error at `at`: no -W option, pragma or
        system header makes it less */

@@ -97,6 +97,12 @@ struct Job {
         include_first; /* the first -include: F.pch / F.gch beside it is an implicit PCH */
     std::array<const char *, 16>
         include_later; /* the others (clang warns when one of them has such a file) */
+    /* C++20 modules (module-interface.cpp): the input is a module unit
+       (-x c++-module, .cppm), --precompile, -fmodule-output[=FILE] */
+    int module_unit, precompile, module_output;
+    const char *module_output_file;
+    bool
+        module_scan; /* the modules it provides and needs, as P1689 (module-scan.cpp) */
     common::Buffer predefines, command_line_defines, include_text,
         include_macros_text;
     /* no --target: the host's own userland (Darwin on a Mac, glibc aarch64 or x86-64 on Linux) */
@@ -313,6 +319,12 @@ VPRIV bool sanitizes_undefined(const driver::Job *job);
 VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,
                     const char *output, int argc, char **argv);
 VPRIV int pch_use(Job *job);
+VPRIV int module_file_write(const Job *job, const Environment *env);
+/* module-scan.cpp: `text` is the unit's -E output */
+VPRIV int module_scan_write(const Job *job, const Environment *env,
+                            std::string_view text);
+/* cmdline.cpp: the suffixes clang takes for module units (.cppm, ...) */
+VPRIV bool has_module_suffix(const char *path);
 VPRIV size_t defines_delta(const char *prefix, size_t prefix_length,
                            const char *unit, size_t unit_length, char *out,
                            size_t cap);

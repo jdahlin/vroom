@@ -304,17 +304,25 @@ bool handle_language_x(Job *job, const char *, const char *lang)
     job->pch_build = job->pch_emit || !strcmp(lang, "c-header") ||
                      !strcmp(lang, "c++-header");
     if (!strcmp(lang, "c++") || !strcmp(lang, "c++-header") ||
-        !strcmp(lang, "c++-cpp-output")) {
+        !strcmp(lang, "c++-cpp-output") || !strcmp(lang, "c++-module")) {
         if (!job->cxx)
             job->cxx = -1;
     } else if (!job->cxx_given) {
         job->cxx = 0;
     }
+    job->module_unit = static_cast<int>(!strcmp(lang, "c++-module"));
     job->rust = static_cast<int>(!strcmp(lang, "rust"));
     job->raw_assembler = static_cast<int>(!strcmp(lang, "assembler"));
     job->language_given = strcmp(lang, "none") != 0;
     if (!job->language_given)
         job->raw_assembler = -1; /* by the input's suffix, as without -x */
+    return true;
+}
+
+bool handle_module_output(Job *job, const char *, const char *file)
+{
+    job->module_output = 1;
+    job->module_output_file = file;
     return true;
 }
 
@@ -1733,6 +1741,22 @@ constexpr auto option_defs = std::to_array<OptionDef>({
     opt_ignore(OptionGroup::Pch, "-fpch-instantiate-templates"),
     opt_ignore(OptionGroup::Pch, "-fno-pch-timestamp"),
 
+    /* C++20 modules (module-interface.cpp; the front end reads the first two
+       itself: is_cxx_argument) */
+    opt_help(OptionGroup::Cxx, "-fmodule-file=", "NAME=FILE",
+             "Import module NAME from the module file FILE."),
+    opt_help(OptionGroup::Cxx, "-fprebuilt-module-path=", "DIR",
+             "Look for the module files of imports in DIR."),
+    opt_flag(OptionGroup::Cxx, "--precompile",
+             "Write only the module file of a module unit.", &Job::precompile,
+             1),
+    opt_fn(OptionGroup::Cxx, "-fmodule-output", nullptr,
+           "Write the module file of a module unit beside its object.",
+           ArgKind::Flag, handle_module_output),
+    opt_fn(OptionGroup::Cxx, "-fmodule-output=", "FILE",
+           "Write the module file of a module unit to FILE.", ArgKind::Equals,
+           handle_module_output),
+
     /* Linker forwarding (parsed by vlink) */
     opt_help(OptionGroup::Link, "-Wl,ARG,...", nullptr,
              "Forward comma-separated arguments to the linker (vlink)."),
@@ -1940,8 +1964,22 @@ const char *matching_suffix(const char *path,
     return nullptr;
 }
 
+} // namespace
+
+VPRIV bool has_module_suffix(const char *path)
+{
+    static constexpr auto module_sfx =
+        std::to_array<const char *const>({".cppm", ".ccm", ".cxxm", ".c++m"});
+    return matching_suffix(path, module_sfx) != nullptr;
+}
+
+namespace
+{
+
 bool has_cxx_suffix(const char *path)
 {
+    if (has_module_suffix(path))
+        return true;
     static constexpr auto cxx_sfx =
         std::to_array<const char *const>({".cpp", ".cp", ".cc", ".cxx", ".c++",
                                           ".C", ".hpp", ".hh", ".hxx", ".ii"});
@@ -1953,7 +1991,7 @@ bool input_is_source(const char *a)
     static constexpr auto sfx = std::to_array<const char *const>(
         {".c", ".h", ".i", ".S", ".s", ".sx", ".dts", ".cp", ".cpp", ".cc",
          ".cxx", ".c++", ".C", ".hpp", ".hh", ".hxx", ".ii", ".rs"});
-    return matching_suffix(a, sfx) != nullptr;
+    return has_module_suffix(a) || matching_suffix(a, sfx) != nullptr;
 }
 
 bool is_cxx_argument(const char *a)
@@ -1989,6 +2027,8 @@ bool is_cxx_argument(const char *a)
         if (!strcmp(a, entry))
             return true;
     return (a[0] == '-' && a[1] == 'W' && a[2] && a[3] != ',') ||
+           !strncmp(a, "-fmodule-file=", 14) ||
+           !strncmp(a, "-fprebuilt-module-path=", 23) ||
            !strncmp(a, "-fcxx-", 6) || cplusplus::limit_name_length(a) ||
            !strncmp(a, "-fsanitize-address-field-padding=", 33);
 }
@@ -2058,6 +2098,8 @@ bool parse_input_file(Job *job, const char *a)
         job->raw_assembler = 1;
     if (!job->language_given)
         job->rust = l > 3 && !strcmp(a + l - 3, ".rs");
+    if (!job->language_given)
+        job->module_unit = static_cast<int>(has_module_suffix(a));
     if (!job->language_given && has_cxx_suffix(a) && !(job->cxx > 0))
         job->cxx = -1;
     return true;
@@ -2296,7 +2338,8 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
                            sizeof(*job->cxx_arguments)));
             job->cxx_arguments[job->cxx_argument_count++] = a;
             /* the front end's own developer options: nothing here */
-            if (!strncmp(a, "-fcxx-", 6))
+            if (!strncmp(a, "-fcxx-", 6) || !strncmp(a, "-fmodule-file=", 14) ||
+                !strncmp(a, "-fprebuilt-module-path=", 23))
                 continue;
             /* (the C++ front end reads it; a C file takes it and clang
                checks its value all the same) */

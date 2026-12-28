@@ -99,6 +99,9 @@ namespace_named(Context &context, SyntaxElement identifier, bool inline_)
 {
     Name name = context.name(identifier);
     Location at = context.location(identifier);
+    /* ([basic.link]/8: another module unit's is the same namespace) */
+    if (context.several_module_units())
+        context.share_name(name);
     /* [namespace.def]/2: "If the identifier, when looked up, refers to a
        namespace-name (but not a namespace-alias) that was introduced in the
        namespace in which the named-namespace-definition appears or that

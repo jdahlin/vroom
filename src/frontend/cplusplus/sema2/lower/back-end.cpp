@@ -949,9 +949,9 @@ Symbol BackEnd::declared_bytes(const char *name, size_t length, uint64_t size,
     return Symbol(s);
 }
 
-Symbol BackEnd::start_function(const char *name, size_t length)
+Symbol BackEnd::start_function(const char *name, size_t length, bool internal)
 {
-    Symbol made = defined_function(name, length, true);
+    Symbol made = defined_function(name, length, internal);
     cc::ast_builder_symbol_constructor(&unit, made.reference());
     return made;
 }

@@ -394,6 +394,10 @@ class Class : public Declaration
        arm64, `later_counts`: nor declared inline after it); an
        instantiation has none */
     Optional<Function> key_function(bool later_counts = false) const;
+    /* [impl.clang]: its virtual tables and type_info are its module unit's
+       alone, key function or not: a class attached to a named module that no
+       instantiation made */
+    bool has_module_tables() const;
     void mark_lacking(Context &context);
     /* [dcl.constexpr]/5, [class.dtor]/9: its destructor is constexpr:
        declared so, or defaulted or implicit where those it calls are; and

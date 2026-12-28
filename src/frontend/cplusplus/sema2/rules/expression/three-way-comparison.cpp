@@ -70,6 +70,7 @@ constexpr std::array categories{ComparisonCategory::Partial,
 
 Optional<Class> ComparisonCategoryRules::type(ComparisonCategory category)
 {
+    ReachableNames reachable(context);
     auto std_ = context.global_scope().find(context.library_names().std_);
     if (!std_ || !std_->as_namespace())
         return none_value;

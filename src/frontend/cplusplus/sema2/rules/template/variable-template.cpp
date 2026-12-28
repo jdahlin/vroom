@@ -704,6 +704,7 @@ Analysed<Variable> TemplateRules::instantiate_variable(
     if (Checked room = may_nest(at); !room)
         return room.failure();
     Deeper deeper(context.instantiation_depth);
+    InstantiationUnit written_in(context, pattern.where());
     Substitution substitution(context, pattern.where(), from.depth(), kept);
     (void)enclose(of, substitution);
     ClosureIndex closures = context.next_closure();

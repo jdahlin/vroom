@@ -15,6 +15,7 @@
 #include "../model/template.h"
 #include "../model/variable.h"
 #include "frontend/cplusplus/hash-table.h"
+#include "module-units.h"
 #include "type-interner.h"
 #include "table.h"
 #include "wide-constants.h"
@@ -329,6 +330,7 @@ struct UsingDirectiveRecord {
     Optional<UsingDirectiveIndex> next;
     /* where it is written */
     uint32_t token = UINT32_MAX;
+    ModuleUnitNumber unit = own_module_unit;
 };
 
 struct Storage {
@@ -1484,6 +1486,8 @@ struct Storage {
     Table<ClosurePackIndex, ClosurePackRecord> closure_packs;
     Table<ClosureLevelIndex, ClosureLevelRecord> closure_levels;
     Table<UsingDirectiveIndex, UsingDirectiveRecord> using_directives;
+    ModuleUnits module_units;
+    bool seen_from(ModuleUnitNumber from, DeclarationIndex at) const;
     /* what a lookup found in more than one namespace, each one's
        declarations (LookupResult) */
     List<DeclarationIndex> found_together;

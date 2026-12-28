@@ -173,7 +173,7 @@ bool link_is_source(const char *a)
     const char *dot = strrchr(a, '.');
     if (!dot)
         return false;
-    bool found = false;
+    bool found = driver::has_module_suffix(a);
     for (const char *extension : extensions)
         found = found || !strcmp(dot, extension);
     return found;
@@ -183,9 +183,9 @@ bool link_is_source(const char *a)
 static bool stops_before_link(const char *a)
 {
     static constexpr std::array exact{
-        "-c",      "-S",     "-E",       "-fsyntax-only", "-M",
-        "-MM",     "--cmp",  "--fix",    "-###",          "-dumpmachine",
-        "--batch", "--lint", "-emit-pch"};
+        "-c",      "-S",     "-E",        "-fsyntax-only", "-M",
+        "-MM",     "--cmp",  "--fix",     "-###",          "-dumpmachine",
+        "--batch", "--lint", "-emit-pch", "--precompile"};
     static constexpr std::array prefixes{"--vcc-", "--explain", "-print-",
                                          "-fcxx-dump"};
 

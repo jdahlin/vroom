@@ -37,6 +37,7 @@ AllocationTypes allocation_types(Context &context)
         .destroying = none_value,
         .nothrow = none_value,
     };
+    ReachableNames reachable(context);
     for (Declaration named :
          context.declared_in(context.global_scope(), context.name_of("std")))
         if (auto std_ = named.as_namespace())

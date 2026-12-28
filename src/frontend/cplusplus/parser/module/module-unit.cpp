@@ -117,7 +117,45 @@ NodeIndex Parser::module_declaration()
         return 0;
     if (!accept(PreprocessingOpOrPunc::Semicolon))
         return expected("';' after the module-declaration", "module.unit");
+    imported_unit();
     return finish_node(SyntaxKind::ModuleDeclaration, mark, first);
+}
+
+/*
+ * [module.import]/7: the declaration before `position`, just read, imports a
+ * module unit whose tokens come next: a translation-unit of its own, the
+ * declaration's last child (SyntaxExtra::imported_unit).  Its names are
+ * declared in the same regions; those not exported are another module's.
+ */
+void Parser::imported_unit()
+{
+    auto import = tokens.modules.import_at(position.index() - 1);
+    if (!import || import->outcome != ImportOutcome::Entered)
+        return;
+    size_t mark = begin_node();
+    TokenIndex first = position;
+    FlagSet inside(in_export_declaration, false);
+    DeclaredNames::ReadModule importer = names.reading();
+    names.read({.module = module_read(import->unit)});
+    translation_unit_declarations();
+    names.read(importer);
+    finish_node(SyntaxKind::TranslationUnit, mark, first);
+    position++; /* the unit's end-of-file */
+}
+
+/* DeclaredNames::ReadModule's number of the unit's module */
+uint32_t Parser::module_read(ModuleUnitNumber unit) const
+{
+    std::string_view name = tokens.modules.unit_name(unit);
+    std::string_view module = name.substr(0, name.find(':'));
+    ModuleUnitNumber first = own_module_unit;
+    while (first < unit) {
+        std::string_view other = tokens.modules.unit_name(first);
+        if (other.substr(0, other.find(':')) == module)
+            break;
+        first++;
+    }
+    return first + 1;
 }
 
 /*
@@ -155,6 +193,7 @@ NodeIndex Parser::module_import_declaration()
     if (!accept(PreprocessingOpOrPunc::Semicolon))
         return expected("';' after the module-import-declaration",
                         "module.import");
+    imported_unit();
     return finish_node(SyntaxKind::ModuleImportDeclaration, mark, first);
 }
 
@@ -188,19 +227,21 @@ NodeIndex Parser::export_declaration()
                         "module.interface", position);
     add_token(); /* export */
     FlagSet inside(in_export_declaration, true);
+    DeclaredNames::ReadModule before = names.reading();
+    names.read({.module = before.module, .exporting = true});
     if (at_phase4_keyword(PreprocessingTokenKind::ImportKeyword)) {
         module_import_declaration();
     } else if (at_phase4_keyword(PreprocessingTokenKind::ModuleKeyword)) {
-        return expected("a declaration after export", "module.interface");
+        expected("a declaration after export", "module.interface");
     } else if (at(PreprocessingOpOrPunc::LeftBrace)) {
         add_token();
         declaration_seq(true);
         if (!accept(PreprocessingOpOrPunc::RightBrace))
-            return expected("'}' to end the export-declaration",
-                            "module.interface");
+            expected("'}' to end the export-declaration", "module.interface");
     } else {
         declaration_alternative();
     }
+    names.read(before);
     if (failed())
         return 0;
     return finish_node(SyntaxKind::ExportDeclaration, mark, first);

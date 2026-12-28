@@ -90,6 +90,9 @@ Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
        clang's predeclared builtin type: <stdarg.h> declares va_list with
        it (the token stream's identifiers are the preprocessor's plus 1) */
     static constexpr char va_list_name[] = "__builtin_va_list";
+    /* (each imported module unit's text starts with them too) */
+    DeclaredNames::ReadModule own = names.reading();
+    names.read({.module = own.module, .exporting = true});
     names.declare_in(
         DeclaredNames::global_namespace,
         tokens.files.identifiers.intern(va_list_name, sizeof va_list_name - 1) +
@@ -126,6 +129,7 @@ Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
                          tokens.files.identifiers.intern(name, strlen(name)) +
                              1,
                          NameKind::TemplateName);
+    names.read(own);
 }
 
 bool Parser::later_edition_extension(LanguageFeature feature, TokenIndex at)

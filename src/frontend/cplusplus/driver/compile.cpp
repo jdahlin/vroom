@@ -1009,6 +1009,10 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
             OwnedObject<TokenStream> tokens_object(pp);
             TokenStream &tokens = *tokens_object;
             tokens.read_c_preprocessor(*p);
+            tokens.follows_modules = behavior.has(LanguageFeature::Modules);
+            tokens.modules.configure(
+                {o->arguments, static_cast<size_t>(o->argument_count)},
+                o->directory, o->edition);
             if (request.has(DumpOutput::ParserTokens))
                 dump_parser_tokens(request, files, tokens, diagnostics,
                                    out.get());

@@ -1,0 +1,4 @@
+main.cpp:2:8: error: module 'missing' not found [module.import]
+    2 | import missing;
+      |        ^
+1 error generated.

@@ -1925,6 +1925,11 @@ bool Declaration::is_attached_to_module() const
     return home->declarations[slot].attached;
 }
 
+bool Declaration::is_exported() const
+{
+    return home->declarations[slot].exported;
+}
+
 bool Declaration::is_without_linkage() const
 {
     return home->declarations[slot].without_linkage;
@@ -2344,7 +2349,9 @@ Optional<Declaration> Scope::hidden_type(Name name) const
 {
     for (Optional<DeclarationIndex> d = home->scopes[slot].hidden_types; d;
          d = home->declarations[*d].same_name)
-        if (home->declarations[*d].name == name)
+        if (home->declarations[*d].name == name &&
+            (!home->module_units.filters ||
+             home->seen_from(home->module_units.current(), *d)))
             return Declaration(*home, *d);
     return none_value;
 }
@@ -3629,6 +3636,18 @@ bool Class::has_nontrivial_destructor() const
 bool Class::lacks_subobject() const
 {
     return record().lacks_subobject;
+}
+
+bool Class::has_module_tables() const
+{
+    if (!is_defined() || !is_dynamic() || Declaration(*this).is_pattern())
+        return false;
+    Declaration outermost = *this;
+    for (auto owner = outermost.scope().owner(); owner && owner->as_class();
+         owner = outermost.scope().owner())
+        outermost = *owner;
+    Explicitly how = Explicitly::No;
+    return outermost.is_attached_to_module() && !is_instantiated(how);
 }
 
 bool Class::is_instantiated(Explicitly &how) const

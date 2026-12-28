@@ -65,6 +65,7 @@ struct CplusplusCompileOptions {
        (frontend/cplusplus/prefix-fact.h).  The files it does not reach are no
        dependencies of the compile */
     cplusplus::PrefixWatch *prefix_watch;
+    int module_unit; /* -x c++-module: it must have a module-declaration */
 };
 
 /* the C preprocessor's __has_* queries of a C++ unit answered as the front

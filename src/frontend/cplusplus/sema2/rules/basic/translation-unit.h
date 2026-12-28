@@ -19,6 +19,10 @@ void analyse_leading_declarations(Context &context,
    already), and what its end decides */
 void analyse_translation_unit(Context &context, syntax::TranslationUnit written,
                               uint32_t leading);
+/* one module unit's declarations: the translation unit's own, after the first
+   `leading` ones, or an imported one's */
+void analyse_module_unit(Context &context, syntax::TranslationUnit written,
+                         uint32_t leading = 0);
 
 /* what waits for all of a translation unit's declarations:
    [temp.point]/7's definitions at its end, the uses that needed a
