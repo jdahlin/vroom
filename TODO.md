@@ -308,6 +308,11 @@ by its effect, whoever found it and however sure it is.
 
 - [ ] **`slp` leaves a region with more than 512 loads and stores alone** (`src/vir/pass/slp.cpp`, `ACCESSES_MAX`): it could
   take the first 512.  Validated by a `.vir` case of 600.
+- [ ] **`a*b + c` is never one fma in C++**: v++ at `-O2 -march=haswell` gives `vmulsd` and `vaddsd`, clang++ `vfmadd`, so what
+  fused operations gain is C's alone (C: `virbuild_float_product`, `src/codegen/vir/lower-value.cpp`).  Validated by
+  `asm-shape/x64-fused.c`'s functions as C++.
+- [ ] **In C a product is not fused with a sum when a conditional stands between them**: `a*b + (k ? c : d)`, and
+  `a*b + (c > 0 && a > 0)`; clang fuses both, and v++ `(k ? c : d) + a*b`.  Validated by those in an asm-shape case.
 - [ ] **`slp` makes no lanes of fused multiply-adds whose signs differ** (`src/vir/pass/slp.cpp`): `a*b + c` in one lane and
   `a*b - c` in the other, as in a complex product.  oourafft at `-O2 -march=znver5` takes 4.47 G cycles, 4.04 when the products
   are not contracted (clang: 4.62).  Validated by a `.vir` case and that program.
