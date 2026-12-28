@@ -789,6 +789,8 @@ void Lowering::function(Function f, Optional<Symbol> as)
     auto body = f.body();
     if (!body)
         return;
+    if (context.body_waits(f))
+        VBUG("an imported function is used, its body not analysed");
     /* [expr.const]/13: an immediate function is only evaluated, never
        emitted */
     if (f.constexpr_kind() == ConstexprKind::Consteval)

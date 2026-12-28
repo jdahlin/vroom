@@ -66,6 +66,23 @@ class ModuleUnits
         bool before = false;
     };
     Repeated repeated(uint64_t digest);
+    /* OPTIMIZATION: such a declaration's place and tokens.  Those of a file
+       (a digest of its name) that one unit alone has had need no digest: they
+       wait for another unit to come to that file */
+    struct Written {
+        uint64_t file = 0;
+        uint32_t region = 0;
+        TokenIndex first{}, end{};
+    };
+    /* the entry of `written`, the current unit's, when only it has had the
+       file; else none, and first_waiting is to be digested until none waits */
+    Optional<uint32_t> alone_in_file(const Written &written);
+    Optional<uint32_t> first_waiting(uint64_t file);
+    Written waiting(uint32_t entry) const
+    {
+        return commons[entry].written;
+    }
+    void digested(uint32_t entry, uint64_t digest);
     void repeated_declares(uint32_t entry, DeclarationIndex first,
                            DeclarationIndex end);
     /* [module.import]/3: more than one unit is analysed */
@@ -104,8 +121,17 @@ class ModuleUnits
         /* the next of the same digest: the same place and tokens again in
            one unit */
         Optional<uint32_t> next;
+        Written written;
+        /* the next that waits in its file */
+        Optional<uint32_t> next_waiting;
     };
     OwnedArray<Common> commons;
+    struct FileDeclarations {
+        ModuleUnitNumber unit = own_module_unit;
+        bool several = false;
+        Optional<uint32_t> first_waiting, last_waiting;
+    };
+    unordered_map<uint64_t, FileDeclarations> files;
     unordered_map<uint64_t, uint32_t> common_first;
     /* the units that have each */
     struct CommonKey {

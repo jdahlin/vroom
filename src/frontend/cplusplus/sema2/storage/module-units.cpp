@@ -227,6 +227,45 @@ ModuleUnits::Repeated ModuleUnits::repeated(uint64_t digest)
     return {.entry = entry};
 }
 
+Optional<uint32_t> ModuleUnits::alone_in_file(const Written &written)
+{
+    FileDeclarations &file =
+        files.try_emplace(written.file, FileDeclarations{.unit = looking})
+            .first->second;
+    file.several = file.several || file.unit != looking;
+    if (file.several)
+        return none_value;
+    uint32_t entry = commons.size();
+    commons.append({.written = written});
+    had.try_emplace({.entry = entry, .unit = looking}, true);
+    if (file.last_waiting)
+        commons[*file.last_waiting].next_waiting = entry;
+    else
+        file.first_waiting = entry;
+    file.last_waiting = entry;
+    return entry;
+}
+
+Optional<uint32_t> ModuleUnits::first_waiting(uint64_t file)
+{
+    FileDeclarations &of = files.find(file)->second;
+    Optional<uint32_t> first = of.first_waiting;
+    if (first)
+        of.first_waiting = commons[*first].next_waiting;
+    return first;
+}
+
+void ModuleUnits::digested(uint32_t entry, uint64_t digest)
+{
+    auto [known, made] = common_first.try_emplace(digest, entry);
+    if (made)
+        return;
+    uint32_t last = known->second;
+    while (commons[last].next)
+        last = *commons[last].next;
+    commons[last].next = entry;
+}
+
 void ModuleUnits::repeated_declares(uint32_t entry, DeclarationIndex first,
                                     DeclarationIndex end)
 {

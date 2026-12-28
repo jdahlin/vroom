@@ -1173,6 +1173,14 @@ bool Context::in_template() const
     return false;
 }
 
+bool Context::body_waits(Function function) const
+{
+    if (waiting_bodies.empty())
+        return false;
+    auto found = waiting_bodies.find(function.index().hashed());
+    return found != waiting_bodies.end() && found->second.imported;
+}
+
 Optional<DeclarationIndex>
 Context::namespace_limit(Optional<DeclarationIndex> before) const
 {

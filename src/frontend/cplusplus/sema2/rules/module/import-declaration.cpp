@@ -15,6 +15,7 @@ module;
 #include <array>
 #include <bit>
 #include <stdint.h>
+#include <string.h>
 
 module cplusplus;
 
@@ -112,23 +113,17 @@ void ModuleRules::imported_unit(SyntaxElement unit, ModuleUnitNumber number)
     analyse_module_unit(context, syntax::TranslationUnit(unit));
 }
 
-Optional<uint64_t> ModuleRules::repeatable(syntax::Declaration written)
+/* its file, its region and its tokens: not its line and column, for what a
+   macro makes is at the macro's name in one unit and spelled out in a module
+   file's text (the copies in one unit are told apart by their order,
+   ModuleUnits::repeated) */
+uint64_t ModuleRules::digest(const ModuleUnits::Written &written)
 {
-    if (context.attaches_to_module() || written.is(SyntaxKind::UsingDirective))
-        return none_value;
-    /* its file, its region and its tokens: not its line and column, for what a
-       macro makes is at the macro's name in one unit and spelled out in a
-       module file's text (the copies in one unit are told apart by their
-       order, ModuleUnits::repeated) */
     OwnedBuffer key;
-    SourcePosition place = context.position(context.location(written));
-    common::buffer_string_append(key.get(), place.file_name);
-    common::buffer_append(key.get(), "", 1);
-    auto region = std::bit_cast<std::array<char, sizeof(uint32_t)>>(
-        context.scope().index().hashed());
-    common::buffer_append(key.get(), region.data(), region.size());
-    for (TokenIndex at = written.first_token(); at < written.end_token();
-         at++) {
+    auto place = std::bit_cast<std::array<char, sizeof(uint64_t) * 2>>(
+        std::array<uint64_t, 2>{written.file, written.region});
+    common::buffer_append(key.get(), place.data(), place.size());
+    for (TokenIndex at = written.first; at < written.end; at++) {
         context.spelling(SyntaxElement::from_token(at), key.get());
         common::buffer_append(key.get(), "", 1);
     }
@@ -142,10 +137,21 @@ Optional<uint64_t> ModuleRules::repeatable(syntax::Declaration written)
    them all */
 Optional<uint32_t> ModuleRules::repeats(syntax::Declaration written)
 {
-    auto key = repeatable(written);
-    if (!key)
+    if (context.attaches_to_module() || written.is(SyntaxKind::UsingDirective))
         return none_value;
-    ModuleUnits::Repeated made = context.repeated_declaration(*key);
+    const char *file = context.position(context.location(written)).file_name;
+    ModuleUnits::Written place{.file = common::digest_xxh3(file, strlen(file)),
+                               .region = context.scope().index().hashed(),
+                               .first = written.first_token(),
+                               .end = written.end_token()};
+    ModuleUnits &units = context.common_declarations();
+    if (auto entry = units.alone_in_file(place)) {
+        context.names_refused(written, {.redeclares = true});
+        return entry;
+    }
+    while (auto entry = units.first_waiting(place.file))
+        units.digested(*entry, digest(units.waiting(*entry)));
+    ModuleUnits::Repeated made = units.repeated(digest(place));
     if (!made.before) {
         context.names_refused(written, {.redeclares = true});
         return made.entry;

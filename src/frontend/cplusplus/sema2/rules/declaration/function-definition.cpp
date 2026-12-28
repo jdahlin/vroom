@@ -861,6 +861,18 @@ static bool outside_functions(Scope from)
     return true;
 }
 
+/* OPTIMIZATION: the unit that defines an imported function was compiled, its
+   errors reported; what imports it needs the bodies of those it uses.  (One
+   that is not ready to be called without its body, for its type, does not
+   wait.  Nor does any where files share the import's analysis: each would
+   make them again) */
+bool FunctionDefinitionRules::waits_for_importer(Function defined) const
+{
+    return !context.leading &&
+           context.module_units().current() != own_module_unit &&
+           !defined.has_undeduced_return() && !defined.symbol_attributes().used;
+}
+
 /* [temp.res]/8: "The program is ill-formed, no diagnostic required, if: no
    valid specialization can be generated for a template ... and the template
    is not instantiated": the body of a templated function that is in no
@@ -874,7 +886,7 @@ bool FunctionDefinitionRules::waits(syntax::FunctionBody written,
         return false;
     if (written.defaulted() || written.deleted() || written.unparsed())
         return false;
-    if (!defined.is_templated())
+    if (!defined.is_templated() && !waits_for_importer(defined))
         return false;
     return outside_functions(defined.scope()) &&
            outside_functions(context.scope());
@@ -899,7 +911,8 @@ Analysed<Statement> FunctionDefinitionRules::function_body(
                                  .parameters = parameters,
                                  .around = context.scope(),
                                  .at = where,
-                                 .next = context.next_declaration()});
+                                 .next = context.next_declaration(),
+                                 .imported = !defined->is_templated()});
         Statement placeholder(new (context) CompoundNode(
             where, ScratchFrame<Statement>(context.scratch)));
         Function(*defined).await_body(context, placeholder);

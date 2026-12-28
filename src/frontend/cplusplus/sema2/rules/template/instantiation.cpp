@@ -81,6 +81,11 @@ Checked TemplateRules::define(Function used)
     KeptAnswer answer(context, used);
     if (Checked known = exception_needed(used); !known)
         return known;
+    if (context.body_waits(used)) {
+        DefinitionApart apart(context);
+        analyse_waiting(used);
+        return done;
+    }
     if (used.body() || used.is_deleted())
         return done;
     if (auto of = used.object_class();
@@ -141,7 +146,8 @@ Checked TemplateRules::define(Function used)
 /* [basic.def.odr]/7: the virtual functions of templates' instantiations that
    the virtual tables of `most_derived` have from the base classes of `at` no
    object is marked made of, their constructors being another unit's */
-static void inherited_virtual_functions(Class most_derived,
+static void inherited_virtual_functions(const Context &context,
+                                        Class most_derived,
                                         const SubobjectPlace &at,
                                         VirtualBasesMet &met,
                                         OwnedArray<Function> &out)
@@ -157,14 +163,15 @@ static void inherited_virtual_functions(Class most_derived,
             for (const VirtualMember &member : members) {
                 if (member.destructor || !member.function ||
                     member.function->is_pure() ||
-                    !member.function->instantiated_from())
+                    (!member.function->instantiated_from() &&
+                     !context.body_waits(*member.function)))
                     continue;
                 auto last = final_overrider(most_derived, member);
                 if (last.function == member.function)
                     out.append(*member.function);
             }
         }
-        inherited_virtual_functions(most_derived, place, met, out);
+        inherited_virtual_functions(context, most_derived, place, met, out);
     }
 }
 
@@ -183,8 +190,8 @@ void TemplateRules::define_construction_tables(Class of, Location at,
         OwnedArray<Function> inherited;
         VirtualBasesMet met;
         inherited_virtual_functions(
-            constructed, {.of = constructed, .in = none_value, .within = 0},
-            met, inherited);
+            context, constructed,
+            {.of = constructed, .in = none_value, .within = 0}, met, inherited);
         for (Function f : inherited)
             define_constructed_member(f, at);
         context.mark_constructed(constructed, at);
@@ -212,15 +219,16 @@ void TemplateRules::define_constructed_members(uint32_t &next)
             VirtualBasesMet met;
             OwnedArray<Function> inherited;
             inherited_virtual_functions(
-                made.class_, {.of = made.class_, .in = none_value, .within = 0},
-                met, inherited);
+                context, made.class_,
+                {.of = made.class_, .in = none_value, .within = 0}, met,
+                inherited);
             for (Function f : inherited)
                 define_constructed_member(f, made.at);
             define_construction_tables(made.class_, made.at, tables_defined);
         }
         for (Declaration d : made.class_.members()) {
             auto f = d.as_function();
-            if (!f || !f->instantiated_from())
+            if (!f || (!f->instantiated_from() && !context.body_waits(*f)))
                 continue;
             /* [basic.def.odr]/7: "A virtual member function is odr-used if
                it is not pure"; [class.dtor]/12: a destructor, pure too */
@@ -275,6 +283,12 @@ Checked TemplateRules::use(Function used, Location at)
     Context::UsedInstantiation use{.function = used.index(),
                                    .depth = context.instantiation_depth,
                                    .at = at};
+    /* (a constant evaluation defines it when it calls it) */
+    if (context.body_waits(used)) {
+        if (!context.within.unevaluated && !context.nesting.discarded)
+            define_later(used, at);
+        return done;
+    }
     if (used.is_defaulted() && !context.within.unevaluated) {
         /* ([dcl.fct.def.default]/5: a defaulted function is implicitly
            defined when it is odr-used: so are the functions it calls) */
@@ -370,6 +384,18 @@ void TemplateRules::use_of_default(Variable used, Location at)
 
 void TemplateRules::define_later(Function used, Location at)
 {
+    if (context.body_waits(used)) {
+        Context::WaitingBody &waiting =
+            context.waiting_bodies.find(used.index().hashed())->second;
+        if (!waiting.asked)
+            context.used_instantiations.append(
+                {.function = used.index(),
+                 .depth = context.instantiation_depth,
+                 .at = at,
+                 .within = context.defining_use});
+        waiting.asked = true;
+        return;
+    }
     if (used.body() || used.instantiation() != Instantiation::NotBegun ||
         (!used.specialization() && !used.instantiated_from()) ||
         of_class_pattern(used))

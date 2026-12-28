@@ -37,7 +37,7 @@ class ModuleRules
   private:
     /* the import whose declaration `written` is; what it imports analysed */
     void import(SyntaxElement written, SyntaxElement unit, Name module);
-    Optional<uint64_t> repeatable(syntax::Declaration written);
+    uint64_t digest(const ModuleUnits::Written &written);
     void imported_unit(SyntaxElement unit, ModuleUnitNumber number);
     Context &context;
 };

@@ -107,7 +107,9 @@ void Analysis::leading_declarations(const OwnedArray<NodeIndex> &parsed)
     /* (the parser goes on after this step: the views are this step's) */
     const SyntaxContext syntax(s.parser.tree, s.parser.tokens, s.parser);
     SyntaxScope views(syntax);
+    context.leading = true;
     analyse_leading_declarations(context, parsed);
+    context.leading = false;
     s.leading = parsed.size();
     /* [temp.point]/7: the end of the translation unit is a point of
        instantiation of each specialization used so far; so is where it was

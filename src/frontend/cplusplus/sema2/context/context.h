@@ -2211,9 +2211,9 @@ class Context : public Diagnostics
         return storage.module_units.several;
     }
     void enter_module_unit(ModuleUnitNumber unit);
-    ModuleUnits::Repeated repeated_declaration(uint64_t digest)
+    ModuleUnits &common_declarations()
     {
-        return storage.module_units.repeated(digest);
+        return storage.module_units;
     }
     void repeated_declares(uint32_t entry, DeclarationIndex first)
     {
@@ -2403,8 +2403,17 @@ class Context : public Diagnostics
         Location at;
         /* the declarations made from here on were not there for it */
         DeclarationIndex next;
+        /* no template's: an imported unit's function, whose own compile
+           reported its errors; asked for by a use */
+        bool imported = false, asked = false;
     };
     unordered_map<uint32_t, WaitingBody> waiting_bodies;
+    /* what is analysed now, several files may go on from
+       (Analysis::leading_declarations) */
+    bool leading = false;
+    /* `function`, of an imported unit, has its body's analysis to come:
+       what uses it asks for that (TemplateRules::define_later) */
+    bool body_waits(Function function) const;
     /* [temp.res]/9: "When looking for the declaration of a name used in a
        template definition, the usual lookup rules are used for non-
        dependent names": as they were at the definition.  The body that

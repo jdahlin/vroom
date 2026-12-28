@@ -348,6 +348,8 @@ Evaluated Evaluator::invoke(Expression call, Function f, ConstantAddress object,
             return {};
         return violated(Violation::NonConstexprCall, call, f);
     }
+    if (context.body_waits(f) && context.define_function)
+        (void)(*context.define_function)(context, f);
     auto body = f.body();
     if (!body) {
         /* (a lambda's conversion function is defined when it is needed) */

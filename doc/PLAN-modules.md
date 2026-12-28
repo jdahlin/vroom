@@ -205,7 +205,26 @@ CMake goes from 3.25 to 3.28 at least, for `FILE_SET CXX_MODULES`.
   | v++ | 8.12 G | 6.29 G | 1.39 G | 5.44 G |
   | clang 23 | 21.19 G | 0.17 G | 2.11 G | 9.72 G |
 
-  So with Ninja a file is dearer by the import than by the one header it needs, until part 2.
+  So with Ninja a file is dearer by the import than by the one header it needs, and still is after the step below.
+
+  Part 2, first step: done.  A function of an imported unit, no template's, has its body
+  analysed when something here needs it, as a template's was already
+  (`FunctionDefinitionRules::waits_for_importer`, `Context::WaitingBody`): a use that is evaluated, a
+  constant evaluation, an object of a class with it as a virtual function or destructor.  What only the
+  unused bodies would instantiate is not instantiated.  The unit's own compile has reported the errors in them.
+  The digests that match a declaration of two global module fragments are made only of
+  a file that a second unit comes to.  `vbuild` analyses the imports it shares whole, or each file would analyse
+  the same bodies again (15.9 G for the eight files below, and not 14.4 G).
+
+  | `-O2` | before | now |
+  |---|---:|---:|
+  | `import fmt;` and nothing more | 6.29 G | 3.43 G |
+  | `import fmt;` and one `fmt::print` | | 3.99 G |
+  | {fmt}'s module and eight importers, Ninja | 58.3 G | 39.9 G |
+  | the same, `vbuild` | 14.5 G | 14.4 G |
+
+  Objects are byte for byte those with every body analysed (`-fcheck-uninstantiated-templates`)
+  for `cxx-modules` and {fmt}'s module test, whose 37 tests pass at each level.
 
   In `vbuild`: done.  Files that begin with the same imports and are compiled with the same
   options share one analysis of them (`bin/vbuild/share-imports.cpp`): a compile server forks
@@ -219,12 +238,22 @@ CMake goes from 3.25 to 3.28 at least, for `FILE_SET CXX_MODULES`.
   | module and twelve imports, shared | 2.4 G |
 
   Without `dyndep` too, where the command names the module files.  {fmt}'s module and eight files that import it:
-  58.3 G by Ninja, 14.5 G by `vbuild`.
+  39.9 G by Ninja, 14.4 G by `vbuild`.
 
   Not shared: files compiled with `-g`, and files with an `#include` before the imports.
-  With Ninja nothing is shared, so part 2 (the analysed form in the module file) is needed there: open, a decision for
-  the owner.  It is what [RESEARCH-header-sharing.md](RESEARCH-header-sharing.md) calls option F, an image on disk, and
-  advises against until someone needs that speed without `vbuild`; its tables were not made to be mapped (section 6).
+  Part 2, what is left: the owner chose on 2026-12-28 to go on with it.  Of the 3.4 G, parsing is about 40 %
+  (tokens 15 %, function bodies 16 %) and the analysis of declarations and classes most of the rest.  Ways on,
+  the first without a new file format:
+  - An imported body is not parsed before it is needed either: at most the 16 %.  The parser then needs its
+    scopes and names back as they were at the body.
+  - The file holds tokens, not text: at most the 15 %.
+  - The file holds the analysis's tables, moved into the importer's.  Only this can come near clang's 0.17 G.  It is 38
+    tables and some 30 hash tables, with each index moved and what two global module fragments have in common made one.
+  - An image of memory, mapped at a fixed address, works only for an import that comes first in a file, which
+    vcc's own files and {fmt}'s test do not have; vcc had one for headers and removed it (`51ce66b67a`).  Not taken;
+    [RESEARCH-header-sharing.md](RESEARCH-header-sharing.md), option F, advises against it too.
+  - Leaving out what the module does not use of its global module fragment ([module.global.frag]/3) saves
+    little: by name it keeps 75 % of {fmt}'s tokens, and clang's reduced file is 16 % smaller.  Not taken.
 - MO7: done, but for MSVC, macOS and musl, which CI tries.  `vir` is a module (`vcc_cxx_module` in
   `cmake/functions.cmake`), imported by `virtest`, `viralloc`, `vtest`'s suites of vir, `codegen/gen.h` and so by
   `sema2/lower` and the Rust front end.  Its macros are constants and functions of namespace `vir`, but for the
