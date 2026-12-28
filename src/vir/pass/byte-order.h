@@ -163,7 +163,7 @@ inline ByteSources ByteOrder::find(uint32_t v, uint32_t depth) const
     case vir::Op::Ext:
         if (!(in.flags & vir::VirInsnFlagMs) &&
             masked(operand(in.a, depth),
-                   (1ull << (8u << VIR_INSN_FLAG_WIDTH_LOG2(in.flags))) - 1,
+                   (1ull << (8u << vir::insn_width_log2(in.flags))) - 1,
                    size, &out))
             return out;
         break;

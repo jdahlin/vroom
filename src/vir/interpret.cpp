@@ -763,29 +763,29 @@ Value Machine::constant(const vir::Insn *in)
 Value Machine::argument(const vir::Insn *in)
 {
     const uint32_t *sig = f_->extra + f_->signature;
-    uint32_t ngroups = VIR_SIGNATURE_GROUP_COUNT(sig[0]), index = 0;
+    uint32_t ngroups = vir::signature_group_count(sig[0]), index = 0;
     Value r;
 
     /* its position among the argument pieces, as RunOptions::args counts them */
     for (uint32_t g = 0; g < ngroups && g < in->a; g++) {
         uint32_t w0 = sig[3 + 2 * g];
-        uint32_t kind = VIR_GROUP_KIND(w0);
+        uint32_t kind = vir::group_kind(w0);
 
         if (kind == vir::VirGroupReg)
-            index += VIR_GROUP_PIECE_COUNT(w0);
+            index += vir::group_piece_count(w0);
         else if (kind == vir::VirGroupMem)
             index++;
     }
     index += in->b;
     if (host_) {
-        bool has_result = VIR_GROUP_KIND(sig[1]) == vir::VirGroupSret;
-        if (in->a == VIR_GROUP_RESULT)
+        bool has_result = vir::group_kind(sig[1]) == vir::VirGroupSret;
+        if (in->a == vir::GROUP_RESULT)
             return arguments_[0];
         return arguments_[index + static_cast<uint32_t>(has_result)];
     }
     if (arguments_)
         return arguments_[index];
-    if (in->a == VIR_GROUP_RESULT) {
+    if (in->a == vir::GROUP_RESULT) {
         r.lo = RESULT_BASE;
         return r;
     }
@@ -804,7 +804,7 @@ Value Machine::argument(const vir::Insn *in)
         }
         return r;
     }
-    if (VIR_GROUP_KIND(w0) == vir::VirGroupMem) {
+    if (vir::group_kind(w0) == vir::VirGroupMem) {
         r.lo = ARGUMENT_BASE + (static_cast<uint64_t>(in->a) << 28);
         return r;
     }
@@ -1567,7 +1567,7 @@ bool Machine::call(const vir::Insn *in, uint32_t id)
         if (at == vir::Type::Ptr)
             at = vir::Type::I64;
         if (!k && options_.any_result_slot &&
-            VIR_GROUP_KIND(f_->extra[in->b + 1]) == vir::VirGroupSret &&
+            vir::group_kind(f_->extra[in->b + 1]) == vir::VirGroupSret &&
             in_frame(v.lo)) {
             common::buffer_string_append(log, "sret");
             continue;
@@ -1585,12 +1585,12 @@ bool Machine::call(const vir::Insn *in, uint32_t id)
     /* the results: the result group's pieces */
     const uint32_t *sig = f_->extra + in->b;
     uint32_t w0 = sig[1], pieces = 0;
-    if (VIR_GROUP_KIND(w0) == vir::VirGroupReg)
-        pieces = VIR_GROUP_PIECE_COUNT(w0);
+    if (vir::group_kind(w0) == vir::VirGroupReg)
+        pieces = vir::group_piece_count(w0);
     if (in->type == vir::Type::Multi) {
         uint64_t at = pool_add(pieces);
         for (uint32_t k = 0; k < pieces; k++) {
-            uint32_t cls = VIR_GROUP_CLASS(w0, k);
+            uint32_t cls = vir::group_class(w0, k);
             Value v;
             v.lo = mix(h + k);
             v.hi = mix(h + k + 100);
@@ -1770,7 +1770,7 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
             return false;
         break;
     case vir::Op::Ext: {
-        uint32_t w = 8u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
+        uint32_t w = 8u << vir::insn_width_log2(in->flags);
         if (in->flags & vir::VirInsnFlagMs)
             r.lo =
                 truncate(static_cast<uint64_t>(sign_extend(a.lo, w)), in->type);
@@ -1909,7 +1909,7 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
         break;
     case vir::Op::Crc32c64: {
         auto crc = static_cast<uint32_t>(a.lo);
-        uint32_t n = 1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
+        uint32_t n = 1u << vir::insn_width_log2(in->flags);
         for (uint32_t k = 0; k < n; k++)
             crc = crc32c_byte(crc, static_cast<uint8_t>(b.lo >> (8 * k)));
         r.lo = crc;
@@ -1917,7 +1917,7 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
     }
     case vir::Op::Load:
     case vir::Op::Aload: {
-        uint32_t w = 1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
+        uint32_t w = 1u << vir::insn_width_log2(in->flags);
         std::array<uint8_t, 32> bytes = {};
         if (vir::type_is_vector(in->type))
             w = vir::type_size(in->type);
@@ -1957,7 +1957,7 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
     }
     case vir::Op::Store:
     case vir::Op::Astore: {
-        uint32_t w = 1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
+        uint32_t w = 1u << vir::insn_width_log2(in->flags);
         std::array<uint8_t, 32> bytes{};
         vir::Type vt = f_->insns[in->b].type;
         if (vir::type_is_vector(vt))
@@ -2008,7 +2008,7 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
     case vir::Op::Axchg:
     case vir::Op::Axadd:
     case vir::Op::Acas: {
-        uint32_t w = 1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
+        uint32_t w = 1u << vir::insn_width_log2(in->flags);
         std::array<uint8_t, 8> bytes = {};
         uint64_t old = 0, now = 0;
         if (!read(a.lo, w, bytes.data()))
@@ -2105,7 +2105,7 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
             if (host_)
                 fail(vir::RunStatus::Ub, "return of a noreturn function");
             common::buffer_string_append(log_, "noreturn\n");
-            *next_block = VIR_BLOCK_NONE;
+            *next_block = vir::BLOCK_NONE;
             return false;
         }
         return true;
@@ -2179,7 +2179,7 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
     case vir::Op::Ret: {
         if (host_ || depth_) {
             at_ = id; /* (return_pieces reads it) */
-            *next_block = VIR_BLOCK_NONE;
+            *next_block = vir::BLOCK_NONE;
             return false;
         }
         uint32_t n = f_->extra[in->c];
@@ -2193,7 +2193,7 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
             value_log(f_->insns[v].type, returned);
         }
         common::buffer_string_append(log_, "\n");
-        *next_block = VIR_BLOCK_NONE;
+        *next_block = vir::BLOCK_NONE;
         return false;
     }
     case vir::Op::Trap:
@@ -2202,7 +2202,7 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
             return false;
         }
         common::buffer_string_append(log_, "trap\n");
-        *next_block = VIR_BLOCK_NONE;
+        *next_block = vir::BLOCK_NONE;
         return false;
     default:
         fail(vir::RunStatus::Unsupported, "%s", oi.name);
@@ -2333,10 +2333,10 @@ bool Machine::call_itself(const vir::Insn *in, uint32_t id)
     const uint32_t n = f_->extra[in->c];
     const uint32_t *signature = f_->extra + in->b;
     bool is_plain = in->type != vir::Type::Multi &&
-                    VIR_GROUP_KIND(signature[1]) != vir::VirGroupSret;
-    for (uint32_t k = 0; k < VIR_SIGNATURE_GROUP_COUNT(signature[0]); k++)
+                    vir::group_kind(signature[1]) != vir::VirGroupSret;
+    for (uint32_t k = 0; k < vir::signature_group_count(signature[0]); k++)
         is_plain = is_plain &&
-                   VIR_GROUP_KIND(signature[3 + 2 * k]) == vir::VirGroupReg;
+                   vir::group_kind(signature[3 + 2 * k]) == vir::VirGroupReg;
     if (!is_plain) {
         fail(vir::RunStatus::Unsupported,
              "a call to itself with more than registers");
@@ -2396,9 +2396,9 @@ bool Machine::call_itself(const vir::Insn *in, uint32_t id)
 void Machine::run_blocks()
 {
     uint32_t block = 0;
-    while (block != VIR_BLOCK_NONE && block < f_->block_count && !stopped_) {
+    while (block != vir::BLOCK_NONE && block < f_->block_count && !stopped_) {
         const vir::Block *bk = &f_->blocks[block];
-        uint32_t next = VIR_BLOCK_NONE;
+        uint32_t next = vir::BLOCK_NONE;
 
         block_ = block;
         if (options_.block_visits)
@@ -2413,12 +2413,12 @@ void Machine::run_blocks()
             }
             if (!step(&f_->insns[i], i, &next)) {
                 if (!stopped_)
-                    next = VIR_BLOCK_NONE;
+                    next = vir::BLOCK_NONE;
                 break;
             }
         }
         block = next;
-        if (block == VIR_BLOCK_NONE)
+        if (block == vir::BLOCK_NONE)
             break;
     }
 }
@@ -2509,15 +2509,15 @@ void Machine::enter_frame()
 bool Machine::pass_unnamed(const vir::Function &caller, const vir::Insn *in)
 {
     const uint32_t *signature = caller.extra + in->b;
-    const uint32_t groups = VIR_SIGNATURE_GROUP_COUNT(signature[0]);
+    const uint32_t groups = vir::signature_group_count(signature[0]);
     uint32_t count = 0;
     for (uint32_t k = 0; k < groups; k++) {
         const uint32_t group = signature[3 + 2 * k];
-        if (!(VIR_GROUP_FLAGS(group) & VIR_GROUP_UNNAMED))
+        if (!(vir::group_flags(group) & vir::GROUP_UNNAMED))
             continue;
         count++;
-        if (VIR_GROUP_KIND(group) != vir::VirGroupReg ||
-            VIR_GROUP_PIECE_COUNT(group) != 1) {
+        if (vir::group_kind(group) != vir::VirGroupReg ||
+            vir::group_piece_count(group) != 1) {
             fail(vir::RunStatus::Unsupported,
                  "an unnamed argument of more than one register");
             return false;

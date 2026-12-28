@@ -21,7 +21,7 @@ VPRIV void a64_vir_sve_access(common::Buffer *rb, const char *op, uint32_t d)
     common::vtext_unsigned_append(rb, vir_asm_sve_number(d));
     common::vtext_string_append(rb, ", [");
     a64_register_name_append(
-        rb, VIR_REGISTER_NUMBER(vir_asm_descriptor_register(d)), 1);
+        rb, vir::register_number(vir_asm_descriptor_register(d)), 1);
     common::vtext_char_append(rb, ']');
     if (op[0] == 'l')
         common::vtext_string_append(rb, "\n\t");
@@ -38,7 +38,7 @@ VPRIV void a64_vir_pair_access(common::Buffer *rb, const char *op, uint32_t d)
     a64_register_name_append(rb, static_cast<int>(d >> 27) + 1, 1);
     common::vtext_string_append(rb, ", [");
     a64_register_name_append(
-        rb, VIR_REGISTER_NUMBER(vir_asm_descriptor_register(d)), 1);
+        rb, vir::register_number(vir_asm_descriptor_register(d)), 1);
     common::vtext_char_append(rb, ']');
     if (op[0] == 'l')
         common::vtext_string_append(rb, "\n\t");
@@ -48,7 +48,7 @@ VPRIV void a64_vir_pair_access(common::Buffer *rb, const char *op, uint32_t d)
 static void a64_vir_stand_in_move(common::Buffer *rb, bool load, uint32_t d)
 {
     int from = vir_asm_template_register(d),
-        to = VIR_REGISTER_NUMBER(vir_asm_descriptor_register(d));
+        to = vir::register_number(vir_asm_descriptor_register(d));
 
     if (load)
         std::swap(from, to);
@@ -104,15 +104,15 @@ VPRIV void a64_vir_asm_lower(A64VirContext *context, uint32_t b,
 
     auto *labels = VALLOCA(uint32_t, a->nlabel + 1);
     bool go = in->op == vir::Op::Asmgoto;
-    uint8_t slot_outputs[VIR_REGISTER_CONSTRAINT_MAX],
-        slot_registers[VIR_REGISTER_CONSTRAINT_MAX];
-    std::array<char, VIR_REGISTER_CONSTRAINT_MAX> slot_prefixes;
+    uint8_t slot_outputs[vir::REGISTER_CONSTRAINT_MAX],
+        slot_registers[vir::REGISTER_CONSTRAINT_MAX];
+    std::array<char, vir::REGISTER_CONSTRAINT_MAX> slot_prefixes;
     uint32_t nslot = 0;
-    std::array<uint32_t, VIR_REGISTER_CONSTRAINT_MAX> sve;
+    std::array<uint32_t, vir::REGISTER_CONSTRAINT_MAX> sve;
     uint32_t nsve = 0;
-    std::array<uint32_t, VIR_REGISTER_CONSTRAINT_MAX> pairs;
+    std::array<uint32_t, vir::REGISTER_CONSTRAINT_MAX> pairs;
     uint32_t npairs = 0;
-    std::array<uint32_t, VIR_REGISTER_CONSTRAINT_MAX> stand_ins = {};
+    std::array<uint32_t, vir::REGISTER_CONSTRAINT_MAX> stand_ins = {};
     uint32_t nstand = 0;
 
     if (go && f->extra[in->c] != a->nlabel)
@@ -147,8 +147,8 @@ VPRIV void a64_vir_asm_lower(A64VirContext *context, uint32_t b,
             if (j >= context->operand_count ||
                 context->operand_registers[j] != r)
                 a64_vir_fail(context, VIRBUILD_FAILURE(inline_assembly));
-            if (!VIR_REGISTER_CLASS(r))
-                masks[0] |= 1ull << VIR_REGISTER_NUMBER(r);
+            if (!vir::register_class_of(r))
+                masks[0] |= 1ull << vir::register_number(r);
         }
         if (vir_asm_descriptor_kind(d) == A64AsmOperandOutputSlot) {
             slot_outputs[nslot] = o->register_number;
@@ -163,8 +163,7 @@ VPRIV void a64_vir_asm_lower(A64VirContext *context, uint32_t b,
                 else if (size == 8)
                     slot_prefixes[nslot] = 'd';
             }
-            slot_registers[nslot++] =
-                static_cast<uint8_t>(VIR_REGISTER_NUMBER(r));
+            slot_registers[nslot++] = vir::register_number(r);
             continue;
         }
         if (vir_asm_descriptor_kind(d) == A64AsmOperandPair) {
@@ -304,7 +303,7 @@ VPRIV void a64_vir_asm_lower(A64VirContext *context, uint32_t b,
         rec->condition = A64_RAW_HAS_REGISTER_MASKS;
     context->flag_condition = -1, context->zero_test_register = -1,
     context->test_bit = -1;
-    context->carry_value = VIR_BLOCK_NONE;
+    context->carry_value = vir::BLOCK_NONE;
     if (go) {
         uint32_t fall = f->extra[in->c + 1];
 

@@ -81,9 +81,9 @@ VPRIV bool a64_vir_compare_chain_lower(A64VirContext *context, uint32_t b,
         const vir::Insn *c = nullptr, *k = nullptr;
 
         if (j + 2 >= end || context->uses[v] != 1 ||
-            context->allocation->slot[v] != VIR_BLOCK_NONE ||
+            context->allocation->slot[v] != vir::BLOCK_NONE ||
             context->uses[j] != 1 ||
-            context->allocation->slot[j] != VIR_BLOCK_NONE)
+            context->allocation->slot[j] != vir::BLOCK_NONE)
             return false;
         c = &f->insns[j], k = &f->insns[j + 1];
         if (c->op != vir::Op::Icmp ||
@@ -96,7 +96,7 @@ VPRIV bool a64_vir_compare_chain_lower(A64VirContext *context, uint32_t b,
         if ((f->insns[j].op != vir::Op::Brif &&
              f->insns[j].op != vir::Op::Select) ||
             f->insns[j].a != v || context->uses[v] != 1 ||
-            context->allocation->slot[v] != VIR_BLOCK_NONE)
+            context->allocation->slot[v] != vir::BLOCK_NONE)
             return false;
         context->chain_low = i, context->chain_high = v;
         return true;
@@ -244,7 +244,7 @@ static bool a64_vir_value_is_used_by_next(const A64VirContext *context,
                                           uint32_t b, uint32_t j)
 {
     return context->uses[j] == 1 &&
-           context->allocation->slot[j] == VIR_BLOCK_NONE &&
+           context->allocation->slot[j] == vir::BLOCK_NONE &&
            j + 1 < context->function->blocks[b].first +
                        context->function->blocks[b].insn_count &&
            context->function->insns[j + 1].a == j;

@@ -57,7 +57,7 @@ VPRIV void a64_vir_call_lower(A64VirContext *context, uint32_t b, uint32_t i,
         uint8_t r = context->operand_registers[1 + k];
 
         if (a[k].reg != vir::VirRegisterNone) {
-            if (1 + k >= VIR_REGISTER_CONSTRAINT_MAX) {
+            if (1 + k >= vir::REGISTER_CONSTRAINT_MAX) {
                 late = true;
                 r = a[k].reg;
             }
@@ -77,7 +77,7 @@ VPRIV void a64_vir_call_lower(A64VirContext *context, uint32_t b, uint32_t i,
             uint32_t value = context->operand_values[1 + k];
             if (r == vir::VirRegisterNone && a[k].size == 16 &&
                 !a64_vir_value_is_constant(f, value) &&
-                context->allocation->slot[value] != VIR_BLOCK_NONE) {
+                context->allocation->slot[value] != vir::BLOCK_NONE) {
                 /* a spilled vector: its 16 bytes, a word at a time */
                 int64_t from =
                     context->spill_offsets[context->allocation->slot[value]];
@@ -174,11 +174,12 @@ VPRIV void a64_vir_call_lower(A64VirContext *context, uint32_t b, uint32_t i,
         callee = a64_vir_general_register(context->operand_registers[0]);
     if (late) {
         if (context->operand_registers[0] != vir::VirRegisterNone) {
-            a64_vir_register_copy(context, VIR_REGISTER_MAKE(0, RX17),
-                                  context->operand_registers[0]);
+            a64_vir_register_copy(
+                context, vir::register_make(0u, static_cast<unsigned>(RX17)),
+                context->operand_registers[0]);
             callee = RX17;
         }
-        for (uint32_t k = VIR_REGISTER_CONSTRAINT_MAX - 1; k < ng; k++)
+        for (uint32_t k = vir::REGISTER_CONSTRAINT_MAX - 1; k < ng; k++)
             if (a[k].reg != vir::VirRegisterNone)
                 a64_vir_register_load(context, a[k].reg,
                                       context->operand_values[1 + k], RX16);

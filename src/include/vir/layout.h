@@ -9,7 +9,7 @@ namespace vir
 
 void layout_chases_compute(const vir::Function *f, const vir::AllocOut *o,
                            uint32_t *chase, uint32_t *path);
-/* rotation[b] is the loop ID if header b moves below its body, VIR_BLOCK_NONE
+/* rotation[b] is the loop ID if header b moves below its body, vir::BLOCK_NONE
  * otherwise. Emitters must duplicate the test on entry edges when requested
  * by vir_layout_duplicate, in addition to following order/position. */
 void layout_order(const vir::Function *f, const vir::Loops *lp,

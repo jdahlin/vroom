@@ -187,9 +187,6 @@ ci_test(macos self-host "" [=[D="$BUILD/../self-host" && rm -rf "$D" && mkdir -p
 # (the whole `vtest` is not here: it passes on the Mac, in five minutes on ten cores)
 # (no sanitizer builds or runs on the Mac: they are the x86 job's asan and tsan, Linux only)
 ci_test(macos vlink-macho "" [=[python3 src/scripts/vlink-macho.py --base "$BUILD"]=])
-ci_test(apple-clang task-test "" [=["$BUILD/task-test"]=])
-ci_test(apple-clang virtest-selftest "" [=["$BUILD/virtest" --selftest]=])
-ci_test(apple-clang vtest-vcc "" [=["$BUILD/vtest" vcc -j "$J"]=])
 # x86_64-pc-windows-msvc, the Linux half (.github/workflows/msvc.yml): the headers of the Windows
 # runner are in build/msvc-win (the workflow unpacks its artifact); the archives the Windows job takes go to build/msvc-out
 # (one test: the steps depend on each other's files)

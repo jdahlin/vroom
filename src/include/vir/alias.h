@@ -118,8 +118,8 @@ bool accesses_distinct(const Pointers &pointers, Access a, Access b);
 bool accesses_distinct(const Pointers &pointers, const vir::Insn &a,
                        const vir::Insn &b);
 
-static inline bool overlap(const vir::alias::SlotRange &x,
-                           const vir::alias::SlotRange &y)
+inline bool overlap(const vir::alias::SlotRange &x,
+                    const vir::alias::SlotRange &y)
 {
     /* (in 128 bits: an addend near INT64_MAX plus a size would wrap) */
     return x.slot == y.slot &&
@@ -130,8 +130,8 @@ static inline bool overlap(const vir::alias::SlotRange &x,
 }
 
 /* every byte of inner is in outer */
-static inline bool covers(const vir::alias::SlotRange &outer,
-                          const vir::alias::SlotRange &inner)
+inline bool covers(const vir::alias::SlotRange &outer,
+                   const vir::alias::SlotRange &inner)
 {
     return outer.slot == inner.slot && outer.offset <= inner.offset &&
            static_cast<common::Int128>(inner.offset) + inner.size <=

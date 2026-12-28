@@ -37,7 +37,7 @@ namespace
 {
 
 constexpr uint32_t LOOP_BLOCKS = 16, ACCESSES = 32, ADDRESS_DEPTH = 8;
-constexpr uint32_t NO_HOME = VIR_BLOCK_NONE;
+constexpr uint32_t NO_HOME = vir::BLOCK_NONE;
 
 /* the objects that an address may be in: slots, symbols, new memory, parameters */
 struct Objects {
@@ -281,7 +281,7 @@ bool FillLoops::rounds_find()
    wrap in between */
 bool FillLoops::narrow_is_linear(const vir::Insn &extension) const
 {
-    if (VIR_INSN_FLAG_WIDTH_LOG2(extension.flags) != 2)
+    if (vir::insn_width_log2(extension.flags) != 2)
         return false;
     uint32_t wanted = vir::VirInsnFlagNuw;
     if (extension.flags & vir::VirInsnFlagMs)
@@ -642,10 +642,10 @@ void FillLoops::call(vir::Editor &ed) const
             second = emit(ed, vir::Op::Ext, vir::Type::I64, value, 0, 0, 2);
     }
     constexpr uint32_t integer =
-        VIR_GROUP_WORD0(vir::VirGroupReg, 1, vir::VirClassInt, 0, 0, 0, 0);
+        vir::group_word0(vir::VirGroupReg, 1, vir::VirClassInt, 0, 0, 0, 0);
     const std::array<uint32_t, 9> signature = {
-        VIR_SIGNATURE_HEADER(3, 0),
-        VIR_GROUP_WORD0(vir::VirGroupNone, 0, 0, 0, 0, 0, 0),
+        vir::signature_header(3, false),
+        vir::group_word0(vir::VirGroupNone, 0, 0, 0, 0, 0, 0),
         0,
         integer,
         0,

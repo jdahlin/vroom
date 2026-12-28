@@ -67,10 +67,10 @@ VPRIV const char *letter_name(char letter)
 /* a piece's letter; 0: a piece wider than 128 bits */
 static char piece_letter_of(const uint32_t *group, uint32_t piece)
 {
-    switch (VIR_GROUP_CLASS(group[0], piece)) {
+    switch (vir::group_class(group[0], piece)) {
     case vir::VirClassInt:
-        if (VIR_GROUP_PIECE_COUNT(group[0]) == 1 &&
-            VIR_GROUP_SIZE(group[1]) <= 4)
+        if (vir::group_piece_count(group[0]) == 1 &&
+            vir::group_size(group[1]) <= 4)
             return 'i';
         return 'l';
     case vir::VirClassExternref:
@@ -80,7 +80,7 @@ static char piece_letter_of(const uint32_t *group, uint32_t piece)
     case vir::VirClassF64:
         return 'd';
     case vir::VirClassV128:
-        if (VIR_GROUP_FLAGS(group[0]) & vir::GROUP_SIMD)
+        if (vir::group_flags(group[0]) & vir::GROUP_SIMD)
             return 'v';
         return 'W';
     default:
@@ -100,7 +100,7 @@ VPRIV char group_piece_letter(const Lowering *lowering, const uint32_t *group,
 
 static bool group_is_unnamed(const uint32_t *group)
 {
-    return (VIR_GROUP_FLAGS(group[0]) & VIR_GROUP_UNNAMED) != 0;
+    return (vir::group_flags(group[0]) & vir::GROUP_UNNAMED) != 0;
 }
 
 /* the function type of VIR signature `words`; false: it has a piece no
@@ -108,18 +108,18 @@ static bool group_is_unnamed(const uint32_t *group)
 static bool signature_letters(const uint32_t *words, bool is_32,
                               Signature *signature)
 {
-    const uint32_t count = VIR_SIGNATURE_GROUP_COUNT(words[0]);
-    const bool variadic = VIR_SIGNATURE_IS_VARIADIC(words[0]);
+    const uint32_t count = vir::signature_group_count(words[0]);
+    const bool variadic = vir::signature_is_variadic(words[0]);
     const char address = address_letter(is_32);
     const uint32_t *result = words + 1;
 
     signature->parameters.clear();
     signature->result = 0;
-    if (VIR_GROUP_KIND(result[0]) == vir::VirGroupSret ||
+    if (vir::group_kind(result[0]) == vir::VirGroupSret ||
         result_is_by_address(words)) {
         signature->parameters.push_back(address);
-    } else if (VIR_GROUP_KIND(result[0]) == vir::VirGroupReg &&
-               VIR_GROUP_PIECE_COUNT(result[0])) {
+    } else if (vir::group_kind(result[0]) == vir::VirGroupReg &&
+               vir::group_piece_count(result[0])) {
         signature->result = piece_letter_of(result, 0);
         if (!signature->result)
             return false;
@@ -129,11 +129,11 @@ static bool signature_letters(const uint32_t *words, bool is_32,
 
         if (variadic && group_is_unnamed(group))
             continue;
-        if (VIR_GROUP_KIND(group[0]) == vir::VirGroupMem) {
+        if (vir::group_kind(group[0]) == vir::VirGroupMem) {
             signature->parameters.push_back(address);
             continue;
         }
-        for (uint32_t piece = 0; piece < VIR_GROUP_PIECE_COUNT(group[0]);
+        for (uint32_t piece = 0; piece < vir::group_piece_count(group[0]);
              piece++) {
             char letter = piece_letter_of(group, piece);
 
@@ -162,12 +162,12 @@ VPRIV bool result_is_by_address(const uint32_t *words)
 {
     const uint32_t *result = words + 1;
 
-    if (VIR_GROUP_KIND(result[0]) != vir::VirGroupReg)
+    if (vir::group_kind(result[0]) != vir::VirGroupReg)
         return false;
-    return VIR_GROUP_PIECE_COUNT(result[0]) > 1 ||
-           (VIR_GROUP_PIECE_COUNT(result[0]) == 1 &&
-            VIR_GROUP_CLASS(result[0], 0) == vir::VirClassV128 &&
-            !(VIR_GROUP_FLAGS(result[0]) & vir::GROUP_SIMD));
+    return vir::group_piece_count(result[0]) > 1 ||
+           (vir::group_piece_count(result[0]) == 1 &&
+            vir::group_class(result[0], 0) == vir::VirClassV128 &&
+            !(vir::group_flags(result[0]) & vir::GROUP_SIMD));
 }
 
 VPRIV void signature_append(common::Buffer *out, const Signature &signature)
@@ -425,7 +425,8 @@ static uint64_t unnamed_place(const Lowering *lowering, const uint32_t *group,
     uint64_t bytes = 0;
     uint32_t alignment = 1;
 
-    for (uint32_t piece = 0; piece < VIR_GROUP_PIECE_COUNT(group[0]); piece++) {
+    for (uint32_t piece = 0; piece < vir::group_piece_count(group[0]);
+         piece++) {
         uint32_t size =
             letter_bytes(group_piece_letter(lowering, group, piece));
         bytes += size;
@@ -434,7 +435,7 @@ static uint64_t unnamed_place(const Lowering *lowering, const uint32_t *group,
     /* (16 bytes: an __int128, a binary128 or a vector, aligned as its
        type is) */
     if (bytes == 16)
-        alignment = uint32_t{1} << VIR_GROUP_ALIGN_LOG2(group[1]);
+        alignment = uint32_t{1} << vir::group_align_log2(group[1]);
     uint64_t at = common::align_up_power(*cursor, alignment);
     *cursor = at + bytes;
     return at;
@@ -444,19 +445,19 @@ VPRIV uint64_t call_outgoing_bytes(Lowering *lowering, const vir::Insn *call)
 {
     const vir::Function *f = lowering->function;
     const uint32_t *words = &f->extra[call->b];
-    const uint32_t count = VIR_SIGNATURE_GROUP_COUNT(words[0]);
-    const bool variadic = VIR_SIGNATURE_IS_VARIADIC(words[0]);
+    const uint32_t count = vir::signature_group_count(words[0]);
+    const bool variadic = vir::signature_is_variadic(words[0]);
     const uint64_t word = address_bytes(lowering);
     uint64_t cursor = 0;
 
     for (uint32_t g = 0; g < count; g++) {
         const uint32_t *group = words + 3 + 2 * g;
 
-        if (VIR_GROUP_KIND(group[0]) == vir::VirGroupMem)
+        if (vir::group_kind(group[0]) == vir::VirGroupMem)
             cursor =
                 common::align_up_power(
-                    cursor, uint64_t{1} << VIR_GROUP_ALIGN_LOG2(group[1])) +
-                VIR_GROUP_SIZE(group[1]);
+                    cursor, uint64_t{1} << vir::group_align_log2(group[1])) +
+                vir::group_size(group[1]);
     }
     if (!variadic)
         return cursor;
@@ -466,7 +467,7 @@ VPRIV uint64_t call_outgoing_bytes(Lowering *lowering, const vir::Insn *call)
 
         if (!group_is_unnamed(group))
             continue;
-        if (VIR_GROUP_KIND(group[0]) == vir::VirGroupMem)
+        if (vir::group_kind(group[0]) == vir::VirGroupMem)
             cursor = common::align_up_power(cursor, word) + word;
         else
             unnamed_place(lowering, group, &cursor);
@@ -763,7 +764,7 @@ static bool call_is_tail(Lowering *lowering, uint32_t value,
     if (!(lowering->features & ::wasm::FeatureTailCall) ||
         call->op != vir::Op::Call ||
         signature.result != lowering->signature.result ||
-        VIR_SIGNATURE_IS_VARIADIC(words[0]) ||
+        vir::signature_is_variadic(words[0]) ||
         result_is_by_address(words) != lowering->result_by_address)
         return false;
     if (call->flags & vir::VirInsnFlagCallMusttail)
@@ -783,26 +784,26 @@ static void tail_copies_move(Lowering *lowering, const uint32_t *words)
 {
     const vir::Function *f = lowering->function;
     const uint32_t *own = &f->extra[f->signature];
-    const uint32_t count = VIR_SIGNATURE_GROUP_COUNT(words[0]);
+    const uint32_t count = vir::signature_group_count(words[0]);
     uint64_t cursor = 0;
 
     for (uint32_t g = 0; g < count; g++) {
         const uint32_t *group = words + 3 + 2 * g;
 
-        if (VIR_GROUP_KIND(group[0]) != vir::VirGroupMem)
+        if (vir::group_kind(group[0]) != vir::VirGroupMem)
             continue;
-        if (g >= VIR_SIGNATURE_GROUP_COUNT(own[0]) ||
-            VIR_GROUP_KIND(own[3 + 2 * g]) != vir::VirGroupMem ||
-            VIR_GROUP_SIZE(own[4 + 2 * g]) != VIR_GROUP_SIZE(group[1]))
+        if (g >= vir::signature_group_count(own[0]) ||
+            vir::group_kind(own[3 + 2 * g]) != vir::VirGroupMem ||
+            vir::group_size(own[4 + 2 * g]) != vir::group_size(group[1]))
             fail(lowering, "a tail call with other arguments in memory");
         cursor = common::align_up_power(
-            cursor, uint64_t{1} << VIR_GROUP_ALIGN_LOG2(group[1]));
+            cursor, uint64_t{1} << vir::group_align_log2(group[1]));
         line_unsigned(lowering, "local.get", lowering->group_parameters[g]);
         frame_address_push(lowering, cursor);
         address_constant(lowering,
-                         static_cast<int64_t>(VIR_GROUP_SIZE(group[1])));
+                         static_cast<int64_t>(vir::group_size(group[1])));
         memory_copy(lowering);
-        cursor += VIR_GROUP_SIZE(group[1]);
+        cursor += vir::group_size(group[1]);
     }
 }
 
@@ -896,8 +897,8 @@ VPRIV void call_lower(Lowering *lowering, uint32_t value)
     vir::Function *f = lowering->function;
     const vir::Insn *call = &f->insns[value];
     const uint32_t *words = &f->extra[call->b];
-    const uint32_t count = VIR_SIGNATURE_GROUP_COUNT(words[0]);
-    const bool variadic = VIR_SIGNATURE_IS_VARIADIC(words[0]);
+    const uint32_t count = vir::signature_group_count(words[0]);
+    const bool variadic = vir::signature_is_variadic(words[0]);
     const uint64_t pointer = address_bytes(lowering);
     const uint32_t *operands = &f->extra[call->c + 1];
     const vir::Insn *callee = &f->insns[call->a];
@@ -947,7 +948,7 @@ VPRIV void call_lower(Lowering *lowering, uint32_t value)
         adapted = function_definition(lowering->unit,
                                       CODEGEN_REFERENCE_INDEX(callee->a))
                       .has_body &&
-                  VIR_GROUP_KIND(words[1]) != vir::VirGroupSret &&
+                  vir::group_kind(words[1]) != vir::VirGroupSret &&
                   !result_is_by_address(words) && !variadic;
         direct = adapted;
     }
@@ -961,7 +962,7 @@ VPRIV void call_lower(Lowering *lowering, uint32_t value)
     const bool tail = !adapted && !is_copy && !instruction &&
                       call_is_tail(lowering, value, signature);
     uint32_t pushed = 0;
-    if (VIR_GROUP_KIND(words[1]) == vir::VirGroupSret) {
+    if (vir::group_kind(words[1]) == vir::VirGroupSret) {
         address_push(lowering, operands[next++]);
     } else if (tail && result_is_by_address(words)) {
         line_unsigned(lowering, "local.get", 0);
@@ -976,20 +977,20 @@ VPRIV void call_lower(Lowering *lowering, uint32_t value)
 
         if (variadic && group_is_unnamed(group))
             break;
-        if (VIR_GROUP_KIND(group[0]) == vir::VirGroupMem) {
+        if (vir::group_kind(group[0]) == vir::VirGroupMem) {
             cursor = common::align_up_power(
-                cursor, uint64_t{1} << VIR_GROUP_ALIGN_LOG2(group[1]));
+                cursor, uint64_t{1} << vir::group_align_log2(group[1]));
             copy_to_frame(lowering, cursor, operands[next++],
-                          VIR_GROUP_SIZE(group[1]));
+                          vir::group_size(group[1]));
             if (tail)
                 line_unsigned(lowering, "local.get",
                               lowering->group_parameters[g]);
             else
                 frame_address_push(lowering, cursor);
-            cursor += VIR_GROUP_SIZE(group[1]);
+            cursor += vir::group_size(group[1]);
             continue;
         }
-        for (uint32_t piece = 0; piece < VIR_GROUP_PIECE_COUNT(group[0]);
+        for (uint32_t piece = 0; piece < vir::group_piece_count(group[0]);
              piece++) {
             char letter = group_piece_letter(lowering, group, piece);
             if (is_copy)
@@ -1007,15 +1008,15 @@ VPRIV void call_lower(Lowering *lowering, uint32_t value)
 
             if (!group_is_unnamed(group))
                 continue;
-            if (VIR_GROUP_KIND(group[0]) == vir::VirGroupMem) {
+            if (vir::group_kind(group[0]) == vir::VirGroupMem) {
                 cursor = common::align_up_power(
-                    cursor, uint64_t{1} << VIR_GROUP_ALIGN_LOG2(group[1]));
+                    cursor, uint64_t{1} << vir::group_align_log2(group[1]));
                 copy_to_frame(lowering, cursor, operands[operand++],
-                              VIR_GROUP_SIZE(group[1]));
+                              vir::group_size(group[1]));
                 copies.push_back(cursor);
-                cursor += VIR_GROUP_SIZE(group[1]);
+                cursor += vir::group_size(group[1]);
             } else {
-                operand += VIR_GROUP_PIECE_COUNT(group[0]);
+                operand += vir::group_piece_count(group[0]);
             }
         }
         buffer = common::align_up_power(cursor, 16);
@@ -1028,7 +1029,7 @@ VPRIV void call_lower(Lowering *lowering, uint32_t value)
             if (!group_is_unnamed(group))
                 continue;
             any = true;
-            if (VIR_GROUP_KIND(group[0]) == vir::VirGroupMem) {
+            if (vir::group_kind(group[0]) == vir::VirGroupMem) {
                 cursor = common::align_up_power(cursor, pointer);
                 line_unsigned(lowering, "local.get", lowering->frame_local);
                 frame_address_push(lowering, copies[copy++]);
@@ -1038,7 +1039,7 @@ VPRIV void call_lower(Lowering *lowering, uint32_t value)
                 continue;
             }
             uint64_t at = unnamed_place(lowering, group, &cursor);
-            for (uint32_t piece = 0; piece < VIR_GROUP_PIECE_COUNT(group[0]);
+            for (uint32_t piece = 0; piece < vir::group_piece_count(group[0]);
                  piece++) {
                 char letter = group_piece_letter(lowering, group, piece);
 
@@ -1171,7 +1172,7 @@ VPRIV void variadic_argument_lower(Lowering *lowering, uint32_t value)
     const uint32_t *group = &f->extra[in->b];
     const char *type = address_type(lowering);
     const uint64_t word = address_bytes(lowering);
-    const bool by_address = VIR_GROUP_KIND(group[0]) == vir::VirGroupMem;
+    const bool by_address = vir::group_kind(group[0]) == vir::VirGroupMem;
     uint64_t bytes = word, zero = 0;
     auto alignment = static_cast<uint32_t>(word);
     common::Buffer *out = lowering->out;
@@ -1182,11 +1183,11 @@ VPRIV void variadic_argument_lower(Lowering *lowering, uint32_t value)
         (void)at;
         bytes = end;
         alignment = 1;
-        for (uint32_t piece = 0; piece < VIR_GROUP_PIECE_COUNT(group[0]);
+        for (uint32_t piece = 0; piece < vir::group_piece_count(group[0]);
              piece++)
             alignment = std::max(alignment, letter_bytes(group_piece_letter(
                                                 lowering, group, piece)));
-        if (VIR_GROUP_PIECE_COUNT(group[0]) == 2)
+        if (vir::group_piece_count(group[0]) == 2)
             alignment = 16;
         (void)zero;
     }

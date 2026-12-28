@@ -168,7 +168,7 @@ VPRIV void virbuild_lower_block(const VirbuildLowering *d, uint32_t b)
             uint8_t r = o->operand_registers[pos++];
             uint32_t v = k->first + q;
 
-            if (o->slot[v] != VIR_BLOCK_NONE && o->spill_defined[v] &&
+            if (o->slot[v] != vir::BLOCK_NONE && o->spill_defined[v] &&
                 r != vir::VirRegisterNone)
                 t->result_spill(ctx, r, o->slot[v]);
         }
@@ -245,7 +245,7 @@ VPRIV void virbuild_lower_block(const VirbuildLowering *d, uint32_t b)
             virbuild_point_pending_mark(d);
         }
         /* (an invoke ends its block: its lowering stores the result, before the jump) */
-        if (res != vir::VirRegisterNone && o->slot[i] != VIR_BLOCK_NONE &&
+        if (res != vir::VirRegisterNone && o->slot[i] != vir::BLOCK_NONE &&
             o->spill_defined[i] && x.op != vir::Op::Invoke)
             t->result_spill(ctx, res, o->slot[i]);
         if (!parameter && i + 1 < last)
@@ -264,7 +264,7 @@ static bool virbuild_block_tops_loop(const VirbuildLowering *d, uint32_t b)
     const vir::Function *f = d->f;
     const vir::Block *k = &f->blocks[b];
 
-    if (d->lp->inner[b] == VIR_BLOCK_NONE)
+    if (d->lp->inner[b] == vir::BLOCK_NONE)
         return false;
     for (uint32_t i = 0; i < k->predecessor_count; i++)
         if (d->position[f->extra[k->predecessor_first + i]] >= d->position[b])
@@ -287,7 +287,7 @@ VPRIV uint32_t virbuild_save_point_order(const VirbuildLowering *d,
     vir::Function *f = d->f;
     uint32_t n = f->block_count, before = 0, behind = 0;
 
-    if (save == VIR_BLOCK_NONE)
+    if (save == vir::BLOCK_NONE)
         return save;
     for (auto b : common::vspan(d->order, n))
         if (vir::block_dominates(f, save, b))
@@ -300,7 +300,7 @@ VPRIV uint32_t virbuild_save_point_order(const VirbuildLowering *d,
         d->position[d->order[p]] = p;
     /* (never the case in dominator order; the order stays) */
     if (d->chase[save] != save || d->order[before] != save)
-        return VIR_BLOCK_NONE;
+        return vir::BLOCK_NONE;
     for (uint32_t p = before; p < n; p++) {
         const vir::Block &k = f->blocks[d->order[p]];
         vir::Insn t = f->insns[k.first + k.insn_count - 1];
@@ -310,7 +310,7 @@ VPRIV uint32_t virbuild_save_point_order(const VirbuildLowering *d,
         while ((x = vir::operand_iterator_next(&it)))
             if (!vir::block_dominates(f, save, d->chase[*x]) &&
                 !virbuild_block_only_returns(f, f->blocks[d->chase[*x]]))
-                return VIR_BLOCK_NONE;
+                return vir::BLOCK_NONE;
     }
     return save;
 }
@@ -513,7 +513,7 @@ static uint32_t virbuild_pass_through_skip(const vir::Function *f, bool ret32,
               (ret32 &&
                ((x->op == vir::Op::Trunc && x->type == vir::Type::I32) ||
                 (x->op == vir::Op::Ext &&
-                 VIR_INSN_FLAG_WIDTH_LOG2(x->flags) == 2)))))
+                 vir::insn_width_log2(x->flags) == 2)))))
             break;
         *res = j;
     }
@@ -532,7 +532,7 @@ static uint32_t virbuild_pass_through_value(const vir::Function *f, bool ret32,
               (ret32 &&
                ((x->op == vir::Op::Trunc && x->type == vir::Type::I32) ||
                 (x->op == vir::Op::Ext &&
-                 VIR_INSN_FLAG_WIDTH_LOG2(x->flags) == 2)))))
+                 vir::insn_width_log2(x->flags) == 2)))))
             return v;
         v = x->a;
     }
@@ -618,7 +618,7 @@ VPRIV bool virbuild_call_is_sibling(CodegenContext *e, const vir::Function *f,
     /* a result in memory: the callee writes where this call says, which a
        jump would not tell it (arm64's x8 is no argument register of a tail
        call; x86-64 would return that address, not this function's own) */
-    if (VIR_GROUP_KIND(f->extra[f->insns[i].b + 1]) == vir::VirGroupSret)
+    if (vir::group_kind(f->extra[f->insns[i].b + 1]) == vir::VirGroupSret)
         return false;
     if (f->insns[i].type == vir::Type::Multi)
         return virbuild_call_results_returned(f, b, i);

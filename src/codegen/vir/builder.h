@@ -166,10 +166,10 @@ inline constexpr auto VIRBUILD_JUMP_VARIABLE = 264;
 #define VIRBUILD_LOCAL_VARIABLE_FIRST                                          \
     266 /* locals: VIRBUILD_LOCAL_VARIABLE_FIRST + k */
 /* the locals a function may have as variables: a block's
-   parameters (one per variable at most) stay under VIR_MAX_BPARAM; the rest
+   parameters (one per variable at most) stay under vir::MAX_BPARAM; the rest
    stay in their slots */
 inline constexpr uint32_t VIRBUILD_LOCAL_VARIABLE_MAX =
-    VIR_MAX_BPARAM - VIRBUILD_LOCAL_VARIABLE_FIRST - 256;
+    vir::MAX_BPARAM - VIRBUILD_LOCAL_VARIABLE_FIRST - 256;
 /* ... in a function built again after a failure: few enough that no
    instruction has more operands than the allocator takes (512) */
 inline constexpr uint32_t VIRBUILD_LOCAL_VARIABLE_RETRY_MAX = 192;
@@ -249,12 +249,12 @@ inline uint8_t vir_asm_template_register(uint32_t d)
          vir_asm_descriptor_kind(d) == A64AsmOperandVectorRegister) &&
         (d & VIR_ASM_STAND_IN))
         return static_cast<uint8_t>(d >> 27);
-    return VIR_REGISTER_NUMBER(vir_asm_descriptor_register(d));
+    return vir::register_number(vir_asm_descriptor_register(d));
 }
 inline bool vir_asm_has_stand_in(uint32_t d)
 {
     return vir_asm_template_register(d) !=
-           VIR_REGISTER_NUMBER(vir_asm_descriptor_register(d));
+           vir::register_number(vir_asm_descriptor_register(d));
 }
 /* lower-asm.cpp */
 VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index);

@@ -17,11 +17,11 @@ static bool x64_vir_passes_wide(const vir::Function *f, uint32_t sig,
 {
     uint32_t first = 0, count = 1;
     if (!result)
-        first = 1, count = VIR_SIGNATURE_GROUP_COUNT(f->extra[sig]);
+        first = 1, count = vir::signature_group_count(f->extra[sig]);
     for (uint32_t k = first; k < first + count; k++) {
         uint32_t w0 = f->extra[sig + 1 + 2 * k];
-        if (VIR_GROUP_KIND(w0) == vir::VirGroupReg &&
-            VIR_GROUP_CLASS(w0, 0) >= vir::VirClassV256)
+        if (vir::group_kind(w0) == vir::VirGroupReg &&
+            vir::group_class(w0, 0) >= vir::VirClassV256)
             return true;
     }
     return false;
@@ -123,7 +123,7 @@ static BitIdiom x64_vir_bit_idiom(X64VirContext *context, uint32_t b,
     if (!context->bmi || !context->context->unit->options->opt ||
         (in.type != vir::Type::I32 && in.type != vir::Type::I64) ||
         context->uses[v] != 1 ||
-        context->allocation->slot[v] != VIR_BLOCK_NONE ||
+        context->allocation->slot[v] != vir::BLOCK_NONE ||
         v + 1 >= f->blocks[b].first + f->blocks[b].insn_count)
         return BitIdiom::None;
     const vir::Insn &next = f->insns[v + 1];
@@ -259,7 +259,7 @@ static bool carry_flag_make(X64VirContext *context, uint32_t value, int bit)
         if (context->uses[value] == 1 &&
             context->setcc_record == context->carry_bit_record + 1 &&
             context->compare_condition == value &&
-            context->allocation->slot[value] == VIR_BLOCK_NONE) {
+            context->allocation->slot[value] == vir::BLOCK_NONE) {
             x64::vir_setcc_take_back(context, value);
             context->compare_condition = UINT32_MAX;
             context->carry_bit = 0;
@@ -336,7 +336,7 @@ static void x64_vir_invoke_finish(X64VirContext *context, uint32_t b,
     uint32_t g = context->allocation
                      ->edge_indices[context->allocation->slot_offsets[b] + 1];
 
-    if (g != VIR_BLOCK_NONE && context->allocation->edge[g].count) {
+    if (g != vir::BLOCK_NONE && context->allocation->edge[g].count) {
         uint32_t unwind = f->extra[in->c + 2 + f->extra[in->c]];
         snprintf(context->context->vir_builder->failure_detail,
                  sizeof context->context->vir_builder->failure_detail,
@@ -348,7 +348,7 @@ static void x64_vir_invoke_finish(X64VirContext *context, uint32_t b,
     if (in->type == vir::Type::Multi) {
         uint32_t g0 = context->allocation
                           ->edge_indices[context->allocation->slot_offsets[b]];
-        if (g0 != VIR_BLOCK_NONE && context->allocation->edge[g0].count) {
+        if (g0 != vir::BLOCK_NONE && context->allocation->edge[g0].count) {
             snprintf(context->context->vir_builder->failure_detail,
                      sizeof context->context->vir_builder->failure_detail,
                      "invoke-multi-edge");
@@ -369,7 +369,7 @@ static void x64_vir_invoke_finish(X64VirContext *context, uint32_t b,
     auto v = static_cast<uint32_t>(in - f->insns);
 
     if (res != vir::VirRegisterNone &&
-        context->allocation->slot[v] != VIR_BLOCK_NONE &&
+        context->allocation->slot[v] != vir::BLOCK_NONE &&
         context->allocation->spill_defined[v])
         x64_vir_slot_access(context, false, res, context->allocation->slot[v]);
     x64_vir_edge_emit(context, b, 0);
@@ -506,8 +506,8 @@ void x64_vir_x87_result_move(X64VirContext *context, uint32_t signature,
                              bool to_x87)
 {
     uint32_t w0 = context->function->extra[signature + 1];
-    if (VIR_GROUP_KIND(w0) != vir::VirGroupReg ||
-        !(VIR_GROUP_FLAGS(w0) & vir::GROUP_X87))
+    if (vir::group_kind(w0) != vir::VirGroupReg ||
+        !(vir::group_flags(w0) & vir::GROUP_X87))
         return;
     static constexpr const char *const text[2][2] = {
         {"\tsubq\t$16, %rsp\n\tfstpt\t(%rsp)\n\tmovups\t(%rsp), "
@@ -521,7 +521,7 @@ void x64_vir_x87_result_move(X64VirContext *context, uint32_t signature,
          "\tmovups\t%xmm1, 16(%rsp)\n\tfldt\t16(%rsp)\n\tfldt\t(%rsp)\n"
          "\taddq\t$32, %rsp\n"}};
     int pieces = 0;
-    if (VIR_GROUP_PIECE_COUNT(w0) == 2)
+    if (vir::group_piece_count(w0) == 2)
         pieces = 1;
     int direction = 0;
     if (to_x87)
@@ -739,7 +739,7 @@ static void x64_vir_vector_select(X64VirContext *context, uint32_t b,
        for the only one) */
     if (run.compare_flags && context->uses[condition] == run.count &&
         run.count > 1 &&
-        context->allocation->slot[condition] == VIR_BLOCK_NONE) {
+        context->allocation->slot[condition] == vir::BLOCK_NONE) {
         const uint32_t setcc = context->setcc_record;
         memmove(&e->x64_context->records[setcc],
                 &e->x64_context->records[setcc + 1],
@@ -802,7 +802,7 @@ static bool x64_vir_equality_is_flags(const X64VirContext *context, uint32_t b,
     const vir::Block &block = f->blocks[b];
 
     if (context->uses[v] != 1 ||
-        context->allocation->slot[v] != VIR_BLOCK_NONE ||
+        context->allocation->slot[v] != vir::BLOCK_NONE ||
         v + 1 >= block.first + block.insn_count)
         return false;
     const vir::Insn &next = f->insns[v + 1];
@@ -930,7 +930,7 @@ static bool negated_flags_set(X64VirContext *context, uint32_t b, uint32_t v,
     if (compared.opcode != X64OpSetcc)
         return false;
     if (context->uses[in.a] == 1 &&
-        context->allocation->slot[in.a] == VIR_BLOCK_NONE) {
+        context->allocation->slot[in.a] == vir::BLOCK_NONE) {
         x->record_count--;
         codegen::debug_rows_record_delete(context->context, x->record_count);
     }
@@ -951,10 +951,10 @@ static int stored_register(X64VirContext *context, const vir::Insn &in,
     const vir::Function *f = context->function;
 
     if (f->insns[in.b].op != vir::Op::Bitcast || context->uses[in.b] != 1 ||
-        context->allocation->slot[in.b] != VIR_BLOCK_NONE || !x->record_count)
+        context->allocation->slot[in.b] != vir::BLOCK_NONE || !x->record_count)
         return given;
     const Record &move = x->records[x->record_count - 1];
-    const uint32_t bytes = 1U << VIR_INSN_FLAG_WIDTH_LOG2(in.flags);
+    const uint32_t bytes = 1U << vir::insn_width_log2(in.flags);
     if (move.opcode != X64OpMov || move.registers[0] != given ||
         given >= Xmm0 || move.registers[1] < Xmm0 ||
         move.registers[1] > Xmm15 || bytes < 4 || move.size < bytes)
@@ -1075,7 +1075,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         if (loads || codegen::x64_float_pool_index(x64, bits) >=
                          x64->float_pool.size()) {
             c = Xmm0 + 15;
-            x64_vir_constant_materialize(context, VIR_REGISTER_MAKE(1, 15),
+            x64_vir_constant_materialize(context, vir::register_make(1, 15),
                                          i->b);
         } else {
             pool_entry = codegen::x64_float_pool_index(x64, bits);
@@ -1180,14 +1180,14 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         v + 2 < context->function->blocks[b].first +
                     context->function->blocks[b].insn_count &&
         context->uses[v] == 1 &&
-        context->allocation->slot[v] == VIR_BLOCK_NONE) {
+        context->allocation->slot[v] == vir::BLOCK_NONE) {
         const vir::Insn *mask = &context->function->insns[v + 1],
                         *cmp = &context->function->insns[v + 2];
         int64_t k = 0, zero = 0;
         if (mask->op == vir::Op::And && mask->type == i->type && mask->a == v &&
             x64_vir_value_immediate(context->function, mask->b, &k) &&
             x64_memory_immediate_fits(global, k) && context->uses[v + 1] == 1 &&
-            context->allocation->slot[v + 1] == VIR_BLOCK_NONE &&
+            context->allocation->slot[v + 1] == vir::BLOCK_NONE &&
             cmp->a == v + 1 &&
             (cmp->op == vir::Op::Brif ||
              (cmp->op == vir::Op::Icmp && (cmp->flags & 15) < 2 &&
@@ -1199,7 +1199,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             x64_vir_fold_edits_check(context, b, v + 2, X64RegisterNone)) {
             context->test_value = v + 2;
             context->test_size =
-                static_cast<uint8_t>(1 << VIR_INSN_FLAG_WIDTH_LOG2(i->flags));
+                static_cast<uint8_t>(1 << vir::insn_width_log2(i->flags));
             context->test_immediate = k;
             x64_vir_load_address(context, i->a, a);
             return;
@@ -1213,13 +1213,13 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         v + 1 < context->function->blocks[b].first +
                     context->function->blocks[b].insn_count &&
         context->uses[v] == 1 &&
-        context->allocation->slot[v] == VIR_BLOCK_NONE &&
+        context->allocation->slot[v] == vir::BLOCK_NONE &&
         context->function->insns[v + 1].op == vir::Op::Brif &&
         context->function->insns[v + 1].a == v &&
         x64_vir_fold_edits_check(context, b, v + 1, X64RegisterNone)) {
         context->test_value = v + 1;
         context->test_size =
-            static_cast<uint8_t>(1 << VIR_INSN_FLAG_WIDTH_LOG2(i->flags));
+            static_cast<uint8_t>(1 << vir::insn_width_log2(i->flags));
         context->test_immediate = -1;
         x64_vir_load_address(context, i->a, a);
         return;
@@ -1249,7 +1249,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             context->rmw_skip = v + 2;
             context->rmw_skip_store = store;
             context->rmw_size = static_cast<uint8_t>(
-                1 << VIR_INSN_FLAG_WIDTH_LOG2(
+                1 << vir::insn_width_log2(
                     context->function->insns[store].flags));
             return;
         }
@@ -1261,12 +1261,12 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         (!global || context->context->unit->options->opt) &&
         (i->type == vir::Type::I32 || i->type == vir::Type::I64) &&
         !(i->flags & vir::VirInsnFlagVol) && context->uses[v] == 1 &&
-        context->allocation->slot[v] == VIR_BLOCK_NONE &&
+        context->allocation->slot[v] == vir::BLOCK_NONE &&
         v + 1 < context->function->blocks[b].first +
                     context->function->blocks[b].insn_count &&
         x64_vir_fold_edits_check(context, b, v + 1, X64RegisterNone)) {
         const vir::Insn *next = &context->function->insns[v + 1];
-        unsigned width = 1 << VIR_INSN_FLAG_WIDTH_LOG2(i->flags);
+        unsigned width = 1 << vir::insn_width_log2(i->flags);
         int64_t k = 0;
         bool side = next->b == v, ok = false;
         bool narrow_unsigned = false;
@@ -1324,7 +1324,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             return;
         a = context->general_temporary;
         x64_vir_constant_materialize(
-            context, VIR_REGISTER_MAKE(0, context->general_temporary), i->a);
+            context, vir::register_make(0, context->general_temporary), i->a);
     }
     /* base + index, then + k, then the cast and the access, each folded into the next
        (x64::vir_folds_into_next): one operand k(base,index), p + i + 1 at -O0 */
@@ -1360,13 +1360,13 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
     if (int64_t k = 0;
         i->op == vir::Op::Add && i->type == vir::Type::I64 &&
         context->uses[v] == 1 &&
-        context->allocation->slot[v] == VIR_BLOCK_NONE &&
+        context->allocation->slot[v] == vir::BLOCK_NONE &&
         !context->scaled_skip &&
         v + 3 < context->function->blocks[b].first +
                     context->function->blocks[b].insn_count &&
         context->function->insns[v + 1].op == vir::Op::I2p &&
         context->function->insns[v + 1].a == v && context->uses[v + 1] == 1 &&
-        context->allocation->slot[v + 1] == VIR_BLOCK_NONE &&
+        context->allocation->slot[v + 1] == vir::BLOCK_NONE &&
         context->function->insns[v + 2].op == vir::Op::Ptradd &&
         context->function->insns[v + 2].a == v + 1 &&
         x64_vir_value_immediate(context->function,
@@ -1457,11 +1457,11 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         (i->flags & vir::VirInsnFlagNsw) &&
         vir::sign_extend_shift_match(context->function, v, &signed_scale) &&
         signed_scale <= 3 && context->uses[v] == 1 &&
-        context->allocation->slot[v] == VIR_BLOCK_NONE &&
+        context->allocation->slot[v] == vir::BLOCK_NONE &&
         v + 3 < context->function->blocks[b].first +
                     context->function->blocks[b].insn_count &&
         context->uses[v + 1] == 1 &&
-        context->allocation->slot[v + 1] == VIR_BLOCK_NONE &&
+        context->allocation->slot[v + 1] == vir::BLOCK_NONE &&
         context->function->insns[v + 2].b == v + 1 &&
         x64_vir_address_memory_fold(context, b, v + 2) &&
         x64_vir_fold_edits_check(context, b, v + 1, X64RegisterNone) &&
@@ -1480,7 +1480,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
     }
     if ((i->op == vir::Op::Mul || i->op == vir::Op::Shl) &&
         i->type == vir::Type::I64 && context->uses[v] == 1 &&
-        context->allocation->slot[v] == VIR_BLOCK_NONE &&
+        context->allocation->slot[v] == vir::BLOCK_NONE &&
         v + 2 < context->function->blocks[b].first +
                     context->function->blocks[b].insn_count &&
         context->function->insns[v + 1].b == v &&
@@ -1747,7 +1747,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
     switch (i->op) {
     case vir::Op::Crc32c64:
         x64_record_emit_three_registers(
-            e, X64OpCrc32, 1 << VIR_INSN_FLAG_WIDTH_LOG2(i->flags), d, a, c);
+            e, X64OpCrc32, 1 << vir::insn_width_log2(i->flags), d, a, c);
         return;
     case vir::Op::X87:
         x64_vir_x87_lower(context, i, d, a, c);
@@ -1805,8 +1805,8 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             x64::vir_va_start_lower(context, a);
             return;
         }
-        uint32_t named = VIR_SIGNATURE_GROUP_COUNT(f->extra[f->signature]);
-        if (VIR_GROUP_KIND(f->extra[f->signature + 1]) == vir::VirGroupSret)
+        uint32_t named = vir::signature_group_count(f->extra[f->signature]);
+        if (vir::group_kind(f->extra[f->signature + 1]) == vir::VirGroupSret)
             named++;
         CodegenLvalue first = {.kind = CodegenLvalueFrame,
                                .align = 8,
@@ -2254,8 +2254,8 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                             .type));
                 total = argument.stack - 16 + word_bytes;
             } else {
-                late = late || k + 1 >= VIR_REGISTER_CONSTRAINT_MAX;
-                if (VIR_REGISTER_CLASS(argument.reg))
+                late = late || k + 1 >= vir::REGISTER_CONSTRAINT_MAX;
+                if (vir::register_class_of(argument.reg))
                     nf++;
             }
         }
@@ -2279,7 +2279,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             !musttail && !tls_gd && i->op == vir::Op::Call && !total &&
             !callms &&
             !(p[0] != vir::VirRegisterNone &&
-              VIR_SIGNATURE_IS_VARIADIC(context->function->extra[i->b])) &&
+              vir::signature_is_variadic(context->function->extra[i->b])) &&
             virbuild_call_is_sibling(e, context->function, context->ret32,
                                      context->tail, b, v);
         if (total && (!musttail || stacked))
@@ -2354,7 +2354,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             if (r == vir::VirRegisterNone) {
                 r = static_cast<uint8_t>(
                     vir::register_class(context->function->insns[value].type)
-                        ? VIR_REGISTER_MAKE(1, 14)
+                        ? vir::register_make(1, 14)
                         : context->general_temporary);
                 if (value < context->function->constant_count)
                     x64_vir_constant_materialize(context, r, value);
@@ -2415,11 +2415,11 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
            call (the callee may be in rax) or for a tail call */
         int callee_register = R11;
         if (indirect && !late &&
-            !VIR_SIGNATURE_IS_VARIADIC(context->function->extra[i->b]) &&
+            !vir::signature_is_variadic(context->function->extra[i->b]) &&
             !musttail && !sibling)
             callee_register = a;
         else if (indirect && !late &&
-                 !VIR_SIGNATURE_IS_VARIADIC(context->function->extra[i->b]) &&
+                 !vir::signature_is_variadic(context->function->extra[i->b]) &&
                  !callms) {
             /* (a tail call: a register that the epilogue leaves alone; Windows' unwinder knows
                the jump to *%rax) */
@@ -2437,7 +2437,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         context->general_temporary = Rax;
         for (uint32_t k = 0; late && k < ng; k++) {
             uint8_t r = loaded.next().reg;
-            if (k + 1 < VIR_REGISTER_CONSTRAINT_MAX ||
+            if (k + 1 < vir::REGISTER_CONSTRAINT_MAX ||
                 r == vir::VirRegisterNone)
                 continue;
             uint32_t value = context->function->extra[i->c + 1 + k];
@@ -2449,17 +2449,17 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         }
         context->general_temporary = temporary;
         if (callms &&
-            VIR_SIGNATURE_IS_VARIADIC(context->function->extra[i->b])) {
+            vir::signature_is_variadic(context->function->extra[i->b])) {
             X64Arguments arguments(context->function, i->b, true);
             for (uint32_t k = 0; k < ng && k < 4;
                  k++) { /* a float also in its integer register */
                 uint8_t r = arguments.next().reg;
-                if (VIR_REGISTER_CLASS(r))
+                if (vir::register_class_of(r))
                     x64_record_emit_three_registers(
                         e, X64OpMov, 8, x64w_argreg(static_cast<int>(k)),
                         x64_vir_register_number(r), X64RegisterNone);
             }
-        } else if (VIR_SIGNATURE_IS_VARIADIC(context->function->extra[i->b]))
+        } else if (vir::signature_is_variadic(context->function->extra[i->b]))
             x64_record_emit_move_immediate(e, Rax, nf);
         if (musttail || sibling) {
             /* (the epilogue checks the canary with r11; else al, set for a variadic callee, stays) */
@@ -2561,7 +2561,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             ty = context->function->insns[i->b].type;
         }
         const bool sign = load && i->flags & vir::VirInsnFlagMs;
-        int width = 1 << VIR_INSN_FLAG_WIDTH_LOG2(i->flags);
+        int width = 1 << vir::insn_width_log2(i->flags);
         if (vir::type_is_vector(ty) &&
             (load || !(i->flags & vir::VirInsnFlagLowLane)))
             width = static_cast<int>(vir::type_size(ty));
@@ -2729,7 +2729,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         x64_record_emit_three_registers(e, X64OpMov, sz, d, a, X64RegisterNone);
         return;
     case vir::Op::Ext: {
-        if (VIR_INSN_FLAG_WIDTH_LOG2(i->flags) == 3) {
+        if (vir::insn_width_log2(i->flags) == 3) {
             x64_mov(e, d, a);
             return;
         }
@@ -2739,11 +2739,11 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             (context->function->insns[i->a].op == vir::Op::Icmp ||
              context->function->insns[i->a].op == vir::Op::Fcmp) &&
             !vir::type_is_vector(context->function->insns[i->a].type) &&
-            context->allocation->slot[i->a] == VIR_BLOCK_NONE) {
+            context->allocation->slot[i->a] == vir::BLOCK_NONE) {
             x64_mov(e, d, a);
             return;
         }
-        if (VIR_INSN_FLAG_WIDTH_LOG2(i->flags) == 2 &&
+        if (vir::insn_width_log2(i->flags) == 2 &&
             ((i->flags & vir::VirInsnFlagMs)
                  ? x64_vir_value_is_sign_extended(context, i->a)
                  : x64_vir_value_upper_half_is_clear(context->function, i->a) ||
@@ -2752,7 +2752,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             return;
         }
         Record *r = x64_record_emit_three_registers(
-            e, X64OpExt, 1 << VIR_INSN_FLAG_WIDTH_LOG2(i->flags), d, a,
+            e, X64OpExt, 1 << vir::insn_width_log2(i->flags), d, a,
             X64RegisterNone);
         r->condition = !!(i->flags & vir::VirInsnFlagMs);
         return;
@@ -3825,7 +3825,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
     }
     case vir::Op::Axadd:
     case vir::Op::Axchg: {
-        int w = 1 << VIR_INSN_FLAG_WIDTH_LOG2(i->flags);
+        int w = 1 << vir::insn_width_log2(i->flags);
 
         x64_record_emit_three_registers(
             e, X64OpMov, sz, context->general_temporary, c, X64RegisterNone);
@@ -3849,7 +3849,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         return;
     }
     case vir::Op::Acas: {
-        int w = 1 << VIR_INSN_FLAG_WIDTH_LOG2(i->flags);
+        int w = 1 << vir::insn_width_log2(i->flags);
 
         x64_record_emit_three_registers(e, X64OpCmpxchg, w, X64RegisterNone, a,
                                         x64_vir_register_number(p[2]));
@@ -3874,7 +3874,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             sz = x64_vir_type_size(context->function->insns[i->b].type),
             context->general_temporary, c, X64RegisterNone);
         x64_record_emit_three_registers(
-            e, X64OpXchg, 1 << VIR_INSN_FLAG_WIDTH_LOG2(i->flags),
+            e, X64OpXchg, 1 << vir::insn_width_log2(i->flags),
             context->general_temporary, a, X64RegisterNone);
         return;
     case vir::Op::Popcnt:
@@ -3950,7 +3950,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
            flags still live: jumps on the flags, not a boolean tested */
         if (context->fsetcc_value == i->a && context->fsetcc_block == b &&
             v == i->a + 1 && context->uses[i->a] == 1 &&
-            context->allocation->slot[i->a] == VIR_BLOCK_NONE &&
+            context->allocation->slot[i->a] == vir::BLOCK_NONE &&
             context->test_value != v) {
             bool intact = true;
 
@@ -4008,13 +4008,13 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         context->test_value = 0;
         /* Let the next placed block fall through, including the true edge.
 		 * A deferred edge-copy stub is a different label and cannot fall through. */
-        if (next != VIR_BLOCK_NONE && yes == context->label[next]) {
+        if (next != vir::BLOCK_NONE && yes == context->label[next]) {
             uint32_t swap = yes;
             yes = no;
             no = swap;
             cc ^= 1;
             nt = i->b;
-        } else if ((next == VIR_BLOCK_NONE || no != context->label[next]) &&
+        } else if ((next == vir::BLOCK_NONE || no != context->label[next]) &&
                    nt == i->c &&
                    context->position[context->chase[i->c]] <=
                        context->position[b] &&

@@ -236,7 +236,7 @@ All code goes through VIR, vroom's own intermediate representation in SSA form. 
 
 ## Build and try it
 
-You need CMake 3.25 or later, Ninja, Python 3 and a C++23 compiler; clang 23 is what CI mostly uses.
+You need CMake 3.28 or later, Ninja, Python 3 and a C++23 compiler; clang 23 is what CI mostly uses.
 
 ```sh
 (cd src && cmake --preset vcc && cmake --build --preset vcc)
@@ -299,7 +299,7 @@ What has to be installed, each on `PATH` (CI's `windows-2025` runner has all fou
 | Tool | Version | Why |
 | --- | --- | --- |
 | Visual Studio or Build Tools with the C++ x64 tools (`Microsoft.VisualStudio.Component.VC.Tools.x86.x64`) | VS 2022 or later; 14.52 (VS 18) is what we test | `cl`, `link`, the Windows SDK; found through `vswhere` |
-| CMake | 3.25 or later | the build (presets, workflow presets) |
+| CMake | 3.28 or later | the build (presets, workflow presets) |
 | Ninja | any recent | the generator the presets name |
 | Python 3 | 3.9 or later | generates the builtin tables (`tools/gen-builtin-registrations.py`) |
 

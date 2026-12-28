@@ -40,7 +40,7 @@ struct A64VirContext {
         *order_positions{}; /* the layout: the blocks in the order they are emitted, and each block's place in it (a64_vir_blocks_order) */
     const vir::Loops *loops{};
     uint32_t
-        save_point{}; /* shrink-wrapping: the save point (vir_alloc_out.save_point), VIR_BLOCK_NONE none */
+        save_point{}; /* shrink-wrapping: the save point (vir_alloc_out.save_point), vir::BLOCK_NONE none */
     bool
         is_before_save_point{}; /* the code being emitted runs in front of it: returns without an epilogue */
     uint8_t *uses{};
@@ -63,7 +63,7 @@ struct A64VirContext {
         chain_high{}; /* [cclo, cchi]: compares joined by and/or into one condition (cmp, ccmp ...); cchi 0 none */
     int chain_condition{}; /* ... the condition the flags hold so far */
     uint32_t
-        carry_value{}; /* the icmp whose answer the flags of the add or sub in front of it hold (a64_vir_carry_follows); VIR_BLOCK_NONE none */
+        carry_value{}; /* the icmp whose answer the flags of the add or sub in front of it hold (a64_vir_carry_follows); vir::BLOCK_NONE none */
     int carry_condition{}; /* ... the condition under which it is true */
     uint32_t
         pointer_value{}; /* a ptradd the next load or store addresses through (0 none) */
@@ -72,7 +72,7 @@ struct A64VirContext {
     uint32_t
         index_value{}; /* a ptradd the next load or store addresses through as [base, index] (0 none) */
     uint32_t chain_first{},
-        chain_consumer{}; /* the chain a64_vir_chain_fold folds: its first instruction, its consumer (xc VIR_BLOCK_NONE none) */
+        chain_consumer{}; /* the chain a64_vir_chain_fold folds: its first instruction, its consumer (xc vir::BLOCK_NONE none) */
     A64VirChain xx{};     /* ... a64_vir_chain_info_get's answer */
     int index_base{}, index_register{}; /* ... its base register, the index's */
     uint8_t index_extension{},
@@ -224,18 +224,19 @@ static inline bool a64_vir_access_is_vector(const vir::Function *f,
 
 static inline int a64_vir_general_register(uint8_t r)
 {
-    return r == vir::VirRegisterScratch0 ? RX16 : VIR_REGISTER_NUMBER(r);
+    return r == vir::VirRegisterScratch0 ? RX16 : vir::register_number(r);
 }
 
 static inline int a64_vir_vector_register(uint8_t r)
 {
-    return r == vir::VirRegisterScratch1 ? 31 : VIR_REGISTER_NUMBER(r);
+    return r == vir::VirRegisterScratch1 ? 31 : vir::register_number(r);
 }
 
 static inline bool a64_vir_register_is_float(uint8_t r)
 {
     return r == vir::VirRegisterScratch1 ||
-           (r != vir::VirRegisterScratch0 && r < 128 && VIR_REGISTER_CLASS(r));
+           (r != vir::VirRegisterScratch0 && r < 128 &&
+            vir::register_class_of(r));
 }
 
 static inline int a64_vir_slot_size_log2(const A64VirContext *context,
@@ -257,7 +258,7 @@ static inline bool a64_vir_value_is_folded(const A64VirContext *context,
                                            uint32_t v)
 {
     return context->uses[v] == 1 &&
-           context->allocation->slot[v] == VIR_BLOCK_NONE;
+           context->allocation->slot[v] == vir::BLOCK_NONE;
 }
 
 struct A64VirChain;

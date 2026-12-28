@@ -404,7 +404,7 @@ uint32_t far_word_find(State *state, uint32_t q, const Address *address)
     constexpr uint32_t word = 2; /* (log2 of 4 bytes) */
     uint32_t flags = word;
 
-    if (in.type != vir::Type::I64 || VIR_INSN_FLAG_WIDTH_LOG2(in.flags) != word)
+    if (in.type != vir::Type::I64 || vir::insn_width_log2(in.flags) != word)
         return 0;
     if (address->slot)
         flags |= 0x100;
@@ -451,8 +451,7 @@ bool store_is_of_loaded(State *state, uint32_t q)
 
     if (load.op != vir::Op::Load ||
         ((load.flags | store.flags) & vir::VirInsnFlagVol) ||
-        VIR_INSN_FLAG_WIDTH_LOG2(load.flags) !=
-            VIR_INSN_FLAG_WIDTH_LOG2(store.flags) ||
+        vir::insn_width_log2(load.flags) != vir::insn_width_log2(store.flags) ||
         !state->positions[v] || !state->positions[q] ||
         state->positions[v] >= state->positions[q])
         return false;
@@ -506,7 +505,7 @@ void far_store_note(State *state, uint32_t q, uint32_t b)
     const vir::Insn *in = &state->f->insns[q];
     uint32_t value = state->resolve(in->b);
     vir::Type vt = state->f->insns[value].type;
-    uint32_t width = VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
+    uint32_t width = vir::insn_width_log2(in->flags);
     int64_t k = 0;
     Address address = {};
 

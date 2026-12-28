@@ -67,14 +67,14 @@ bool replace(Operators &operators, uint32_t q, uint32_t v)
     return true;
 }
 
-/* v's block, VIR_BLOCK_NONE for a constant (a canonical function's blocks hold consecutive
+/* v's block, vir::BLOCK_NONE for a constant (a canonical function's blocks hold consecutive
    ranges in block order) */
 uint32_t block_of(const vir::Function *f, uint32_t v)
 {
     uint32_t low = 0, high = f->block_count;
 
     if (v < f->constant_count)
-        return VIR_BLOCK_NONE;
+        return vir::BLOCK_NONE;
     while (high - low > 1) {
         uint32_t middle = low + (high - low) / 2;
 
@@ -986,8 +986,8 @@ bool blend_by_lanes(Operators &operators, uint32_t q)
                               integer_constant(f, from.b, &k) &&
                               (k & 0xffff) == 0xffff;
         /* (an ext of 8 bits clears lanes 8 to 15) */
-        const bool widened = from.op == vir::Op::Ext &&
-                             VIR_INSN_FLAG_WIDTH_LOG2(from.flags) >= 1;
+        const bool widened =
+            from.op == vir::Op::Ext && vir::insn_width_log2(from.flags) >= 1;
         if (!low_bits && from.op != vir::Op::Trunc && !widened)
             break;
         mask = from.a;

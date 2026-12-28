@@ -32,7 +32,8 @@ struct PrintState {
     common::Buffer *buffer{};
     const vir::Unit *unit{};
     const vir::Function *function{};
-    const uint32_t *names{}; /* value index -> N of vN (VIR_BLOCK_NONE: none) */
+    const uint32_t
+        *names{}; /* value index -> N of vN (vir::BLOCK_NONE: none) */
     vir::PrintSymbols *symbols =
         nullptr; /* print_function_unit: references renamed to unit symbols */
 };
@@ -163,7 +164,7 @@ static void print_bytes_append(vir::PrintState *p, const char *s, uint64_t n)
 
 void print_group(common::Buffer *b, uint32_t w0, uint32_t w1)
 {
-    switch (VIR_GROUP_KIND(w0)) {
+    switch (vir::group_kind(w0)) {
     case vir::VirGroupNone:
         common::buffer_string_append(b, "none");
         break;
@@ -171,18 +172,18 @@ void print_group(common::Buffer *b, uint32_t w0, uint32_t w1)
         common::buffer_string_append(b, "sret");
         break;
     case vir::VirGroupMem:
-        common::buffer_format_append(b, "mem %u align %u", VIR_GROUP_SIZE(w1),
-                                     1u << VIR_GROUP_ALIGN_LOG2(w1));
+        common::buffer_format_append(b, "mem %u align %u", vir::group_size(w1),
+                                     1u << vir::group_align_log2(w1));
         break;
     default:
-        if (VIR_GROUP_PIECE_COUNT(w0) == 0) /* an empty record (x86-64) */
+        if (vir::group_piece_count(w0) == 0) /* an empty record (x86-64) */
             common::buffer_string_append(b, "empty");
-        if (VIR_GROUP_FLAGS(w0) & vir::GROUP_SECOND_WORD)
+        if (vir::group_flags(w0) & vir::GROUP_SECOND_WORD)
             common::buffer_string_append(b, "pad:");
-        if (VIR_GROUP_FLAGS(w0) & vir::GROUP_SIMD)
+        if (vir::group_flags(w0) & vir::GROUP_SIMD)
             common::buffer_string_append(b, "simd:");
-        for (uint32_t i = 0; i < VIR_GROUP_PIECE_COUNT(w0); i++) {
-            uint32_t c = VIR_GROUP_CLASS(w0, i);
+        for (uint32_t i = 0; i < vir::group_piece_count(w0); i++) {
+            uint32_t c = vir::group_class(w0, i);
 
             const char *selected = nullptr;
             if (i) {
@@ -211,17 +212,17 @@ void print_group(common::Buffer *b, uint32_t w0, uint32_t w1)
             common::buffer_format_append(b, "%s%s", selected, selected_2);
         }
         /* (what is above a value of at most 4 bytes in its register is not specified) */
-        if (VIR_GROUP_PIECE_COUNT(w0) == 1 &&
-            VIR_GROUP_CLASS(w0, 0) == vir::VirClassInt && VIR_GROUP_SIZE(w1) &&
-            VIR_GROUP_SIZE(w1) <= 4)
-            common::buffer_format_append(b, " %u", VIR_GROUP_SIZE(w1));
+        if (vir::group_piece_count(w0) == 1 &&
+            vir::group_class(w0, 0) == vir::VirClassInt &&
+            vir::group_size(w1) && vir::group_size(w1) <= 4)
+            common::buffer_format_append(b, " %u", vir::group_size(w1));
         break;
     }
 }
 
 void print_signature(common::Buffer *b, const uint32_t *w)
 {
-    uint32_t ng = VIR_SIGNATURE_GROUP_COUNT(w[0]);
+    uint32_t ng = vir::signature_group_count(w[0]);
 
     common::buffer_string_append(b, "(");
     for (uint32_t i = 0; i < ng; i++) {
@@ -229,7 +230,7 @@ void print_signature(common::Buffer *b, const uint32_t *w)
             common::buffer_string_append(b, ", ");
         vir::print_group(b, w[3 + 2 * i], w[4 + 2 * i]);
     }
-    if (VIR_SIGNATURE_IS_VARIADIC(w[0]))
+    if (vir::signature_is_variadic(w[0]))
         common::buffer_string_append(b, ng ? ", ..." : "...");
     common::buffer_string_append(b, ") -> ");
     vir::print_group(b, w[1], w[2]);
@@ -237,7 +238,7 @@ void print_signature(common::Buffer *b, const uint32_t *w)
 
 static uint32_t print_signature_words(const uint32_t *w)
 {
-    return 3 + 2 * VIR_SIGNATURE_GROUP_COUNT(w[0]);
+    return 3 + 2 * vir::signature_group_count(w[0]);
 }
 
 /* the unit's index of the signature at extra offset off, or ~0 */
@@ -258,7 +259,7 @@ static uint32_t print_signature_index(const vir::PrintState *p, uint32_t off)
         static_cast<uint64_t>(off) +
                 vir::print_signature_words(&f->extra[off]) >
             f->extra_count)
-        return VIR_BLOCK_NONE;
+        return vir::BLOCK_NONE;
     for (uint32_t i = 0; i < u->signatures.size(); i++)
         if (u->signatures[i].count ==
                 vir::print_signature_words(&f->extra[off]) &&
@@ -266,7 +267,7 @@ static uint32_t print_signature_index(const vir::PrintState *p, uint32_t off)
                     &f->extra[off],
                     static_cast<size_t>(u->signatures[i].count) * 4))
             return i;
-    return VIR_BLOCK_NONE;
+    return vir::BLOCK_NONE;
 }
 
 /* ---------------- operands ---------------- */
@@ -348,7 +349,7 @@ static void print_value_append(vir::PrintState *p, uint32_t v, bool typed)
         if (typed)
             vir::print_append_format(
                 p, ":%s", vir::type_name_or_unknown(f->insns[v].type));
-    } else if (p->names[v] == VIR_BLOCK_NONE) {
+    } else if (p->names[v] == vir::BLOCK_NONE) {
         vir::print_append_format(p, "v?%u", v);
     } else {
         vir::print_append_format(p, "v%u", p->names[v]);
@@ -461,9 +462,9 @@ static void print_flags_append(vir::PrintState *p, const vir::Insn *in)
     case vir::Op::Acas:
         if (fl & vir::VirInsnFlagVol)
             vir::print_append(p, " volatile");
-        if (VIR_INSN_FLAG_ALIGN_LOG2(fl))
+        if (vir::insn_align_log2(fl))
             vir::print_append_format(p, " align %u",
-                                     1u << VIR_INSN_FLAG_ALIGN_LOG2(fl));
+                                     1u << vir::insn_align_log2(fl));
         if (op == vir::Op::Load && in->b)
             vir::print_append_format(p, " tag %u", in->b);
         if (op == vir::Op::Store && in->c)
@@ -474,13 +475,13 @@ static void print_flags_append(vir::PrintState *p, const vir::Insn *in)
         break;
     case vir::Op::Memcpy:
     case vir::Op::Memset:
-        if (VIR_INSN_FLAG_ALIGN_LOG2(fl))
+        if (vir::insn_align_log2(fl))
             vir::print_append_format(p, " align %u",
-                                     1u << VIR_INSN_FLAG_ALIGN_LOG2(fl));
+                                     1u << vir::insn_align_log2(fl));
         if (op == vir::Op::Memcpy &&
-            VIR_INSN_FLAG_SOURCE_ALIGN_LOG2(fl) != VIR_INSN_FLAG_ALIGN_LOG2(fl))
+            vir::insn_source_align_log2(fl) != vir::insn_align_log2(fl))
             vir::print_append_format(p, " align %u",
-                                     1u << VIR_INSN_FLAG_SOURCE_ALIGN_LOG2(fl));
+                                     1u << vir::insn_source_align_log2(fl));
         if (op == vir::Op::Memcpy && (fl & vir::VirInsnFlagCopyVolatile))
             vir::print_append(p, " volatile");
         break;
@@ -573,7 +574,7 @@ static void print_insn_append(vir::PrintState *p, const vir::Insn *in,
         vir::print_append_format(p, "op%u", static_cast<unsigned>(in->op));
         return;
     }
-    if (in->type != vir::Type::Void && p->names[idx] != VIR_BLOCK_NONE)
+    if (in->type != vir::Type::Void && p->names[idx] != vir::BLOCK_NONE)
         vir::print_append_format(p, "v%u:%s = ", p->names[idx],
                                  vir::type_name_or_unknown(in->type));
     switch (oi->form) {
@@ -592,15 +593,14 @@ static void print_insn_append(vir::PrintState *p, const vir::Insn *in,
         } else {
             selected = 'u';
         }
-        vir::print_append_format(p, "ext.%u%c ",
-                                 1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags),
-                                 selected);
+        vir::print_append_format(
+            p, "ext.%u%c ", 1u << vir::insn_width_log2(in->flags), selected);
     }
         vir::print_operand_append(p, in, 0);
         return;
     case vir::VirFormLoad:
         vir::print_append_format(p, "load.%u",
-                                 1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags));
+                                 1u << vir::insn_width_log2(in->flags));
         if (in->type == vir::Type::I32 || in->type == vir::Type::I64 ||
             (in->flags & vir::VirInsnFlagMs))
             vir::print_append_format(
@@ -611,7 +611,7 @@ static void print_insn_append(vir::PrintState *p, const vir::Insn *in,
         return;
     case vir::VirFormStore:
         vir::print_append_format(p, "store.%u ",
-                                 1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags));
+                                 1u << vir::insn_width_log2(in->flags));
         vir::print_operand_append(p, in, 0);
         vir::print_append(p, ", ");
         vir::print_operand_append(p, in, 1);
@@ -619,7 +619,7 @@ static void print_insn_append(vir::PrintState *p, const vir::Insn *in,
         return;
     case vir::VirFormAtom:
         vir::print_append_format(p, "%s.%u ", oi->name,
-                                 1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags));
+                                 1u << vir::insn_width_log2(in->flags));
         for (uint32_t k = 0;
              k < 3 && oi->operand_kinds[k] != vir::VirOperandKindNone; k++) {
             if (k)
@@ -638,7 +638,7 @@ static void print_insn_append(vir::PrintState *p, const vir::Insn *in,
         vir::print_flags_append(p, in);
         return;
     case vir::VirFormParam:
-        if (in->a == VIR_GROUP_RESULT)
+        if (in->a == vir::GROUP_RESULT)
             vir::print_append_format(p, "param 0xffff.%u", in->b);
         else
             vir::print_append_format(p, "param %u.%u", in->a, in->b);
@@ -691,7 +691,7 @@ static void print_insn_append(vir::PrintState *p, const vir::Insn *in,
         }
         vir::print_append(p, selected_2);
         vir::print_operand_append(p, in, 0);
-        if (si != VIR_BLOCK_NONE)
+        if (si != vir::BLOCK_NONE)
             vir::print_append_format(p, " %%s%u (", si);
         else
             vir::print_append(p, " %?? (");
@@ -982,7 +982,7 @@ static void print_function_append(vir::PrintState *p, const vir::Function *f)
 
     vir::print_append_format(p, "func ");
     vir::print_symbol_append(p, f->symbol, 0);
-    if (si != VIR_BLOCK_NONE)
+    if (si != vir::BLOCK_NONE)
         vir::print_append_format(p, " %%s%u", si);
     else
         vir::print_append(p, " %??");
@@ -1087,7 +1087,7 @@ static void print_function_state(vir::PrintState *p)
 
     p->names = nm;
     for (uint32_t i = 0; i < f->insn_count; i++)
-        nm[i] = VIR_BLOCK_NONE;
+        nm[i] = vir::BLOCK_NONE;
     for (const auto &block : f->blocks_range())
         for (uint32_t i = block.first;
              i < block.first + block.insn_count && i < f->insn_count; i++)

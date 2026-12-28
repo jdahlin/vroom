@@ -46,7 +46,7 @@ static int a64_vir_integer_compare_flags(A64VirContext *context,
                                          const vir::Insn *in, uint32_t i)
 {
     if (context->carry_value == i) {
-        context->carry_value = VIR_BLOCK_NONE;
+        context->carry_value = vir::BLOCK_NONE;
         return context->carry_condition;
     }
     return a64_vir_integer_condition_codes[a64_vir_integer_compare_lower(
@@ -60,7 +60,7 @@ static void a64_vir_exchange_lower(A64VirContext *context, const vir::Insn *in,
                                    uint8_t res)
 {
     CodegenContext *e = context->context;
-    auto sz = static_cast<unsigned>(VIR_INSN_FLAG_WIDTH_LOG2(in->flags));
+    auto sz = static_cast<unsigned>(vir::insn_width_log2(in->flags));
     int p = a64_vir_operand_general_register(context, 0, 14),
         v = a64_vir_operand_general_register(context, 1, 15), rd = 0;
     bool add = in->op == vir::Op::Axadd;
@@ -107,7 +107,7 @@ static void a64_vir_compare_and_swap_lower(A64VirContext *context,
                                            const vir::Insn *in, uint8_t res)
 {
     CodegenContext *e = context->context;
-    auto sz = static_cast<unsigned>(VIR_INSN_FLAG_WIDTH_LOG2(in->flags));
+    auto sz = static_cast<unsigned>(vir::insn_width_log2(in->flags));
     std::array<int, 3> r;
     static std::array<const int, 3> scratch = {14, 15, 13};
 
@@ -411,7 +411,7 @@ VPRIV void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
     case vir::Op::Ext: {
         if (a64_vir_chain_fold(context, b, i, res))
             return;
-        int w = VIR_INSN_FLAG_WIDTH_LOG2(in->flags),
+        int w = vir::insn_width_log2(in->flags),
             a = a64_vir_operand_general_register(context, 0, RX16);
 
         if (w == 3 || (w == 2 && (!x || context->low32[i])))
@@ -457,7 +457,7 @@ VPRIV void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
             return;
         }
         bool fuse = context->uses[i] == 1 &&
-                    context->allocation->slot[i] == VIR_BLOCK_NONE &&
+                    context->allocation->slot[i] == vir::BLOCK_NONE &&
                     i + 1 < f->blocks[b].first + f->blocks[b].insn_count &&
                     (f->insns[i + 1].op == vir::Op::Brif ||
                      f->insns[i + 1].op == vir::Op::Select) &&
@@ -711,7 +711,7 @@ VPRIV void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
     case vir::Op::Aload: /* ldar: sequentially consistent with stlr */
         a64_record_emit_word(
             e, 0x08dffc00u |
-                   static_cast<unsigned>(VIR_INSN_FLAG_WIDTH_LOG2(in->flags))
+                   static_cast<unsigned>(vir::insn_width_log2(in->flags))
                        << 30 |
                    static_cast<unsigned>(
                        a64_vir_operand_general_register(context, 0, RX16))
@@ -724,7 +724,7 @@ VPRIV void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
 
         a64_record_emit_word(
             e, 0x089ffc00u |
-                   static_cast<unsigned>(VIR_INSN_FLAG_WIDTH_LOG2(in->flags))
+                   static_cast<unsigned>(vir::insn_width_log2(in->flags))
                        << 30 |
                    static_cast<unsigned>(p) << 5 | static_cast<unsigned>(v));
         return;
@@ -896,7 +896,7 @@ VPRIV void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
                          ->edge_indices[context->allocation->slot_offsets[b]],
                  t = a64_vir_block_chase(context, in->a);
 
-        if (g != VIR_BLOCK_NONE && context->allocation->edge[g].count)
+        if (g != vir::BLOCK_NONE && context->allocation->edge[g].count)
             a64_vir_edge_moves_emit(context, g);
         a64_vir_goto_emit(context, b, t);
         return;
@@ -1005,7 +1005,7 @@ VPRIV void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
         }
         /* (spilled at its definition: stored here, on the normal path, not after the branch) */
         if (res != vir::VirRegisterNone &&
-            context->allocation->slot[i] != VIR_BLOCK_NONE &&
+            context->allocation->slot[i] != vir::BLOCK_NONE &&
             context->allocation->spill_defined[i])
             a64_vir_register_spill(context, res, context->allocation->slot[i],
                                    RX16);

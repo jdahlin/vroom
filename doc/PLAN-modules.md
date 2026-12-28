@@ -118,10 +118,10 @@ test of MO3 and MO6) and header units (`import <vector>;`), which bring macros w
 
 **MO7. One component, `vir`.**  It uses only `common`, `port` and the facts, and its
 internals are apart already.
-- `vir.cppm` exports what `src/include/vir/` declares.  In the pilot it includes those
-  headers in its global module fragment and exports their names with
-  `export using`; the entities stay in the global module, so files that
-  still include the headers go on working and symbols do not change.
+- `src/vir/vir.cppm` exports what `src/include/vir/` declares: it includes those headers in an
+  `export extern "C++" { }`.  The entities stay in the global module, so files that
+  still include the headers go on working and symbols do not change, and no second list of names
+  is needed, as `export using` would.  A file with both has its includes before the import.
 - Its users import `vir`, one component at a time.
 - Macros are not exported: `src/include/vir/` has 33 `#define`s, include guards counted out.
   Constants become `constexpr`; a macro that has to be one stays in a small header.
@@ -148,10 +148,10 @@ The compilers that build vcc must all take named modules:
 | Host | Today | With modules |
 |---|---|---|
 | clang 23 (Linux, Homebrew on macOS) | main compiler | works |
-| v++ itself | CI | after MO5 |
-| GCC 14 | CI (`debian13-gcc14`) | has them; to be tried in MO7, a newer GCC if it fails |
+| v++ itself | CI | works; it is its own scanner |
+| GCC 14 | CI (`debian13-gcc14`) | works |
 | MSVC | cl on Windows | has them; to be tried in MO7 |
-| Apple's clang | preset `vcc-apple-clang` | CMake does not support modules with it |
+| Apple's clang | was preset `vcc-apple-clang` | CMake does not support modules with it: removed (MD1) |
 
 CMake goes from 3.25 to 3.28 at least, for `FILE_SET CXX_MODULES`.
 
@@ -208,3 +208,24 @@ CMake goes from 3.25 to 3.28 at least, for `FILE_SET CXX_MODULES`.
 
   Not shared: files compiled with `-g`, and files with an `#include` before the imports.
   With Ninja nothing is shared, so part 2 (the analysed form in the module file) is needed there.
+- MO7: started.  `vir` is a module (`vcc_cxx_module` in `cmake/functions.cmake`); `virtest`, `viralloc` and
+  `codegen/gen` import it.  Its macros are constants and functions of namespace `vir`, but for the
+  opcode table's own `VIR_OPCODE_ROW`.  Built with clang 23, GCC 14 and v++; not yet tried: MSVC,
+  macOS, musl.  618 objects of `cxx-run` programs are those of the compiler before.
+  The files that import do not go through ccache, which does not hash module files: a changed
+  interface was a hit.  Left: the other users of `vir` (`codegen/vir`, `arch/*/vir`, `sema2/lower`), which get it
+  through precompiled headers.
+
+  Compiling the ten files of those three users with clang, user-mode instructions:
+
+  | | with `#include` | with `import` |
+  |---|---:|---:|
+  | the files | 26.3 G | 24.2 G |
+  | the interface unit | | 2.0 G |
+  | scanning | | 2.7 G |
+  | together | 26.3 G | 28.9 G |
+
+  A file that has only `vir` from the import gains up to 38 % (`edit-test.cpp`), one that includes
+  `codegen/gen.h`, which includes `vir`, nothing.  So far MO8's answer for the time of a build is no
+  gain; what modules give is that a file names what it uses (four files relied on
+  headers that `vir`'s included).

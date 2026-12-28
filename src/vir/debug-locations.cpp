@@ -29,8 +29,8 @@ namespace vir
 namespace
 {
 
-inline constexpr uint32_t DEBUG_NO_RECORD = VIR_BLOCK_NONE;
-inline constexpr uint32_t DEBUG_CONFLICT = VIR_BLOCK_NONE - 1;
+inline constexpr uint32_t DEBUG_NO_RECORD = vir::BLOCK_NONE;
+inline constexpr uint32_t DEBUG_CONFLICT = vir::BLOCK_NONE - 1;
 inline constexpr uint32_t DEBUG_LOCATION_COUNT_REGISTERS = 256;
 
 struct VariableState {
@@ -242,7 +242,7 @@ void debug_run_open(Tracker *t, uint32_t v, uint32_t point,
        reader reads the slot itself) */
     uint32_t slot = t->out->slot[value];
 
-    if (slot != VIR_BLOCK_NONE &&
+    if (slot != vir::BLOCK_NONE &&
         state[DEBUG_LOCATION_COUNT_REGISTERS + slot] == value) {
         s.kind = vir::DebugLocation::Spill;
         s.number = slot;
@@ -355,7 +355,7 @@ void debug_point(void *context, uint32_t b, uint32_t insn, vir::ObservePoint k,
         insn + 1 == blk.first + blk.insn_count) {
         for (uint32_t v = 0; v < t->variable_count; v++)
             debug_run_close(t, v, point);
-        t->block = VIR_BLOCK_NONE;
+        t->block = vir::BLOCK_NONE;
     }
 }
 
@@ -364,7 +364,7 @@ void debug_point(void *context, uint32_t b, uint32_t insn, vir::ObservePoint k,
 void debug_locations_build(vir::Function *f, const vir::TargetRegisters *regs,
                            const vir::AllocOut *out, vir::DebugLocations *d)
 {
-    Tracker t = {.function = f, .out = out, .block = VIR_BLOCK_NONE};
+    Tracker t = {.function = f, .out = out, .block = vir::BLOCK_NONE};
     uint32_t n = 0;
 
     *d = {};

@@ -27,7 +27,7 @@ struct VerifyState {
     common::Buffer *output;
     uint32_t error_maximum, error_count;
     uint32_t
-        *value_blocks; /* value -> its block (VIR_BLOCK_NONE: a constant) */
+        *value_blocks; /* value -> its block (vir::BLOCK_NONE: a constant) */
     bool is_stopped;   /* phase 1 found what makes the graph unusable */
     bool has_suspends; /* it is before coroutine_split() */
 };
@@ -44,9 +44,9 @@ static void verify_fail(vir::VerifyState *v, const char *rule, uint32_t blk,
         return;
     common::buffer_format_append(v->output, "@%s",
                                  vir::function_name(v->unit, v->function));
-    if (blk != VIR_BLOCK_NONE && ins != VIR_BLOCK_NONE)
+    if (blk != vir::BLOCK_NONE && ins != vir::BLOCK_NONE)
         common::buffer_format_append(v->output, " b%u.%u", blk, ins);
-    else if (blk != VIR_BLOCK_NONE)
+    else if (blk != vir::BLOCK_NONE)
         common::buffer_format_append(v->output, " b%u", blk);
     common::buffer_format_append(v->output, ": %s: ", rule);
     va_start(ap, fmt);
@@ -153,29 +153,29 @@ static const char *verify_signature_check(const vir::Function *f, uint32_t off)
 
     if (off == 0 || off >= f->extra_count)
         return "the signature offset is out of range";
-    ng = VIR_SIGNATURE_GROUP_COUNT(f->extra[off]);
+    ng = vir::signature_group_count(f->extra[off]);
     if (static_cast<uint64_t>(off) + 3 + 2 * static_cast<uint64_t>(ng) >
         f->extra_count)
         return "the signature is cut off";
     for (uint32_t g = 0; g <= ng; g++) {
         uint32_t w0 = f->extra[off + 1 + 2 * g], w1 = f->extra[off + 2 + 2 * g],
-                 k = VIR_GROUP_KIND(w0), n = VIR_GROUP_PIECE_COUNT(w0);
+                 k = vir::group_kind(w0), n = vir::group_piece_count(w0);
 
         if (k == vir::VirGroupReg) {
             /* (none: an empty record of size 0) */
-            if (n > 8 || (n < 1 && VIR_GROUP_SIZE(w1)))
+            if (n > 8 || (n < 1 && vir::group_size(w1)))
                 return "a register group has 1 to 8 pieces";
             for (uint32_t i = 0; i < 4; i++)
-                if ((i < n) != (VIR_GROUP_CLASS(w0, i) != vir::VirClassNone) ||
-                    VIR_GROUP_CLASS(w0, i) > vir::VirClassExternref)
+                if ((i < n) != (vir::group_class(w0, i) != vir::VirClassNone) ||
+                    vir::group_class(w0, i) > vir::VirClassExternref)
                     return "the piece classes do not match the piece count";
-            if ((VIR_GROUP_FLAGS(w0) & vir::GROUP_SECOND_WORD) && n != 1)
+            if ((vir::group_flags(w0) & vir::GROUP_SECOND_WORD) && n != 1)
                 return "a second word is one piece";
-            if ((VIR_GROUP_FLAGS(w0) & vir::GROUP_SIMD) &&
-                (n != 1 || VIR_GROUP_CLASS(w0, 0) != vir::VirClassV128))
+            if ((vir::group_flags(w0) & vir::GROUP_SIMD) &&
+                (n != 1 || vir::group_class(w0, 0) != vir::VirClassV128))
                 return "a simd group is one v128 piece";
         } else if (k == vir::VirGroupMem) {
-            if (n || VIR_GROUP_SIZE(w1) == 0)
+            if (n || vir::group_size(w1) == 0)
                 return "a memory group has a size and no pieces";
         } else if (k != vir::VirGroupNone && k != vir::VirGroupSret) {
             return "unknown group kind";
@@ -217,11 +217,11 @@ static uint32_t verify_group_types(uint32_t w0, vir::Type *ty, bool sret_first)
 {
     uint32_t n = 0;
 
-    switch (VIR_GROUP_KIND(w0)) {
+    switch (vir::group_kind(w0)) {
     case vir::VirGroupReg:
-        for (uint32_t i = 0; i < VIR_GROUP_PIECE_COUNT(w0); i++)
-            ty[n++] =
-                verify_class_type(VIR_GROUP_CLASS(w0, i), verify_full_register);
+        for (uint32_t i = 0; i < vir::group_piece_count(w0); i++)
+            ty[n++] = verify_class_type(vir::group_class(w0, i),
+                                        verify_full_register);
         break;
     case vir::VirGroupMem:
         ty[n++] = vir::Type::Ptr;
@@ -670,7 +670,7 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
     }
     /* T4: widths */
     {
-        uint32_t w = 1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
+        uint32_t w = 1u << vir::insn_width_log2(in->flags);
         vir::Type vt = vir::Type::Void;
         bool vir_alloc_checker = false;
 
@@ -923,10 +923,10 @@ static void verify_asm_check(vir::VerifyState *v, uint32_t b, uint32_t i,
 /* does a call result of type ty fit the result group w0? */
 static bool verify_result_type_is_ok(uint32_t w0, vir::Type ty)
 {
-    uint32_t k = VIR_GROUP_KIND(w0), np = VIR_GROUP_PIECE_COUNT(w0);
+    uint32_t k = vir::group_kind(w0), np = vir::group_piece_count(w0);
 
     if (k == vir::VirGroupReg && np == 1)
-        return verify_piece_type_is_ok(VIR_GROUP_CLASS(w0, 0), ty);
+        return verify_piece_type_is_ok(vir::group_class(w0, 0), ty);
     if (k == vir::VirGroupReg && np) /* (none: an empty record, void) */
         return ty == vir::Type::Multi;
     return ty == vir::Type::Void;
@@ -944,7 +944,7 @@ static void verify_call_check(vir::VerifyState *v, uint32_t b, uint32_t i,
         vir::verify_fail(v, "A1", b, i, "call: %s", e);
         return;
     }
-    ng = VIR_SIGNATURE_GROUP_COUNT(f->extra[off]);
+    ng = vir::signature_group_count(f->extra[off]);
     n = f->extra[in->c];
     if (!vir::verify_result_type_is_ok(f->extra[off + 1], in->type)) {
         vir::verify_fail(
@@ -953,7 +953,7 @@ static void verify_call_check(vir::VerifyState *v, uint32_t b, uint32_t i,
             vir::verify_type_name(in->type));
         return;
     }
-    if (VIR_GROUP_KIND(f->extra[off + 1]) == vir::VirGroupSret)
+    if (vir::group_kind(f->extra[off + 1]) == vir::VirGroupSret)
         want[expect++] = vir::Type::Ptr;
     for (uint32_t g = 0; g < ng; g++) {
         std::array<vir::Type, 8> pt;
@@ -994,9 +994,9 @@ bool insn_check(vir::Function *f, uint32_t idx, common::Buffer *out)
     vir::VerifyState v = {.function = f, .output = out, .error_maximum = 1};
     const vir::Insn &in = f->insns[idx];
 
-    vir::verify_insn_check(&v, VIR_BLOCK_NONE, VIR_BLOCK_NONE, idx);
+    vir::verify_insn_check(&v, vir::BLOCK_NONE, vir::BLOCK_NONE, idx);
     if (!v.error_count && (in.op == vir::Op::Call || in.op == vir::Op::Invoke))
-        vir::verify_call_check(&v, VIR_BLOCK_NONE, VIR_BLOCK_NONE, &in);
+        vir::verify_call_check(&v, vir::BLOCK_NONE, vir::BLOCK_NONE, &in);
     return v.error_count == 0;
 }
 
@@ -1057,13 +1057,13 @@ static void verify_switch_check(vir::VerifyState *v, uint32_t b, uint32_t i,
 }
 
 /* the dominance and use rules for one instruction */
-/* an invoke's normal (k 0) or unwind (k 1) block; VIR_BLOCK_NONE when its list is out of range */
+/* an invoke's normal (k 0) or unwind (k 1) block; vir::BLOCK_NONE when its list is out of range */
 static uint32_t verify_invoke_target(const vir::Function *f,
                                      const vir::Insn *in, uint32_t k)
 {
     if (in->c >= f->extra_count ||
         static_cast<uint64_t>(in->c) + 3 + f->extra[in->c] > f->extra_count)
-        return VIR_BLOCK_NONE;
+        return vir::BLOCK_NONE;
     return f->extra[in->c + 1 + f->extra[in->c] + k];
 }
 
@@ -1090,7 +1090,7 @@ static void verify_exceptions_check(vir::VerifyState *v)
         bool lpad = (k->flags & vir::VirBlockFlagLpad) != 0, first = true;
 
         if (lpad && !eh)
-            vir::verify_fail(v, "E1", b, VIR_BLOCK_NONE,
+            vir::verify_fail(v, "E1", b, vir::BLOCK_NONE,
                              "a landing pad in a function without a "
                              "personality routine");
         /* E3: a landing pad is reached by unwind edges only */
@@ -1101,7 +1101,7 @@ static void verify_exceptions_check(vir::VerifyState *v)
             if (f->insns[t].op != vir::Op::Invoke ||
                 vir::verify_invoke_target(f, &f->insns[t], 1) != b ||
                 vir::verify_invoke_target(f, &f->insns[t], 0) == b) {
-                vir::verify_fail(v, "E3", b, VIR_BLOCK_NONE,
+                vir::verify_fail(v, "E3", b, vir::BLOCK_NONE,
                                  "a landing pad reached from b%u other than "
                                  "by an unwind edge",
                                  p);
@@ -1194,7 +1194,7 @@ static void verify_uses_check(vir::VerifyState *v, uint32_t b, uint32_t i,
     vir::Insn x = f->insns[idx];
     uint32_t *p = nullptr;
 
-    if (f->blocks[b].immediate_dominator == VIR_BLOCK_NONE)
+    if (f->blocks[b].immediate_dominator == vir::BLOCK_NONE)
         return;
     vir::OperandIterator it = vir::operand_iterator(f, &x, false);
     while ((p = vir::operand_iterator_next(&it))) {
@@ -1204,8 +1204,8 @@ static void verify_uses_check(vir::VerifyState *v, uint32_t b, uint32_t i,
             vir::opcode_is_constant(f->insns[d].op))
             continue;
         db = v->value_blocks[d];
-        if (db == VIR_BLOCK_NONE ||
-            f->blocks[db].immediate_dominator == VIR_BLOCK_NONE)
+        if (db == vir::BLOCK_NONE ||
+            f->blocks[db].immediate_dominator == vir::BLOCK_NONE)
             continue;
         if (f->insns[d].op == vir::Op::Invoke) {
             /* only where the normal block dominates: on the unwind edge there is no result */
@@ -1254,14 +1254,14 @@ static void verify_debug_values_check(vir::VerifyState *v)
         uint32_t b = 0, db = 0;
 
         if (i && d.before < f->debug_values[i - 1].before) {
-            vir::verify_fail(v, "G1", VIR_BLOCK_NONE, VIR_BLOCK_NONE,
+            vir::verify_fail(v, "G1", vir::BLOCK_NONE, vir::BLOCK_NONE,
                              "debug value %u comes before %u's instruction", i,
                              i - 1);
             return;
         }
         if (d.before < f->constant_count || d.before >= f->insn_count ||
             f->insns[d.before].op == vir::Op::Bparam) {
-            vir::verify_fail(v, "G1", VIR_BLOCK_NONE, VIR_BLOCK_NONE,
+            vir::verify_fail(v, "G1", vir::BLOCK_NONE, vir::BLOCK_NONE,
                              "debug value %u is not before an instruction of "
                              "a block's body",
                              i);
@@ -1319,19 +1319,19 @@ static void verify_graph_check(vir::VerifyState *v)
 
     /* C1 */
     if (f->blocks[0].parameter_count)
-        vir::verify_fail(v, "C1", 0, VIR_BLOCK_NONE, "block 0 has parameters");
+        vir::verify_fail(v, "C1", 0, vir::BLOCK_NONE, "block 0 has parameters");
     if (f->blocks[0].predecessor_count)
-        vir::verify_fail(v, "C1", 0, VIR_BLOCK_NONE,
+        vir::verify_fail(v, "C1", 0, vir::BLOCK_NONE,
                          "block 0 has predecessors");
     for (uint32_t b = 1; b < f->block_count; b++)
-        if (f->blocks[b].immediate_dominator == VIR_BLOCK_NONE)
-            vir::verify_fail(v, "C1", b, VIR_BLOCK_NONE,
+        if (f->blocks[b].immediate_dominator == vir::BLOCK_NONE)
+            vir::verify_fail(v, "C1", b, vir::BLOCK_NONE,
                              "unreachable from block 0");
     /* C2 */
     for (uint32_t b = 1; b < f->block_count; b++)
-        if (f->blocks[b].immediate_dominator != VIR_BLOCK_NONE &&
+        if (f->blocks[b].immediate_dominator != vir::BLOCK_NONE &&
             f->blocks[b].immediate_dominator > b)
-            vir::verify_fail(v, "C2", b, VIR_BLOCK_NONE,
+            vir::verify_fail(v, "C2", b, vir::BLOCK_NONE,
                              "comes before its immediate dominator b%u",
                              f->blocks[b].immediate_dominator);
     for (uint32_t b = 0; b < f->block_count; b++) {
@@ -1478,7 +1478,7 @@ static void verify_misc_check(vir::VerifyState *v)
     for (uint32_t i = 1;
          i < f->constant_count && (f->flags & vir::VirFunctionFlagNofp); i++)
         if (f->insns[i].op == vir::Op::Fconst) {
-            vir::verify_fail(v, "F1", VIR_BLOCK_NONE, VIR_BLOCK_NONE,
+            vir::verify_fail(v, "F1", vir::BLOCK_NONE, vir::BLOCK_NONE,
                              "fconst in a nofp function");
             break;
         }
@@ -1510,7 +1510,7 @@ static void verify_slots_check(vir::VerifyState *v)
             }
     if (have_slotaddr && !vir::verify_exposure_build(f, mark, &graph)) {
         vir::verify_fail(
-            v, "M1", VIR_BLOCK_NONE, VIR_BLOCK_NONE,
+            v, "M1", vir::BLOCK_NONE, vir::BLOCK_NONE,
             "cannot analyze slot exposure: too many uses or out of memory");
         return;
     }
@@ -1518,13 +1518,13 @@ static void verify_slots_check(vir::VerifyState *v)
         const vir::Slot *sl = &f->slot[s];
 
         if (!std::has_single_bit(sl->align)) {
-            vir::verify_fail(v, "M1", VIR_BLOCK_NONE, VIR_BLOCK_NONE,
+            vir::verify_fail(v, "M1", vir::BLOCK_NONE, vir::BLOCK_NONE,
                              "slot $%u: the alignment %u is not a power of two",
                              s, sl->align);
             continue;
         }
         if (sl->size >= (static_cast<uint64_t>(1) << 40)) {
-            vir::verify_fail(v, "M1", VIR_BLOCK_NONE, VIR_BLOCK_NONE,
+            vir::verify_fail(v, "M1", vir::BLOCK_NONE, vir::BLOCK_NONE,
                              "slot $%u: the size %llu is too large", s,
                              static_cast<unsigned long long>(sl->size));
             continue;
@@ -1535,7 +1535,7 @@ static void verify_slots_check(vir::VerifyState *v)
 
             if (e != claim)
                 vir::verify_fail(
-                    v, "M1", VIR_BLOCK_NONE, VIR_BLOCK_NONE,
+                    v, "M1", vir::BLOCK_NONE, vir::BLOCK_NONE,
                     "slot $%u is %sexposed, the function says %sexposed", s,
                     e ? "" : "not ", claim ? "" : "not ");
         }
@@ -1578,7 +1578,7 @@ static void verify_canonical_check(vir::VerifyState *v)
             }
         }
     if (!order_bad && nxt < f->constant_count)
-        vir::verify_fail(v, "N1", VIR_BLOCK_NONE, VIR_BLOCK_NONE,
+        vir::verify_fail(v, "N1", vir::BLOCK_NONE, vir::BLOCK_NONE,
                          "%u constants are not used", f->constant_count - nxt);
 }
 
@@ -1598,24 +1598,24 @@ uint32_t verify(vir::Function *f, const vir::Unit *u, common::Buffer *out,
 
     /* S1 */
     if (f->version != 1)
-        vir::verify_fail(&v, "S1", VIR_BLOCK_NONE, VIR_BLOCK_NONE,
+        vir::verify_fail(&v, "S1", vir::BLOCK_NONE, vir::BLOCK_NONE,
                          "the version is %u, not 1", f->version);
     if (!f->insn_count || f->insns[0].op != vir::Op::Nop ||
         f->insns[0].type != vir::Type::Void || f->insns[0].a || f->insns[0].b ||
         f->insns[0].c) {
-        vir::verify_fail(&v, "S1", VIR_BLOCK_NONE, VIR_BLOCK_NONE,
+        vir::verify_fail(&v, "S1", vir::BLOCK_NONE, vir::BLOCK_NONE,
                          "index 0 is not a nop");
         return v.error_count;
     }
     if (f->constant_count < 1 || f->constant_count > f->insn_count) {
         vir::verify_fail(
-            &v, "S1", VIR_BLOCK_NONE, VIR_BLOCK_NONE,
+            &v, "S1", vir::BLOCK_NONE, vir::BLOCK_NONE,
             "the constant region ends at %u (nins %u): not the layout of 2.3",
             f->constant_count, f->insn_count);
         return v.error_count;
     }
     if (!f->block_count) {
-        vir::verify_fail(&v, "S3", VIR_BLOCK_NONE, VIR_BLOCK_NONE,
+        vir::verify_fail(&v, "S3", vir::BLOCK_NONE, vir::BLOCK_NONE,
                          "the function has no blocks");
         return v.error_count;
     }
@@ -1632,7 +1632,7 @@ uint32_t verify(vir::Function *f, const vir::Unit *u, common::Buffer *out,
             } else {
                 selected = "not an opcode";
             }
-            vir::verify_fail(&v, "S2", VIR_BLOCK_NONE, VIR_BLOCK_NONE,
+            vir::verify_fail(&v, "S2", vir::BLOCK_NONE, vir::BLOCK_NONE,
                              "index %u in the constant region is %s", i,
                              selected);
             continue;
@@ -1683,14 +1683,14 @@ uint32_t verify(vir::Function *f, const vir::Unit *u, common::Buffer *out,
             break;
         }
         if (why) {
-            vir::verify_fail(&v, "S2", VIR_BLOCK_NONE, VIR_BLOCK_NONE,
+            vir::verify_fail(&v, "S2", vir::BLOCK_NONE, vir::BLOCK_NONE,
                              "constant %u (%s): %s", i,
                              vir::opcode_info(c->op).name, why);
             continue;
         }
         if (vir::constant_find(vir::context_get(), f, c->op, c->type, c->a,
                                c->b, c->c)) {
-            vir::verify_fail(&v, "S2", VIR_BLOCK_NONE, VIR_BLOCK_NONE,
+            vir::verify_fail(&v, "S2", vir::BLOCK_NONE, vir::BLOCK_NONE,
                              "constant %u (%s) is a duplicate", i,
                              vir::opcode_info(c->op).name);
         } else {
@@ -1706,21 +1706,22 @@ uint32_t verify(vir::Function *f, const vir::Unit *u, common::Buffer *out,
         if (k->first != expect ||
             static_cast<uint64_t>(k->first) + k->insn_count > f->insn_count) {
             vir::verify_fail(
-                &v, "S3", b, VIR_BLOCK_NONE,
+                &v, "S3", b, vir::BLOCK_NONE,
                 "the block starts at %u, not at %u (or runs past the function)",
                 k->first, expect);
             tiled = false;
             break;
         }
         if (k->insn_count < 1) {
-            vir::verify_fail(&v, "S3", b, VIR_BLOCK_NONE, "the block is empty");
+            vir::verify_fail(&v, "S3", b, vir::BLOCK_NONE,
+                             "the block is empty");
             tiled = false;
             break;
         }
         expect += k->insn_count;
     }
     if (tiled && expect != f->insn_count) {
-        vir::verify_fail(&v, "S3", VIR_BLOCK_NONE, VIR_BLOCK_NONE,
+        vir::verify_fail(&v, "S3", vir::BLOCK_NONE, vir::BLOCK_NONE,
                          "the blocks end at %u, the function at %u", expect,
                          f->insn_count);
         tiled = false;
@@ -1751,7 +1752,7 @@ uint32_t verify(vir::Function *f, const vir::Unit *u, common::Buffer *out,
     if (v.is_stopped)
         return v.error_count;
     for (uint32_t i = 0; i < f->constant_count; i++)
-        v.value_blocks[i] = VIR_BLOCK_NONE;
+        v.value_blocks[i] = vir::BLOCK_NONE;
     /* S4, S5, T, per instruction */
     for (uint32_t b = 0; b < f->block_count; b++) {
         const vir::Block *k = &f->blocks[b];
@@ -1761,7 +1762,7 @@ uint32_t verify(vir::Function *f, const vir::Unit *u, common::Buffer *out,
 
             if (k->parameter_count > k->insn_count) {
                 vir::verify_fail(
-                    &v, "S4", b, VIR_BLOCK_NONE,
+                    &v, "S4", b, vir::BLOCK_NONE,
                     "the block has %u parameters and %u instructions",
                     k->parameter_count, k->insn_count);
                 break;
@@ -1791,11 +1792,11 @@ uint32_t verify(vir::Function *f, const vir::Unit *u, common::Buffer *out,
                                      "the function's signature is bad: %s", e);
                     continue;
                 }
-                ng = VIR_SIGNATURE_GROUP_COUNT(f->extra[f->signature]);
-                if (x->a == VIR_GROUP_RESULT) {
+                ng = vir::signature_group_count(f->extra[f->signature]);
+                if (x->a == vir::GROUP_RESULT) {
                     w0 = f->extra[f->signature + 1];
-                    ok = VIR_GROUP_KIND(w0) == vir::VirGroupSret && x->b == 0 &&
-                         x->type == vir::Type::Ptr;
+                    ok = vir::group_kind(w0) == vir::VirGroupSret &&
+                         x->b == 0 && x->type == vir::Type::Ptr;
                     if (!ok)
                         vir::verify_fail(
                             &v, "S5", b, i,
@@ -1811,9 +1812,9 @@ uint32_t verify(vir::Function *f, const vir::Unit *u, common::Buffer *out,
                     w0 = f->extra[f->signature + 3 + 2 * x->a];
                     w1 = f->extra[f->signature + 4 + 2 * x->a];
                     (void)w1;
-                    if (VIR_GROUP_KIND(w0) == vir::VirGroupReg) {
-                        if (x->b < VIR_GROUP_PIECE_COUNT(w0)) {
-                            cl = VIR_GROUP_CLASS(w0, x->b);
+                    if (vir::group_kind(w0) == vir::VirGroupReg) {
+                        if (x->b < vir::group_piece_count(w0)) {
+                            cl = vir::group_class(w0, x->b);
                         } else {
                             cl = 0;
                         }
@@ -1824,7 +1825,7 @@ uint32_t verify(vir::Function *f, const vir::Unit *u, common::Buffer *out,
                                              "exist or has type %s",
                                              x->b, x->a,
                                              vir::verify_type_name(x->type));
-                    } else if (VIR_GROUP_KIND(w0) == vir::VirGroupMem) {
+                    } else if (vir::group_kind(w0) == vir::VirGroupMem) {
                         ok = x->b == 0 && x->type == vir::Type::Ptr;
                         if (!ok)
                             vir::verify_fail(
@@ -1861,7 +1862,7 @@ uint32_t verify(vir::Function *f, const vir::Unit *u, common::Buffer *out,
             }
     }
     if (!vir::dominators_build(f)) {
-        vir::verify_fail(&v, "T2", VIR_BLOCK_NONE, VIR_BLOCK_NONE,
+        vir::verify_fail(&v, "T2", vir::BLOCK_NONE, vir::BLOCK_NONE,
                          "the control-flow graph cannot be built");
         return v.error_count;
     }

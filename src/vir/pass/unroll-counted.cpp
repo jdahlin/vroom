@@ -325,7 +325,7 @@ bool blocks_make(vir::Function *f, std::array<Counted, UNROLL_LOOPS> &loops,
     const uint32_t old = f->block_count;
 
     for (uint32_t k = 0; k < NEW_BLOCKS * count; k++)
-        if (vir::block_add(f, 0) == VIR_BLOCK_NONE)
+        if (vir::block_add(f, 0) == vir::BLOCK_NONE)
             return false;
     for (uint32_t b = 0; b < old; b++) {
         if (moved < count && loops[moved].header == b) {

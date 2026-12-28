@@ -824,7 +824,7 @@ bool AssemblyLowering::evaluate(Operand &made)
         uint32_t reg = take_vector(made.low);
         if (reg == no_register)
             return refuse("more asm operands than registers");
-        /* (VIR_REGISTER_MAKE: a vector) */
+        /* (vir::register_make: a vector) */
         made.reg = 1U << 6 | reg;
         return true;
     }
@@ -898,7 +898,7 @@ bool AssemblyLowering::describe()
         if (!o.is_result())
             continue;
         if (o.kind == Kind::VectorRegister)
-            vector_file.clobbered |= 1U << VIR_REGISTER_NUMBER(o.reg);
+            vector_file.clobbered |= 1U << vir::register_number(o.reg);
         else
             general_file.clobbered |= 1U << o.reg;
         if (label_count)
@@ -923,7 +923,7 @@ bool AssemblyLowering::describe()
             inputs++;
         }
     }
-    if (inputs > VIR_REGISTER_CONSTRAINT_MAX)
+    if (inputs > vir::REGISTER_CONSTRAINT_MAX)
         return refuse("more asm inputs than the allocator takes");
     words[0] = results;
     words[1] = inputs;

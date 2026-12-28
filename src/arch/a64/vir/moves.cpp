@@ -79,7 +79,7 @@ VPRIV int a64_vir_operand_general_register(A64VirContext *context, uint32_t k,
         a64_vir_constant_materialize(context, v, t);
         return t;
     }
-    if (context->allocation->slot[v] != VIR_BLOCK_NONE) {
+    if (context->allocation->slot[v] != vir::BLOCK_NONE) {
         a64_record_emit_memory(
             context->context, A64OpLd,
             a64_vir_slot_size_log2(context, context->allocation->slot[v]), 0, t,
@@ -188,7 +188,7 @@ VPRIV void a64_vir_register_load(A64VirContext *context, uint8_t dst,
 {
     if (a64_vir_value_is_constant(context->function, v))
         a64_vir_register_rematerialize(context, dst, v, t);
-    else if (context->allocation->slot[v] != VIR_BLOCK_NONE)
+    else if (context->allocation->slot[v] != vir::BLOCK_NONE)
         a64_vir_register_reload(context, dst, context->allocation->slot[v], t);
     else
         a64_vir_fail(context, VIRBUILD_FAILURE(operand_without_location));
@@ -244,18 +244,19 @@ VPRIV void a64_vir_edge_moves_emit(A64VirContext *context, uint32_t g)
     for (uint32_t m = 0; m < ed->count; m++) {
         const vir::EdgeMove *mv = &o->move[ed->first + m];
 
-        if ((!(mv->dst & VIR_LOCATION_SLOT) &&
+        if ((!(mv->dst & vir::LOCATION_SLOT) &&
              mv->dst == vir::VirRegisterScratch0) ||
             (mv->kind != vir::VirEditRematerialize &&
-             !(mv->src & VIR_LOCATION_SLOT) &&
+             !(mv->src & vir::LOCATION_SLOT) &&
              mv->src == vir::VirRegisterScratch0))
             t = RX17;
     }
     for (uint32_t m = 0; m < ed->count; m++) {
         const vir::EdgeMove *mv = &o->move[ed->first + m];
-        bool ds = mv->dst & VIR_LOCATION_SLOT, ss = mv->src & VIR_LOCATION_SLOT;
-        uint32_t dn = mv->dst & ~VIR_LOCATION_SLOT,
-                 sn = mv->src & ~VIR_LOCATION_SLOT;
+        bool ds = mv->dst & vir::LOCATION_SLOT,
+             ss = mv->src & vir::LOCATION_SLOT;
+        uint32_t dn = mv->dst & ~vir::LOCATION_SLOT,
+                 sn = mv->src & ~vir::LOCATION_SLOT;
 
         if (t == RX17 && (ds || ss || mv->kind == vir::VirEditRematerialize))
             context->frame_is_at_risk = true;
@@ -280,10 +281,10 @@ VPRIV void a64_vir_edge_moves_emit(A64VirContext *context, uint32_t g)
                 for (uint32_t k = 0; k < ed->count; k++) {
                     const vir::EdgeMove *o2 = &o->move[ed->first + k];
 
-                    if ((!(o2->dst & VIR_LOCATION_SLOT) &&
+                    if ((!(o2->dst & vir::LOCATION_SLOT) &&
                          o2->dst == vir::VirRegisterScratch1) ||
                         (o2->kind != vir::VirEditRematerialize &&
-                         !(o2->src & VIR_LOCATION_SLOT) &&
+                         !(o2->src & vir::LOCATION_SLOT) &&
                          o2->src == vir::VirRegisterScratch1))
                         a64_vir_fail(
                             context,
@@ -355,7 +356,7 @@ VPRIV void a64_vir_edge_moves_emit(A64VirContext *context, uint32_t g)
  * gets a second copy of the block, with the epilogue (a64_vir_thread_state_instance.lbf, emitted last by a64_vir_function_body_lower). */
 VPRIV uint32_t a64_vir_block_label(A64VirContext *context, uint32_t t)
 {
-    if (context->save_point != VIR_BLOCK_NONE &&
+    if (context->save_point != vir::BLOCK_NONE &&
         !context->is_before_save_point &&
         !vir::block_dominates(context->function, context->save_point, t)) {
         if (!a64_vir_thread_state_instance.epilogue_labels[t])
@@ -401,7 +402,7 @@ VPRIV uint32_t a64_vir_successor_label(A64VirContext *context, uint32_t b,
     const vir::AllocOut *o = context->allocation;
     uint32_t g = o->edge_indices[o->slot_offsets[b] + k];
 
-    if (g == VIR_BLOCK_NONE || !o->edge[g].count)
+    if (g == vir::BLOCK_NONE || !o->edge[g].count)
         return a64_vir_block_label(context, a64_vir_block_chase(context, to));
     if (context->edge_branch_count == std::size(context->edge_branches))
         a64_vir_fail(context, VIRBUILD_FAILURE(too_many_edge_moves));
@@ -418,6 +419,6 @@ VPRIV bool a64_vir_edge_is_plain(A64VirContext *context, uint32_t b,
     uint32_t g = context->allocation
                      ->edge_indices[context->allocation->slot_offsets[b] + k];
 
-    return g == VIR_BLOCK_NONE || !context->allocation->edge[g].count;
+    return g == vir::BLOCK_NONE || !context->allocation->edge[g].count;
 }
 } // namespace codegen

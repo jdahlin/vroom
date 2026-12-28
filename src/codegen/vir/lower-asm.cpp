@@ -882,7 +882,7 @@ uint8_t asm_vector_register_take(CodegenContext *e, uint32_t *used, bool low)
         for (uint8_t r = 0; r < 14; r++)
             if (!(*used >> r & 1)) {
                 *used |= 1u << r;
-                return VIR_REGISTER_MAKE(1, r);
+                return vir::register_make(1, r);
             }
         asm_fail(e, "out of vector registers");
     }
@@ -892,7 +892,7 @@ uint8_t asm_vector_register_take(CodegenContext *e, uint32_t *used, bool low)
     for (uint8_t r : order)
         if ((!low || r < 8) && !(*used >> r & 1)) {
             *used |= 1u << r;
-            return VIR_REGISTER_MAKE(1, r);
+            return vir::register_make(1, r);
         }
     asm_fail(e, "out of vector registers");
 }
@@ -1788,7 +1788,7 @@ VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
             if (bound_vector >= 0) {
                 o->bits = gen::asm_vector_stand_in_bits(
                     target, static_cast<uint32_t>(bound_vector));
-                o->reg = VIR_REGISTER_MAKE(1, bound_vector);
+                o->reg = vir::register_make(1, bound_vector);
                 if (!o->bits)
                     continue;
                 clobbered_float |= 1u << bound_vector;
@@ -1820,7 +1820,7 @@ VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
                 if (n >= 8)
                     asm_fail(e, "more than 8 SVE predicate operands");
             } else {
-                n = VIR_REGISTER_NUMBER(
+                n = vir::register_number(
                     asm_vector_register_take(e, &used_float, false));
                 clobbered_float |= 1u << n;
             }
@@ -1853,7 +1853,7 @@ VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
     for (uint32_t i = 0; i < a->nout; i++) {
         if (plan[i].kind == A64AsmOperandVectorRegister) {
             nreg++;
-            clobbered_float |= 1u << VIR_REGISTER_NUMBER(plan[i].reg);
+            clobbered_float |= 1u << vir::register_number(plan[i].reg);
             if (plan[i].inout)
                 nin++;
         } else if (plan[i].kind == A64AsmOperandRegister) {
@@ -1912,7 +1912,7 @@ VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
         }
         nreg = 0;
     }
-    if (nin > VIR_REGISTER_CONSTRAINT_MAX)
+    if (nin > vir::REGISTER_CONSTRAINT_MAX)
         asm_fail(e, "more input operands than the allocator's constraint has");
     auto *words = VALLOCA(uint32_t, 4 + nreg + nin);
     auto *values = VALLOCA(uint32_t, 3 + nin + a->nlabel);

@@ -285,7 +285,7 @@ bool piece_type(vir::Type type, uint64_t size)
 bool loads_two_bytes(const vir::Insn &load)
 {
     return (load.type == vir::Type::I32 || load.type == vir::Type::I64) &&
-           VIR_INSN_FLAG_WIDTH_LOG2(load.flags) == 1;
+           vir::insn_width_log2(load.flags) == 1;
 }
 
 /* follows block b's instructions; with ed, writes the block again with its pair loads made of

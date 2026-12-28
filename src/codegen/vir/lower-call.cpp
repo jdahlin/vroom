@@ -814,7 +814,7 @@ static bool virbuild_argument_by_reference(const WalkArgument *a)
 static uint32_t virbuild_piece_class(const WalkArgument *a, unsigned piece)
 {
     piece = std::min<unsigned int>(
-        piece, 3); /* (pieces 4 to 7: piece 3's class, as VIR_GROUP_CLASS) */
+        piece, 3); /* (pieces 4 to 7: piece 3's class, as vir::group_class) */
 
     if (a->is_externref)
         return vir::VirClassExternref;
@@ -852,7 +852,7 @@ static uint32_t virbuild_group_unnamed(const WalkArgument *a)
     if (a->is_simd)
         flags = vir::GROUP_SIMD;
     if (a->is_unnamed)
-        return flags | VIR_GROUP_UNNAMED;
+        return flags | vir::GROUP_UNNAMED;
     if (a->is_x87)
         return vir::GROUP_X87;
     return flags;
@@ -911,16 +911,17 @@ static uint32_t virbuild_call_group_pack(const WalkArgument *a, uint32_t *w,
         uint32_t unnamed = 0;
         if (!result)
             unnamed = virbuild_group_unnamed(a);
-        w[0] = VIR_GROUP_WORD0(result ? vir::VirGroupSret : vir::VirGroupMem, 0,
-                               0, 0, 0, 0, unnamed);
-        w[1] = VIR_GROUP_WORD1(a->size, virbuild_integer_log2(a->align));
+        w[0] = vir::group_word0(result ? vir::VirGroupSret : vir::VirGroupMem,
+                                0, 0, 0, 0, 0, unnamed);
+        w[1] = vir::group_word1(static_cast<uint32_t>(a->size),
+                                virbuild_integer_log2(a->align));
         return 0;
     }
     if (!a->is_in_memory && !a->eightbyte_count) {
-        w[0] = VIR_GROUP_WORD0(vir::VirGroupReg, 0, 0, 0, 0, 0,
-                               virbuild_group_unnamed(a));
+        w[0] = vir::group_word0(vir::VirGroupReg, 0, 0, 0, 0, 0,
+                                virbuild_group_unnamed(a));
         /* (passes nothing: a C++ empty class's byte too, as C's empty record of size 0) */
-        w[1] = VIR_GROUP_WORD1(0, virbuild_integer_log2(a->align));
+        w[1] = vir::group_word1(0, virbuild_integer_log2(a->align));
         return 0;
     }
     std::array<uint32_t, 4> piece_classes = {pc, 0, 0, 0};
@@ -929,16 +930,17 @@ static uint32_t virbuild_call_group_pack(const WalkArgument *a, uint32_t *w,
     uint32_t second = 0;
     if (a->padding_bytes)
         second = vir::GROUP_SECOND_WORD;
-    w[0] = VIR_GROUP_WORD0(vir::VirGroupReg, a->eightbyte_count, pc,
-                           piece_classes[1], piece_classes[2], piece_classes[3],
-                           virbuild_group_unnamed(a) | second);
+    w[0] = vir::group_word0(
+        vir::VirGroupReg, a->eightbyte_count, pc, piece_classes[1],
+        piece_classes[2], piece_classes[3], virbuild_group_unnamed(a) | second);
     /* the size: Apple packs scalar stack arguments and homogeneous aggregates;
        another record's is rounded up to its words, which go on the stack
        whole */
     uint64_t size = a->size;
     if (a->is_record && !a->piece_bytes && !a->is_single_element)
         size = (size + 7) & ~static_cast<uint64_t>(7);
-    w[1] = VIR_GROUP_WORD1(size, virbuild_integer_log2(a->align));
+    w[1] = vir::group_word1(static_cast<uint32_t>(size),
+                            virbuild_integer_log2(a->align));
     return pc;
 }
 
@@ -1076,9 +1078,10 @@ static uint32_t virbuild_call_signature_make(CodegenContext *e,
     uint32_t o = context->f.extra_count;
 
     virbuild_extra_append(e, nullptr, 3 + 2 * static_cast<uint32_t>(n));
-    context->f.extra[o] = VIR_SIGNATURE_HEADER((uint32_t)n, variadic);
+    context->f.extra[o] =
+        vir::signature_header(static_cast<uint32_t>(n), variadic);
     if (CODEGEN_IS_X64(c) && e->msabi)
-        context->f.extra[o] |= vir::VIR_SIGNATURE_MS;
+        context->f.extra[o] |= vir::SIGNATURE_MS;
     WalkArgument r;
     bool none = KIND(c, rt) == cc::AstTypeVoid;
     if (!none) {
@@ -1089,7 +1092,7 @@ static uint32_t virbuild_call_signature_make(CodegenContext *e,
     }
     if (none) {
         context->f.extra[o + 1] =
-            VIR_GROUP_WORD0(vir::VirGroupNone, 0, 0, 0, 0, 0, 0),
+            vir::group_word0(vir::VirGroupNone, 0, 0, 0, 0, 0, 0),
                              context->f.extra[o + 2] = 0;
         *rpc = 0;
     } else {
@@ -1722,7 +1725,7 @@ VPRIV void virbuild_params(CodegenContext *e, WalkArgument *a, int n,
 
     if (sret) {
         virbuild_insn_append(e, vir::Op::Param, vir::Type::Ptr, 0,
-                             VIR_GROUP_RESULT, 0, 0);
+                             vir::GROUP_RESULT, 0, 0);
         pv0++;
     }
     uint32_t group = 0;
@@ -2121,16 +2124,16 @@ VPRIV void virbuild_finish(CodegenContext *e, uint32_t s)
     { /* the return block: ret, with the result if there is one */
         uint32_t w0 = context->f.extra[context->function_signature + 1];
         vir::Type rty = vir::Type::Void;
-        if (VIR_GROUP_KIND(w0) == vir::VirGroupReg)
-            rty = virbuild_pass_class_type(VIR_GROUP_CLASS(w0, 0));
-        uint32_t n = VIR_GROUP_PIECE_COUNT(w0);
+        if (vir::group_kind(w0) == vir::VirGroupReg)
+            rty = virbuild_pass_class_type(vir::group_class(w0, 0));
+        uint32_t n = vir::group_piece_count(w0);
         std::array<uint32_t, 8> values;
         if (rty == vir::Type::I64 && context->result_type == vir::Type::Ptr)
             rty = vir::Type::Ptr;
         for (uint32_t j = 0; j < n; j++) {
             vir::Type ty{};
             if (j) {
-                ty = virbuild_pass_class_type(VIR_GROUP_CLASS(w0, j));
+                ty = virbuild_pass_class_type(vir::group_class(w0, j));
             } else {
                 ty = rty;
             }

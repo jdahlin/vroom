@@ -17,7 +17,8 @@
 #include "codegen/gen.h"
 #include "common/bytes.h"
 #include "common/fail.h"
-#include "vir/edit.h"
+
+import vir;
 
 namespace codegen::gen
 {
@@ -111,14 +112,14 @@ void FrameConversion::find_values()
     }
     for (uint32_t b = 0; b < f->block_count; b++) {
         const vir::Block &block = f->blocks[b];
-        if (block.immediate_dominator == VIR_BLOCK_NONE)
+        if (block.immediate_dominator == vir::BLOCK_NONE)
             continue;
         for (uint32_t q = block.first; q < block.first + block.insn_count; q++)
             made_in[q] = b + 1;
     }
     for (uint32_t b = 0; b < f->block_count; b++) {
         const vir::Block &block = f->blocks[b];
-        if (block.immediate_dominator == VIR_BLOCK_NONE)
+        if (block.immediate_dominator == vir::BLOCK_NONE)
             continue;
         for (uint32_t q = block.first; q < block.first + block.insn_count;
              q++) {
@@ -275,7 +276,7 @@ void FrameConversion::rebuild()
     uint32_t count = f->block_count;
     for (uint32_t b = 0; b < count; b++) {
         vir::Block old = f->blocks[b];
-        if (old.immediate_dominator == VIR_BLOCK_NONE)
+        if (old.immediate_dominator == vir::BLOCK_NONE)
             continue;
         editor->block_restart(b);
         /* an invoke's result is there where it goes on normally, in a block

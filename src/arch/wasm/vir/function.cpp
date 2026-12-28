@@ -673,11 +673,11 @@ static void parameters_assign(Lowering *lowering)
 {
     const vir::Function *f = lowering->function;
     const uint32_t *words = &f->extra[f->signature];
-    const uint32_t count = VIR_SIGNATURE_GROUP_COUNT(words[0]);
-    const bool variadic = VIR_SIGNATURE_IS_VARIADIC(words[0]);
+    const uint32_t count = vir::signature_group_count(words[0]);
+    const bool variadic = vir::signature_is_variadic(words[0]);
     lowering->result_by_address = result_is_by_address(words);
     uint32_t next = 0;
-    if (VIR_GROUP_KIND(words[1]) == vir::VirGroupSret ||
+    if (vir::group_kind(words[1]) == vir::VirGroupSret ||
         lowering->result_by_address)
         next = 1;
 
@@ -688,11 +688,11 @@ static void parameters_assign(Lowering *lowering)
         const uint32_t *group = words + 3 + 2 * g;
 
         lowering->group_parameters[g] = next;
-        if (VIR_GROUP_KIND(group[0]) == vir::VirGroupMem) {
+        if (vir::group_kind(group[0]) == vir::VirGroupMem) {
             next++;
             continue;
         }
-        for (uint32_t piece = 0; piece < VIR_GROUP_PIECE_COUNT(group[0]);
+        for (uint32_t piece = 0; piece < vir::group_piece_count(group[0]);
              piece++) {
             next++;
             if (group_piece_letter(lowering, group, piece) == 'W')

@@ -325,7 +325,7 @@ bool Slp::are_beside(const Lanes &lanes, uint32_t count) const
             lane = f->insns[in.b].type;
         if (!in_region(lanes[i]) || access_of[lanes[i] - first] == NONE ||
             in.op != f->insns[lanes[0]].op ||
-            (1u << VIR_INSN_FLAG_WIDTH_LOG2(in.flags)) != vir::type_size(lane))
+            (1u << vir::insn_width_log2(in.flags)) != vir::type_size(lane))
             return false;
         if (i && apart(lanes[i - 1], lanes[i]) != vir::type_size(lane))
             return false;

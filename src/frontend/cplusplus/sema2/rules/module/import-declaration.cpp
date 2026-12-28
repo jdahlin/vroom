@@ -131,9 +131,9 @@ Optional<uint32_t> ModuleRules::repeats(syntax::Declaration written)
         context.names_refused(written, {.redeclares = true});
         return made.entry;
     }
-    /* (one that declared nothing new declares again what is known) */
-    if (made.first == made.end)
-        context.names_refused(written, {.redeclares = true});
+    /* (what it declared may have been declared before it, as a class it
+       defines: found by name) */
+    context.names_refused(written, {.redeclares = true});
     context.share_with_unit(made.first, made.end);
     uint32_t entry = repeated;
     return entry;

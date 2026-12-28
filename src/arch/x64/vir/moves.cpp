@@ -11,10 +11,10 @@ VPRIV int x64_vir_register_number(uint8_t r)
 {
     return r == vir::VirRegisterScratch0   ? R11
            : r == vir::VirRegisterScratch1 ? Xmm15
-           : VIR_REGISTER_CLASS(r) && VIR_REGISTER_NUMBER(r) >= 16
-               ? X64_VECTOR_HIGH + VIR_REGISTER_NUMBER(r) - 16
-           : VIR_REGISTER_CLASS(r) ? Xmm0 + VIR_REGISTER_NUMBER(r)
-                                   : VIR_REGISTER_NUMBER(r);
+           : vir::register_class_of(r) && vir::register_number(r) >= 16
+               ? X64_VECTOR_HIGH + vir::register_number(r) - 16
+           : vir::register_class_of(r) ? Xmm0 + vir::register_number(r)
+                                       : vir::register_number(r);
 }
 
 VPRIV int x64_vir_type_size(vir::Type t)
@@ -57,9 +57,9 @@ VPRIV void vx_mark(X64VirContext *context, bool begin, unsigned bit, uint32_t b,
         x64_vir_text_append(context, "\t# vl-end\n");
         return;
     }
-    uint32_t slot = v ? context->allocation->slot[v] : VIR_BLOCK_NONE;
+    uint32_t slot = v ? context->allocation->slot[v] : vir::BLOCK_NONE;
     uint32_t param = 0;
-    if (to != VIR_BLOCK_NONE)
+    if (to != vir::BLOCK_NONE)
         for (uint32_t j = 0; j < context->function->blocks[to].parameter_count;
              j++) {
             uint32_t q = context->function->blocks[to].first + j;
@@ -68,8 +68,8 @@ VPRIV void vx_mark(X64VirContext *context, bool begin, unsigned bit, uint32_t b,
                     ->operand_registers[context->allocation->block_offsets[to] +
                                         j];
             if (loc == vir::VirRegisterNone &&
-                context->allocation->slot[q] != VIR_BLOCK_NONE)
-                loc = VIR_LOCATION_SLOT | context->allocation->slot[q];
+                context->allocation->slot[q] != vir::BLOCK_NONE)
+                loc = vir::LOCATION_SLOT | context->allocation->slot[q];
             if (loc == dst) {
                 param = q;
                 break;
@@ -83,7 +83,7 @@ VPRIV void vx_mark(X64VirContext *context, bool begin, unsigned bit, uint32_t b,
              "param=%u slot=%u off=%lld op=%s ty=%s bits=%llu\n",
              context->site++, bit, b, pos, v, dst, src, to, param, slot,
              static_cast<long long>(
-                 slot == VIR_BLOCK_NONE ? 0 : context->spill[slot]),
+                 slot == vir::BLOCK_NONE ? 0 : context->spill[slot]),
              v ? vir::opcode_info(context->function->insns[v].op).name : "none",
              type_text,
              static_cast<unsigned long long>(
@@ -1015,7 +1015,7 @@ static void x64_vir_exchange(X64VirContext *context, uint8_t tmp, uint8_t d,
     int t = x64_vir_register_number(tmp), x = x64_vir_register_number(d),
         y = x64_vir_register_number(s);
 
-    if (VIR_REGISTER_CLASS(d) && context->vector_size > 16) {
+    if (vir::register_class_of(d) && context->vector_size > 16) {
         x64_record_emit_three_registers(context->context, X64OpMov,
                                         context->vector_size, t, x,
                                         X64RegisterNone);
@@ -1047,7 +1047,7 @@ VPRIV void vx_edit(X64VirContext *context, const vir::Edit *x)
         bit = 3;
     }
     vx_mark(context, true, bit, context->map_block, x->pos, x->value, x->dst,
-            x->src, VIR_BLOCK_NONE);
+            x->src, vir::BLOCK_NONE);
     switch (x->kind) {
     case vir::VirEditRematerialize:
         x64_vir_constant_materialize(context, x->dst, x->value);
@@ -1077,7 +1077,7 @@ VPRIV void x64_vir_edge_emit(X64VirContext *context, uint32_t b, uint32_t k)
 {
     uint32_t g = context->allocation
                      ->edge_indices[context->allocation->slot_offsets[b] + k];
-    if (g == VIR_BLOCK_NONE)
+    if (g == vir::BLOCK_NONE)
         return;
     vx_edge_moves(context, g);
 }
@@ -1088,12 +1088,12 @@ VPRIV void vx_edge_moves(X64VirContext *context, uint32_t g)
     const vir::AllocEdge *ed = &context->allocation->edge[g];
     for (uint32_t j = 0; j < ed->count; j++) {
         const vir::EdgeMove *m = &context->allocation->move[ed->first + j];
-        bool ds = m->dst & VIR_LOCATION_SLOT, ss = m->src & VIR_LOCATION_SLOT;
-        uint32_t d = m->dst & ~VIR_LOCATION_SLOT,
-                 s = m->src & ~VIR_LOCATION_SLOT;
+        bool ds = m->dst & vir::LOCATION_SLOT, ss = m->src & vir::LOCATION_SLOT;
+        uint32_t d = m->dst & ~vir::LOCATION_SLOT,
+                 s = m->src & ~vir::LOCATION_SLOT;
         auto tmp = static_cast<uint8_t>(
             vir::register_class(context->function->insns[m->value].type)
-                ? VIR_REGISTER_MAKE(1, 14)
+                ? vir::register_make(1, 14)
                 : context->general_temporary);
         unsigned bit = 0;
         if (m->kind == vir::VirEditRematerialize) {
@@ -1143,7 +1143,7 @@ VPRIV void vx_edge_moves(X64VirContext *context, uint32_t g)
    with the epilogue */
 VPRIV uint32_t x64_vir_block_label(X64VirContext *context, uint32_t t)
 {
-    if (context->save_point == VIR_BLOCK_NONE ||
+    if (context->save_point == vir::BLOCK_NONE ||
         context->is_before_save_point ||
         vir::block_dominates(context->function, context->save_point, t))
         return context->label[t];
@@ -1158,7 +1158,7 @@ VPRIV uint32_t x64_vir_edge_target(X64VirContext *context, uint32_t b,
 {
     uint32_t g = context->allocation
                      ->edge_indices[context->allocation->slot_offsets[b] + k];
-    if (g == VIR_BLOCK_NONE || !context->allocation->edge[g].count)
+    if (g == vir::BLOCK_NONE || !context->allocation->edge[g].count)
         return x64_vir_block_label(context, context->chase[target]);
     if (!context->edge_labels[g])
         context->edge_labels[g] = virbuild_walk_label_new(context->context);
@@ -1168,7 +1168,7 @@ VPRIV uint32_t x64_vir_edge_target(X64VirContext *context, uint32_t b,
 VPRIV uint32_t x64_vir_block_next(const X64VirContext *context)
 {
     if (!context->may_fall_through)
-        return VIR_BLOCK_NONE;
+        return vir::BLOCK_NONE;
     uint32_t p = context->position[context->block_current],
              nb = context->function->block_count;
 
@@ -1176,12 +1176,12 @@ VPRIV uint32_t x64_vir_block_next(const X64VirContext *context)
            context->chase[context->order[p]] != context->order[p])
         ;
     if (p >= nb)
-        return VIR_BLOCK_NONE;
+        return vir::BLOCK_NONE;
     /* (at the save point what is asked for of edge blocks comes first) */
     if (context->order[p] == context->save_point)
         for (uint32_t g = 0; g < context->allocation->edge_count; g++)
             if (context->edge_labels[g])
-                return VIR_BLOCK_NONE;
+                return vir::BLOCK_NONE;
     return context->order[p];
 }
 

@@ -356,8 +356,7 @@ bool address_clone_run(vir::Function *f, vir::PassContext *ctx)
             /* (a byte load through a constant offset keeps the indexed base too: the word read
                of bytes at p + 16 and p + 17 needs them on one p) */
             const vir::Insn *in = &f->insns[i];
-            if (in->op == vir::Op::Load &&
-                !VIR_INSN_FLAG_WIDTH_LOG2(in->flags) &&
+            if (in->op == vir::Op::Load && !vir::insn_width_log2(in->flags) &&
                 in->a >= f->constant_count && in->a < f->insn_count &&
                 clone_candidate(f, in->a) &&
                 f->insns[in->a].a >= f->constant_count)

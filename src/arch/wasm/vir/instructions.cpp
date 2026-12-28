@@ -1262,7 +1262,7 @@ static void atomic_lower(Lowering *lowering, uint32_t value)
 /* the parameter of the function that `in` is (a piece of) */
 static uint32_t parameter_number(Lowering *lowering, const vir::Insn *in)
 {
-    if (in->a == VIR_GROUP_RESULT)
+    if (in->a == vir::GROUP_RESULT)
         return 0;
     if (in->a >= lowering->group_parameters.size() ||
         lowering->group_parameters[in->a] == UINT32_MAX)

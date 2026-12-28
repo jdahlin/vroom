@@ -100,7 +100,7 @@ Shape shape_of(const vir::Function *g)
 /* the words of the signature at extra offset at */
 uint32_t signature_length(const uint32_t *extra, uint32_t at)
 {
-    return 3 + 2 * VIR_SIGNATURE_GROUP_COUNT(extra[at]);
+    return 3 + 2 * vir::signature_group_count(extra[at]);
 }
 
 /* the value of a call's list that parameter (group, piece) of its callee
@@ -111,17 +111,17 @@ uint32_t argument_of(const vir::Function *f, const vir::Insn &call,
     const uint32_t *sig = &f->extra[call.b];
     const uint32_t *values = &f->extra[call.c + 1];
     uint32_t at = 0;
-    if (VIR_GROUP_KIND(sig[1]) == vir::VirGroupSret) {
-        if (group == VIR_GROUP_RESULT)
+    if (vir::group_kind(sig[1]) == vir::VirGroupSret) {
+        if (group == vir::GROUP_RESULT)
             return values[0];
         at = 1;
     }
     for (uint32_t k = 0; k < group; k++) {
         uint32_t w = sig[3 + 2 * k];
-        if (VIR_GROUP_KIND(w) == vir::VirGroupMem)
+        if (vir::group_kind(w) == vir::VirGroupMem)
             at++;
-        else if (VIR_GROUP_KIND(w) == vir::VirGroupReg)
-            at += VIR_GROUP_PIECE_COUNT(w);
+        else if (vir::group_kind(w) == vir::VirGroupReg)
+            at += vir::group_piece_count(w);
     }
     return values[at + piece];
 }
@@ -205,8 +205,9 @@ bool site_matches(const vir::Function *f, CallResults &projections, Site &s)
         if (in.op == vir::Op::Param) {
             uint32_t value = argument_of(f, call, in.a, in.b);
             const uint32_t *sig = &f->extra[call.b];
-            bool memory = in.a == VIR_GROUP_RESULT ||
-                          VIR_GROUP_KIND(sig[3 + 2 * in.a]) == vir::VirGroupMem;
+            bool memory =
+                in.a == vir::GROUP_RESULT ||
+                vir::group_kind(sig[3 + 2 * in.a]) == vir::VirGroupMem;
             if (!memory && f->insns[value].type != in.type)
                 return false;
         }
@@ -248,8 +249,9 @@ bool site_matches(const vir::Function *f, CallResults &projections, Site &s)
 bool group_in_memory(const vir::Function *f, const vir::Insn &call,
                      uint32_t group)
 {
-    return group != VIR_GROUP_RESULT &&
-           VIR_GROUP_KIND(f->extra[call.b + 3 + 2 * group]) == vir::VirGroupMem;
+    return group != vir::GROUP_RESULT &&
+           vir::group_kind(f->extra[call.b + 3 + 2 * group]) ==
+               vir::VirGroupMem;
 }
 
 /* the end of the places f's slots propose (SPEC-vir.md 6.8) */
@@ -332,12 +334,12 @@ void site_prepare(vir::Function *f, Site &s, int64_t base)
         }
         uint32_t w1 = f->extra[call.b + 4 + 2 * in.a];
         uint32_t slot = vir::slot_add(
-            f, VIR_GROUP_SIZE(w1), 1u << VIR_GROUP_ALIGN_LOG2(w1), 0,
-            places.place(VIR_GROUP_SIZE(w1), 1u << VIR_GROUP_ALIGN_LOG2(w1)));
+            f, vir::group_size(w1), 1u << vir::group_align_log2(w1), 0,
+            places.place(vir::group_size(w1), 1u << vir::group_align_log2(w1)));
         s.values[k] =
             vir::constant_add(f, vir::Op::Slotaddr, vir::Type::Ptr, slot, 0, 0);
         s.values[g->insn_count + k] = vir::constant_add(
-            f, vir::Op::Iconst, vir::Type::I64, 0, VIR_GROUP_SIZE(w1), 0);
+            f, vir::Op::Iconst, vir::Type::I64, 0, vir::group_size(w1), 0);
     }
 }
 
@@ -358,7 +360,7 @@ uint32_t invoke_pad(const vir::Function *f, const vir::Insn &invoke)
 struct OuterPad {
     uint32_t clauses = 0; /* the landingpad's list */
     uint32_t goes_on =
-        VIR_BLOCK_NONE; /* the block behind it; none: not of this form */
+        vir::BLOCK_NONE; /* the block behind it; none: not of this form */
 };
 
 OuterPad outer_pad_of(const vir::Function *f, uint32_t b)
@@ -462,7 +464,7 @@ void Splicer::splice(Site &s, uint16_t block_flags, uint32_t *ids)
         const vir::Insn &in = g->insns[k];
         if (in.op != vir::Op::Param || !group_in_memory(f, call, in.a))
             continue;
-        uint32_t align = VIR_GROUP_ALIGN_LOG2(f->extra[call.b + 4 + 2 * in.a]);
+        uint32_t align = vir::group_align_log2(f->extra[call.b + 4 + 2 * in.a]);
         edit.insert({.op = vir::Op::Memcpy,
                      .type = vir::Type::Void,
                      .flags = static_cast<uint16_t>(align << 4 | align << 8),
@@ -756,7 +758,7 @@ uint32_t sites_find(vir::Function *f, const vir::InlineHost &host,
             Shape shape = shape_of(g);
             if (!shape.usable || (shape.resumes && in.op == vir::Op::Invoke) ||
                 (shape.pads && in.op == vir::Op::Invoke &&
-                 outer_pad_of(f, invoke_pad(f, in)).goes_on == VIR_BLOCK_NONE))
+                 outer_pad_of(f, invoke_pad(f, in)).goes_on == vir::BLOCK_NONE))
                 continue;
             if ((shape.tails || (in.flags & vir::VirInsnFlagCallMusttail)) &&
                 !(host.always && host.always(host.context, f->insns[in.a].a)))
@@ -799,7 +801,7 @@ void single_stores_find(vir::Function *f, uint32_t *stored)
                 if (!vir::alias::slot_address(f, *p, &slot, &offset))
                     continue;
                 const bool whole =
-                    !offset && VIR_INSN_FLAG_WIDTH_LOG2(in.flags) == 3 &&
+                    !offset && vir::insn_width_log2(in.flags) == 3 &&
                     !(in.flags & vir::VirInsnFlagVol) && p == &in.a;
                 if (whole && in.op == vir::Op::Load)
                     continue;
@@ -871,7 +873,7 @@ void outer_pads_split(vir::Function *f, const vir::InlineHost &host)
                 f->insns[in.a].op != vir::Op::Symaddr)
                 continue;
             const uint32_t pad = invoke_pad(f, in);
-            if (asked[pad] || outer_pad_of(f, pad).goes_on != VIR_BLOCK_NONE)
+            if (asked[pad] || outer_pad_of(f, pad).goes_on != vir::BLOCK_NONE)
                 continue;
             const vir::CallSite site = {.f = f, .insn = i};
             const vir::Function *g =

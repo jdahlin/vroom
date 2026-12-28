@@ -75,12 +75,13 @@ vcc_objects(vasm_main SOURCES bin/vasm/vasm.cpp)
 vcc_tool(vasm OBJECTS vasm_main lib ${AS_OBJ}
   LINK_FLAGS ${vcc_ldflags})
 vcc_objects(virtest_main SOURCES bin/virtest/virtest-main.cpp)
-vcc_tool(virtest HOST_LIBS OBJECTS virtest_main virtest_files lib mod_vir mod_gen
+vcc_tool(virtest HOST_LIBS OBJECTS virtest_main virtest_files lib mod_vir mod_gen vir_interface
   LINK_FLAGS ${vcc_ldflags})
 vcc_objects(viralloc_main SOURCES bin/viralloc/viralloc.cpp)
 vcc_objects(synthetic_target SOURCES vir/synthetic-target.cpp)
-vcc_tool(viralloc HOST_LIBS OBJECTS viralloc_main vira synthetic_target lib mod_vir
+vcc_tool(viralloc HOST_LIBS OBJECTS viralloc_main vira synthetic_target lib mod_vir vir_interface
   LINK_FLAGS ${vcc_ldflags})
+vcc_cxx_module(vir vir/vir.cppm USERS virtest_files viralloc_main mod_gen)
 vcc_tool(vlink OBJECTS ${VLINK_LD} lib ld_files)
 if(NOT MSVC)
   add_custom_command(TARGET vlink POST_BUILD

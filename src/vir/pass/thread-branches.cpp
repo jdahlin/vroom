@@ -53,7 +53,7 @@ struct Condition {
 
 /* where m and its copy have both been, and their values that are read from there on */
 struct Meeting {
-    uint32_t block = VIR_BLOCK_NONE;
+    uint32_t block = vir::BLOCK_NONE;
     std::array<uint32_t, BLOCK_COPY_MAX> value = {};
     uint32_t count = 0;
 
@@ -202,7 +202,7 @@ bool meeting_find(const vir::Function *f, uint32_t b, Thread *way)
 {
     while (f->blocks[b].immediate_dominator != way->block)
         b = f->blocks[b].immediate_dominator;
-    if (way->meeting.block != VIR_BLOCK_NONE)
+    if (way->meeting.block != vir::BLOCK_NONE)
         return way->meeting.block == b;
     const vir::Block &k = f->blocks[b];
 
@@ -253,7 +253,7 @@ bool readers_find(vir::Function *f, Thread *way)
                 if (!decided && !is_behind(f, way->side, b))
                     return false;
                 if ((decided && !meeting_find(f, b, way)) ||
-                    way->meeting.block == VIR_BLOCK_NONE ||
+                    way->meeting.block == vir::BLOCK_NONE ||
                     !way->meeting.add(*o))
                     return false;
             }
@@ -337,7 +337,7 @@ void readers_rename(const BlockCopy &copy, const BlockCopy &parameter,
 {
     vir::Function *f = copy.ed->f;
     const BlockCopy *to = nullptr;
-    const bool met = way.meeting.block != VIR_BLOCK_NONE &&
+    const bool met = way.meeting.block != vir::BLOCK_NONE &&
                      vir::block_dominates(f, way.meeting.block, b);
 
     if (met)

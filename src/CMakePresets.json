@@ -67,15 +67,6 @@
         "CMAKE_CXX_COMPILER": "g++",
         "CMAKE_ASM_COMPILER": "gcc"
       }
-    },
-    {
-      "name": "vcc-apple-clang",
-      "inherits": "vcc",
-      "displayName": "Apple Clang host build",
-      "cacheVariables": {
-        "CMAKE_C_COMPILER": "/usr/bin/clang",
-        "CMAKE_CXX_COMPILER": "/usr/bin/clang++"
-      }
     }
   ],
   "buildPresets": [
@@ -112,10 +103,6 @@
     {
       "name": "vcc-gcc",
       "configurePreset": "vcc-gcc"
-    },
-    {
-      "name": "vcc-apple-clang",
-      "configurePreset": "vcc-apple-clang"
     },
     {
       "name": "windows",
@@ -220,13 +207,6 @@
       "configurePreset": "vcc-gcc",
       "targets": [
         "vtest-gcc"
-      ]
-    },
-    {
-      "name": "tests-apple-clang",
-      "configurePreset": "vcc-apple-clang",
-      "targets": [
-        "vtest-apple-clang"
       ]
     }
   ],
@@ -448,23 +428,6 @@
         {
           "type": "build",
           "name": "tests-gcc"
-        }
-      ]
-    },
-    {
-      "name": "apple-clang",
-      "steps": [
-        {
-          "type": "configure",
-          "name": "vcc-apple-clang"
-        },
-        {
-          "type": "build",
-          "name": "vcc-apple-clang"
-        },
-        {
-          "type": "build",
-          "name": "tests-apple-clang"
         }
       ]
     }

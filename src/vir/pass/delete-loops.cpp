@@ -27,7 +27,7 @@ namespace vir
 namespace
 {
 
-constexpr uint32_t NONE = VIR_BLOCK_NONE;
+constexpr uint32_t NONE = vir::BLOCK_NONE;
 /* a larger loop is left alone (has_inner_cycle recurses once per block) */
 constexpr uint32_t LOOP_BLOCKS = 64;
 /* header parameters read after the loop, whose final values are computed */
@@ -404,7 +404,7 @@ bool is_extended(const vir::Function *f, uint32_t v, const vir::Insn &extension)
         return false;
     if (in.type == vir::Type::I32 && extension.flags & vir::VirInsnFlagMs)
         k = static_cast<int32_t>(in.b);
-    const uint32_t bits = 8u << VIR_INSN_FLAG_WIDTH_LOG2(extension.flags);
+    const uint32_t bits = 8u << vir::insn_width_log2(extension.flags);
     if (extension.flags & vir::VirInsnFlagMs)
         return k >= -(int64_t{1} << (bits - 1)) && k < int64_t{1} << (bits - 1);
     return k >= 0 && k < int64_t{1} << bits;
@@ -436,7 +436,7 @@ bool round_addend(vir::Function *f, const Loop *loop, uint32_t i, Final *out)
         return false;
     uint32_t sum = f->extra[latch.c + i], extension = 0;
     if (f->insns[sum].op == vir::Op::Ext &&
-        VIR_INSN_FLAG_WIDTH_LOG2(f->insns[sum].flags) < 2 &&
+        vir::insn_width_log2(f->insns[sum].flags) < 2 &&
         entered_extended(f, loop, i, f->insns[sum])) {
         extension = sum;
         sum = f->insns[sum].a;
@@ -717,7 +717,7 @@ void loops_find(vir::Function *f, common::vector<Loop> &loops, uint32_t *mark,
 /* deletes the innermost loops of f that can go; how many */
 uint32_t innermost_delete(vir::Function *f)
 {
-    if (f->insn_count > VIR_MAX_INS - f->block_count || !vir::cfg_build(f) ||
+    if (f->insn_count > vir::MAX_INS - f->block_count || !vir::cfg_build(f) ||
         !vir::dominators_build(f))
         return 0;
     common::Owned<common::vector<Loop>> loops;

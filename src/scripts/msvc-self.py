@@ -43,7 +43,7 @@ SCP = ['-P', '2222', '-o', 'UserKnownHostsFile=run/known_hosts', '-o', 'LogLevel
 def sources():
     """v++'s sources, as the build lists them"""
     listing = subprocess.run(['cmake', '-P', f'{SRC}/print-sources.cmake'], capture_output=True, text=True, check=True).stderr  # (message() writes to stderr)
-    return [l.strip() for l in listing.splitlines() if l.strip().endswith('.cpp')]
+    return [l.strip() for l in listing.splitlines() if l.strip().endswith(('.cpp', '.cppm'))]
 
 
 LEVEL = '-O1'
@@ -68,11 +68,17 @@ def compile_all(vxx, sources, directory, jobs, extra=()):
         out = f'{directory}/{source.replace("/", "_")}.obj'
         flags = list(extra)
         flags += LOW.get(source, [])
+        flags += [f'-fprebuilt-module-path={directory}']
+        if source.endswith('.cppm'):
+            flags += [f'-fmodule-output={directory}/{os.path.basename(source)[:-5]}.pcm']
         p = subprocess.run(compile_command(vxx, source, out, flags), cwd=SRC, capture_output=True, text=True)
         return source, p.returncode, p.stderr
     failed = 0
+    # the interface units, in the list's order, before what imports them
+    interfaces = [s for s in sources if s.endswith('.cppm')]
+    others = [s for s in sources if not s.endswith('.cppm')]
     with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
-        for source, rc, err in pool.map(one, sources):
+        for source, rc, err in [*map(one, interfaces), *pool.map(one, others)]:
             if rc:
                 failed += 1
                 print(f'compile failed: {source}\n  ' + next((l for l in err.splitlines() if 'error' in l), '')[:200])

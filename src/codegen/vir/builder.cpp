@@ -225,7 +225,7 @@ VPRIV uint32_t virbuild_block_new(CodegenContext *e)
     vir::Function *f = &e->vir_builder->f;
     uint32_t b = vir::block_add(f, 0);
 
-    if (b == VIR_BLOCK_NONE)
+    if (b == vir::BLOCK_NONE)
         virbuild_fail(e, VIRBUILD_FAILURE(build_failed));
     f->blocks[b].first = VIRBUILD_BLOCK_NONE; /* (no instruction yet) */
     return b;

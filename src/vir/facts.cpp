@@ -22,13 +22,13 @@ bool argument_is_word(const vir::Function *f, const vir::Insn &call, uint32_t k)
 {
     const uint32_t *signature = &f->extra[call.b];
     const uint32_t group = signature[3 + 2 * k],
-                   size = VIR_GROUP_SIZE(signature[4 + 2 * k]);
+                   size = vir::group_size(signature[4 + 2 * k]);
 
     /* (every group one value, none of them variable) */
-    return VIR_SIGNATURE_GROUP_COUNT(signature[0]) == f->extra[call.c] &&
-           VIR_GROUP_KIND(group) == vir::VirGroupReg &&
-           VIR_GROUP_PIECE_COUNT(group) == 1 &&
-           VIR_GROUP_CLASS(group, 0) == vir::VirClassInt && size && size <= 4;
+    return vir::signature_group_count(signature[0]) == f->extra[call.c] &&
+           vir::group_kind(group) == vir::VirGroupReg &&
+           vir::group_piece_count(group) == 1 &&
+           vir::group_class(group, 0) == vir::VirClassInt && size && size <= 4;
 }
 
 void demand_low32_compute(vir::Function *f, bool ret32, uint8_t *low32)
@@ -98,8 +98,8 @@ uint32_t value_possible_bits(const vir::Function *f, uint32_t v, unsigned depth)
     case vir::Op::Load:
     case vir::Op::Ext:
         if (!(i->flags & vir::VirInsnFlagMs) &&
-            VIR_INSN_FLAG_WIDTH_LOG2(i->flags) < 2)
-            return VIR_INSN_FLAG_WIDTH_LOG2(i->flags) ? 0xffff : 0xff;
+            vir::insn_width_log2(i->flags) < 2)
+            return vir::insn_width_log2(i->flags) ? 0xffff : 0xff;
         return UINT32_MAX;
     case vir::Op::Icmp:
     case vir::Op::Fcmp:
@@ -148,9 +148,9 @@ unsigned value_leading_zero_bits(const vir::Function *f, uint32_t v,
     case vir::Op::Load:
     case vir::Op::Ext:
         if ((i->flags & vir::VirInsnFlagMs) ||
-            VIR_INSN_FLAG_WIDTH_LOG2(i->flags) == 3)
+            vir::insn_width_log2(i->flags) == 3)
             return 0;
-        return 64 - (8u << VIR_INSN_FLAG_WIDTH_LOG2(i->flags));
+        return 64 - (8u << vir::insn_width_log2(i->flags));
     case vir::Op::And:
         return std::max(vir::value_leading_zero_bits(f, i->a, depth - 1),
                         vir::value_leading_zero_bits(f, i->b, depth - 1));

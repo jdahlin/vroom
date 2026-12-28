@@ -17,6 +17,28 @@ function(vcc_objects name)
   add_dependencies(${name} builtin-registrations)
 endfunction()
 
+# A C++ module (doc/PLAN-modules.md, MO7): NAME_interface, the objects of its interface unit FILE.  The object groups
+# USERS import it; a tool with one of those has NAME_interface among its OBJECTS.
+function(vcc_cxx_module name file)
+  cmake_parse_arguments(PARSE_ARGV 2 A "" "" "USERS")
+  vcc_objects(${name}_interface)
+  target_sources(${name}_interface PUBLIC FILE_SET CXX_MODULES BASE_DIRS "${SRC}" FILES "${SRC}/${file}")
+  # (an #include <...> after the module-declaration, in a header, was read before it already)
+  if(vcc_clang)
+    target_compile_options(${name}_interface PRIVATE -Wno-include-angled-in-module-purview)
+  elseif(MSVC)
+    target_compile_options(${name}_interface PRIVATE /wd5244)
+  endif()
+  foreach(user IN LISTS A_USERS)
+    target_link_libraries(${user} PRIVATE ${name}_interface)
+  endforeach()
+  # (the files of the other groups import nothing and are not scanned)
+  foreach(target IN ITEMS ${name}_interface ${A_USERS})
+    set_target_properties(${target} PROPERTIES CXX_STANDARD 23 CXX_SCAN_FOR_MODULES ON
+      CXX_COMPILER_LAUNCHER "") # (ccache does not hash the module files: a changed interface would be a hit)
+  endforeach()
+endfunction()
+
 # A tool linked with the C driver (vcc links no C++ library)
 function(vcc_tool name)
   cmake_parse_arguments(PARSE_ARGV 1 A "HOST_LIBS" "OUTPUT_NAME" "OBJECTS;LINK_FLAGS")

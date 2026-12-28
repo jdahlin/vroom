@@ -20,7 +20,7 @@
 namespace codegen::wasm
 {
 
-static constexpr uint32_t none = VIR_BLOCK_NONE;
+static constexpr uint32_t none = vir::BLOCK_NONE;
 
 /* ---- the structure ---- */
 

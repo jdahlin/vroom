@@ -3,6 +3,7 @@ import right;
 #include "common.h"
 import left;
 extern "C" int c_function(int n) { return n + 1; }
+int forward_first();
 int main() {
     Shared s = make_left();
     if (take(s) != 14) return 1;
@@ -10,6 +11,7 @@ int main() {
     if (depth(inner()) != 5) return 3;
     if (bump() != 2 || lib::counter != 1) return 4;
     if (row_2() != 2 || lib::c_function(1) != 2) return 5;
+    if (forward_first() != 13) return 7;
     Box<word> b{7};
     return b.get() == 7 ? 0 : 6;
 }

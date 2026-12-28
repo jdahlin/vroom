@@ -28,6 +28,13 @@ set(cxx_check_SRC ${as_SRC} ${AS_FILES} ${obj_SRC} ${LIB_SRC} ${LEX_SRC} ${PP_SR
   vir/synthetic-target.cpp ${LD_SRC} ${ld_SRC} ${bin_SRC} port/darwin/pmc.cpp)
 list(REMOVE_DUPLICATES cxx_check_SRC)
 list(SORT cxx_check_SRC)
+# (what imports a module is checked by its own build, which has the module files)
+foreach(f IN LISTS cxx_check_SRC)
+  file(STRINGS "${SRC}/${f}" imports REGEX "^import [a-z_.]+;")
+  if(imports)
+    list(REMOVE_ITEM cxx_check_SRC "${f}")
+  endif()
+endforeach()
 set(check_flags -Wpedantic -Werror -ferror-limit=0 -fsyntax-only)
 vcc_syntax_check(vcc-cxx-check-c SOURCES ${cxx_check_SRC}
   FLAGS ${CMAKE_C_COMPILER} -x c -std=c11 ${vcc_fast} ${inc_flags} -Wc++-compat ${check_flags})

@@ -61,7 +61,7 @@ constexpr uint32_t UNROLL_BLOCKS = 32;
 constexpr uint32_t UNROLL_PARAMETERS = 24;
 constexpr uint32_t UNROLL_EXIT_VALUES =
     16; /* the loop's values an early exit reads */
-constexpr uint32_t NONE = VIR_BLOCK_NONE;
+constexpr uint32_t NONE = vir::BLOCK_NONE;
 
 /* the loops without early exits that one edit unrolls, at most */
 constexpr uint32_t UNROLL_BATCH = 64;
@@ -447,7 +447,7 @@ bool constant_of(const vir::Function *f, uint32_t v, int64_t *k, int depth = 4)
     if (!depth || in.type != vir::Type::I64)
         return false;
     if (in.op == vir::Op::Ext) {
-        const bool is_word = VIR_INSN_FLAG_WIDTH_LOG2(in.flags) == 2;
+        const bool is_word = vir::insn_width_log2(in.flags) == 2;
         if (!is_word || !integer_constant(f, in.a, &a))
             return false;
         if (in.flags & vir::VirInsnFlagMs)
@@ -479,7 +479,7 @@ uint32_t same_value(const vir::Function *f, uint32_t v)
         /* (an extension of fewer bits than trunc keeps changes x) */
         if (wide.op != vir::Op::Ext ||
             f->insns[wide.a].type != f->insns[v].type ||
-            (8u << VIR_INSN_FLAG_WIDTH_LOG2(wide.flags)) < 32)
+            (8u << vir::insn_width_log2(wide.flags)) < 32)
             break;
         v = wide.a;
     }
@@ -515,9 +515,9 @@ bool unroll_trips(const vir::Function *f, Loop *loop, bool continues_when_true)
         loop->narrow_signed = false;
 
         if (add.op == vir::Op::Ext && add.type == vir::Type::I32 &&
-            VIR_INSN_FLAG_WIDTH_LOG2(add.flags) < 2 &&
+            vir::insn_width_log2(add.flags) < 2 &&
             f->insns[add.a].op == vir::Op::Add) {
-            loop->narrow = 8u << VIR_INSN_FLAG_WIDTH_LOG2(add.flags);
+            loop->narrow = 8u << vir::insn_width_log2(add.flags);
             loop->narrow_signed = (add.flags & vir::VirInsnFlagMs) != 0;
             add = f->insns[add.a];
         }
@@ -1263,7 +1263,7 @@ bool batch_takes(const vir::Function *f, const Batch &batch, const Loop &loop)
     if (!batch.count)
         return true;
     if (batch.count == UNROLL_BATCH || loop.side_exit_count ||
-        f->insn_count + batch.size + 2 * UNROLL_SIZE > VIR_MAX_INS / 2)
+        f->insn_count + batch.size + 2 * UNROLL_SIZE > vir::MAX_INS / 2)
         return false;
     for (uint32_t k = 0; k < batch.count; k++) {
         const LoopShape &other = batch.loop[k];

@@ -278,7 +278,7 @@ VPRIV void codegen_symbol_name_append(cc::Unit *c, common::Buffer *b,
                 codegen_symbol_canonical(c, s));
 
             if (words)
-                count = VIR_SIGNATURE_GROUP_COUNT(words[0]);
+                count = vir::signature_group_count(words[0]);
         }
         if (!count) {
             common::vtext_string_append(b, "__main_void");

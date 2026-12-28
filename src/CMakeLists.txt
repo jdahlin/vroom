@@ -10,7 +10,7 @@
 # Targets: vcc (every tool, the default), vbuild, vccrt,
 # builtin-registrations, clang-builtin-reader-check, compile-commands,
 # vcc-cxx-check, fuzz, fuzz-regress, fuzz-diff.
-cmake_minimum_required(VERSION 3.25)
+cmake_minimum_required(VERSION 3.28) # (3.28: C++ modules)
 if(CMAKE_HOST_WIN32)
   include(msvc-environment.cmake) # cl's developer environment, so no developer prompt is needed
   project(vcc LANGUAGES C CXX)
@@ -23,6 +23,10 @@ else()
   endforeach()
   if(NOT DEFINED CMAKE_CXX_COMPILER AND NOT DEFINED ENV{CXX})
     set(CMAKE_CXX_COMPILER clang++)
+  endif()
+  # v++ scans for C++ modules itself (built by v++: self-hosting)
+  if("${CMAKE_CXX_COMPILER}" MATCHES "/v\\+\\+$")
+    set(CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS "${CMAKE_CXX_COMPILER}" CACHE FILEPATH "The module scanner")
   endif()
   project(vcc LANGUAGES C CXX ASM)
   # vcc links with the C driver and no C++ library, as the Makefile does

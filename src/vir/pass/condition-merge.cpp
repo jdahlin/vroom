@@ -46,7 +46,7 @@ namespace vir::condition_merge
 namespace
 {
 
-constexpr uint32_t NONE = VIR_BLOCK_NONE;
+constexpr uint32_t NONE = vir::BLOCK_NONE;
 
 using vir::snapshot::block_body;
 using vir::snapshot::blocks;
@@ -69,11 +69,11 @@ void use_counts_reserve()
 {
     if (!use_counts)
         use_counts = static_cast<uint32_t *>(
-            port::vreserve(static_cast<size_t>(VIR_MAX_INS) * sizeof(uint32_t),
+            port::vreserve(static_cast<size_t>(vir::MAX_INS) * sizeof(uint32_t),
                            "vir: condition-merge uses"));
     if (!read_sides)
         read_sides = static_cast<uint8_t *>(
-            port::vreserve(VIR_MAX_INS, "vir: condition-merge sides"));
+            port::vreserve(vir::MAX_INS, "vir: condition-merge sides"));
 }
 
 bool integer_constant(const vir::Function *f, uint32_t v, int64_t *k)
@@ -350,7 +350,7 @@ Pass::Way *Pass::ways_find(uint32_t m, uint32_t position, uint32_t *count) const
 
     if (!ways_found)
         ways_found = static_cast<Way *>(
-            port::vreserve(static_cast<size_t>(VIR_MAX_INS) * sizeof(Way),
+            port::vreserve(static_cast<size_t>(vir::MAX_INS) * sizeof(Way),
                            "vir: condition-merge ways"));
     asked[0] = {.block = m, .position = position};
     *count = 0;
@@ -460,7 +460,7 @@ bool Pass::fold_and_thread()
                 p = f->insns[p].a;
             }
         }
-        const uint32_t bits = 8U << VIR_INSN_FLAG_WIDTH_LOG2(f->insns[p].flags);
+        const uint32_t bits = 8U << vir::insn_width_log2(f->insns[p].flags);
         if (!cmp && block_of[p] == m && f->insns[p].op == vir::Op::Ext &&
             bits < 64) {
             cmp = p;

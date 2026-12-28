@@ -41,10 +41,10 @@ static void vl_target_block_begin(void *ctx, uint32_t b)
 
     l->flag_condition = -1, l->zero_test_register = -1, l->test_bit = -1;
     l->chain_high = 0;
-    l->carry_value = VIR_BLOCK_NONE;
+    l->carry_value = vir::BLOCK_NONE;
     l->folded_low = l->folded_high = 0;
     l->pointer_value = 0, l->index_value = 0,
-    l->chain_consumer = VIR_BLOCK_NONE;
+    l->chain_consumer = vir::BLOCK_NONE;
     l->edit_first = o->block_offsets[l->function->block_count + 1 + b],
     l->edit_end = o->block_offsets[l->function->block_count + 2 + b];
     l->edit_next = l->edit_first;
@@ -60,7 +60,7 @@ static void vl_target_block_enter(void *ctx, uint32_t b)
     if (b == l->save_point)
         a64_record_emit(l->context, A64OpNop)->condition = A64NopPrologue;
     l->is_before_save_point =
-        l->save_point != VIR_BLOCK_NONE &&
+        l->save_point != vir::BLOCK_NONE &&
         !vir::block_dominates(l->function, l->save_point, b);
     l->at = b;
     l->fallok = true;
@@ -148,7 +148,7 @@ static void vl_target_after_blocks(void *ctx)
     auto *l = static_cast<A64VirContext *>(ctx);
 
     for (uint32_t b = 0;
-         b < l->function->block_count && l->save_point != VIR_BLOCK_NONE; b++)
+         b < l->function->block_count && l->save_point != vir::BLOCK_NONE; b++)
         if (a64_vir_thread_state_instance.epilogue_labels
                 [b]) { /* a return in front of the save point, for the code behind it */
             a64_label_define_forced(
@@ -213,7 +213,7 @@ static const VirbuildLoweringTarget vl_lowering_target = {
  * the test's branch goes back to the body: one branch a round instead of two.  The edges
  * into the loop get a copy of the test (a64_vir_goto_emit), not a jump to it: with the jump,
  * speedtest1 ran more instructions than without the rotation (short loops).  a64_vir_thread_state_instance.hl[b] is
- * the loop of a header placed so, else VIR_BLOCK_NONE.  -fno-rotate-loops: VIR's order.  The driver
+ * the loop of a header placed so, else vir::BLOCK_NONE.  -fno-rotate-loops: VIR's order.  The driver
  * makes that layout; this puts the blocks in front of the save point first.
  */
 static void vl_target_order_adjust(void *ctx)
@@ -426,7 +426,7 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
             return false;
         }
         a64_vir_context.save_point =
-            ao.shrink ? context->allocation.save_point : VIR_BLOCK_NONE;
+            ao.shrink ? context->allocation.save_point : vir::BLOCK_NONE;
     }
     if (!virbuild_allocation_check(e, f, &regs, returns_twice)) {
         *why = VIRBUILD_FAILURE(allocation_check_failed);

@@ -31,7 +31,7 @@ struct Signature {
     char result = 0;
 };
 
-/* how the blocks nest (control-flow.cpp), per block; VIR_BLOCK_NONE for none */
+/* how the blocks nest (control-flow.cpp), per block; vir::BLOCK_NONE for none */
 struct Structure {
     bool is_ladder{};               /* no structure: the ladder in its loop */
     common::vector<uint32_t> order; /* the reverse postorder number */

@@ -75,7 +75,7 @@ bool hoist_loop_move(Hoist *hoist, uint32_t header, uint32_t pre,
     vir::Function *f = hoist->f;
     bool any = false, inner_cycle = false;
 
-    uint32_t without = VIR_BLOCK_NONE;
+    uint32_t without = vir::BLOCK_NONE;
     if (loop_first_round_runs(hoist, header, pre))
         without = header;
     if (!hoist_runs_mark(hoist, header, count, without, &inner_cycle))

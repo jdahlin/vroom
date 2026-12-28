@@ -15,7 +15,7 @@ namespace codegen
 
 X64Arguments::X64Arguments(const vir::Function *f, uint32_t signature, bool ms)
     : signature(&f->extra[signature]), ms(ms),
-      result_address(VIR_GROUP_KIND(f->extra[signature + 1]) ==
+      result_address(vir::group_kind(f->extra[signature + 1]) ==
                      vir::VirGroupSret)
 {
     at.word = result_address;
@@ -33,13 +33,13 @@ X64Arguments::X64Arguments(const vir::Function *f, uint32_t signature, bool ms,
 bool X64Arguments::group_is_stacked()
 {
     uint32_t w0 = signature[3 + 2 * group], w1 = signature[4 + 2 * group];
-    uint32_t pieces = VIR_GROUP_PIECE_COUNT(w0), general = 0;
+    uint32_t pieces = vir::group_piece_count(w0), general = 0;
     for (uint32_t j = 0; j < pieces; j++)
-        general += VIR_GROUP_CLASS(w0, j) == vir::VirClassInt;
-    if (VIR_GROUP_KIND(w0) != vir::VirGroupMem && at.general + general <= 6 &&
+        general += vir::group_class(w0, j) == vir::VirClassInt;
+    if (vir::group_kind(w0) != vir::VirGroupMem && at.general + general <= 6 &&
         at.vector + pieces - general <= 8)
         return false;
-    int align = 1 << VIR_GROUP_ALIGN_LOG2(w1);
+    int align = 1 << vir::group_align_log2(w1);
     common::keep_max(stack_alignment, static_cast<uint32_t>(align));
     /* (from the area's start) */
     at.stack = common::align_up_power(at.stack - 16, align) + 16;
@@ -48,9 +48,10 @@ bool X64Arguments::group_is_stacked()
 
 bool X64Arguments::skip_empty_groups()
 {
-    while (group < VIR_SIGNATURE_GROUP_COUNT(signature[0])) {
+    while (group < vir::signature_group_count(signature[0])) {
         uint32_t w0 = signature[3 + 2 * group];
-        if (VIR_GROUP_KIND(w0) == vir::VirGroupMem || VIR_GROUP_PIECE_COUNT(w0))
+        if (vir::group_kind(w0) == vir::VirGroupMem ||
+            vir::group_piece_count(w0))
             return true;
         group++;
     }
@@ -68,8 +69,8 @@ X64Argument X64Arguments::next()
     if (!skip_empty_groups())
         VBUG("an argument word past its signature's last");
     uint32_t w0 = signature[3 + 2 * group], w1 = signature[4 + 2 * group];
-    bool memory = VIR_GROUP_KIND(w0) == vir::VirGroupMem;
-    bool general = memory || VIR_GROUP_CLASS(w0, piece) == vir::VirClassInt;
+    bool memory = vir::group_kind(w0) == vir::VirGroupMem;
+    bool general = memory || vir::group_class(w0, piece) == vir::VirClassInt;
     X64Argument out;
     if (ms) {
         /* (each piece a word: a record by reference its address, a vector of
@@ -79,27 +80,27 @@ X64Argument X64Arguments::next()
         if (word < 4 && general)
             out.reg = static_cast<uint8_t>(x64w_argreg(static_cast<int>(word)));
         else if (word < 4)
-            out.reg = VIR_REGISTER_MAKE(1, word);
+            out.reg = vir::register_make(1, word);
     } else {
         if (!piece)
             stacked = group_is_stacked();
         if (stacked) {
             out.stack = at.stack + 8 * static_cast<int>(piece);
-            if (VIR_GROUP_FLAGS(w0) & vir::GROUP_SECOND_WORD)
+            if (vir::group_flags(w0) & vir::GROUP_SECOND_WORD)
                 out.stack += 8;
             if (memory)
-                out.object_size = VIR_GROUP_SIZE(w1);
+                out.object_size = vir::group_size(w1);
         } else if (general) {
             out.reg = static_cast<uint8_t>(
                 x64_argument_register(static_cast<int>(at.general++)));
         } else {
-            out.reg = VIR_REGISTER_MAKE(1, at.vector++);
+            out.reg = vir::register_make(1, at.vector++);
         }
     }
     piece++;
-    if (memory || piece == VIR_GROUP_PIECE_COUNT(w0)) {
+    if (memory || piece == vir::group_piece_count(w0)) {
         if (stacked)
-            at.stack += static_cast<int>((VIR_GROUP_SIZE(w1) + 7) & ~7u);
+            at.stack += static_cast<int>((vir::group_size(w1) + 7) & ~7u);
         group++;
         piece = 0;
     }
@@ -111,7 +112,7 @@ VPRIV void x64_vir_parameters_place(VirbuildContext *builder,
 {
     const vir::Function *f = context->function;
     builder->lowering_parameters.resize_for_overwrite(
-        VIR_SIGNATURE_GROUP_COUNT(f->extra[f->signature]) + 1);
+        vir::signature_group_count(f->extra[f->signature]) + 1);
     context->parameters = builder->lowering_parameters.data();
     X64Arguments arguments(f, f->signature, context->ms);
     while (arguments.more()) {
@@ -126,8 +127,8 @@ VPRIV X64Argument x64_vir_parameter(const X64VirContext *context,
                                     const vir::Insn *i)
 {
     const vir::Function *f = context->function;
-    if (i->a == VIR_GROUP_RESULT) {
-        if (VIR_GROUP_KIND(f->extra[f->signature + 1]) != vir::VirGroupSret)
+    if (i->a == vir::GROUP_RESULT) {
+        if (vir::group_kind(f->extra[f->signature + 1]) != vir::VirGroupSret)
             VBUG("the address of a result that is not in memory");
         return X64Arguments(f, f->signature, context->ms).next();
     }
@@ -140,17 +141,17 @@ VPRIV X64Argument x64_vir_parameter(const X64VirContext *context,
 
 static uint8_t x64_vir_return_register(uint32_t group, uint32_t piece)
 {
-    bool fp = VIR_GROUP_CLASS(group, piece) != vir::VirClassInt;
+    bool fp = vir::group_class(group, piece) != vir::VirClassInt;
     bool second =
-        piece && (VIR_GROUP_CLASS(group, 0) != vir::VirClassInt) == fp;
-    if (fp && VIR_GROUP_CLASS(group, piece) >= vir::VirClassV128 && piece) {
+        piece && (vir::group_class(group, 0) != vir::VirClassInt) == fp;
+    if (fp && vir::group_class(group, piece) >= vir::VirClassV128 && piece) {
         /* (a vector of 32 or more bytes split into xmm, ymm or zmm registers:
            xmm0 and on, the piece's register; Windows x64's of 32 or 64 bytes
            too) */
-        return VIR_REGISTER_MAKE(1, piece);
+        return vir::register_make(1, piece);
     }
     if (fp) {
-        return VIR_REGISTER_MAKE(1, second);
+        return vir::register_make(1, second);
     }
     if (second) {
         return Rdx;
@@ -163,13 +164,13 @@ static uint8_t x64_vir_return_register(uint32_t group, uint32_t piece)
 VPRIV uint32_t x64_vir_result_registers(const vir::Function *f)
 {
     uint32_t group = f->extra[f->signature + 1];
-    if (VIR_GROUP_KIND(group) != vir::VirGroupReg)
+    if (vir::group_kind(group) != vir::VirGroupReg)
         return 0;
     uint32_t registers = 0;
-    for (uint32_t i = 0; i < VIR_GROUP_PIECE_COUNT(group); i++) {
+    for (uint32_t i = 0; i < vir::group_piece_count(group); i++) {
         uint8_t r = x64_vir_return_register(group, i);
         uint32_t number = r;
-        if (VIR_REGISTER_CLASS(r))
+        if (vir::register_class_of(r))
             number = Xmm0 + (r & 63u);
         registers |= UINT32_C(1) << number;
     }
@@ -288,7 +289,7 @@ static bool vir_is_loaded_once(const X64VirContext *context,
 
     return in.op == vir::Op::Load && !(in.flags & vir::VirInsnFlagVol) &&
            context->uses[v] == 1 &&
-           vir::type_size(in.type) == 1u << VIR_INSN_FLAG_WIDTH_LOG2(in.flags);
+           vir::type_size(in.type) == 1u << vir::insn_width_log2(in.flags);
 }
 
 /* a value loaded right in front of the one operation that reads it is its second operand where the
@@ -381,8 +382,8 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         bool callms = vir::signature_is_ms(f->extra[i->b]);
         /* (arguments past the constraint's operands are in memory: the call's
            lowering loads one that has a register) */
-        if (n + 1 > VIR_REGISTER_CONSTRAINT_MAX) {
-            n = VIR_REGISTER_CONSTRAINT_MAX - 1;
+        if (n + 1 > vir::REGISTER_CONSTRAINT_MAX) {
+            n = vir::REGISTER_CONSTRAINT_MAX - 1;
             x->flags |= vir::VirConstraintFlagRestMemory;
         }
         x->operand_count = static_cast<uint8_t>(n + 1);
@@ -427,7 +428,7 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         if (i->type != vir::Type::Void && i->type != vir::Type::Multi &&
             i->op == vir::Op::Call) {
             if (vir::register_class(i->type)) {
-                x->result = VIR_REGISTER_MAKE(1, 0);
+                x->result = vir::register_make(1, 0);
             } else {
                 x->result = Rax;
             }

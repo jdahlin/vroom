@@ -112,7 +112,7 @@ VPRIV bool virbuild_function_finish(CodegenContext *e)
     if (check)
         for (uint32_t b = 0; b < f->block_count; b++) {
             const vir::Block &k = f->blocks[b];
-            bool reached = k.immediate_dominator != VIR_BLOCK_NONE;
+            bool reached = k.immediate_dominator != vir::BLOCK_NONE;
 
             if (reached && (k.pad & VIRBUILD_BLOCK_UNFILLED))
                 virbuild_fail(e, VIRBUILD_FAILURE(block_without_terminator));

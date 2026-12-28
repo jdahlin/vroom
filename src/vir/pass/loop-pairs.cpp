@@ -76,7 +76,7 @@ struct LoopPairs {
     const uint32_t *uses = nullptr;
     const uint8_t *escaped = nullptr;
     uint32_t *goes = nullptr; /* per value: 1, it is computed in a pair */
-    uint32_t header = 0, before = 0, latch = 0, exit = VIR_BLOCK_NONE;
+    uint32_t header = 0, before = 0, latch = 0, exit = vir::BLOCK_NONE;
     uint32_t parameter_count = 0; /* the header's */
     std::array<Node, LOOP_NODES_MAX> nodes;
     uint32_t node_count = 0;
@@ -327,7 +327,7 @@ bool LoopPairs::pays()
         const vir::Block &block = f->blocks[b];
         const bool inside = finder->in_loop[b] == finder->stamp;
 
-        if (!inside && exit != VIR_BLOCK_NONE && finder->dominates(exit, b))
+        if (!inside && exit != vir::BLOCK_NONE && finder->dominates(exit, b))
             continue;
         for (uint32_t v = block.first + block.parameter_count;
              v < block.first + block.insn_count; v++) {
@@ -361,7 +361,7 @@ bool LoopPairs::find(uint32_t h)
     header = h;
     parameter_count = k.parameter_count;
     pair_count = node_count = 0;
-    latch = exit = VIR_BLOCK_NONE;
+    latch = exit = vir::BLOCK_NONE;
     uint32_t inside = 0;
     for (uint32_t i = 0; i < k.predecessor_count; i++) {
         const uint32_t p = f->extra[k.predecessor_first + i];
@@ -393,7 +393,7 @@ bool LoopPairs::find(uint32_t h)
             exit = b;
     }
     if (leaves != 1)
-        exit = VIR_BLOCK_NONE;
+        exit = vir::BLOCK_NONE;
     std::array<bool, LOOP_PARAMETERS_MAX> paired = {};
     for (uint32_t i = 0; i < k.parameter_count; i++)
         for (uint32_t j = i + 1; j < k.parameter_count && !paired[i]; j++) {
@@ -429,7 +429,7 @@ struct PairMaker {
     }
     uint32_t loaded(const vir::Insn &from) const
     {
-        uint32_t alignment = VIR_INSN_FLAG_ALIGN_LOG2(from.flags);
+        uint32_t alignment = vir::insn_align_log2(from.flags);
         if (!alignment)
             alignment = 2;
         return lanes(make.insn(vir::Op::Load, vir::Type::F64,
@@ -594,7 +594,7 @@ bool pairs_make(LoopPairs &loop, vir::PassContext *ctx)
     const vir::Insn closing = f->insns[again];
     round.branch_make(closing, true);
 
-    if (loop.exit != VIR_BLOCK_NONE) {
+    if (loop.exit != vir::BLOCK_NONE) {
         const vir::Block out = f->blocks[loop.exit];
 
         ed.block_restart(loop.exit);

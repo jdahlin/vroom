@@ -79,7 +79,7 @@ uint32_t constant_make(State *state, vir::Op op, vir::Type ty, uint32_t a,
 
     if (!added)
         return known;
-    if (v >= VIR_MAX_INS) {
+    if (v >= vir::MAX_INS) {
         state->full = true;
         return 0;
     }
@@ -173,13 +173,13 @@ uint32_t value_zero_extended_bytes(const State *state, uint32_t v)
     case vir::Op::Load:
         if (vir::type_is_vector(in->type) || (in->flags & vir::VirInsnFlagMs))
             return sz;
-        if (1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags) < sz)
-            return 1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
+        if (1u << vir::insn_width_log2(in->flags) < sz)
+            return 1u << vir::insn_width_log2(in->flags);
         return sz;
     case vir::Op::Ext:
         if (in->flags & vir::VirInsnFlagMs)
             return sz;
-        return 1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
+        return 1u << vir::insn_width_log2(in->flags);
     case vir::Op::Icmp:
     case vir::Op::Fcmp:
         return 1;
@@ -218,8 +218,8 @@ uint32_t value_sign_extended_bytes(const State *state, uint32_t v,
 
     if ((in->op == vir::Op::Load || in->op == vir::Op::Ext) &&
         (in->flags & vir::VirInsnFlagMs)) {
-        if (1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags) < sz)
-            return 1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
+        if (1u << vir::insn_width_log2(in->flags) < sz)
+            return 1u << vir::insn_width_log2(in->flags);
         return sz;
     }
     if (value_integer_constant(state, v, &k)) {
@@ -621,7 +621,7 @@ bool ext_simplify(State *state, uint32_t q, uint32_t *r)
 {
     vir::Function *f = state->f;
     vir::Insn in = f->insns[q];
-    uint32_t x = in.a, k_value = 1u << VIR_INSN_FLAG_WIDTH_LOG2(in.flags),
+    uint32_t x = in.a, k_value = 1u << vir::insn_width_log2(in.flags),
              ts = vir::type_size(in.type);
     bool s = in.flags & vir::VirInsnFlagMs;
     vir::Insn xi = f->insns[x];
@@ -661,7 +661,7 @@ bool ext_simplify(State *state, uint32_t q, uint32_t *r)
         }
     }
     if (xi.op == vir::Op::Ext && vir::type_size(f->insns[xi.a].type) <= ts) {
-        uint32_t m = 1u << VIR_INSN_FLAG_WIDTH_LOG2(xi.flags);
+        uint32_t m = 1u << vir::insn_width_log2(xi.flags);
 
         if (k_value <= m) { /* the low K bytes of x are y's */
             use_count_decrement(state, x), use_count_increment(state, xi.a);
@@ -679,15 +679,15 @@ bool ext_simplify(State *state, uint32_t q, uint32_t *r)
     /* a load only q reads: the load extends */
     if (xi.op == vir::Op::Load && !(xi.flags & vir::VirInsnFlagVol) &&
         state->use_counts[x] == 1 && k_value <= ts &&
-        (1u << VIR_INSN_FLAG_WIDTH_LOG2(xi.flags)) == k_value) {
+        (1u << vir::insn_width_log2(xi.flags)) == k_value) {
         uint16_t sign = 0;
 
         if (s)
             sign = vir::VirInsnFlagMs;
         /* (the bytes past those loaded are the extension's now: an int that
            was all loaded is the same int) */
-        bool whole = xi.type == vir::Type::I32 &&
-                     VIR_INSN_FLAG_WIDTH_LOG2(xi.flags) == 2;
+        bool whole =
+            xi.type == vir::Type::I32 && vir::insn_width_log2(xi.flags) == 2;
         if (!whole && sign != (xi.flags & vir::VirInsnFlagMs))
             debug_values_forget(state, x);
         if (xi.type == vir::Type::I32 && in.type == vir::Type::I64)
@@ -704,7 +704,7 @@ bool ext_simplify(State *state, uint32_t q, uint32_t *r)
        hexDigitValue) */
     if (xi.op == vir::Op::Load && !(xi.flags & vir::VirInsnFlagVol) &&
         state->use_counts[x] == 1 &&
-        (1u << VIR_INSN_FLAG_WIDTH_LOG2(xi.flags)) < k_value &&
+        (1u << vir::insn_width_log2(xi.flags)) < k_value &&
         (s || !(xi.flags & vir::VirInsnFlagMs))) {
         uint32_t extended = value_zero_extended_bytes(state, x);
 
@@ -732,7 +732,7 @@ bool trunc_simplify(State *state, uint32_t q, uint32_t *r)
         return false;
     }
     if (xi.op == vir::Op::Ext && f->insns[xi.a].type == vir::Type::I32 &&
-        VIR_INSN_FLAG_WIDTH_LOG2(xi.flags) >= 2) {
+        vir::insn_width_log2(xi.flags) >= 2) {
         *r = xi.a;
         return false;
     }
@@ -749,7 +749,7 @@ bool trunc_simplify(State *state, uint32_t q, uint32_t *r)
         return true;
     }
     if (xi.op == vir::Op::Ext &&
-        VIR_INSN_FLAG_WIDTH_LOG2(xi.flags) >=
+        vir::insn_width_log2(xi.flags) >=
             2) { /* trunc of a widening of the low half */
         use_count_decrement(state, x), use_count_increment(state, xi.a);
         f->insns[q].a = xi.a;
@@ -784,12 +784,12 @@ bool trunc_simplify(State *state, uint32_t q, uint32_t *r)
         }
     }
     if (xi.op == vir::Op::Load && !(xi.flags & vir::VirInsnFlagVol) &&
-        state->use_counts[x] == 1 && VIR_INSN_FLAG_WIDTH_LOG2(xi.flags) <= 2) {
+        state->use_counts[x] == 1 && vir::insn_width_log2(xi.flags) <= 2) {
         /* (a long with its upper half gone is not that long) */
         if (xi.type != vir::Type::I32)
             debug_values_narrow(state, x);
         f->insns[x].type = vir::Type::I32;
-        if (VIR_INSN_FLAG_WIDTH_LOG2(xi.flags) == 2)
+        if (vir::insn_width_log2(xi.flags) == 2)
             f->insns[x].flags &= static_cast<uint16_t>(~vir::VirInsnFlagMs);
         *r = x;
     }
@@ -901,7 +901,7 @@ struct DominatingBranches {
             const uint32_t entered = block;
 
             block = k.immediate_dominator;
-            if (block == VIR_BLOCK_NONE)
+            if (block == vir::BLOCK_NONE)
                 return false;
             if (k.predecessor_count != 1)
                 continue;
@@ -1145,7 +1145,7 @@ static bool widened_product_compare(State *state, uint32_t q,
     }
     const uint32_t e = state->resolve(product.a);
     if (m < 2 || m > INT64_C(0x80000000) || f->insns[e].op != vir::Op::Ext ||
-        VIR_INSN_FLAG_WIDTH_LOG2(f->insns[e].flags) > 2)
+        vir::insn_width_log2(f->insns[e].flags) > 2)
         return false;
     int64_t below = k / m; /* rounded down */
     const bool whole = k % m == 0;
@@ -1179,7 +1179,7 @@ static bool sign_extended_compare(State *state, uint32_t q, const vir::Insn &in,
 
     if (cc > 9 || extension.op != vir::Op::Ext ||
         !(extension.flags & vir::VirInsnFlagMs) ||
-        VIR_INSN_FLAG_WIDTH_LOG2(extension.flags) != 2 ||
+        vir::insn_width_log2(extension.flags) != 2 ||
         extension.type != vir::Type::I64 || k < INT32_MIN || k > INT32_MAX ||
         (cc >= 6 && k < 0))
         return false;
@@ -1467,7 +1467,7 @@ bool icmp_simplify(State *state, uint32_t q, uint32_t *r)
     /* a 32-bit value zero-extended, compared with a constant it can equal:
        the value compared unsigned (signed too: both sides are nonnegative) */
     if (xi.op == vir::Op::Ext && !(xi.flags & vir::VirInsnFlagMs) &&
-        VIR_INSN_FLAG_WIDTH_LOG2(xi.flags) == 2 && ty == vir::Type::I64 &&
+        vir::insn_width_log2(xi.flags) == 2 && ty == vir::Type::I64 &&
         f->insns[state->resolve(xi.a)].type == vir::Type::I32 && cc <= 9 &&
         k >= 0 && k <= INT64_C(0xffffffff)) {
         static constexpr std::array<uint8_t, 10> as_unsigned = {0, 1, 6, 7, 8,
@@ -1559,15 +1559,15 @@ bool value_below(const State *state, uint32_t v, uint32_t depth,
         return false;
     case vir::Op::Load:
         if ((in.flags & vir::VirInsnFlagMs) ||
-            VIR_INSN_FLAG_WIDTH_LOG2(in.flags) > 1)
+            vir::insn_width_log2(in.flags) > 1)
             return false;
-        *below = uint64_t{1} << (8U << VIR_INSN_FLAG_WIDTH_LOG2(in.flags));
+        *below = uint64_t{1} << (8U << vir::insn_width_log2(in.flags));
         return in.type == vir::Type::I32 || in.type == vir::Type::I64;
     case vir::Op::Ext:
     case vir::Op::Trunc:
         /* (a sign extension of fewer bytes than the source has reads a byte's sign) */
         if (in.op == vir::Op::Ext && (in.flags & vir::VirInsnFlagMs) &&
-            (uint32_t{1} << VIR_INSN_FLAG_WIDTH_LOG2(in.flags)) <
+            (uint32_t{1} << vir::insn_width_log2(in.flags)) <
                 vir::type_size(f->insns[in.a].type))
             return false;
         if (!value_below(state, in.a, depth - 1, below))
@@ -2290,21 +2290,20 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
         vir::Insn xi = f->insns[in.b];
 
         if (!state->is_constant(in.b) &&
-            ((xi.op == vir::Op::Ext &&
-              VIR_INSN_FLAG_WIDTH_LOG2(xi.flags) >=
-                  VIR_INSN_FLAG_WIDTH_LOG2(in.flags)) ||
+            ((xi.op == vir::Op::Ext && vir::insn_width_log2(xi.flags) >=
+                                           vir::insn_width_log2(in.flags)) ||
              (xi.op == vir::Op::Trunc &&
-              VIR_INSN_FLAG_WIDTH_LOG2(in.flags) <= 2))) {
+              vir::insn_width_log2(in.flags) <= 2))) {
             use_count_decrement(state, in.b), use_count_increment(state, xi.a);
             f->insns[q].b = xi.a;
             rewritten = true;
         } else if (!state->is_constant(in.b) && xi.op == vir::Op::And &&
-                   VIR_INSN_FLAG_WIDTH_LOG2(in.flags) < 3 &&
+                   vir::insn_width_log2(in.flags) < 3 &&
                    value_integer_constant(state, xi.b, &k)) {
             /* a mask that keeps every stored bit: the store takes the unmasked value (then
                the extension under it goes, above) */
             uint64_t stored =
-                (UINT64_C(1) << (8u << VIR_INSN_FLAG_WIDTH_LOG2(in.flags))) - 1;
+                (UINT64_C(1) << (8u << vir::insn_width_log2(in.flags))) - 1;
 
             if ((static_cast<uint64_t>(k) & stored) == stored) {
                 use_count_decrement(state, in.b),

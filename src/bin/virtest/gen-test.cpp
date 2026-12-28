@@ -7,8 +7,9 @@
 #include <string.h>
 
 #include "codegen/gen.h"
-#include "vir/interpret.h"
 #include "gen-test.h"
+
+import vir;
 
 namespace virtest
 {
@@ -161,9 +162,9 @@ int gen_selftest()
     u.version = 1;
     u.target = target;
     std::array<uint32_t, 5> sg = {
-        VIR_SIGNATURE_HEADER(1, 0),
-        VIR_GROUP_WORD0(vir::VirGroupReg, 1, vir::VirClassInt, 0, 0, 0, 0), 0,
-        VIR_GROUP_WORD0(vir::VirGroupReg, 1, vir::VirClassInt, 0, 0, 0, 0), 0};
+        vir::signature_header(1, false),
+        vir::group_word0(vir::VirGroupReg, 1, vir::VirClassInt, 0, 0, 0, 0), 0,
+        vir::group_word0(vir::VirGroupReg, 1, vir::VirClassInt, 0, 0, 0, 0), 0};
     vir::unit_signature_words_intern(&u, sg.data(), 5);
     struct Case {
         const char *name;

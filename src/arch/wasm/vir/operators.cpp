@@ -303,8 +303,7 @@ bool byte_everywhere(vir::Function *f, uint32_t q)
         if (!vir::alias::integer_constant(f, byte.b, &mask) || mask != 0xff)
             return false;
         whole = byte.a;
-    } else if (byte.op != vir::Op::Load ||
-               VIR_INSN_FLAG_WIDTH_LOG2(byte.flags) ||
+    } else if (byte.op != vir::Op::Load || vir::insn_width_log2(byte.flags) ||
                (byte.flags & vir::VirInsnFlagMs)) {
         return false;
     }

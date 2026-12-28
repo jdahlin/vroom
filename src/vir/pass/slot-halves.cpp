@@ -176,8 +176,7 @@ bool access_rewrite(const vir::Function *f, const Units &units, vir::Editor &ed,
     const vir::Insn in = f->insns[i];
     const HalfBuilder make{.ed = &ed, .at = i};
     const int32_t unit = units.of(range);
-    const uint16_t word =
-        2; /* (4 bytes, as VIR_INSN_FLAG_WIDTH_LOG2 reads it) */
+    const uint16_t word = 2; /* (4 bytes, as vir::insn_width_log2 reads it) */
 
     if (units.widens(unit)) {
         if (range.size != 4)

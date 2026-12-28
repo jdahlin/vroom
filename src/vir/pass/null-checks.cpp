@@ -110,14 +110,14 @@ bool null_checks_run(vir::Function *f, vir::PassContext *ctx)
     if (!accessed || !order)
         return false;
     for (uint32_t b = 0; b < f->block_count; b++)
-        order.get()[b] = VIR_BLOCK_NONE;
+        order.get()[b] = vir::BLOCK_NONE;
     for (uint32_t b = 0; b < f->block_count; b++)
-        if (f->blocks[b].immediate_dominator != VIR_BLOCK_NONE)
+        if (f->blocks[b].immediate_dominator != vir::BLOCK_NONE)
             order.get()[f->blocks[b].preorder] = b;
     uint32_t known = 0;
     for (uint32_t o = 0; o < f->block_count; o++) {
         const uint32_t b = order.get()[o];
-        if (b == VIR_BLOCK_NONE)
+        if (b == vir::BLOCK_NONE)
             continue;
         const vir::Block &k = f->blocks[b];
         for (uint32_t q = k.first + k.parameter_count;

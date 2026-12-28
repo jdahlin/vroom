@@ -89,7 +89,7 @@ const char *x64_vir_asm_register_name(uint32_t r)
 void x64_vir_pair_access(common::Buffer *rb, bool load, uint32_t d)
 {
     const char *base = x64_vir_asm_register_name(
-        VIR_REGISTER_NUMBER(vir_asm_descriptor_register(d)));
+        vir::register_number(vir_asm_descriptor_register(d)));
     std::array<char, 64> line;
 
     for (int half = 0; half < 2; half++) {
@@ -125,7 +125,7 @@ void x64_vir_x87_access(common::Buffer *rb, bool load, uint32_t d)
     common::vtext_string_append(rb, "\t(%");
     common::vtext_string_append(
         rb, x64_vir_asm_register_name(
-                VIR_REGISTER_NUMBER(vir_asm_descriptor_register(d))));
+                vir::register_number(vir_asm_descriptor_register(d))));
     common::vtext_string_append(rb, ")\n");
 }
 
@@ -133,7 +133,7 @@ void x64_vir_x87_access(common::Buffer *rb, bool load, uint32_t d)
 void x64_vir_stand_in_move(common::Buffer *rb, bool load, uint32_t d)
 {
     uint32_t from = vir_asm_template_register(d),
-             to = VIR_REGISTER_NUMBER(vir_asm_descriptor_register(d));
+             to = vir::register_number(vir_asm_descriptor_register(d));
     std::array<char, 32> line = {};
 
     if (load)
@@ -195,14 +195,14 @@ VPRIV void x64_vir_asm_lower(X64VirContext *context, uint32_t b,
     auto *op = VALLOCA(X64AsmOperand, nops + 1);
     auto *labels = VALLOCA(uint32_t, a->nlabel + 1);
     bool go = in->op == vir::Op::Asmgoto;
-    uint8_t slot_outputs[VIR_REGISTER_CONSTRAINT_MAX],
-        slot_registers[VIR_REGISTER_CONSTRAINT_MAX];
+    uint8_t slot_outputs[vir::REGISTER_CONSTRAINT_MAX],
+        slot_registers[vir::REGISTER_CONSTRAINT_MAX];
     uint32_t nslot = 0;
-    std::array<uint32_t, VIR_REGISTER_CONSTRAINT_MAX> x87;
+    std::array<uint32_t, vir::REGISTER_CONSTRAINT_MAX> x87;
     uint32_t nx87 = 0;
-    std::array<uint32_t, VIR_REGISTER_CONSTRAINT_MAX> pairs;
+    std::array<uint32_t, vir::REGISTER_CONSTRAINT_MAX> pairs;
     uint32_t npairs = 0;
-    std::array<uint32_t, VIR_REGISTER_CONSTRAINT_MAX> stand_ins = {};
+    std::array<uint32_t, vir::REGISTER_CONSTRAINT_MAX> stand_ins = {};
     uint32_t nstand = 0;
     /* r12, the base a realigned frame's locals are addressed from: kept on
        the stack around a template that writes it */

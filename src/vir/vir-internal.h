@@ -43,7 +43,7 @@ struct Context {
     int block_current{}, location_current{};
     std::array<vir::DebugValue *, 2> debug_values{};
     int debug_value_current{};
-    /* the editor's, when debug values exist (D5a): per value, its copy (VIR_BLOCK_NONE none); per
+    /* the editor's, when debug values exist (D5a): per value, its copy (vir::BLOCK_NONE none); per
        debug value, 3 words: the old range of the block it was in when that block was restarted
        (start, end) and the block (all 0: not in a restarted block) */
     uint32_t *debug_anchor{}, *debug_restart{};

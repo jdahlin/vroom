@@ -95,7 +95,7 @@ struct Demand {
             return false;
         switch (in.op) {
         case vir::Op::Ext:
-            raise(in.a, std::min(n, 1u << VIR_INSN_FLAG_WIDTH_LOG2(in.flags)));
+            raise(in.a, std::min(n, 1u << vir::insn_width_log2(in.flags)));
             return true;
         case vir::Op::Trunc:
         case vir::Op::Neg:
@@ -170,7 +170,7 @@ struct Demand {
         }
         if (in.op == vir::Op::Store && is_word(f->insns[in.b].type)) {
             raise(in.a, EveryByte);
-            raise(in.b, 1u << VIR_INSN_FLAG_WIDTH_LOG2(in.flags));
+            raise(in.b, 1u << vir::insn_width_log2(in.flags));
             return;
         }
         if (in.op == vir::Op::Call) {
@@ -206,11 +206,11 @@ struct Demand {
         uint32_t v = 0;
 
         if (in.op == vir::Op::Ext && f->insns[in.a].type == in.type &&
-            bytes[i] <= 1u << VIR_INSN_FLAG_WIDTH_LOG2(in.flags))
+            bytes[i] <= 1u << vir::insn_width_log2(in.flags))
             return in.a;
         /* (the register a word was taken from) */
         if (in.op == vir::Op::Ext && bytes[i] <= 4 &&
-            bytes[i] <= 1u << VIR_INSN_FLAG_WIDTH_LOG2(in.flags) &&
+            bytes[i] <= 1u << vir::insn_width_log2(in.flags) &&
             f->insns[in.a].op == vir::Op::Trunc &&
             f->insns[f->insns[in.a].a].type == in.type)
             return f->insns[in.a].a;
@@ -227,7 +227,7 @@ struct Demand {
 
         return in.op == vir::Op::Ext && in.type == vir::Type::I64 &&
                f->insns[in.a].type == vir::Type::I32 && in.flags != 2 &&
-               bytes[i] <= 1u << VIR_INSN_FLAG_WIDTH_LOG2(in.flags);
+               bytes[i] <= 1u << vir::insn_width_log2(in.flags);
     }
 };
 

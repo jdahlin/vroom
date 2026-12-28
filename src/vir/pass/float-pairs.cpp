@@ -261,7 +261,7 @@ struct PairBuilder {
     uint32_t loaded(const vir::Insn &low) const
     {
         /* (8 bytes, as aligned as the lower 4 are) */
-        uint32_t alignment = VIR_INSN_FLAG_ALIGN_LOG2(low.flags);
+        uint32_t alignment = vir::insn_align_log2(low.flags);
         if (!alignment)
             alignment = 2;
         return lanes(make.insn(vir::Op::Load, vir::Type::F64,
@@ -430,9 +430,8 @@ uint32_t block_pairs(FloatPairs &pairs, const vir::Block &k, bool is_strict,
                 const vir::Insn &low = f->insns[order[0]],
                                 &high = f->insns[order[1]];
                 /* (and one store for two) */
-                pair =
-                    (!is_strict || VIR_INSN_FLAG_ALIGN_LOG2(low.flags) >= 3) &&
-                    pairs.is_worth(low.b, high.b, false);
+                pair = (!is_strict || vir::insn_align_log2(low.flags) >= 3) &&
+                       pairs.is_worth(low.b, high.b, false);
                 if (pair)
                     pairs.note(low.b, high.b, 0);
             }

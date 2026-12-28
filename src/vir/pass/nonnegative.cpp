@@ -105,7 +105,7 @@ bool NonnegativeProof::holds(uint32_t v, uint32_t depth)
         if (!(in.flags & vir::VirInsnFlagMs))
             return true;
         /* (a sign extension of fewer bytes than the source has reads a byte's sign) */
-        return (uint32_t{1} << VIR_INSN_FLAG_WIDTH_LOG2(in.flags)) >=
+        return (uint32_t{1} << vir::insn_width_log2(in.flags)) >=
                    vir::type_size(f->insns[in.a].type) &&
                holds(in.a, depth - 1);
     case vir::Op::Add:

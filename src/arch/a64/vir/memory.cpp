@@ -26,7 +26,7 @@ VPRIV CodegenLvalue a64_vir_address_get(A64VirContext *context, uint32_t w,
         l.kind = CodegenLvalueSymbol;
         l.reference = context->function->insns[v].a;
         l.offset = a64_vir_constant_bits(&context->function->insns[v]);
-        l.align = 1u << VIR_INSN_FLAG_ALIGN_LOG2(w);
+        l.align = 1u << vir::insn_align_log2(w);
         return l;
     }
     l.kind = CodegenLvalueRegister;
@@ -80,7 +80,7 @@ VPRIV void a64_vir_load_lower(A64VirContext *context, uint32_t i,
                               const vir::Insn *in, uint8_t res)
 {
     CodegenContext *e = context->context;
-    int w = VIR_INSN_FLAG_WIDTH_LOG2(in->flags),
+    int w = vir::insn_width_log2(in->flags),
         fl = in->type == vir::Type::F32 || in->type == vir::Type::F64;
     int ext = 0;
     if (fl || w == 3 || !(in->flags & vir::VirInsnFlagMs)) {
@@ -182,7 +182,7 @@ VPRIV void a64_vir_load_lower(A64VirContext *context, uint32_t i,
 VPRIV void a64_vir_store_lower(A64VirContext *context, const vir::Insn *in)
 {
     CodegenContext *e = context->context;
-    int w = VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
+    int w = vir::insn_width_log2(in->flags);
     uint32_t v = context->operand_values[1];
     bool xa = context->index_value &&
               context->index_value == context->operand_values[0];

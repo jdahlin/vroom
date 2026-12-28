@@ -85,14 +85,14 @@ template <typename T> void reserve(T *&p, uint64_t n)
 
 void state_reserve()
 {
-    reserve(state.block_of, VIR_MAX_INS);
-    reserve(state.action, VIR_MAX_BLK);
-    reserve(state.live, VIR_MAX_INS);
-    reserve(state.stack, VIR_MAX_INS);
-    reserve(state.select_round, VIR_MAX_INS);
-    reserve(state.made, VIR_MAX_BLK);
-    reserve(state.exposed, VIR_MAX_SLOT);
-    reserve(state.list, VIR_MAX_BPARAM + 1);
+    reserve(state.block_of, vir::MAX_INS);
+    reserve(state.action, vir::MAX_BLK);
+    reserve(state.live, vir::MAX_INS);
+    reserve(state.stack, vir::MAX_INS);
+    reserve(state.select_round, vir::MAX_INS);
+    reserve(state.made, vir::MAX_BLK);
+    reserve(state.exposed, vir::MAX_SLOT);
+    reserve(state.list, vir::MAX_BPARAM + 1);
 }
 
 /* v without the pointer/integer round trip of an inlined call's pointer argument */
@@ -331,7 +331,7 @@ bool read_before(const vir::Function *f, uint32_t base, int64_t offset,
             int64_t distance = 0;
             if (base_of(f, x.a, &distance) == base && distance == offset &&
                 vir::alias::access_bytes(f, &x) >= size &&
-                1ull << VIR_INSN_FLAG_ALIGN_LOG2(x.flags) >= align)
+                1ull << vir::insn_align_log2(x.flags) >= align)
                 return true;
         }
         if (k.predecessor_count != 1)
@@ -537,7 +537,7 @@ bool round_plan(vir::Function *f, uint32_t round)
                 (select && !block_takes_select(b, round)) ||
                 (!select && !block_free(b, round)) ||
                 !possible(f, pointer, offset, b, q, size,
-                          1ull << VIR_INSN_FLAG_ALIGN_LOG2(load->flags)))
+                          1ull << vir::insn_align_log2(load->flags)))
                 continue;
             if (select) {
                 block_claim(b, round);
@@ -554,7 +554,7 @@ bool round_plan(vir::Function *f, uint32_t round)
             for (uint32_t e = 0; e < m->predecessor_count && free; e++)
                 free = block_free(f->extra[m->predecessor_first + e], round);
             /* (the merge takes one more parameter before the sweep drops any) */
-            if (!free || m->parameter_count >= VIR_MAX_BPARAM)
+            if (!free || m->parameter_count >= vir::MAX_BPARAM)
                 continue;
             block_claim(b, round);
             state.action[b].load = q;

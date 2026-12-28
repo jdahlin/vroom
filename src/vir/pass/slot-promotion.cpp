@@ -126,46 +126,46 @@ template <typename T> void reserve(T *&p, uint64_t n, const char *what)
 
 void state_reserve()
 {
-    reserve(state.field_of, VIR_MAX_INS, "vir: promote");
-    reserve(state.block_of, VIR_MAX_INS, "vir: promote");
-    reserve(state.slot_first, VIR_MAX_SLOT, "vir: promote");
-    reserve(state.bad, VIR_MAX_SLOT, "vir: promote");
+    reserve(state.field_of, vir::MAX_INS, "vir: promote");
+    reserve(state.block_of, vir::MAX_INS, "vir: promote");
+    reserve(state.slot_first, vir::MAX_SLOT, "vir: promote");
+    reserve(state.bad, vir::MAX_SLOT, "vir: promote");
     reserve(state.fields, PROMOTE_FIELDS, "vir: promote");
     reserve(state.memsets, PROMOTE_FIELDS, "vir: promote");
     reserve(state.access_first, PROMOTE_FIELDS + 1, "vir: promote");
-    reserve(state.accesses, VIR_MAX_INS, "vir: promote");
-    reserve(state.frontier_first, VIR_MAX_BLK + 1, "vir: promote");
+    reserve(state.accesses, vir::MAX_INS, "vir: promote");
+    reserve(state.frontier_first, vir::MAX_BLK + 1, "vir: promote");
     reserve(state.frontier, PROMOTE_POOL, "vir: promote");
-    reserve(state.live, VIR_MAX_BLK, "vir: promote");
-    reserve(state.defined, VIR_MAX_BLK, "vir: promote");
-    reserve(state.placed, VIR_MAX_BLK, "vir: promote");
-    reserve(state.has_parameter, VIR_MAX_BLK, "vir: promote");
-    reserve(state.work, VIR_MAX_BLK, "vir: promote");
+    reserve(state.live, vir::MAX_BLK, "vir: promote");
+    reserve(state.defined, vir::MAX_BLK, "vir: promote");
+    reserve(state.placed, vir::MAX_BLK, "vir: promote");
+    reserve(state.has_parameter, vir::MAX_BLK, "vir: promote");
+    reserve(state.work, vir::MAX_BLK, "vir: promote");
     reserve(state.entry_live, PROMOTE_FIELDS, "vir: promote");
-    reserve(state.phi_first, VIR_MAX_BLK + 1, "vir: promote");
-    reserve(state.phi_count, VIR_MAX_BLK, "vir: promote");
+    reserve(state.phi_first, vir::MAX_BLK + 1, "vir: promote");
+    reserve(state.phi_count, vir::MAX_BLK, "vir: promote");
     reserve(state.phis, PROMOTE_POOL, "vir: promote");
     reserve(state.phis_sorted, PROMOTE_POOL, "vir: promote");
-    reserve(state.end_first, VIR_MAX_BLK, "vir: promote");
-    reserve(state.end_count, VIR_MAX_BLK, "vir: promote");
+    reserve(state.end_first, vir::MAX_BLK, "vir: promote");
+    reserve(state.end_count, vir::MAX_BLK, "vir: promote");
     reserve(state.ends, PROMOTE_POOL, "vir: promote");
-    reserve(state.order, VIR_MAX_BLK, "vir: promote");
+    reserve(state.order, vir::MAX_BLK, "vir: promote");
     reserve(state.current, PROMOTE_FIELDS, "vir: promote");
     reserve(state.current_set, PROMOTE_FIELDS, "vir: promote");
     reserve(state.zero, PROMOTE_FIELDS, "vir: promote");
-    reserve(state.terminator, VIR_MAX_BLK, "vir: promote");
+    reserve(state.terminator, vir::MAX_BLK, "vir: promote");
     reserve(state.touched, PROMOTE_FIELDS, "vir: promote");
-    reserve(state.slot_variable, VIR_MAX_SLOT, "vir: promote");
-    reserve(state.slot_bind_block, VIR_MAX_SLOT, "vir: promote");
-    reserve(state.slot_bind_before, VIR_MAX_SLOT, "vir: promote");
-    reserve(state.bound, VIR_MAX_SLOT, "vir: promote");
+    reserve(state.slot_variable, vir::MAX_SLOT, "vir: promote");
+    reserve(state.slot_bind_block, vir::MAX_SLOT, "vir: promote");
+    reserve(state.slot_bind_before, vir::MAX_SLOT, "vir: promote");
+    reserve(state.bound, vir::MAX_SLOT, "vir: promote");
 }
 
 /* the conversion a load of type ty (flags fl) applies to the stored value of type st: Op::Nop
    none, Op::Ext/P2i/I2p/Bitcast one instruction; false if it takes more */
 bool load_conversion(vir::Type st, vir::Type ty, uint32_t fl, vir::Op *op)
 {
-    uint32_t w = VIR_INSN_FLAG_WIDTH_LOG2(fl);
+    uint32_t w = vir::insn_width_log2(fl);
 
     if (vir::type_is_vector(st) || vir::type_is_vector(ty)) {
         *op = vir::Op::Bitcast;
@@ -233,7 +233,7 @@ void mixed_settle(uint32_t nf)
 vir::Type load_carrier(const Field &g, const vir::Insn *in)
 {
     if (g.mixed && g.type == vir::Type::I64 &&
-        VIR_INSN_FLAG_WIDTH_LOG2(in->flags) < 3)
+        vir::insn_width_log2(in->flags) < 3)
         return vir::Type::I32;
     return g.type;
 }
@@ -526,7 +526,7 @@ uint32_t fields_find(const vir::Function *f, uint32_t *memset_count)
         if (g.type ==
             vir::Type::Void) { /* never stored: as the first load reads it */
             g.type = in->type;
-            if (VIR_INSN_FLAG_WIDTH_LOG2(in->flags) < 2 ||
+            if (vir::insn_width_log2(in->flags) < 2 ||
                 (in->flags & vir::VirInsnFlagMs))
                 g.type = vir::Type::I32;
         }
@@ -555,7 +555,7 @@ bool frontiers_build(const vir::Function *f)
             for (uint32_t i = 0; i < k[j].predecessor_count; i++) {
                 uint32_t r = vir::snapshot::predecessor(f, j, i);
 
-                while (r != k[j].immediate_dominator && r != VIR_BLOCK_NONE) {
+                while (r != k[j].immediate_dominator && r != vir::BLOCK_NONE) {
                     if (!pass) {
                         state.frontier_first[r + 1]++;
                     } else {
@@ -720,14 +720,14 @@ uint32_t zero_make(vir::Editor &ed, vir::Type ty, uint32_t at)
                      at);
 }
 
-/* field g's parameter at block b, or VIR_BLOCK_NONE */
+/* field g's parameter at block b, or vir::BLOCK_NONE */
 uint32_t parameter_of(uint32_t b, uint32_t g)
 {
     for (uint32_t j = state.phi_first[b];
          j < state.phi_first[b] + state.phi_count[b]; j++)
         if (state.phis_sorted[j].field == g)
             return state.phis_sorted[j].value;
-    return VIR_BLOCK_NONE;
+    return vir::BLOCK_NONE;
 }
 
 /* field g's value at the end of block b (b rebuilt already) */
@@ -741,7 +741,7 @@ uint32_t value_at_end(uint32_t b, uint32_t g)
             if (state.ends[j].field == g)
                 return state.ends[j].value;
         uint32_t p = parameter_of(b, g);
-        if (p != VIR_BLOCK_NONE)
+        if (p != vir::BLOCK_NONE)
             return p;
         if (b == 0)
             return state.zero[g];
@@ -754,7 +754,7 @@ uint32_t value_at_entry(uint32_t b, uint32_t g)
 {
     uint32_t p = parameter_of(b, g);
 
-    if (p != VIR_BLOCK_NONE)
+    if (p != vir::BLOCK_NONE)
         return p;
     if (b == 0)
         return state.zero[g];
@@ -1274,7 +1274,7 @@ bool slot_promotion_run(vir::Function *f, vir::PassContext *ctx)
             state.phis[j];
     }
     for (uint32_t b = 0; b < f->block_count; b++)
-        if (k[b].parameter_count + state.phi_count[b] > VIR_MAX_BPARAM)
+        if (k[b].parameter_count + state.phi_count[b] > vir::MAX_BPARAM)
             return false;
     /* the rebuild, in dominator preorder */
     for (uint32_t b = 0; b < f->block_count; b++) {

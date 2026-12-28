@@ -128,7 +128,7 @@ struct PairFinder {
     }
     uint32_t depth_of(uint32_t b) const
     {
-        if (loops.inner[b] == VIR_BLOCK_NONE)
+        if (loops.inner[b] == vir::BLOCK_NONE)
             return 0;
         return loops.loops[loops.inner[b]].depth;
     }
@@ -247,7 +247,7 @@ uint32_t lanes_make(const HalfBuilder &make, uint32_t both)
 uint32_t both_loaded(const HalfBuilder &make, uint32_t v)
 {
     const vir::Insn from = make.ed->f->insns[v];
-    uint32_t alignment = VIR_INSN_FLAG_ALIGN_LOG2(from.flags);
+    uint32_t alignment = vir::insn_align_log2(from.flags);
 
     if (!alignment)
         alignment = 2;

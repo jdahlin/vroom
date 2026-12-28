@@ -113,7 +113,7 @@ inline void virbuild_value_unwritten(const VirbuildLowering *d, uint32_t i)
 /* the chases, the layout, then each block in it that is not chased away, then after_blocks */
 VPRIV void virbuild_lower_body(const VirbuildLowering *d);
 /* shrink-wrapping (SPEC-vir.md 15.12): the layout with the blocks in front of the save point first,
-   then it and what it dominates, the prologue between them.  VIR_BLOCK_NONE where that cannot be:
+   then it and what it dominates, the prologue between them.  vir::BLOCK_NONE where that cannot be:
    from behind the save point only a block that returns may be reached in front of it */
 VPRIV uint32_t virbuild_save_point_order(const VirbuildLowering *d,
                                          uint32_t save);

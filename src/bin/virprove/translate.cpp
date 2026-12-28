@@ -194,7 +194,7 @@ AddressSum address_sum(const vir::Function &f, uint32_t v, unsigned depth)
         return {.constant = constant_bits(in)};
     if (in.op == vir::Op::P2i)
         return {.factors = {{in.a, 1}}};
-    if (in.op == vir::Op::Ext && VIR_INSN_FLAG_WIDTH_LOG2(in.flags) == 3)
+    if (in.op == vir::Op::Ext && vir::insn_width_log2(in.flags) == 3)
         return address_sum(f, in.a, depth - 1);
     if (in.op == vir::Op::Neg)
         return sum_combine({}, address_sum(f, in.a, depth - 1), -uint64_t{1});
@@ -306,7 +306,7 @@ unsigned access_bytes(vir::Type value_type, uint32_t flags)
         const Lanes lanes = lanes_of(value_type);
         return lanes.count * lanes.bits / 8;
     }
-    return 1u << VIR_INSN_FLAG_WIDTH_LOG2(flags);
+    return 1u << vir::insn_width_log2(flags);
 }
 
 /* ---- the signature's groups ---- */
@@ -320,7 +320,7 @@ Group signature_group(const vir::Function &f, uint32_t signature,
 {
     /* the header, the result group, then the arguments' */
     uint32_t at = signature + 1;
-    if (group != VIR_GROUP_RESULT)
+    if (group != vir::GROUP_RESULT)
         at += 2 + 2 * group;
     return {.word0 = f.extra[at], .word1 = f.extra[at + 1]};
 }
@@ -328,10 +328,10 @@ Group signature_group(const vir::Function &f, uint32_t signature,
 /* an integer of at most 4 bytes in a register, which leaves the upper half unspecified (9) */
 bool is_word(const Group &group)
 {
-    const uint32_t size = VIR_GROUP_SIZE(group.word1);
-    return VIR_GROUP_KIND(group.word0) == vir::VirGroupReg &&
-           VIR_GROUP_PIECE_COUNT(group.word0) == 1 &&
-           VIR_GROUP_CLASS(group.word0, 0) == vir::VirClassInt && size &&
+    const uint32_t size = vir::group_size(group.word1);
+    return vir::group_kind(group.word0) == vir::VirGroupReg &&
+           vir::group_piece_count(group.word0) == 1 &&
+           vir::group_class(group.word0, 0) == vir::VirClassInt && size &&
            size <= 4;
 }
 
@@ -769,7 +769,7 @@ void Translator::interface_make()
         out_.addConstant(std::move(made));
     }
     const uint32_t header = f_.extra[f_.signature];
-    if (VIR_SIGNATURE_IS_VARIADIC(header))
+    if (vir::signature_is_variadic(header))
         throw Unsupported("variadic function");
     const auto add = [&](uint32_t group, uint32_t piece, IR::Type &type,
                          ParamAttrs attributes) {
@@ -780,12 +780,12 @@ void Translator::interface_make()
         params_[{group, piece}] = made.get();
         out_.addInput(std::move(made));
     };
-    const Group result = signature_group(f_, f_.signature, VIR_GROUP_RESULT);
-    if (VIR_GROUP_KIND(result.word0) == vir::VirGroupSret)
-        add(VIR_GROUP_RESULT, 0, pointer_type(), {});
-    for (uint32_t g = 0; g < VIR_SIGNATURE_GROUP_COUNT(header); g++) {
+    const Group result = signature_group(f_, f_.signature, vir::GROUP_RESULT);
+    if (vir::group_kind(result.word0) == vir::VirGroupSret)
+        add(vir::GROUP_RESULT, 0, pointer_type(), {});
+    for (uint32_t g = 0; g < vir::signature_group_count(header); g++) {
         const Group group = signature_group(f_, f_.signature, g);
-        if (VIR_GROUP_KIND(group.word0) == vir::VirGroupMem) {
+        if (vir::group_kind(group.word0) == vir::VirGroupMem) {
             const auto shared = shared_slots_.find(memory_parameter_id(g));
             if (shared != shared_slots_.end()) {
                 params_[{g, 0}] = shared->second;
@@ -795,13 +795,13 @@ void Translator::interface_make()
             ParamAttrs attributes;
             attributes.set(ParamAttrs::ByVal);
             attributes.set(ParamAttrs::Align);
-            attributes.blockSize = VIR_GROUP_SIZE(group.word1);
+            attributes.blockSize = vir::group_size(group.word1);
             attributes.align = std::max<uint64_t>(
-                uint64_t{1} << VIR_GROUP_ALIGN_LOG2(group.word1), 8);
+                uint64_t{1} << vir::group_align_log2(group.word1), 8);
             add(g, 0, pointer_type(), attributes);
             continue;
         }
-        for (uint32_t p = 0; p < VIR_GROUP_PIECE_COUNT(group.word0); p++) {
+        for (uint32_t p = 0; p < vir::group_piece_count(group.word0); p++) {
             const auto known = interface_.parameters.find({g, p});
             vir::Type type = vir::Type::I64; /* (neither function reads it) */
             if (known != interface_.parameters.end())
@@ -913,7 +913,7 @@ Value &Translator::load(const vir::Insn &in)
 {
     const unsigned bytes = access_bytes(in.type, in.flags);
     const uint64_t align =
-        aligned(in.a, uint64_t{1} << VIR_INSN_FLAG_ALIGN_LOG2(in.flags));
+        aligned(in.a, uint64_t{1} << vir::insn_align_log2(in.flags));
     Value &pointer = use(in.a);
     vir::Type read_as = in.type;
     if (read_as == vir::Type::Ptr)
@@ -956,7 +956,7 @@ void Translator::store(const vir::Insn &in)
     if (type == vir::Type::Ptr && interface_.pointers_are_words)
         value = &convert(*value, int_type(64), ConversionOp::Ptr2Int);
     const uint64_t align =
-        aligned(in.a, uint64_t{1} << VIR_INSN_FLAG_ALIGN_LOG2(in.flags));
+        aligned(in.a, uint64_t{1} << vir::insn_align_log2(in.flags));
     effect<IR::Store>(use(in.a), *value, align);
 }
 
@@ -966,7 +966,7 @@ void Translator::store(const vir::Insn &in)
    as well.  Addresses are passed as numbers, since a pass may find out what a loaded one points at. */
 Value *Translator::event(const vir::Insn &in, uint32_t v)
 {
-    const unsigned width = 8u << VIR_INSN_FLAG_WIDTH_LOG2(in.flags);
+    const unsigned width = 8u << vir::insn_width_log2(in.flags);
     const bool is_load = in.op == vir::Op::Load;
     const bool is_atomic = !is_load && in.op != vir::Op::Store;
     std::string name = "@vir.";
@@ -984,7 +984,7 @@ Value *Translator::event(const vir::Insn &in, uint32_t v)
         arguments.emplace_back(number, ParamAttrs());
     };
     if (is_atomic && in.op != vir::Op::Afence)
-        assume_aligned(in.a, uint64_t{1} << VIR_INSN_FLAG_ALIGN_LOG2(in.flags));
+        assume_aligned(in.a, uint64_t{1} << vir::insn_align_log2(in.flags));
     const std::array operands{in.a, in.b, in.c};
     const auto &kinds = vir::opcode_info(in.op).operand_kinds;
     for (size_t k = 0; k < operands.size(); k++) {
@@ -1099,16 +1099,16 @@ void Translator::function_call(const vir::Insn &in, uint32_t v)
         return;
     }
     const uint32_t header = f_.extra[in.b];
-    const Group result = signature_group(f_, in.b, VIR_GROUP_RESULT);
+    const Group result = signature_group(f_, in.b, vir::GROUP_RESULT);
     std::vector<std::pair<Value *, ParamAttrs>> arguments;
     uint32_t at = in.c + 1;
-    if (VIR_GROUP_KIND(result.word0) == vir::VirGroupSret)
+    if (vir::group_kind(result.word0) == vir::VirGroupSret)
         arguments.emplace_back(&use(f_.extra[at++]), ParamAttrs());
-    for (uint32_t g = 0; g < VIR_SIGNATURE_GROUP_COUNT(header); g++) {
+    for (uint32_t g = 0; g < vir::signature_group_count(header); g++) {
         const Group group = signature_group(f_, in.b, g);
-        if (VIR_GROUP_KIND(group.word0) == vir::VirGroupMem) {
+        if (vir::group_kind(group.word0) == vir::VirGroupMem) {
             /* the callee gets a copy: what it holds is the argument */
-            const uint32_t size = VIR_GROUP_SIZE(group.word1);
+            const uint32_t size = vir::group_size(group.word1);
             if (size > 128)
                 throw Unsupported("large argument in memory");
             if (size) {
@@ -1126,7 +1126,7 @@ void Translator::function_call(const vir::Insn &in, uint32_t v)
                                    ParamAttrs());
             continue;
         }
-        for (uint32_t p = 0; p < VIR_GROUP_PIECE_COUNT(group.word0); p++)
+        for (uint32_t p = 0; p < vir::group_piece_count(group.word0); p++)
             arguments.emplace_back(&argument(in, at++ - in.c - 1),
                                    ParamAttrs());
     }
@@ -1134,10 +1134,10 @@ void Translator::function_call(const vir::Insn &in, uint32_t v)
     std::vector<IR::Type *> members;
     IR::Type *type = &IR::Type::voidTy;
     if (in.type == vir::Type::Multi) {
-        const uint32_t pieces = VIR_GROUP_PIECE_COUNT(result.word0);
+        const uint32_t pieces = vir::group_piece_count(result.word0);
         for (uint32_t p = 0; p < pieces; p++)
             members.push_back(
-                &type_of(type_of_class(VIR_GROUP_CLASS(result.word0, p))));
+                &type_of(type_of_class(vir::group_class(result.word0, p))));
         for (uint32_t k = v + 1; k < f_.insn_count; k++) {
             if (insn(k).op == vir::Op::Proj && insn(k).a == v)
                 members[insn(k).b] = &type_of(insn(k).type);
@@ -1568,7 +1568,7 @@ Value *Translator::value_translate(const vir::Insn &in, uint32_t v)
                                   IR::UnaryOp::BSwap);
     case vir::Op::Ext: {
         Value &low =
-            resize(use(in.a), 8u << VIR_INSN_FLAG_WIDTH_LOG2(in.flags), false);
+            resize(use(in.a), 8u << vir::insn_width_log2(in.flags), false);
         return &resize(low, type_of(in.type).bits(),
                        in.flags & vir::VirInsnFlagMs);
     }
@@ -1790,15 +1790,14 @@ void Translator::insn_translate(uint32_t v)
             throw Unsupported("volatile memcpy");
         effect<IR::Memcpy>(
             use(in.a), use(in.b), use(in.c),
-            aligned(in.a, uint64_t{1} << VIR_INSN_FLAG_ALIGN_LOG2(in.flags)),
-            aligned(in.b,
-                    uint64_t{1} << VIR_INSN_FLAG_SOURCE_ALIGN_LOG2(in.flags)),
+            aligned(in.a, uint64_t{1} << vir::insn_align_log2(in.flags)),
+            aligned(in.b, uint64_t{1} << vir::insn_source_align_log2(in.flags)),
             false, IR::TailCallInfo());
         return;
     case vir::Op::Memset:
         effect<IR::Memset>(
             use(in.a), resize(use(in.b), 8, false), use(in.c),
-            aligned(in.a, uint64_t{1} << VIR_INSN_FLAG_ALIGN_LOG2(in.flags)),
+            aligned(in.a, uint64_t{1} << vir::insn_align_log2(in.flags)),
             IR::TailCallInfo());
         return;
     case vir::Op::Call:
@@ -1919,14 +1918,14 @@ void Interface::slots_add(const vir::Function &f,
         }
     }
     const uint32_t header = f.extra[f.signature];
-    for (uint32_t g = 0; g < VIR_SIGNATURE_GROUP_COUNT(header); g++) {
+    for (uint32_t g = 0; g < vir::signature_group_count(header); g++) {
         const Group group = signature_group(f, f.signature, g);
-        if (VIR_GROUP_KIND(group.word0) == vir::VirGroupMem)
+        if (vir::group_kind(group.word0) == vir::VirGroupMem)
             slots.try_emplace(
                 memory_parameter_id(g),
-                SharedSlot{.size = VIR_GROUP_SIZE(group.word1),
+                SharedSlot{.size = vir::group_size(group.word1),
                            .align = std::max(
-                               1u << VIR_GROUP_ALIGN_LOG2(group.word1), 8u)});
+                               1u << vir::group_align_log2(group.word1), 8u)});
     }
     constexpr uint32_t none = UINT32_MAX;
     std::vector<uint32_t> based(f.insn_count, none); /* a slot's id */
@@ -1979,7 +1978,7 @@ uint32_t sure_alignment(const vir::Function &f, uint32_t symbol)
             (in.flags & vir::VirInsnFlagVol))
             break;
         const vir::Insn &address = f.insns[in.a];
-        const uint32_t claim = 1u << VIR_INSN_FLAG_ALIGN_LOG2(in.flags);
+        const uint32_t claim = 1u << vir::insn_align_log2(in.flags);
         if (address.op == vir::Op::Symaddr && address.a == symbol &&
             constant_bits(address) % claim == 0)
             align = std::max(align, claim);
@@ -1994,7 +1993,7 @@ unsigned bits_returned(const vir::Function &f, const vir::Insn &in)
         return 8;
     if (in.flags & vir::VirInsnFlagNarrowHalf)
         return 16;
-    if (is_word(signature_group(f, f.signature, VIR_GROUP_RESULT)))
+    if (is_word(signature_group(f, f.signature, vir::GROUP_RESULT)))
         return 32;
     return 64;
 }
@@ -2160,7 +2159,7 @@ void Interface::add(const vir::Function &f, const vir::Unit &u,
             if (in.op == vir::Op::Store)
                 type = f.insns[in.b].type;
             const unsigned bytes = access_bytes(type, in.flags);
-            if (uint64_t{1} << VIR_INSN_FLAG_ALIGN_LOG2(in.flags) < bytes)
+            if (uint64_t{1} << vir::insn_align_log2(in.flags) < bytes)
                 one_width = false;
             if (width && width != bytes)
                 one_width = false;

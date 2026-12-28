@@ -60,7 +60,7 @@ VPRIV bool x64_vir_value_is_supported(const vir::Function *f, uint32_t v)
     case vir::Op::Axadd:
     case vir::Op::
         Axchg: /* (narrower: the instruction at its width, then an extension) */
-        return (1 << VIR_INSN_FLAG_WIDTH_LOG2(i->flags)) <=
+        return (1 << vir::insn_width_log2(i->flags)) <=
                x64_vir_type_size(i->type);
     case vir::Op::Popcnt:
         return true; /* (the target's POPCNT: x64_vir_function_lower checks it) */
@@ -454,7 +454,8 @@ VPRIV bool x64_vir_next_reads_memory(X64VirContext *context, uint32_t b,
     const vir::Function *f = context->function;
 
     if (v + 1 >= f->blocks[b].first + f->blocks[b].insn_count ||
-        context->uses[v] != 1 || context->allocation->slot[v] != VIR_BLOCK_NONE)
+        context->uses[v] != 1 ||
+        context->allocation->slot[v] != vir::BLOCK_NONE)
         return false;
     const vir::Insn &next = f->insns[v + 1];
     const uint32_t size = vir::type_size(f->insns[v].type);
@@ -508,7 +509,7 @@ VPRIV uint32_t x64_vir_broadcast_embeds(X64VirContext *context, uint32_t b,
                                         uint32_t v, int base, int index)
 {
     const vir::Insn &load = context->function->insns[v];
-    const uint32_t lane = 1U << VIR_INSN_FLAG_WIDTH_LOG2(load.flags);
+    const uint32_t lane = 1U << vir::insn_width_log2(load.flags);
 
     if (vir::type_is_vector(load.type) ||
         !x64_vir_next_reads_memory(context, b, v + 1, lane) ||
@@ -525,7 +526,7 @@ VPRIV bool x64_vir_memory_address_fold(X64VirContext *context, uint32_t b,
     return v + 1 < context->function->blocks[b].first +
                        context->function->blocks[b].insn_count &&
            context->uses[v] == 1 &&
-           context->allocation->slot[v] == VIR_BLOCK_NONE &&
+           context->allocation->slot[v] == vir::BLOCK_NONE &&
            context->function->insns[v + 1].a == v &&
            (context->function->insns[v + 1].op == vir::Op::Load ||
             context->function->insns[v + 1].op == vir::Op::Store) &&
@@ -543,7 +544,7 @@ VPRIV bool x64::vir_memory_offset_fold(X64VirContext *context, uint32_t b,
 
     return v + 2 < f->blocks[b].first + f->blocks[b].insn_count &&
            context->uses[v] == 1 &&
-           context->allocation->slot[v] == VIR_BLOCK_NONE &&
+           context->allocation->slot[v] == vir::BLOCK_NONE &&
            f->insns[v + 1].op == vir::Op::Ptradd && f->insns[v + 1].a == v &&
            x64_vir_value_immediate(f, f->insns[v + 1].b, k) &&
            *k == static_cast<int32_t>(*k) &&
@@ -587,7 +588,7 @@ static bool vir_broadcast_load_fold(X64VirContext *context, uint32_t b,
 
     if ((load->flags & vir::VirInsnFlagVol) ||
         v + 1 >= f->blocks[b].first + f->blocks[b].insn_count ||
-        context->allocation->slot[v] != VIR_BLOCK_NONE ||
+        context->allocation->slot[v] != vir::BLOCK_NONE ||
         !x64_vir_edits_spare(context, b, v + 1, base, index))
         return false;
     const vir::Insn *next = &f->insns[v + 1];
@@ -601,7 +602,7 @@ static bool vir_broadcast_load_fold(X64VirContext *context, uint32_t b,
     if (context->uses[v] != uses)
         return false;
     return vir_broadcast_lane(x64_x86_code_mnemonic(next->c)) ==
-           1 << VIR_INSN_FLAG_WIDTH_LOG2(load->flags);
+           1 << vir::insn_width_log2(load->flags);
 }
 } // namespace x64
 
@@ -668,7 +669,7 @@ VPRIV bool x64_vir_vector_load_fold(X64VirContext *context, uint32_t b,
             (load->flags & vir::VirInsnFlagVol) ||
             v + 1 >= f->blocks[b].first + f->blocks[b].insn_count ||
             context->uses[v] != 1 ||
-            context->allocation->slot[v] != VIR_BLOCK_NONE ||
+            context->allocation->slot[v] != vir::BLOCK_NONE ||
             !x64_vir_edits_spare(context, b, v + 1, base, index))
             return false;
         const vir::Insn *use = &f->insns[v + 1];
@@ -689,7 +690,7 @@ VPRIV bool x64_vir_vector_load_fold(X64VirContext *context, uint32_t b,
     /* (SSE's operands are aligned; -O0 has clang's loads) */
     return (vir::type_size(load->type) > 16 ||
             (context->context->unit->options->opt &&
-             (VIR_INSN_FLAG_ALIGN_LOG2(load->flags) >= 4 ||
+             (vir::insn_align_log2(load->flags) >= 4 ||
               vir_address_is_aligned(context, load->a)))) &&
            !(load->flags & vir::VirInsnFlagVol) &&
            x64_vir_next_reads_memory(context, b, v, 0) &&
@@ -708,7 +709,7 @@ VPRIV bool x64::vir_folds_into_next(X64VirContext *context, uint32_t b,
 
     return v + 1 < f->blocks[b].first + f->blocks[b].insn_count &&
            context->uses[v] == 1 &&
-           context->allocation->slot[v] == VIR_BLOCK_NONE &&
+           context->allocation->slot[v] == vir::BLOCK_NONE &&
            f->insns[v + 1].a == v &&
            x64_vir_fold_edits_check(context, b, v + 1, X64RegisterNone);
 }
@@ -767,7 +768,7 @@ static uint32_t vir_parameter_block(const vir::Function *f, uint32_t v)
             hi = m;
     }
     if (!lo || v - f->blocks[lo - 1].first >= f->blocks[lo - 1].parameter_count)
-        return VIR_BLOCK_NONE;
+        return vir::BLOCK_NONE;
     return lo - 1;
 }
 
@@ -779,7 +780,7 @@ static bool vir_parameter_incoming_all(const vir::Function *f, uint32_t v,
 {
     uint32_t b = vir_parameter_block(f, v);
 
-    if (b == VIR_BLOCK_NONE || !f->blocks[b].predecessor_count)
+    if (b == vir::BLOCK_NONE || !f->blocks[b].predecessor_count)
         return false;
     uint32_t pos = v - f->blocks[b].first;
     for (uint32_t j = 0; j < f->blocks[b].predecessor_count; j++) {
@@ -810,7 +811,7 @@ static bool vir_fits_unsigned(const vir::Function *f, uint32_t v,
 VPRIV bool x64_vir_value_fits_unsigned(const vir::Function *f, uint32_t v,
                                        unsigned width)
 {
-    return x64::vir_fits_unsigned(f, v, VIR_BLOCK_NONE, width, 4);
+    return x64::vir_fits_unsigned(f, v, vir::BLOCK_NONE, width, 4);
 }
 
 namespace x64
@@ -824,7 +825,7 @@ static bool vir_fits_unsigned(const vir::Function *f, uint32_t v,
     if (i->op == vir::Op::Bparam) {
         if (!depth || (i->type != vir::Type::I32 && i->type != vir::Type::I64))
             return false;
-        if (origin == VIR_BLOCK_NONE)
+        if (origin == vir::BLOCK_NONE)
             origin = v;
         return vir_parameter_incoming_all(f, v, origin, [&](uint32_t arg) {
             return vir_fits_unsigned(f, arg, origin, width, depth - 1);
@@ -833,7 +834,7 @@ static bool vir_fits_unsigned(const vir::Function *f, uint32_t v,
 
     if (i->op == vir::Op::Load)
         return !(i->flags & (vir::VirInsnFlagMs | vir::VirInsnFlagVol)) &&
-               (1u << VIR_INSN_FLAG_WIDTH_LOG2(i->flags)) <= width &&
+               (1u << vir::insn_width_log2(i->flags)) <= width &&
                (i->type == vir::Type::I32 || i->type == vir::Type::I64);
     if (i->op == vir::Op::And && (x64_vir_value_immediate(f, i->b, &mask) ||
                                   x64_vir_value_immediate(f, i->a, &mask)))
@@ -859,7 +860,7 @@ static bool vir_upper_half_is_clear(const vir::Function *f, uint32_t v,
     case vir::Op::Bparam:
         if (!depth)
             return false;
-        if (origin == VIR_BLOCK_NONE)
+        if (origin == vir::BLOCK_NONE)
             origin = v;
         return vir_parameter_incoming_all(f, v, origin, [&](uint32_t arg) {
             return vir_upper_half_is_clear(f, arg, origin, depth - 1);
@@ -1034,7 +1035,7 @@ VPRIV bool vir_shift_is_narrow(X64VirContext *context, uint32_t b, uint32_t v,
            x64_vir_value_immediate(f, i->b, k) && *k > 0 && *k < 32 &&
            v + 1 < f->blocks[b].first + f->blocks[b].insn_count &&
            context->uses[v] == 1 &&
-           context->allocation->slot[v] == VIR_BLOCK_NONE &&
+           context->allocation->slot[v] == vir::BLOCK_NONE &&
            f->insns[v + 1].op == vir::Op::And && f->insns[v + 1].a == v &&
            x64_vir_value_immediate(f, f->insns[v + 1].b, &m) && m >= 0 &&
            m < INT64_C(1) << (32 - *k);
@@ -1054,11 +1055,11 @@ VPRIV bool vir_half_is_swapped(const X64VirContext *context, uint32_t b,
         return false;
     const vir::Insn &shift = f->insns[v + 1], &half = f->insns[in.a];
     return context->uses[v] == 1 &&
-           context->allocation->slot[v] == VIR_BLOCK_NONE &&
+           context->allocation->slot[v] == vir::BLOCK_NONE &&
            shift.op == vir::Op::Lshr && shift.a == v &&
            x64_vir_value_immediate(f, shift.b, &k) && k == 16 &&
            half.op == vir::Op::Load && !(half.flags & vir::VirInsnFlagMs) &&
-           VIR_INSN_FLAG_WIDTH_LOG2(half.flags) == 1;
+           vir::insn_width_log2(half.flags) == 1;
 }
 
 /* v, the low 32 bits of a value with zeros above, is read by the next instruction alone, which
@@ -1075,8 +1076,8 @@ VPRIV bool vir_extension_is_shifted(const X64VirContext *context, uint32_t b,
     const vir::Insn &shift = f->insns[v + 1];
     return in.op == vir::Op::Ext && in.type == vir::Type::I64 &&
            !(in.flags & vir::VirInsnFlagMs) &&
-           VIR_INSN_FLAG_WIDTH_LOG2(in.flags) == 2 && context->uses[v] == 1 &&
-           context->allocation->slot[v] == VIR_BLOCK_NONE &&
+           vir::insn_width_log2(in.flags) == 2 && context->uses[v] == 1 &&
+           context->allocation->slot[v] == vir::BLOCK_NONE &&
            shift.op == vir::Op::Lshr && shift.a == v &&
            x64_vir_value_immediate(f, shift.b, &k) && k > 0 && k < 32;
 }
@@ -1143,7 +1144,7 @@ VPRIV uint32_t vir_rmw_match(X64VirContext *context, uint32_t b, uint32_t v)
     if (load->op != vir::Op::Load ||
         (load->type != vir::Type::I32 && load->type != vir::Type::I64) ||
         (load->flags & vir::VirInsnFlagVol) || context->uses[v] != 1 ||
-        context->allocation->slot[v] != VIR_BLOCK_NONE ||
+        context->allocation->slot[v] != vir::BLOCK_NONE ||
         v + 2 >= f->blocks[b].first + f->blocks[b].insn_count)
         return 0;
     const vir::Insn *op = &f->insns[v + 1], *store = &f->insns[v + 2];
@@ -1154,7 +1155,7 @@ VPRIV uint32_t vir_rmw_match(X64VirContext *context, uint32_t b, uint32_t v)
     if (!commutes && op->op != vir::Op::Sub)
         return 0;
     if (op->type != load->type || op->a == op->b || context->uses[v + 1] != 1 ||
-        context->allocation->slot[v + 1] != VIR_BLOCK_NONE ||
+        context->allocation->slot[v + 1] != vir::BLOCK_NONE ||
         !(op->a == v || (commutes && op->b == v)) || (op->b == v && !commutes))
         return 0;
     /* (address-sink and address cloning give the store a computation of its own, equal to
@@ -1164,7 +1165,7 @@ VPRIV uint32_t vir_rmw_match(X64VirContext *context, uint32_t b, uint32_t v)
     while (at < end && at - (v + 2) < RMW_ADDRESS_INSNS &&
            f->insns[at].op != vir::Op::Store) {
         if (context->uses[at] != 1 ||
-            context->allocation->slot[at] != VIR_BLOCK_NONE)
+            context->allocation->slot[at] != vir::BLOCK_NONE)
             return 0;
         at++;
     }
@@ -1179,11 +1180,11 @@ VPRIV uint32_t vir_rmw_match(X64VirContext *context, uint32_t b, uint32_t v)
              at - (v + 2)))
         return 0;
     /* (the width of the store selected, not of the address clone in front of it) */
-    unsigned width = 1u << VIR_INSN_FLAG_WIDTH_LOG2(store->flags);
+    unsigned width = 1u << vir::insn_width_log2(store->flags);
     if (store->op != vir::Op::Store || (store->flags & vir::VirInsnFlagVol) ||
         (at == v + 2 && store->a != load->a) || store->b != v + 1 ||
         vir::type_is_vector(f->insns[v + 1].type) ||
-        width > (1u << VIR_INSN_FLAG_WIDTH_LOG2(load->flags)) ||
+        width > (1u << vir::insn_width_log2(load->flags)) ||
         width > static_cast<unsigned>(x64_vir_type_size(load->type)))
         return 0;
     uint32_t other = op->b;
@@ -1217,7 +1218,7 @@ uint32_t vir_block_reader(vir::Function *f, uint32_t b, uint32_t v)
 bool vir_value_read_once(const X64VirContext *context, uint32_t v)
 {
     return context->uses[v] == 1 &&
-           context->allocation->slot[v] == VIR_BLOCK_NONE;
+           context->allocation->slot[v] == vir::BLOCK_NONE;
 }
 } // namespace
 
@@ -1283,7 +1284,7 @@ VPRIV bool vir_value_dies_at_reader(X64VirContext *context, uint32_t b,
 
 VPRIV bool x64_vir_value_upper_half_is_clear(const vir::Function *f, uint32_t v)
 {
-    return x64::vir_upper_half_is_clear(f, v, VIR_BLOCK_NONE, 4);
+    return x64::vir_upper_half_is_clear(f, v, vir::BLOCK_NONE, 4);
 }
 
 /* Whether an i32 holder already has the physical sign extension required
@@ -1297,8 +1298,8 @@ VPRIV bool x64_vir_value_is_sign_extended(X64VirContext *context, uint32_t v)
         return false;
     if ((source->op == vir::Op::Load || source->op == vir::Op::Ext) &&
         (source->flags & vir::VirInsnFlagMs) &&
-        VIR_INSN_FLAG_WIDTH_LOG2(source->flags) <= 2 &&
-        context->allocation->slot[v] == VIR_BLOCK_NONE)
+        vir::insn_width_log2(source->flags) <= 2 &&
+        context->allocation->slot[v] == vir::BLOCK_NONE)
         return true;
     return x64_vir_value_upper_half_is_clear(context->function, v) &&
            !(vir::value_possible_bits(context->function, v, 8) >> 31);
@@ -1315,7 +1316,7 @@ VPRIV bool vir_store_immediate(const vir::Function *f, const vir::Insn *i,
 
     if (i->op != vir::Op::Store || !x64_vir_value_immediate(f, i->b, &k))
         return false;
-    unsigned width = 1u << VIR_INSN_FLAG_WIDTH_LOG2(i->flags);
+    unsigned width = 1u << vir::insn_width_log2(i->flags);
     if (width == 1)
         k = static_cast<int8_t>(k);
     else if (width == 2)
@@ -1387,7 +1388,7 @@ VPRIV void x64_vir_words_note(X64VirContext *context, const vir::Insn &in)
     if (to.op != vir::Op::Slotaddr)
         return;
     const bool words =
-        (in.op == vir::Op::Store && VIR_INSN_FLAG_WIDTH_LOG2(in.flags) == 3) ||
+        (in.op == vir::Op::Store && vir::insn_width_log2(in.flags) == 3) ||
         x64_vir_copies_words(context, in);
     uint64_t &noted = context->slots_of_words[to.a / 64 % 2];
     const uint64_t bit = uint64_t{1} << to.a % 64;
@@ -1610,7 +1611,7 @@ VPRIV uint8_t x64_vir_condition_lower(X64VirContext *context, uint32_t b,
     if (flags) {
         cc = e->x64_context->records[context->setcc_record].condition;
         if (context->uses[value] == reads &&
-            context->allocation->slot[value] == VIR_BLOCK_NONE &&
+            context->allocation->slot[value] == vir::BLOCK_NONE &&
             (reads == 1 || !setcc_is_read(context))) {
             x64::vir_setcc_take_back(context, value);
         }
