@@ -341,8 +341,12 @@ VPRIV VNOINLINE void token_expanded_next_slow(pp::Context *p, pp::Ptok *t,
             (t->flags & pp::PpTokenFlagNoExpand))
             return;
         e = pp::macro_read_token(p, t, 0);
-        if (!e) [[likely]]
+        if (!e) [[likely]] {
+            /* (after a macro that is nothing, as any other identifier) */
+            if (p->identifier_hooks) [[unlikely]]
+                pp::identifier_hooks_run(p, t);
             return;
+        }
     }
 }
 
