@@ -160,7 +160,7 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
     bool nostartfiles = false, nostdlibxx = false, pthread = false,
          strip = false, verbose = false;
     bool rdynamic = false, static_libgcc = false, libcxx = false;
-    bool static_libstdcxx = false, relocatable = false;
+    bool static_libstdcxx = false, relocatable = false, static_pie = false;
     size_t commas = 0;
     bool cxx = called_as_cxx(argv[0]);
     /* an @file's words go through the same -Wl, and input handling */
@@ -209,6 +209,8 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
             pie = false;
         else if (!strcmp(a, "-pie"))
             pie = true;
+        else if (!strcmp(a, "-static-pie"))
+            static_pie = true;
         else if (!strcmp(a, "-nostdlib"))
             nostdlib = true;
         else if (!strcmp(a, "-nodefaultlibs"))
@@ -250,6 +252,9 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
                        "yet (vlink links arm64 executables only)\n");
         return 1;
     }
+    if (static_pie)
+        dprintf(errfd, "vcc: warning: -static-pie is not implemented yet: the "
+                       "program is linked dynamically\n");
     std::array<char, PATH_MAX> gcc{}, libc{};
 
     /* a Rust crate's sysroot is Rust's library: the C one is the host's */

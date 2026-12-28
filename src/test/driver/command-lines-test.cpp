@@ -397,13 +397,13 @@ void unchecked_bounds()
 
     CHECK(run({LINUX, "-x", "c++", "-c", "-fsanitize=array-bounds", "a.c"}) == 0);
     CHECK(contains("messages", said));
-    CHECK(run({LINUX, "-c", "-fsanitize=undefined", "-fsanitize-trap=undefined",
+    CHECK(run({LINUX, "-c", "-fsanitize=bounds", "-fsanitize-trap=undefined",
                "a.c"}) == 0);
     CHECK(contains("messages", said));
     /* it is an ordinary warning */
-    CHECK(run({LINUX, "-c", "-fsanitize=undefined", "-w", "a.c"}) == 0);
+    CHECK(run({LINUX, "-c", "-fsanitize=bounds", "-w", "a.c"}) == 0);
     CHECK(!contains("messages", said));
-    CHECK(run({LINUX, "-c", "-fsanitize=undefined", "-Werror", "a.c"}) != 0);
+    CHECK(run({LINUX, "-c", "-fsanitize=bounds", "-Werror", "a.c"}) != 0);
     CHECK(run({LINUX, "-x", "c++", "-c", "-fsanitize=undefined", "-Werror",
                "a.c"}) != 0);
     CHECK(run({LINUX, "-c", "-fsanitize=undefined", "-Werror",
@@ -415,9 +415,62 @@ void unchecked_bounds()
                    "a.c"}) == 0);
         CHECK(!contains("messages", "warning"));
     }
-    CHECK(run({LINUX, "-c", "-fsanitize=undefined", "-fno-sanitize=array-bounds",
+    CHECK(run({LINUX, "-c", "-fsanitize=bounds", "-fno-sanitize=array-bounds",
                "a.c"}) == 0);
     CHECK(!contains("messages", "warning"));
+}
+
+/* an option of clang's that is not implemented, and changes what one gets, says so */
+void unimplemented_options()
+{
+    struct Case {
+        const char *option, *off, *said;
+    };
+    static const auto cases = std::to_array<Case>({
+        {"-fsanitize=address", "-fno-sanitize=address",
+         "warning: -fsanitize=address is not implemented yet: nothing is checked"},
+        {"-fsanitize=leak,thread", "-fno-sanitize=all",
+         "warning: -fsanitize=thread is not implemented yet: nothing is checked"},
+        {"-fsanitize=undefined", "-fno-sanitize=undefined,bounds",
+         "warning: -fsanitize=undefined is not implemented yet: nothing is checked"},
+        {"-flto=thin", "-fno-lto", "warning: -flto=thin is not implemented yet"},
+        {"-fopenmp", "-fno-openmp", "warning: -fopenmp is not implemented yet"},
+        {"-ftrapv", "-fno-trapv", "warning: -ftrapv is not implemented yet"},
+        {"-fprofile-use=x", "-fno-profile-use",
+         "warning: -fprofile-use=x is not implemented yet"},
+        {"-ftrivial-auto-var-init=pattern", "-ftrivial-auto-var-init=zero",
+         "warning: -ftrivial-auto-var-init=pattern is not implemented yet"},
+        {"--coverage", "-w", "warning: --coverage is not implemented yet"},
+        {"-gsplit-dwarf", "-gno-split-dwarf",
+         "warning: -gsplit-dwarf is not implemented yet"},
+    });
+
+    for (const Case &c : cases) {
+        for (const char *language : {"c", "c++"}) {
+            CHECK(run({LINUX, "-x", language, "-c", c.option, "a.c"}) == 0);
+            CHECK(contains("messages", c.said));
+            CHECK(run({LINUX, "-x", language, "-c", c.option, c.off, "a.c"}) == 0);
+            CHECK(!contains("messages", "warning"));
+        }
+    }
+    /* once, and not with array-bounds' own warning */
+    CHECK(run({LINUX, "-c", "-fsanitize=undefined", "a.c"}) == 0);
+    CHECK(!contains("messages", "array-bounds"));
+    CHECK(run({LINUX, "-x", "c++", "-c", "-fsanitize=undefined",
+               "-fsanitize-trap", "a.c"}) == 0);
+    CHECK(contains("messages", "only array bounds are checked"));
+
+    CHECK(run({LINUX, "-c", "-flto", "-Werror", "a.c"}) != 0);
+    CHECK(run({LINUX, "-c", "-flto", "-Werror",
+               "-Wno-unused-command-line-argument", "a.c"}) == 0);
+    /* what vcc does not know, or what changes nothing one can see, is silent */
+    CHECK(run({LINUX, "-c", "-funroll-loops", "-fno-plt", "-fnot-an-option",
+               "-fpatchable-function-entry=2", "a.c"}) == 0);
+    CHECK(!contains("messages", "warning"));
+    CHECK(run({"--target=aarch64-linux-gnu", "-c",
+               "-mbranch-protection=standard", "a.c"}) == 0);
+    CHECK(contains("messages",
+                   "warning: -mbranch-protection=standard is not implemented"));
 }
 
 } // namespace
@@ -486,5 +539,6 @@ int main(int argc, char **argv)
     precompiled_header();
     diagnostics_page();
     unchecked_bounds();
+    unimplemented_options();
     return check_failures != 0;
 }

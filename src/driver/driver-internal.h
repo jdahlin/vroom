@@ -48,6 +48,8 @@ struct InputWords {
     int count, inputs;
 };
 
+constexpr size_t max_unimplemented_options = 32;
+
 /* One job's parsed command line and the state its pieces share: what driver_job_run_one held as
    locals before it was cut by job (Q-drv-02). */
 struct Job {
@@ -185,6 +187,10 @@ struct Job {
         sanitize_array_bounds, sanitize_trap_array_bounds, token_hash,
         token_count_only, compare_no_cache, report_time, codegen_threads,
         emit_assembly, object_mode;
+    /* unimplemented-options.cpp: the arguments, by its table's row, and a bit
+       for each -fsanitize= name */
+    std::array<const char *, max_unimplemented_options> unimplemented_options;
+    uint64_t unimplemented_sanitizers;
     const char *standard_version, *macos_minimum_version;
     int fast_math, no_fp_contract, rounding_math, strict_exceptions;
     int macos_minimum_source, unsigned_char,
@@ -271,6 +277,10 @@ VPRIV int cmdline_check(driver::Job *job, int outfd);
 VPRIV bool option_value_follows(const char *a);
 /* optimization.c */
 VPRIV int optimization_level(const char *s);
+VPRIV void unimplemented_option_note(driver::Job *job, const char *argument);
+VPRIV void unimplemented_options_report(const driver::Job *job, pp::Context *p);
+/* -fsanitize=undefined is given, and reported as unimplemented */
+VPRIV bool sanitizes_undefined(const driver::Job *job);
 VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,
                     const char *output, int argc, char **argv);
 VPRIV int pch_use(Job *job);

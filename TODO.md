@@ -1425,8 +1425,9 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   macOS (`link-darwin.cpp`) and Windows, and CMake accepts `v++`.
   *Validate:* T11: an autoconf project (e.g. GNU hello) configures and builds
   with `CC=v++`, tests pass, on aarch64 Linux and macOS.
-- [ ] **Options accepted and ignored** [P] (`driver/cmdline.cpp`): `-fsanitize=*`, `-flto`, `-ftrapv`, `-coverage`,
-  `-mcmodel=large`, `-fopenmp` pragmas, unknown `-W`.  Every option is implemented, ignored with a written reason, or an
+- [ ] **Options accepted and ignored** [P] (`driver/cmdline.cpp`): those of clang's that change the result
+  (`-fsanitize=*`, `-flto`, `-ftrapv`, `-coverage`, `-fopenmp`, ...) are warned about
+  (`driver/unimplemented-options.cpp`); `-mcmodel=large` and unknown `-f` and `-W` are still silent.  Every option is implemented, ignored with a written reason, or an
   error.  *Validate:* T11, with a table made from clang's option list.
 - [ ] **Unknown `-f` options are accepted**: `-fno-enforce-eh-specs` (GCC's) and `-fnonsense` compile without a word;
   clang refuses them ("unknown argument"), and configure scripts ask that way what a compiler has (LibreOffice's
