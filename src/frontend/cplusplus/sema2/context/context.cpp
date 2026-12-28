@@ -290,6 +290,28 @@ uint64_t Context::WatchedText::reached(uint64_t section) const
     return context.prefix_order(section);
 }
 
+bool Context::WatchedText::may_count(uint32_t with, PrefixEntity one) const
+{
+    if (!with || one.number == UINT64_MAX)
+        return true;
+    const Declaration declared = context.declaration(
+        context.storage.declarations.told(static_cast<uint32_t>(one.number)));
+    context.aside(true);
+    const bool may =
+        context.may_match(declared, context.searches_with[with - 1]);
+    context.aside(false);
+    return may;
+}
+
+uint32_t Context::searched_with(const SearchedWith &operands)
+{
+    auto [number, is_new] =
+        searched_numbers.try_emplace(operands, searches_with.size() + 1);
+    if (is_new)
+        searches_with.append(operands);
+    return number->second;
+}
+
 /* the declaration in the text that `d` is made of */
 static Declaration written_origin(Declaration d)
 {
@@ -326,6 +348,35 @@ JudgedCandidate::~JudgedCandidate()
 {
     if (watch)
         (*watch).candidate_ends();
+}
+
+void Context::lacks(PrefixSearched searched) const
+{
+    /* (at the end of the unit every declaration is there:
+       Analysis::leading_declarations; finds_since.  What a template looks
+       up as at its definition is not) */
+    uint32_t from = searching.from;
+    if (waiting_body)
+        from = waiting_body->token;
+    if (!storage.watch || (early_definitions && from == UINT32_MAX))
+        return;
+    searched.with = searching.with;
+    (*storage.watch).lacks(searched, from);
+}
+
+void Context::searches(Scope region, Name name) const
+{
+    if (region.kind() == ScopeKind::Namespace)
+        lacks({.kind = PrefixSearched::Kind::Name,
+               .of = region.index().hashed(),
+               .name = name.hashed()});
+}
+
+void Context::searches_directives(Scope region) const
+{
+    if (region.kind() == ScopeKind::Namespace)
+        lacks({.kind = PrefixSearched::Kind::Directives,
+               .of = region.index().hashed()});
 }
 
 void Context::tell_use(Declaration used) const
@@ -490,6 +541,88 @@ bool Context::may_deduce(Specialization to, Type from) const
         return false;
     auto passed = from.as_class();
     return passed && may_derive_from(*passed, to.of());
+}
+
+bool Context::may_be_derived(Class derived, Class base) const
+{
+    if (!derived.is_defined() || Declaration(derived) == Declaration(base))
+        return true;
+    bool may = false;
+    for (BaseClass each : derived.bases())
+        may = may || may_be_derived(each.base, base);
+    return may;
+}
+
+bool Context::may_be_made(Class to) const
+{
+    if (!to.is_defined() || Declaration(to).is_pattern() ||
+        to.inherits_constructors())
+        return true;
+    for (Declaration d :
+         lookup_in(to.members(), Name::constructor_of(to.name()))) {
+        auto f = d.as_function();
+        if (!f)
+            return true;
+        /* (those of the class itself are what derived classes convert by) */
+        if (f->is_explicit() || f->parameters().empty())
+            continue;
+        auto first = (*f->parameters().begin()).type.as_reference();
+        auto same = first ? first->referred().as_class() : none_value;
+        if (!same || !(Declaration(*same) == Declaration(to)))
+            return true;
+    }
+    return false;
+}
+
+bool Context::may_match(Type to, Optional<StoredType> operand) const
+{
+    if (!operand)
+        return true;
+    Type from = bound_type(*operand);
+    if (from.is_dependent())
+        return true;
+    from = from.without_reference().unqualified();
+    if (auto reference = to.as_reference())
+        to = reference->referred();
+    if (to.as_array())
+        return true;
+    to = to.unqualified();
+    if (auto of = to.as_dependent_specialization())
+        return may_deduce(specialization(*of), from);
+    if (to.is_dependent())
+        return true;
+    const auto passed = from.as_class();
+    if (passed && may_convert(*passed))
+        return true;
+    if (auto c = to.as_class())
+        return (passed && may_be_derived(*passed, *c)) || may_be_made(*c);
+    if (to.is_enumeration())
+        return to == from;
+    return !passed;
+}
+
+bool Context::may_match(Declaration function, const SearchedWith &with) const
+{
+    auto f = function.as_function();
+    if (auto t = function.as_template(); t && t->pattern())
+        f = t->pattern()->as_function();
+    /* (++ and -- have an operand less than parameters) */
+    if (!f || !with.count || f->parameters().size() < with.count)
+        return !f || !with.count;
+    if (f->parameters().size() != with.count)
+        return with.count == 1 && f->parameters().size() == 2;
+    std::array<bool, 2> in_order = {true, true};
+    std::array<bool, 2> reversed = {true, true};
+    uint32_t i = 0;
+    for (Parameter parameter : f->parameters()) {
+        in_order[i] = may_match(parameter.type, with.operands[i]);
+        reversed[i] =
+            with.count == 2 && may_match(parameter.type, with.operands[1 - i]);
+        i++;
+    }
+    if (with.count == 1)
+        return in_order[0];
+    return (in_order[0] && in_order[1]) || (reversed[0] && reversed[1]);
 }
 
 /* the operator function may be viable for the operands: not one of another
@@ -1152,8 +1285,31 @@ Optional<Variable> Context::local_instance(Variable pattern,
 
 /* its name's chain in scope `in`: an overload set, or a declaration a
    later one hides */
+/* prefix-fact.h: `made` is found by the name in the namespace, and
+   ([namespace.def]/7) in those an inline one is of */
+void Context::tell_named(Scope in, Name name, DeclarationIndex made) const
+{
+    if (in.kind() != ScopeKind::Namespace)
+        return;
+    for (;;) {
+        (*storage.watch)
+            .gains({.kind = PrefixSearched::Kind::Name,
+                    .of = in.index().hashed(),
+                    .name = name.hashed()},
+                   Declaration(storage, made).watched());
+        auto owner = in.owner();
+        auto around = in.enclosing();
+        if (!owner || !around || !owner->as_namespace() ||
+            !owner->as_namespace()->is_inline())
+            return;
+        in = *around;
+    }
+}
+
 void Context::chain_name(ScopeIndex in, Name name, DeclarationIndex made)
 {
+    if (storage.watch) [[unlikely]]
+        tell_named(scope_at(in), name, made);
     if (auto same = storage.names_first(in, name)) {
         /* [basic.scope.hiding]/2: "A class name or enumeration name can be
            hidden by the name of a variable, data member, function, or
@@ -1225,6 +1381,9 @@ void Context::nominate(Namespace nominated, Location at)
                                          .before = next_declaration(),
                                          .next = here.directives,
                                          .token = token});
+    if (current.kind() == ScopeKind::Namespace)
+        gains(PrefixSearched::Kind::Directives, current.index().hashed(),
+              {.number = UINT64_MAX, .token = token});
 }
 
 DeclarationIndex Context::declared_after(UsingDirectiveIndex directive) const
@@ -2260,6 +2419,8 @@ Template Context::declare_partial_specialization(
     hide(declared);
     /* (the newest first: chosen by matching, in no order) */
     storage.templates[primary_record].first_partial = declared;
+    gains(PrefixSearched::Kind::Partial, primary.index().hashed(),
+          Declaration(storage, declared).watched());
     return {storage, declared};
 }
 

@@ -666,7 +666,9 @@ void TemplateRules::analyse_waiting(Function pattern)
     /* (before its analysis: an instantiation within it may read it) */
     context.waited_bodies.try_emplace(pattern.index().hashed(), waiting.next);
     Restore<Optional<Context::WaitedBody>> analysing(
-        context.waiting_body, Context::WaitedBody{.next = waiting.next});
+        context.waiting_body,
+        Context::WaitedBody{.next = waiting.next,
+                            .token = waiting.at.token_number()});
     DefinitionApart apart(context);
     /* (it is no part of the body whose instantiation needs it) */
     Restore<Optional<Function>> instantiated(context.body_instantiated,
@@ -790,7 +792,7 @@ bool TemplateRules::of_class_with_packs(Function used)
     for (Optional<Class> in = region.owner()->as_class(); in;) {
         Declaration declared(*in);
         Scope outer = declared.scope().outside_template_parameters();
-        for (Declaration d : context.lookup_in(outer, declared.name()))
+        for (Declaration d : context.declared_in(outer, declared.name()))
             if (auto t = d.as_template())
                 for (TemplateParameter parameter : t->parameters())
                     if (parameter.pack)
@@ -830,7 +832,7 @@ bool TemplateRules::kept_arguments(Template sibling, Function kept,
 bool TemplateRules::kept_constraints_hold(Template sibling, Function kept)
 {
     Template pattern = kept.specialization()->of();
-    for (Declaration d : context.lookup_in(sibling.scope(), pattern.name())) {
+    for (Declaration d : context.declared_in(sibling.scope(), pattern.name())) {
         Optional<Declaration> from = d.instantiated_from();
         if (!d.as_template() || !from || !(*from == Declaration(pattern)))
             continue;
@@ -2306,7 +2308,7 @@ Checked TemplateRules::instantiate_friends(Substitution &substitution,
         if (!earlier && !function->trailing_requires_clause()) {
             ParameterList list = context.parameter_list(*parameters);
             for (Declaration d :
-                 context.lookup_in(function->scope(), function->name()))
+                 context.declared_in(function->scope(), function->name()))
                 if (auto visible = d.as_function();
                     visible && !visible->specialization() &&
                     visible->parameters() == list)

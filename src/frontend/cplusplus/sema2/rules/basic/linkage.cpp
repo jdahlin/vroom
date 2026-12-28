@@ -125,7 +125,7 @@ static void c_candidates(const Context &context, Name name,
         (!in_global && !context.c_linkage()))
         return;
     if (!in_global)
-        for (Declaration d : context.lookup_in(global, name))
+        for (Declaration d : context.declared_in(global, name))
             found.append(d);
     for (DeclarationIndex i : context.namespaced_c)
         if (Declaration d = context.declaration(i);

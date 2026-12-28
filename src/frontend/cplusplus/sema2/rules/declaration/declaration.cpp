@@ -222,8 +222,11 @@ void DeclarationRules::linkage_specification(LinkageSpecification written)
         declaration(syntax::Declaration(body.contained));
         return;
     }
-    for (syntax::Declaration d : DeclarationSeq(body.contained).declarations())
+    for (syntax::Declaration d :
+         DeclarationSeq(body.contained).declarations()) {
+        context.begins(context.location(d));
         declaration(d);
+    }
 }
 
 } // namespace cplusplus::sema2

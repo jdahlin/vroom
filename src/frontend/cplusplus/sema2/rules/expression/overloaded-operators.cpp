@@ -279,6 +279,16 @@ ExpressionRules::operator_lookup(Location at, Name name,
     if (before)
         lookup.before(*before);
     EnteredScope written_in(context, from);
+    Context::Searching searching;
+    if (context.watch()) {
+        searching.with =
+            context.searched_with(ArgumentDependentLookup::searched_operands(
+                ArgumentDependentLookup::told_operands(context, operands),
+                operands.size()));
+        if (before)
+            searching.from = at.token_number();
+    }
+    Restore<Context::Searching> searched(context.searching, searching);
     return lookup.unqualified(name, at);
 }
 

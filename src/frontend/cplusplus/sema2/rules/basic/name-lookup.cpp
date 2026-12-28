@@ -131,6 +131,7 @@ void NameLookup::nominations(Scope directive, Scope region,
         if (!follows(region, written) || named == directive ||
             !nominated.known.insert(named.index()))
             continue;
+        context.searches_directives(named);
         nominated.list.append({.region = named,
                                .appears_in = common_namespace(directive, named),
                                .token = context.written_at(written),
@@ -144,8 +145,10 @@ void NameLookup::nominations(Scope directive, Scope region,
     }
     /* [namespace.def]/7: its inline namespaces' directives as its own */
     for (auto inner = region.first_inline_namespace(); inner;
-         inner = inner->next_inline())
+         inner = inner->next_inline()) {
+        context.searches_directives(inner->members());
         nominations(directive, inner->members(), nominated, through);
+    }
 }
 
 void NameLookup::found_through(const Nominations &nominated, uint32_t i) const
@@ -211,6 +214,7 @@ Analysed<LookupResult> NameLookup::unqualified(Name name, Location at)
         }
         if (members_ignored && region->kind() == ScopeKind::Class)
             continue;
+        context.searches_directives(*region);
         if (region->first_directive() || region->has_inline_namespaces())
             nominations(namespace_around(*region), *region, nominated);
         if (region->kind() != ScopeKind::Namespace || nominated.list.empty()) {
@@ -372,6 +376,7 @@ Analysed<LookupResult> NameLookup::in_namespace(Scope region, Name name,
                     (*context.watch()).uses_text(*searched[*by].token);
             continue;
         }
+        context.searches_directives(in);
         for (auto inner = in.first_inline_namespace(); inner;
              inner = inner->next_inline())
             if (known.insert(inner->members().index()))

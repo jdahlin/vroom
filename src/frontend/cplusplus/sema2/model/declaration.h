@@ -494,6 +494,7 @@ class Declaration : public Handle<DeclarationIndex>
     /* prefix-fact.h */
     PrefixEntity watched() const;
     void tell_defined_asked() const;
+    void tell_undefined_asked() const;
     /* [temp.dep.type]/1: declared in a template's definition: what it is
        is known in an instantiation alone (not of the declarations an
        instantiated body makes) */

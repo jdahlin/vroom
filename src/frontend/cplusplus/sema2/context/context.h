@@ -930,6 +930,7 @@ class Context : public Diagnostics
         const char *file(uint32_t token) const override;
         uint64_t section(uint32_t token) const override;
         uint64_t reached(uint64_t section) const override;
+        bool may_count(uint32_t with, PrefixEntity one) const override;
         const Context &context;
     };
     const WatchedText watched_text{*this};
@@ -954,6 +955,9 @@ class Context : public Diagnostics
             how = PrefixWatch::Again::Befriends;
         (*storage.watch)
             .named_again(earlier.index().hashed(), at.token_number(), how);
+        if (how == PrefixWatch::Again::Defines)
+            gains(PrefixSearched::Kind::Definition, earlier.index().hashed(),
+                  {.number = UINT64_MAX, .token = at.token_number()});
     }
     /* Storage::found_undefined */
     void collect_undefined(Optional<OwnedArray<DeclarationIndex> &> into)
@@ -993,6 +997,51 @@ class Context : public Diagnostics
             tell_use(used);
     }
     void tell_use(Declaration used) const;
+    /* prefix-fact.h: a search of the namespace `region` for the name; for its
+       using-directives */
+    void searches(Scope region, Name name) const;
+    void searches_directives(Scope region) const;
+    /* ... for the operator of an expression: its operands' types, as
+       EarlyLookup::operands */
+    struct SearchedWith {
+        uint32_t count = 0;
+        std::array<Optional<StoredType>, 2> operands = {};
+        bool operator==(const SearchedWith &) const = default;
+        uint32_t hashed() const
+        {
+            uint32_t number = common::hash_u64(count);
+            for (const Optional<StoredType> &type : operands)
+                number = common::hash_u64(common::pair_key(
+                    number, type ? type->hashed() : UINT32_MAX));
+            return number;
+        }
+    };
+    /* the number of it, from 1 on */
+    uint32_t searched_with(const SearchedWith &operands);
+    /* what the searches from here on are made with; and the token whose
+       place they are made at, when that is not here */
+    struct Searching {
+        uint32_t with = 0;
+        uint32_t from = UINT32_MAX;
+    };
+    Searching searching;
+    /* the function may be viable for the operands, in their order or the
+       other, by the parameters' types alone: nothing is instantiated to
+       tell, and what is not known may be */
+    bool may_match(Declaration function, const SearchedWith &with) const;
+    bool may_match(Type to, Optional<StoredType> operand) const;
+    void lacks(PrefixSearched searched) const;
+    /* the next declaration of a sequence is analysed */
+    void begins(Location declaration) const
+    {
+        if (storage.watch) [[unlikely]]
+            (*storage.watch).reads(declaration.token_number());
+    }
+    void gains(PrefixSearched::Kind kind, uint32_t of, PrefixEntity one) const
+    {
+        if (storage.watch) [[unlikely]]
+            (*storage.watch).gains({.kind = kind, .of = of}, one);
+    }
     void uses(const LookupResult &found) const;
     /* the function was named in no call: on the using-declarations that
        brought it among others (brought) */
@@ -1087,6 +1136,8 @@ class Context : public Diagnostics
     mutable OwnedArray<Brought> brought;
     mutable IndexSet<DeclarationIndex> brought_by;
     OwnedArray<Hiding> hidings;
+    OwnedArray<SearchedWith> searches_with;
+    unordered_map<SearchedWith, uint32_t> searched_numbers;
     unordered_map<Hiding, uint32_t> hiding_numbers;
     bool may_take(Function function, const Hiding &by) const;
     /* the specialization's arguments are deduced from a call's argument, and
@@ -1095,6 +1146,9 @@ class Context : public Diagnostics
     bool may_derive_from(Class derived, Template of) const;
     /* a conversion function converts an object of it implicitly, or may */
     bool may_convert(Class from) const;
+    /* ... of something that is no such class */
+    bool may_be_made(Class to) const;
+    bool may_be_derived(Class derived, Class base) const;
     void tell_end(uint32_t number) const;
     void found_in(Scope region, const Hiding &by, bool nominated,
                   IndexSet<ScopeIndex> &known,
@@ -2004,6 +2058,17 @@ class Context : public Diagnostics
     LookupResult lookup_in(Scope region, Name name) const
     {
         LookupResult found(region.introduction(name));
+        if (storage.watch) [[unlikely]] {
+            uses(found);
+            searches(region, name);
+        }
+        return found;
+    }
+    /* ... for a declaration, of what it may declare again: another entity of
+       the name changes nothing about it, so it is no search (prefix-fact.h) */
+    LookupResult declared_in(Scope region, Name name) const
+    {
+        LookupResult found(region.introduction(name));
         if (storage.watch) [[unlikely]]
             uses(found);
         return found;
@@ -2257,6 +2322,7 @@ class Context : public Diagnostics
        instantiated */
     struct WaitedBody {
         DeclarationIndex next;
+        uint32_t token = UINT32_MAX; /* where it is written */
     };
     Optional<WaitedBody> waiting_body;
     unordered_map<uint32_t, DeclarationIndex> waited_bodies;
@@ -2739,6 +2805,7 @@ class Context : public Diagnostics
     /* ... or kept from lookup on its scope's hidden list */
     void hide(DeclarationIndex made);
     void chain_name(ScopeIndex in, Name name, DeclarationIndex made);
+    void tell_named(Scope in, Name name, DeclarationIndex made) const;
     bool names_type(DeclarationIndex introduction) const;
     bool hides_types(DeclarationIndex introduction) const;
     FunctionRecordIndex function_record(Type returns,

@@ -429,9 +429,23 @@ struct PrefixReached {
        has none for certain when it is typedefs, and classes and enumerations
        without a friend, a template or a declarator (/5: the members' names
        have none) */
+    bool begins_members(uint32_t before_brace) const
+    {
+        const TokenIndex at(before_brace);
+        if (tokens.spells(at, "struct") || tokens.spells(at, "union") ||
+            tokens.spells(at, "enum"))
+            return true;
+        return tokens[at].kind == TokenKind::Identifier &&
+               !tokens.spells(at, "const") && !tokens.spells(at, "override") &&
+               !tokens.spells(at, "final") && !tokens.spells(at, "noexcept") &&
+               !tokens.spells(at, "volatile") && !tokens.spells(at, "try") &&
+               !tokens.spells(at, "mutable") && !tokens.spells(at, "do") &&
+               !tokens.spells(at, "else");
+    }
     static bool has_linkage(void *context, uint32_t from)
     {
-        TokenStream &tokens = static_cast<PrefixReached *>(context)->tokens;
+        const auto &reached = *static_cast<PrefixReached *>(context);
+        TokenStream &tokens = reached.tokens;
         const auto made = static_cast<uint32_t>(tokens.made());
         while (from < made) {
             if (tokens.spells(TokenIndex(from), "__extension__")) {
@@ -451,6 +465,12 @@ struct PrefixReached {
                     return true;
                 PreprocessingOpOrPunc punctuator =
                     tokens[TokenIndex(from)].op_or_punc;
+                /* a function's body, which may declare another in a block:
+                   each other brace here follows a name or a class-key */
+                if (punctuator == PreprocessingOpOrPunc::Arrow ||
+                    (punctuator == PreprocessingOpOrPunc::LeftBrace &&
+                     (from == first || !reached.begins_members(from - 1))))
+                    return true;
                 if (punctuator == PreprocessingOpOrPunc::LeftBrace)
                     depth++;
                 else if (punctuator == PreprocessingOpOrPunc::RightBrace)

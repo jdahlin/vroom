@@ -172,7 +172,7 @@ Analysed<bool> TemplateRules::eligible_member(Substitution &substitution,
         if (!holds(*satisfied))
             return false;
     }
-    for (Declaration d : context.lookup_in(pattern.scope(), pattern.name())) {
+    for (Declaration d : context.declared_in(pattern.scope(), pattern.name())) {
         Optional<Function> other = d.as_function();
         if (!other || *other == pattern || !other->trailing_requires_clause() ||
             !(other->parameters() == pattern.parameters()) ||

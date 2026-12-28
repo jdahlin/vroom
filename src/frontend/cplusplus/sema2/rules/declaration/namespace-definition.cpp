@@ -155,8 +155,10 @@ void DeclarationRules::namespace_body(
     if (!declarations)
         return;
     EnteredScope body(context, entered.members());
-    for (syntax::Declaration d : declarations->declarations())
+    for (syntax::Declaration d : declarations->declarations()) {
+        context.begins(context.location(d));
         declaration(d);
+    }
 }
 
 } // namespace cplusplus::sema2

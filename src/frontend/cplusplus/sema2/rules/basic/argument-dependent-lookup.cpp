@@ -263,8 +263,31 @@ bool ArgumentDependentLookup::found_before(Declaration d)
 void ArgumentDependentLookup::for_operands(
     const ScratchFrame<Expression> &operands)
 {
-    if (!context.early_definitions)
+    if (!context.early_definitions && !context.watch())
         return;
+    operand_count = operands.size();
+    operand_types = told_operands(context, operands.span());
+    if (context.watch())
+        with = context.searched_with(
+            searched_operands(operand_types, operand_count));
+}
+
+Context::SearchedWith ArgumentDependentLookup::searched_operands(
+    const std::array<Optional<Type>, 2> &types, uint32_t count)
+{
+    Context::SearchedWith searched = {.count = count};
+    for (uint32_t i = 0; i < 2; i++)
+        if (types[i])
+            searched.operands[i] = types[i]->stored();
+    return searched;
+}
+
+std::array<Optional<Type>, 2>
+ArgumentDependentLookup::told_operands(Context &context,
+                                       CheckedSpan<const Expression> operands)
+{
+    std::array<Optional<Type>, 2> told = {};
+    uint32_t i = 0;
     for (Expression operand : operands) {
         Type type = operand.type();
         /* (0 is a null pointer constant too, [conv.ptr]/1; a string literal
@@ -279,9 +302,10 @@ void ArgumentDependentLookup::for_operands(
         if (is_told && operand.is_lvalue())
             type = context.reference_to(type, true);
         if (is_told)
-            operand_types[operand_count] = type;
-        operand_count++;
+            told[i] = type;
+        i++;
     }
+    return told;
 }
 
 /* `c` is a specialization of `of`, or derived from one
@@ -364,7 +388,7 @@ static bool gives_since(Context &context, Class c, Scope around,
     while (region.kind() != ScopeKind::Namespace)
         region = *region.enclosing();
     if (region.index() != around.index())
-        for (Declaration d : context.lookup_in(region, searched.name))
+        for (Declaration d : context.declared_in(region, searched.name))
             if (may_be_viable(context, d, searched))
                 return true;
     for (BaseClass of : c.bases())
@@ -389,7 +413,7 @@ bool ArgumentDependentLookup::early_ones_stale(Context &context)
                                    searched);
             region = around;
         }
-        for (Declaration d : context.lookup_in(region, searched.name))
+        for (Declaration d : context.declared_in(region, searched.name))
             is_stale = is_stale || (!d.index().precedes(*context.early_end) &&
                                     may_be_viable(context, d, searched));
         if (is_stale && !context.watch())
@@ -435,6 +459,8 @@ void ArgumentDependentLookup::found_in(Scope region)
 Optional<Declaration> ArgumentDependentLookup::next()
 {
     const Name equal = Name::operator_of(PreprocessingOpOrPunc::EqualEqual);
+    Restore<Context::Searching> searched_so(context.searching,
+                                            Context::Searching{.with = with});
     for (;;) {
         /* [basic.lookup.argdep]/4.3: "Any namespace-scope friend functions
            or friend function templates ([class.friend]) declared in classes with reachable

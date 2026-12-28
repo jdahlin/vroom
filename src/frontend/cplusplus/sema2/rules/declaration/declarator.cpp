@@ -2416,7 +2416,7 @@ void DeclarationRules::name_parameter(WrittenParameter &p)
     /* [basic.scope.declarative]/4: two parameters of one name are two
        entities of one name in one region (the clause's own scope, whose
        variables are its parameters; a class may be declared there too) */
-    for (Declaration earlier : context.lookup_in(context.scope(), name))
+    for (Declaration earlier : context.declared_in(context.scope(), name))
         if (earlier.as_variable()) {
             /* (the function is declared all the same, for the errors of
                its body) */

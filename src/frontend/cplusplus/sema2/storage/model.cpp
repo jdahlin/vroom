@@ -1258,10 +1258,20 @@ bool Declaration::is_defined() const
     if (home->watch && record.defined &&
         record.detail.kind() == DeclarationKind::Class) [[unlikely]]
         tell_defined_asked();
+    if (home->watch && !record.defined &&
+        record.detail.kind() == DeclarationKind::Class) [[unlikely]]
+        tell_undefined_asked();
     if (home->found_undefined && !record.defined &&
         record.detail.kind() == DeclarationKind::Class) [[unlikely]]
         (*home->found_undefined).append(slot);
     return record.defined;
+}
+
+void Declaration::tell_undefined_asked() const
+{
+    (*home->watch)
+        .lacks({.kind = PrefixSearched::Kind::Definition, .of = slot.hashed()},
+               UINT32_MAX);
 }
 
 void Declaration::tell_defined_asked() const
@@ -3143,6 +3153,11 @@ BaseList Class::bases() const
     /* (one that is not complete has none either) */
     if (home->watch && c.base_count) [[unlikely]]
         tell_defined_asked();
+    if (home->watch && !c.base_count) [[unlikely]]
+        if (const auto &declared =
+                home->declarations[Declaration(*this).index()];
+            !declared.defined)
+            Declaration(*this).tell_undefined_asked();
     if (home->found_undefined && !c.base_count) [[unlikely]]
         (void)is_defined();
     return {*home, c.first_base, c.base_count};

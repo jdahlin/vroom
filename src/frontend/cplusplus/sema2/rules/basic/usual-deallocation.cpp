@@ -14,15 +14,15 @@ static void add_types(Context &context, Namespace std_, AllocationTypes &types)
        on the function it then calls, not on these) */
     context.aside(true);
     for (Declaration d :
-         context.lookup_in(std_.members(), context.name_of("align_val_t")))
+         context.declared_in(std_.members(), context.name_of("align_val_t")))
         if (auto e = d.as_enumeration())
             types.align = Type::of_enumeration(*e);
-    for (Declaration d : context.lookup_in(
+    for (Declaration d : context.declared_in(
              std_.members(), context.name_of("destroying_delete_t")))
         if (auto c = d.as_class())
             types.destroying = Type::of_class(*c);
     for (Declaration d :
-         context.lookup_in(std_.members(), context.name_of("nothrow_t")))
+         context.declared_in(std_.members(), context.name_of("nothrow_t")))
         if (auto c = d.as_class())
             types.nothrow = context.reference_to(
                 context.qualified(Type::of_class(*c), {.const_ = true}), true);
@@ -38,7 +38,7 @@ AllocationTypes allocation_types(Context &context)
         .nothrow = none_value,
     };
     for (Declaration named :
-         context.lookup_in(context.global_scope(), context.name_of("std")))
+         context.declared_in(context.global_scope(), context.name_of("std")))
         if (auto std_ = named.as_namespace())
             add_types(context, *std_, types);
     if (auto std_ = context.undeclared_std())

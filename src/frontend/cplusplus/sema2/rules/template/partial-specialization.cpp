@@ -993,6 +993,8 @@ void TemplateRules::partial_specializations(Template of,
                                             ScratchFrame<Template> &found)
 {
     Template from = origin(of);
+    context.lacks(
+        {.kind = PrefixSearched::Kind::Partial, .of = from.index().hashed()});
     if (!(from == of))
         for (Optional<Template> partial = of.first_partial(); partial;
              partial = partial->next_partial())

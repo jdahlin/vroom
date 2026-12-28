@@ -1116,7 +1116,7 @@ SpecializationRules::named_specialization(
                                       named.name);
     ScratchFrame<Declaration> found(context.scratch);
     if (named.name.is_constructor() || named.name.is_destructor()) {
-        for (Declaration d : context.lookup_in(context.scope(), named.name))
+        for (Declaration d : context.declared_in(context.scope(), named.name))
             found.append(d);
     } else {
         auto looked_up = NameLookup(context).unqualified(named.name, named.id);

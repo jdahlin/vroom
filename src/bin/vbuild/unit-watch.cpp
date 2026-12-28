@@ -8,6 +8,8 @@
 //    of the added one that it does not include
 //  - an answer the analysis keeps (an instantiation) is behind what was asked
 //    for it, whoever asked first: the questions are kept with it
+//  - what a file searched for, and there was not more of, there is not more of
+//    in the unit either
 //  - a file is reached as a unit alone reaches it
 //  - what is emitted in the order of its declaration has the unit's order,
 //    not that of the added file
@@ -28,6 +30,7 @@ namespace
 
 using cplusplus::PrefixEntity;
 using cplusplus::PrefixFact;
+using cplusplus::PrefixSearched;
 
 constexpr uint32_t no_token = UINT32_MAX;
 
@@ -125,17 +128,24 @@ class UnitWatch final : public cplusplus::PrefixWatch
                 stretches.push_back(of);
             sections.push_back(uint32_t(stretches.size()) - 1);
         }
+        find_late_gains();
     }
 
     void analyses(uint32_t token) override
     {
         within = token;
+        here = token;
         if (text || token == no_token)
             return;
         if (!declared.empty())
             declared.back().end = token - 1;
         declared.push_back({.end = token, .asked = {}});
         known_here.clear();
+    }
+
+    void reads(uint32_t token) override
+    {
+        here = token;
     }
 
     void lowers(uint32_t count, uint32_t *order) override
@@ -152,6 +162,7 @@ class UnitWatch final : public cplusplus::PrefixWatch
             for (const auto &[at, question] : *asked)
                 if (Place limit = place(at); limit.first != UINT64_MAX)
                     check(question, limit);
+        check_searches();
         std::vector<Placed> placed;
         for (uint32_t i = 0; i < count; i++)
             placed.push_back({place(explicit_at[i]), i});
@@ -174,9 +185,13 @@ class UnitWatch final : public cplusplus::PrefixWatch
 
     void altered(uint64_t number, uint32_t token) override
     {
-        // (what the unit alters is altered in it alone too)
-        if (text)
+        if (text) {
+            // (what the unit alters is altered in it alone too, but then a
+            // file it reaches later has it so)
+            if (number < leading && token == no_token)
+                altered_in_unit = std::min(altered_in_unit, within);
             return;
+        }
         if (token == no_token)
             token = within;
         std::vector<uint32_t> &at = alterations[number];
@@ -193,6 +208,45 @@ class UnitWatch final : public cplusplus::PrefixWatch
     void made_explicitly() override
     {
         explicit_at.push_back(within);
+    }
+
+    void made_late(uint64_t number) override
+    {
+        if (text && number < leading)
+            missed("altered", "");
+    }
+
+    void lacks(PrefixSearched searched, uint32_t from) override
+    {
+        // (also aside: that is for what is told elsewhere when it is found)
+        const uint64_t key = searched.key();
+        if (text) {
+            // a shared template searches as at its definition
+            if (from != no_token && section(from) != UINT64_MAX)
+                if (auto now = gained.find(key))
+                    for (const PrefixEntity &one : *now)
+                        check_gain(one, {key, from, searched.with},
+                                   place(from));
+            return;
+        }
+        if (from == no_token) {
+            from = here;
+            for (Asker &asker : open)
+                if (!asker.is_candidate)
+                    asker.lacked.push_back({key, from, searched.with});
+        }
+        if (from != no_token &&
+            searches_known.insert({key, from, searched.with}).second)
+            searches[key].push_back({key, from, searched.with});
+    }
+
+    void gains(PrefixSearched searched, PrefixEntity one) override
+    {
+        if (one.token == no_token)
+            return;
+        gained[searched.key()].push_back(one);
+        if (text)
+            unit_gains.push_back({searched.key(), one});
     }
 
     void uses(PrefixEntity entity) override
@@ -244,7 +298,16 @@ class UnitWatch final : public cplusplus::PrefixWatch
     {
         Asker ended = std::move(open.back());
         open.pop_back();
-        if (kept == UINT64_MAX || ended.asked.empty())
+        if (kept == UINT64_MAX)
+            return;
+        if (!ended.lacked.empty()) {
+            std::sort(ended.lacked.begin(), ended.lacked.end());
+            std::vector<Search> &all = lacked[kept];
+            for (const Search &search : ended.lacked)
+                if (all.empty() || all.back() != search)
+                    all.push_back(search);
+        }
+        if (ended.asked.empty())
             return;
         std::vector<Question> &behind = answers[kept];
         known_behind.clear();
@@ -407,9 +470,22 @@ class UnitWatch final : public cplusplus::PrefixWatch
     };
     // a file's questions, each with the token it was asked before
     using Leaning = std::vector<std::pair<uint32_t, Question>>;
+    // What was searched for, and the token it was before
+    struct Search {
+        uint64_t key;
+        uint32_t token;
+        uint32_t with;
+        auto operator<=>(const Search &) const = default;
+        uint64_t hashed() const
+        {
+            return common::hash_combine(common::hash_u64(key),
+                                        uint64_t{with} << 32 | token);
+        }
+    };
     // An answer in the making, or a candidate being judged
     struct Asker {
         std::vector<Question> asked = {};
+        std::vector<Search> lacked = {};
         PrefixEntity candidate = {.number = UINT64_MAX, .token = no_token};
         bool is_candidate = false;
     };
@@ -449,6 +525,57 @@ class UnitWatch final : public cplusplus::PrefixWatch
                    known_here.insert(q.key()).second) {
             declared.back().asked.push_back(q);
         }
+    }
+
+    // The unit has `one`, which came after the search, by `limit`
+    void check_gain(PrefixEntity one, const Search &search, Place limit) const
+    {
+        const uint32_t token = search.token;
+        if (one.token <= token || is_beside(one.token, token))
+            return;
+        bool has = is_before(one.token, limit);
+        if (section(one.token) == UINT64_MAX)
+            has = place(one.token) < limit;
+        else if (one.number != UINT64_MAX)
+            has = holds(one, limit);
+        if (has && text->may_count(search.with, one))
+            missed("searched-before", text->file(token));
+    }
+
+    // Both are in one stretch: the unit has them in the order they came
+    bool is_beside(uint32_t a, uint32_t b) const
+    {
+        return section(a) != UINT64_MAX && section(a) == section(b);
+    }
+
+    // Of the added files' own: a search in one file, and what a later one
+    // gave it, are the unit's in the other order if it reaches that first
+    void find_late_gains()
+    {
+        for (const Search &search : searches_known)
+            if (auto of = gained.find(search.key))
+                for (const PrefixEntity &one : *of)
+                    if (one.token > search.token &&
+                        !is_beside(one.token, search.token) &&
+                        text->may_count(search.with, one))
+                        late_gains.push_back({one, search});
+    }
+
+    void check_searches() const
+    {
+        for (const auto &[one, search] : late_gains)
+            if (Place limit = place(search.token); limit.first != UINT64_MAX)
+                check_gain(one, search, limit);
+        for (const auto &[key, one] : unit_gains)
+            if (auto of = searches.find(key))
+                for (const Search &search : *of)
+                    if (Place limit = place(search.token);
+                        limit.first != UINT64_MAX)
+                        check_gain(one, search, limit);
+        if (altered_in_unit != no_token)
+            for (const auto &file : reached)
+                if (file.second > altered_in_unit)
+                    missed("altered", file.first);
     }
 
     // The unit, at `limit`, gives the question the answer it had
@@ -495,6 +622,11 @@ class UnitWatch final : public cplusplus::PrefixWatch
                 return;
             at->second = {.when = limit.first, .token = limit.second};
         }
+        if (auto of = lacked.find(q.of.number))
+            for (const Search &search : *of)
+                if (auto now = gained.find(search.key))
+                    for (const PrefixEntity &one : *now)
+                        check_gain(one, search, limit);
         auto behind = answers.find(q.of.number);
         if (!behind)
             return;
@@ -689,6 +821,7 @@ class UnitWatch final : public cplusplus::PrefixWatch
     std::vector<uint32_t> sections;
     std::vector<uint64_t> stretches;
     uint32_t within = no_token;
+    uint32_t here = no_token; // ... or of a declaration in it
     uint32_t asides = 0;
     bool lowering = false;
     // the files of the added one the unit has reached (by the compiler's
@@ -714,6 +847,15 @@ class UnitWatch final : public cplusplus::PrefixWatch
     common::unordered_map<uint64_t, Limit> checked;
     common::unordered_map<uint64_t, bool> lacking; // is_lacking's answers
     Questions settled; // the unit's questions, by key
+    // the searches, each with the tokens they were made before; those behind
+    // an answer; and what there is of each, by PrefixSearched::key
+    common::unordered_set<Search> searches_known;
+    ListsByKey<uint64_t, Search> searches;
+    ListsByKey<uint64_t, Search> lacked;
+    ListsByKey<uint64_t, PrefixEntity> gained;
+    std::vector<std::pair<PrefixEntity, Search>> late_gains;
+    std::vector<std::pair<uint64_t, PrefixEntity>> unit_gains;
+    uint32_t altered_in_unit = no_token; // where it first does
     // the lookups whose answer the unit has; and those it adds to
     common::unordered_set<uint32_t> found_by_unit, found_since;
     std::vector<uint32_t> explicit_at;

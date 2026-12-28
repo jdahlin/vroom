@@ -33,6 +33,13 @@ class ArgumentDependentLookup
     /* `name` is an operator function's, looked up for the operands of an
        operator expression (Context::EarlyLookup) */
     void for_operands(const ScratchFrame<Expression> &operands);
+    /* the operands' types, each when it says what the operand converts to
+       (Context::EarlyLookup) */
+    static std::array<Optional<Type>, 2>
+    told_operands(Context &context, CheckedSpan<const Expression> operands);
+    static Context::SearchedWith
+    searched_operands(const std::array<Optional<Type>, 2> &types,
+                      uint32_t count);
     /* a declaration since Context::early_end is one an early lookup would
        have found, and its call might have chosen */
     static bool early_ones_stale(Context &context);
@@ -72,6 +79,7 @@ class ArgumentDependentLookup
     IndexSet<CompoundTypeIndex> function_types;
     uint32_t operand_count = 0;
     std::array<Optional<Type>, 2> operand_types = {};
+    uint32_t with = 0; /* Context::searched_with, when watched */
     /* the namespace searched now (one past it), and where in it */
     uint32_t searched = 0;
     LookupResult::Iterator at;

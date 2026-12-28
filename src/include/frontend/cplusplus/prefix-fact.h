@@ -16,6 +16,10 @@
  *    `named_again`
  *  - whatever keeps an answer to give again, in a table or on an entity, is
  *    between answer_begins and answer_ends, and tells uses_answer each time
+ *  - whatever asks what there is of a name in a namespace, and may go on
+ *    without it, tells `lacks`, and whatever gives a name something tells
+ *    `gains` (PrefixSearched: also of a class's definition, a class
+ *    template's partial specializations, a namespace's using-directives)
  *  - a question that must not count (a warning's, a dump's) is in `aside`
  *  - whatever goes by the order of declarations asks unit_order or precedes,
  *    never compares numbers or tokens
@@ -99,6 +103,23 @@ struct PrefixEntity {
     uint32_t token;
 };
 
+/* what a search is for, of which there may be more in the unit: a name in a
+   namespace; the using-directives of one; a class's definition; the partial
+   specializations of a class template */
+struct PrefixSearched {
+    enum class Kind : uint8_t { Name, Directives, Definition, Partial };
+    Kind kind = Kind::Name;
+    uint32_t of = 0; /* the namespace, class or template */
+    uint32_t name = 0;
+    /* what it was made with, which not everything of the name takes
+       (PrefixText::may_count); 0: nothing is known of that */
+    uint32_t with = 0;
+    constexpr uint64_t key() const
+    {
+        return (uint64_t{of} << 2 | static_cast<uint64_t>(kind)) << 32 | name;
+    }
+};
+
 /* what a watch may ask of the compile */
 struct PrefixText {
     /* the -include file, or file it includes, that has the token; null: the
@@ -109,6 +130,9 @@ struct PrefixText {
     virtual uint64_t section(uint32_t token) const = 0;
     /* where the unit reaches a section (pp::prefix_order) */
     virtual uint64_t reached(uint64_t section) const = 0;
+    /* a search made `with` that (PrefixSearched) might have gone by `one`;
+       false only when it plainly could not */
+    virtual bool may_count(uint32_t with, PrefixEntity one) const = 0;
 };
 
 /* told of a compile whose unit may not include its -include files itself.
@@ -125,6 +149,9 @@ struct PrefixWatch {
     /* the top-level declaration in analysis begins at `token`; UINT32_MAX:
        none is */
     virtual void analyses(uint32_t token) = 0;
+    /* ... or the declaration there, of a namespace or a
+       linkage-specification: where a search is made from */
+    virtual void reads(uint32_t token) = 0;
     /* the lowering begins, which asks of every class whether it is defined.
        `order`: that of the `count` made_explicitly, as unit_order's */
     virtual void lowers(uint32_t count, uint32_t *order) = 0;
@@ -146,6 +173,17 @@ struct PrefixWatch {
     virtual void revealed(uint64_t number) = 0;
     /* the next explicit instantiation or specialization is made */
     virtual void made_explicitly() = 0;
+    /* ... of what was a use's until now, which has to come after it
+       ([temp.expl.spec]/7) */
+    virtual void made_late(uint64_t number) = 0;
+
+    /* a search took what there is of it by now, or, `from` not UINT32_MAX,
+       what there was at that token: anything else the unit has of it there
+       would count too */
+    virtual void lacks(PrefixSearched searched, uint32_t from) = 0;
+    /* there is one more of it: `one`, or (its number UINT64_MAX) what is
+       written at its token */
+    virtual void gains(PrefixSearched searched, PrefixEntity one) = 0;
 
     /* the unit depends on the entity; on what is written at `token` */
     virtual void uses(PrefixEntity entity) = 0;

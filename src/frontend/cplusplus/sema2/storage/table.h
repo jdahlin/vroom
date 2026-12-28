@@ -43,6 +43,14 @@ template <typename I, typename Record> class Table
     {
         return records.size();
     }
+    /* the index that was hashed() to the number, for who was told that */
+    I told(uint32_t number) const
+    {
+        check_element(number - 1 < records.size());
+        const I index = I::at(number - 1);
+        check_element(index.hashed() == number);
+        return index;
+    }
     /* the records there is room for (-fcxx-analysis-statistics) */
     uint32_t room() const
     {
