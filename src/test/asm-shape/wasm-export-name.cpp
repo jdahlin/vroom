@@ -4,6 +4,8 @@
  * TARGET: wasm32-unknown-emscripten
  * FLAGS: -std=c++20
  * LEVEL: -O2
+ * MATCH: before: \.import_module.im, "mm"
+ * MATCH: before: \.import_name.im, "nn"
  * MATCH: f: \.export_name\tf, "ff"
  * MATCH: _Z1gv: \.export_name\t_Z1gv, "gg"
  */
@@ -11,6 +13,11 @@
 #error "clang has these for WebAssembly"
 #endif
 extern "C" __attribute__((import_module("mm"), import_name("nn"))) int im(int);
+/* (a name is said before the function that uses it) */
+extern "C" int before(int x)
+{
+    return x + 1;
+}
 extern "C" __attribute__((export_name("ff"))) int f(int x)
 {
     return im(x) * 3 + 1;

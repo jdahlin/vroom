@@ -1,0 +1,10 @@
+wasm_names_elsewhere.cpp:3:16: warning: unknown attribute 'export_name' ignored [-Wunknown-attributes]
+    3 | __attribute__((export_name("a"))) int f();
+      |                ^
+wasm_names_elsewhere.cpp:4:16: warning: unknown attribute 'import_module' ignored [-Wunknown-attributes]
+    4 | __attribute__((import_module("m"), import_name("n"))) int h();
+      |                ^
+wasm_names_elsewhere.cpp:4:36: warning: unknown attribute 'import_name' ignored [-Wunknown-attributes]
+    4 | __attribute__((import_module("m"), import_name("n"))) int h();
+      |                                    ^
+3 warnings generated.

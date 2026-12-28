@@ -210,7 +210,7 @@ void scalar_lane(Lowering *lowering, const vir::Insn *in, const Shape &shape,
         line(lowering, "f64.convert_i64_s");
         return;
     case vir::Op::Vf2s:
-        line(lowering, "i64.trunc_sat_f64_s");
+        float_truncate(lowering, 'd', 'l', true);
         return;
     default:
         fail(lowering, "a vector operation of one lane");

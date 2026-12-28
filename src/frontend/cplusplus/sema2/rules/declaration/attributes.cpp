@@ -976,6 +976,12 @@ Checked effect(Context &context, const syntax::SyntaxAttribute &a,
     case AttributeMeaning::ImportModule:
     case AttributeMeaning::ImportName:
     case AttributeMeaning::ExportName: {
+        if (!context.is_wasm()) {
+            context.warning(context.location(a.name), "unknown-attributes",
+                            "unknown attribute '{}' ignored",
+                            context.name(a.name));
+            return done;
+        }
         auto name = string_argument(context, a);
         if (!name)
             return name.failure();

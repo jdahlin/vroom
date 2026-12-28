@@ -190,13 +190,16 @@ bool Parser::at_ignored_attributes_before_name()
 /* [ext:gnu_attributes]: whether analysis is to see the attribute `name`:
    clang's of this target, also where __has_attribute answers no here
    (musttail, preserve_most); dllimport and dllexport, which are Windows' and
-   what follows its object model; GCC's noipa, which has a rule */
+   what follows its object model; GCC's noipa, which has a rule;
+   WebAssembly's names, which it warns of on the others */
 static bool
 gnu_attribute_analysed(const ImplementationDefinedBehavior &behavior,
                        const char *name, size_t length)
 {
     std::string_view given(name, length);
     return given == "dllimport" || given == "dllexport" || given == "noipa" ||
+           given == "export_name" || given == "import_module" ||
+           given == "import_name" ||
            gnu_attribute_known_to_clang(behavior, name, length);
 }
 

@@ -66,7 +66,7 @@ VPRIV void returns_spread(vir::Function *f)
         const uint32_t parameters_end = target->first + target->parameter_count;
 
         if (result->op != vir::Op::Ret ||
-            target->insn_count != target->parameter_count + 1)
+            target->insn_count != target->parameter_count + 1U)
             continue;
         uint32_t count = 0;
         if (result->c)
