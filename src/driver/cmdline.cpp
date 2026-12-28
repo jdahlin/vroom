@@ -2353,6 +2353,14 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
             continue;
         }
 
+        /* (job_run has read the response files there are) */
+        if (a[0] == '@') {
+            dprintf(job->errfd, "vcc: error: no such file or directory: '%s'\n",
+                    a);
+            job->status = 1;
+            return 1;
+        }
+
         /* 6. Input file path or '-'. */
         if (parse_input_file(job, a) && job->input_words) {
             job->input_words->kinds[i] = InputWordKind::Input;

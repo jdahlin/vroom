@@ -22,6 +22,7 @@
 #include "port/phase-times.h"
 #include <array>
 #include "port/fd.h"
+#include "port/response-files.h"
 #include "common/attributes.h"
 #include "codegen/emit.h"
 #include "driver-internal.h"
@@ -841,8 +842,28 @@ static bool job_run_several(int argc, char **argv,
     return true;
 }
 
+/* the words of the command line's response files (@FILE), from the job's directory */
+static void response_files_read(int *argc, char ***argv,
+                                const driver::Environment *env,
+                                common::BlockArena<> *words)
+{
+    bool any = false;
+    for (int i = 1; i < *argc; i++)
+        any = any || (*argv)[i][0] == '@';
+    if (!any)
+        return;
+    if (!env->cwd) {
+        port::response_files_expand(argc, argv, port::CURRENT_DIR, words);
+        return;
+    }
+    port::Directory directory(env->cwd);
+    port::response_files_expand(argc, argv, directory.dir(), words);
+}
+
 int job_run(int argc, char **argv, const driver::Environment *env)
 {
+    common::Owned<common::BlockArena<>> response_words;
+    driver::response_files_read(&argc, &argv, env, &response_words);
     int x = driver::explain_run(argc, argv, env);
 
     if (x < 0 && driver::job_run_several(argc, argv, env, &x))

@@ -523,6 +523,30 @@ void unimplemented_link_option()
     }
 }
 
+/* a response file's words are the command line's, wherever -c is */
+void response_files()
+{
+    write_text("zz.c", "int is_zz[ZZ == 3 ? 1 : -1];\n");
+    write_text("define.rsp", "-DZZ=3\n");
+    write_text("whole.rsp", "-c 'zz.c' -o \"x.o\"\n@define.rsp\n");
+    CHECK(run({LINUX, "-c", "zz.c", "-o", "x.o"}) != 0);
+    CHECK(run({LINUX, "@define.rsp", "-c", "zz.c", "-o", "x.o"}) == 0);
+    CHECK(contains("x.o", "is_zz"));
+    CHECK(run({LINUX, "-c", "zz.c", "@define.rsp", "-o", "x.o"}) == 0);
+    remove_here("x.o");
+    CHECK(run({LINUX, "@whole.rsp"}) == 0);
+    CHECK(contains("x.o", "is_zz"));
+    /* several inputs, each with the file's options */
+    write_text("two.rsp", "zz.c a.c -DZZ=3\n");
+    CHECK(run({LINUX, "-c", "@two.rsp"}) == 0);
+    CHECK(contains("zz.o", "is_zz") && contains("a.o", "in_a"));
+    /* one that is not there is an error, unless it is an option's value */
+    CHECK(run({LINUX, "-c", "a.c", "@missing.rsp"}) != 0);
+    CHECK(contains("messages", "no such file or directory: '@missing.rsp'"));
+    CHECK(run({LINUX, "-c", "a.c", "-MD", "-MF", "x.d", "-MT", "@target"}) == 0);
+    CHECK(contains("x.d", "@target"));
+}
+
 } // namespace
 
 /* the page of a unit's diagnostics, with one and with none */
@@ -591,5 +615,6 @@ int main(int argc, char **argv)
     unchecked_bounds();
     unimplemented_options();
     unimplemented_link_option();
+    response_files();
     return check_failures != 0;
 }
