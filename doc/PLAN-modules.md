@@ -52,6 +52,14 @@ That needs one list of the index fields of each record, checked when vcc is
 compiled, or a new field is silently left out.  Which interfaces are mapped and which moved, and whether
 declarations are read only when looked up (as clang does), is decided on MO5's numbers.
 
+### Sharing without a file
+
+`vbuild` can do without part 2 where it runs the build.  Pull request 1759 (open on
+2026-12-28) analyses the headers a group of files shares once and forks a process per file:
+Skia's `libskia` took 449 G instructions instead of 1,199 G.  Imports suit it better than headers do: an interface
+means the same whatever the importer declared or defined before it, which is most of what that work has
+to check for a header.  Ninja, and Windows, which has no fork, would still need part 2.
+
 ### The same header in two modules
 
 `<stdint.h>` in the global module fragments of `vir` and of `obj`, and included by the file
@@ -95,7 +103,9 @@ command line of `clang-scan-deps` that CMake runs
 *Validate:* a CMake project with `FILE_SET CXX_MODULES` built by Ninja and by `vbuild`, clean and after an edit;
 then a real project with modules from `packages/`.  Measured: instructions of an import against the `#include` it replaces.
 
-**MO6. Part 2 of the file: no analysis at an import.**  *Validate:* the same
+**MO6. No analysis at an import.**  First in `vbuild`, by forking after the imports a group
+of files shares, on top of pull request 1759.  Part 2 of the file only if the
+numbers of a build with Ninja ask for it.  *Validate part 2:* the same
 diagnostics and objects, byte for byte, with part 1 alone and with both, over all module
 tests; the gate is a unit importing a large module and using one name, in instructions, against clang's.
 
@@ -156,4 +166,4 @@ CMake goes from 3.25 to 3.28 at least, for `FILE_SET CXX_MODULES`.
 
 ## Status
 
-2026-12-28: proposed.
+2026-12-28: proposed.  MO3 and pull request 1759 change the same parts of the front end, so MO3 starts after it.
