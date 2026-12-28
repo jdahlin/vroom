@@ -1112,6 +1112,10 @@ constexpr auto option_defs = std::to_array<OptionDef>({
     opt_flag(OptionGroup::Modes, "-print-targets",
              "Print the processors code is generated for.", &Job::print_targets,
              1),
+    opt_flag(OptionGroup::Modes, "-dumpmachine", "Print the target triple.",
+             &Job::print_triple, 1),
+    opt_flag(OptionGroup::Modes, "-print-target-triple",
+             "Print the target triple.", &Job::print_triple, 1),
     opt_flag(OptionGroup::Modes, "-Wl,--version", nullptr, &Job::linker_version,
              1, true),
     opt_flag(OptionGroup::Modes, "-Wl,--help", nullptr, &Job::linker_version, 2,
@@ -2390,6 +2394,11 @@ VPRIV int cmdline_check(driver::Job *job, int outfd)
         if (job->linker_version == 2)
             text = ld::help_text;
         dprintf(outfd, "%s", text);
+        job->status = 0;
+        return 1;
+    }
+    if (job->print_triple) {
+        dprintf(outfd, "%s\n", selected_triple(*job));
         job->status = 0;
         return 1;
     }

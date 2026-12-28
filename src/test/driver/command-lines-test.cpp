@@ -344,6 +344,13 @@ void webassembly()
     CHECK(run({"-print-targets"}) == 0 && contains("out", "wasm32") &&
           contains("out", "wasm64"));
     CHECK(run({"-v"}) == 0 && contains("messages", "clang version "));
+    /* (compiler-rt's and libc++'s CMake ask which target an option means) */
+    for (const char *option : {"-print-target-triple", "-dumpmachine"}) {
+        CHECK(run({"--target=x86_64-unknown-linux-gnu", option}) == 0 &&
+              contains("out", "x86_64-unknown-linux-gnu\n"));
+        CHECK(run({"--target=aarch64-linux-gnu", option}) == 0 &&
+              contains("out", "aarch64"));
+    }
     std::array<char, 4096> path{}, option{};
 
     for (const char *part : {"w", "w/include", "w/include/c++", "w/include/c++/v1",

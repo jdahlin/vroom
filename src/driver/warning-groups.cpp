@@ -3,7 +3,7 @@
  * warning group fails the job, as with clang.
  *
  * kbuild's cc-option probes depend on this: a gcc-only flag must fail the probe.  The list of groups
- * is driver/warning-group-names.h, taken from clang's `diagtool tree` (the
+ * is frontend/warning-group-names.h, taken from clang's `diagtool tree` (the
  * only place it lives; nothing runs clang at build time).  Only when -Werror=unknown-warning-option
  * is given are the -W options checked; -Wno-X and -Werror=X are checked by X, and only
  * frame-larger-than, larger-than and format take a value (`-Wfoo=5` is unknown).  The job ends with
@@ -11,7 +11,7 @@
  */
 #include <array>
 #include "driver-internal.h"
-#include "warning-group-names.h"
+#include "frontend/warning-group-names.h"
 #include "common/span.h"
 #include "port/fd.h"
 
@@ -51,9 +51,9 @@ VPRIV int warning_groups_check(driver::Job *job)
                 continue;
             memcpy(name.data(), w, n);
             name[n] = 0;
-            for (size_t k = 0; k < driver::warning_group_names.size() && !found;
-                 k++)
-                found = !strcmp(driver::warning_group_names[k], name.data());
+            for (size_t k = 0;
+                 k < frontend::warning_group_names.size() && !found; k++)
+                found = !strcmp(frontend::warning_group_names[k], name.data());
             if (found && w[n] == '=' &&
                 strcmp(name.data(), "frame-larger-than") &&
                 strcmp(name.data(), "larger-than") &&
