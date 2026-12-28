@@ -1105,7 +1105,8 @@ Analysed<Variable> VariableRules::destroyed(SyntaxElement id, Variable defined,
                                   "type of thread-local variable has "
                                   "non-trivial destruction");
     omitted = omitted || defined.asks(SymbolRequest::NoDestroy);
-    if (auto c = element.as_class(); c && !omitted)
+    /* ([impl.clang]: nor is one of a class with an error in it destroyed) */
+    if (auto c = element.as_class(); c && !omitted && !c->has_lost_members())
         if (Checked checked = AccessRules(context).destructor_accessible(
                 id, *c, AccessRules::Destroyed::Variable);
             !checked && checked.failure().why != Failure::Diagnosed)

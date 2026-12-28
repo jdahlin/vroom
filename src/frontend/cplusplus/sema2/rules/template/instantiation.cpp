@@ -2426,7 +2426,7 @@ Analysed<bool> TemplateRules::expanded(Substitution &substitution, Type pattern,
     return true;
 }
 
-Checked TemplateRules::instantiate_base(Substitution &substitution,
+Checked TemplateRules::instantiate_base(Substitution &substitution, Class made,
                                         Type pattern, Location where,
                                         OwnedArray<Class> &bases)
 {
@@ -2450,10 +2450,17 @@ Checked TemplateRules::instantiate_base(Substitution &substitution,
             continue;
         }
         Optional<Location> asked = needed_at;
+        bool made_before = base->is_defined();
         Checked complete_base = complete(type, where);
         needed_at = asked;
         if (!complete_base) {
             failed.add(complete_base.failure());
+            continue;
+        }
+        /* ([impl.clang]: a class whose static_assert fails as it is
+           instantiated is no base of the one that asked) */
+        if (!made_before && base->has_lost_members()) {
+            context.lose_member(made);
             continue;
         }
         if (is_undefined_specialization(*base)) {
@@ -2713,8 +2720,8 @@ Checked TemplateRules::instantiate_bases(Substitution &substitution,
         context.used_by.region = made.members();
         Restore<bool> of_class(substitution.names_class, true);
         Restore<Location> of_base(substitution.point, where);
-        failed.add(
-            instantiate_base(substitution, pattern_type, where, of_specifier));
+        failed.add(instantiate_base(substitution, made, pattern_type, where,
+                                    of_specifier));
         for (Class base : of_specifier)
             bases.append({.base = base,
                           .access = access,

@@ -217,6 +217,14 @@ void Function::mark_nonnull(Context &context, uint64_t indices)
     }
 }
 
+void Function::mark_null_argument(Context &context, uint32_t i,
+                                  NullArgument how)
+{
+    auto &record = mutable_record(context);
+    context.refuse_null_argument(record.parameters, i, how);
+    record.parameters.null_arguments = true;
+}
+
 void Function::mark_alignment(Context &context, uint64_t indices)
 {
     auto &record = mutable_record(context);

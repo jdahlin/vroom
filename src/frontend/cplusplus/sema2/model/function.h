@@ -597,6 +597,8 @@ class Function : public Declaration
        `indices` is its I-th parameter, the implicit object the first */
     static constexpr uint64_t every_pointer = ~uint64_t{0};
     void mark_nonnull(Context &context, uint64_t indices);
+    /* ... its parameter `i` alone (Parameter::null_argument) */
+    void mark_null_argument(Context &context, uint32_t i, NullArgument how);
     /* ... alloc_align: those are alignments */
     void mark_alignment(Context &context, uint64_t indices);
     /* [class.static.mfct]: a static member */

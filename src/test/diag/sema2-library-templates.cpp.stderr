@@ -5,9 +5,15 @@ sema2-library-templates.cpp:6:65: error: static assertion failed due to requirem
       |                                         - in instantiation of template class 'e1::io<char, int>' requested here
 sema2-library-templates.cpp:6:75: note: expression evaluates to '1 == 4'
 sema2-library-templates.cpp:7:41: note: in instantiation of template class 'e1::io<char, int>' requested here
+sema2-library-templates.cpp:7:67: error: only virtual member functions can be marked 'override' [class.virtual]
+    7 | template <class C, class T> struct is : virtual public io<C, T> { ~is() override; int other() override; int ov() override; };
+      |                                                                   ^
 sema2-library-templates.cpp:7:87: error: only virtual member functions can be marked 'override' [class.virtual]
     7 | template <class C, class T> struct is : virtual public io<C, T> { ~is() override; int other() override; int ov() override; };
       |                                                                                       ^
+sema2-library-templates.cpp:7:109: error: only virtual member functions can be marked 'override' [class.virtual]
+    7 | template <class C, class T> struct is : virtual public io<C, T> { ~is() override; int other() override; int ov() override; };
+      |                                                                                                             ^
     8 | template struct is<char, int>;
       |          - in instantiation of template class 'e1::is<char, int>' requested here
 sema2-library-templates.cpp:8:10: note: in instantiation of template class 'e1::is<char, int>' requested here
@@ -233,4 +239,4 @@ sema2-library-templates.cpp:46:97: error: no member named 'rebind' in 'e11::al<v
    47 | void g() { ch<char>(); ch<int>(); ch<void>(); }
       |                                   - in instantiation of function template specialization 'e11::ch<void>' requested here
 sema2-library-templates.cpp:47:35: note: in instantiation of function template specialization 'e11::ch<void>' requested here
-7 warnings and 35 errors generated.
+7 warnings and 37 errors generated.

@@ -607,6 +607,7 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
     SymbolAttributes by_pragma;
     by_pragma.target = context.target_features(written, effects.symbol.target);
     by_pragma.coroutine_wrapper = effects.symbol.coroutine_wrapper;
+    by_pragma.advice = effects.symbol.advice;
     call.add_symbol_attributes(context, by_pragma);
     if (specifiers.static_)
         call.mark_static_member(context);

@@ -830,8 +830,9 @@ class TemplateRules
                             OwnedArray<Type> &types);
 
   private:
-    Checked instantiate_base(Substitution &substitution, Type pattern,
-                             Location where, OwnedArray<Class> &bases);
+    Checked instantiate_base(Substitution &substitution, Class made,
+                             Type pattern, Location where,
+                             OwnedArray<Class> &bases);
     Checked instantiate_bases(Substitution &substitution, Class pattern,
                               Class made, OwnedArray<InstantiatedBase> &bases);
     Checked instantiate_members(Substitution &substitution, Class pattern,

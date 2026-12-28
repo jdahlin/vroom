@@ -706,9 +706,27 @@ Checked merge_default_arguments(Context &context, Function function,
     return done;
 }
 
+void merge_null_arguments(Context &context, Function function,
+                          FunctionParameters redeclared)
+{
+    if (!redeclared.null_arguments)
+        return;
+    ParameterList kept = function.parameters();
+    auto known = kept.begin();
+    uint32_t i = 0;
+    for (Parameter later : context.parameter_list(redeclared)) {
+        if ((*known).null_argument == NullArgument::Unsaid &&
+            later.null_argument != NullArgument::Unsaid)
+            function.mark_null_argument(context, i, later.null_argument);
+        ++known;
+        i++;
+    }
+}
+
 Checked add_default_arguments(Context &context, Function function,
                               FunctionParameters redeclared)
 {
+    merge_null_arguments(context, function, redeclared);
     ParameterList kept = function.parameters();
     ParameterList added = context.parameter_list(redeclared);
     auto given = added.begin();

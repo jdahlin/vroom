@@ -1509,13 +1509,15 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
     /* (a ptr-operator's: a parameter's pass_object_size alone; those a
        lambda-expression's operator() takes) */
     bool taken =
-        effects && (!effects->sizes_only || passed ||
-                    r.meaning == AttributeMeaning::PassObjectSize ||
-                    r.meaning == AttributeMeaning::Cleanup ||
-                    r.meaning == AttributeMeaning::DiagnoseIf ||
-                    r.meaning == AttributeMeaning::AddressSpace ||
-                    (r.meaning == AttributeMeaning::Target &&
-                     (effects->passes_declared || effects->of_lambda)));
+        effects &&
+        (!effects->sizes_only || passed ||
+         r.meaning == AttributeMeaning::PassObjectSize ||
+         r.meaning == AttributeMeaning::Cleanup ||
+         r.meaning == AttributeMeaning::DiagnoseIf ||
+         r.meaning == AttributeMeaning::AddressSpace ||
+         (r.meaning == AttributeMeaning::Discard && effects->of_lambda) ||
+         (r.meaning == AttributeMeaning::Target &&
+          (effects->passes_declared || effects->of_lambda)));
     /* [dcl.attr.grammar]/5: "If an attribute-specifier-seq that
        appertains to some entity or statement contains an attribute ...
        that is not allowed to apply to that entity or statement, the

@@ -1400,6 +1400,9 @@ InitializationRules::default_initialize(SyntaxElement written, Location at,
     SpecialMemberRules special(context);
     bool deleted = c.default_constructor_is_implicit() &&
                    !special.default_constructible(c);
+    /* (what its instantiation did not make, which was reported) */
+    if (c.has_lost_members() && !context.is_trapping())
+        return Failed{Failure::Diagnosed};
     /* (no object is made, nor destroyed: what its destructor's
        instantiation would report is not) */
     if (!deleted || c.is_abstract())

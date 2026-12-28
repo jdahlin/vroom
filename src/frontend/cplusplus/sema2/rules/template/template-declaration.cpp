@@ -104,7 +104,7 @@ static Checked template_default_arguments(Context &context,
 static Checked template_redeclared(Context &context, SyntaxElement id,
                                    Template declared, Function pattern,
                                    const DeclSpecifiers &specifiers,
-                                   bool first);
+                                   FunctionParameters parameters, bool first);
 
 void TemplateDeclarationRules::template_declaration(
     syntax::TemplateDeclaration written)
@@ -1815,7 +1815,7 @@ void TemplateDeclarationRules::templated_simple_declaration(
         Function pattern = function_pattern(*declared, *meaning,
                                             specifiers.constexpr_.kind, false);
         if (!template_redeclared(context, meaning->id, *declared, pattern,
-                                 specifiers, first))
+                                 specifiers, meaning->parameters, first))
             return;
         /* [dcl.inline]/2: and so each specialization */
         if (specifiers.inline_)
@@ -1972,8 +1972,11 @@ Checked TemplateDeclarationRules::function_template_storage(
    [dcl.constexpr]/1: and the same constexpr or consteval */
 static Checked template_redeclared(Context &context, SyntaxElement id,
                                    Template declared, Function pattern,
-                                   const DeclSpecifiers &specifiers, bool first)
+                                   const DeclSpecifiers &specifiers,
+                                   FunctionParameters parameters, bool first)
 {
+    if (!first)
+        merge_null_arguments(context, pattern, parameters);
     if (!first && pattern.constexpr_kind() != specifiers.constexpr_.kind)
         return same_constexpr(context, id, pattern, specifiers.constexpr_.kind);
     if (specifiers.storage.kind != StorageClass::Static ||
@@ -2511,7 +2514,7 @@ void TemplateDeclarationRules::function_template_definition(
     Function pattern =
         function_pattern(*declared, *meaning, specifiers.constexpr_.kind, true);
     if (!template_redeclared(context, meaning->id, *declared, pattern,
-                             specifiers, first))
+                             specifiers, meaning->parameters, first))
         return;
     if (pattern.member_of())
         pattern.mark_declared_outside(context);

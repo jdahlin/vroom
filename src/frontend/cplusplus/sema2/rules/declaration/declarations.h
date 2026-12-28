@@ -128,6 +128,9 @@ Checked merge_default_arguments(Context &context, Function function,
 /* ... whether or not every parameter after them has one */
 Checked add_default_arguments(Context &context, Function function,
                               FunctionParameters redeclared);
+/* [ext:gnu_attributes]: a parameter is nonnull by any declaration's */
+void merge_null_arguments(Context &context, Function function,
+                          FunctionParameters redeclared);
 /* `id`, at namespace scope, declares `earlier` again: attached to the same
    module ([basic.link]/10), and exported only if it was ([module.interface]/6).
    (The second is reported alone: it is that entity still.) */
