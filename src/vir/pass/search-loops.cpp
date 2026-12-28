@@ -87,7 +87,7 @@ struct Search {
 };
 
 struct Renaming {
-    std::array<uint32_t, SEARCH_CHAIN + 4> from, to;
+    std::array<uint32_t, SEARCH_CHAIN + 4> from{}, to{};
     uint32_t count = 0;
 
     void add(uint32_t old, uint32_t made)
@@ -401,9 +401,8 @@ struct Builder {
     uint32_t again(uint32_t v, Renaming *renaming) const
     {
         vir::Insn y = f->insns[v];
-        vir::OperandIterator it;
 
-        vir::operand_iterator_init(&it, f, &y, false);
+        vir::OperandIterator it = vir::operand_iterator(f, &y, false);
         for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
             *o = renaming->of(*o);
         uint32_t made = ed.insert(y, v);
@@ -696,9 +695,9 @@ enum class RoundValue : uint8_t {
 }; /* p + offset, its load, a load of the key's slot, element == key, c - 1 */
 
 struct RoundValues {
-    std::array<uint32_t, ROUND_VALUES> value, offset;
-    std::array<RoundValue, ROUND_VALUES> kind;
-    std::array<bool, ROUND_VALUES> stops_if_true;
+    std::array<uint32_t, ROUND_VALUES> value{}, offset{};
+    std::array<RoundValue, ROUND_VALUES> kind{};
+    std::array<bool, ROUND_VALUES> stops_if_true{};
     uint32_t count = 0;
 
     bool add(uint32_t v, RoundValue k, uint32_t at, bool stops)

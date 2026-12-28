@@ -93,7 +93,7 @@ static void dt_section(common::Buffer *b, const char *p, const char *e)
             se--;
         common::buffer_string_append(b, "\t.section\t\"");
         common::buffer_append(b, p, static_cast<size_t>(se - p));
-        const char *selected;
+        const char *selected = nullptr;
         if (code) {
             selected = "\",\"ax\",@progbits\n";
         } else if (zero) {
@@ -212,7 +212,7 @@ static void dt_zero(common::Buffer *b, const char *sec, const char *y,
         dt_operands(b, y, ye);
         common::buffer_string_append(b, ":");
     }
-    long selected;
+    long selected = 0;
     if (size) {
         selected = size;
     } else {
@@ -225,7 +225,7 @@ static void dt_zero(common::Buffer *b, const char *sec, const char *y,
 /* Apple's NEON spelling "op.T vA, vB" -> "op vA.T, vB.T" (and vA[i] -> vA.T[i]) */
 static bool dt_neon(common::Buffer *b, const char *s, const char *c)
 {
-    const char *m = s, *d;
+    const char *m = s, *d = nullptr;
 
     while (m < c && *m != ' ' && *m != '\t')
         m++;
@@ -237,7 +237,7 @@ static bool dt_neon(common::Buffer *b, const char *s, const char *c)
         /* "mov d0, v1[1]": the lane size from the scalar register */
         static const auto lane =
             std::to_array<const char *const>({".b", ".h", ".s", ".d"});
-        const char *r = m, *lb;
+        const char *r = m, *lb = nullptr;
 
         while (r < c && (*r == ' ' || *r == '\t'))
             r++;
@@ -375,7 +375,7 @@ char *macho_dialect_translate(const char *t, size_t n, size_t *outn)
     for (const char *p = t, *e = t + n; p < e;) {
         const char *nl = static_cast<const char *>(
             memchr(p, '\n', static_cast<size_t>(e - p)));
-        const char *le;
+        const char *le = nullptr;
         if (nl) {
             le = nl;
         } else {

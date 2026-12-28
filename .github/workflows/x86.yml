@@ -126,7 +126,7 @@ jobs:
           if-no-files-found: ignore
 
   # formatting and linting in one job, on the changed files (pre-commit): clang-format, the
-  # allocation and conditional-operator scans, then clang-tidy's style checks (cxx-lint) and the
+  # allocation scan, then clang-tidy's style checks (cxx-lint) and the
   # syntax-audit views against their baselines, with the build above (vtest, compile_commands.json).
   # clang-tidy runs here and in the hook only, never as a test (doc/PLAN-no-clang-in-tests.md).
   format-lint:

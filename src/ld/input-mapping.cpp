@@ -2,6 +2,7 @@
 
 #include "port/fd.h"
 #include "common/attributes.h"
+#include "common/bytes.h"
 #include "common/literal.h"
 #include "ld-internal.h"
 
@@ -17,8 +18,8 @@ VPRIV uint8_t *file_map(ld::Context *ctx, const char *path, size_t *size)
         ld::error_report(ctx, "cannot open %s: %s", path, strerror(errno));
         return nullptr;
     }
-    port::FileMapping m;
-    port::FileStat st;
+    port::FileMapping m{};
+    port::FileStat st{};
     if (!port::file_map_fd(fd, &m, &st)) {
         ld::error_report(ctx, "cannot mmap %s", path);
         return nullptr;
@@ -26,8 +27,9 @@ VPRIV uint8_t *file_map(ld::Context *ctx, const char *path, size_t *size)
     *size = m.n;
     if (m.n)
         ld::file_map_record(const_cast<uint8_t *>(m.p), m.n);
-    return m.n ? VUNCONST(uint8_t *, m.p)
-               : VUNCONST(uint8_t *, ""); /* an empty file is not a failure */
+    return m.n ? const_cast<uint8_t *>(m.p)
+               : const_cast<uint8_t *>(common::text_bytes(
+                     "")); /* an empty file is not a failure */
 }
 
 /* the members of the archive at path into the pending list: by path for a thin archive, else as
@@ -35,13 +37,13 @@ VPRIV uint8_t *file_map(ld::Context *ctx, const char *path, size_t *size)
 VPRIV void archive_add(ld::Context *ctx, const char *path, const uint8_t *b,
                        size_t n)
 {
-    common::ArchiveCursor cursor;
+    common::ArchiveCursor cursor{};
     common::archive_cursor_init(&cursor, b, n);
     const char *dir = "";
     const char *slash = strrchr(path, '/');
     if (cursor.thin && slash)
         dir = ld::script_text_duplicate(path, slash + 1);
-    common::ArchiveMember m;
+    common::ArchiveMember m{};
     for (; common::archive_member_next(&cursor, &m);
          common::archive_cursor_advance(&cursor, &m)) {
         if (!m.header_valid) {

@@ -100,7 +100,7 @@ VPRIV void a64_vir_load_lower(A64VirContext *context, uint32_t i,
     } else {
         rd = a64_vir_general_register(res);
     }
-    CodegenLvalue l;
+    CodegenLvalue l{};
 
     if (context->index_value &&
         context->index_value == context->operand_values[0] && fl &&

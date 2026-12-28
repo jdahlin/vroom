@@ -102,7 +102,7 @@ const char *coff_seh_alloc(obj::ElfObj *o, uint32_t label, uint64_t size)
         return "stack allocation size must be non-zero";
     if (size & 7)
         return "stack allocation size is not a multiple of 8";
-    int selected;
+    int selected = 0;
     if (size > 128) {
         selected = obj::UWOP_ALLOC_LARGE;
     } else {
@@ -139,7 +139,7 @@ const char *coff_seh_save_reg(obj::ElfObj *o, uint32_t label, unsigned reg,
         return SEH_NO_FRAME;
     if (offset & 7)
         return "register save offset is not 8 byte aligned";
-    int selected;
+    int selected = 0;
     if (offset > 512 * 1024 - 8) {
         selected = obj::UWOP_SAVE_NONVOL_FAR;
     } else {
@@ -158,7 +158,7 @@ const char *coff_seh_save_xmm(obj::ElfObj *o, uint32_t label, unsigned reg,
         return SEH_NO_FRAME;
     if (offset & 15)
         return "offset is not a multiple of 16";
-    int selected;
+    int selected = 0;
     if (offset > 1024 * 1024 - 16) {
         selected = obj::UWOP_SAVE_XMM128_FAR;
     } else {
@@ -176,7 +176,7 @@ const char *coff_seh_push_frame(obj::ElfObj *o, uint32_t label, int code)
         return SEH_NO_FRAME;
     if (f->count_of_ops)
         return "If present, PushMachFrame must be the first UOP";
-    uint64_t offset;
+    uint64_t offset = 0;
     if (code) {
         offset = 1;
     } else {
@@ -206,7 +206,7 @@ const char *coff_seh_epilogue(obj::ElfObj *o, int start, uint32_t label)
     if (start) {
         f->in_epilogue = 1; /* (also after the error, as MC) */
         if (!f->prolog_end) {
-            int selected;
+            int selected = 0;
             if (fn->len > 200) {
                 selected = 200;
             } else {
@@ -215,22 +215,21 @@ const char *coff_seh_epilogue(obj::ElfObj *o, int start, uint32_t label)
             snprintf(o->coff->message, sizeof o->coff->message,
                      "starting epilogue (.seh_startepilogue) before prologue "
                      "has ended (.seh_endprologue) in %.*s",
-                     static_cast<int>(selected), fn->name);
+                     selected, fn->name);
             return o->coff->message;
         }
         f->in_epilogue = 1;
         return nullptr;
     }
     if (!f->in_epilogue) {
-        int selected_2;
+        int selected_2 = 0;
         if (fn->len > 200) {
             selected_2 = 200;
         } else {
             selected_2 = static_cast<int>(fn->len);
         }
         snprintf(o->coff->message, sizeof o->coff->message,
-                 "Stray .seh_endepilogue in %.*s", static_cast<int>(selected_2),
-                 fn->name);
+                 "Stray .seh_endepilogue in %.*s", selected_2, fn->name);
         return o->coff->message;
     }
     f->in_epilogue = 0;
@@ -256,7 +255,7 @@ const char *coff_seh_handler(obj::ElfObj *o, uint32_t handler_sym, int unwind,
 static uint32_t coff_xdata_pdata_section(obj::ElfObj *o, uint32_t text,
                                          int pdata)
 {
-    const char *base;
+    const char *base = nullptr;
     if (pdata) {
         base = ".pdata";
     } else {
@@ -269,10 +268,9 @@ static uint32_t coff_xdata_pdata_section(obj::ElfObj *o, uint32_t text,
     if (t->flags & obj::CoffScnLnkComdat) {
         const char *dollar =
             static_cast<const char *>(memchr(t->name, '$', t->len));
-        uint32_t k;
+        uint32_t k = 0;
         if (dollar) {
-            k = static_cast<uint32_t>(
-                t->len - static_cast<uint32_t>(dollar + 1 - t->name));
+            k = (t->len - static_cast<uint32_t>(dollar + 1 - t->name));
         } else {
             k = 0;
         }
@@ -367,7 +365,7 @@ static void coff_unwind_info_write(obj::ElfObj *o, obj::CoffSehFrame *f)
     else
         coff_seh_byte(o, frag, 0);
     coff_seh_byte(o, frag, count_of_codes);
-    unsigned int selected; /* FrameRegister, FrameOffset */
+    unsigned int selected = 0; /* FrameRegister, FrameOffset */
     if (f->frame_code >= 0) {
         selected =
             static_cast<unsigned int>((codes[f->frame_code].reg & 15) |

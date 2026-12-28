@@ -40,7 +40,7 @@ void demand_low32_compute(vir::Function *f, bool ret32, uint8_t *low32)
             for (uint32_t i = f->blocks[b].first + f->blocks[b].insn_count;
                  i-- > f->blocks[b].first;) {
                 vir::Insn x = f->insns[i];
-                vir::OperandIterator it;
+                vir::OperandIterator it{};
                 uint32_t *p = nullptr;
 
                 if (x.op == vir::Op::Trunc ||
@@ -77,7 +77,7 @@ void demand_low32_compute(vir::Function *f, bool ret32, uint8_t *low32)
                         low32[x.a] = 0, ch = true;
                     continue;
                 }
-                vir::operand_iterator_init(&it, f, &x, false);
+                it = vir::operand_iterator(f, &x, false);
                 while ((p = vir::operand_iterator_next(&it)))
                     if (low32[*p])
                         low32[*p] = 0, ch = true;
@@ -294,10 +294,9 @@ unsigned big_endian_read_match(const vir::Function *f, const uint8_t *uses,
         return 0;
     for (uint32_t v = first; v <= end; v++) {
         vir::Insn i = f->insns[v];
-        vir::OperandIterator it;
         uint32_t *p = nullptr;
-        vir::operand_iterator_init(&it, VUNCONST(vir::Function *, f), &i,
-                                   false);
+        vir::OperandIterator it =
+            vir::operand_iterator(const_cast<vir::Function *>(f), &i, false);
         while ((p = vir::operand_iterator_next(&it)))
             if (*p >= first && *p <= end)
                 internal[*p - first]++;

@@ -392,7 +392,7 @@ CC_PRIVATE uint32_t builtin_atomic_lock_free_apply(cc::Context *c,
     } else {
         alignment = 1;
     }
-    cc::Value cv, pv;
+    cc::Value cv{}, pv{};
     bool constant = cc::constant_eval(c, size, &cv) &&
                     cv.kind == cc::CcValueInteger && cv.ice &&
                     !cc::builtin_has_effects(c, size, true);

@@ -89,7 +89,7 @@ static void a64_ld_thunk_calls_collect(ld::Context *ctx,
 VPRIV bool a64_ld_thunks_create(ld::Context *ctx, int pass)
 {
     bool changed = false;
-    ld::RelocationTarget t;
+    ld::RelocationTarget t{};
     for (uint32_t c = 0; c < ctx->script.commands.size(); c++) {
         if (ctx->script.commands[c].kind != ld::LdCommandOutputSection)
             continue;

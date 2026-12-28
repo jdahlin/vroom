@@ -131,7 +131,7 @@ static uint32_t fixit_patch_lines_append(common::Buffer *b, char c,
             j++;
         common::buffer_append(b, &c, 1);
         common::buffer_append(b, s + i, j - i);
-        const char *selected;
+        const char *selected = nullptr;
         if (j < n) {
             selected = "\n";
         } else {
@@ -164,7 +164,7 @@ static void fixit_patch_format(common::Buffer *b, const lex::File *f,
 
     common::buffer_format_append(b, "--- %s\n+++ %s\n", f->path, f->path);
     for (uint32_t i = 0; i < n;) {
-        uint32_t c1 = line_of(s, v[i].b), c2, prev = 0, no = 0, nn = 0;
+        uint32_t c1 = line_of(s, v[i].b), c2 = 0, prev = 0, no = 0, nn = 0;
         common::Buffer h = {.p = nullptr};
 
         if (c1 > 3) {
@@ -174,7 +174,7 @@ static void fixit_patch_format(common::Buffer *b, const lex::File *f,
         }
         for (;;) { /* the blocks of one hunk */
             uint32_t j = i + 1, l1 = line_of(s, v[i].b),
-                     l2 = line_of(s, v[i].e), mb, me, k;
+                     l2 = line_of(s, v[i].e), mb = 0, me = 0, k = 0;
             common::Buffer mid = {.p = nullptr};
 
             while (j < n && line_of(s, v[j].b) <= l2 + 1) {
@@ -182,7 +182,7 @@ static void fixit_patch_format(common::Buffer *b, const lex::File *f,
 
                 l2 = le > l2 ? le : l2, j++;
             }
-            uint32_t line;
+            uint32_t line = 0;
             if (prev) {
                 line = prev + 1;
             } else {
@@ -196,7 +196,7 @@ static void fixit_patch_format(common::Buffer *b, const lex::File *f,
             mb = me, me = fixit_line_offset(s, f->size, l2 + 1);
             fix_apply(&mid, s, mb, me, v + i, j - i);
             no += fixit_patch_lines_append(&h, '-', s + mb, me - mb);
-            const char *selected;
+            const char *selected = nullptr;
             if (mid.p) {
                 selected = mid.p;
             } else {
@@ -216,7 +216,7 @@ static void fixit_patch_format(common::Buffer *b, const lex::File *f,
         }
         {
             uint32_t mb = fixit_line_offset(s, f->size, prev + 1),
-                     me = fixit_line_offset(s, f->size, c2 + 1), k;
+                     me = fixit_line_offset(s, f->size, c2 + 1), k = 0;
 
             no += k = fixit_patch_lines_append(&h, ' ', s + mb, me - mb),
                   nn += k;
@@ -239,7 +239,7 @@ static void fixit_file_write(diag::Engine *engine, int fd, const lex::File *f,
     const char *fp = f->path;
     common::Buffer o = {.p = nullptr};
     port::FileStat st{};
-    int out;
+    int out = 0;
 
     if (!port::path_is_absolute(fp) && engine->options->cwd)
         snprintf(path.data(), sizeof(path), "%s/%s", engine->options->cwd, fp),
@@ -259,7 +259,7 @@ static void fixit_file_write(diag::Engine *engine, int fd, const lex::File *f,
         dprintf(fd, "vcc: error: cannot write '%s': %s\n", fp, strerror(errno));
         port::path_remove(tmp.data());
     } else {
-        const char *selected;
+        const char *selected = nullptr;
         if (n > 1) {
             selected = "s";
         } else {
@@ -272,7 +272,7 @@ static void fixit_file_write(diag::Engine *engine, int fd, const lex::File *f,
 
 VPRIV void fixit_output(diag::Engine *engine)
 {
-    int fd;
+    int fd = 0;
     if (engine->options->errfd) {
         fd = engine->options->errfd;
     } else {

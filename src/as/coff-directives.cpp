@@ -169,7 +169,7 @@ static int coff_selection(as::Text t)
 /* .section name[, "flags"[, selection, comdat-symbol]]; push: .pushsection */
 static int coff_section(as::Context *a, const char *p, const char *e, int push)
 {
-    as::Text name;
+    as::Text name{};
     const char *q = as::whitespace_skip(p, e);
     if (q >= e ||
         (*q != '"' && !as::char_is_identifier(static_cast<unsigned char>(*q)) &&
@@ -200,6 +200,7 @@ static int coff_section(as::Context *a, const char *p, const char *e, int push)
     }
     if (p < e && *p == ',') {
         p = as::whitespace_skip(p + 1, e);
+        as::Text g{};
         as::Text t = as::coff_word(p, e);
         if (as::text_equals(t, "unique"))
             goto unique;
@@ -215,7 +216,6 @@ static int coff_section(as::Context *a, const char *p, const char *e, int push)
         p = as::whitespace_skip(p + t.length, e);
         if (p >= e || *p != ',')
             return as::error_report(a, "expected comma in directive");
-        as::Text g;
         p++;
         if (as::whitespace_skip(p, e) >= e || as::name_parse(a, &p, e, &g))
             return as::error_report(a, "expected identifier in directive");
@@ -245,7 +245,7 @@ static int coff_section(as::Context *a, const char *p, const char *e, int push)
         a->section_stack[a->section_stack_count].prev = a->fragment_previous;
         a->section_stack_count++;
     }
-    uint32_t s;
+    uint32_t s = 0;
     if (unique_id >= 0) {
         s = obj::coff_section_unique(a->object, name.text, name.length, chars,
                                      comdat, selection,
@@ -294,7 +294,7 @@ static int coff_symbol_definition(as::Context *a, char what, const char *p,
 {
     obj::ElfObj *o = a->object;
     if (what == 'd') {
-        as::Text n;
+        as::Text n{};
         if (as::coff_identifier(a, &p, e, &n))
             return -1;
         uint32_t y = as::symbol_intern(a, n.text, n.length),
@@ -312,7 +312,7 @@ static int coff_symbol_definition(as::Context *a, char what, const char *p,
         a->coff_symbol_definition = 0;
         return 0;
     }
-    int64_t v;
+    int64_t v = 0;
     if (as::expression_absolute_parse(a, &p, e, &v))
         return -1;
     if (as::coff_end_check(a, p, e))
@@ -347,7 +347,7 @@ static int coff_symbol_definition(as::Context *a, char what, const char *p,
 static int coff_symbol_reference(as::Context *a, const char *p, const char *e,
                                  int size, uint32_t type, int offset_allowed)
 {
-    as::Text n;
+    as::Text n{};
     if (as::coff_identifier(a, &p, e, &n))
         return -1;
     int64_t off = 0;
@@ -372,7 +372,7 @@ static int coff_symbol_reference(as::Context *a, const char *p, const char *e,
 static int coff_rva(as::Context *a, const char *p, const char *e)
 {
     for (;;) {
-        as::Text n;
+        as::Text n{};
         if (as::coff_identifier(a, &p, e, &n))
             return -1;
         int64_t off = 0;
@@ -404,7 +404,7 @@ static int coff_weak(as::Context *a, const char *p, const char *e,
                      int characteristics)
 {
     for (;;) {
-        as::Text n;
+        as::Text n{};
         if (as::name_parse(a, &p, e, &n))
             return -1;
         uint32_t y = as::symbol_intern(a, n.text, n.length);
@@ -431,7 +431,7 @@ static int coff_seh_register(as::Context *a, const char **pp, const char *e,
         {"rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi"});
     const char *p = as::whitespace_skip(*pp, e);
     if (p < e && as::char_is_digit(static_cast<unsigned char>(*p))) {
-        int64_t v;
+        int64_t v = 0;
         if (as::expression_absolute_parse(a, &p, e, &v))
             return -1;
         if (v < 0 || v > 31)
@@ -490,10 +490,10 @@ static int coff_seh_result(as::Context *a, const char *message)
 static int coff_seh(as::Context *a, as::Text d, const char *p, const char *e)
 {
     obj::ElfObj *o = a->object;
-    const char *bad;
+    const char *bad = nullptr;
 #define SEH_IS(x) (d.length == sizeof(x) - 1 && !memcmp(d.text, x, d.length))
     if (SEH_IS("proc")) {
-        as::Text n;
+        as::Text n{};
         if (as::coff_identifier(a, &p, e, &n))
             return -1;
         if (as::coff_end_check(a, p, e))
@@ -506,7 +506,7 @@ static int coff_seh(as::Context *a, as::Text d, const char *p, const char *e)
             a, obj::coff_seh_proc(o, y, as::label_temporary_define(a)));
     }
     if (SEH_IS("handler")) {
-        as::Text n;
+        as::Text n{};
         int unwind = 0, except = 0;
         if (as::coff_identifier(a, &p, e, &n))
             return -1;
@@ -545,14 +545,14 @@ static int coff_seh(as::Context *a, as::Text d, const char *p, const char *e)
     if ((bad = obj::coff_seh_check(o)))
         return as::error_report(a, "%s", bad);
     if (SEH_IS("endproc")) {
-        uint32_t s;
+        uint32_t s = 0;
         if ((bad = obj::coff_seh_end(o, as::label_temporary_define(a), &s)))
             return as::error_report(a, "%s", bad);
         as::fragment_switch(a, s);
         return 0;
     }
     if (SEH_IS("handlerdata")) {
-        uint32_t s;
+        uint32_t s = 0;
         if ((bad = obj::coff_seh_handler_data(o, &s)))
             return as::error_report(a, "%s", bad);
         as::fragment_switch(a, s);
@@ -568,7 +568,7 @@ static int coff_seh(as::Context *a, as::Text d, const char *p, const char *e)
     if (SEH_IS("endfunclet") || SEH_IS("unwindv2start"))
         return 0; /* (nothing in version 1 for x86-64) */
     if (SEH_IS("unwindversion")) {
-        int64_t v;
+        int64_t v = 0;
         if (as::expression_absolute_parse(a, &p, e, &v) ||
             as::coff_end_check(a, p, e))
             return -1;
@@ -584,7 +584,7 @@ static int coff_seh(as::Context *a, as::Text d, const char *p, const char *e)
         return as::error_report(
             a, "unsupported: .seh_splitchained (chained unwind information)");
     if (SEH_IS("stackalloc")) {
-        int64_t v;
+        int64_t v = 0;
         if (as::expression_absolute_parse(a, &p, e, &v) ||
             as::coff_end_check(a, p, e))
             return -1;
@@ -726,7 +726,7 @@ VPRIV int directive_coff(as::Context *a, as::Text w, const char *p,
             *q ==
                 '"') { /* .file "name": a .file symbol (.file N "name" is DWARF's) */
             std::array<char, 4096> buf;
-            size_t k;
+            size_t k = 0;
             if (static_cast<size_t>(e - q) > sizeof buf) {
                 *rc = as::error_report(a, "string too long");
                 return 1;

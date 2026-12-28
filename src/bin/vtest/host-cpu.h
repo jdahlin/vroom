@@ -1,6 +1,6 @@
 /*
  * What the host CPU can run, for suites that execute generated code: cpuid for each feature, xgetbv for the
- * registers the OS saves (AVX, AVX-512 and AMX state).  Names are LLVM's feature names as the instruction and
+ * registers the OS saves (AVX, AVX-512 and AMX state); on arm64 Linux AT_HWCAP (sve).  Names are LLVM's feature names as the instruction and
  * stencil tables spell them; a list is comma separated and every member is required, a member "a|b" is either.  A name this file does not
  * know, or one whose instructions fault in user mode (invpcid, wbnoinvd, xsaves, shstk, uintr, kl, usermsr),
  * is absent: such a program is compiled and checked, never run.

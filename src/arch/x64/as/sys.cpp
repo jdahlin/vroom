@@ -16,7 +16,7 @@ namespace as
 VPRIV int x64_i_crdr(as::Context *a, char *mn, as::XOp *o, int nops)
 {
     std::array<char, 32> stem;
-    int sz = 0, cc;
+    int sz = 0, cc = 0;
 
     (void)a, (void)mn, (void)o, (void)nops, (void)stem, (void)sz, (void)cc;
 
@@ -50,11 +50,13 @@ VPRIV int x64_i_crdr(as::Context *a, char *mn, as::XOp *o, int nops)
         if (to)
             return as::x64_emit_form(
                 a, F(.w = g->kind == as::XkReg && g->size == 8,
-                     .op = OPB("\x8e"), .nop = 1, .reg = sn, .rm = g));
+                     .op = common::text_bytes("\x8e"), .nop = 1, .reg = sn,
+                     .rm = g));
         return as::x64_emit_form(
-            a, F(.w = g->kind == as::XkReg && g->size == 8,
-                 .opsz16 = g->kind == as::XkReg && g->size == 2,
-                 .op = OPB("\x8c"), .nop = 1, .reg = sn, .rm = g));
+            a,
+            F(.w = g->kind == as::XkReg && g->size == 8,
+              .opsz16 = g->kind == as::XkReg && g->size == 2,
+              .op = common::text_bytes("\x8c"), .nop = 1, .reg = sn, .rm = g));
     }
     /* ---- mov to and from control and debug registers (always 64-bit) ---- */
     if (nops == 2 && (!strcmp(mn, "mov") || !strcmp(mn, "movq")) &&
@@ -79,7 +81,7 @@ VPRIV int x64_i_crdr(as::Context *a, char *mn, as::XOp *o, int nops)
 VPRIV int x64_i_zero(as::Context *a, char *mn, as::XOp *o, int nops)
 {
     std::array<char, 32> stem;
-    int sz = 0, cc;
+    int sz = 0, cc = 0;
 
     (void)a, (void)mn, (void)o, (void)nops, (void)stem, (void)sz, (void)cc;
     /* ---- no operands ---- */
@@ -277,7 +279,7 @@ static bool x64_sized_store(const char *suffix, char dword, as::XOp *o)
 VPRIV int x64_i_sys(as::Context *a, char *mn, as::XOp *o, int nops)
 {
     std::array<char, 32> stem;
-    int sz = 0, cc;
+    int sz = 0, cc = 0;
 
     (void)a, (void)mn, (void)o, (void)nops, (void)stem, (void)sz, (void)cc;
     /* ---- system and cache instructions on one memory or register operand (the kernel) ---- */
@@ -698,13 +700,13 @@ VPRIV int x64_i_sys(as::Context *a, char *mn, as::XOp *o, int nops)
         /* lsl/lar rm, reg */
         if (nops == 2 && (!strncmp(mn, "lsl", 3) || !strncmp(mn, "lar", 3)) &&
             strlen(mn) <= 4) {
-            uint8_t selected;
+            uint8_t selected = 0;
             if (mn[1] == 's') {
                 selected = 0x03;
             } else {
                 selected = 0x02;
             }
-            std::array<uint8_t, 2> ops = {0x0f, static_cast<uint8_t>(selected)};
+            std::array<uint8_t, 2> ops = {0x0f, selected};
 
             /* (the source is a selector, whatever the register's size) */
             int source = o[0].size;
@@ -722,7 +724,7 @@ VPRIV int x64_i_sys(as::Context *a, char *mn, as::XOp *o, int nops)
         if ((!strncmp(mn, "in", 2) || !strncmp(mn, "out", 3)) && nops == 2) {
             bool out = mn[0] == 'o';
             as::XOp *port = out ? &o[1] : &o[0], *acc = out ? &o[0] : &o[1];
-            size_t l;
+            size_t l = 0;
             if (out) {
                 l = 3;
             } else {
@@ -762,14 +764,13 @@ VPRIV int x64_i_sys(as::Context *a, char *mn, as::XOp *o, int nops)
             (!strncmp(mn, "wrss", 4) || !strncmp(mn, "wruss", 5))) {
             bool u = mn[2] == 'u';
             const char *suffix = mn + 4 + u;
-            uint8_t selected_2;
+            uint8_t selected_2 = 0;
             if (u) {
                 selected_2 = 0xf5;
             } else {
                 selected_2 = 0xf6;
             }
-            std::array<uint8_t, 3> ops = {0x0f, 0x38,
-                                          static_cast<uint8_t>(selected_2)};
+            std::array<uint8_t, 3> ops = {0x0f, 0x38, selected_2};
 
             if (!x64_sized_store(suffix, 'd', o))
                 return as::x64_operands_refused(a);
@@ -781,14 +782,13 @@ VPRIV int x64_i_sys(as::Context *a, char *mn, as::XOp *o, int nops)
             (!strncmp(mn, "incssp", 6) || !strncmp(mn, "rdssp", 5))) {
             bool inc = mn[0] == 'i';
             const char *suffix = mn + 5 + inc;
-            uint8_t selected_3;
+            uint8_t selected_3 = 0;
             if (inc) {
                 selected_3 = 0xae;
             } else {
                 selected_3 = 0x1e;
             }
-            std::array<uint8_t, 2> ops = {0x0f,
-                                          static_cast<uint8_t>(selected_3)};
+            std::array<uint8_t, 2> ops = {0x0f, selected_3};
 
             if (!x64_is_sized(suffix, 'd', &o[0]))
                 return as::x64_operands_refused(a);
@@ -831,7 +831,7 @@ VPRIV int x64_i_sys(as::Context *a, char *mn, as::XOp *o, int nops)
             uint8_t b[2] = {0xcd, static_cast<uint8_t>(o[0].v.c)};
 
             if (o[0].v.c == 3) /* (MC: int $3 is int3) */
-                return as::x64_raw(a, OPB("\xcc"), 1);
+                return as::x64_raw(a, common::text_bytes("\xcc"), 1);
             return as::x64_raw(a, b, 2);
         }
     }

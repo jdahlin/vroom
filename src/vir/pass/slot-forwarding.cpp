@@ -247,7 +247,7 @@ void pointer_bitcasts_split(vir::Function *f, vir::PassContext *ctx)
 class Table
 {
   public:
-    Entry *entries;
+    Entry *entries{};
     uint32_t size = 0;
 
     /* the entries r overlaps go; a zero fill only loses r's bytes when store_into says r is
@@ -371,11 +371,10 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
         state.call_args_only[v] = vir::slot_forwarding::CallUses::None;
     for (uint32_t i = f->constant_count; pointer_words && i < f->insn_count;
          i++) {
-        vir::OperandIterator it;
         uint32_t *p = nullptr;
         bool call = vir::op_is_call(f->insns[i].op);
 
-        vir::operand_iterator_init(&it, f, &f->insns[i], false);
+        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[i], false);
         while ((p = vir::operand_iterator_next(&it))) {
             if (!call || it.pos != 3)
                 state.call_args_only[*p] =
@@ -388,7 +387,6 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
     for (uint32_t v = 0; slot_loads && v < f->insn_count; v++)
         state.stored_only[v] = 2; /* (2: no use yet) */
     for (uint32_t i = f->constant_count; slot_loads && i < f->insn_count; i++) {
-        vir::OperandIterator it;
         uint32_t *p = nullptr;
         /* (a store of the value's whole width: a narrower one keeps an integer operand) */
         bool store = f->insns[i].op == vir::Op::Store &&
@@ -396,7 +394,7 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
                      (1u << VIR_INSN_FLAG_WIDTH_LOG2(f->insns[i].flags)) ==
                          vir::type_size(f->insns[f->insns[i].b].type);
 
-        vir::operand_iterator_init(&it, f, &f->insns[i], false);
+        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[i], false);
         while ((p = vir::operand_iterator_next(&it)))
             state.stored_only[*p] = static_cast<uint8_t>(store && it.pos == 1 &&
                                                          state.stored_only[*p]);
@@ -418,14 +416,14 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
         }
         for (uint32_t i = kb->first; i < kb->first + kb->insn_count; i++) {
             vir::Insn *in = &f->insns[i];
-            vir::alias::SlotRange r;
-            vir::OperandIterator it;
+            vir::alias::SlotRange r{};
+            vir::OperandIterator it{};
             uint32_t *p = nullptr;
 
             /* operands first: a store's size is its value's type, and the value may be a load
                already replaced */
             if (removed) {
-                vir::operand_iterator_init(&it, f, in, false);
+                it = vir::operand_iterator(f, in, false);
                 while ((p = vir::operand_iterator_next(&it)))
                     *p = vir::slot_forwarding::resolve(*p);
             }
@@ -505,12 +503,11 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
     if (!removed && !zeros)
         return false;
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
-        vir::OperandIterator it;
         uint32_t *p = nullptr;
 
         if (f->insns[i].op == vir::Op::Nop)
             continue;
-        vir::operand_iterator_init(&it, f, &f->insns[i], false);
+        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[i], false);
         while ((p = vir::operand_iterator_next(&it)))
             *p = vir::slot_forwarding::resolve(*p);
     }

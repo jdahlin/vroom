@@ -42,7 +42,7 @@ bool response_files_expand(int *pargc, char ***pargv, port::Dir dirfd,
         size_t len = 0;
         if (i > 0 && a[0] == '@' && nexp < 64) {
             int fd = port::file_open_read_at(dirfd, a + 1);
-            port::FileStat st;
+            port::FileStat st{};
             if (fd >= 0 && !port::file_stat(fd, &st) && st.st_size >= 0) {
                 len = static_cast<size_t>(st.st_size);
                 text = static_cast<char *>(keep->allocate(len + 1));
@@ -61,7 +61,7 @@ bool response_files_expand(int *pargc, char ***pargv, port::Dir dirfd,
                 port::file_close(fd);
         }
         if (!text) {
-            out[n++] = VUNCONST(char *, a);
+            out[n++] = const_cast<char *>(a);
             continue;
         }
         /* split in place: a word never grows when its quotes are removed */

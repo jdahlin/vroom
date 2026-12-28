@@ -537,7 +537,7 @@ void DiagnosticConsumer::render(const DiagnosticMessage &message,
     static constexpr auto severities =
         enum_table<DiagnosticSeverity, const char *>(
             {"ignored", "note", "remark", "warning", "error", "fatal error"});
-    SourcePosition p;
+    SourcePosition p{};
     if (files)
         p = files->position(message.location);
     else

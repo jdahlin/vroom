@@ -459,7 +459,7 @@ VPRIV bool x64_vir_next_reads_memory(X64VirContext *context, uint32_t b,
         return false;
     if (next.op == vir::Op::X86Dot) {
         if (next.flags & vir::VirInsnFlagDotFma)
-            return lane != 8;
+            return lane != 8 && (next.a == v || next.b == v || next.c == v);
         /* (vpdpbusd reads its own width; the others of 256 bits are the zmm
            instruction, which would read 64) */
         return (size == 64 || (size == 32 && !next.flags)) && !lane &&
@@ -965,11 +965,10 @@ void readers_mark(vir::Function *f, bool whole)
 {
     memset(f->scratch, 0, size_t{f->insn_count} * 4);
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
-        vir::OperandIterator it{};
 
         if (whole && reads_low_part(f, f->insns[i]))
             continue;
-        vir::operand_iterator_init(&it, f, &f->insns[i], false);
+        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[i], false);
         for (uint32_t *p = nullptr; (p = vir::operand_iterator_next(&it));)
             f->scratch[*p] = 1;
     }
@@ -988,13 +987,12 @@ VPRIV void x64_vir_copies_bypass(vir::Function *f)
 
     readers_mark(f, true);
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
-        vir::OperandIterator it{};
         const bool scalar = reads_low_part(f, f->insns[i]);
 
         if (scalar && f->insns[i].op == vir::Op::Icmp)
             f->insns[i].flags |= vir::VirInsnFlagLowHalf;
 
-        vir::operand_iterator_init(&it, f, &f->insns[i], false);
+        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[i], false);
         for (uint32_t *p = nullptr; (p = vir::operand_iterator_next(&it));) {
             const uint32_t v = copied_value(f, *p, scalar);
             changed |= v != *p;
@@ -1161,8 +1159,7 @@ uint32_t vir_block_reader(vir::Function *f, uint32_t b, uint32_t v)
     uint32_t end = f->blocks[b].first + f->blocks[b].insn_count;
 
     for (uint32_t q = v + 1; q < end; q++) {
-        vir::OperandIterator it;
-        vir::operand_iterator_init(&it, f, &f->insns[q], false);
+        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[q], false);
         for (uint32_t *p = nullptr; (p = vir::operand_iterator_next(&it));)
             if (*p == v)
                 return q;

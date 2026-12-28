@@ -26,9 +26,14 @@ static void dump_escaped(common::Buffer *out, const char *s, size_t n)
             common::buffer_string_append(out, "\\n");
         else if (c == '\t')
             common::buffer_string_append(out, "\\t");
-        else if (c < 0x20 || c >= 0x7f)
-            common::buffer_format_append(out, "\\%03o", c);
-        else
+        else if (c < 0x20 || c >= 0x7f) {
+            /* three octal digits */
+            common::buffer_string_append(out, "\\");
+            for (int shift = 6; shift >= 0; shift -= 3) {
+                const char digit = static_cast<char>('0' + (c >> shift & 7));
+                common::buffer_append(out, &digit, 1);
+            }
+        } else
             common::buffer_append(out, &c, 1);
     }
 }

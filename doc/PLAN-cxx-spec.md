@@ -32,9 +32,6 @@ preprocessor (`src/frontend/pp/`); the state of the rest is in [STATUS.md](STATU
   (implementation-defined or undefined behavior) made as clang makes it is
   no extension: its tag is `[impl.clang]`.  `grep -rn '\[ext[.:]'` lists the
   extensions in the code, `grep -rn '\[impl\.'` the choices.
-- **No conditional operator.**  `a ? b : c` (and GNU's `a ?: b`) is not
-  used in the front end's code: an if/else, a switch, a table or a small
-  named helper says the same more plainly.  `vtest --check conditional-operator` holds it.
 - **Memory is held by owners** (`src/include/frontend/cplusplus/owned.h`:
   `OwnedArray` (`common/owned-array.h`'s), `OwnedBuffer`, `OwnedString`, RAII): no `free()`,
   `malloc()`, `realloc()` or `strdup()` outside that header.  The pre-commit

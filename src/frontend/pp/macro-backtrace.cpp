@@ -40,9 +40,9 @@ static const lex::Token *expansion_token_at(const pp::FileEntry *e,
 static const pp::Macro *expansion_find(pp::Context *p, uint32_t loc,
                                        uint32_t *b, uint32_t *ee)
 {
-    const pp::FileEntry *e;
-    const lex::Token *t;
-    uint32_t i;
+    const pp::FileEntry *e = nullptr;
+    const lex::Token *t = nullptr;
+    uint32_t i = 0;
     const pp::Macro *m = nullptr;
 
     if (!pp::location_is_valid(p, loc, &e) ||
@@ -75,9 +75,9 @@ static const pp::Macro *expansion_find(pp::Context *p, uint32_t loc,
 /* loc is in the expansion of an object-like macro (-Wexpansion-to-defined) */
 VPRIV bool location_is_object_macro(pp::Context *p, uint32_t loc)
 {
-    uint32_t b, ee;
-    const pp::FileEntry *e;
-    const pp::Macro *m;
+    uint32_t b = 0, ee = 0;
+    const pp::FileEntry *e = nullptr;
+    const pp::Macro *m = nullptr;
 
     if (!pp::location_is_valid(p, loc, &e) ||
         (loc - e->location_base + 7 <= e->lex_file->size &&
@@ -98,7 +98,7 @@ static void expansion_note_scan(pp::Context *p, diag::Record *top,
 
     for (uint32_t i = 0; i < p->file_count; i++) {
         const lex::File *f = p->files[i].lex_file;
-        const lex::Token *q;
+        const lex::Token *q = nullptr;
 
         if (!f || !f->tok)
             continue;
@@ -222,7 +222,7 @@ static const lex::Token *macro_definition_body(pp::Context *p,
                                                const pp::Macro *m,
                                                const pp::FileEntry **ep)
 {
-    size_t lo = 0, hi;
+    size_t lo = 0, hi = 0;
 
     pp::macro_definition_index_update(p);
     hi = p->macro_definition_sites.size();
@@ -239,7 +239,7 @@ static const lex::Token *macro_definition_body(pp::Context *p,
         const pp::FileEntry *e = &p->files[p->macro_definition_sites[x].fe];
         const lex::Token *q = e->lex_file->tok;
         uint32_t b = p->macro_definition_sites[x].k + 1, n = e->lex_file->ntok,
-                 i;
+                 i = 0;
 
         if (b < n && q[b].kind == lex::LexTokenLeftParen &&
             !(q[b].flags &
@@ -273,8 +273,8 @@ static int expansion_chain_build(pp::Context *p, const pp::Macro *m,
                                  pp::ExpansionFrame *out, int n, int cap,
                                  int *budget)
 {
-    const pp::FileEntry *e;
-    const lex::Token *ft;
+    const pp::FileEntry *e = nullptr;
+    const lex::Token *ft = nullptr;
 
     if (n >= cap || !m->body_count || --*budget < 0 ||
         !(ft = pp::macro_definition_body(p, m, &e)))
@@ -293,7 +293,7 @@ static int expansion_chain_build(pp::Context *p, const pp::Macro *m,
     for (uint32_t i = 0; i < m->body_count; i++) {
         const lex::Token *t = &m->body[i];
         const pp::Macro *x = nullptr;
-        int r;
+        int r = 0;
 
         if (t->kind != lex::LexTokenIdentifier ||
             (m->parameter_indices && m->parameter_indices[i]) ||
@@ -334,9 +334,9 @@ static void expansion_argument_spans(pp::Context *p, diag::Record *k,
                                      const pp::ExpansionFrame *f, uint32_t b,
                                      const diag::RecordSpan *os, int nos)
 {
-    const pp::FileEntry *e;
-    const lex::Token *t;
-    uint32_t ix;
+    const pp::FileEntry *e = nullptr;
+    const lex::Token *t = nullptr;
+    uint32_t ix = 0;
     std::array<uint32_t, 64> ab;
     std::array<uint32_t, 64> ae;
     uint32_t na = 0;
@@ -375,7 +375,7 @@ static void expansion_argument_spans(pp::Context *p, diag::Record *k,
         if (a == na)
             continue;
         for (uint32_t i = 0; i < f->m->body_count; i++) {
-            uint32_t d;
+            uint32_t d = 0;
             if (i > f->bi) {
                 d = i - f->bi;
             } else {
@@ -432,7 +432,7 @@ static void expansion_text_build(const pp::ExpansionFrame *f, uint32_t lo,
 
     for (uint32_t i = lo; i < hi; i++) {
         const lex::Token *t = &f->ft[i];
-        uint32_t pi;
+        uint32_t pi = 0;
         if (m->parameter_indices) {
             pi = m->parameter_indices[i];
         } else {
@@ -513,8 +513,8 @@ static bool expansion_help_build(pp::Context *p, diag::Record *k,
                                  uint32_t b)
 {
     Xstr a[2][pp::PpExpansionArgumentsMax], out = {.n = 0};
-    uint32_t na = 0, ix;
-    const pp::FileEntry *e;
+    uint32_t na = 0, ix = 0;
+    const pp::FileEntry *e = nullptr;
     int cur = 0;
 
     if (!fr[n - 1].m->parameter_count && n == 1)
@@ -569,7 +569,7 @@ static void expansion_note_add(pp::Context *p, diag::Record *top,
         n > lim) /* clang: the first half and the last, "skipping N" between */
         head = (lim + 1) / 2, tail = lim / 2;
     for (int i = 0; i < n; i++) {
-        diag::Record *k;
+        diag::Record *k = nullptr;
 
         if (i == head && tail) {
             k = diag::record_begin(&p->diagnostics, diag::LevelNote, UINT32_MAX,
@@ -603,9 +603,9 @@ static void expansion_note_add(pp::Context *p, diag::Record *top,
 
 VPRIV bool fixit_is_in_macro(const pp::Context *p, uint32_t b, uint32_t e)
 {
-    const pp::FileEntry *f;
-    const char *s;
-    uint32_t i, j, n, at;
+    const pp::FileEntry *f = nullptr;
+    const char *s = nullptr;
+    uint32_t i = 0, j = 0, n = 0, at = 0;
 
     if (e <= b || !pp::location_is_valid(p, b, &f) ||
         e - f->location_base > f->lex_file->size)
@@ -633,8 +633,8 @@ VPRIV bool fixit_is_in_macro(const pp::Context *p, uint32_t b, uint32_t e)
 VPRIV void expansion_notes_adjust(pp::Context *p, diag::Record *top,
                                   diag::Record *d)
 {
-    const pp::Macro *xm;
-    uint32_t b, ee;
+    const pp::Macro *xm = nullptr;
+    uint32_t b = 0, ee = 0;
     bool any = false;
 
     std::array<diag::RecordSpan, 8> os;
@@ -645,8 +645,7 @@ VPRIV void expansion_notes_adjust(pp::Context *p, diag::Record *top,
         !(xm = pp::expansion_find(p, d->loc, &b, &ee)))
         return;
     d->loc = b;
-    if (d->nspan > 8)
-        d->nspan = 8;
+    d->nspan = std::min<uint32_t>(d->nspan, 8);
     for (uint32_t i = 0; i < d->nspan; i++)
         if (d->span[i].b > b && d->span[i].b < ee) /* (in an argument) */
             os[static_cast<size_t>(nos++)] = d->span[i];

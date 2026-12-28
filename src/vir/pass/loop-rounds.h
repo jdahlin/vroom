@@ -327,9 +327,8 @@ inline void LoopRounds::instructions_add(vir::Editor &ed, uint32_t first,
             y.a = base[j];
             y.b = ed.insert(constant, v);
         } else {
-            vir::OperandIterator it = {};
 
-            vir::operand_iterator_init(&it, f, &y, false);
+            vir::OperandIterator it = vir::operand_iterator(f, &y, false);
             for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
                 *o = renamed(*o);
             offset_join(ed, &y, v);

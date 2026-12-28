@@ -198,10 +198,9 @@ Pointers pointers_describe(const vir::Function *f,
         f); /* const_cast: the iterator only reads */
     bool result_escapes = false;
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
-        vir::OperandIterator it = {};
         bool asked = false, fills = false;
 
-        vir::operand_iterator_init(&it, g, &g->insns[i], false);
+        vir::OperandIterator it = vir::operand_iterator(g, &g->insns[i], false);
         for (const uint32_t *p = nullptr;
              (p = vir::operand_iterator_next(&it));) {
             if (f->insns[*p].type != vir::Type::Ptr ||
@@ -310,7 +309,7 @@ bool accesses_distinct(const Pointers &pointers, const vir::Insn &a,
 bool slot_may_be_written(const vir::Function *f, const uint8_t *escaped,
                          const vir::Insn *w, const vir::alias::SlotRange &r)
 {
-    vir::alias::SlotRange wr;
+    vir::alias::SlotRange wr{};
 
     if (!may_write(w->op))
         return false;

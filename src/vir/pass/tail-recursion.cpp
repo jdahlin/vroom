@@ -262,8 +262,7 @@ bool Returns::site_find(uint32_t b, bool words, Site *site) const
         }
         if (in.flags && (vir::opcode_info(in.op).effects & vir::VirEffectUf))
             return false;
-        vir::OperandIterator it = {};
-        vir::operand_iterator_init(&it, f, &in, false);
+        vir::OperandIterator it = vir::operand_iterator(f, &in, false);
         for (const uint32_t *o = nullptr;
              (o = vir::operand_iterator_next(&it));)
             if (is_of_result(*site, *o, words))
@@ -482,11 +481,10 @@ bool tail_recursion_run(vir::Function *f, vir::PassContext *ctx)
     }
     for (uint32_t b = 0; b < f->block_count; b++) {
         uint32_t t = vir::block_terminator(f, b);
-        vir::OperandIterator it = {};
 
         if (!t)
             continue;
-        vir::operand_iterator_init(&it, f, &f->insns[t], true);
+        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[t], true);
         for (const uint32_t *p = nullptr;
              (p = vir::operand_iterator_next(&it));)
             if (*p == 0)

@@ -124,7 +124,7 @@ static bool codegen_expression_range(cc::Unit *c, uint32_t n, uint32_t s,
     const cc::Node *x = N(n);
     I128 tlo = 0, thi = 0, alo = 0, ahi = 0, blo = 0, bhi = 0;
 
-    cc::Value cv;
+    cc::Value cv{};
 
     if (!codegen_type_range(c, x->ty, &tlo, &thi) ||
         (AST_QUALIFIED_TYPE_QUALIFIERS(x->ty) & cc::AstQualifierVolatile))
@@ -301,7 +301,7 @@ static bool codegen_float_local_has_fact(CodegenContext *e, uint32_t n,
 {
     cc::Unit *c = e->compile_context;
     const cc::Node *x = N(n);
-    cc::Value cv;
+    cc::Value cv{};
 
     if (x->op == cc::AstNodeVariable &&
         codegen_symbol_is_local_variable(c, x->a) &&

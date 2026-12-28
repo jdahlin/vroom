@@ -222,8 +222,7 @@ void exposed_find(vir::Function *f)
     for (uint32_t i = 0; i < f->insn_count; i++)
         state.live[i] = 0;
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
-        vir::OperandIterator it{};
-        vir::operand_iterator_init(&it, f, &f->insns[i], false);
+        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[i], false);
         while (const uint32_t *p = vir::operand_iterator_next(&it))
             if (*p < f->insn_count && !use_keeps_private(f->insns[i], it.pos))
                 based_on_expose(f, *p);
@@ -681,10 +680,9 @@ bool passes_on(vir::Op op)
 /* the operands of instruction i, live */
 void mark_operands(vir::Function *f, uint32_t *n, uint32_t i)
 {
-    vir::OperandIterator it;
     const uint32_t *p = nullptr;
 
-    vir::operand_iterator_init(&it, f, &f->insns[i], false);
+    vir::OperandIterator it = vir::operand_iterator(f, &f->insns[i], false);
     while ((p = vir::operand_iterator_next(&it)))
         if (*p < f->insn_count)
             mark(n, *p);

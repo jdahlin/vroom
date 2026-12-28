@@ -24,15 +24,15 @@ struct PrintSymbols {
     common::vector<uint32_t>
         references; /* collecting: every reference seen; then sorted, unique: unit symbol i is references[i] */
     common::vector<uint32_t> asms; /* the same for asm template ids */
-    bool collecting;
-    vir::Unit *unit; /* the signatures, interned while collecting */
+    bool collecting{};
+    vir::Unit *unit{}; /* the signatures, interned while collecting */
 };
 
 struct PrintState {
-    common::Buffer *buffer;
-    const vir::Unit *unit;
-    const vir::Function *function;
-    const uint32_t *names; /* value index -> N of vN (VIR_BLOCK_NONE: none) */
+    common::Buffer *buffer{};
+    const vir::Unit *unit{};
+    const vir::Function *function{};
+    const uint32_t *names{}; /* value index -> N of vN (VIR_BLOCK_NONE: none) */
     vir::PrintSymbols *symbols =
         nullptr; /* print_function_unit: references renamed to unit symbols */
 };
@@ -1322,7 +1322,7 @@ void print_unit(common::Buffer *b, const vir::Unit *u)
         vir::print_append(&p, "\n");
     }
     for (uint32_t i = 0; i < u->functions.size(); i++) {
-        vir::Function f;
+        vir::Function f{};
 
         vir::function_load(&f, u, i);
         vir::print_append(&p, "\n");

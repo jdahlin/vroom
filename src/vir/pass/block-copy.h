@@ -36,9 +36,8 @@ struct BlockCopy {
     vir::Insn renamed(uint32_t v) const
     {
         vir::Insn in = ed->f->insns[v];
-        vir::OperandIterator it = {};
 
-        vir::operand_iterator_init(&it, ed->f, &in, false);
+        vir::OperandIterator it = vir::operand_iterator(ed->f, &in, false);
         for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
             *o = of(*o);
         return in;

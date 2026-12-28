@@ -229,12 +229,11 @@ static bool x64_vir_high_vectors_fit(vir::Function *f)
     for (uint32_t v = f->constant_count; v < f->insn_count; v++) {
         vir::Insn in = f->insns[v];
         bool result = vir::type_size(in.type) == 64, operand = false;
-        vir::OperandIterator it;
         uint32_t *p = nullptr;
 
         if (in.op == vir::Op::Br || in.op == vir::Op::Bparam)
             continue; /* the allocator's copies, at the value's width */
-        vir::operand_iterator_init(&it, f, &in, false);
+        vir::OperandIterator it = vir::operand_iterator(f, &in, false);
         while ((p = vir::operand_iterator_next(&it)))
             operand |= vir::type_size(f->insns[*p].type) == 64;
         if (!result && !operand)
@@ -292,10 +291,9 @@ static bool x64_vir_high_vectors_check(vir::Function *f, const vir::AllocOut *o)
                     x64_vir_high_vector_fits(f, o->operand_registers[at++], i);
                 continue;
             }
-            vir::OperandIterator it;
             uint32_t *p = nullptr;
 
-            vir::operand_iterator_init(&it, f, &in, false);
+            vir::OperandIterator it = vir::operand_iterator(f, &in, false);
             while ((p = vir::operand_iterator_next(&it)))
                 if (f->insns[*p].type != vir::Type::Multi)
                     ok &= x64_vir_high_vector_fits(

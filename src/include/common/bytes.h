@@ -78,6 +78,11 @@ VBYTES_ACCESS_(64)
 
 namespace common
 {
+/* text as the bytes it is made of: opcode bytes written as a string literal, a file's text */
+inline const uint8_t *text_bytes(const char *text)
+{
+    return static_cast<const uint8_t *>(static_cast<const void *>(text));
+}
 
 /* the low n bytes of v, of any unsigned type (past its last: zeros) */
 template <class T> static inline void bytes_store(uint8_t *p, T v, int n)

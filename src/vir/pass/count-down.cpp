@@ -291,8 +291,8 @@ bool count_down_run(vir::Function *f, vir::PassContext *ctx)
         return false;
     for (const vir::Block &k : f->blocks_range())
         for (uint32_t v = k.first; v < k.first + k.insn_count; v++) {
-            vir::OperandIterator it = {};
-            vir::operand_iterator_init(&it, f, &f->insns[v], false);
+            vir::OperandIterator it =
+                vir::operand_iterator(f, &f->insns[v], false);
             while (const uint32_t *o = vir::operand_iterator_next(&it))
                 uses[*o]++;
         }

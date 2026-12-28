@@ -28,25 +28,25 @@ VPRIV int depfile_write(const pp::Context *p, const char *cwd,
 {
     /* (not kept between jobs: vbuild's job threads end without freeing) */
     common::Owned<common::vector<const char *>> names;
-    size_t col;
+    size_t col = 0;
 
     pp::file_names(p, &names, nosys);
     size_t n = names.size();
     common::Buffer d = {};
-    int r;
+    int r = 0;
 
     common::buffer_string_append(&d, target);
     common::buffer_string_append(&d, ":");
     col = strlen(target) + 1;
     for (size_t i = first ? static_cast<size_t>(-1) : 0; i + 1 < n + 1;
          i++) { /* first: Darwin's SDKSettings.json */
-        const char *f;
+        const char *f = nullptr;
         if (i == static_cast<size_t>(-1)) {
             f = first;
         } else {
             f = names[i];
         }
-        size_t l;
+        size_t l = 0;
 
         if (i == 0 && !strcmp(f, "<stdin>"))
             continue; /* clang: a main file from stdin is no dependency */
@@ -67,7 +67,7 @@ VPRIV int depfile_write(const pp::Context *p, const char *cwd,
              i += i == static_cast<size_t>(-1)
                       ? 2
                       : 1) { /* not names[0], the main file */
-            const char *f;
+            const char *f = nullptr;
             if (i == static_cast<size_t>(-1)) {
                 f = first;
             } else {
@@ -115,7 +115,7 @@ VPRIV void depfile_names(driver::Job *job)
     }
     if (job->dependency_file_mode && !job->dependency_print_mode &&
         !job->depfile) {
-        const char *st;
+        const char *st = nullptr;
         if (job->output_file && strcmp(job->output_file, "-")) {
             st = job->output_file;
         } else {
@@ -126,14 +126,14 @@ VPRIV void depfile_names(driver::Job *job)
 
         if (dot && sl && dot < sl)
             dot = nullptr;
-        int selected;
+        int selected = 0;
         if (dot) {
             selected = static_cast<int>(dot - st);
         } else {
             selected = static_cast<int>(static_cast<long>(strlen(st)));
         }
         snprintf(job->depfile_name_buffer, sizeof(job->depfile_name_buffer),
-                 "%.*s.d", static_cast<int>(selected), st);
+                 "%.*s.d", selected, st);
         job->depfile = job->depfile_name_buffer;
     }
 }

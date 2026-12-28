@@ -402,6 +402,27 @@ by its effect, whoever found it and however sure it is.
   (`struct D { int q; }; struct Y : D { int v; }; union U { int a; Y b; }; constexpr int f() { U u{1}; u.b.q = 6;
   return u.b.q; }`: `locate_assigned` does not go through the derived-to-base conversion).  An array or pointer is taken for a `bool` template argument,
   `noexcept` or `explicit`, which clang refuses.  Each with a run test.
+- [ ] **T-msvc-run-refused Programs of `src/test/cxx/run` refused for `x86_64-pc-windows-msvc`** (2026-12-27, `v++
+  --target=x86_64-pc-windows-msvc -std=c++20 -w -O1` with the job's headers and each program's flags).  The Windows job takes
+  every n-th program, so a new test can bring one in.  It may take these four (the others hold `assert`, which it leaves
+  out): `asm-modifier-cc` (the assembler, below), `class.base.init.value-initialized-virtual`,
+  `ext.pretty-function-structural-argument` and `x86-eightbyte-classes`.
+  - vcc crashes: `dcl.fct.def.general-pretty-function-of-partial-specialization` (`value()` of an optional that is none).
+  - vcc does not do it yet: `class.base.init.value-initialized-virtual` (a base with virtual bases, value-initialized),
+    `sema2-constant-repeated-bases` (a pointer to a member of such a class, constant), `trivial-abi`; in a Microsoft name
+    `dcl.spec.auto-trailing-return-placeholder` (a deduced return type), `ext.pretty-function-structural-argument` and
+    `sema2-small-features` (the address of a subobject).
+  - The assembler refuses vcc's own text: `asm-modifier-cc` (`unexpected token at start of statement`),
+    `ext.clang-address-space` (`invalid symbol redefinition`).
+  - The program takes `long` for 64 bits (`size_t` as `unsigned long`; write `__SIZE_TYPE__`): `gnu-builtin-assume-trap`,
+    `gnu-builtin-constexpr-strings`, `libcxx-unqualified-names`, `sema2-structured-bindings`, `structured-bindings-tuple`,
+    `lex.ext-suffix-of-a-concatenation`, `sema2-literal-operator-qualified-call`.
+  - A bit-field wider than its type, an error in Microsoft's layout: `class.bit.wider-than-type`, `x86-eightbyte-classes`.
+  - An assertion on a layout or trait fails; compare with clang for the target, then a `run-msvc` twin or a fix:
+    `abi.class-types-primary-virtual-base`, `class-alignas`, `type-traits-relocatable`, and in `run-msvc` itself
+    `gnu-complex-types` (`_Complex long double`), `pragma-pack-labels` (the default packing).
+
+  *Validate:* each compiles with that command, or has a requirement line that leaves Windows out.
 - [ ] **R24-167 The rest of C++ for Windows.**  Names, calls, array cookies of `x86_64-pc-windows-msvc` , class layout, virtual tables, RTTI, the initialization of variables and exceptions are made; refused are
   a throw-expression that awaits, pointers to members of classes with virtual bases,
   some places of `[[msvc::no_unique_address]]` members, and names that hold the address of a subobject or a pointer to a virtual member; all C++ for MinGW is.  SPEC-msvc-mangling.md has the
@@ -1363,7 +1384,7 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   *Validate:* T8 cases `no-script`, `discard-comment`.
 - [ ] **vlink options**: left `--emit-relocs`, `-rpath`/`DT_RUNPATH`, `--sysroot`.  *Validate:* `vtest vlink-opts` per option.
 - [ ] **vlink dynamic output**: executables and `-shared` work on x86-64 (`vtest vlink-dyn`).  Left: `-shared` on arm64,
-  which without a script writes a file with no `.dynsym` and exits 0 (lld makes a library), so that
+  which `v++` refuses (`driver-link-shared-a64`) and vlink without a script writes a file with no `.dynsym` and exits 0 (lld makes a library), so that
   `vlink-dyn/interposed_imported.x86_64.c` is x86-64's alone; general- and
   local-dynamic TLS in shared objects and against their symbols; versioned
   references (`foo@V`); `--gc-sections` with shared objects.
@@ -1661,16 +1682,9 @@ listed operations "only", which 7.5.1c and the opcode table contradict.
 
 - [ ] **A64-vlink-more**: vlink's arm64 glibc executables lack TLS against symbols of shared objects (an error), `-static-pie`, BTI/PAC PLT entries.  All arm64 results were taken under qemu-aarch64, not on arm64 hardware.  Validated by: `vtest vlink-dyn`
   without `NAME.aarch64.` / static exclusions on an x86-64 host, and the arm64 CI job's runs.
-- [ ] **A64-addc**: `__builtin_addc` family aborts on arm64 (gcc-dg/builtin-addc-1, xfail).
+- [ ] **A64-sync-16**: a 16-byte `__sync_*` calls libatomic's generic `__atomic_compare_exchange` on arm64, so it does not link without `-latomic`; clang expands it (gcc-dg/pr114310, xfail).
 - [ ] **A64-bitint-long-double**: `_BitInt` <-> `long double` (binary128) conversions fail at every width (bitint float/*-long_double, xfail).
 - [ ] **A64-tcc-95-bitfields**: tcc-tests2/95_bitfields prints different layout lines on arm64 than the x86-64 expectation; needs an arm64 expectation checked against clang.
-
-- cxx-lint baseline (found by T8, 2026-12-14): `vtest --check lint` reports 196
-  entries above `src/scripts/cxx-lint-baseline.json`: 104 in `src/test/codegen-units`, 70 in `src/bin/vtest` (the ported
-  suites), a few in `src/port` and the codegen headers (`custom-module-namespace-function` counts doubled because
-  the unit tests include them).  Kinds: modernize-use-designated-initializers, modernize-avoid-c-arrays, custom-no-conditional-operator
-  (19), modernize-redundant-void-arg, modernize-use-auto, loop-convert, reinterpret_cast.  Fix the code, do not bless.
-  *Validate:* `vtest --check lint`.
 
 ## Constant evaluation left after long double (2026-12-18)
 - **A constant variable as the control of an SSE4.2 string compare**:

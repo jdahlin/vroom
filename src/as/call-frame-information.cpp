@@ -17,6 +17,7 @@
  * DWARF register numbers: x86-64 psABI https://gitlab.com/x86-psABIs/x86-64-ABI ; arm64
  *   https://github.com/ARM-software/abi-aa/blob/main/aadwarf64/aadwarf64.rst */
 #include "port/strings.h"
+#include <algorithm>
 #include <array>
 #include <string_view>
 #include "common/literal.h"
@@ -61,7 +62,7 @@ static int cfi_register_parse(as::Context *a, const char **pp, const char *e,
 {
     const char *p = as::whitespace_skip(*pp, e), *s = p;
     if (a->object->machine == obj::EmX8664 && p < e && *p == '%') {
-        int k;
+        int k = 0;
         s = ++p;
         while (p < e &&
                (as::char_is_identifier(static_cast<unsigned char>(*p)) ||
@@ -207,7 +208,7 @@ VPRIV int directive_cfi(as::Context *a, as::Text w, const char *p,
         /* .cfi_personality ENCODING, SYMBOL and .cfi_lsda ENCODING, SYMBOL: DW_EH_PE_pcrel | DW_EH_PE_sdata4, the
 		   personality DW_EH_PE_indirect too */
         int is_lsda = AS_CFI_DIRECTIVE_IS("cfi_lsda");
-        int64_t enc;
+        int64_t enc = 0;
         as::Value v;
         if (as::expression_absolute_parse(a, &p, e, &enc))
             return -1;
@@ -256,7 +257,7 @@ VPRIV int directive_cfi(as::Context *a, as::Text w, const char *p,
             &a->definitions, static_cast<size_t>(e - p) + 1, 8));
         uint32_t n = 0;
         while (p < e) {
-            int64_t v;
+            int64_t v = 0;
             if (as::expression_absolute_parse(a, &p, e, &v))
                 return -1;
             b[n++] = static_cast<uint8_t>(v);
@@ -271,7 +272,7 @@ VPRIV int directive_cfi(as::Context *a, as::Text w, const char *p,
     }
     int64_t off = 0;
     uint32_t r1 = 0, r2 = 0;
-    uint8_t op;
+    uint8_t op = 0;
     if (AS_CFI_DIRECTIVE_IS("cfi_def_cfa_offset") ||
         AS_CFI_DIRECTIVE_IS("cfi_adjust_cfa_offset")) {
         if (as::expression_absolute_parse(a, &p, e, &off))
@@ -348,13 +349,13 @@ VPRIV void eh_frame_emit(as::Context *a)
     if (a->cfi_eh_frame_selected && !dbg)
         return;
     /* COFF (MC for x86_64-w64-mingw32): a data alignment factor of -4 and absolute 8-byte FDE addresses */
-    int data_alignment_factor;
+    int data_alignment_factor = 0;
     if ((x86 && !coff) || macho) {
         data_alignment_factor = -8;
     } else {
         data_alignment_factor = -4;
     }
-    uint32_t sec;
+    uint32_t sec = 0;
     if (dbg) {
         sec =
             obj::elf_section(o, ".debug_frame", 12,
@@ -376,8 +377,8 @@ VPRIV void eh_frame_emit(as::Context *a)
                                obj::ShfAlloc, 0, 0);
     }
     uint32_t fr = sec;
-    if (obj::elf_sec(o, sec)->align < 3)
-        obj::elf_sec(o, sec)->align = 3;
+    obj::elf_sec(o, sec)->align =
+        std::max<uint32_t>(obj::elf_sec(o, sec)->align, 3);
     obj::elf_data(o, fr);
     as::fragment_offsets_cache(o);
     struct {
@@ -465,7 +466,7 @@ VPRIV void eh_frame_emit(as::Context *a)
         uint32_t key = static_cast<uint32_t>(f->is_signal) << 30 |
                        static_cast<uint32_t>(f->is_simple) << 29 |
                        f->return_address_register << 1 | f->uses_b_key;
-        uint32_t ci;
+        uint32_t ci = 0;
         for (ci = 0; ci < ncie; ci++)
             if (cies[ci].key == key &&
                 cies[ci].has_personality == f->has_personality &&
@@ -572,7 +573,7 @@ VPRIV void eh_frame_emit(as::Context *a)
         memcpy(b.p + b.n, &cie_pointer, 4);
         b.n += 4;
         size_t pcb = b.n;
-        size_t selected;
+        size_t selected = 0;
         if (coff || dbg || macho) {
             selected = 16;
         } else {
@@ -594,7 +595,7 @@ VPRIV void eh_frame_emit(as::Context *a)
             memset(b.p + b.n, 0, selected_2);
             b.n += selected_2;
         }
-        int64_t cfa;
+        int64_t cfa = 0;
         if (x86 && !f->is_simple) {
             cfa = 8;
         } else {
@@ -606,7 +607,7 @@ VPRIV void eh_frame_emit(as::Context *a)
             as::CfiInstruction *c = &a->cfi_instructions[k];
             obj::ElfSym *x = obj::elf_symp(o, base),
                         *y = obj::elf_symp(o, c->label);
-            uint64_t d;
+            uint64_t d = 0;
             if (x->frag == y->frag)
                 d = y->value - x->value;
             else if (obj::elf_frag(o, x->frag)->sec ==
@@ -809,7 +810,7 @@ VPRIV void eh_frame_emit(as::Context *a)
             as::Value v;
         } *fix = static_cast<decltype(fix)>(common::region_push(
               &a->definitions, sizeof *fix * (nfix + 1), 8)),
-          t;
+          t{};
 
         for (uint32_t i = 0; i < a->frame_descriptions.size(); i++) {
             as::FrameDescription *f = &a->frame_descriptions[i];

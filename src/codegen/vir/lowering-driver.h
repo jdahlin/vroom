@@ -63,40 +63,40 @@ struct VirbuildLoweringTarget {
 
 /* the driver's inputs for one function; the target fills it, the driver reads it */
 struct VirbuildLowering {
-    const VirbuildLoweringTarget *target;
-    void *ctx;
-    vir::Function *f;
-    const vir::AllocOut *o;
-    const vir::Loops *lp;
+    const VirbuildLoweringTarget *target{};
+    void *ctx{};
+    vir::Function *f{};
+    const vir::AllocOut *o{};
+    const vir::Loops *lp{};
     /* arrays of f->block_count entries the layout fills: order, position, rotation, chase; path is scratch of f->block_count, block_label is the target's */
-    uint32_t *order, *position, *rotation, *chase, *path;
-    const uint32_t *block_label;
+    uint32_t *order{}, *position{}, *rotation{}, *chase{}, *path{};
+    const uint32_t *block_label{};
     bool
-        optimize; /* loop rotation and entry duplication are allowed (not VCC_NOOPT) */
+        optimize{}; /* loop rotation and entry duplication are allowed (not VCC_NOOPT) */
     bool
-        rotate; /* -frotate-loops: the layout puts a loop's test at its end (else VIR's block order) */
+        rotate{}; /* -frotate-loops: the layout puts a loop's test at its end (else VIR's block order) */
     /* skip_multi_operands: where the operands' values and registers go, and the room (arm64) */
-    uint32_t *operand_value;
-    uint8_t *operand_reg;
-    uint32_t max_operands;
+    uint32_t *operand_value{};
+    uint8_t *operand_reg{};
+    uint32_t max_operands{};
     /* an instruction at which the block's lowering stops (a sibling call left the ret: arm64), none when *skip_at is 0; NULL: never */
-    const uint32_t *skip_at;
+    const uint32_t *skip_at{};
     /* -g: a line-table row at the next record, called at each block and wherever f->locations starts a run; NULL: none */
-    void (*row)(CodegenContext *e, uint32_t loc);
-    CodegenContext *row_e;
+    void (*row)(CodegenContext *e, uint32_t loc){};
+    CodegenContext *row_e{};
     /* -g (PLAN-debuginfo D5d): a mark (codegen::debug_mark_add) at the next record, called at
        each point (instruction << 2 | vir::ObservePoint) of points (sorted, count of them) with
        the point's index as its id, once (done: one byte per point); NULL: none */
-    void (*mark)(CodegenContext *e, uint32_t id);
+    void (*mark)(CodegenContext *e, uint32_t id){};
     /* -g: the target's record count, and per instruction whether it is folded away */
     const uint32_t *record_count = nullptr;
     uint8_t *folded = nullptr;
     /* -g, arm64: per value, only its low half is read (a64VirContext's low32): an ext.4 to
        64 bits in its operand's register then leaves the upper half as it was */
     const uint8_t *low32 = nullptr;
-    const uint32_t *points;
-    uint32_t point_count;
-    uint8_t *point_done;
+    const uint32_t *points{};
+    uint32_t point_count{};
+    uint8_t *point_done{};
     /* the driver's: blocks being lowered inside a terminator's (a copy laid out at a jump,
        which gets no marks), and the end point a block's terminator left pending (UINT32_MAX
        none): marked where a copy starts, else after the terminator */

@@ -12,6 +12,7 @@
 #include "common/format.h"
 #include "port/strings.h"
 #include "common/int128.h"
+#include <algorithm>
 #include <array>
 #include <string_view>
 #include <bit>
@@ -60,7 +61,7 @@ VPRIV int value_emit(as::Context *a, int size, as::Value *v)
         return 0;
     }
     memset(p, 0, static_cast<size_t>(size));
-    uint32_t t;
+    uint32_t t = 0;
     if (size == 8) {
         t = RAarch64Abs64;
     } else if (size == 4) {
@@ -220,12 +221,12 @@ VPRIV int directive_reloc(as::Context *a, const char *p, const char *e)
             return -1;
     }
     uint32_t sec = obj::elf_frag(o, a->fragment_current)->sec;
-    uint64_t off;
+    uint64_t off = 0;
     if (!ov.add && !ov.sub)
         off = static_cast<uint64_t>(ov.c);
     else {
         /* .reloc sym+c: an offset in sym's section (MC: the section of the offset) */
-        obj::ElfSym *t;
+        obj::ElfSym *t = nullptr;
         if (ov.add && !ov.sub) {
             t = obj::elf_symp(o, ov.add);
         } else {
@@ -319,7 +320,7 @@ VPRIV int directive_data(as::Context *a, const char *p, const char *e, int size)
             }
             if (a->object->format == obj::ObjCoff) {
                 /* (MC: only @IMGREL and @SECREL32 change a 4-byte field's relocation; the rest is ignored) */
-                int k;
+                int k = 0;
                 if (as::text_equals(w, "IMGREL")) {
                     k = 1;
                 } else if (as::text_equals(w, "SECREL32")) {
@@ -348,7 +349,7 @@ VPRIV int directive_data(as::Context *a, const char *p, const char *e, int size)
                                         static_cast<int>(w.length), w.text);
             p = as::whitespace_skip(p, e);
             if (p < e && (*p == '+' || *p == '-')) {
-                int64_t k;
+                int64_t k = 0;
                 if (as::expression_absolute_parse(a, &p, e, &k))
                     return -1;
                 v.c += k;
@@ -458,7 +459,7 @@ VPRIV int directive_ascii(as::Context *a, const char *p, const char *e, int z)
     for (;;) {
         char sbuf[4096],
             *buf = sbuf; /* the decoded string is no longer than its source */
-        size_t n;
+        size_t n = 0;
         if (static_cast<size_t>(e - p) > sizeof sbuf &&
             !(buf = static_cast<char *>(malloc(static_cast<size_t>(e - p)))))
             return as::error_report(a, "out of memory");
@@ -500,12 +501,12 @@ VPRIV int directive_float(as::Context *a, const char *p, const char *e,
                k < sizeof buf - 1)
             buf[k++] = *q++;
         buf[k] = 0;
-        char *end;
+        char *end = nullptr;
         const char *s = buf;
         int neg = 0;
         if (*s == '-' || *s == '+')
             neg = *s++ == '-';
-        double d;
+        double d = NAN;
         if (!strcasecmp(s, "inf") || !strcasecmp(s, "infinity"))
             d = std::numeric_limits<double>::infinity();
         else if (!strcasecmp(s, "nan"))
@@ -515,7 +516,7 @@ VPRIV int directive_float(as::Context *a, const char *p, const char *e,
             if (end == s || *end)
                 return as::error_report(a, "invalid floating point literal");
         }
-        uint64_t bits;
+        uint64_t bits = 0;
         if (isnan(d)) /* llvm-mc: every mantissa bit set */
         {
             if (size == 4) {
@@ -524,13 +525,13 @@ VPRIV int directive_float(as::Context *a, const char *p, const char *e,
                 bits = 0x7fffffffffffffffu | static_cast<uint64_t>(neg) << 63;
             }
         } else if (size == 4) { /* rounded once, from the text */
-            float f;
+            float f = NAN;
             if (isinf(d) || isnan(d)) {
                 f = static_cast<float>(d);
             } else {
                 f = strtof(s, nullptr);
             }
-            uint32_t b32;
+            uint32_t b32 = 0;
             if (neg)
                 f = -f;
             memcpy(&b32, &f, 4);
@@ -556,7 +557,7 @@ VPRIV int directive_float(as::Context *a, const char *p, const char *e,
 VPRIV int directive_base64(as::Context *a, const char *p, const char *e)
 {
     char buf[4096];
-    size_t n;
+    size_t n = 0;
     if (static_cast<size_t>(e - p) > sizeof buf)
         return as::error_report(a, "string too long");
     if (as::string_parse(a, &p, e, buf, &n))
@@ -570,7 +571,7 @@ VPRIV int directive_base64(as::Context *a, const char *p, const char *e)
         int pad = 0;
         for (int j = 0; j < 4; j++) {
             char c = buf[i + static_cast<size_t>(j)];
-            int v;
+            int v = 0;
             if (c >= 'A' && c <= 'Z') {
                 v = c - 'A';
             } else if (c >= 'a' && c <= 'z') {
@@ -621,7 +622,7 @@ VPRIV int directive_align(as::Context *a, const char *p, const char *e, int p2)
 VPRIV int directive_align_width(as::Context *a, const char *p, const char *e,
                                 int p2, int fsz)
 {
-    int64_t n, fill = 0, max = 0;
+    int64_t n = 0, fill = 0, max = 0;
     int hasfill = 0;
     if (as::expression_absolute_parse(a, &p, e, &n))
         return -1;
@@ -640,7 +641,7 @@ VPRIV int directive_align_width(as::Context *a, const char *p, const char *e,
                 return -1;
         }
     }
-    unsigned l2;
+    unsigned l2 = 0;
     if (p2) {
         if (n < 0 || n >= 32)
             return as::error_report(a, "invalid alignment value");
@@ -660,8 +661,7 @@ VPRIV int directive_align_width(as::Context *a, const char *p, const char *e,
             /* its frag's start is not known yet (after .prefalign/.uleb128): a variable item */
             obj::ElfSec *sc = obj::elf_sec(
                 a->object, obj::elf_frag(a->object, a->fragment_current)->sec);
-            if (l2 > sc->align)
-                sc->align = l2;
+            sc->align = std::max(l2, sc->align);
             int code = !hasfill && as::section_is_code(a);
             as::VariableItem *v =
                 as::variable_item_add(a, as::AsVariableItemAlign);
@@ -688,8 +688,7 @@ VPRIV int directive_align_width(as::Context *a, const char *p, const char *e,
     }
     /* the pattern repeated over the whole pad (GNU as; llvm-mc lays out the
 	 * whole pad but writes only whole values when the pad is not a multiple) */
-    if (l2 > sc->align)
-        sc->align = l2;
+    sc->align = std::max(l2, sc->align);
     if (f->sub)
         f->has_align |= 1u << l2;
     if (pad && (!max || pad <= static_cast<uint64_t>(max))) {
@@ -705,8 +704,8 @@ VPRIV int directive_align_width(as::Context *a, const char *p, const char *e,
 VPRIV int directive_comm(as::Context *a, const char *p, const char *e,
                          int local)
 {
-    as::Text nm;
-    int64_t size, al = 0;
+    as::Text nm{};
+    int64_t size = 0, al = 0;
     if (as::name_parse(a, &p, e, &nm))
         return -1;
     p = as::whitespace_skip(p, e);
@@ -746,24 +745,23 @@ VPRIV int directive_comm(as::Context *a, const char *p, const char *e,
     if (local || ((s->flags & obj::EsymBindset) && s->bind == obj::StbLocal)) {
         uint32_t f = as::section_standard_find(a, ".bss");
         if (al > 1)
-            obj::elf_align(
-                a->object, f,
-                static_cast<unsigned>(std::countr_zero(
-                    static_cast<uint64_t>(static_cast<uint64_t>(al)))),
-                0, 0, 0);
+            obj::elf_align(a->object, f,
+                           static_cast<unsigned>(
+                               std::countr_zero(static_cast<uint64_t>(al))),
+                           0, 0, 0);
         obj::elf_define(a->object, y, f, obj::elf_frag(a->object, f)->size);
         obj::elf_data(a->object, f);
         obj::elf_fill(a->object, f, static_cast<uint64_t>(size), 0);
         return 0;
     }
     s->common = 1;
-    uint64_t selected;
+    uint64_t selected = 0;
     if (al) {
         selected = static_cast<uint64_t>(al);
     } else {
         selected = 1;
     }
-    s->value = static_cast<uint64_t>(selected);
+    s->value = selected;
     if (coff && al > 1)
         obj::coff_align_common(
             a->object, y,
@@ -779,7 +777,7 @@ VPRIV int directive_leb128(as::Context *a, const char *p, const char *e,
     if (a->dwarf_row_is_pending)
         as::dwarf_line_row_append(a);
     for (;;) {
-        int64_t v;
+        int64_t v = 0;
         as::Value x;
         if (as::expression_value_parse(a, &p, e, &x))
             return -1;
@@ -788,7 +786,7 @@ VPRIV int directive_leb128(as::Context *a, const char *p, const char *e,
             x.sub) { /* a label difference not known yet: a variable item */
             if (x.add && !x.sub)
                 return as::error_report(a, "expected absolute expression");
-            int kind;
+            int kind = 0;
             if (sgn) {
                 kind = as::AsVariableItemSleb;
             } else {
@@ -821,7 +819,7 @@ VPRIV int directive_leb128(as::Context *a, const char *p, const char *e,
 
 VPRIV int directive_space(as::Context *a, const char *p, const char *e)
 {
-    int64_t n, fill = 0;
+    int64_t n = 0, fill = 0;
     {
         /* a count only the layout knows (the kernel's ALTERNATIVE: -((b-a)-(d-c) > 0) * ...) */
         const char *q = p;
@@ -863,7 +861,7 @@ VPRIV int directive_space(as::Context *a, const char *p, const char *e)
 
 VPRIV int directive_fill(as::Context *a, const char *p, const char *e)
 {
-    int64_t n, size = 1, val = 0;
+    int64_t n = 0, size = 1, val = 0;
     {
         /* .fill end - ., 1, 0xcc: a count the layout settles (the IDT entry stubs), as .skip */
         const char *q = p;
@@ -908,8 +906,7 @@ VPRIV int directive_fill(as::Context *a, const char *p, const char *e)
                 return -1;
         }
     }
-    if (size > 8)
-        size = 8;
+    size = std::min<int64_t>(size, 8);
     /* MC: .fill makes no mapping symbol (.space does) */
     for (int64_t i = 0; i < n; i++) {
         uint8_t *q = obj::elf_grow(a->object, a->fragment_current,
@@ -933,7 +930,7 @@ VPRIV int directive_org(as::Context *a, const char *p, const char *e)
             return -1;
     }
     obj::ElfFrag *f = obj::elf_frag(a->object, a->fragment_current);
-    int64_t target;
+    int64_t target = 0;
     if (v.add && !v.sub) {
         obj::ElfSym *y = obj::elf_symp(a->object, v.add);
         if (!(y->flags & obj::EsymDefined) || y->frag != a->fragment_current)
@@ -958,7 +955,7 @@ VPRIV int directive_org(as::Context *a, const char *p, const char *e)
 VPRIV int directive_incbin(as::Context *a, const char *p, const char *e)
 {
     std::array<char, 1024> path;
-    size_t n;
+    size_t n = 0;
     if (static_cast<size_t>(e - p) >= sizeof path)
         return as::error_report(a, "path too long");
     if (as::string_parse(a, &p, e, path.data(), &n))
@@ -977,7 +974,7 @@ VPRIV int directive_incbin(as::Context *a, const char *p, const char *e)
                 return -1;
         }
     }
-    int fd;
+    int fd = 0;
     if (a->incbin_directory && path[0] != '/') {
         std::array<char, 2048> full;
         snprintf(full.data(), sizeof full, "%s/%s", a->incbin_directory,

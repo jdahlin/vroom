@@ -1086,7 +1086,7 @@ uint32_t ast_builder_builtin_call(cc::Unit *unit, const char *name,
          b->id == cc::CcBuiltinNans) &&
         count == 1) {
         uint32_t n = cc::builtin_node_new(c, b->id, t, 0, &list);
-        cc::Value cv;
+        cc::Value cv{};
         if (cc::eval(c, n, &cv) &&
             (cv.kind == cc::CcValueInteger || cv.kind == cc::CcValueFloat))
             return n;
@@ -1246,7 +1246,7 @@ uint32_t ast_builder_string_index(const cc::Unit *unit, uint32_t node)
 
 bool ast_builder_integer_value(cc::Unit *unit, uint32_t node, uint64_t *value)
 {
-    cc::Value v;
+    cc::Value v{};
     if (!cc::eval(unit, node, &v) || v.kind != cc::CcValueInteger)
         return false;
     *value = static_cast<uint64_t>(v.i);

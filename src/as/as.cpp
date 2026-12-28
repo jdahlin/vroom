@@ -4,6 +4,7 @@
  * Everything else is in the files beside it, one job each; as_SRC in the Makefile lists them. */
 #include "common/indexed-table.h"
 #include "port/strings.h"
+#include <algorithm>
 #include <array>
 #include <bit>
 #include "port/memory.h"
@@ -193,15 +194,14 @@ static VNOINLINE size_t statement_next_copy(as::Context *a, as::Frame *f)
         }
         if (!as::statement_stop_table[static_cast<uint8_t>(
                 c)]) { /* plain run: copy it whole */
-            const char *q;
+            const char *q = nullptr;
             if (a->object->machine == obj::EmX8664) {
                 q = as::statement_stop_find_x64(p + 1, e);
             } else {
                 q = as::statement_stop_find(p + 1, e);
             }
             auto k = static_cast<size_t>(q - p);
-            if (k > cap - n)
-                k = cap - n;
+            k = std::min(k, cap - n);
             memcpy(o + n, p, k);
             n += k;
             p = q;
@@ -316,7 +316,7 @@ static int label_define(as::Context *a, const char *s, size_t n)
         for (auto entry : common::vspan(s, n))
             num = num * 10 + static_cast<uint32_t>(entry - '0');
         as::NumericLabel *nl = &a->numeric_labels[num];
-        uint32_t y;
+        uint32_t y = 0;
         if (nl->forward) {
             y = nl->forward;
         } else {
@@ -351,7 +351,7 @@ static int symbol_assign(as::Context *a, as::Text n, const char *p,
     as::Value v;
     if (a->object->machine == obj::EmX8664) {
         /* name = %reg: the register by another name (crypto code), not a symbol */
-        const char *q = as::whitespace_skip(p, e), *r;
+        const char *q = as::whitespace_skip(p, e), *r = nullptr;
         const char *t = e;
         while (t > q && (t[-1] == ' ' || t[-1] == '\t'))
             t--;
@@ -410,7 +410,7 @@ static int symbol_assign(as::Context *a, as::Text n, const char *p,
         !(s->flags & obj::EsymNosymtab) && !same_place)
         return as::error_report(a, "redefinition of '%.*s'",
                                 static_cast<int>(n.length), n.text);
-    as::Variable *vr;
+    as::Variable *vr = nullptr;
     if (!a->variables.empty()) {
         vr = as::variable_slot_find(a, y, 0);
     } else {
@@ -452,7 +452,7 @@ static VNOINLINE int directive_dispatch(as::Context *a, as::Text w,
     size_t n = w.length - 1;
 #define AS_DIRECTIVE_IS(x) (n == sizeof(x) - 1 && !memcmp(d, x, sizeof(x) - 1))
     if (a->is_coff) [[unlikely]] {
-        int rc;
+        int rc = 0;
         if (as::directive_coff(a, w, p, e, &rc))
             return rc;
     }
@@ -484,7 +484,7 @@ static VNOINLINE int directive_dispatch(as::Context *a, as::Text w,
             return 0;
         }
         if (AS_DIRECTIVE_IS("addrsig_sym")) {
-            as::Text nm;
+            as::Text nm{};
             if (as::name_parse(a, &p, e, &nm))
                 return -1;
             a->addrsig_symbols.push_back(
@@ -571,7 +571,7 @@ static VNOINLINE int directive_dispatch(as::Context *a, as::Text w,
             return as::error_report(
                 a, "unexpected '.endr' directive, no current .rept");
         if (AS_DIRECTIVE_IS("equiv")) {
-            as::Text nm;
+            as::Text nm{};
             if (as::name_parse(a, &p, e, &nm))
                 return -1;
             uint32_t y = obj::elf_sym_lookup(a->object, nm.text, nm.length);
@@ -636,7 +636,7 @@ static VNOINLINE int directive_dispatch(as::Context *a, as::Text w,
             return as::directive_symbol_attribute(a, p, e, 'i');
         if (AS_DIRECTIVE_IS("ident")) {
             std::array<char, 4096> buf;
-            size_t k;
+            size_t k = 0;
             if (static_cast<size_t>(e - p) > sizeof buf)
                 return as::error_report(a, "string too long");
             if (as::string_parse(a, &p, e, buf.data(), &k))
@@ -725,7 +725,7 @@ static VNOINLINE int directive_dispatch(as::Context *a, as::Text w,
             return as::directive_purgem(a, p, e);
         if (AS_DIRECTIVE_IS("print")) {
             std::array<char, 4096> buf;
-            size_t k;
+            size_t k = 0;
             if (static_cast<size_t>(e - p) > sizeof buf)
                 return as::error_report(a, "string too long");
             if (as::string_parse(a, &p, e, buf.data(), &k))
@@ -825,7 +825,7 @@ static VNOINLINE int directive_dispatch(as::Context *a, as::Text w,
         if (AS_DIRECTIVE_IS("value") && a->object->machine == obj::EmX8664)
             return as::directive_data(a, p, e, 2);
         if (AS_DIRECTIVE_IS("variant_pcs")) { /* STO_AARCH64_VARIANT_PCS */
-            as::Text nm;
+            as::Text nm{};
             if (as::name_parse(a, &p, e, &nm))
                 return -1;
             uint32_t y = as::symbol_intern(a, nm.text, nm.length);
@@ -836,7 +836,7 @@ static VNOINLINE int directive_dispatch(as::Context *a, as::Text w,
         break;
     case 'w':
         if (AS_DIRECTIVE_IS("weakref")) { /* .weakref alias, target */
-            as::Text al, tg;
+            as::Text al{}, tg{};
             if (as::name_parse(a, &p, e, &al))
                 return -1;
             p = as::whitespace_skip(p, e);
@@ -851,7 +851,7 @@ static VNOINLINE int directive_dispatch(as::Context *a, as::Text w,
             return 0;
         }
         if (AS_DIRECTIVE_IS("word")) {
-            int size_2;
+            int size_2 = 0;
             if (a->object->machine == obj::EmX8664) {
                 size_2 = 2;
             } else {
@@ -904,7 +904,7 @@ static VNOINLINE int directive_dispatch(as::Context *a, as::Text w,
     return as::error_report(a, "unknown directive '%.*s'",
                             static_cast<int>(w.length), w.text);
 set:;
-    as::Text nm;
+    as::Text nm{};
     if (as::name_parse(a, &p, e, &nm))
         return -1;
     p = as::whitespace_skip(p, e);
@@ -926,7 +926,7 @@ static int statement_assemble(as::Context *a, const char *p, const char *e)
                 as::char_is_identifier(
                     static_cast<unsigned char>(w.text[w.length]))))
             w.length++;
-    int rc, lab = 0;
+    int rc = 0, lab = 0;
     if (w.text[0] == '.' &&
         as::directive_conditional(a, w, w.text + w.length, e, &rc))
         return rc;
@@ -950,7 +950,7 @@ static int statement_assemble(as::Context *a, const char *p, const char *e)
     /* a quoted label: "name": (names with bytes outside ASCII, as clang writes them) */
     while (p < e && *p == '"') {
         const char *t = p;
-        as::Text qn;
+        as::Text qn{};
 
         if (as::name_parse(a, &t, e, &qn))
             return -1;
@@ -966,7 +966,7 @@ static int statement_assemble(as::Context *a, const char *p, const char *e)
         lab = 1;
     }
     /* labels */
-    const char *q;
+    const char *q = nullptr;
     for (;;) {
         q = as::whitespace_skip(w.text + w.length, e);
         if (!w.length)
@@ -1016,7 +1016,7 @@ static int statement_assemble(as::Context *a, const char *p, const char *e)
         }
         return 0;
     }
-    as::Macro *m;
+    as::Macro *m = nullptr;
     if (!a->macros.empty()) {
         m = as::macro_find(a, w.text, w.length);
     } else {
@@ -1175,21 +1175,21 @@ int snippet_assemble(as::Context *a, const char *text, size_t len)
             as::frame_pop(a);
             continue;
         }
-        const char *raw, *s;
+        const char *raw = nullptr, *s = nullptr;
         size_t n = as::statement_next_here(a, f, &raw, &s);
         a->statement_count++;
         a->statement_bytes += n + 1;
         if (as::statement_assemble(a, s, s + n)) {
             size_t k = strlen(a->messages);
-            int selected;
+            int selected = 0;
             if (n > 200) {
                 selected = 200;
             } else {
                 selected = static_cast<int>(n);
             }
-            k += static_cast<size_t>(
-                snprintf(a->messages + k, sizeof a->messages - k,
-                         "\n  in: %.*s", static_cast<int>(selected), s));
+            k += static_cast<size_t>(snprintf(a->messages + k,
+                                              sizeof a->messages - k,
+                                              "\n  in: %.*s", selected, s));
             /* the instantiations it is in, innermost first (llvm-mc's notes) */
             for (int i = a->frame_count - 1;
                  i > 0 && a->frames[i].kind != as::AsFrameFile &&

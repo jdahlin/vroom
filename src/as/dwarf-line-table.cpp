@@ -76,7 +76,7 @@ static uint32_t dwarf_directory_find(as::Context *a, as::Text d)
    DWARF5 6.2.4: an entry of the header's file_names (the .file directive) */
 VPRIV int directive_file(as::Context *a, const char *p, const char *e)
 {
-    uint64_t n;
+    uint64_t n = 0;
     if (as::dwarf_number_parse(a, &p, e, &n))
         return -1;
     if (n > 100000)
@@ -90,7 +90,7 @@ VPRIV int directive_file(as::Context *a, const char *p, const char *e)
              &a->definitions, static_cast<size_t>(e - p) + 1, 8)),
          *b2 = static_cast<char *>(common::region_push(
              &a->definitions, static_cast<size_t>(e - p) + 1, 8));
-    size_t l1, l2 = 0;
+    size_t l1 = 0, l2 = 0;
     if (as::string_parse(a, &p, e, b1, &l1))
         return -1;
     b1[l1] = 0;
@@ -213,7 +213,7 @@ VPRIV int directive_file(as::Context *a, const char *p, const char *e)
    discriminator, ...) */
 VPRIV int directive_loc(as::Context *a, const char *p, const char *e)
 {
-    uint64_t fi, ln, col = 0;
+    uint64_t fi = 0, ln = 0, col = 0;
     if (as::dwarf_number_parse(a, &p, e, &fi))
         return -1;
     if (fi >= a->dwarf_files.size() || !a->dwarf_files[fi].is_set)
@@ -240,7 +240,7 @@ VPRIV int directive_loc(as::Context *a, const char *p, const char *e)
             break;
         as::Text w = as::text_first_word(p, e);
         p = w.text + w.length;
-        uint64_t v;
+        uint64_t v = 0;
 #define AS_DWARF_DIRECTIVE_IS(lit)                                             \
     (w.length == sizeof lit - 1 && !memcmp(w.text, lit, w.length))
         if (AS_DWARF_DIRECTIVE_IS("basic_block"))
@@ -410,7 +410,7 @@ VPRIV void dwarf_line_program_finish(as::Context *a)
         obj::CoffScnDiscardable
     };
     int declared = coff && obj::elf_find_section(o, ".debug_line", 11, 0);
-    uint32_t sec;
+    uint32_t sec = 0;
     if (coff) {
         sec = obj::coff_section(o, ".debug_line", 11, CoffDebug, 0, 0);
     } else {
@@ -630,7 +630,7 @@ program:;
     uint64_t at = obj::elf_frag(o, sec)->size;
     uint8_t *q = obj::elf_grow(o, sec, b.n);
     memcpy(q, b.p, b.n);
-    uint32_t lsym;
+    uint32_t lsym = 0;
     if (v5) {
         lsym = obj::elf_sec(o, obj::elf_frag(o, ls)->sec)->sym;
     } else {
@@ -649,7 +649,7 @@ program:;
         uint32_t y = obj::elf_sym_anon(o, ".Ltmp", 5);
         obj::elf_symp(o, y)->flags |= obj::EsymTemp;
         obj::elf_define(o, y, l->fragment, l->offset);
-        uint32_t type;
+        uint32_t type = 0;
         if (o->machine == obj::EmX8664) {
             type = RX866464;
         } else {
@@ -672,7 +672,7 @@ static void gen_file_register(as::Context *a, uint32_t n, const char *dir,
          *q = t;
     q += sprintf(q, "%u ", n);
     for (int k = 0; k < 2; k++) {
-        const char *x;
+        const char *x = nullptr;
         if (k) {
             x = name;
         } else {
@@ -713,7 +713,7 @@ static void gen_dwarf_section_push(as::Context *a, uint32_t sec)
 VPRIV void gen_dwarf_start(as::Context *a, const char *text, size_t len)
 {
     a->gen_dwarf = 1;
-    const char *name;
+    const char *name = nullptr;
     if (a->file_name && *a->file_name && strcmp(a->file_name, "-")) {
         name = a->file_name;
     } else {
@@ -794,7 +794,7 @@ static uint32_t gen_dwarf_line(as::Context *a)
 /* an instruction: a row at the outermost statement's line (a cpp marker's file: its own number) */
 VPRIV int gen_dwarf_instruction(as::Context *a)
 {
-    int k;
+    int k = 0;
     if (as::gen_dwarf_enabled(a)) {
         k = as::gen_dwarf_in_section(a);
     } else {
@@ -810,7 +810,7 @@ VPRIV int gen_dwarf_instruction(as::Context *a)
                  !memcmp(a->gen_names[i].name.text, a->cpp_file, n)))
             i++;
         if (i == a->gen_names.size()) {
-            uint32_t f;
+            uint32_t f = 0;
             if (a->dwarf_files.size() > 1) {
                 f = a->dwarf_files.size();
             } else {
@@ -871,7 +871,7 @@ VPRIV void gen_dwarf_label(as::Context *a, const char *s, size_t n)
                     obj::elf_frag(o, a->fragment_current)->size);
     /* (the label's own line: in a macro's body, that body's; in the file, before any cpp marker's renumbering) */
     as::Frame *top = &a->frames[a->frame_count - 1];
-    uint32_t line;
+    uint32_t line = 0;
     if (top->kind == as::AsFrameFile) {
         line = static_cast<uint32_t>(static_cast<int64_t>(top->statement_line) +
                                      a->cpp_line_delta);
@@ -906,7 +906,7 @@ static uint64_t gen_dwarf_section_size(obj::ElfObj *o, uint32_t sec)
 
 static uint32_t gen_dwarf_section_new(obj::ElfObj *o, const char *name)
 {
-    uint32_t len = static_cast<uint32_t>(strlen(name)), s;
+    uint32_t len = static_cast<uint32_t>(strlen(name)), s = 0;
     if (o->format == obj::ObjCoff) {
         int declared = obj::elf_find_section(o, name, len, 0) != 0;
         s = obj::coff_section(o, name, len,
@@ -980,7 +980,7 @@ VPRIV void gen_dwarf_finish(as::Context *a)
     const char *producer = a->dwarf_producer ? a->dwarf_producer : "vcc",
                *cdir = a->debug_directory;
     /* the unit's name as MC rebuilds it: its first other directory, "/", file 1 (else the root) */
-    as::DwarfFile *root;
+    as::DwarfFile *root = nullptr;
     if (a->dwarf_files.size() > 1 && a->dwarf_files[1].is_set) {
         root = &a->dwarf_files[1];
     } else {
@@ -988,7 +988,7 @@ VPRIV void gen_dwarf_finish(as::Context *a)
     }
     for (const auto &gen_label : a->gen_labels)
         name_len += gen_label.name.length;
-    size_t dl;
+    size_t dl = 0;
     if (a->dwarf_directories.size() > 1) {
         dl = a->dwarf_directories[1].length;
     } else {
@@ -1030,7 +1030,7 @@ VPRIV void gen_dwarf_finish(as::Context *a)
     as::gen_dwarf_put(o, aranges, &b, fx, nfx);
     /* .debug_ranges (a base address selection, then 0 .. length) or DWARF 5's DW_RLE_start_length */
     if (ranges) { /* (created once .debug_aranges has its data, as in MC) */
-        const char *name_2;
+        const char *name_2 = nullptr;
         if (v >= 5) {
             name_2 = ".debug_rnglists";
         } else {
@@ -1074,7 +1074,7 @@ VPRIV void gen_dwarf_finish(as::Context *a)
     /* .debug_abbrev: the unit (line table, pc range or ranges, name, directory, producer, language), labels */
     b.n = 0;
     nfx = 0;
-    uint8_t sec_offset;
+    uint8_t sec_offset = 0;
     if (v >= 4) {
         sec_offset = dwarf::DW_FORM_sec_offset;
     } else {

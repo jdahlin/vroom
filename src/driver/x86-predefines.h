@@ -16,7 +16,7 @@ namespace driver
 static inline void x86_macro_line_append(common::Buffer *pre, const char *name,
                                          const char *value)
 {
-    const char *selected;
+    const char *selected = nullptr;
     if (value) {
         selected = "#define ";
     } else {

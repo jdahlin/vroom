@@ -17,9 +17,6 @@ VPRIV bool walk_type_is_in_memory(
     CodegenContext *e,
     cc::AstQualifiedType
         t); /* values of t are held by address (records, arrays, x87 long double) */
-VPRIV void codegen_constructor_entry_append(
-    cc::Unit *c, common::Buffer *b, uint32_t s,
-    bool fini); /* arch/a64/codegen/func.cpp (shared) */
 VPRIV bool walk_type_is_signed(cc::Unit *c, cc::AstQualifiedType t);
 
 /* ---------------- the lowering interface (layer 2) ---------------- */
@@ -40,7 +37,6 @@ VPRIV void virbuild_walk_array_elements_clear(CodegenContext *e, uint32_t s);
 VPRIV void virbuild_walk_call_slot_argument(CodegenContext *e, uint32_t fn,
                                             int64_t slot);
 VPRIV void virbuild_walk_cleanup_call(CodegenContext *e, uint32_t s);
-VPRIV void virbuild_walk_context_free(CodegenContext *e);
 VPRIV uint32_t virbuild_walk_eh_call_node(CodegenContext *e);
 VPRIV void virbuild_walk_function_emit(CodegenContext *e, uint32_t s);
 VPRIV WalkState *virbuild_walk_state(CodegenContext *e);

@@ -172,7 +172,7 @@ SymbolInfo SymbolInfo::of(const cc::Unit *c, uint32_t s, bool canonical)
 {
     if (canonical)
         s = codegen_symbol_canonical(c, s);
-    SymbolInfo info;
+    SymbolInfo info{};
     if (c->usyms) {
         const cc::UnitSymbol &y = c->usyms[s];
         info = {.index = s,

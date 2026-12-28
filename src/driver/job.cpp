@@ -122,7 +122,7 @@ static void source_assemble(driver::Job *job, const driver::Environment *env)
     snprintf(path.data(), sizeof(path), "%s%s%s", use_cwd ? env->cwd : "",
              use_cwd ? "/" : "", job->main_file);
     port::File fd = port::file_open_read(path.data());
-    port::FileStat st;
+    port::FileStat st{};
 
     if (fd < 0 || fd.stat(&st)) {
         dprintf(job->errfd, "vcc: error: no such file or directory: '%s'\n",
@@ -175,7 +175,7 @@ static void job_pp_options_prepare(driver::Job *job,
     } /* clang: strict modes before C23 and C++17 */
     {
         const char *ep = driver::environment_get(env, "SOURCE_DATE_EPOCH");
-        char *end;
+        char *end = nullptr;
 
         if (ep && *ep) {
             job->pp_options.epoch = strtoll(ep, &end, 10);
@@ -663,7 +663,7 @@ static void job_preprocess(driver::Job *job, pp::Context *p,
     {
         pp::text_render(p, &text, &length);
         if (job->dump_macros) {
-            char *m;
+            char *m = nullptr;
 
             pp::macros_dump(p, &m, &length);
             text = m; /* freed with the process or the next job: small */

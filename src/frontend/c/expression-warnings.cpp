@@ -10,8 +10,8 @@ namespace cc
 CC_PRIVATE void expression_runtime_warn(cc::Context *c, int op, uint32_t l,
                                         uint32_t r, uint32_t loc)
 {
-    cc::Value cv;
-    diag::Span rr;
+    cc::Value cv{};
+    diag::Span rr{};
 
     if (c->dead ||
         (op != lex::LexTokenSlash && op != lex::LexTokenPercent &&
@@ -268,7 +268,7 @@ expression_null_compare_warn(cc::Context *c, int op, uint32_t x, uint32_t nul)
     bool fn = false, eq = op == lex::LexTokenEqualEqual;
     std::array<char, 160> nm;
     size_t nl = 0;
-    diag::Span xr, nr = cc::node_range(c, nul);
+    diag::Span xr{}, nr = cc::node_range(c, nul);
     diag::Record *d = nullptr;
 
     if (y->op == cc::AstNodeAddress) {
@@ -360,7 +360,7 @@ expression_range_compare_warn(cc::Context *c, uint32_t n, int nk, uint32_t loc)
     uint32_t k = nk ? x->b : x->a, o = nk ? x->a : x->b,
              os = cc::node_without_implicit(c, o);
     cc::AstQualifiedType ot = AST_NODE(os)->ty;
-    cc::Value v, ov;
+    cc::Value v{}, ov{};
     I128 lo = 0, hi = 0;
     uint64_t w = 0;
     bool above = false, res = false;
@@ -449,7 +449,7 @@ CC_PRIVATE void expression_logical_constant_check(cc::Context *c, int op,
                                                   uint32_t l, uint32_t r,
                                                   uint32_t loc)
 {
-    cc::Value v;
+    cc::Value v{};
 
     if (!cc::type_is_integer(c, AST_NODE(r)->ty) ||
         !cc::type_is_integer(c, AST_NODE(l)->ty) ||
@@ -462,7 +462,7 @@ CC_PRIVATE void expression_logical_constant_check(cc::Context *c, int op,
         return;
     if (AST_NODE(l)->op == cc::AstNodeNumber &&
         (AST_NODE(l)->aux & cc::AstNumberEnumerator)) {
-        cc::Value lv;
+        cc::Value lv{};
 
         if (cc::eval(c, l, &lv) && lv.kind == cc::CcValueInteger && lv.i != 0 &&
             lv.i != 1)
@@ -477,7 +477,7 @@ CC_PRIVATE void expression_overflow_warn(cc::Context *c, int op, uint32_t n,
                                          uint32_t loc, uint32_t sub0,
                                          uint32_t sub1)
 {
-    cc::Value a, b;
+    cc::Value a{}, b{};
     I128 v = 0;
     int bits = 0;
     cc::AstQualifiedType t = AST_NODE(n)->ty;

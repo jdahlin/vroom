@@ -105,10 +105,10 @@ struct NamedBlocks {
        kind << 28 | payload */
     common::Owned<common::vector<uint32_t>> debug_events;
 };
-namespace DebugEvent
+namespace debug_event
 {
 inline constexpr uint32_t Enter = 1, Leave = 2, Local = 3, Position = 4;
-} // namespace DebugEvent
+} // namespace debug_event
 
 /* a scalar of an aggregate, at its offset: what the calling conventions
    classify ([abi:calls]'s C rules; a front end flattens its classes, bases

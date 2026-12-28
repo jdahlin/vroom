@@ -76,7 +76,6 @@ bool syntax_kind_is_expression(SyntaxKind kind)
 
 SyntaxTree::SyntaxTree()
 {
-    kind_counts = {};
     /* node 0 is no node */
     nodes.append({.kind = SyntaxKind::Count,
                   .facts = {},

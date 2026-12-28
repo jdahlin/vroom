@@ -86,13 +86,13 @@ VPRIV void x64_resolve(obj::ElfObj *o, Out *w, obj::ElfFix *x)
     obj::ElfFrag *f = obj::elf_frag(o, x->frag);
     uint32_t s = f->sec;
     uint64_t p = f->base + x->off;
-    obj::ElfSym *a;
+    obj::ElfSym *a = nullptr;
     if (x->v.add) {
         a = obj::elf_symp(o, x->v.add);
     } else {
         a = nullptr;
     }
-    obj::ElfSym *b;
+    obj::ElfSym *b = nullptr;
     if (x->v.sub) {
         b = obj::elf_symp(o, x->v.sub);
     } else {

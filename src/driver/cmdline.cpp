@@ -878,14 +878,12 @@ bool handle_fix(Job *job, const char *, const char *)
     return true;
 }
 
-#if defined(__x86_64__) && defined(__linux__)
 bool is_linux_gnu_triple(const char *target)
 {
     /* (a triple with no environment, b2's "x86_64-pc-linux", is glibc's too, as in clang) */
     const char *os = strstr(target, "-linux");
     return os && (!strcmp(os, "-linux-gnu") || !strcmp(os, "-linux"));
 }
-#endif
 
 /* the triple's architecture is NAME */
 bool target_architecture_is(const char *triple, const char *name)
@@ -947,9 +945,15 @@ bool handle_target(Job *job, const char *, const char *triple)
         return false;
     }
     job->target_msvc = job->target_win64 && strstr(triple, "msvc");
+    /* the host's own triple, however its vendor is spelled, keeps the host's
+       system headers, as clang does */
     job->hosted = 0;
+    job->target_linux_gnu = is_linux_gnu_triple(triple);
 #if defined(__x86_64__) && defined(__linux__)
-    if (job->target_x64 && is_linux_gnu_triple(triple))
+    if (job->target_x64 && job->target_linux_gnu)
+        job->hosted = 1;
+#elif defined(__aarch64__) && defined(__linux__)
+    if (!strncmp(triple, "aarch64-", 8) && job->target_linux_gnu)
         job->hosted = 1;
 #endif
     const char *m = strstr(triple, "-macos");

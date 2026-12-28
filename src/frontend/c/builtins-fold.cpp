@@ -128,14 +128,14 @@ CC_PRIVATE bool builtin_is_pure(unsigned id)
 CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
 {
     const uint32_t *arg = &c->lists[x->b];
-    cc::Value a;
+    cc::Value a{};
 
     v->kind = cc::CcValueInteger;
     v->ice = true;
     switch (x->aux) {
     case cc::CcBuiltinObjectSize:
     case cc::CcBuiltinDynamicObjectSize: {
-        cc::ObjectBound b;
+        cc::ObjectBound b{};
         if (!cc::constant_eval(c, arg[1], &a) || a.kind != cc::CcValueInteger)
             return false;
         if (cc::builtin_object_size_pointer_bound(c, arg[0], &b, 0,
@@ -303,7 +303,7 @@ CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
     case cc::CcBuiltinIslessequal:
     case cc::CcBuiltinIslessgreater:
     case cc::CcBuiltinIsunordered: {
-        cc::Value b;
+        cc::Value b{};
         if (x->c != 2 || cc::builtin_has_effects(c, arg[0], true) ||
             cc::builtin_has_effects(c, arg[1], true) ||
             !cc::constant_eval(c, arg[0], &a) ||
@@ -437,7 +437,7 @@ CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
             cc::constant_truncate(c, a.i, cc::type_unsigned(c, at)));
         v->ice = a.ice;
         if (operation == VfoldRotateLeft || operation == VfoldRotateRight) {
-            cc::Value count;
+            cc::Value count{};
 
             if (x->c != 2 || !cc::constant_eval(c, arg[1], &count) ||
                 count.kind != cc::CcValueInteger)

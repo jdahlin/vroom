@@ -481,7 +481,7 @@ class SyntaxTree
     OwnedArray<SyntaxNode> nodes;
     OwnedArray<SyntaxChild> child_lists;
     OwnedArray<NodeIndex> unparsed_nodes;
-    EnumArray<SyntaxKind, size_t> kind_counts;
+    EnumArray<SyntaxKind, size_t> kind_counts{};
 };
 
 /* ---- syntax given back behind its reader -------------------------------- */
