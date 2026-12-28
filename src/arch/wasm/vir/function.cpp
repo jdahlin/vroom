@@ -25,7 +25,7 @@ VPRIV VNORETURN VCOLD void fail(Lowering *lowering, const char *what)
     if (what)
         snprintf(e->vir_builder->failure_detail,
                  sizeof e->vir_builder->failure_detail, "%s", what);
-    e->vir_failure_reason = VIRBUILD_FAILURE(wasm_lowering);
+    e->vir_failure_reason = virbuild_failure(VirbuildFailureWasmLowering);
     VLONGJMP(e->bail_jump, 3);
 }
 

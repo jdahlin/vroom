@@ -1500,10 +1500,10 @@ static inline int codegen_memory_function_kind(CodegenContext *e, uint32_t s,
     for (uint64_t disabled_builtin : e->unit->options->disabled_builtins)
         if (disabled_builtin)
             return 0;
-    return CODEGEN_IDENTIFIER_IS(y->name, "memcpy") ? cc::CcLibraryKindMemcpy
-           : CODEGEN_IDENTIFIER_IS(y->name, "memmove")
+    return codegen_identifier_is(y->name, "memcpy") ? cc::CcLibraryKindMemcpy
+           : codegen_identifier_is(y->name, "memmove")
                ? cc::CcLibraryKindMemmove
-           : CODEGEN_IDENTIFIER_IS(y->name, "memset") ? cc::CcLibraryKindMemset
+           : codegen_identifier_is(y->name, "memset") ? cc::CcLibraryKindMemset
                                                       : 0;
 }
 /* -g: ".Lfunc_begin<s>" (x86-64) or ".Lfb<s>", a local label at function s's
@@ -1828,7 +1828,6 @@ VPRIV bool a64_vir_function_lower(
     const char **why); /* codegen/vir/a64.c: the built VIR as arm64 records */
 /* data, not a function: a declaration without extern would
    be a tentative definition in every file that includes this header */
-extern const VirbuildFailureInfo virbuild_failure_table[VirbuildFailureCount];
 
 VPRIV void virbuild_statistics_print(
     CodegenUnit

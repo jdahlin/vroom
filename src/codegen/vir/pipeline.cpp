@@ -89,7 +89,8 @@ VPRIV bool virbuild_function_finish(CodegenContext *e)
         if (k.first != VIRBUILD_BLOCK_NONE && k.insn_count) {
             if (!vir::opcode_is_terminator(
                     f->insns[k.first + k.insn_count - 1].op))
-                virbuild_fail(e, VIRBUILD_FAILURE(block_without_terminator));
+                virbuild_fail(
+                    e, virbuild_failure(VirbuildFailureBlockWithoutTerminator));
             continue;
         }
         k.first = VIRBUILD_BLOCK_NONE;
@@ -115,10 +116,11 @@ VPRIV bool virbuild_function_finish(CodegenContext *e)
             bool reached = k.immediate_dominator != vir::BLOCK_NONE;
 
             if (reached && (k.pad & VIRBUILD_BLOCK_UNFILLED))
-                virbuild_fail(e, VIRBUILD_FAILURE(block_without_terminator));
+                virbuild_fail(
+                    e, virbuild_failure(VirbuildFailureBlockWithoutTerminator));
             if (!reached && !context->indirect_targets.empty() &&
                 b == context->indirect_dispatch)
-                virbuild_fail(e, VIRBUILD_FAILURE(label_address));
+                virbuild_fail(e, virbuild_failure(VirbuildFailureLabelAddress));
         }
     for (auto &block : common::vspan(f->blocks, f->block_count))
         block.pad = 0;

@@ -343,7 +343,8 @@ static void x64_vir_invoke_finish(X64VirContext *context, uint32_t b,
                  "unwind-edge count=%u preds=%u",
                  context->allocation->edge[g].count,
                  f->blocks[unwind].predecessor_count);
-        x64_vir_fail(context, VIRBUILD_FAILURE(exceptions_lowering));
+        x64_vir_fail(context,
+                     virbuild_failure(VirbuildFailureExceptionsLowering));
     }
     if (in->type == vir::Type::Multi) {
         uint32_t g0 = context->allocation
@@ -352,7 +353,8 @@ static void x64_vir_invoke_finish(X64VirContext *context, uint32_t b,
             snprintf(context->context->vir_builder->failure_detail,
                      sizeof context->context->vir_builder->failure_detail,
                      "invoke-multi-edge");
-            x64_vir_fail(context, VIRBUILD_FAILURE(exceptions_lowering));
+            x64_vir_fail(context,
+                         virbuild_failure(VirbuildFailureExceptionsLowering));
         }
     }
     if (res !=
@@ -647,7 +649,8 @@ void x64_vir_x87_lower(X64VirContext *context, const vir::Insn *i, int d, int a,
     }
     }
     /* a code outside X87Op (a hand-written unit) */
-    x64_vir_fail(context, VIRBUILD_FAILURE(unsupported_floating_type));
+    x64_vir_fail(context,
+                 virbuild_failure(VirbuildFailureUnsupportedFloatingType));
 }
 } // namespace
 
@@ -1800,8 +1803,9 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         const vir::Function *f = context->function;
         if (!context->ms) {
             if (!e->x64_context->variadic_save_slot)
-                x64_vir_fail(context,
-                             VIRBUILD_FAILURE(variadic_start_lowering));
+                x64_vir_fail(
+                    context,
+                    virbuild_failure(VirbuildFailureVariadicStartLowering));
             x64::vir_va_start_lower(context, a);
             return;
         }
@@ -1943,7 +1947,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
 
             if (i->type == vir::Type::I64x8)
                 r = 'z';
-            if (X64_REGISTER_IS_HIGH_VECTOR(d))
+            if (x64_register_is_high_vector(d))
                 through = 14;
             if (context->vector_load && i->a == context->vector_load) {
                 /* (the load is its memory operand) */
@@ -2201,7 +2205,8 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             reference_make(CodegenReferenceSymbol, c2->eh_resume_sym);
 
         if (!c2->eh_resume_sym)
-            x64_vir_fail(context, VIRBUILD_FAILURE(exceptions_lowering));
+            x64_vir_fail(context,
+                         virbuild_failure(VirbuildFailureExceptionsLowering));
         if (a != Rdi)
             x64_mov(e, Rdi, a);
         codegen_reference_note(e, ref);

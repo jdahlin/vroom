@@ -2562,7 +2562,7 @@ static bool walk_function_is_main_t(cc::Unit *c, uint32_t s)
     const cc::Sym *y = &c->syms[s];
 
     return y->depth == 0 && y->sc != cc::AstStorageStatic &&
-           CODEGEN_IDENTIFIER_IS(y->name, "main");
+           codegen_identifier_is(y->name, "main");
 }
 
 template <class Target>

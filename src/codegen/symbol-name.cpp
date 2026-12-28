@@ -292,8 +292,8 @@ VPRIV void codegen_symbol_name_append(cc::Unit *c, common::Buffer *b,
     /* (as LLVM: a longjmp whose address is taken is the one that throws) */
     if (target_is_wasm(c) && y.kind == cc::AstSymbolFunction && !y.local &&
         (c->o->wasm_features & ::wasm::FeatureExceptionHandling) &&
-        (CODEGEN_IDENTIFIER_IS(y.name_id, "longjmp") ||
-         CODEGEN_IDENTIFIER_IS(y.name_id, "_longjmp")) &&
+        (codegen_identifier_is(y.name_id, "longjmp") ||
+         codegen_identifier_is(y.name_id, "_longjmp")) &&
         !SymbolInfo::of(c, s, true).has_body) {
         common::vtext_string_append(b, "__wasm_longjmp");
         return;

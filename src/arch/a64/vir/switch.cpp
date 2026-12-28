@@ -88,7 +88,8 @@ VPRIV void a64_vir_switch_lower(A64VirContext *context, uint32_t b,
             a64_branch_condition_emit(e, A64ConditionEq, t);
         } else {
             if (r == RX17)
-                a64_vir_fail(context, VIRBUILD_FAILURE(switch_lowering));
+                a64_vir_fail(context,
+                             virbuild_failure(VirbuildFailureSwitchLowering));
             a64_record_emit_immediate(e, A64OpSubi, x, RX17, r,
                                       static_cast<int64_t>(a));
             /* (unsigned: a span of 2^63 or more is no immediate; one of
@@ -103,7 +104,8 @@ VPRIV void a64_vir_switch_lower(A64VirContext *context, uint32_t b,
                 /* (a constant add/sub cannot encode is built in x17 by the
                    printer, which holds the difference: x16 takes it) */
                 if (r == RX16)
-                    a64_vir_fail(context, VIRBUILD_FAILURE(switch_lowering));
+                    a64_vir_fail(context, virbuild_failure(
+                                              VirbuildFailureSwitchLowering));
                 a64_record_emit_move_immediate(e, x, RX16,
                                                static_cast<int64_t>(width));
                 a64_record_emit_three_registers(e, A64OpSubs, x, Zr, RX17,

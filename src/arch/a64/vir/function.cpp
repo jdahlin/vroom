@@ -111,8 +111,9 @@ static void vl_target_block_end(void *ctx, uint32_t b)
     auto *l_value = static_cast<A64VirContext *>(ctx);
 
     if (l_value->context->is_reachable)
-        a64_vir_fail(l_value,
-                     VIRBUILD_FAILURE(lowering_block_without_terminator));
+        a64_vir_fail(
+            l_value,
+            virbuild_failure(VirbuildFailureLoweringBlockWithoutTerminator));
     if (l_value
             ->edge_branch_count) { /* (a copy in a64_vir_goto_emit reuses L->tr) */
         uint32_t n = l_value->edge_branch_count;
@@ -344,7 +345,7 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
                                    !e->unit->options->cfi &&
                                    !a64_vir_vectors_cross_call(f));
     if (!vir::loops_build(f, &context->loops)) {
-        *why = VIRBUILD_FAILURE(loop_analysis);
+        *why = virbuild_failure(VirbuildFailureLoopAnalysis);
         return false;
     }
     /* i2p and p2i are copies here: their users read the operand (a load's address an add,
@@ -420,7 +421,7 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
                 a64_vir_thread_state_instance.needs_fallthrough.data();
         }
         if (!vir::alloc(f, &context->loops, &regs, &ao, &context->allocation)) {
-            *why = VIRBUILD_FAILURE(allocation_failed);
+            *why = virbuild_failure(VirbuildFailureAllocationFailed);
             snprintf(context->failure_detail, sizeof context->failure_detail,
                      "%s", context->allocation.error_message);
             return false;
@@ -429,7 +430,7 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
             ao.shrink ? context->allocation.save_point : vir::BLOCK_NONE;
     }
     if (!virbuild_allocation_check(e, f, &regs, returns_twice)) {
-        *why = VIRBUILD_FAILURE(allocation_check_failed);
+        *why = virbuild_failure(VirbuildFailureAllocationCheckFailed);
         return false;
     }
     codegen::debug_locations_build(e, f, &regs);
@@ -520,7 +521,8 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
     /* (vtest: what a refusal does, before anything is lowered) */
     if ((f->flags & vir::VirFunctionFlagEh) &&
         (!e->eh_function || getenv("VCC_TEST_EXCEPTIONS_LOWERING") != nullptr))
-        a64_vir_fail(&a64_vir_context, VIRBUILD_FAILURE(exceptions_lowering));
+        a64_vir_fail(&a64_vir_context,
+                     virbuild_failure(VirbuildFailureExceptionsLowering));
     e->case_count = 0;
     e->jump_tables.clear();
     e->jump_table_labels.clear();
@@ -555,7 +557,8 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
     for (uint32_t k = 0; k < f->slot_count; k++)
         if (f->slot[k].align > 16 && e->dynamic_frame &&
             (context->allocation.callee[0] >> A64_REGISTER_FRAME_BASE & 1))
-            a64_vir_fail(&a64_vir_context, VIRBUILD_FAILURE(over_aligned_slot));
+            a64_vir_fail(&a64_vir_context,
+                         virbuild_failure(VirbuildFailureOverAlignedSlot));
     codegen::virbuild_slots_place(e, f, a64_vir_context.slot_offsets,
                                   a64_frame_slot_allocate);
     virbuild_debug_locals_place(e, a64_vir_context.slot_offsets);
@@ -603,7 +606,8 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
     a64_label_define_forced(e, a64_vir_context.return_label);
     if (a64_vir_context.frame_is_at_risk &&
         e->frame_maximum + e->outgoing_argument_bytes_max + 128 > 4000)
-        a64_vir_fail(&a64_vir_context, VIRBUILD_FAILURE(large_frame_scratch));
+        a64_vir_fail(&a64_vir_context,
+                     virbuild_failure(VirbuildFailureLargeFrameScratch));
     for (int r = 19; r <= 28; r++)
         if (context->allocation.callee[0] >> r & 1)
             e->callee_saved_used |= 1u << r;

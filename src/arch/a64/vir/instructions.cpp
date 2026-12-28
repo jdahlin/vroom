@@ -321,7 +321,8 @@ VPRIV void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
             c = a64_vir_operand_general_register(context, 1, RX17);
 
         if (a == RX16 || c == RX16)
-            a64_vir_fail(context, VIRBUILD_FAILURE(constant_remainder));
+            a64_vir_fail(context,
+                         virbuild_failure(VirbuildFailureConstantRemainder));
         int selected = 0;
         if (in->op == vir::Op::Srem) {
             selected = A64OpSdiv;
@@ -813,7 +814,7 @@ VPRIV void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
         if (p != RX16)
             a64_record_emit_memory(e, A64OpLd, 3, 0, RFp, p, 0);
         else
-            a64_vir_fail(context, VIRBUILD_FAILURE(longjmp));
+            a64_vir_fail(context, virbuild_failure(VirbuildFailureLongjmp));
         a64_record_emit_move(e, 1, Sp, RX16);
         a64_record_emit(e, A64OpBr)->rn = RX17;
         e->is_reachable = false;
@@ -971,7 +972,8 @@ VPRIV void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
             snprintf(context->context->vir_builder->failure_detail,
                      sizeof context->context->vir_builder->failure_detail,
                      "moves on the unwind edge of b%u", b);
-            a64_vir_fail(context, VIRBUILD_FAILURE(exceptions_lowering));
+            a64_vir_fail(context,
+                         virbuild_failure(VirbuildFailureExceptionsLowering));
         }
         uint32_t site = a64_eh_call_site_begin(
             e, a64_eh_pad_node(
@@ -989,7 +991,8 @@ VPRIV void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
                      "moves on the normal edge of b%u, a result in several "
                      "registers",
                      b);
-            a64_vir_fail(context, VIRBUILD_FAILURE(exceptions_lowering));
+            a64_vir_fail(context,
+                         virbuild_failure(VirbuildFailureExceptionsLowering));
         }
         if (res !=
             vir::
@@ -1037,7 +1040,8 @@ VPRIV void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
             return;
         }
         if (f->insns[in->a].op != vir::Op::Landingpad || in->b > 1)
-            a64_vir_fail(context, VIRBUILD_FAILURE(exceptions_lowering));
+            a64_vir_fail(context,
+                         virbuild_failure(VirbuildFailureExceptionsLowering));
         /* (the allocator put it in x0, the exception, or x1, the selector) */
         if (res != vir::VirRegisterNone && rd != static_cast<int>(in->b))
             a64_record_emit_move(e, 1, rd, static_cast<int>(in->b));
@@ -1054,7 +1058,8 @@ VPRIV void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
         uint32_t ref = reference_make(CodegenReferenceSymbol, c->eh_resume_sym);
 
         if (!c->eh_resume_sym)
-            a64_vir_fail(context, VIRBUILD_FAILURE(exceptions_lowering));
+            a64_vir_fail(context,
+                         virbuild_failure(VirbuildFailureExceptionsLowering));
         if (r != 0)
             a64_record_emit_move(e, 1, 0, r);
         e->has_calls = true;
@@ -1084,7 +1089,8 @@ VPRIV void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
         snprintf(context->context->vir_builder->failure_detail,
                  sizeof context->context->vir_builder->failure_detail, "%s",
                  selected_2);
-        a64_vir_fail(context, VIRBUILD_FAILURE(unsupported_instruction));
+        a64_vir_fail(context,
+                     virbuild_failure(VirbuildFailureUnsupportedInstruction));
     }
     }
 }

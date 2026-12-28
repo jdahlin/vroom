@@ -116,7 +116,7 @@ VPRIV void a64_vir_asm_lower(A64VirContext *context, uint32_t b,
     uint32_t nstand = 0;
 
     if (go && f->extra[in->c] != a->nlabel)
-        a64_vir_fail(context, VIRBUILD_FAILURE(inline_assembly));
+        a64_vir_fail(context, virbuild_failure(VirbuildFailureInlineAssembly));
     for (uint32_t k = 0; go && k < a->nlabel; k++) {
         labels[k] =
             a64_vir_successor_label(context, b, 1 + k, f->extra[in->c + 2 + k]);
@@ -146,7 +146,8 @@ VPRIV void a64_vir_asm_lower(A64VirContext *context, uint32_t b,
         if (r != vir::VirRegisterNone) {
             if (j >= context->operand_count ||
                 context->operand_registers[j] != r)
-                a64_vir_fail(context, VIRBUILD_FAILURE(inline_assembly));
+                a64_vir_fail(context,
+                             virbuild_failure(VirbuildFailureInlineAssembly));
             if (!vir::register_class_of(r))
                 masks[0] |= 1ull << vir::register_number(r);
         }
@@ -195,7 +196,8 @@ VPRIV void a64_vir_asm_lower(A64VirContext *context, uint32_t b,
         if (o->kind == A64AsmOperandZero)
             continue;
         if (!a64_vir_value_is_constant(f, v))
-            a64_vir_fail(context, VIRBUILD_FAILURE(inline_assembly));
+            a64_vir_fail(context,
+                         virbuild_failure(VirbuildFailureInlineAssembly));
         const vir::Insn *k = &f->insns[v];
         if (k->op == vir::Op::Symaddr) {
             o->value.kind = CodegenValueAddress;
@@ -204,7 +206,8 @@ VPRIV void a64_vir_asm_lower(A64VirContext *context, uint32_t b,
         } else if (k->op == vir::Op::Iconst) {
             o->value = codegen_value_constant(a64_vir_constant_integer(k));
         } else {
-            a64_vir_fail(context, VIRBUILD_FAILURE(inline_assembly));
+            a64_vir_fail(context,
+                         virbuild_failure(VirbuildFailureInlineAssembly));
         }
     }
     common::Buffer *rb = &e->raw;

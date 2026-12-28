@@ -86,21 +86,21 @@ static const char *virbuild_library_callee(CodegenContext *e,
     if (const vir::RoundingFunction *r =
             vir::rounding_function_find(spelled.s, spelled.len))
         return r->name;
-    if (CODEGEN_IDENTIFIER_IS(y.name_id, "strlen"))
+    if (codegen_identifier_is(y.name_id, "strlen"))
         return "strlen";
-    if (CODEGEN_IDENTIFIER_IS(y.name_id, "strcpy"))
+    if (codegen_identifier_is(y.name_id, "strcpy"))
         return "strcpy";
-    if (CODEGEN_IDENTIFIER_IS(y.name_id, "strcmp"))
+    if (codegen_identifier_is(y.name_id, "strcmp"))
         return "strcmp";
-    if (CODEGEN_IDENTIFIER_IS(y.name_id, "malloc"))
+    if (codegen_identifier_is(y.name_id, "malloc"))
         return "malloc";
-    if (CODEGEN_IDENTIFIER_IS(y.name_id, "memcpy"))
+    if (codegen_identifier_is(y.name_id, "memcpy"))
         return "memcpy";
-    if (CODEGEN_IDENTIFIER_IS(y.name_id, "memset"))
+    if (codegen_identifier_is(y.name_id, "memset"))
         return "memset";
-    if (CODEGEN_IDENTIFIER_IS(y.name_id, "calloc"))
+    if (codegen_identifier_is(y.name_id, "calloc"))
         return "calloc";
-    if (CODEGEN_IDENTIFIER_IS(y.name_id, "free"))
+    if (codegen_identifier_is(y.name_id, "free"))
         return "free";
     if (CODEGEN_IDENTIFIER_IS(y.name_id, "pow"))
         return "pow";
@@ -126,7 +126,7 @@ static bool virbuild_memcmp_callee(CodegenContext *e, const vir::Insn *fn)
         return false;
     uint32_t symid = reference_index(fn->a);
     SymbolInfo y = SymbolInfo::of(c, symid, false);
-    if (!CODEGEN_IDENTIFIER_IS(y.name_id, "memcmp") ||
+    if (!codegen_identifier_is(y.name_id, "memcmp") ||
         y.kind != cc::AstSymbolFunction || y.has_body ||
         y.storage == cc::AstStorageStatic ||
         !(y.flags & cc::AstSymbolFlagGlobal) ||
@@ -206,7 +206,7 @@ static bool virbuild_host_named_memcmp(const void *host, const vir::Insn *fn)
 
     return fn->op == vir::Op::Symaddr &&
            reference_kind(fn->a) == CodegenReferenceSymbol &&
-           CODEGEN_IDENTIFIER_IS(
+           codegen_identifier_is(
                SymbolInfo::of(e->compile_context, reference_index(fn->a), false)
                    .name_id,
                "memcmp");
@@ -363,9 +363,9 @@ static uint32_t virbuild_host_library_symbol(const void *host,
     const uint32_t name = SymbolInfo::of(e->compile_context,
                                          e->walk_state->function_symbol, false)
                               .name_id;
-    if (CODEGEN_IDENTIFIER_IS(name, "memset") ||
-        CODEGEN_IDENTIFIER_IS(name, "memcpy") ||
-        CODEGEN_IDENTIFIER_IS(name, "memmove"))
+    if (codegen_identifier_is(name, "memset") ||
+        codegen_identifier_is(name, "memcpy") ||
+        codegen_identifier_is(name, "memmove"))
         return vir::NO_LIBRARY_SYMBOL;
     if (function == vir::LibraryFunction::Memset)
         return fixed_reference(CodegenLibraryMemset);

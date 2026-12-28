@@ -219,7 +219,8 @@ VPRIV void virbuild_lower_block(const VirbuildLowering *d, uint32_t b)
                 if (f->insns[*p].type == vir::Type::Multi)
                     continue;
                 if (n == d->max_operands)
-                    t->fail(ctx, VIRBUILD_FAILURE(too_many_operands));
+                    t->fail(ctx,
+                            virbuild_failure(VirbuildFailureTooManyOperands));
                 d->operand_value[n] = *p;
                 d->operand_reg[n++] = o->operand_registers[pos++];
             }

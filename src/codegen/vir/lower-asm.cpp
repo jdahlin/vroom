@@ -44,7 +44,7 @@ namespace
 {
     snprintf(e->vir_builder->failure_detail,
              sizeof e->vir_builder->failure_detail, "%s", why);
-    virbuild_fail(e, VIRBUILD_FAILURE(inline_assembly));
+    virbuild_fail(e, virbuild_failure(VirbuildFailureInlineAssembly));
 }
 
 /* an operand as the builder plans it */

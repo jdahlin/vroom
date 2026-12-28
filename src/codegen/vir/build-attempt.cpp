@@ -32,13 +32,6 @@
 namespace codegen
 {
 
-/* every reason VIR gives up on a function (failure.h); vfail points at a message of this table */
-const VirbuildFailureInfo virbuild_failure_table[VirbuildFailureCount] = {
-#define X(name, message) {#name, message},
-    VIRBUILD_FAILURES(X)
-#undef X
-};
-
 /* the reason whose message `why` is; none: the walker's own diagnostic, or what `other` says */
 static int virbuild_failure_find(const char *why)
 {
@@ -419,7 +412,8 @@ static bool virbuild_calls_inline(CodegenContext *e, uint32_t s, uint32_t *made)
                                 .rounds = INLINE_ROUNDS};
         uint32_t inlined = vir::inline_calls(&context->f, host);
         if (vir::is_failed()) {
-            e->vir_failure_reason = VIRBUILD_FAILURE(build_failed);
+            e->vir_failure_reason =
+                virbuild_failure(VirbuildFailureBuildFailed);
             return false;
         }
         *made = inlined;
@@ -602,7 +596,7 @@ VPRIV bool virbuild_pass_inline_found(CodegenContext *e)
         return false;
     uint32_t made = 0;
     if (!virbuild_prebuilt_inline(e, e->walk_state->function_symbol, &made))
-        virbuild_fail(e, VIRBUILD_FAILURE(build_failed));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureBuildFailed));
     if (made && !e->measures_inline_cost)
         virbuild_references_note(e);
     return made != 0;
@@ -631,7 +625,7 @@ static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
         return true;
     if (!virbuild_function_emit(e, virbuild_pass_row("canon"), UINT32_MAX) &&
         !e->vir_failure_reason)
-        e->vir_failure_reason = VIRBUILD_FAILURE(build_failed);
+        e->vir_failure_reason = virbuild_failure(VirbuildFailureBuildFailed);
     return true;
 }
 
@@ -647,9 +641,9 @@ static bool virbuild_function_lower(CodegenContext *e, uint32_t s,
     if (VSETJMP(e->bail_jump)) {
         *why = e->vir_failure_reason;
         if (!*why && is_x64)
-            *why = VIRBUILD_FAILURE(x64_lowering_failed);
+            *why = virbuild_failure(VirbuildFailureX64LoweringFailed);
         else if (!*why)
-            *why = VIRBUILD_FAILURE(lowering_failed);
+            *why = virbuild_failure(VirbuildFailureLoweringFailed);
         e->vir_try = false;
         return false;
     }
@@ -702,7 +696,7 @@ VPRIV bool virbuild_function_try(CodegenContext *e, uint32_t s)
     }
     if (timed)
         virbuild_pass_note(
-            e->unit, VIRBUILD_PASS_ROW_BUILD(npass),
+            e->unit, virbuild_pass_row_build(npass),
             port::performance_subtract(port::performance_now(), t0).ins);
     e->vir_try = false;
     if (m & (VirbuildModeReport | VirbuildModeDump))
@@ -713,7 +707,7 @@ VPRIV bool virbuild_function_try(CodegenContext *e, uint32_t s)
         if (e->unit->vir_statistics)
             e->unit->vir_cost_build_failed += c1.ins - c0.ins;
         virbuild_failure_note(e, s, e->vir_failure_reason,
-                              VIRBUILD_FAILURE_emitter_error,
+                              VirbuildFailureEmitterError,
                               e->vir_builder->failure_detail);
         const char *separator = "";
 
@@ -766,11 +760,13 @@ VPRIV bool virbuild_function_try(CodegenContext *e, uint32_t s)
             char n[16];
 
             snprintf(n, sizeof n, "%u", nerr);
-            e->vir_failure_reason = VIRBUILD_FAILURE(verifier_rejected);
+            e->vir_failure_reason =
+                virbuild_failure(VirbuildFailureVerifierRejected);
             snprintf(context->failure_detail, sizeof context->failure_detail,
                      "%u failures", nerr);
-            virbuild_failure_note(e, s, VIRBUILD_FAILURE(verifier_rejected),
-                                  VIRBUILD_FAILURE_verifier_rejected, n);
+            virbuild_failure_note(
+                e, s, virbuild_failure(VirbuildFailureVerifierRejected),
+                VirbuildFailureVerifierRejected, n);
         }
         if (!nerr && e->compile_context->o->vir_aid.dump_only)
             return true; /* (-fvir-dump-only: no lowering) */
@@ -783,7 +779,7 @@ VPRIV bool virbuild_function_try(CodegenContext *e, uint32_t s)
             const bool ok = virbuild_function_lower(e, s, &why);
             if (timed)
                 virbuild_pass_note(
-                    e->unit, VIRBUILD_PASS_ROW_LOWER(npass),
+                    e->unit, virbuild_pass_row_lower(npass),
                     port::performance_subtract(port::performance_now(), t0)
                         .ins);
             if (e->unit->vir_statistics) {
@@ -804,7 +800,7 @@ VPRIV bool virbuild_function_try(CodegenContext *e, uint32_t s)
                 return true;
             }
             e->vir_failure_reason = why;
-            virbuild_failure_note(e, s, why, VIRBUILD_FAILURE_lowering_failed,
+            virbuild_failure_note(e, s, why, VirbuildFailureLoweringFailed,
                                   context->failure_detail);
             if (m & VirbuildModeReport)
                 fprintf(stderr, "vir: %s: not lowered: %s%s%s\n", nm, why,
@@ -852,9 +848,9 @@ VPRIV bool virbuild_allocation_check(CodegenContext *e, vir::Function *f,
    function another way would only hide */
 static bool virbuild_failure_is_internal(const char *why)
 {
-    return why == VIRBUILD_FAILURE(allocation_check_failed) ||
-           why == VIRBUILD_FAILURE(x64_allocation_check_failed) ||
-           why == VIRBUILD_FAILURE(verifier_rejected);
+    return why == virbuild_failure(VirbuildFailureAllocationCheckFailed) ||
+           why == virbuild_failure(VirbuildFailureX64AllocationCheckFailed) ||
+           why == virbuild_failure(VirbuildFailureVerifierRejected);
 }
 
 /* a function through VIR; what VIR cannot compile is an error naming the function and the reason */
@@ -866,7 +862,7 @@ VPRIV void virbuild_function_compile(CodegenContext *e, uint32_t s)
     const char *why = e->vir_failure_reason;
     /* (reported where it was found; if nothing was, the function would be
        missing from an object that is written) */
-    if (why == VIRBUILD_FAILURE(emitter_error) && e->unit->errors)
+    if (why == virbuild_failure(VirbuildFailureEmitterError) && e->unit->errors)
         return;
     /* a function past a limit of VIR (a block's parameters, an instruction's
        operands for the allocator) built again with most of its locals in
@@ -880,10 +876,10 @@ VPRIV void virbuild_function_compile(CodegenContext *e, uint32_t s)
             return;
     }
     why = e->vir_failure_reason;
-    if (why == VIRBUILD_FAILURE(emitter_error) && e->unit->errors)
+    if (why == virbuild_failure(VirbuildFailureEmitterError) && e->unit->errors)
         return;
     if (!why)
-        why = VIRBUILD_FAILURE(build_failed);
+        why = virbuild_failure(VirbuildFailureBuildFailed);
     const char *detail = "";
     const char *separator = "";
     if (e->vir_builder && e->vir_builder->failure_detail[0]) {

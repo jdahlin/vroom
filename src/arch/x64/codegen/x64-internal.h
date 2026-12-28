@@ -45,23 +45,27 @@ enum {
     X64RegisterFrame = 33,
     X64RegisterNone = 0xff
 };
-#define X64_TEMPORARIES                                                        \
-    ((1u << Rax) | (1u << Rcx) | (1u << Rdx) | (1u << Rsi) | (1u << Rdi) |     \
-     (1u << R8) | (1u << R9) | (1u << R10))
+inline constexpr uint32_t X64_TEMPORARIES = 1u << Rax | 1u << Rcx | 1u << Rdx |
+                                            1u << Rsi | 1u << Rdi | 1u << R8 |
+                                            1u << R9 | 1u << R10;
 /* floating point temporaries: xmm8-xmm14 (xmm0-7 carry arguments and results, xmm15 is scratch) */
 /* xmm16-xmm31 (zmm16-zmm31): records 48-63.  Only VIR gives them out, to
  * 512-bit values, which only EVEX instructions touch.  No effects mask has
  * their bits (bit 63 is the flags'): a record writing one is never dead. */
 inline constexpr auto X64_VECTOR_HIGH = 48;
-#define X64_REGISTER_IS_HIGH_VECTOR(r)                                         \
-    ((r) >= X64_VECTOR_HIGH && (r) < X64_VECTOR_HIGH + 16)
-#define X64_REGISTER_IS_XMM(r)                                                 \
-    (((r) >= Xmm0 && (r) <= Xmm15) || X64_REGISTER_IS_HIGH_VECTOR(r))
+constexpr bool x64_register_is_high_vector(int r)
+{
+    return r >= X64_VECTOR_HIGH && r < X64_VECTOR_HIGH + 16;
+}
+constexpr bool x64_register_is_xmm(int r)
+{
+    return (r >= Xmm0 && r <= Xmm15) || x64_register_is_high_vector(r);
+}
 
 /* the n of xmm n (ymm n, zmm n) */
 static inline int x64_vector_index(int r)
 {
-    if (X64_REGISTER_IS_HIGH_VECTOR(r))
+    if (x64_register_is_high_vector(r))
         return r - X64_VECTOR_HIGH + 16;
     return r - Xmm0;
 }
@@ -289,7 +293,7 @@ struct X64LoweringContext {
 
 /* in an X64_OP_RAW text: the next number is a local's frame displacement, which print.c moves below the
    Windows frame's save area */
-#define X_ASMFRAME '\001'
+inline constexpr char X_ASMFRAME = '\001';
 
 /* the integer argument registers, in order */
 static inline int x64_argument_register(int i)

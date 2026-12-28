@@ -76,7 +76,7 @@ VPRIV uint32_t virbuild_value_convert_in_block(CodegenContext *e, uint32_t b,
     snprintf(context->failure_detail, sizeof context->failure_detail,
              "type %u read as %u", static_cast<unsigned>(from),
              static_cast<unsigned>(to));
-    virbuild_fail(e, VIRBUILD_FAILURE(value_type_mismatch));
+    virbuild_fail(e, virbuild_failure(VirbuildFailureValueTypeMismatch));
 }
 
 VPRIV uint32_t virbuild_value_convert(CodegenContext *e, uint32_t v,
@@ -90,7 +90,7 @@ VPRIV uint32_t virbuild_value_convert(CodegenContext *e, uint32_t v,
 VPRIV uint32_t virbuild_register_read(CodegenContext *e, int r, vir::Type ty)
 {
     if (r < 0 || r >= VIRBUILD_REGISTER_NONE)
-        virbuild_fail(e, VIRBUILD_FAILURE(no_such_register));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureNoSuchRegister));
     return virbuild_value_convert(
         e,
         virbuild_variable_read(e, static_cast<uint32_t>(r),
@@ -122,7 +122,7 @@ VPRIV uint32_t virbuild_register_read_raw(CodegenContext *e,
 VPRIV void virbuild_register_write(CodegenContext *e, int r, uint32_t v)
 {
     if (r < 0 || r >= VIRBUILD_REGISTER_NONE)
-        virbuild_fail(e, VIRBUILD_FAILURE(no_such_register));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureNoSuchRegister));
     if (r >= VIRBUILD_FLOAT_REGISTER_FIRST)
         e->vir_builder->float_products[r - VIRBUILD_FLOAT_REGISTER_FIRST] = 0;
     e->vir_builder->register_types[r] = virbuild_value_type(e, v);
@@ -145,7 +145,8 @@ VPRIV uint32_t virbuild_walker_value_get(CodegenContext *e,
     switch (v->kind) {
     case CodegenValueConstant:
         if (ty == vir::Type::F32 || ty == vir::Type::F64)
-            virbuild_fail(e, VIRBUILD_FAILURE(integer_constant_as_float));
+            virbuild_fail(
+                e, virbuild_failure(VirbuildFailureIntegerConstantAsFloat));
         return virbuild_constant_integer(e, ty,
                                          static_cast<int64_t>(v->integer));
     case CodegenValueAddress: {
@@ -160,7 +161,7 @@ VPRIV uint32_t virbuild_walker_value_get(CodegenContext *e,
     case CodegenValueRegister:
         return virbuild_register_read(e, v->register_number, ty);
     default:
-        virbuild_fail(e, VIRBUILD_FAILURE(unsupported_value_kind));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureUnsupportedValueKind));
     }
 }
 
@@ -189,7 +190,7 @@ VPRIV int virbuild_treg(CodegenContext *e)
             context->live_names[w] |= 1ull << k;
             return w * 64 + k;
         }
-    virbuild_fail(e, VIRBUILD_FAILURE(out_of_names));
+    virbuild_fail(e, virbuild_failure(VirbuildFailureOutOfNames));
 }
 
 VPRIV int virbuild_ftreg(CodegenContext *e)
@@ -203,7 +204,7 @@ VPRIV int virbuild_ftreg(CodegenContext *e)
                                          << (r - VIRBUILD_FLOAT_REGISTER_FIRST);
             return r;
         }
-    virbuild_fail(e, VIRBUILD_FAILURE(out_of_float_names));
+    virbuild_fail(e, virbuild_failure(VirbuildFailureOutOfFloatNames));
 }
 
 VPRIV void virbuild_tfree(CodegenContext *e, int r)
@@ -404,7 +405,7 @@ VPRIV CodegenValue virbuild_bin(CodegenContext *e, int op, int size, bool sgn,
         }
     } break;
     default:
-        virbuild_fail(e, VIRBUILD_FAILURE(unsupported_operator));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureUnsupportedOperator));
     }
     uint8_t fl = 0;
     if (sgn && !e->unit->options->wrapv &&
@@ -507,7 +508,7 @@ VPRIV void virbuild_ext(CodegenContext *e, int r, int from, bool sgn)
     }
     if (virbuild_value_type(e, v) == vir::Type::F32 ||
         virbuild_value_type(e, v) == vir::Type::F64)
-        virbuild_fail(e, VIRBUILD_FAILURE(float_extension));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureFloatExtension));
     /* narrow: the result as wide as the operand (an i32 with a zero upper half, or i64 for a sign) */
     if (sgn)
         v = virbuild_value_convert(e, v, vir::Type::I64);
@@ -686,7 +687,7 @@ VPRIV void virbuild_switch_table(CodegenContext *e, int r, int size,
     uint32_t o = 0;
 
     if (!c3)
-        virbuild_fail(e, VIRBUILD_FAILURE(out_of_memory));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureOutOfMemory));
     /* VIR's cases are unsigned and sorted: a range across the sign splits in two */
     for (const auto &entry : common::vspan(cases, n)) {
         uint64_t lo = static_cast<uint64_t>(entry.lo) & mask,
@@ -799,7 +800,7 @@ VPRIV CodegenValue virbuild_wbitint(CodegenContext *e, CodegenValue v,
     if (bits >= 128)
         return v;
     if (bits <= 64)
-        virbuild_fail(e, VIRBUILD_FAILURE(bit_precise_integer));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureBitPreciseInteger));
     uint32_t w[2];
     virbuild_wide_unpack(e, v, w);
     uint32_t k = virbuild_constant_integer(e, vir::Type::I64, 128 - bits);
@@ -826,7 +827,7 @@ unsigned virbuild_big_word_count(CodegenContext *e, cc::AstQualifiedType t)
     unsigned n =
         static_cast<unsigned>(codegen_type_size(e->compile_context, t)) / 8;
     if (!n || n > VIRBUILD_BIG_WORDS_MAX)
-        virbuild_fail(e, VIRBUILD_FAILURE(bit_precise_integer));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureBitPreciseInteger));
     return n;
 }
 
@@ -1210,7 +1211,7 @@ VPRIV CodegenValue virbuild_bigbin(CodegenContext *e, int op,
         break;
     }
     if (opcode == vir::Op::Nop)
-        virbuild_fail(e, VIRBUILD_FAILURE(bit_precise_integer));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureBitPreciseInteger));
     uint32_t carry = virbuild_constant_integer(e, vir::Type::I64, 0);
     for (unsigned i = 0; i < n; i++) {
         uint32_t d =
@@ -1651,7 +1652,7 @@ static void virbuild_with_builder(CodegenContext *e, auto build)
                       codegen::debug_location_encode(e, e->current_location));
     build(builder);
     if (vir::is_failed() || f->block_count - 1 != last)
-        virbuild_fail(e, VIRBUILD_FAILURE(build_failed));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureBuildFailed));
     f->blocks[last].insn_count = count;
     vir::Block &block = f->blocks[e->vir_builder->current_block];
     if (block.first == VIRBUILD_BLOCK_NONE)
@@ -2333,7 +2334,7 @@ static bool virbuild_vector_operation_part(CodegenContext *e, int op,
         return true;
     if (!x64_vector_operation_exists(e, op, vt, a_vector, b_vector, unary))
         return false;
-    virbuild_fail(e, VIRBUILD_FAILURE(vector_operation));
+    virbuild_fail(e, virbuild_failure(VirbuildFailureVectorOperation));
 }
 
 /* the walker's vector operation: whole registers, or several of them (a
@@ -2460,7 +2461,7 @@ VPRIV bool virbuild_vector_shuffle(CodegenContext *e, const int *bytes, int ra,
         return false;
     X64X86Shuffle shuffle = {};
     if (!x64_x86_shuffle_code(e, bytes, &shuffle))
-        virbuild_fail(e, VIRBUILD_FAILURE(vector_operation));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureVectorOperation));
     virbuild_vector_shuffled(e, &shuffle, ra, rb, d);
     return true;
 }
@@ -3227,7 +3228,7 @@ VPRIV CodegenValue virbuild_x86_instruction(CodegenContext *e, uint32_t n)
                      c->ipool[ast_node(c, aa[x->c - 1])->a])));
     }
     if (!target_is_x64(c))
-        virbuild_fail(e, VIRBUILD_FAILURE(vector_operation));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureVectorOperation));
     /* 16 bytes, or the whole of a 256- or 512-bit register the function may
        use: then every operand as wide as the result; anything else of a
        stencil is clang's code for it */
@@ -3251,7 +3252,7 @@ VPRIV CodegenValue virbuild_x86_instruction(CodegenContext *e, uint32_t n)
                              x->aux == cc::CcBuiltinX86Instruction))
         return codegen::virbuild_x86_stencil(e, n);
     if (!whole_registers)
-        virbuild_fail(e, VIRBUILD_FAILURE(vector_operation));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureVectorOperation));
     for (unsigned i = 0; i < operands; i++) {
         CodegenValue v = virbuild_walk_value_emit(e, arg[i]);
         r[i] = virbuild_walk_value_to_register(e, &v);
@@ -3286,7 +3287,7 @@ VPRIV CodegenValue virbuild_bigcvt(CodegenContext *e, CodegenValue v,
         return codegen_value_constant(0);
     }
     if (codegen_type_is_float(c, from) || codegen_type_is_float(c, to))
-        virbuild_fail(e, VIRBUILD_FAILURE(bit_precise_integer));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureBitPreciseInteger));
     uint32_t w[VIRBUILD_BIG_WORDS_MAX];
     unsigned src = 0;
     bool sign = virbuild_walk_type_is_signed(c, from);
@@ -3544,7 +3545,7 @@ VPRIV CodegenValue virbuild_wbin(CodegenContext *e, int op, bool sgn,
         opcode = vir::Op::Sub;
         break;
     default:
-        virbuild_fail(e, VIRBUILD_FAILURE(wide_integer));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureWideInteger));
     }
     lo = virbuild_insn_append(e, opcode, vir::Type::I64, 0, x[0], y[0], 0);
     hi = virbuild_insn_append(e, opcode, vir::Type::I64, 0, x[1], y[1], 0);
@@ -3578,7 +3579,7 @@ VPRIV CodegenValue virbuild_wun(CodegenContext *e, int op, CodegenValue a)
     if (op == lex::LexTokenTilde)
         return virbuild_wbin(e, lex::LexTokenCaret, false, a,
                              codegen_value_constant(-1));
-    virbuild_fail(e, VIRBUILD_FAILURE(wide_integer));
+    virbuild_fail(e, virbuild_failure(VirbuildFailureWideInteger));
 }
 VPRIV CodegenValue virbuild_wcmp(CodegenContext *e, int op, bool sgn,
                                  CodegenValue a, CodegenValue b)
@@ -3685,7 +3686,7 @@ VPRIV CodegenValue virbuild_wcvt(CodegenContext *e, CodegenValue v,
         return codegen::virbuild_quad_wide_convert(e, v, from, to);
     if (codegen_type_is_float(c, from) || codegen_type_is_float(c, to) ||
         (!fw && !tw))
-        virbuild_fail(e, VIRBUILD_FAILURE(wide_integer));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureWideInteger));
     if (tw) {
         int q = virbuild_toreg(e, &v);
         bool sign = virbuild_walk_type_is_signed(c, from);
@@ -3735,7 +3736,7 @@ VPRIV vir::Type virbuild_float_type(CodegenContext *e, cc::AstQualifiedType t)
         (k == cc::AstTypeLongDouble &&
          codegen_type_size(e->compile_context, t) == 8))
         return vir::Type::F64;
-    virbuild_fail(e, VIRBUILD_FAILURE(unsupported_floating_type));
+    virbuild_fail(e, virbuild_failure(VirbuildFailureUnsupportedFloatingType));
 }
 
 static int virbuild_float_result_register(CodegenContext *e,
@@ -4065,7 +4066,7 @@ VPRIV CodegenValue virbuild_pcmpstr(CodegenContext *e, uint32_t n)
                            .register_number =
                                static_cast<uint8_t>(virbuild_laddr(e, &d)));
     }
-    virbuild_fail(e, VIRBUILD_FAILURE(string_compare));
+    virbuild_fail(e, virbuild_failure(VirbuildFailureStringCompare));
 }
 
 VPRIV CodegenValue virbuild_fcmp(CodegenContext *e, int op,
@@ -4105,7 +4106,8 @@ VPRIV CodegenValue virbuild_fcmp(CodegenContext *e, int op,
         cc = 7;
         break;
     default:
-        virbuild_fail(e, VIRBUILD_FAILURE(unsupported_float_comparison));
+        virbuild_fail(
+            e, virbuild_failure(VirbuildFailureUnsupportedFloatComparison));
     }
     if (a.kind == CodegenValueRegister)
         virbuild_tfree(e, a.register_number);

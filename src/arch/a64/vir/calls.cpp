@@ -43,7 +43,7 @@ VPRIV void a64_vir_call_lower(A64VirContext *context, uint32_t b, uint32_t i,
     int32_t stk = 0;
 
     if (ng + 1 > context->operand_count)
-        a64_vir_fail(context, VIRBUILD_FAILURE(call_operands));
+        a64_vir_fail(context, virbuild_failure(VirbuildFailureCallOperands));
     a = VALLOCA(A64VirArgument, ng + 1);
     uint8_t gm = 0; /* the x registers the arguments are in */
     bool reads_all =
@@ -62,8 +62,9 @@ VPRIV void a64_vir_call_lower(A64VirContext *context, uint32_t b, uint32_t i,
                 r = a[k].reg;
             }
             if (r != a[k].reg)
-                a64_vir_fail(context,
-                             VIRBUILD_FAILURE(argument_not_in_register));
+                a64_vir_fail(
+                    context,
+                    virbuild_failure(VirbuildFailureArgumentNotInRegister));
             if (!a64_vir_register_is_float(r) &&
                 a64_vir_general_register(r) < 8)
                 gm |= static_cast<uint8_t>(1u << a64_vir_general_register(r));
@@ -90,8 +91,9 @@ VPRIV void a64_vir_call_lower(A64VirContext *context, uint32_t b, uint32_t i,
                 continue;
             }
             if (r == vir::VirRegisterNone && a[k].size == 16)
-                a64_vir_fail(context,
-                             VIRBUILD_FAILURE(operand_without_location));
+                a64_vir_fail(
+                    context,
+                    virbuild_failure(VirbuildFailureOperandWithoutLocation));
             if (r != vir::VirRegisterNone && a64_vir_register_is_float(r) &&
                 a[k].size == 16) {
                 a64_vir_q_access(e, false, a64_vir_vector_register(r), Sp,
@@ -122,7 +124,7 @@ VPRIV void a64_vir_call_lower(A64VirContext *context, uint32_t b, uint32_t i,
 
     if (musttail &&
         (stk || late || e->canary_needed)) /* the direct emitter says why */
-        a64_vir_fail(context, VIRBUILD_FAILURE(musttail));
+        a64_vir_fail(context, virbuild_failure(VirbuildFailureMusttail));
     if (musttail ||
         (!stk &&
          !(e->canary_needed &&
@@ -152,8 +154,9 @@ VPRIV void a64_vir_call_lower(A64VirContext *context, uint32_t b, uint32_t i,
             const vir::Insn *k = &f->insns[in->a];
 
             if (k->op != vir::Op::Symaddr || k->b || k->c)
-                a64_vir_fail(context, VIRBUILD_FAILURE(
-                                          indirect_callee_without_register));
+                a64_vir_fail(context,
+                             virbuild_failure(
+                                 VirbuildFailureIndirectCalleeWithoutRegister));
             t->condition = 2;
             t->reference = f->insns[in->a].a;
             codegen_reference_note(e, t->reference);
@@ -188,8 +191,9 @@ VPRIV void a64_vir_call_lower(A64VirContext *context, uint32_t b, uint32_t i,
         const vir::Insn *k = &f->insns[in->a];
 
         if (k->op != vir::Op::Symaddr || k->b || k->c)
-            a64_vir_fail(context,
-                         VIRBUILD_FAILURE(indirect_callee_without_register));
+            a64_vir_fail(
+                context,
+                virbuild_failure(VirbuildFailureIndirectCalleeWithoutRegister));
         codegen_reference_note(e, k->a);
         A64Record *c = a64_record_emit(e, A64OpBl);
 
@@ -216,14 +220,16 @@ VPRIV void a64_vir_parameter_lower(A64VirContext *context, const vir::Insn *in,
     int32_t stk = 0;
 
     if (ng > A64_VIR_OPERAND_MAX || word >= ng)
-        a64_vir_fail(context, VIRBUILD_FAILURE(lowering_parameter));
+        a64_vir_fail(context,
+                     virbuild_failure(VirbuildFailureLoweringParameter));
     a = VALLOCA(A64VirArgument, ng);
     a64_vir_arguments_assign(target_is_darwin(e->compile_context),
                              &f->extra[f->signature], common::vspan(a, ng),
                              &stk);
     if (a[word].reg != vir::VirRegisterNone) {
         if (res != vir::VirRegisterNone && res != a[word].reg)
-            a64_vir_fail(context, VIRBUILD_FAILURE(parameter_not_in_register));
+            a64_vir_fail(context, virbuild_failure(
+                                      VirbuildFailureParameterNotInRegister));
         return;
     }
     if (res == vir::VirRegisterNone)

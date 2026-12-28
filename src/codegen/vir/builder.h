@@ -154,17 +154,17 @@ struct VirbuildContext {
 };
 
 inline constexpr auto VIRBUILD_REGISTER_NONE = 255;
-#define VIRBUILD_EXCEPTION_VARIABLE                                            \
-    263 /* a landing pad's exception, to its _Unwind_Resume */
+/* a landing pad's exception, to its _Unwind_Resume */
+inline constexpr auto VIRBUILD_EXCEPTION_VARIABLE = 263;
 inline constexpr auto VIRBUILD_FLOAT_REGISTER_FIRST =
     192; /* float names 192..254 */
 inline constexpr auto VIRBUILD_RESULT_VARIABLE =
     255; /* the result variables: 255 + piece, 8 pieces */
 inline constexpr auto VIRBUILD_JUMP_VARIABLE = 264;
-#define VIRBUILD_SELECTOR_VARIABLE                                             \
-    265 /* a landing pad's selector, for its catch scopes' dispatch */
-#define VIRBUILD_LOCAL_VARIABLE_FIRST                                          \
-    266 /* locals: VIRBUILD_LOCAL_VARIABLE_FIRST + k */
+/* a landing pad's selector, for its catch scopes' dispatch */
+inline constexpr auto VIRBUILD_SELECTOR_VARIABLE = 265;
+/* locals: VIRBUILD_LOCAL_VARIABLE_FIRST + k */
+inline constexpr auto VIRBUILD_LOCAL_VARIABLE_FIRST = 266;
 /* the locals a function may have as variables: a block's
    parameters (one per variable at most) stay under vir::MAX_BPARAM; the rest
    stay in their slots */

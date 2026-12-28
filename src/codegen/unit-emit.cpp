@@ -113,7 +113,7 @@ VNORETURN VPRIV void codegen_fatal_report(CodegenContext *e, uint32_t loc,
 
     if (e->vir_try &&
         !e->vir_failure_reason) /* the VIR walker: the function fails, reported here */
-        e->vir_failure_reason = VIRBUILD_FAILURE(emitter_error);
+        e->vir_failure_reason = virbuild_failure(VirbuildFailureEmitterError);
     { /* (the lock is dropped before the longjmp: cleanups do not run on it) */
         VLOCK(e->unit->diagnostic_mutex);
         va_start(ap, fmt);

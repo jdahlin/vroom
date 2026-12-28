@@ -319,8 +319,8 @@ static void codegen_prepass_float_write_note(CodegenPrepassState *state,
                     codegen_call_direct_callee(c, ast_node(c, rhs)->a, &ref))) {
         const cc::Sym *fn = &c->syms[callee];
         const cc::Ctype *ft = ast_type(c, fn->ty);
-        int want = CODEGEN_IDENTIFIER_IS(fn->name, "fabs") ? cc::AstTypeDouble
-                   : CODEGEN_IDENTIFIER_IS(fn->name, "fabsf") ? cc::AstTypeFloat
+        int want = codegen_identifier_is(fn->name, "fabs") ? cc::AstTypeDouble
+                   : codegen_identifier_is(fn->name, "fabsf") ? cc::AstTypeFloat
                                                               : -1;
         bool enabled = !state->unit->options->no_builtin;
         /* The per-name option table belongs to the front end; conservatively

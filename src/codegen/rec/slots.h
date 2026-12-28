@@ -54,8 +54,8 @@ VPRIV uint32_t record_slot_find(const RecordSlotCells *s, uint32_t id,
  * The caller supplies nonzero block generations and advances value versions
  * for every definition, including partial/implicit writes and opaque records.
  */
-#define RECORD_SLOT_NO_VALUE UINT32_MAX
-#define RECORD_SLOT_NO_STORE UINT32_MAX
+inline constexpr uint32_t RECORD_SLOT_NO_VALUE = UINT32_MAX;
+inline constexpr uint32_t RECORD_SLOT_NO_STORE = UINT32_MAX;
 struct RecordSlotValue {
     uint32_t generation, version, memory, position, last, value, loads;
 };

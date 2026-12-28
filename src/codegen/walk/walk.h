@@ -68,14 +68,14 @@ struct WalkArgument {
 }; /* x87: returned in st(0); up: one 16-byte SSE word (x86-64 SSEUP) */
 /* ---------------- walker state (one per ecx) ---------------- */
 
-#define WALK_LOOP_MAX 1024
-#define WALK_CASE_MAX (1u << 20)
+inline constexpr uint32_t WALK_LOOP_MAX = 1024;
+inline constexpr uint32_t WALK_CASE_MAX = 1u << 20;
 
 struct WalkLoop {
     uint32_t break_label, continue_label;
     uint32_t cleanup_depth;
 }; /* cdepth: the cleanups live at its entry */
-#define WALK_CLEANUP_MAX 4096
+inline constexpr uint32_t WALK_CLEANUP_MAX = 4096;
 struct WalkCase {
     I128 low, high;
     uint32_t node;
@@ -107,7 +107,7 @@ struct WalkInlineCall {
     int caller_array_element_count;
 };
 
-#define WALK_TEMPORARY_SLOT_MAX 1024
+inline constexpr uint32_t WALK_TEMPORARY_SLOT_MAX = 1024;
 
 struct WalkLocalSlotEntry {
     int64_t offset;

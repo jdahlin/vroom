@@ -39,7 +39,7 @@ VPRIV void *virbuild_pass_scratch_get(CodegenContext *e, uint64_t bytes)
         buf = nullptr;
     }
     if (!buf)
-        virbuild_fail(e, VIRBUILD_FAILURE(out_of_memory));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureOutOfMemory));
     return buf;
 }
 
@@ -96,7 +96,7 @@ VPRIV uint32_t virbuild_block_insn_append(CodegenContext *e, uint32_t b,
 
     last.insn_count = count;
     if (!v)
-        virbuild_fail(e, VIRBUILD_FAILURE(build_failed));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureBuildFailed));
     vir::Block &k = f->blocks[b];
 
     if (k.first != VIRBUILD_BLOCK_NONE && k.insn_count) {
@@ -136,7 +136,7 @@ static uint32_t virbuild_slot_final(CodegenContext *e, uint32_t s)
         k.final_slot =
             vir::slot_add(&context->f, k.size, k.align, flags, k.off);
         if (k.final_slot == VIRBUILD_BLOCK_NONE)
-            virbuild_fail(e, VIRBUILD_FAILURE(build_failed));
+            virbuild_fail(e, virbuild_failure(VirbuildFailureBuildFailed));
         context->slot_of.resize_for_overwrite(k.final_slot + 1);
         context->slot_of[k.final_slot] = s;
     }
@@ -181,7 +181,7 @@ VPRIV uint32_t virbuild_constant_make(CodegenContext *e, vir::Op op,
 
     last.insn_count = count;
     if (!v)
-        virbuild_fail(e, VIRBUILD_FAILURE(build_failed));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureBuildFailed));
     if (context->editor)
         context->editor->map[v] = v;
     return v;
@@ -215,7 +215,7 @@ VPRIV uint32_t virbuild_extra_append(CodegenContext *e, const uint32_t *w,
         }
     }
     if (vir::is_failed())
-        virbuild_fail(e, VIRBUILD_FAILURE(build_failed));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureBuildFailed));
     return o;
 }
 
@@ -225,7 +225,7 @@ VPRIV uint32_t virbuild_block_new(CodegenContext *e)
     uint32_t b = vir::block_add(f, 0);
 
     if (b == vir::BLOCK_NONE)
-        virbuild_fail(e, VIRBUILD_FAILURE(build_failed));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureBuildFailed));
     f->blocks[b].first = VIRBUILD_BLOCK_NONE; /* (no instruction yet) */
     return b;
 }

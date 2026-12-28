@@ -311,7 +311,8 @@ VPRIV void a64_vir_memory_block_lower(A64VirContext *context,
     }
     if (in->op == vir::Op::Memset &&
         !a64_vir_value_is_zero(context->function, in->b))
-        a64_vir_fail(context, VIRBUILD_FAILURE(memset_nonzero_byte));
+        a64_vir_fail(context,
+                     virbuild_failure(VirbuildFailureMemsetNonzeroByte));
     {
         int64_t doff = 0, soff = 0;
         int d = a64_vir_memory_block_address_get(context, 0, RX17, &doff),
@@ -320,8 +321,9 @@ VPRIV void a64_vir_memory_block_lower(A64VirContext *context,
                     : Zr;
 
         if (d == RX17 || s == RX16)
-            a64_vir_fail(context,
-                         VIRBUILD_FAILURE(memcpy_address_without_register));
+            a64_vir_fail(
+                context,
+                virbuild_failure(VirbuildFailureMemcpyAddressWithoutRegister));
         for (uint64_t o = 0; o < n;) {
             uint64_t k = 0;
             if (n - o >= 8) {

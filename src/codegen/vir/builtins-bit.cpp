@@ -105,7 +105,7 @@ VPRIV CodegenValue virbuild_bitop(CodegenContext *e, int bi, int size,
         }
     }
     if (!lower)
-        virbuild_fail(e, VIRBUILD_FAILURE(unsupported_builtin));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureUnsupportedBuiltin));
 
     vir::Type ty = virbuild_integer_type(size);
     uint32_t x = virbuild_walker_value_get(e, &a, ty);

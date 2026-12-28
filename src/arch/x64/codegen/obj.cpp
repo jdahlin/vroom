@@ -128,7 +128,7 @@ static void x64_encode_register(as::XOp *operand, int r, int size)
 {
     memset(operand, 0, sizeof *operand);
     operand->kind = as::XkReg;
-    if (X64_REGISTER_IS_XMM(r)) {
+    if (x64_register_is_xmm(r)) {
         operand->cls = as::XrXmm;
         operand->reg = static_cast<uint8_t>(r - Xmm0);
         operand->size = 16;
@@ -290,15 +290,15 @@ VPRIV int x64_function_commit(CodegenCommitContext *context, const char *p,
         case X64OpMov:
             x64_encode_register(&o[0], i->registers[1], sz);
             mn = "mov";
-            if (!X64_REGISTER_IS_XMM(i->registers[0]) &&
-                !X64_REGISTER_IS_XMM(i->registers[1]))
+            if (!x64_register_is_xmm(i->registers[0]) &&
+                !x64_register_is_xmm(i->registers[1]))
                 op = as::X64oMov;
-            if (X64_REGISTER_IS_XMM(i->registers[0]) &&
-                X64_REGISTER_IS_XMM(i->registers[1])) {
+            if (x64_register_is_xmm(i->registers[0]) &&
+                x64_register_is_xmm(i->registers[1])) {
                 mn = "movaps";
                 sz = 0;
-            } else if (X64_REGISTER_IS_XMM(i->registers[0]) ||
-                       X64_REGISTER_IS_XMM(i->registers[1])) {
+            } else if (x64_register_is_xmm(i->registers[0]) ||
+                       x64_register_is_xmm(i->registers[1])) {
                 if (sz == 4) {
                     mn = "movd";
                 } else {
@@ -326,7 +326,7 @@ VPRIV int x64_function_commit(CodegenCommitContext *context, const char *p,
                 x64_encode_register(&o[0], i->registers[1], sz);
             else
                 x64_encode_memory(&o[0], context, i);
-            if (X64_REGISTER_IS_XMM(i->registers[0])) {
+            if (x64_register_is_xmm(i->registers[0])) {
                 if (sz == 4) {
                     mn = "movss";
                 } else if (sz == 8) {
@@ -371,9 +371,9 @@ VPRIV int x64_function_commit(CodegenCommitContext *context, const char *p,
             mn = "mov";
             x64_encode_register(&o[0], i->registers[2], sz);
             x64_encode_memory(&o[1], context, i);
-            if (!X64_REGISTER_IS_XMM(i->registers[2]))
+            if (!x64_register_is_xmm(i->registers[2]))
                 op = as::X64oMov;
-            if (X64_REGISTER_IS_XMM(i->registers[2])) {
+            if (x64_register_is_xmm(i->registers[2])) {
                 if (sz == 4) {
                     mn = "movss";
                 } else if (sz == 8) {

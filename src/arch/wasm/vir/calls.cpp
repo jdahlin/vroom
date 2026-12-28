@@ -584,11 +584,11 @@ VPRIV int call_jump_kind(Lowering *lowering, const vir::Insn *call)
     uint32_t symbol = codegen_symbol_canonical(c, reference_index(callee->a));
     uint32_t name = SymbolInfo::of(c, symbol, false).name_id;
 
-    if (CODEGEN_IDENTIFIER_IS(name, "setjmp") ||
-        CODEGEN_IDENTIFIER_IS(name, "_setjmp"))
+    if (codegen_identifier_is(name, "setjmp") ||
+        codegen_identifier_is(name, "_setjmp"))
         return 1;
-    if (CODEGEN_IDENTIFIER_IS(name, "longjmp") ||
-        CODEGEN_IDENTIFIER_IS(name, "_longjmp"))
+    if (codegen_identifier_is(name, "longjmp") ||
+        codegen_identifier_is(name, "_longjmp"))
         return 2;
     return 0;
 }

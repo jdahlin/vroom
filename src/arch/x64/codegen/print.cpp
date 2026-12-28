@@ -142,7 +142,7 @@ VPRIV void x64_two_address_convert(CodegenContext *e)
             if (kind == X64TiedCommutative) {
                 rhs = i->registers[1];
             } else {
-                int t = X64_REGISTER_IS_XMM(i->registers[2]) ? Xmm15 : R11;
+                int t = x64_register_is_xmm(i->registers[2]) ? Xmm15 : R11;
 
                 o[n++] = VCC_LITERAL(Record, .opcode = X64OpMov, .size = 8,
                                      .registers = {(uint8_t)t, i->registers[2],
@@ -180,7 +180,7 @@ static const auto x64_condition_names = std::to_array<const char *const>(
 
 VPRIV void x64_register_name_append(common::Buffer *b, int r, int sz)
 {
-    if (X64_REGISTER_IS_XMM(r)) {
+    if (x64_register_is_xmm(r)) {
         if (sz == 64)
             common::vtext_string_append(b, "%zmm");
         else if (sz == 32)
@@ -666,7 +666,7 @@ static bool x64_record_uses_xmm(const Record *i)
 {
     bool uses = false;
     for (uint8_t r : i->registers)
-        uses = uses || (r != X64RegisterNone && X64_REGISTER_IS_XMM(r));
+        uses = uses || (r != X64RegisterNone && x64_register_is_xmm(r));
     return uses;
 }
 
@@ -1261,13 +1261,13 @@ VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
             common::vtext_string_append(b, ":\n");
             continue;
         case X64OpMov:
-            if (X64_REGISTER_IS_XMM(i->registers[0]) &&
-                X64_REGISTER_IS_XMM(i->registers[1]))
+            if (x64_register_is_xmm(i->registers[0]) &&
+                x64_register_is_xmm(i->registers[1]))
                 common::vtext_string_append(b, sz == 64   ? "\tvmovdqa64\t"
                                                : sz == 32 ? "\tvmovaps\t"
                                                           : "\tmovaps\t");
-            else if (X64_REGISTER_IS_XMM(i->registers[0]) ||
-                     X64_REGISTER_IS_XMM(i->registers[1]))
+            else if (x64_register_is_xmm(i->registers[0]) ||
+                     x64_register_is_xmm(i->registers[1]))
                 common::vtext_string_append(b,
                                             sz == 4 ? "\tmovd\t" : "\tmovq\t");
             else
@@ -1304,7 +1304,7 @@ VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
         }
         case X64OpLdx:
         case X64OpLd:
-            if (X64_REGISTER_IS_XMM(i->registers[0])) {
+            if (x64_register_is_xmm(i->registers[0])) {
                 const char *selected_5 = nullptr;
                 if (sz == 4) {
                     selected_5 = "\tmovss\t";
@@ -1371,7 +1371,7 @@ VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
             break;
         case X64OpStx:
         case X64OpSt:
-            if (X64_REGISTER_IS_XMM(i->registers[2]))
+            if (x64_register_is_xmm(i->registers[2]))
                 common::vtext_string_append(b, sz == 4    ? "\tmovss\t"
                                                : sz == 8  ? "\tmovsd\t"
                                                : sz == 32 ? "\tvmovups\t"

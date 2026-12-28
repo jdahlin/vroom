@@ -301,12 +301,13 @@ VPRIV uint32_t virbuild_slot_find(CodegenContext *e, int64_t off, uint64_t size,
         const uint32_t at = active_slot_below(*context, off + 1);
         if (at == context->active_slots.size() ||
             off >= slot_end(context->slots[context->active_slots[at]]))
-            virbuild_fail(e, VIRBUILD_FAILURE(access_outside_slots));
+            virbuild_fail(e,
+                          virbuild_failure(VirbuildFailureAccessOutsideSlots));
         found = context->active_slots[at];
     }
     const VirbuildSlot &slot = context->slots[found];
     if (off + static_cast<int64_t>(size) > slot_end(slot))
-        virbuild_fail(e, VIRBUILD_FAILURE(access_across_slots));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureAccessAcrossSlots));
     *rel = off - slot.off;
     return found;
 }
@@ -376,7 +377,8 @@ static uint32_t virbuild_address_make(CodegenContext *e, const CodegenLvalue *l,
             virbuild_constant_integer(e, vir::Type::I64, l->offset), 0);
     }
     default:
-        virbuild_fail(e, VIRBUILD_FAILURE(unsupported_lvalue_kind));
+        virbuild_fail(e,
+                      virbuild_failure(VirbuildFailureUnsupportedLvalueKind));
     }
 }
 
@@ -424,7 +426,7 @@ VPRIV void virbuild_load(CodegenContext *e, int rd, const CodegenLvalue *l,
     int64_t rel = 0;
 
     if (l->is_bitfield)
-        virbuild_fail(e, VIRBUILD_FAILURE(bit_field_lvalue));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureBitFieldLvalue));
     if (l->kind == CodegenLvalueVariable) {
         ty = virbuild_lvalue_type(e, l);
         v = virbuild_slot_load(
@@ -463,7 +465,7 @@ VPRIV void virbuild_load(CodegenContext *e, int rd, const CodegenLvalue *l,
         }
     }
     if (ty == vir::Type::Void)
-        virbuild_fail(e, VIRBUILD_FAILURE(float_load_size));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureFloatLoadSize));
     a = virbuild_address_make(e, l, static_cast<uint64_t>(size), &slot, &rel);
     if (f && size == 8 && slot != VIRBUILD_BLOCK_NONE &&
         context->slots[slot].size == 8 &&
@@ -521,7 +523,7 @@ VPRIV void virbuild_store(CodegenContext *e, int rs, const CodegenLvalue *l,
         context->float_products[rs - VIRBUILD_FLOAT_REGISTER_FIRST] =
             0; /* (an assignment's value is not the product any more, as clang) */
     if (l->is_bitfield)
-        virbuild_fail(e, VIRBUILD_FAILURE(bit_field_lvalue));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureBitFieldLvalue));
     if (l->kind == CodegenLvalueVariable) {
         vir::Type lt = virbuild_lvalue_type(e, l);
 
@@ -563,7 +565,7 @@ VPRIV void virbuild_store(CodegenContext *e, int rs, const CodegenLvalue *l,
                 4; /* (a float's word in an argument or temporary slot: its low 4 bytes) */
         ty = virbuild_store_type(e, v, size);
         if (ty == vir::Type::Void)
-            virbuild_fail(e, VIRBUILD_FAILURE(float_store_size));
+            virbuild_fail(e, virbuild_failure(VirbuildFailureFloatStoreSize));
         a = virbuild_address_make(e, l, static_cast<uint64_t>(size), &slot,
                                   &rel);
         if (slot != VIRBUILD_BLOCK_NONE && context->slots[slot].size == 8 &&
@@ -837,7 +839,8 @@ VPRIV int virbuild_laddr(CodegenContext *e, const CodegenLvalue *l)
 
     if (l->kind == CodegenLvalueVariable ||
         l->kind == CodegenLvalueLocalRegister)
-        virbuild_fail(e, VIRBUILD_FAILURE(register_variable_address));
+        virbuild_fail(e,
+                      virbuild_failure(VirbuildFailureRegisterVariableAddress));
     a = virbuild_address_make(e, l, 1, &slot, &rel);
     /* (the store table stays: a store through this address is a store to
        the slot (virbuild_address_make), and every other write through a

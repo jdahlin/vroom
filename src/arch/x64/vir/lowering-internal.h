@@ -15,7 +15,7 @@ namespace codegen
 {
 
 /* the allocator's float registers 16-31 */
-#define X64_VIR_HIGH_VECTORS UINT64_C(0xffff0000)
+inline constexpr uint64_t X64_VIR_HIGH_VECTORS = 0xffff0000;
 
 /* selects of vector registers on one condition with nothing between them: they share a branch */
 struct X64SelectRun {

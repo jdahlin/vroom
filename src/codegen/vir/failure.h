@@ -5,146 +5,322 @@
  * x86-64's (arch/x64/codegen/vir.c) and of the driver (build-attempt.c) names one of
  * these.  The message is what -fvir-report prints; the name is what the
  * statistic -fvir-stats counts (build-attempt.c, tu.c).  Add a reason here and use
- * VIRBUILD_FAILURE(name) at the bail-out; never test the message text.
+ * virbuild_failure(REASON) at the bail-out; never test the message text.
  */
 #ifndef VCC_CODEGEN_VIR_FAILURE_H
 #define VCC_CODEGEN_VIR_FAILURE_H
+#include "common/indexed-table.h"
 namespace codegen
 {
 
-#define VIRBUILD_FAILURES(X)                                                   \
-    X(out_of_memory, "out of memory")                                          \
-    X(variable_read_distance,                                                  \
-      "VIR: a variable read too many blocks from its definition")              \
-    X(value_type_mismatch, "VIR: a value of one type read as another")         \
-    X(no_such_register, "VIR: no such register")                               \
-    X(integer_constant_as_float, "VIR: an integer constant as a float")        \
-    X(unsupported_value_kind, "VIR: this value kind")                          \
-    X(out_of_names, "VIR: out of names")                                       \
-    X(out_of_float_names, "VIR: out of float names")                           \
-    X(access_across_slots, "VIR: an access across two slots")                  \
-    X(access_outside_slots, "VIR: a frame access outside every slot")          \
-    X(unsupported_lvalue_kind, "VIR: this lvalue kind")                        \
-    X(bit_field_lvalue, "VIR: a bit-field lvalue")                             \
-    X(float_load_size, "VIR: a float load of this size")                       \
-    X(float_store_size, "VIR: a float store of this size")                     \
-    X(register_variable_address, "VIR: the address of a register variable")    \
-    X(unsupported_operator, "VIR: this operator")                              \
-    X(float_extension, "VIR: extension of a float")                            \
-    X(wide_integer, "VIR: __int128")                                           \
-    X(bit_precise_integer, "VIR: _BitInt")                                     \
-    X(unsupported_floating_type, "VIR: this floating type")                    \
-    X(root4, "VIR: root4")                                                     \
-    X(string_compare, "VIR: pcmpstr")                                          \
-    X(unsupported_float_comparison, "VIR: this float comparison")              \
-    X(unsupported_builtin, "VIR: this builtin")                                \
-    X(thread_local, "VIR: thread-local")                                       \
-    X(frame_address, "VIR: frame address")                                     \
-    X(alloca, "VIR: alloca")                                                   \
-    X(stack_pointer, "VIR: stack pointer")                                     \
-    X(setjmp, "VIR: setjmp")                                                   \
-    X(exceptions, "VIR: exceptions the builder does not handle")               \
-    X(exceptions_lowering,                                                     \
-      "VIR: an invoke or landing pad the lowering does not take")              \
-    X(longjmp, "VIR: longjmp")                                                 \
-    X(inline_assembly, "VIR: inline asm")                                      \
-    X(variadic_start, "VIR: va_start (Microsoft's va_list)")                   \
-    X(variadic_argument, "VIR: va_arg (Microsoft's, a packed boolean vector)") \
-    X(record_result, "VIR: a record result")                                   \
-    X(computed_goto, "VIR: computed goto")                                     \
-    X(label_address, "VIR: an address-taken label")                            \
-    X(record_argument_or_result,                                               \
-      "VIR: an argument or result passed as a record")                         \
-    X(record_argument, "VIR: a record argument")                               \
-    X(record_parameter, "VIR: a record parameter")                             \
-    X(variadic_function,                                                       \
-      "VIR: a variadic function (Microsoft's, a named wide vector)")           \
-    X(parameters, "VIR: parameters")                                           \
-    X(joined_conditions, "VIR: joined conditions")                             \
-    X(use_before_definition, "VIR: a value used before its definition")        \
-    X(block_without_terminator, "VIR: a block without a terminator")           \
-    X(build_failed, "VIR: the function could not be built")                    \
-    X(emitter_error, "VIR: the walker reported an error")                      \
-    X(verifier_rejected, "VIR: the verifier rejected the function")            \
-    X(loop_analysis, "VIR: loops")                                             \
-    X(allocation_failed, "VIR: allocation failed")                             \
-    X(allocation_check_failed, "VIR: the allocation check failed")             \
-    X(vector_operation, "a vector operation")                                  \
-    X(lowering_failed, "VIR lowering: failed")                                 \
-    X(wasm_lowering, "VIR WebAssembly: not lowered yet")                       \
-    X(constant_not_materializable,                                             \
-      "VIR lowering: a constant it cannot materialize")                        \
-    X(float_constant_not_fconst,                                               \
-      "VIR lowering: a float constant that is not fconst")                     \
-    X(operand_without_location, "VIR lowering: an operand without a location") \
-    X(float_operand_without_register,                                          \
-      "VIR lowering: a float operand without a register")                      \
-    X(move_between_register_classes,                                           \
-      "VIR lowering: a move between register classes")                         \
-    X(swapped_operands, "VIR lowering: swapped operands")                      \
-    X(vector_spill_move_scratch_taken,                                         \
-      "VIR lowering: a vector moved between spill slots while the scratch "    \
-      "register is taken")                                                     \
-    X(exchange_with_slot, "VIR lowering: an exchange with a slot")             \
-    X(unknown_edge_move, "VIR lowering: an unknown edge move")                 \
-    X(too_many_edge_moves,                                                     \
-      "VIR lowering: too many edges with moves from one block")                \
-    X(memset_nonzero_byte, "VIR lowering: memset of a nonzero byte")           \
-    X(memcpy_address_without_register,                                         \
-      "VIR lowering: a memcpy address without a register")                     \
-    X(call_operands, "VIR lowering: call operands")                            \
-    X(argument_not_in_register,                                                \
-      "VIR lowering: an argument not in its register")                         \
-    X(indirect_callee_without_register,                                        \
-      "VIR lowering: an indirect callee without a register")                   \
-    X(lowering_parameter, "VIR lowering: a parameter")                         \
-    X(parameter_not_in_register,                                               \
-      "VIR lowering: a parameter not in its register")                         \
-    X(switch_lowering, "VIR lowering: switch")                                 \
-    X(vector_fma_without_register,                                             \
-      "VIR lowering: a vector fma without a free register")                    \
-    X(vector_compare_without_scratch,                                          \
-      "VIR lowering: a vector compare without a scratch register")             \
-    X(constant_remainder, "VIR lowering: a remainder of a constant")           \
-    X(variadic_start_lowering, "VIR lowering: va_start")                       \
-    X(too_many_operands, "VIR lowering: too many operands")                    \
-    X(lowering_block_without_terminator,                                       \
-      "VIR lowering: a block without a terminator")                            \
-    X(over_aligned_slot, "VIR lowering: an over-aligned slot")                 \
-    X(large_frame_scratch, "VIR lowering: x17 across a large frame")           \
-    X(unsupported_instruction,                                                 \
-      "VIR lowering: an instruction it does not lower")                        \
-    X(x64_unsupported_target_option, "VIR x86-64: no SIMD")                    \
-    X(x64_interrupt_function, "VIR x86-64: an interrupt function")             \
-    X(musttail, "VIR: a musttail call left to the direct emitter")             \
-    X(x64_constant_kind, "VIR x86-64: a constant of a kind it cannot place")   \
-    X(x64_constant_range,                                                      \
-      "VIR x86-64: a symbol or slot address beyond the 32-bit range")          \
-    X(x64_unsupported_instruction,                                             \
-      "VIR x86-64: an instruction it does not lower")                          \
-    X(x64_slot_size, "VIR x86-64: an over-aligned or huge slot")               \
-    X(x64_frame_size, "VIR x86-64: a frame beyond the 32-bit range")           \
-    X(x64_loop_analysis, "VIR x86-64: loop analysis failed")                   \
-    X(x64_allocation_failed, "VIR x86-64: allocation failed")                  \
-    X(x64_allocation_check_failed, "VIR x86-64: allocation check failed")      \
-    X(x64_lowering_failed, "VIR x86-64: lowering failed")                      \
-    X(x64_calling_convention,                                                  \
-      "VIR x86-64: ms_abi/sysv_abi other than the target's")
-
 enum VirbuildFailure {
-#define X(name, message) VIRBUILD_FAILURE_##name,
-    VIRBUILD_FAILURES(X)
-#undef X
-        VirbuildFailureCount
+    VirbuildFailureOutOfMemory,
+    VirbuildFailureVariableReadDistance,
+    VirbuildFailureValueTypeMismatch,
+    VirbuildFailureNoSuchRegister,
+    VirbuildFailureIntegerConstantAsFloat,
+    VirbuildFailureUnsupportedValueKind,
+    VirbuildFailureOutOfNames,
+    VirbuildFailureOutOfFloatNames,
+    VirbuildFailureAccessAcrossSlots,
+    VirbuildFailureAccessOutsideSlots,
+    VirbuildFailureUnsupportedLvalueKind,
+    VirbuildFailureBitFieldLvalue,
+    VirbuildFailureFloatLoadSize,
+    VirbuildFailureFloatStoreSize,
+    VirbuildFailureRegisterVariableAddress,
+    VirbuildFailureUnsupportedOperator,
+    VirbuildFailureFloatExtension,
+    VirbuildFailureWideInteger,
+    VirbuildFailureBitPreciseInteger,
+    VirbuildFailureUnsupportedFloatingType,
+    VirbuildFailureRoot4,
+    VirbuildFailureStringCompare,
+    VirbuildFailureUnsupportedFloatComparison,
+    VirbuildFailureUnsupportedBuiltin,
+    VirbuildFailureThreadLocal,
+    VirbuildFailureFrameAddress,
+    VirbuildFailureAlloca,
+    VirbuildFailureStackPointer,
+    VirbuildFailureSetjmp,
+    VirbuildFailureExceptions,
+    VirbuildFailureExceptionsLowering,
+    VirbuildFailureLongjmp,
+    VirbuildFailureInlineAssembly,
+    VirbuildFailureVariadicStart,
+    VirbuildFailureVariadicArgument,
+    VirbuildFailureRecordResult,
+    VirbuildFailureComputedGoto,
+    VirbuildFailureLabelAddress,
+    VirbuildFailureRecordArgumentOrResult,
+    VirbuildFailureRecordArgument,
+    VirbuildFailureRecordParameter,
+    VirbuildFailureVariadicFunction,
+    VirbuildFailureParameters,
+    VirbuildFailureJoinedConditions,
+    VirbuildFailureUseBeforeDefinition,
+    VirbuildFailureBlockWithoutTerminator,
+    VirbuildFailureBuildFailed,
+    VirbuildFailureEmitterError,
+    VirbuildFailureVerifierRejected,
+    VirbuildFailureLoopAnalysis,
+    VirbuildFailureAllocationFailed,
+    VirbuildFailureAllocationCheckFailed,
+    VirbuildFailureVectorOperation,
+    VirbuildFailureLoweringFailed,
+    VirbuildFailureWasmLowering,
+    VirbuildFailureConstantNotMaterializable,
+    VirbuildFailureFloatConstantNotFconst,
+    VirbuildFailureOperandWithoutLocation,
+    VirbuildFailureFloatOperandWithoutRegister,
+    VirbuildFailureMoveBetweenRegisterClasses,
+    VirbuildFailureSwappedOperands,
+    VirbuildFailureVectorSpillMoveScratchTaken,
+    VirbuildFailureExchangeWithSlot,
+    VirbuildFailureUnknownEdgeMove,
+    VirbuildFailureTooManyEdgeMoves,
+    VirbuildFailureMemsetNonzeroByte,
+    VirbuildFailureMemcpyAddressWithoutRegister,
+    VirbuildFailureCallOperands,
+    VirbuildFailureArgumentNotInRegister,
+    VirbuildFailureIndirectCalleeWithoutRegister,
+    VirbuildFailureLoweringParameter,
+    VirbuildFailureParameterNotInRegister,
+    VirbuildFailureSwitchLowering,
+    VirbuildFailureVectorFmaWithoutRegister,
+    VirbuildFailureVectorCompareWithoutScratch,
+    VirbuildFailureConstantRemainder,
+    VirbuildFailureVariadicStartLowering,
+    VirbuildFailureTooManyOperands,
+    VirbuildFailureLoweringBlockWithoutTerminator,
+    VirbuildFailureOverAlignedSlot,
+    VirbuildFailureLargeFrameScratch,
+    VirbuildFailureUnsupportedInstruction,
+    VirbuildFailureX64UnsupportedTargetOption,
+    VirbuildFailureX64InterruptFunction,
+    VirbuildFailureMusttail,
+    VirbuildFailureX64ConstantKind,
+    VirbuildFailureX64ConstantRange,
+    VirbuildFailureX64UnsupportedInstruction,
+    VirbuildFailureX64SlotSize,
+    VirbuildFailureX64FrameSize,
+    VirbuildFailureX64LoopAnalysis,
+    VirbuildFailureX64AllocationFailed,
+    VirbuildFailureX64AllocationCheckFailed,
+    VirbuildFailureX64LoweringFailed,
+    VirbuildFailureX64CallingConvention,
+    VirbuildFailureCount
 };
 
 struct VirbuildFailureInfo {
     const char *name, *message;
 };
 
-/* the table is defined in build-attempt.c; the message of a reason, which is what vir_failure_reason holds */
-#define VIRBUILD_FAILURE(name)                                                 \
-    (virbuild_failure_table[VIRBUILD_FAILURE_##name].message)
+/* a reason's name in the statistic and its message; a reason is known by its message's address */
+inline constexpr auto virbuild_failure_table = common::indexed_table<
+    VirbuildFailureInfo, VirbuildFailureCount>({
+    {VirbuildFailureOutOfMemory, {"out_of_memory", "out of memory"}},
+    {VirbuildFailureVariableReadDistance,
+     {"variable_read_distance",
+      "VIR: a variable read too many blocks from its definition"}},
+    {VirbuildFailureValueTypeMismatch,
+     {"value_type_mismatch", "VIR: a value of one type read as another"}},
+    {VirbuildFailureNoSuchRegister,
+     {"no_such_register", "VIR: no such register"}},
+    {VirbuildFailureIntegerConstantAsFloat,
+     {"integer_constant_as_float", "VIR: an integer constant as a float"}},
+    {VirbuildFailureUnsupportedValueKind,
+     {"unsupported_value_kind", "VIR: this value kind"}},
+    {VirbuildFailureOutOfNames, {"out_of_names", "VIR: out of names"}},
+    {VirbuildFailureOutOfFloatNames,
+     {"out_of_float_names", "VIR: out of float names"}},
+    {VirbuildFailureAccessAcrossSlots,
+     {"access_across_slots", "VIR: an access across two slots"}},
+    {VirbuildFailureAccessOutsideSlots,
+     {"access_outside_slots", "VIR: a frame access outside every slot"}},
+    {VirbuildFailureUnsupportedLvalueKind,
+     {"unsupported_lvalue_kind", "VIR: this lvalue kind"}},
+    {VirbuildFailureBitFieldLvalue,
+     {"bit_field_lvalue", "VIR: a bit-field lvalue"}},
+    {VirbuildFailureFloatLoadSize,
+     {"float_load_size", "VIR: a float load of this size"}},
+    {VirbuildFailureFloatStoreSize,
+     {"float_store_size", "VIR: a float store of this size"}},
+    {VirbuildFailureRegisterVariableAddress,
+     {"register_variable_address", "VIR: the address of a register variable"}},
+    {VirbuildFailureUnsupportedOperator,
+     {"unsupported_operator", "VIR: this operator"}},
+    {VirbuildFailureFloatExtension,
+     {"float_extension", "VIR: extension of a float"}},
+    {VirbuildFailureWideInteger, {"wide_integer", "VIR: __int128"}},
+    {VirbuildFailureBitPreciseInteger, {"bit_precise_integer", "VIR: _BitInt"}},
+    {VirbuildFailureUnsupportedFloatingType,
+     {"unsupported_floating_type", "VIR: this floating type"}},
+    {VirbuildFailureRoot4, {"root4", "VIR: root4"}},
+    {VirbuildFailureStringCompare, {"string_compare", "VIR: pcmpstr"}},
+    {VirbuildFailureUnsupportedFloatComparison,
+     {"unsupported_float_comparison", "VIR: this float comparison"}},
+    {VirbuildFailureUnsupportedBuiltin,
+     {"unsupported_builtin", "VIR: this builtin"}},
+    {VirbuildFailureThreadLocal, {"thread_local", "VIR: thread-local"}},
+    {VirbuildFailureFrameAddress, {"frame_address", "VIR: frame address"}},
+    {VirbuildFailureAlloca, {"alloca", "VIR: alloca"}},
+    {VirbuildFailureStackPointer, {"stack_pointer", "VIR: stack pointer"}},
+    {VirbuildFailureSetjmp, {"setjmp", "VIR: setjmp"}},
+    {VirbuildFailureExceptions,
+     {"exceptions", "VIR: exceptions the builder does not handle"}},
+    {VirbuildFailureExceptionsLowering,
+     {"exceptions_lowering",
+      "VIR: an invoke or landing pad the lowering does not take"}},
+    {VirbuildFailureLongjmp, {"longjmp", "VIR: longjmp"}},
+    {VirbuildFailureInlineAssembly, {"inline_assembly", "VIR: inline asm"}},
+    {VirbuildFailureVariadicStart,
+     {"variadic_start", "VIR: va_start (Microsoft's va_list)"}},
+    {VirbuildFailureVariadicArgument,
+     {"variadic_argument",
+      "VIR: va_arg (Microsoft's, a packed boolean vector)"}},
+    {VirbuildFailureRecordResult, {"record_result", "VIR: a record result"}},
+    {VirbuildFailureComputedGoto, {"computed_goto", "VIR: computed goto"}},
+    {VirbuildFailureLabelAddress,
+     {"label_address", "VIR: an address-taken label"}},
+    {VirbuildFailureRecordArgumentOrResult,
+     {"record_argument_or_result",
+      "VIR: an argument or result passed as a record"}},
+    {VirbuildFailureRecordArgument,
+     {"record_argument", "VIR: a record argument"}},
+    {VirbuildFailureRecordParameter,
+     {"record_parameter", "VIR: a record parameter"}},
+    {VirbuildFailureVariadicFunction,
+     {"variadic_function",
+      "VIR: a variadic function (Microsoft's, a named wide vector)"}},
+    {VirbuildFailureParameters, {"parameters", "VIR: parameters"}},
+    {VirbuildFailureJoinedConditions,
+     {"joined_conditions", "VIR: joined conditions"}},
+    {VirbuildFailureUseBeforeDefinition,
+     {"use_before_definition", "VIR: a value used before its definition"}},
+    {VirbuildFailureBlockWithoutTerminator,
+     {"block_without_terminator", "VIR: a block without a terminator"}},
+    {VirbuildFailureBuildFailed,
+     {"build_failed", "VIR: the function could not be built"}},
+    {VirbuildFailureEmitterError,
+     {"emitter_error", "VIR: the walker reported an error"}},
+    {VirbuildFailureVerifierRejected,
+     {"verifier_rejected", "VIR: the verifier rejected the function"}},
+    {VirbuildFailureLoopAnalysis, {"loop_analysis", "VIR: loops"}},
+    {VirbuildFailureAllocationFailed,
+     {"allocation_failed", "VIR: allocation failed"}},
+    {VirbuildFailureAllocationCheckFailed,
+     {"allocation_check_failed", "VIR: the allocation check failed"}},
+    {VirbuildFailureVectorOperation,
+     {"vector_operation", "a vector operation"}},
+    {VirbuildFailureLoweringFailed,
+     {"lowering_failed", "VIR lowering: failed"}},
+    {VirbuildFailureWasmLowering,
+     {"wasm_lowering", "VIR WebAssembly: not lowered yet"}},
+    {VirbuildFailureConstantNotMaterializable,
+     {"constant_not_materializable",
+      "VIR lowering: a constant it cannot materialize"}},
+    {VirbuildFailureFloatConstantNotFconst,
+     {"float_constant_not_fconst",
+      "VIR lowering: a float constant that is not fconst"}},
+    {VirbuildFailureOperandWithoutLocation,
+     {"operand_without_location",
+      "VIR lowering: an operand without a location"}},
+    {VirbuildFailureFloatOperandWithoutRegister,
+     {"float_operand_without_register",
+      "VIR lowering: a float operand without a register"}},
+    {VirbuildFailureMoveBetweenRegisterClasses,
+     {"move_between_register_classes",
+      "VIR lowering: a move between register classes"}},
+    {VirbuildFailureSwappedOperands,
+     {"swapped_operands", "VIR lowering: swapped operands"}},
+    {VirbuildFailureVectorSpillMoveScratchTaken,
+     {"vector_spill_move_scratch_taken",
+      "VIR lowering: a vector moved between spill slots while the scratch "
+      "register is taken"}},
+    {VirbuildFailureExchangeWithSlot,
+     {"exchange_with_slot", "VIR lowering: an exchange with a slot"}},
+    {VirbuildFailureUnknownEdgeMove,
+     {"unknown_edge_move", "VIR lowering: an unknown edge move"}},
+    {VirbuildFailureTooManyEdgeMoves,
+     {"too_many_edge_moves",
+      "VIR lowering: too many edges with moves from one block"}},
+    {VirbuildFailureMemsetNonzeroByte,
+     {"memset_nonzero_byte", "VIR lowering: memset of a nonzero byte"}},
+    {VirbuildFailureMemcpyAddressWithoutRegister,
+     {"memcpy_address_without_register",
+      "VIR lowering: a memcpy address without a register"}},
+    {VirbuildFailureCallOperands,
+     {"call_operands", "VIR lowering: call operands"}},
+    {VirbuildFailureArgumentNotInRegister,
+     {"argument_not_in_register",
+      "VIR lowering: an argument not in its register"}},
+    {VirbuildFailureIndirectCalleeWithoutRegister,
+     {"indirect_callee_without_register",
+      "VIR lowering: an indirect callee without a register"}},
+    {VirbuildFailureLoweringParameter,
+     {"lowering_parameter", "VIR lowering: a parameter"}},
+    {VirbuildFailureParameterNotInRegister,
+     {"parameter_not_in_register",
+      "VIR lowering: a parameter not in its register"}},
+    {VirbuildFailureSwitchLowering,
+     {"switch_lowering", "VIR lowering: switch"}},
+    {VirbuildFailureVectorFmaWithoutRegister,
+     {"vector_fma_without_register",
+      "VIR lowering: a vector fma without a free register"}},
+    {VirbuildFailureVectorCompareWithoutScratch,
+     {"vector_compare_without_scratch",
+      "VIR lowering: a vector compare without a scratch register"}},
+    {VirbuildFailureConstantRemainder,
+     {"constant_remainder", "VIR lowering: a remainder of a constant"}},
+    {VirbuildFailureVariadicStartLowering,
+     {"variadic_start_lowering", "VIR lowering: va_start"}},
+    {VirbuildFailureTooManyOperands,
+     {"too_many_operands", "VIR lowering: too many operands"}},
+    {VirbuildFailureLoweringBlockWithoutTerminator,
+     {"lowering_block_without_terminator",
+      "VIR lowering: a block without a terminator"}},
+    {VirbuildFailureOverAlignedSlot,
+     {"over_aligned_slot", "VIR lowering: an over-aligned slot"}},
+    {VirbuildFailureLargeFrameScratch,
+     {"large_frame_scratch", "VIR lowering: x17 across a large frame"}},
+    {VirbuildFailureUnsupportedInstruction,
+     {"unsupported_instruction",
+      "VIR lowering: an instruction it does not lower"}},
+    {VirbuildFailureX64UnsupportedTargetOption,
+     {"x64_unsupported_target_option", "VIR x86-64: no SIMD"}},
+    {VirbuildFailureX64InterruptFunction,
+     {"x64_interrupt_function", "VIR x86-64: an interrupt function"}},
+    {VirbuildFailureMusttail,
+     {"musttail", "VIR: a musttail call left to the direct emitter"}},
+    {VirbuildFailureX64ConstantKind,
+     {"x64_constant_kind", "VIR x86-64: a constant of a kind it cannot place"}},
+    {VirbuildFailureX64ConstantRange,
+     {"x64_constant_range",
+      "VIR x86-64: a symbol or slot address beyond the 32-bit range"}},
+    {VirbuildFailureX64UnsupportedInstruction,
+     {"x64_unsupported_instruction",
+      "VIR x86-64: an instruction it does not lower"}},
+    {VirbuildFailureX64SlotSize,
+     {"x64_slot_size", "VIR x86-64: an over-aligned or huge slot"}},
+    {VirbuildFailureX64FrameSize,
+     {"x64_frame_size", "VIR x86-64: a frame beyond the 32-bit range"}},
+    {VirbuildFailureX64LoopAnalysis,
+     {"x64_loop_analysis", "VIR x86-64: loop analysis failed"}},
+    {VirbuildFailureX64AllocationFailed,
+     {"x64_allocation_failed", "VIR x86-64: allocation failed"}},
+    {VirbuildFailureX64AllocationCheckFailed,
+     {"x64_allocation_check_failed", "VIR x86-64: allocation check failed"}},
+    {VirbuildFailureX64LoweringFailed,
+     {"x64_lowering_failed", "VIR x86-64: lowering failed"}},
+    {VirbuildFailureX64CallingConvention,
+     {"x64_calling_convention",
+      "VIR x86-64: ms_abi/sysv_abi other than the target's"}},
+});
+constexpr const char *virbuild_failure(VirbuildFailure reason)
+{
+    return virbuild_failure_table[reason].message;
+}
 
 } // namespace codegen
 #endif

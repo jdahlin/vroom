@@ -42,7 +42,8 @@ static void a64_vir_constant_materialize(A64VirContext *context, uint32_t v,
                                       a64_vir_constant_bits(k));
         return;
     default:
-        a64_vir_fail(context, VIRBUILD_FAILURE(constant_not_materializable));
+        a64_vir_fail(context, virbuild_failure(
+                                  VirbuildFailureConstantNotMaterializable));
     }
 }
 
@@ -54,7 +55,8 @@ static void a64_vir_float_constant_materialize(A64VirContext *context,
     int d = k->type == vir::Type::F64;
 
     if (k->op != vir::Op::Fconst)
-        a64_vir_fail(context, VIRBUILD_FAILURE(float_constant_not_fconst));
+        a64_vir_fail(context,
+                     virbuild_failure(VirbuildFailureFloatConstantNotFconst));
     if (!k->b && !k->c) {
         a64_record_emit_word(context->context,
                              a64_word_fmov_to_vector(d, vd, Zr));
@@ -87,13 +89,15 @@ VPRIV int a64_vir_operand_general_register(A64VirContext *context, uint32_t k,
             context->spill_offsets[context->allocation->slot[v]]);
         return t;
     }
-    a64_vir_fail(context, VIRBUILD_FAILURE(operand_without_location));
+    a64_vir_fail(context,
+                 virbuild_failure(VirbuildFailureOperandWithoutLocation));
 }
 
 VPRIV int a64_vir_operand_float_register(A64VirContext *context, uint32_t k)
 {
     if (context->operand_registers[k] == vir::VirRegisterNone)
-        a64_vir_fail(context, VIRBUILD_FAILURE(float_operand_without_register));
+        a64_vir_fail(context, virbuild_failure(
+                                  VirbuildFailureFloatOperandWithoutRegister));
     return a64_vir_vector_register(context->operand_registers[k]);
 }
 
@@ -103,7 +107,8 @@ static void a64_vir_register_move(A64VirContext *context, uint8_t dst,
     if (dst == src)
         return;
     if (a64_vir_register_is_float(dst) != a64_vir_register_is_float(src))
-        a64_vir_fail(context, VIRBUILD_FAILURE(move_between_register_classes));
+        a64_vir_fail(context, virbuild_failure(
+                                  VirbuildFailureMoveBetweenRegisterClasses));
     if (a64_vir_register_is_float(dst))
         a64_record_emit_word(
             context->context,
@@ -191,7 +196,8 @@ VPRIV void a64_vir_register_load(A64VirContext *context, uint8_t dst,
     else if (context->allocation->slot[v] != vir::BLOCK_NONE)
         a64_vir_register_reload(context, dst, context->allocation->slot[v], t);
     else
-        a64_vir_fail(context, VIRBUILD_FAILURE(operand_without_location));
+        a64_vir_fail(context,
+                     virbuild_failure(VirbuildFailureOperandWithoutLocation));
 }
 
 /* -fvir-probe=MASK (measuring): a nop after every allocator edit of the kinds in MASK, so
@@ -230,7 +236,7 @@ VPRIV void vl_edit(A64VirContext *context, const vir::Edit *x)
         A64_VIR_PROBE(3);
         break;
     default:
-        a64_vir_fail(context, VIRBUILD_FAILURE(swapped_operands));
+        a64_vir_fail(context, virbuild_failure(VirbuildFailureSwappedOperands));
     }
 }
 
@@ -288,7 +294,8 @@ VPRIV void a64_vir_edge_moves_emit(A64VirContext *context, uint32_t g)
                          o2->src == vir::VirRegisterScratch1))
                         a64_vir_fail(
                             context,
-                            VIRBUILD_FAILURE(vector_spill_move_scratch_taken));
+                            virbuild_failure(
+                                VirbuildFailureVectorSpillMoveScratchTaken));
                 }
                 a64_vir_vector_slot_access(context, true, 31, sn, t);
                 a64_vir_vector_slot_access(context, false, 31, dn, t);
@@ -319,7 +326,8 @@ VPRIV void a64_vir_edge_moves_emit(A64VirContext *context, uint32_t g)
             if (ds || ss ||
                 a64_vir_register_is_float(static_cast<uint8_t>(dn)) !=
                     a64_vir_register_is_float(static_cast<uint8_t>(sn)))
-                a64_vir_fail(context, VIRBUILD_FAILURE(exchange_with_slot));
+                a64_vir_fail(context,
+                             virbuild_failure(VirbuildFailureExchangeWithSlot));
             if (a64_vir_register_is_float(static_cast<uint8_t>(dn))) {
                 auto a = static_cast<unsigned>(
                          a64_vir_vector_register(static_cast<uint8_t>(dn))),
@@ -346,7 +354,8 @@ VPRIV void a64_vir_edge_moves_emit(A64VirContext *context, uint32_t g)
             }
             break;
         default:
-            a64_vir_fail(context, VIRBUILD_FAILURE(unknown_edge_move));
+            a64_vir_fail(context,
+                         virbuild_failure(VirbuildFailureUnknownEdgeMove));
         }
     }
 }
@@ -405,7 +414,8 @@ VPRIV uint32_t a64_vir_successor_label(A64VirContext *context, uint32_t b,
     if (g == vir::BLOCK_NONE || !o->edge[g].count)
         return a64_vir_block_label(context, a64_vir_block_chase(context, to));
     if (context->edge_branch_count == std::size(context->edge_branches))
-        a64_vir_fail(context, VIRBUILD_FAILURE(too_many_edge_moves));
+        a64_vir_fail(context,
+                     virbuild_failure(VirbuildFailureTooManyEdgeMoves));
     context->edge_branches[context->edge_branch_count].l =
         a64_label_new(context->context);
     context->edge_branches[context->edge_branch_count].e = g;

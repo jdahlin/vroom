@@ -115,8 +115,8 @@ VPRIV bool a64_vir_vector_lower(A64VirContext *context, const vir::Insn *in,
             t = vd;
         }
         if (t == 31 && (a == 31 || b == 31))
-            a64_vir_fail(context,
-                         VIRBUILD_FAILURE(vector_fma_without_register));
+            a64_vir_fail(context, virbuild_failure(
+                                      VirbuildFailureVectorFmaWithoutRegister));
         if (t != c)
             A64_VIR_VECTOR_WORD3(0x4ea01c00u, c, c, t);
         if (in->flags & vir::VirInsnFlagNegc)
@@ -311,7 +311,8 @@ VPRIV bool a64_vir_vector_lower(A64VirContext *context, const vir::Insn *in,
         default:   /* uno: not (a == a and b == b); one: a > b or b > a */
             if (a == 31 || b == 31 || vd == 31)
                 a64_vir_fail(context,
-                             VIRBUILD_FAILURE(vector_compare_without_scratch));
+                             virbuild_failure(
+                                 VirbuildFailureVectorCompareWithoutScratch));
             if ((in->flags & 15) == 6) {
                 A64_VIR_VECTOR_WORD3(0x4e20e400u | d_value, a, a, 31);
                 A64_VIR_VECTOR_WORD3(0x4e20e400u | d_value, b, b, vd);

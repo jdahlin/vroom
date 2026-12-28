@@ -225,7 +225,8 @@ uint32_t quad_compare(CodegenContext *e, int op, uint32_t x, uint32_t y)
                                     0);
     }
     default:
-        virbuild_fail(e, VIRBUILD_FAILURE(unsupported_float_comparison));
+        virbuild_fail(
+            e, virbuild_failure(VirbuildFailureUnsupportedFloatComparison));
     }
     return helper_result_test(e,
                               codegen::virbuild_helper_call(e, helper, it,
@@ -359,7 +360,8 @@ uint32_t float_condition(CodegenContext *e, int op)
     case WalkFloatCompareOrderedNotEqual:
         return 7;
     default:
-        virbuild_fail(e, VIRBUILD_FAILURE(unsupported_float_comparison));
+        virbuild_fail(
+            e, virbuild_failure(VirbuildFailureUnsupportedFloatComparison));
     }
 }
 
@@ -558,7 +560,7 @@ bool x87_convert(CodegenContext *e, CodegenValue v, cc::AstQualifiedType from,
         virbuild_walk_type_size(c, wide) > 8) {
         int ik = ast_type_kind(c, wide);
         if (ik != cc::AstTypeInt128 && ik != cc::AstTypeUint128)
-            virbuild_fail(e, VIRBUILD_FAILURE(wide_integer));
+            virbuild_fail(e, virbuild_failure(VirbuildFailureWideInteger));
         if (to_wide) {
             int helper = CodegenLibraryFixunsxfti;
             if (ik == cc::AstTypeInt128)
@@ -603,7 +605,7 @@ bool x87_convert(CodegenContext *e, CodegenValue v, cc::AstQualifiedType from,
     if (!codegen_type_is_integer(c, integer) ||
         codegen_type_is_wide(c, integer) ||
         virbuild_walk_type_size(c, integer) > 8)
-        virbuild_fail(e, VIRBUILD_FAILURE(wide_integer));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureWideInteger));
     int size = virbuild_walk_type_size(c, integer);
     bool sgn = virbuild_walk_type_is_signed(c, integer);
     if (fs == SoftX87) {
@@ -740,7 +742,7 @@ VPRIV CodegenValue virbuild_quad_wide_convert(CodegenContext *e, CodegenValue v,
     int fk = ast_type_kind(c, from), tk = ast_type_kind(c, to);
     bool to_wide = tk == cc::AstTypeInt128 || tk == cc::AstTypeUint128;
     if (!to_wide && fk != cc::AstTypeInt128 && fk != cc::AstTypeUint128)
-        virbuild_fail(e, VIRBUILD_FAILURE(wide_integer));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureWideInteger));
     if (to_wide) {
         int helper = CodegenLibraryFixunstfti;
         if (tk == cc::AstTypeInt128)
@@ -835,7 +837,8 @@ VPRIV CodegenValue virbuild_soft_fsqrt(CodegenContext *e,
     SoftKind s = soft_kind_of(e, t);
 
     if (s == SoftQuad)
-        virbuild_fail(e, VIRBUILD_FAILURE(unsupported_floating_type));
+        virbuild_fail(e,
+                      virbuild_failure(VirbuildFailureUnsupportedFloatingType));
     if (s == SoftX87)
         return x87_unary(e, vir::x87_operand(vir::X87Op::SquareRoot), a);
     /* (a float's square root rounded again is the half's: 24 >= 2 * 11 + 2) */
@@ -875,14 +878,16 @@ VPRIV CodegenValue virbuild_soft_cvt(CodegenContext *e, CodegenValue v,
     /* (Windows x64's long double, x87's by reference: not yet) */
     if (target_is_win64(c) &&
         (fk == cc::AstTypeLongDouble || tk == cc::AstTypeLongDouble))
-        virbuild_fail(e, VIRBUILD_FAILURE(unsupported_floating_type));
+        virbuild_fail(e,
+                      virbuild_failure(VirbuildFailureUnsupportedFloatingType));
     if (fs == ts && fs != SoftNone && fs != SoftQuad)
         return v;
     CodegenValue converted{};
     if (x87_convert(e, v, from, to, &converted))
         return converted;
     if (fs == SoftX87 || ts == SoftX87)
-        virbuild_fail(e, VIRBUILD_FAILURE(unsupported_floating_type));
+        virbuild_fail(e,
+                      virbuild_failure(VirbuildFailureUnsupportedFloatingType));
     if (fs == SoftQuad && ts == SoftQuad)
         return v;
     if (tk == cc::AstTypeBool) {

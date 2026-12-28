@@ -66,12 +66,13 @@ void x64_vir_asm_operand_set(X64VirContext *context, X64AsmOperand *o,
         } else if (k->op == vir::Op::Iconst) {
             o->value = codegen_value_constant(x64_vir_constant_bits(k));
         } else {
-            x64_vir_fail(context, VIRBUILD_FAILURE(inline_assembly));
+            x64_vir_fail(context,
+                         virbuild_failure(VirbuildFailureInlineAssembly));
         }
         return;
     }
     default:
-        x64_vir_fail(context, VIRBUILD_FAILURE(inline_assembly));
+        x64_vir_fail(context, virbuild_failure(VirbuildFailureInlineAssembly));
     }
 }
 
@@ -179,7 +180,8 @@ VPRIV void x64_vir_asm_lower(X64VirContext *context, uint32_t b,
         common::Buffer *rb = &e->raw;
         size_t start = rb->n;
         if (n < 1 || p[0] != Rdi)
-            x64_vir_fail(context, VIRBUILD_FAILURE(inline_assembly));
+            x64_vir_fail(context,
+                         virbuild_failure(VirbuildFailureInlineAssembly));
         x64_x86_stencil_append(e, rb, in->a & ~VIR_ASM_STENCIL);
         Record *ri = x64_record_emit(e, X64OpRaw);
         ri->offset = static_cast<int32_t>(start);
@@ -210,7 +212,7 @@ VPRIV void x64_vir_asm_lower(X64VirContext *context, uint32_t b,
                       (f->extra[in->b + 2 + no + 2 * ni] >> R12 & 1);
 
     if (go && f->extra[in->c] != a->nlabel)
-        x64_vir_fail(context, VIRBUILD_FAILURE(inline_assembly));
+        x64_vir_fail(context, virbuild_failure(VirbuildFailureInlineAssembly));
     for (uint32_t k = 0; go && k < a->nlabel; k++)
         labels[k] =
             x64_vir_edge_target(context, b, 1 + k, f->extra[in->c + 2 + k]);
@@ -249,7 +251,8 @@ VPRIV void x64_vir_asm_lower(X64VirContext *context, uint32_t b,
         base_taken |= r == R12 && !vir_asm_has_stand_in(d);
 
         if (r != vir::VirRegisterNone && (j >= n || p[j] != r))
-            x64_vir_fail(context, VIRBUILD_FAILURE(inline_assembly));
+            x64_vir_fail(context,
+                         virbuild_failure(VirbuildFailureInlineAssembly));
         if (vir_asm_descriptor_kind(d) == A64AsmOperandOutputSlot) {
             slot_outputs[nslot] = o->register_number;
             slot_registers[nslot++] = x64_vir_asm_register(r);
@@ -264,7 +267,7 @@ VPRIV void x64_vir_asm_lower(X64VirContext *context, uint32_t b,
         x64_vir_asm_operand_set(context, o, d, v);
     }
     if (base_taken && e->walk_state->frame_alignment > 16)
-        x64_vir_fail(context, VIRBUILD_FAILURE(inline_assembly));
+        x64_vir_fail(context, virbuild_failure(VirbuildFailureInlineAssembly));
     common::Buffer *rb = &e->raw;
     size_t start = rb->n;
     uint32_t serial = e->asm_statement_count++;

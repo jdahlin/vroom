@@ -161,7 +161,8 @@ VPRIV void virbuild_classify(CodegenContext *e, cc::AstQualifiedType t,
                  sizeof e->vir_builder->failure_detail,
                  "win64 boolean vector sz=%llu",
                  static_cast<unsigned long long>(size));
-        virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
+        virbuild_fail(e,
+                      virbuild_failure(VirbuildFailureRecordArgumentOrResult));
     }
     if (target_is_x64(c) && e->msabi && (win64_wide || win64_vector)) {
         x64w_classify(e, t, a, unnamed);
@@ -198,7 +199,8 @@ VPRIV void virbuild_classify(CodegenContext *e, cc::AstQualifiedType t,
                      sizeof e->vir_builder->failure_detail,
                      "win64 record sz=%llu al=%u",
                      static_cast<unsigned long long>(size), a->align);
-            virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
+            virbuild_fail(
+                e, virbuild_failure(VirbuildFailureRecordArgumentOrResult));
         }
         return;
     }
@@ -253,7 +255,8 @@ VPRIV void virbuild_classify(CodegenContext *e, cc::AstQualifiedType t,
                      static_cast<unsigned long long>(size), a->align,
                      a->is_in_memory, a->eightbyte_count, a->is_x87,
                      a->is_sse_up, a->is_wide_record);
-            virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
+            virbuild_fail(
+                e, virbuild_failure(VirbuildFailureRecordArgumentOrResult));
         }
         return;
     }
@@ -305,14 +308,16 @@ VPRIV void virbuild_classify(CodegenContext *e, cc::AstQualifiedType t,
             a->is_vector = false;
             a->is_sse_up = false;
             if (a->align > virbuild_align_limit(a))
-                virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
+                virbuild_fail(
+                    e, virbuild_failure(VirbuildFailureRecordArgumentOrResult));
             return;
         }
         snprintf(
             e->vir_builder->failure_detail,
             sizeof e->vir_builder->failure_detail, "vector sz=%llu split=%d",
             static_cast<unsigned long long>(size), a->split_register_bytes);
-        virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
+        virbuild_fail(e,
+                      virbuild_failure(VirbuildFailureRecordArgumentOrResult));
     }
     /* SysV: x87 long double in memory (X87, X87UP: an argument's class is
        MEMORY), a result in st(0) (virbuild_register_result) */
@@ -424,7 +429,8 @@ VPRIV void virbuild_classify(CodegenContext *e, cc::AstQualifiedType t,
         snprintf(e->vir_builder->failure_detail,
                  sizeof e->vir_builder->failure_detail, "a64 vector sz=%llu",
                  static_cast<unsigned long long>(size));
-        virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
+        virbuild_fail(e,
+                      virbuild_failure(VirbuildFailureRecordArgumentOrResult));
     }
     /* AAPCS64 (and Apple's): a homogeneous aggregate of 1 to 4 floats or
        doubles in as many v registers (C.2-C.4); another record of up to 16
@@ -461,7 +467,8 @@ VPRIV void virbuild_classify(CodegenContext *e, cc::AstQualifiedType t,
                      static_cast<unsigned long long>(size),
                      codegen_type_alignment(c, t),
                      a64_abi_hfa_classify(c, t, &hfa_count));
-            virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
+            virbuild_fail(
+                e, virbuild_failure(VirbuildFailureRecordArgumentOrResult));
         }
         memset(a, 0, sizeof *a);
         a->is_unnamed = unnamed;
@@ -537,7 +544,8 @@ VPRIV void virbuild_classify(CodegenContext *e, cc::AstQualifiedType t,
         snprintf(e->vir_builder->failure_detail,
                  sizeof e->vir_builder->failure_detail, "kind=%d sz=%llu", k,
                  static_cast<unsigned long long>(size));
-        virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
+        virbuild_fail(e,
+                      virbuild_failure(VirbuildFailureRecordArgumentOrResult));
     }
     a->eightbyte_count = 1;
     a->classes[0] = a->classes[1] =
@@ -1043,7 +1051,8 @@ unsigned virbuild_lanes_expand(CodegenContext *e, const WalkArgument *a, int n,
             continue;
         }
         if (a[k].is_unnamed)
-            virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
+            virbuild_fail(
+                e, virbuild_failure(VirbuildFailureRecordArgumentOrResult));
         for (unsigned i = 0; i < count; i++) {
             WalkArgument *l = &out[m];
             memset(l, 0, sizeof *l);
@@ -1126,7 +1135,8 @@ static uint32_t virbuild_call_signature_make(CodegenContext *e,
             snprintf(context->failure_detail, sizeof context->failure_detail,
                      "a64 boolean vector result of %u lanes",
                      ast_type(c, rt)->n);
-            virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
+            virbuild_fail(
+                e, virbuild_failure(VirbuildFailureRecordArgumentOrResult));
         } else if (codegen::virbuild_small_vector_result(e, rt, &lanes, &es,
                                                          &stride)) {
             /* (in d0, or s0 for one lane: see virbuild_small_vector_result) */
@@ -1339,7 +1349,7 @@ VPRIV CodegenValue virbuild_call(CodegenContext *e, uint32_t ref,
             copies = copies || virbuild_argument_by_reference(&argument);
         if (copies) {
             e->musttail = true;
-            virbuild_fail(e, VIRBUILD_FAILURE(musttail));
+            virbuild_fail(e, virbuild_failure(VirbuildFailureMusttail));
         }
         call_flags = vir::VirInsnFlagCallMusttail;
     }
@@ -1356,7 +1366,7 @@ VPRIV CodegenValue virbuild_call(CodegenContext *e, uint32_t ref,
     std::array<WalkArgument, 32> moved;
     if (variadic && virbuild_variadic_wide_vector(e, a, n)) {
         if (n > 32)
-            virbuild_fail(e, VIRBUILD_FAILURE(variadic_function));
+            virbuild_fail(e, virbuild_failure(VirbuildFailureVariadicFunction));
         for (int k = 0; k < n; k++) {
             moved[static_cast<size_t>(k)] = a[static_cast<size_t>(k)];
             if (moved[static_cast<size_t>(k)].is_vector &&
@@ -1377,7 +1387,8 @@ VPRIV CodegenValue virbuild_call(CodegenContext *e, uint32_t ref,
         unsigned m =
             virbuild_lanes_expand(e, a, n, lane_arguments.data(), lane.data());
         if (!m)
-            virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
+            virbuild_fail(
+                e, virbuild_failure(VirbuildFailureRecordArgumentOrResult));
         a = lane_arguments.data();
         n = static_cast<int>(m);
     }
@@ -1386,7 +1397,8 @@ VPRIV CodegenValue virbuild_call(CodegenContext *e, uint32_t ref,
     if (e->msabi && !target_is_win64(c))
         for (const auto &argument : common::vspan(a, n))
             if (argument.is_in_memory && argument.align > 16)
-                virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
+                virbuild_fail(
+                    e, virbuild_failure(VirbuildFailureRecordArgumentOrResult));
     sig = virbuild_call_signature_make(e, a, n, variadic, rt, &rpc);
     /* exceptions: with cleanups live, an invoke (its normal and unwind block after the values) */
     uint32_t unwind = VIRBUILD_BLOCK_NONE, successor_words = 0;
@@ -1991,7 +2003,8 @@ VPRIV void virbuild_params(CodegenContext *e, WalkArgument *a, int n,
             unsigned m = virbuild_lanes_expand(e, a, n, lane_arguments.data(),
                                                lane.data());
             if (!m)
-                virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
+                virbuild_fail(
+                    e, virbuild_failure(VirbuildFailureRecordArgumentOrResult));
             groups = lane_arguments.data();
             count = static_cast<int>(m);
         }
@@ -2001,7 +2014,7 @@ VPRIV void virbuild_params(CodegenContext *e, WalkArgument *a, int n,
     if (target_is_win64(c) && !c->o->microsoft_abi &&
         SymbolInfo::of(c, e->walk_state->function_symbol, false).storage !=
             cc::AstStorageStatic &&
-        CODEGEN_IDENTIFIER_IS(
+        codegen_identifier_is(
             SymbolInfo::of(c, e->walk_state->function_symbol, false).name_id,
             "main")) {
         /* MinGW: main calls __main first (the constructors), as clang; MSVC's CRT runs them */
@@ -2168,7 +2181,7 @@ VPRIV void virbuild_finish(CodegenContext *e, uint32_t s)
         !virbuild_function_emit(e, 0, UINT32_MAX))
         virbuild_fail(e, context->failure_reason
                              ? context->failure_reason
-                             : VIRBUILD_FAILURE(build_failed));
+                             : virbuild_failure(VirbuildFailureBuildFailed));
 }
 
 VPRIV void virbuild_ecx_free(CodegenContext *e)

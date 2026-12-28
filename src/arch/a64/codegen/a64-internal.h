@@ -259,14 +259,14 @@ VPRIV void rp_snap(CodegenContext *e);
 VPRIV void rp_count(CodegenContext *e, int pass);
 VPRIV void rp_print(CodegenUnit *unit);
 /* a counter increment behind the statistics flag: without the switch, one untaken branch */
-#define A64_RECORD_PASS_BEGIN(e)                                               \
-    do {                                                                       \
-        if (e->unit->record_statistics) [[unlikely]]                           \
-            rp_snap(e);                                                        \
-    } while (0)
-#define A64_RECORD_PASS_END(e, p)                                              \
-    do {                                                                       \
-        if (e->unit->record_statistics) [[unlikely]]                           \
-            rp_count(e, p);                                                    \
-    } while (0)
+inline void record_pass_begin(CodegenContext *e)
+{
+    if (e->unit->record_statistics) [[unlikely]]
+        rp_snap(e);
+}
+inline void record_pass_end(CodegenContext *e, int pass)
+{
+    if (e->unit->record_statistics) [[unlikely]]
+        rp_count(e, pass);
+}
 } // namespace codegen

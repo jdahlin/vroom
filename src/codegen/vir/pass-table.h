@@ -78,8 +78,14 @@ VPRIV void virbuild_pass_note(CodegenUnit *unit, uint32_t row,
 VPRIV void virbuild_pass_stats_print(CodegenUnit *codegen_unit);
 /* the rows of virbuild_pass_note that are not passes: the whole build (walk and passes) and the lowering, so that a pass's share of either can be computed; the
    instructions spent timing the passes inside are taken off */
-#define VIRBUILD_PASS_ROW_BUILD(n) (n)
-#define VIRBUILD_PASS_ROW_LOWER(n) ((n) + 1)
+constexpr uint32_t virbuild_pass_row_build(uint32_t n)
+{
+    return n;
+}
+constexpr uint32_t virbuild_pass_row_lower(uint32_t n)
+{
+    return n + 1;
+}
 
 /* pipeline.c */
 

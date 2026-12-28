@@ -101,7 +101,7 @@ VPRIV int virbuild_tlsaddr(CodegenContext *e, uint32_t ref, int model)
     if (target_is_win64(e->compile_context))
         model = 0;
     if (!target_is_x64(e->compile_context) || model > 2)
-        virbuild_fail(e, VIRBUILD_FAILURE(thread_local));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureThreadLocal));
     int r = virbuild_treg(e);
     uint32_t addr = 0;
     if (model == 2) {
@@ -336,7 +336,7 @@ VPRIV void virbuild_asm(CodegenContext *e, uint32_t n)
     if (codegen::virbuild_asm_operands(e, ast_node(c, n)->a))
         return;
     if (!virbuild_asm_is_crc32q(c, a))
-        virbuild_fail(e, VIRBUILD_FAILURE(inline_assembly));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureInlineAssembly));
     uint32_t out = a->ops[0].expr;
     CodegenLvalue dest = virbuild_walk_lvalue_emit(e, out);
     CodegenValue acc =
@@ -363,7 +363,7 @@ VPRIV void virbuild_variadic_start(CodegenContext *e, int rap)
     if (target_is_x64(e->compile_context) &&
         e->msabi !=
             vir::signature_is_ms(context->f.extra[context->function_signature]))
-        virbuild_fail(e, VIRBUILD_FAILURE(variadic_start));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureVariadicStart));
     virbuild_insn_append(e, vir::Op::VaStart, vir::Type::Void, 0,
                          virbuild_register_read(e, rap, vir::Type::Ptr), 0, 0);
 }
@@ -428,7 +428,7 @@ gen::Passing virbuild_va_passing(CodegenContext *e, cc::AstQualifiedType t)
 
     if (!apple && codegen_type_is_bool_vector(c, t) &&
         (ast_type(c, t)->n == 64 || ast_type(c, t)->n == 128))
-        virbuild_fail(e, VIRBUILD_FAILURE(variadic_argument));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureVariadicArgument));
     int members = 0, bytes = 0;
 
     /* (Apple too: a homogeneous aggregate is on the stack itself, whatever
@@ -485,7 +485,7 @@ VNOINLINE VPRIV int virbuild_variadic_next(CodegenContext *e, int rap,
     vir::TypedValue at = builder.next_argument(list, passing);
 
     if (!at || !builder.finish_fragment() || vir::is_failed())
-        virbuild_fail(e, VIRBUILD_FAILURE(build_failed));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureBuildFailed));
     context->current_block = f->block_count - 1;
     virbuild_slots_note(e, slots);
     int r = virbuild_treg(e);
@@ -711,7 +711,7 @@ VPRIV void virbuild_jumpr(CodegenContext *e, int r)
 {
     VirbuildContext *context = e->vir_builder;
     if (e->walk_state->instance)
-        virbuild_fail(e, VIRBUILD_FAILURE(computed_goto));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureComputedGoto));
     if (context->indirect_dispatch == VIRBUILD_BLOCK_NONE)
         context->indirect_dispatch = virbuild_block_new(e);
     uint32_t target = virbuild_register_read(e, r, vir::Type::Ptr);
@@ -730,7 +730,7 @@ VPRIV void indirect_target_add(CodegenContext *e, uint32_t ref, uint32_t block)
 VPRIV void virbuild_named(CodegenContext *e, uint32_t ref)
 {
     if (e->walk_state->instance)
-        virbuild_fail(e, VIRBUILD_FAILURE(label_address));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureLabelAddress));
     codegen::indirect_target_add(e, ref, e->vir_builder->current_block);
 }
 } // namespace codegen

@@ -510,7 +510,8 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
             vir::Type ty = f->insns[i].type;
             if (ty == vir::Type::F32 || ty == vir::Type::F64 ||
                 vir::type_is_vector(ty)) {
-                *why = VIRBUILD_FAILURE(x64_unsupported_target_option);
+                *why =
+                    virbuild_failure(VirbuildFailureX64UnsupportedTargetOption);
                 return false;
             }
         }
@@ -520,14 +521,14 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
             f->insns[i].op != vir::Op::Fconst &&
             f->insns[i].op != vir::Op::Slotaddr &&
             f->insns[i].op != vir::Op::Symaddr) {
-            *why = VIRBUILD_FAILURE(x64_constant_kind);
+            *why = virbuild_failure(VirbuildFailureX64ConstantKind);
             return false;
         }
     for (uint32_t i = 1; i < f->constant_count; i++)
         if (f->insns[i].op == vir::Op::Slotaddr &&
             (x64_vir_constant_bits(&f->insns[i]) < INT32_MIN / 2 ||
              x64_vir_constant_bits(&f->insns[i]) > INT32_MAX / 2)) {
-            *why = VIRBUILD_FAILURE(x64_constant_range);
+            *why = virbuild_failure(VirbuildFailureX64ConstantRange);
             return false;
         }
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
@@ -541,14 +542,14 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
                              X86_FEATURE_POPCNT)) {
             snprintf(context->failure_detail, sizeof context->failure_detail,
                      "popcnt without POPCNT");
-            *why = VIRBUILD_FAILURE(x64_unsupported_instruction);
+            *why = virbuild_failure(VirbuildFailureX64UnsupportedInstruction);
             return false;
         }
         if (!x64_vir_value_is_supported(f, i)) {
             snprintf(context->failure_detail, sizeof context->failure_detail,
                      "%s.%s", vir::opcode_info(f->insns[i].op).name,
                      vir::type_name(f->insns[i].type));
-            *why = VIRBUILD_FAILURE(x64_unsupported_instruction);
+            *why = virbuild_failure(VirbuildFailureX64UnsupportedInstruction);
             return false;
         }
     }
@@ -556,13 +557,13 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
         static_cast<uint64_t>(f->insn_count) * 16; /* worst-case spill slots */
     for (const auto &slot : common::vspan(f->slot, f->slot_count)) {
         if (slot.align > 65536 || slot.size > INT32_MAX / 4) {
-            *why = VIRBUILD_FAILURE(x64_slot_size);
+            *why = virbuild_failure(VirbuildFailureX64SlotSize);
             return false;
         }
         framesz += slot.size + 16;
     }
     if (framesz > INT32_MAX / 2) {
-        *why = VIRBUILD_FAILURE(x64_frame_size);
+        *why = virbuild_failure(VirbuildFailureX64FrameSize);
         return false;
     }
     context->lowering_uses.resize_for_overwrite(f->insn_count + 1);
@@ -573,7 +574,7 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
     if (r10)
         regs.alloc[0] |= 1u << R10;
     if (!vir::loops_build(f, &context->loops)) {
-        *why = VIRBUILD_FAILURE(x64_loop_analysis);
+        *why = virbuild_failure(VirbuildFailureX64LoopAnalysis);
         return false;
     }
     /* -fvir-map, -fvir-probe, -fvir-map-function (doc/OPTIMIZATION.md) */
@@ -687,21 +688,21 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
         x64_vir_context.general_temporary = R10;
     }
     if (!allocated) {
-        *why = VIRBUILD_FAILURE(x64_allocation_failed);
+        *why = virbuild_failure(VirbuildFailureX64AllocationFailed);
         snprintf(context->failure_detail, sizeof context->failure_detail, "%s",
                  context->allocation.error_message);
         return false;
     }
     if (!virbuild_allocation_check(e, f, &regs,
                                    x64_vir_context.has_returns_twice)) {
-        *why = VIRBUILD_FAILURE(allocation_check_failed);
+        *why = virbuild_failure(VirbuildFailureAllocationCheckFailed);
         return false;
     }
     codegen::debug_locations_build(e, f, &regs);
     if (regs.wide[1] && !x64_vir_high_vectors_check(f, &context->allocation)) {
         snprintf(context->failure_detail, sizeof context->failure_detail,
                  "a narrow value in xmm16-xmm31");
-        *why = VIRBUILD_FAILURE(x64_allocation_check_failed);
+        *why = virbuild_failure(VirbuildFailureX64AllocationCheckFailed);
         return false;
     }
     /* No partial function is published before x64_finish; a failed lowering retries the walker. */

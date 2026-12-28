@@ -23,7 +23,7 @@ VPRIV bool walk_type_is_signed(cc::Unit *c, cc::AstQualifiedType t);
 
 /* __builtin_prefetch of the line at register r (x86-64 only): kinds 0-3 are
    the localities, WALK_PREFETCH_WRITE a write with PRFCHW */
-#define WALK_PREFETCH_WRITE 4
+inline constexpr int WALK_PREFETCH_WRITE = 4;
 
 /* what codegen/vir/ calls */
 /* arch/x64/codegen/abi-win64.cpp: an argument by the Microsoft x64 convention */

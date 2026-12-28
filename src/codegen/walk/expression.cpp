@@ -3639,9 +3639,9 @@ static bool walk_fabs_call_t(CodegenContext *e, uint32_t n, uint32_t s,
             codegen_symbol_attributes(c, s)->asmname)
             return false;
         cc::AstQualifiedType at = ast_node(c, c->lists[x->b])->ty;
-        bool single = CODEGEN_IDENTIFIER_IS(id, "fabsf");
+        bool single = codegen_identifier_is(id, "fabsf");
 
-        if (!single && !CODEGEN_IDENTIFIER_IS(id, "fabs"))
+        if (!single && !codegen_identifier_is(id, "fabs"))
             return false;
         int wanted = cc::AstTypeDouble;
 

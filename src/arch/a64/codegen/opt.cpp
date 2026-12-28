@@ -2608,34 +2608,34 @@ VPRIV void opt_function(CodegenContext *e)
 
     rawp = e->raw.p;
     retreads = e->result_registers;
-    A64_RECORD_PASS_BEGIN(e);
+    record_pass_begin(e);
     bool lv = liveness(e);
 
-    A64_RECORD_PASS_END(e, A64RecordPassLiveness);
+    record_pass_end(e, A64RecordPassLiveness);
     if (!lv)
         return;
     /* copies first, so slots sees the registers values really stay in */
-    A64_RECORD_PASS_BEGIN(e);
+    record_pass_begin(e);
     copies(e);
-    A64_RECORD_PASS_END(e, A64RecordPassCopiesFirst);
-    A64_RECORD_PASS_BEGIN(e);
+    record_pass_end(e, A64RecordPassCopiesFirst);
+    record_pass_begin(e);
     slots(e);
-    A64_RECORD_PASS_END(e, A64RecordPassSlots);
-    A64_RECORD_PASS_BEGIN(e);
+    record_pass_end(e, A64RecordPassSlots);
+    record_pass_begin(e);
     exts(e);
-    A64_RECORD_PASS_END(e, A64RecordPassExtensions);
-    A64_RECORD_PASS_BEGIN(e);
+    record_pass_end(e, A64RecordPassExtensions);
+    record_pass_begin(e);
     copies(e);
-    A64_RECORD_PASS_END(e, A64RecordPassCopiesSecond);
-    A64_RECORD_PASS_BEGIN(e);
+    record_pass_end(e, A64RecordPassCopiesSecond);
+    record_pass_begin(e);
     dead(e);
-    A64_RECORD_PASS_END(e, A64RecordPassDead);
-    A64_RECORD_PASS_BEGIN(e);
+    record_pass_end(e, A64RecordPassDead);
+    record_pass_begin(e);
     fold(e);
-    A64_RECORD_PASS_END(e, A64RecordPassFold);
-    A64_RECORD_PASS_BEGIN(e);
+    record_pass_end(e, A64RecordPassFold);
+    record_pass_begin(e);
     flags(e);
-    A64_RECORD_PASS_END(e, A64RecordPassFlags);
+    record_pass_end(e, A64RecordPassFlags);
     uint32_t dj = 0;
 
     for (uint32_t k = 0; k < e->record_count; k++) {

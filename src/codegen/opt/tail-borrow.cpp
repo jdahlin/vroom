@@ -223,10 +223,10 @@ static int em_borrow_memory_kind(cc::Unit *c, uint32_t callee, uint32_t ref)
             kind = cc::builtin_library_kind(reference_index(ref));
     } else if (!(c->syms[callee].flags & cc::AstSymbolFlagDefined) &&
                c->syms[callee].sc != cc::AstStorageStatic) {
-        if (CODEGEN_IDENTIFIER_IS(c->syms[callee].name, "memcpy") ||
-            CODEGEN_IDENTIFIER_IS(c->syms[callee].name, "memmove"))
+        if (codegen_identifier_is(c->syms[callee].name, "memcpy") ||
+            codegen_identifier_is(c->syms[callee].name, "memmove"))
             kind = cc::CcLibraryKindMemcpy;
-        if (CODEGEN_IDENTIFIER_IS(c->syms[callee].name, "memset"))
+        if (codegen_identifier_is(c->syms[callee].name, "memset"))
             kind = cc::CcLibraryKindMemset;
     }
     if (kind == cc::CcLibraryKindMemcpy || kind == cc::CcLibraryKindMemmove ||

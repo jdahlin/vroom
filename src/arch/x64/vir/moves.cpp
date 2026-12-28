@@ -564,7 +564,7 @@ VPRIV void x64_vir_constant_splat_lower(X64VirContext *context,
     const uint64_t pattern = splat_pattern(context->function, i);
     const uint32_t bytes = vir::type_size(i->type);
     const int at = x64_vector_index(d);
-    const bool high = X64_REGISTER_IS_HIGH_VECTOR(d);
+    const bool high = x64_register_is_high_vector(d);
     X64LoweringContext *x64 = context->context->x64_context;
     char letter = 'x';
     if (bytes == 32)

@@ -52,7 +52,7 @@ static bool virbuild_pass_x86_operators(CodegenContext *e)
 
     /* (a rebuild that failed leaves f partly rebuilt: no later row may see it) */
     if (vir::is_failed())
-        virbuild_fail(e, VIRBUILD_FAILURE(build_failed));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureBuildFailed));
     return changed;
 }
 
@@ -63,7 +63,7 @@ static bool virbuild_pass_wasm_operators(CodegenContext *e)
     const bool changed =
         codegen::wasm_vir_operators_combine(&e->vir_builder->f, &changes);
     if (vir::is_failed())
-        virbuild_fail(e, VIRBUILD_FAILURE(build_failed));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureBuildFailed));
     return changed;
 }
 
@@ -140,7 +140,7 @@ static bool virbuild_pass_canon(CodegenContext *e)
     if (!vir::canon(&context->f, context->is_walked))
         virbuild_fail(e, context->failure_reason
                              ? context->failure_reason
-                             : VIRBUILD_FAILURE(build_failed));
+                             : virbuild_failure(VirbuildFailureBuildFailed));
     if (context->is_walked) /* (a slot only unreachable code named) */
         virbuild_pass_slots_drop_unused(e);
     context->is_walked = false;
@@ -1408,13 +1408,13 @@ static bool virbuild_pass_vir_run(CodegenContext *e, const VirbuildPass *p)
         vir::pass_run(&e->vir_builder->f, p->vir, &ctx, err.data(), sizeof err);
 
     if (vir::is_failed())
-        virbuild_fail(e, VIRBUILD_FAILURE(build_failed));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureBuildFailed));
     if (err[0]) {
         std::array<char, 130> nm;
 
         fprintf(stderr, "vcc vir-verify: pass=%s function=%s: %s\n", p->name,
                 virbuild_function_name(e, nm.data(), sizeof nm), err.data());
-        virbuild_fail(e, VIRBUILD_FAILURE(verifier_rejected));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureVerifierRejected));
     }
     if (ctx.changes && e->unit->vir_statistics)
         vir_count_changes(e->unit, static_cast<uint32_t>(p - virbuild_passes),
@@ -1734,7 +1734,7 @@ VPRIV bool virbuild_pass_step_instrumented(CodegenContext *e, uint32_t i)
         if (bad) {
             fprintf(stderr, "vcc vir-verify: pass=%s function=%s: %s\n",
                     p->name, virbuild_function_name(e, nm, sizeof nm), bad);
-            virbuild_fail(e, VIRBUILD_FAILURE(verifier_rejected));
+            virbuild_fail(e, virbuild_failure(VirbuildFailureVerifierRejected));
         }
     }
     if (count) /* (the counting and the check are not the build's) */
@@ -1760,7 +1760,7 @@ VPRIV void virbuild_pass_stats_print(CodegenUnit *unit)
             const char *name = nullptr;
             if (i < VIRBUILD_PASS_COUNT) {
                 name = virbuild_passes[i].name;
-            } else if (i == VIRBUILD_PASS_ROW_BUILD(VIRBUILD_PASS_COUNT)) {
+            } else if (i == virbuild_pass_row_build(VIRBUILD_PASS_COUNT)) {
                 name = "@build";
             } else {
                 name = "@lower";
