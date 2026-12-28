@@ -22,11 +22,14 @@ namespace vroom
 
 enum class Severity : uint8_t { Note, Remark, Warning, Error, Fatal };
 
-/* How an operation ended.  The status is the fact; the diagnostics explain it. */
+/* How an operation ended.  The status is the fact; the diagnostics explain it.
+   Only Ok and Failed follow from the input alone, and may be cached */
 enum class Status : uint8_t {
     Ok,
     Failed,         /* the input is wrong: at least one error says how */
-    InternalError,  /* a bug of ours, reported; the session goes on */
+    SystemFailed,   /* the surroundings: unreadable file, full disk, memory */
+    Cancelled,      /* the caller's StopFlag */
+    InternalError,  /* a bug of ours, reported; see Session::usable */
     Crashed,        /* the worker process ended: only from an Executor */
     PrefixMismatch, /* the unit does not fit the prefix: compile it alone */
     Unimplemented   /* a part of this library that is still a stub */
@@ -40,21 +43,46 @@ struct SourceLocation {
     uint32_t column = 0;
 };
 
-/* One message.  `id` is the diagnostic's stable name, for -W options, SARIF
-   and tests; the text is for people and may change */
-struct Diagnostic {
-    Severity severity = Severity::Error;
-    std::string_view id;
-    std::string_view message;
-    SourceLocation location;
+/* From `begin` up to, not including, line `end_line`, column `end_column` */
+struct SourceRange {
+    SourceLocation begin;
+    uint32_t end_line = 0;
+    uint32_t end_column = 0;
 };
 
-/* The diagnostics of one operation, in the order they were made.  Owns their
-   text.  One thread at a time adds */
+/* A part of the source that the message is about */
+struct DiagnosticRange {
+    SourceRange range;
+    std::string_view label; /* empty: marked without words */
+};
+
+/* An edit that would repair it: the range's text becomes `replacement` */
+struct DiagnosticFix {
+    SourceRange range;
+    std::string_view replacement;
+};
+
+/* One message, with all that is needed to show it: who prints reads no source
+   file, which may be a given one or have changed */
+struct Diagnostic {
+    Severity severity = Severity::Error;
+    std::string_view id;          /* its stable name, for SARIF and tests */
+    std::string_view message;     /* for people; may change */
+    std::string_view group;       /* the warning's: "unused-variable" */
+    bool raised_to_error = false; /* a warning by itself (-Werror) */
+    SourceLocation location;
+    std::string_view source_line; /* the text of the location's line */
+    common::VspanRange<const DiagnosticRange> ranges;
+    common::VspanRange<const DiagnosticFix> fixes;
+    common::VspanRange<const Diagnostic> notes; /* what explains it, in order */
+};
+
+/* The diagnostics of one operation, in the source's order whatever threads
+   made them.  Owns all they point to.  One thread at a time adds */
 class Diagnostics
 {
   public:
-    /* copies the strings */
+    /* copies the strings, ranges, fixes and notes */
     void add(const Diagnostic &diagnostic);
 
     common::VspanRange<const Diagnostic> all() const
@@ -68,6 +96,9 @@ class Diagnostics
     }
 
   private:
+    Diagnostic copy_of(const Diagnostic &diagnostic);
+    SourceRange copy_of(const SourceRange &range);
+
     Storage storage;
     common::Owned<common::vector<Diagnostic>> records;
     bool error_seen = false;

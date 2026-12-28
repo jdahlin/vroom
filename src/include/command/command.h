@@ -36,7 +36,10 @@ struct EnvironmentVariable {
 struct CommandLine {
     common::VspanRange<const std::string_view> words; /* [0]: the program */
     common::VspanRange<const EnvironmentVariable> environment;
-    std::string_view directory; /* response files are read from here */
+    std::string_view directory; /* absolute; what relative paths start from */
+    std::string_view default_target; /* a triple, when no option names one */
+    std::string_view resource_directory; /* vroom's own headers */
+    int64_t now = 0;                     /* seconds since 1970 */
 };
 
 /* a question a command asks in place of a compile */
@@ -49,7 +52,7 @@ enum class Question : uint8_t {
 };
 
 /* What a command line said.  Ok with exactly one of the two, or a status with
-   diagnostics that say why.  Owns everything it holds */
+   diagnostics that say why.  An Ok one can have warnings.  Owns everything it holds */
 struct ParsedCommand {
     vroom::Status status = vroom::Status::Failed;
     vroom::Diagnostics diagnostics;

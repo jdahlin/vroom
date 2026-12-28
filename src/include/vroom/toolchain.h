@@ -19,14 +19,13 @@
 #include "common/span.h"
 #include "common/vector.h"
 #include "vroom/diagnostic.h"
+#include "vroom/files.h"
+#include "vroom/link.h"
 #include "vroom/options.h"
 #include "vroom/storage.h"
 
 namespace vroom
 {
-
-struct LinkInput; /* vroom/invocation.h */
-enum class LinkOutput : uint8_t;
 
 enum class CxxLibrary : uint8_t { None, Libstdcxx, Libcxx, Microsoft };
 
@@ -34,6 +33,9 @@ enum class CxxLibrary : uint8_t { None, Libstdcxx, Libcxx, Microsoft };
 struct ToolchainRequest {
     Target target;
     std::string_view sysroot; /* empty: the target's usual place */
+    /* where vroom's own headers and runtime are.  Said by whoever installed
+       them, never guessed from the program's path */
+    std::string_view resource_directory;
     /* empty: the system's own */
     std::optional<CxxLibrary> cxx_library;
     bool standard_includes = true;
@@ -54,12 +56,15 @@ struct Toolchain {
     std::string_view startup_directory;  /* crt1.o and its like */
     std::string_view compiler_directory; /* crtbegin.o, libgcc */
     std::string_view dynamic_linker;
+    std::string_view resource_directory;
+    /* what the lookup saw: installing a compiler changes the answer */
+    Dependencies dependencies;
 };
 
-/* `toolchain` filled for `request`, or a status and the diagnostics that say
+/* `toolchain` filled for `request` by what `files` shows, or a status and the diagnostics that say
    what is missing and where it was looked for */
 [[nodiscard]] Status toolchain_find(const ToolchainRequest &request,
-                                    Toolchain &toolchain,
+                                    Files &files, Toolchain &toolchain,
                                     Diagnostics &diagnostics);
 
 /* What the target's linker is given around a program's own inputs, in order:

@@ -70,10 +70,10 @@ struct CxxOptions {
     bool exceptions = true;
     bool rtti = true;
     bool char8_type = true;
-    /* implementation limits ([implimits]); 0: the library's */
-    uint32_t template_depth = 0;
-    uint32_t constexpr_depth = 0;
-    uint32_t constexpr_steps = 0;
+    /* implementation limits ([implimits]); clang's */
+    uint32_t template_depth = 1024;
+    uint32_t constexpr_depth = 512;
+    uint32_t constexpr_steps = 1048576;
 };
 
 struct RustOptions {
@@ -160,7 +160,7 @@ struct CodegenOptions {
 struct CodegenRequest {
     OptimizationLevel level = OptimizationLevel::O0;
     std::optional<Relocation> relocation;
-    SignedOverflow signed_overflow = SignedOverflow::Undefined;
+    std::optional<SignedOverflow> signed_overflow;
     Visibility visibility = Visibility::Default;
     DebugInfo debug = DebugInfo::None;
     std::optional<bool> frame_pointer;
@@ -177,11 +177,18 @@ CodegenOptions codegen_options_resolve(const CodegenRequest &request,
 
 /* ---- diagnostics and outputs ---- */
 
+enum class WarningState : uint8_t { Off, On, Error, NotError };
+
+/* One step of the choice of warnings.  An empty group is every warning.  Error
+   turns a group on as well; NotError leaves it as on or off as it was */
+struct WarningChoice {
+    std::string_view group; /* the library's name: "unused-variable", "all" */
+    WarningState state = WarningState::On;
+};
+
 /* Which diagnostics are made.  How they look is the front end's */
 struct DiagnosticOptions {
-    /* warning groups in order, the last one wins: "all", "no-unused",
-       "error=return-type" */
-    common::VspanRange<const std::string_view> warnings;
+    common::VspanRange<const WarningChoice> warnings; /* in order: last wins */
     bool warnings_off = false;
     uint32_t error_limit = 20; /* 0: none */
 };

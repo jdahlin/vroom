@@ -27,7 +27,10 @@ compile_job_make(const Invocation &invocation, const SourceInput &source,
     Action action = invocation.action;
     if (action == Action::Link)
         action = Action::Object;
-    return {.action = action,
+    return {.place = {.directory = invocation.directory,
+                      .given_files = invocation.given_files},
+            .time = invocation.time,
+            .action = action,
             .source = source,
             .target = target,
             .preprocessor = invocation.preprocessor,
@@ -66,7 +69,10 @@ static Status link_job_make(const Invocation &invocation,
     for (const LinkInput &input : around.after)
         inputs.push_back(input);
     plan.link =
-        LinkJob{.target = invocation.toolchain.target,
+        LinkJob{.place = {.directory = invocation.directory,
+                          .given_files = invocation.given_files},
+                .time = invocation.time,
+                .target = invocation.toolchain.target,
                 .options = invocation.link,
                 .inputs = plan.storage.array_copy<LinkInput>(inputs),
                 .system_library_directories = toolchain.library_directories,

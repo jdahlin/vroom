@@ -2,13 +2,12 @@
  * toolchain.cpp: finding the parts that are not ours (vroom/toolchain.h).
  * A stub, but for a request that wants none of them.
  */
-#include "vroom/invocation.h"
 #include "vroom/toolchain.h"
 
 namespace vroom
 {
 
-Status toolchain_find(const ToolchainRequest &request,
+Status toolchain_find(const ToolchainRequest &request, Files & /*files*/,
                       Toolchain & /*toolchain*/, Diagnostics &diagnostics)
 {
     if (!request.standard_includes && !request.startup_files &&

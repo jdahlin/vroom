@@ -36,8 +36,15 @@ class Prefix
 
     [[nodiscard]] CompileResult compile_with(const CompileJob &job) const;
 
+    /* what it was made from: when one of these changed, open a new one */
+    const Dependencies &dependencies() const
+    {
+        return seen;
+    }
+
   private:
     Session *session;
+    Dependencies seen;
 };
 
 } // namespace vroom

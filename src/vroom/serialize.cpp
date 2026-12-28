@@ -1,13 +1,103 @@
-/* serialize.cpp: a job as bytes, and back (vroom/serialize.h).  A stub. */
+/*
+ * serialize.cpp: a job as bytes, and its keys (vroom/serialize.h).
+ * Reading one back is a stub.
+ *
+ * A string or an array is its length and its elements, a variant its index and
+ * its value, so no two different jobs have the same bytes.
+ */
 #include "vroom/serialize.h"
+
+#include <type_traits>
+
+#include "common/digest.h"
+#include "job-fields.h"
 
 namespace vroom
 {
 
-Status compile_job_write(const CompileJob & /*job*/, common::Buffer & /*bytes*/,
-                         Diagnostics &diagnostics)
+namespace
 {
-    return unimplemented(diagnostics, "writing a job as bytes");
+
+/* Appends each field whose effect is at most `last` */
+class FieldWriter
+{
+  public:
+    FieldWriter(common::Buffer &to, Effect last_effect)
+        : bytes(&to), last(last_effect)
+    {
+    }
+
+    template <class T> void operator()(Effect effect, const T &field)
+    {
+        if (effect <= last)
+            write(field);
+    }
+
+    void write(std::string_view text)
+    {
+        write(uint64_t{text.size()});
+        common::buffer_append(bytes, text.data(), text.size());
+    }
+
+  private:
+    template <class T> void write(const T &value)
+    {
+        if constexpr (std::is_arithmetic_v<T> || std::is_enum_v<T>)
+            common::buffer_append(bytes, &value, sizeof(value));
+        else
+            fields_visit(*this, value);
+    }
+    template <class T> void write(const common::VspanRange<const T> &array)
+    {
+        write(uint64_t{array.size()});
+        for (const T &element : array)
+            write(element);
+    }
+    void write(const LanguageOptions &language)
+    {
+        write(uint64_t{language.index()});
+        if (const auto *c = std::get_if<COptions>(&language))
+            write(*c);
+        else if (const auto *cxx = std::get_if<CxxOptions>(&language))
+            write(*cxx);
+        else if (const auto *rust = std::get_if<RustOptions>(&language))
+            write(*rust);
+        else if (const auto *as = std::get_if<AssemblerOptions>(&language))
+            write(*as);
+    }
+
+    common::Buffer *bytes;
+    Effect last;
+};
+
+} // namespace
+
+static uint64_t key_make(const CompileJob &job, std::string_view build,
+                         Effect last)
+{
+    common::Buffer bytes = {};
+    FieldWriter writer(bytes, last);
+    writer.write(build);
+    fields_visit(writer, job);
+    const uint64_t key = common::digest_xxh3(bytes.p, bytes.n);
+    common::buffer_release(&bytes);
+    return key;
+}
+
+void compile_job_write(const CompileJob &job, common::Buffer &bytes)
+{
+    FieldWriter writer(bytes, Effect::Nothing);
+    fields_visit(writer, job);
+}
+
+uint64_t compile_job_key(const CompileJob &job, std::string_view build)
+{
+    return key_make(job, build, Effect::AfterHeaders);
+}
+
+uint64_t prefix_key(const CompileJob &job, std::string_view build)
+{
+    return key_make(job, build, Effect::Everything);
 }
 
 Status compile_job_read(common::VspanRange<const uint8_t> /*bytes*/,

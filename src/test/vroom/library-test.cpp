@@ -10,6 +10,7 @@
 
 #include "command/command.h"
 #include "vroom/executor.h"
+#include "vroom/serialize.h"
 #include "vroom/session.h"
 
 namespace
@@ -29,7 +30,6 @@ vroom::SourceInput source(std::string_view path, std::string_view object,
                           const vroom::LanguageOptions &language)
 {
     return {.path = path,
-            .text = {},
             .language = language,
             .outputs = {.main = object}};
 }
@@ -120,9 +120,25 @@ void codegen_defaults()
           "Linux at O0: PIE, unwind tables, a frame pointer");
     options =
         vroom::codegen_options_resolve(request, windows, vroom::COptions{});
+    check(options.relocation == vroom::Relocation::PositionIndependent &&
+              options.unwind_tables && !options.frame_pointer &&
+              options.signed_overflow == vroom::SignedOverflow::Wraps,
+          "Windows: PIC, unwind tables, no frame pointer, overflow wraps");
+    const vroom::Target mac = {.architecture = vroom::Architecture::A64,
+                               .system = vroom::System::Darwin};
+    options = vroom::codegen_options_resolve(
+        {.relocation = vroom::Relocation::Static}, mac, vroom::COptions{});
+    check(options.relocation == vroom::Relocation::PositionIndependent &&
+              options.frame_pointer &&
+              options.signed_overflow == vroom::SignedOverflow::Undefined,
+          "macOS: PIC whatever was said, a frame pointer");
+    const vroom::Target wasm = {.architecture = vroom::Architecture::Wasm32,
+                                .system = vroom::System::Emscripten};
+    options =
+        vroom::codegen_options_resolve(request, wasm, vroom::CxxOptions{});
     check(options.relocation == vroom::Relocation::Static &&
-              !options.unwind_tables,
-          "Windows: neither");
+              !options.unwind_tables && !options.frame_pointer,
+          "WebAssembly: none of them");
 
     request.level = vroom::OptimizationLevel::O2;
     request.relocation = vroom::Relocation::Static;
@@ -152,6 +168,88 @@ void diagnostics_own_their_text()
     check(!moved.has_error(), "a warning is no error");
 }
 
+void diagnostics_keep_all()
+{
+    vroom::Diagnostics diagnostics;
+    {
+        char label[] = "label";
+        char note_text[] = "note";
+        const vroom::DiagnosticRange range = {.range = {}, .label = label};
+        const vroom::Diagnostic note = {.severity = vroom::Severity::Note,
+                                        .message = note_text};
+        diagnostics.add({.message = "m",
+                         .ranges = {&range, &range + 1},
+                         .notes = {&note, &note + 1}});
+        label[0] = note_text[0] = 'X';
+    }
+    const vroom::Diagnostic &kept = diagnostics.all()[0];
+    check(kept.ranges.size() == 1 && kept.ranges[0].label == "label" &&
+              kept.notes.size() == 1 && kept.notes[0].message == "note",
+          "ranges and notes are the record's own");
+}
+
+/* a field that changes the output changes the key; one that does not, not */
+void keys()
+{
+    vroom::CompileJob job;
+    job.source = source("a.cpp", "a.o", vroom::CxxOptions{});
+    const uint64_t key = vroom::compile_job_key(job, "1");
+    const uint64_t prefix = vroom::prefix_key(job, "1");
+    check(vroom::compile_job_key(job, "2") != key, "the build is in the key");
+
+    vroom::CompileJob other = job;
+    other.source.outputs.main = "b.o";
+    other.time = 1;
+    check(vroom::compile_job_key(other, "1") == key,
+          "the output's name is not in the key");
+    other = job;
+    other.source.path = "b.cpp";
+    other.codegen.debug = vroom::DebugInfo::Full;
+    check(vroom::compile_job_key(other, "1") != key &&
+              vroom::prefix_key(other, "1") == prefix,
+          "another source with -g shares the prefix, not the result");
+    other = job;
+    other.place.directory = "/elsewhere";
+    check(vroom::compile_job_key(other, "1") != key,
+          "the directory is in the key");
+    other = job;
+    other.source.language = vroom::CxxOptions{.rtti = false};
+    check(vroom::prefix_key(other, "1") != prefix,
+          "the language's options are in the prefix's key");
+
+    const vroom::MacroAction joined[] = {{.text = "ab"}, {.text = "c"}};
+    const vroom::MacroAction split[] = {{.text = "a"}, {.text = "bc"}};
+    other.preprocessor.actions = {joined, joined + 2};
+    const uint64_t first = vroom::compile_job_key(other, "1");
+    other.preprocessor.actions = {split, split + 2};
+    check(vroom::compile_job_key(other, "1") != first,
+          "where a string ends is in the key");
+}
+
+void files_given()
+{
+    const vroom::GivenFile given = {.path = "a.h", .content = "int a;"};
+    vroom::Files files("/", {&given, &given + 1});
+    vroom::Diagnostics diagnostics;
+    vroom::Status status = vroom::Status::Ok;
+    const auto once = files.read("a.h", status, diagnostics);
+    const auto again = files.read("a.h", status, diagnostics);
+    check(once && *once == "int a;" && again && status == vroom::Status::Ok &&
+              files.dependencies().read.size() == 1,
+          "a given file is read, and remembered once");
+}
+
+void stops()
+{
+    vroom::Session session({});
+    vroom::StopFlag stop;
+    stop.request();
+    check(session.compile({}, &stop).status == vroom::Status::Cancelled &&
+              session.link({}, {}, &stop).status == vroom::Status::Cancelled &&
+              session.archive({}, &stop).status == vroom::Status::Cancelled,
+          "a job that is asked to stop is cancelled");
+}
+
 void count_compiled(void *context, const vroom::CompileJob & /*job*/,
                     const vroom::CompileResult &result)
 {
@@ -177,18 +275,16 @@ void stubs_say_so()
     check(link.status == vroom::Status::Unimplemented &&
               link.diagnostics.has_error(),
           "a link is unimplemented");
-    for (const command::Dialect dialect :
-         {command::Dialect::Clang, command::Dialect::Msvc}) {
-        const command::ParsedCommand parsed = command::parse(dialect, {});
-        check(parsed.status == vroom::Status::Unimplemented &&
-                  parsed.diagnostics.has_error() && !parsed.invocation,
-              "a parser is unimplemented");
-    }
+    const command::ParsedCommand parsed =
+        command::parse(command::Dialect::Msvc, {});
+    check(parsed.status == vroom::Status::Unimplemented &&
+              parsed.diagnostics.has_error() && !parsed.invocation,
+          "cl's parser is unimplemented");
     for (const vroom::Isolation isolation :
          {vroom::Isolation::SameProcess, vroom::Isolation::WorkerProcesses}) {
         vroom::Executor executor({.isolation = isolation, .session = {}});
         vroom::Diagnostics diagnostics;
-        check(executor.submit({}, nullptr, nullptr, diagnostics) ==
+        check(executor.submit({}, nullptr, nullptr, nullptr, diagnostics) ==
                       vroom::Status::Unimplemented &&
                   !executor.wait_one(),
               "an executor queues nothing yet");
@@ -203,6 +299,10 @@ int main()
     plan_refuses();
     codegen_defaults();
     diagnostics_own_their_text();
+    diagnostics_keep_all();
+    keys();
+    files_given();
+    stops();
     stubs_say_so();
     return failures != 0;
 }

@@ -1,0 +1,53 @@
+/*
+ * text.h: cutting an option's text.
+ *
+ * Purpose: string_view::substr checks its position and throws, for which vroom
+ * has no library to link; these clamp instead.
+ * Boundary: text only, of no option's meaning.
+ */
+#ifndef VCC_COMMAND_TEXT_H
+#define VCC_COMMAND_TEXT_H
+
+#include <algorithm>
+#include <stddef.h>
+#include <string_view>
+
+#include "common/checked-arithmetic.h"
+
+namespace command
+{
+
+/* at most the first `size` characters; npos: all */
+constexpr std::string_view text_first(std::string_view text, size_t size)
+{
+    return {text.data(), std::min(size, text.size())};
+}
+
+/* what is left without them */
+constexpr std::string_view text_after(std::string_view text, size_t size)
+{
+    text.remove_prefix(std::min(size, text.size()));
+    return text;
+}
+
+/* a decimal number without a sign; false: it is none, or more than `value`'s
+   type holds, and `value` is as it was */
+template <class T>
+[[nodiscard]] constexpr bool number_parse(std::string_view text, T &value)
+{
+    T parsed = 0;
+    for (const char c : text) {
+        const int digit = c - '0';
+        if (digit < 0 || digit > 9 ||
+            !common::checked_multiply(parsed, 10, &parsed) ||
+            !common::checked_add(parsed, digit, &parsed))
+            return false;
+    }
+    if (text.empty())
+        return false;
+    value = parsed;
+    return true;
+}
+
+} // namespace command
+#endif

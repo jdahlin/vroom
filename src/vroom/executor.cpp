@@ -5,7 +5,8 @@ namespace vroom
 {
 
 Status Executor::submit(const CompileJob & /*job*/, CompileDone * /*done*/,
-                        void * /*context*/, Diagnostics &diagnostics)
+                        void * /*context*/, const StopFlag * /*stop*/,
+                        Diagnostics &diagnostics)
 {
     if (options.isolation == Isolation::WorkerProcesses)
         return unimplemented(diagnostics, "compiling in worker processes");

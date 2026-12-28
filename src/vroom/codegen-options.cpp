@@ -1,7 +1,6 @@
 /*
  * codegen-options.cpp: the defaults of code generation (codegen_options_resolve).
- * They are clang's for each target; the old driver's same rules are
- * driver/job.cpp's job_defaults.
+ * They are clang 23's, as its -### shows them for each target.
  */
 #include "vroom/options.h"
 
@@ -17,37 +16,68 @@ bool language_has_exceptions(const LanguageOptions &language)
     return false;
 }
 
-static Relocation relocation_default(const Target &target)
+static bool is_wasm(const Target &target)
 {
+    return target.architecture == Architecture::Wasm32 ||
+           target.architecture == Architecture::Wasm64;
+}
+
+static Relocation relocation_resolve(const CodegenRequest &request,
+                                     const Target &target)
+{
+    /* these systems have no other code, also when a command asks */
+    if (target.system == System::Darwin || target.system == System::Windows)
+        return Relocation::PositionIndependent;
+    if (request.relocation)
+        return *request.relocation;
     if (target.system == System::Linux)
         return Relocation::PositionIndependentExecutable;
     return Relocation::Static;
+}
+
+static bool frame_pointer_default(const Target &target, OptimizationLevel level)
+{
+    if (is_wasm(target) || target.system == System::Windows)
+        return false;
+    if (target.system == System::Darwin ||
+        target.architecture == Architecture::A64)
+        return true;
+    /* x86-64 has the register to spare for once it optimizes */
+    return level == OptimizationLevel::O0;
+}
+
+static bool unwind_tables_resolve(const CodegenRequest &request,
+                                  const Target &target,
+                                  const LanguageOptions &language)
+{
+    if (is_wasm(target))
+        return false;
+    /* an exception finds its way by them, whatever was said */
+    if (language_has_exceptions(language))
+        return true;
+    return request.unwind_tables.value_or(!request.freestanding);
 }
 
 CodegenOptions codegen_options_resolve(const CodegenRequest &request,
                                        const Target &target,
                                        const LanguageOptions &language)
 {
-    const bool windows = target.system == System::Windows;
-    CodegenOptions options = {
-        .level = request.level,
-        .relocation = request.relocation.value_or(relocation_default(target)),
-        .signed_overflow = request.signed_overflow,
-        .visibility = request.visibility,
-        .debug = request.debug,
-        /* x86-64 has the register to spare for once it optimizes */
-        .frame_pointer = request.frame_pointer.value_or(
-            target.architecture != Architecture::X64 ||
-            request.level == OptimizationLevel::O0),
-        .unwind_tables =
-            request.unwind_tables.value_or(!windows && !request.freestanding),
-        .freestanding = request.freestanding,
-        .function_sections = request.function_sections,
-        .data_sections = request.data_sections};
-    /* an exception finds its way by them, whatever was said (clang) */
-    if (!windows && language_has_exceptions(language))
-        options.unwind_tables = true;
-    return options;
+    /* Microsoft's compiler has always let it wrap, and programs rely on it */
+    const SignedOverflow overflow_default = target.abi == Abi::Microsoft
+                                                ? SignedOverflow::Wraps
+                                                : SignedOverflow::Undefined;
+    return {.level = request.level,
+            .relocation = relocation_resolve(request, target),
+            .signed_overflow =
+                request.signed_overflow.value_or(overflow_default),
+            .visibility = request.visibility,
+            .debug = request.debug,
+            .frame_pointer = request.frame_pointer.value_or(
+                frame_pointer_default(target, request.level)),
+            .unwind_tables = unwind_tables_resolve(request, target, language),
+            .freestanding = request.freestanding,
+            .function_sections = request.function_sections,
+            .data_sections = request.data_sections};
 }
 
 } // namespace vroom

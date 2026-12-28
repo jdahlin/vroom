@@ -6,18 +6,27 @@
  * makes one session and ends; vbuild keeps one for a build.
  * Boundary: services only.  Nothing in a session changes a job's result: what
  * does is in the job, or results could not be cached or repeated.  A session
- * reads no command line and no environment variable, prints nothing, and is not
+ * has no directory of its own.  It reads no command line and no environment variable, prints nothing, and is not
  * passed down: each layer below gets the one service it needs.
  * Threads: compile, link and archive may be called from any thread, many at a
- * time.  All draw on port/task.h's one budget of CPU threads.
- * Errors: a wrong input or a bug of ours that is caught is a status.  A real
+ * time.  All draw on port/task.h's one budget of CPU threads, which is the
+ * process's: a second session has no more.  (ELF links will wait for each other
+ * for as long as they go through ld_main, which holds a lock.)
+ * Errors: a wrong input or a bug of ours that is caught is a status.  After
+ * InternalError the job's own memory is dropped, but it left its work at an
+ * unknown point: usable() says if what the session shares was touched.  A real
  * crash ends the process: who must survive one uses an Executor.
  */
 #ifndef VCC_VROOM_SESSION_H
 #define VCC_VROOM_SESSION_H
 
+#include <atomic>
+#include <stdint.h>
+#include <string_view>
+
 #include "vroom/plan.h"
 #include "vroom/result.h"
+#include "vroom/stop.h"
 
 namespace vroom
 {
@@ -29,11 +38,17 @@ struct DeveloperOptions {
     bool time = false;
 };
 
+/* Whether the process ends with the session.  Decides only what is freed, and
+   is said by who knows: nothing infers it */
+enum class Lifetime : uint8_t {
+    OneCommand, /* the system takes the memory back */
+    Long        /* every job gives back what it took */
+};
+
 struct SessionOptions {
     /* CPU threads for all jobs together; 0: the machine's */
     int threads = 0;
-    /* what relative paths are relative to; empty: the process's directory */
-    std::string_view directory;
+    Lifetime lifetime = Lifetime::Long;
     DeveloperOptions developer;
 };
 
@@ -61,18 +76,36 @@ class Session
     /* a whole command: finds its toolchain, plans, runs the jobs.  For a front
        end with nothing of its own to schedule.  The first status not Ok */
     [[nodiscard]] Status run(const Invocation &invocation,
-                             const Reporter &reporter);
+                             const Reporter &reporter,
+                             const StopFlag *stop = nullptr);
 
     /* the single jobs, for who has a scheduler (vbuild) */
-    [[nodiscard]] CompileResult compile(const CompileJob &job);
+    [[nodiscard]] CompileResult compile(const CompileJob &job,
+                                        const StopFlag *stop = nullptr);
     /* `compiles`: the results of the plan's compiles, by index, for the inputs
        that are LinkInputKind::Compiled */
     [[nodiscard]] LinkResult
-    link(const LinkJob &job, common::VspanRange<const CompileResult> compiles);
-    [[nodiscard]] ArchiveResult archive(const ArchiveJob &job);
+    link(const LinkJob &job, common::VspanRange<const CompileResult> compiles,
+         const StopFlag *stop = nullptr);
+    [[nodiscard]] ArchiveResult archive(const ArchiveJob &job,
+                                        const StopFlag *stop = nullptr);
+
+    /* these files, or all under these directories, may have changed.  Between
+       two such calls a session takes files to stand still */
+    void files_changed(common::VspanRange<const std::string_view> paths);
+
+    /* false: an internal error was in something shared.  Jobs then answer
+       InternalError; make a new session (an Executor does) */
+    bool usable() const
+    {
+        return shared_is_whole;
+    }
 
   private:
+    Status refused(const StopFlag *stop) const;
+
     SessionOptions options;
+    std::atomic<bool> shared_is_whole = true;
 };
 
 } // namespace vroom

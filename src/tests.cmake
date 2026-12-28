@@ -168,6 +168,8 @@ foreach(option -Cpanic=abort -Zcrate-attr=no_std --crate-type --test)
 endforeach()
 vcc_add_test(NAME vroom-library COMMAND ${OUT}/vroom-library-test)
 vcc_test_properties(vroom-library PROPERTIES LABELS "x86;fast")
+vcc_add_test(NAME clang-command COMMAND ${OUT}/clang-command-test)
+vcc_test_properties(clang-command PROPERTIES LABELS "x86;fast")
 vcc_add_test(NAME sema2-model-test COMMAND ${OUT}/sema2-model-test)
 vcc_test_properties(sema2-model-test PROPERTIES LABELS "x86;fast")
 # the C++ front end's skipping of false groups

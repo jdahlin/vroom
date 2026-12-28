@@ -8,7 +8,8 @@
  *                    costs that job and its worker's warm state, no more
  * Boundary: runs what it is given, in the order given as threads allow.  It
  * knows no graph, priority or dirtiness: which job is next is the caller's.
- * A job's output is the same in both ways.
+ * A job's output is the same in both ways.  A session that is no longer usable
+ * is replaced.
  * Threads: one thread submits and waits; completions are called on it.
  */
 #ifndef VCC_VROOM_EXECUTOR_H
@@ -39,13 +40,16 @@ class Executor
     explicit Executor(const ExecutorOptions &given) : options(given)
     {
     }
+    /* what still runs is stopped and waited for; no `done` is called for it */
+    ~Executor() = default;
     Executor(const Executor &) = delete;
     Executor &operator=(const Executor &) = delete;
 
     /* queues the job, which must live until `done` was called.  Not Ok: it was
        not queued, and `done` is not called */
     [[nodiscard]] Status submit(const CompileJob &job, CompileDone *done,
-                                void *context, Diagnostics &diagnostics);
+                                void *context, const StopFlag *stop,
+                                Diagnostics &diagnostics);
 
     /* waits for one job to end and calls its `done`; false: none is left */
     bool wait_one();

@@ -1,0 +1,70 @@
+/* target-triple.cpp: reading a target triple (target-triple.h). */
+#include "target-triple.h"
+#include "text.h"
+
+namespace command
+{
+
+static bool architecture_parse(std::string_view name,
+                               vroom::Architecture &architecture)
+{
+    if (name == "x86_64" || name == "amd64")
+        architecture = vroom::Architecture::X64;
+    else if (name == "aarch64" || name == "arm64")
+        architecture = vroom::Architecture::A64;
+    else if (name == "wasm32")
+        architecture = vroom::Architecture::Wasm32;
+    else if (name == "wasm64")
+        architecture = vroom::Architecture::Wasm64;
+    else
+        return false;
+    return true;
+}
+
+static bool system_parse(std::string_view name, vroom::System &system)
+{
+    /* (macosx14.0, darwin23: a version may follow) */
+    if (name.starts_with("linux"))
+        system = vroom::System::Linux;
+    else if (name.starts_with("macos") || name.starts_with("darwin"))
+        system = vroom::System::Darwin;
+    else if (name.starts_with("windows"))
+        system = vroom::System::Windows;
+    else if (name.starts_with("wasi"))
+        system = vroom::System::Wasi;
+    else if (name == "emscripten")
+        system = vroom::System::Emscripten;
+    else if (name == "none" || name == "elf")
+        system = vroom::System::None;
+    else
+        return false;
+    return true;
+}
+
+/* ARCHITECTURE[-VENDOR]-SYSTEM[-ENVIRONMENT]: the system is the first part
+   after the architecture that names one, since the vendor may be left out */
+bool target_triple_parse(std::string_view triple, vroom::Target &target)
+{
+    size_t end = triple.find('-');
+    if (end == triple.npos ||
+        !architecture_parse(text_first(triple, end), target.architecture))
+        return false;
+    bool found = false;
+    std::string_view environment;
+    while (end != triple.npos) {
+        const size_t start = end + 1;
+        end = triple.find('-', start);
+        const std::string_view part = text_first(
+            text_after(triple, start), end == triple.npos ? end : end - start);
+        if (found)
+            environment = part;
+        else
+            found = system_parse(part, target.system);
+    }
+    const bool microsoft = target.system == vroom::System::Windows &&
+                           !environment.starts_with("gnu");
+    target.abi = microsoft ? vroom::Abi::Microsoft : vroom::Abi::Itanium;
+    return found;
+}
+
+} // namespace command

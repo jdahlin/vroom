@@ -26,8 +26,16 @@
 namespace vroom
 {
 
+/* Where a job works: in every job, since it decides what a path means */
+struct JobPlace {
+    std::string_view directory; /* Invocation::directory */
+    common::VspanRange<const GivenFile> given_files;
+};
+
 /* One source to one set of outputs.  Never has Action::Link */
 struct CompileJob {
+    JobPlace place;
+    int64_t time = 0; /* Invocation::time */
     Action action = Action::Object;
     SourceInput source;
     Target target;
@@ -41,6 +49,8 @@ struct CompileJob {
 /* Inputs to one linked file.  `inputs` is complete: the linker adds no startup
    file, library or directory of its own */
 struct LinkJob {
+    JobPlace place;
+    int64_t time = 0;
     Target target;
     LinkOptions options;
     common::VspanRange<const LinkInput> inputs;
@@ -50,6 +60,7 @@ struct LinkJob {
 
 /* Files to one archive (vbuild's edges; no compiler command asks for one) */
 struct ArchiveJob {
+    JobPlace place;
     std::string_view output;
     common::VspanRange<const std::string_view> members;
     bool thin = false; /* names of the members in place of their bytes */
