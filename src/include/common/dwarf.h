@@ -216,8 +216,13 @@ inline constexpr uint8_t DW_CFA_AARCH64_negate_ra_state = 0x2d;
 /* LSB "DWARF Extensions", DWARF Exception Header Encoding: a value format or'ed with an application */
 inline constexpr uint8_t DW_EH_PE_absptr = 0x00;
 inline constexpr uint8_t DW_EH_PE_uleb128 = 0x01;
+inline constexpr uint8_t DW_EH_PE_udata2 = 0x02;
 inline constexpr uint8_t DW_EH_PE_udata4 = 0x03;
+inline constexpr uint8_t DW_EH_PE_udata8 = 0x04;
+inline constexpr uint8_t DW_EH_PE_signed = 0x08;
+inline constexpr uint8_t DW_EH_PE_sdata2 = 0x0a;
 inline constexpr uint8_t DW_EH_PE_sdata4 = 0x0b;
+inline constexpr uint8_t DW_EH_PE_sdata8 = 0x0c;
 inline constexpr uint8_t DW_EH_PE_pcrel = 0x10;
 inline constexpr uint8_t DW_EH_PE_datarel = 0x30;
 inline constexpr uint8_t DW_EH_PE_indirect = 0x80;
