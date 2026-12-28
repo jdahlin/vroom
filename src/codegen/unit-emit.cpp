@@ -891,6 +891,8 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
         }
     /* VIR: the functions called once, which its walker inlines whatever their size */
     unit.once = codegen_function_once_flags(c);
+    if (o->opt >= 1)
+        unit.unwritten_statics = codegen_unwritten_statics(c);
     if (unit.once)
         codegen_inline_sizes_init(
             &unit, c,
@@ -977,6 +979,8 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
     free(unit.function_flags);
     free(unit.once);
     unit.once = nullptr;
+    free(unit.unwritten_statics);
+    unit.unwritten_statics = nullptr;
     /* stitch */
     std::sort(unit.chunks, unit.chunks + unit.chunk_count,
               [](const CodegenChunk &x, const CodegenChunk &y) {

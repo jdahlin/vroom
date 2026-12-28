@@ -407,6 +407,8 @@ struct CodegenUnit {
         inline_parameter_reads; /* parameter references outside a direct (void)param discard */
     uint8_t *
         once; /* VIR lowering on: per function, bit 0 when its one reference is a direct call (codegen_function_once_flags), bit 1 when it calls setjmp (prepass); else NULL */
+    /* per symbol: a static variable whose loads are its initial value (codegen_unwritten_statics); or NULL */
+    uint8_t *unwritten_statics;
     /* VIR lowering on (with once): the direct call graph the prepass records, per
 	   function its size with the callees it inlines and its recursion group, computed
 	   on first use (codegen_inline_size, codegen_recursion_group) */
@@ -1787,6 +1789,8 @@ VPRIV bool codegen_target_supports_bitint(cc::Unit *c);
 VPRIV void codegen_function_walk_ensure(CodegenUnit *unit, cc::Unit *c,
                                         uint32_t s);
 VPRIV uint8_t *codegen_function_once_flags(cc::Unit *c);
+/* unwritten-statics.cpp */
+VPRIV uint8_t *codegen_unwritten_statics(cc::Unit *c);
 #ifndef WALK_INLINE_ONCE_MAX
 #define WALK_INLINE_ONCE_MAX                                                   \
     4000 /* under VIR: a static function with one call */

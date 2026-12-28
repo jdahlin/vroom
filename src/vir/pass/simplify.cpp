@@ -678,8 +678,10 @@ bool constant_data_load_value(State *state, uint32_t q, uint32_t *value)
     const vir::Insn in = state->f->insns[q];
     const uint32_t width = 1u << VIR_INSN_FLAG_WIDTH_LOG2(in.flags);
 
+    const bool is_float =
+        in.type == vir::Type::F32 || in.type == vir::Type::F64;
     if ((in.type != vir::Type::I32 && in.type != vir::Type::I64 &&
-         in.type != vir::Type::Ptr) ||
+         in.type != vir::Type::Ptr && !is_float) ||
         !state->host || !state->host->constant_data)
         return false;
     Address address = {};
@@ -703,9 +705,15 @@ bool constant_data_load_value(State *state, uint32_t q, uint32_t *value)
                                static_cast<uint32_t>(addend >> 32));
         return *value != 0;
     }
-    if (in.type == vir::Type::Ptr)
-        return false;
     auto k = static_cast<uint64_t>(data.value);
+    if (is_float && width == vir::type_size(in.type)) {
+        *value = constant_make(state, vir::Op::Fconst, in.type, 0,
+                               static_cast<uint32_t>(k),
+                               static_cast<uint32_t>(k >> 32));
+        return *value != 0;
+    }
+    if (is_float || (in.type == vir::Type::Ptr && k))
+        return false;
     if ((in.flags & vir::VirInsnFlagMs) && width < 8 &&
         (k >> (8 * width - 1) & 1))
         k -= uint64_t{1} << (8 * width);

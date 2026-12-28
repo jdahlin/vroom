@@ -6,6 +6,7 @@
 #include "simplify.h"
 #include "lowering-driver.h"
 #include "common/span.h"
+#include <bit>
 #include "common/checked-arithmetic.h"
 namespace codegen
 {
@@ -331,6 +332,47 @@ VPRIV bool virbuild_is_constant_object(const cc::Unit *c, uint32_t reference)
            codegen_type_is_all_const(c, y.type);
 }
 
+/* the initial value of static variable s, an expression of C's: the whole variable */
+static bool virbuild_initial_value(CodegenContext *e, const SymbolInfo &y,
+                                   uint32_t width, vir::ConstantData *data)
+{
+    cc::Unit *c = e->compile_context;
+    cc::Value value{};
+
+    if (codegen_type_size(c, y.type) != width)
+        return false;
+    *data = {};
+    if (!y.body)
+        return y.flags &
+               (cc::AstSymbolFlagDefined | cc::AstSymbolFlagTentative);
+    if (!cc::eval(c, y.body, &value))
+        return false;
+    if (value.kind == cc::CcValueInteger && !codegen_type_is_float(c, y.type)) {
+        data->value = static_cast<int64_t>(value.i);
+        if (width < 8)
+            data->value &= (int64_t{1} << (8 * width)) - 1;
+        return true;
+    }
+    if (value.kind == cc::CcValueFloat && !value.ld &&
+        codegen_type_is_float(c, y.type)) {
+        if (width == 4)
+            data->value = std::bit_cast<uint32_t>(static_cast<float>(value.f));
+        else
+            data->value = std::bit_cast<int64_t>(value.f);
+        return true;
+    }
+    if (value.kind != cc::CcValueAddress || !value.sym || value.str ||
+        value.label || width != 8 || !codegen_type_is_pointer(c, y.type) ||
+        SymbolInfo::of(c, value.sym, false).kind != cc::AstSymbolVariable)
+        return false;
+    *data = {.is_address = true,
+             .reference =
+                 CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol,
+                                        codegen_symbol_canonical(c, value.sym)),
+             .value = static_cast<int64_t>(value.i)};
+    return true;
+}
+
 static bool virbuild_host_constant_data(const void *host, uint32_t reference,
                                         int64_t offset, uint32_t width,
                                         vir::ConstantData *data)
@@ -338,9 +380,16 @@ static bool virbuild_host_constant_data(const void *host, uint32_t reference,
     auto *e = static_cast<CodegenContext *>(const_cast<void *>(host));
     const cc::Unit *c = e->compile_context;
 
-    if (!virbuild_is_constant_object(c, reference) || offset < 0)
+    const bool is_unwritten =
+        CODEGEN_REFERENCE_KIND(reference) == CodegenReferenceSymbol &&
+        e->unit->unwritten_statics &&
+        e->unit->unwritten_statics[CODEGEN_REFERENCE_INDEX(reference)];
+    if ((!is_unwritten && !virbuild_is_constant_object(c, reference)) ||
+        offset < 0)
         return false;
     SymbolInfo y = SymbolInfo::of(c, CODEGEN_REFERENCE_INDEX(reference), false);
+    if (!y.raw)
+        return !offset && virbuild_initial_value(e, y, width, data);
     if (static_cast<uint64_t>(offset) + width > y.raw->size)
         return false;
     const auto at = static_cast<uint32_t>(offset);

@@ -75,6 +75,8 @@ Most passes start here ("The passes" below).  Besides them:
   powers of two as shifts (`divpow2.cpp`), comparisons against known bounds, repeated subexpressions,
   unused initializers; `switch` as a jump table, a bit set or a balanced
   compare tree.
+- **Variables that do not change**: a `static` scalar that nothing in the unit writes, and a `const`
+  one defined with an initializer, are their initial value (`codegen/unwritten-statics.cpp`).
 - **Inlining**, see `-O2`.
 - **Calls**: sibling calls as tail calls (`-fno-optimize-sibling-calls` turns
   them off; never at `-O0`).  On x86-64 a function whose only calls are tail
