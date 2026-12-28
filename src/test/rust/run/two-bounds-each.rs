@@ -1,4 +1,4 @@
-// two bounds that each ask for two more, 25 deep: not asked without end
+/* Two bounds that each ask for two more, 25 deep: each is asked once. */
 
 struct W<T>(T);
 trait K {}

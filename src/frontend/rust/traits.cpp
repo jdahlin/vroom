@@ -1631,30 +1631,43 @@ bool Program::match_self(Impl &i, Type *t, List<Type *> &arguments)
         arguments);
 }
 
-/* whether nothing is left to find out about t: not what a closure in it takes
-   and gives either */
-static bool is_settled(TypeTable &types, Type *t, uint32_t depth)
+/* whether nothing is left to find out about t, not what a closure in it takes
+   and gives either; or, if it may_be_open, nothing that t does not show */
+static bool is_settled(TypeTable &types, Type *t, uint32_t depth,
+                       bool may_be_open)
 {
     constexpr uint32_t deepest = 50;
     t = types.resolve(t, false);
-    if (t->has_unknown || depth > deepest)
+    if ((t->has_unknown && !may_be_open) || depth > deepest)
         return false;
     if (!t->has_closure)
         return true;
     if (t->closure) {
         if (!t->closure->result ||
-            !is_settled(types, t->closure->result, depth + 1))
+            !is_settled(types, t->closure->result, depth + 1, false))
             return false;
         for (Type *parameter : t->closure->parameters)
-            if (!is_settled(types, parameter, depth + 1))
+            if (!is_settled(types, parameter, depth + 1, false))
                 return false;
     }
-    if (t->element && !is_settled(types, t->element, depth + 1))
+    if (t->element && !is_settled(types, t->element, depth + 1, may_be_open))
         return false;
     for (Type *argument : t->arguments)
-        if (!is_settled(types, argument, depth + 1))
+        if (!is_settled(types, argument, depth + 1, may_be_open))
             return false;
     return true;
+}
+
+static bool has_newer(const Type &t, uint32_t serial)
+{
+    if (!t.has_unknown)
+        return false;
+    if (t.is(Type::Kind::Unknown))
+        return t.serial >= serial;
+    bool found = t.element && has_newer(*t.element, serial);
+    for (const Type *argument : t.arguments)
+        found = found || has_newer(*argument, serial);
+    return found;
 }
 
 /* where the answer to wanted is or is to be; null: it may still change */
@@ -1664,12 +1677,19 @@ Program::Answer *Program::answer_for(const TraitRef &wanted)
         return nullptr;
     uint64_t hash = address_of(wanted.trait);
     for (Type *argument : wanted.arguments) {
-        if (!is_settled(types, argument, 0))
+        if (!is_settled(types, argument, 0, true))
             return nullptr;
-        hash = common::hash_combine(hash,
-                                    address_of(types.resolve(argument, false)));
+        hash = common::hash_combine(
+            hash, TypeTable::hash_of(types.resolve(argument, false)));
     }
     return &answers[hash % answers.size()];
+}
+
+/* t, a part of an answer, has no unknown that the question made */
+bool Program::is_answered(Type *t, uint32_t first_newer)
+{
+    return is_settled(types, t, 0, true) &&
+           !has_newer(*types.resolve(t, false), first_newer);
 }
 
 Match Program::find_impl(const TraitRef &wanted, bool commits, FoundImpl &out)
@@ -1683,27 +1703,38 @@ Match Program::find_impl(const TraitRef &wanted, bool commits, FoundImpl &out)
                     kept->serial == answers_serial && kept->scope == scope &&
                     kept->trait == wanted.trait;
     for (uint32_t n = 0; is_known && n < wanted.arguments.count; n++)
-        is_known = kept->wanted[n] == types.resolve(wanted.arguments[n], false);
+        is_known = TypeTable::is_same(
+            kept->wanted[n], types.resolve(wanted.arguments[n], false));
     if (is_known) {
         out = kept->found;
         return kept->match;
     }
-    const uint32_t cut = matches_cut, serial = answers_serial;
-    FoundImpl found;
-    const Match match = search_impls(wanted, commits, found);
-    out = found;
-    bool is_final = match != Match::Several && cut == matches_cut &&
-                    serial == answers_serial && !has_overflowed;
-    for (Type *argument : found.arguments)
-        is_final = is_final && is_settled(types, argument, 0);
-    for (const MatchedImpl &general : found.general)
-        for (Type *argument : general.arguments)
-            is_final = is_final && is_settled(types, argument, 0);
-    if (!is_final)
-        return match;
     OwnedArray<Type *> arguments;
     for (Type *argument : wanted.arguments)
         arguments.push_back(types.resolve(argument, false));
+    const uint32_t cut = matches_cut, serial = answers_serial;
+    const uint32_t first_newer = types.serial();
+    const size_t mark = types.mark(), constants = open_constants.size();
+    const bool had_open_constants = std::exchange(has_open_constants, false);
+    FoundImpl found;
+    /* (as if it commits: what it would find out about the unknowns that are
+       asked of is no part of the answer) */
+    const Match match = search_impls(wanted, true, found);
+    out = found;
+    bool is_final = match != Match::Several && cut == matches_cut &&
+                    serial == answers_serial && !has_overflowed &&
+                    !has_open_constants && constants == open_constants.size() &&
+                    !types.found_older(mark, first_newer);
+    has_open_constants = has_open_constants || had_open_constants;
+    for (Type *argument : found.arguments)
+        is_final = is_final && is_answered(argument, first_newer);
+    for (const MatchedImpl &general : found.general)
+        for (Type *argument : general.arguments)
+            is_final = is_final && is_answered(argument, first_newer);
+    if (!commits)
+        types.undo(mark);
+    if (!is_final)
+        return match;
     *kept = {.is_erased = is_erased,
              .serial = serial,
              .scope = scope,

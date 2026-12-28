@@ -125,15 +125,21 @@ static bool same_autos(const Type &a, const Type &b)
     return is_same;
 }
 
+/* but for the types in them */
+static bool same_outside(const Type &a, const Type &b)
+{
+    return a.kind == b.kind && a.bits == b.bits && a.is_signed == b.is_signed &&
+           a.is_size == b.is_size && a.is_mutable == b.is_mutable &&
+           a.convention == b.convention && a.length == b.length &&
+           a.adt == b.adt && a.function == b.function &&
+           a.closure == b.closure && a.trait == b.trait &&
+           a.arguments.count == b.arguments.count && same_autos(a, b);
+}
+
 bool TypeTable::Interned::operator==(const Interned &other) const
 {
     const Type &a = *type, &b = *other.type;
-    if (a.kind != b.kind || a.bits != b.bits || a.is_signed != b.is_signed ||
-        a.is_size != b.is_size || a.is_mutable != b.is_mutable ||
-        a.convention != b.convention || a.length != b.length ||
-        a.element != b.element || a.adt != b.adt || a.function != b.function ||
-        a.closure != b.closure || a.trait != b.trait ||
-        a.arguments.count != b.arguments.count || !same_autos(a, b))
+    if (!same_outside(a, b) || a.element != b.element)
         return false;
     for (uint32_t i = 0; i < a.arguments.count; i++)
         if (a.arguments[i] != b.arguments[i])
@@ -346,6 +352,37 @@ Type *TypeTable::unknown(Type::Unknown kind)
     return made;
 }
 
+/* a and b, which are resolved, are the same type with the same unknowns */
+bool TypeTable::is_same(const Type *a, const Type *b)
+{
+    if (a == b)
+        return true;
+    if (!a->has_unknown || !b->has_unknown || a->is(Type::Kind::Unknown) ||
+        b->is(Type::Kind::Unknown) || !same_outside(*a, *b) ||
+        !a->element != !b->element)
+        return false;
+    if (a->element && !is_same(a->element, b->element))
+        return false;
+    for (uint32_t i = 0; i < a->arguments.count; i++)
+        if (!is_same(a->arguments[i], b->arguments[i]))
+            return false;
+    return true;
+}
+
+/* equal for what is_same() */
+uint64_t TypeTable::hash_of(const Type *t)
+{
+    if (!t->has_unknown || t->is(Type::Kind::Unknown))
+        return address_of(t);
+    uint64_t hash = common::hash_combine(static_cast<uint64_t>(t->kind),
+                                         address_of(t->adt));
+    if (t->element)
+        hash = common::hash_combine(hash, hash_of(t->element));
+    for (const Type *argument : t->arguments)
+        hash = common::hash_combine(hash, hash_of(argument));
+    return hash;
+}
+
 /* ---- finding ---- */
 
 Type *TypeTable::known(Type *t)
@@ -517,6 +554,10 @@ bool TypeTable::unify(Type *a, Type *b)
         a = b;
         b = swapped;
     }
+    /* (the older one stands for both: what was asked of it is still that) */
+    if (a->is(Type::Kind::Unknown) && b->is(Type::Kind::Unknown) &&
+        a->unknown == b->unknown && a->serial < b->serial)
+        std::swap(a, b);
     if (a->is(Type::Kind::Unknown)) {
         /* (a function that calls itself: its `impl A` is what is found for it,
            and that the type to be found is that `impl A` says nothing) */
