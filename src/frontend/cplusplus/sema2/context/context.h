@@ -921,6 +921,9 @@ class Context : public Diagnostics
            not say what the operand converts to */
         uint32_t operand_count = 0;
         std::array<Optional<Type>, 2> operands = {};
+        /* (storage.watch) the operands, a call's too: searched_with's number,
+           0 when they are not told */
+        uint32_t with = 0;
         bool operator==(const EarlyLookup &) const = default;
     };
     /* [impl.sema2] prefix-fact.h, storage.watch: what it asks */

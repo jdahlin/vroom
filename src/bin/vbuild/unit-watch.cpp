@@ -339,11 +339,23 @@ class UnitWatch final : public cplusplus::PrefixWatch
             found_by_unit.insert(lookup);
     }
 
-    void finds_since(uint32_t lookup) override
+    void finds_since(uint32_t lookup, PrefixEntity one) override
     {
+        // (at the unit's end: it does not have that file)
+        if (!holds(one, {UINT64_MAX, no_token}))
+            return;
         if (found_by_unit.contains(lookup))
-            missed("found-since", "");
-        found_since.insert(lookup);
+            missed_since(one.token);
+        found_since.try_emplace(lookup, one.token);
+    }
+
+    // The unit adds what is declared at the token to an answer it has
+    void missed_since(uint32_t token) const
+    {
+        const char *path = text->file(token);
+        if (!path)
+            path = ""; // its own text
+        missed("found-since", path);
     }
 
     void candidate_begins(PrefixEntity candidate) override
@@ -582,8 +594,9 @@ class UnitWatch final : public cplusplus::PrefixWatch
         if (q.candidate.number != UINT64_MAX && !holds(q.candidate, limit))
             return;
         if (q.kind == Question::Found) {
-            if (found_since.contains(uint32_t(q.of.number)))
-                missed("found-since", "");
+            if (auto since = found_since.find(uint32_t(q.of.number));
+                since != found_since.end())
+                missed_since(since->second);
             found_by_unit.insert(uint32_t(q.of.number));
             return;
         }
@@ -862,8 +875,9 @@ class UnitWatch final : public cplusplus::PrefixWatch
     std::vector<std::pair<PrefixEntity, Search>> late_gains;
     std::vector<std::pair<uint64_t, PrefixEntity>> unit_gains;
     uint32_t altered_in_unit = no_token; // where it first does
-    // the lookups whose answer the unit has; and those it adds to
-    common::unordered_set<uint32_t> found_by_unit, found_since;
+    // the lookups whose answer the unit has; and what it adds to others'
+    common::unordered_set<uint32_t> found_by_unit;
+    common::unordered_map<uint32_t, uint32_t> found_since;
     std::vector<uint32_t> explicit_at;
 };
 
