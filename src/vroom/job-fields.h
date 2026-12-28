@@ -28,11 +28,12 @@ enum class Effect : uint8_t {
 
 template <class V> void fields_visit(V &visitor, const Target &target)
 {
-    const auto &[architecture, system, abi, cpu, tuning, features,
+    const auto &[architecture, system, abi, c_library, cpu, tuning, features,
                  system_version] = target;
     visitor(Effect::Everything, architecture);
     visitor(Effect::Everything, system);
     visitor(Effect::Everything, abi);
+    visitor(Effect::Everything, c_library);
     visitor(Effect::Everything, cpu); /* predefines macros */
     visitor(Effect::AfterHeaders, tuning);
     visitor(Effect::Everything, features);
@@ -439,6 +440,7 @@ void fields_visit(V &visitor, const ToolchainRequest &request)
     visitor(Effect::Everything, target.architecture);
     visitor(Effect::Everything, target.system);
     visitor(Effect::Everything, target.abi);
+    visitor(Effect::Everything, target.c_library);
     visitor(Effect::Everything, sysroot);
     visitor(Effect::Everything, resource_directory);
     visitor(Effect::Everything, gcc_directory);

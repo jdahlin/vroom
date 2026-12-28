@@ -61,6 +61,13 @@ bool target_triple_parse(std::string_view triple, vroom::Target &target)
         else
             found = system_parse(part, target.system);
     }
+    /* (Android and x32 are not among those we know) */
+    const bool is_linux = target.system == vroom::System::Linux;
+    if (is_linux && !environment.empty() && environment != "gnu" &&
+        environment != "musl")
+        return false;
+    target.c_library = is_linux && environment == "musl" ? vroom::CLibrary::Musl
+                                                         : vroom::CLibrary::Gnu;
     const bool microsoft = target.system == vroom::System::Windows &&
                            !environment.starts_with("gnu");
     target.abi = microsoft ? vroom::Abi::Microsoft : vroom::Abi::Itanium;

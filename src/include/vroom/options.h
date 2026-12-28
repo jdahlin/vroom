@@ -28,6 +28,9 @@ enum class Architecture : uint8_t { X64, A64, Wasm32, Wasm64 };
 enum class System : uint8_t { Linux, Darwin, Windows, Wasi, Emscripten, None };
 /* the C++ ABI, record layout and calling convention where a system has two */
 enum class Abi : uint8_t { Itanium, Microsoft };
+/* the C library, where a system has several: Linux.  Programs of one do not run
+   with the other's dynamic linker */
+enum class CLibrary : uint8_t { Gnu, Musl };
 
 /* The machine and system the output is for.  Not the host's: nothing here is
    found by looking at the machine vroom runs on (a front end that is given no
@@ -36,6 +39,7 @@ struct Target {
     Architecture architecture = Architecture::X64;
     System system = System::Linux;
     Abi abi = Abi::Itanium;
+    CLibrary c_library = CLibrary::Gnu;
     std::string_view cpu;    /* its features; empty: the baseline */
     std::string_view tuning; /* scheduling only; empty: as `cpu` */
     /* features over the CPU's, in order: "+avx2", "-lse" */

@@ -85,7 +85,8 @@ Result<Toolchain> toolchain_find(const ToolchainRequest &request, Files &files)
     Toolchain &found = result.value;
     found.target = {.architecture = request.target.architecture,
                     .system = request.target.system,
-                    .abi = request.target.abi};
+                    .abi = request.target.abi,
+                    .c_library = request.target.c_library};
     /* (without a slash at the end: every path below it begins with one) */
     std::string_view sysroot = request.sysroot;
     while (sysroot.ends_with('/'))

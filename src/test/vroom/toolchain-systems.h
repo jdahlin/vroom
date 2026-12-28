@@ -67,6 +67,14 @@ inline constexpr System arch = {
     .libraries = "/usr/lib/gcc/x86_64-pc-linux-gnu/14.2.1 /usr/lib/gcc/x86_64-pc-linux-gnu/14.2.1/../../../../lib64 /lib/../lib64 /usr/lib64 /lib /usr/lib ",
     .dynamic_linker = "/lib64/ld-linux-x86-64.so.2"};
 
+inline constexpr System alpine = {
+    .target = "x86_64-alpine-linux-musl",
+    .files = "/usr/lib/gcc/x86_64-alpine-linux-musl/14.2.0/crtbegin.o /usr/lib/gcc/x86_64-alpine-linux-musl/14.2.0/crtbeginS.o /usr/lib/gcc/x86_64-alpine-linux-musl/14.2.0/crtbeginT.o /usr/lib/gcc/x86_64-alpine-linux-musl/14.2.0/crtend.o /usr/lib/gcc/x86_64-alpine-linux-musl/14.2.0/crtendS.o /usr/lib/gcc/x86_64-alpine-linux-musl/14.2.0/libgcc.a /usr/include/c++/14.2.0/vector /usr/include/c++/14.2.0/backward/hash_map /usr/include/c++/14.2.0/x86_64-alpine-linux-musl/bits/c++config.h /usr/include/stdio.h /lib/ld-musl-x86_64.so.1 /usr/lib/crt1.o /usr/lib/Scrt1.o /usr/lib/rcrt1.o /usr/lib/crti.o /usr/lib/crtn.o /usr/lib/libc.so /vroom/include/stddef.h ",
+    .cxx_headers = "S:/usr/lib/gcc/x86_64-alpine-linux-musl/14.2.0/../../../../include/c++/14.2.0 S:/usr/lib/gcc/x86_64-alpine-linux-musl/14.2.0/../../../../include/c++/14.2.0/x86_64-alpine-linux-musl S:/usr/lib/gcc/x86_64-alpine-linux-musl/14.2.0/../../../../include/c++/14.2.0/backward C:/usr/include S:/vroom/include ",
+    .c_headers = "C:/usr/include S:/vroom/include ",
+    .libraries = "/usr/lib/gcc/x86_64-alpine-linux-musl/14.2.0 /lib /usr/lib ",
+    .dynamic_linker = "/lib/ld-musl-x86_64.so.1"};
+
 inline constexpr auto expectations = std::to_array<Expected>({
     Expected{.system = &debian,
              .command = "clang++ x.cc",
@@ -163,6 +171,15 @@ inline constexpr auto expectations = std::to_array<Expected>({
              .link = "/usr/lib/gcc/x86_64-pc-linux-gnu/14.2.1/../../../../lib64/Scrt1.o /usr/lib/gcc/x86_64-pc-linux-gnu/14.2.1/../../../../lib64/crti.o /usr/lib/gcc/x86_64-pc-linux-gnu/14.2.1/crtbeginS.o OBJECT -lstdc++ -lm -lgcc_s -lgcc -lc -lgcc_s -lgcc /usr/lib/gcc/x86_64-pc-linux-gnu/14.2.1/crtendS.o /usr/lib/gcc/x86_64-pc-linux-gnu/14.2.1/../../../../lib64/crtn.o "},
     Expected{.system = &arch,
              .command = "clang x.c",
-             .link = "/usr/lib/gcc/x86_64-pc-linux-gnu/14.2.1/../../../../lib64/Scrt1.o /usr/lib/gcc/x86_64-pc-linux-gnu/14.2.1/../../../../lib64/crti.o /usr/lib/gcc/x86_64-pc-linux-gnu/14.2.1/crtbeginS.o OBJECT -lgcc --as-needed -lgcc_s --no-as-needed -lc -lgcc --as-needed -lgcc_s --no-as-needed /usr/lib/gcc/x86_64-pc-linux-gnu/14.2.1/crtendS.o /usr/lib/gcc/x86_64-pc-linux-gnu/14.2.1/../../../../lib64/crtn.o "}});
+             .link = "/usr/lib/gcc/x86_64-pc-linux-gnu/14.2.1/../../../../lib64/Scrt1.o /usr/lib/gcc/x86_64-pc-linux-gnu/14.2.1/../../../../lib64/crti.o /usr/lib/gcc/x86_64-pc-linux-gnu/14.2.1/crtbeginS.o OBJECT -lgcc --as-needed -lgcc_s --no-as-needed -lc -lgcc --as-needed -lgcc_s --no-as-needed /usr/lib/gcc/x86_64-pc-linux-gnu/14.2.1/crtendS.o /usr/lib/gcc/x86_64-pc-linux-gnu/14.2.1/../../../../lib64/crtn.o "},
+    Expected{.system = &alpine,
+             .command = "clang++ x.cc",
+             .link = "/usr/lib/Scrt1.o /usr/lib/crti.o /usr/lib/gcc/x86_64-alpine-linux-musl/14.2.0/crtbeginS.o OBJECT -lstdc++ -lm -lgcc_s -lgcc -lc -lgcc_s -lgcc /usr/lib/gcc/x86_64-alpine-linux-musl/14.2.0/crtendS.o /usr/lib/crtn.o "},
+    Expected{.system = &alpine,
+             .command = "clang x.c",
+             .link = "/usr/lib/Scrt1.o /usr/lib/crti.o /usr/lib/gcc/x86_64-alpine-linux-musl/14.2.0/crtbeginS.o OBJECT -lgcc --as-needed -lgcc_s --no-as-needed -lc -lgcc --as-needed -lgcc_s --no-as-needed /usr/lib/gcc/x86_64-alpine-linux-musl/14.2.0/crtendS.o /usr/lib/crtn.o "},
+    Expected{.system = &alpine,
+             .command = "clang++ x.cc -static-pie",
+             .link = "/usr/lib/rcrt1.o /usr/lib/crti.o /usr/lib/gcc/x86_64-alpine-linux-musl/14.2.0/crtbeginS.o OBJECT -lstdc++ -lm --start-group -lgcc -lgcc_eh -lc --end-group /usr/lib/gcc/x86_64-alpine-linux-musl/14.2.0/crtendS.o /usr/lib/crtn.o "}});
 
 #endif

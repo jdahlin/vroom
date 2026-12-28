@@ -17,9 +17,10 @@ namespace vroom
 namespace
 {
 
-/* what differs from processor to processor */
+/* what differs from processor to processor, and between C libraries */
 struct LinuxLayout {
     Architecture architecture;
+    CLibrary c_library;
     /* Debian's directories for one of several systems have this name */
     std::string_view multiarch;
     std::string_view dynamic_linker;
@@ -29,6 +30,7 @@ struct LinuxLayout {
 
 constexpr std::array layouts = {
     LinuxLayout{.architecture = Architecture::X64,
+                .c_library = CLibrary::Gnu,
                 .multiarch = "x86_64-linux-gnu",
                 .dynamic_linker = "/lib64/ld-linux-x86-64.so.2",
                 .gcc_triples = {"x86_64-linux-gnu", "x86_64-pc-linux-gnu",
@@ -38,12 +40,27 @@ constexpr std::array layouts = {
                                 "x86_64-slackware-linux"}},
     LinuxLayout{
         .architecture = Architecture::A64,
+        .c_library = CLibrary::Gnu,
         .multiarch = "aarch64-linux-gnu",
         .dynamic_linker = "/lib/ld-linux-aarch64.so.1",
         .gcc_triples = {"aarch64-linux-gnu", "aarch64-unknown-linux-gnu",
                         "aarch64-redhat-linux", "aarch64-suse-linux",
                         "aarch64-none-linux-gnu", "aarch64-amazon-linux",
-                        "aarch64-slackware-linux"}}};
+                        "aarch64-slackware-linux"}},
+    LinuxLayout{.architecture = Architecture::X64,
+                .c_library = CLibrary::Musl,
+                .multiarch = "x86_64-linux-musl",
+                .dynamic_linker = "/lib/ld-musl-x86_64.so.1",
+                .gcc_triples = {"x86_64-alpine-linux-musl",
+                                "x86_64-unknown-linux-musl",
+                                "x86_64-linux-musl"}},
+    LinuxLayout{.architecture = Architecture::A64,
+                .c_library = CLibrary::Musl,
+                .multiarch = "aarch64-linux-musl",
+                .dynamic_linker = "/lib/ld-musl-aarch64.so.1",
+                .gcc_triples = {"aarch64-alpine-linux-musl",
+                                "aarch64-unknown-linux-musl",
+                                "aarch64-linux-musl"}}};
 
 constexpr std::array<std::string_view, 3> gcc_roots = {
     "/usr/lib64/gcc", "/usr/lib/gcc", "/usr/lib/gcc-cross"};
@@ -51,7 +68,8 @@ constexpr std::array<std::string_view, 3> gcc_roots = {
 const LinuxLayout *layout_of(const Target &target)
 {
     for (const LinuxLayout &layout : layouts)
-        if (layout.architecture == target.architecture)
+        if (layout.architecture == target.architecture &&
+            layout.c_library == target.c_library)
             return &layout;
     return nullptr;
 }
@@ -151,8 +169,13 @@ void linux_find(const ToolchainRequest &request, Search &search,
         if (search.headers(HeaderOwner::Libcxx, IncludeKind::System,
                            search.below_sysroot({path})))
             break;
-    search.compiler_headers(request.resource_directory);
+    /* musl has <stddef.h> and its like itself, and means its own */
+    const bool own_last = layout->c_library == CLibrary::Musl;
+    if (!own_last)
+        search.compiler_headers(request.resource_directory);
     c_headers_add(gcc, *layout, search);
+    if (own_last)
+        search.compiler_headers(request.resource_directory);
     libraries_add(gcc, *layout, search);
     search.startup_files_find("crt1.o");
 }
