@@ -254,14 +254,6 @@ Checked UsingRules::member_using_declarator(UsingDeclarator written,
                                 access.access, access.written);
         return done;
     }
-    /* [class.mem]/5: "A member shall not be declared twice in the
-       member-specification" (clang's words, of the same qualifier) */
-    LookupResult here = context.declarations_here(name);
-    for (auto it = here.begin(); it != here.end(); ++it)
-        if (it.entry().is_using() && (*it).scope() == base->members() &&
-            !conversion && !(*it).as_enumerator())
-            return context.ill_formed(at, "class.mem",
-                                      "redeclaration of using declaration");
     /* (of a dependent type, introduced at instantiation alone) */
     if (!conversion || !converts_to->is_dependent())
         if (Checked introduced = introduce_members(

@@ -1881,6 +1881,16 @@ Analysed<Expression> InitializationRules::initialize_deduced(Type deduced,
                                                              Expression value,
                                                              bool directly)
 {
+    if (auto c = deduced.as_class()) {
+        /* (a call's result becomes the variable, which is destroyed here:
+           nothing else says so where the call was made before its class was
+           instantiated, as one of a local class's later member) */
+        if (Checked made = TemplateRules(context).complete(deduced); !made)
+            return made.failure();
+        if (value.is_prvalue())
+            if (Checked made = object_made(value.where(), *c, true); !made)
+                return made.failure();
+    }
     if (!directly || !deduced.as_class())
         return copy_initialize(deduced, value);
     ScratchFrame<Expression> values(context.scratch);
