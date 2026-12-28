@@ -237,8 +237,8 @@ void Lowering::translation_unit(const char *main_path)
     every_named_local_defined();
 }
 
-/* [ext:gnu_attributes] the implicit instantiations of functions with the
-   attribute used, which are emitted though nothing here uses them */
+/* the implicit instantiations that are emitted though nothing here uses them:
+   [ext:gnu_attributes] the functions with the attribute used, and ... */
 void Lowering::kept_instantiations()
 {
     for (const Context::UsedInstantiation &one : context.used_instantiations) {
@@ -246,6 +246,17 @@ void Lowering::kept_instantiations()
         if (f && f->body() && asked_of(*f).used &&
             f->explicitly() == Explicitly::No && !f->is_templated())
             function_symbol(*f);
+    }
+    /* [impl.clang]: a template's variable that is used and whose
+       initialization or destruction does something, though only code that is
+       not emitted names it */
+    for (DeclarationIndex one : context.used_variables) {
+        auto v = context.declaration(one).as_variable();
+        if (v && v->is_defined() && !symbols[v->index()] &&
+            v->explicitly() == Explicitly::No && !v->is_pattern() &&
+            !v->is_thread_local() && !context.is_imported(*v) &&
+            initialized_with_effects(*v))
+            (void)variable_symbol(*v);
     }
 }
 

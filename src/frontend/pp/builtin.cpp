@@ -115,21 +115,6 @@ static void token_unread(pp::Context *p, const pp::Ptok *t)
     pp::context_tokens_push(p, c, 1, 0, 0, 0);
 }
 
-/* the text after `less`, a directive's <, up to the > on its line, whose
-   tokens end before the >: the lexer took a // in it for a comment */
-static bool header_name_with_comment(const pp::Ptok &less, char *buf,
-                                     size_t cap, size_t *len)
-{
-    const char *text = less.s + less.len;
-    size_t n = strcspn(text, ">\r\n");
-
-    if (text[n] != '>' || !n || n >= cap)
-        return false;
-    memcpy(buf, text, n);
-    *len = n;
-    return true;
-}
-
 /*
  * A header name after '(' (has_include) or in #include: "x" or <x> as
  * written, or else from macro-expanded tokens.  Returns false if malformed.
@@ -169,12 +154,6 @@ VPRIV bool header_name_read(pp::Context *p, char *buf, size_t cap, size_t *len,
                 pp::token_expanded_next(p, t);
             else
                 pp::token_raw_next(p, t);
-            /* [lex.header]/2: a // in it begins no comment ([impl.clang]) */
-            if (t->kind == lex::LexTokenEof && !expanded &&
-                header_name_with_comment(lt, buf, cap, len)) {
-                *angled = true;
-                return true;
-            }
             if (t->kind == lex::LexTokenEof)
                 return false;
             if (t->kind == lex::LexTokenGreater)

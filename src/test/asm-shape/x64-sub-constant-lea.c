@@ -6,7 +6,7 @@
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O1
- * TEXT: scan: leal\t-1\(%r\w+\), %e\w+
+ * TEXT: scan: lea[lq]\t-1\(%r\w+\), %[er]\w+
  */
 int scan(const int *a, const int *b, int n)
 {

@@ -1430,9 +1430,6 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   (`driver/unimplemented-options.cpp`); `-mcmodel=large`, `-mretpoline`, `-fsanitize-coverage=`,
   `-fsplit-stack`, `-falign-functions=` and unknown `-f` and `-W` are still silent.  Every option is implemented, ignored with a written reason, or an
   error.  *Validate:* T11, with a table made from clang's option list.
-- [ ] **C++ `__builtin_flt_rounds` reads the x87 control word with `-mno-80387` or `-mgeneral-regs-only`**
-  (`Lowering::rounding_mode`), where clang's and the C front end's is 1: the lowering has no question about a target
-  feature.  *Validate:* an `asm-shape` test with `-mgeneral-regs-only`.
 - [ ] **Unknown `-f` options are accepted**: `-fno-enforce-eh-specs` (GCC's) and `-fnonsense` compile without a word;
   clang refuses them ("unknown argument"), and configure scripts ask that way what a compiler has (LibreOffice's
   takes the first for supported).  *Validate:* T11 rows, exit status 1.

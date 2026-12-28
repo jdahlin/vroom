@@ -278,6 +278,10 @@ bool tested_values_run(vir::Function *f, vir::PassContext *ctx);
 bool null_checks_run(vir::Function *f, vir::PassContext *ctx);
 bool load_sink_run(vir::Function *f, vir::PassContext *ctx);
 bool rotate_form_run(vir::Function *f, vir::PassContext *ctx);
+
+/* an index scaled by 2, 4 or 8 for several loads and stores is scaled in each one's address
+   (vir/pass/scaled-indexes.cpp) */
+bool scaled_indexes_run(vir::Function *f, vir::PassContext *ctx);
 bool carry_placement_run(vir::Function *f, vir::PassContext *ctx);
 bool dead_params_run(vir::Function *f, vir::PassContext *ctx);
 /* the function that rounds which the call is of, nullptr: none of them */
@@ -391,6 +395,8 @@ bool parameters_trivial_remove(vir::Function *f, vir::PassContext *ctx);
 bool condition_merge_run(vir::Function *f, vir::PassContext *ctx);
 bool if_conversion_run(vir::Function *f, vir::PassContext *ctx);
 bool unroll_run(vir::Function *f, vir::PassContext *ctx);
+/* ... the short scalar loops that the vectorizer left */
+bool unroll_left_run(vir::Function *f, vir::PassContext *ctx);
 bool unroll_branches_run(vir::Function *f, vir::PassContext *ctx);
 bool loop_entry_fold_run(vir::Function *f, vir::PassContext *ctx);
 bool vectorize_run(vir::Function *f, vir::PassContext *ctx);

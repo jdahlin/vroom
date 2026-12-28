@@ -44,6 +44,8 @@ gc-e|img|--gc-sections -e alt ./gc.o
 gc-comdat|img|--gc-sections ./g1.o ./g2.o
 gc-archive|img|--gc-sections ./c.o lib/libch.a
 gc-group-members|img|--gc-sections ./grp.o
+gc-symbols|nm|--gc-sections gc.o
+gc-symbols-kept-reference|nm|--gc-sections a.o x.o unused.o
 crel|img|./crel.o ./pers.o
 crel-gc|img|--gc-sections ./crel.o ./pers.o
 lld-options|img|--fatal-warnings --icf=none --color-diagnostics --undefined-version --no-call-graph-profile-sort --disable-new-dtags -z defs a.o x.o

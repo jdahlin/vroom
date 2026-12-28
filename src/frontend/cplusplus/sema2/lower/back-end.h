@@ -342,6 +342,11 @@ class BackEnd final : public codegen::gen::LaneTables
     void requests(Symbol symbol, const SymbolAttributes &asked);
     void thread_model(Symbol object, ThreadModel model);
     void run_at(Symbol function, bool first, bool last, uint32_t priority);
+    /* those of `functions` that the program's start runs, in this order */
+    void run_in_order(const OwnedArray<Symbol> &functions);
+    /* the symbols whose addresses `function`'s body takes, a call's callee
+       among them; none for one without a body */
+    OwnedArray<Symbol> names_in(Symbol function);
     /* a variable of `size` bytes and `alignment` defined in another
        translation unit */
     Symbol declared_bytes(const char *name, size_t length, uint64_t size,

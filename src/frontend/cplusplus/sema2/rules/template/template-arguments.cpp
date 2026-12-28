@@ -144,7 +144,10 @@ static Analysed<TemplateParameterKind> written_form(Context &context,
                 nested && identifier &&
                 syntax::template_keyword_before(id, identifier))
                 return TemplateParameterKind::Template;
-        auto type = names_member_type(context, argument);
+        SyntaxElement name = syntax::called_without_arguments(argument);
+        if (!name)
+            name = argument;
+        auto type = names_member_type(context, name);
         if (!type)
             return type.failure();
         if (*type)
@@ -833,6 +836,15 @@ Checked TemplateArgumentRules::template_argument(
         form = of->parameter(i).kind;
     }
     TemplateRules templates(context);
+    /* [temp.arg]/2: X::T() is the type-id of a function type where X::T, which
+       the grammar alone does not tell, is a type */
+    Optional<Type> returned;
+    if (auto called = syntax::called_without_arguments(argument)) {
+        auto named = member_type_named(called);
+        if (!named)
+            return named.failure();
+        returned = *named;
+    }
     switch (form) {
     case TemplateParameterKind::Type: {
         /* [temp.arg]/2: "In a template-argument, an ambiguity between a
@@ -852,7 +864,14 @@ Checked TemplateArgumentRules::template_argument(
                         (SimpleTemplateId::accepts(argument.kind()) ||
                          !SimpleTypeSpecifier::accepts(argument.kind())));
         Optional<Type> member;
-        if (expression && !literal) {
+        if (returned) {
+            if (Checked checked =
+                    templates.returnable(context.location(argument), *returned);
+                !checked)
+                return checked.failure();
+            member =
+                context.function_type(*returned, context.parameters_start());
+        } else if (expression && !literal) {
             auto named = member_type_named(argument);
             if (!named)
                 return named.failure();
@@ -883,7 +902,8 @@ Checked TemplateArgumentRules::template_argument(
     }
     case TemplateParameterKind::NonType: {
         /* [temp.arg]/2: "a type-id" wherever it may be one */
-        if (!argument.is_token() && cplusplus::TypeId::accepts(argument.kind()))
+        if (returned || (!argument.is_token() &&
+                         cplusplus::TypeId::accepts(argument.kind())))
             return context.ill_formed(argument, "temp.arg.nontype",
                                       "template argument for non-type "
                                       "template parameter must be an "
