@@ -1,0 +1,5 @@
+vtest-expect exit=0
+5 5
+Ok(()) Err(10) 23
+321
+25 27

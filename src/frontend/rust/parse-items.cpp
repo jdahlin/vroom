@@ -545,6 +545,7 @@ void Parser::gate_arguments(Name name)
 {
     if (!at(TokenKind::LeftParenthesis))
         return;
+    const uint32_t before = unit.gated.size();
     const bool is_doc = unit.is_named(name, "doc");
     const Token &first = ahead(1);
     const std::string_view word = unit.text_at(first);
@@ -570,6 +571,8 @@ void Parser::gate_arguments(Name name)
     for (uint32_t n = 1; unit.is_named(name, "link") && position + n < end; n++)
         if (at_word_token(n, "cfg"))
             gate(ahead(n).at, "link_cfg", "link cfg is unstable");
+    for (uint32_t i = before; i < unit.gated.size(); i++)
+        unit.gated[i].is_of_item = true;
 }
 
 struct LintLevelName {
@@ -3119,7 +3122,7 @@ Alias *Parser::alias(bool declared_only, Visibility visible)
             gate(a->at, "associated_type_defaults",
                  "associated type defaults are unstable");
         if (take(TokenKind::Equal))
-            a->type = type();
+            a->type = type_in(nullptr);
     } else {
         /* (before the type it is out of date, but allowed) */
         where_clause(a->generics);
@@ -3970,7 +3973,7 @@ void Parser::implementation(bool is_partial, bool is_reserved)
     bool is_any = false;
     if (take(TokenKind::For)) {
         if (i->self_type->kind != TypeSyntax::Kind::Path)
-            unit.error(i->at, "E0404", "expected a trait before `for`");
+            unit.error(i->at, nullptr, "expected a trait, found type");
         else
             i->trait_path = i->self_type->path;
         if (i->trait_path)

@@ -714,7 +714,7 @@ void Parser::fragment(Fragment fragment)
         }
         break;
     case Fragment::Type:
-        type();
+        bare_object(*type());
         break;
     case Fragment::Visibility:
         visibility();
@@ -1170,22 +1170,19 @@ bool Parser::enter_selection(const Path &name, Stream &outside)
 /* trace_macros!(true), log_syntax!(a b): what they print is not */
 bool Parser::traces(const Path &name) const
 {
-    const Name last = name.last().name;
-    return (unit.is_named(last, "trace_macros") ||
-            unit.is_named(last, "log_syntax")) &&
-           may_be_built_in(unit, name);
+    const Name called = compiler_macro(unit, name, textual);
+    return unit.is_named(called, "trace_macros") ||
+           unit.is_named(called, "log_syntax");
 }
 
 bool Parser::is_selection(const Path &name) const
 {
-    return unit.is_named(name.last().name, "cfg_select") &&
-           may_be_built_in(unit, name);
+    return unit.is_named(compiler_macro(unit, name, textual), "cfg_select");
 }
 
 bool Parser::is_inclusion(const Path &name) const
 {
-    return unit.is_named(name.last().name, "include") &&
-           may_be_built_in(unit, name);
+    return unit.is_named(compiler_macro(unit, name, textual), "include");
 }
 
 /* "file" of an include!, include_str! or include_bytes! at its delimiter, and
@@ -1588,7 +1585,7 @@ bool Parser::enter_item_macro(ItemMacro &call)
     advance();
     call.needs_semicolon = !at(TokenKind::LeftBrace);
     const Stream open = here();
-    if (unit.is_named(name->last().name, "compile_error")) {
+    if (unit.is_named(compiler_macro(unit, *name, textual), "compile_error")) {
         built_in_macro(name);
         return false;
     }

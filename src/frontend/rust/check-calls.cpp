@@ -407,7 +407,7 @@ Type *Checker::check_associated(Expression *e, Type *expected)
     if (path.as_trait && path.segments.count == 1) {
         Type *self = written_type(*path.of);
         TraitRef from =
-            program.convert_trait(*path.as_trait, self, environment, true);
+            program.convert_trait(*path.as_trait, self, environment, false);
         if (!from)
             return types.unknown();
         return check_trait_item(e, from);
@@ -1053,6 +1053,11 @@ Type *Checker::find_method(Expression *e, Type *receiver)
                 found = find_own(t, s, SelfMode::Value);
             if (!found)
                 found = find_wrapped(t, s, of_trait);
+            /* (a `&mut` is lent, not moved, for a self that is one) */
+            if (found && is_reference && t->is_mutable) {
+                e->borrows = e->borrows_mutable = true;
+                e->peeled++;
+            }
             if (found)
                 return found;
             if (!is_reference)

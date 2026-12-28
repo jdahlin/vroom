@@ -107,6 +107,9 @@ struct MacroRules {
     MacroUse use = MacroUse::Call;
     List<Name> helpers;
     bool is_quote = false; /* proc_macro's (quote.cpp) */
+    /* the compiler's own, line! and others: one that stands for them where a
+       `use` names them (compiler_macro()) */
+    bool is_built_in = false;
     /* no macro, but the attribute that an #[eii] made */
     Implementable *implementable = nullptr;
 };
@@ -175,6 +178,12 @@ void macro_givers(const Unit &unit, const Module *m, Name name,
                   OwnedArray<MacroGiver> &out);
 /* whether a path may name one of the language's own */
 bool may_be_built_in(const Unit &unit, const Path &path);
+/* the name of the compiler's own macro that a call's path is for, under
+   whatever name it was imported; else none */
+Name compiler_macro(const Unit &unit, const Path &path,
+                    const MacroRules *textual);
+/* those are the library's */
+void define_built_in_macros(Unit &unit);
 /* whether a `use` names a macro */
 bool imports_macro(const Unit &unit, const Import &i);
 

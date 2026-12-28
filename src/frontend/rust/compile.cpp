@@ -5,6 +5,7 @@
 module;
 
 #include <array>
+#include <limits>
 #include <errno.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -432,6 +433,7 @@ static bool find_externals(Unit &unit, const CompileOptions &options,
                 break;
             known = &found[found.size() - 1];
             known->root->name = id;
+            known->root->order = found.size();
             known->root->edition = options.edition;
             /* (what cargo asks for in a crate that is not the user's) */
             known->root->allows_overflow = true;
@@ -488,6 +490,7 @@ static bool read_crates(Unit &unit, const CompileOptions &options)
     intern_keywords(unit);
     unit.root = unit.pool.make<Module>();
     unit.root->edition = options.edition;
+    unit.root->order = std::numeric_limits<uint32_t>::max();
     OwnedArray<External> externals;
     if (!read_conditions(unit, options.configuration) ||
         !find_externals(unit, options, externals))
@@ -498,6 +501,7 @@ static bool read_crates(Unit &unit, const CompileOptions &options)
     const Sources sources = find_library(unit, options);
     const uint32_t edition = edition_of(sources);
     unit.core = library_crate(unit, edition);
+    define_built_in_macros(unit);
     Module *standard = unit.core;
     const char *path = "<core>";
     if (sources.has_core) {

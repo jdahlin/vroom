@@ -306,6 +306,7 @@ class Unit
         Location at;
         std::string_view feature, what;
         const char *code = "E0658";
+        bool is_of_item = false; /* not of one that #[cfg] leaves out */
     };
     OwnedArray<Gated> gated;
     /* what is at `at`, in a file of `in`, asks for the feature */
@@ -346,6 +347,7 @@ class Unit
     OwnedArray<LintRange> lint_ranges;
     OwnedArray<CommandLevel> command_levels;
     LintLevel highest_level = LintLevel::Forbid; /* --cap-lints */
+    List<MacroRules> built_in_macros;
     bool has_whole_items = false; /* a macro has matched an item or statement */
     bool has_levels = false;      /* one is there, or is being read */
     OwnedArray<FoundLint> found_lints;

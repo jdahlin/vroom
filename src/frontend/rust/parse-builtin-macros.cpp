@@ -439,10 +439,10 @@ Expression *Parser::built_in_macro(Path *name)
             skip_tree();
         return made;
     }
-    Name macro = name->last().name;
+    const Name macro = compiler_macro(unit, *name, textual);
     Expression *call = make(Expression::Kind::Tuple, name->at);
     note_call(*name);
-    if (!may_be_built_in(unit, *name)) {
+    if (!macro) {
         unknown_macro(*name);
         stop();
         return call;

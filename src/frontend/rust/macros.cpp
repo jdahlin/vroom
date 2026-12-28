@@ -441,6 +441,8 @@ class MacroSearch
     {
     }
     const MacroRules *in_module(const Module *m, Name name);
+    const MacroRules *built_in(const Module *m, Name name) const;
+    const MacroRules *of_path(const Path &path, const MacroRules *textual);
     void givers(const Module *m, Name name, OwnedArray<MacroGiver> &out);
     /* ... of those that other crates see */
     const MacroRules *exported(const Module *crate, Name name);
@@ -478,7 +480,18 @@ const MacroRules *MacroSearch::in_module(const Module *m, Name name)
                 i->is_used = i->is_used || (!i->all && i->name == name);
             return d->macro;
         }
-    return imported(m, name, false);
+    if (const MacroRules *found = imported(m, name, false))
+        return found;
+    return built_in(m, name);
+}
+
+const MacroRules *MacroSearch::built_in(const Module *m, Name name) const
+{
+    if (m == unit.core || m == unit.standard)
+        for (const MacroRules &made : unit.built_in_macros)
+            if (made.name == name)
+                return &made;
+    return nullptr;
 }
 
 void MacroSearch::givers(const Module *m, Name name,
@@ -516,7 +529,9 @@ const MacroRules *MacroSearch::exported(const Module *crate, Name name)
         if (is_public)
             return d->macro;
     }
-    return imported(crate, name, true);
+    if (const MacroRules *found = imported(crate, name, true))
+        return found;
+    return built_in(crate, name);
 }
 
 /* what the `use`s of m give the name */
@@ -668,31 +683,22 @@ const Module *MacroSearch::module(const Path &path, uint32_t segments)
     return m;
 }
 
-} // namespace
-
-bool transcribe(Unit &unit, const MacroRules &macro, const MacroRule &rule,
-                const MatchEvent *last, Location call, OwnedArray<Token> &out)
-{
-    return Transcriber(unit, macro, rule, call, out).run(last);
-}
-
-const MacroRules *find_macro(const Unit &unit, const Path &path,
-                             const MacroRules *textual)
+const MacroRules *MacroSearch::of_path(const Path &path,
+                                       const MacroRules *textual)
 {
     if (path.of)
         return nullptr;
-    MacroSearch search(unit);
-    search.marks = !path.scope->in_core;
+    marks = !path.scope->in_core;
     const Name name = path.last().name;
     if (path.segments.count > 1 || path.is_global) {
-        const Module *m = search.module(path, path.segments.count - 1);
+        const Module *m = module(path, path.segments.count - 1);
         if (path.segments.count == 1 && path.scope->edition == 2015)
             m = path.scope->root();
         if (!m)
             return nullptr;
         if (m->root() != path.scope->root() && !m->in_core)
-            return search.exported(m, name);
-        return search.in_module(m, name);
+            return exported(m, name);
+        return in_module(m, name);
     }
     /* (`macro` items' own names, and a procedural macro's, are looked up where
        they are written) */
@@ -702,7 +708,7 @@ const MacroRules *find_macro(const Unit &unit, const Path &path,
     const uint32_t writer = path.segments[0].at.expansion;
     if (writer && unit.expansions[writer].macro->has_local_inner) {
         const Module *crate = unit.expansions[writer].macro->scope->root();
-        if (const MacroRules *found = search.in_module(crate, name))
+        if (const MacroRules *found = in_module(crate, name))
             return found;
     }
     for (const MacroRules *m = textual; m; m = m->before) {
@@ -714,7 +720,7 @@ const MacroRules *find_macro(const Unit &unit, const Path &path,
             return m;
     }
     for (const Module *m = path.scope; m && !is_of_program; m = m->parent) {
-        if (const MacroRules *found = search.in_module(m, name))
+        if (const MacroRules *found = in_module(m, name))
             return found;
         if (!m->is_block)
             break;
@@ -722,7 +728,7 @@ const MacroRules *find_macro(const Unit &unit, const Path &path,
     if (is_opaque)
         for (const Module *m = unit.expansions[in].macro->scope; m;
              m = m->parent) {
-            if (const MacroRules *found = search.in_module(m, name))
+            if (const MacroRules *found = in_module(m, name))
                 return found;
             if (!m->is_block)
                 break;
@@ -733,7 +739,7 @@ const MacroRules *find_macro(const Unit &unit, const Path &path,
         for (const Name wanted : c->names)
             is_named = is_named || wanted == name;
         if (is_named)
-            if (const MacroRules *found = search.exported(c->crate, name))
+            if (const MacroRules *found = exported(c->crate, name))
                 return found;
     }
     /* (std has a println! of its own, once its files are read) */
@@ -743,9 +749,52 @@ const MacroRules *find_macro(const Unit &unit, const Path &path,
         libraries = {unit.core, unit.alloc, unit.standard};
     for (const Module *m : libraries)
         if (m)
-            if (const MacroRules *found = search.in_module(m, name))
+            if (const MacroRules *found = in_module(m, name))
                 return found;
     return nullptr;
+}
+
+} // namespace
+
+const MacroRules *find_macro(const Unit &unit, const Path &path,
+                             const MacroRules *textual)
+{
+    const MacroRules *found = MacroSearch(unit).of_path(path, textual);
+    if (found && found->is_built_in)
+        return nullptr;
+    return found;
+}
+
+void define_built_in_macros(Unit &unit)
+{
+    OwnedArray<MacroRules> made;
+    for (const char *name :
+         {"cfg", "cfg_select", "column", "compile_error", "concat",
+          "concat_bytes", "env", "file", "format_args", "include",
+          "include_bytes", "include_str", "line", "log_syntax", "module_path",
+          "option_env", "stringify", "trace_macros"})
+        made.push_back({.name = unit.intern(name),
+                        .scope = unit.core,
+                        .is_exported = true,
+                        .is_built_in = true});
+    unit.built_in_macros = unit.pool.list(made);
+}
+
+Name compiler_macro(const Unit &unit, const Path &path,
+                    const MacroRules *textual)
+{
+    const MacroRules *found = MacroSearch(unit).of_path(path, textual);
+    if (found && found->is_built_in)
+        return found->name;
+    if (!found && may_be_built_in(unit, path))
+        return path.last().name;
+    return {};
+}
+
+bool transcribe(Unit &unit, const MacroRules &macro, const MacroRule &rule,
+                const MatchEvent *last, Location call, OwnedArray<Token> &out)
+{
+    return Transcriber(unit, macro, rule, call, out).run(last);
 }
 
 const MacroRules *exported_macro(const Unit &unit, const Module *crate,

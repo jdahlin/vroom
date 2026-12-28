@@ -134,6 +134,13 @@ struct UnsafeBlock {
 class Checker
 {
   public:
+    /* the crate whose code is checked, or null */
+    const Module *crate() const
+    {
+        if (!environment.module)
+            return nullptr;
+        return environment.module->root();
+    }
     /* the function whose body this is checking; null: a constant's */
     const Type *own_body() const
     {

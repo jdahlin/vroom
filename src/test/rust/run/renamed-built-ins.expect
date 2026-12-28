@@ -1,0 +1,5 @@
+vtest-expect exit=0
+1 2 true 20
+a b c + d
+a1c its own
+false true 1

@@ -304,6 +304,7 @@ List<Type *> Program::arguments_of(const PathSegment &s,
                                    const List<Generic> &of,
                                    const Environment &in)
 {
+    const bool is_type = std::exchange(is_written_type, false);
     refuse_bindings(s);
     OwnedArray<Type *> arguments;
     for (uint32_t i = 0; i < s.arguments.count && i < of.count; i++) {
@@ -319,7 +320,8 @@ List<Type *> Program::arguments_of(const PathSegment &s,
                                            {.items = arguments.data(),
                                             .count = arguments.size()})));
     }
-    bool left_out = !s.has_arguments && in.allows_unknown;
+    /* (Vec::new(), but not `Vec` as a type of its own) */
+    const bool left_out = !s.has_arguments && in.allows_unknown && !is_type;
     /* struct S<T = i32> */
     for (uint32_t i = arguments.size(); i < of.count && !left_out; i++) {
         if (!of[i].standard)
@@ -619,6 +621,7 @@ Type *Program::ambiguous_type(Type *of, const PathSegment &s,
 Type *Program::type_of_path(const Path &path, uint32_t segments,
                             const Environment &in)
 {
+    const bool is_type = std::exchange(is_written_type, false);
     Type *t = nullptr;
     uint32_t next = 0;
     if (path.as_trait) {
@@ -644,7 +647,9 @@ Type *Program::type_of_path(const Path &path, uint32_t segments,
             Resolved r = unit.resolve(path, segments, Namespace::Type, true);
             if (r.found) {
                 next = r.next;
+                is_written_type = is_type && next == segments;
                 t = type_of_item(*r.found, path.segments[next - 1], in);
+                is_written_type = false;
                 for (uint32_t i = 0; t && i + 1 < next; i++)
                     refuse_arguments(path.segments[i]);
             }
@@ -740,6 +745,7 @@ Type *Program::converted(const TypeSyntax &syntax, const Environment &in)
     switch (syntax.kind) {
     case TypeSyntax::Kind::Path: {
         const Path &path = *syntax.path;
+        is_written_type = true;
         Type *t = type_of_path(path, path.segments.count, in);
         /* (`struct N;` beside `const N: usize`) */
         const bool is_constant = t && constant_parameter(path, in);

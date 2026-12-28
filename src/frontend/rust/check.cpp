@@ -924,30 +924,6 @@ void Checker::check_generics(const Generics &of, const Module &in)
     }
 }
 
-/* whether a value of t may have to be dropped, whatever its parameters are */
-static bool may_need_drop(Program &program, Type *t, uint32_t depth)
-{
-    constexpr uint32_t deepest = 50;
-    t = TypeTable::known(t);
-    if (!t->has_parameter || depth > deepest)
-        return program.needs_drop(t);
-    if (t->is(Type::Kind::Array) || t->is(Type::Kind::Slice))
-        return may_need_drop(program, t->element, depth + 1);
-    bool found = t->is(Type::Kind::Parameter) && !program.is_copy(t);
-    if (t->is(Type::Kind::Tuple))
-        for (Type *element : t->arguments)
-            found = found || may_need_drop(program, element, depth + 1);
-    if (!t->is(Type::Kind::Adt) || t->adt->is_union ||
-        program.is_lang(*t, "manually_drop"))
-        return found;
-    found = program.has_destructor(t);
-    for (const Variant &v : t->adt->variants)
-        for (uint32_t i = 0; i < v.fields.count && !found; i++)
-            found =
-                may_need_drop(program, program.field_type(t, v, i), depth + 1);
-    return found;
-}
-
 /* the types of a struct's fields, whatever it is made of */
 void Checker::check_fields(Adt &a)
 {
@@ -962,7 +938,7 @@ void Checker::check_fields(Adt &a)
             /* (a struct's last field may have no size, if it need not be moved
                to where it can be dropped) */
             const bool is_moved =
-                a.representation.packed && may_need_drop(program, t, 0);
+                a.representation.packed && program.may_need_drop(t);
             if (a.is_enum || a.is_union || i + 1 < v.fields.count || is_moved)
                 require_size(field.type->at, t);
             else
@@ -3279,12 +3255,8 @@ bool Checker::finish(uint32_t errors_before)
     if (unit.failures() != errors_before || !check_flow())
         return false;
     note_hidden();
-    erase_closures();
-    reveal();
-    erase();
-    /* (a function called here, whose result's type its body does not say) */
-    if (unit.failures() != errors_before)
-        return false;
+    /* (of the types that are written: what a parameter stands for in a function
+       that is checked for any need not have its traits) */
     for (const Local *local : locals)
         if (program.drops_endlessly(local->type)) {
             const Spelled name(types, local->type);
@@ -3292,6 +3264,10 @@ bool Checker::finish(uint32_t errors_before)
                        "overflow while adding drop-check rules for `%s`",
                        name.c_str());
         }
+    erase_closures();
+    reveal();
+    erase();
+    /* (a function called here, whose result's type its body does not say) */
     if (unit.failures() != errors_before)
         return false;
     /* (what is laid out may have asked for this check, or a body that is in

@@ -1,0 +1,6 @@
+vtest-expect exit=0
+a, b cd
+[1, 0, 2, 3]
+3
+21
+false true true

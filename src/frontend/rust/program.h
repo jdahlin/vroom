@@ -232,6 +232,8 @@ class Program
     /* E0747: one where a type is expected */
     void provides_constant(const TypeSyntax &syntax);
     /* the type that is converted next is a generic's argument */
+    /* the path that is looked up next is a type, and no part of an expression's */
+    bool is_written_type = false;
     bool is_argument = false;
     Type *ambiguous_type(Type *of, const PathSegment &s, const Environment &in);
     void misses_generics(Location at, const TraitRef &of, Name name);
@@ -643,6 +645,10 @@ class Program
     bool has_destructor(Type *t);
     bool is_lang(const Type &t, const char *name) const;
     bool needs_drop(Type *t);
+    /* ... of some parameters it may have */
+    bool may_need_drop(Type *t, uint32_t level = 0);
+    /* ... of those of the function that is checked: any, or an instance's */
+    bool is_dropped(Type *t);
     bool drops_endlessly(Type *t, uint32_t level = 0);
     /* whether that of every value does something, so far as the type tells */
     bool always_drops(Type *t);

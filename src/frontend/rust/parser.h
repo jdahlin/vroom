@@ -813,8 +813,9 @@ class Parser
     uint32_t open_impls = 0;
     /* within the bounds of one, where another is not */
     bool is_nested_impl = false;
-    /* a type that is `where`, for no_impl_in */
-    TypeSyntax *type_in(const char *where);
+    /* a type that is `where`, for no_impl_in; may_have_more: bare_object()'s
+       + may follow */
+    TypeSyntax *type_in(const char *where, bool may_have_more = true);
     TypeSyntax *constant_type(bool is_static);
     TypeSyntax *misplaced_impl(TypeSyntax *t);
     TypeSyntax *allowed_impl(TypeSyntax *t);

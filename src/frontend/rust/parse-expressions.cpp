@@ -281,7 +281,7 @@ Expression *Parser::operators(Expression *left, uint32_t least)
             Expression *cast = make(Expression::Kind::Cast, where);
             advance();
             cast->left = left;
-            cast->annotation = type_in("cast expression types");
+            cast->annotation = type_in("cast expression types", false);
             left = cast;
             continue;
         }
@@ -1050,7 +1050,7 @@ Expression *Parser::closure()
     e->parameters = unit.pool.list(parameters);
     if (take(TokenKind::Arrow)) {
         may_be_never = true;
-        e->annotation = type_in("closure return types");
+        e->annotation = type_in("closure return types", false);
         e->left = block_expression();
     } else {
         const uint32_t from = position;

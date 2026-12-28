@@ -243,6 +243,7 @@ TypeSyntax *Parser::type()
     if (at(TokenKind::OpenGroup) && current.fragment == Fragment::Type) {
         advance();
         t = type();
+        bare_object(*t);
         expect(TokenKind::CloseGroup);
     } else if (at(TokenKind::AndAnd)) {
         split(TokenKind::And);
@@ -337,7 +338,7 @@ TypeSyntax *Parser::type()
         t->elements = unit.pool.list(parameters);
         if (take(TokenKind::Arrow)) {
             may_be_never = true;
-            t->element = type_in("`fn` pointer return types");
+            t->element = type_in("`fn` pointer return types", false);
         }
     } else if (at(TokenKind::Impl)) {
         t = implemented_type(t);
@@ -442,11 +443,13 @@ TypeSyntax *Parser::misplaced_impl(TypeSyntax *t)
     return t;
 }
 
-TypeSyntax *Parser::type_in(const char *where)
+TypeSyntax *Parser::type_in(const char *where, bool may_have_more)
 {
     const char *const was_in = std::exchange(no_impl_in, where);
     const bool was_nested = std::exchange(is_nested_impl, false);
     TypeSyntax *made = type();
+    if (may_have_more)
+        bare_object(*made);
     no_impl_in = was_in;
     is_nested_impl = was_nested;
     return made;
@@ -546,7 +549,7 @@ void Parser::function_arguments(PathSegment &s)
         if (!no_impl_in && opaques && !matching &&
             unit.has_feature(*scope->root(), "impl_trait_in_fn_trait_return"))
             where = nullptr;
-        returned = type_in(where);
+        returned = type_in(where, false);
     }
     TypeBinding binding{.name = unit.intern("Output"),
                         .at = returned->at,

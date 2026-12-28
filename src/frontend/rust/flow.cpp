@@ -1060,7 +1060,7 @@ bool FlowBuilder::has_part(const Expression *e, bool is_cell) const
     if (is_cell) {
         if (!program.has_cell(types.erase(e->type)))
             return false;
-    } else if (!program.needs_drop(types.erase(e->type))) {
+    } else if (!program.is_dropped(e->type)) {
         return false;
     }
     if (t->is(Type::Kind::Adt)) {
@@ -1201,7 +1201,7 @@ void FlowBuilder::end(uint32_t first, uint32_t last, bool all)
         const uint32_t place = scheduled[i].place;
         const FlowPlace &p = flow.places[place];
         if (FlowEvent *by = event(Event::Dead, place, p.at))
-            by->drops = program.needs_drop(types.erase(p.type));
+            by->drops = program.is_dropped(p.type);
     }
 }
 
@@ -1663,7 +1663,7 @@ void FlowBuilder::assignment(Expression *e)
     const uint32_t place = place_of(e->left, Use::Write);
     relate(v.of, type_of(place), start_of(e), Cause::Assignment);
     if (FlowEvent *by = event(Event::Assign, place, e->left->at)) {
-        by->drops = program.needs_drop(types.erase(flow.places[place].type));
+        by->drops = program.is_dropped(flow.places[place].type);
         use(by, v);
     }
 }
@@ -2144,7 +2144,7 @@ void FlowBuilder::leave_block(uint32_t first, uint32_t last, bool all)
 void FlowBuilder::unused(Expression *e)
 {
     const FlowValue v = value(e);
-    if (v.place && !is_place(e) && program.needs_drop(types.erase(e->type)))
+    if (v.place && !is_place(e) && program.is_dropped(e->type))
         static_cast<void>(temporary(v, e->at, false));
 }
 

@@ -213,7 +213,8 @@ void VarianceWalk::type(const TypeSyntax &t, uint8_t how)
     case TypeSyntax::Kind::Slice:
         type(*t.element, how);
         /* (generic_const_exprs: such a length has all of them) */
-        if (t.length && !is_plain(*t.length))
+        if (t.length && !is_plain(*t.length) && !unit.is_of_library(t.at) &&
+            unit.has_feature(*unit.root, "generic_const_exprs"))
             for (uint32_t i = 0; i < generics.count; i++)
                 add(generics.lifetimes.count + i, Invariant);
         return;

@@ -201,6 +201,39 @@ bool Program::has_cell(Type *t)
 }
 
 /* whether anything happens when a t goes out of scope */
+bool Program::may_need_drop(Type *t, uint32_t level)
+{
+    constexpr uint32_t deepest = 50;
+    t = TypeTable::known(t);
+    if (!t->has_parameter || level > deepest)
+        return needs_drop(types.erase(t));
+    if (t->is(Type::Kind::Array) || t->is(Type::Kind::Slice))
+        return may_need_drop(t->element, level + 1);
+    if (t->is(Type::Kind::Parameter))
+        return !is_copy(t);
+    bool found = false;
+    if (t->is(Type::Kind::Tuple))
+        for (Type *element : t->arguments)
+            found = found || may_need_drop(element, level + 1);
+    if (t->is(Type::Kind::Closure) || t->is(Type::Kind::Opaque))
+        return needs_drop(types.erase(t));
+    if (!t->is(Type::Kind::Adt) || t->adt->is_union ||
+        is_lang(*t, "manually_drop"))
+        return found;
+    found = has_destructor(t);
+    for (const Variant &v : t->adt->variants)
+        for (uint32_t i = 0; i < v.fields.count && !found; i++)
+            found = may_need_drop(field_type(t, v, i), level + 1);
+    return found;
+}
+
+bool Program::is_dropped(Type *t)
+{
+    if (is_for_any)
+        return may_need_drop(t);
+    return needs_drop(types.erase(t));
+}
+
 bool Program::needs_drop(Type *t)
 {
     if (t->needs_drop)
@@ -1443,7 +1476,9 @@ bool Program::overlaps(Impl &a, Impl &b)
     coherent_in = a.module->root();
     has_negative_coherence =
         unit.has_feature(*coherent_in, "with_negative_coherence");
-    const bool does = may_overlap(a, b);
+    /* (what an associated type of the first's own parameter is, is known only
+       where the other's type is asked for: so each is asked) */
+    const bool does = may_overlap(a, b) && may_overlap(b, a);
     coherent_in = nullptr;
     return does;
 }
@@ -1664,7 +1699,13 @@ Match Program::search_among(const TraitRef &wanted, bool commits,
     Impl *only = nullptr;
     OwnedArray<MatchedImpl> others;
     List<TypeTable::Found> found;
+    uint32_t last_order = std::numeric_limits<uint32_t>::max();
+    if (checker && checker->crate())
+        last_order = checker->crate()->order;
     for (Impl *i = wanted.trait->first_impl; i; i = i->next_of_trait) {
+        /* (what is not known in a crate, one that uses it does not decide) */
+        if (is_open && i->module->root()->order > last_order)
+            continue;
         size_t mark = types.mark();
         List<Type *> arguments;
         if (!match_impl(*i, wanted, arguments))

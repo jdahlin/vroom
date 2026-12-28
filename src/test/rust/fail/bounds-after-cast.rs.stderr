@@ -1,0 +1,3 @@
+bounds-after-cast.rs:6:22: error: expected `;`, found `+`
+    6 |     let _: fn() -> A + Send;
+      |                      ^

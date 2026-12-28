@@ -286,7 +286,7 @@ void Unit::drop_refusals(uint32_t first)
 {
     uint32_t kept = first;
     for (uint32_t i = first; i < gated.size(); i++)
-        if (!gated[i].feature.empty())
+        if (!gated[i].feature.empty() && !gated[i].is_of_item)
             gated[kept++] = gated[i];
     gated.resize(kept);
 }
