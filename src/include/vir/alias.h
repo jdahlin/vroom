@@ -72,6 +72,10 @@ bool memcpy_length(const vir::Function *f, const vir::Insn *in,
 /* ... in the thread's own bytes, until its next call */
 const uint8_t *slots_escaping(const vir::Function *f);
 
+/* the two slots may be the same bytes, at different times (SPEC-vir.md 6.8): an access of one does
+   not move across an access of the other.  A pass that only drops an access, or takes its value
+   from an earlier one, need not ask */
+bool slots_overlaid(const vir::Function *f, uint32_t a, uint32_t b);
 /* whether op may write memory it is not given as a load/store address: a store, a call, an
    atomic, asm, a barrier, va_start/va_arg */
 bool may_write(vir::Op op);

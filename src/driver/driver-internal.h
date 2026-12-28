@@ -127,6 +127,7 @@ struct Job {
     int verbose; /* -v: with no input, the version banner configure scripts read (cmdline.c) */
     int print_targets;
     int version; /* --version: the same banner on stdout, whatever else is given */
+    int print_resource_dir; /* -print-resource-dir */
     int linker_version; /* 1: -Wl,--version, 2: -Wl,--help: with no input, the
                            linker's banner or options */
     const char *target_name; /* --target=T as given */

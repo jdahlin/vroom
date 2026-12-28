@@ -252,19 +252,70 @@ bool group_in_memory(const vir::Function *f, const vir::Insn &call,
            VIR_GROUP_KIND(f->extra[call.b + 3 + 2 * group]) == vir::VirGroupMem;
 }
 
+/* the end of the places f's slots propose (SPEC-vir.md 6.8) */
+int64_t slot_places_end(const vir::Function *f)
+{
+    int64_t end = 0;
+    for (uint32_t k = 0; k < f->slot_count; k++)
+        if (f->slot[k].hint != INT64_MIN)
+            common::keep_max(end, f->slot[k].hint +
+                                      static_cast<int64_t>(f->slot[k].size));
+    return end;
+}
+
+/* The places in f of a copy's slots, behind those of f's own: another copy's
+   may be the same, as no call is made while another is, and a slot is dead
+   where its function returns.  At their distances in the callee, those that
+   have no place there one after the other. */
+class CopiedSlots
+{
+  public:
+    CopiedSlots(const vir::Function *g, int64_t base)
+        : base(static_cast<int64_t>(
+              valign_up(static_cast<uint64_t>(base), place_align))),
+          end(this->base + slot_places_end(g))
+    {
+    }
+    int64_t place(const vir::Slot &slot)
+    {
+        /* (such a slot has storage of its own) */
+        if (slot.align > place_align ||
+            (slot.hint < 0 && slot.hint != INT64_MIN))
+            return INT64_MIN;
+        if (slot.hint != INT64_MIN)
+            return base + slot.hint;
+        return place(slot.size, slot.align);
+    }
+    int64_t place(uint64_t size, uint32_t align)
+    {
+        if (align > place_align || size > INT32_MAX)
+            return INT64_MIN;
+        const auto at = static_cast<int64_t>(
+            valign_up(static_cast<uint64_t>(end), std::max(align, 1u)));
+        end = at + static_cast<int64_t>(size);
+        return at;
+    }
+
+  private:
+    static constexpr uint32_t place_align = 64;
+    int64_t base;
+    int64_t end;
+};
+
 /* the callee's constants and slots made in f, and the callee's own copy of
    each argument passed in memory (before the editor: it maps every value
    there is when it starts) */
-void site_prepare(vir::Function *f, Site &s)
+void site_prepare(vir::Function *f, Site &s, int64_t base)
 {
     const vir::Function *g = s.callee;
     const vir::Insn call = f->insns[s.insn];
     uint32_t slot_base = f->slot_count;
+    CopiedSlots places(g, base);
     for (uint32_t k = 0; k < g->slot_count; k++)
         vir::slot_add(f, g->slot[k].size, g->slot[k].align,
                       g->slot[k].flags &
                           ~static_cast<uint32_t>(vir::VirSlotFlagExposed),
-                      INT64_MIN);
+                      places.place(g->slot[k]));
     for (uint32_t k = 1; k < g->constant_count; k++) {
         vir::Insn c = g->insns[k];
         if (c.op == vir::Op::Slotaddr)
@@ -280,9 +331,9 @@ void site_prepare(vir::Function *f, Site &s)
             continue;
         }
         uint32_t w1 = f->extra[call.b + 4 + 2 * in.a];
-        uint32_t slot =
-            vir::slot_add(f, VIR_GROUP_SIZE(w1), 1u << VIR_GROUP_ALIGN_LOG2(w1),
-                          0, INT64_MIN);
+        uint32_t slot = vir::slot_add(
+            f, VIR_GROUP_SIZE(w1), 1u << VIR_GROUP_ALIGN_LOG2(w1), 0,
+            places.place(VIR_GROUP_SIZE(w1), 1u << VIR_GROUP_ALIGN_LOG2(w1)));
         s.values[k] =
             vir::constant_add(f, vir::Op::Slotaddr, vir::Type::Ptr, slot, 0, 0);
         s.values[g->insn_count + k] = vir::constant_add(
@@ -909,10 +960,11 @@ uint32_t round_run(vir::Function *f, const vir::InlineHost &host,
     /* the constants go into a block nothing reaches, which canon drops */
     vir::block_add(f, 0);
     size_t at = 0;
+    const int64_t places = slot_places_end(f);
     for (uint32_t i = 0; i < count; i++) {
         sites[i].values = values + at;
         at += 2ul * sites[i].callee->insn_count;
-        site_prepare(f, sites[i]);
+        site_prepare(f, sites[i], places);
         if (sites[i].callee->flags & vir::VirFunctionFlagEh) {
             f->flags |= vir::VirFunctionFlagEh;
             f->personality = sites[i].callee->personality;
