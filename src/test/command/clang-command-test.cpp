@@ -252,6 +252,13 @@ void refusals()
             "argument to '-o' is missing (expected 1 value)");
     refuses({"-c", "a.c", "b.c", "-o", "x.o"},
             "cannot specify -o when generating multiple output files");
+    refuses({"-std=", "-c", "a.c"},
+            "argument to '-std=' is missing (expected 1 value)");
+    refuses({"-fvisibility", "-c", "a.c"},
+            "argument to '-fvisibility' is missing (expected 1 value)");
+    refuses({"-fvisibilityhidden", "-c", "a.c"},
+            "unknown argument: '-fvisibilityhidden'");
+    refuses({"--nostdinc", "-c", "a.c"}, "unknown argument: '--nostdinc'");
     refuses({"-std=foo", "-c", "a.c"}, "invalid value 'foo' in '-std=foo'");
     refuses({"-std=c++20", "-c", "a.c"},
             "invalid argument '-std=c++20' not allowed with 'C'");
@@ -269,6 +276,12 @@ void questions()
     check(version.status == vroom::Status::Ok && !version.invocation &&
               version.question == command::Question::Version,
           "--version needs no input");
+    for (const std::string_view word :
+         {"-print-resource-dir", "--print-resource-dir"})
+        check(parse({word}).question == command::Question::ResourceDirectory,
+              "one dash or two, by one row");
+    check(parse({"-march=", "-c", "a.c"}).status == vroom::Status::Ok,
+          "clang takes an empty -march=");
     const command::ParsedCommand jobs = parse({"-###", "-c", "a.c"});
     check(jobs.print_jobs && !jobs.run_jobs && jobs.invocation, "-###");
 

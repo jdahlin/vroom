@@ -6,6 +6,7 @@
  * depends on more than one word: the target, each output's name, whether a
  * -std fits its source.
  */
+#include "clang-features.h"
 #include "clang-options.h"
 #include "clang-reading.h"
 #include "target-triple.h"
@@ -107,6 +108,10 @@ static void input_read(Reading &reading, std::string_view word)
 
 /* ---- the words ---- */
 
+/* a -f word is looked for among the features alone */
+static_assert(!options.has_any(features.prefix()));
+
+/* which of `options` the command has */
 using Given = OptionSet<options.all().size()>;
 
 static void words_read(Reading &reading,
@@ -128,22 +133,24 @@ static void words_read(Reading &reading,
             only_inputs = true;
             continue;
         }
-        OptionMatch<Reading> match = options.match(word);
+        const bool is_feature = word.starts_with(features.prefix());
+        OptionMatch<Reading> match =
+            is_feature ? features.match(word) : options.match(word);
         if (!match.option) {
             reading.report(Severity::Error, "err_drv_unknown_argument",
                            {"unknown argument: '", word, "'"});
             continue;
         }
-        if (match.value_is_next_word) {
-            if (i + 1 == words.size()) {
-                reading.report(
-                    Severity::Error, "err_drv_missing_argument",
-                    {"argument to '", word, "' is missing (expected 1 value)"});
-                continue;
-            }
+        if (match.value == ValuePlace::NextWord && i + 1 < words.size()) {
             match.argument.value = words[++i];
+        } else if (match.value != ValuePlace::InWord) {
+            reading.report(
+                Severity::Error, "err_drv_missing_argument",
+                {"argument to '", word, "' is missing (expected 1 value)"});
+            continue;
         }
-        given.add(match.id);
+        if (!is_feature)
+            given.add(match.id);
         if (match.option->apply)
             match.option->apply(reading, match.argument);
     }
@@ -333,12 +340,12 @@ static void finish(Reading &reading, const CommandLine &line,
                        {"unknown target triple '", triple, "'"});
 
     if (!reading.dependencies_only && !reading.depfile_wanted)
-        for (const OptionId id : {options.id("-MT"), options.id("-MP")})
+        for (const OptionId id : {options.id("MT"), options.id("MP")})
             if (given.has(id))
-                reading.report(Severity::Warning, "warn_drv_unused_argument",
-                               {"argument unused during compilation: '",
-                                options.all()[static_cast<size_t>(id)].name,
-                                "'"});
+                reading.report(
+                    Severity::Warning, "warn_drv_unused_argument",
+                    {"argument unused during compilation: '", options.prefix(),
+                     options.all()[static_cast<size_t>(id)].name, "'"});
 
     invocation.action =
         reading.dependencies_only ? Action::Dependencies : reading.action;
@@ -365,29 +372,41 @@ static void finish(Reading &reading, const CommandLine &line,
     link_finish(reading);
 }
 
-void help_print(common::Buffer &text)
+static void append(common::Buffer &text, std::string_view part)
 {
-    for (const Option<Reading> &option : options.all()) {
+    common::buffer_append(&text, part.data(), part.size());
+}
+
+template <size_t N>
+static void help_table_print(const OptionTable<Reading, N> &table,
+                             common::Buffer &text)
+{
+    constexpr size_t column = 30;
+    for (const Option<Reading> &option : table.all()) {
         if (option.help.empty())
             continue;
-        const bool spaced = option.form == Form::Separate ||
-                            option.form == Form::JoinedOrSeparate;
-        size_t width = option.name.size() + option.value.size() + spaced;
-        for (const std::string_view part :
-             {std::string_view("  "), option.name,
-              std::string_view(spaced ? " " : ""), option.value})
-            common::buffer_append(&text, part.data(), part.size());
-        for (; width < 28; width++)
-            common::buffer_append(&text, " ", 1);
-        common::buffer_append(&text, "  ", 2);
-        common::buffer_append(&text, option.help.data(), option.help.size());
+        const size_t start = text.n;
+        append(text, "  ");
+        append(text, option.dashes == Dashes::One ? "" : "-");
+        append(text, table.prefix());
+        append(text, option.name);
+        append(text, form_separator(option.form));
+        append(text, option.value);
+        while (text.n < start + column)
+            append(text, " ");
+        append(text, option.help);
         for (size_t i = 0; i < option.choices.count; i++) {
-            const std::string_view name = option.choices.names[i];
-            common::buffer_append(&text, i ? ", " : ": ", 2);
-            common::buffer_append(&text, name.data(), name.size());
+            append(text, i ? ", " : ": ");
+            append(text, option.choices.names[i]);
         }
-        common::buffer_append(&text, "\n", 1);
+        append(text, "\n");
     }
+}
+
+void help_print(common::Buffer &text)
+{
+    help_table_print(options, text);
+    help_table_print(features, text);
 }
 
 ParsedCommand parse(const CommandLine &line)

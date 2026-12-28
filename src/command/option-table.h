@@ -4,13 +4,13 @@
  * Purpose: an option is one row, and the row is all there is to it: how it is
  * written, what it does and what --help says.
  *
- *     Row::toggle("-fwrapv", signed_overflow, "Signed overflow wraps"),
+ *     Row::toggle("wrapv", signed_overflow, "Signed overflow wraps"),
  *
  * Made from the rows when vroom is compiled, so nothing is written twice and
  * nothing is built at start:
- *   every spelling, with the -fno- form of a Toggle; sorted; each with a link
- *   to the longest shorter spelling it begins with; an OptionId per row, by
- *   spelling: options.id("-MF") does not compile when there is no such option.
+ *   every spelling: a row has the bare name, and the table adds the dashes, -f,
+ *   -no- and "="; sorted; each with a link to the longest shorter spelling it
+ *   begins with; an OptionId per row, by name: options.id("MT") does not compile when there is no such option.
  * Two rows of one spelling, or a name too long, do not compile either.
  *
  * Boundary: this file knows forms (what is the option, what its value), no
@@ -23,6 +23,7 @@
 
 #include <algorithm>
 #include <array>
+#include <initializer_list>
 #include <stddef.h>
 #include <stdint.h>
 #include <string_view>
@@ -78,13 +79,39 @@ struct Choices {
 /* How an option is written, with -name as its name */
 enum class Form : uint8_t {
     Flag,             /* -name */
-    Toggle,           /* -fname and -fno-name, -name and -no-name */
+    Toggle,           /* -name and -no-name */
     Joined,           /* -nameVALUE */
+    Equals,           /* -name=VALUE */
+    EqualsOrEmpty,    /* -name=VALUE, -name= */
     JoinedOrEmpty,    /* -nameVALUE, -name */
     Separate,         /* -name VALUE */
     JoinedOrSeparate, /* -nameVALUE, -name VALUE */
     EqualsOrSeparate  /* -name=VALUE, -name VALUE */
 };
+
+/* what stands between a name and its value, as --help shows it */
+constexpr std::string_view form_separator(Form form)
+{
+    switch (form) {
+    case Form::Equals:
+    case Form::EqualsOrEmpty:
+    case Form::EqualsOrSeparate:
+        return "=";
+    case Form::Separate:
+    case Form::JoinedOrSeparate:
+        return " ";
+    case Form::Flag:
+    case Form::Toggle:
+    case Form::Joined:
+    case Form::JoinedOrEmpty:
+        break;
+    }
+    return "";
+}
+
+/* The dashes an option is written with.  clang and gcc have both forms of some
+   options, and only one of most */
+enum class Dashes : uint8_t { One, Two, Either };
 
 /* An option as it stood on the command line */
 struct Argument {
@@ -100,7 +127,22 @@ template <class State> struct Option {
     void (*apply)(State &, const Argument &) = nullptr;
     std::string_view value; /* what --help calls the value */
     std::string_view help;  /* empty: --help leaves it out */
-    Choices choices;        /* the only values there are, if so */
+    Dashes dashes = Dashes::One;
+    Choices choices; /* the only values there are, if so */
+
+    /* this row, written with two dashes, or with one or two */
+    consteval Option two_dashes() const
+    {
+        Option changed = *this;
+        changed.dashes = Dashes::Two;
+        return changed;
+    }
+    consteval Option either_dash() const
+    {
+        Option changed = *this;
+        changed.dashes = Dashes::Either;
+        return changed;
+    }
 };
 
 /* The rows of one front end's table, a function per form:
@@ -132,6 +174,16 @@ template <class State> class OptionRow
     joined_or_empty(Text name, Apply apply, Text value = "", Text help = "")
     {
         return with_value(Form::JoinedOrEmpty, name, apply, value, help);
+    }
+    static consteval Option<State> equals(Text name, Apply apply,
+                                          Text value = "", Text help = "")
+    {
+        return with_value(Form::Equals, name, apply, value, help);
+    }
+    static consteval Option<State>
+    equals_or_empty(Text name, Apply apply, Text value = "", Text help = "")
+    {
+        return with_value(Form::EqualsOrEmpty, name, apply, value, help);
     }
     static consteval Option<State> separate(Text name, Apply apply,
                                             Text value = "", Text help = "")
@@ -166,24 +218,37 @@ template <class State> class OptionRow
 /* a row of one table: its index there */
 enum class OptionId : uint16_t {};
 
+/* Where a matched option's value is.  Missing is the table's to find, so that no
+   row's function sees a value that is not there */
+enum class ValuePlace : uint8_t { InWord, NextWord, Missing };
+
 /* The row a word is written by.  No option: no row fits */
 template <class State> struct OptionMatch {
     const Option<State> *option = nullptr;
     OptionId id = {};
     Argument argument;
-    bool value_is_next_word = false;
+    ValuePlace value = ValuePlace::InWord;
 };
 
 template <class State, size_t N> class OptionTable
 {
   public:
-    consteval explicit OptionTable(const std::array<Option<State>, N> &given)
-        : rows(given)
+    /* `prefix` is written before every name: "-", or "-f" for a table whose
+       row "wrapv" is spelled -fwrapv and -fno-wrapv */
+    consteval OptionTable(std::string_view prefix,
+                          const std::array<Option<State>, N> &given)
+        : before(prefix), rows(given)
     {
         for (size_t row = 0; row < N; row++) {
-            spelling_add(row, true);
-            if (rows[row].form == Form::Toggle)
-                spelling_add(row, false);
+            const Option<State> &option = rows[row];
+            if (option.name.starts_with('-'))
+                a_name_has_no_dashes();
+            if (option.dashes != Dashes::Two)
+                spelling_add(row, {before, option.name}, true);
+            if (option.dashes != Dashes::One)
+                spelling_add(row, {"-", before, option.name}, true);
+            if (option.form == Form::Toggle)
+                spelling_add(row, {before, "no-", option.name}, false);
         }
         std::sort(spellings.begin(), spellings.begin() + count,
                   spelling_before);
@@ -199,14 +264,20 @@ template <class State, size_t N> class OptionTable
         }
     }
 
-    /* the row of an option, by any of its spellings */
-    consteval OptionId id(std::string_view spelling) const
+    /* the row of an option, by its name */
+    consteval OptionId id(std::string_view name) const
     {
-        for (size_t i = 0; i < count; i++)
-            if (spellings[i].view() == spelling)
-                return OptionId{spellings[i].row};
-        no_option_has_this_spelling();
-        return {};
+        size_t found = N;
+        for (size_t row = 0; row < N; row++) {
+            if (rows[row].name != name)
+                continue;
+            if (found != N)
+                two_options_have_this_name();
+            found = row;
+        }
+        if (found == N)
+            no_option_has_this_name();
+        return OptionId{static_cast<uint16_t>(found)};
     }
 
     /* by the longest spelling that `word` begins with and whose form fits: so
@@ -230,6 +301,18 @@ template <class State, size_t N> class OptionTable
         return {};
     }
 
+    constexpr std::string_view prefix() const
+    {
+        return before;
+    }
+    /* some spelling begins with `start` */
+    consteval bool has_any(std::string_view start) const
+    {
+        for (size_t i = 0; i < count; i++)
+            if (spellings[i].view().starts_with(start))
+                return true;
+        return false;
+    }
     constexpr const std::array<Option<State>, N> &all() const
     {
         return rows;
@@ -270,23 +353,25 @@ template <class State, size_t N> class OptionTable
     static void two_rows_have_one_spelling()
     {
     }
-    static void no_option_has_this_spelling()
+    static void a_name_has_no_dashes()
+    {
+    }
+    static void two_options_have_this_name()
+    {
+    }
+    static void no_option_has_this_name()
     {
     }
 
-    consteval void spelling_add(size_t row, bool on)
+    consteval void spelling_add(size_t row,
+                                std::initializer_list<std::string_view> parts,
+                                bool on)
     {
-        const std::string_view name = rows[row].name;
         Spelling &made = spellings[count++];
         made.row = static_cast<uint16_t>(row);
         made.on = on;
-        if (on)
-            return made.append(name);
-        const size_t family =
-            name.starts_with("-f") || name.starts_with("-m") ? 2 : 1;
-        made.append(text_first(name, family));
-        made.append("no-");
-        made.append(text_after(name, family));
+        for (const std::string_view part : parts)
+            made.append(part);
     }
 
     OptionMatch<State> match_form(const Spelling &spelling,
@@ -299,33 +384,47 @@ template <class State, size_t N> class OptionTable
             .option = &option,
             .id = OptionId{spelling.row},
             .argument = {.word = word, .value = rest, .on = spelling.on}};
+        /* the forms with "=": only the option itself, or a longer word */
+        const bool has_equals = rest.starts_with('=');
+        const std::string_view after_equals = text_after(rest, 1);
         switch (option.form) {
         case Form::Flag:
         case Form::Toggle:
             return rest.empty() ? match : no_match;
         case Form::Joined:
-            return !rest.empty() || word.ends_with('=') ? match : no_match;
+            return rest.empty() ? no_match : match;
         case Form::JoinedOrEmpty:
             return match;
+        case Form::Equals:
+        case Form::EqualsOrEmpty:
+            if (!rest.empty() && !has_equals)
+                return no_match;
+            match.argument.value = after_equals;
+            if (rest.empty() ||
+                (after_equals.empty() && option.form == Form::Equals))
+                match.value = ValuePlace::Missing;
+            return match;
         case Form::Separate:
-            match.value_is_next_word = true;
+            match.value = ValuePlace::NextWord;
             return rest.empty() ? match : no_match;
         case Form::JoinedOrSeparate:
-            match.value_is_next_word = rest.empty();
+            if (rest.empty())
+                match.value = ValuePlace::NextWord;
             return match;
         case Form::EqualsOrSeparate:
-            match.value_is_next_word = rest.empty();
-            if (!rest.empty() && rest.front() != '=')
+            if (!rest.empty() && !has_equals)
                 return no_match;
-            if (!rest.empty())
-                match.argument.value = text_after(rest, 1);
+            match.argument.value = after_equals;
+            if (rest.empty())
+                match.value = ValuePlace::NextWord;
             return match;
         }
         return no_match;
     }
 
+    std::string_view before;
     std::array<Option<State>, N> rows;
-    std::array<Spelling, 2 * N> spellings{};
+    std::array<Spelling, 3 * N> spellings{};
     size_t count = 0;
 };
 

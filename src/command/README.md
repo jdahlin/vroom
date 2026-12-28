@@ -19,15 +19,17 @@ graph and parses the commands in it with these.
 |---|---|
 | `option-table.h` | the forms of an option and the table made of rows at compile time; knows no option |
 | `clang-options.h` | clang's options, one row each |
+| `clang-features.h` | the `-f` options, by bare name; a `-f` word is looked for only here |
 | `gnu-linker-options.cpp` | GNU ld's, behind `-Wl,` and `-Xlinker` |
 | `clang-reading.h` | what the rows write to |
 | `clang.cpp` | the loop over the words, inputs, and what depends on several words |
 | `target-triple.h` | a triple as a `vroom::Target` |
 | `text.h` | cutting text without exceptions |
 
-An option is one row: spelling, form, effect, help.  The `-fno-` spellings, the index
+An option is one row: name, form, effect, help.  The `-fno-` and two-dash spellings, `=` and
+its missing value, the index
 that finds the longest match and the names of a value in `--help` are made from the
-rows by the compiler, and `options.id("-MF")` of an option that does not exist, or two
+rows by the compiler, and `options.id("MT")` of an option that does not exist, or two
 rows with one spelling, do not compile.  A row never looks at another option; that is
 `finish()` in `clang.cpp`.
 

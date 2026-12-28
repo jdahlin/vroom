@@ -17,6 +17,7 @@
 #include "command/clang.h"
 #include "common/vector.h"
 #include "option-table.h"
+#include "text.h"
 
 namespace command::clang
 {
@@ -77,6 +78,9 @@ struct Reading {
                 std::initializer_list<std::string_view> parts);
 };
 
+using R = Reading;
+using Row = OptionRow<Reading>;
+
 /* one word of -Wl, or -Xlinker: GNU ld's options, or an input */
 void linker_word_read(Reading &reading, std::string_view word);
 /* after the last word: an option that waits for its value is an error */
@@ -118,6 +122,57 @@ template <auto Field> void text(Reading &reading, const Argument &argument)
 template <auto Field> void append(Reading &reading, const Argument &argument)
 {
     (reading.*Field).push_back(argument.value);
+}
+
+/* ---- rows whose value is checked ---- */
+
+inline void value_refuse(Reading &reading, const Argument &argument)
+{
+    reading.report(
+        vroom::Severity::Error, "err_drv_invalid_value",
+        {"invalid value '", argument.value, "' in '", argument.word, "'"});
+}
+
+/* the value is a number */
+template <auto Group, auto Field>
+void number(Reading &reading, const Argument &argument)
+{
+    if (!number_parse(argument.value, (reading.*Group).*Field))
+        value_refuse(reading, argument);
+}
+
+/* the value is one of `Names` */
+template <auto Group, auto Field, const auto &Names>
+void choice(Reading &reading, const Argument &argument)
+{
+    const auto *value = value_find(Names, argument.value);
+    if (!value) {
+        value_refuse(reading, argument);
+        return;
+    }
+    (reading.*Group).*Field = *value;
+}
+
+/* the row of an option whose value is one of `Names` */
+template <auto Group, auto Field, const auto &Names>
+consteval Option<Reading> one_of(std::string_view name,
+                                 std::string_view value = {},
+                                 std::string_view help = {})
+{
+    return {.name = name,
+            .form = Form::Equals,
+            .apply = choice<Group, Field, Names>,
+            .value = value,
+            .help = help,
+            .choices = {.names = names_of<Names>.data(),
+                        .count = names_of<Names>.size()}};
+}
+
+/* of several, the one that stops first holds (clang) */
+template <vroom::Action Stop>
+void stop_after(Reading &reading, const Argument & /*argument*/)
+{
+    reading.action = std::min(reading.action, Stop);
 }
 
 /* an input that is a state of the linker's input list, by its place there */
