@@ -243,8 +243,12 @@ struct State {
     };
     std::array<Fold, 8> fold{};
     uint32_t nfold{};
+    /* a value that a round takes from the one before: H's parameter p, or the load p of what the
+       round before stored */
     struct Carry {
-        uint32_t p, next, par, last;
+        uint32_t p, next; /* ... and what makes it for the next round */
+        uint32_t par;     /* VB's: the lanes of `next` in the vector before */
+        uint32_t lanes;   /* ... in this one */
         bool busy;
     };
     std::array<Carry, 8> carry{};
@@ -269,6 +273,8 @@ struct State {
     uint32_t series_count{};
     struct Check {
         uint32_t a, b;
+        bool
+            strict; /* they may not start at one element either: a load passes the store */
     };
     std::array<Check, 8> chk{};
     uint32_t
@@ -1403,7 +1409,7 @@ bool range_pair_add(State *state, uint32_t x, uint32_t y)
     if (state->nchk == 8)
         return vectorize_reject(
             state, "more than 8 pairs of accesses to tell apart at run time");
-    state->chk[state->nchk].a = x, state->chk[state->nchk++].b = y;
+    state->chk[state->nchk++] = {.a = x, .b = y, .strict = false};
     return true;
 }
 
@@ -1466,6 +1472,44 @@ bool reads_memory(const State *state, uint32_t v, uint32_t *budget)
         if (reads_memory(state, *w, budget))
             return true;
     return false;
+}
+
+/* whether store access k may write, in one vector's rounds, an element that load q reads in them.
+   (Where that is asked when the loop is entered, the test has to be strict, then.) */
+bool store_near(State *state, uint32_t q, uint32_t k)
+{
+    const uint32_t store = state->accesses[k].insn;
+
+    if (accesses_distinct(state, q, store))
+        return false;
+    for (auto &check : common::vspan(state->chk.data(), state->nchk)) {
+        const uint32_t other = check.a == k ? check.b : check.a;
+        if ((check.a == k || check.b == k) && other < 64 &&
+            state->accesses[other].insn == q) {
+            check.strict = true;
+            return false;
+        }
+    }
+    /* (the distance is known, dependences_check's) */
+    const Info *s = info_get(state, state->insn(store).a),
+               *a = info_get(state, state->insn(q).a);
+    const int64_t d = (s->constant - a->constant) / s->step;
+    return d < state->vf && -d < static_cast<int64_t>(state->vf);
+}
+
+/* load reads what store wrote in the round before: it takes the value, from its register */
+bool store_forward(State *state, const Access &store, const Access &load)
+{
+    const vir::Insn &from = state->insn(store.insn),
+                    &to = state->insn(load.insn);
+    const int64_t step = info_get(state, to.a)->step;
+    const auto size = static_cast<int64_t>(state->esz);
+
+    if (state->halves || state->words || state->ncarry == state->carry.size() ||
+        state->insn(from.b).type != to.type || (step != size && step != -size))
+        return false;
+    state->carry[state->ncarry++] = {.p = load.insn, .next = from.b};
+    return true;
 }
 
 /* 6.3: every store against every other access.  One object (a symbol, or one pointer value) is
@@ -1547,15 +1591,37 @@ bool dependences_check(State *state)
                          *lt = &state->accesses[i];
             if (d > 0)
                 access = &state->accesses[i], lt = &state->accesses[j];
-            if (access->store && !lt->store)
-                return vectorize_reject(
-                    state, "a value stored and read back 1-3 iterations later");
+            if (access->store && !lt->store) {
+                if (g != 1 || !store_forward(state, *access, *lt))
+                    return vectorize_reject(
+                        state,
+                        "a value stored and read back 1-3 iterations later");
+                continue;
+            }
             if (access->position > lt->position)
                 return vectorize_reject(
                     state,
                     "an access of a later iteration that comes first in the "
                     "body");
         }
+    }
+    return true;
+}
+
+/* the loads that take what the round before stored: no other store may write their element in
+   between */
+bool forwards_check(State *state)
+{
+    for (const auto &carry :
+         common::vspan(state->carry.data(), state->ncarry)) {
+        if (state->insn(carry.p).op != vir::Op::Load)
+            continue;
+        for (uint32_t k = 0; k < state->access_count; k++)
+            if (state->accesses[k].store &&
+                state->insn(state->accesses[k].insn).b != carry.next &&
+                store_near(state, carry.p, k))
+                return vectorize_reject(
+                    state, "a value stored and read back past another store");
     }
     return true;
 }
@@ -2139,32 +2205,46 @@ uint32_t lanes_gather(State *state, const vir::Insn &in, uint32_t a,
     return lanes_join(state, val.data(), in.type);
 }
 
-/* the lanes of a carried value: lane i the previous iteration's (lane i - 1 of its next value) */
-uint32_t carry_lanes(State *state, uint32_t v, vir::Type ty, vir::Type vt)
+/* the last lane of x, then those of y but its last */
+uint32_t lanes_after(State *state, uint32_t x, uint32_t y, vir::Type vt)
 {
-    uint32_t vb = state->vector_body_block, a = 0, b = 0, r = 0;
+    const uint32_t vb = state->vector_body_block;
 
-    for (uint32_t i = 0; i < state->ncarry; i++) {
-        if (state->carry[i].p != v)
-            continue;
-        if (state->carry[i].busy)
-            return vectorize_reject_value(state, "a cyclic carried expression");
-        state->carry[i].busy = true;
-        if (!(a = vector_make(state, state->carry[i].next)))
-            return 0;
-        r = insn_append(state, vb, vir::Op::Vsplat, vt, 0, state->carry[i].par,
-                        0, 0);
-        for (uint32_t lane = 1; lane < state->vf; lane++) {
-            b = insn_append(state, vb, vir::Op::Vextract, ty, 0, a, lane - 1,
-                            0);
-            r = insn_append(state, vb, vir::Op::Vinsert, vt, 0, r, b, lane);
-        }
-        state->carry[i].last = insn_append(state, vb, vir::Op::Vextract, ty, 0,
-                                           a, state->vf - 1, 0);
-        state->carry[i].busy = false;
-        break;
+    if (state->x64) {
+        std::array<uint32_t, 4> choices = {}; /* 16 bytes of x and y */
+        for (uint32_t k = 0; k < 16; k++)
+            choices[k / 4] |= (k + 16 - state->esz) << (8 * (k % 4));
+        const uint32_t list = vir::extra_add(state->f, choices.data(), 4);
+        return insn_append(state, vb, vir::Op::Vshuffle, vt, 0, x, y, list);
+    }
+    const vir::Type ty = vir::type_element(vt);
+    uint32_t lane =
+        insn_append(state, vb, vir::Op::Vextract, ty, 0, x, state->vf - 1, 0);
+    uint32_t r = insn_append(state, vb, vir::Op::Vsplat, vt, 0, lane, 0, 0);
+    for (uint32_t k = 1; k < state->vf; k++) {
+        lane = insn_append(state, vb, vir::Op::Vextract, ty, 0, y, k - 1, 0);
+        r = insn_append(state, vb, vir::Op::Vinsert, vt, 0, r, lane, k);
     }
     return r;
+}
+
+/* the lanes of a carried value: lane i the previous iteration's (lane i - 1 of its next value);
+   0 with no reason: v is no such value */
+uint32_t carry_lanes(State *state, uint32_t v, vir::Type vt)
+{
+    for (auto &carry : common::vspan(state->carry.data(), state->ncarry)) {
+        if (carry.p != v)
+            continue;
+        if (carry.busy)
+            return vectorize_reject_value(state, "a cyclic carried expression");
+        carry.busy = true;
+        carry.lanes = vector_make(state, carry.next);
+        carry.busy = false;
+        if (!carry.lanes)
+            return 0;
+        return lanes_after(state, carry.par, carry.lanes, vt);
+    }
+    return 0;
 }
 
 /* the lanes of `m < w ? 0 : m - w` (clamped_sub_match) */
@@ -2224,7 +2304,7 @@ uint32_t recurrence_load_lanes(State *state, uint32_t v, const vir::Insn &in,
         return vectorize_reject_value(state, "an indexed recurrence load");
     for (uint32_t k = 0; k < state->access_count; k++)
         if (state->accesses[k].store && state->accesses[k].position < pos &&
-            !accesses_distinct(state, v, state->accesses[k].insn))
+            store_near(state, v, k))
             return vectorize_reject_value(
                 state, "a recurrence load that may cross a store");
     bool rev = false;
@@ -2669,6 +2749,8 @@ uint32_t vec_lanes(State *state, uint32_t v, vir::Type vt)
         return insn_append(state, vb, vir::Op::Vbitsel, vt, 0, a, b, c);
     }
     case vir::Op::Load:
+        if ((a = carry_lanes(state, v, vt)) || state->why)
+            return a;
         return recurrence_load_lanes(state, v, in, vt);
     default: /* (a load: made where the scalar loop has it) */
         return vectorize_reject_value(state, "a lane used before it is made");
@@ -2713,7 +2795,7 @@ uint32_t vector_make(State *state, uint32_t v)
                         step_vector(state, x->step), 0);
         break;
     case Kind::Carry:
-        r = carry_lanes(state, v, ty, vt);
+        r = carry_lanes(state, v, vt);
         break;
     case Kind::Vec:
         r = vec_lanes(state, v, vt);
@@ -3495,7 +3577,7 @@ bool header_parameter_classify(State *state, uint32_t p)
                (insn.op == vir::Op::Load || insn.op == vir::Op::Fmul ||
                 insn.op == vir::Op::Fadd || insn.op == vir::Op::Fsub ||
                 insn.op == vir::Op::Bparam)) {
-        state->carry[state->ncarry++] = {.p = p, .next = nx, .busy = false};
+        state->carry[state->ncarry++] = {.p = p, .next = nx};
         r.kind = Kind::Carry;
     } else if (ty == vir::Type::F32 || ty == vir::Type::F64) {
         return vectorize_reject(state,
@@ -3824,12 +3906,23 @@ uint32_t body_parameters_make(State *state, uint32_t nv)
             parameter_new(state, vb, f->insns[p].type,
                           incoming(state, p, state->predecessor), 0, 0);
     }
-    for (uint32_t i = 0; i < state->ncarry; i++) {
-        uint32_t p = state->carry[i].p;
+    for (auto &carry : common::vspan(state->carry.data(), state->ncarry)) {
+        const uint32_t vph = state->vector_header_block;
+        const vir::Insn &in = f->insns[carry.p];
+        const vir::Type lanes = vector_type(state, in.type);
+        uint32_t first = 0;
 
-        state->carry[i].par =
-            parameter_new(state, vb, f->insns[p].type,
-                          incoming(state, p, state->predecessor), 0, 0);
+        if (in.op == vir::Op::Load) { /* (the first round reads it) */
+            const uint32_t address = scalar_make(state, in.a, Mode::T0);
+            if (!address)
+                return 0;
+            first = insn_append(state, vph, vir::Op::Load, in.type, in.flags,
+                                address, in.b, 0);
+        } else {
+            first = incoming(state, carry.p, state->predecessor);
+        }
+        first = insn_append(state, vph, vir::Op::Vsplat, lanes, 0, first, 0, 0);
+        carry.par = parameter_new(state, vb, lanes, first, 0, 0);
     }
     return cnt;
 }
@@ -4133,6 +4226,11 @@ bool load_build(State *state, uint32_t q, const vir::Insn &in)
         state->infos[q].lanes = x;
         return x != 0;
     }
+    if ((x = carry_lanes(state, q, vector_type(state, in.type))) ||
+        state->why) {
+        state->infos[q].lanes = x;
+        return x != 0;
+    }
     if (!(a = address_make(state, q, &rev)))
         return false;
     int64_t stride = info_get(state, in.a)->step;
@@ -4329,6 +4427,11 @@ uint32_t round_parameters_make(State *state, uint32_t round, uint32_t *from,
         else
             to[n++] = reduction.accumulator_next;
     }
+    for (const auto &carry :
+         common::vspan(state->carry.data(), state->ncarry)) {
+        from[n] = carry.par;
+        to[n++] = carry.lanes;
+    }
     return n;
 }
 
@@ -4359,8 +4462,11 @@ void body_unroll(State *state)
             return;
         body[nb++] = v;
     }
+    std::array<uint32_t, 8> first_lanes = {};
     for (uint32_t r = 0; r < state->reduction_count; r++)
         first_next[r] = state->reductions[r].accumulator_next;
+    for (uint32_t k = 0; k < state->ncarry; k++)
+        first_lanes[k] = state->carry[k].lanes;
     for (uint32_t round = 1; round < state->unroll; round++) {
         uint32_t n =
             round_parameters_make(state, round, from.data(), to.data());
@@ -4394,6 +4500,10 @@ void body_unroll(State *state)
                         reduction.accumulator_next = to[m];
                     break;
                 }
+        for (uint32_t k = 0; k < state->ncarry; k++)
+            for (uint32_t m = params; m < n; m++)
+                if (from[m] == first_lanes[k])
+                    state->carry[k].lanes = to[m];
     }
     state->unrolled = true;
 }
@@ -4533,7 +4643,9 @@ bool join_build(State *state, uint32_t *jp)
         for (const auto &entry :
              common::vspan(state->carry.data(), state->ncarry))
             if (entry.p == p)
-                fin = entry.last;
+                fin = insn_append(state, state->vector_exit_block,
+                                  vir::Op::Vextract, f->insns[p].type, 0,
+                                  entry.lanes, state->vf - 1, 0);
         for (const auto &entry : state->fold_range())
             if (entry.p == p)
                 fin = entry.last;
@@ -4552,10 +4664,12 @@ bool join_build(State *state, uint32_t *jp)
  * decides, as LLVM's diff checks do, in place of the ranges of the whole loop (which overlap
  * whenever the arrays do, though the accesses are many elements apart).  *hit is the test (1:
  * keep the scalar loop), or 0 when the pair needs the ranges; false on failure.
- * The distance in elements: 0 is the same element (decided statically), |d| >= vf is far enough
- * (dependences_check's rule). */
-bool distance_check_build(State *state, uint32_t x, uint32_t y, uint32_t *hit)
+ * The distance in elements: 0 is the same element (decided statically; not where a load passes the
+ * store, `strict`), |d| >= vf is far enough (dependences_check's rule). */
+bool distance_check_build(State *state, const State::Check &check,
+                          uint32_t *hit)
 {
+    const uint32_t x = check.a, y = check.b;
     uint32_t vph = state->vector_header_block;
 
     *hit = 0;
@@ -4583,6 +4697,10 @@ bool distance_check_build(State *state, uint32_t x, uint32_t y, uint32_t *hit)
     uint32_t close = insn_append(
         state, vph, vir::Op::Icmp, vir::Type::I32, 6, shifted,
         constant_integer(state, vph, vir::Type::I64, 2 * bytes - 1), 0);
+    if (check.strict) {
+        *hit = close;
+        return close != 0;
+    }
     uint32_t apart =
         insn_append(state, vph, vir::Op::Icmp, vir::Type::I32, 1, d,
                     constant_integer(state, vph, vir::Type::I64, 0), 0);
@@ -4624,8 +4742,7 @@ bool header_checks_build(State *state, uint32_t nv, NewTerminator *terminator)
         uint32_t l0 = 0, h0 = 0, l1 = 0, h1 = 0;
         uint32_t hit = 0;
 
-        if (!distance_check_build(state, state->chk[i].a, state->chk[i].b,
-                                  &hit))
+        if (!distance_check_build(state, state->chk[i], &hit))
             return false;
         if (hit) { /* one stride and one element size: the starts' distance decides */
             if (any) {
@@ -4700,7 +4817,7 @@ uint32_t rounds_choose(State *state)
     uint32_t sums = 0, size = 0, stores = 0;
 
     state->sums_split = false;
-    if (state->ncarry || state->nfold || state->rest)
+    if (state->nfold || state->rest)
         return 1;
     for (const auto &reduction :
          common::vspan(state->reductions.data(), state->reduction_count))
@@ -4848,7 +4965,7 @@ bool loop_vectorize(State *state)
     if (!strided_lanes_pay(state))
         return vectorize_reject(
             state, "more work to take the lanes apart than they save");
-    if (!dependences_check(state))
+    if (!dependences_check(state) || !forwards_check(state))
         return false;
     if (state->rest && state->nchk)
         return vectorize_reject(state,
@@ -4887,15 +5004,14 @@ bool loop_vectorize(State *state)
         return false;
     if (!body_build(state))
         return false;
-    for (uint32_t i = 0; i < state->ncarry; i++) {
-        if (!state->carry[i].last && !vector_make(state, state->carry[i].p))
+    for (uint32_t i = 0; i < state->ncarry; i++)
+        if (!state->carry[i].lanes && !vector_make(state, state->carry[i].p))
             return false;
-        parameter_operand_set(state, state->carry[i].par, 1,
-                              state->carry[i].last);
-    }
     if (!folds_build(state) || !latch_build(state, cnt, &term[2]) ||
         !join_build(state, jp.data()))
         return false;
+    for (const auto &carry : common::vspan(state->carry.data(), state->ncarry))
+        parameter_operand_set(state, carry.par, 1, carry.lanes);
     term[3] = NewTerminator{
         .op = vir::Op::Br, .x = state->join_block, .y = 0, .z = 0};
     if (!header_checks_build(state, nv, &term[1]))
