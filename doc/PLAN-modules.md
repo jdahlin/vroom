@@ -244,7 +244,7 @@ CMake goes from 3.25 to 3.28 at least, for `FILE_SET CXX_MODULES`.
   - MSVC 19.52 (`cl` under Wine, the flags of `cmake/flags.cmake`) compiles `vir`, `diag`, `obj` and what
     imports them.
   - Next: `as`, `pp`, `driver`, `ld`, `codegen`, the C front end; `common` and `port` last, for they have most
-    macros (about 100) and every file includes them.  `vtest --check layering` does not read `import` yet.
+    macros (about 100) and every file includes them.  `vtest --check layering` reads `import NAME;` and `.cppm` files.
   - Windows: nothing may come before `module;`, so a module unit has no forced `host/posix.h` (only `cl` allows one);
     `port`'s Windows headers include what they use (`common` may not include it: it has `<windows.h>`).
 - `as` done: `as:internal`, and `as:x64` for what the x86-64 instruction families share (`x64as.h` before).
