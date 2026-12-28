@@ -91,6 +91,15 @@ inline constexpr System macos = {
     .libraries = "/usr/lib ",
     .dynamic_linker = ""};
 
+inline constexpr System windows = {
+    .target = "x86_64-pc-windows-msvc",
+    .sysroot = "",
+    .files = "/VS/VC/Tools/MSVC/14.44.35207/include/vcruntime.h /VS/VC/Tools/MSVC/14.44.35207/atlmfc/include/afx.h /VS/VC/Tools/MSVC/14.44.35207/lib/x64/msvcrt.lib /VS/VC/Tools/MSVC/14.44.35207/atlmfc/lib/x64/mfc.lib /Kits/Include/10.0.22621.0/ucrt/stdio.h /Kits/Include/10.0.22621.0/shared/winerror.h /Kits/Include/10.0.22621.0/um/windows.h /Kits/Include/10.0.22621.0/winrt/a.h /Kits/Include/10.0.22621.0/cppwinrt/a.h /Kits/Include/10.0.26100.0/ucrt/stdio.h /Kits/Include/10.0.26100.0/shared/winerror.h /Kits/Include/10.0.26100.0/um/windows.h /Kits/Include/10.0.26100.0/winrt/a.h /Kits/Include/10.0.26100.0/cppwinrt/a.h /Kits/Lib/10.0.22621.0/ucrt/x64/a.lib /Kits/Lib/10.0.22621.0/um/x64/a.lib /Kits/Lib/10.0.26100.0/ucrt/x64/a.lib /Kits/Lib/10.0.26100.0/um/x64/a.lib /vroom/include/stddef.h ",
+    .cxx_headers = "S:/vroom/include S:/VS/VC/Tools/MSVC/14.44.35207/include S:/VS/VC/Tools/MSVC/14.44.35207/atlmfc/include S:/Kits/Include/10.0.26100.0/ucrt S:/Kits/Include/10.0.26100.0/shared S:/Kits/Include/10.0.26100.0/um S:/Kits/Include/10.0.26100.0/winrt S:/Kits/Include/10.0.26100.0/cppwinrt ",
+    .c_headers = "S:/vroom/include S:/VS/VC/Tools/MSVC/14.44.35207/include S:/VS/VC/Tools/MSVC/14.44.35207/atlmfc/include S:/Kits/Include/10.0.26100.0/ucrt S:/Kits/Include/10.0.26100.0/shared S:/Kits/Include/10.0.26100.0/um S:/Kits/Include/10.0.26100.0/winrt S:/Kits/Include/10.0.26100.0/cppwinrt ",
+    .libraries = "/VS/VC/Tools/MSVC/14.44.35207/lib/x64 /VS/VC/Tools/MSVC/14.44.35207/atlmfc/lib/x64 /Kits/Lib/10.0.26100.0/ucrt/x64 /Kits/Lib/10.0.26100.0/um/x64 ",
+    .dynamic_linker = ""};
+
 inline constexpr auto expectations = std::to_array<Expected>({
     Expected{.system = &debian,
              .command = "clang++ x.cc",
@@ -217,6 +226,18 @@ inline constexpr auto expectations = std::to_array<Expected>({
              .link = "OBJECT -lSystem "},
     Expected{.system = &macos,
              .command = "clang++ x.cc -pthread",
-             .link = "OBJECT -lc++ -lSystem "}});
+             .link = "OBJECT -lc++ -lSystem "},
+    Expected{.system = &windows,
+             .command = "clang++ x.cc",
+             .link = "OBJECT -llibcmt -loldnames "},
+    Expected{.system = &windows,
+             .command = "clang x.c",
+             .link = "OBJECT -llibcmt -loldnames "},
+    Expected{.system = &windows,
+             .command = "clang++ x.cc -shared",
+             .link = "OBJECT -llibcmt -loldnames "},
+    Expected{.system = &windows,
+             .command = "clang++ x.cc -nostdlib",
+             .link = "OBJECT "}});
 
 #endif

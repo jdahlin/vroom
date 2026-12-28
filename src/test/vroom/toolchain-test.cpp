@@ -70,9 +70,15 @@ Prepared prepare(vroom::Session &session, std::string_view command,
     List<std::string_view> words;
     words_split(command, words);
     words.push_back("-resource-dir=/vroom");
+    /* (a registry of its own; without one, the environment is asked) */
+    static constexpr std::string_view studio = "/VS";
+    vroom::WindowsPlaces places;
+    if (environment.empty())
+        places = {.visual_studios = {&studio, &studio + 1}, .kits = "/Kits"};
     command::ParsedCommand parsed = command::parse(
         command::Dialect::Clang,
-        {.words = words, .environment = environment, .directory = "/work", .default_target = target});
+        {.words = words, .environment = environment, .directory = "/work", .default_target = target,
+         .windows = places});
     if (parsed.invocation())
         return session.prepare(std::move(*parsed.invocation()));
     Prepared failed;
@@ -393,6 +399,58 @@ void finds_an_sdk()
           "none at all is said by the link");
 }
 
+/* the newest that is whole, of what the registry does not know */
+void finds_visual_studio()
+{
+    static constexpr std::string_view target = "x86_64-pc-windows-msvc";
+#define STUDIO "C:/Program Files/Microsoft Visual Studio/"
+#define KITS "C:/Program Files/Windows Kits/10/"
+    static constexpr vroom::GivenFile installed[] = {
+        {.path = STUDIO "2022/Community/VC/Tools/MSVC/14.9.1/include/"
+                        "vcruntime.h"},
+        {.path = STUDIO "2022/BuildTools/VC/Tools/MSVC/14.44.3/include/"
+                        "vcruntime.h"},
+        {.path = STUDIO "18/Community/VC/Tools/MSVC/14.50.1/bin/cl.exe"},
+        {.path = STUDIO "Installer/setup.exe"},
+        {.path = KITS "Include/10.0.26100.0/ucrt/stdio.h"},
+        {.path = KITS "Include/10.0.9.0/ucrt/stdio.h"},
+        {.path = KITS "Include/10.0.9.0/shared/winerror.h"},
+        {.path = KITS "Include/10.0.9.0/um/windows.h"},
+        {.path = KITS "Lib/10.0.9.0/ucrt/x64/ucrt.lib"},
+        {.path = KITS "Lib/10.0.9.0/um/x64/kernel32.lib"}};
+#undef STUDIO
+#undef KITS
+    vroom::Session session(
+        {.system = {.directory = "/work", .given = installed, .disk = false}});
+    static constexpr command::EnvironmentVariable programs[] = {
+        {.name = "ProgramFiles", .value = R"(C:\Program Files\)"}};
+    const Prepared found = prepare(session, "clang x.c", target, programs);
+    check(found.status == vroom::Status::Ok, "a link has all it needs");
+    const vroom::Toolchain &toolchain = *found.value.toolchain;
+    check(toolchain.headers.size() == 4 &&
+              toolchain.headers[0].directory.path.contains("/14.44.3/") &&
+              toolchain.headers[1].directory.path.contains("/10.0.9.0/"),
+          "the newest tools and SDK that are whole");
+    uint32_t reasons = 0;
+    for (const vroom::Candidate &candidate : toolchain.candidates)
+        reasons += candidate.lacks == "include/vcruntime.h" ||
+                   candidate.lacks == "shared/winerror.h";
+    check(reasons == 2, "what the newer ones lack");
+
+    static constexpr command::EnvironmentVariable prompt[] = {
+        {.name = "INCLUDE", .value = R"(C:\vc\include;C:\sdk\ucrt\;)"},
+        {.name = "LIB", .value = R"(C:\vc\lib)"}};
+    const Machine machine("C:/vc/include/a.h C:/sdk/ucrt/a.h C:/vc/lib/a.lib");
+    vroom::Session developer({.system = machine.source()});
+    const Prepared said = prepare(developer, "clang x.c", target, prompt);
+    check(said.status == vroom::Status::Ok &&
+              said.value.toolchain->headers.size() == 2 &&
+              said.value.toolchain->headers[1].directory.path ==
+                  "C:/sdk/ucrt" &&
+              said.value.toolchain->library_directories.size() == 1,
+          "INCLUDE and LIB are used as they are");
+}
+
 /* ---- this machine ---- */
 
 const char *verdict_name(vroom::Verdict verdict)
@@ -469,5 +527,6 @@ int main(int argc, char **argv)
     says_what_is_missing();
     knows_c_libraries();
     finds_an_sdk();
+    finds_visual_studio();
     return failures != 0;
 }

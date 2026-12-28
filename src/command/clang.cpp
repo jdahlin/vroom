@@ -236,11 +236,61 @@ static void machine_check(Reading &reading, std::string_view triple)
             "-fpatchable-function-entry";
 }
 
+/* "C:\\a;C:\\b", with slashes */
+static common::VspanRange<const std::string_view>
+windows_list_read(std::string_view value, vroom::Storage &storage)
+{
+    common::Owned<common::vector<char>> text;
+    text.append_range(value);
+    for (char &c : text)
+        if (c == '\\')
+            c = '/';
+    std::string_view rest = storage.text_copy({text.data(), text.size()});
+    common::Owned<common::vector<std::string_view>> paths;
+    while (!rest.empty()) {
+        std::string_view path = text_cut(rest, ';');
+        while (path.ends_with('/'))
+            path.remove_suffix(1);
+        if (!path.empty())
+            paths.push_back(path);
+    }
+    return storage.array_copy<std::string_view>(paths);
+}
+
+/* what the environment says of where a Windows' parts are */
+static void windows_places_read(vroom::WindowsPlaces &places,
+                                vroom::Storage &storage,
+                                const CommandLine &line)
+{
+    common::Owned<common::vector<std::string_view>> programs;
+    for (const EnvironmentVariable &variable : line.environment) {
+        const bool is_programs = variable.name == "ProgramFiles" ||
+                                 variable.name == "ProgramFiles(x86)";
+        if (is_programs)
+            programs.append_range(windows_list_read(variable.value, storage));
+        else if (variable.name == "INCLUDE")
+            places.include_directories =
+                windows_list_read(variable.value, storage);
+        else if (variable.name == "LIB")
+            places.library_directories =
+                windows_list_read(variable.value, storage);
+    }
+    common::Owned<common::vector<std::string_view>> studios;
+    for (const std::string_view studio : line.windows.visual_studios)
+        studios.push_back(storage.text_copy(studio));
+    places.visual_studios = storage.array_copy<std::string_view>(studios);
+    places.kits = storage.text_copy(line.windows.kits);
+    places.program_files = storage.array_copy<std::string_view>(programs);
+}
+
 /* what the environment says of where the target's system is */
 static void places_read(Reading &reading, const CommandLine &line)
 {
     vroom::Storage &storage = reading.invocation.storage;
     vroom::ToolchainRequest &toolchain = reading.toolchain();
+    if (toolchain.target.system == vroom::System::Windows &&
+        toolchain.target.abi == vroom::Abi::Microsoft)
+        windows_places_read(toolchain.windows, storage, line);
     for (const EnvironmentVariable &variable : line.environment) {
         /* (clang ignores one that cannot be an SDK of its own) */
         if (toolchain.target.system == vroom::System::Darwin &&

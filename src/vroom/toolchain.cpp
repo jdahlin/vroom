@@ -103,6 +103,11 @@ Result<Toolchain> toolchain_find(const ToolchainRequest &request, Files &files)
         darwin_find(request, search, found);
         break;
     case System::Windows:
+        if (request.target.abi == Abi::Microsoft) {
+            msvc_find(request, search, found);
+            break;
+        }
+        [[fallthrough]];
     case System::Wasi:
     case System::Emscripten:
         result.status =
@@ -256,6 +261,9 @@ Result<RuntimeInputs> toolchain_runtime(const Toolchain &toolchain,
         darwin_runtime(link, list);
         break;
     case System::Windows:
+        if (toolchain.target.abi == Abi::Microsoft)
+            msvc_runtime(link, list);
+        break;
     case System::Wasi:
     case System::Emscripten:
     case System::None:

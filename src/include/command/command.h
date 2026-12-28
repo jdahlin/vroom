@@ -40,7 +40,10 @@ struct CommandLine {
     std::string_view directory; /* absolute; what relative paths start from */
     std::string_view default_target; /* a triple, when no option names one */
     std::string_view resource_directory; /* vroom's own headers */
-    int64_t now = 0;                     /* seconds since 1970 */
+    /* the registry's answer, of vroom::windows_places_find; what INCLUDE, LIB
+       and ProgramFiles say is added from `environment` */
+    vroom::WindowsPlaces windows;
+    int64_t now = 0; /* seconds since 1970 */
 };
 
 /* a question a command asks in place of a compile */
