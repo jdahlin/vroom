@@ -510,9 +510,9 @@ static uint32_t vector_x86_operator(cc::Context *c, const X86LaneOperation &of,
     /* (32 bytes: one AVX2 instruction or one a half, as the function's
        features say; 64 bytes stay vector operations) */
     const uint64_t size = cc::type_size(c, vt);
-    const cc::AstQualifiedType element = AST_TYPE(c, vt)->base;
+    const cc::AstQualifiedType element = cc::type_at(c, vt)->base;
     const uint64_t lane = cc::type_size(c, element);
-    if (!CC_X86_64(c) || (size != 16 && size != 32) || lane > 2)
+    if (!cc::target_is_x86_64(c) || (size != 16 && size != 32) || lane > 2)
         return 0;
     const char *name = of.unsigned_bytes;
     if (lane == 2)

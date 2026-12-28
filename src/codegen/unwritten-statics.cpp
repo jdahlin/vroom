@@ -17,6 +17,7 @@
 module;
 
 #include <stdint.h>
+#include <stdlib.h>
 
 module codegen;
 
@@ -126,8 +127,7 @@ bool is_plain_scalar(cc::Unit *c, const SymbolInfo &y)
            !(y.flags & (cc::AstSymbolFlagThread | cc::AstSymbolFlagWeak |
                         cc::AstSymbolFlagLinkonce)) &&
            !y.attributes->section && !y.attributes->alias &&
-           !(AST_QUALIFIED_TYPE_QUALIFIERS(y.type) &
-             cc::AstQualifierVolatile) &&
+           !(cc::ast_type_qualifiers(y.type) & cc::AstQualifierVolatile) &&
            !(ast_type(c, y.type)->flags & cc::AstTypeFlagAtomic) &&
            (codegen_type_is_integer(c, y.type) ||
             codegen_type_is_pointer(c, y.type) || kind == cc::AstTypeFloat ||
@@ -154,7 +154,7 @@ bool is_constant(cc::Unit *c, uint32_t s)
 
     return y.body && !y.raw && !c->prebuilt_functions &&
            is_plain_scalar(c, y) && !codegen_symbol_is_local_variable(c, s) &&
-           (AST_QUALIFIED_TYPE_QUALIFIERS(y.type) & cc::AstQualifierConst);
+           (cc::ast_type_qualifiers(y.type) & cc::AstQualifierConst);
 }
 
 } // namespace
@@ -191,8 +191,7 @@ uint8_t *codegen_unwritten_statics(cc::Unit *c)
         if (y.raw)
             for (const cc::RawRelocation &r :
                  common::vspan(y.raw->relocations, y.raw->relocation_count))
-                if (reference_kind(r.reference) ==
-                    CodegenReferenceSymbol)
+                if (reference_kind(r.reference) == CodegenReferenceSymbol)
                     scan.symbol(reference_index(r.reference));
     }
     /* now the opposite (the first declaration, canonical, has the lowest number) */

@@ -174,9 +174,9 @@ bool is_unicode_white_space(uint32_t code_point);
 /* [ext:gnu_asm_labels] the general register a local register variable's
    asm label names (ext/gnu/register-names.cpp): its number, or one of
    these */
-constexpr int gnu_register_unknown = -1;
-constexpr int gnu_register_other = -2;
-constexpr int gnu_register_foreign = -3;
+inline constexpr int gnu_register_unknown = -1;
+inline constexpr int gnu_register_other = -2;
+inline constexpr int gnu_register_foreign = -3;
 int gnu_register_variable_number(bool x64, const char *name,
                                        size_t length);
 

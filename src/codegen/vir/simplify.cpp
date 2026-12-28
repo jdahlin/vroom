@@ -1,6 +1,7 @@
 /* What the simplifier on VIR (vir/pass/simplify.cpp) asks the compiler: vir::SimplifyHost. */
 module;
 
+#include <array>
 #include <bit>
 #include <stdint.h>
 #include <string.h>
@@ -79,9 +80,9 @@ static const char *virbuild_library_callee(CodegenContext *e,
     if (const vir::MathFunction *m = codegen_math_function(e->unit, c, index))
         return m->name;
     /* (C's builtins, which name the run-time library's: library-function.cpp) */
-    if (CODEGEN_IDENTIFIER_IS(y.name_id, "__builtin_powi"))
+    if (codegen_identifier_is(y.name_id, "__builtin_powi"))
         return "__powidf2";
-    if (CODEGEN_IDENTIFIER_IS(y.name_id, "__builtin_powif"))
+    if (codegen_identifier_is(y.name_id, "__builtin_powif"))
         return "__powisf2";
     /* (a definition in this unit is what runs after inlining, as clang) */
     if ((y.flags & cc::AstSymbolFlagDefined) || y.body ||
@@ -107,13 +108,13 @@ static const char *virbuild_library_callee(CodegenContext *e,
         return "calloc";
     if (codegen_identifier_is(y.name_id, "free"))
         return "free";
-    if (CODEGEN_IDENTIFIER_IS(y.name_id, "pow"))
+    if (codegen_identifier_is(y.name_id, "pow"))
         return "pow";
-    if (CODEGEN_IDENTIFIER_IS(y.name_id, "powf"))
+    if (codegen_identifier_is(y.name_id, "powf"))
         return "powf";
-    if (CODEGEN_IDENTIFIER_IS(y.name_id, "__powidf2"))
+    if (codegen_identifier_is(y.name_id, "__powidf2"))
         return "__powidf2";
-    if (CODEGEN_IDENTIFIER_IS(y.name_id, "__powisf2"))
+    if (codegen_identifier_is(y.name_id, "__powisf2"))
         return "__powisf2";
     return nullptr;
 }
@@ -428,7 +429,7 @@ static bool virbuild_initial_value(CodegenContext *e, const SymbolInfo &y,
     *data = {.is_address = true,
              .reference =
                  reference_make(CodegenReferenceSymbol,
-                                        codegen_symbol_canonical(c, value.sym)),
+                                codegen_symbol_canonical(c, value.sym)),
              .value = static_cast<int64_t>(value.i)};
     return true;
 }
@@ -438,8 +439,8 @@ bool virbuild_has_known_data(const CodegenContext *e, uint32_t reference)
 {
     const uint8_t *unwritten = e->unit->unwritten_statics;
 
-    return (reference_kind(reference) == CodegenReferenceSymbol &&
-            unwritten && unwritten[reference_index(reference)]) ||
+    return (reference_kind(reference) == CodegenReferenceSymbol && unwritten &&
+            unwritten[reference_index(reference)]) ||
            virbuild_is_constant_object(e->compile_context, reference);
 }
 

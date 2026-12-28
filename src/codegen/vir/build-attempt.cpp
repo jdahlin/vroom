@@ -179,15 +179,15 @@ static void virbuild_function_name_get(CodegenContext *e, uint32_t s, char *o,
    a static one called once; the same for one measured once it is optimized
    (virbuild_inline_cost_measure), as clang's 225 and 325 of 5 an
    instruction, and the largest that is; and where a caller stops growing */
-constexpr uint32_t INLINE_COST_MAX = 30;
-constexpr uint32_t INLINE_COST_DECLARED_MAX = 80;
-constexpr uint32_t INLINE_COST_ONCE_MAX = 2000;
-constexpr uint32_t INLINE_COST_OPTIMIZED_MAX = 45;
-constexpr uint32_t INLINE_COST_OPTIMIZED_DECLARED_MAX = 65;
+static constexpr uint32_t INLINE_COST_MAX = 30;
+static constexpr uint32_t INLINE_COST_DECLARED_MAX = 80;
+static constexpr uint32_t INLINE_COST_ONCE_MAX = 2000;
+static constexpr uint32_t INLINE_COST_OPTIMIZED_MAX = 45;
+static constexpr uint32_t INLINE_COST_OPTIMIZED_DECLARED_MAX = 65;
 /* what a call saves of its callee is asked up to this many times the largest */
-constexpr uint32_t INLINE_SITE_FACTOR = 4;
-constexpr uint32_t INLINE_COST_MEASURED_MAX = 1000;
-constexpr uint32_t INLINE_CALLER_MAX = 40000;
+static constexpr uint32_t INLINE_SITE_FACTOR = 4;
+static constexpr uint32_t INLINE_COST_MEASURED_MAX = 1000;
+static constexpr uint32_t INLINE_CALLER_MAX = 40000;
 /* ... for always_inline calls */
 static constexpr uint32_t INLINE_CALLER_ALWAYS_MAX = 1000000;
 static constexpr uint32_t INLINE_ROUNDS = 64;

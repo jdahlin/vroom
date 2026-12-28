@@ -84,7 +84,7 @@ static bool virbuild_pass_x86_population(CodegenContext *e)
         return false;
     const bool changed = codegen::x64_vir_population_expand(&e->vir_builder->f);
     if (vir::is_failed())
-        virbuild_fail(e, VIRBUILD_FAILURE(build_failed));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureBuildFailed));
     return changed;
 }
 
