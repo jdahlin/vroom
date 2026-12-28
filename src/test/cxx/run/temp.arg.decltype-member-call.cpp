@@ -25,6 +25,30 @@ static_assert(Named<decltype(s)::T()>::value == 1);
 static_assert(chosen<decltype(s)::size()>() == 13);
 static_assert(chosen<decltype(s)::T()>() == 21);
 
+/* what follows the () makes it a type-id only */
+template <class T, class U> struct Same {
+    static constexpr bool value = false;
+};
+template <class T> struct Same<T, T> {
+    static constexpr bool value = true;
+};
+static_assert(Same<decltype(s)::T() const, int() const>::value);
+static_assert(Same<decltype(s)::T() volatile, int() volatile>::value);
+static_assert(Same<decltype(s)::T() const &, int() const &>::value);
+static_assert(Same<decltype(s)::T() &&, int() &&>::value);
+static_assert(Same<decltype(s)::T() noexcept, int() noexcept>::value);
+/* ... and an operator an expression only */
+static_assert(Value<decltype(s)::size() == 3>::value == 1);
+/* the argument's end may be the >> or the ellipsis */
+static_assert(Named<Value<decltype(s)::size()>>::value == 0);
+template <int... N> struct Values {
+    static constexpr int count = sizeof...(N);
+};
+template <class... U> struct Expanded {
+    using type = Values<decltype(U())::size()...>;
+};
+static_assert(Expanded<S, S>::type::count == 2);
+
 /* (a dependent one) */
 template <class U> int in_template(U u)
 {
