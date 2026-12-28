@@ -511,11 +511,9 @@ by its effect, whoever found it and however sure it is.
 - [ ] **R24-168 What is left of the first shared C++ prefix.**  vbuild shares headers by a fork at the boundary now
   (doc/PLAN-header-sharing.md).  `share_from` in the lexer and parser and `stable-array.h`'s snapshots have no caller.
   Delete them.  *Validate:* the build, `vtest cxx-run`.
-- [ ] **R24-196 vbuild: compile shared files alone too, and compare.**  A fact that sema2 does not tell the header
-  sharing (`prefix-fact.h`) gives a wrong object that nothing reports.  `vbuild -d check-shared[=N]` would compile every
-  Nth shared file alone as well and fail the edge when object, depfile or output differ.  Before `--share-headers` is the
-  default.  *Validate:* a rule of `unit-watch.cpp` left out makes `vtest vbuild-boundary`'s builds fail with it, whatever
-  the fixture says it expects.
+- [x] **R24-196 vbuild: compile shared files alone too, and compare.** `--verify-shared[=N%]`
+  compares accepted results with standalone compiles. The generic CI suite runs full verification
+  in `vtest vbuild-boundary`, including the grouped C++ run cases.
 - [ ] **R24-197 vbuild on macOS.**  It has never built there (`pipe2`, `/proc/self/exe`, `st_mtim`; no job builds the
   target); header sharing adds `memfd_create`, `SOCK_SEQPACKET` and `/proc/self/status`.  *Validate:* the target in
   `macos.yml`, `vtest vbuild-boundary` there.

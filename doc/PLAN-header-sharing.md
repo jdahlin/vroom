@@ -1,6 +1,6 @@
 # Header sharing in vbuild
 
-Status (2026-12-27): built (HS0-HS5).  Not run in CI yet; open points at the end.  Why it is
+Status (2026-12-27): built (HS0-HS5).  The generic CI suite verifies shared compiles.  Why it is
 made this way and not another is [RESEARCH-header-sharing.md](RESEARCH-header-sharing.md); the
 design before it, deleted, is [PLAN-cxx-prefix.md](PLAN-cxx-prefix.md).
 
@@ -15,7 +15,8 @@ per file from there.  A cold Skia build (551 files) takes a quarter of the instr
 2. **Nothing in the build changes.**  No header list, no project name, no option of the
    compiler.  It is asked for with `vbuild --share-headers`; without that, only compiles whose
    command names an `-include` file of its own share, and that one.  `vbuild_prefix = none` in a
-   manifest leaves its compiles alone; `vbuild_prefix = FILE` names the file to share.
+   manifest excludes that edge even with explicit `-include`. `--no-share-headers` disables all
+   sharing regardless of option order. `vbuild_prefix = FILE` names the file to share.
 3. **One mechanism**: a fork.  No table is shared between threads, and nothing lists the state
    of the analysis.  A host without fork shares nothing.
 4. **vbuild decides, the front end tells.**  Every rule is in `src/bin/vbuild/`.  The front end
@@ -90,10 +91,25 @@ enumeration's own type, and a parameter `X<T>` that takes only an `X` or a class
 **Order.**  Emission, dynamic initialization and the numbers of lambdas and of unnamed entities
 follow the unit's order of declarations and not the shared file's (`unit_order`, `precedes`).
 
+## Verifying accepted jobs
+
+`vbuild --verify-shared` runs each accepted command again in a separate process without a server.
+It does not enable sharing or rebuild clean edges. Use `--share-headers --verify-shared` on a
+clean build to check automatic selection too. `--verify-shared=N%` samples by a stable hash of
+the first output path (0 to 100). The same paths are checked regardless of scheduling.
+
+The verifier moves the shared object and optional depfile aside beside their destinations so
+the ordinary compile sees exactly the original command and filenames. It compares exit status,
+combined diagnostics and both files byte for byte. On success it keeps the standalone files
+and marks the shared row `verified` in the report's reason column. Times include both runs.
+A difference fails the edge and reports the paths to both sets of available files under
+`.vbuild-verify-*`. Use regular files for outputs. Interruption can leave verification
+directories behind.
+
 ## Tests
 
-- `vtest vbuild-boundary`: 23 builds of `src/test/vbuild/boundary` and `cxx/run`.  Each compile
-  is run alone and by vbuild; object, depfile and output must be equal, and each file states what
+- `vtest vbuild-boundary`: 29 builds of `src/test/vbuild/boundary` and `cxx/run`.  Each compile
+  is run alone and by vbuild with full verification, including the grouped `cxx/run` cases; object, depfile and output must be equal, and each file states what
   it is to be (`shared`, `missed`, ...).  Nearly every rule above has a file that is a miss and
   one beside it that is not.
 - `vtest cxx-boundary`: the stop itself, without vbuild.
@@ -150,8 +166,7 @@ preprocessor's tables, and only the analysis knows what it looked up.
 
 - **Choosing is asked for** (`--share-headers`) since the review of 2026-12-27: a fact that the
   front end does not tell is a wrong object that nothing reports, and that review found two such
-  places.  Before it is the default: the check that compiles shared files alone too and compares
-  (TODO.md).
+  places. Keep it opt-in while collecting verification results on larger builds.
 - The server looks at every file it read, about 1,300 of Skia's, after each request, once for all
   that wait.  Less often would let a header pass that was written meanwhile.
 - An explicit instantiation definition in a shared file is emitted by every unit, so each file

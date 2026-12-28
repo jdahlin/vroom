@@ -35,6 +35,9 @@ static void usage()
         "  --share-headers\n"
         "                 analyse headers that many C++ files include once "
         "for all of them\n"
+        "  --no-share-headers  disable all sharing, including -include\n"
+        "  --verify-shared[=N%%]  compare accepted jobs with standalone "
+        "compiles (default 100%%)\n"
         "  -t TOOL        commands, compdb, targets, classify, recompact, "
         "clean, restat, cleandead\n");
 }
@@ -258,6 +261,20 @@ int main(int argc, char **argv)
         } else if (a == "--quiet") {
         } else if (a == "--share-headers") {
             opts.share_headers = true;
+        } else if (a == "--no-share-headers") {
+            opts.no_share_headers = true;
+        } else if (a == "--verify-shared") {
+            opts.verify_shared = 100;
+        } else if (a.starts_with("--verify-shared=")) {
+            std::string rate = a.substr(sizeof("--verify-shared=") - 1);
+            if (rate.size() < 2 || rate.size() > 4 || rate.back() != '%' ||
+                rate.find_first_not_of("0123456789") != rate.size() - 1 ||
+                std::atoi(rate.c_str()) > 100) {
+                std::fprintf(stderr,
+                             "vbuild: expected --verify-shared=0%% to 100%%\n");
+                return 1;
+            }
+            opts.verify_shared = static_cast<unsigned>(std::atoi(rate.c_str()));
         } else if (a.rfind("-d", 0) == 0) {
             std::string mode = value("-d");
             if (mode == "explain") {

@@ -13,6 +13,7 @@
 #include "common/hash.h"
 #include "port/clock.h"
 #include "port/fd.h"
+#include "port/file.h"
 #include "vbuild.h"
 
 #include "port/task.h"
@@ -33,6 +34,7 @@
 #include <sys/resource.h>
 #include <sys/wait.h>
 #include <time.h>
+#include <unistd.h>
 
 extern char **environ;
 
@@ -562,6 +564,45 @@ std::vector<std::string> sources_of(const Edge *e)
     return paths;
 }
 
+// Move each accepted output aside on its own filesystem. The original
+// command must see its original paths (including for debug info and -MT).
+struct VerificationFile {
+    std::string path, directory, saved;
+
+    bool save(const std::string &cwd, const std::string &name)
+    {
+        path = name;
+        if (path[0] != '/' && !cwd.empty())
+            path = cwd + "/" + path;
+        directory =
+            path.substr(0, path.rfind('/') + 1) + ".vbuild-verify-XXXXXX";
+        struct stat st{};
+        if (lstat(path.c_str(), &st) || !S_ISREG(st.st_mode) ||
+            !mkdtemp(directory.data()))
+            return false;
+        saved = directory + "/shared";
+        if (rename(path.c_str(), saved.c_str()) == 0)
+            return true;
+        rmdir(directory.c_str());
+        return false;
+    }
+
+    bool matches() const
+    {
+        port::MappedFile a, b;
+        port::FileStat st{};
+        return port::file_map(saved.c_str(), &a, &st) &&
+               port::file_map(path.c_str(), &b, &st) && a.n == b.n &&
+               (!a.n || !std::memcmp(a.p, b.p, a.n));
+    }
+
+    void discard() const
+    {
+        unlink(saved.c_str());
+        rmdir(directory.c_str());
+    }
+};
+
 struct Runner {
     std::mutex mu;
     std::condition_variable cv;
@@ -570,13 +611,17 @@ struct Runner {
 
     // group: the edge is a compile that goes to its group's server
     void start(Edge *edge, const std::string &cmd, bool console,
-               SharedGroup *group)
+               SharedGroup *group, unsigned rate)
     {
+        const std::string &output = edge->outputs[0]->path;
+        bool verify =
+            group && rate &&
+            common::hash_fnv1a(output.data(), output.size()) % 100 < rate;
         running++;
-        std::thread([this, edge, cmd, console, group]() {
+        std::thread([this, edge, cmd, console, group, verify]() {
             if (!edge->outputs.empty())
                 name_thread("a", edge->outputs[0]->path);
-            Finished r = run(edge, cmd, console, group);
+            Finished r = run(edge, cmd, console, group, verify);
             std::lock_guard<std::mutex> lock(mu);
             finished.push_back(std::move(r));
             cv.notify_one();
@@ -584,7 +629,7 @@ struct Runner {
     }
 
     static Finished run(Edge *edge, const std::string &cmd, bool console,
-                        SharedGroup *group)
+                        SharedGroup *group, bool verify)
     {
         Finished r{edge, -1, std::string(), 0, 0, 0, SharedResult::Alone};
         JobSlot slot;
@@ -598,10 +643,69 @@ struct Runner {
                                    added_prefix(edge), &key, &job))
                 r.shared = group->compile(cwd, job, &r);
             if (r.shared == SharedResult::Shared) {
+                if (verify)
+                    verify_result(r, job, cwd, cmd, t0);
                 r.duration_ms = now_ms() - t0;
                 return r;
             }
         }
+        return standalone(std::move(r), cmd, console, t0);
+    }
+
+    static void verify_result(Finished &r, const SharedJob &job,
+                              const std::string &cwd, const std::string &cmd,
+                              int64_t t0)
+    {
+        VerificationFile files[2];
+        int count = job.depfile.empty() ? 1 : 2;
+        for (int i = 0; i < count; ++i) {
+            if (!files[i].save(cwd, i ? job.depfile : job.output)) {
+                r.status = 1;
+                r.output +=
+                    "vbuild: cannot save shared output for verification: " +
+                    files[i].path + "\n";
+                if (i)
+                    r.output +=
+                        "shared object saved at " + files[0].saved + "\n";
+                return;
+            }
+        }
+        Finished plain = standalone(
+            {r.edge, -1, {}, 0, 0, 0, SharedResult::Alone}, cmd, false, t0);
+        r.cpu_ms += plain.cpu_ms;
+        r.peak_rss_kb = std::max(r.peak_rss_kb, plain.peak_rss_kb);
+        std::string differences;
+        if (plain.status != r.status)
+            differences += " exit status";
+        if (plain.output != r.output)
+            differences += " diagnostics";
+        for (int i = 0; i < count; ++i)
+            if (!files[i].matches())
+                differences += i ? " depfile" : " object";
+        if (differences.empty()) {
+            for (int i = 0; i < count; ++i)
+                files[i].discard();
+            r.why = "verified";
+            return;
+        }
+        r.status = 1;
+        r.output = "vbuild: shared verification failed for " + job.main_file +
+                   " (differences:" + differences + ")\nshared diagnostics:\n" +
+                   r.output + "\nstandalone diagnostics:\n" + plain.output +
+                   "\n";
+        for (int i = 0; i < count; ++i) {
+            const auto &file = files[i];
+            r.output += file.path + ": shared copy at " + file.saved + "\n";
+            auto other = file.directory + "/standalone";
+            if (rename(file.path.c_str(), other.c_str()) == 0)
+                r.output += "standalone copy at " + other + "\n";
+        }
+    }
+
+    static Finished standalone(Finished r, const std::string &cmd, bool console,
+                               int64_t t0)
+    {
+        Edge *edge = r.edge;
         int fds[2] = {-1, -1};
         posix_spawn_file_actions_t fa;
         posix_spawn_file_actions_init(&fa);
@@ -732,9 +836,10 @@ struct Builder {
             std::vector<std::string> words;
             std::string cwd, key;
             SharedJob job;
+            if (e->get("vbuild_prefix") == "none")
+                continue;
             std::string prefix = added_prefix(e);
-            if (prefix.empty() && opts.share_headers &&
-                e->get("vbuild_prefix") != "none")
+            if (prefix.empty() && opts.share_headers)
                 prefix = prefix_to_choose;
             if (compile_argv(e, &words, &cwd) &&
                 shared_compile_key(words, cwd, sources_of(e), prefix, &key,
@@ -1053,7 +1158,7 @@ struct Builder {
             }
         }
         compute_priorities();
-        if (!opts.dry_run)
+        if (!opts.dry_run && !opts.no_share_headers)
             find_groups();
         std::vector<Edge *> ready;
         for (Edge *e : wanted) {
@@ -1171,7 +1276,8 @@ struct Builder {
                     else
                         g->begun = true;
                 }
-                runner.start(e, e->command(), e->pool == &state.console, g);
+                runner.start(e, e->command(), e->pool == &state.console, g,
+                             opts.verify_shared);
             }
             for (Edge *e : held) {
                 waiting.push_back(e);

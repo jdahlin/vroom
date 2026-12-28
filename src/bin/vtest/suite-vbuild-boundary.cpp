@@ -287,6 +287,10 @@ char *build_and_compare(Build &build, int jobs)
     FILE *f = fopen(manifest, "w");
     if (!f)
         return text_format("cannot write %s", manifest);
+    bool none = !strcmp(build.tag, "prefix-none");
+    bool disabled = !strcmp(build.tag, "no-share");
+    if (none)
+        fprintf(f, "vbuild_prefix = none\n");
     char *before = text_dup("");
     if (build.added && !build.chosen)
         fprintf(f, "vbuild_prefix = %s\n", build.units[0].prefix);
@@ -351,10 +355,15 @@ char *build_and_compare(Build &build, int jobs)
         if (*unasked)
             return text_dup("headers shared without --share-headers");
     }
+    if (disabled)
+        share = "--no-share-headers --share-headers";
+    if (none)
+        share = "--share-headers";
+    const char *verify = jobs == 1 ? "--verify-shared" : "--verify-shared=100%";
     char *command =
-        text_format("cd '%s' && rm -rf .vbuild && timeout 120 '%s' %s -k 0 "
+        text_format("cd '%s' && rm -rf .vbuild && timeout 120 '%s' %s %s -k 0 "
                     "-j %d -d report=report.tsv 2>&1",
-                    directory, suite.vbuild, share, jobs);
+                    directory, suite.vbuild, share, verify, jobs);
     char *printed = command_output(command);
     char *report_path = text_format("%s/report.tsv", directory);
     size_t length = 0;
@@ -362,6 +371,13 @@ char *build_and_compare(Build &build, int jobs)
     if (!report)
         return text_format("-j %d: vbuild wrote no report\n%s", jobs, printed);
 
+    if (strstr(printed, "vbuild: shared verification failed"))
+        return text_dup(printed);
+    if ((disabled || none) && strstr(report, "boundary\t"))
+        return text_format("sharing disabled but a server ran\n%s", report);
+    if (build.quoted && !disabled && !none &&
+        !strstr(report, "\tverified\tshared\n"))
+        return text_format("no shared job verified\n%s", report);
     char *why = nullptr;
     for (size_t i = 0; i < build.units.size() && !why; i++) {
         const Unit &unit = build.units[i];
@@ -385,7 +401,8 @@ char *build_and_compare(Build &build, int jobs)
             why = text_format("-j %d: %s: the depfile is not the compile's "
                               "alone",
                               jobs, unit.name);
-        } else if (!row || strcmp(row, unit.expect)) {
+        } else if (!row ||
+                   strcmp(row, (none || disabled) ? "-" : unit.expect)) {
             const char *got = "no row";
             if (row)
                 got = row;
@@ -595,7 +612,7 @@ struct Kind {
     const char *fixtures;
     How how;
 };
-constexpr std::array<Kind, 27> kinds = {{
+constexpr std::array<Kind, 29> kinds = {{
     {.tag = "cxx-run", .fixtures = "", .how = How::Named},
     {.tag = "warn", .fixtures = "warn", .how = How::Named},
     {.tag = "dated", .fixtures = "dated", .how = How::Named},
@@ -609,6 +626,8 @@ constexpr std::array<Kind, 27> kinds = {{
      .fixtures = "appearing",
      .how = How::RestoredDirectory},
     {.tag = "oversized", .fixtures = "oversized", .how = How::Oversized},
+    {.tag = "prefix-none", .fixtures = "quoted", .how = How::Quoted},
+    {.tag = "no-share", .fixtures = "quoted", .how = How::Quoted},
     {.tag = "quoted", .fixtures = "quoted", .how = How::Quoted},
     {.tag = "named", .fixtures = "named", .how = How::Added},
     {.tag = "added", .fixtures = "added", .how = How::Added},

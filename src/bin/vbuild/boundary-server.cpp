@@ -517,6 +517,19 @@ int compile_server(int argc, char **argv)
     // (nor in a child: most files it includes are read here)
     driver::read_ahead_set(false);
     clock_gettime(CLOCK_REALTIME_COARSE, &server.began);
+    // A freshly chosen prefix can still be in this clock tick. Wait at
+    // most one tick before reading it, keeping the strict ctime check
+    // for every input (including this one) at the boundary.
+    if (server.added) {
+        struct stat st{};
+        struct timespec tick{};
+        if (stat(added.c_str(), &st) == 0 &&
+            !before(st.st_ctim, server.began) &&
+            clock_getres(CLOCK_REALTIME_COARSE, &tick) == 0) {
+            nanosleep(&tick, nullptr);
+            clock_gettime(CLOCK_REALTIME_COARSE, &server.began);
+        }
+    }
     int status = driver::job_run(int(args.size()), a.data(), &env);
     // (a compile that did not get to the boundary, or is not one that has
     // one: nothing to share)

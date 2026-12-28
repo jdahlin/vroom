@@ -210,6 +210,8 @@ struct Options {
     // choose headers for compiles that name no -include file to share
     // (prefix_to_choose); an edge's `vbuild_prefix = none` is left out
     bool share_headers = false;
+    bool no_share_headers = false; // even explicit -include groups
+    unsigned verify_shared = 0;    // percentage of accepted jobs
     std::string report; // -d report: per-edge time and memory, as TSV
 };
 
@@ -353,7 +355,5 @@ bool expand_response_files(const std::vector<std::string> &in,
 // Builds targets; returns the exit status.
 int build(State &state, BuildLog &log, const std::vector<Node *> &targets,
           const Options &opts);
-
-uint64_t hash_command(const std::string &s);
 
 } // namespace vbuild
