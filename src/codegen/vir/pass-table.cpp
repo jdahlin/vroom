@@ -567,6 +567,11 @@ static const VirbuildPass virbuild_passes[] = {
      .flags = 0,
      .vir = vir::pass_find("sorted-table", 12),
      .option = &cc::Optimizations::sorted_tables},
+    /* the sum of a short or a char is one of int, extended where it is read behind the loop */
+    {.name = "demanded-bytes-summed",
+     .run = nullptr,
+     .flags = VirbuildPassFlagVectorGate,
+     .vir = vir::pass_find("demanded-bytes", 14)},
     /* the loop vectorizer and the loop constants (one pass: the constants go in front of the
        vector loop when there is one) */
     {.name = "vectorize",
@@ -578,6 +583,11 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagVectorGate | VirbuildPassFlagIfPreviousChanged,
      .vir = vir::pass_find("vectorize-rest", 14)},
+    /* of a loop with a constant count: how often the vector loop runs, and no rest where it left none */
+    {.name = "simplify-vectorized",
+     .run = nullptr,
+     .flags = VirbuildPassFlagVectorGate | VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("simplify", 8)},
     /* a loop that looks for the first element equal to a key: two aligned vectors a round
        (vir/pass/search-loops.cpp) */
     {.name = "search-loops",
@@ -864,6 +874,11 @@ static const VirbuildPass virbuild_passes[] = {
      .vir = vir::pass_find("unroll-counted", 14),
      .option =
          &cc::Optimizations::unroll_loops}, /* vir/pass/unroll-counted.cpp */
+    /* the rounds of a constant count, a constant */
+    {.name = "simplify-counted",
+     .run = nullptr,
+     .flags = VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("simplify", 8)},
     /* the copies' `i + 1` (vir/pass/address-offsets.cpp) */
     {.name = "address-offsets-unrolled",
      .run = nullptr,
