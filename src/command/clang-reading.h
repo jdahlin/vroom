@@ -51,44 +51,96 @@ struct Reading : CommandReading {
     InputLanguage language;                 /* -x */
     bool precompiles = false; /* -emit-pch: each source as a header is */
 
-    /* the options, by the group of the invocation they end in */
+    /* Where an option's value goes.  The groups that the invocation has once
+       are the invocation's own, so a row writes to the place that is read */
+    vroom::PreprocessorOptions &preprocessor()
+    {
+        return invocation.preprocessor;
+    }
+    vroom::PrecompiledHeader &precompiled()
+    {
+        return invocation.preprocessor.precompiled;
+    }
+    vroom::CodegenRequest &codegen()
+    {
+        return invocation.codegen;
+    }
+    vroom::CodegenSettings &settings()
+    {
+        return invocation.codegen.settings;
+    }
+    vroom::FloatOptions &floating()
+    {
+        return invocation.codegen.settings.floating;
+    }
+    vroom::DebugOptions &debug()
+    {
+        return invocation.codegen.settings.debug;
+    }
+    vroom::StackGuard &stack_guard()
+    {
+        return invocation.codegen.settings.stack_guard;
+    }
+    vroom::BranchProtection &branches()
+    {
+        return invocation.codegen.settings.branches;
+    }
+    vroom::DiagnosticOptions &diagnostics()
+    {
+        return invocation.diagnostics;
+    }
+    vroom::InspectionOptions &inspection()
+    {
+        return invocation.inspection;
+    }
+    vroom::TokenInspection &tokens()
+    {
+        return invocation.inspection.tokens;
+    }
+    vroom::CxxInspection &cxx_inspection()
+    {
+        return invocation.inspection.cxx;
+    }
+    vroom::VirInspection &vir()
+    {
+        return invocation.inspection.vir;
+    }
+    vroom::ToolchainRequest &toolchain()
+    {
+        return invocation.toolchain;
+    }
+    Presentation &presentation()
+    {
+        return command.presentation;
+    }
+
+    /* each source has its language's, so they wait for the last word */
     vroom::CFamilyOptions family; /* for `c` and `cxx`, whose own is unused */
     vroom::COptions c;
     vroom::CxxOptions cxx;
     vroom::RustOptions rust;
+    vroom::AssemblerOptions assembler;
+    std::string_view c_standard, cxx_standard; /* the -std words; or empty */
+
+    /* lists that grow; finish() makes arrays of them */
     List<std::string_view> rust_conditions, rust_attributes;
     List<vroom::RustExternal> rust_externals;
     List<vroom::RustLint> rust_lints;
-    vroom::AssemblerOptions assembler;
-    std::string_view c_standard, cxx_standard; /* the -std words; or empty */
-    vroom::PreprocessorOptions preprocessor;
     List<vroom::MacroAction> macros;
     List<vroom::IncludeDirectory> directories;
     List<std::string_view> embed_directories;
     List<vroom::PathPrefix> shown_prefixes;
-    vroom::PrecompiledHeader precompiled;
-    vroom::CodegenRequest codegen; /* its `settings` are the next ones */
-    vroom::CodegenSettings settings;
-    vroom::FloatOptions floating;
-    vroom::DebugOptions debug;
-    vroom::StackGuard stack_guard;
-    vroom::BranchProtection branches;
     List<std::string_view> builtins_disabled;
-    UnimplementedOptions unimplemented;
-    List<std::string_view> ignored_optimizations; /* as written */
-    List<std::string_view> unused_words;          /* the same */
-    vroom::DiagnosticOptions diagnostics;
     List<vroom::WarningChoice> warnings;
-    vroom::TokenInspection tokens;
-    vroom::CxxInspection cxx_inspection;
-    vroom::VirInspection vir;
-    vroom::InspectionOptions inspection; /* but for those three */
-    Presentation presentation;           /* its strings are the invocation's */
-    bool unused_quiet = false;           /* -Qunused-arguments */
-    vroom::ToolchainRequest toolchain;
-    std::string_view triple;
     List<std::string_view> cpu_features;
+
+    /* words that a message may have to name */
+    std::string_view triple;   /* --target; empty: the default */
     std::string_view x86_word; /* an option that only x86-64 has */
+    UnimplementedOptions unimplemented;
+    List<std::string_view> ignored_optimizations;
+    List<std::string_view> unused_words;
+    bool unused_quiet = false; /* -Qunused-arguments */
 
     /* -M and its family */
     bool dependencies_only = false; /* -M, -MM */
@@ -120,6 +172,20 @@ void stop_after(Reading &reading, const Argument & /*argument*/)
 {
     reading.action = std::min(reading.action, Stop);
 }
+
+/* ---- the parts of the front end ---- */
+
+/* clang-sources.cpp: a word that is no option; and after the last one, each
+   source's language and the names of its files */
+void input_read(Reading &reading, std::string_view word);
+void sources_finish(Reading &reading);
+bool has_c_source(const Reading &reading);
+/* the program is called clang++ */
+bool is_cxx_program(std::string_view path);
+
+/* clang-warnings.cpp: after the last word, what the command asked for in vain */
+void ignored_options_warn(Reading &reading);
+void unimplemented_warn(Reading &reading);
 
 /* the option is taken, and a warning will say what does not happen */
 template <Unimplemented What>

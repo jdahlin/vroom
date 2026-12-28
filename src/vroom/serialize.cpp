@@ -34,6 +34,12 @@ class FieldWriter
             write(field);
     }
 
+    /* an alternative of a variant */
+    template <class T> void operator()(const T &alternative)
+    {
+        write(alternative);
+    }
+
     void write(std::string_view text)
     {
         write(uint64_t{text.size()});
@@ -63,14 +69,7 @@ class FieldWriter
     void write(const LanguageOptions &language)
     {
         write(uint64_t{language.index()});
-        if (const auto *c = std::get_if<COptions>(&language))
-            write(*c);
-        else if (const auto *cxx = std::get_if<CxxOptions>(&language))
-            write(*cxx);
-        else if (const auto *rust = std::get_if<RustOptions>(&language))
-            write(*rust);
-        else if (const auto *as = std::get_if<AssemblerOptions>(&language))
-            write(*as);
+        std::visit(*this, language);
     }
 
     common::Buffer *bytes;

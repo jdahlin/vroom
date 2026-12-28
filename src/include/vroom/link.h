@@ -21,9 +21,8 @@ namespace vroom
 {
 
 enum class LinkInputKind : uint8_t {
-    File,     /* text: an object, archive or shared object */
-    Library,  /* text: NAME, looked for in the library directories */
-    Compiled, /* compile: the object of a source of this plan */
+    File,    /* text: an object, archive or shared object */
+    Library, /* text: NAME, looked for in the library directories */
     /* states that hold for the inputs behind them */
     GroupBegin, /* the archives up to GroupEnd are searched until none adds */
     GroupEnd,
@@ -35,12 +34,11 @@ enum class LinkInputKind : uint8_t {
     PreferShared
 };
 
-/* One word of the linker's ordered input list.  A state is an input because
+/* One word of a command's ordered link inputs.  A state is an input because
    its meaning is its place among them */
 struct LinkInput {
     LinkInputKind kind = LinkInputKind::File;
     std::string_view text;
-    uint32_t compile = 0; /* Compiled: the index in Plan::compiles */
 };
 
 enum class LinkOutput : uint8_t {

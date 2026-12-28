@@ -10,14 +10,23 @@
 #define VCC_VROOM_RESULT_H
 
 #include <stdint.h>
+#include <string_view>
 
 #include "common/allocator.h"
+#include "common/span.h"
 #include "common/vector.h"
 #include "vroom/diagnostic.h"
 #include "vroom/files.h"
 
 namespace vroom
 {
+
+/* An object as a linker takes it: bytes, whoever has them (a compile's result, a
+   cache, a mapped file, a worker's memory).  Owns nothing */
+struct ObjectInput {
+    std::string_view name; /* for messages and debug information */
+    common::VspanRange<const uint8_t> contents;
+};
 
 struct CompileResult {
     Status status = Status::Failed;

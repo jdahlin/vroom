@@ -50,7 +50,7 @@ void refuses(Words words, std::string_view message)
 {
     const command::ParsedCommand parsed = parse(words);
     const auto &all = parsed.diagnostics.all();
-    if (parsed.status == vroom::Status::Failed && !parsed.invocation &&
+    if (parsed.status == vroom::Status::Failed && !parsed.invocation() &&
         all.size() == 1 && all[0].message == message)
         return;
     fprintf(stderr, "clang-command-test: failed: not refused with: %.*s\n",
@@ -61,13 +61,19 @@ void refuses(Words words, std::string_view message)
     failures++;
 }
 
+bool asks(const command::ParsedCommand &parsed, command::Question question)
+{
+    return parsed.status == vroom::Status::Ok && parsed.query() &&
+           parsed.query()->question == question;
+}
+
 const vroom::SourceInput *source(const command::ParsedCommand &parsed,
                                  uint32_t index)
 {
     static const vroom::SourceInput none;
-    if (parsed.invocation && index < parsed.invocation->inputs.size())
+    if (parsed.invocation() && index < parsed.invocation()->inputs.size())
         if (const auto *found = std::get_if<vroom::SourceInput>(
-                &parsed.invocation->inputs[index]))
+                &parsed.invocation()->inputs[index]))
             return found;
     check(false, "a source is where it should be");
     return &none;
@@ -78,10 +84,10 @@ void codegen()
     const command::ParsedCommand parsed =
         parse({"-c", "-O2", "-O3", "-fwrapv", "-fno-pic", "-fvisibility=hidden",
                "-fomit-frame-pointer", "-fno-unwind-tables", "-g", "a.c"});
-    check(parsed.invocation.has_value(), "options of code generation");
-    if (!parsed.invocation)
+    check(parsed.invocation() != nullptr, "options of code generation");
+    if (!parsed.invocation())
         return;
-    const vroom::CodegenRequest &request = parsed.invocation->codegen;
+    const vroom::CodegenRequest &request = parsed.invocation()->codegen;
     check(request.settings.level == vroom::OptimizationLevel::O3, "the last -O holds");
     check(request.signed_overflow == vroom::SignedOverflow::Wraps, "-fwrapv");
     check(request.relocation == vroom::Relocation::Static, "-fno-pic");
@@ -91,8 +97,8 @@ void codegen()
     check(request.settings.debug.level == vroom::DebugInfo::Full, "-g");
 
     const command::ParsedCommand silent = parse({"-c", "a.c"});
-    check(silent.invocation && !silent.invocation->codegen.relocation &&
-              !silent.invocation->codegen.signed_overflow,
+    check(silent.invocation() && !silent.invocation()->codegen.relocation &&
+              !silent.invocation()->codegen.signed_overflow,
           "what is not said stays unsaid");
 }
 
@@ -211,11 +217,11 @@ void math()
             line.push_back(word);
         const command::ParsedCommand parsed = command::clang::parse(
             {.words = line, .default_target = "x86_64-linux-gnu"});
-        check(parsed.invocation.has_value(), one.what);
-        if (!parsed.invocation)
+        check(parsed.invocation() != nullptr, one.what);
+        if (!parsed.invocation())
             continue;
         const vroom::CodegenOptions options = vroom::codegen_options_resolve(
-            parsed.invocation->codegen, parsed.invocation->toolchain.target,
+            parsed.invocation()->codegen, parsed.invocation()->toolchain.target,
             vroom::COptions{});
         check(same(options.settings.floating, one.floating) &&
                   options.math_errno == one.math_errno &&
@@ -248,12 +254,12 @@ void machine()
                "-mstack-protector-guard=tls", "-mstack-protector-guard-reg=gs",
                "-mstack-protector-guard-offset=-8", "-march=x86-64-v3",
                "-fcf-protection=branch", "-fpatchable-function-entry=5,2"});
-    check(parsed.invocation.has_value(), "options of the machine");
-    if (!parsed.invocation)
+    check(parsed.invocation() != nullptr, "options of the machine");
+    if (!parsed.invocation())
         return;
     const vroom::CodegenSettings &settings =
-        parsed.invocation->codegen.settings;
-    const vroom::Target &target = parsed.invocation->toolchain.target;
+        parsed.invocation()->codegen.settings;
+    const vroom::Target &target = parsed.invocation()->toolchain.target;
     check(!settings.red_zone &&
               settings.code_model == vroom::CodeModel::Kernel &&
               settings.branches.return_thunks &&
@@ -293,10 +299,10 @@ void optimizations()
         parse({"-c", "a.c", "-fno-tree-vectorize", "-funroll-loops",
                "-fno-unroll-loops", "-frotate-loops", "-fno-builtin-memcpy",
                "-fno-builtin", "-gdwarf-4", "-fstack-protector-strong"});
-    check(parsed.invocation.has_value(), "optimizations by name");
-    if (!parsed.invocation)
+    check(parsed.invocation() != nullptr, "optimizations by name");
+    if (!parsed.invocation())
         return;
-    const vroom::CodegenRequest &request = parsed.invocation->codegen;
+    const vroom::CodegenRequest &request = parsed.invocation()->codegen;
     using vroom::Optimization;
     check(request.optimizations_off.has(Optimization::Vectorize) &&
               request.optimizations_off.has(Optimization::UnrollLoops) &&
@@ -368,8 +374,8 @@ void presentation()
               look.fixes_applied && look.html_path == "x.html" &&
               look.macro_notes == 2 && parsed.threads == 3,
           "the look of diagnostics");
-    check(parsed.invocation &&
-              !parsed.invocation->diagnostics.spelling_corrected,
+    check(parsed.invocation() &&
+              !parsed.invocation()->diagnostics.spelling_corrected,
           "-fno-spell-checking");
     check(parse({"-c", "a.c", "-fdiagnostics-color=auto"})
                       .presentation.color == command::ColorChoice::ByTerminal &&
@@ -383,18 +389,17 @@ void presentation()
 void questions()
 {
     using command::Question;
-    check(parse({"-print-targets"}).question == Question::Targets &&
-              parse({"--help-hidden"}).question == Question::DeveloperHelp &&
-              parse({"-fcxx-dump=help"}).question ==
-                  Question::CxxInspectionHelp,
+    check(asks(parse({"-print-targets"}), Question::Targets) &&
+              asks(parse({"--help-hidden"}), Question::DeveloperHelp) &&
+              asks(parse({"-fcxx-dump=help"}), Question::CxxInspectionHelp),
           "questions");
     const command::ParsedCommand explained = parse({"--explain", "unused"});
-    check(explained.question == Question::Explanation &&
-              explained.subject == "unused",
+    check(asks(explained, Question::Explanation) &&
+              explained.query()->subject == "unused",
           "--explain ID");
-    check(parse({"-Wl,--version"}).question == Question::LinkerVersion,
+    check(asks(parse({"-Wl,--version"}), Question::LinkerVersion),
           "a question to the linker");
-    check(parse({"-Wl,--version", "a.o"}).invocation.has_value(),
+    check(parse({"-Wl,--version", "a.o"}).invocation() != nullptr,
           "... which a link does not wait for");
 }
 
@@ -404,10 +409,10 @@ void developer()
         parse({"-c", "a.cc", "-fcxx-dump=syntax", "-fcxx-speculation-limit=9",
                "-fvir-verify", "-fno-vir-check", "-fvir-bisect-limit=0",
                "-fvir-probe=0x1f", "-fvir-ccmp=all", "--vcc-tokcount"});
-    check(parsed.invocation.has_value(), "options for vroom's developers");
-    if (!parsed.invocation)
+    check(parsed.invocation() != nullptr, "options for vroom's developers");
+    if (!parsed.invocation())
         return;
-    const vroom::InspectionOptions &options = parsed.invocation->inspection;
+    const vroom::InspectionOptions &options = parsed.invocation()->inspection;
     check(options.cxx.outputs == "syntax" &&
               options.cxx.speculation_limit == 9U && options.vir.verified &&
               !options.vir.allocation_checked && options.vir.pass_limit == 0U &&
@@ -416,7 +421,7 @@ void developer()
               options.tokens.hashed && options.tokens.counted,
           "each in its component's group");
     const command::ParsedCommand lint = parse({"--lint", "a.c"});
-    check(lint.invocation && lint.invocation->action == vroom::Action::Check,
+    check(lint.invocation() && lint.invocation()->action == vroom::Action::Check,
           "--lint makes no code");
 }
 
@@ -430,10 +435,10 @@ void linker_options()
                "-Wl,--threads=4", "-Wl,-S", "-Wl,-O1", "-Wl,--hash-style=both",
                "-Wl,--no-eh-frame-hdr", "-static-libstdc++", "-nostdlib++",
                "-fuse-ld=lld", "-Wl,--orphan-handling=warn"});
-    check(parsed.invocation.has_value(), "ld's options through clang");
-    if (!parsed.invocation)
+    check(parsed.invocation() != nullptr, "ld's options through clang");
+    if (!parsed.invocation())
         return;
-    const vroom::LinkOptions &link = parsed.invocation->link;
+    const vroom::LinkOptions &link = parsed.invocation()->link;
     const auto *elf = std::get_if<vroom::ElfLinkOptions>(&link.format);
     check(elf && elf->undefined_refused && elf->bound_at_start &&
               elf->page_size == 0x4000 && elf->version_scripts.size() == 2 &&
@@ -447,22 +452,22 @@ void linker_options()
               link.map == "m" && link.stripped == vroom::Stripped::DebugInfo &&
               parsed.threads == 4,
           "what every format has");
-    check(parsed.invocation->toolchain.static_cxx_library &&
-              !parsed.invocation->toolchain.link_cxx_library,
+    check(parsed.invocation()->toolchain.static_cxx_library &&
+              !parsed.invocation()->toolchain.link_cxx_library,
           "the C++ library");
     const command::ParsedCommand plain = parse({"a.o", "-static-pie"});
-    elf = plain.invocation ? std::get_if<vroom::ElfLinkOptions>(
-                                 &plain.invocation->link.format)
+    elf = plain.invocation() ? std::get_if<vroom::ElfLinkOptions>(
+                                 &plain.invocation()->link.format)
                            : nullptr;
     check(elf && elf->eh_frame_header && elf->hash == vroom::SymbolHash::Gnu &&
-              plain.invocation->link.kind ==
+              plain.invocation()->link.kind ==
                   vroom::LinkOutput::StaticPositionIndependentExecutable,
           "what clang asks of a linker by itself");
     const command::ParsedCommand words = parse(
         {"a.o", "-Wl,--hash-style,sysv,--orphan-handling,error,--vroom-stubs",
          });
-    elf = words.invocation ? std::get_if<vroom::ElfLinkOptions>(
-                                 &words.invocation->link.format)
+    elf = words.invocation() ? std::get_if<vroom::ElfLinkOptions>(
+                                 &words.invocation()->link.format)
                            : nullptr;
     check(elf && elf->hash == vroom::SymbolHash::Sysv && elf->stubs &&
               elf->orphan_sections == vroom::OrphanSections::Refuse,
@@ -472,6 +477,46 @@ void linker_options()
             "invalid value 'max-page-size=x' in '-z'");
     refuses({"a.o", "-Wl,--orphan-handling=x"},
             "invalid value 'x' in '--orphan-handling=x'");
+}
+
+void output_names()
+{
+    /* clang 23's -### */
+    const struct {
+        Words words;
+        std::string_view depfile, target;
+    } cases[] = {{{"a.c", "-MD"}, "a.d", "a.o"},
+                 {{"a.c", "-MD", "-o", "prog"}, "prog.d", "prog"},
+                 {{"a.c", "-MD", "-o", "d/prog.x"}, "d/prog.d", "d/prog.x"},
+                 {{"a.c", "-S", "-MD"}, "a.d", "a.o"},
+                 {{"a.c", "-MMD", "-MF", "f.d", "-o", "prog"}, "f.d", "prog"}};
+    for (const auto &one : cases) {
+        const command::ParsedCommand parsed = parse(one.words);
+        const vroom::OutputOptions &names = source(parsed, 0)->outputs;
+        check(names.depfile == one.depfile &&
+                  names.depfile_targets.size() == 1 &&
+                  names.depfile_targets[0] == one.target,
+              "a depfile's name, and what it is for");
+    }
+    constexpr std::string_view several =
+        "cannot specify -o when generating multiple output files";
+    refuses({"a.h", "b.o", "-o", "out"}, several);
+    refuses({"a.h", "b.c", "-o", "out"}, several);
+    check(parse({"a.c", "b.c", "c.o", "-o", "out"}).invocation() &&
+              parse({"a.h", "-o", "out"}).invocation(),
+          "one program, or one precompiled header, has the name");
+}
+
+void emulations()
+{
+    check(parse({"a.o", "-Wl,-m,elf_x86_64"}).invocation() &&
+              parse({"a.o", "--target=aarch64-linux-gnu",
+                     "-Wl,-m,aarch64linux"})
+                  .invocation() &&
+              parse({"-c", "a.c", "-Wl,-m,aarch64linux"}).invocation(),
+          "-m of the target, or without a link");
+    refuses({"a.o", "-Wl,-m,aarch64linux"},
+            "the linker's '-m' names another processor than the target's");
 }
 
 void languages()
@@ -495,7 +540,7 @@ void languages()
 
     const command::ParsedCommand platform =
         parse({"a.o", "-stdlib=libc++", "-stdlib=platform"}, "/bin/clang++");
-    check(platform.invocation && !platform.invocation->toolchain.cxx_library,
+    check(platform.invocation() && !platform.invocation()->toolchain.cxx_library,
           "-stdlib=platform: the system's own");
     const command::ParsedCommand plus = parse({"-c", "a.c"}, "/bin/clang++");
     check(std::holds_alternative<vroom::CxxOptions>(source(plus, 0)->language),
@@ -587,10 +632,10 @@ void preprocessing()
                "-include-pch", "-Xclang", "h.pch", "-fno-validate-pch",
                "-fmacro-prefix-map=/work/=./", "-nobuiltininc",
                "-Wp,-DX=1,-UY"});
-    check(parsed.invocation.has_value(), "the preprocessor's options");
-    if (!parsed.invocation)
+    check(parsed.invocation() != nullptr, "the preprocessor's options");
+    if (!parsed.invocation())
         return;
-    const vroom::PreprocessorOptions &options = parsed.invocation->preprocessor;
+    const vroom::PreprocessorOptions &options = parsed.invocation()->preprocessor;
     check(options.macro_listing == vroom::MacroListing::Only &&
               options.includes_listed && options.embed_directories.size() == 1,
           "-dM, -H and --embed-dir");
@@ -600,7 +645,7 @@ void preprocessing()
               options.shown_prefixes[0].from == "/work/" &&
               options.shown_prefixes[0].to == "./",
           "-fmacro-prefix-map");
-    check(!parsed.invocation->toolchain.compiler_includes, "-nobuiltininc");
+    check(!parsed.invocation()->toolchain.compiler_includes, "-nobuiltininc");
     check(options.actions.size() == 2 && options.actions[0].text == "X=1",
           "-Wp,A,B is A and B");
 
@@ -662,20 +707,20 @@ void link_order()
         parse({"a.o", "-Wl,--start-group,-lx", "b.c", "-Wl,--end-group",
                "-Wl,--no-as-needed", "-ly", "-Wl,-soname,s", "-Wl,-rpath",
                "-Wl,/r", "-Xlinker", "--gc-sections", "-shared", "-o", "l.so"});
-    check(parsed.invocation.has_value(), "a link");
-    if (!parsed.invocation)
+    check(parsed.invocation() != nullptr, "a link");
+    if (!parsed.invocation())
         return;
-    const vroom::Invocation &invocation = *parsed.invocation;
-    constexpr std::array expected = {Kind::File,     Kind::GroupBegin,
-                                     Kind::Library,  Kind::Compiled,
+    const vroom::Invocation &invocation = *parsed.invocation();
+    const std::optional<Kind> expected[] = {Kind::File,     Kind::GroupBegin,
+                                     Kind::Library,  std::nullopt,
                                      Kind::GroupEnd, Kind::AsNeededOff,
                                      Kind::Library};
-    check(invocation.inputs.size() == expected.size(), "seven inputs");
-    for (uint32_t i = 0; i < invocation.inputs.size() && i < expected.size();
+    check(invocation.inputs.size() == std::size(expected), "seven inputs");
+    for (uint32_t i = 0; i < invocation.inputs.size() && i < std::size(expected);
          i++) {
         const auto *input =
             std::get_if<vroom::LinkInput>(&invocation.inputs[i]);
-        check((input ? input->kind : Kind::Compiled) == expected[i],
+        check((input ? std::optional(input->kind) : std::nullopt) == expected[i],
               "link inputs keep their order");
     }
     const auto *elf =
@@ -703,11 +748,11 @@ void linker_alone()
     const command::ParsedCommand passed =
         parse({"-shared", "-Wl,--soname=s", "a.o", "-Wl,-(", "-lx", "-Wl,-)",
                "-Wl,-rpath,/r"});
-    check(direct.invocation && passed.invocation, "a link, twice");
-    if (!direct.invocation || !passed.invocation)
+    check(direct.invocation() && passed.invocation(), "a link, twice");
+    if (!direct.invocation() || !passed.invocation())
         return;
-    const vroom::Invocation &one = *direct.invocation;
-    const vroom::Invocation &other = *passed.invocation;
+    const vroom::Invocation &one = *direct.invocation();
+    const vroom::Invocation &other = *passed.invocation();
     check(one.link.kind == vroom::LinkOutput::SharedLibrary &&
               other.link.kind == one.link.kind &&
               one.link.run_directories.size() == 1 &&
@@ -732,20 +777,20 @@ void linker_alone()
         command::Dialect::GnuLinker,
         {.words = {plain.data(), plain.data() + plain.size()},
          .default_target = "x86_64-linux-gnu"});
-    check(arm.invocation &&
-              arm.invocation->link.kind == vroom::LinkOutput::Executable &&
-              arm.invocation->toolchain.target.architecture ==
+    check(arm.invocation() &&
+              arm.invocation()->link.kind == vroom::LinkOutput::Executable &&
+              arm.invocation()->toolchain.target.architecture ==
                   vroom::Architecture::A64,
           "ld's own default, and -m");
     const command::ParsedCommand static_link =
         parse({"-static", "a.o", "-s", "-T", "x.ld", "-Lone", "-L", "two"});
-    check(static_link.invocation &&
-              static_link.invocation->link.kind ==
+    check(static_link.invocation() &&
+              static_link.invocation()->link.kind ==
                   vroom::LinkOutput::StaticExecutable &&
-              static_link.invocation->link.stripped ==
+              static_link.invocation()->link.stripped ==
                   vroom::Stripped::AllSymbols &&
-              static_link.invocation->link.library_directories.size() == 2 &&
-              static_link.invocation->link.library_directories[1] == "two",
+              static_link.invocation()->link.library_directories.size() == 2 &&
+              static_link.invocation()->link.library_directories[1] == "two",
           "what clang shares with ld is passed on");
 }
 
@@ -755,12 +800,12 @@ void warnings()
     const command::ParsedCommand parsed =
         parse({"-c", "-Wall", "-Wno-unused", "-Werror", "-Werror=format",
                "-Wno-error=shadow", "-W", "a.c"});
-    check(parsed.invocation &&
-              parsed.invocation->diagnostics.warnings.size() == 6,
+    check(parsed.invocation() &&
+              parsed.invocation()->diagnostics.warnings.size() == 6,
           "six choices of warnings");
-    if (!parsed.invocation)
+    if (!parsed.invocation())
         return;
-    const auto &all = parsed.invocation->diagnostics.warnings;
+    const auto &all = parsed.invocation()->diagnostics.warnings;
     check(all[0].group == "all" && all[0].state == WarningState::On, "-Wall");
     check(all[1].group == "unused" && all[1].state == WarningState::Off,
           "-Wno-unused");
@@ -778,30 +823,30 @@ void surroundings()
     const command::EnvironmentVariable epoch = {.name = "SOURCE_DATE_EPOCH",
                                                 .value = "42"};
     const command::ParsedCommand dated = parse({"-c", "a.c"}, "clang", epoch);
-    check(dated.invocation && dated.invocation->time == 42 &&
-              dated.invocation->directory == "/work" &&
-              dated.invocation->toolchain.resource_directory == "/vroom",
+    check(dated.invocation() && dated.invocation()->time == 42 &&
+              dated.invocation()->directory == "/work" &&
+              dated.invocation()->toolchain.resource_directory == "/vroom",
           "SOURCE_DATE_EPOCH, the directory, vroom's headers");
     const command::ParsedCommand clock = parse({"-c", "a.c"});
-    check(clock.invocation && clock.invocation->time == 7, "the clock");
+    check(clock.invocation() && clock.invocation()->time == 7, "the clock");
     const command::EnvironmentVariable path = {.name = "CPATH",
                                                .value = "x::y"};
     const command::ParsedCommand searched =
         parse({"-Ifirst", "-c", "a.c"}, "clang", path);
-    check(searched.invocation &&
-              searched.invocation->preprocessor.directories.size() == 4 &&
-              searched.invocation->preprocessor.directories[0].path ==
+    check(searched.invocation() &&
+              searched.invocation()->preprocessor.directories.size() == 4 &&
+              searched.invocation()->preprocessor.directories[0].path ==
                   "first" &&
-              searched.invocation->preprocessor.directories[2].path == ".",
+              searched.invocation()->preprocessor.directories[2].path == ".",
           "CPATH is behind -I");
 
     const command::ParsedCommand windows =
         parse({"--target=x86_64-pc-windows-msvc", "a.c"});
-    check(windows.invocation &&
-              windows.invocation->toolchain.target.abi ==
+    check(windows.invocation() &&
+              windows.invocation()->toolchain.target.abi ==
                   vroom::Abi::Microsoft &&
               std::holds_alternative<vroom::PeLinkOptions>(
-                  windows.invocation->link.format),
+                  windows.invocation()->link.format),
           "a Windows target");
 }
 
@@ -839,19 +884,19 @@ void refusals()
 void more_questions()
 {
     const command::ParsedCommand version = parse({"--version"});
-    check(version.status == vroom::Status::Ok && !version.invocation &&
-              version.question == command::Question::Version,
+    check(version.status == vroom::Status::Ok && !version.invocation() &&
+              asks(version, command::Question::Version),
           "--version needs no input");
     for (const std::string_view word :
          {"-print-resource-dir", "--print-resource-dir"})
-        check(parse({word}).question == command::Question::ResourceDirectory,
+        check(asks(parse({word}), command::Question::ResourceDirectory),
               "one dash or two, by one row");
     check(parse({"-stdlib=", "-c", "a.c"}).status == vroom::Status::Ok,
           "clang takes an empty -stdlib=");
     check(parse({"-march=", "-c", "a.c"}).status == vroom::Status::Ok,
           "clang takes an empty -march=");
     const command::ParsedCommand jobs = parse({"-###", "-c", "a.c"});
-    check(jobs.print_jobs && !jobs.run_jobs && jobs.invocation, "-###");
+    check(jobs.print_jobs && !jobs.run_jobs && jobs.invocation(), "-###");
 
     common::Buffer help = {};
     command::clang::help_print(help);
@@ -871,6 +916,8 @@ int main()
     machine();
     optimizations();
     not_implemented();
+    output_names();
+    emulations();
     presentation();
     more_questions();
     developer();

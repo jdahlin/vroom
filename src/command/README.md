@@ -32,7 +32,9 @@ graph and parses the commands in it with these.
 | `gnu-linker-reading.h` | what clang's front end passes linker words to |
 | `command-reading.h`, `option-effects.h` | what every front end's state and rows share |
 | `clang-reading.h` | what the rows write to |
-| `clang.cpp` | the loop over the words, inputs, and what depends on several words |
+| `clang.cpp` | the loop over the words, and what depends on several of them |
+| `clang-sources.cpp` | the inputs: their languages and the names of their outputs |
+| `clang-warnings.cpp` | what a command asks for in vain |
 | `target-triple.h` | a triple as a `vroom::Target` |
 | `text.h` | cutting text without exceptions |
 
@@ -42,6 +44,15 @@ that finds the longest match and the names of a value in `--help` are made from 
 rows by the compiler, and `options.id("MT")` of an option that does not exist, or two
 rows with one spelling, do not compile.  A row never looks at another option; that is
 `finish()` in `clang.cpp`.
+
+A row writes to where the value is read: the invocation has each group once, and `Reading` only
+gives it a short name (`settings()`).  What `Reading` keeps itself is what waits for the last
+word: growing lists, each language's options, words that a message names.  No spelling has a row
+in two tables of one front end; that does not compile either.
+
+A command is an `Invocation` or a `Query`.  A query (`-print-search-dirs`) has the target and
+sysroot of its command.  What a processor has not is the library's to know
+(`choices_unsupported`); a front end asks and says it in its options' names.
 
 **clang and the linker.**  clang hands every word of `-Wl,` and `-Xlinker`, and the options
 it shares with ld (`-L`, `-l`, `-s`, `-shared`, `-T`, ...), to the linker's reader, in order.

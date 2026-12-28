@@ -52,8 +52,8 @@ struct SourceInput {
 
 using Input = std::variant<SourceInput, LinkInput>;
 
-/* The command.  Owns every string and span in it (`storage`), so it can be
-   moved and kept.  Written by one parser, read by any number of threads */
+/* The command.  What its strings and spans point to is in `storage`: who fills
+   one copies there (nothing checks it), and it can then be moved and kept.  Written by one parser, read by any number of threads */
 struct Invocation {
     Storage storage;
     Action action = Action::Link;

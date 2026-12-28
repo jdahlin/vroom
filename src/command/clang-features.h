@@ -76,14 +76,14 @@ static constexpr std::array visibilities = {
 template <vroom::Relocation On>
 static void relocation(Reading &reading, const Argument &argument)
 {
-    reading.codegen.relocation = argument.on ? On : vroom::Relocation::Static;
+    reading.codegen().relocation = argument.on ? On : vroom::Relocation::Static;
 }
 
 static void signed_overflow(Reading &reading, const Argument &argument)
 {
-    reading.codegen.signed_overflow = argument.on
-                                          ? vroom::SignedOverflow::Wraps
-                                          : vroom::SignedOverflow::Undefined;
+    reading.codegen().signed_overflow = argument.on
+                                            ? vroom::SignedOverflow::Wraps
+                                            : vroom::SignedOverflow::Undefined;
 }
 
 static void strict_overflow(Reading &reading, const Argument &argument)
@@ -94,8 +94,8 @@ static void strict_overflow(Reading &reading, const Argument &argument)
 template <Optimization One>
 static void optimization(Reading &reading, const Argument &argument)
 {
-    reading.codegen.optimizations_on.set(One, argument.on);
-    reading.codegen.optimizations_off.set(One, !argument.on);
+    reading.codegen().optimizations_on.set(One, argument.on);
+    reading.codegen().optimizations_off.set(One, !argument.on);
 }
 
 static constexpr std::array thread_local_models = {
@@ -126,13 +126,13 @@ static void patchable_entry(Reading &reading, const Argument &argument)
                        "err_drv_unsupported_fpatchable_function_entry_argument",
                        {"the second argument of '-fpatchable-function-entry' "
                         "must be smaller than the first argument"});
-    reading.settings.patchable_entry = entry;
+    reading.settings().patchable_entry = entry;
 }
 
 template <vroom::StackProtector Level>
 static void stack_protector(Reading &reading, const Argument &argument)
 {
-    reading.codegen.stack_protector =
+    reading.codegen().stack_protector =
         argument.on ? Level : vroom::StackProtector::None;
 }
 
@@ -144,8 +144,8 @@ static void branch_checks(Reading &reading, const Argument &argument)
         reading.value_refuse(argument);
         return;
     }
-    reading.branches.targets_marked = all || what == "branch";
-    reading.branches.shadow_stack = all || what == "return";
+    reading.branches().targets_marked = all || what == "branch";
+    reading.branches().shadow_stack = all || what == "return";
 }
 
 static void automatic_variables(Reading &reading, const Argument &argument)
@@ -155,7 +155,7 @@ static void automatic_variables(Reading &reading, const Argument &argument)
         reading.value_refuse(argument);
         return;
     }
-    reading.settings.variables_zeroed = argument.value == "zero";
+    reading.settings().variables_zeroed = argument.value == "zero";
     not_implemented<Unimplemented::PatternInitialization>(
         reading, {.word = argument.word, .on = argument.value == "pattern"});
 }
@@ -201,7 +201,7 @@ static void sanitizers(Reading &reading, const Argument &argument)
         const std::string_view name = text_cut(rest, ',');
         bool known = has_array_bounds(name) && (name != "all" || !On);
         if (known)
-            reading.settings.array_bounds_checked = On;
+            reading.settings().array_bounds_checked = On;
         for (size_t i = 0; i < sanitizer_names.size(); i++) {
             if (sanitizer_names[i] != name && name != "all")
                 continue;
@@ -225,7 +225,7 @@ static void sanitizer_traps(Reading &reading, const Argument &argument)
         rest = "all";
     while (!rest.empty())
         if (has_array_bounds(text_cut(rest, ',')))
-            reading.settings.failed_check_traps = On;
+            reading.settings().failed_check_traps = On;
 }
 
 /* ---- arithmetic ---- */
@@ -234,14 +234,14 @@ static void sanitizer_traps(Reading &reading, const Argument &argument)
    NaN and infinities */
 static void unsafe_math(Reading &reading, const Argument &argument)
 {
-    FloatOptions &floating = reading.floating;
+    FloatOptions &floating = reading.floating();
     floating.signed_zeros = !argument.on;
     floating.reassociates = argument.on;
     floating.reciprocals = argument.on;
     floating.approximate_functions = argument.on;
     if (argument.on) {
         floating.contraction = vroom::FloatContraction::Fast;
-        reading.codegen.float_exceptions = vroom::FloatExceptions::Ignored;
+        reading.codegen().float_exceptions = vroom::FloatExceptions::Ignored;
     } else if (floating.contraction == vroom::FloatContraction::Fast) {
         floating.contraction = vroom::FloatContraction::Expression;
     }
@@ -249,26 +249,26 @@ static void unsafe_math(Reading &reading, const Argument &argument)
 
 static void finite_math(Reading &reading, const Argument &argument)
 {
-    reading.floating.nans = !argument.on;
-    reading.floating.infinities = !argument.on;
+    reading.floating().nans = !argument.on;
+    reading.floating().infinities = !argument.on;
 }
 
 static void fast_math(Reading &reading, const Argument &argument)
 {
     unsafe_math(reading, argument);
     finite_math(reading, argument);
-    reading.codegen.math_errno.reset();
+    reading.codegen().math_errno.reset();
     if (argument.on) {
-        reading.codegen.math_errno = false;
-        reading.floating.rounding_mode_varies = false;
+        reading.codegen().math_errno = false;
+        reading.floating().rounding_mode_varies = false;
     }
 }
 
 static void trapping_math(Reading &reading, const Argument &argument)
 {
-    reading.codegen.float_exceptions = argument.on
-                                           ? vroom::FloatExceptions::Strict
-                                           : vroom::FloatExceptions::Ignored;
+    reading.codegen().float_exceptions = argument.on
+                                             ? vroom::FloatExceptions::Strict
+                                             : vroom::FloatExceptions::Ignored;
 }
 
 static constexpr std::array float_exceptions = {
@@ -297,11 +297,11 @@ static void float_model(Reading &reading, const Argument &argument)
         return;
     }
     fast_math(reading, {.on = false});
-    reading.floating.contraction = vroom::FloatContraction::Expression;
+    reading.floating().contraction = vroom::FloatContraction::Expression;
     if (model == "strict") {
-        reading.floating.contraction = vroom::FloatContraction::Off;
-        reading.floating.rounding_mode_varies = true;
-        reading.codegen.float_exceptions = vroom::FloatExceptions::Strict;
+        reading.floating().contraction = vroom::FloatContraction::Off;
+        reading.floating().rounding_mode_varies = true;
+        reading.codegen().float_exceptions = vroom::FloatExceptions::Strict;
     }
 }
 
@@ -331,7 +331,7 @@ static constexpr std::array color_choices = {
 
 static void color(Reading &reading, const Argument &argument)
 {
-    reading.presentation.color =
+    reading.presentation().color =
         argument.on ? ColorChoice::Always : ColorChoice::Never;
     choice<&R::presentation, &Presentation::color, color_choices>(reading,
                                                                   argument);
@@ -342,10 +342,10 @@ static void diagnostics_file(Reading &reading, const Argument &argument)
 {
     constexpr std::string_view sarif = "sarif:file=", html = "html:file=";
     if (argument.value.starts_with(sarif))
-        reading.presentation.sarif_path =
+        reading.presentation().sarif_path =
             text_after(argument.value, sarif.size());
     else if (argument.value.starts_with(html))
-        reading.presentation.html_path =
+        reading.presentation().html_path =
             text_after(argument.value, html.size());
     else
         reading.value_refuse(argument);

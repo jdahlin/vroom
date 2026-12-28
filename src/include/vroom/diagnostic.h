@@ -109,5 +109,13 @@ class Diagnostics
 [[nodiscard]] Status unimplemented(Diagnostics &diagnostics,
                                    std::string_view operation);
 
+/* What an operation made, or why it did not: `value` is whole when `status` is
+   Ok and empty otherwise.  Ok can have warnings */
+template <class T> struct Result {
+    Status status = Status::Failed;
+    Diagnostics diagnostics;
+    T value{};
+};
+
 } // namespace vroom
 #endif

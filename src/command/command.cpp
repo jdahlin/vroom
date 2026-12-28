@@ -4,6 +4,8 @@
  */
 #include "command/command.h"
 
+#include <utility>
+
 #include "command-reading.h"
 #include "command/clang.h"
 #include "command/gnu-linker.h"
@@ -58,7 +60,8 @@ void command_begin(ParsedCommand &command, const CommandLine &line,
                    List<std::string_view> &words)
 {
     command.status = vroom::Status::Ok;
-    vroom::Invocation &invocation = command.invocation.emplace();
+    vroom::Invocation &invocation =
+        command.request.emplace<vroom::Invocation>();
     for (const std::string_view word : line.words)
         words.push_back(invocation.storage.text_copy(word));
     invocation.directory = invocation.storage.text_copy(line.directory);
@@ -72,16 +75,25 @@ void command_begin(ParsedCommand &command, const CommandLine &line,
                  "') must be a number"});
 }
 
+void command_ask(const CommandReading &reading, Question question,
+                 std::string_view triple)
+{
+    vroom::Invocation &invocation = reading.invocation;
+    Query query = {.question = question,
+                   .toolchain = invocation.toolchain,
+                   .triple = invocation.storage.text_copy(triple),
+                   .subject = reading.subject};
+    query.storage = std::move(invocation.storage); /* (moves no string) */
+    reading.command.request = std::move(query);
+}
+
 void command_end(ParsedCommand &command)
 {
-    if (command.question)
-        command.invocation.reset();
     if (!command.diagnostics.has_error())
         return;
     if (command.status == vroom::Status::Ok)
         command.status = vroom::Status::Failed;
-    command.invocation.reset();
-    command.question.reset();
+    command.request = std::monostate();
 }
 
 } // namespace command

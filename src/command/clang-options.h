@@ -48,13 +48,13 @@ static constexpr std::array cxx_libraries = {
 template <Question Asked>
 static void ask(Reading &reading, const Argument & /*argument*/)
 {
-    reading.command.question = Asked;
+    reading.question = Asked;
 }
 
 static void explain(Reading &reading, const Argument &argument)
 {
-    reading.command.question = Question::Explanation;
-    reading.command.subject = reading.command.storage.text_copy(argument.value);
+    reading.question = Question::Explanation;
+    reading.subject = argument.value;
 }
 
 template <bool Run>
@@ -249,7 +249,7 @@ static void optimization_level(Reading &reading, const Argument &argument)
         reading.report(Severity::Warning, "warn_drv_optimization_value",
                        {"optimization level '", argument.word,
                         "' is not supported; using '-O3' instead"});
-        reading.settings.level = vroom::OptimizationLevel::O3;
+        reading.settings().level = vroom::OptimizationLevel::O3;
         return;
     }
     if (argument.value == "fast")
@@ -280,9 +280,9 @@ static void dwarf_version(Reading &reading, const Argument &argument)
         reading.unknown_refuse(argument.word);
         return;
     }
-    reading.debug.dwarf_version = version;
-    if (reading.debug.level == vroom::DebugInfo::None)
-        reading.debug.level = vroom::DebugInfo::Full;
+    reading.debug().dwarf_version = version;
+    if (reading.debug().level == vroom::DebugInfo::None)
+        reading.debug().level = vroom::DebugInfo::Full;
 }
 
 /* ---- warnings ---- */
@@ -350,8 +350,8 @@ static void export_dynamic(Reading &reading, const Argument & /*argument*/)
 static void no_standard_libraries(Reading &reading,
                                   const Argument & /*argument*/)
 {
-    reading.toolchain.startup_files = false;
-    reading.toolchain.default_libraries = false;
+    reading.toolchain().startup_files = false;
+    reading.toolchain().default_libraries = false;
 }
 
 /* ---- the table ---- */

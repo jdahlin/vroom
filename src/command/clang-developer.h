@@ -24,8 +24,8 @@ using vroom::VirInspection;
 static void cxx_outputs(Reading &reading, const Argument &argument)
 {
     if (argument.value == "help")
-        reading.command.question = Question::CxxInspectionHelp;
-    reading.cxx_inspection.outputs = argument.value;
+        reading.question = Question::CxxInspectionHelp;
+    reading.cxx_inspection().outputs = argument.value;
 }
 
 static constexpr std::array compare_mergings = {
@@ -35,7 +35,7 @@ static constexpr std::array compare_mergings = {
 
 static void probes(Reading &reading, const Argument &argument)
 {
-    if (!address_parse(argument.value, reading.vir.probes))
+    if (!address_parse(argument.value, reading.vir().probes))
         reading.value_refuse(argument);
 }
 
@@ -54,14 +54,14 @@ static void show_times(Reading &reading, const Argument & /*argument*/)
 template <auto Field>
 static void check_only(Reading &reading, const Argument & /*argument*/)
 {
-    reading.inspection.*Field = true;
+    reading.inspection().*Field = true;
     reading.action = std::min(reading.action, vroom::Action::Check);
 }
 
 static void count_tokens(Reading &reading, const Argument & /*argument*/)
 {
-    reading.tokens.hashed = true;
-    reading.tokens.counted = true;
+    reading.tokens().hashed = true;
+    reading.tokens().counted = true;
 }
 
 static constexpr OptionTable developer_features(

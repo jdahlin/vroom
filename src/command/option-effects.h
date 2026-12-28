@@ -5,7 +5,8 @@
  * names the member it stores to.  They work for every front end's State.
  * Boundary: storing, and refusing a value that is none.  A row that has to
  * know more has a function beside its table.
- * In all: `Group` is a member of the State, `Field` a member of that group; or
+ * In all: `Group` is a member of the State, or a function of it that gives a
+ * reference to where the group is; `Field` is a member of that group.  Or
  * `Field` alone is a member of the State.
  */
 #ifndef VCC_COMMAND_OPTION_EFFECTS_H
@@ -28,22 +29,30 @@ template <class C, class T> struct MemberClass<T C::*> {
 template <auto Member>
 using StateOf = typename MemberClass<decltype(Member)>::Class;
 
+template <auto Group> auto &group_of(StateOf<Group> &reading)
+{
+    if constexpr (std::is_member_function_pointer_v<decltype(Group)>)
+        return (reading.*Group)();
+    else
+        return reading.*Group;
+}
+
 /* the member `Field` of the group `Group` is whether the option is on */
 template <auto Group, auto Field>
 void toggle(StateOf<Group> &reading, const Argument &argument)
 {
-    (reading.*Group).*Field = argument.on;
+    group_of<Group>(reading).*Field = argument.on;
 }
 /* ... or whether it is off (-fomit-frame-pointer: no frame pointer) */
 template <auto Group, auto Field>
 void toggle_opposite(StateOf<Group> &reading, const Argument &argument)
 {
-    (reading.*Group).*Field = !argument.on;
+    group_of<Group>(reading).*Field = !argument.on;
 }
 template <auto Group, auto Field, auto Value>
 void set(StateOf<Group> &reading, const Argument & /*argument*/)
 {
-    (reading.*Group).*Field = Value;
+    group_of<Group>(reading).*Field = Value;
 }
 template <auto Field, auto Value>
 void set(StateOf<Field> &reading, const Argument & /*argument*/)
@@ -53,7 +62,7 @@ void set(StateOf<Field> &reading, const Argument & /*argument*/)
 template <auto Group, auto Field>
 void text(StateOf<Group> &reading, const Argument &argument)
 {
-    (reading.*Group).*Field = argument.value;
+    group_of<Group>(reading).*Field = argument.value;
 }
 template <auto Field>
 void text(StateOf<Field> &reading, const Argument &argument)
@@ -87,7 +96,7 @@ template <class T> struct Held<std::optional<T>> {
 template <auto Group, auto Field>
 void number(StateOf<Group> &reading, const Argument &argument)
 {
-    auto &field = (reading.*Group).*Field;
+    auto &field = group_of<Group>(reading).*Field;
     typename Held<std::remove_reference_t<decltype(field)>>::Type value = 0;
     if (number_parse(argument.value, value))
         field = value;
@@ -106,7 +115,7 @@ void choice(StateOf<Group> &reading, const Argument &argument)
         reading.value_refuse(argument);
         return;
     }
-    (reading.*Group).*Field = *value;
+    group_of<Group>(reading).*Field = *value;
 }
 
 /* the row of an option whose value is one of `Names` */

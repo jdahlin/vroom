@@ -29,7 +29,8 @@ namespace vroom
 
 enum class CxxLibrary : uint8_t { None, Libstdcxx, Libcxx, Microsoft };
 
-/* What to look for.  Two equal requests in one session have one answer */
+/* What to look for.  Equal requests that are asked of equal Files (the same
+   directory and given files) have one answer in a session */
 struct ToolchainRequest {
     Target target;
     std::string_view sysroot; /* empty: the target's usual place */
@@ -65,22 +66,19 @@ struct Toolchain {
     Dependencies dependencies;
 };
 
-/* `toolchain` filled for `request` by what `files` shows, or a status and the diagnostics that say
-   what is missing and where it was looked for */
-[[nodiscard]] Status toolchain_find(const ToolchainRequest &request,
-                                    Files &files, Toolchain &toolchain,
-                                    Diagnostics &diagnostics);
+/* What `files` shows for `request`; or the diagnostics say what is missing and
+   where it was looked for */
+[[nodiscard]] Result<Toolchain> toolchain_find(const ToolchainRequest &request,
+                                               Files &files);
 
 /* What the target's linker is given around a program's own inputs, in order:
    startup files before them, libraries and end files behind */
 struct ToolchainLinkInputs {
     common::Owned<common::vector<LinkInput>> before, after;
 };
-[[nodiscard]] Status toolchain_link_inputs(const ToolchainRequest &request,
-                                           const Toolchain &toolchain,
-                                           LinkOutput output,
-                                           ToolchainLinkInputs &inputs,
-                                           Diagnostics &diagnostics);
+[[nodiscard]] Result<ToolchainLinkInputs>
+toolchain_link_inputs(const ToolchainRequest &request,
+                      const Toolchain &toolchain, LinkOutput output);
 
 } // namespace vroom
 #endif

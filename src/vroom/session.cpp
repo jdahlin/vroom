@@ -3,6 +3,9 @@
  * run() is written; the jobs it runs are stubs.
  */
 #include "vroom/session.h"
+
+#include <utility>
+
 #include "vroom/prefix.h"
 
 namespace vroom
@@ -32,14 +35,24 @@ CompileResult Session::compile(const CompileJob & /*job*/, const StopFlag *stop)
     return result;
 }
 
-LinkResult Session::link(const LinkJob & /*job*/,
-                         common::VspanRange<const CompileResult> /*compiles*/,
+LinkResult Session::link(const LinkJob &job,
+                         common::VspanRange<const ObjectInput> objects,
                          const StopFlag *stop)
 {
     LinkResult result;
     result.status = refused(stop);
     if (result.status != Status::Ok)
         return result;
+    for (const PlannedLinkInput &input : job.inputs) {
+        const auto *compiled = std::get_if<CompiledInput>(&input);
+        if (!compiled || compiled->compile < objects.size())
+            continue;
+        result.diagnostics.add({.severity = Severity::Error,
+                                .id = "link-object",
+                                .message = "an object is missing"});
+        result.status = Status::Failed;
+        return result;
+    }
     result.status = unimplemented(result.diagnostics, "linking");
     return result;
 }
@@ -54,42 +67,54 @@ ArchiveResult Session::archive(const ArchiveJob & /*job*/, const StopFlag *stop)
     return result;
 }
 
-Status Session::run(const Invocation &invocation, const Reporter &reporter,
+Result<PreparedCommand> Session::prepare(Invocation invocation)
+{
+    Result<PreparedCommand> result;
+    Files files(invocation.directory, invocation.given_files);
+    Result<Toolchain> found = toolchain_find(invocation.toolchain, files);
+    result.status = found.status;
+    result.diagnostics = std::move(found.diagnostics);
+    if (result.status != Status::Ok)
+        return result;
+    Result<Plan> planned = plan_make(invocation, found.value);
+    result.status = planned.status;
+    for (const Diagnostic &diagnostic : planned.diagnostics.all())
+        result.diagnostics.add(diagnostic);
+    if (result.status == Status::Ok)
+        result.value = {.invocation = std::move(invocation),
+                        .toolchain = std::move(found.value),
+                        .plan = std::move(planned.value)};
+    return result;
+}
+
+Status Session::run(Invocation invocation, const Reporter &reporter,
                     const StopFlag *stop)
 {
-    Diagnostics diagnostics;
-    Toolchain toolchain;
-    Plan plan;
-    Files files(invocation.directory, invocation.given_files);
-    Status status =
-        toolchain_find(invocation.toolchain, files, toolchain, diagnostics);
-    if (status == Status::Ok)
-        status = plan_make(invocation, toolchain, plan, diagnostics);
+    const Result<PreparedCommand> prepared = prepare(std::move(invocation));
     if (reporter.prepared)
-        reporter.prepared(reporter.context, diagnostics);
+        reporter.prepared(reporter.context, prepared.diagnostics);
+    Status status = prepared.status;
     if (status != Status::Ok)
         return status;
 
-    /* (one after the other, and the objects not kept for the link, until
-       compile() gives any) */
+    /* (one after the other, until compile() gives any object; then they are
+       also not copied here to outlive their results) */
+    const Plan &plan = prepared.value.plan;
+    Storage kept;
+    common::Owned<common::vector<ObjectInput>> objects;
     for (const CompileJob &job : plan.compiles) {
         const CompileResult result = compile(job, stop);
         if (reporter.compiled)
             reporter.compiled(reporter.context, job, result);
         if (status == Status::Ok)
             status = result.status;
+        objects.push_back({.name = job.source.path,
+                           .contents = kept.array_copy<uint8_t>(
+                               {result.output.begin(), result.output.end()})});
     }
     if (!plan.link || status != Status::Ok)
         return status;
-    if (!plan.compiles.empty()) {
-        Diagnostics link_diagnostics;
-        status = unimplemented(link_diagnostics,
-                               "linking what the same command compiled");
-        if (reporter.prepared)
-            reporter.prepared(reporter.context, link_diagnostics);
-        return status;
-    }
-    const LinkResult result = link(*plan.link, {}, stop);
+    const LinkResult result = link(*plan.link, objects, stop);
     if (reporter.linked)
         reporter.linked(reporter.context, *plan.link, result);
     return result.status;

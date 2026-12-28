@@ -83,7 +83,6 @@ void finish(Reading &reading, const vroom::Target &target)
         reading.value_missing(reading.waiting_word);
     vroom::Storage &storage = reading.invocation.storage;
     vroom::LinkOptions &link = reading.invocation.link;
-    link = reading.link;
     link.required_symbols =
         storage.array_copy<std::string_view>(reading.required_symbols);
     reading.elf.version_scripts =
@@ -92,6 +91,11 @@ void finish(Reading &reading, const vroom::Target &target)
         storage.array_copy<std::string_view>(reading.dynamic_lists);
     reading.elf.dynamic_symbols =
         storage.array_copy<std::string_view>(reading.dynamic_symbols);
+    if (reading.architecture && *reading.architecture != target.architecture &&
+        reading.invocation.action == vroom::Action::Link)
+        reading.report(Severity::Error, "err_ld_emulation_not_target",
+                       {"the linker's '-m' names another processor than the "
+                        "target's"});
     if (link.output.empty())
         link.output = "a.out";
     link.kind = reading.kind.value_or(LinkOutput::Executable);
@@ -110,14 +114,14 @@ ParsedCommand parse(const CommandLine &line)
     Reading reading(command);
     for (size_t i = 1; i < words.size(); i++)
         word_read(reading, words[i]);
-    if (command.invocation->inputs.empty())
-        command.question = reading.asked;
-    if (!command.question) {
-        vroom::Invocation &invocation = *command.invocation;
-        vroom::ToolchainRequest &toolchain = invocation.toolchain;
-        toolchain.standard_includes = false;
-        toolchain.startup_files = false;
-        toolchain.default_libraries = false;
+    vroom::Invocation &invocation = *command.invocation();
+    vroom::ToolchainRequest &toolchain = invocation.toolchain;
+    toolchain.standard_includes = false;
+    toolchain.startup_files = false;
+    toolchain.default_libraries = false;
+    if (reading.question && invocation.inputs.empty()) {
+        command_ask(reading, *reading.question, line.default_target);
+    } else {
         if (!target_triple_parse(line.default_target, toolchain.target))
             reading.report(
                 Severity::Error, "err_target_unknown_triple",

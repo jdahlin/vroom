@@ -6,17 +6,39 @@
  */
 #include "vroom/plan.h"
 
+#include <utility>
+
 namespace vroom
 {
 
-static Status plan_refuse(Diagnostics &diagnostics, std::string_view id,
-                          std::string_view message, std::string_view path = {})
+static Result<Plan> plan_refuse(std::string_view id, std::string_view message,
+                                std::string_view path = {})
 {
-    diagnostics.add({.severity = Severity::Error,
-                     .id = id,
-                     .message = message,
-                     .location = {.path = path}});
-    return Status::Failed;
+    Result<Plan> refused;
+    refused.diagnostics.add({.severity = Severity::Error,
+                             .id = id,
+                             .message = message,
+                             .location = {.path = path}});
+    return refused;
+}
+
+/* a link's compiles make objects */
+static CompileAction compile_action(Action action)
+{
+    switch (action) {
+    case Action::Preprocess:
+        return CompileAction::Preprocess;
+    case Action::Dependencies:
+        return CompileAction::Dependencies;
+    case Action::Check:
+        return CompileAction::Check;
+    case Action::Assembly:
+        return CompileAction::Assembly;
+    case Action::Object:
+    case Action::Link:
+        break;
+    }
+    return CompileAction::Object;
 }
 
 static CompileJob
@@ -24,16 +46,13 @@ compile_job_make(const Invocation &invocation, const SourceInput &source,
                  common::VspanRange<const IncludeDirectory> system_directories)
 {
     const Target &target = invocation.toolchain.target;
-    Action action = invocation.action;
-    if (action == Action::Link)
-        action = Action::Object;
     SourceInput resolved = source;
     resolved.language =
         language_options_resolve(source.language, invocation.codegen, target);
     return {.place = {.directory = invocation.directory,
                       .given_files = invocation.given_files},
             .time = invocation.time,
-            .action = action,
+            .action = compile_action(invocation.action),
             .source = resolved,
             .target = target,
             .preprocessor = invocation.preprocessor,
@@ -44,7 +63,7 @@ compile_job_make(const Invocation &invocation, const SourceInput &source,
             .inspection = invocation.inspection};
 }
 
-/* two compiles of one command would write one file */
+/* a compile of the plan writes this file */
 static bool output_is_taken(const Plan &plan, std::string_view output)
 {
     for (const CompileJob &job : plan.compiles)
@@ -53,44 +72,56 @@ static bool output_is_taken(const Plan &plan, std::string_view output)
     return false;
 }
 
-static Status link_job_make(const Invocation &invocation,
-                            const Toolchain &toolchain,
-                            common::VspanRange<const LinkInput> own, Plan &plan,
-                            Diagnostics &diagnostics)
+/* what the target has not; empty: it has all */
+static std::string_view unsupported_choice(const Invocation &invocation)
 {
-    ToolchainLinkInputs around;
-    const Status status =
-        toolchain_link_inputs(invocation.toolchain, toolchain,
-                              invocation.link.kind, around, diagnostics);
-    if (status != Status::Ok)
-        return status;
+    const ProcessorChoices unsupported = choices_unsupported(
+        invocation.codegen.settings, invocation.toolchain.target);
+    if (unsupported.has(ProcessorChoice::CodeModel))
+        return "the target has no such code model";
+    if (unsupported.has(ProcessorChoice::StrictAlignment))
+        return "the target has no strict alignment";
+    if (unsupported.has(ProcessorChoice::CallThunks))
+        return "the target has no thunks for indirect calls";
+    if (unsupported.has(ProcessorChoice::CpuFeatures))
+        return "the target has no such processor features";
+    return {};
+}
 
-    common::Owned<common::vector<LinkInput>> inputs;
+static LinkJob link_job_make(const Invocation &invocation,
+                             const Toolchain &toolchain,
+                             common::VspanRange<const PlannedLinkInput> own,
+                             const ToolchainLinkInputs &around,
+                             Storage &storage)
+{
+    common::Owned<common::vector<PlannedLinkInput>> inputs;
     for (const LinkInput &input : around.before)
         inputs.push_back(input);
-    for (const LinkInput &input : own)
+    for (const PlannedLinkInput &input : own)
         inputs.push_back(input);
     for (const LinkInput &input : around.after)
         inputs.push_back(input);
-    plan.link =
-        LinkJob{.place = {.directory = invocation.directory,
-                          .given_files = invocation.given_files},
-                .time = invocation.time,
-                .target = invocation.toolchain.target,
-                .options = invocation.link,
-                .inputs = plan.storage.array_copy<LinkInput>(inputs),
-                .system_library_directories = toolchain.library_directories,
-                .dynamic_linker = toolchain.dynamic_linker};
-    return Status::Ok;
+    return {.place = {.directory = invocation.directory,
+                      .given_files = invocation.given_files},
+            .time = invocation.time,
+            .target = invocation.toolchain.target,
+            .options = invocation.link,
+            .inputs = storage.array_copy<PlannedLinkInput>(inputs),
+            .system_library_directories = toolchain.library_directories,
+            .dynamic_linker = toolchain.dynamic_linker};
 }
 
-Status plan_make(const Invocation &invocation, const Toolchain &toolchain,
-                 Plan &plan, Diagnostics &diagnostics)
+Result<Plan> plan_make(const Invocation &invocation, const Toolchain &toolchain)
 {
     if (invocation.inputs.empty())
-        return plan_refuse(diagnostics, "no-input", "no input files");
+        return plan_refuse("no-input", "no input files");
+    const std::string_view unsupported = unsupported_choice(invocation);
+    if (!unsupported.empty())
+        return plan_refuse("unsupported-by-target", unsupported);
 
-    common::Owned<common::vector<LinkInput>> link_inputs;
+    Result<Plan> result;
+    Plan &plan = result.value;
+    common::Owned<common::vector<PlannedLinkInput>> link_inputs;
     for (const Input &input : invocation.inputs) {
         if (const auto *given = std::get_if<LinkInput>(&input)) {
             link_inputs.push_back(*given);
@@ -98,20 +129,36 @@ Status plan_make(const Invocation &invocation, const Toolchain &toolchain,
         }
         const auto *source = std::get_if<SourceInput>(&input);
         if (output_is_taken(plan, source->outputs.main))
-            return plan_refuse(diagnostics, "output-taken",
+            return plan_refuse("output-taken",
                                "two sources have the same output file",
                                source->outputs.main);
         if (!source->is_header)
-            link_inputs.push_back({.kind = LinkInputKind::Compiled,
-                                   .text = {},
-                                   .compile = plan.compiles.size()});
+            link_inputs.push_back(
+                CompiledInput{.compile = plan.compiles.size()});
         plan.compiles.push_back(compile_job_make(
             invocation, *source, toolchain.include_directories));
     }
+    result.status = Status::Ok;
     /* (headers alone make precompiled headers, and no program) */
     if (invocation.action != Action::Link || link_inputs.empty())
-        return Status::Ok;
-    return link_job_make(invocation, toolchain, link_inputs, plan, diagnostics);
+        return result;
+
+    if (output_is_taken(plan, invocation.link.output))
+        return plan_refuse("output-taken",
+                           "a source and the link have the same output file",
+                           invocation.link.output);
+    Result<ToolchainLinkInputs> around = toolchain_link_inputs(
+        invocation.toolchain, toolchain, invocation.link.kind);
+    if (around.status != Status::Ok) {
+        Result<Plan> failed;
+        failed.status = around.status;
+        failed.diagnostics = std::move(around.diagnostics);
+        return failed;
+    }
+    result.diagnostics = std::move(around.diagnostics);
+    plan.link = link_job_make(invocation, toolchain, link_inputs, around.value,
+                              plan.storage);
+    return result;
 }
 
 } // namespace vroom

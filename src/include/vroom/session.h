@@ -73,20 +73,23 @@ class Session
     Session(const Session &) = delete;
     Session &operator=(const Session &) = delete;
 
-    /* a whole command: finds its toolchain, plans, runs the jobs.  For a front
-       end with nothing of its own to schedule.  The first status not Ok */
-    [[nodiscard]] Status run(const Invocation &invocation,
-                             const Reporter &reporter,
+    /* a command's toolchain found and its jobs planned; runs none of them.  For
+       who has a scheduler, and keeps the answer while a job of it may run */
+    [[nodiscard]] Result<PreparedCommand> prepare(Invocation invocation);
+
+    /* a whole command: prepared, and its jobs run.  For a front end with
+       nothing of its own to schedule.  The first status not Ok */
+    [[nodiscard]] Status run(Invocation invocation, const Reporter &reporter,
                              const StopFlag *stop = nullptr);
 
     /* the single jobs, for who has a scheduler (vbuild) */
     [[nodiscard]] CompileResult compile(const CompileJob &job,
                                         const StopFlag *stop = nullptr);
-    /* `compiles`: the results of the plan's compiles, by index, for the inputs
-       that are LinkInputKind::Compiled */
-    [[nodiscard]] LinkResult
-    link(const LinkJob &job, common::VspanRange<const CompileResult> compiles,
-         const StopFlag *stop = nullptr);
+    /* `objects`: by CompiledInput::compile; those that are no input of the job
+       are not looked at.  One that comes later: vroom/staged-link.h */
+    [[nodiscard]] LinkResult link(const LinkJob &job,
+                                  common::VspanRange<const ObjectInput> objects,
+                                  const StopFlag *stop = nullptr);
     [[nodiscard]] ArchiveResult archive(const ArchiveJob &job,
                                         const StopFlag *stop = nullptr);
 

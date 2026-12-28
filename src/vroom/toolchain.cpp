@@ -7,24 +7,30 @@
 namespace vroom
 {
 
-Status toolchain_find(const ToolchainRequest &request, Files & /*files*/,
-                      Toolchain & /*toolchain*/, Diagnostics &diagnostics)
+Result<Toolchain> toolchain_find(const ToolchainRequest &request,
+                                 Files & /*files*/)
 {
+    Result<Toolchain> result;
     if (!request.standard_includes && !request.startup_files &&
         !request.default_libraries)
-        return Status::Ok;
-    return unimplemented(diagnostics, "finding a toolchain");
+        result.status = Status::Ok;
+    else
+        result.status =
+            unimplemented(result.diagnostics, "finding a toolchain");
+    return result;
 }
 
-Status toolchain_link_inputs(const ToolchainRequest &request,
-                             const Toolchain & /*toolchain*/,
-                             LinkOutput /*output*/,
-                             ToolchainLinkInputs & /*inputs*/,
-                             Diagnostics &diagnostics)
+Result<ToolchainLinkInputs>
+toolchain_link_inputs(const ToolchainRequest &request,
+                      const Toolchain & /*toolchain*/, LinkOutput /*output*/)
 {
+    Result<ToolchainLinkInputs> result;
     if (!request.startup_files && !request.default_libraries)
-        return Status::Ok;
-    return unimplemented(diagnostics, "a toolchain's link inputs");
+        result.status = Status::Ok;
+    else
+        result.status =
+            unimplemented(result.diagnostics, "a toolchain's link inputs");
+    return result;
 }
 
 } // namespace vroom

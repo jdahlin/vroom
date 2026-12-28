@@ -49,7 +49,7 @@ static void pie(Reading &reading, const Argument &argument)
 template <Question Asked>
 static void ask(Reading &reading, const Argument & /*argument*/)
 {
-    reading.asked = Asked;
+    reading.question = Asked;
 }
 
 static constexpr std::array emulations = {
@@ -70,14 +70,14 @@ static void emulation(Reading &reading, const Argument &argument)
 /* --strip-all: neither debug information nor symbols */
 static void strip_all(Reading &reading, const Argument & /*argument*/)
 {
-    reading.link.stripped = vroom::Stripped::AllSymbols;
+    reading.link().stripped = vroom::Stripped::AllSymbols;
 }
 
 /* -S after -s takes nothing back */
 static void strip_debug(Reading &reading, const Argument & /*argument*/)
 {
-    if (reading.link.stripped == vroom::Stripped::Nothing)
-        reading.link.stripped = vroom::Stripped::DebugInfo;
+    if (reading.link().stripped == vroom::Stripped::Nothing)
+        reading.link().stripped = vroom::Stripped::DebugInfo;
 }
 
 static void build_id(Reading &reading, const Argument &argument)

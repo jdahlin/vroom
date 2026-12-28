@@ -344,6 +344,23 @@ template <class State, size_t N> class OptionTable
                 return true;
         return false;
     }
+    /* some option is written `word` */
+    consteval bool has(std::string_view word) const
+    {
+        for (size_t i = 0; i < count; i++)
+            if (spellings[i].view() == word)
+                return true;
+        return false;
+    }
+    /* some option of `other` is written as one of this table */
+    template <size_t M>
+    consteval bool shares_with(const OptionTable<State, M> &other) const
+    {
+        for (size_t i = 0; i < count; i++)
+            if (other.has(spellings[i].view()))
+                return true;
+        return false;
+    }
     constexpr const std::array<Option<State>, N> &all() const
     {
         return rows;

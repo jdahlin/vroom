@@ -173,4 +173,31 @@ CodegenOptions codegen_options_resolve(const CodegenRequest &request,
             .unwind_tables = unwind_tables_resolve(request, target, language)};
 }
 
+static bool has_code_model(Architecture architecture, CodeModel model)
+{
+    if (model == CodeModel::Small)
+        return true;
+    if (architecture == Architecture::X64)
+        return model != CodeModel::Tiny;
+    return architecture == Architecture::A64 &&
+           (model == CodeModel::Tiny || model == CodeModel::Large);
+}
+
+ProcessorChoices choices_unsupported(const CodegenSettings &settings,
+                                     const Target &target)
+{
+    const Architecture architecture = target.architecture;
+    ProcessorChoices unsupported;
+    if (!has_code_model(architecture, settings.code_model))
+        unsupported.add(ProcessorChoice::CodeModel);
+    if (settings.strict_alignment && architecture != Architecture::A64)
+        unsupported.add(ProcessorChoice::StrictAlignment);
+    if (settings.branches.call_thunks && architecture != Architecture::X64)
+        unsupported.add(ProcessorChoice::CallThunks);
+    /* (the only features there are names for are x86-64's) */
+    if (!target.features.empty() && architecture != Architecture::X64)
+        unsupported.add(ProcessorChoice::CpuFeatures);
+    return unsupported;
+}
+
 } // namespace vroom

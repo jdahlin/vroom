@@ -14,6 +14,7 @@
 #include <optional>
 #include <stdint.h>
 #include <string_view>
+#include <variant>
 
 #include "common/span.h"
 #include "common/vector.h"
@@ -33,11 +34,20 @@ struct JobPlace {
     common::VspanRange<const GivenFile> given_files;
 };
 
-/* One source to one set of outputs.  Never has Action::Link */
+/* what one compile makes: an Action without the link */
+enum class CompileAction : uint8_t {
+    Preprocess,
+    Dependencies,
+    Check,
+    Assembly,
+    Object
+};
+
+/* One source to one set of outputs */
 struct CompileJob {
     JobPlace place;
     int64_t time = 0; /* Invocation::time */
-    Action action = Action::Object;
+    CompileAction action = CompileAction::Object;
     SourceInput source;
     Target target;
     PreprocessorOptions preprocessor;
@@ -48,6 +58,13 @@ struct CompileJob {
     InspectionOptions inspection;
 };
 
+/* The object of one of the plan's compiles.  Only the planner makes one: a
+   command knows no compile */
+struct CompiledInput {
+    uint32_t compile = 0; /* the index in Plan::compiles */
+};
+using PlannedLinkInput = std::variant<LinkInput, CompiledInput>;
+
 /* Inputs to one linked file.  `inputs` is complete: the linker adds no startup
    file, library or directory of its own */
 struct LinkJob {
@@ -55,7 +72,7 @@ struct LinkJob {
     int64_t time = 0;
     Target target;
     LinkOptions options;
-    common::VspanRange<const LinkInput> inputs;
+    common::VspanRange<const PlannedLinkInput> inputs;
     common::VspanRange<const std::string_view> system_library_directories;
     /* the toolchain's, for a link whose options name none */
     std::string_view dynamic_linker;
@@ -69,19 +86,31 @@ struct ArchiveJob {
     bool thin = false; /* names of the members in place of their bytes */
 };
 
-/* The jobs of one invocation.  Owns its arrays; the strings are the
-   invocation's and the toolchain's, which must outlive it */
+/* The jobs of one invocation.  Owns the lists of jobs and link inputs.  All
+   else in a job is the invocation's and the toolchain's, which must outlive it:
+   a PreparedCommand keeps the three together */
 struct Plan {
     Storage storage;
     common::Owned<common::vector<CompileJob>> compiles;
     std::optional<LinkJob> link;
 };
 
-/* `plan` made from a command and its toolchain.  Fails when the command asks
-   for something contradictory (no input, one output for two sources) */
-[[nodiscard]] Status plan_make(const Invocation &invocation,
-                               const Toolchain &toolchain, Plan &plan,
-                               Diagnostics &diagnostics);
+/* The jobs of a command and its toolchain.  Fails when the command asks for
+   something contradictory (no input, one output for two files) or that its
+   target has not (choices_unsupported) */
+[[nodiscard]] Result<Plan> plan_make(const Invocation &invocation,
+                                     const Toolchain &toolchain);
+
+/* A command with its plan and all that the plan's jobs point to: the one thing
+   to keep while a job may run.  A pointer to a job stays valid when it is
+   moved.  Made by Session::prepare.
+   Open: each has a toolchain of its own; when finding one is written, the
+   session will keep those that are found, and many commands share one */
+struct PreparedCommand {
+    Invocation invocation;
+    Toolchain toolchain;
+    Plan plan;
+};
 
 } // namespace vroom
 #endif

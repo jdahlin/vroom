@@ -1,12 +1,11 @@
-/* executor.cpp: many jobs at once (vroom/executor.h).  A stub. */
+/* executor.cpp: many compiles at once (vroom/executor.h).  A stub. */
 #include "vroom/executor.h"
 
 namespace vroom
 {
 
-Status Executor::submit(const CompileJob & /*job*/, CompileDone * /*done*/,
-                        void * /*context*/, const StopFlag * /*stop*/,
-                        Diagnostics &diagnostics)
+Status Executor::submit(uint64_t /*id*/, const CompileJob & /*job*/,
+                        const StopFlag * /*stop*/, Diagnostics &diagnostics)
 {
     if (options.isolation == Isolation::WorkerProcesses)
         return unimplemented(diagnostics, "compiling in worker processes");
@@ -14,9 +13,9 @@ Status Executor::submit(const CompileJob & /*job*/, CompileDone * /*done*/,
 }
 
 // NOLINTNEXTLINE(readability-convert-member-functions-to-static): a stub
-bool Executor::wait_one()
+std::optional<Completion> Executor::wait_one()
 {
-    return false;
+    return std::nullopt;
 }
 
 } // namespace vroom

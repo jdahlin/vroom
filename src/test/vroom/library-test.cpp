@@ -12,6 +12,7 @@
 #include "vroom/executor.h"
 #include "vroom/serialize.h"
 #include "vroom/session.h"
+#include "vroom/staged-link.h"
 
 namespace
 {
@@ -56,10 +57,10 @@ void plan_keeps_input_order()
     invocation.inputs.push_back(source("b.cpp", "", vroom::CxxOptions{}));
 
     const vroom::Toolchain toolchain;
-    vroom::Plan plan;
-    vroom::Diagnostics diagnostics;
-    check(vroom::plan_make(invocation, toolchain, plan, diagnostics) ==
-              vroom::Status::Ok,
+    const vroom::Result<vroom::Plan> planned =
+        vroom::plan_make(invocation, toolchain);
+    const vroom::Plan &plan = planned.value;
+    check(planned.status == vroom::Status::Ok,
           "a command with sources and objects has a plan");
     check(plan.compiles.size() == 2 && plan.link.has_value(),
           "two compiles and a link");
@@ -67,43 +68,121 @@ void plan_keeps_input_order()
         check(false, "four link inputs");
         return;
     }
-    check(plan.compiles[0].action == vroom::Action::Object,
+    check(plan.compiles[0].action == vroom::CompileAction::Object,
           "a link's compile makes an object");
     check(std::holds_alternative<vroom::CxxOptions>(
               plan.compiles[1].source.language),
           "each source keeps its language");
     const auto &inputs = plan.link->inputs;
-    check(inputs[0].text == "first" && inputs[2].text == "between.o",
+    const auto *first = std::get_if<vroom::LinkInput>(&inputs[0]);
+    const auto *between = std::get_if<vroom::LinkInput>(&inputs[2]);
+    check(first && first->text == "first" && between &&
+              between->text == "between.o",
           "given link inputs stay in place");
-    check(inputs[1].kind == vroom::LinkInputKind::Compiled &&
-              inputs[1].compile == 0 &&
-              inputs[3].kind == vroom::LinkInputKind::Compiled &&
-              inputs[3].compile == 1,
+    const auto *a = std::get_if<vroom::CompiledInput>(&inputs[1]);
+    const auto *b = std::get_if<vroom::CompiledInput>(&inputs[3]);
+    check(a && a->compile == 0 && b && b->compile == 1,
           "a source's object stands where the source stood");
+}
+
+/* the command has no plan, and an error says why */
+void refuses(const vroom::Invocation &invocation, const char *what)
+{
+    const vroom::Result<vroom::Plan> planned = vroom::plan_make(invocation, {});
+    check(planned.status == vroom::Status::Failed &&
+              planned.diagnostics.has_error() &&
+              planned.value.compiles.empty() && !planned.value.link,
+          what);
 }
 
 void plan_refuses()
 {
-    const vroom::Toolchain toolchain;
-    {
-        const vroom::Invocation nothing;
-        vroom::Plan plan;
-        vroom::Diagnostics diagnostics;
-        check(vroom::plan_make(nothing, toolchain, plan, diagnostics) ==
-                      vroom::Status::Failed &&
-                  diagnostics.has_error(),
-              "no input is an error");
-    }
+    refuses({}, "no input is an error");
+
+    vroom::Invocation two;
+    two.action = vroom::Action::Object;
+    two.inputs.push_back(source("a.c", "same.o", vroom::COptions{}));
+    two.inputs.push_back(source("b.c", "same.o", vroom::COptions{}));
+    refuses(two, "two sources with one output are an error");
+
+    vroom::Invocation header;
+    alone(header);
+    header.link.output = "out";
+    header.inputs.push_back(vroom::LinkInput{.text = "b.o"});
+    header.inputs.push_back(vroom::SourceInput{.path = "a.h",
+                                               .is_header = true,
+                                               .language = vroom::COptions{},
+                                               .outputs = {.main = "out"}});
+    refuses(header, "a header and the link with one output are an error");
+
+    vroom::Invocation tiny;
+    tiny.action = vroom::Action::Object;
+    tiny.inputs.push_back(source("a.c", "a.o", vroom::COptions{}));
+    tiny.codegen.settings.code_model = vroom::CodeModel::Tiny;
+    refuses(tiny, "x86-64 has no tiny code model, whoever asks");
+    tiny.toolchain.target.architecture = vroom::Architecture::A64;
+    check(vroom::plan_make(tiny, {}).status == vroom::Status::Ok,
+          "A64 has one");
+}
+
+/* a prepared command is all that its jobs need: what made it is gone */
+vroom::Result<vroom::PreparedCommand> prepare(vroom::Session &session)
+{
+    char name[] = "a.c", define[] = "N=1", directory[] = "/work";
     vroom::Invocation invocation;
-    invocation.action = vroom::Action::Object;
-    invocation.inputs.push_back(source("a.c", "same.o", vroom::COptions{}));
-    invocation.inputs.push_back(source("b.c", "same.o", vroom::COptions{}));
-    vroom::Plan plan;
+    alone(invocation);
+    vroom::Storage &storage = invocation.storage;
+    const vroom::MacroAction macro = {.text = storage.text_copy(define)};
+    invocation.directory = storage.text_copy(directory);
+    invocation.preprocessor.actions =
+        storage.array_copy<vroom::MacroAction>({&macro, &macro + 1});
+    invocation.inputs.push_back(
+        source(storage.text_copy(name), "", vroom::COptions{}));
+    name[0] = define[0] = directory[1] = 'X';
+    return session.prepare(std::move(invocation));
+}
+
+void prepared_commands_are_whole()
+{
+    vroom::Session session({});
+    vroom::Result<vroom::PreparedCommand> first = prepare(session);
+    check(first.status == vroom::Status::Ok &&
+              first.value.plan.compiles.size() == 1,
+          "a command is prepared");
+    if (first.value.plan.compiles.empty())
+        return;
+    const vroom::CompileJob *job = &first.value.plan.compiles[0];
+    const vroom::PreparedCommand moved = std::move(first.value);
+    check(job == &moved.plan.compiles[0] && job->source.path == "a.c" &&
+              job->place.directory == "/work" &&
+              job->preprocessor.actions[0].text == "N=1",
+          "its jobs stay valid when it is moved");
+}
+
+void links_in_stages()
+{
+    vroom::Session session({});
+    const vroom::PlannedLinkInput inputs[] = {
+        vroom::CompiledInput{.compile = 0}, vroom::LinkInput{.text = "x.o"},
+        vroom::CompiledInput{.compile = 2}};
+    const vroom::LinkJob job = {.inputs = {inputs, inputs + 3}};
     vroom::Diagnostics diagnostics;
-    check(vroom::plan_make(invocation, toolchain, plan, diagnostics) ==
-                  vroom::Status::Failed &&
-              diagnostics.has_error(),
-          "two sources with one output are an error");
+    vroom::StagedLink link(session, job);
+    check(link.object_add(2, {.name = "c.o"}, diagnostics) ==
+              vroom::Status::Ok,
+          "the last object can come first");
+    check(link.object_add(2, {}, diagnostics) == vroom::Status::Failed &&
+              link.object_add(1, {}, diagnostics) == vroom::Status::Failed,
+          "one twice, or that is no input, is refused");
+    check(link.finish().status == vroom::Status::Failed,
+          "a missing object is an error");
+    check(link.object_add(0, {.name = "a.o"}, diagnostics) ==
+                  vroom::Status::Ok &&
+              link.finish().status == vroom::Status::Unimplemented,
+          "with all of them it reaches the linker");
+    vroom::StagedLink none(session, job);
+    check(none.finish().status == vroom::Status::Failed,
+          "without any object it does not");
 }
 
 void codegen_defaults()
@@ -283,7 +362,7 @@ void stubs_say_so()
     invocation.action = vroom::Action::Object;
     invocation.inputs.push_back(source("a.c", "a.o", vroom::COptions{}));
     int reported = 0;
-    check(session.run(invocation, {.context = &reported,
+    check(session.run(std::move(invocation), {.context = &reported,
                                    .compiled = count_compiled}) ==
                   vroom::Status::Unimplemented &&
               reported == 1,
@@ -296,13 +375,14 @@ void stubs_say_so()
     const command::ParsedCommand parsed =
         command::parse(command::Dialect::Msvc, {});
     check(parsed.status == vroom::Status::Unimplemented &&
-              parsed.diagnostics.has_error() && !parsed.invocation,
+              parsed.diagnostics.has_error() && !parsed.invocation(),
           "cl's parser is unimplemented");
     for (const vroom::Isolation isolation :
          {vroom::Isolation::SameProcess, vroom::Isolation::WorkerProcesses}) {
         vroom::Executor executor({.isolation = isolation, .session = {}});
         vroom::Diagnostics diagnostics;
-        check(executor.submit({}, nullptr, nullptr, nullptr, diagnostics) ==
+        const vroom::CompileJob job;
+        check(executor.submit(1, job, nullptr, diagnostics) ==
                       vroom::Status::Unimplemented &&
                   !executor.wait_one(),
               "an executor queues nothing yet");
@@ -315,6 +395,8 @@ int main()
 {
     plan_keeps_input_order();
     plan_refuses();
+    prepared_commands_are_whole();
+    links_in_stages();
     codegen_defaults();
     diagnostics_own_their_text();
     diagnostics_keep_all();

@@ -415,6 +415,31 @@ CodegenOptions codegen_options_resolve(const CodegenRequest &request,
                                        const Target &target,
                                        const LanguageOptions &language);
 
+/* a choice that only some processors have */
+enum class ProcessorChoice : uint8_t {
+    CodeModel,
+    StrictAlignment,
+    CallThunks,
+    CpuFeatures /* the last one */
+};
+struct ProcessorChoices {
+    uint8_t bits = 0;
+
+    constexpr bool has(ProcessorChoice one) const
+    {
+        return bits >> static_cast<uint8_t>(one) & 1;
+    }
+    constexpr void add(ProcessorChoice one)
+    {
+        bits |= static_cast<uint8_t>(1U << static_cast<uint8_t>(one));
+    }
+};
+
+/* What was chosen and `target` has not.  plan_make refuses it; a front end
+   asks first, to say it in its own options' names */
+ProcessorChoices choices_unsupported(const CodegenSettings &settings,
+                                     const Target &target);
+
 /* ---- diagnostics and outputs ---- */
 
 enum class WarningState : uint8_t { Off, On, Error, NotError };

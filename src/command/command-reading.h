@@ -9,6 +9,7 @@
 #define VCC_COMMAND_COMMAND_READING_H
 
 #include <initializer_list>
+#include <optional>
 #include <string_view>
 
 #include "command/command.h"
@@ -24,8 +25,13 @@ struct CommandReading {
     ParsedCommand &command;
     vroom::Invocation &invocation; /* command's; its storage owns the words */
 
+    /* a question in place of a compile, and what it is about */
+    std::optional<Question> question;
+    std::string_view subject;
+
+    /* `to` was begun (command_begin) */
     explicit CommandReading(ParsedCommand &to)
-        : command(to), invocation(*to.invocation)
+        : command(to), invocation(*to.invocation())
     {
     }
 
@@ -44,7 +50,11 @@ struct CommandReading {
    (directory, clock, SOURCE_DATE_EPOCH) and a copy of its words */
 void command_begin(ParsedCommand &command, const CommandLine &line,
                    List<std::string_view> &words);
-/* ends it: with an error, neither an invocation nor a question is left */
+/* the invocation read so far becomes the query that `question` asks; `triple`
+   is the target's.  The reading ends here: its invocation is gone */
+void command_ask(const CommandReading &reading, Question question,
+                 std::string_view triple);
+/* ends it: with an error, neither an invocation nor a query is left */
 void command_end(ParsedCommand &command);
 
 } // namespace command

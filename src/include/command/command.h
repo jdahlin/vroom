@@ -13,9 +13,9 @@
 #ifndef VCC_COMMAND_COMMAND_H
 #define VCC_COMMAND_COMMAND_H
 
-#include <optional>
 #include <stdint.h>
 #include <string_view>
+#include <variant>
 
 #include "command/presentation.h"
 #include "common/span.h"
@@ -52,26 +52,53 @@ enum class Question : uint8_t {
     LinkerVersion,
     Target,
     Targets,           /* all there are */
-    Explanation,       /* of the diagnostic ParsedCommand::subject */
+    Explanation,       /* of the diagnostic Query::subject */
     CxxInspectionHelp, /* the outputs of vroom::CxxInspection */
     SearchDirectories,
     ResourceDirectory
 };
 
-/* What a command line said.  Ok with exactly one of the two, or a status with
-   diagnostics that say why.  An Ok one can have warnings.  Owns everything it holds */
+/* A question with what its answer follows from: the command's options hold for
+   it too (--target=T -print-search-dirs).  Owns everything it holds */
+struct Query {
+    vroom::Storage storage;
+    Question question = Question::Help;
+    /* what toolchain_find is asked, to answer SearchDirectories and
+       ResourceDirectory */
+    vroom::ToolchainRequest toolchain;
+    /* as the command has it, known or not; `toolchain` has the default target
+       in place of an unknown one */
+    std::string_view triple;
+    std::string_view subject; /* of Explanation: the diagnostic's id */
+};
+
+/* What a command line said.  Ok with an invocation or a query, or a status with
+   diagnostics that say why there is neither.  An Ok one can have warnings.
+   Owns everything it holds */
 struct ParsedCommand {
     vroom::Status status = vroom::Status::Failed;
     vroom::Diagnostics diagnostics;
-    std::optional<vroom::Invocation> invocation;
-    std::optional<Question> question;
-    std::string_view subject; /* what a question is about, if it says so */
+    std::variant<std::monostate, vroom::Invocation, Query> request;
     Presentation presentation;
     bool print_jobs = false; /* -v, -###: show what is run */
     bool run_jobs = true;    /* false: -### */
     bool show_times = false; /* what each job took */
     uint32_t threads = 0;    /* that one job may use; 0: the session's choice */
-    vroom::Storage storage;  /* of `subject` and the paths of `presentation` */
+    vroom::Storage storage;  /* of the paths of `presentation` */
+
+    /* null: it is none */
+    const vroom::Invocation *invocation() const
+    {
+        return std::get_if<vroom::Invocation>(&request);
+    }
+    vroom::Invocation *invocation()
+    {
+        return std::get_if<vroom::Invocation>(&request);
+    }
+    const Query *query() const
+    {
+        return std::get_if<Query>(&request);
+    }
 };
 
 /* parses by the dialect's own parser */

@@ -7,7 +7,7 @@ behind it is a stub that answers `Status::Unimplemented`.  No tool uses it yet.
 ```
 command/            words -> Invocation, diagnostics -> text
    |
-vroom/   toolchain_find -> plan_make -> Session::compile, link, archive
+vroom/   Session::prepare (toolchain_find, plan_make) -> compile, link, archive
    |                                    (or an Executor: many, isolated)
 frontend/ codegen/ as/ ld/
 ```
@@ -22,8 +22,9 @@ frontend/ codegen/ as/ ld/
 | `toolchain.h` | finds headers, startup files, libraries | the only place that looks; reads no environment | stub |
 | `plan.h` | cuts an invocation into jobs | decides, does nothing | written |
 | `session.h` | runs jobs, holds what they share | nothing in it changes a result | `run` written, jobs are stubs |
+| `staged-link.h` | a link that is given its objects as they are compiled | their order changes nothing | the interface and its checks; the work is still in `finish` |
 | `stop.h` | asks running work to end | an argument of a call, never in a job | written |
-| `executor.h` | many jobs, in this process or in workers | knows no graph or priority | stub |
+| `executor.h` | many compiles, in this process or in workers | knows no graph or priority | stub |
 | `prefix.h` | headers analysed once for many units | shows in nothing but time | stub |
 | `result.h` | what a job gives back | facts; what to do is the caller's | types |
 | `diagnostic.h` | messages as records | no stream, no style | written |
@@ -44,3 +45,20 @@ Rules:
   is the list of what is left.
 - Each part is replaced on its own, compared with what `driver/` does for the same
   command, and reviewed.
+
+## Who keeps what alive
+
+A job points into its invocation, toolchain and plan.  A `PreparedCommand` holds the three; who
+has a scheduler keeps it until its jobs are done, and nothing else.  A result owns all it has.
+
+## Open, before the old driver goes
+
+- Which defaults are the language's or the target's, and which are clang's manners: the resolvers
+  have clang 23's for all.  An MSVC front end can say its own in the request.
+- Resolved language options have the type of the unresolved ones; only code generation has two.
+- Writing a depfile from a cached result: `FileRead` does not say which files are system headers,
+  which `-MMD` leaves out.
+- `ToolchainRequest` has what to find and what to link in one; only the first should decide
+  whether two commands share a found toolchain.
+- `Files::read` and the planner's check of output names search lists; to be measured when a build
+  keeps many files in memory.

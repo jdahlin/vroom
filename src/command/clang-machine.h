@@ -24,23 +24,23 @@ using vroom::Target;
 
 static void cpu(Reading &reading, const Argument &argument)
 {
-    reading.toolchain.target.cpu = argument.value;
+    reading.toolchain().target.cpu = argument.value;
 }
 
 static void tuning(Reading &reading, const Argument &argument)
 {
-    reading.toolchain.target.tuning = argument.value;
+    reading.toolchain().target.tuning = argument.value;
 }
 
 static void system_version(Reading &reading, const Argument &argument)
 {
-    reading.toolchain.target.system_version = argument.value;
+    reading.toolchain().target.system_version = argument.value;
 }
 
 /* -municode: main is wmain, and the headers' names are the wide ones */
 static void unicode(Reading &reading, const Argument & /*argument*/)
 {
-    reading.toolchain.wide_entry = true;
+    reading.toolchain().wide_entry = true;
     reading.macros.push_back(
         {.kind = vroom::MacroActionKind::Define, .text = "UNICODE"});
 }
@@ -68,7 +68,7 @@ static void guard_offset(Reading &reading, const Argument &argument)
         reading.value_refuse(argument);
         return;
     }
-    reading.stack_guard.offset = negative ? -offset : offset;
+    reading.stack_guard().offset = negative ? -offset : offset;
 }
 
 /* none, standard, or a list with "+": bti, gcs, pac-ret and its leaf, b-key */
