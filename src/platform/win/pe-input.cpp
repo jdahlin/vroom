@@ -37,8 +37,13 @@ static void pe_input_reset()
 /* the whole file, mapped read-only; NULL (with an error) when it cannot be read */
 static const uint8_t *pe_file_map(const char *path, size_t *size)
 {
+    if (const GivenInput *given = ld::input_take(pe_host, path)) {
+        *size = given->size;
+        return given->bytes;
+    }
     int fd = port::file_open_read_at(pe_dirfd, path);
     if (fd < 0) {
+        ld::input_seen(pe_host, path, nullptr, 0);
         pe_error("could not open '%s': %s", path, strerror(errno));
         return nullptr;
     }
@@ -52,6 +57,7 @@ static const uint8_t *pe_file_map(const char *path, size_t *size)
     if (!*size) {
         port::file_close(fd);
         static constexpr uint8_t empty[1] = {0};
+        ld::input_seen(pe_host, path, empty, 0);
         return empty;
     }
     const void *p = nullptr;
@@ -63,6 +69,7 @@ static const uint8_t *pe_file_map(const char *path, size_t *size)
     }
     PeMapping m = {.base = p, .size = *size};
     pe_mappings.push_back(m);
+    ld::input_seen(pe_host, path, static_cast<const uint8_t *>(p), *size);
     return static_cast<const uint8_t *>(p);
 }
 

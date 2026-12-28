@@ -42,6 +42,7 @@
 #include "port/file.h"
 #include "common/literal.h"
 #include "ld/ld.h"
+#include "ld/link-host.h"
 #include "macho-debug-map.h"
 #include "macho-exports.h"
 #include "macho-library.h"
@@ -242,6 +243,7 @@ struct MachoUnwindEntry {
 struct MachoContext {
     ld::Diagnostics
         diagnostics; /* at most 20 errors, without lld's announcement */
+    const ld::LinkHost *host;
     common::BlockArena<size_t{1} << 20> memory;
     MachoObject *objects;
     uint32_t object_count;
@@ -380,8 +382,10 @@ static bool macho_library_add(MachoContext *ctx, const char *path)
         ld::macho_library_open(ctx->sdk_root, path, &why);
     if (!library) {
         macho_error_report(ctx, "cannot read %s: %s", path, why);
+        ld::input_note(ctx->host, port::CURRENT_DIR, path);
         return false;
     }
+    ld::input_note(ctx->host, port::CURRENT_DIR, path);
     for (const MachoLibrary *one : ctx->libraries)
         if (!strcmp(one->install, library->install))
             return true;
@@ -398,7 +402,7 @@ static const char *macho_file_in(MachoContext *ctx, const char *directory,
         strlen(directory) + strlen(prefix) + strlen(name) + strlen(suffix) + 2;
     char *path = static_cast<char *>(ctx->memory.allocate_zeroed(size));
     snprintf(path, size, "%s/%s%s%s", directory, prefix, name, suffix);
-    if (port::path_access(path, port::ACCESS_READ))
+    if (!ld::input_is_there(ctx->host, port::CURRENT_DIR, path))
         return nullptr;
     return path;
 }
@@ -2047,10 +2051,18 @@ static bool macho_file_load(MachoContext *ctx, port::Dir dirfd,
                             const char *path, uint8_t **bytes, size_t *size,
                             int64_t *modified)
 {
+    if (const ld::GivenInput *given = ld::input_take(ctx->host, path)) {
+        *size = given->size;
+        *modified = 0;
+        *bytes = static_cast<uint8_t *>(ctx->memory.allocate_zeroed(*size + 8));
+        memcpy(*bytes, given->bytes, *size);
+        return true;
+    }
     int fd = port::file_open_read_at(dirfd, path);
     port::FileStat st{};
     if (fd < 0 || port::file_stat(fd, &st)) {
         macho_error_report(ctx, "cannot open %s: %s", path, strerror(errno));
+        ld::input_seen(ctx->host, path, nullptr, 0);
         if (fd >= 0)
             port::file_close(fd);
         return false;
@@ -2066,6 +2078,8 @@ static bool macho_file_load(MachoContext *ctx, port::Dir dirfd,
         got += static_cast<size_t>(r);
     }
     port::file_close(fd);
+    if (got == *size)
+        ld::input_seen(ctx->host, path, *bytes, *size);
     return got == *size;
 }
 
@@ -2195,7 +2209,8 @@ static const char *macho_runtime_archive(MachoContext *ctx)
     return path;
 }
 
-int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
+int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err,
+               const LinkHost *host)
 {
     auto *ctx = static_cast<MachoContext *>(calloc(1, sizeof(MachoContext)));
     if (!ctx) {
@@ -2203,6 +2218,7 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
         return 1;
     }
     ctx->diagnostics.reset(err, "vld", 20);
+    ctx->host = host;
     ctx->text_section = ctx->stubs_section = ctx->got_section =
         ctx->unwind_section = MACHO_NONE;
     ctx->sdk_root = macho_sdk_root_find();
@@ -2317,6 +2333,12 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
     if (!strcmp(ctx->sdk_root, "/"))
         ctx->sdk_root = "";
     ctx->sdk_version = ld::macho_sdk_version_read(ctx->sdk_root);
+    if (host) {
+        const size_t size = strlen(ctx->sdk_root) + sizeof "/SDKSettings.json";
+        char *path = static_cast<char *>(ctx->memory.allocate_zeroed(size));
+        snprintf(path, size, "%s/SDKSettings.json", ctx->sdk_root);
+        ld::input_note(host, port::CURRENT_DIR, path);
+    }
 
     /* the libraries, each with its ordinal by its place here */
     auto in_sdk = [&](const char *directory) -> const char * {

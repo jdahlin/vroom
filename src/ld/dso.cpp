@@ -349,13 +349,13 @@ static void expand_script(ld::Context *ctx, ld::InputVector *outv,
             size_t size = strlen(ctx->options.sysroot) + strlen(word) + 1;
             char *below = static_cast<char *>(ld::region_alloc(size));
             snprintf(below, size, "%s%s", ctx->options.sysroot, word);
-            if (!port::path_access_at(ctx->options.directory_fd, below,
-                                      port::ACCESS_READ))
+            if (ld::input_is_there(ld::files_given, ctx->options.directory_fd,
+                                   below))
                 file = below;
         }
         if (word[0] != '/' && strncmp(word, "-l", 2) &&
-            port::path_access_at(ctx->options.directory_fd, word,
-                                 port::ACCESS_READ)) {
+            !ld::input_is_there(ld::files_given, ctx->options.directory_fd,
+                                word)) {
             /* a relative name: the script's directory, then the library path (as lld) */
             const char *sl = strrchr(path, '/');
             char *c = static_cast<char *>(
@@ -376,8 +376,8 @@ static void expand_script(ld::Context *ctx, ld::InputVector *outv,
             sprintf(c, "%.*s/%s", selected, selected_2, word);
             file = c;
             for (uint32_t k = 0;
-                 port::path_access_at(ctx->options.directory_fd, file,
-                                      port::ACCESS_READ) &&
+                 !ld::input_is_there(ld::files_given, ctx->options.directory_fd,
+                                     file) &&
                  k < ctx->options.library_directories.size();
                  k++) {
                 c = static_cast<char *>(ld::region_alloc(

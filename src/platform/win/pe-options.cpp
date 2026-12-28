@@ -143,9 +143,14 @@ static void pe_parse_version(const char *opt, const char *s, uint16_t *major,
 
 static bool pe_file_exists(const char *p)
 {
+    if (ld::input_given(pe_host, p))
+        return true;
     port::FileStat st{};
-    return port::path_stat_at(pe_dirfd, p, &st) == 0 &&
-           port::mode_is_regular(st.st_mode);
+    if (port::path_stat_at(pe_dirfd, p, &st) == 0 &&
+        port::mode_is_regular(st.st_mode))
+        return true;
+    ld::input_seen(pe_host, p, nullptr, 0);
+    return false;
 }
 
 static const char *pe_path_join(const char *dir, const char *name)
@@ -281,6 +286,7 @@ static void pe_def_file_read(const char *path)
     char *text = static_cast<char *>(pe_memory.allocate_zeroed(size + 1));
     ptrdiff_t got = port::file_read_bytes(fd, text, size);
     port::file_close(fd);
+    ld::input_note(pe_host, pe_dirfd, path);
     got = std::max<ptrdiff_t>(got, 0);
     text[got] = 0;
     bool in_exports = false;

@@ -26,6 +26,7 @@
 #include "common/indexed-table.h"
 #include "common/attributes.h"
 #include "ld/ld.h"
+#include "ld/link-host.h"
 #include "ld/usage.h"
 #include "arch/x64/reloc.h"
 #include "common/archive-reader.h"
@@ -943,6 +944,8 @@ VPRIV bool name_pattern_match(const ld::NamePattern &pattern,
                               ld::PatternSubject *subject);
 VPRIV bool pattern_match(const ld::Pattern *p, const char *name);
 /* input-mapping.c */
+/* the one ELF link's host (ld/link-host.h), null for vlink */
+extern const LinkHost *files_given;
 VPRIV uint8_t *file_map(ld::Context *ctx, const char *path, size_t *size);
 VPRIV void file_map_record(const void *p, size_t n);
 VPRIV void archive_add(ld::Context *ctx, const char *path, const uint8_t *b,

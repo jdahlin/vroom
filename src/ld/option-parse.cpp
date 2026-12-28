@@ -35,14 +35,13 @@ VPRIV const char *library_find(ld::Context *ctx, const char *name)
             snprintf(p, n, "%s/%s", d, name + 1);
         else if (!ctx->options.static_libraries_only) {
             snprintf(p, n, "%s/lib%s.so", d, name);
-            if (!port::path_access_at(ctx->options.directory_fd, p,
-                                      port::ACCESS_READ))
+            if (ld::input_is_there(ld::files_given, ctx->options.directory_fd,
+                                   p))
                 return p;
             snprintf(p, n, "%s/lib%s.a", d, name);
         } else
             snprintf(p, n, "%s/lib%s.a", d, name);
-        if (!port::path_access_at(ctx->options.directory_fd, p,
-                                  port::ACCESS_READ))
+        if (ld::input_is_there(ld::files_given, ctx->options.directory_fd, p))
             return p;
     }
     return nullptr;

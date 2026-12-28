@@ -34,6 +34,7 @@
 #include "port/fd.h"
 #include "common/literal.h"
 #include "ld/ld.h"
+#include "ld/link-host.h"
 #include "common/digest.h"
 #include "common/hash-table.h"
 #include "common/leb128.h"
@@ -64,6 +65,7 @@ static FILE *pe_err_stream;
 static const char *pe_prog = "vlink";
 static int pe_error_count, pe_warning_count;
 static port::Dir pe_dirfd = port::CURRENT_DIR;
+static const LinkHost *pe_host; /* null for vlink */
 
 static common::vector<ld::PeFile *> pe_objects; /* lld's objFileInstances */
 static common::vector<ld::PeFile *> pe_imports; /* lld's importFileInstances */
@@ -251,12 +253,15 @@ static int pe_link_locked(int argc, char **argv, port::Dir dirfd, FILE *err)
     return 0;
 }
 
-int pe_link(int argc, char **argv, port::Dir dirfd, FILE *err)
+int pe_link(int argc, char **argv, port::Dir dirfd, FILE *err,
+            const LinkHost *host)
 {
     static port::Mutex lock = PORT_MUTEX_INIT;
     port::task_mutex_lock(&lock);
+    pe_host = host;
     int rc = pe_link_locked(argc, argv, dirfd, err);
     pe_state_reset();
+    pe_host = nullptr;
     port::mutex_unlock(&lock);
     return rc;
 }

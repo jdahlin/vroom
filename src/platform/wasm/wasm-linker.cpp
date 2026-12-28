@@ -272,6 +272,24 @@ const std::array<const char *, 6> ignored_joined_values = {
     "thinlto-jobs", "why-extract",    "page-size",
 };
 
+/* the file at `path`, from the caller or mapped until the link's end; false:
+   errno says why there is none */
+bool input_map(Link *l, const char *path, port::FileMapping *m)
+{
+    if (const GivenInput *given = input_take(l->host, path)) {
+        *m = {.p = given->bytes, .n = given->size};
+        return true;
+    }
+    if (!port::file_map_at(l->directory, path, m)) {
+        input_seen(l->host, path, nullptr, 0);
+        return false;
+    }
+    static constexpr uint8_t nothing = 0;
+    input_seen(l->host, path, m->n ? m->p : &nothing, m->n);
+    l->mappings.push_back(*m);
+    return true;
+}
+
 bool option_parse(Link *l, Arguments *a, common::vector<Input> *inputs)
 {
     Options *o = &l->options;
@@ -397,10 +415,9 @@ bool option_parse(Link *l, Arguments *a, common::vector<Input> *inputs)
             error(l, "unknown --unresolved-symbols value: %s", v);
     } else if ((v = value_of(l, a, "allow-undefined-file"))) {
         port::FileMapping m = {};
-        if (!port::file_map_at(l->directory, v, &m)) {
+        if (!input_map(l, v, &m)) {
             error(l, "cannot open %s: %s", v, strerror(errno));
         } else {
-            l->mappings.push_back(m);
             const char *p =
                 static_cast<const char *>(static_cast<const void *>(m.p));
             const char *end = p + m.n;
@@ -544,13 +561,13 @@ bool library_find(Link *l, const char *name, bool dynamic, port::FileMapping *m,
         l->options.search_paths, [&](const char *directory) {
             if (dynamic) {
                 Text shared = text_format(l, "%s/lib%s.so", directory, name);
-                if (port::file_map_at(l->directory, shared.p, m)) {
+                if (input_map(l, shared.p, m)) {
                     *path = shared.p;
                     return true;
                 }
             }
             Text candidate = text_format(l, "%s/lib%s.a", directory, name);
-            if (!port::file_map_at(l->directory, candidate.p, m))
+            if (!input_map(l, candidate.p, m))
                 return false;
             *path = candidate.p;
             return true;
@@ -587,13 +604,12 @@ void inputs_load(Link *l, const common::vector<Input> &inputs,
             break;
         case InputKind::File:
             file.path = input.text;
-            if (!port::file_map_at(l->directory, input.text, &file.mapping)) {
+            if (!input_map(l, input.text, &file.mapping)) {
                 error(l, "cannot open %s: %s", input.text, strerror(errno));
                 continue;
             }
             break;
         }
-        l->mappings.push_back(file.mapping);
         if (!dynamic && is_shared_module(file.mapping.p, file.mapping.n)) {
             error(l, "attempted static link of dynamic object %s", file.path);
             continue;
@@ -1031,7 +1047,8 @@ void position_independent_options(Link *l)
         error(l, "--table-base may not be used with -shared/-pie");
 }
 
-int link_run(int argc, char **argv, port::Dir dirfd, FILE *err)
+int link_run(int argc, char **argv, port::Dir dirfd, FILE *err,
+             const LinkHost *host)
 {
     auto *l = static_cast<Link *>(calloc(1, sizeof(Link)));
     if (!l)
@@ -1040,6 +1057,7 @@ int link_run(int argc, char **argv, port::Dir dirfd, FILE *err)
     if (!l->err)
         l->err = stderr;
     l->directory = dirfd;
+    l->host = host;
     l->program = "wasm-ld";
     known_reset(&l->known);
     Options *o = &l->options;
@@ -1100,9 +1118,10 @@ int link_run(int argc, char **argv, port::Dir dirfd, FILE *err)
 namespace ld
 {
 
-int wasm_link(int argc, char **argv, port::Dir dirfd, FILE *err)
+int wasm_link(int argc, char **argv, port::Dir dirfd, FILE *err,
+              const LinkHost *host)
 {
-    return wasmlink::link_run(argc, argv, dirfd, err);
+    return wasmlink::link_run(argc, argv, dirfd, err, host);
 }
 
 static bool names_wasm_ld(const char *program)

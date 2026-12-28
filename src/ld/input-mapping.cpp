@@ -13,9 +13,15 @@ namespace ld
 
 VPRIV uint8_t *file_map(ld::Context *ctx, const char *path, size_t *size)
 {
+    if (const GivenInput *given = ld::input_take(ld::files_given, path)) {
+        *size = given->size;
+        return const_cast<uint8_t *>(given->size ? given->bytes
+                                                 : common::text_bytes(""));
+    }
     port::File fd = port::file_open_read_at(ctx->options.directory_fd, path);
     if (fd < 0) {
         ld::error_report(ctx, "cannot open %s: %s", path, strerror(errno));
+        ld::input_seen(ld::files_given, path, nullptr, 0);
         return nullptr;
     }
     port::FileMapping m{};
@@ -25,6 +31,8 @@ VPRIV uint8_t *file_map(ld::Context *ctx, const char *path, size_t *size)
         return nullptr;
     }
     *size = m.n;
+    ld::input_seen(ld::files_given, path, m.n ? m.p : common::text_bytes(""),
+                   m.n);
     if (m.n)
         ld::file_map_record(const_cast<uint8_t *>(m.p), m.n);
     return m.n ? const_cast<uint8_t *>(m.p)
