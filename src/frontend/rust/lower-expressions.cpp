@@ -522,7 +522,7 @@ Value FunctionLowering::moved(Expression *e, Value into)
         refuse_move(e->at);
     if (program.needs_drop(t))
         move_out(e);
-    if (form_of(t) == Form::Memory) {
+    if (form_of(t) == Form::Memory && e != passed) {
         if (!into.id)
             into = slot_of(t);
         store(t, into, v);

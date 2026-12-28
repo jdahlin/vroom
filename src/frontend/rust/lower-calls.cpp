@@ -26,6 +26,13 @@ namespace rust
 
 /* ---- calls ---- */
 
+/* an argument in memory is copied to the stack by the call itself (System V's
+   on x86-64); elsewhere its address is passed, and what is called has it */
+bool FunctionLowering::call_copies() const
+{
+    return unit.architecture() == "x86_64" && !crate.object.is_windows();
+}
+
 /* The arguments of a tail call whose addresses are passed (AAPCS64, Windows
    x64): the memory that they are in goes with this function's frame, so they
    are copied to that of its own ones, which its caller made for it alone.  The
@@ -34,7 +41,7 @@ namespace rust
 void FunctionLowering::pass_in_own(List<Type *> parameters,
                                    OwnedArray<Value> &pieces)
 {
-    if (unit.architecture() == "x86_64" && !crate.object.is_windows())
+    if (call_copies())
         return;
     size_t at = pieces.size();
     for (uint32_t i = parameters.count; i-- > 0;) {
@@ -225,14 +232,59 @@ Value FunctionLowering::call_closure(Expression *e, Value into)
     return made;
 }
 
+/* e only looks at something: no place is given another value */
+static bool is_quiet(const Expression &e)
+{
+    using Kind = Expression::Kind;
+    return e.adjustment == Adjustment::None &&
+           (e.kind == Kind::Path || e.kind == Kind::Integer ||
+            e.kind == Kind::Bool || e.kind == Kind::Character);
+}
+
+/* whether the value of items[at], an argument, is passed from the place that it
+   is in: nothing changes that before the call, and either the call copies it
+   or it has moved away, so that what is called may do what it likes there */
+bool FunctionLowering::may_stay(const Expression &call,
+                                const List<Expression *> &items, uint32_t at)
+{
+    const Expression &e = *items[at];
+    if (e.adjustment != Adjustment::None || !CrateLowering::is_place(e) ||
+        resumption.frame.id || &call == becomes || program.meets_packed)
+        return false;
+    Type *t = used_type(&e);
+    if (program.unsized_tail(t) || form_of(t) != Form::Memory ||
+        !is_large(program.layout_of(t).size))
+        return false;
+    for (uint32_t i = at + 1; i < items.count; i++)
+        if (!is_quiet(*items[i]))
+            return false;
+    if (!call.callee)
+        return false;
+    switch (call.callee->function->intrinsic) {
+    case Intrinsic::None:
+        break;
+    case Intrinsic::Store:
+    case Intrinsic::StoreInBox:
+        return true;
+    default:
+        return false;
+    }
+    return call_copies() ||
+           (e.kind == Expression::Kind::Path && e.local && !program.is_copy(t));
+}
+
 /* each is dropped if another one leaves the function; the caller consumes
    them */
 void FunctionLowering::evaluate_arguments(const Expression &of,
                                           const List<Expression *> &items,
                                           OwnedArray<Value> &out)
 {
-    for (Expression *item : items) {
+    for (uint32_t i = 0; i < items.count; i++) {
+        Expression *item = items[i];
+        if (may_stay(of, items, i))
+            passed = item;
         out.push_back(evaluate(item));
+        passed = nullptr;
         hold(of, used_type(item), out[out.size() - 1]);
     }
 }

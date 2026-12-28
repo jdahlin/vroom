@@ -762,7 +762,11 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
      `TypeId::of` tell such types apart.
   10. rustc's run-pass tests that compiled and then misbehaved are being worked
      through.  Open: an array whose parts an arm moves is dropped last part first
-     also where that arm does not come back (`drop/if-let-guards.rs`).
+     also where that arm does not come back (`drop/if-let-guards.rs`).  A value of more than
+     64 bytes is copied less: a parameter is used where it was passed, a moved
+     argument is passed from where it is, and a slot is used again when the scope of
+     its value has ended (`FunctionLowering::Room`), at every level.  A match arm
+     with a guard keeps its slots: it may be made more than once.
 
 ## Tests
 

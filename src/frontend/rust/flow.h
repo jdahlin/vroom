@@ -240,7 +240,7 @@ bool describe_place(const Unit &unit, const Flow &flow, uint32_t place,
 
 /* the temporaries in a `let`'s value that live as long as its variables are
    marked (Expression::is_extended) */
-void extend_temporaries(Expression *e);
+bool extend_temporaries(Expression *e);
 /* p refers to what it is matched against: let ref x = f() */
 bool binds_by_reference(const Pattern *p);
 

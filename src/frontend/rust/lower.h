@@ -671,10 +671,38 @@ class FunctionLowering
         Type *type = nullptr;
     };
     Resumption resumption;
-    /* what it has made and still uses: when it is done with one it says so */
+    /* what it has made and still uses: when it is done with one it says so.
+       Of a function that is no coroutine: the large ones */
     OwnedArray<Value> slots;
+    /* a large slot, which has one value after the other */
+    struct Room {
+        Value address;
+        uint64_t size = 0;
+        uint32_t align = 1;
+        uint32_t turn = 0; /* how many values were in it before */
+        bool is_free = false;
+    };
+    OwnedArray<Room> rooms;
+    /* more than 0 where code is made again whose variables have their slots */
+    uint32_t keeps_rooms = 0;
+    static bool is_large(uint64_t size)
+    {
+        /* (less is taken apart by the optimizer, a slot at a time) */
+        constexpr uint64_t small = 64;
+        return size > small;
+    }
+    void free_room(Value address);
+    void check_room(const Local &local) const;
+    /* the argument that may stay where it is while it is passed */
+    const Expression *passed = nullptr;
+    bool call_copies() const;
+    bool may_stay(const Expression &call, const List<Expression *> &items,
+                  uint32_t at);
+    /* what p, a parameter, names is where it was passed */
+    void keep_parameter(Pattern *p, Type *t, Value address);
     Value make_slot(uint64_t size, uint32_t align);
     void release_slots(size_t first);
+    void release_branch(const Expression &e, size_t since);
     /* the same on a way out: they are still there on the others */
     void end_slots(size_t first);
     /* those made since then that a call of definition took as its arguments,

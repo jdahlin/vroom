@@ -605,10 +605,11 @@ void FunctionLowering::end_branches(const Branches &of)
 }
 
 /* the temporaries in a `let`'s value that live as long as its variables
-   (reference.destructors.scope.lifetime-extension) */
-void extend_temporaries(Expression *e)
+   (reference.destructors.scope.lifetime-extension); whether there may be some */
+bool extend_temporaries(Expression *e)
 {
     using Kind = Expression::Kind;
+    bool found = false;
     switch (e->kind) {
     case Kind::Borrow: {
         Expression *base = e->left;
@@ -619,46 +620,47 @@ void extend_temporaries(Expression *e)
             base->is_extended = true;
         }
         extend_temporaries(e->left);
-        return;
+        return true;
     }
     case Kind::Call:
         if (!e->variant)
-            return;
+            return false;
         [[fallthrough]];
     case Kind::Tuple:
     case Kind::Array:
     case Kind::Struct:
         for (Expression *item : e->items)
-            extend_temporaries(item);
+            found = extend_temporaries(item) || found;
         for (const FieldValue &f : e->fields)
-            extend_temporaries(f.value);
-        return;
+            found = extend_temporaries(f.value) || found;
+        return found;
     case Kind::Cast:
-        extend_temporaries(e->left);
-        return;
+        return extend_temporaries(e->left);
     case Kind::Block:
         e->block->is_extended = true;
         if (e->block->tail)
-            extend_temporaries(e->block->tail);
-        return;
+            found = extend_temporaries(e->block->tail);
+        for (const Statement &s : e->block->statements)
+            found = found || s.is_super;
+        return found;
     case Kind::Loop:
         /* 'a: { v } */
         if (e->is_labeled_block && e->block->tail->left)
-            extend_temporaries(e->block->tail->left);
-        return;
+            return extend_temporaries(e->block->tail->left);
+        return false;
     case Kind::If:
         e->may_keep = true;
-        extend_temporaries(e->third);
+        found = extend_temporaries(e->third);
         if (e->right)
-            extend_temporaries(e->right);
-        return;
+            found = extend_temporaries(e->right) || found;
+        return found;
     case Kind::Match:
         e->may_keep = true;
         for (const Arm &arm : e->arms)
-            extend_temporaries(arm.body);
-        return;
+            found = extend_temporaries(arm.body) || found;
+        return found;
     default:
-        return;
+        return false;
     }
 }
 

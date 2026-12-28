@@ -26,16 +26,19 @@ void FunctionLowering::lower_let(const Statement &s, bool is_extended)
        block, and extends the lives of those that the block's value would) */
     const bool ends = !s.is_super;
     Type *t = used_type(s.value);
+    size_t since = SIZE_MAX; /* the slots that are the value's alone */
     OwnedArray<PlaceStep> steps;
     /* (a closure need not have what this does not use) */
     if (s.pattern->kind == Pattern::Kind::Wildcard && s.value->is_whole() &&
         place_of(program, *s.value, 0, steps))
         return;
+    bool is_apart = false;
     if (ends || is_extended)
-        extend_temporaries(s.value);
+        is_apart = !extend_temporaries(s.value) && ends;
     if (s.pattern->kind == Pattern::Kind::Binding && !s.pattern->element &&
         !s.pattern->binds_reference) {
         Value slot = local_slot(s.pattern->local);
+        since = slots.size();
         store(t, slot, evaluate(s.value, slot));
     } else {
         /* a place's value is looked at where it is: `let ref x = y`; what
@@ -89,12 +92,17 @@ void FunctionLowering::lower_let(const Statement &s, bool is_extended)
     /* (those that live longer are the block's now) */
     for (size_t i = first; i < scheduled.size(); i++)
         scheduled[i].is_extended = false;
+    if (is_apart && since != SIZE_MAX && !resumption.frame.id)
+        release_slots(since);
 }
 
 Value FunctionLowering::evaluate_block(const Block *block, Value into)
 {
     size_t outer = scheduled.size();
     const size_t outer_slots = slots.size();
+    /* (a `let` around it has what its value refers to, and so has the scope
+       around it what a `super let` binds) */
+    bool keeps_slots = block->is_extended;
     const uint32_t outer_scope = open_scope();
     for (const Statement &s : block->statements) {
         if (s.defines)
@@ -106,6 +114,7 @@ Value FunctionLowering::evaluate_block(const Block *block, Value into)
         if (b.is_terminated())
             break;
         if (s.pattern) {
+            keeps_slots = keeps_slots || s.is_super;
             const size_t from = scheduled.size();
             lower_let(s, block->is_extended);
             for (size_t i = from; i < scheduled.size() && s.is_super; i++) {
@@ -152,7 +161,7 @@ Value FunctionLowering::evaluate_block(const Block *block, Value into)
        temporaries are still there) */
     const bool is_apart = !block->tail || made.id == into.id ||
                           form_of(used_type(block->tail)) != Form::Memory;
-    if (is_apart && (ends_first || !block->tail))
+    if (is_apart && !keeps_slots && (ends_first || !block->tail))
         release_slots(outer_slots);
     return made;
 }
@@ -209,13 +218,23 @@ void FunctionLowering::condition(Expression *e, Label yes, Label no)
             return;
         }
     }
+    const size_t since = slots.size();
     const Value holds = evaluate(e);
     end_scope(first);
+    if (!resumption.frame.id)
+        release_slots(since);
     b.branch_if(holds, yes, no);
 }
 
 /* the value several branches make is kept in memory until they meet: into,
    or a slot.  Each branch stores its own there */
+/* e's branches are apart: what was made in one since then is not in the next */
+void FunctionLowering::release_branch(const Expression &e, size_t since)
+{
+    if (!e.may_keep && !resumption.frame.id)
+        release_slots(since);
+}
+
 Value FunctionLowering::evaluate_if(Expression *e, Value into)
 {
     Label yes = b.label(), no = b.label(), end = b.label();
@@ -227,13 +246,16 @@ Value FunctionLowering::evaluate_if(Expression *e, Value into)
     const uint32_t outer = open_scope();
     condition(e->left, yes, no);
     b.place(yes);
+    const size_t since = slots.size();
     store(t, into, evaluate(e->third, into));
     end_branch(first);
+    release_branch(*e, since);
     b.branch(end);
     b.place(no);
     if (e->right)
         store(t, into, evaluate(e->right, into));
     end_branch(first);
+    release_branch(*e, since);
     scope = outer;
     b.place(end);
     end_branches(branches);
@@ -417,13 +439,18 @@ Value FunctionLowering::evaluate_match(Expression *e, Value into)
     const uint32_t outer = open_scope();
     for (const Arm &arm : e->arms) {
         Label next = b.label();
+        const size_t since = slots.size();
         if (arm.guard) {
+            /* (the arm may be made for each of its alternatives) */
+            keeps_rooms++;
             match_guarded(arm, matched, at, next, to);
+            keeps_rooms--;
         } else {
             match_at(arm.pattern, matched, at, next);
             take_at(arm.pattern, matched, at);
             lower_arm(arm, to);
         }
+        release_branch(*e, since);
         b.place(next);
     }
     scope = outer;
@@ -455,11 +482,15 @@ void FunctionLowering::open_loop(LoopTarget &target, const Expression *e)
 void FunctionLowering::lower_body(LoopTarget &target, const Expression *e)
 {
     loops = &target;
+    const size_t since = slots.size();
     evaluate_block(e->block, {});
     loops = target.outer;
     size_t first = target.scheduled, last = scheduled.size();
     leave_block(first, last);
     end_scope(first);
+    /* (what a `super let` in 'a: { } binds is still there after it) */
+    if (!resumption.frame.id && !e->is_labeled_block)
+        release_slots(since);
     scope = target.scope;
     b.place(target.next);
 }

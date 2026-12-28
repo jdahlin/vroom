@@ -145,8 +145,27 @@ Value FunctionLowering::local_slot(Local *local)
             local->slot = b.slot(layout.size, layout.align);
         else
             local->slot = slot_of(local->type);
+        local->room = 0;
+        for (uint32_t i = 0; i < rooms.size(); i++) {
+            if (rooms[i].address.id != local->slot.id)
+                continue;
+            local->room = i + 1;
+            local->turn = rooms[i].turn;
+        }
     }
+    check_room(*local);
     return local->slot;
+}
+
+void FunctionLowering::keep_parameter(Pattern *p, Type *t, Value address)
+{
+    if (p->kind != Pattern::Kind::Binding || p->element || p->binds_reference ||
+        form_of(t) != Form::Memory || !is_large(program.layout_of(t).size) ||
+        resumption.frame.id || p->local->slot_of == self)
+        return;
+    p->local->slot = address;
+    p->local->slot_of = self;
+    p->local->room = 0;
 }
 
 void FunctionLowering::match_at(Pattern *p, Type *t, const Reached &at,

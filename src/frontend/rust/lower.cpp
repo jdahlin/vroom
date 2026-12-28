@@ -1292,22 +1292,64 @@ Value FunctionLowering::zero_of(Scalar s, FunctionBuilder &b)
    there the memory of a block that has ended is another one's */
 Value FunctionLowering::make_slot(uint64_t size, uint32_t align)
 {
-    const Value made = b.slot(size, align);
-    if (resumption.frame.id)
-        slots.push_back(made);
-    return made;
+    if (resumption.frame.id) {
+        slots.push_back(b.slot(size, align));
+        return slots[slots.size() - 1];
+    }
+    if (!is_large(size) || is_cleaning)
+        return b.slot(size, align);
+    Room *best = nullptr;
+    for (Room &room : rooms)
+        if (room.is_free && room.size >= size && room.align >= align &&
+            (!best || room.size < best->size))
+            best = &room;
+    if (!best) {
+        rooms.push_back(
+            {.address = b.slot(size, align), .size = size, .align = align});
+        best = &rooms[rooms.size() - 1];
+    }
+    best->is_free = false;
+    slots.push_back(best->address);
+    return best->address;
+}
+
+/* the value in the slot at address is gone: another one may be there */
+void FunctionLowering::free_room(Value address)
+{
+    if (keeps_rooms)
+        return;
+    for (Room &room : rooms) {
+        if (room.address.id != address.id)
+            continue;
+        room.is_free = true;
+        room.turn++;
+    }
+}
+
+/* nothing asks for a variable after its slot is another one's */
+void FunctionLowering::check_room(const Local &local) const
+{
+    VCHECK(!local.room || is_cleaning ||
+           (rooms[local.room - 1].turn == local.turn &&
+            !rooms[local.room - 1].is_free));
 }
 
 /* nothing uses what was made since there were `first` */
 void FunctionLowering::end_slots(size_t first)
 {
+    if (!resumption.frame.id)
+        return;
     for (size_t i = first; i < slots.size(); i++)
         b.end_slot(slots[i]);
 }
 
 void FunctionLowering::release_slots(size_t first)
 {
-    end_slots(first);
+    if (resumption.frame.id)
+        end_slots(first);
+    else
+        for (size_t i = first; i < slots.size(); i++)
+            free_room(slots[i]);
     slots.resize(first);
 }
 
@@ -1315,17 +1357,29 @@ void FunctionLowering::release_arguments(size_t since, Type *definition,
                                          const OwnedArray<Value> &arguments,
                                          Value given)
 {
-    if (!resumption.frame.id ||
-        definition->function->intrinsic != Intrinsic::None)
+    if (definition->function->intrinsic != Intrinsic::None)
         return;
     const SignatureTypes signature = program.lowered_signature(definition);
     for (uint32_t i = 0; i < signature.parameters.count; i++) {
         if (form_of(signature.parameters[i]) != Form::Memory ||
             arguments[i].id == given.id)
             continue;
-        for (size_t at = since; at < slots.size(); at++)
-            if (slots[at].id == arguments[i].id)
+        bool is_own = false;
+        for (size_t at = since; at < slots.size(); at++) {
+            if (slots[at].id != arguments[i].id)
+                continue;
+            is_own = true;
+            if (resumption.frame.id)
                 b.end_slot(slots[at]);
+        }
+        if (!is_own || resumption.frame.id)
+            continue;
+        free_room(arguments[i]);
+        size_t kept = since;
+        for (size_t at = since; at < slots.size(); at++)
+            if (slots[at].id != arguments[i].id)
+                slots[kept++] = slots[at];
+        slots.resize(kept);
     }
 }
 
@@ -1583,8 +1637,18 @@ void FunctionLowering::receive(const SignatureTypes &signature,
     }
     size_t at = 0;
     for (Type *t : signature.parameters) {
-        Value address = slot_of(t);
-        Form form = form_of(t);
+        const Form form = form_of(t);
+        /* (its caller has made it for this function alone; the stack is
+           aligned to 16) */
+        constexpr uint32_t stack = 16;
+        if (form == Form::Memory && !resumption.frame.id &&
+            is_large(program.layout_of(t).size) &&
+            program.layout_of(t).align <= stack &&
+            crate.passing_of(t, false).kind != Passing::Kind::Registers) {
+            out.push_back(pieces[at++]);
+            continue;
+        }
+        const Value address = slot_of(t);
         if (form == Form::Scalar) {
             store(t, address, b.from_piece(pieces[at++], scalar_of(*t)));
         } else if (form == Form::Memory) {
@@ -1622,9 +1686,12 @@ void FunctionLowering::run(const SignatureTypes &signature)
     plan_moves(nullptr, f.body);
     if (f.is_variadic)
         b.variadic();
-    for (uint32_t i = 0; i < f.parameters.count; i++)
+    for (uint32_t i = 0; i < f.parameters.count; i++) {
+        keep_parameter(f.parameters[i].pattern, signature.parameters[i],
+                       received[i]);
         bind_owned(f.parameters[i].pattern, signature.parameters[i],
                    received[i]);
+    }
     Value v = evaluate_block(f.body, result_address);
     end_scope(0);
     if (!b.is_terminated())
@@ -1676,6 +1743,7 @@ void FunctionLowering::hold_captures(Value from)
         held.slot = place.address;
         held.length = place.length;
         held.slot_of = self;
+        held.room = 0;
         /* (one that is called once has them; what calls it knows) */
         if ((c.use == Use::Move || is_coroutine || makes_once) &&
             !c.captures[i].is_reference)
@@ -1695,9 +1763,12 @@ void FunctionLowering::run_closure(const SignatureTypes &signature)
         hold_captures(load_scalar(Scalar::Ptr, received[0]));
         first = 1;
     }
-    for (uint32_t i = 0; i < c.parameters.count; i++)
+    for (uint32_t i = 0; i < c.parameters.count; i++) {
+        keep_parameter(c.expression->parameters[i].pattern, c.parameters[i],
+                       received[first + i]);
         bind_owned(c.expression->parameters[i].pattern, c.parameters[i],
                    received[first + i]);
+    }
     Value v = evaluate(c.expression->left, result_address);
     end_scope(0);
     if (!b.is_terminated())

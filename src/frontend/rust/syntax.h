@@ -558,6 +558,8 @@ struct Local {
     /* (how long it is there, if it is a place without a size) */
     codegen::gen::Value length;
     uint32_t slot_of = 0;
+    /* (which FunctionLowering::Room that is, from 1, and whose turn in it) */
+    uint32_t room = 0, turn = 0;
     /* ... and its destructor there (lower-drops.cpp) */
     Owned *owned = nullptr;
     uint32_t owned_of = 0;
