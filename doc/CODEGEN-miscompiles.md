@@ -2967,3 +2967,16 @@ Template:
   The test's output differs without it.
 - **Class**: one conversion written twice, for a body and for a constant.
 - **Structure**: one function that says what a pointer has beside its address.
+
+### 2026-12-28 Rust: `.map(f).collect()` calls itself for ever where `f` returns an `impl Trait`
+- **Symptom**: `vec![1u8, 2].into_iter().map(f).collect::<Vec<_>>()` with `fn f(x: u8) -> impl Iterator<Item = u8>` ran out of
+  stack; with `zip` or `flat_map` the compiler crashed.  Every target and level; `map(|x| f(x))` was right.
+- **Reduced**: `test/rust/run/opaque-callables.rs` and `opaque-iterators.rs`; found by rustc's `impl-trait/example-calendar.rs`.
+- **Root cause**: an instance is made with the type behind the `impl Trait`, but what the function gives was still the
+  `impl Trait` where a bound asked for it, so no impl was found.  A trait's function without an impl was then taken to be
+  called through an object's table, by a function that calls what it stands for: itself.
+- **Why nothing caught it**: the tests passed closures, and named functions with a type that is written.
+- **Fix and test**: `Program::is_result_known`: after its check, and in an instance made for the function, its result is what
+  is behind it.  A call whose impl is not found is an error.  Both tests fail without it.
+- **Class**: one type in two forms, and a fallback that stands for a case nobody expected.
+- **Structure**: a type for the checker and one for the lowering, so that an opaque one cannot reach the second.

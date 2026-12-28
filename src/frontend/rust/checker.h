@@ -171,6 +171,11 @@ class Checker
     void require_field(Location at, const char *code, const Variant &v,
                        const FieldSyntax &field);
     bool takes_unstable = false, passed_over = false;
+    /* null: a constant is */
+    const Type *checked_instance() const
+    {
+        return checked;
+    }
     const Function *checked_function() const
     {
         if (!checked)

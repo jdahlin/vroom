@@ -789,11 +789,13 @@ Type *Program::projected(const TypeParameter &p)
         own.push_back(types.erase(types.resolve(argument, false)));
     GenericScope *asker = scope;
     scope = nullptr;
+    const bool was_erased = std::exchange(is_erased, true);
     /* (a type the bounds do not hold for is not instantiated with) */
     Type *found = nullptr;
     Match match = project(
         erased, {.name = p.name, .arguments = unit.pool.list(own)}, found);
     scope = asker;
+    is_erased = was_erased;
     Type *result = types.unit_type;
     if (match == Match::One && found)
         result = types.erase(found);
@@ -1105,16 +1107,69 @@ Match Program::project_itself(const TraitRef &from, const Associated &named,
     return Match::One;
 }
 
+/* a parameter of an impl that nothing but its bounds decides is not known as
+   long as what they are of is not (`I::Item: A<B = U>`): t, which was made
+   in `since`, has such a one, and no projection made since then will say it */
+bool Program::is_half_known(Type &t, const Asked &since)
+{
+    const Type *is = TypeTable::known(&t);
+    if (is->is(Type::Kind::Unknown)) {
+        if (is->serial < since.serial)
+            return false;
+        /* (one that was there may be found to be a newer one) */
+        for (Type *argument : since.of.arguments)
+            if (types.contains(argument, is))
+                return false;
+        return !is_projected(*is, since);
+    }
+    if (!is->has_unknown)
+        return false;
+    bool found = is->element && is_half_known(*is->element, since);
+    for (Type *argument : is->arguments)
+        found = found || is_half_known(*argument, since);
+    return found;
+}
+
+/* ... of a type that is known or will be */
+bool Program::is_projected(const Type &unknown, const Asked &since)
+{
+    for (size_t i = since.first; i < since.last; i++) {
+        const Projection p = projections[i];
+        if (TypeTable::known(p.result) != &unknown)
+            continue;
+        /* (what it is of was there before it) */
+        Asked before = since;
+        before.last = i;
+        bool is_half = false;
+        for (Type *argument : p.from.arguments)
+            is_half = is_half || is_half_known(*argument, before);
+        if (!is_half)
+            return true;
+    }
+    return false;
+}
+
 Type *Program::associated_type(const TraitRef &from, const Associated &named)
 {
     TraitRef own = declaring(from, named.name);
     if (!own)
         return nullptr;
     Type *result = nullptr;
+    const uint32_t serial = types.serial();
+    const size_t asked = projections.size();
     const Match found = project(own, named, result);
     /* (another crate may say what it is) */
     if (found == Match::None && coherent_in)
         return types.unknown();
+    if (result && found == Match::One &&
+        is_half_known(*result, {.of = own,
+                                .serial = serial,
+                                .first = asked,
+                                .last = projections.size()})) {
+        /* (it asks for its parts again) */
+        projections.resize(asked);
+        projections.push_back({.from = own, .named = named, .result = result});
+    }
     if (found != Match::Several)
         return result;
     result = types.unknown();
@@ -1624,7 +1679,8 @@ Match Program::find_impl(const TraitRef &wanted, bool commits, FoundImpl &out)
         kept = answer_for(wanted);
     if (!kept)
         return search_impls(wanted, commits, out);
-    bool is_known = kept->serial == answers_serial && kept->scope == scope &&
+    bool is_known = kept->is_erased == is_erased &&
+                    kept->serial == answers_serial && kept->scope == scope &&
                     kept->trait == wanted.trait;
     for (uint32_t n = 0; is_known && n < wanted.arguments.count; n++)
         is_known = kept->wanted[n] == types.resolve(wanted.arguments[n], false);
@@ -1648,7 +1704,8 @@ Match Program::find_impl(const TraitRef &wanted, bool commits, FoundImpl &out)
     OwnedArray<Type *> arguments;
     for (Type *argument : wanted.arguments)
         arguments.push_back(types.resolve(argument, false));
-    *kept = {.serial = serial,
+    *kept = {.is_erased = is_erased,
+             .serial = serial,
              .scope = scope,
              .trait = wanted.trait,
              .wanted = unit.pool.list(arguments),

@@ -1098,7 +1098,38 @@ SignatureTypes Program::signature_of(Type *definition)
                              .result = types.unit_type};
     if (f.result)
         signature.result = convert(*f.result, in);
+    if (is_result_known(*definition, *signature.result))
+        signature.result = types.erase(signature.result);
     return signature;
+}
+
+/* (types nested as deep as a chain of iterators are) */
+static bool has_part(Type *t, const Type &part)
+{
+    t = TypeTable::known(t);
+    if (t == &part || (t->element && has_part(t->element, part)))
+        return true;
+    for (Type *argument : t->arguments)
+        if (has_part(argument, part))
+            return true;
+    return false;
+}
+
+/* an `impl A` that the function returns is what is behind it: where a program
+   runs, and in the instance of a function that is made for this one, whose
+   other arguments were found with that */
+bool Program::is_result_known(const Type &definition, const Type &result) const
+{
+    if (!result.has_parameter || definition.has_unknown || is_for_any)
+        return false;
+    if (is_erased)
+        return true;
+    if (!checker || !checker->checked_instance())
+        return false;
+    for (Type *argument : checker->checked_instance()->arguments)
+        if (has_part(argument, definition))
+            return true;
+    return false;
 }
 
 /* f's result with a type to be found in place of each `impl A` */

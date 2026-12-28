@@ -353,8 +353,15 @@ Symbol CrateLowering::function_symbol(Type *definition)
         definition->symbol = function_symbol(program.types.definition(own, {}));
         return definition->symbol;
     }
-    if (is_through_table || (f.trait && !f.body))
+    if (is_through_table)
         return dispatching_symbol(definition);
+    if (f.trait && !f.body) {
+        /* (the check of the call has found one) */
+        definition->symbol = private_function(".Lmissing.%u");
+        if (!program.unit.failures())
+            program.unit.unsupported(f.at, "a call whose impl is not found");
+        return definition->symbol;
+    }
     /* (one that is not called by its name: evaluate_call has seen the others) */
     if (!has_good_immediate(*definition)) {
         Location at = f.at;
@@ -988,6 +995,8 @@ bool CrateLowering::run()
         if (!f->module->in_core && f->body && f->generics.empty())
             make_later(*f);
     }
+    /* (each check says that it is not so) */
+    program.is_erased = true;
     lower_main();
     for (Constant *c : unit.constants)
         if (is_sound && !c->module->in_core && c->is_static && !c->is_external)
@@ -1012,6 +1021,7 @@ bool CrateLowering::run()
             break;
         make(definition, checker);
     }
+    program.is_erased = false;
     if (is_too_deep)
         return false;
     const bool is_good = check_unused();

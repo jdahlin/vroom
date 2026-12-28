@@ -219,6 +219,15 @@ class Program
                           const Environment &in);
     /* <Self as from>::name; null: no such type, or no impl */
     Type *associated_type(const TraitRef &from, const Associated &named);
+    /* what was asked of these, and since when: what types and which projections
+       are newer */
+    struct Asked {
+        TraitRef of;
+        uint32_t serial = 0;
+        size_t first = 0, last = 0;
+    };
+    bool is_half_known(Type &t, const Asked &since);
+    bool is_projected(const Type &unknown, const Asked &since);
     Type *associated_type(const TraitRef &from, const PathSegment &s,
                           const Environment &in);
     /* what a bound's Item<T> = U names in the bound's trait */
@@ -312,6 +321,9 @@ class Program
     const Environment *kept(const Environment &in);
     /* what is being checked */
     Checker *checker = nullptr;
+    /* types are asked about as they are when the program runs: an `impl A` that
+       a function returns is what is behind it */
+    bool is_erased = false;
     /* the crate whose impls are held against each other */
     const Module *coherent_in = nullptr;
     /* ... an `impl !A for T` there says that T never has A */
@@ -449,6 +461,8 @@ class Program
     /* commits: what the only match finds of unknown parts stays found */
     Match satisfies(const TraitRef &wanted, bool commits);
     bool is_uninhabited(Type *t, uint32_t level); /* layout.cpp */
+    bool may_be_filled(Type *t, uint8_t byte);
+    bool may_be_address(Type *to, uint8_t byte);
     /* ---- field-types.cpp ---- */
     /* the type that stands for the field e names: field_of!(T, a) */
     Type *converted_field(const FieldOffset &e, const Environment &in);
@@ -478,6 +492,7 @@ class Program
     Match find_impl(const TraitRef &wanted, bool commits, FoundImpl &out);
     /* a type may have the trait by both impls */
     bool overlaps(Impl &a, Impl &b);
+    bool is_result_known(const Type &definition, const Type &result) const;
     bool are_of_same(Impl &a, Impl &b);
     bool differ_in_binders(Impl &a, Impl &b);
     void refuse_binder_twins(const Impl &i);
@@ -902,7 +917,8 @@ class Program
        match_impl runs: B: Iterator<Item = A::Item> asks for A twice, which
        doubles the work at each level of a type */
     struct Answer {
-        uint32_t serial = 0; /* the outermost match_impl it is of */
+        bool is_erased = false; /* what it was asked in */
+        uint32_t serial = 0;    /* the outermost match_impl it is of */
         const GenericScope *scope = nullptr;
         const Trait *trait = nullptr;
         List<Type *> wanted;

@@ -234,13 +234,16 @@ bool Checker::check_function(Type *of)
 class Checking
 {
   public:
-    Checking(Program &of, Checker *by) : program(of), outer(of.checker)
+    Checking(Program &of, Checker *by)
+        : program(of), outer(of.checker), was_erased(of.is_erased)
     {
         program.checker = by;
+        program.is_erased = false;
     }
     ~Checking()
     {
         program.checker = outer;
+        program.is_erased = was_erased;
     }
     Checking(const Checking &) = delete;
     Checking &operator=(const Checking &) = delete;
@@ -248,6 +251,7 @@ class Checking
   private:
     Program &program;
     Checker *outer;
+    bool was_erased;
 };
 
 bool Checker::check_body(Type *of)
@@ -1932,7 +1936,10 @@ Type *Program::hidden_type(Type *opaque)
         const bool is_open = of->hidden.empty() && !of->is_revealing;
         if (is_open) {
             of->is_revealing = true;
+            /* (who defines it says so by its name) */
+            const bool was_erased = std::exchange(is_erased, false);
             define_alias(*of);
+            is_erased = was_erased;
             of->is_revealing = false;
         }
         if (of->hidden.empty() && !unit.errors && !is_for_any)
@@ -2585,12 +2592,23 @@ bool Checker::settle_once()
         Projection p = program.projections[i];
         Type *found = nullptr;
         program.take_arguments(p);
+        const uint32_t asked = types.serial();
+        const size_t others = program.projections.size();
         Match match = program.project(p.from, p.named, found);
-        if (match == Match::Several)
-            program.projections[kept++] = p;
-        else if (found && !types.unify(p.result, found))
+        const bool is_half =
+            found && match == Match::One &&
+            program.is_half_known(*found, {.of = p.from,
+                                           .serial = asked,
+                                           .first = others,
+                                           .last = program.projections.size()});
+        /* (it asks for its parts again) */
+        if (is_half)
+            program.projections.resize(others);
+        if (match != Match::Several && found && !types.unify(p.result, found))
             contradictions.push_back(
                 {.expected = p.result, .found = found, .at = reached});
+        else if (match == Match::Several || is_half)
+            program.projections[kept++] = p;
     }
     program.projections.resize(kept);
     settle_constants();
@@ -3276,6 +3294,7 @@ bool Checker::finish(uint32_t errors_before)
     erase_closures();
     reveal();
     erase();
+    program.is_erased = !program.is_for_any;
     /* (a function called here, whose result's type its body does not say) */
     if (unit.failures() != errors_before)
         return false;
