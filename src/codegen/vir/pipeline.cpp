@@ -3,6 +3,7 @@
 #include "../walk/proto.h"
 #include "builder.h"
 #include "pass-table.h"
+#include "simplify.h"
 #include "common/span.h"
 #include <algorithm>
 namespace codegen
@@ -149,6 +150,9 @@ VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
     if (e->unit->options->fp_environment ||
         e->compile_context->floating_environment)
         e->vir_builder->f.flags |= vir::VirFunctionFlagFenv;
+    /* (here and not in a pass: a pass does not change what a call is) */
+    if (e->unit->options->opt >= 1)
+        virbuild_calls_note_purity(e);
     bool last =
         false; /* what the last row without VIRBUILD_PASS_FLAG_IF_PREVIOUS_CHANGED returned */
 
@@ -175,6 +179,8 @@ VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
         if (e->unit->options->opt == 0 && (p->flags & VirbuildPassFlagFromO1))
             continue;
         if ((p->flags & VirbuildPassFlagIfPreviousChanged) && !last)
+            continue;
+        if ((p->flags & VirbuildPassFlagOwnForm) && e->reduces_functions)
             continue;
         /* (a function with a target's instructions is not inlined) */
         if ((p->flags & VirbuildPassFlagsTarget) &&

@@ -351,6 +351,16 @@ void address_offsets_fold(State *state)
     }
 }
 
+/* a call that only computes its result: with the result unread it is nothing */
+bool only_computes(const vir::Insn &call)
+{
+    return vir::op_is_call(call.op) &&
+           call.flags &
+               (vir::VirInsnFlagCallPure | vir::VirInsnFlagCallConst) &&
+           !(call.flags &
+             (vir::VirInsnFlagCallMusttail | vir::VirInsnFlagCallNoreturn));
+}
+
 /* what nothing reads goes (a nop; FP status flags are not kept: no FENV_ACCESS); conversions_only:
    only the conversions the walker puts on a value (a call's result taken and dropped,
    f(); at -O0: its ext.4s or i2p), nothing the source computes */
@@ -383,6 +393,9 @@ void dead_remove(State *state, bool conversions_only)
             continue;
         if (op == vir::Op::Load) {
             if (f->insns[q].flags & vir::VirInsnFlagVol)
+                continue;
+        } else if (op == vir::Op::Call) {
+            if (!only_computes(f->insns[q]))
                 continue;
         } else if (((eff & static_cast<uint32_t>(
                                ~(vir::VirEffectUf | vir::VirEffectF))) !=
@@ -1123,6 +1136,34 @@ bool frame_compares_decide(vir::Function *f, const vir::PassContext *ctx)
     return any;
 }
 
+/* an invoke that only computes a result nothing reads is a jump to its normal block; canon drops
+   the landing pad no longer reached */
+bool unread_invokes_fold(vir::Function *f)
+{
+    common::AutoFree<uint8_t> uses = nullptr;
+    bool any = false;
+
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        const uint32_t t = vir::block_terminator(f, b);
+        if (!t || f->insns[t].op != vir::Op::Invoke ||
+            !only_computes(f->insns[t]))
+            continue;
+        if (!uses) {
+            uses = static_cast<uint8_t *>(calloc(f->insn_count, 1));
+            if (!uses)
+                return any;
+            vir::uses_count(f, uses.get());
+        }
+        if (uses[t])
+            continue;
+        const uint32_t *list = &f->extra[f->insns[t].c];
+        f->insns[t] = vir::Insn{
+            .op = vir::Op::Br, .type = vir::Type::Void, .a = list[1 + list[0]]};
+        any = true;
+    }
+    return any;
+}
+
 bool constant_branches_fold(vir::Function *f)
 {
     bool any = false;
@@ -1173,6 +1214,7 @@ static bool simplify_once(vir::Function *f, vir::PassContext *ctx, bool *folded,
     using vir::simplify::repeated_branches_fold;
     using vir::simplify::State;
     using vir::simplify::state_init;
+    using vir::simplify::unread_invokes_fold;
     using vir::simplify::uses_count;
     State state;
 
@@ -1213,7 +1255,10 @@ static bool simplify_once(vir::Function *f, vir::PassContext *ctx, bool *folded,
     }
     if (constants_only)
         return changed;
-    if (vir::cfg_build(f) && constant_branches_fold(f)) {
+    if (!vir::cfg_build(f))
+        return changed;
+    const bool constant = constant_branches_fold(f);
+    if (unread_invokes_fold(f) || constant) {
         if (!vir::canon(f))
             return false;
         vir::parameters_trivial_remove(f, ctx);

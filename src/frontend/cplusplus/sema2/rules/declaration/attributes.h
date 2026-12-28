@@ -80,6 +80,8 @@ enum class AttributeMeaning : uint8_t {
     Target,
     GnuInline,
     Nothrow,
+    Pure,
+    Const,
     Overloadable,
     AlwaysInline,
     /* ... with no more to it than its bit (AttributeRule::request) */

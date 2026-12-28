@@ -300,7 +300,7 @@ static const VirbuildPass virbuild_passes[] = {
        dropped */
     {.name = "aggregate-copy",
      .run = virbuild_pass_slots_drop_unused,
-     .flags = 0,
+     .flags = VirbuildPassFlagOwnForm,
      .vir = vir::pass_find("aggregate-copy",
                            14)}, /* vir/pass/aggregate-copy.cpp */
     /* ... from constants: loaded from read-only data (vir/pass/vector-constants.cpp) */
@@ -313,7 +313,7 @@ static const VirbuildPass virbuild_passes[] = {
        (the set intrinsics): the slot is then only stored to, for promote-again */
     {.name = "vector-elements",
      .run = nullptr,
-     .flags = 0,
+     .flags = VirbuildPassFlagOwnForm,
      .vir = vir::pass_find("vector-elements",
                            15)}, /* vir/pass/vector-elements.cpp */
     /* -O0, -O1, x86-64: the same pass on the unoptimized VIR, where the lanes of a set intrinsic
@@ -362,7 +362,8 @@ static const VirbuildPass virbuild_passes[] = {
     /* a slot filled in pieces and read whole (vir/pass/merge-stores.cpp) */
     {.name = "merge-slot-stores",
      .run = nullptr,
-     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious |
+              VirbuildPassFlagOwnForm,
      .vir = vir::pass_find("merge-slot-stores", 17)},
     /* ... and copied whole: the elements it was filled by were too many to copy one by one, the
        vectors they are now are not (a pattern of sixteen 16-bit lanes stored in a loop) */
@@ -387,13 +388,15 @@ static const VirbuildPass virbuild_passes[] = {
        (vir/pass/pair-loads.cpp) */
     {.name = "pair-loads",
      .run = nullptr,
-     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious |
+              VirbuildPassFlagOwnForm,
      .vir = vir::pass_find("pair-loads", 10)},
     /* ... and where the two are a loop or a branch apart, the slot gets one width, for
        promote-again */
     {.name = "slot-halves",
      .run = nullptr,
-     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious |
+              VirbuildPassFlagOwnForm,
      .vir = vir::pass_find("slot-halves", 11)}, /* vir/pass/slot-halves.cpp */
 
     /* simplifying can free a slot's address (an inlined call's pointer argument parked as an
@@ -406,7 +409,8 @@ static const VirbuildPass virbuild_passes[] = {
     /* a parameter that carries a double's bits, as a copied record's slot leaves it */
     {.name = "float-parameters",
      .run = nullptr,
-     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious |
+              VirbuildPassFlagOwnForm,
      .vir = vir::pass_find("float-parameters", 16)},
     /* after promote-again changed something (the last row before this that is not one of the
        mechanical ones): a block parameter whose operands are all one value is that value,
@@ -438,7 +442,7 @@ static const VirbuildPass virbuild_passes[] = {
        lambda captures by reference is known through the closure alone, and that was a slot */
     {.name = "merge-slot-stores-freed",
      .run = nullptr,
-     .flags = VirbuildPassFlagFromO1,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOwnForm,
      .vir = vir::pass_find("merge-slot-stores", 17)},
     {.name = "promote-freed",
      .run = virbuild_pass_slots_drop_unused,
@@ -535,7 +539,7 @@ static const VirbuildPass virbuild_passes[] = {
     {.name = "slot-halves-unread",
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged |
-              VirbuildPassFlagWithPrevious,
+              VirbuildPassFlagWithPrevious | VirbuildPassFlagOwnForm,
      .vir = vir::pass_find("slot-halves", 11)},
     {.name = "promote-unread",
      .run = virbuild_pass_slots_drop_unused,

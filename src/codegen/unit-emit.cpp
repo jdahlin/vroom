@@ -957,7 +957,7 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
 	 * thread-local scratch (optimizer, VIR) lives as long as they do instead of
 	 * being leaked by a thread per round. */
     if (c->prebuilt_functions && c->prebuilt_functions->reduces() &&
-        o->opt >= 1 && !o->debug && !o->sprot) {
+        o->opt >= 1 && o->optimize.inlining) {
         codegen::virbuild_functions_reduce(&ctx[0]);
         /* (a function called once may be called from the copies of its caller) */
         free(unit.once);

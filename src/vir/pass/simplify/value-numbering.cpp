@@ -482,6 +482,19 @@ Step insn_number(State *state, uint32_t q)
 
     operands_resolve(state, q);
     if (state->constants_only) {
+        /* a select that a constant decides, or between one value and itself */
+        if (f->insns[q].op == vir::Op::Select) {
+            const uint32_t b = state->resolve(f->insns[q].b),
+                           c = state->resolve(f->insns[q].c);
+            int64_t chosen = 0;
+            const bool decided = value_integer_constant(
+                state, state->resolve(f->insns[q].a), &chosen);
+
+            if (decided || b == c) {
+                value_forward(state, q, !decided || chosen ? b : c);
+                return Step::Next;
+            }
+        }
         /* trunc to i32 of 32-bit extensions of an i32: that i32 (the walker's int read back
            through long, eval_A's (double)(... + 1)), its extensions left for dead_remove */
         if (f->insns[q].op == vir::Op::Trunc &&

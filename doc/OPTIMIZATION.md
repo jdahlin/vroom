@@ -114,10 +114,13 @@ Most passes start here ("The passes" below).  Besides them:
   `weak` or `noinline`.
 - **C++**, on VIR (`vir/inline.cpp`, limits in
   `codegen/vir/build-attempt.cpp`); `PLAN-vir-inline.md` is the plan to do the
-  same for C.  A callee too large as the front end built it is weighed again
-  once it is optimized (`vir::inline_optimized_cost`), as LLVM does: 45
-  instructions, 65 for an `inline` one, a call costing 5 and its arguments,
-  without the call and the arguments the copy saves.
+  same for C.  Each function is optimized before those that call it
+  (`virbuild_functions_reduce`), and they inline what is left of it, as with LLVM.
+  A callee too large as the front end built it is weighed as optimized
+  (`vir::inline_optimized_cost`): 45 instructions, 65 for an `inline` one, a call
+  costing 5 and its arguments, without what the copy saves: the call, its
+  arguments, and the loads and stores of the caller's variables whose addresses it
+  passes.
 
 ### The passes
 
@@ -131,12 +134,12 @@ last unmarked one changed the function.
 | `canon` | `-O0` | canonical form: blocks in reverse postorder, unreachable ones dropped (`vir/vir.cpp`) |
 | `x86-population` | `-O0`, required | x86-64 without POPCNT: a count of one bits is the sums of its bit fields; behind the inliner, so a header's helper uses the instruction where its caller has it (`arch/x64/vir/population.cpp`) |
 | `tail-recursion` | `-O1` | a self call in tail position is a loop (today also with `-fno-optimize-sibling-calls`: TODO.md) |
-| `slot-copies` | `-O1` | a copy into or out of a slot, of up to 64 bytes and sixteen fields, is loads and stores that promotion can take |
+| `slot-copies` | `-O1` | a copy into or out of a slot, of up to 64 bytes and sixteen fields, is loads and stores that promotion can take; a constant stored into part of a field (an empty `std::optional`'s byte) does not split it |
 | `promote`, `trivial-promoted`* | `-O1` | frame slots whose address does not escape become SSA values (`slot-promotion.cpp`); block parameters with one value go |
 | `math-calls` | `-O0` | `sqrt`, `fmin`, `fmax`, `fabs` of the C library in place; `sqrt` keeps the call on a cold path for `errno` (`-fno-math-errno`: none; `-O0`: the call alone) |
 | `slot-forwarding` | `-O0` | a load of a slot is the value last stored there |
 | `dead-stores` | `-O0` | stores to slots nothing reads go; never a volatile store or a pinned slot |
-| `fold-constants` | `-O0`, `-O1` only | the simplifier's rules on instructions with constant operands |
+| `fold-constants` | `-O0`, `-O1` only | the simplifier's rules on instructions with constant operands, and a select a constant decides |
 | `address-sink` | `-O0`, `-O1` only | x86-64: an access's address computed right before it |
 | `unused-allocations`, `unused-allocations-again` | `-O1` | memory from `malloc`, `calloc`, a new-expression or `__builtin_operator_new` that is only written, tested for null and freed is not allocated, and the loop that filled it in goes |
 | `dead-branches` | `-O1` | a branch whose two ways do nothing and meet again with the same values is a jump |
@@ -144,7 +147,7 @@ last unmarked one changed the function.
 | `delete-loops`, `delete-loops-again`, `simplify-emptied` | `-O1` | a loop without effect that ends (`-f[no-]finite-loops`, or a counter that provably ends) goes; one that only adds the same number each round, also in a sum of 8 or 16 bits, is a product; a pointer that runs to `p != end` is `end` behind it |
 | `unroll`, `unroll-branches`, `simplify-peeled`* | `-O1` | full unrolling: straight-line loops, counted by a number or by a pointer against its end, of up to 16 rounds and 640 instructions (8 rounds for scalar loops the vectorizer may take); loops with branches or calls of up to 8 rounds and 480 instructions |
 | `loop-entry-fold` | `-O1` | a loop's test known on entry |
-| `simplify` | `-O1` | algebraic rules, value numbering over the dominator tree, loads forwarded from stores and earlier loads (`simplify/`).  A store of what was just loaded from the same bytes goes, a small number shifted out is 0, `x + 1 > y` is `x >= y`, and on x86-64 `x < y ? -1 : x > y` is `(x > y) - (x < y)`.  A bit-field read is one shift or mask instead of two shifts, and one written whole with a constant loses the mask of its old value.  Behind a branch, what it decided is a constant: compares, and the 0 or 1 of a compare that is passed on.  x86-64 numbers every operation but a comparison across blocks, arm64 integers within one; floating point past calls too unless the function is `fenv` (`-frounding-math`, `FENV_ACCESS ON`) |
+| `simplify` | `-O1` | algebraic rules, value numbering over the dominator tree, loads forwarded from stores and earlier loads (`simplify/`).  A store of what was just loaded from the same bytes goes, a small number shifted out is 0, `x + 1 > y` is `x >= y`, and on x86-64 `x < y ? -1 : x > y` is `(x > y) - (x < y)`.  An unread call of a `pure` or `const` function goes, and of a C library function that only reads (`strlen`, `memcmp`).  A bit-field read is one shift or mask instead of two shifts, and one written whole with a constant loses the mask of its old value.  Behind a branch, what it decided is a constant: compares, and the 0 or 1 of a compare that is passed on.  x86-64 numbers every operation but a comparison across blocks, arm64 integers within one; floating point past calls too unless the function is `fenv` (`-frounding-math`, `FENV_ACCESS ON`) |
 | `scaled-tests` | `-O1` | a loop's test of a multiple of its counter (`4 * k < 128`) is of the counter, which the loop passes read |
 | `tested-values` | `-O1` | a number is the constant that a branch on the way found it equal to |
 | `unroll-branches-again`, `simplify-branches`* | `-O1` | the same again on what `simplify` made constant |

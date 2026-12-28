@@ -1534,7 +1534,7 @@ bool Machine::call(const vir::Insn *in, uint32_t id)
     if (direct && n == 2 && library_power(name, *in, args, &values_[id]))
         return true;
     /* (the simplifier knows a literal's bytes, and so the result; the unit does not hold them) */
-    if (direct && (name == "strcmp" || name == "strlen"))
+    if (direct && (name == "strcmp" || name == "strlen" || name == "memcmp"))
         for (uint32_t k = 0; k < n; k++)
             if (in_literal(values_[args[k]].lo))
                 report_.literal = true;

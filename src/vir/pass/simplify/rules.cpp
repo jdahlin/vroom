@@ -1644,7 +1644,7 @@ static bool masked_field_shift(State *state, uint32_t q, const vir::Insn &in,
         state->use_counts[in.a] != 1 ||
         !value_integer_constant(state, masked.b, &mask))
         return false;
-    uint64_t bits = static_cast<uint64_t>(mask);
+    auto bits = static_cast<uint64_t>(mask);
     if (in.type == vir::Type::I32)
         bits = static_cast<uint32_t>(mask);
     bits >>= down;

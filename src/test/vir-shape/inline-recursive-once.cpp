@@ -1,11 +1,11 @@
 // The VIR inliner copies a recursive callee into its caller once: the calls
 // the copy holds stay calls.  Round after round it expanded fib(10) into main
 // 261 times, up to the caller's size limit, and each round canonicalised again
-// (data.cpp: 6.8 M instructions at -O1, 49 M at -O2).
+// (data.cpp: 6.8 M instructions at -O1, 49 M at -O2).  One of fib's two calls is a loop by then.
 // ROW: none
 // TARGETS: x64 a64
 // FLAGS: -fvir-cxx=only
-// COUNT: main: call.*: 2
+// COUNT: main: call.*: 1
 int fib(int n)
 {
     if (n < 2)

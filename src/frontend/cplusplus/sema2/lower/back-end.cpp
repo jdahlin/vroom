@@ -388,8 +388,10 @@ void BackEnd::file_assembly(CheckedSpan<const char> text)
 void BackEnd::function_body(Symbol function, const vir::Function &body,
                             const codegen::gen::NamedBlocks &named)
 {
-    codegen::codegen_prebuilt_functions(&unit, target())
-        ->add(function.reference(), &body, named);
+    codegen::gen::PrebuiltFunctions *functions =
+        codegen::codegen_prebuilt_functions(&unit, target());
+    functions->reduce_note();
+    functions->add(function.reference(), &body, named);
 }
 
 /* the C AST's type of an object held in `scalar`: an integer type of its
@@ -690,6 +692,8 @@ void BackEnd::requests(Symbol symbol, const SymbolAttributes &asked)
     if (flags)
         cc::ast_builder_symbol_attribute_flags_add(&unit, symbol.reference(),
                                                    flags);
+    if (asked.pure || asked.const_)
+        cc::ast_builder_symbol_purity(&unit, symbol.reference(), asked.const_);
     /* ([impl.clang]: optnone is not inlined either) */
     if (asked.asks(SymbolRequest::Noinline) ||
         asked.asks(SymbolRequest::Optnone))

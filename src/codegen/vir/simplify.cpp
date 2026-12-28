@@ -229,6 +229,50 @@ virbuild_host_string_bytes(const void *host, uint32_t reference, uint64_t *size)
     return str->s;
 }
 
+/* the C library's functions that read their arguments' strings and write nothing */
+static constexpr auto reading_library_functions = std::to_array<const char *>(
+    {"strlen", "strnlen", "strcmp", "strncmp", "memcmp", "bcmp", "memchr",
+     "memrchr", "strchr", "strrchr", "strstr", "strspn", "strcspn", "strpbrk",
+     "wcslen", "wcscmp", "wcschr", "wmemchr", "wmemcmp"});
+
+/* the call's flag for a callee that only reads memory, or not even that, and returns: said by its
+   attributes, or known of the C library's; 0 otherwise */
+static uint16_t virbuild_call_purity(const CodegenContext *e,
+                                     const vir::Insn *callee)
+{
+    const cc::Unit *c = e->compile_context;
+
+    if (callee->op != vir::Op::Symaddr || callee->b || callee->c ||
+        CODEGEN_REFERENCE_KIND(callee->a) != CodegenReferenceSymbol)
+        return 0;
+    const uint32_t index = CODEGEN_REFERENCE_INDEX(callee->a);
+    const SymbolInfo y = SymbolInfo::of(c, index, false);
+    if (y.kind != cc::AstSymbolFunction)
+        return 0;
+    if (y.attributes->pure == 2)
+        return vir::VirInsnFlagCallConst;
+    if (y.attributes->pure)
+        return vir::VirInsnFlagCallPure;
+    if ((y.flags & cc::AstSymbolFlagDefined) || y.body ||
+        !virbuild_symbol_is_library(e->unit, c, index))
+        return 0;
+    for (const char *name : reading_library_functions)
+        if (codegen_identifier_is_equal(y.name_id, name, strlen(name)))
+            return vir::VirInsnFlagCallPure;
+    return 0;
+}
+
+VPRIV void virbuild_calls_note_purity(CodegenContext *e)
+{
+    vir::Function *f = &e->vir_builder->f;
+    for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
+        vir::Insn &in = f->insns[i];
+        if (vir::op_is_call(in.op) && !(in.flags & (vir::VirInsnFlagCallPure |
+                                                    vir::VirInsnFlagCallConst)))
+            in.flags |= virbuild_call_purity(e, &f->insns[in.a]);
+    }
+}
+
 static bool virbuild_host_returns_twice(const void *host,
                                         const vir::Insn *callee)
 {

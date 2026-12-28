@@ -842,6 +842,11 @@ class PrebuiltFunctions
     void add(uint32_t s, const vir::Function *f, const NamedBlocks &named);
     /* whether s has an array or class object (NamedBlocks) */
     bool stack_object(uint32_t s) const;
+    /* ... of a function s inlined */
+    void stack_object_note(uint32_t s)
+    {
+        stack_objects[s] |= 1;
+    }
     bool unprotected(uint32_t s) const;
     /* vir::inline_cost of s's function, made once when it was added (the
        function does not change); 0 for a symbol with none */
@@ -862,7 +867,7 @@ class PrebuiltFunctions
     /* the functions are to be optimized before they are inlined, each after
        those it calls (virbuild_functions_reduce), so that a caller takes in
        what is left of them.  For a front end whose functions are many, small
-       and full of calls: Rust's */
+       and full of calls: C++'s and Rust's */
     void reduce_note()
     {
         are_reduced = true;

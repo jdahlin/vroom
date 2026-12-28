@@ -23,6 +23,10 @@ enum {
         16, /* run again while it changes something (virbuild_parameters_trivial_remove) */
     VirbuildPassFlagRestart =
         32, /* a change starts the table again from the row `canon` (RESTART_MAX times) */
+    VirbuildPassFlagOwnForm =
+        64, /* chooses the form of the function's own memory and vectors: not run on one that is
+               optimized to be inlined (virbuild_functions_reduce), whose caller knows more of what
+               is loaded and stored */
     PassOffByDefault =
         128, /* skipped unless -fvir-passes says +NAME or only=...NAME */
     VirbuildPassFlagPassesLast =
