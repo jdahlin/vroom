@@ -491,8 +491,7 @@ bool Slp::are_independent(const Lanes &lanes, uint32_t count)
             return false;
         if (!member && !read[v - first])
             continue;
-        vir::OperandIterator it = {};
-        vir::operand_iterator_init(&it, f, &f->insns[v], false);
+        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[v], false);
         for (const uint32_t *o = nullptr;
              (o = vir::operand_iterator_next(&it));)
             if (*o >= *low && *o < *high)
@@ -981,8 +980,7 @@ bool Slp::scalar_place(vir::Editor *ed, uint32_t v)
     if (placed)
         return placed == PLACED;
     placed = STARTED;
-    vir::OperandIterator it = {};
-    vir::operand_iterator_init(&it, f, &f->insns[v], false);
+    vir::OperandIterator it = vir::operand_iterator(f, &f->insns[v], false);
     for (const uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
         if (!value_place(ed, *o))
             return false;
@@ -1141,9 +1139,10 @@ void Slp::group_make(vir::Editor *ed, Group *g)
             for (uint32_t i = 0; i < g->count; i++)
                 if (g->negated >> i & 1)
                     signs[(i + 1) * size - 1] = 0x80000000;
-            b = make.as(make.insn(vir::Op::Xor, vir::Type::I64x2,
-                                  make.as(b, vir::Type::I64x2),
-                                  make.constant(signs, vir::Type::I64x2)),
+            /* (one after the other: arguments that each make an instruction have no order) */
+            const uint32_t bits = make.as(b, vir::Type::I64x2);
+            const uint32_t mask = make.constant(signs, vir::Type::I64x2);
+            b = make.as(make.insn(vir::Op::Xor, vir::Type::I64x2, bits, mask),
                         g->type);
         }
         g->value = make.insn(g->op, g->type, a, b, 0, flags);
@@ -1199,9 +1198,7 @@ bool slp_run(vir::Function *f, vir::PassContext *ctx)
     if (!uses || !loop_first || !words || !state || !groups || !slp)
         return false;
     for (uint32_t v = f->constant_count; v < insn_count; v++) {
-        vir::OperandIterator it = {};
-
-        vir::operand_iterator_init(&it, f, &f->insns[v], false);
+        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[v], false);
         for (const uint32_t *o = nullptr;
              (o = vir::operand_iterator_next(&it));)
             uses[*o]++;
