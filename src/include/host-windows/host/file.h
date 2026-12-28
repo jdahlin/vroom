@@ -12,6 +12,7 @@
  */
 #include "port/file-chunk.h"
 #include "common/attributes.h"
+#include "host/posix.h"
 #include <atomic>
 #include <direct.h>
 #include <stdarg.h>
