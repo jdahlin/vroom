@@ -1,5 +1,5 @@
 /* sums and differences of several words, whose carries stay in the flags, against the same done a bit at a time */
-typedef unsigned long word;
+typedef unsigned long long word;
 typedef unsigned int half;
 typedef unsigned __int128 wide;
 int printf(const char *, ...);
@@ -106,7 +106,7 @@ static NI int overflows(word a, word b, word *r)
     return __builtin_add_overflow(a, b, r) + 2 * __builtin_sub_overflow(a, b, r + 1);
 }
 
-static const word values[] = {0, 1, 2, ~0ul, ~0ul - 1, 1ul << 63, (1ul << 63) - 1, 0xffffffff, 0x100000000, 0x123456789abcdef0};
+static const word values[] = {0, 1, 2, ~0ul, ~0ul - 1, 1ull << 63, (1ull << 63) - 1, 0xffffffff, 0x100000000, 0x123456789abcdef0};
 enum { VALUES = sizeof values / sizeof *values };
 
 int main(void)
@@ -156,7 +156,7 @@ int main(void)
         bad += two[0] != low || two[1] != high || other != 5 + (word)(a[1] > b[1]);
         bad += wide_is_minus(a[0], b[0], b[0]) != (a[0] == 0);
         bad += wide_is_minus(a[0], b[0], less) !=
-               (a[0] < b[0] ? less == 1ul << 63 : !less);
+               (a[0] < b[0] ? less == 1ull << 63 : !less);
         bad += overflows(a[0], b[0], two) != over + 2 * under;
         bad += two[0] != low || two[1] != less;
     }

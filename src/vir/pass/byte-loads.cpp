@@ -169,7 +169,7 @@ bool byte_loads_run(vir::Function *f, vir::PassContext *ctx)
     const common::AutoFree uses =
         static_cast<uint8_t *>(calloc(f->insn_count, 1));
     uint32_t *mark = f->scratch; /* by a last load or a root: 1 + its number */
-    common::vector<JoinedLoad> loads;
+    common::Owned<common::vector<JoinedLoad>> loads;
 
     if (!uses)
         return false;

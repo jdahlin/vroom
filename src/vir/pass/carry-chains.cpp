@@ -59,7 +59,7 @@ class CarryChains
     void block_search(const vir::Block &k);
     bool block_has_steps(const vir::Block &k) const;
     void block_rewrite(vir::Editor *ed, uint32_t b);
-    common::vector<CarryStep> steps;
+    common::Owned<common::vector<CarryStep>> steps;
 
   private:
     vir::Function *f; /* scratch: of a step's sum and its out, 1 + the step */
