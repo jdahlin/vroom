@@ -14,10 +14,11 @@
 #include "check.h"
 #include "collector.h"
 #include "common/digest.h"
+#include "port/tree.h"
 #include "suite-speed-references.h"
 #include <algorithm>
 #include <array>
-#include <dirent.h>
+#include <host/posix.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -35,7 +36,8 @@ constexpr int LEVELS = speed_reference::LEVELS;
 
 struct Program {
     const char *group = nullptr;
-    /* below work/testsuites: a source file, or a directory whose sources are the program */
+    /* below work/testsuites: a source file, or a directory whose sources are the program; null: the driver is
+       all of it */
     const char *path = nullptr;
     const char *flags = "";
     const char *only = nullptr; /* the sources of the directory to take (all) */
@@ -129,6 +131,9 @@ const auto PROGRAMS = std::to_array<Program>({
      .flags = POLYBENCH_FLAGS,
      .limits = {1.05, 1.07, 1.31}},
     {.group = "loops",
+     .path = "llvm-test-suite/SingleSource/Benchmarks/Misc/perlin.c",
+     .limits = {0.99, 1.19, 1.01}},
+    {.group = "loops",
      .path = "llvm-test-suite/MultiSource/Benchmarks/llubenchmark",
      .arguments = "-i 3000",
      .limits = {0.91, 1.02, 1.02}},
@@ -175,6 +180,10 @@ const auto PROGRAMS = std::to_array<Program>({
      .arguments = "3000",
      .limits = {2.07, 2.98, 5.96}},
     {.group = "bits",
+     .driver = "bignum.c",
+     .arguments = "200000",
+     .limits = {1.02, 1.08, 1.35}},
+    {.group = "bits",
      .path = "llvm-test-suite/SingleSource/Benchmarks/Misc-C++/bigfib.cpp",
      .limits = {0.69, 1.06, 1.06}},
     {.group = "bits",
@@ -186,6 +195,10 @@ const auto PROGRAMS = std::to_array<Program>({
     {.group = "bits",
      .path = "llvm-test-suite/MultiSource/Benchmarks/Trimaran/enc-rc4",
      .limits = {1.06, 1.29, 1.58}},
+    {.group = "c++",
+     .driver = "boxes.cpp",
+     .arguments = "6000",
+     .limits = {0.97, 0.84, 1.34}},
     {.group = "c++",
      .path =
          "llvm-test-suite/SingleSource/Benchmarks/Adobe-C++/loop_unroll.cpp",
@@ -291,6 +304,10 @@ bool list_has(const char *list, const char *name)
 bool program_sources(const Program &program, char **directory,
                      common::vector<char *> *names)
 {
+    if (!program.path) {
+        *directory = text_dup(speed.drivers);
+        return true;
+    }
     char *path = text_format("%s/%s", speed.sources, program.path);
     struct stat st = {};
     if (!stat(path, &st) && !S_ISDIR(st.st_mode)) {
@@ -301,15 +318,14 @@ bool program_sources(const Program &program, char **directory,
         return true;
     }
     *directory = path;
-    DIR *d = opendir(path);
-    if (!d)
+    port::DirList entries(path);
+    if (!entries)
         return false;
-    while (dirent *e = readdir(d))
-        if ((source_is_c(e->d_name) || source_is_cxx(e->d_name)) &&
-            (!program.only || list_has(program.only, e->d_name)) &&
-            !list_has(program.left_out, e->d_name))
-            names->push_back(text_dup(e->d_name));
-    closedir(d);
+    while (const char *name = entries.next())
+        if ((source_is_c(name) || source_is_cxx(name)) &&
+            (!program.only || list_has(program.only, name)) &&
+            !list_has(program.left_out, name))
+            names->push_back(text_dup(name));
     std::sort(names->begin(), names->end(),
               [](const char *a, const char *b) { return strcmp(a, b) < 0; });
     return program.driver || !names->empty();
@@ -422,7 +438,7 @@ char *judge_speed(void *, const Instance &instance)
     const speed_reference::Reference *reference =
         reference_find(program_name(program));
     if (!reference)
-        return text_format("%s has no reference: --bless", program.path);
+        return text_format("%s has no reference: --bless", instance.test);
     char *compiler = text_format("%s %s", speed.compiler, speed.vflags);
     Measurement ours;
     if (char *why = program_measure(program, compiler, compiler, level,

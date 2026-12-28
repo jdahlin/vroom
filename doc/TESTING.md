@@ -46,7 +46,7 @@ exit.  (`vtest SUITE` by itself writes below `build/`.)
 
 ## Generated-code speed
 
-`vtest speed` is the standard benchmark set: 42 programs in eight groups, each built and linked by `v++`, run under
+`vtest speed` is the standard benchmark set: 45 programs in eight groups, each built and linked by `v++`, run under
 `perf stat` and compared with clang's build at the same level.  All three levels take a few minutes on one core.  It
 is not in CI: it needs perf and `src/scripts/fetch-testsuites.sh llvm-test-suite simdjson streamvbyte simdcomp`.
 ```
@@ -61,17 +61,22 @@ higher: slower), and the geometric mean of each group, so that a gain in one doe
 |---|---|---|
 | `branches` | puzzles, game search, Dhrystone | branches, if-conversion, jump threading |
 | `memory` | trees, lists, graph and channel routing | loads and stores, addresses, calls |
-| `loops` | floating point over arrays | unrolling, loop-invariant code, the vectorizer |
+| `loops` | floating point over arrays, noise | unrolling, loop-invariant code, the vectorizer |
 | `vectorizer` | five of TSVC's classes of loops | what the vectorizer finds by itself |
 | `simd` | simdjson, StreamVByte, simdcomp (Daniel Lemire's) | vector builtins written by hand |
-| `bits` | big integers, MD5, 3DES, RC4 | carries, rotates, byte stores, register pressure |
-| `c++` | template abstraction, small objects | inlining, aggregates, constant folding |
+| `bits` | multi-word arithmetic, MD5, 3DES, RC4 | carries, rotates, byte stores, register pressure |
+| `c++` | template abstraction, small objects, pairs of floats | inlining, aggregates, constant folding |
 | `programs` | Lua, Ogg encoder, espresso, bc, PAQ8 | everything together |
 
 - A case fails when its output differs from that of clang's build, or when it retires more instructions than its
   limit times clang's.  Dhrystone and the Adobe programs print nothing when they succeed: only their exit
   status is checked.  Lower a program's limits in the change that makes it faster.
 - Cycles are printed and not judged: they move with the machine's load, and clang's were measured on one machine.
+- Leaving out one pass at a time (`-fvir-passes=-NAME`, `-O2`, 2026-12-28): 58 of the 90 passes on VIR that can be
+  left out move a program's instructions by 0.5 % or more, and none changes an output. These change no program, so
+  the set says nothing about them: `address-sink` and `fold-constants` (only below `-O2`), `wide-stores` and
+  `fused-chains` (AVX, FMA), `tail-recursion`, `sorted-table`, `unused-allocations`, `loop-entry-fold`,
+  `vectorize-rest`. A pass with rows of several names (`simplify-again`) was left out in its first row alone.
 - The references are x86-64's.  The `simd` programs fix their instruction set (AVX2, SSE4.1), so the counts do not
   depend on the machine; a C library that picks its `memcpy` by CPU still moves them a little.
 
