@@ -147,9 +147,9 @@ Each is a [vcpkg](https://vcpkg.io) port built by `v++` on x86-64 Linux. The res
 | WebKit (WPE 2.54.6) | the engine shows a page; JavaScriptCore runs a script | [2026-12-25](https://github.com/jdahlin/vroom/pull/1609) |
 | PostgreSQL 18.6 | 663 regression and isolation tests pass, none fail | 2026-12-24 |
 | Skia | 2,205 unit tests and 1,064 drawings pass, none fail | 2026-12-24 |
-| Skia for wasm32, with SIMD and threads, under Node.js | 2,204 unit tests and 1,064 drawings pass, none fail; one test, which needs an italic system font, is left out | 2026-12-27 |
-| FFmpeg 9.1 for wasm32, with SIMD and threads, under Node.js | 687 sample-free tests pass; left out are three that do not depend on the compiler and the groups of one test per pixel and sample format | 2026-12-27 |
-| CPython 3.14.11 for wasm32, under Node.js | 21 test files pass (5,933 tests, 498 of them skipped), with modules loaded at run time | 2026-12-27 |
+| Skia for wasm32, with SIMD and threads, under Node.js | 2,204 unit tests and 1,064 drawings pass, none fail; one test, which needs an italic system font, is left out | 2026-12-28 |
+| FFmpeg 9.1 for wasm32, with SIMD and threads, under Node.js | 687 sample-free tests pass; left out are three that do not depend on the compiler and the groups of one test per pixel and sample format | 2026-12-28 |
+| CPython 3.14.11 for wasm32, under Node.js | 21 test files pass (5,933 tests, 498 of them skipped), with modules loaded at run time | 2026-12-28 |
 | V8 15.9 (`d8`) | 9,415 of 9,416 `mjsunit` tests pass | [2026-12-23](https://github.com/jdahlin/vroom/pull/1556) |
 | FFmpeg 9.1 | 3,001 of 3,002 sample-free tests pass; the last fails with clang too | [2026-12-18](https://github.com/jdahlin/vroom/pull/1462) |
 | QEMU 11.1.4, user mode | 118 tests pass | [2026-12-18](https://github.com/jdahlin/vroom/pull/1460) |

@@ -511,7 +511,9 @@ out and a `throw` calls the library, as with clang.
   number that fits 32 bits has an i32 local; a branch to a block that only
   returns is a return.  SQLite at `-O2` for wasm32: 1,710,693 bytes of code
   before, 1,462,780 now, clang 23 1,082,143; after `wasm-opt -O2` 1,328,549,
-  1,181,210 and 961,866.  Left: block arguments copied between locals that
+  1,181,210 and 961,866.
+  Skia's `dm` is 27.0 MB (27.4).  SQLite, CPython, FFmpeg and Skia were built
+  again from source for wasm32 after it, and their tests pass.  Left: block arguments copied between locals that
   could be one, counters of 64 bits over 32-bit addresses, and the inliner
   above.
 - 2026-12-27, **W15: `packages/ports/ffmpeg-tests`** builds FFmpeg 9.1 with
