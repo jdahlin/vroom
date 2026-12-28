@@ -129,6 +129,8 @@ Optional<X86Builtins::Value> X86Builtins::mask_operator(const char *name,
         {.name = "ktestc", .operation = MaskOperation::NoneBeyond},
         {.name = "kshiftli", .operation = MaskOperation::ShiftLeft},
         {.name = "kshiftri", .operation = MaskOperation::ShiftRight},
+        {.name = "lzcnt_u", .operation = MaskOperation::LeadingZeros},
+        {.name = "tzcnt_u", .operation = MaskOperation::TrailingZeros},
         {.name = "bzhi_", .operation = MaskOperation::ZeroHigh},
         {.name = "pext_", .operation = MaskOperation::Gather},
         {.name = "pdep_", .operation = MaskOperation::Scatter},
@@ -154,6 +156,11 @@ Optional<X86Builtins::Value> X86Builtins::mask_operator(const char *name,
             width = scalar_bytes(*from) * 8;
         i++;
     }
+    /* (the zeros of a word are its own: the instruction of 16 bits) */
+    if ((*operation == MaskOperation::LeadingZeros ||
+         *operation == MaskOperation::TrailingZeros) &&
+        width < 32)
+        return none_value;
     /* (the bits above a mask's lanes are clear) */
     Scalar bits = Scalar::U32;
     if (width == 64)
@@ -219,6 +226,10 @@ Optional<X86Builtins::Value> X86Builtins::mask_operator(const char *name,
             return result(op(Binary::Shr, x[0], by));
         return result(op(Binary::And, op(Binary::Shl, x[0], by), all));
     }
+    case MaskOperation::LeadingZeros:
+        return result(b.bits(vir::Op::Clz, x[0]));
+    case MaskOperation::TrailingZeros:
+        return result(b.bits(vir::Op::Ctz, x[0]));
     case MaskOperation::ZeroHigh:
         return result(general("bzhi"));
     case MaskOperation::Gather:

@@ -2998,6 +2998,65 @@ VPRIV CodegenValue virbuild_wasm_builtin(CodegenContext *e, uint32_t n)
                        .register_number = (uint8_t)result);
 }
 
+/* the BMI and LZCNT builtins of general registers, 4 or 8 bytes: the counts of
+   zeros (the width for 0), pext, pdep and bzhi */
+static bool virbuild_bits_builtin(CodegenContext *e, uint32_t n,
+                                  CodegenValue *out)
+{
+    struct BitsBuiltin {
+        const char *name;
+        vir::Op op;
+        const char *mnemonic = "";
+    };
+    static constexpr auto known = std::to_array<BitsBuiltin>({
+        {.name = "ia32_lzcnt_u", .op = vir::Op::Clz},
+        {.name = "ia32_tzcnt_u", .op = vir::Op::Ctz},
+        {.name = "ia32_pext_", .op = vir::Op::X86, .mnemonic = "pext"},
+        {.name = "ia32_pdep_", .op = vir::Op::X86, .mnemonic = "pdep"},
+        {.name = "ia32_bzhi_", .op = vir::Op::X86, .mnemonic = "bzhi"},
+    });
+    cc::Unit *c = e->compile_context;
+    const cc::Node *x = N(n);
+    if (x->aux != cc::CcBuiltinX86Stencil || x->c < 2 || x->c > 3)
+        return false;
+    const uint32_t *argument = &c->lists[x->b];
+    const uint32_t count = x->c - 1;
+    const char *name = x64_x86_stencil_name(
+        static_cast<unsigned>(c->ipool[N(argument[count])->a]));
+    uint32_t fn = e->walk_state->function_symbol;
+    if (e->walk_state->inline_call)
+        fn = e->walk_state->inline_call->function;
+    vir::Type type = vir::Type::I32;
+    if (codegen_type_size(c, x->ty) == 8)
+        type = vir::Type::I64;
+    for (const BitsBuiltin &of : known) {
+        /* (the counts have code without their instruction) */
+        if (strncmp(name, of.name, strlen(of.name)) != 0 ||
+            codegen_type_size(c, x->ty) < 4 ||
+            (of.op == vir::Op::X86 &&
+             !x86_feature_has(cc::x86_features_get(c, fn), X86_FEATURE_BMI2)))
+            continue;
+        std::array<uint32_t, 2> value = {};
+        for (uint32_t i = 0; i < count; i++) {
+            CodegenValue v = virbuild_walk_value_emit(e, argument[i]);
+            value[i] = virbuild_walker_value_get(e, &v, type);
+            if (v.kind == CodegenValueRegister)
+                virbuild_tfree(e, v.register_number);
+        }
+        uint32_t code = 0;
+        if (of.op == vir::Op::X86)
+            code = x64_x86_operator_code(of.mnemonic);
+        const int result = virbuild_treg(e);
+        virbuild_register_write(
+            e, result,
+            virbuild_insn_append(e, of.op, type, 0, value[0], value[1], code));
+        *out = {.kind = CodegenValueRegister,
+                .register_number = static_cast<uint8_t>(result)};
+        return true;
+    }
+    return false;
+}
+
 /* a builtin that is one instruction on vector values: its result in a
    temporary, as the walker holds vectors */
 VPRIV CodegenValue virbuild_x86_instruction(CodegenContext *e, uint32_t n)
@@ -3037,6 +3096,7 @@ VPRIV CodegenValue virbuild_x86_instruction(CodegenContext *e, uint32_t n)
         }
     }
     if (CODEGEN_IS_X64(c) && (virbuild_float_builtin(e, n, &whole) ||
+                              virbuild_bits_builtin(e, n, &whole) ||
                               virbuild_mixed_builtin(e, n, &whole) ||
                               virbuild_load_builtin(e, n, &whole) ||
                               virbuild_mask_memory_builtin(e, n, &whole) ||
@@ -3045,32 +3105,6 @@ VPRIV CodegenValue virbuild_x86_instruction(CodegenContext *e, uint32_t n)
     int crossing = 0;
     if (CODEGEN_IS_X64(c))
         crossing = x64_x86_crossing_builtin(e, n);
-    if (crossing >= 4 && crossing <= 7) { /* pext, pdep of 4 or 8 bytes */
-        const uint32_t *argument = &c->lists[x->b];
-        vir::Type type = vir::Type::I32;
-        std::array<uint32_t, 2> value;
-        const char *mnemonic = "pext";
-
-        if (crossing & 1)
-            type = vir::Type::I64;
-        if (crossing >= 6)
-            mnemonic = "pdep";
-        for (unsigned i = 0; i < 2; i++) {
-            CodegenValue v = virbuild_walk_value_emit(e, argument[i]);
-
-            value[i] = virbuild_walker_value_get(e, &v, type);
-            if (v.kind == CodegenValueRegister)
-                virbuild_tfree(e, v.register_number);
-        }
-        int result = virbuild_treg(e);
-
-        virbuild_register_write(
-            e, result,
-            virbuild_insn_append(e, vir::Op::X86, type, 0, value[0], value[1],
-                                 x64_x86_operator_code(mnemonic)));
-        return VCC_LITERAL(CodegenValue, .kind = CodegenValueRegister,
-                           .register_number = (uint8_t)result);
-    }
     if (crossing) {
         const uint32_t *argument = &c->lists[x->b];
         CodegenValue v = virbuild_walk_value_emit(e, argument[0]);

@@ -50,6 +50,8 @@ class X86Builtins
         NoneBeyond, /* ... when the first has each bit of the second */
         ShiftLeft,
         ShiftRight,
+        LeadingZeros,
+        TrailingZeros,
         ZeroHigh,
         Gather,
         Scatter,

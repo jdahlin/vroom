@@ -1233,6 +1233,8 @@ static bool x64_table_code(cc::Unit *c, CodegenContext *e, uint32_t n,
     *operands = count;
     switch (in->form) {
     case X64Form::Binary:
+        /* (one of the lane-wise operators, which the passes know) */
+        x64_x86_operator_find(in->mnemonic, code);
         return true;
     case X64Form::Unary:
         *code |= X64X86Unary;
@@ -1311,6 +1313,13 @@ static bool x64_halved_code(cc::Unit *c, uint32_t n, uint32_t fn,
                             uint32_t *code, bool *count)
 {
     const cc::Node *x = N(n);
+    /* (of the instruction table, the front end's own lane operations) */
+    if (x->aux == cc::CcBuiltinX86Instruction && x->c == 3) {
+        unsigned operands = 0;
+        *count = false;
+        return x64_table_code(c, nullptr, n, fn, code, &operands) &&
+               operands == 2;
+    }
     if (x->aux != cc::CcBuiltinX86Stencil || x->c != 3)
         return false;
     auto row = static_cast<unsigned>(c->ipool[N(c->lists[x->b + 2])->a]);
@@ -1608,6 +1617,11 @@ static constexpr auto x64_mixed_builtins = std::to_array<X64MixedBuiltin>({
      .immediate_bits = 255},
     {.name = "ia32_alignq512",
      .mnemonic = "alignq",
+     .operands = 2,
+     .immediate = 2,
+     .immediate_bits = 255},
+    {.name = "ia32_palignr256",
+     .mnemonic = "palignr",
      .operands = 2,
      .immediate = 2,
      .immediate_bits = 255},
@@ -2451,15 +2465,6 @@ VPRIV int x64_x86_crossing_builtin(CodegenContext *e, uint32_t n)
     uint32_t fn = e->walk_state->function_symbol;
     if (e->walk_state->inline_call)
         fn = e->walk_state->inline_call->function;
-    if (x86_feature_has(cc::x86_features_get(c, fn), X86_FEATURE_BMI2)) {
-        /* bit gather and scatter: on general registers */
-        static const auto bits = std::to_array<const char *const>(
-            {"ia32_pext_si", "ia32_pext_di", "ia32_pdep_si", "ia32_pdep_di"});
-
-        for (int i = 0; i < 4; i++)
-            if (!strcmp(name, bits[static_cast<size_t>(i)]))
-                return 4 + i;
-    }
     if (!x86_feature_has(cc::x86_features_get(c, fn), X86_FEATURE_AVX2))
         return 0;
     if (!strcmp(name, "ia32_movmskps256"))
