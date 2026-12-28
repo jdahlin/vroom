@@ -1197,6 +1197,42 @@ struct Writer {
         result_store(carry, 4);
         values->add(I32, carry);
     }
+    /* neighbours in memory added up, from any of them on; sometimes one is further away, or a store that may write one
+       is between the loads */
+    void neighbours_added(Values *values)
+    {
+        const size_t type = random.below(2), size = types[type].size;
+        const char *name = types[type].name;
+        const size_t count = 6 + random.below(8), from = random.below(count);
+        const Operand base = value_named(static_cast<int>(random.below(2)));
+        const size_t offset = size * random.below(4);
+        size_t stored = count, wrong = count;
+        if (chance(15))
+            stored = random.below(count);
+        else if (chance(15))
+            wrong = random.below(count);
+        Operand sum = operand(type, *values);
+        for (size_t i = 0; i < count; i++) {
+            size_t at = offset + (i + from) % count * size;
+            if (i == wrong)
+                at += count * size;
+            fprintf(out,
+                    "  v%d:ptr = ptradd %s, %zu:i64\n"
+                    "  v%d:%s = load.%zu v%d\n"
+                    "  v%d:%s = add %s, v%d\n",
+                    next_value, base.data(), at, next_value + 1, name, size,
+                    next_value, next_value + 2, name, sum.data(),
+                    next_value + 1);
+            sum = value_named(next_value + 2);
+            if (i == stored)
+                fprintf(out, "  store.%zu v%d, %s\n", size, next_value,
+                        sum.data());
+            next_value += 3;
+        }
+        const int total = next_value - 1;
+        result_store(total, size);
+        values->add(type, total);
+    }
     /* a number computed from two in memory at offset, or one of them and a constant: its value */
     int side_of_compare(const char *operation, size_t offset,
                         const char *constant)
@@ -1526,8 +1562,10 @@ struct Writer {
             } else if (what < 75) {
                 if (chance(50))
                     bytes_joined(values);
-                else
+                else if (chance(60))
                     words_added(values);
+                else
+                    neighbours_added(values);
             } else if (what < 86 && depth < 4) {
                 branch(depth, values);
             } else if (what < 89 && depth < 4) {

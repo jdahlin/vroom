@@ -1,0 +1,123 @@
+; PASSES: canon,vectorize
+; CHANGES: yes
+; EQUIV: @f 3
+; how often one of two comparisons holds
+vir 1
+target x86_64-linux
+sig %s = (int, int) -> int
+func @f %s {
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = param 1.0
+  br b1(0, 0)
+b1(v10:i64, v11:i64):
+  v92:i32 = icmp.sge v10, v1
+  brif v92, b3, b2
+b2:
+  v12:i64 = mul v10, 8
+  v13:ptr = ptradd v0, v12
+  v14:f32 = load.4 v13
+  v15:ptr = ptradd v13, 4
+  v16:f32 = load.4 v15
+  v17:i32 = fcmp.olt v14, 0x1p+0
+  v18:i32 = fcmp.ogt v16, 0x1p+1
+  v19:i32 = select v17, 1, v18
+  v20:i64 = ext.4u v19
+  v21:i64 = add v11, v20
+  v91:i64 = add v10, 1
+  br b1(v91, v21)
+b3:
+  ret v11
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = param 1.0
+  br b1
+b1:
+  v2:i32 = icmp.slt 0, v1
+  v3:i32 = icmp.sge v1, 8
+  v4:i32 = and v3, v2
+  brif v4, b3, b2
+b2:
+  br b7(0, 0)
+b3:
+  v5:i64 = and v1, -8
+  v6:i64x2 = vsplat 0
+  v7:f32x4 = vsplat 0x1p+0
+  v8:f32x4 = vsplat 0x1p+1
+  v9:i32x4 = vsplat 1
+  v10:i64x2 = vsplat 4294967295
+  br b4(v5, 0, v6, v0)
+b4(v11:i64, v12:i64, v13:i64x2, v14:ptr):
+  v15:f32x4 = load.4 v14
+  v16:ptr = ptradd v14, 16
+  v17:f32x4 = load.4 v16
+  v18:f32x4 = vshuffle v15, v17, 0, 1, 2, 3, 8, 9, 10, 11, 16, 17, 18, 19, 24, 25, 26, 27
+  v19:f32x4 = vshuffle v15, v17, 4, 5, 6, 7, 12, 13, 14, 15, 20, 21, 22, 23, 28, 29, 30, 31
+  v20:i32x4 = vfcmp.olt v18, v7
+  v21:i32x4 = vfcmp.ogt v19, v8
+  v22:i32x4 = or v20, v21
+  v23:i32x4 = and v22, v9
+  v24:i32x4 = vrev v23
+  v25:i64x2 = bitcast v23
+  v26:i64x2 = bitcast v24
+  v27:i64x2 = and v25, v10
+  v28:i64x2 = and v26, v10
+  v29:i64x2 = add v27, v28
+  v30:i64x2 = add v13, v29
+  v31:ptr = ptradd v14, 32
+  v32:f32x4 = load.4 v31
+  v33:ptr = ptradd v31, 16
+  v34:f32x4 = load.4 v33
+  v35:f32x4 = vshuffle v32, v34, 0, 1, 2, 3, 8, 9, 10, 11, 16, 17, 18, 19, 24, 25, 26, 27
+  v36:f32x4 = vshuffle v32, v34, 4, 5, 6, 7, 12, 13, 14, 15, 20, 21, 22, 23, 28, 29, 30, 31
+  v37:i32x4 = vfcmp.olt v35, v7
+  v38:i32x4 = vfcmp.ogt v36, v8
+  v39:i32x4 = or v37, v38
+  v40:i32x4 = and v39, v9
+  v41:i32x4 = vrev v40
+  v42:i64x2 = bitcast v40
+  v43:i64x2 = bitcast v41
+  v44:i64x2 = and v42, v10
+  v45:i64x2 = and v43, v10
+  v46:i64x2 = add v44, v45
+  v47:i64x2 = add v30, v46
+  v48:ptr = ptradd v14, 64
+  v49:i64 = add v11, -8
+  v50:i32 = icmp.ne v49, 0
+  brif v50, b5, b6
+b5:
+  br b4(v49, v12, v47, v48)
+b6:
+  v51:i64 = vreduce v47
+  br b7(v5, v51)
+b7(v52:i64, v53:i64):
+  v54:f32 = bitcast 1065353216
+  v55:f32 = bitcast 1073741824
+  br b8(v52, v53)
+b8(v56:i64, v57:i64) short:
+  v58:i32 = icmp.sge v56, v1
+  brif v58, b10, b9
+b9:
+  v59:i64 = mul v56, 8
+  v60:ptr = ptradd v0, v59
+  v61:f32 = load.4 v60
+  v62:ptr = ptradd v60, 4
+  v63:f32 = load.4 v62
+  v64:i32 = fcmp.olt v61, v54
+  v65:i32 = fcmp.ogt v63, v55
+  v66:i32 = select v64, 1, v65
+  v67:i64 = ext.4u v66
+  v68:i64 = add v57, v67
+  v69:i64 = add v56, 1
+  br b8(v69, v68)
+b10:
+  ret v57
+}
+; pass vectorize @f: changed, 78 instructions

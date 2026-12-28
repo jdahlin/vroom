@@ -1414,17 +1414,39 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         return;
     }
     if (i->op == vir::Op::Mul && i->type == vir::Type::I32x4) {
-        std::array<char, 600> text;
+        /* the odd lanes' products in xmm14, the even ones' in d; a factor of four equal lanes is
+           its own odd lanes */
+        std::array<char, 400> text;
+        int x = a - Xmm0, y = c - Xmm0;
+        const int into = d - Xmm0;
+        if (context->function->insns[i->a].op == vir::Op::Vsplat)
+            std::swap(x, y);
+        const bool alike =
+            context->function->insns[i->a].op == vir::Op::Vsplat ||
+            context->function->insns[i->b].op == vir::Op::Vsplat;
+        auto length = static_cast<size_t>(snprintf(
+            text.data(), sizeof text, "\tpshufd\t$245, %%xmm%d, %%xmm14\n", x));
+        int odd = y;
+        if (!alike) {
+            odd = 15;
+            length += static_cast<size_t>(
+                snprintf(text.data() + length, sizeof text - length,
+                         "\tpshufd\t$245, %%xmm%d, %%xmm15\n", y));
+        }
+        length += static_cast<size_t>(
+            snprintf(text.data() + length, sizeof text - length,
+                     "\tpmuludq\t%%xmm%d, %%xmm14\n", odd));
+        if (into == y)
+            std::swap(x, y);
+        if (into != x)
+            length += static_cast<size_t>(
+                snprintf(text.data() + length, sizeof text - length,
+                         "\tmovaps\t%%xmm%d, %%xmm%d\n", x, into));
         snprintf(
-            text.data(), sizeof text,
-            "\tmovaps %%xmm%d, %%xmm14\n\tmovaps %%xmm%d, %%xmm15\n"
-            "\tpsrldq $4, %%xmm14\n\tpsrldq $4, %%xmm15\n\tpmuludq %%xmm15, "
-            "%%xmm14\n\tpshufd $8, %%xmm14, %%xmm14\n"
-            "\tmovaps %%xmm%d, %%xmm15\n\tmovaps %%xmm%d, %%xmm%d\n\tpmuludq "
-            "%%xmm15, %%xmm%d\n"
-            "\tpshufd $8, %%xmm%d, %%xmm%d\n\tpunpckldq %%xmm14, %%xmm%d\n",
-            a - Xmm0, c - Xmm0, c - Xmm0, a - Xmm0, d - Xmm0, d - Xmm0,
-            d - Xmm0, d - Xmm0, d - Xmm0);
+            text.data() + length, sizeof text - length,
+            "\tpmuludq\t%%xmm%d, %%xmm%d\n\tpshufd\t$232, %%xmm%d, %%xmm%d\n"
+            "\tpshufd\t$232, %%xmm14, %%xmm14\n\tpunpckldq\t%%xmm14, %%xmm%d\n",
+            y, into, into, into, into);
         x64_vir_text_append(context, text.data());
         return;
     }
@@ -3357,6 +3379,35 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                      "\tvpandn\t%%xmm%d, %%xmm%d, %%xmm%d\n"
                      "\tvpor\t%%xmm14, %%xmm%d, %%xmm%d\n",
                      set, mask, clear, mask, into, into, into);
+        } else if (vir::type_element(i->type) == vir::Type::F32 ||
+                   vir::type_element(i->type) == vir::Type::F64) {
+            /* (mask & set) | (~mask & clear), as clang: two operations behind either value where
+               the exclusive ors below are three, and none leaves the unit of floats */
+            size_t length = 0;
+            if (into == mask)
+                length =
+                    static_cast<size_t>(snprintf(text.data(), sizeof text,
+                                                 "\tmovaps\t%%xmm%d, %%xmm14\n"
+                                                 "\tandps\t%%xmm%d, %%xmm14\n"
+                                                 "\tandnps\t%%xmm%d, %%xmm%d\n",
+                                                 set, mask, clear, into));
+            else if (into == set)
+                length =
+                    static_cast<size_t>(snprintf(text.data(), sizeof text,
+                                                 "\tmovaps\t%%xmm%d, %%xmm14\n"
+                                                 "\tandnps\t%%xmm%d, %%xmm14\n"
+                                                 "\tandps\t%%xmm%d, %%xmm%d\n",
+                                                 mask, clear, mask, into));
+            else
+                length = static_cast<size_t>(
+                    snprintf(text.data(), sizeof text,
+                             "\tmovaps\t%%xmm%d, %%xmm14\n"
+                             "\tandnps\t%%xmm%d, %%xmm14\n"
+                             "\tmovaps\t%%xmm%d, %%xmm%d\n"
+                             "\tandps\t%%xmm%d, %%xmm%d\n",
+                             mask, clear, mask, into, set, into));
+            snprintf(text.data() + length, sizeof text - length,
+                     "\torps\t%%xmm14, %%xmm%d\n", into);
         } else if (into == mask) {
             snprintf(text.data(), sizeof text,
                      "\tmovaps\t%%xmm%d, %%xmm14\n"

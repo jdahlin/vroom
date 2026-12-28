@@ -1138,6 +1138,17 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   (0.95 to 1.06 cycles an element, scalar 1.10 to 1.60); the first measurement found them equal
   (0.24 ns), and `o[3 * i] = a[2 * i] * 2` slower on lanes or equal.
   Validated by `residue` of `test/vcc/vir_vector_stride.c` in `vir-x86`'s `vectorized` list.
+  Where every field of a record is taken, x86-64 has whole vectors since 2026-12-28; left are a
+  record with a field that is not read (`test/vir/pass/vectorize/keep-todo-records-field-missing.vir`),
+  three fields, and arm64 (`ld2`, `ld4`, `uzp1`: VIR's `vshuffle` has no lowering there).
+- [ ] **The smallest of an array by `fminf` is one chain**: which zero is the smaller is left open and a NaN is
+  skipped, so the order is free, and clang keeps four vectors of eight points (2 cycles a point on
+  Zen 5 for the bounds of 2,000 points; ours 6 as pairs, `loop-pairs`, and 4 one by one).
+  Validated by the bounds of 2,000 points timed against clang.
+- [ ] **A `do` or `goto` loop over an array behind `if (n > 0)` stays scalar**: the vectorizer reports no loop at
+  all for it, where the same body as a `for` is vectorized.  Adobe-C++/loop_unroll's
+  `test_do_loop_unroll_factor<1, int>` takes twice clang's cycles for it.  Validated by a `vir-vectorize` case and
+  that function's cycles.
 - [ ] **Many loops in one function are slow to compile** (review of #1589, not reproduced since):
   5,000 loops take 16 to 30 s, two thirds of it in `branch_unrolling::loop_contents`; loops nested
   1,000 deep take 1.9 s for 0.5, in `motion_apply` (`vir/pass/loop-motion.h`), which walks all

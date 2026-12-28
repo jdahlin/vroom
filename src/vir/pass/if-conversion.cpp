@@ -229,6 +229,7 @@ struct Pass {
             case vir::Op::P2i:
             case vir::Op::Ptradd:
             case vir::Op::Icmp:
+            case vir::Op::Fcmp:
                 break;
             case vir::Op::Select:
                 if (vir::type_is_vector(f->insns[q].type) ||

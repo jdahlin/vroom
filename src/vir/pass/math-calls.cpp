@@ -25,6 +25,7 @@
  */
 #include <array>
 #include <string.h>
+#include <utility>
 
 #include "../vir-internal.h"
 #include "vir/edit.h"
@@ -162,7 +163,7 @@ void Rewriter::integer_magnitude(uint32_t call, uint32_t x,
 void Rewriter::rewrite(uint32_t call, Operation operation) const
 {
     const vir::Insn in = ed->f->insns[call];
-    const uint32_t x = ed->resolve(ed->f->extra[in.c + 1]);
+    uint32_t x = ed->resolve(ed->f->extra[in.c + 1]);
     if (operation == Operation::SquareRoot) {
         square_root(call, x);
         return;
@@ -179,7 +180,12 @@ void Rewriter::rewrite(uint32_t call, Operation operation) const
         integer_magnitude(call, x, type);
         return;
     }
-    const uint32_t y = ed->resolve(ed->f->extra[in.c + 2]);
+    uint32_t y = ed->resolve(ed->f->extra[in.c + 2]);
+    /* (x is what is asked whether it is a NaN: not the one that a loop carries round, or each round
+       waits for the answer about the one before.  Which zero is the smaller is left open) */
+    if (ed->f->insns[x].op == vir::Op::Bparam &&
+        ed->f->insns[y].op != vir::Op::Bparam)
+        std::swap(x, y);
     uint16_t better = OLT;
     if (operation == Operation::Maximum)
         better = OGT;

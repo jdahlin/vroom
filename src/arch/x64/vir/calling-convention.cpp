@@ -557,6 +557,12 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
             vir::register_class(i->type))
             x->flags |= vir::VirConstraintFlagTied;
         break;
+    case vir::Op::Vbitsel:
+        /* (of floats: made over the mask, one move less than beside it) */
+        if (vir::type_element(i->type) == vir::Type::F32 ||
+            vir::type_element(i->type) == vir::Type::F64)
+            x->flags |= vir::VirConstraintFlagTied;
+        break;
     case vir::Op::Vshuffle:
         /* (pshufd and its kin have a destination of their own) */
         if (x64_vir_shuffle_in_place(f, *i))

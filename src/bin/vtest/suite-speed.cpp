@@ -198,11 +198,13 @@ const auto PROGRAMS = std::to_array<Program>({
     {.group = "c++",
      .driver = "boxes.cpp",
      .arguments = "6000",
-     .limits = {0.99, 0.84, 1.20}},
+     /* (-O1 computes the four compares of an overlap where it branched: more instructions,
+        fewer cycles) */
+     .limits = {0.99, 1.02, 0.88}},
     {.group = "c++",
      .path =
          "llvm-test-suite/SingleSource/Benchmarks/Adobe-C++/loop_unroll.cpp",
-     .limits = {1.00, 1.05, 1.25}},
+     .limits = {1.00, 1.05, 1.17}},
     {.group = "c++",
      .path = "llvm-test-suite/SingleSource/Benchmarks/Adobe-C++/"
              "functionobjects.cpp",

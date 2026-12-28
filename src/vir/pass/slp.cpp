@@ -88,13 +88,6 @@ struct Start {
     uint32_t part = 0;
 };
 
-/* an address as base + index * scale + offset */
-struct Address {
-    uint32_t base = 0, index = 0, extension = 0;
-    uint64_t scale = 0;
-    uint64_t offset = 0;
-};
-
 struct Access {
     uint32_t insn = 0;
     Bytes bytes;
@@ -214,8 +207,6 @@ struct Slp {
         return group_of[v - first];
     }
 
-    bool integer(uint32_t v, uint64_t *k) const;
-    Address address_split(uint32_t v) const;
     bool access_add(uint32_t v);
     bool accesses_find();
     bool conflict(uint32_t x, uint32_t y) const;
@@ -265,64 +256,6 @@ struct Slp {
 
 /* ---- memory ---- */
 
-bool Slp::integer(uint32_t v, uint64_t *k) const
-{
-    const vir::Insn &in = f->insns[v];
-    if (in.op != vir::Op::Iconst)
-        return false;
-    *k = in.b | static_cast<uint64_t>(in.c) << 32;
-    if (in.type == vir::Type::I32)
-        *k = static_cast<uint64_t>(int64_t{static_cast<int32_t>(in.b)});
-    return true;
-}
-
-/* the constants of an address, those added to its index too: a[j] and a[j + 1] */
-Address Slp::address_split(uint32_t v) const
-{
-    Address address;
-    uint64_t k = 0;
-
-    while (f->insns[v].op == vir::Op::Ptradd && integer(f->insns[v].b, &k))
-        address.offset += k, v = f->insns[v].a;
-    address.base = v;
-    if (f->insns[v].op != vir::Op::Ptradd)
-        return address;
-    uint32_t index = f->insns[v].b;
-    uint32_t base = f->insns[v].a;
-    while (f->insns[base].op == vir::Op::Ptradd &&
-           integer(f->insns[base].b, &k))
-        address.offset += k, base = f->insns[base].a;
-    address.base = base;
-    address.scale = 1;
-    for (;;) {
-        const vir::Insn &in = f->insns[index];
-        const bool wraps =
-            in.type == vir::Type::I32 && !(in.flags & vir::VirInsnFlagNsw);
-        if (in.op == vir::Op::Add && !wraps && integer(in.b, &k)) {
-            address.offset += k * address.scale;
-        } else if (in.op == vir::Op::Sub && !wraps && integer(in.b, &k)) {
-            address.offset -= k * address.scale;
-        } else if (in.op == vir::Op::Mul && in.type == vir::Type::I64 &&
-                   integer(in.b, &k)) {
-            address.scale *= k;
-        } else if (in.op == vir::Op::Shl && in.type == vir::Type::I64 &&
-                   integer(in.b, &k) && k < 64) {
-            address.scale <<= k;
-        } else if (in.op == vir::Op::Ext && !address.extension &&
-                   in.type == vir::Type::I64 &&
-                   f->insns[in.a].type == vir::Type::I32 &&
-                   (in.flags & vir::VirInsnFlagMs) &&
-                   VIR_INSN_FLAG_WIDTH_LOG2(in.flags) == 2) {
-            address.extension = 1;
-        } else {
-            break;
-        }
-        index = in.a;
-    }
-    address.index = index;
-    return address;
-}
-
 bool Slp::access_add(uint32_t v)
 {
     if (access_count == ACCESSES_MAX)
@@ -330,7 +263,7 @@ bool Slp::access_add(uint32_t v)
     const vir::Insn &in = f->insns[v];
     Bytes bytes = accessed_bytes(f, in, escaped);
     if (!bytes.is_private && bytes.root < f->insn_count) {
-        const Address address = address_split(in.a);
+        const Address address = address_split(f, in.a);
         uint32_t r = 0;
         while (r < root_count && (roots[r].base != address.base ||
                                   roots[r].index != address.index ||
@@ -472,7 +405,7 @@ bool Slp::operation_match(const Lanes &lanes, uint32_t count,
         if (is_float(in.type) && in.flags != low.flags)
             return false;
         uint64_t k = 0;
-        if (is_shift(in.op) && (in.b != low.b || !integer(in.b, &k)))
+        if (is_shift(in.op) && (in.b != low.b || !address_integer(f, in.b, &k)))
             return false;
         for (uint32_t j = 0; j < i; j++)
             if (lanes[i] == lanes[j])
