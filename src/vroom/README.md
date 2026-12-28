@@ -59,6 +59,7 @@ are used.  `vroom-scheduler-test --measure N` says what N kept commands cost.
 
 ## Open, before the old driver goes
 
+- The toolchain lookup, with `ToolchainRequest` split: [PLAN-toolchain.md](../../doc/PLAN-toolchain.md).
 - Which defaults are the language's or the target's, and which are clang's manners: the resolvers
   have clang 23's for all.  An MSVC front end can say its own in the request.
 - Resolved language options have the type of the unresolved ones; only code generation has two.

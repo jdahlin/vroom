@@ -34,12 +34,6 @@ class FieldWriter
             write(field);
     }
 
-    /* an alternative of a variant */
-    template <class T> void operator()(const T &alternative)
-    {
-        write(alternative);
-    }
-
     void write(std::string_view text)
     {
         write(uint64_t{text.size()});
@@ -69,7 +63,15 @@ class FieldWriter
     void write(const LanguageOptions &language)
     {
         write(uint64_t{language.index()});
-        std::visit(*this, language);
+        alternative_write<0>(language);
+    }
+    /* (std::visit can throw, and libc++'s way to is not linked everywhere) */
+    template <size_t I> void alternative_write(const LanguageOptions &language)
+    {
+        if (const auto *options = std::get_if<I>(&language))
+            write(*options);
+        else if constexpr (I + 1 < std::variant_size_v<LanguageOptions>)
+            alternative_write<I + 1>(language);
     }
 
     common::Buffer *bytes;
