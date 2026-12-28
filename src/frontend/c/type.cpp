@@ -411,7 +411,7 @@ CC_PRIVATE cc::AstQualifiedType ty_fnabi(cc::Context *c, cc::AstQualifiedType t,
     return 0;
 }
 
-/* GNU vector of total size bytes with elements elem */
+/* WebAssembly's __externref_t */
 CC_PRIVATE cc::AstQualifiedType type_externref(cc::Context *c)
 {
     /* (the size is its VIR slot's: sizeof is an error) */
@@ -428,6 +428,7 @@ CC_PRIVATE bool type_is_externref(cc::Context *c, cc::AstQualifiedType t)
            AST_TYPE_KIND(c, t) == cc::AstTypeSveBuiltin;
 }
 
+/* GNU vector of total size bytes with elements elem */
 CC_PRIVATE cc::AstQualifiedType
 type_vector(cc::Context *c, cc::AstQualifiedType elem, uint32_t size)
 {

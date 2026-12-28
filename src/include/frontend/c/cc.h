@@ -749,6 +749,9 @@ struct
 };
 
 void builtin_disable(uint64_t *bits, const char *name);
+/* whether a function `name` is the library's: no -fno-builtin and no
+   -fno-builtin-NAME */
+bool builtin_is_enabled(const cc::Options *o, const char *name, size_t length);
 
 struct Unit;
 

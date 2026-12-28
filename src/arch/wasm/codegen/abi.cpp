@@ -52,7 +52,8 @@ bool wasm_abi_is_empty(cc::Unit *c, cc::AstQualifiedType t)
     });
 }
 
-/* clang's isSingleElementStruct: the one member the record is passed as */
+/* clang's isSingleElementStruct: the one member the record, a union too, is
+   passed as */
 bool wasm_abi_single_element(cc::Unit *c, cc::AstQualifiedType t,
                              cc::AstQualifiedType *element)
 {
@@ -60,7 +61,7 @@ bool wasm_abi_single_element(cc::Unit *c, cc::AstQualifiedType t,
     const cc::Tag *tag = &c->types.tags[type->aux];
     bool found = false;
 
-    if (type->kind != cc::AstTypeStruct ||
+    if (!codegen_type_is_record(c, t) ||
         (tag->flags & (cc::AstRecordFlagFlexible | cc::AstRecordFlagComplex)))
         return false;
     for (const auto &field : tag->fields_range()) {

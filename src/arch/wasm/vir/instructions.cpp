@@ -754,23 +754,53 @@ static void bitcast_lower(Lowering *lowering, const vir::Insn *in)
         fail(lowering, "a bitcast between sizes");
 }
 
-/* float to integer: saturating where the target has it (a NaN or a value
-   out of range has no defined result, SPEC-vir.md 7.3; clang's are those) */
+/* the float on the stack to an integer: saturating where the target has it,
+   else guarded, as clang's, for the instruction traps on a NaN or a value
+   out of range (which have no defined result, SPEC-vir.md 7.3) */
+VPRIV void float_truncate(Lowering *lowering, char from, char to,
+                          bool is_signed)
+{
+    common::Buffer *out = lowering->out;
+    const char *source = letter_name(from), *result = letter_name(to),
+               *sign = sign_suffix(is_signed);
+
+    if (lowering->features & ::wasm::FeatureNontrappingFptoint) {
+        common::buffer_format_append(out, "\t%s.trunc_sat_%s_%s\n", result,
+                                     source, sign);
+        return;
+    }
+    const uint32_t value = local_new(lowering, from);
+    uint32_t limit = 32;
+    if (to == 'l')
+        limit = 64;
+    int64_t outside = 0;
+    line_unsigned(lowering, "local.tee", value);
+    if (is_signed) {
+        limit--;
+        outside = -static_cast<int64_t>((uint64_t{1} << limit) - 1) - 1;
+        typed(lowering, from, "abs");
+    }
+    common::buffer_format_append(out, "\t%s.const\t0x1p%u\n\t%s.lt\n", source,
+                                 limit, source);
+    if (!is_signed) {
+        line_unsigned(lowering, "local.get", value);
+        common::buffer_format_append(
+            out, "\t%s.const\t0x0p0\n\t%s.ge\n\ti32.and\n", source, source);
+    }
+    common::buffer_format_append(out, "\tif\t\t%s\n", result);
+    line_unsigned(lowering, "local.get", value);
+    common::buffer_format_append(out, "\t%s.trunc_%s_%s\n\telse\n", result,
+                                 source, sign);
+    integer_constant(lowering, to, outside);
+    line(lowering, "end_if");
+}
+
 static void float_to_integer(Lowering *lowering, const vir::Insn *in,
                              bool is_signed)
 {
-    char from = letter_of(lowering, in->a),
-         to = type_letter(lowering, in->type);
-    const bool saturating =
-        (lowering->features & ::wasm::FeatureNontrappingFptoint) != 0;
-
     value_push(lowering, in->a);
-    const char *kind = "";
-    if (saturating)
-        kind = "sat_";
-    common::buffer_format_append(lowering->out, "\t%s.trunc_%s%s_%s\n",
-                                 letter_name(to), kind, letter_name(from),
-                                 sign_suffix(is_signed));
+    float_truncate(lowering, letter_of(lowering, in->a),
+                   type_letter(lowering, in->type), is_signed);
 }
 
 static void integer_to_float(Lowering *lowering, const vir::Insn *in,

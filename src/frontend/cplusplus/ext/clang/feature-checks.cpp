@@ -100,9 +100,27 @@ int compare_check(CheckKind kind, const char *name, size_t n,
     return 0;
 }
 
+/* the attributes clang has for WebAssembly alone (the table is arm64's) */
+bool is_wasm_attribute(CheckKind kind, std::string_view name)
+{
+    constexpr std::string_view scope = "clang::";
+
+    if (kind == CheckKind::CppAttribute || kind == CheckKind::CAttribute) {
+        if (!name.starts_with(scope))
+            return false;
+        name.remove_prefix(scope.size());
+    } else if (kind != CheckKind::Attribute) {
+        return false;
+    }
+    return name == "export_name" || name == "import_module" ||
+           name == "import_name";
+}
+
 int64_t answer(const ImplementationDefinedBehavior &b, CheckKind kind,
                const char *name, size_t n)
 {
+    if (b.wasm && is_wasm_attribute(kind, {name, n}))
+        return 1;
     size_t lo = 0, hi = std::size(feature_checks);
     uint64_t bit = check_variant(b);
     /* the rows of one operand are adjacent (one per value) */

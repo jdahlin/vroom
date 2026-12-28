@@ -285,6 +285,9 @@ VPRIV void wide_word_pop(Lowering *lowering, uint32_t value, uint32_t word);
 VPRIV void wide_store_to(Lowering *lowering, uint32_t value,
                          uint32_t address_local, uint64_t offset);
 VPRIV void wide_copy(Lowering *lowering, uint32_t to, uint32_t from);
+/* instructions.cpp: the float on the stack to an integer */
+VPRIV void float_truncate(Lowering *lowering, char from, char to,
+                          bool is_signed);
 VPRIV bool wide_instruction_lower(Lowering *lowering, uint32_t value);
 /* simd.cpp: a vector operation of simd128, its result on the stack; false:
    it is none */

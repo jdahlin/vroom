@@ -677,16 +677,20 @@ int ast_builder_symbol_tls_model(const cc::Unit *unit, uint32_t s)
 }
 
 static uint32_t ast_builder_runtime_function(cc::Context *c, const char *name,
-                                             bool pointer_parameter)
+                                             bool pointer_parameter,
+                                             bool returns_pointer = false)
 {
     cc::AstQualifiedType p = cc::ast_builder_type_pointer(
         c, cc::ast_builder_type_basic(cc::AstTypeVoid));
+    cc::AstQualifiedType result = cc::ast_builder_type_basic(cc::AstTypeVoid);
     uint32_t count = 0;
 
     if (pointer_parameter)
         count = 1;
-    cc::AstQualifiedType t = cc::ast_builder_type_function(
-        c, cc::ast_builder_type_basic(cc::AstTypeVoid), &p, count, false);
+    if (returns_pointer)
+        result = p;
+    cc::AstQualifiedType t =
+        cc::ast_builder_type_function(c, result, &p, count, false);
     uint32_t s = cc::ast_builder_symbol(
         c, cc::AstSymbolFunction, name, strlen(name), t, cc::AstStorageExtern,
         cc::AstSymbolFlagReferenced | cc::AstSymbolFlagUsed, 0);
@@ -728,7 +732,7 @@ void ast_builder_exceptions_ready(cc::Unit *unit, bool cxx)
             ast_builder_runtime_function(c, c->eh_personality, false);
     } else if (cxx) {
         c->eh_begin_catch_sym =
-            ast_builder_runtime_function(c, "__cxa_begin_catch", true);
+            ast_builder_runtime_function(c, "__cxa_begin_catch", true, true);
         c->eh_terminate_sym =
             ast_builder_runtime_function(c, "_ZSt9terminatev", false);
         c->eh_personality = "__gxx_personality_v0";

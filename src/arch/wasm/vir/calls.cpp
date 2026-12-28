@@ -871,7 +871,8 @@ static const char *math_instruction(const Lowering *lowering,
         name = std::string_view(symbol.name, symbol.name_length);
         if (name.starts_with(prefix))
             name.remove_prefix(prefix.size());
-        else if (lowering->context->unit->options->no_builtin ||
+        else if (!cc::builtin_is_enabled(lowering->context->unit->options,
+                                         symbol.name, symbol.name_length) ||
                  symbol.storage == cc::AstStorageStatic ||
                  (symbol.attributes && symbol.attributes->asmname))
             return nullptr;

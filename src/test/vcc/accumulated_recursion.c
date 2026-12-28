@@ -67,6 +67,11 @@ NI int ackermann(int m, int n)
     return ackermann(m - 1, ackermann(m, n - 1));
 }
 
+#ifdef __wasm__ /* (at -O0 the calls of 1 << 16 do not fit node's stack) */
+#define DEEP (2 * deep(1 << 15))
+#else
+#define DEEP deep(1 << 16)
+#endif
 int main(void)
 {
     struct node nodes[8];
@@ -79,8 +84,8 @@ int main(void)
     printf("%u\n", (unsigned)factorial(12));
     printf("%x %lx\n", all_bits(nodes), common_bits(nodes));
     printf("%u %d\n", mixed(10), counted(6));
-    printf("%lx %lx\n", wide(1), wide(6));
-    printf("%ld %d %d\n", difference(9), deep(1 << 16), narrow(50));
+    printf("%llx %llx\n", wide(1), wide(6));
+    printf("%ld %d %d\n", difference(9), DEEP, narrow(50));
     printf("%d\n", ackermann(2, 6));
     return 0;
 }

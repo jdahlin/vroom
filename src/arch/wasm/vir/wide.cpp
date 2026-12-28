@@ -379,16 +379,9 @@ void float_to_signed_lane(Lowering *lowering, const vir::Insn *in,
                           const Lanes &lanes, uint32_t lane)
 {
     Lanes operands = lanes_of(lowering, type_of(lowering, in->a));
-    const bool saturating =
-        (lowering->features & ::wasm::FeatureNontrappingFptoint) != 0;
 
-    const char *kind = "";
-    if (saturating)
-        kind = "_sat";
     lane_push(lowering, in->a, operands, lane);
-    common::buffer_format_append(lowering->out, "\t%s.trunc%s_%s_s\n",
-                                 letter_name(lanes.letter), kind,
-                                 letter_name(operands.letter));
+    float_truncate(lowering, operands.letter, lanes.letter, true);
 }
 
 void insert_lane(Lowering *lowering, const vir::Insn *in, const Lanes &lanes,
