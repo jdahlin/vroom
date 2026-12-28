@@ -241,6 +241,7 @@ struct PreprocessorOptions {
     MacroListing macro_listing = MacroListing::None;
     bool includes_listed = false; /* each header read, by its depth */
     bool predefined_macros = true;
+    bool threads = false;       /* the headers may be asked for _REENTRANT's */
     bool keep_comments = false; /* in preprocessed output */
     bool line_markers = true;   /* in preprocessed output */
 };
@@ -367,6 +368,9 @@ struct DebugOptions {
 struct CodegenSettings {
     OptimizationLevel level = OptimizationLevel::O0;
     Visibility visibility = Visibility::Default;
+    /* few enough globals for short offsets into their table (-fpic): only what
+       __PIC__ says of it differs */
+    bool small_offset_table = false;
     bool inline_members_hidden = false; /* C++ member functions */
     CodeModel code_model = CodeModel::Small;
     /* the most general model a thread-local variable's access has */

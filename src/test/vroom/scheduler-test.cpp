@@ -7,8 +7,8 @@
  * Executor, keeps objects in memory, and uses them again when nothing changed.
  * Boundary: a test, not the start of vbuild: no graph file, no dirtiness of
  * files, and the order of the jobs is the order of the commands.
- * Compiling is a stub.  Where a test needs an object, it is in the store before
- * the build, under the key of its job, as an earlier build would have left it.
+ * Linking is a stub: a build ends where a link has all its objects.  The
+ * sources are given, or missing where a compile is to fail.
  *
  *   vroom-scheduler-test              the tests; exit status 0: all hold
  *   vroom-scheduler-test --measure N  what N kept commands cost
@@ -98,6 +98,18 @@ class Scheduler
         return true;
     }
 
+    /* `text` in place of each source on disk */
+    void sources_give(std::string_view text)
+    {
+        for (Unit &unit : units) {
+            const vroom::GivenFile file = {.path = unit.job->source.path,
+                                           .content = names.text_copy(text)};
+            unit.job->place.given_files =
+                names.array_copy<vroom::GivenFile>({&file, &file + 1});
+            unit.key = vroom::compile_job_key(*unit.job, "test");
+        }
+    }
+
     /* `most`: the jobs that are submitted at once.  They are few, so that what
        comes next is still this one's to choose */
     Counts run(Store &store, uint32_t most, const vroom::StopFlag *stop)
@@ -179,7 +191,7 @@ class Scheduler
     static constexpr uint32_t none = UINT32_MAX;
 
     struct Unit {
-        const vroom::CompileJob *job;
+        vroom::CompileJob *job;
         uint64_t key;
         uint32_t first_use = none;
     };
@@ -343,11 +355,27 @@ void compiles_all()
         return;
     Store store;
     const Counts counts = scheduler.run(store, 2, nullptr);
-    /* (a stub: each is a failure that is reported once) */
+    /* (there are no such sources) */
     check(counts.compiled == 3 && counts.failed == 3 && !counts.reused,
-          "each compile comes back once");
+          "each compile that fails comes back once");
     check(counts.given_up == 2 && !counts.linked,
           "a link without its objects is given up");
+
+    Scheduler given;
+    if (!build_add(given, false))
+        return;
+    given.sources_give("int shared(int x) { return x + 1; }\n");
+    const Counts made = given.run(store, 2, nullptr);
+    check(made.compiled == 3 && !made.failed && made.linked == 2 &&
+              given.last_link() == vroom::Status::Unimplemented,
+          "with its sources, both links get their objects");
+    Scheduler later;
+    if (!build_add(later, false))
+        return;
+    later.sources_give("int shared(int x) { return x + 1; }\n");
+    const Counts again = later.run(store, 2, nullptr);
+    check(!again.compiled && again.reused == 3,
+          "and the objects are used again");
 }
 
 void uses_objects_again()
@@ -366,6 +394,7 @@ void uses_objects_again()
     if (!build_add(second, true))
         return;
     const Counts changed = second.run(store, 2, nullptr);
+    /* (whose source is not there) */
     check(changed.reused == 2 && changed.compiled == 1 &&
               changed.given_up == 1 && changed.linked == 1,
           "another -D compiles that unit, and only its link waits for it");

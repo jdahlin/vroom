@@ -450,9 +450,9 @@ void stubs_say_so()
     int reported = 0;
     check(session.run(std::move(invocation), {.context = &reported,
                                    .compiled = count_compiled}) ==
-                  vroom::Status::Unimplemented &&
+                  vroom::Status::SystemFailed &&
               reported == 1,
-          "a compile reaches the reporter, unimplemented");
+          "a compile reaches the reporter, without its source");
 
     const vroom::LinkResult link = session.link({}, {});
     check(link.status == vroom::Status::Unimplemented &&

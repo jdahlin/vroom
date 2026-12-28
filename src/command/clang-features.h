@@ -73,10 +73,12 @@ static constexpr std::array visibilities = {
     ValueName{"internal", vroom::Visibility::Hidden},
     ValueName{"protected", vroom::Visibility::Protected}};
 
-template <vroom::Relocation On>
+/* `Small`: -fpic and -fpie, of which __PIC__ is 1 */
+template <vroom::Relocation On, bool Small>
 static void relocation(Reading &reading, const Argument &argument)
 {
     reading.codegen().relocation = argument.on ? On : vroom::Relocation::Static;
+    reading.settings().small_offset_table = argument.on && Small;
 }
 
 static void signed_overflow(Reading &reading, const Argument &argument)
@@ -427,15 +429,17 @@ static constexpr OptionTable features(
                     number<&R::cxx, &CxxOptions::constexpr_depth>),
         Row::equals("constexpr-steps",
                     number<&R::cxx, &CxxOptions::constexpr_steps>),
-        Row::toggle("pic", relocation<vroom::Relocation::PositionIndependent>,
+        Row::toggle("pic",
+                    relocation<vroom::Relocation::PositionIndependent, true>,
                     "Code for a shared library"),
-        Row::toggle("PIC", relocation<vroom::Relocation::PositionIndependent>),
+        Row::toggle("PIC",
+                    relocation<vroom::Relocation::PositionIndependent, false>),
         Row::toggle(
             "pie",
-            relocation<vroom::Relocation::PositionIndependentExecutable>),
-        Row::toggle(
-            "PIE",
-            relocation<vroom::Relocation::PositionIndependentExecutable>),
+            relocation<vroom::Relocation::PositionIndependentExecutable, true>),
+        Row::toggle("PIE",
+                    relocation<vroom::Relocation::PositionIndependentExecutable,
+                               false>),
         Row::toggle("wrapv", signed_overflow, "Signed overflow wraps"),
         one_of<&R::settings, &CodegenSettings::visibility, visibilities>(
             "visibility", "KIND", "Which symbols a shared library shows"),

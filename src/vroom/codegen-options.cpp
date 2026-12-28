@@ -154,6 +154,10 @@ CodegenOptions codegen_options_resolve(const CodegenRequest &request,
                                                 ? SignedOverflow::Wraps
                                                 : SignedOverflow::Undefined;
     const bool is_darwin = target.system == System::Darwin;
+    /* these C libraries' functions leave errno alone */
+    const bool errno_untouched =
+        is_darwin || is_wasm(target) ||
+        (target.system == System::Linux && target.c_library == CLibrary::Musl);
     const bool stack_protected = is_darwin && !request.settings.freestanding;
     return {.settings = settings_resolve(request),
             .optimizations = optimizations_resolve(request),
@@ -164,8 +168,7 @@ CodegenOptions codegen_options_resolve(const CodegenRequest &request,
                 request.float_exceptions.value_or(FloatExceptions::Ignored),
             .stack_protector = request.stack_protector.value_or(
                 stack_protected ? StackProtector::Basic : StackProtector::None),
-            .math_errno =
-                request.math_errno.value_or(!is_darwin && !is_wasm(target)),
+            .math_errno = request.math_errno.value_or(!errno_untouched),
             .finite_loops =
                 request.finite_loops.value_or(finite_loops_default(language)),
             .frame_pointer = request.frame_pointer.value_or(

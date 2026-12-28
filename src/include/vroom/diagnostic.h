@@ -71,9 +71,12 @@ struct Diagnostic {
     std::string_view group;       /* the warning's: "unused-variable" */
     bool raised_to_error = false; /* a warning by itself (-Werror) */
     SourceLocation location;
+    /* the #include that its file came from, then where that file did */
+    common::VspanRange<const SourceLocation> included_from;
     std::string_view source_line; /* the text of the location's line */
     common::VspanRange<const DiagnosticRange> ranges;
     common::VspanRange<const DiagnosticFix> fixes;
+    std::string_view help; /* what to do about it, in words */
     common::VspanRange<const Diagnostic> notes; /* what explains it, in order */
 };
 

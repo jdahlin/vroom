@@ -128,19 +128,23 @@ vcc_tool(sema2-model-test HOST_LIBS OBJECTS sema2_model_test_main lex lib ${LEX_
   LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
 # vroom-library-test: the library's planning and defaults, and that a stub says so
 vcc_objects(vroom_library_test_main SOURCES test/vroom/library-test.cpp)
-vcc_tool(vroom-library-test HOST_LIBS OBJECTS vroom_library_test_main mod_vroom mod_command lib
+vcc_tool(vroom-library-test HOST_LIBS OBJECTS vroom_library_test_main mod_vroom mod_command lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
   LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
 # vroom-scheduler-test: a small build on the library's public interface
 vcc_objects(vroom_scheduler_test_main SOURCES test/vroom/scheduler-test.cpp)
-vcc_tool(vroom-scheduler-test HOST_LIBS OBJECTS vroom_scheduler_test_main mod_vroom mod_command lib
+vcc_tool(vroom-scheduler-test HOST_LIBS OBJECTS vroom_scheduler_test_main mod_vroom mod_command lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
   LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
 # vroom-toolchain-test: finding a toolchain on made-up systems
 vcc_objects(vroom_toolchain_test_main SOURCES test/vroom/toolchain-test.cpp)
-vcc_tool(vroom-toolchain-test HOST_LIBS OBJECTS vroom_toolchain_test_main mod_vroom mod_command lib
+vcc_tool(vroom-toolchain-test HOST_LIBS OBJECTS vroom_toolchain_test_main mod_vroom mod_command lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
+  LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
+# vroom-compile-test: the library's compile against the old driver's, byte for byte
+vcc_objects(vroom_compile_test_main SOURCES test/vroom/compile-test.cpp)
+vcc_tool(vroom-compile-test HOST_LIBS OBJECTS vroom_compile_test_main mod_vroom mod_command lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
   LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
 # clang-command-test: the clang front end's reading of a command line
 vcc_objects(clang_command_test_main SOURCES test/command/clang-command-test.cpp)
-vcc_tool(clang-command-test HOST_LIBS OBJECTS clang_command_test_main mod_vroom mod_command lib
+vcc_tool(clang-command-test HOST_LIBS OBJECTS clang_command_test_main mod_vroom mod_command lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
   LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
 # task-test: the unit test of port/task.cpp
 set_source_files_properties(test/port/task-test.c PROPERTIES LANGUAGE CXX)

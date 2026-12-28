@@ -46,6 +46,8 @@ namespace common
 extern thread_local jmp_buf *job_jb; /* the job's exit, NULL outside a job */
 extern thread_local int
     job_fail_fd; /* where vjob_fail reports: the job's diagnostics (2) */
+/* also on the process's own error output, for a server's log */
+extern thread_local bool job_fail_echoes;
 extern thread_local const char *job_name; /* what the job compiles (messages) */
 extern thread_local bool
     job_internal_error; /* the job ended in VBUG: its status is 70 */
@@ -55,9 +57,10 @@ inline constexpr int internal_error_status = 70;
 int job_failure_status();
 
 struct JobContext {
-    jmp_buf *exit;
-    int fail_fd;
-    const char *name;
+    jmp_buf *exit = nullptr;
+    int fail_fd = 2;
+    const char *name = nullptr;
+    bool fail_echoes = true;
 };
 JobContext job_context_get();
 void job_context_set(const JobContext &context);

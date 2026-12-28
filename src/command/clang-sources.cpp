@@ -123,12 +123,17 @@ static void outputs_name(Reading &reading, SourceInput &source,
     const bool writes_code =
         action == Action::Object || action == Action::Assembly;
     const std::string_view base = stem(file_name(source.path));
+    /* "-o -" is the program's output: the bytes come back in the result */
+    const bool to_stream = reading.output && *reading.output == "-";
+    const bool names_file = reading.output && !to_stream;
 
     source.outputs = reading.depfile;
     source.outputs.depfile_targets =
         storage.array_copy<std::string_view>(reading.depfile_targets);
     const bool precompiles = is_precompiled(source, action);
-    if ((action != Action::Link || precompiles) && reading.output)
+    if ((action != Action::Link || precompiles) && to_stream)
+        source.outputs.main = {};
+    else if ((action != Action::Link || precompiles) && names_file)
         source.outputs.main = *reading.output;
     else if (precompiles)
         source.outputs.main =
@@ -144,15 +149,15 @@ static void outputs_name(Reading &reading, SourceInput &source,
     }
     if (source.outputs.depfile.empty()) {
         /* beside the output that -o names, or by the source's name */
-        const bool by_output = reading.output && sources == 1;
+        const bool by_output = names_file && sources == 1;
         source.outputs.depfile =
             storage.text_join({by_output ? stem(*reading.output) : base, ".d"});
     }
     if (source.outputs.depfile_targets.empty()) {
         /* (-o is meant also when it names the program: make knows no object) */
-        const std::string_view target = make_quote(
-            storage,
-            reading.output ? *reading.output : storage.text_join({base, ".o"}));
+        const std::string_view target =
+            make_quote(storage, names_file ? *reading.output
+                                           : storage.text_join({base, ".o"}));
         source.outputs.depfile_targets =
             storage.array_copy<std::string_view>({&target, &target + 1});
     }

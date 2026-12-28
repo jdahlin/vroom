@@ -38,8 +38,11 @@ struct CompileResult {
     Dependencies dependencies;
     /* the job's time is in the output: a cache must not keep it */
     bool time_used = false;
-    /* the main output's bytes, when the job named no file for it */
+    /* the main output's bytes, when the job named no file for it; of a
+       Preprocess that failed, the text there is all the same (as clang) */
     common::Owned<common::vector<uint8_t>> output;
+    /* what InspectionOptions asked to see and is no diagnostic */
+    common::Owned<common::vector<uint8_t>> listing;
 };
 
 struct LinkResult {

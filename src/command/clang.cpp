@@ -334,6 +334,7 @@ static void finish(Reading &reading, std::string_view triple,
     invocation.action =
         reading.dependencies_only ? Action::Dependencies : reading.action;
     vroom::PreprocessorOptions &preprocessor = invocation.preprocessor;
+    preprocessor.threads = reading.runtime().threads;
     preprocessor.actions =
         storage.array_copy<vroom::MacroAction>(reading.macros);
     preprocessor.directories =

@@ -18,7 +18,15 @@ Diagnostic Diagnostics::copy_of(const Diagnostic &diagnostic)
     copy.message = storage.text_copy(diagnostic.message);
     copy.group = storage.text_copy(diagnostic.group);
     copy.location.path = storage.text_copy(diagnostic.location.path);
+    copy.help = storage.text_copy(diagnostic.help);
     copy.source_line = storage.text_copy(diagnostic.source_line);
+
+    common::Owned<common::vector<SourceLocation>> included;
+    for (const SourceLocation &from : diagnostic.included_from)
+        included.push_back({.path = storage.text_copy(from.path),
+                            .line = from.line,
+                            .column = from.column});
+    copy.included_from = storage.array_copy<SourceLocation>(included);
 
     common::Owned<common::vector<DiagnosticRange>> ranges;
     for (const DiagnosticRange &range : diagnostic.ranges)

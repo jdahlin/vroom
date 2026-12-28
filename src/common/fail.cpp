@@ -34,6 +34,7 @@ void failure_host_set(const FailureHost &host)
 
 thread_local jmp_buf *job_jb;
 thread_local int job_fail_fd = 2;
+thread_local bool job_fail_echoes = true;
 thread_local const char *job_name;
 thread_local bool job_internal_error;
 
@@ -47,7 +48,10 @@ int job_failure_status()
 
 JobContext job_context_get()
 {
-    return {.exit = job_jb, .fail_fd = job_fail_fd, .name = job_name};
+    return {.exit = job_jb,
+            .fail_fd = job_fail_fd,
+            .name = job_name,
+            .fail_echoes = job_fail_echoes};
 }
 
 void job_context_set(const JobContext &context)
@@ -55,6 +59,7 @@ void job_context_set(const JobContext &context)
     job_jb = context.exit;
     job_fail_fd = context.fail_fd;
     job_name = context.name;
+    job_fail_echoes = context.fail_echoes;
 }
 
 bool job_try(JobPart *part, void *arg)
@@ -88,7 +93,8 @@ void job_leave()
 void job_fail(const char *message)
 {
     failure_host.print(common::job_fail_fd, "vcc: error: ", message);
-    if (common::job_fail_fd != 2) /* (the server's log too) */
+    if (common::job_fail_fd != 2 &&
+        common::job_fail_echoes) /* (the server's log too) */
         failure_host.print(2, "vcc: error: ", message);
     if (common::job_jb)
         longjmp(*common::job_jb, 1);

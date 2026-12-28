@@ -87,7 +87,8 @@ struct SourceMap {
 /* ---------------- records ---------------- */
 
 enum { LevelNote, LevelRemark, LevelWarning, LevelError, LevelFatal };
-enum { FormatText, FormatJson, FormatSarif };
+/* FormatRecords: nothing is written, the records are read from the engine */
+enum { FormatText, FormatJson, FormatSarif, FormatRecords };
 /* the text renderers: vcc's (labels, several lines, folded notes, help), clang's
    exactly, and one in words for screen readers (miette's "narratable") */
 enum { StyleVcc, StyleClang, StyleNarrated };

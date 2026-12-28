@@ -1,11 +1,13 @@
 /*
  * session.cpp: the session and its jobs (vroom/session.h).
- * run() is written; the jobs it runs are stubs.
+ * run() and compile() are written; the link and the archive are stubs.
  */
 #include "vroom/session.h"
 
 #include <utility>
 
+#include "compile.h"
+#include "frontend/lex/lex.h"
 #include "vroom/kept.h"
 #include "vroom/prefix.h"
 #include "vroom/serialize.h"
@@ -27,15 +29,19 @@ void Session::files_changed(
     /* (whichever: finding one again is cheap for one build) */
     const port::Lock lock(toolchain_mutex);
     toolchain_of.clear();
+    lex::cache_epoch_advance();
 }
 
-CompileResult Session::compile(const CompileJob & /*job*/, const StopFlag *stop)
+CompileResult Session::compile(const CompileJob &job, const StopFlag *stop)
 {
     CompileResult result;
     result.status = refused(stop);
     if (result.status != Status::Ok)
         return result;
-    result.status = unimplemented(result.diagnostics, "compiling");
+    bool is_whole = true;
+    result = compile_run(job, stop, is_whole);
+    if (!is_whole)
+        shared_is_whole = false;
     return result;
 }
 

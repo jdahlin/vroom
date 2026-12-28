@@ -1,8 +1,9 @@
 # vroom: the toolchain as a library
 
 Compile, link and archive by typed requests instead of command lines.  New code
-beside `driver/`, which it will replace: the interface is whole, most of what is
-behind it is a stub that answers `Status::Unimplemented`.  No tool uses it yet.
+beside `driver/`, which it will replace: the interface is whole, planning and compiling
+are written, linking and archiving are stubs that answer `Status::Unimplemented`.  No tool
+uses it yet.
 
 ```
 command/            words -> Invocation, diagnostics -> text
@@ -16,12 +17,12 @@ frontend/ codegen/ as/ ld/
 |---|---|---|---|
 | `invocation.h` | one command, understood | no argv, no spelling of an option | types |
 | `options.h` | the vocabulary of a compile | says what is wanted, not who asked | defaults of code generation written |
-| `inspection.h` | what vroom's own developers ask a compile to show | nothing a user needs | written, read by nothing yet |
+| `inspection.h` | what vroom's own developers ask a compile to show | nothing a user needs | written; the preprocessor's token checks are left |
 | `link.h` | the vocabulary of a link | one ordered input list | types |
 | `files.h` | the only way to read a file | knows no include path | written |
 | `toolchain.h` | finds headers, startup files, libraries; says which a source or a link gets | the only place that looks; reads no environment | written |
 | `plan.h` | cuts an invocation into jobs | decides, does nothing | written |
-| `session.h` | runs jobs, holds what they share | nothing in it changes a result | `run` written, jobs are stubs |
+| `session.h` | runs jobs, holds what they share | nothing in it changes a result | `run` and `compile` written, `link` and `archive` stubs |
 | `staged-link.h` | a link that is given its objects as they are compiled | their order changes nothing | the interface and its checks; the work is still in `finish` |
 | `stop.h` | asks running work to end | an argument of a call, never in a job | written |
 | `executor.h` | many compiles, in this process or in workers | knows no graph or priority | this process written, workers a stub |
@@ -61,6 +62,45 @@ done.  A result owns all it has.
 `src/test/vroom/scheduler-test.cpp` is a small build made of these parts: read it to see how they
 are used.  `vroom-scheduler-test --measure N` says what N kept commands cost.
 
+## How a job is compiled
+
+`compile.cpp` has the stages; each other file here does one thing for it:
+
+| File | Purpose |
+|---|---|
+| `compile-target` | the target's processor and features, looked up once |
+| `predefined-macros` | clang's macros for the job's choices |
+| `compile-options`, `generator-options` | the job in the words of the preprocessor, front ends and code generator |
+| `diagnostic-collect` | the engine's records and the layers' loose lines as `Diagnostics` |
+| `depfile` | make's rule |
+| `output-files` | all files of a job, or none |
+
+- The layers give up by a jump, which runs no destructor.  `guarded()` is the one place it lands;
+  what a stage must give back is in `Compile`, outside of it.
+- A layer that can only write to a file descriptor gets a scratch file in memory, read back at the end.
+- A failure is `Failed` when the program is wrong, `SystemFailed` for a limit, no memory or a file
+  that cannot be read or written, `InternalError` for a bug of ours.  The session ends only if that
+  bug was met with a lock held.
+- `vroom-compile-test` runs the same command lines through `driver/` and through here and compares the
+  bytes: object, assembly, text, macros and depfile, for ten targets.  Where they differ on purpose the
+  command says clang's default: `driver/` has math-errno on musl, no stack protector on macOS, and for
+  MSVC a frame pointer and no `-fwrapv`.
+  `vroom-compile-test --command DIR clang++ -O2 -c @path/x.cc -o made.o` compares one real command.
+
+What a compile does not do yet, and says (`unimplemented()`):
+
+- make or read a precompiled header; take the contents of an included file from the caller; more than one
+  `-fmacro-prefix-map`; compare, hash or count tokens; `-E` of Rust.
+
+... and does not say:
+
+- `__DATE__` and `__TIME__` are in UTC; clang uses local time unless `SOURCE_DATE_EPOCH` is set.
+- C's header cache is not used: a replayed header does not say which files were looked for.
+- `SDKSettings.json`, which clang reads for macOS, is not in the depfile.
+- Rust gets no `--sysroot`; a job has no place for one.
+- WebAssembly's own exceptions (`-fwasm-exceptions`) cannot be asked for.
+- A `StopFlag` is looked at between the stages, not in them.
+
 ## How a toolchain is found
 
 - What is not installed is no failure until a command uses it.  So all commands for a target share
@@ -84,8 +124,8 @@ are used.  `vroom-scheduler-test --measure N` says what N kept commands cost.
   another directory of its kind is there; the link then says that `crt1.o` is.
 - `-framework NAME` is no input of a link yet.
 - `-fms-runtime-lib` is not read: a link for MSVC takes the static C library, as clang's default.
-- `toolchain_headers_missing` and `command/clang-answers.cpp` are to be called when a compile and
-  the program around it are written.
+- `toolchain_headers_missing` and `command/clang-answers.cpp` are to be called by the program
+  around a compile, when it is written.
 - Keeping a toolchain from one run of `vbuild` to the next: its `dependencies` say when it is stale.
 
 - Which defaults are the language's or the target's, and which are clang's manners: the resolvers
