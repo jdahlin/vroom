@@ -14,18 +14,21 @@
 #define VCC_COMMAND_CLANG_OPTIONS_H
 
 #include "clang-reading.h"
+#include "make-quote.h"
 #include "text.h"
 
 namespace command::clang
 {
 
 using vroom::Action;
+using vroom::CFamilyOptions;
 using vroom::CodegenRequest;
 using vroom::COptions;
 using vroom::CxxOptions;
 using vroom::IncludeKind;
 using vroom::MacroActionKind;
 using vroom::OutputOptions;
+using vroom::PrecompiledHeader;
 using vroom::PreprocessorOptions;
 using vroom::Severity;
 using vroom::ToolchainRequest;
@@ -52,12 +55,18 @@ static void show_jobs(Reading &reading, const Argument & /*argument*/)
 }
 
 static constexpr std::array languages = {
-    ValueName{"none", InputLanguage::BySuffix},
-    ValueName{"c", InputLanguage::C},
-    ValueName{"c++", InputLanguage::Cxx},
-    ValueName{"rust", InputLanguage::Rust},
-    ValueName{"assembler", InputLanguage::Assembler},
-    ValueName{"assembler-with-cpp", InputLanguage::AssemblerWithPreprocessor}};
+    ValueName{"none", InputLanguage{}},
+    ValueName{"c", source_in(Language::C)},
+    ValueName{"c-header", header_in(Language::C)},
+    ValueName{"cpp-output", preprocessed_in(Language::C)},
+    ValueName{"c++", source_in(Language::Cxx)},
+    ValueName{"c++-header", header_in(Language::Cxx)},
+    ValueName{"c++-user-header", header_in(Language::Cxx)},
+    ValueName{"c++-system-header", header_in(Language::Cxx)},
+    ValueName{"c++-cpp-output", preprocessed_in(Language::Cxx)},
+    ValueName{"rust", source_in(Language::Rust)},
+    ValueName{"assembler", preprocessed_in(Language::Assembler)},
+    ValueName{"assembler-with-cpp", source_in(Language::Assembler)}};
 
 static void language(Reading &reading, const Argument &argument)
 {
@@ -75,16 +84,29 @@ static void language(Reading &reading, const Argument &argument)
 static constexpr std::array c_standards = {
     ValueName{"c89", vroom::CStandard::C89},
     ValueName{"c90", vroom::CStandard::C89},
+    ValueName{"iso9899:1990", vroom::CStandard::C89},
+    ValueName{"iso9899:199409", vroom::CStandard::C94},
     ValueName{"c99", vroom::CStandard::C99},
+    ValueName{"c9x", vroom::CStandard::C99},
+    ValueName{"iso9899:1999", vroom::CStandard::C99},
+    ValueName{"iso9899:199x", vroom::CStandard::C99},
     ValueName{"c11", vroom::CStandard::C11},
+    ValueName{"c1x", vroom::CStandard::C11},
+    ValueName{"iso9899:2011", vroom::CStandard::C11},
+    ValueName{"iso9899:201x", vroom::CStandard::C11},
     ValueName{"c17", vroom::CStandard::C17},
+    ValueName{"iso9899:2017", vroom::CStandard::C17},
+    ValueName{"iso9899:2018", vroom::CStandard::C17},
     ValueName{"c18", vroom::CStandard::C17},
     ValueName{"c23", vroom::CStandard::C23},
     ValueName{"c2x", vroom::CStandard::C23},
+    ValueName{"iso9899:2024", vroom::CStandard::C23},
     ValueName{"c2y", vroom::CStandard::C2y},
     ValueName{"gnu89", vroom::CStandard::C89},
     ValueName{"gnu90", vroom::CStandard::C89},
     ValueName{"gnu99", vroom::CStandard::C99},
+    ValueName{"gnu9x", vroom::CStandard::C99},
+    ValueName{"gnu1x", vroom::CStandard::C11},
     ValueName{"gnu11", vroom::CStandard::C11},
     ValueName{"gnu17", vroom::CStandard::C17},
     ValueName{"gnu18", vroom::CStandard::C17},
@@ -136,7 +158,47 @@ static void standard(Reading &reading, const Argument &argument)
     reading.c_standard = argument.word;
 }
 
+/* the oldest standard of either language, without extensions */
+static void ansi(Reading &reading, const Argument & /*argument*/)
+{
+    reading.c.standard = vroom::CStandard::C89;
+    reading.c.gnu_extensions = false;
+    reading.cxx.standard = vroom::CxxStandard::Cxx98;
+    reading.cxx.gnu_extensions = false;
+}
+
+/* -Wa,WORD,... and -Xassembler WORD: a compiler that is its own assembler has
+   little to pass on */
+static void assembler_words(Reading &reading, const Argument &argument)
+{
+    std::string_view rest = argument.value;
+    while (!rest.empty()) {
+        const std::string_view word = text_cut(rest, ',');
+        if (word == "--noexecstack")
+            reading.assembler.executable_stack = false;
+        else if (word == "--execstack")
+            reading.assembler.executable_stack = true;
+        else
+            reading.report(
+                Severity::Error, "err_drv_unsupported_option_argument",
+                {"unsupported argument '", word, "' to option '-Wa,'"});
+    }
+}
+
 /* ---- the preprocessor ---- */
+
+static void unsupported(Reading &reading, const Argument &argument)
+{
+    reading.report(Severity::Error, "err_drv_clang_unsupported",
+                   {"the compiler does not support '", argument.word, "'"});
+}
+
+/* -MQ: a target as -MT's, written so that make reads it as one name */
+static void quoted_target(Reading &reading, const Argument &argument)
+{
+    reading.depfile_targets.push_back(
+        make_quote(reading.invocation.storage, argument.value));
+}
 
 template <MacroActionKind Kind>
 static void macro(Reading &reading, const Argument &argument)
@@ -225,13 +287,9 @@ static void pedantic(Reading &reading, const Argument & /*argument*/)
 static void linker_words(Reading &reading, const Argument &argument)
 {
     std::string_view rest = argument.value;
-    while (true) {
-        const size_t comma = rest.find(',');
-        gnu_linker::word_read(reading.linker, text_first(rest, comma));
-        if (comma == rest.npos)
-            return;
-        rest = text_after(rest, comma + 1);
-    }
+    do {
+        gnu_linker::word_read(reading.linker, text_cut(rest, ','));
+    } while (!rest.empty());
 }
 
 /* -Xlinker WORD */
@@ -305,6 +363,13 @@ static constexpr OptionTable options(
         Row::equals("std", standard, "STANDARD", "The language's edition"),
         Row::equals_or_separate("std", standard).two_dashes(),
 
+        Row::flag("ansi", ansi),
+        Row::flag("trigraphs",
+                  set<&R::family, &CFamilyOptions::trigraphs, true>),
+        Row::joined("Wa,", assembler_words, "WORD,...",
+                    "Words for the assembler"),
+        Row::separate("Xassembler", assembler_words),
+
         /* the preprocessor */
         Row::joined_or_separate("D", macro<MacroActionKind::Define>,
                                 "NAME[=VALUE]", "Define a macro"),
@@ -337,9 +402,39 @@ static constexpr OptionTable options(
         Row::flag(
             "nostdinc",
             set<&R::toolchain, &ToolchainRequest::standard_includes, false>),
+        Row::flag(
+            "nobuiltininc",
+            set<&R::toolchain, &ToolchainRequest::compiler_includes, false>),
         Row::flag("nostdinc++",
                   set<&R::toolchain, &ToolchainRequest::cxx_standard_includes,
                       false>),
+        Row::equals("embed-dir", append<&R::embed_directories>, "DIR",
+                    "Look for #embed's files in DIR")
+            .two_dashes(),
+        Row::flag("dM",
+                  set<&R::preprocessor, &PreprocessorOptions::macro_listing,
+                      vroom::MacroListing::Only>,
+                  "With -E: only the macros"),
+        Row::flag("dD",
+                  set<&R::preprocessor, &PreprocessorOptions::macro_listing,
+                      vroom::MacroListing::Beside>,
+                  "With -E: the macros too"),
+        Row::flag(
+            "H",
+            set<&R::preprocessor, &PreprocessorOptions::includes_listed, true>,
+            "Show each header that is read"),
+        Row::flag("CC", unsupported),
+        Row::flag("traditional", unsupported),
+        Row::flag("traditional-cpp", unsupported),
+        Row::flag("emit-pch", set<&R::precompiles, true>,
+                  "Make a precompiled header"),
+        Row::separate("include-pch",
+                      text<&R::precompiled, &PrecompiledHeader::path>, "FILE",
+                      "Start with a precompiled header"),
+        Row::flag("ignore-pch",
+                  set<&R::precompiled, &PrecompiledHeader::replaced, true>,
+                  "Read the headers of -include-pch instead"),
+        Row::flag("building-pch-with-obj", nullptr),
         Row::flag("M", dependencies<true, true>, "Only list the files read"),
         Row::flag("MM", dependencies<true, false>),
         Row::flag("MD", dependencies<false, true>,
@@ -349,7 +444,10 @@ static constexpr OptionTable options(
         Row::joined_or_separate("MF",
                                 text<&R::depfile, &OutputOptions::depfile>,
                                 "FILE", "... to FILE"),
-        Row::joined_or_separate("MT", append<&R::depfile_targets>),
+        Row::joined_or_separate("MT", append<&R::depfile_targets>, "TARGET",
+                                "What the list is of"),
+        Row::joined_or_separate("MQ", quoted_target, "TARGET",
+                                "... with make's characters quoted"),
         Row::flag(
             "MP",
             set<&R::depfile, &OutputOptions::depfile_phony_targets, true>),

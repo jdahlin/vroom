@@ -63,6 +63,13 @@ void append(StateOf<Field> &reading, const Argument &argument)
     (reading.*Field).push_back(argument.value);
 }
 
+/* the member `Field` of the State is whether the option is on */
+template <auto Field>
+void toggle(StateOf<Field> &reading, const Argument &argument)
+{
+    reading.*Field = argument.on;
+}
+
 /* ---- rows whose value is checked ---- */
 
 /* the value is a number */

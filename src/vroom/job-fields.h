@@ -37,41 +37,118 @@ template <class V> void fields_visit(V &visitor, const Target &target)
     visitor(Effect::Everything, features);
 }
 
+template <class V> void fields_visit(V &visitor, const CFamilyOptions &options)
+{
+    const auto &[signed_char, short_wchar, trigraphs, extensions, compatibility,
+                 bitfields, declspec, blocks, dollar, flexible_arrays] =
+        options;
+    visitor(Effect::Everything, signed_char);
+    visitor(Effect::Everything, short_wchar);
+    visitor(Effect::Everything, trigraphs);
+    visitor(Effect::Everything, extensions);
+    visitor(Effect::Everything, compatibility);
+    visitor(Effect::Everything, bitfields);
+    visitor(Effect::Everything, declspec);
+    visitor(Effect::Everything, blocks);
+    visitor(Effect::Everything, dollar);
+    visitor(Effect::Everything, flexible_arrays);
+}
+
 template <class V> void fields_visit(V &visitor, const COptions &options)
 {
-    const auto &[standard, gnu, microsoft, exceptions] = options;
+    const auto &[family, standard, gnu, exceptions, gnu_inline,
+                 tagged_records] = options;
+    visitor(Effect::Everything, family);
     visitor(Effect::Everything, standard);
     visitor(Effect::Everything, gnu);
-    visitor(Effect::Everything, microsoft);
     visitor(Effect::Everything, exceptions);
+    visitor(Effect::Everything, gnu_inline);
+    visitor(Effect::Everything, tagged_records);
 }
 
 template <class V> void fields_visit(V &visitor, const CxxOptions &options)
 {
-    const auto &[standard, gnu, microsoft, exceptions, rtti, char8_type,
+    const auto &[family, standard, gnu, exceptions, handlers_ignored,
+                 asynchronous_exceptions, rtti, char8_type, aligned_new,
+                 operator_names, matrix_types, uninstantiated, padding,
                  template_depth, constexpr_depth, constexpr_steps] = options;
+    visitor(Effect::Everything, family);
     visitor(Effect::Everything, standard);
     visitor(Effect::Everything, gnu);
-    visitor(Effect::Everything, microsoft);
     visitor(Effect::Everything, exceptions);
+    visitor(Effect::Everything, handlers_ignored);
+    visitor(Effect::Everything, asynchronous_exceptions);
     visitor(Effect::Everything, rtti);
     visitor(Effect::Everything, char8_type);
+    visitor(Effect::Everything, aligned_new);
+    visitor(Effect::Everything, operator_names);
+    visitor(Effect::Everything, matrix_types);
+    visitor(Effect::Everything, uninstantiated);
+    visitor(Effect::Everything, padding);
     visitor(Effect::Everything, template_depth);
     visitor(Effect::Everything, constexpr_depth);
     visitor(Effect::Everything, constexpr_steps);
 }
 
+template <class V> void fields_visit(V &visitor, const RustExternal &external)
+{
+    const auto &[kind, crate, value] = external;
+    visitor(Effect::Everything, kind);
+    visitor(Effect::Everything, crate);
+    visitor(Effect::Everything, value);
+}
+
+template <class V> void fields_visit(V &visitor, const RustLint &choice)
+{
+    const auto &[level, lint] = choice;
+    visitor(Effect::Everything, level);
+    visitor(Effect::Everything, lint);
+}
+
 template <class V> void fields_visit(V &visitor, const RustOptions &options)
 {
-    const auto &[edition] = options;
+    const auto &[edition, crate, tests, panic_aborts, contract_checks,
+                 overflow_checks, debug_assertions, unsafe_checks, debug_format,
+                 broken_pipe, conditions, attributes, externals, lints] =
+        options;
     visitor(Effect::Everything, edition);
+    visitor(Effect::Everything, crate);
+    visitor(Effect::Everything, tests);
+    visitor(Effect::Everything, panic_aborts);
+    visitor(Effect::Everything, contract_checks);
+    visitor(Effect::Everything, overflow_checks);
+    visitor(Effect::Everything, debug_assertions);
+    visitor(Effect::Everything, unsafe_checks);
+    visitor(Effect::Everything, debug_format);
+    visitor(Effect::Everything, broken_pipe);
+    visitor(Effect::Everything, conditions);
+    visitor(Effect::Everything, attributes);
+    visitor(Effect::Everything, externals);
+    visitor(Effect::Everything, lints);
 }
 
 template <class V>
 void fields_visit(V &visitor, const AssemblerOptions &options)
 {
-    const auto &[preprocessed] = options;
-    visitor(Effect::Everything, preprocessed);
+    const auto &[executable_stack] = options;
+    visitor(Effect::AfterHeaders, executable_stack);
+}
+
+template <class V> void fields_visit(V &visitor, const PathPrefix &prefix)
+{
+    const auto &[from, to] = prefix;
+    visitor(Effect::Everything, from);
+    visitor(Effect::Everything, to);
+}
+
+template <class V>
+void fields_visit(V &visitor, const PrecompiledHeader &header)
+{
+    const auto &[path, replaced, validated, contents_compared] = header;
+    visitor(Effect::Everything, path);
+    visitor(Effect::Everything, replaced);
+    visitor(Effect::Everything, validated);
+    visitor(Effect::Everything, contents_compared);
 }
 
 template <class V> void fields_visit(V &visitor, const MacroAction &action)
@@ -92,9 +169,16 @@ void fields_visit(V &visitor, const IncludeDirectory &directory)
 template <class V>
 void fields_visit(V &visitor, const PreprocessorOptions &options)
 {
-    const auto &[actions, directories, predefined, comments, markers] = options;
+    const auto &[actions, directories, embed_directories, shown_prefixes,
+                 precompiled, macro_listing, includes_listed, predefined,
+                 comments, markers] = options;
     visitor(Effect::Everything, actions);
     visitor(Effect::Everything, directories);
+    visitor(Effect::Everything, embed_directories);
+    visitor(Effect::Everything, shown_prefixes);
+    visitor(Effect::Everything, precompiled);
+    visitor(Effect::AfterHeaders, macro_listing);
+    visitor(Effect::AfterHeaders, includes_listed);
     visitor(Effect::Everything, predefined);
     visitor(Effect::AfterHeaders, comments);
     visitor(Effect::AfterHeaders, markers);
@@ -150,8 +234,10 @@ template <class V> void fields_visit(V &visitor, const OutputOptions &options)
 
 template <class V> void fields_visit(V &visitor, const SourceInput &source)
 {
-    const auto &[path, language, outputs] = source;
+    const auto &[path, is_header, is_preprocessed, language, outputs] = source;
     visitor(Effect::AfterHeaders, path);
+    visitor(Effect::Everything, is_header);
+    visitor(Effect::Everything, is_preprocessed);
     visitor(Effect::Everything, language);
     visitor(Effect::Nothing, outputs);
 }

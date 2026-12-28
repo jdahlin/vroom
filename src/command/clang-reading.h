@@ -21,30 +21,51 @@
 namespace command::clang
 {
 
-/* what -x says of the inputs behind it */
-enum class InputLanguage : uint8_t {
-    BySuffix,
-    C,
-    Cxx,
-    Rust,
-    Assembler,
-    AssemblerWithPreprocessor
+enum class Language : uint8_t { BySuffix, C, Cxx, Rust, Assembler };
+
+/* what a suffix, or -x for the inputs behind it, says of a source */
+struct InputLanguage {
+    Language language = Language::BySuffix;
+    bool is_header = false;
+    bool is_preprocessed = false;
 };
+consteval InputLanguage source_in(Language language)
+{
+    return {.language = language};
+}
+consteval InputLanguage header_in(Language language)
+{
+    return {.language = language, .is_header = true};
+}
+consteval InputLanguage preprocessed_in(Language language)
+{
+    return {.language = language, .is_preprocessed = true};
+}
 
 struct Reading : CommandReading {
     /* the command as a whole */
     bool cxx_program = false; /* clang++: C sources are C++ */
     vroom::Action action = vroom::Action::Link;
     std::optional<std::string_view> output; /* -o */
-    InputLanguage language = InputLanguage::BySuffix;
+    InputLanguage language;                 /* -x */
+    bool precompiles = false; /* -emit-pch: each source as a header is */
 
     /* the options, by the group of the invocation they end in */
+    vroom::CFamilyOptions family; /* for `c` and `cxx`, whose own is unused */
     vroom::COptions c;
     vroom::CxxOptions cxx;
+    vroom::RustOptions rust;
+    List<std::string_view> rust_conditions, rust_attributes;
+    List<vroom::RustExternal> rust_externals;
+    List<vroom::RustLint> rust_lints;
+    vroom::AssemblerOptions assembler;
     std::string_view c_standard, cxx_standard; /* the -std words; or empty */
     vroom::PreprocessorOptions preprocessor;
     List<vroom::MacroAction> macros;
     List<vroom::IncludeDirectory> directories;
+    List<std::string_view> embed_directories;
+    List<vroom::PathPrefix> shown_prefixes;
+    vroom::PrecompiledHeader precompiled;
     vroom::CodegenRequest codegen;
     vroom::DiagnosticOptions diagnostics;
     List<vroom::WarningChoice> warnings;
@@ -67,9 +88,6 @@ struct Reading : CommandReading {
     {
     }
 };
-
-using R = Reading;
-using Row = OptionRow<Reading>;
 
 using R = Reading;
 using Row = OptionRow<Reading>;

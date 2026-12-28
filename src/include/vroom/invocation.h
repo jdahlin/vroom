@@ -41,6 +41,10 @@ enum class Action : uint8_t {
    it stands) and the names of its outputs */
 struct SourceInput {
     std::string_view path; /* "-": the given file of that name */
+    /* a header by itself: what would be an object is a precompiled header, and
+       no link has it */
+    bool is_header = false;
+    bool is_preprocessed = false; /* .i, .s: the preprocessor does not run */
     LanguageOptions language;
     OutputOptions outputs;
 };

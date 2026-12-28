@@ -86,7 +86,8 @@ enum class Form : uint8_t {
     JoinedOrEmpty,    /* -nameVALUE, -name */
     Separate,         /* -name VALUE */
     JoinedOrSeparate, /* -nameVALUE, -name VALUE */
-    EqualsOrSeparate  /* -name=VALUE, -name VALUE */
+    EqualsOrSeparate, /* -name=VALUE, -name VALUE */
+    EqualsOrAlone     /* -name=VALUE, -name */
 };
 
 /* what stands between a name and its value, as --help shows it */
@@ -96,6 +97,7 @@ constexpr std::string_view form_separator(Form form)
     case Form::Equals:
     case Form::EqualsOrEmpty:
     case Form::EqualsOrSeparate:
+    case Form::EqualsOrAlone:
         return "=";
     case Form::Separate:
     case Form::JoinedOrSeparate:
@@ -117,7 +119,7 @@ enum class Dashes : uint8_t { One, Two, Either };
 struct Argument {
     std::string_view word; /* all of it, for messages */
     std::string_view value;
-    bool on = true;               /* false: the -no- form of a Toggle */
+    bool on = true;               /* false: the -no- form */
     bool value_is_a_word = false; /* it stood behind the option */
 };
 
@@ -129,7 +131,16 @@ template <class State> struct Option {
     std::string_view value; /* what --help calls the value */
     std::string_view help;  /* empty: --help leaves it out */
     Dashes dashes = Dashes::One;
-    Choices choices; /* the only values there are, if so */
+    Choices choices;      /* the only values there are, if so */
+    bool has_off = false; /* -no-name is there too, always without a value */
+
+    /* this row, which -no-name takes back */
+    consteval Option or_off() const
+    {
+        Option changed = *this;
+        changed.has_off = true;
+        return changed;
+    }
 
     /* this row, with a value that may be left out behind the "=" */
     consteval Option or_empty() const
@@ -208,6 +219,11 @@ template <class State> class OptionRow
     {
         return with_value(Form::EqualsOrSeparate, name, apply, value, help);
     }
+    static consteval Option<State>
+    equals_or_alone(Text name, Apply apply, Text value = "", Text help = "")
+    {
+        return with_value(Form::EqualsOrAlone, name, apply, value, help);
+    }
 
   private:
     static consteval Option<State> with_value(Form form, Text name, Apply apply,
@@ -255,7 +271,7 @@ template <class State, size_t N> class OptionTable
                 spelling_add(row, {before, option.name}, true);
             if (option.dashes != Dashes::One)
                 spelling_add(row, {"-", before, option.name}, true);
-            if (option.form == Form::Toggle)
+            if (option.form == Form::Toggle || option.has_off)
                 spelling_add(row, {before, "no-", option.name}, false);
         }
         std::sort(spellings.begin(), spellings.begin() + count,
@@ -392,6 +408,8 @@ template <class State, size_t N> class OptionTable
             .option = &option,
             .id = OptionId{spelling.row},
             .argument = {.word = word, .value = rest, .on = spelling.on}};
+        if (!spelling.on)
+            return rest.empty() ? match : no_match;
         /* the forms with "=": only the option itself, or a longer word */
         const bool has_equals = rest.starts_with('=');
         const std::string_view after_equals = text_after(rest, 1);
@@ -411,6 +429,11 @@ template <class State, size_t N> class OptionTable
             if (rest.empty() ||
                 (after_equals.empty() && option.form == Form::Equals))
                 match.value = ValuePlace::Missing;
+            return match;
+        case Form::EqualsOrAlone:
+            if (!rest.empty() && !has_equals)
+                return no_match;
+            match.argument.value = after_equals;
             return match;
         case Form::Separate:
             match.value = ValuePlace::NextWord;

@@ -30,6 +30,15 @@ constexpr std::string_view text_after(std::string_view text, size_t size)
     return text;
 }
 
+/* the text up to `separator`, which goes with it from `rest`; or all of it */
+constexpr std::string_view text_cut(std::string_view &rest, char separator)
+{
+    const size_t end = rest.find(separator);
+    const std::string_view cut = text_first(rest, end);
+    rest = text_after(rest, end == rest.npos ? end : end + 1);
+    return cut;
+}
+
 /* a decimal number without a sign; false: it is none, or more than `value`'s
    type holds, and `value` is as it was */
 template <class T>

@@ -27,11 +27,14 @@ compile_job_make(const Invocation &invocation, const SourceInput &source,
     Action action = invocation.action;
     if (action == Action::Link)
         action = Action::Object;
+    SourceInput resolved = source;
+    resolved.language =
+        language_options_resolve(source.language, invocation.codegen, target);
     return {.place = {.directory = invocation.directory,
                       .given_files = invocation.given_files},
             .time = invocation.time,
             .action = action,
-            .source = source,
+            .source = resolved,
             .target = target,
             .preprocessor = invocation.preprocessor,
             .system_directories = system_directories,
@@ -97,13 +100,15 @@ Status plan_make(const Invocation &invocation, const Toolchain &toolchain,
             return plan_refuse(diagnostics, "output-taken",
                                "two sources have the same output file",
                                source->outputs.main);
-        link_inputs.push_back({.kind = LinkInputKind::Compiled,
-                               .text = {},
-                               .compile = plan.compiles.size()});
+        if (!source->is_header)
+            link_inputs.push_back({.kind = LinkInputKind::Compiled,
+                                   .text = {},
+                                   .compile = plan.compiles.size()});
         plan.compiles.push_back(compile_job_make(
             invocation, *source, toolchain.include_directories));
     }
-    if (invocation.action != Action::Link)
+    /* (headers alone make precompiled headers, and no program) */
+    if (invocation.action != Action::Link || link_inputs.empty())
         return Status::Ok;
     return link_job_make(invocation, toolchain, link_inputs, plan, diagnostics);
 }

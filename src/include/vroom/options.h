@@ -44,7 +44,7 @@ struct Target {
 
 /* ---- the language ---- */
 
-enum class CStandard : uint8_t { C89, C99, C11, C17, C23, C2y };
+enum class CStandard : uint8_t { C89, C94, C99, C11, C17, C23, C2y };
 enum class CxxStandard : uint8_t {
     Cxx98,
     Cxx11,
@@ -56,32 +56,102 @@ enum class CxxStandard : uint8_t {
 };
 enum class RustEdition : uint8_t { Rust2015, Rust2018, Rust2021, Rust2024 };
 
+/* What C and C++ have in common.  An empty optional is "not said": its default
+   follows from the target and the standard, and language_options_resolve fills
+   it.  A job's have none empty */
+struct CFamilyOptions {
+    std::optional<bool> signed_char;
+    std::optional<bool> short_wchar; /* wchar_t is unsigned short */
+    std::optional<bool> trigraphs;
+    std::optional<bool> microsoft_extensions;
+    /* also what only old Microsoft compilers took; turns the extensions on */
+    std::optional<bool> microsoft_compatibility;
+    std::optional<bool> microsoft_bitfields; /* their record layout */
+    std::optional<bool> declspec;            /* __declspec is a keyword */
+    std::optional<bool> blocks;              /* ^{ } */
+    bool dollar_in_identifiers = true;
+    /* which last arrays of a record have no known bound: 0 any, 1 [], [0] and
+       [1], 2 [] and [0], 3 [] alone */
+    uint8_t flexible_array_strictness = 0;
+};
+
 struct COptions {
+    CFamilyOptions family;
     CStandard standard = CStandard::C17;
     bool gnu_extensions = true;
-    bool microsoft_extensions = false;
-    bool exceptions = false; /* cleanups run when one passes through */
+    bool exceptions = false;        /* cleanups run when one passes through */
+    std::optional<bool> gnu_inline; /* plain `inline` as in GNU C89 */
+    /* "struct tag;" in a record has that record's members */
+    std::optional<bool> anonymous_tagged_records;
 };
 
 struct CxxOptions {
+    CFamilyOptions family;
     CxxStandard standard = CxxStandard::Cxx20;
     bool gnu_extensions = true;
-    bool microsoft_extensions = false;
     bool exceptions = true;
+    bool handlers_ignored = false; /* try and throw are taken, no handler is */
+    bool asynchronous_exceptions = false; /* a fault can be caught (/EHa) */
     bool rtti = true;
-    bool char8_type = true;
+    std::optional<bool> char8_type;
+    std::optional<bool> aligned_new;
+    bool operator_names = true; /* `and`, `or`, `not` are operators */
+    bool matrix_types = false;
+    /* a template's errors are found though nothing instantiates it */
+    bool uninstantiated_templates_checked = false;
+    bool address_field_padding = false; /* room between members to poison */
     /* implementation limits ([implimits]); clang's */
     uint32_t template_depth = 1024;
     uint32_t constexpr_depth = 512;
     uint32_t constexpr_steps = 1048576;
 };
 
+enum class RustCrate : uint8_t { Program, Library, ProceduralMacros };
+enum class RustDebugFormat : uint8_t { Full, Shallow, None }; /* of {:?} */
+/* what a program does about SIGPIPE when it starts; Unsaid: std's choice */
+enum class RustBrokenPipe : uint8_t { Unsaid, Kill, Error, Inherit };
+
+enum class RustExternalKind : uint8_t { Path, Edition, Condition };
+/* one thing said of another crate: where its root is, or how to compile it */
+struct RustExternal {
+    RustExternalKind kind = RustExternalKind::Path;
+    std::string_view crate;
+    std::string_view value;
+};
+
+enum class RustLintLevel : uint8_t {
+    Allow,
+    Warn,
+    Deny,
+    Forbid,
+    ForceWarn,
+    Highest /* no lint has a higher level than `lint` names */
+};
+struct RustLint {
+    RustLintLevel level = RustLintLevel::Warn;
+    std::string_view lint; /* a lint or a group of them */
+};
+
 struct RustOptions {
-    RustEdition edition = RustEdition::Rust2021;
+    RustEdition edition = RustEdition::Rust2024;
+    RustCrate crate = RustCrate::Program;
+    bool tests = false; /* a program that runs the #[test] functions */
+    bool panic_aborts = false;
+    bool contract_checks = false;
+    /* empty: as the optimization level has it (language_options_resolve) */
+    std::optional<bool> overflow_checks;
+    std::optional<bool> debug_assertions;
+    std::optional<bool> unsafe_checks; /* empty: as debug_assertions */
+    RustDebugFormat debug_format = RustDebugFormat::Full;
+    RustBrokenPipe broken_pipe = RustBrokenPipe::Unsaid;
+    common::VspanRange<const std::string_view> conditions; /* #[cfg] */
+    common::VspanRange<const std::string_view> attributes; /* #![...] */
+    common::VspanRange<const RustExternal> externals;      /* in order */
+    common::VspanRange<const RustLint> lints; /* in order: last wins */
 };
 
 struct AssemblerOptions {
-    bool preprocessed = false; /* the C preprocessor runs first (.S) */
+    bool executable_stack = true; /* unless the source says otherwise */
 };
 
 /* The language of one source, with the options only that language has: a
@@ -91,6 +161,12 @@ using LanguageOptions =
 
 /* exceptions pass through the unit's frames */
 bool language_has_exceptions(const LanguageOptions &language);
+
+/* what was not said gets its value, in one place */
+struct CodegenRequest;
+LanguageOptions language_options_resolve(const LanguageOptions &language,
+                                         const CodegenRequest &codegen,
+                                         const Target &target);
 
 /* ---- the preprocessor ---- */
 
@@ -117,12 +193,37 @@ struct IncludeDirectory {
     std::string_view path;
 };
 
+/* what preprocessed output says of macros */
+enum class MacroListing : uint8_t {
+    None,
+    Beside, /* each #define and #undef, where it stood */
+    Only    /* the macros defined at the end, and nothing else */
+};
+
+/* a path that __FILE__ shows: one that begins with `from` begins with `to` */
+struct PathPrefix {
+    std::string_view from, to;
+};
+
+/* A precompiled header that stands for the start of the source */
+struct PrecompiledHeader {
+    std::string_view path; /* empty: none */
+    bool replaced = false; /* the headers it was made of are read instead */
+    bool validated = true; /* it is refused when one of them has changed */
+    bool contents_compared = false; /* ... which their bytes tell, not times */
+};
+
 /* What a front end was told of preprocessing.  The target's and language's
    predefined macros are not here: the library derives them, since they must
    agree with the code it generates */
 struct PreprocessorOptions {
     common::VspanRange<const MacroAction> actions;          /* in order */
     common::VspanRange<const IncludeDirectory> directories; /* in order */
+    common::VspanRange<const std::string_view> embed_directories;
+    common::VspanRange<const PathPrefix> shown_prefixes; /* the last wins */
+    PrecompiledHeader precompiled;
+    MacroListing macro_listing = MacroListing::None;
+    bool includes_listed = false; /* each header read, by its depth */
     bool predefined_macros = true;
     bool keep_comments = false; /* in preprocessed output */
     bool line_markers = true;   /* in preprocessed output */

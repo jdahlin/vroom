@@ -39,6 +39,7 @@ struct ToolchainRequest {
     /* empty: the system's own */
     std::optional<CxxLibrary> cxx_library;
     bool standard_includes = true;
+    bool compiler_includes = true; /* <stddef.h> and its like, ours */
     bool cxx_standard_includes = true;
     bool startup_files = true;
     bool default_libraries = true;

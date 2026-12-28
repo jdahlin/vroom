@@ -3,10 +3,11 @@
  * Reading one back is a stub.
  *
  * A string or an array is its length and its elements, a variant its index and
- * its value, so no two different jobs have the same bytes.
+ * its value, an optional whether it has one and which, so no two different jobs have the same bytes.
  */
 #include "vroom/serialize.h"
 
+#include <optional>
 #include <type_traits>
 
 #include "common/digest.h"
@@ -52,6 +53,12 @@ class FieldWriter
         write(uint64_t{array.size()});
         for (const T &element : array)
             write(element);
+    }
+    template <class T> void write(const std::optional<T> &value)
+    {
+        write(value.has_value());
+        if (value)
+            write(*value);
     }
     void write(const LanguageOptions &language)
     {

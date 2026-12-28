@@ -9,6 +9,8 @@
 #include "clang-features.h"
 #include "clang-options.h"
 #include "clang-reading.h"
+#include "make-quote.h"
+#include "rust-options.h"
 #include "target-triple.h"
 #include "text.h"
 
@@ -37,46 +39,54 @@ static std::string_view stem(std::string_view path)
 }
 
 static constexpr std::array suffixes = {
-    ValueName{".c", InputLanguage::C},
-    ValueName{".cc", InputLanguage::Cxx},
-    ValueName{".cp", InputLanguage::Cxx},
-    ValueName{".cpp", InputLanguage::Cxx},
-    ValueName{".cxx", InputLanguage::Cxx},
-    ValueName{".c++", InputLanguage::Cxx},
-    ValueName{".C", InputLanguage::Cxx},
-    ValueName{".CPP", InputLanguage::Cxx},
-    ValueName{".rs", InputLanguage::Rust},
-    ValueName{".s", InputLanguage::Assembler},
-    ValueName{".S", InputLanguage::AssemblerWithPreprocessor}};
+    ValueName{".c", source_in(Language::C)},
+    ValueName{".i", preprocessed_in(Language::C)},
+    ValueName{".h", header_in(Language::C)},
+    ValueName{".cc", source_in(Language::Cxx)},
+    ValueName{".cp", source_in(Language::Cxx)},
+    ValueName{".cpp", source_in(Language::Cxx)},
+    ValueName{".cxx", source_in(Language::Cxx)},
+    ValueName{".c++", source_in(Language::Cxx)},
+    ValueName{".C", source_in(Language::Cxx)},
+    ValueName{".CPP", source_in(Language::Cxx)},
+    ValueName{".ii", preprocessed_in(Language::Cxx)},
+    ValueName{".hh", header_in(Language::Cxx)},
+    ValueName{".hpp", header_in(Language::Cxx)},
+    ValueName{".hxx", header_in(Language::Cxx)},
+    ValueName{".H", header_in(Language::Cxx)},
+    ValueName{".rs", source_in(Language::Rust)},
+    ValueName{".s", preprocessed_in(Language::Assembler)},
+    ValueName{".S", source_in(Language::Assembler)},
+    ValueName{".sx", source_in(Language::Assembler)}};
 
 /* BySuffix: no source, so the linker's */
 static InputLanguage language_of(const Reading &reading, std::string_view path)
 {
-    if (reading.language != InputLanguage::BySuffix)
+    if (reading.language.language != Language::BySuffix)
         return reading.language;
     const std::string_view suffix = text_after(path, stem(path).size());
     const InputLanguage *known = value_find(suffixes, suffix);
     if (!known)
-        return InputLanguage::BySuffix;
-    return *known == InputLanguage::C && reading.cxx_program
-               ? InputLanguage::Cxx
-               : *known;
+        return {};
+    InputLanguage language = *known;
+    if (language.language == Language::C && reading.cxx_program &&
+        !language.is_preprocessed)
+        language.language = Language::Cxx;
+    return language;
 }
 
 /* the alternative alone: its options are known after the last word */
-static vroom::LanguageOptions language_options(InputLanguage language)
+static vroom::LanguageOptions language_options(Language language)
 {
     switch (language) {
-    case InputLanguage::Cxx:
+    case Language::Cxx:
         return vroom::CxxOptions{};
-    case InputLanguage::Rust:
+    case Language::Rust:
         return vroom::RustOptions{};
-    case InputLanguage::Assembler:
+    case Language::Assembler:
         return vroom::AssemblerOptions{};
-    case InputLanguage::AssemblerWithPreprocessor:
-        return vroom::AssemblerOptions{.preprocessed = true};
-    case InputLanguage::C:
-    case InputLanguage::BySuffix:
+    case Language::C:
+    case Language::BySuffix:
         break;
     }
     return vroom::COptions{};
@@ -85,9 +95,12 @@ static vroom::LanguageOptions language_options(InputLanguage language)
 static void input_read(Reading &reading, std::string_view word)
 {
     const InputLanguage language = language_of(reading, word);
-    if (language != InputLanguage::BySuffix)
+    if (language.language != Language::BySuffix)
         reading.invocation.inputs.push_back(
-            SourceInput{.path = word, .language = language_options(language)});
+            SourceInput{.path = word,
+                        .is_header = language.is_header,
+                        .is_preprocessed = language.is_preprocessed,
+                        .language = language_options(language.language)});
     else if (word == "-")
         reading.report(Severity::Error, "err_drv_unknown_stdin_type",
                        {"-E or -x required when input is from standard input"});
@@ -97,11 +110,52 @@ static void input_read(Reading &reading, std::string_view word)
 
 /* ---- the words ---- */
 
+/* Options that hold other options are taken apart first, so that no row's
+   function reads words: -Xclang W and -Xpreprocessor W are W, and -Wp,A,B is A
+   and B, where -MD's value is a file, as the preprocessor has it */
+static void words_expand(common::VspanRange<const std::string_view> words,
+                         List<std::string_view> &expanded)
+{
+    for (size_t i = 0; i < words.size(); i++) {
+        const std::string_view word = words[i];
+        const bool holds_next = word == "-Xclang" || word == "-Xpreprocessor";
+        if (i && holds_next && i + 1 < words.size()) {
+            expanded.push_back(words[++i]);
+            continue;
+        }
+        if (!i || !word.starts_with("-Wp,")) {
+            expanded.push_back(word);
+            continue;
+        }
+        std::string_view rest = text_after(word, 4);
+        while (!rest.empty()) {
+            const std::string_view one = text_cut(rest, ',');
+            expanded.push_back(one);
+            if ((one == "-MD" || one == "-MMD") && !rest.empty()) {
+                expanded.push_back("-MF");
+                expanded.push_back(text_cut(rest, ','));
+            }
+        }
+    }
+}
+
 /* a -f word is looked for among the features alone */
 static_assert(!options.has_any(features.prefix()));
 
 /* which of `options` the command has */
 using Given = OptionSet<options.all().size()>;
+
+/* the row that `word` is written by, of whatever table */
+static OptionMatch<Reading> option_match(std::string_view word, Given &given)
+{
+    if (word.starts_with(features.prefix()))
+        return features.match(word);
+    const OptionMatch<Reading> match = options.match(word);
+    if (!match.option)
+        return rust_options.match(word);
+    given.add(match.id);
+    return match;
+}
 
 static void words_read(Reading &reading,
                        common::VspanRange<const std::string_view> words,
@@ -122,9 +176,7 @@ static void words_read(Reading &reading,
             only_inputs = true;
             continue;
         }
-        const bool is_feature = word.starts_with(features.prefix());
-        OptionMatch<Reading> match =
-            is_feature ? features.match(word) : options.match(word);
+        OptionMatch<Reading> match = option_match(word, given);
         if (!match.option) {
             reading.unknown_refuse(word);
             continue;
@@ -136,8 +188,6 @@ static void words_read(Reading &reading,
             reading.value_missing(word);
             continue;
         }
-        if (!is_feature)
-            given.add(match.id);
         if (match.option->apply)
             match.option->apply(reading, match.argument);
     }
@@ -153,15 +203,15 @@ static void environment_read(Reading &reading, const CommandLine &line)
         /* as -I, behind the command's own; an empty part is "." */
         std::string_view rest =
             reading.invocation.storage.text_copy(variable.value);
-        while (true) {
-            const size_t colon = rest.find(':');
-            const std::string_view part = text_first(rest, colon);
+        const bool ends_empty = rest.ends_with(':');
+        while (!rest.empty()) {
+            const std::string_view part = text_cut(rest, ':');
             reading.directories.push_back({.kind = vroom::IncludeKind::User,
                                            .path = part.empty() ? "." : part});
-            if (colon == rest.npos)
-                break;
-            rest = text_after(rest, colon + 1);
         }
+        if (ends_empty)
+            reading.directories.push_back(
+                {.kind = vroom::IncludeKind::User, .path = "."});
     }
 }
 
@@ -170,6 +220,12 @@ static void environment_read(Reading &reading, const CommandLine &line)
 static std::string_view output_extension(Action action)
 {
     return action == Action::Assembly ? ".s" : ".o";
+}
+
+/* Its compile ends in a file of its own, that no link takes */
+static bool is_precompiled(const SourceInput &source, Action action)
+{
+    return source.is_header && action >= Action::Assembly;
 }
 
 /* the names of the files that one source's compile writes.  `sources`: how
@@ -186,8 +242,12 @@ static void outputs_name(Reading &reading, SourceInput &source,
     source.outputs = reading.depfile;
     source.outputs.depfile_targets =
         storage.array_copy<std::string_view>(reading.depfile_targets);
-    if (action != Action::Link && reading.output)
+    const bool precompiles = is_precompiled(source, action);
+    if ((action != Action::Link || precompiles) && reading.output)
         source.outputs.main = *reading.output;
+    else if (precompiles)
+        source.outputs.main =
+            storage.text_join({file_name(source.path), ".pch"});
     else if (writes_code)
         source.outputs.main =
             storage.text_join({base, output_extension(action)});
@@ -204,30 +264,37 @@ static void outputs_name(Reading &reading, SourceInput &source,
             storage.text_join({by_output ? stem(*reading.output) : base, ".d"});
     }
     if (source.outputs.depfile_targets.empty()) {
-        const std::string_view target = reading.output && action != Action::Link
-                                            ? *reading.output
-                                            : storage.text_join({base, ".o"});
+        const std::string_view target = make_quote(
+            storage, reading.output && (action != Action::Link || precompiles)
+                         ? *reading.output
+                         : storage.text_join({base, ".o"}));
         source.outputs.depfile_targets =
             storage.array_copy<std::string_view>({&target, &target + 1});
     }
 }
 
-/* the options of the source's language; false: a -std that is not for it */
+/* the options of the source's language, and that a -std is for it */
 static void language_finish(Reading &reading, SourceInput &source)
 {
     std::string_view wrong, language;
     if (auto *c = std::get_if<vroom::COptions>(&source.language)) {
         *c = reading.c;
+        c->family = reading.family;
         if (reading.c_standard.empty()) {
             wrong = reading.cxx_standard;
             language = "C";
         }
     } else if (auto *cxx = std::get_if<vroom::CxxOptions>(&source.language)) {
         *cxx = reading.cxx;
+        cxx->family = reading.family;
         if (reading.cxx_standard.empty()) {
             wrong = reading.c_standard;
             language = "C++";
         }
+    } else if (auto *rust = std::get_if<vroom::RustOptions>(&source.language)) {
+        *rust = reading.rust;
+    } else {
+        source.language = reading.assembler;
     }
     if (!wrong.empty())
         reading.report(Severity::Error, "err_drv_argument_not_allowed_with",
@@ -235,17 +302,38 @@ static void language_finish(Reading &reading, SourceInput &source)
                         language, "'"});
 }
 
+/* the lists of `rust`, which every Rust source of the command shares */
+static void rust_finish(Reading &reading)
+{
+    vroom::Storage &storage = reading.invocation.storage;
+    vroom::RustOptions &rust = reading.rust;
+    rust.conditions =
+        storage.array_copy<std::string_view>(reading.rust_conditions);
+    rust.attributes =
+        storage.array_copy<std::string_view>(reading.rust_attributes);
+    rust.externals =
+        storage.array_copy<vroom::RustExternal>(reading.rust_externals);
+    rust.lints = storage.array_copy<vroom::RustLint>(reading.rust_lints);
+}
+
 static void sources_finish(Reading &reading)
 {
+    const Action action = reading.invocation.action;
     uint32_t sources = 0;
-    for (const vroom::Input &input : reading.invocation.inputs)
-        sources += std::holds_alternative<SourceInput>(input);
-    if (sources > 1 && reading.output &&
-        reading.invocation.action != Action::Link)
+    bool writes_each = action != Action::Link; /* a file for each source */
+    for (vroom::Input &input : reading.invocation.inputs) {
+        if (auto *source = std::get_if<SourceInput>(&input)) {
+            source->is_header = source->is_header || reading.precompiles;
+            writes_each = writes_each || is_precompiled(*source, action);
+            sources++;
+        }
+    }
+    if (sources > 1 && reading.output && writes_each)
         reading.report(Severity::Error,
                        "err_drv_output_argument_with_multiple_files",
                        {"cannot specify -o when generating multiple output "
                         "files"});
+    rust_finish(reading);
     for (vroom::Input &input : reading.invocation.inputs) {
         if (auto *source = std::get_if<SourceInput>(&input)) {
             language_finish(reading, *source);
@@ -281,7 +369,8 @@ static void finish(Reading &reading, const CommandLine &line,
                        {"unknown target triple '", triple, "'"});
 
     if (!reading.dependencies_only && !reading.depfile_wanted)
-        for (const OptionId id : {options.id("MT"), options.id("MP")})
+        for (const OptionId id :
+             {options.id("MT"), options.id("MQ"), options.id("MP")})
             if (given.has(id))
                 reading.report(
                     Severity::Warning, "warn_drv_unused_argument",
@@ -295,6 +384,11 @@ static void finish(Reading &reading, const CommandLine &line,
         storage.array_copy<vroom::MacroAction>(reading.macros);
     invocation.preprocessor.directories =
         storage.array_copy<vroom::IncludeDirectory>(reading.directories);
+    invocation.preprocessor.embed_directories =
+        storage.array_copy<std::string_view>(reading.embed_directories);
+    invocation.preprocessor.shown_prefixes =
+        storage.array_copy<vroom::PathPrefix>(reading.shown_prefixes);
+    invocation.preprocessor.precompiled = reading.precompiled;
     invocation.codegen = reading.codegen;
     invocation.diagnostics = reading.diagnostics;
     invocation.diagnostics.warnings =
@@ -347,13 +441,15 @@ void help_print(common::Buffer &text)
 {
     help_table_print(options, text);
     help_table_print(features, text);
+    help_table_print(rust_options, text);
 }
 
 ParsedCommand parse(const CommandLine &line)
 {
     ParsedCommand command;
-    List<std::string_view> words;
-    command_begin(command, line, words);
+    List<std::string_view> given_words, words;
+    command_begin(command, line, given_words);
+    words_expand(given_words, words);
     Reading reading(command);
     if (!words.empty())
         reading.cxx_program = file_name(words[0]).contains("++");

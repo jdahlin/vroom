@@ -110,9 +110,10 @@ void languages()
     check(
         std::holds_alternative<vroom::CxxOptions>(source(parsed, 2)->language),
         "-x holds for what is behind it");
-    const auto *assembler =
-        std::get_if<vroom::AssemblerOptions>(&source(parsed, 3)->language);
-    check(assembler && assembler->preprocessed, "-x none: by suffix again");
+    check(std::holds_alternative<vroom::AssemblerOptions>(
+              source(parsed, 3)->language) &&
+              !source(parsed, 3)->is_preprocessed,
+          "-x none: by suffix again");
 
     const command::ParsedCommand plus = parse({"-c", "a.c"}, "/bin/clang++");
     check(std::holds_alternative<vroom::CxxOptions>(source(plus, 0)->language),
@@ -123,6 +124,125 @@ void languages()
     check(cxx && cxx->standard == vroom::CxxStandard::Cxx17 &&
               cxx->gnu_extensions,
           "-std=gnu++17");
+}
+
+const vroom::CxxOptions &cxx_of(const command::ParsedCommand &parsed)
+{
+    static const vroom::CxxOptions none;
+    const auto *cxx =
+        std::get_if<vroom::CxxOptions>(&source(parsed, 0)->language);
+    check(cxx, "the source is C++");
+    return cxx ? *cxx : none;
+}
+
+void language_options()
+{
+    const command::ParsedCommand parsed = parse(
+        {"-c", "a.cc", "-funsigned-char", "-fshort-wchar", "-trigraphs",
+         "-fms-compatibility", "-fno-operator-names", "-fno-aligned-new",
+         "-ftemplate-depth-5", "-fstrict-flex-arrays", "-fignore-exceptions"});
+    const vroom::CxxOptions &cxx = cxx_of(parsed);
+    check(cxx.family.signed_char == false && cxx.family.short_wchar == true &&
+              cxx.family.trigraphs == true &&
+              cxx.family.microsoft_compatibility == true &&
+              !cxx.family.microsoft_extensions && !cxx.operator_names &&
+              cxx.aligned_new == false && cxx.template_depth == 5 &&
+              cxx.family.flexible_array_strictness == 3 &&
+              cxx.handlers_ignored,
+          "the options of C and C++");
+    refuses({"-fstrict-flex-arrays=4", "-c", "a.c"},
+            "invalid value '4' in '-fstrict-flex-arrays=4'");
+    const command::ParsedCommand ansi = parse({"-c", "a.c", "-ansi"});
+    const auto *c = std::get_if<vroom::COptions>(&source(ansi, 0)->language);
+    check(c && c->standard == vroom::CStandard::C89 && !c->gnu_extensions,
+          "-ansi");
+
+    const vroom::Target arm = {.architecture = vroom::Architecture::A64};
+    const vroom::Target windows = {.system = vroom::System::Windows,
+                                   .abi = vroom::Abi::Microsoft};
+    const auto on_arm = vroom::language_options_resolve(
+        vroom::CxxOptions{}, vroom::CodegenRequest{}, arm);
+    const auto on_windows = vroom::language_options_resolve(
+        vroom::CxxOptions{}, vroom::CodegenRequest{}, windows);
+    const auto *one = std::get_if<vroom::CxxOptions>(&on_arm);
+    const auto *two = std::get_if<vroom::CxxOptions>(&on_windows);
+    check(one && one->family.signed_char == false &&
+              one->family.microsoft_extensions == false &&
+              one->char8_type == true,
+          "Linux on A64: char is unsigned");
+    check(two && two->family.short_wchar == true &&
+              two->family.microsoft_extensions == true &&
+              two->family.declspec == true,
+          "Windows: a short wchar_t, Microsoft's extensions");
+}
+
+void rust()
+{
+    const command::ParsedCommand parsed = parse(
+        {"-c", "a.rs", "--edition=2018", "--crate-type", "lib",
+         "-Cpanic=abort", "-Coverflow-checks", "-Zub-checks=no", "--cfg",
+         "a=\"b\"", "--extern", "x=x.rs", "--extern-edition=x=2015", "--deny",
+         "unused", "--cap-lints=warn"});
+    const auto *rust =
+        std::get_if<vroom::RustOptions>(&source(parsed, 0)->language);
+    check(rust && rust->edition == vroom::RustEdition::Rust2018 &&
+              rust->crate == vroom::RustCrate::Library && rust->panic_aborts &&
+              rust->overflow_checks == true && rust->unsafe_checks == false &&
+              !rust->debug_assertions && rust->conditions.size() == 1 &&
+              rust->externals.size() == 2 && rust->externals[1].crate == "x" &&
+              rust->externals[1].value == "2015" && rust->lints.size() == 2 &&
+              rust->lints[1].level == vroom::RustLintLevel::Highest,
+          "rustc's options");
+    refuses({"-c", "a.rs", "--extern", "x"}, "invalid value 'x' in '--extern'");
+    refuses({"-c", "a.rs", "--edition=2020"},
+            "invalid value '2020' in '--edition=2020'");
+}
+
+void preprocessing()
+{
+    const command::ParsedCommand parsed =
+        parse({"-E", "-dM", "-H", "a.c", "--embed-dir=d", "-Xclang",
+               "-include-pch", "-Xclang", "h.pch", "-fno-validate-pch",
+               "-fmacro-prefix-map=/work/=./", "-nobuiltininc",
+               "-Wp,-DX=1,-UY"});
+    check(parsed.invocation.has_value(), "the preprocessor's options");
+    if (!parsed.invocation)
+        return;
+    const vroom::PreprocessorOptions &options = parsed.invocation->preprocessor;
+    check(options.macro_listing == vroom::MacroListing::Only &&
+              options.includes_listed && options.embed_directories.size() == 1,
+          "-dM, -H and --embed-dir");
+    check(options.precompiled.path == "h.pch" && !options.precompiled.validated,
+          "-Xclang W is W");
+    check(options.shown_prefixes.size() == 1 &&
+              options.shown_prefixes[0].from == "/work/" &&
+              options.shown_prefixes[0].to == "./",
+          "-fmacro-prefix-map");
+    check(!parsed.invocation->toolchain.compiler_includes, "-nobuiltininc");
+    check(options.actions.size() == 2 && options.actions[0].text == "X=1",
+          "-Wp,A,B is A and B");
+
+    const command::ParsedCommand kernel =
+        parse({"-c", "a.c", "-Wp,-MMD,d/.a.d", "-MQ", "a $x"});
+    const vroom::OutputOptions &outputs = source(kernel, 0)->outputs;
+    check(outputs.depfile == "d/.a.d" && !outputs.depfile_system_headers &&
+              outputs.depfile_targets.size() == 1 &&
+              outputs.depfile_targets[0] == "a\\ $$x",
+          "-Wp,-MMD,FILE and -MQ");
+
+    const command::ParsedCommand header = parse({"a.h", "-MD"});
+    check(source(header, 0)->is_header &&
+              source(header, 0)->outputs.main == "a.h.pch" &&
+              source(header, 0)->outputs.depfile == "a.d",
+          "a header by itself is precompiled");
+    check(source(parse({"-x", "c++-header", "a.h", "-o", "y"}), 0)
+                  ->outputs.main == "y",
+          "... to -o's name");
+    refuses({"a.h", "a.c", "-o", "x"},
+            "cannot specify -o when generating multiple output files");
+    refuses({"-CC", "-E", "a.c"}, "the compiler does not support '-CC'");
+    refuses({"-Wa,--foo", "-c", "a.s"},
+            "unsupported argument '--foo' to option '-Wa,'");
 }
 
 void outputs()
@@ -365,6 +485,9 @@ int main()
 {
     codegen();
     languages();
+    language_options();
+    rust();
+    preprocessing();
     outputs();
     link_order();
     linker_alone();
