@@ -1349,6 +1349,9 @@ constexpr auto option_defs = std::to_array<OptionDef>({
              "Treat warnings (or GROUP) as errors."),
     opt_help(OptionGroup::Diagnostics, "-pedantic[-errors]", nullptr,
              "Warn (or error) on language extensions."),
+    opt_flag(OptionGroup::Diagnostics, "-Qunused-arguments",
+             "Do not warn about options that have no effect.",
+             &Job::unused_arguments_quiet, 1),
     opt_flag(OptionGroup::Diagnostics, "-fcolor-diagnostics",
              "Enable colored diagnostics.", &Job::diagnostic_color, 1),
     opt_flag(OptionGroup::Diagnostics, "-fdiagnostics-color", nullptr,
@@ -2348,6 +2351,14 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
             }
             i++;
             continue;
+        }
+
+        /* (job_run has read the response files there are) */
+        if (a[0] == '@') {
+            dprintf(job->errfd, "vcc: error: no such file or directory: '%s'\n",
+                    a);
+            job->status = 1;
+            return 1;
         }
 
         /* 6. Input file path or '-'. */

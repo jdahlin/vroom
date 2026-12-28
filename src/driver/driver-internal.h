@@ -191,6 +191,7 @@ struct Job {
        for each -fsanitize= name */
     std::array<const char *, max_unimplemented_options> unimplemented_options;
     uint64_t unimplemented_sanitizers;
+    int unused_arguments_quiet; /* -Qunused-arguments */
     const char *standard_version, *macos_minimum_version;
     int fast_math, no_fp_contract, rounding_math, strict_exceptions;
     int macos_minimum_source, unsigned_char,
@@ -279,6 +280,9 @@ VPRIV bool option_value_follows(const char *a);
 VPRIV int optimization_level(const char *s);
 VPRIV void unimplemented_option_note(driver::Job *job, const char *argument);
 VPRIV void unimplemented_options_report(const driver::Job *job, pp::Context *p);
+VPRIV bool unimplemented_link_option_report(int argc, char **argv, int errfd,
+                                            const char *option,
+                                            const char *instead);
 /* -fsanitize=undefined is given, and reported as unimplemented */
 VPRIV bool sanitizes_undefined(const driver::Job *job);
 VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,

@@ -76,38 +76,40 @@ Code that `v++` does not handle is meant to be a compile error that says why. Kn
 
 ### Common options
 
-Many options are accepted so that build systems keep working, without doing anything yet. ✅ has the effect it has in clang, 🟡 in part, ❌ is accepted and does nothing.
+Many options are accepted so that build systems keep working, without doing anything yet. ✅ has the effect it has in clang, 🟡 in part, ⚠️ does nothing and `v++` warns about it, ❌ does nothing and nothing says so.
 
 | Options | | What happens |
 | --- | :---: | --- |
 | **Debugging** | | |
 | `-g`, `-gdwarf-4`, `-gdwarf-5` | ✅ | gdb shows lines, variables, types and backtraces |
 | `-g1`, `-gline-tables-only` | 🟡 | the same full debug info as `-g` |
-| `-gsplit-dwarf`, `-gz` | ❌ | no `.dwo` file; nothing is compressed |
+| `-gsplit-dwarf` | ⚠️ | no `.dwo` file |
+| `-gz` | ❌ | nothing is compressed |
 | **Sanitizers and hardening** | | |
-| `-fsanitize=address`, `thread`, `memory`, `leak` | ❌ | no checks |
-| `-fsanitize=undefined` | ❌ | no checks; only `array-bounds` works, in C++ and with `-fsanitize-trap=array-bounds` |
+| `-fsanitize=address`, `thread`, `memory`, `leak` | ⚠️ | no checks |
+| `-fsanitize=undefined` | ⚠️ | no checks; only `array-bounds` works, in C++ and with `-fsanitize-trap=array-bounds` |
 | `-fstack-protector`, `-strong`, `-all` | ✅ | an overflowed buffer stops the program |
-| `-ftrivial-auto-var-init=zero` | ✅ | `=pattern` does nothing |
+| `-ftrivial-auto-var-init=zero` | ✅ | `=pattern` does nothing, with a warning |
 | `-fcf-protection` | 🟡 | `branch` only, x86-64 |
-| `-fstack-clash-protection`, `-ftrapv`, `-mbranch-protection=` | ❌ | |
+| `-fstack-clash-protection`, `-ftrapv`, `-fzero-call-used-regs=` | ⚠️ | |
+| `-mbranch-protection=` | ⚠️ | arm64; an error on x86-64 |
 | **Optimization** | | |
 | `-O0` to `-O3`, `-Oz` | ✅ | `-O3` is `-O2` |
 | `-Os` | 🟡 | same size as `-O2` in the samples tried |
 | `-march=`, `-mavx2` and similar | ✅ | `-mtune=` changed nothing in the samples tried |
 | `-ffast-math` | 🟡 | defines the macros; no faster code in the samples tried |
 | `-Ofast` | 🟡 | the same as `-O3`, without `-ffast-math` |
-| `-flto`, `-flto=thin` | ❌ | writes ordinary objects |
-| `-fprofile-generate`, `-fprofile-use=` | ❌ | no profile is written or read |
+| `-flto`, `-flto=thin` | ⚠️ | writes ordinary objects |
+| `-fprofile-generate`, `-fprofile-use=` | ⚠️ | no profile is written or read |
 | `-fwrapv`, `-fno-strict-aliasing`, `-fno-builtin` | ✅ | |
 | **Instrumentation** | | |
-| `--coverage`, `-fprofile-instr-generate`, `-pg` | ❌ | no data files |
+| `--coverage`, `-fprofile-instr-generate`, `-pg` | ⚠️ | no data files |
 | `-finstrument-functions` | ✅ | |
-| `-ftime-trace`, `-save-temps`, `-emit-llvm` | ❌ | no such files; there is no LLVM IR to write |
+| `-ftime-trace`, `-save-temps`, `-emit-llvm` | ⚠️ | no such files; there is no LLVM IR to write |
 | **Language** | | |
 | `-std=` | ✅ | C89 to C23, C++98 to C++26; see above for what is missing |
 | `-fno-exceptions`, `-fno-rtti` | ✅ | |
-| `-fopenmp` | ❌ | pragmas are ignored and `_OPENMP` is not defined, so programs run on one thread |
+| `-fopenmp` | ⚠️ | pragmas are ignored and `_OPENMP` is not defined, so programs run on one thread |
 | `-fmodules` | ❌ | |
 | **Warnings** | | |
 | `-Wall`, `-Wextra`, `-Weverything` in C | 🟡 | many of clang's warnings, but not `-Wformat` or `-Wsign-compare` |
@@ -115,15 +117,17 @@ Many options are accepted so that build systems keep working, without doing anyt
 | `-Werror`, `-Werror=NAME`, `-w` | ✅ | for the warnings there are |
 | **Objects and linking** | | |
 | `-fPIC`, `-fPIE`, `-shared`, `-static`, `-no-pie` | ✅ | no `-shared` on arm64 Linux |
-| `-static-pie` | ❌ | makes an ordinary dynamic program |
+| `-static-pie` | ⚠️ | makes an ordinary dynamic program |
 | `-fvisibility=`, `-ffunction-sections` with `-Wl,--gc-sections` | ✅ | |
 | `-fuse-ld=` | ❌ | always vroom's own linker |
-| `-fcommon`, `-falign-functions=` | ❌ | |
+| `-fcommon` | ⚠️ | in C; C++ has nothing it applies to |
+| `-falign-functions=` | ❌ | |
 | **Builds** | | |
 | `-MD`, `-MMD`, `-MP`, `-MF`, `@file` | ✅ | |
 | `-include-pch` | ✅ | with headers precompiled by `v++` |
 | `-MJ`, `-print-file-name=`, `-dumpmachine` | ❌ | the last two fail with an error |
 
+- **The warnings** are clang's group `-Wunused-command-line-argument`: `-Werror` makes them errors, and `-Wno-unused-command-line-argument` or `-Qunused-arguments` turns them off.
 - **Unknown options:** most misspelled or unknown `-f` and `-W` options are accepted silently, where clang reports them. An unknown `-m` option is an error on x86-64.
 - **How this was checked:** 2026-12-28 on x86-64 Linux, by running small programs or comparing the generated code with and without the option, not by looking at which options the driver knows. arm64 was checked for a few code generation options only, and macOS and Windows not at all.
 
@@ -151,9 +155,8 @@ The arm64 Linux kernel compiled and booted Debian in November 2026. That has not
 
 Open pull requests, not in `main`:
 
-- **Faster code:** closing the gap to clang at `-O2` on llvm-test-suite ([#1757](https://github.com/jdahlin/vroom/pull/1757)), straight-line code in vectors ([#1761](https://github.com/jdahlin/vroom/pull/1761)), and fused multiply-adds in C and BMI's bit instructions on x86-64 ([#1758](https://github.com/jdahlin/vroom/pull/1758))
+- **Faster code:** straight-line code in vectors ([#1761](https://github.com/jdahlin/vroom/pull/1761))
 - **Faster compiles:** `vbuild --share-headers` analyses the headers that C++ files have in common once ([#1759](https://github.com/jdahlin/vroom/pull/1759))
-- **Fixes:** the order in which templates' static members are initialized ([#1763](https://github.com/jdahlin/vroom/pull/1763))
 - **WebAssembly:** wasm32 and wasm64 as targets, for C and C++ ([#1732](https://github.com/jdahlin/vroom/pull/1732))
 
 [TODO.md](TODO.md) has the known defects, and [doc/PLAN-release.md](doc/PLAN-release.md) what 1.0 needs.
