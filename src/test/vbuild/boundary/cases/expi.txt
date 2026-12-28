@@ -1,0 +1,36 @@
+an explicit instantiation names a function template that is overloaded later
+//--- all.h
+#include "b.h"
+#include "a.h"
+#include "c.h"
+//--- b.h
+#pragma once
+namespace n {
+template <class T> int g(T) { return 1; }
+} // namespace n
+//--- a.h
+#pragma once
+#include "b.h"
+namespace n {
+template int g(int *);
+}
+inline int go() {
+    static int i;
+    return n::g(&i);
+}
+//--- c.h
+#pragma once
+#include "b.h"
+namespace n {
+template <class T> int g(T *) { return 2; }
+} // namespace n
+//--- u1.cpp
+// missed
+#include "c.h"
+#include "a.h"
+int f() { return go(); }
+//--- u2.cpp
+// shared
+#include "a.h"
+#include "c.h"
+int f() { return go(); }

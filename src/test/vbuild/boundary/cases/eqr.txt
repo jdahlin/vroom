@@ -1,0 +1,48 @@
+reversed and rewritten candidates
+//--- all.h
+#include "a.h"
+#include "b.h"
+//--- b.h
+#pragma once
+inline __attribute__((noinline)) int ua() {
+    A a{};
+    return (W{} == a) + (W{} < a) + (W{} != a);
+}
+//--- a.h
+#pragma once
+struct A {
+    int x;
+};
+struct W {};
+bool operator==(A, W);
+int operator<=>(A, W);
+//--- u1.cpp
+// missed
+#include "a.h"
+bool operator==(W, A);
+#include "b.h"
+int f() { return ua(); }
+//--- u2.cpp
+// missed
+#include "a.h"
+bool operator<(W, A);
+#include "b.h"
+int f() { return ua(); }
+//--- u3.cpp
+// missed
+#include "a.h"
+template <class T> bool operator==(W, T);
+#include "b.h"
+int f() { return ua(); }
+//--- u4.cpp
+// failed
+#include "a.h"
+bool operator!=(A, W);
+#include "b.h"
+int f() { return ua(); }
+//--- u5.cpp
+// missed
+#include "a.h"
+bool operator!=(W, A);
+#include "b.h"
+int f() { return ua(); }

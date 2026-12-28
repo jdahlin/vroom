@@ -1,0 +1,19 @@
+__LINE__ and __FILE__ of default arguments, and #line
+//--- all.h
+#include "a.h"
+//--- a.h
+#pragma once
+inline __attribute__((noinline)) int va(int l = __builtin_LINE()) {
+    return l + __LINE__;
+}
+inline const char *fn(const char *s = __builtin_FILE()) { return s; }
+#define LL va()
+//--- u1.cpp
+// shared
+#line 300 "zz.cpp"
+#include "a.h"
+int f() { return LL + *fn(); }
+//--- u2.cpp
+// shared
+#include "a.h"
+int f() { return LL + *fn() + va(); }

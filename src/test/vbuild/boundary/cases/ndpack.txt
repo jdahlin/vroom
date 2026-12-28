@@ -1,0 +1,39 @@
+a pack that is not deduced is empty, and its parameter takes a conversion
+//--- all.h
+#include "b.h"
+#include "a.h"
+#include "c.h"
+//--- b.h
+#pragma once
+namespace x {
+struct A {
+    int v;
+};
+template <class T> struct I {
+    using type = T;
+};
+template <class... T> struct X {
+    X(const A &) {}
+};
+inline int h(...) { return 1; }
+} // namespace x
+//--- a.h
+#pragma once
+#include "b.h"
+inline int go() { return h(x::A{}); }
+//--- c.h
+#pragma once
+#include "b.h"
+namespace x {
+template <class... T> int h(X<typename I<T>::type...>) { return 2; }
+} // namespace x
+//--- u1.cpp
+// missed
+#include "c.h"
+#include "a.h"
+int f() { return go(); }
+//--- u2.cpp
+// shared
+#include "a.h"
+#include "c.h"
+int f() { return go(); }

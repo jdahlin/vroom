@@ -1,0 +1,111 @@
+a function declared by the unit before the header, with another linkage
+//--- all.h
+#include "a.h"
+//--- a.h
+#pragma once
+inline __attribute__((noinline)) int g(int x) { return x + 1; }
+int ext(int);
+inline int va() { return g(3) + ext(4); }
+//--- u1.cpp
+// failed
+extern "C" int g(int);
+#include "a.h"
+int f() { return va() + g(5); }
+//--- u2.cpp
+// failed
+static int g(int);
+#include "a.h"
+int f() { return va() + g(5); }
+//--- u3.cpp
+// missed
+int g(int) asm("lbl");
+#include "a.h"
+int f() { return va() + g(5); }
+//--- u4.cpp
+// missed
+__attribute__((visibility("hidden"))) int g(int);
+#include "a.h"
+int f() { return va() + g(5); }
+//--- u5.cpp
+// shared
+[[deprecated]] int g(int);
+#include "a.h"
+int f() { return va() + g(5); }
+//--- u6.cpp
+// missed
+__attribute__((weak)) int g(int);
+#include "a.h"
+int f() { return va() + g(5); }
+//--- u7.cpp
+// failed
+extern "C" int ext(int);
+#include "a.h"
+int f() { return va() + g(5); }
+//--- u8.cpp
+// shared
+__attribute__((const)) int ext(int);
+#include "a.h"
+int f() { return va() + g(5); }
+//--- u9.cpp
+// failed
+int ext(int) noexcept;
+#include "a.h"
+int f() { return va() + g(5); }
+//--- u10.cpp
+// missed
+inline int ext(int x) { return x * 2; }
+#include "a.h"
+int f() { return va() + g(5); }
+//--- u11.cpp
+// missed
+__attribute__((weak)) int ext(int);
+#include "a.h"
+int f() { return va() + g(5); }
+//--- u12.cpp
+// missed
+int ext(short);
+#include "a.h"
+int f() { return va() + g(5); }
+//--- u13.cpp
+// missed
+int g(char);
+int ext(char);
+#include "a.h"
+int f() { return va() + g(5); }
+//--- u14.cpp
+// failed
+static int ext(int);
+static int ext(int) { return 3; }
+#include "a.h"
+int f() { return va() + g(5); }
+//--- u15.cpp
+// missed
+__attribute__((section("zz"))) int g(int);
+#include "a.h"
+int f() { return va() + g(5); }
+//--- u16.cpp
+// missed
+__attribute__((alias("tgt"))) int ext(int);
+extern "C" int tgt(int) { return 0; }
+#include "a.h"
+int f() { return va() + g(5); }
+//--- u17.cpp
+// failed
+int ext(int, int = 3);
+#include "a.h"
+int f() { return va() + g(5); }
+//--- u18.cpp
+// failed
+namespace g {}
+#include "a.h"
+int f() { return va() + g(5); }
+//--- u19.cpp
+// failed
+constexpr int ext(int);
+#include "a.h"
+int f() { return va() + g(5); }
+//--- u20.cpp
+// missed
+int ext(int) asm("lbl2");
+#include "a.h"
+int f() { return va() + g(5); }

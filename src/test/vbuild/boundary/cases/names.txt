@@ -1,0 +1,46 @@
+the name called is pasted by a macro, or found in the namespace of the call
+//--- all.h
+#include "a.h"
+#include "b.h"
+//--- b.h
+#pragma once
+inline __attribute__((noinline)) int ua() { return CALL(1); }
+namespace q {
+inline __attribute__((noinline)) int uq() { return pick(1); }
+} // namespace q
+//--- a.h
+#pragma once
+#define CALL(x) pi##ck(x)
+int pick(long);
+int count(long);
+//--- u1.cpp
+// missed
+#include "a.h"
+int pick(int);
+#include "b.h"
+int f() { return ua(); }
+//--- u2.cpp
+// missed
+#include "a.h"
+namespace q {
+int pick(int);
+}
+#include "b.h"
+int f() { return q::uq(); }
+//--- u3.cpp
+// missed
+#include "a.h"
+extern "C++" {
+int pick(int);
+}
+#include "b.h"
+int f() { return ua(); }
+//--- u4.cpp
+// missed
+#include "a.h"
+namespace q {
+enum E { other };
+int (*pick)(int);
+} // namespace q
+#include "b.h"
+int f() { return q::uq(); }

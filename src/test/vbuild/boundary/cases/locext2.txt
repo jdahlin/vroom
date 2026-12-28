@@ -1,0 +1,21 @@
+... and their use
+//--- all.h
+extern "C" {
+#include "a.h"
+}
+//--- a.h
+#pragma once
+struct A {
+    static int f() {
+        extern int gg();
+        extern int vv;
+        return gg() + vv;
+    }
+};
+//--- u2.cpp
+// missed
+#include "a.h"
+int f() { return A::f(); }
+//--- u0.cpp
+// shared
+#include "all.h"

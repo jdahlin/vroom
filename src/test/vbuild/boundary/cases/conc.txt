@@ -1,0 +1,50 @@
+concepts and variable templates of a class the unit completes
+//--- all.h
+#include "a.h"
+//--- a.h
+#pragma once
+template <class T>
+concept Full = requires { sizeof(T); };
+template <class T> constexpr bool full = Full<T>;
+struct F;
+struct F2;
+inline __attribute__((noinline)) int q() { return full<F> ? 1 : 2; }
+template <class T>
+concept HasH = requires(T t) { hh(t); };
+namespace n {
+struct Z {};
+} // namespace n
+inline __attribute__((noinline)) int q2() { return HasH<n::Z> ? 1 : 2; }
+int pk(auto);
+int pk(HasH auto);
+inline int q3() { return pk(n::Z{}); }
+//--- u1.cpp
+// missed
+struct F {};
+#include "a.h"
+int f() { return q() + q2() + q3(); }
+//--- u2.cpp
+// missed
+#include "a.h"
+struct F {};
+int f() { return q() + full<F>; }
+//--- u3.cpp
+// missed
+namespace n {
+struct Z;
+int hh(Z);
+} // namespace n
+#include "a.h"
+int f() { return q2() + q3(); }
+//--- u4.cpp
+// missed
+#include "a.h"
+namespace n {
+int hh(Z);
+}
+int f() { return q2() + q3() + HasH<n::Z>; }
+//--- u5.cpp
+// shared
+#include "a.h"
+struct F2 {};
+int f() { return q() + full<F2> + q2(); }

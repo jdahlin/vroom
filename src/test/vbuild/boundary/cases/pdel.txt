@@ -1,0 +1,38 @@
+a placement delete for the placement new that a header has
+//--- all.h
+#include "b.h"
+#include "a.h"
+#include "c.h"
+//--- b.h
+#pragma once
+typedef __SIZE_TYPE__ Z;
+struct T {
+    T();
+};
+struct P {
+    int *p;
+};
+inline void *operator new(Z, P p) { return p.p; }
+//--- a.h
+#pragma once
+#include "b.h"
+inline T *go2(int *q) { return new (P{q}) T; }
+inline int go() {
+    static int i;
+    return go2(&i) != 0;
+}
+//--- c.h
+#pragma once
+#include "b.h"
+extern int cnt;
+inline void operator delete(void *, P) noexcept { ++cnt; }
+//--- u1.cpp
+// missed
+#include "c.h"
+#include "a.h"
+int f() { return go(); }
+//--- u2.cpp
+// shared
+#include "a.h"
+#include "c.h"
+int f() { return go(); }

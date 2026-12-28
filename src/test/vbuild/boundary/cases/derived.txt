@@ -1,0 +1,25 @@
+the unit gives a class the base that a call converts to
+//--- all.h
+#include "a.h"
+#include "b.h"
+//--- b.h
+#pragma once
+inline __attribute__((noinline)) int ub(Dv *d) { return cv(d); }
+//--- a.h
+#pragma once
+struct Dv;
+int cv(const void *);
+struct B1 {};
+int cv(const B1 *);
+//--- u1.cpp
+// missed
+#include "a.h"
+struct Dv : B1 {};
+#include "b.h"
+int f(Dv *d) { return ub(d); }
+//--- u2.cpp
+// shared
+#include "a.h"
+#include "b.h"
+struct Dv : B1 {};
+int f(Dv *d) { return ub(d); }

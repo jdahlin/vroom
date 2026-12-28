@@ -1,0 +1,31 @@
+the unit specializes what the header has used
+//--- all.h
+#include "a.h"
+//--- a.h
+#pragma once
+template <class T> int lt(T);
+inline __attribute__((noinline)) int ua() { return lt(2); }
+template <class T> struct LS;
+template <class T> int vv = 1;
+inline __attribute__((noinline)) int ub() { return vv<int>; }
+//--- u1.cpp
+// failed
+#include "a.h"
+template <> int lt(int) { return 6; }
+int f() { return ua(); }
+//--- u2.cpp
+// failed
+#include "a.h"
+template <> int lt<int>(int);
+int f() { return ua(); }
+//--- u3.cpp
+// failed
+#include "a.h"
+template <> int vv<int> = 4;
+int f() { return ub(); }
+//--- u4.cpp
+// missed
+#include "a.h"
+template <class T> int lt(T) { return 3; }
+template int lt<int>(int);
+int f() { return ua(); }

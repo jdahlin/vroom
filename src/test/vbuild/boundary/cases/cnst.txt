@@ -1,0 +1,44 @@
+a constexpr function and specializations the unit has
+//--- all.h
+#include "a.h"
+//--- a.h
+#pragma once
+constexpr int cf(int);
+template <int N> struct K {
+    static constexpr int v = N;
+};
+inline __attribute__((noinline)) int q() { return K<sizeof(int)>::v; }
+static_assert(!__is_base_of(int, int));
+struct D;
+template <class T> struct Tr {
+    static constexpr int v = 1;
+};
+inline __attribute__((noinline)) int q3() { return Tr<D>::v; }
+//--- u1.cpp
+// shared
+constexpr int cf(int x) { return x; }
+#include "a.h"
+int f() { return q() + cf(3); }
+//--- u2.cpp
+// shared
+#include "a.h"
+template <> struct Tr<int> {
+    static constexpr int v = 2;
+};
+int f() { return q3() + Tr<int>::v; }
+//--- u3.cpp
+// shared
+#include "a.h"
+template <class T> struct Tr<T *> {
+    static constexpr int v = 2;
+};
+int f() { return q3() + Tr<int *>::v; }
+//--- u4.cpp
+// missed
+template <class T> struct Tr;
+struct D;
+template <> struct Tr<D> {
+    static constexpr int v = 7;
+};
+#include "a.h"
+int f() { return q3(); }

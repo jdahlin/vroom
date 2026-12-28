@@ -1,0 +1,23 @@
+the unit gives the bound of an array that the header has asked the type of
+//--- all.h
+#include "b.h"
+#include "a.h"
+//--- b.h
+#pragma once
+extern int arr[];
+template <class T> constexpr int is(T &) { return 1; }
+template <int N> constexpr int is(int (&)[N]) { return N; }
+//--- a.h
+#pragma once
+#include "b.h"
+inline int go() { return is(arr); }
+//--- u1.cpp
+// missed
+#include "b.h"
+extern int arr[5];
+#include "a.h"
+int f() { return go(); }
+//--- u2.cpp
+// shared
+#include "a.h"
+int f() { return go(); }

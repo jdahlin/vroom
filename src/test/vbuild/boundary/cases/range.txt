@@ -1,0 +1,33 @@
+begin of a range-based for
+//--- all.h
+#include "a.h"
+#include "b.h"
+//--- b.h
+#pragma once
+inline __attribute__((noinline)) int ua(n::R r) {
+    int s = 0;
+    for (int x : r)
+        s += x;
+    return s;
+}
+//--- a.h
+#pragma once
+namespace n {
+struct R {
+    int *b;
+    int *e;
+};
+template <class T> int *begin(const T &r) { return r.b; }
+template <class T> int *end(const T &r) { return r.e; }
+} // namespace n
+//--- u1.cpp
+// missed
+#include "a.h"
+namespace n {
+int *begin(const R &);
+}
+#include "b.h"
+int f() { return ua({}); }
+//--- u0.cpp
+// shared
+#include "all.h"

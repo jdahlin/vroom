@@ -1,0 +1,33 @@
+a call with explicit template arguments, and a template that takes them
+//--- all.h
+#include "b.h"
+#include "a.h"
+#include "c.h"
+//--- b.h
+#pragma once
+namespace x {
+struct A {
+    int v;
+};
+template <class U, class T> int e(const T &) { return 1; }
+} // namespace x
+//--- a.h
+#pragma once
+#include "b.h"
+inline int go() { return x::e<int>(x::A{}); }
+//--- c.h
+#pragma once
+#include "b.h"
+namespace x {
+template <class U> int e(const A &) { return 2; }
+} // namespace x
+//--- u1.cpp
+// missed
+#include "c.h"
+#include "a.h"
+int f() { return go(); }
+//--- u2.cpp
+// shared
+#include "a.h"
+#include "c.h"
+int f() { return go(); }

@@ -1,0 +1,25 @@
+the unit gives the constant value of a variable that a header asks for
+//--- all.h
+#include "b.h"
+#include "a.h"
+//--- b.h
+#pragma once
+extern const int n;
+extern int arr[];
+template <class T> constexpr int k(T) {
+    return __builtin_constant_p(n) ? 1 : 2;
+}
+//--- a.h
+#pragma once
+#include "b.h"
+inline int go() { return k(0); }
+//--- u1.cpp
+// missed
+#include "b.h"
+const int n = 5;
+#include "a.h"
+int f() { return go(); }
+//--- u2.cpp
+// shared
+#include "a.h"
+int f() { return go(); }

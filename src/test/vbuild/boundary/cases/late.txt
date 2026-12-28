@@ -1,0 +1,25 @@
+the unit gives a function a default argument before the header
+//--- all.h
+#include "b.h"
+#include "a.h"
+//--- b.h
+#pragma once
+struct A {
+    int v;
+};
+int g(const A &, int);
+template <class T> int g(const T &) { return 1; }
+//--- a.h
+#pragma once
+#include "b.h"
+inline int go() { return g(A{}); }
+//--- u1.cpp
+// missed
+#include "b.h"
+int g(const A &, int = 3);
+#include "a.h"
+int f() { return go(); }
+//--- u2.cpp
+// shared
+#include "a.h"
+int f() { return go(); }

@@ -1,0 +1,32 @@
+a partial specialization that matches comes before the use
+//--- all.h
+#include "b.h"
+#include "a.h"
+#include "c.h"
+//--- b.h
+#pragma once
+struct A {};
+template <class T> struct D {};
+template <class... T> struct C {
+    static const int v = 1;
+};
+//--- a.h
+#pragma once
+#include "b.h"
+inline int go() { return C<D<A>, D<int>>::v; }
+//--- c.h
+#pragma once
+#include "b.h"
+template <class T, class U> struct C<D<T>, D<U>> {
+    static const int v = 2;
+};
+//--- u1.cpp
+// missed
+#include "c.h"
+#include "a.h"
+int f() { return go(); }
+//--- u2.cpp
+// shared
+#include "a.h"
+#include "c.h"
+int f() { return go(); }

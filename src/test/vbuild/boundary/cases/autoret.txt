@@ -1,0 +1,35 @@
+friends defined in a class, declared before it or after
+//--- all.h
+#include "a.h"
+//--- a.h
+#pragma once
+template <class T> struct TS {};
+inline auto ar() { return TS<int>(); }
+struct HF {
+    friend int hf(HF) { return 1; }
+    friend auto operator<=>(const HF &, const HF &) = default;
+};
+inline bool cmp() { return true; }
+//--- u1.cpp
+// failed
+#include "a.h"
+int hf(HF);
+int f() { return hf(HF{}); }
+//--- u2.cpp
+// failed
+struct HF;
+int hf(HF);
+#include "a.h"
+int f() { return hf(HF{}); }
+//--- u3.cpp
+// failed
+struct HF;
+extern "C" int hf(HF);
+#include "a.h"
+int f() { return hf(HF{}); }
+//--- u4.cpp
+// failed
+struct HF;
+static int hf(HF);
+#include "a.h"
+int f() { return hf(HF{}); }

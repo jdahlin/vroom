@@ -1,0 +1,35 @@
+an operator in a template, whose operands' namespaces do not have it
+//--- all.h
+#include "b.h"
+#include "a.h"
+//--- b.h
+#pragma once
+namespace x {
+struct A {
+    operator int() const { return 1; }
+};
+} // namespace x
+namespace y {
+struct B {
+    operator int() const { return 2; }
+};
+} // namespace y
+//--- a.h
+#pragma once
+namespace t {
+template <class T, class S> inline __attribute__((noinline)) int eq(T a, S b) {
+    return a == b;
+}
+} // namespace t
+//--- u1.cpp
+// missed
+#include "b.h"
+bool operator==(x::A, y::B);
+#include "a.h"
+int f() { return t::eq(x::A{}, y::B{}); }
+//--- u2.cpp
+// shared
+#include "b.h"
+#include "a.h"
+bool operator==(x::A, y::B);
+int f() { return t::eq(x::A{}, y::B{}); }

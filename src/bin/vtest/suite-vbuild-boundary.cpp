@@ -60,6 +60,8 @@
  *   time-limit, killed-child, killed-server, stopped-child, stopped-server   slow-*.cpp with slow.h:
  *               --shared-time-limit=1 or a command of the build ends a compile, or the server, or stops it, and the build is still the compiles alone
  *   differs     differs-*.cpp with differs.h, one of which has __TIME__: --verify-shared fails the build
+ *   case-NAME   cases/NAME.txt, a build in one file (case_units): all.h, a.h, b.h, c.h and the units, in which
+ *               something is looked for before, or after, what another file or the unit has of it
  * A build is run at -j 1, and at -j 6 with --verify-shared, which leaves the output of the compile alone in place:
  * the first run is the one that compares what a child wrote.
  */
@@ -135,6 +137,7 @@ struct Build {
     };
     Disturbed disturbed = Disturbed::No;
     char *directory = nullptr;
+    char *headers = nullptr; /* where the -include file's own are */
 };
 
 bool stops(const Build &build)
@@ -193,7 +196,7 @@ void flags_of(const Build &build, const Unit &unit,
     if (build.added) {
         /* (a file beside the unit is found by the search path too) */
         flags->push_back(text_dup("-I"));
-        flags->push_back(text_dup(suite.fixtures));
+        flags->push_back(text_dup(build.headers));
         return;
     }
     flags->push_back(text_dup("-include"));
@@ -571,6 +574,13 @@ char *first_word(const char *source)
     return word;
 }
 
+/* the unit's result, of the first word of its first comment, and its flags */
+void unit_expects(Unit *unit, const char *source)
+{
+    unit->expect = first_word(source);
+    directive_words(source, "boundary-flags", &unit->flags);
+}
+
 /* a fixture build: NAME-*.cpp with NAME.h */
 void fixture_units(Build *build, const char *name)
 {
@@ -587,8 +597,7 @@ void fixture_units(Build *build, const char *name)
         unit.prefix = text_format("%s/%s.h", suite.fixtures, name);
         size_t size = 0;
         char *source = file_text(unit.source, &size);
-        unit.expect = first_word(source);
-        directive_words(source, "boundary-flags", &unit.flags);
+        unit_expects(&unit, source);
         unit.after = !strcmp(unit.expect, "after");
         if (unit.after || !strcmp(unit.expect, "before")) {
             free(unit.expect);
@@ -599,6 +608,56 @@ void fixture_units(Build *build, const char *name)
         free(source);
         build->units.push_back(unit);
     }
+}
+
+/* the build of cases/NAME.txt: what the case is, then its files, each behind
+   a line `//--- FILE`; all.h is the -include file; false when it cannot be
+   written */
+bool case_units(Build *build, const char *name)
+{
+    constexpr const char *marker = "//--- ";
+    char *path = text_format("%s/cases/%s.txt", suite.fixtures, name);
+    size_t size = 0;
+    char *text = file_text(path, &size);
+    free(path);
+    if (!text)
+        return false;
+    build->headers = build->directory;
+    char *at = strstr(text, marker);
+    bool written = at;
+    while (at && written) {
+        char *file = at + strlen(marker);
+        char *body = strchr(file, '\n');
+        if (!body)
+            break;
+        *body++ = 0;
+        at = strstr(body, marker);
+        if (at)
+            *at = 0;
+        char *to = text_format("%s/%s", build->directory, file);
+        FILE *f = fopen(to, "w");
+        written = f && fputs(body, f) >= 0;
+        if (f)
+            fclose(f);
+        if (at)
+            *at = *marker;
+        if (!strstr(file, ".cpp")) {
+            free(to);
+            continue;
+        }
+        Unit unit;
+        unit.source = to;
+        unit.name = text_dup(file);
+        unit.prefix = text_format("%s/all.h", build->directory);
+        if (at)
+            *at = 0;
+        unit_expects(&unit, body);
+        if (at)
+            *at = *marker;
+        build->units.push_back(unit);
+    }
+    free(text);
+    return written;
 }
 
 /* the tests of src/test/cxx/run by their #include lines: a file P for each
@@ -760,6 +819,9 @@ constexpr std::array<Kind, 41> kinds = {{
     {.tag = "chosen", .fixtures = "chosen", .how = How::Chosen},
 }};
 
+constexpr const char *case_tag = "case-";
+constexpr Kind a_case = {.tag = "case", .fixtures = "cases", .how = How::Added};
+
 char *judge_build(void *, const Instance &instance)
 {
     Build build;
@@ -768,9 +830,14 @@ char *judge_build(void *, const Instance &instance)
     if (!port::tree_make(build.directory))
         return text_format("cannot make %s", build.directory);
     const bool run = !strcmp(build.tag, "cxx-run");
-    const Kind *kind = kinds.data();
-    while (strcmp(kind->tag, build.tag))
-        kind++;
+    const bool one = starts_with(build.tag, case_tag);
+    build.headers = suite.fixtures;
+    const Kind *kind = &a_case;
+    if (!one) {
+        kind = kinds.data();
+        while (strcmp(kind->tag, build.tag))
+            kind++;
+    }
     build.linked = kind->how == How::Linked;
     build.restored =
         kind->how == How::Restored || kind->how == How::RestoredDirectory;
@@ -799,6 +866,9 @@ char *judge_build(void *, const Instance &instance)
     if (run) {
         build.quiet = true;
         run_units(&build);
+    } else if (one) {
+        if (!case_units(&build, build.tag + strlen(case_tag)))
+            return text_format("%s: cannot write its files", build.tag);
     } else {
         fixture_units(&build, kind->fixtures);
     }
@@ -858,6 +928,14 @@ int run_vbuild_boundary(const Host &h, const Options &o)
     Collector collector;
     for (const Kind &kind : kinds)
         collector.test(kind.tag);
+    char *cases = text_format("%s/cases", suite.fixtures);
+    const std::array<const char *, 1> suffixes = {".txt"};
+    common::vector<char *> files;
+    files_below(cases, suffixes.data(), 1, &files);
+    for (char *file : files) {
+        file[strlen(file) - strlen(suffixes[0])] = 0;
+        collector.test(text_format("%s%s", case_tag, file));
+    }
     return collector_run("vbuild-boundary", collector, judge_build, nullptr, o);
 }
 

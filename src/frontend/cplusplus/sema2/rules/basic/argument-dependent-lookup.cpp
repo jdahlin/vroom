@@ -324,7 +324,10 @@ Context::SearchedWith ArgumentDependentLookup::searched_operands(
     Context &context, CheckedSpan<const Expression> operands)
 {
     Context::SearchedWith searched = {.count = operands.size()};
+    /* (what is asked to tell it is no question of the unit's) */
+    context.aside(true);
     const auto told = told_operands(context, operands);
+    context.aside(false);
     uint32_t i = 0;
     for (Expression operand : operands) {
         if (i == told.size())

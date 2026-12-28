@@ -1,0 +1,75 @@
+attributes on a declaration before the header's
+//--- all.h
+#include "a.h"
+//--- a.h
+#pragma once
+struct S;
+struct S {
+    char c;
+    long l;
+    int m();
+};
+inline __attribute__((noinline)) int ua() { return sizeof(S); }
+enum class En;
+enum class En { a };
+void ex(int);
+inline __attribute__((noinline)) void ue() { ex(1); }
+//--- u1.cpp
+// missed
+struct __attribute__((packed)) S;
+#include "a.h"
+int f() { return ua(); }
+//--- u2.cpp
+// missed
+struct __attribute__((aligned(64))) S;
+#include "a.h"
+int f() { return ua(); }
+//--- u3.cpp
+// failed
+struct __attribute__((ms_struct)) S;
+#include "a.h"
+int f() { return ua(); }
+//--- u4.cpp
+// missed
+struct __attribute__((visibility("hidden"))) S;
+#include "a.h"
+int f() { return ua(); }
+//--- u5.cpp
+// missed
+struct __attribute__((trivial_abi)) S;
+#include "a.h"
+int f() { return ua(); }
+//--- u6.cpp
+// shared
+struct __attribute__((may_alias)) S;
+#include "a.h"
+int f() { return ua(); }
+//--- u7.cpp
+// missed
+struct [[gnu::packed]] S;
+#include "a.h"
+int f() { return ua(); }
+//--- u8.cpp
+// failed
+[[noreturn]] void ex(int);
+#include "a.h"
+int f() {
+    ue();
+    return 1;
+}
+//--- u9.cpp
+// failed
+__attribute__((nothrow)) void ex(int);
+#include "a.h"
+int f() {
+    ue();
+    return 1;
+}
+//--- u10.cpp
+// missed
+__attribute__((visibility("hidden"))) void ex(int);
+#include "a.h"
+int f() {
+    ue();
+    return 1;
+}

@@ -1,0 +1,56 @@
+overloaded operators the unit has before the header
+//--- all.h
+#include "a.h"
+#include "b.h"
+//--- b.h
+#pragma once
+inline __attribute__((noinline)) int ua() {
+    A a;
+    return (a + 1) + (a < 2) + (-a) + (a && a) + (a, a) + (&a != 0);
+}
+//--- a.h
+#pragma once
+struct A {
+    operator int() const;
+};
+struct B {};
+int operator+(A, int);
+bool operator<(A, int);
+//--- u1.cpp
+// missed
+#include "a.h"
+int operator+(A, long);
+int operator+(A, A);
+int operator+(B, int);
+#include "b.h"
+int f() { return ua(); }
+//--- u2.cpp
+// shared
+#include "a.h"
+int operator<=>(A, B);
+#include "b.h"
+int f() { return ua(); }
+//--- u3.cpp
+// missed
+#include "a.h"
+int operator-(A);
+#include "b.h"
+int f() { return ua(); }
+//--- u4.cpp
+// missed
+#include "a.h"
+int operator&&(A, A);
+#include "b.h"
+int f() { return ua(); }
+//--- u5.cpp
+// missed
+#include "a.h"
+int operator,(A, A);
+#include "b.h"
+int f() { return ua(); }
+//--- u6.cpp
+// missed
+#include "a.h"
+int operator&(A);
+#include "b.h"
+int f() { return ua(); }

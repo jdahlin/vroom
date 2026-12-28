@@ -1,0 +1,36 @@
+a concept asks for a function that the unit declares before the header
+//--- all.h
+#include "a.h"
+#include "b.h"
+#include "c.h"
+//--- b.h
+#pragma once
+inline __attribute__((noinline)) int ua() { return HasH<n::Z>; }
+//--- a.h
+#pragma once
+namespace n {
+struct Z {};
+} // namespace n
+template <class T>
+concept HasH = requires(T t) { hh(t); };
+template <class T> int vv = HasH<T>;
+template <class T> inline int tf(T t) { return HasH<T> + 1; }
+//--- c.h
+#pragma once
+inline __attribute__((noinline)) int uc() { return vv<n::Z> + tf(n::Z{}); }
+//--- u1.cpp
+// missed
+#include "a.h"
+namespace n {
+int hh(Z);
+}
+#include "b.h"
+int f() { return ua(); }
+//--- u2.cpp
+// missed
+#include "a.h"
+namespace n {
+int hh(Z);
+}
+#include "c.h"
+int f() { return uc(); }

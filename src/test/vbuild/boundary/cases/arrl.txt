@@ -1,0 +1,24 @@
+... and after the header: at the end of the unit the call is ambiguous
+//--- all.h
+#include "b.h"
+#include "a.h"
+//--- b.h
+#pragma once
+extern int arr[];
+template <class T, int N> constexpr int q(T (&)[N]) { return 1; }
+template <class T> constexpr int q(T (&)[]) { return 2; }
+template <class T> int k(T) { return q<T>(arr); }
+//--- a.h
+#pragma once
+#include "b.h"
+inline int go() { return k(0); }
+//--- u1.cpp
+// failed
+#include "b.h"
+#include "a.h"
+int f() { return go(); }
+int arr[4];
+//--- u2.cpp
+// shared
+#include "a.h"
+int f() { return go(); }

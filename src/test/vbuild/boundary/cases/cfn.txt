@@ -1,0 +1,22 @@
+the unit defines the constexpr function that a header evaluates
+//--- all.h
+#include "b.h"
+#include "a.h"
+//--- b.h
+#pragma once
+constexpr int k();
+template <class T> int is(T) { return __builtin_constant_p(k()) ? 1 : 2; }
+//--- a.h
+#pragma once
+#include "b.h"
+inline int go() { return is(0); }
+//--- u1.cpp
+// missed
+#include "b.h"
+constexpr int k() { return 3; }
+#include "a.h"
+int f() { return go(); }
+//--- u2.cpp
+// shared
+#include "a.h"
+int f() { return go(); }

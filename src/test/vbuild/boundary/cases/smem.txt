@@ -1,0 +1,23 @@
+the unit defines a static data member that a header asks the value of
+//--- all.h
+#include "b.h"
+#include "a.h"
+//--- b.h
+#pragma once
+struct S {
+    static const int n;
+};
+//--- a.h
+#pragma once
+#include "b.h"
+inline int go() { return __builtin_constant_p(S::n) ? 1 : 2; }
+//--- u1.cpp
+// missed
+#include "b.h"
+const int S::n = 5;
+#include "a.h"
+int f() { return go(); }
+//--- u2.cpp
+// shared
+#include "a.h"
+int f() { return go(); }

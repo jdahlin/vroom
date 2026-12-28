@@ -1,0 +1,21 @@
+a deleted function
+//--- all.h
+#include "a.h"
+//--- a.h
+#pragma once
+struct Dl;
+inline __attribute__((noinline)) void ud(Dl *d) { delete d; }
+//--- u1.cpp
+// no-server
+struct Dl {
+    ~Dl();
+};
+#include "a.h"
+void f(Dl *d) { ud(d); }
+//--- u2.cpp
+// no-server
+#include "a.h"
+struct Dl {
+    ~Dl();
+};
+void f(Dl *d) { ud(d); }

@@ -1,0 +1,54 @@
+overloads the unit has before the header, declared or brought by using
+//--- all.h
+#include "a.h"
+//--- a.h
+#pragma once
+int pick(long);
+inline __attribute__((noinline)) int ua() { return pick(1); }
+//--- u1.cpp
+// missed
+int pick(int);
+#include "a.h"
+int f() { return ua(); }
+//--- u2.cpp
+// missed
+int pick(int, int = 3);
+#include "a.h"
+int f() { return ua(); }
+//--- u3.cpp
+// missed
+int pick(int, ...);
+#include "a.h"
+int f() { return ua(); }
+//--- u4.cpp
+// missed
+template <class T> int pick(T);
+#include "a.h"
+int f() { return ua(); }
+//--- u5.cpp
+// missed
+namespace M {
+int pick(int);
+}
+using M::pick;
+#include "a.h"
+int f() { return ua(); }
+//--- u6.cpp
+// missed
+namespace M {
+int pick(int);
+}
+using namespace M;
+#include "a.h"
+int f() { return ua(); }
+//--- u7.cpp
+// missed
+template <class... T> int pick(T...);
+#include "a.h"
+int f() { return ua(); }
+//--- u8.cpp
+// missed
+int pick(int, int = 3);
+int pick(int, int, int);
+#include "a.h"
+int f() { return ua(); }

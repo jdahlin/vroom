@@ -1,0 +1,33 @@
+... in a template
+//--- all.h
+#include "b.h"
+#include "a.h"
+#include "c.h"
+//--- b.h
+#pragma once
+struct A {
+    int v;
+};
+template <class T> struct W {
+    W(const A &) {}
+};
+template <class U> int e(...) { return 1; }
+//--- a.h
+#pragma once
+#include "b.h"
+template <class T> int in(T t) { return e<int>(t); }
+inline int go() { return in(A{}); }
+//--- c.h
+#pragma once
+#include "b.h"
+template <class T> int e(W<T>) { return 2; }
+//--- u1.cpp
+// missed
+#include "c.h"
+#include "a.h"
+int f() { return go(); }
+//--- u2.cpp
+// missed
+#include "a.h"
+#include "c.h"
+int f() { return go(); }

@@ -1,0 +1,22 @@
+block-scope declarations within the unit's linkage specification
+//--- all.h
+#include "a.h"
+//--- a.h
+#pragma once
+struct A {
+    static int f() {
+        extern int gg();
+        extern int vv;
+        return gg() + vv;
+    }
+};
+//--- u.cpp
+// missed
+extern "C" {
+#include "a.h"
+}
+int f() { return A::f(); }
+//--- u2.cpp
+// shared
+#include "a.h"
+int f() { return A::f(); }

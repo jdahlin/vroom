@@ -1,0 +1,54 @@
+inline namespaces and their attributes
+//--- all.h
+#include "a.h"
+//--- a.h
+#pragma once
+namespace n {
+inline namespace v1 {
+struct T {};
+inline int nf(T) { return 1; }
+} // namespace v1
+} // namespace n
+inline int un() { return nf(n::T()); }
+//--- u1.cpp
+// shared
+namespace n {
+inline namespace v1 {}
+namespace v2 {
+int nf(int);
+}
+using namespace v2;
+} // namespace n
+#include "a.h"
+int f() { return un(); }
+//--- u2.cpp
+// missed
+namespace n {
+inline namespace v1 __attribute__((visibility("hidden"))) {}
+} // namespace n
+#include "a.h"
+int f() { return un(); }
+//--- u3.cpp
+// missed
+namespace n __attribute__((visibility("hidden"))) {}
+#include "a.h"
+int f() { return un(); }
+//--- u4.cpp
+// missed
+namespace n {
+inline namespace [[gnu::abi_tag("zz")]] v1 {}
+} // namespace n
+#include "a.h"
+int f() { return un(); }
+//--- u5.cpp
+// shared
+#include "a.h"
+namespace n {
+inline namespace [[gnu::abi_tag("zz")]] v1 {}
+} // namespace n
+int f() { return un(); }
+//--- u6.cpp
+// failed
+namespace n [[deprecated]] {}
+#include "a.h"
+int f() { return un(); }

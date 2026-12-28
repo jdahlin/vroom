@@ -1,0 +1,40 @@
+an operator that is not viable hides the one of the scope around
+//--- all.h
+#include "b.h"
+#include "a.h"
+#include "c.h"
+//--- b.h
+#pragma once
+namespace x {
+struct A {
+    int v = 1;
+};
+} // namespace x
+struct Z {
+    int z;
+};
+constexpr int operator==(const x::A &, const x::A &) { return 7; }
+//--- a.h
+#pragma once
+#include "b.h"
+namespace t {
+inline int eq() { return x::A{} == x::A{}; }
+} // namespace t
+//--- c.h
+#pragma once
+#include "b.h"
+namespace t {
+constexpr int operator==(const Z &, const Z &) { return 3; }
+} // namespace t
+//--- u1.cpp
+// failed
+#include "b.h"
+#include "c.h"
+#include "a.h"
+int f() { return t::eq(); }
+//--- u2.cpp
+// shared
+#include "b.h"
+#include "a.h"
+#include "c.h"
+int f() { return t::eq(); }

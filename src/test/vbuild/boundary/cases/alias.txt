@@ -1,0 +1,33 @@
+an alias of a class the unit completes, in a concept and in a conversion
+//--- all.h
+#include "a.h"
+#include "b.h"
+#include "c.h"
+//--- b.h
+#pragma once
+inline __attribute__((noinline)) int ua() { return Full<Y>; }
+//--- a.h
+#pragma once
+struct S;
+using Y = S;
+Y *gy();
+struct B1 {};
+int cv(const void *);
+int cv(const B1 *);
+template <class T>
+concept Full = requires { sizeof(T); };
+//--- c.h
+#pragma once
+inline __attribute__((noinline)) int uc() { return cv(gy()); }
+//--- u1.cpp
+// missed
+#include "a.h"
+struct S {};
+#include "b.h"
+int f() { return ua(); }
+//--- u2.cpp
+// missed
+#include "a.h"
+struct S : B1 {};
+#include "c.h"
+int f() { return uc(); }

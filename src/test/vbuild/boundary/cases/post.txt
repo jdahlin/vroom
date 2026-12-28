@@ -1,0 +1,36 @@
+a postfix operator, whose second operand is not written
+//--- all.h
+#include "b.h"
+#include "a.h"
+#include "c.h"
+//--- b.h
+#pragma once
+namespace x {
+struct A {
+    int v;
+};
+template <class T> int operator++(T &, int) { return 1; }
+} // namespace x
+//--- a.h
+#pragma once
+#include "b.h"
+inline int go() {
+    x::A a{};
+    return a++;
+}
+//--- c.h
+#pragma once
+#include "b.h"
+namespace x {
+inline int operator++(A &, int) { return 2; }
+} // namespace x
+//--- u1.cpp
+// missed
+#include "c.h"
+#include "a.h"
+int f() { return go(); }
+//--- u2.cpp
+// shared
+#include "a.h"
+#include "c.h"
+int f() { return go(); }
