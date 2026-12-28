@@ -233,9 +233,10 @@ Optional<X86Builtins::Value> X86Builtins::mask_operator(const char *name,
    CRC32C) */
 X86Builtins::Value X86Builtins::checksum(Expression e)
 {
-    /* (the instruction needs sse4.2: clang refuses the call without it) */
-    if (!lowering.back_end.has_x86_feature(*lowering.building, "sse4.2"))
-        return refuse(e, "a crc32 builtin in a function without the sse4.2 "
+    /* (clang refuses the call without the feature, which sse4.2 implies and
+       crc32intrin.h's functions have alone) */
+    if (!lowering.back_end.has_x86_feature(*lowering.building, "crc32"))
+        return refuse(e, "a crc32 builtin in a function without the crc32 "
                          "target feature");
     Type data = (*std::next(e.arguments().begin())).type();
     auto width_log2 = static_cast<uint32_t>(

@@ -355,6 +355,10 @@ class TemplateRules
        instantiated when it is used so as to require it (odr-used, a
        constant's, or for the bound of its type) */
     Checked variable_named(Variable named, Location at);
+    void odr_use(Variable named, Location at);
+    bool evaluated_here();
+    void define_later(Variable used);
+    void use_of_default(Variable used, Location at);
     /* [except.spec]/13, [temp.inst]/15: the exception specification of
        `used` is needed: a specialization's is instantiated, once */
     Checked exception_needed(Function used);
