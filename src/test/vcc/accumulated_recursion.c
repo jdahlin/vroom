@@ -49,10 +49,10 @@ NI int counted(int n)
     return below + calls;
 }
 /* a return of more than 32 bits, beside a sum of 32 */
-NI unsigned long wide(unsigned long n)
+NI unsigned long long wide(unsigned long n)
 {
     if (n & 1)
-        return 0x123456789abcdefful;
+        return 0x123456789abcdeffull;
     return (unsigned)(7 + (unsigned)wide(n >> 1));
 }
 NI long difference(long n) { return n ? n - difference(n - 1) : 0; }

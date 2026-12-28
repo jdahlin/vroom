@@ -235,10 +235,10 @@ void run_declare(Test &test, const RunContext *ctx)
     test.with_runtime().with_cxx_runtime();
     test.xfail(*ctx->spec, h, o);
     /* at -O0 the object defines the symbols NAME.symbols lists (above -O0 an inlined function may be gone) */
-    /* (clang's symbols are ELF's: a Windows object is COFF, and its names are not those of the Itanium-named symbol files) */
-    /* (nor a wasm object: the files are ELF's symbol tables, and vtest reads no wasm object yet) */
+    /* (clang's symbols are ELF's: a Windows object is COFF, and its names are not those of the Itanium-named symbol
+       files; a Mach-O object has other linkages and no groups; vtest reads no wasm object yet) */
     if (!strcmp(o.level, "-O0") && !strstr(h.native_triple, "windows-msvc") &&
-        !h.wasm_bits) {
+        !expect_os && !h.wasm_bits) {
         auto stem = static_cast<int>(strrchr(path, '.') - path);
         char *symbols = text_format("%.*s.symbols", stem, path);
         if (expect_arch) {

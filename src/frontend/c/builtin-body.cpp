@@ -834,7 +834,7 @@ uint32_t flt_rounds_body_build(cc::Context *c, cc::AstQualifiedType result,
 }
 
 /* __builtin_readcyclecounter() as clang's llvm.readcyclecounter lowers it:
-   rdtsc on x86-64, the virtual counter on arm64 */
+   rdtsc on x86-64, the virtual counter on arm64, 0 on WebAssembly */
 uint32_t cycle_counter_body_build(cc::Context *c, cc::AstQualifiedType result,
                                   uint32_t loc)
 {

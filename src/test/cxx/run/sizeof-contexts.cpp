@@ -1,5 +1,5 @@
 //% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32
-//% xfail when=os:darwin bug=T-darwin-vtest
+//% skip when=os:darwin why=long double is a double
 /* [expr.sizeof] and [expr.alignof] where a constant expression is needed
    ([expr.const]): array bounds, template arguments (type and non-type),
    default template arguments, noexcept-specifiers, enumerators,

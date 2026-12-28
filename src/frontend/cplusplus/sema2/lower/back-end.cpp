@@ -589,6 +589,11 @@ void BackEnd::wasm_names(Symbol function, std::string_view import_module,
                                       import_module, import_name, export_name);
 }
 
+void BackEnd::alias(Symbol symbol, const char *name, size_t length)
+{
+    cc::ast_builder_symbol_alias(&unit, symbol.reference(), name, length);
+}
+
 void BackEnd::target_features(Symbol function, const char *features,
                               size_t length)
 {

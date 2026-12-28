@@ -24,6 +24,7 @@
 #include "port/fd.h"
 #include "arch/wasm/as/wasmas.h"
 #include "arch/wasm/features.h"
+#include "port/response-files.h"
 #include "common/attributes.h"
 #include "codegen/emit.h"
 #include "driver-internal.h"
@@ -556,7 +557,7 @@ static cc::Options job_build_cc_options(const driver::Job *job,
         .cfi = job->cfi > 0,
         /* (WebAssembly: its own exceptions, -fwasm-exceptions; no unwind tables) */
         .eh = driver::exceptions(job) && !job->ignore_exceptions &&
-              !job->darwin && !job->target_win64 &&
+              !job->target_win64 &&
               (job->target_wasm ? job->wasm_exceptions != 0 : job->cfi > 0),
         .ms_eh = driver::exceptions(job) && !job->ignore_exceptions &&
                  job->target_win64,

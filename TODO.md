@@ -1984,6 +1984,18 @@ in `src/test/cxx/run` (or the suite named) that compiles and passes.
 - An unknown `-m` option (`-mfoo`) is accepted silently, on arm64 too; clang: "unknown argument".  Validated by
   `driver-command-lines`.
 
+## Rust in CI (2026-12-27)
+
+- What needs the library of 1.97 does not run in CI, which does not fetch it: unwinding (`unwind`, `coroutine-unwinds`,
+  `clone-unwinds`), the coroutines of `coroutine-frames` and `rust-macros` (`src/tests.cmake` registers them where
+  `work/rust-src/rust-src-1.97.0` exists).  Frames without the library are `coroutine-jumps` and `src/test/vir/coroutine`.
+  *Validate:* the image of `.github/ci/Dockerfile` has the library, and `rust-run` takes it.
+- `become` with arguments in memory, or on the stack, is refused but for x86-64 System V (`src/test/rust/run/tail-calls.rs`).
+
+- On a Windows host no program of procedural macros is started (`port::process_start_connected` of
+  `src/include/host-windows/host/process.h` always fails), so `rust-depfile` drops `no-macros` and `broken-list` there.
+  *Validate:* the two cases in `src/bin/vtest/suite-rust.cpp` without their `#ifdef`.
+
 ## Left of sections on the first C++ analysis (2026-12-25)
 
 - `cmake --workflow --preset macos`'s `vlink-macho` step passes the candidate build as

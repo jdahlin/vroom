@@ -1765,8 +1765,8 @@ VPRIV void codegen_debug_compile_unit_append(
     /* COFF: a function outside .text (-ffunction-sections' .text$NAME COMDATs, a section
 			   attribute) makes the unit's pc range DW_AT_ranges, one range per function, as clang
 			   (a debugger finds the unit of an address by its ranges); not below DWARF 3.  ELF: so
-			   does a function in a COMDAT group (C++ vague linkage).  WebAssembly: a section each,
-       and an address is one within a function */
+               does a function in a COMDAT group (C++ vague linkage); Mach-O: one with a section
+       attribute.  WebAssembly: a section each, and an address is one within a function */
     bool ranges = CODEGEN_IS_WASM(c) && v >= 3;
 
     for (uint32_t i = 0; v >= 3 && i < chunk_count && !ranges; i++) {
@@ -1817,11 +1817,12 @@ VPRIV void codegen_debug_compile_unit_append(
     const char *abbreviations = debug_section_start(c, "-.Ldbg_abbrev");
     if (v >= 5)
         common::buffer_format_append(
-            tail, "\t.byte\t%u, %u\n\t.%s\t.Ldbg_abbrev\n",
-            dwarf::DW_UT_compile, address_size, offset);
+            tail, "\t.byte\t%u, %u\n\t.%s\t.Ldbg_abbrev%s\n",
+            dwarf::DW_UT_compile, address_size, offset, abbreviations);
     else
-        common::buffer_format_append(tail, "\t.%s\t.Ldbg_abbrev\n\t.byte\t%u\n",
-                                     offset, address_size);
+        common::buffer_format_append(tail,
+                                     "\t.%s\t.Ldbg_abbrev%s\n\t.byte\t%u\n",
+                                     offset, abbreviations, address_size);
     /* DW_TAG_compile_unit's attributes in the abbreviation's order (3.1.1): DW_AT_producer,
        DW_AT_language (debuggers demangle by it), DW_AT_name, DW_AT_stmt_list, DW_AT_comp_dir,
        DW_AT_low_pc, then DW_AT_high_pc or DW_AT_ranges */
@@ -1959,7 +1960,9 @@ VPRIV void codegen_debug_compile_unit_append(
 
         if (v >= 5)
             name = ".debug_rnglists";
-        common::buffer_format_append(tail, "\t.section\t%s,%s\n", name, flags);
+        common::buffer_format_append(
+            tail, "\t.section\t%s,%s\n%s", name, flags,
+            debug_section_start(c, ".Lsection_ranges:\n"));
         if (v >= 5)
             common::buffer_format_append(
                 tail,
@@ -1998,7 +2001,7 @@ VPRIV void codegen_debug_compile_unit_append(
     codegen::debug_loclists_write(&writer, tail);
     writer.location_lists.release();
     common::buffer_format_append(
-        tail, "\t.section\t.debug_line,%s\n.Lline_table_start0:\n",
-        debug_section_flags(c));
+        tail, "\t.section\t.debug_line,%s\n%s.Lline_table_start0:\n",
+        debug_section_flags(c), debug_section_start(c, ".Lsection_line:\n"));
 }
 } // namespace codegen

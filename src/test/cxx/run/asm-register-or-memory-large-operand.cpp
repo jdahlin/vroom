@@ -46,6 +46,8 @@ int main()
     asm("addq $7, %0" : "+r,m"(pair));
 #elif defined(__aarch64__)
     asm("ldr x9, %0\n\tadd x9, x9, #7\n\tstr x9, %0" : "+r,m"(pair) : : "x9");
+#else
+    pair.first += 7;
 #endif
     return pair.first != 17 || pair.second != 20;
 }

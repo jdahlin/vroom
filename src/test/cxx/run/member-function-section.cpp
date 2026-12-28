@@ -1,5 +1,5 @@
 //% skip when=os:emscripten why=wasm-ld defines no __start_ symbol of a section of code
-//% xfail when=os:darwin bug=T-darwin-vtest
+//% skip when=os:darwin why=ELF section names (Mach-O's are SEGMENT,SECTION)
 // [ext:gnu_attributes] section on a member function declared in its class
 // (abseil's LowLevelAlloc::Alloc): the definition, in the class or out of
 // it, goes into that section.

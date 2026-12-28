@@ -75,6 +75,7 @@ enum class AttributeMeaning : uint8_t {
     ImportModule,
     ImportName,
     ExportName,
+    Alias,
     Target,
     GnuInline,
     Nothrow,

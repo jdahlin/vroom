@@ -292,9 +292,11 @@ static SymbolInfo function_definition(const cc::Unit *c, uint32_t index)
 }
 
 /* the type the unit declares function symbol `reference` with */
-static bool symbol_signature(cc::Unit *c, uint32_t reference,
-                             Signature *signature)
+static bool unit_symbol_signature(cc::Unit *c, uint32_t reference,
+                                  Signature *signature)
 {
+    const bool is_32 = c->o->target == pp::PpWasm32;
+
     if (CODEGEN_REFERENCE_KIND(reference) != CodegenReferenceSymbol)
         return false;
     SymbolInfo symbol =
@@ -387,8 +389,9 @@ VPRIV void function_reference_declare(Lowering *lowering, uint32_t reference)
     Signature signature;
 
     /* (one only declared without a prototype: the type's, no parameters) */
-    if (!symbol_signature(lowering->unit, reference, &signature) &&
-        !reference_is_function(lowering, reference))
+    if (!symbol_signature(lowering, reference, &signature) &&
+        (lowering->unit->prebuilt_functions ||
+         !reference_is_function(lowering, reference)))
         fail(lowering, "the address of a function without a type");
     function_declare(lowering, reference, signature);
 }
@@ -913,12 +916,22 @@ VPRIV void call_lower(Lowering *lowering, uint32_t value)
         break;
     }
     signature_of_vir(lowering, words, &signature);
-    /* (a copy whose result nothing reads is called as if it had none) */
-    if (!signature.result && callee->op == vir::Op::Symaddr &&
+    /* (the library's copies and fill, called by a pass or the walker with
+       VIR's types: the C library's are taken in their place) */
+    const bool is_copy =
+        callee->op == vir::Op::Symaddr && !callee->b && !callee->c &&
         (callee->a == CODEGEN_FIXED_REFERENCE(CodegenLibraryMemcpy) ||
          callee->a == CODEGEN_FIXED_REFERENCE(CodegenLibraryMemmove) ||
-         callee->a == CODEGEN_FIXED_REFERENCE(CodegenLibraryMemset)))
-        signature.result = address_letter(lowering);
+         callee->a == CODEGEN_FIXED_REFERENCE(CodegenLibraryMemset)) &&
+        signature.parameters.size() == 3;
+    if (is_copy) {
+        const char address = address_letter(lowering);
+        signature.result = address;
+        for (char &parameter : signature.parameters)
+            parameter = address;
+        if (callee->a == CODEGEN_FIXED_REFERENCE(CodegenLibraryMemset))
+            signature.parameters[1] = 'i';
+    }
     /* a direct call: of a function whose type here is the call's (a call of
        another type, as of a function declared without a prototype, goes
        through the table: it works where the definition has the call's type) */
@@ -945,7 +958,7 @@ VPRIV void call_lower(Lowering *lowering, uint32_t value)
     const char *instruction = nullptr;
     if (direct && !adapted)
         instruction = math_instruction(lowering, callee->a, signature);
-    const bool tail = !adapted && !is_memset && !instruction &&
+    const bool tail = !adapted && !is_copy && !instruction &&
                       call_is_tail(lowering, value, signature);
     uint32_t pushed = 0;
     if (VIR_GROUP_KIND(words[1]) == vir::VirGroupSret) {
@@ -978,10 +991,10 @@ VPRIV void call_lower(Lowering *lowering, uint32_t value)
         }
         for (uint32_t piece = 0; piece < VIR_GROUP_PIECE_COUNT(group[0]);
              piece++) {
-            piece_push(lowering, operands[next++],
-                       group_piece_letter(lowering, group, piece));
-            if (is_memset && pushed == 1)
-                line(lowering, "i32.wrap_i64");
+            char letter = group_piece_letter(lowering, group, piece);
+            if (is_copy)
+                letter = signature.parameters[pushed];
+            piece_push(lowering, operands[next++], letter);
             pushed++;
         }
     }
@@ -1201,26 +1214,4 @@ VPRIV void variadic_argument_lower(Lowering *lowering, uint32_t value)
 }
 
 } // namespace wasm
-
-/* a function's address in a variable's initializer: the symbol is a
-   function, with the unit's type for it, to the linker too */
-VPRIV void wasm_function_type_append(cc::Unit *c, common::Buffer *b,
-                                     uint32_t reference)
-{
-    wasm::Signature signature;
-
-    if (CODEGEN_REFERENCE_KIND(reference) != CodegenReferenceSymbol)
-        return;
-    SymbolInfo symbol =
-        SymbolInfo::of(c, CODEGEN_REFERENCE_INDEX(reference), false);
-    if (symbol.kind != cc::AstSymbolFunction ||
-        KIND(c, symbol.type) != cc::AstTypeFunction)
-        return;
-    wasm::symbol_signature(c, reference, &signature);
-    common::vtext_string_append(b, "\t.functype\t");
-    codegen_reference_name_append(c, b, reference);
-    common::vtext_char_append(b, ' ');
-    wasm::signature_append(b, signature);
-    common::vtext_char_append(b, '\n');
-}
 } // namespace codegen

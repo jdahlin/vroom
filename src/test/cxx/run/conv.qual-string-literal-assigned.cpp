@@ -25,7 +25,7 @@ int main(int, char **argv)
     Named n;
     n.name = "first";
     argv[0] = "second";
-    Lower<long> x;
+    Lower<long long> x;
     printf("%s %s %d %d\n", n.name, argv[0], static_cast<int>(sizeof x.t0),
            static_cast<int>(sizeof x.t1));
     return 0;

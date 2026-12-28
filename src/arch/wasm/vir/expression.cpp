@@ -165,7 +165,7 @@ VPRIV void expressions_find(Lowering *lowering)
             if (in->op == vir::Op::Store)
                 scalar = !vector_is_wide(lowering, f->insns[in->b].type);
             const bool once = reads_once(lowering, in) && (scalar || calls);
-            vir::operand_iterator_init(&it, f, &f->insns[v], false);
+            it = vir::operand_iterator(f, &f->insns[v], false);
             while (const uint32_t *operand = vir::operand_iterator_next(&it)) {
                 if (*operand >= f->insn_count)
                     continue;

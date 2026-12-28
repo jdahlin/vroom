@@ -558,10 +558,10 @@ static void codegen_data_directives_append(CodegenContext *e, common::Buffer *b,
                     selected_2 = e->data.n - o;
                 }
                 memcpy(&w, d + o, selected_2);
-                common::vtext_string_append(
-                    b, CODEGEN_HAS_GNU_DIRECTIVES(e->compile_context)
-                           ? "\t.quad\t"
-                           : "\t.xword\t");
+                if (CODEGEN_HAS_GNU_DIRECTIVES(e->compile_context))
+                    common::vtext_string_append(b, "\t.quad\t");
+                else
+                    common::vtext_string_append(b, "\t.xword\t");
                 common::vtext_hex_prefixed_append(b, w);
                 common::vtext_char_append(b, '\n');
                 o += 8;
@@ -661,7 +661,7 @@ VPRIV bool codegen_constant_integers_read(CodegenContext *e, uint32_t s,
     /* (low index, high index, value) triples; a later one wins, as the emitter stores them */
     for (uint32_t i = 0; i < x->c; i++) {
         uint64_t low = v[3 * i], high = v[3 * i + 1];
-        cc::Value value = {};
+        cc::Value value{};
 
         if (high < first || low >= first + count)
             continue;

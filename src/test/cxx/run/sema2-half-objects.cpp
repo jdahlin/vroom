@@ -1,4 +1,5 @@
 //% skip when=os:emscripten why=WebAssembly has no _Float16 or __bf16 (clang refuses them)
+//% skip when=os:darwin why=libc++abi has no type_info of _Float16
 // std: c++20
 /* cxx-run-flags: -fexceptions */
 /* [ext:clang_float16] halves in static data, unions, structured bindings,

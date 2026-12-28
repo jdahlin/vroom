@@ -1,5 +1,4 @@
 //% skip when=os:emscripten why=a program without threads has no thread pointer there (no __tls_base)
-//% xfail when=os:darwin bug=T-darwin-vtest
 /* [ext:gnu_library_builtins], [ext:clang_builtin_functions],
    [ext:clang_atomic]: builtins with run-time operands, which the direct VIR
    builder makes itself */

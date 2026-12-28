@@ -36,6 +36,7 @@
 #include "frontend/cplusplus/c-front-end.h"
 #include "frontend/cplusplus/print.h"
 #include "frontend/cplusplus/compile.h"
+#include "frontend/sema2-x86-builtins.h"
 #include "frontend/wasm-builtins.h"
 
 namespace cplusplus
@@ -216,37 +217,6 @@ static bool is_among(CheckedSpan<const char *const> names, const char *name,
     return found != 0;
 }
 
-int64_t has_builtin(const ImplementationDefinedBehavior &b, const char *name,
-                    size_t length)
-{
-    if (is_among({builtins_not_had.data(), builtins_not_had.size()}, name,
-                 length))
-        return 0;
-    /* the table is aarch64's: an arm builtin is none on x86-64
-       (__builtin_sponentry, __builtin_arm_*), as clang answers there */
-    if (b.x86_64 &&
-        ((length == 19 && !memcmp(name, "__builtin_sponentry", 19)) ||
-         (length > 14 && !memcmp(name, "__builtin_arm_", 14))))
-        return 0;
-    if (length > 15 && !memcmp(name, "__builtin_wasm_", 15))
-        return b.wasm &&
-               memcmp(name, "__builtin_wasm_ref_",
-                      std::min<size_t>(length, 19)) &&
-               frontend::wasm_builtin_named(std::string_view(name, length));
-    /* and these are x86-64's */
-    if (b.x86_64 && !b.microsoft_abi &&
-        ((length == 18 && !memcmp(name, "__builtin_cpu_init", 18)) ||
-         (length == 16 && !memcmp(name, "__builtin_cpu_is", 16))))
-        return 1;
-    return answer(b, CheckKind::Builtin, name, length);
-}
-
-bool clang_has_builtin(const ImplementationDefinedBehavior &b, const char *name,
-                       size_t length)
-{
-    return answer(b, CheckKind::Builtin, name, length) != 0;
-}
-
 /* whether the front end implements the builtin: the C front end's table, an
    atomic builtin, or a C library function's builtin */
 static bool builtin_is_implemented(const char *name, size_t length)
@@ -302,6 +272,9 @@ static bool builtin_not_of_target(const ImplementationDefinedBehavior &b,
         size_t n = strlen(prefix);
         return length > n && !memcmp(name, prefix, n);
     };
+    if (starts("__builtin_wasm_"))
+        return !b.wasm || starts("__builtin_wasm_ref_") ||
+               !frontend::wasm_builtin_named(std::string_view(name, length));
     if (starts("__builtin_ia32_"))
         return !b.x86_64 || !b.x86_features ||
                !codegen::x86_builtin_available(name, length, *b.x86_features);
@@ -331,6 +304,8 @@ int64_t has_builtin(const ImplementationDefinedBehavior &b, const char *name,
     /* the table has the names clang was asked about; the front end's own
        tables have the rest of what it implements (__builtin_bswap32,
        __builtin_ia32_pause) */
+    if (length > 15 && !memcmp(name, "__builtin_wasm_", 15))
+        return 1;
     int64_t known = answer(b, CheckKind::Builtin, name, length);
     if (length > 15 && !memcmp(name, "__builtin_ia32_", 15))
         return x86_builtin_is_implemented(name, length);

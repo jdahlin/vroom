@@ -148,8 +148,9 @@ The pre-commit hook and CI's `format-lint` job run them on changed files.
 
 ## Other targets
 
-- **arm64 Linux:** the same suites; natively on an arm64 host, or on x86-64
-  with `VTEST_QEMU=1` (needs `qemu-aarch64` and an aarch64 sysroot).
+- **arm64 Linux:** the same suites; natively on an arm64 host, on an Apple
+  Silicon Mac in a virtual machine ([vm.sh](../src/scripts/env/linux/vm.sh)),
+  or on x86-64 with `VTEST_QEMU=1` (needs `qemu-aarch64` and an aarch64 sysroot).
 - **WebAssembly (wasm32, wasm64):** `vtest SUITE --target wasm32|wasm64` for the
   suites that build and run programs.  The programs are
   `wasmNN-unknown-emscripten` standalone modules, linked against the

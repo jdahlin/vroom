@@ -183,7 +183,7 @@ VPRIV void predef_build(driver::Job *job)
     if (job->cxx && !job->undefine_predefined) {
         /* C++: the C base plus clang++'s difference for the target and standard (gen-cxxpredef.py);
 		   the C base is clang's gnu17, so __STDC_VERSION__ is replaced, not appended */
-        int t;
+        int t = 0;
         if (job->target_wasm == 32) {
             t = pp::PpWasm32;
         } else if (job->target_wasm) {

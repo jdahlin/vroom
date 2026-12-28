@@ -166,6 +166,8 @@ struct ImplementationDefinedBehavior {
     uint8_t pointer_width = 64;
     bool x86_64 = false;
     bool wasm = false;
+    /* its features by the command line (-maes, -march), none elsewhere */
+    Optional<const X86Features &> x86_features = {};
     /* [basic.fundamental]/12: "The value representation of floating-point
        types is implementation-defined": IEEE binary32, binary64 and, for
        long double, binary128 (aarch64 Linux; 52 where it is binary64) */

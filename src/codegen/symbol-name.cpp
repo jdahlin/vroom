@@ -272,6 +272,14 @@ VPRIV void codegen_symbol_name_append(cc::Unit *c, common::Buffer *b,
             if (definition.body)
                 count = N(definition.body)->aux;
         }
+        /* (a front end that builds VIR: the function's signature) */
+        if (c->prebuilt_functions) {
+            const uint32_t *words = c->prebuilt_functions->signature(
+                codegen_symbol_canonical(c, s));
+
+            if (words)
+                count = VIR_SIGNATURE_GROUP_COUNT(words[0]);
+        }
         if (!count) {
             common::vtext_string_append(b, "__main_void");
             return;

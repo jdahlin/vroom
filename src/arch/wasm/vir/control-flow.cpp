@@ -133,7 +133,7 @@ static void blocks_order(Lowering *lowering)
         vir::OperandIterator it{};
 
         s->order[block] = 0;
-        vir::operand_iterator_init(&it, f, &terminator_of(f, block), true);
+        it = vir::operand_iterator(f, &terminator_of(f, block), true);
         while (const uint32_t *target = vir::operand_iterator_next(&it))
             if (*target != last)
                 successors.push_back(*target);

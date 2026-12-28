@@ -757,15 +757,15 @@ Value Lowering::variadic_argument(Expression e, FunctionBuilder &b,
 
 /* FLT_ROUNDS: arm64's FPCR.RMode plus one, mod 4; x86-64's x87 control
    word's RC (nearest, down, up, zero) as 1, 3, 2, 0, as clang reads it;
-   WebAssembly has the first alone, as x86-64 without the x87 */
+   WebAssembly has the first alone, as x86-64 without x87 */
 Value Lowering::rounding_mode(FunctionBuilder &b)
 {
     using codegen::gen::Binary;
-    bool is_x86 = back_end.target() == vir::Target::X8664linux;
-    if (vir::target_is_wasm(back_end.target()) ||
-        (is_x86 && building && !back_end.has_x86_feature(*building, "x87")))
+    if (vir::target_is_wasm(back_end.target()))
         return b.integer(vir::Type::I32, 1);
-    if (is_x86) {
+    if (back_end.target() == vir::Target::X8664linux) {
+        if (building && !back_end.has_x86_feature(*building, "x87"))
+            return b.integer(vir::Type::I32, 1);
         Value held = b.slot(2, 2);
         OwnedArray<BackEnd::AssemblyOperand> operands;
         operands.append({.name = {}, .constraint = {"r", 1}});
@@ -835,10 +835,12 @@ Value Lowering::thread_pointer(Expression e, FunctionBuilder &b)
     return register_read(text, false, vir::Type::Ptr, b);
 }
 
-/* [ext:clang_builtin_functions]: arm64's virtual counter, as clang; on
-   x86-64 the rule has made it rdtsc */
+/* [ext:clang_builtin_functions]: arm64's virtual counter, as clang, and 0
+   on WebAssembly; on x86-64 the rule has made it rdtsc */
 Value Lowering::cycle_counter(FunctionBuilder &b)
 {
+    if (vir::target_is_wasm(back_end.target()))
+        return b.integer(vir::Type::I64, 0);
     return register_read("mrs %0, CNTVCT_EL0", true, vir::Type::I64, b);
 }
 

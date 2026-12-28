@@ -1,6 +1,5 @@
 /*% skip when=os:emscripten why=inline assembly of x86-64 and arm64 */
-/*% xfail when=os:darwin bug=T-darwin-vtest */
-#ifdef __leading_underscore
+#if defined __leading_underscore || defined __APPLE__
 # define _ "_"
 #else
 # define _

@@ -243,6 +243,7 @@ constexpr auto places = std::to_array<Place>({
     {.start = "src/platform/darwin/macho-debug-map", .module = Module::Linker},
     {.start = "src/platform/darwin/macho-exports", .module = Module::Linker},
     {.start = "src/platform/darwin/macho-linker", .module = Module::Linker},
+    {.start = "src/platform/darwin/unwind-info", .module = Module::Linker},
     {.start = "src/platform/wasm/wasm-linker", .module = Module::Linker},
     {.start = "src/platform/win/pe-", .module = Module::Linker},
 

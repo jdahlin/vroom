@@ -581,7 +581,7 @@ Symbol Lowering::complete_destructor(Class c)
         made = variant_symbol(declared, unit_local(c, mangler), name, emitted);
     if (!emitted)
         note_destructor_signature(made, false);
-    variant_visibility(made, declared, c);
+    variant_attributes(made, declared, c);
     symbols_of(c).complete = made;
     if (emitted && virtual_bases)
         destructor_bodies.append({.of = c, .deleting = false, .symbol = made});
@@ -616,7 +616,7 @@ Symbol Lowering::deleting_destructor(Class c)
         made = variant_symbol(declared, unit_local(c, mangler), name, emitted);
     if (!emitted)
         note_destructor_signature(made, true);
-    variant_visibility(made, declared, c);
+    variant_attributes(made, declared, c);
     symbols_of(c).deleting = made;
     if (emitted)
         destructor_bodies.append({.of = c, .deleting = true, .symbol = made});

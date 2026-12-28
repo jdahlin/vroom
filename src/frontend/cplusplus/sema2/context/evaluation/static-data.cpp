@@ -157,7 +157,7 @@ Optional<Evaluator::HeldAddress> Evaluator::held_address(Expression e)
 {
     auto is_word = [&](Type type) {
         return (type.as_pointer() || type.is_integral()) &&
-               context.layout(type)->size == 8;
+               context.layout(type)->size == context.pointer_layout().size;
     };
     HeldAddress held{.pointer = e};
     bool as_integer = false;
@@ -219,14 +219,6 @@ bool Evaluator::fold_value(Expression e, Type type, uint64_t offset,
         type.as_member_pointer())
         return false;
     auto size = static_cast<uint32_t>(context.layout(type)->size);
-    /* an address: a pointer's, or one converted to an integer as wide */
-    Expression address = e;
-    while (address.kind() == ExpressionKind::Conversion &&
-           (address.conversion() == ConversionKind::Integral ||
-            address.conversion() == ConversionKind::PointerToIntegral ||
-            address.conversion() == ConversionKind::Identity) &&
-           size == context.pointer_layout().size)
-        address = address.operand();
     Expression leaf = e;
     int64_t added = 0;
     if (auto address = held_address(e)) {

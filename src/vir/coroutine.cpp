@@ -145,7 +145,6 @@ class CoroutineSplit
     uint32_t constant(vir::Type t, uint64_t v);
     uint32_t in_frame(uint64_t offset);
     static uint16_t access_flags(uint32_t size);
-    [[nodiscard]] uint16_t access_flags(vir::Type type) const;
     void store_cell(uint32_t v);
     uint32_t value_of(uint32_t v);
     void copy(uint32_t i);
@@ -1036,6 +1035,8 @@ bool CoroutineSplit::is_place(uint32_t v) const
 uint32_t CoroutineSplit::bytes_of(uint32_t v, uint32_t size) const
 {
     const vir::Insn *in = &f->insns[v];
+    if (in->type == vir::Type::Ptr && f->target == vir::Target::Wasm32)
+        return 4;
     if (in->type != vir::Type::I32 && in->type != vir::Type::I64)
         return size;
     while (in->op == vir::Op::Trunc)
@@ -1100,22 +1101,13 @@ uint16_t CoroutineSplit::access_flags(uint32_t size)
     return static_cast<uint16_t>(std::min(align, 3u) | align << 4);
 }
 
-/* of a naturally aligned access of a value of `type` */
-uint16_t CoroutineSplit::access_flags(vir::Type type) const
-{
-    /* (wasm32: a pointer in memory is four bytes) */
-    if (type == vir::Type::Ptr && f->target == vir::Target::Wasm32)
-        return access_flags(4);
-    return access_flags(vir::type_size(type));
-}
-
 void CoroutineSplit::store_cell(uint32_t v)
 {
     if (cell[v] == none)
         return;
     insert({.op = vir::Op::Store,
             .type = vir::Type::Void,
-            .flags = access_flags(t),
+            .flags = access_flags(cell_size[v]),
             .a = in_frame(cell[v]),
             .b = ed->resolve(v)});
 }
@@ -1148,10 +1140,7 @@ uint32_t CoroutineSplit::value_of(uint32_t v)
     if (!is_kept[v] || home[v] == block)
         return ed->resolve(v);
     if (cell[v] != none)
-        return insert({.op = vir::Op::Load,
-                       .type = in.type,
-                       .flags = access_flags(in.type),
-                       .a = in_frame(cell[v])});
+        return load_cell(v);
     const uint32_t from = value_of(in.a);
     return insert({.op = vir::Op::Ptradd,
                    .type = vir::Type::Ptr,

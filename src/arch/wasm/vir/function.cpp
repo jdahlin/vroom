@@ -570,7 +570,7 @@ struct LocalAssignment {
         vir::OperandIterator it{};
         vir::Function *f = lowering->function;
 
-        vir::operand_iterator_init(&it, f, &f->insns[v], false);
+        it = vir::operand_iterator(f, &f->insns[v], false);
         while (const uint32_t *operand = vir::operand_iterator_next(&it)) {
             if (*operand >= f->insn_count)
                 continue;
@@ -620,7 +620,7 @@ static void locals_assign(Lowering *lowering)
              v++) {
             vir::OperandIterator it{};
 
-            vir::operand_iterator_init(&it, f, &f->insns[v], false);
+            it = vir::operand_iterator(f, &f->insns[v], false);
             while (const uint32_t *operand = vir::operand_iterator_next(&it)) {
                 if (*operand >= f->insn_count ||
                     state.last[*operand] == escapes)

@@ -1,3 +1,4 @@
+/*% skip when=os:emscripten why=WebAssembly has no cycle counter: the builtin is 0, as clang's */
 /* __builtin_readcyclecounter(): rdtsc or CNTVCT_EL0, read anew at each call */
 int main(void)
 {

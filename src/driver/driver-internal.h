@@ -144,8 +144,8 @@ struct Job {
     int wasm_exceptions;    /* -fwasm-exceptions */
     int ignore_exceptions;  /* -fignore-exceptions */
     int wasm_sjlj; /* -mllvm -wasm-enable-sjlj: setjmp/longjmp through wasm exceptions */
-    int hosted, no_standard_includes, asm_mode, undefine_predefined,
-        raw_assembler,
+    int hosted, target_linux_gnu, no_standard_includes, asm_mode,
+        undefine_predefined, raw_assembler,
         language_given; /* raw_asm -1: by the suffix; xlang: -x given */
     const char *
         debug_compilation_dir; /* -fdebug-compilation-dir=DIR: the compilation directory -g records (NULL: the job's directory) */

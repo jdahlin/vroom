@@ -409,6 +409,9 @@ constexpr auto rules = std::to_array<AttributeRule>({
          "functions", "ext:clang_wasm_names", true),
     rule("export_name", AttributeMeaning::ExportName, vendor, function,
          "functions", "ext:clang_wasm_names", true),
+    rule("alias", AttributeMeaning::Alias, vendor,
+         function | subject_bit(AttributeSubject::Variable),
+         "functions and global variables", "ext:gnu_attributes", true),
     rule("target", AttributeMeaning::Target, vendor, function, "functions",
          "ext:gnu_attributes", true),
     rule("gnu_inline", AttributeMeaning::GnuInline, vendor, function,
@@ -986,6 +989,18 @@ Checked effect(Context &context, const syntax::SyntaxAttribute &a,
         }
         return done;
     }
+    case AttributeMeaning::Alias: {
+        auto name = string_argument(context, a);
+        if (!name)
+            return name.failure();
+        /* [impl.clang]: Mach-O has none (apple_layout: the target is Apple's) */
+        if (context.apple_layout())
+            return context.ill_formed(a.name, "ext:gnu_attributes",
+                                      "aliases are not supported on darwin");
+        effects.symbol.alias_of = *name;
+        context.has_alias = true;
+        return done;
+    }
     case AttributeMeaning::Target: {
         auto features = string_argument(context, a);
         if (!features)
@@ -1338,6 +1353,7 @@ static bool is_of_declaration(AttributeMeaning meaning)
     case AttributeMeaning::ImportModule:
     case AttributeMeaning::ImportName:
     case AttributeMeaning::ExportName:
+    case AttributeMeaning::Alias:
     case AttributeMeaning::Visibility:
     case AttributeMeaning::GnuInline:
     case AttributeMeaning::Nothrow:
@@ -1567,6 +1583,7 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
     case AttributeMeaning::ImportModule:
     case AttributeMeaning::ImportName:
     case AttributeMeaning::ExportName:
+    case AttributeMeaning::Alias:
     case AttributeMeaning::Target:
     case AttributeMeaning::GnuInline:
     case AttributeMeaning::Nothrow:

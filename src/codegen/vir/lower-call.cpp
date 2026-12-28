@@ -936,7 +936,7 @@ static uint32_t virbuild_call_group_pack(const WalkArgument *a, uint32_t *w,
        another record's is rounded up to its words, which go on the stack
        whole */
     uint64_t size = a->size;
-    if (a->is_record && !a->piece_bytes)
+    if (a->is_record && !a->piece_bytes && !a->is_single_element)
         size = (size + 7) & ~static_cast<uint64_t>(7);
     w[1] = VIR_GROUP_WORD1(size, virbuild_integer_log2(a->align));
     return pc;

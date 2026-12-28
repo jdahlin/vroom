@@ -279,10 +279,14 @@ enum class Op : uint8_t {
         120, /* x86-64: x86gather of the lanes whose sign bit in c is set, the others 0 */
     Suspend =
         121, /* returns; the next call goes on in block a (a terminator; SPEC-vir.md 8.9) */
+    X86MaskLoad =
+        123, /* x86-64: the lanes of the vector at a that the bits of c name, b's in the others */
+    X86MaskStore =
+        124, /* x86-64: the lanes of b that the bits of c name, stored at a */
     Wasm =
-        122, /* WebAssembly with simd128: the instruction c names (arch/wasm/vector-operators.h) */
+        125, /* WebAssembly with simd128: the instruction c names (arch/wasm/vector-operators.h) */
     Wasmeffect =
-        123, /* WebAssembly: ... that traps or has an effect, or has three operands; the flags name it */
+        126, /* WebAssembly: ... that traps or has an effect, or has three operands; the flags name it */
     TargetFirst = 128, /* 128-255: target instructions introduced by lowering */
 };
 inline constexpr uint32_t op_count = 256;
