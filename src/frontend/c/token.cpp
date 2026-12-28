@@ -10,7 +10,8 @@ namespace cc
 
 uint8_t keyword_class[cc::KwEnd];
 uint16_t keyword_map_gnu[cc::KwEnd], keyword_map_c23[cc::KwEnd],
-    keyword_map_iso[cc::KwEnd];
+    keyword_map_iso[cc::KwEnd], keyword_map_gnu89[cc::KwEnd],
+    keyword_map_c89[cc::KwEnd];
 thread_local const uint16_t *keyword_map = cc::keyword_map_gnu;
 
 CC_PRIVATE void keyword_table_init()
@@ -91,6 +92,14 @@ CC_PRIVATE void keyword_table_init()
     memcpy(cc::keyword_map_iso, cc::keyword_map_gnu,
            sizeof(cc::keyword_map_iso));
     cc::keyword_map_iso[cc::KW_typeof] = cc::keyword_map_iso[cc::KW_asm] = 0;
+    /* C99's keywords are identifiers in C90; `inline` is one of GNU C90's */
+    memcpy(cc::keyword_map_gnu89, cc::keyword_map_gnu,
+           sizeof(cc::keyword_map_gnu89));
+    memcpy(cc::keyword_map_c89, cc::keyword_map_iso,
+           sizeof(cc::keyword_map_c89));
+    cc::keyword_map_gnu89[cc::KW_restrict] = 0;
+    cc::keyword_map_c89[cc::KW_restrict] = 0;
+    cc::keyword_map_c89[cc::KW_inline] = 0;
 }
 
 CC_PRIVATE VNOINLINE void token_fetch_directive(cc::Context *c, pp::Ptok *t)

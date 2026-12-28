@@ -453,6 +453,10 @@ int translation_unit_run(pp::Context *p, const cc::Options *o,
     tables_ready();
     if (o->std == 23) {
         cc::keyword_map = cc::keyword_map_c23;
+    } else if (o->std == 89 && o->strict_std) {
+        cc::keyword_map = cc::keyword_map_c89;
+    } else if (o->std == 89) {
+        cc::keyword_map = cc::keyword_map_gnu89;
     } else if (o->strict_std) {
         cc::keyword_map = cc::keyword_map_iso;
     } else {

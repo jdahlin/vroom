@@ -358,4 +358,4 @@ by v++ and vcc alike.  They work at every level.
 
 The test suites take the level as an option (`vtest vcc -O 1`, TESTING.md).
 How fast the generated code is, against clang, is measured with
-llvm-test-suite; the order of the goal is clang's `-O0`, then `-O1`, then `-O2`.
+`vtest speed` (TESTING.md); the order of the goal is clang's `-O0`, then `-O1`, then `-O2`.

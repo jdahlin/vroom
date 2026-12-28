@@ -59,6 +59,13 @@ The ports are `packages/ports/*-tests` (`packages/library-tests.cmake`).
   spilled round the eight-digit steps, the parsed-number struct passed through memory, `from_chars` left a call.
   *Validate:* the port `fast-float`'s benchmark, instructions a float.
 
+- [ ] **T-silent-link  `v++` says nothing when `vlink` is not beside it**: the link's exit status 127 becomes exit status
+  1 without a message.  *Validate:* a driver test with a `v++` alone in a directory: an error that names `vlink`.
+- [ ] **T-byte-shift  `_mm_slli_si128`, `_mm_srli_si128` are taken apart** (x86-64, C): the whole-register byte shift
+  becomes 16 byte loads, shifts and inserts, where clang has one `pslldq` or `psrldq`: 112 instructions for two
+  one-line functions at `-O2`, clang 4.  It makes StreamVByte's encoder 3.7 times and simdcomp 5.8 times clang's
+  instructions, both worse at `-O2` than at `-O1` (without `vector-elements` simdcomp retires 0.55 times as many).
+  *Validate:* an `asm-shape` test; `vtest speed -k simd`.
 - [ ] **Run time left against GCC in these libraries**: simdjson's on-demand parsing 1.9 to 2.1 times, its DOM parsing 1.4
   to 1.6, ada's `url` 1.5, CRoaring 1.23 (geometric mean; `cardinality64` and `and_cardinality` over 2), EWAHBoolArray
   1.24, FastPFOR 1.3 over its whole program.  Not profiled yet.
@@ -1168,9 +1175,6 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   backend, so use exact IEEE expectations rather than that failed oracle.
 - [ ] **Builtins**: doc/PLAN-builtins.md; `src/scripts/vcc-builtins.py` lists clang's that vcc does not know;
   `known_gaps` of `src/bin/vtest/suite-builtin-consistency.cpp` the inconsistencies.
-- [ ] **T-speed-reference  `vtest llvm-test-suite` has no reference**: the suite reads `src/scripts/llvm-test-suite/clang-O1.json`
-  (clang's instruction counts), which was never committed, so it fails at once; it is disabled in `src/tests.cmake`.
-  *Validate:* the suite runs with `work/testsuites/llvm-test-suite` and perf.
 - [ ] **T-cxx-ms-abi  `ms_abi` functions in C++** (x86-64): sema2 refuses the attribute `ms_abi`, and has no
   `__builtin_ms_va_list`, `__builtin_ms_va_start`, `__builtin_ms_va_copy` or `__builtin_ms_va_end`; the C front end
   has them all.  On arm64 neither has: C refuses the builtins and has no type, and `__has_builtin` of them
