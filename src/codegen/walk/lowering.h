@@ -91,6 +91,10 @@ virbuild_wcvt(CodegenContext *e, CodegenValue v, cc::AstQualifiedType from,
 VPRIV int virbuild_ftreg(CodegenContext *e); /* a free float temporary */
 VPRIV CodegenValue virbuild_x86_instruction(CodegenContext *e, uint32_t n);
 VPRIV CodegenValue virbuild_wasm_builtin(CodegenContext *e, uint32_t n);
+/* the instruction that does `operation` (&, | or ^) with rv on the object at rp:
+   what it held, in a new register; -1 where the target has none */
+VPRIV int virbuild_atomic_bits(CodegenContext *e, int operation, int size,
+                               int rp, int rv);
 VPRIV CodegenValue virbuild_wasm_function_test(CodegenContext *e, uint32_t n);
 VPRIV void virbuild_prefetch(CodegenContext *e, int r, int kind);
 /* a shuffle of two 16-byte vectors at ra and rb into *d, bytes[16] the source

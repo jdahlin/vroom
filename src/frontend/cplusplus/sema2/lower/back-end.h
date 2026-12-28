@@ -164,6 +164,7 @@ class BackEnd final : public codegen::gen::LaneTables
     /* what the translation unit lacks to call this builtin; none: nothing */
     Optional<const char *>
     wasm_feature_missing(const frontend::WasmBuiltin &row) const;
+    bool has_wasm_atomics() const;
     /* what __builtin_cpu_supports or _is of `name` reads: a bit, or a
        value, of word `word` of the run-time library's table ("": none) */
     struct CpuQuery {

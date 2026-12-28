@@ -452,6 +452,11 @@ bool BackEnd::has_x86_feature(Symbol function, const char *name)
                                                   name);
 }
 
+bool BackEnd::has_wasm_atomics() const
+{
+    return cc::ast_builder_has_wasm_feature(&unit, ::wasm::FeatureAtomics);
+}
+
 Optional<const char *>
 BackEnd::wasm_feature_missing(const frontend::WasmBuiltin &row) const
 {

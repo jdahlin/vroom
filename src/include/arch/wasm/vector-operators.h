@@ -9,6 +9,7 @@
 #define VCC_ARCH_WASM_VECTOR_OPERATORS_H
 
 #include <array>
+#include <bit>
 #include <cstdint>
 #include <string_view>
 
@@ -302,6 +303,18 @@ inline constexpr auto effect_operators = std::to_array<VectorOperator>({
     vector_operator("f32x4.relaxed_dot_bf16x8_add_f32", 'v', "vvv"),
     vector_operator("throw\t__cpp_exception", ' ', "p"),
     vector_operator("throw\t__c_longjmp", ' ', "p"),
+    vector_operator("i32.atomic.rmw8.and_u\t0", 'i', "pi"),
+    vector_operator("i32.atomic.rmw16.and_u\t0", 'i', "pi"),
+    vector_operator("i32.atomic.rmw.and\t0", 'i', "pi"),
+    vector_operator("i64.atomic.rmw.and\t0", 'l', "pl"),
+    vector_operator("i32.atomic.rmw8.or_u\t0", 'i', "pi"),
+    vector_operator("i32.atomic.rmw16.or_u\t0", 'i', "pi"),
+    vector_operator("i32.atomic.rmw.or\t0", 'i', "pi"),
+    vector_operator("i64.atomic.rmw.or\t0", 'l', "pl"),
+    vector_operator("i32.atomic.rmw8.xor_u\t0", 'i', "pi"),
+    vector_operator("i32.atomic.rmw16.xor_u\t0", 'i', "pi"),
+    vector_operator("i32.atomic.rmw.xor\t0", 'i', "pi"),
+    vector_operator("i64.atomic.rmw.xor\t0", 'l', "pl"),
 });
 
 /* the c of a `wasm` instruction: which, and the lane it takes */
@@ -341,6 +354,20 @@ constexpr uint32_t operator_named(const auto &operators, std::string_view name)
             return at;
     return vector_operator_none;
 }
+
+/* the bitwise operations on an object other threads may use: the row of
+   effect_operators, for one of 1, 2, 4 or 8 bytes */
+enum class AtomicBits : uint8_t { And, Or, Xor };
+constexpr uint32_t atomic_bits_row(AtomicBits operation, uint32_t bytes)
+{
+    constexpr uint32_t sizes = 4;
+
+    return operator_named(effect_operators, "i32.atomic.rmw8.and_u\t0") +
+           static_cast<uint32_t>(operation) * sizes +
+           static_cast<uint32_t>(std::countr_zero(bytes));
+}
+static_assert(effect_operators[atomic_bits_row(AtomicBits::Xor, 8)].name ==
+              "i64.atomic.rmw.xor\t0");
 
 } // namespace wasm
 

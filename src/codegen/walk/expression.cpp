@@ -4583,6 +4583,19 @@ static CodegenValue walk_atomic_emit_t(CodegenContext *e, uint32_t n)
         static constexpr std::array bop = std::to_array<int>(
             {lex::LexTokenPlus, lex::LexTokenMinus, lex::LexTokenAmpersand,
              lex::LexTokenPipe, lex::LexTokenCaret});
+        if (base >= 2 && base < 5) {
+            const int token = bop[static_cast<size_t>(base)];
+            r = Target::op_atomic_bits(e, token, sz, rp, r1);
+            if (r >= 0 && id >= cc::CcBuiltinAtomicAddFetch)
+                r = Target::op_bin(e, token, 8, false,
+                                   walk_value_from_register_t<Target>(r),
+                                   walk_value_from_register_t<Target>(r1))
+                        .register_number;
+            else if (r >= 0)
+                Target::op_tfree(e, r1);
+            if (r >= 0)
+                break;
+        }
         uint32_t top = walk_label_new_t<Target>(e),
                  done = walk_label_new_t<Target>(e);
         int old = Target::op_atomic(e, WalkAtomicLoad, sz, rp, -1, -1), nw = 0,

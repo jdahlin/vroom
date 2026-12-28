@@ -447,12 +447,13 @@ out and a `throw` calls the library, as with clang.
   `__tls_base` + `x@TLSREL`, the landing pads' context too; atomics,
   mutexes, `<thread>` and thread-local destructors run under node with
   shared memory (`vtest wasm-runtime` compiles its programs with threads
-  with `v++`).  Add, subtract and exchange are
-  `atomic.rmw`.  Left: and, or and xor, which are a compare-exchange loop.
+  with `v++`).  Add, subtract,
+  exchange, and, or and xor are `atomic.rmw` instructions, as in clang; min,
+  max and nand are loops, for which WebAssembly has none.
 - 2026-12-27, **W12: the builtins work.**  Clang's `__builtin_wasm_*` in C
   and C++, `-msimd128`, and `<wasm_simd128.h>` through emcc.  The
   vectorizer uses them.  Of the other builtins `__builtin_wasm_rethrow` is
-  missing.
+  missing, which none of the projects above nor emscripten's libraries say.
 - 2026-12-28, **W12: the vector operators are instructions**, in C as in
   C++: `WasmLaneOperations` for both walkers, whole-register copies,
   `lane-moves` and `vector-constants` for WebAssembly too, and a pass of its

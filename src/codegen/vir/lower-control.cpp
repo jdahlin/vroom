@@ -8,6 +8,8 @@
 #include "../walk/proto.h"
 #include "codegen/gen.h"
 #include "builder.h"
+#include "arch/wasm/features.h"
+#include "arch/wasm/vector-operators.h"
 #include "../../arch/x64/codegen/x64-internal.h"
 namespace codegen
 {
@@ -52,6 +54,31 @@ VPRIV int virbuild_atomic(CodegenContext *e, int op, int size, int rp, int rv,
     if (size < 4) /* (the narrow value zero-extended, as the hardware's) */
         virbuild_ext(e, r, size, false);
     return r;
+}
+
+VPRIV int virbuild_atomic_bits(CodegenContext *e, int operation, int size,
+                               int rp, int rv)
+{
+    const cc::Unit *c = e->compile_context;
+    if (!CODEGEN_IS_WASM(c) || !(c->o->wasm_features & ::wasm::FeatureAtomics))
+        return -1;
+    ::wasm::AtomicBits bits = ::wasm::AtomicBits::And;
+    if (operation == lex::LexTokenPipe)
+        bits = ::wasm::AtomicBits::Or;
+    else if (operation == lex::LexTokenCaret)
+        bits = ::wasm::AtomicBits::Xor;
+    vir::Type type = vir::Type::I32;
+    if (size == 8)
+        type = vir::Type::I64;
+    const uint32_t address = virbuild_register_read(e, rp, vir::Type::Ptr);
+    const uint32_t value = virbuild_register_read(e, rv, type);
+    const uint32_t row =
+        ::wasm::atomic_bits_row(bits, static_cast<uint32_t>(size));
+    const int result = virbuild_treg(e);
+    virbuild_register_write(e, result,
+                            virbuild_insn_append(e, vir::Op::Wasmeffect, type,
+                                                 row, address, value, value));
+    return result;
 }
 
 VPRIV int virbuild_tlsaddr(CodegenContext *e, uint32_t ref, int model)
