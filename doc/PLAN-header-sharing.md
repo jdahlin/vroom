@@ -74,6 +74,7 @@ The interface is `PrefixWatch` in `include/frontend/cplusplus/prefix-fact.h`.  A
 | `included-within` | includes a shared file with something else in effect around it than where it was read |
 | `depends-on` | uses a declaration, definition or default argument of a file not reached by then, or finds a function that an unreached file's hides |
 | `altered` | uses an entity that an unreached file gave an attribute, `inline`, an explicit instantiation or a specialization |
+| `searched-before` | gives a name, a definition or a specialization to a shared file that searched for it and did not have it when that was analysed |
 | `found-since` | declares a function that a lookup made for the headers would have found |
 | `printed` | prints anything |
 | `failed` | does not compile in the child |
@@ -102,6 +103,17 @@ reaches, what its declarations asked must hold with what the unit has reached by
 what is behind an answer that the analysis keeps (an instantiation, a satisfied constraint), at
 each use of it.  What is asked only to judge a candidate function counts if the unit has the
 candidate.
+
+**What a search did not find.**  A shared file may be analysed before another of them, or before
+what the unit has, and find less than it would in the unit's order.  The analysis tells each search
+in a namespace, for a definition, for partial specializations or for using-directives (`lacks`), and
+each thing that adds to one (`gains`).  vbuild compares the two orders, the shared file's and the
+unit's: something that the unit has before the search and the shared file had after it is a miss.
+A coarser form of this left 0 of Stockfish's 23 files shared, so a search is told with what it was
+made for, and only what may answer it counts (`Context::may_match`): the number of arguments, their
+types where the parameter's can be compared, the template arguments that are written, the scope
+where the lookup ended.  When that is not known, it counts.  A constexpr function, a variable or an
+array's bound that the unit gives is told the same way.
 
 **Early lookups.**  The headers' templates are defined at the boundary and not at the end of the
 unit ([temp.point]/7), where the unit's own declarations would be seen.  Each lookup made then is
@@ -132,7 +144,8 @@ directories behind.
 
 ## Tests
 
-- `vtest vbuild-boundary`: 29 builds of `src/test/vbuild/boundary` and `cxx/run`.  Each compile
+- `vtest vbuild-boundary`: 134 builds of `src/test/vbuild/boundary` and `cxx/run`; 93 are one
+  file each, `cases/NAME.txt`, mostly an order of headers and unit.  Each compile
   is run alone and by vbuild with full verification, including the grouped `cxx/run` cases; object, depfile and output must be equal, and each file states what
   it is to be (`shared`, `missed`, ...).  Nearly every rule above has a file that is a miss and
   one beside it that is not.
@@ -147,11 +160,16 @@ depfile is equal.
 
 | | Plain | Shared | Files that shared |
 |---|---:|---:|---:|
-| Skia, `libskia` | 1,184 G | **315 G** | 503 of 551 (91 %) |
-| Skia, `dm` | not measured | 1,828 G | 1,541 of 1,787 (86 %) |
-| Stockfish 17.1 | 84.8 G | **52.1 G** | 21 of 23 |
+| Skia, `libskia` | 1,199 G | **449 G** | 447 of 551 (81 %) |
+| Skia, `dm` | not measured | 3,137 G | 1,158 of 1,787 (65 %) |
+| Stockfish 17.1 | 85.6 G | **61.4 G** | 18 of 23 |
 
-Time and memory of the same builds, the median of three runs, all processes counted (the
+Until the searches were told (`searched-before`) these were 315, 1,828 and 52.1 G, with 503, 1,541
+and 21 files shared: some of those could have had another object than their own command's in another
+order of the same headers.  Wall time of a cold Skia, with two of the six cores taken by other
+work: 11.2 s shared, 23.2 s plain.
+
+Time and memory before that rule, the median of three runs, all processes counted (the
 children too, which no `getrusage` of the build sees: from the cgroup's `cpu.stat` and `perf`):
 
 | | Skia plain | Skia shared | Stockfish plain | Stockfish shared |
@@ -190,8 +208,9 @@ times clang; the goal of ten (3.9 s) is not reached.
 The last round of checks (a review that looked for wrong results) costs Skia 5 %: 516 files
 shared before it, one of them with a wrong object.
 
-Skia's 45 others: `SkSwizzlePriv.h` altered by another file 6, compiled alone from the start 5,
-`SK_CPU_X64_LEVEL` 4, and causes of three files or fewer.
+Skia's 104 others: a function or class that `SkSLFunctionDeclaration.h` searched for before
+`SkSLType.h` 16, `SkSLContext.h` used and not reached 10, `abs` searched for by `SkPoint.h` 7,
+`SkScalerContext.h` 7, `SkSwizzlePriv.h` altered by another file 6, and causes of five files or fewer.
 
 Measured and not built, so that it is not tried again: lexed tokens in shared memory (at most
 2 %); compiled functions kept between files (0.47 of 4.6 MB of code); 2 MB pages; one group for

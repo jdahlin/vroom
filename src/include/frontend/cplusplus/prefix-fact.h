@@ -18,8 +18,11 @@
  *    between answer_begins and answer_ends, and tells uses_answer each time
  *  - whatever asks what there is of a name in a namespace, and may go on
  *    without it, tells `lacks`, and whatever gives a name something tells
- *    `gains` (PrefixSearched: also of a class's definition, a class
- *    template's partial specializations, a namespace's using-directives)
+ *    `gains` (PrefixSearched: also of a class's, a constexpr function's or a
+ *    variable's definition, a class template's partial specializations, a
+ *    namespace's using-directives).  A search for functions says what it is
+ *    made for (Context::searching_with); what leaves that out makes all of
+ *    the name count
  *  - a question that must not count (a warning's, a dump's) is in `aside`
  *  - whatever goes by the order of declarations asks unit_order or precedes,
  *    never compares numbers or tokens

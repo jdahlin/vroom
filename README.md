@@ -267,8 +267,8 @@ Cold builds at `-O3` with six jobs, on a loaded x86-64 machine:
 
 | Project | Instructions, plain | Shared | Fewer | Wall time | Files that shared |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Skia (`libskia`) | 1,184 G | 315 G | **3.8×** | 31 s → 11 s | 503 of 551 |
-| Stockfish 17.1 | 84.8 G | 52.1 G | **1.6×** | 2.7 s → 2.0 s | 21 of 23 |
+| Skia (`libskia`) | 1,199 G | 449 G | **2.7×** | 23 s → 11 s | 447 of 551 |
+| Stockfish 17.1 | 85.6 G | 61.4 G | **1.4×** | 1.7 s → 1.4 s | 18 of 23 |
 
 Every object equals the plain compile's. [doc/PLAN-header-sharing.md](doc/PLAN-header-sharing.md) has the rules, more measurements and what is open.
 
