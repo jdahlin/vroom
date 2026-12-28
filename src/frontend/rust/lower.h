@@ -16,8 +16,8 @@
 
 #include "checker.h"
 #include "object.h"
-#include "vir/coroutine.h"
-#include "vir/interpret.h"
+
+import vir;
 
 namespace rust
 {

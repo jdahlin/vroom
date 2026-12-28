@@ -7,9 +7,10 @@
 #include "check.h"
 #include "collector.h"
 #include "vir-diff.h"
-#include "vir/diff-form.h"
 #include <stdio.h>
 #include <string.h>
+
+import vir;
 
 namespace vtest_suite
 {

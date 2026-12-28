@@ -10,7 +10,6 @@
 #include "codegen/pass-order.h"
 #include "collector.h"
 #include "random.h"
-#include "vir/pass.h"
 #include "vir-functions.h"
 #include "virtest-text.h"
 #include <algorithm>
@@ -19,6 +18,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <string_view>
+
+import vir;
 
 namespace vtest_suite
 {

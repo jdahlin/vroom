@@ -12,9 +12,9 @@
 #include "lowering-internal.h"
 
 #include <string_view>
-#include "codegen/gen.h"
 #include "common/bytes.h"
 #include "port/buffer-regions.h"
+#include "codegen/gen.h"
 
 namespace codegen
 {

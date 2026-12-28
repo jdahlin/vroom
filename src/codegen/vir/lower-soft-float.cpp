@@ -12,8 +12,8 @@
 #include "../walk/walk.h"
 #include "../walk/proto.h"
 #include "builder.h"
-#include "codegen/gen.h"
 #include <math.h>
+#include "codegen/gen.h"
 namespace codegen
 {
 

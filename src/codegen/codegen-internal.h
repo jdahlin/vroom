@@ -68,6 +68,7 @@
 #include "frontend/c/unit.h"
 #include "frontend/c/constant-operations.h"
 #include "codegen/emit.h"
+#include "vir/vir.h"
 #include "as/as.h"
 #include "obj/obj.h"
 #include "port/job-regions.h"

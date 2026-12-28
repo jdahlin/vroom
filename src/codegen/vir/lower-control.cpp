@@ -6,11 +6,11 @@
 #include "common/literal.h"
 #include "../walk/walk.h"
 #include "../walk/proto.h"
-#include "codegen/gen.h"
 #include "builder.h"
 #include "arch/wasm/features.h"
 #include "arch/wasm/vector-operators.h"
 #include "../../arch/x64/codegen/x64-internal.h"
+#include "codegen/gen.h"
 namespace codegen
 {
 

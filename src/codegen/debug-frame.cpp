@@ -6,9 +6,9 @@
  */
 #include "common/literal.h"
 #include "codegen-internal.h"
-#include "codegen/gen.h"
 #include <algorithm>
 #include "common/span.h"
+#include "codegen/gen.h"
 namespace codegen
 {
 

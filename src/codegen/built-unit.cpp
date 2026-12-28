@@ -4,8 +4,8 @@
  * (codegen/emit.h).
  */
 #include "codegen-internal.h"
-#include "codegen/gen.h"
 #include "frontend/c/ast-builder.h"
+#include "codegen/gen.h"
 
 namespace codegen
 {

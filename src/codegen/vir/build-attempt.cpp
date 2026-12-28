@@ -23,14 +23,12 @@
 #include "common/scoped-cleanup.h"
 #include "../walk/walk.h"
 #include "../walk/proto.h"
-#include "codegen/gen.h"
-#include "vir/alias.h"
-#include "vir/inline.h"
 #include "builder.h"
 #include "pass-table.h"
 #include "lowering-driver.h"
 #include "port/performance-counters.h"
 #include "common/span.h"
+#include "codegen/gen.h"
 namespace codegen
 {
 

@@ -29,13 +29,23 @@ function(vcc_cxx_module name file)
   elseif(MSVC)
     target_compile_options(${name}_interface PRIVATE /wd5244)
   endif()
-  foreach(user IN LISTS A_USERS)
+  # (no ccache: a hit would not write the module file)
+  set_target_properties(${name}_interface PROPERTIES CXX_STANDARD 23 CXX_SCAN_FOR_MODULES ON CXX_COMPILER_LAUNCHER "")
+  vcc_cxx_module_users(${name} ${A_USERS})
+endfunction()
+
+# The object groups ARGN import the module NAME.  Only such groups are scanned.  ccache does not hash module files by
+# itself, a changed interface would be a hit: it is told of clang's, and other compilers' importers go without it.
+function(vcc_cxx_module_users name)
+  foreach(user IN LISTS ARGN)
     target_link_libraries(${user} PRIVATE ${name}_interface)
-  endforeach()
-  # (the files of the other groups import nothing and are not scanned)
-  foreach(target IN ITEMS ${name}_interface ${A_USERS})
-    set_target_properties(${target} PROPERTIES CXX_STANDARD 23 CXX_SCAN_FOR_MODULES ON
-      CXX_COMPILER_LAUNCHER "") # (ccache does not hash the module files: a changed interface would be a hit)
+    set_target_properties(${user} PROPERTIES CXX_STANDARD 23 CXX_SCAN_FOR_MODULES ON)
+    if(vcc_clang AND CMAKE_CXX_COMPILER_LAUNCHER)
+      set_target_properties(${user} PROPERTIES CXX_COMPILER_LAUNCHER
+        "${CMAKE_COMMAND};-E;env;CCACHE_EXTRAFILES=CMakeFiles/${name}_interface.dir/${name}.pcm;${CMAKE_CXX_COMPILER_LAUNCHER}")
+    else()
+      set_target_properties(${user} PROPERTIES CXX_COMPILER_LAUNCHER "")
+    endif()
   endforeach()
 endfunction()
 

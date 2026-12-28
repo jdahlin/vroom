@@ -11,7 +11,8 @@
 
 #include "frontend/assembly-constraint.h"
 #include "frontend/cplusplus/owned.h"
-#include "vir/register-allocation.h"
+
+import vir;
 
 namespace cplusplus::sema2
 {

@@ -173,6 +173,30 @@ char *find_tidy()
     return nullptr;
 }
 
+/* the module file of vir, which lowering imports, by the clang++ beside `tidy`: clang-tidy reads no other's */
+char *vir_module(const char *root, const char *tidy, const char *flags)
+{
+    char *directory = realpath(tidy, nullptr);
+    if (!directory)
+        return nullptr;
+    if (char *slash = strrchr(directory, '/'))
+        *slash = 0;
+    char *module = vtest_suite::text_format("%s/build/syntax-audit.pcm", root);
+    unlink(module);
+    char *command = vtest_suite::text_format(
+        "'%s/clang++' %s '%s/src/vir/vir.cppm' --precompile -o '%s' 2>&1",
+        directory, flags, root, module);
+    /* (-x c++ is the sources': an interface unit has a language of its own) */
+    if (char *language = strstr(command, "-x c++ "))
+        memcpy(language, "       ", 7);
+    free(vtest_suite::command_output(command));
+    free(command);
+    free(directory);
+    if (access(module, 0) != 0)
+        return nullptr;
+    return module;
+}
+
 bool string_less(char *a, char *b)
 {
     return strcmp(a, b) < 0;
@@ -234,7 +258,13 @@ int run_audit(Context &c)
         if (access(dir, 0) == 0)
             flags = vtest_suite::text_format("%s -I'%s'", flags, dir);
     }
-    settings.flags = flags;
+    char *module = vir_module(root, settings.tidy, flags);
+    if (!module) {
+        c.print("cxx-syntax-audit: src/vir/vir.cppm did not compile");
+        return verdict(true);
+    }
+    settings.flags =
+        vtest_suite::text_format("%s -fmodule-file=vir='%s'", flags, module);
     /* the files: not the parser's infrastructure (its own .cpp files) */
     common::vector<char *> paths;
     if (!named.empty()) {

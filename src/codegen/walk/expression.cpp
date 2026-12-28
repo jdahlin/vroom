@@ -26,10 +26,10 @@
 #include "templates.h"
 #include "port/stack-guard.h"
 #include "common/softfloat.h"
-#include "codegen/lane-operations.h"
 #include "common/span.h"
 #include "port/cpu.h"
 #include <math.h>
+#include "codegen/lane-operations.h"
 namespace codegen
 {
 

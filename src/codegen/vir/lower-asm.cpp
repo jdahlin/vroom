@@ -11,9 +11,9 @@
 #include "../walk/proto.h"
 #include "../../arch/x64/codegen/x64-internal.h"
 #include "builder.h"
-#include "codegen/gen.h"
 #include "common/softfloat.h"
 #include "port/cpu.h"
+#include "codegen/gen.h"
 namespace codegen
 {
 

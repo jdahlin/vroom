@@ -7,7 +7,12 @@
  * (frontend/c/ast-builder.h) calls the codegen_built_unit functions (codegen/built-unit.cpp).
  */
 #include "frontend/c/cc.h"
-#include "vir/vir.h"
+#include <stdint.h>
+
+namespace vir
+{
+enum class Target : uint32_t;
+} // namespace vir
 
 /* generate the TU; returns the number of errors */
 int codegen_unit_emit(cc::Unit *c, const cc::Options *o);

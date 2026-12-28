@@ -60,6 +60,12 @@ foreach(g IN LISTS codegen_globs)
   list(APPEND codegen_SRC ${part})
 endforeach()
 vcc_glob(gen_SRC codegen/gen/*.cpp)
+# what includes codegen/gen.h, which imports vir: object groups of their own (functions.cmake, vcc_cxx_module)
+set(codegen_importers_SRC arch/wasm/codegen/lane-operations.cpp arch/wasm/vir/calls.cpp
+  arch/x64/codegen/lane-operations.cpp arch/x64/codegen/lane-shuffles.cpp codegen/built-unit.cpp codegen/debug-frame.cpp
+  codegen/prepass.cpp codegen/symbol-name.cpp codegen/unit-emit.cpp codegen/vir/build-attempt.cpp
+  codegen/vir/lower-asm.cpp codegen/vir/lower-control.cpp codegen/vir/lower-soft-float.cpp codegen/vir/lower-value.cpp
+  codegen/walk/expression.cpp)
 set(cplusplus_SRC "")
 foreach(g frontend/cplusplus/*/*.cpp frontend/cplusplus/parser/*/*.cpp
           frontend/cplusplus/sema2/*/*.cpp frontend/cplusplus/sema2/*/*/*.cpp
@@ -67,6 +73,8 @@ foreach(g frontend/cplusplus/*/*.cpp frontend/cplusplus/parser/*/*.cpp
   vcc_glob(part ${g})
   list(APPEND cplusplus_SRC ${part})
 endforeach()
+vcc_glob(cplusplus_importers_SRC frontend/cplusplus/sema2/lower/*.cpp)
+list(APPEND cplusplus_importers_SRC frontend/cplusplus/sema2/sema2.cpp)
 vcc_glob(rust_SRC frontend/rust/*.cpp)
 # the ELF linker's parts, in the order ld/ld.cpp includes them
 file(STRINGS "${SRC}/ld/ld.cpp" ld_includes REGEX "^#include \"[^\"]*\\.cpp\"$")

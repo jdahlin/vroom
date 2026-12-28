@@ -58,12 +58,18 @@ else()
     list(APPEND vtest_link -pie) # (position independent: the images it runs map at their own addresses, 0x200000 for a fixed one)
   endif()
 endif()
+# (the suites that import vir, a group of their own)
+set(vtest_vir_files ${vtest_files})
+list(FILTER vtest_vir_files INCLUDE REGEX "suite-vir(-diff|-mutate|-random|-roundtrip|-run-check)?\\.cpp$|vir-coverage\\.cpp$")
+list(REMOVE_ITEM vtest_files ${vtest_vir_files})
+vcc_objects(vtest_vir SOURCES ${vtest_vir_files})
+target_include_directories(vtest_vir PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 vcc_objects(vtest_main SOURCES ${vtest_files})
 # (nearly all include it: parsed once, and the C library's headers in one order,
 # which their declarations go by, so that vbuild --share-headers can share)
 target_precompile_headers(vtest_main PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${SRC}/bin/vtest/suite.h>")
 target_include_directories(vtest_main PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
-vcc_tool(vtest HOST_LIBS OBJECTS vtest_main virtest_files lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${LD_LIB} ld_files
+vcc_tool(vtest HOST_LIBS OBJECTS vtest_main vtest_vir virtest_files lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${LD_LIB} ld_files
   LINK_FLAGS ${vcc_ldflags} ${vtest_link})
   set(vtest_dep vtest)
 else()
@@ -81,7 +87,11 @@ vcc_objects(viralloc_main SOURCES bin/viralloc/viralloc.cpp)
 vcc_objects(synthetic_target SOURCES vir/synthetic-target.cpp)
 vcc_tool(viralloc HOST_LIBS OBJECTS viralloc_main vira synthetic_target lib mod_vir vir_interface
   LINK_FLAGS ${vcc_ldflags})
-vcc_cxx_module(vir vir/vir.cppm USERS virtest_files viralloc_main mod_gen)
+vcc_cxx_module(vir vir/vir.cppm USERS virtest_files viralloc_main mod_gen mod_codegen_importers mod_cplusplus_importers
+  mod_rust)
+if(TARGET vtest_vir)
+  vcc_cxx_module_users(vir vtest_vir)
+endif()
 vcc_tool(vlink OBJECTS ${VLINK_LD} lib ld_files)
 if(NOT MSVC)
   add_custom_command(TARGET vlink POST_BUILD

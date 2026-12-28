@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "common/buffer.h"
 #include "codegen/gen.h"
 #include "gen-test.h"
 

@@ -30,7 +30,6 @@
 #include <atomic>
 #include "common/literal.h"
 #include "codegen-internal.h"
-#include "codegen/gen.h"
 #include "common/buffer.h"
 #include "common/scoped-cleanup.h"
 #include "port/buffer-regions.h"
@@ -38,6 +37,7 @@
 #include "port/reserve.h"
 #include "common/span.h"
 #include "port/cpu.h"
+#include "codegen/gen.h"
 namespace codegen
 {
 
