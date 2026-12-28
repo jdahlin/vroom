@@ -1,0 +1,95 @@
+vtest-expect exit=0
+still p.a
+new p.b 3
+drop new
+drop p.b
+and p.a 3
+drop p.a
+still m.b
+drop m.a
+end
+drop m.b
+9 2 3
+9 2 3 6
+5
+drop t.a
+drop b
+t.a
+t.b t.1
+drop t.b
+drop t.1
+0
+4
+still pair.0
+has pair.1
+drop pair.1
+called
+drop pair.0
+made
+drop kept.1
+still kept.0
+drop kept.0
+last.0
+first last.1
+drop last.1
+drop first
+4
+drop last.0
+m.first 7 m.last.0
+drop m.first
+8 m.last.0 m.last.1
+drop m.last.0
+drop m.last.1
+(12, 6) (23, 7)
+drop changes
+before rest
+zero inner
+drop inner
+drop other
+after rest
+drop rest
+before rest
+one other
+drop other
+drop inner
+after rest
+drop rest
+before rest
+both inner other
+drop other
+drop inner
+after rest
+drop rest
+before rest
+many 9
+drop inner
+drop other
+after rest
+drop rest
+not yet
+is some
+drop some
+drop beside
+and all
+not yet
+is none
+drop beside
+and all
+got x
+drop x
+and y
+drop y
+else
+and y
+drop y
+n.0.0
+drop n.0.0
+n.0.1
+n.1
+drop n.0.1
+drop n.1
+w.0
+w.1
+drop w.1
+drop w.0
+end of whole

@@ -269,13 +269,24 @@ void FunctionLowering::plan_moves(Expression *e, const Block *block)
             Type *t = program.layout_of(base->type).variants[0][i].type;
             if (is_given(*base, i) || !program.needs_drop(t))
                 continue;
-            if (Owned *whole = owned_place(base->left, true))
+            if (Local *held = held_field(*base->left, i))
+                plan_move(owned_local(held, true), base->left->at);
+            else if (Owned *whole = owned_place(base->left, true))
                 plan_move(make_part(*whole, Owned::Kind::Field, 0, i),
                           base->left->at);
         }
-    for (const MovedPlaces::Matched &m : found.matched)
-        if (moves(m.pattern))
+    for (const MovedPlaces::Matched &m : found.matched) {
+        if (!moves(m.pattern))
+            continue;
+        if (!is_parted(*m.value)) {
             plan_pattern(owned_place(m.value, true), m.pattern);
+            continue;
+        }
+        OwnedArray<HeldPart> parts;
+        find_parts(*m.value, m.pattern, parts);
+        for (const HeldPart &one : parts)
+            plan_pattern(owned_local(one.held, true), one.pattern);
+    }
 }
 
 /* the field of a struct expression is not its base's */

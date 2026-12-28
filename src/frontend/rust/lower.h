@@ -389,6 +389,16 @@ struct Reached {
     Value address;
     Value length;
     Owned *owned = nullptr;
+    /* the place, if the closure has taken parts of it and not all: each is
+       matched where it is */
+    const Expression *parted = nullptr;
+};
+
+/* a part of a place that a closure has, and what is matched against it */
+struct HeldPart {
+    Pattern *pattern = nullptr;
+    Type *type = nullptr;
+    Local *held = nullptr;
 };
 
 /* how large a value is, and its alignment */
@@ -699,6 +709,9 @@ class FunctionLowering
     /* a pattern's `address`: where e is; of an unsized type, where a reference
        to it is */
     Reached matched_at(Expression *e);
+    /* p against what is at the place, and what its variables take of there */
+    void match_at(Pattern *p, Type *t, const Reached &at, Label no);
+    void take_at(Pattern *p, Type *t, const Reached &at);
     void bind(Pattern *p, Type *t, Value address);
     Value local_slot(Local *local);
     /* ---- what a closure has captured ---- */
@@ -719,6 +732,14 @@ class FunctionLowering
     /* where e is, a place of which the closure has only parts; none: it has it
        all, or nothing of it */
     Value captured_whole(const Expression &e);
+    /* where the closure has this field of a struct's base, if it has not all of
+       the base; null: it has */
+    Local *held_field(const Expression &base, uint32_t field);
+    /* the closure has only parts of e, a place, and has taken one of them */
+    bool is_parted(const Expression &e);
+    void find_parts(const Expression &e, Pattern *p, OwnedArray<HeldPart> &out);
+    void find_parts(const Local *local, OwnedArray<PlaceStep> &steps,
+                    Pattern *p, Type *t, OwnedArray<HeldPart> &out);
     Owned *owned_capture(const Capture &c, bool make);
     /* in a closure's body: what it has */
     const List<Capture> *captured = nullptr;

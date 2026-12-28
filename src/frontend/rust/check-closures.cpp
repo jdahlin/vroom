@@ -344,6 +344,45 @@ void Checker::settle_results()
 
 /* goes through a closure's body for the variables it uses that are not its
    own, and how */
+bool is_apart(const Pattern *p)
+{
+    if (p->peeled)
+        return false;
+    if (p->kind == Pattern::Kind::Tuple)
+        return true;
+    if (p->kind != Pattern::Kind::TupleStruct &&
+        p->kind != Pattern::Kind::Struct)
+        return false;
+    const Type *t = TypeTable::known(p->type);
+    return t->is(Type::Kind::Adt) && !t->adt->is_union &&
+           t->adt->variants.count == 1;
+}
+
+bool takes_nothing(const Pattern *p)
+{
+    if (p->kind == Pattern::Kind::Wildcard)
+        return true;
+    const bool is_array = p->kind == Pattern::Kind::Slice && !p->peeled &&
+                          TypeTable::known(p->type)->is(Type::Kind::Array);
+    bool found_none = is_array || is_apart(p);
+    for (const FieldPattern &f : p->fields)
+        found_none = found_none && takes_nothing(f.pattern);
+    return found_none;
+}
+
+/* an or-pattern takes something of a place whose parts are matched apart: which
+   of its alternatives it is, is asked of the whole */
+static bool has_alternatives(const Pattern *p)
+{
+    if (takes_nothing(p))
+        return false;
+    bool found = p->kind == Pattern::Kind::Or;
+    if (is_apart(p))
+        for (const FieldPattern &f : p->fields)
+            found = found || has_alternatives(f.pattern);
+    return found;
+}
+
 class CaptureWalk
 {
   public:
@@ -415,12 +454,7 @@ class CaptureWalk
         find_first(t);
         return program.is_copy(t);
     }
-    void condition_pattern(Expression *matched, const Pattern *p);
-    /* whether p says nothing of the place it is matched against */
-    static bool takes_nothing(const Pattern *p);
-    /* a struct's, a tuple's or an only variant's pattern: each field is
-       matched by itself */
-    static bool is_apart(const Pattern *p);
+    void condition_pattern(Expression *matched, Pattern *p);
     /* what p takes of the place that the steps lead to from local */
     void capture_parts(Local *local, OwnedArray<PlaceStep> &steps,
                        const Pattern *p, Location at);
@@ -428,7 +462,7 @@ class CaptureWalk
     void capture_matched(Expression *matched,
                          const OwnedArray<const Pattern *> &patterns);
     Use pattern_use(const Pattern *p);
-    void require_base(const Expression &e);
+    void capture_base(Expression *e);
     static bool is_place(const Expression *e);
 
     Program &program;
@@ -723,20 +757,36 @@ void CaptureWalk::require_whole(const Expression *matched, Use use,
 }
 
 /* S { a: 1, ..base } uses base's other fields alone */
-void CaptureWalk::require_base(const Expression &e)
+void CaptureWalk::capture_base(Expression *e)
 {
-    for (uint32_t i = 0; i < e.variant->fields.count; i++) {
-        bool is_given = false;
-        for (const FieldValue &f : e.fields)
-            is_given = is_given || f.name == e.variant->fields[i].name;
-        if (is_given && program.needs_drop(program.field_type(
-                            TypeTable::known(e.type), *e.variant, i))) {
-            program.unit.unsupported(e.left->at,
-                                     "a closure that leaves a part with a "
-                                     "destructor in a struct's base");
-            return;
-        }
+    OwnedArray<PlaceStep> steps;
+    Local *local = nullptr;
+    if (!moves && e->left->is_whole())
+        local = place_of(program, *e->left, 0, steps);
+    if (!local || is_own(*local)) {
+        place(e->left, Use::Move);
+        return;
     }
+    mention(local, e->left->at);
+    Type *t = TypeTable::known(e->type);
+    bool is_used = false;
+    for (uint32_t i = 0; i < e->variant->fields.count; i++) {
+        bool is_given = false;
+        for (const FieldValue &f : e->fields)
+            is_given = is_given || f.name == e->variant->fields[i].name;
+        if (is_given)
+            continue;
+        is_used = true;
+        Type *of = program.field_type(t, *e->variant, i);
+        Use use = Use::Move;
+        if (is_copy(of))
+            use = Use::Read;
+        steps.push_back({.field = i, .type = of});
+        capture(local, steps.data(), steps.size(), use, e->left->at);
+        steps.pop_back();
+    }
+    if (!is_used)
+        place(e->left, Use::Read);
 }
 
 bool CaptureWalk::is_place(const Expression *e)
@@ -844,39 +894,13 @@ Use CaptureWalk::pattern_use(const Pattern *p)
     return use;
 }
 
-void CaptureWalk::condition_pattern(Expression *matched, const Pattern *p)
+void CaptureWalk::condition_pattern(Expression *matched, Pattern *p)
 {
     if (moves)
         moves->matched.push_back({.value = matched, .pattern = p});
     OwnedArray<const Pattern *> patterns;
     patterns.push_back(p);
     capture_matched(matched, patterns);
-}
-
-bool CaptureWalk::is_apart(const Pattern *p)
-{
-    if (p->peeled)
-        return false;
-    if (p->kind == Pattern::Kind::Tuple)
-        return true;
-    if (p->kind != Pattern::Kind::TupleStruct &&
-        p->kind != Pattern::Kind::Struct)
-        return false;
-    const Type *t = TypeTable::known(p->type);
-    return t->is(Type::Kind::Adt) && !t->adt->is_union &&
-           t->adt->variants.count == 1;
-}
-
-bool CaptureWalk::takes_nothing(const Pattern *p)
-{
-    if (p->kind == Pattern::Kind::Wildcard)
-        return true;
-    const bool is_array = p->kind == Pattern::Kind::Slice && !p->peeled &&
-                          TypeTable::known(p->type)->is(Type::Kind::Array);
-    bool found_none = is_array || is_apart(p);
-    for (const FieldPattern &f : p->fields)
-        found_none = found_none && takes_nothing(f.pattern);
-    return found_none;
 }
 
 void CaptureWalk::capture_parts(Local *local, OwnedArray<PlaceStep> &steps,
@@ -910,10 +934,11 @@ void CaptureWalk::capture_matched(Expression *matched,
                                   const OwnedArray<const Pattern *> &patterns)
 {
     Use use = Use::Read;
-    bool is_used = false;
+    bool is_used = false, has_choice = false;
     for (const Pattern *p : patterns) {
         use = std::max(use, pattern_use(p));
         is_used = is_used || !takes_nothing(p);
+        has_choice = has_choice || has_alternatives(p);
     }
     OwnedArray<PlaceStep> steps;
     Local *local = nullptr;
@@ -923,8 +948,10 @@ void CaptureWalk::capture_matched(Expression *matched,
         mention(local, matched->at);
     if (local && !is_used && !patterns.empty())
         return;
-    if (local && use != Use::Move && !closure->closure->expression->is_move) {
-        if (!is_own(*local))
+    const bool is_moved =
+        use == Use::Move || (local && closure->closure->expression->is_move);
+    if (local && (!is_moved || !has_choice)) {
+        if (!is_own(*local) && has_choice)
             parted.push_back({.local = local,
                               .steps = program.unit.pool.list(steps),
                               .use = use,
@@ -1044,9 +1071,19 @@ void CaptureWalk::value(Expression *e)
             value(item);
         return;
     }
-    case Expression::Kind::Let:
-        condition_pattern(e->left, e->pattern);
+    case Expression::Kind::Let: {
+        if (moves)
+            moves->matched.push_back({.value = e->left, .pattern = e->pattern});
+        OwnedArray<PlaceStep> steps;
+        Local *local = nullptr;
+        if (!moves && e->left->is_whole())
+            local = place_of(program, *e->left, 0, steps);
+        if (local && !is_own(*local))
+            mention(local, e->left->at);
+        /* (unlike the others it looks at the whole, whatever its pattern) */
+        place(e->left, pattern_use(e->pattern));
         return;
+    }
     case Expression::Kind::Match: {
         OwnedArray<const Pattern *> patterns;
         for (const Arm &arm : e->arms) {
@@ -1067,9 +1104,7 @@ void CaptureWalk::value(Expression *e)
             break;
         if (moves)
             moves->bases.push_back(e);
-        else if (!takes_variables())
-            require_base(*e);
-        place(e->left, Use::Move);
+        capture_base(e);
         for (const FieldValue &f : e->fields)
             value(f.value);
         return;

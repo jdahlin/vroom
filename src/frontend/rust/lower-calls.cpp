@@ -412,6 +412,74 @@ Value FunctionLowering::captured_whole(const Expression &e)
     return {};
 }
 
+Local *FunctionLowering::held_field(const Expression &base, uint32_t field)
+{
+    if (!captured || !base.is_whole())
+        return nullptr;
+    OwnedArray<PlaceStep> steps;
+    const Local *local = place_of(program, base, 0, steps);
+    uint32_t used = 0;
+    if (!local || capture_of(local, steps.data(), steps.size(), used))
+        return nullptr;
+    steps.push_back({.field = field});
+    const Capture *c = capture_of(local, steps.data(), steps.size(), used);
+    if (!c)
+        return nullptr;
+    return c->held;
+}
+
+bool FunctionLowering::is_parted(const Expression &e)
+{
+    if (!captured || !e.is_whole())
+        return false;
+    OwnedArray<PlaceStep> steps;
+    const Local *local = place_of(program, e, 0, steps);
+    uint32_t used = 0;
+    if (!local || capture_of(local, steps.data(), steps.size(), used))
+        return false;
+    bool found = false;
+    for (const Capture &c : *captured) {
+        used = 0;
+        while (c.local == local && used < c.steps.count &&
+               used < steps.size() && c.steps[used].leads_as(steps[used]))
+            used++;
+        found = found ||
+                (c.local == local && used == steps.size() && !c.is_reference);
+    }
+    return found;
+}
+
+void FunctionLowering::find_parts(const Expression &e, Pattern *p,
+                                  OwnedArray<HeldPart> &out)
+{
+    OwnedArray<PlaceStep> steps;
+    const Local *local = place_of(program, e, 0, steps);
+    find_parts(local, steps, p, used_type(&e), out);
+}
+
+/* (as CaptureWalk::capture_parts() went through p) */
+void FunctionLowering::find_parts(const Local *local,
+                                  OwnedArray<PlaceStep> &steps, Pattern *p,
+                                  Type *t, OwnedArray<HeldPart> &out)
+{
+    if (takes_nothing(p))
+        return;
+    uint32_t used = 0;
+    if (const Capture *c =
+            capture_of(local, steps.data(), steps.size(), used)) {
+        out.push_back({.pattern = p, .type = t, .held = c->held});
+        return;
+    }
+    if (!is_apart(p))
+        VBUG("a pattern asks for what its closure has not");
+    for (const FieldPattern &f : p->fields) {
+        Type *of = program.layout_of(t).variants[0][f.position].type;
+        steps.push_back({.field = f.position, .type = of});
+        find_parts(local, steps, f.pattern, of, out);
+        steps.pop_back();
+    }
+}
+
 Reached FunctionLowering::reach_captured(const Capture &c)
 {
     uint32_t at = 0;

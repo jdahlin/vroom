@@ -620,6 +620,24 @@ Value FunctionLowering::evaluate_struct(Expression *e, Value into)
         return load(t, into);
     }
     /* the base is evaluated last, for the fields that are not given */
+    bool is_held_apart = false;
+    for (uint32_t i = 0; i < v.fields.count; i++) {
+        Local *held = nullptr;
+        if (!is_given(*e, i))
+            held = held_field(*e->left, i);
+        if (!held)
+            continue;
+        is_held_apart = true;
+        store(fields[i].type,
+              b.offset(into, static_cast<int64_t>(fields[i].offset)),
+              load(fields[i].type, held_at(*held).address));
+        if (program.needs_drop(fields[i].type))
+            moved_from(owned_local(held, false));
+    }
+    if (is_held_apart) {
+        consume(first);
+        return load(t, into);
+    }
     Reached base = reach(e->left);
     if (b.is_terminated())
         return anything(t, into);

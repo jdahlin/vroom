@@ -47,8 +47,8 @@ void FunctionLowering::lower_let(const Statement &s, bool is_extended)
         require_aligned(*s.value, *s.pattern);
         if (s.otherwise) {
             Label no = b.label(), yes = b.label();
-            match_pattern(s.pattern, t, at.address, no);
-            take(s.pattern, t, at.address, at.owned);
+            match_at(s.pattern, t, at, no);
+            take_at(s.pattern, t, at);
             b.branch(yes);
             b.place(no);
             drop_scheduled(first, scheduled.size());
@@ -65,8 +65,17 @@ void FunctionLowering::lower_let(const Statement &s, bool is_extended)
                 scheduled.push_back(one);
             b.place(yes);
         } else {
-            match_all(s.pattern, t, at.address);
-            take(s.pattern, t, at.address, at.owned);
+            if (at.parted) {
+                Label never = b.label(), end = b.label();
+                match_at(s.pattern, t, at, never);
+                b.branch(end);
+                b.place(never);
+                b.trap();
+                b.place(end);
+            } else {
+                match_all(s.pattern, t, at.address);
+            }
+            take_at(s.pattern, t, at);
         }
     }
     /* (before the temporaries go, whose destructors may panic) */
@@ -184,8 +193,8 @@ void FunctionLowering::condition(Expression *e, Label yes, Label no)
             Label fails = no;
             if (has_scheduled(first))
                 fails = b.label();
-            match_pattern(e->pattern, t, at.address, fails);
-            take(e->pattern, t, at.address, at.owned);
+            match_at(e->pattern, t, at, fails);
+            take_at(e->pattern, t, at);
             own_bindings(e->pattern);
             b.branch(yes);
             if (has_scheduled(first) && end > first) {
@@ -336,10 +345,10 @@ void FunctionLowering::match_guarded(const Arm &arm, Type *matched,
     bool is_left = true, is_shared = false;
     while (is_left) {
         Label next = b.label(), passes = b.label();
-        match_pattern(arm.pattern, matched, value.address, next);
+        match_at(arm.pattern, matched, value, next);
         condition(arm.guard, passes, next);
         b.place(passes);
-        take(arm.pattern, matched, value.address, value.owned);
+        take_at(arm.pattern, matched, value);
         if (choices.empty() || has_scheduled(at.first)) {
             lower_arm(arm, at);
         } else {
@@ -411,8 +420,8 @@ Value FunctionLowering::evaluate_match(Expression *e, Value into)
         if (arm.guard) {
             match_guarded(arm, matched, at, next, to);
         } else {
-            match_pattern(arm.pattern, matched, at.address, next);
-            take(arm.pattern, matched, at.address, at.owned);
+            match_at(arm.pattern, matched, at, next);
+            take_at(arm.pattern, matched, at);
             lower_arm(arm, to);
         }
         b.place(next);

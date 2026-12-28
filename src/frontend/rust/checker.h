@@ -54,6 +54,12 @@ struct OpenLoop {
     bool is_in_condition = false; /* a while's */
 };
 
+/* a struct's, a tuple's or an only variant's pattern: each field is matched by
+   itself */
+bool is_apart(const Pattern *p);
+/* whether p says nothing of the place it is matched against */
+bool takes_nothing(const Pattern *p);
+
 /* what a function moves values with destructors out of (check-closures.cpp) */
 struct MovedPlaces {
     OwnedArray<const Expression *> moved;
@@ -61,7 +67,7 @@ struct MovedPlaces {
     OwnedArray<const Expression *> bases;
     struct Matched {
         const Expression *value = nullptr;
-        const Pattern *pattern = nullptr;
+        Pattern *pattern = nullptr;
     };
     OwnedArray<Matched> matched;
     /* a closure takes the place */
