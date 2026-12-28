@@ -136,7 +136,8 @@ void DeclarationRules::analyse_declaration(syntax::Declaration written)
             /* [dcl.asm]/1: "its meaning is implementation-defined":
                ([ext:gnu_asm_statements]) assembled with the translation unit */
             context.file_assemblies.append(
-                context.string_literal_units(d.string_literal()));
+                {.text = context.string_literal_units(d.string_literal()),
+                 .where = context.location(d)});
         },
         [&](LinkageSpecification d) { linkage_specification(d); },
         [&](NamedNamespaceDefinition d) { named_namespace_definition(d); },

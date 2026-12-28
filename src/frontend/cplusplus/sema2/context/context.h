@@ -678,8 +678,14 @@ class Context : public Diagnostics
     /* [ext:gnu_asm_statements] */
     Assembly make_assembly(const AssemblyForm &form,
                            const ScratchFrame<AssemblyPart> &parts);
-    /* [dcl.asm]: the namespaces' asm-declarations, in order */
-    OwnedArray<StringUnits> file_assemblies;
+    /* [dcl.asm]: the namespaces' asm-declarations, as they are met;
+       assemblies_in_unit_order: those the unit has, in its order */
+    struct FileAssembly {
+        StringUnits text = {};
+        Location where;
+    };
+    OwnedArray<FileAssembly> file_assemblies;
+    OwnedArray<FileAssembly> assemblies_in_unit_order() const;
     /* [ext:clang_source_location]: the builtins' values, in the order of
        their nodes; and the kept blocks of __builtin_source_location()'s
        objects, which lowering names itself */

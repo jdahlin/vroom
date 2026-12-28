@@ -368,6 +368,7 @@ macro_argument_preexpand_run(pp::Context *p, pp::MacroArguments *a, uint32_t k,
         /* runs of tokens that are not macros: as pp_token_expanded_next() returns them, straight into sv */
         if (c->type == pp::PpContextTokens && c->index < c->count &&
             !(c->first_flags | p->owed_spacing) && !p->recording.on &&
+            !p->prefix &&
             (p->scratch_token_count + (c->count - c->index) <=
              PP_SCRATCH_TOKENS_MAX)) [[likely]] {
             const pp::Ptok *pt = c->tokens;

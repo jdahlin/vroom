@@ -46,11 +46,18 @@
  *               build writes it
  *   linked      the same, with a symbolic link that leads to no file until then
  *   quoted      quoted-*.cpp with quoted.h, whose commands name a target of the depfile by -MQ too
+ *   discarded   the same with -MF /dev/null, of which --verify-shared compares nothing
  *   named       named-*.cpp with named.h, which has using-declarations of functions that are named and not
  *               called, and a typedef that two files declare once, one of them in a namespace
  *   instantiated  instantiated-*.cpp with instantiated.h, a file of which instantiates a template explicitly
  *   packed, weakened, diagnosed   with a file that leaves a #pragma in effect: nothing is shared
+ *   renamed     renamed-*.cpp with renamed.h, whose headers define macros that the text of others of them names
  *   language    language-*.cpp compiled as C: nothing is shared, each is its own object
+ *   time-limit, killed-child, killed-server   slow-*.cpp with slow.h: --shared-time-limit=1 or a command of the
+ *               build ends a compile, or the server, and the build is still the compiles alone
+ *   differs     differs-*.cpp with differs.h, one of which has __TIME__: --verify-shared fails the build
+ * A build is run at -j 1, and at -j 6 with --verify-shared, which leaves the output of the compile alone in place:
+ * the first run is the one that compares what a child wrote.
  */
 #include "check.h"
 #include "check-internal.h"
@@ -109,11 +116,38 @@ struct Build {
     bool appearing = false; /* ... and there is none before */
     bool linked = false;    /* ... but a symbolic link to where it is made */
     bool quoted = false;    /* -MQ beside -MT */
+    bool discarded = false; /* -MF /dev/null */
     bool restored =
         false; /* changed: the file, or appearing: its directory, gets its time back */
     bool oversized = false; /* the last unit has a macro of 67,000 characters */
+    enum class Disturbed {
+        No,
+        TimeLimit,   /* --shared-time-limit=1 */
+        KilledChild, /* a command of the build kills one */
+        KilledServer,
+        Differs, /* --verify-shared is to fail */
+    };
+    Disturbed disturbed = Disturbed::No;
     char *directory = nullptr;
 };
+
+bool kills(const Build &build)
+{
+    return build.disturbed == Build::Disturbed::KilledChild ||
+           build.disturbed == Build::Disturbed::KilledServer;
+}
+
+/* the rule of a command that ends a child of the server, or the server when
+   it has a child that lasts; vbuild is the shell's parent.  ($$: a
+   manifest's $) */
+constexpr const char *kill_rule =
+    "rule kill\n  command = while :; do "
+    "for s in $$(cat /proc/$$PPID/task/*/children); do "
+    "grep -qs compile-server /proc/$$s/cmdline || continue; "
+    "for c in $$(cat /proc/$$s/task/$$s/children); do "
+    "sleep 0.2; test -d /proc/$$c || continue; "
+    "kill -KILL $$%s && touch $out && exit 0; "
+    "done; done; sleep 0.01; done\n";
 
 void flags_of(const Build &build, const Unit &unit,
               common::vector<char *> *flags)
@@ -294,6 +328,8 @@ char *build_and_compare(Build &build, int jobs)
     char *before = text_dup("");
     if (build.added && !build.chosen)
         fprintf(f, "vbuild_prefix = %s\n", build.units[0].prefix);
+    if (build.disturbed != Build::Disturbed::No && !kills(build))
+        fprintf(f, "build %s/rewritten: phony\n", directory);
     for (size_t i = 0; i < build.units.size(); i++) {
         const Unit &unit = build.units[i];
         common::vector<char *> flags;
@@ -303,7 +339,10 @@ char *build_and_compare(Build &build, int jobs)
             fprintf(f, " '%s'", flag);
             free(flag);
         }
-        fprintf(f, " -c $in -o $out -MF $out.d\n");
+        const char *depfile = "$out.d";
+        if (build.discarded)
+            depfile = "/dev/null";
+        fprintf(f, " -c $in -o $out -MF %s\n", depfile);
         fprintf(f, "build %s/%s.o: cxx%zu %s", directory, unit.name, i,
                 unit.source);
         if (unit.after)
@@ -315,6 +354,13 @@ char *build_and_compare(Build &build, int jobs)
             free(before);
             before = more;
         }
+    }
+    if (kills(build)) {
+        const char *victim = "c";
+        if (build.disturbed == Build::Disturbed::KilledServer)
+            victim = "s";
+        fprintf(f, kill_rule, victim);
+        fprintf(f, "build %s/rewritten: kill\n", directory);
     }
     if (build.changed) {
         /* (as a generator that keeps times, or an archive unpacked) */
@@ -359,7 +405,13 @@ char *build_and_compare(Build &build, int jobs)
         share = "--no-share-headers --share-headers";
     if (none)
         share = "--share-headers";
-    const char *verify = jobs == 1 ? "--verify-shared" : "--verify-shared=100%";
+    const bool verifies =
+        jobs == 6 || build.disturbed == Build::Disturbed::Differs;
+    const char *verify = "";
+    if (verifies)
+        verify = "--verify-shared=100%";
+    if (build.disturbed == Build::Disturbed::TimeLimit)
+        verify = "--shared-time-limit=1";
     char *command =
         text_format("cd '%s' && rm -rf .vbuild && timeout 120 '%s' %s %s -k 0 "
                     "-j %d -d report=report.tsv 2>&1",
@@ -371,11 +423,29 @@ char *build_and_compare(Build &build, int jobs)
     if (!report)
         return text_format("-j %d: vbuild wrote no report\n%s", jobs, printed);
 
+    if (build.disturbed == Build::Disturbed::Differs) {
+        if (strstr(printed, "differs-dated.cpp (differences: object)") &&
+            strstr(printed, "standalone copy at ") &&
+            !strstr(printed, "differs-other.cpp (differences") &&
+            strstr(printed, "vbuild: build stopped"))
+            return nullptr;
+        return text_format("a difference that --verify-shared did not "
+                           "report\n%s",
+                           printed);
+    }
+    if (build.disturbed != Build::Disturbed::No) {
+        const char *ended = "ended\tfailed\n";
+        if (build.disturbed == Build::Disturbed::KilledServer)
+            ended = "\tno-server\n";
+        if (!strstr(report, ended))
+            return text_format("-j %d: nothing was ended\n%s\n%s", jobs, report,
+                               printed);
+    }
     if (strstr(printed, "vbuild: shared verification failed"))
         return text_dup(printed);
     if ((disabled || none) && strstr(report, "boundary\t"))
         return text_format("sharing disabled but a server ran\n%s", report);
-    if (build.quoted && !disabled && !none &&
+    if (build.quoted && verifies && !disabled && !none &&
         !strstr(report, "\tverified\tshared\n"))
         return text_format("no shared job verified\n%s", report);
     char *why = nullptr;
@@ -396,8 +466,8 @@ char *build_and_compare(Build &build, int jobs)
             why = text_format("-j %d: %s: the object is not the compile's "
                               "alone",
                               jobs, unit.name);
-        } else if (!dependencies || !unit.depfile ||
-                   strcmp(dependencies, unit.depfile)) {
+        } else if (!build.discarded && (!dependencies || !unit.depfile ||
+                                        strcmp(dependencies, unit.depfile))) {
             why = text_format("-j %d: %s: the depfile is not the compile's "
                               "alone",
                               jobs, unit.name);
@@ -408,7 +478,8 @@ char *build_and_compare(Build &build, int jobs)
                 got = row;
             /* after the header is rewritten the first compile finds the
                server gone; another is told so too, or goes to a new one */
-            if (!(unit.after && row && !strcmp(row, "shared")))
+            if (!(unit.after && row && !strcmp(row, "shared")) &&
+                (!row || build.disturbed == Build::Disturbed::No))
                 why = text_format("-j %d: %s: %s, the test says %s", jobs,
                                   unit.name, got, unit.expect);
         }
@@ -597,6 +668,7 @@ void run_units(Build *build)
 enum class How {
     Named,
     Quoted,
+    Discarded,
     Changed,
     Added,
     Rewritten,
@@ -605,6 +677,10 @@ enum class How {
     Restored,
     RestoredDirectory,
     Oversized,
+    TimeLimit,
+    KilledChild,
+    KilledServer,
+    Differs,
     Chosen
 };
 struct Kind {
@@ -612,7 +688,7 @@ struct Kind {
     const char *fixtures;
     How how;
 };
-constexpr std::array<Kind, 29> kinds = {{
+constexpr std::array<Kind, 35> kinds = {{
     {.tag = "cxx-run", .fixtures = "", .how = How::Named},
     {.tag = "warn", .fixtures = "warn", .how = How::Named},
     {.tag = "dated", .fixtures = "dated", .how = How::Named},
@@ -629,6 +705,7 @@ constexpr std::array<Kind, 29> kinds = {{
     {.tag = "prefix-none", .fixtures = "quoted", .how = How::Quoted},
     {.tag = "no-share", .fixtures = "quoted", .how = How::Quoted},
     {.tag = "quoted", .fixtures = "quoted", .how = How::Quoted},
+    {.tag = "discarded", .fixtures = "quoted", .how = How::Discarded},
     {.tag = "named", .fixtures = "named", .how = How::Added},
     {.tag = "added", .fixtures = "added", .how = How::Added},
     {.tag = "emitted", .fixtures = "emitted", .how = How::Added},
@@ -642,6 +719,11 @@ constexpr std::array<Kind, 29> kinds = {{
     {.tag = "packed", .fixtures = "packed", .how = How::Added},
     {.tag = "weakened", .fixtures = "weakened", .how = How::Added},
     {.tag = "diagnosed", .fixtures = "diagnosed", .how = How::Added},
+    {.tag = "renamed", .fixtures = "renamed", .how = How::Added},
+    {.tag = "time-limit", .fixtures = "slow", .how = How::TimeLimit},
+    {.tag = "killed-child", .fixtures = "slow", .how = How::KilledChild},
+    {.tag = "killed-server", .fixtures = "slow", .how = How::KilledServer},
+    {.tag = "differs", .fixtures = "differs", .how = How::Differs},
     {.tag = "language", .fixtures = "language", .how = How::Added},
     {.tag = "chosen", .fixtures = "chosen", .how = How::Chosen},
 }};
@@ -663,10 +745,19 @@ char *judge_build(void *, const Instance &instance)
     build.appearing = kind->how == How::Appearing ||
                       kind->how == How::RestoredDirectory || build.linked;
     build.oversized = kind->how == How::Oversized;
-    build.quoted = kind->how == How::Quoted;
+    build.discarded = kind->how == How::Discarded;
+    build.quoted = kind->how == How::Quoted || build.discarded;
     build.changed = kind->how == How::Changed || kind->how == How::Rewritten ||
                     kind->how == How::Restored || build.appearing;
     build.chosen = kind->how == How::Chosen;
+    if (kind->how == How::TimeLimit)
+        build.disturbed = Build::Disturbed::TimeLimit;
+    if (kind->how == How::KilledChild)
+        build.disturbed = Build::Disturbed::KilledChild;
+    if (kind->how == How::KilledServer)
+        build.disturbed = Build::Disturbed::KilledServer;
+    if (kind->how == How::Differs)
+        build.disturbed = Build::Disturbed::Differs;
     build.added = kind->how != How::Named && kind->how != How::Changed &&
                   kind->how != How::Restored && !build.quoted;
     if (run) {
@@ -686,11 +777,12 @@ char *judge_build(void *, const Instance &instance)
             if (unit.after == after)
                 compile_alone(build, unit);
     }
-    int jobs = 1;
-    if (build.oversized) /* (behind the others in the queue) */
-        jobs = 6;
-    char *why = build_and_compare(build, jobs);
-    if (!why && run)
+    if (build.disturbed != Build::Disturbed::No)
+        return build_and_compare(build, 8);
+    char *why = nullptr;
+    if (!build.oversized) /* (behind the others in the queue) */
+        why = build_and_compare(build, 1);
+    if (!why)
         why = build_and_compare(build, 6);
     /* a test's result is one it gets: a build where nothing is shared
        passes none of the above by being the compiles alone */

@@ -188,8 +188,8 @@ const char *prefix_hidden_macro(Context *p);
 const char *prefix_macro_read_otherwise(Context *p);
 /* a hidden file is shown, the unit having included it or a file that
    includes it: told once for each, in the order the unit reaches them.
-   macros_changed: the unit has by now defined or undefined a macro of a name
-   that the hidden files' text has, which the file was read without.  path_differs: the
+   macros_changed: the unit has by now defined a macro of a name that the
+   file's text has and no hidden file defines.  path_differs: the
    unit reaches it by another path than it was read by.  It
    gives how many tokens the unit has made by then */
 using PrefixShown = uint32_t (*)(void *context, const char *path,

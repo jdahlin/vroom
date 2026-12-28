@@ -106,6 +106,13 @@ Value constant_value(Scalar scalar, int64_t value, FunctionBuilder &b)
     return b.integer(type, value);
 }
 
+/* [ext:gnu_attributes] used, constructor, destructor: emitted though nothing
+   refers to it */
+static bool is_kept(const SymbolAttributes &asked)
+{
+    return asked.used || asked.before_main || asked.after_main;
+}
+
 /* [dcl.constexpr]/1: a constexpr function is inline, its definition emitted
    where it is used ([dcl.inline]/6) */
 /* ... and so is a function of this translation unit alone
@@ -169,16 +176,17 @@ void Lowering::translation_unit(const char *main_path)
                specialization declared inline is defined where it is used,
                as any inline function) */
             if (f->explicitly() == Explicitly::Specialized &&
-                defined_where_used(*f))
+                defined_where_used(*f) && !is_kept(f->symbol_attributes()))
                 continue;
             explicit_instantiation(*f);
         }
     if (context.has_alias)
         aliases(context.global_scope());
     /* [dcl.asm] */
-    for (StringUnits text : context.file_assemblies) {
+    for (const Context::FileAssembly &assembly :
+         context.assemblies_in_unit_order()) {
         OwnedBuffer characters;
-        context.characters(text, characters.get());
+        context.characters(assembly.text, characters.get());
         back_end.file_assembly({characters.data(), characters.size()});
     }
     scope(context.global_scope());
@@ -544,14 +552,12 @@ void Lowering::scope(Scope region)
                                 f->explicitly() != Explicitly::No;
             if (instantiated || inlined_alone(*f))
                 continue;
-            SymbolAttributes asked = f->symbol_attributes();
-            bool kept = asked.used || asked.before_main || asked.after_main;
             if (!defined_where_used(*f)) {
                 number_closures(*f);
                 function(*f);
                 continue;
             }
-            if (f->body() && kept)
+            if (f->body() && is_kept(f->symbol_attributes()))
                 function_symbol(*f);
             /* [abi:vague-vtable]: a key function declared inline after its
                class: the virtual table is where it is defined, used or not */

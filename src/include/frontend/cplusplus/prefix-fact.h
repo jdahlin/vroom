@@ -21,6 +21,14 @@
  *    never compares numbers or tokens
  *  - what the preprocessor keeps of a file is replayed when the unit reaches
  *    the file (frontend/pp/translation-unit.cpp)
+ *  - the text of a file is the unit's when each name the preprocessor met in
+ *    it, in a line it did not skip, is to the unit at that point what it was
+ *    then: the same macro, or no macro.  Whoever defined or undefined it in
+ *    between, the unit, a -D option or another of the -include files.  So
+ *    whatever looks a name up in the macro table for a token of a file tells
+ *    pp::prefix_name_read or prefix_macro_read, also when it finds none
+ *  - what a declaration leaves for the lowering outside the scopes (assembly
+ *    at file scope) has its place, and is left out beyond the unit
  */
 #pragma once
 #include <cstddef>
@@ -31,9 +39,9 @@ enum class PrefixFact : uint8_t {
     /* the unit's text includes the file `path`, itself or through a file it
        includes, before its token number `position` */
     Reached,
-    /* ... having by then defined or undefined a macro whose name the file's
-       text has, and which the file did not read as a macro (a read is
-       MacroUsed's): the file was read without the unit's directive */
+    /* ... having by then defined a macro of a name that the file's text has,
+       which no macro of the -include files has: the file was read without the
+       unit's directive (a macro of theirs is MacroUsed's) */
     ReachedAfterMacros,
     /* ... by another path than the -include files did: __FILE__, and what the
        file includes from beside it, are named otherwise */

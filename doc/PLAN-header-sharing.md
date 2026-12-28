@@ -14,7 +14,11 @@ per file from there.  A cold Skia build (551 files) takes a quarter of the instr
    wrote is removed and the command runs alone.  A miss costs time and never changes a result.
 2. **Nothing in the build changes.**  No header list, no project name, no option of the
    compiler.  It is asked for with `vbuild --share-headers`; without that, only compiles whose
-   command names an `-include` file of its own share, and that one.  `vbuild_prefix = none` in a
+   command names an `-include` file of its own share, and that one.  Those are not held against
+   the table below: each of them reads that file first, before its own text, so whatever the file
+   leaves is what the command alone has too, and the fork is where the command itself would be.
+   What does not carry over (`__DATE__`, `__COUNTER__`, a `#pragma` in effect, a file changed
+   since) ends the server as below.  `vbuild_prefix = none` in a
    manifest excludes that edge even with explicit `-include`. `--no-share-headers` disables all
    sharing regardless of option order. `vbuild_prefix = FILE` names the file to share.
 3. **One mechanism**: a fork.  No table is shared between threads, and nothing lists the state
@@ -49,6 +53,14 @@ directory's time for one that was not there, and each link that leads to no file
 `-d report=FILE` says for each compile `shared`, `missed` (with the reason and the file),
 `failed` or `no-server`.
 
+A server or a child that dies, or takes longer than `--shared-time-limit=SECONDS` (300), is no
+result: its compiles run alone (`failed`, reason `ended`).
+
+`--verify-shared` runs each shared command alone as well and compares the exit status, what was
+printed, the object and the depfile; a difference fails the build and keeps both copies.  It
+compares nothing of an output that is no regular file (`-MF /dev/null`).  v++ writes no `.dwo`,
+so there is none to compare.
+
 ## What makes a compile a miss
 
 The interface is `PrefixWatch` in `include/frontend/cplusplus/prefix-fact.h`.  A file is
@@ -57,7 +69,7 @@ The interface is `PrefixWatch` in `include/frontend/cplusplus/prefix-fact.h`.  A
 | Reason in the report | The unit |
 |---|---|
 | `macro` | reads a macro as another than it was when the shared file was read, or uses the guard of a file it has not reached |
-| `included-after-macros` | defined a macro whose name is in the text of a header it includes later |
+| `included-after-macros` | defined a macro, which no shared file defines, whose name is in the text of a header it includes later |
 | `included-nested` | includes a shared file inside braces, `extern "C"`, or a `#pragma pack` or visibility |
 | `depends-on` | uses a declaration, definition or default argument of a file not reached by then, or finds a function that an unreached file's hides |
 | `altered` | uses an entity that an unreached file gave an attribute, `inline`, an explicit instantiation or a specialization |
@@ -68,7 +80,9 @@ The interface is `PrefixWatch` in `include/frontend/cplusplus/prefix-fact.h`.  A
 **Macros are the unit's own.**  The preprocessor records what each shared file read, defined
 and included, in order.  At the boundary the macros go back to what they were before; when the
 unit reaches a file, its record is replayed and each read compared
-(`frontend/pp/translation-unit.cpp`).  The depfile's entries come out in the unit's order.  Of
+(`frontend/pp/translation-unit.cpp`).  A read is any name met in a line that was not skipped, a
+macro or not: a header read before another's `#define long int` is not that of a unit which
+includes the two the other way.  The depfile's entries come out in the unit's order.  Of
 an `#ifndef X`, `typedef`, `#define X` that several files have, each file's is run
 (`PrefixDeclaredOnce`), so whichever the unit reaches declares it.  One in a namespace declares
 another name: then a unit with the macro defined before is a miss.

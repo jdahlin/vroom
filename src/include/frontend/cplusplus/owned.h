@@ -341,9 +341,6 @@ class OwnedBuffer
     char first_bytes[128];
 };
 
-/* nothing needs to be torn down */
-using port::process_ends_after_job;
-
 /* one object on the front end's heap rather than on the stack, built in place
    and destroyed with the owner; the reference it hands out replaces the local */
 template <typename T> class OwnedObject
@@ -356,7 +353,7 @@ template <typename T> class OwnedObject
     }
     ~OwnedObject()
     {
-        if (process_ends_after_job)
+        if (port::process_shares_job)
             return;
         object->~T();
         heap_free(object);
@@ -380,6 +377,10 @@ template <typename T> class OwnedObject
     }
     T *object;
 };
+
+/* set in a process that ends when its job is done (v++ on one file, a child
+   vbuild forks for a compile) */
+inline bool process_ends_after_job = false;
 
 /* objects of any type T, each made in place at an address that does not
    change, all destroyed with the owner (the source files of a translation

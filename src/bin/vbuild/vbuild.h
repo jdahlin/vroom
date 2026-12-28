@@ -234,6 +234,9 @@ enum class SharedResult {
     NoServer, // the group's server did not get to a child: compiled alone
 };
 const char *shared_result_name(SharedResult result);
+// How long, in seconds, a server may take to the boundary, and a child from
+// there: it is ended then, and its compiles run alone (as when it is killed)
+inline unsigned shared_time_limit = 300;
 
 // What running an edge's command gave
 struct Finished {
@@ -336,7 +339,7 @@ bool drop_prefix_lines(const std::string &path, const LinesInError &lines);
 inline const char *const prefix_to_choose = "<chosen>";
 
 // `vbuild --compile COMPILER ARGS` (server.cpp), `vbuild --compile-server
-// COMPILER ARGS` (boundary-server.cpp) and `vbuild --link COMPILER
+// SECONDS COMPILER ARGS` (boundary-server.cpp) and `vbuild --link COMPILER
 // ARGS` (link.cpp): a compile and a link, whatever compiler the command names.
 int compile_driver(int argc, char **argv);
 // --compile-each LIST JOBS: the compiles of LIST in this process, JOBS at a

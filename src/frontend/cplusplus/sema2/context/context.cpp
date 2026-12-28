@@ -370,6 +370,20 @@ OwnedArray<Declaration> Context::in_unit_order(Scope region) const
     return ordered;
 }
 
+OwnedArray<Context::FileAssembly> Context::assemblies_in_unit_order() const
+{
+    OwnedArray<FileAssembly> ordered;
+    for (const FileAssembly &assembly : file_assemblies) {
+        if (is_beyond_unit(assembly.where))
+            continue;
+        ordered.append(assembly);
+        for (uint32_t i = ordered.size() - 1;
+             i && precedes(ordered[i].where, ordered[i - 1].where); i--)
+            std::swap(ordered[i], ordered[i - 1]);
+    }
+    return ordered;
+}
+
 void Context::lowering_begins()
 {
     if (!storage.watch)

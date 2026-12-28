@@ -38,6 +38,9 @@ static void usage()
         "  --no-share-headers  disable all sharing, including -include\n"
         "  --verify-shared[=N%%]  compare accepted jobs with standalone "
         "compiles (default 100%%)\n"
+        "  --shared-time-limit=SECONDS  end a shared compile that takes longer "
+        "and compile\n"
+        "                 the file alone [default=300]\n"
         "  -t TOOL        commands, compdb, targets, classify, recompact, "
         "clean, restat, cleandead\n");
 }
@@ -206,7 +209,7 @@ int main(int argc, char **argv)
         return compile_driver(argc, argv);
     if (argc > 3 && std::strcmp(argv[1], "--compile-each") == 0)
         return compile_each(argc, argv);
-    if (argc > 2 && (std::strcmp(argv[1], "--compile-server") == 0 ||
+    if (argc > 3 && (std::strcmp(argv[1], "--compile-server") == 0 ||
                      std::strcmp(argv[1], "--compile-server-added") == 0))
         return compile_server(argc, argv);
     if (argc > 2 && std::strcmp(argv[1], "--link") == 0)
@@ -275,6 +278,15 @@ int main(int argc, char **argv)
                 return 1;
             }
             opts.verify_shared = static_cast<unsigned>(std::atoi(rate.c_str()));
+        } else if (a.starts_with("--shared-time-limit=")) {
+            int limit =
+                std::atoi(a.c_str() + sizeof("--shared-time-limit=") - 1);
+            if (limit <= 0) {
+                std::fprintf(stderr, "vbuild: expected "
+                                     "--shared-time-limit=SECONDS, above 0\n");
+                return 1;
+            }
+            shared_time_limit = static_cast<unsigned>(limit);
         } else if (a.rfind("-d", 0) == 0) {
             std::string mode = value("-d");
             if (mode == "explain") {

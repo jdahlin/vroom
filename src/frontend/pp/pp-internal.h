@@ -412,6 +412,7 @@ struct PrefixMacroRead {
     uint32_t step;
     uint32_t definer; /* the record that had defined it, + 1; 0: none */
     const pp::Macro *macro;
+    bool operator==(const PrefixMacroRead &) const = default;
     /* read by the condition of an #if whose one group is nothing but
        #define lines of this macro (libc++'s `#if !defined(X)`, `#define X`,
        `#endif`): the condition's value changes nothing but whether those
@@ -456,7 +457,8 @@ struct PrefixState {
     pp::PermanentVector<pp::PrefixLink> links;
     uint32_t last_file; /* the one found last */
     uint32_t last_link; /* the #include being run: its link, 0 none */
-    /* by identifier: the record whose definition the macro now has, + 1 */
+    /* by identifier: the record that defined or undefined the macro last,
+       + 1 */
     pp::PermanentVector<uint32_t> definer;
     pp::PermanentVector<pp::PrefixMacroEffect> effects;
     /* the macros the records changed, each as it was before the first */
@@ -481,6 +483,9 @@ struct PrefixState {
     /* from prefix_hide on: `reads` by reader and step, record i's from read_start[i]
        to read_start[i + 1] */
     pp::PermanentVector<uint32_t> read_start;
+    /* ... and apart, by reader: the names a record met that were no macro and
+       that no record defines, which only the unit's own macros make one */
+    pp::PermanentVector<uint32_t> plain_names, plain_start;
     /* by identifier: the prefix_effects_apply that set it last */
     uint32_t *applied;
     uint32_t apply_serial;
@@ -513,7 +518,8 @@ struct Context {
     const lex::File *later_definitions;
     pp::PermanentVector<pp::UnusedMacro> unused_macros;
     /* C++20: identifiers that are no macro have more to
-       do (identifier_hooks_run); one test for C */
+       do (identifier_hooks_run), and so for the files of a prefix_track;
+       one test for the others */
     bool identifier_hooks;
     /* cxx_token_next's look ahead */
     pp::Ptok cxx_ahead;
@@ -804,6 +810,10 @@ VPRIV void prefix_macro_defined(pp::Context *p, uint32_t id,
                                 const pp::Macro *now);
 VPRIV void prefix_macro_read(pp::Context *p, uint32_t id,
                              const pp::Macro *macro);
+/* ... one of the files of a prefix_track met the name: whatever it is there
+   (null: no macro), it has to be in a unit that includes the file */
+VPRIV void prefix_name_read(pp::Context *p, uint32_t id,
+                            const pp::Macro *macro);
 /* macro id is defined in the table alone: it is the guard of a file that
    prefix_hide hid and the unit has not reached */
 VPRIV bool prefix_macro_is_hidden(const pp::Context *p, uint32_t id);
@@ -1057,6 +1067,8 @@ static inline pp::MacroEntry macro_read_token(pp::Context *p, const pp::Ptok *t,
         else
             pp::header_cache_read_record(p, t->id, e, def);
     }
+    if (p->prefix) [[unlikely]]
+        pp::prefix_name_read(p, t->id, e.macro());
     return e;
 }
 
@@ -1067,6 +1079,8 @@ static inline pp::MacroEntry macro_read(pp::Context *p, uint32_t id)
 
     if (p->recording.on) [[unlikely]]
         pp::header_cache_read_record(p, id, e, 0);
+    if (p->prefix) [[unlikely]]
+        pp::prefix_name_read(p, id, e.macro());
     return e;
 }
 

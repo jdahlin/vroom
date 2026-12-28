@@ -1,7 +1,7 @@
 // Compiles that share the analysis of their -include files
 // (doc/PLAN-header-sharing.md, HS3).
 //
-// `vbuild --compile-server COMPILER ARGS` runs one compile of a group as far
+// `vbuild --compile-server SECONDS COMPILER ARGS` runs one compile of a group as far
 // as the boundary (driver::Environment::cxx_boundary: the -include files are
 // analysed, the main file is not entered) and stays there.  For each job
 // vbuild sends it, it forks; the child takes the job's names and goes on
@@ -112,6 +112,7 @@ struct Server {
     // added: the -include file is not the command's
     std::string added_file; // its path
     bool added = false;
+    unsigned time_limit = 0; // shared_time_limit of the vbuild that started it
 };
 
 Server server;
@@ -349,6 +350,7 @@ const char *name_or_none(const std::string &name)
 void become_job(Request &request, driver::BoundaryFiles *files)
 {
     signal(SIGCHLD, SIG_DFL);
+    alarm(server.time_limit);
     int null = open("/dev/null", O_RDONLY);
     if (null >= 0) {
         dup2(null, 0);
@@ -369,6 +371,7 @@ void become_job(Request &request, driver::BoundaryFiles *files)
     close(server.printed);
     // (freeing what the server made would first copy its pages)
     cplusplus::process_ends_after_job = true;
+    port::process_shares_job = true;
     server.record = request.record;
     server.names = std::move(request.names);
     files->main_file = server.names[0].c_str();
@@ -378,7 +381,7 @@ void become_job(Request &request, driver::BoundaryFiles *files)
     files->definitions = name_or_none(server.names[4]);
 }
 
-// argv: vbuild --compile-server COMPILER ARGS; the requests come on
+// argv: vbuild --compile-server SECONDS COMPILER ARGS; the requests come on
 // descriptor 0
 // The added file does not compile: vbuild is told the lines of it that the
 // errors come from (choose-prefix.cpp, drop_prefix_lines)
@@ -441,6 +444,7 @@ void at_boundary(void *, driver::BoundaryFiles *files)
     if (files->read_count == 0)
         _exit(3);
     note_absent(files);
+    alarm(0);
     std::fflush(nullptr);
     // (what each child would do again, and copy pages for)
     cc::tables_ready();
@@ -486,14 +490,18 @@ int compile_server(int argc, char **argv)
     env.errfd = 2;
     env.cxx_boundary = at_boundary;
     env.cxx_boundary_missed = &server.missed;
-    // --compile-server-added FILE COMPILER ARGS
-    int first = 2;
+    // --compile-server SECONDS COMPILER ARGS
+    // --compile-server-added SECONDS FILE COMPILER ARGS
+    server.time_limit = static_cast<unsigned>(std::atoi(argv[2]));
+    signal(SIGALRM, SIG_DFL);
+    alarm(server.time_limit);
+    int first = 3;
     std::string added;
-    if (std::strcmp(argv[1], "--compile-server-added") == 0 && argc > 3) {
-        added = argv[2];
+    if (std::strcmp(argv[1], "--compile-server-added") == 0 && argc > 4) {
+        added = argv[3];
         server.added_file = added;
         std::atexit(tell_lines_in_error);
-        first = 3;
+        first = 4;
         server.added = true;
         env.cxx_prefix_watch = unit_watch(unit_missed);
     }
@@ -740,11 +748,12 @@ bool SharedGroup::start(const std::string &cwd)
     if (!cwd.empty())
         posix_spawn_file_actions_addchdir_np(&fa, cwd.c_str());
     std::vector<std::string> words = argv;
+    const std::string limit = std::to_string(shared_time_limit);
     if (added.empty())
-        words.insert(words.begin(), {"vbuild", "--compile-server"});
+        words.insert(words.begin(), {"vbuild", "--compile-server", limit});
     else
         words.insert(words.begin(),
-                     {"vbuild", "--compile-server-added", added});
+                     {"vbuild", "--compile-server-added", limit, added});
     std::vector<char *> a;
     for (std::string &w : words)
         a.push_back(w.data());
@@ -904,6 +913,9 @@ SharedResult SharedGroup::ask(const std::string &cwd, const SharedJob &job,
         if (error != std::string::npos)
             line = r->output.rfind('\n', error) + 1;
         r->why = r->output.substr(line, r->output.find('\n', line) - line);
+        // (it did not say: killed, or it took longer than shared_time_limit)
+        if (have != sizeof answer && error == std::string::npos)
+            r->why = "ended";
     }
     if (child.missed || child.status != 0) {
         // nothing of the child's is the compile's: what it printed, and
@@ -915,7 +927,10 @@ SharedResult SharedGroup::ask(const std::string &cwd, const SharedJob &job,
             std::string path = *name;
             if (path[0] != '/' && !cwd.empty())
                 path = cwd + "/" + path;
-            unlink(path.c_str());
+            // (not /dev/null)
+            struct stat st;
+            if (lstat(path.c_str(), &st) == 0 && S_ISREG(st.st_mode))
+                unlink(path.c_str());
         }
         if (child.missed)
             return SharedResult::Missed;

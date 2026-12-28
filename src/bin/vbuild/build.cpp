@@ -569,16 +569,25 @@ std::vector<std::string> sources_of(const Edge *e)
 struct VerificationFile {
     std::string path, directory, saved;
 
-    bool save(const std::string &cwd, const std::string &name)
+    VerificationFile(const std::string &cwd, const std::string &name)
+        : path(name)
     {
-        path = name;
         if (path[0] != '/' && !cwd.empty())
             path = cwd + "/" + path;
         directory =
             path.substr(0, path.rfind('/') + 1) + ".vbuild-verify-XXXXXX";
+    }
+
+    // (-MF /dev/null: nothing is kept of it, so nothing is compared)
+    bool is_discarded() const
+    {
         struct stat st{};
-        if (lstat(path.c_str(), &st) || !S_ISREG(st.st_mode) ||
-            !mkdtemp(directory.data()))
+        return lstat(path.c_str(), &st) == 0 && !S_ISREG(st.st_mode);
+    }
+
+    bool save()
+    {
+        if (!mkdtemp(directory.data()))
             return false;
         saved = directory + "/shared";
         if (rename(path.c_str(), saved.c_str()) == 0)
@@ -656,10 +665,24 @@ struct Runner {
                               const std::string &cwd, const std::string &cmd,
                               int64_t t0)
     {
-        VerificationFile files[2];
-        int count = job.depfile.empty() ? 1 : 2;
-        for (int i = 0; i < count; ++i) {
-            if (!files[i].save(cwd, i ? job.depfile : job.output)) {
+        std::vector<VerificationFile> files;
+        std::vector<const char *> kinds;
+        if (!job.output.empty()) {
+            files.emplace_back(cwd, job.output);
+            kinds.push_back(" object");
+        }
+        if (!job.depfile.empty()) {
+            files.emplace_back(cwd, job.depfile);
+            kinds.push_back(" depfile");
+        }
+        for (size_t i = files.size(); i-- > 0;) {
+            if (!files[i].is_discarded())
+                continue;
+            files.erase(files.begin() + ptrdiff_t(i));
+            kinds.erase(kinds.begin() + ptrdiff_t(i));
+        }
+        for (size_t i = 0; i < files.size(); ++i) {
+            if (!files[i].save()) {
                 r.status = 1;
                 r.output +=
                     "vbuild: cannot save shared output for verification: " +
@@ -679,12 +702,12 @@ struct Runner {
             differences += " exit status";
         if (plain.output != r.output)
             differences += " diagnostics";
-        for (int i = 0; i < count; ++i)
+        for (size_t i = 0; i < files.size(); ++i)
             if (!files[i].matches())
-                differences += i ? " depfile" : " object";
+                differences += kinds[i];
         if (differences.empty()) {
-            for (int i = 0; i < count; ++i)
-                files[i].discard();
+            for (const VerificationFile &file : files)
+                file.discard();
             r.why = "verified";
             return;
         }
@@ -693,8 +716,7 @@ struct Runner {
                    " (differences:" + differences + ")\nshared diagnostics:\n" +
                    r.output + "\nstandalone diagnostics:\n" + plain.output +
                    "\n";
-        for (int i = 0; i < count; ++i) {
-            const auto &file = files[i];
+        for (const VerificationFile &file : files) {
             r.output += file.path + ": shared copy at " + file.saved + "\n";
             auto other = file.directory + "/standalone";
             if (rename(file.path.c_str(), other.c_str()) == 0)

@@ -680,13 +680,69 @@ static bool prefix_read_same(const pp::Context *p,
            pp::macro_is_same(now, read.macro);
 }
 
-/* the order of `reads` from prefix_hide on */
 static bool prefix_read_before(const pp::PrefixMacroRead &a,
                                const pp::PrefixMacroRead &b)
 {
     if (a.reader != b.reader)
         return a.reader < b.reader;
     return a.step < b.step;
+}
+
+/* the order of `reads` from prefix_hide on: equal ones are beside each
+   other (but for those of two macros of one name and definer) */
+static bool prefix_read_sorts(const pp::PrefixMacroRead &a,
+                              const pp::PrefixMacroRead &b)
+{
+    if (a.reader != b.reader || a.step != b.step)
+        return pp::prefix_read_before(a, b);
+    if (a.id != b.id)
+        return a.id < b.id;
+    if (a.definer != b.definer)
+        return a.definer < b.definer;
+    return a.defines_only + 2 * a.declares_once <
+           b.defines_only + 2 * b.declares_once;
+}
+
+static bool prefix_name_before(uint64_t a, uint64_t b)
+{
+    return a < b;
+}
+
+/* `reads` as they are looked at from now on: sorted, each once, and
+   the names that no record defines in plain_names */
+static void prefix_reads_sort(pp::PrefixState *s)
+{
+    common::vector<uint64_t> plain; /* reader, name */
+    uint32_t kept = 0;
+    for (const pp::PrefixMacroRead read : s->reads) {
+        if (!read.macro &&
+            (read.id >= s->touched.size() || !s->touched[read.id]))
+            plain.push_back(uint64_t{read.reader} << 32 | read.id);
+        else
+            s->reads[kept++] = read;
+    }
+    s->reads.resize(kept);
+    std::sort(s->reads.begin(), s->reads.end(), pp::prefix_read_sorts);
+    s->reads.resize(static_cast<uint32_t>(
+        std::unique(s->reads.begin(), s->reads.end()) - s->reads.begin()));
+    s->read_start.resize(s->files.size() + 1, 0);
+    for (const pp::PrefixMacroRead &read : s->reads)
+        s->read_start[read.reader + 1]++;
+
+    std::sort(plain.begin(), plain.end(), pp::prefix_name_before);
+    s->plain_start.resize(s->files.size() + 1, 0);
+    uint64_t last = UINT64_MAX;
+    for (uint64_t name : plain) {
+        if (name == last)
+            continue;
+        last = name;
+        s->plain_names.push_back(static_cast<uint32_t>(name));
+        s->plain_start[(name >> 32) + 1]++;
+    }
+    for (uint32_t i = 0; i < s->files.size(); i++) {
+        s->read_start[i + 1] += s->read_start[i];
+        s->plain_start[i + 1] += s->plain_start[i];
+    }
 }
 
 /* the reads record i made after `step` of its #include lines: the first
@@ -857,29 +913,19 @@ static void prefix_record_run(pp::Context *p, uint32_t i)
     p->prefix->files[i].showing = 0;
 }
 
-/* The text of record i's file has the name of a macro that the unit has
-   defined itself, and the record did not read that macro: the file was read
-   with the name as it was without the unit's directive.  (A read is compared
-   with what the macro is now, prefix_reads_hold.  A name that is no macro
-   where the file is reached is what it was in the text: __need_NULL, which
-   <stddef.h> undefines, libc++'s push_macro of `move`.) */
+/* record i met a name that was no macro and is one of the unit's own now: the
+   file was read without the unit's directive.  (One that a record defines is
+   compared where it was met, prefix_reads_hold.) */
 static bool prefix_text_has_unit_macro(const pp::Context *p, uint32_t i)
 {
     const pp::PrefixState *s = p->prefix;
-    const lex::File *file = s->files[i].file;
 
-    if (!s->unit_macros_any || !file)
+    if (!s->unit_macros_any)
         return false;
-    for (uint32_t k = 0; k < file->ntok; k++) {
-        uint32_t id = file->tok[k].id;
-        if (!id || id >= s->hidden_ids ||
-            !(s->unit_macros[id >> 6] >> (id & 63) & 1) ||
-            !pp::prefix_macro_now(p, id))
-            continue;
-        bool read = false;
-        for (uint32_t r = s->read_start[i]; r < s->read_start[i + 1]; r++)
-            read = read || s->reads[r].id == id;
-        if (!read)
+    for (uint32_t k = s->plain_start[i]; k < s->plain_start[i + 1]; k++) {
+        const uint32_t id = s->plain_names[k];
+        if ((s->unit_macros[id >> 6] >> (id & 63) & 1) &&
+            pp::prefix_macro_now(p, id))
             return true;
     }
     return false;
@@ -1072,7 +1118,7 @@ VPRIV void prefix_macro_defined(pp::Context *p, uint32_t id,
         s->definer.resize(id + 1, 0);
         s->touched.resize(id + 1, 0);
     }
-    s->definer[id] = 0;
+    s->definer[id] = file;
     if (!file)
         return;
     if (!s->touched[id]) {
@@ -1087,8 +1133,6 @@ VPRIV void prefix_macro_defined(pp::Context *p, uint32_t id,
                           .step = s->files[file - 1].include_count,
                           .macro = now});
     s->files[file - 1].macros = s->effects.size();
-    if (now)
-        s->definer[id] = file;
 }
 
 /* the hash of the group of d, `#ifndef id`, when it is only typedefs of
@@ -1290,11 +1334,14 @@ VPRIV void prefix_macro_read(pp::Context *p, uint32_t id,
     if (!reader)
         return;
     uint32_t definer = 0;
-    if (macro && id < s->definer.size())
+    if (id < s->definer.size())
         definer = s->definer[id];
-    /* (its own: defined where the record is shown, as it was here) */
+    /* (its own: defined or undefined where the record is shown, as it was
+       here) */
     if (definer == reader)
         return;
+    if (!macro)
+        definer = 0;
     pp::PrefixMacroRead read = {.reader = reader - 1,
                                 .id = id,
                                 .step = s->files[reader - 1].include_count,
@@ -1312,8 +1359,15 @@ VPRIV void prefix_macro_read(pp::Context *p, uint32_t id,
     s->reads.push_back(read);
 }
 
+VPRIV void prefix_name_read(pp::Context *p, uint32_t id, const pp::Macro *macro)
+{
+    if (!p->prefix->hiding)
+        pp::prefix_macro_read(p, id, macro);
+}
+
 void prefix_track(pp::Context *p)
 {
+    p->identifier_hooks = true;
     p->prefix = static_cast<pp::PrefixState *>(
         common::region_alloc(&p->permanent_region, sizeof(pp::PrefixState)));
     common::RegionAllocator permanent = {&p->permanent_region};
@@ -1329,6 +1383,8 @@ void prefix_track(pp::Context *p)
     p->prefix->declared_once = decltype(p->prefix->declared_once)(permanent);
     p->prefix->once_groups = decltype(p->prefix->once_groups)(permanent);
     p->prefix->read_start = decltype(p->prefix->read_start)(permanent);
+    p->prefix->plain_names = decltype(p->prefix->plain_names)(permanent);
+    p->prefix->plain_start = decltype(p->prefix->plain_start)(permanent);
     p->prefix->read = decltype(p->prefix->read)(permanent);
 }
 
@@ -1341,6 +1397,7 @@ void prefix_hide(pp::Context *p)
     for (const char *name : names)
         s->read.push_back(name);
     s->hiding = true;
+    p->identifier_hooks = p->options->cxx >= 20 && p->options->cxx < 98;
     s->hidden_ids = port::intern_count() + 1;
     size_t words = (s->hidden_ids + 63) / 64;
     s->hidden_macros = static_cast<uint64_t *>(
@@ -1371,13 +1428,7 @@ void prefix_hide(pp::Context *p)
         file.orders = s->orders.size();
         s->orders.resize(s->orders.size() + file.include_count + 1, 0);
     }
-    /* the reads by reader and step */
-    std::sort(s->reads.begin(), s->reads.end(), pp::prefix_read_before);
-    s->read_start.resize(s->files.size() + 1, 0);
-    for (const pp::PrefixMacroRead &read : s->reads)
-        s->read_start[read.reader + 1]++;
-    for (uint32_t i = 0; i < s->files.size(); i++)
-        s->read_start[i + 1] += s->read_start[i];
+    pp::prefix_reads_sort(s);
     /* the macros as they were before the first record; a guard stays */
     for (const pp::PrefixMacroBefore &before : s->before) {
         if (s->guards[before.id])

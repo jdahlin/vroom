@@ -1,0 +1,6 @@
+_Z4keptIiEiv weak comdat
+_Z6at_endIiEvv weak comdat
+_Z8at_startIiEvv weak comdat
+_ZN6Holder6memberIiEEiv weak comdat
+main global
+ran global
