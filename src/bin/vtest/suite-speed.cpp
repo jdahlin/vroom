@@ -132,7 +132,8 @@ const auto PROGRAMS = std::to_array<Program>({
      .limits = {1.05, 1.07, 1.28}},
     {.group = "loops",
      .path = "llvm-test-suite/SingleSource/Benchmarks/Misc/perlin.c",
-     .limits = {0.99, 1.19, 1.01}},
+     /* (signs flipped without a branch: 4 % more instructions, 17 % fewer cycles) */
+     .limits = {0.99, 1.24, 1.06}},
     {.group = "loops",
      .path = "llvm-test-suite/MultiSource/Benchmarks/llubenchmark",
      .arguments = "-i 3000",
