@@ -64,14 +64,14 @@ static void type_qualifiers_spell(common::Buffer *b, int q)
 CC_PRIVATE void type_spell(cc::Context *c, cc::AstQualifiedType t,
                            const char *inner, common::Buffer *out, bool *ok)
 {
-    const cc::Ctype *x = AST_TYPE(c, t);
+    const cc::Ctype *x = cc::type_at(c, t);
     SPELLING(b);
 
     if (port::
             stack_guard_low()) /* int ******...*x spells one pointer per frame */
         cc::report_fatal(c, cc::tok(c)->loc, "type nested too deeply");
     if (x->kind == cc::AstTypeArray && c->valist_tag &&
-        AST_TYPE(c, c->t_valist)->canon == x->canon) {
+        cc::type_at(c, c->t_valist)->canon == x->canon) {
         /* x86-64's __va_list_tag[1] is spelled by its typedef, the struct as itself */
         cc::type_qualifiers_spell(&b, cc::ast_type_qualifiers(t));
         common::buffer_string_append(&b, "__builtin_va_list");
@@ -96,11 +96,11 @@ CC_PRIVATE void type_spell(cc::Context *c, cc::AstQualifiedType t,
         return;
     case cc::AstTypePointer: {
         SPELLING(in);
-        const cc::Ctype *bt = AST_TYPE(c, x->base);
+        const cc::Ctype *bt = cc::type_at(c, x->base);
         /* __builtin_va_list * (x86-64: an array spelled by its typedef) */
         bool wrap = (bt->kind == cc::AstTypeArray &&
                      !(c->valist_tag &&
-                       AST_TYPE(c, c->t_valist)->canon == bt->canon)) ||
+                       cc::type_at(c, c->t_valist)->canon == bt->canon)) ||
                     bt->kind == cc::AstTypeFunction;
 
         if (wrap)
@@ -166,7 +166,7 @@ CC_PRIVATE void type_spell(cc::Context *c, cc::AstQualifiedType t,
             common::buffer_string_append(
                 &in, x->ext == cc::CcFnabiMs ? " __attribute__((ms_abi))"
                                              : " __attribute__((sysv_abi))");
-        x = AST_TYPE(c, t);
+        x = cc::type_at(c, t);
         cc::type_spell(c, x->base, in.p, out, ok);
         return;
     }
@@ -250,7 +250,7 @@ CC_PRIVATE void type_spell(cc::Context *c, cc::AstQualifiedType t,
         std::array<char, 256> nb;
 
         if (x->aux == c->valist_tag && c->valist_tag) {
-            common::buffer_string_append(&b, AST_TYPE_KIND(c, c->t_valist) ==
+            common::buffer_string_append(&b, cc::type_kind(c, c->t_valist) ==
                                                      cc::AstTypeArray
                                                  ? "struct __va_list_tag"
                                                  : "__builtin_va_list");
@@ -263,16 +263,19 @@ CC_PRIVATE void type_spell(cc::Context *c, cc::AstQualifiedType t,
                      x->kind == cc::AstTypeStruct  ? "struct"
                      : x->kind == cc::AstTypeUnion ? "union"
                                                    : "enum",
-                     CC_IDENTIFIER(r->name));
+                     cc::identifier_length(r->name),
+                     cc::identifier_string(r->name));
             common::buffer_string_append(&b, nb.data());
         } else if (r->typedef_name) {
             uint32_t s = cc::symbol_lookup(c, r->typedef_name);
 
             if (!s || c->syms[s].kind != cc::AstSymbolTypedef ||
-                AST_TYPE(c, c->syms[s].ty)->canon != AST_TYPE(c, t)->canon)
+                cc::type_at(c, c->syms[s].ty)->canon !=
+                    cc::type_at(c, t)->canon)
                 *ok = false;
             snprintf(nb.data(), sizeof(nb), "%.*s",
-                     CC_IDENTIFIER(r->typedef_name));
+                     cc::identifier_length(r->typedef_name),
+                     cc::identifier_string(r->typedef_name));
             common::buffer_string_append(&b, nb.data());
         } else {
             *ok = false;

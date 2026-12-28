@@ -194,14 +194,14 @@ CC_PRIVATE void report_note(cc::Context *c, uint32_t loc, const char *fmt, ...)
 /* clang's note on an incomplete struct, union or enum: where it was declared */
 CC_PRIVATE void report_forward_note(cc::Context *c, cc::AstQualifiedType t)
 {
-    int k = AST_TYPE_KIND(c, t);
+    int k = cc::type_kind(c, t);
 
     while (k == cc::AstTypeArray)
-        t = AST_TYPE(c, t)->base, k = AST_TYPE_KIND(c, t);
+        t = cc::type_at(c, t)->base, k = cc::type_kind(c, t);
     if ((k == cc::AstTypeStruct || k == cc::AstTypeUnion ||
          k == cc::AstTypeEnum) &&
-        c->types.tags[AST_TYPE(c, t)->aux].loc)
-        cc::report_note(c, c->types.tags[AST_TYPE(c, t)->aux].loc,
+        c->types.tags[cc::type_at(c, t)->aux].loc)
+        cc::report_note(c, c->types.tags[cc::type_at(c, t)->aux].loc,
                         "forward declaration of '%s'", cc::tyname(c, t));
 }
 

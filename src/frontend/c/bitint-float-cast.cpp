@@ -50,8 +50,8 @@ static uint32_t bitint_cast_local_new(cc::BitintCastBuilder *b,
     uint32_t s = cc::symbol_new(c, cc::AstSymbolVariable, 0, t, b->loc);
     c->syms[s].sc = cc::AstStorageAuto;
     uint32_t n = cc::node_new(c, cc::AstNodeVariable, t, b->loc);
-    AST_NODE(n)->a = s;
-    AST_NODE(n)->flags = cc::AstNodeFlagLvalue;
+    cc::node_at(c, n)->a = s;
+    cc::node_at(c, n)->flags = cc::AstNodeFlagLvalue;
     cc::id_list_append(&b->body,
                        cc::node_new_operands(c, cc::AstNodeDeclaration,
                                              cc::type_basic(cc::AstTypeVoid),
@@ -73,9 +73,10 @@ static uint32_t bitint_cast_view(cc::BitintCastBuilder *b, uint32_t v,
                                  cc::AstQualifiedType t)
 {
     cc::Context *c = b->c;
-    uint32_t a = cc::node_new(c, cc::AstNodeAddress,
-                              cc::type_pointer(c, AST_NODE(v)->ty), b->loc);
-    AST_NODE(a)->a = v;
+    uint32_t a =
+        cc::node_new(c, cc::AstNodeAddress,
+                     cc::type_pointer(c, cc::node_at(c, v)->ty), b->loc);
+    cc::node_at(c, a)->a = v;
     return cc::dereference_build(
         c, cc::cast_insert(c, a, cc::type_pointer(c, t), cc::AstCastNop),
         b->loc);
@@ -89,20 +90,21 @@ static uint32_t bitint_cast_finish(cc::BitintCastBuilder *b, uint32_t result,
         cc::statement_new(c, cc::AstNodeBlock, b->loc, 0,
                           cc::id_list_freeze(c, &b->body), b->body.size());
     uint32_t n = cc::node_new(c, cc::AstNodeStatementExpression, t, b->loc);
-    AST_NODE(n)->a = block;
+    cc::node_at(c, n)->a = block;
     return n;
 }
 
 CC_PRIVATE uint32_t bitint_float_cast_build(cc::Context *c, uint32_t input,
                                             cc::AstQualifiedType to)
 {
-    cc::AstQualifiedType from = cc::ast_type_unqualified(AST_NODE(input)->ty),
+    cc::AstQualifiedType from = cc::ast_type_unqualified(
+                             cc::node_at(c, input)->ty),
                          fp = cc::type_is_float(c, to) ? to : from;
     bool into = cc::type_is_float(c, to),
-         x87 = AST_TYPE_KIND(c, fp) == cc::AstTypeLongDouble && CC_X86_64(c) &&
-               cc::type_size(c, fp) == 16,
+         x87 = cc::type_kind(c, fp) == cc::AstTypeLongDouble &&
+               cc::target_is_x86_64(c) && cc::type_size(c, fp) == 16,
          binary64 = cc::type_size(c, fp) == 8;
-    int k = AST_TYPE_KIND(c, fp), p = k == cc::AstTypeFloat16    ? 10
+    int k = cc::type_kind(c, fp), p = k == cc::AstTypeFloat16    ? 10
                                       : k == cc::AstTypeBfloat16 ? 7
                                       : k == cc::AstTypeFloat    ? 23
                                       : binary64                 ? 52
@@ -144,7 +146,7 @@ CC_PRIVATE uint32_t bitint_float_cast_build(cc::Context *c, uint32_t input,
                              : cc::type_size(c, fp) == 8
                                  ? cc::type_basic(cc::AstTypeUnsignedLongLong)
                                  : cc::type_basic(cc::AstTypeUint128);
-    cc::BitintCastBuilder b = {.c = c, .loc = AST_NODE(input)->loc};
+    cc::BitintCastBuilder b = {.c = c, .loc = cc::node_at(c, input)->loc};
     cc::id_list_init(c, &b.body);
     uint32_t saved = cc::bitint_cast_local_new(&b, from, input);
     if (into) {

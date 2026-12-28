@@ -106,7 +106,7 @@ static void mangle_type(cc::Context *c, cc::Mangler *m, cc::AstQualifiedType t)
     const cc::Ctype *x = nullptr;
 
     t = cc::canon(c, t); /* keeps the qualifiers */
-    k = AST_TYPE_KIND(c, t);
+    k = cc::type_kind(c, t);
     if (!q && k < cc::AstTypePointer) {
         m->out.write(cc::mangle_builtin(k));
         return;
@@ -125,7 +125,7 @@ static void mangle_type(cc::Context *c, cc::Mangler *m, cc::AstQualifiedType t)
         cc::mangle_substitution_add(m, t);
         return;
     }
-    x = AST_TYPE(c, t);
+    x = cc::type_at(c, t);
     switch (k) {
     case cc::AstTypePointer:
         m->out.write(Terminal::PPointer);
@@ -176,7 +176,7 @@ static uint32_t mangle_overload(cc::Context *c, uint32_t s)
 {
     using itanium::Terminal;
     const cc::Sym *y = &c->syms[s];
-    const cc::Ctype *f = AST_TYPE(c, y->ty);
+    const cc::Ctype *f = cc::type_at(c, y->ty);
     std::array<char, 512> storage;
     common::Buffer b{};
     uint32_t si = 0;

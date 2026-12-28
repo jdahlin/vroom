@@ -117,7 +117,8 @@ static void pragma_extname_apply(cc::Context *c, cc::Sym *y, uint32_t name)
             c, "pragmas", true, nullptr, y->loc, nullptr, 0, nullptr, 0,
             "#pragma redefine_extname is applicable to external C declarations "
             "only; not applied to %s '%.*s'",
-            kind, CC_IDENTIFIER(y->name));
+            kind, cc::identifier_length(y->name),
+            cc::identifier_string(y->name));
         return;
     }
     Attrs at = {};
@@ -258,7 +259,9 @@ CC_PRIVATE void pragma_weak_finish(cc::Context *c)
             !pp::location_is_in_system_header(c->p, w->loc))
             cc::report(c, st == 2 ? "error" : "warning", w->loc, nullptr, 0,
                        nullptr, 0, "weak identifier '%.*s' never declared%s",
-                       CC_IDENTIFIER(w->key), st == 2 ? " [-Werror]" : "");
+                       cc::identifier_length(w->key),
+                       cc::identifier_string(w->key),
+                       st == 2 ? " [-Werror]" : "");
     }
     for (uint32_t i = 0; c->o->emit && i < c->pweak.size();
          i++) { /* (clang: its code generator) */

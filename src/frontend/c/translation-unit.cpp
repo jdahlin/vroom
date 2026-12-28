@@ -490,16 +490,16 @@ int translation_unit_run(pp::Context *p, const cc::Options *o,
                   cc::AstSymbolFlagInvalid)) == cc::AstSymbolFlagTentative &&
                 y->kind == cc::AstSymbolVariable &&
                 (cc::type_is_record(c, y->ty) ||
-                 AST_TYPE_KIND(c, y->ty) == cc::AstTypeEnum) &&
+                 cc::type_kind(c, y->ty) == cc::AstTypeEnum) &&
                 !cc::type_complete(c, y->ty) &&
                 cc::symbol_lookup(c, y->name) == i) {
                 cc::report_error(c, y->loc,
                                  "tentative definition has type '%s' that is "
                                  "never completed",
                                  cc::tyname(c, y->ty));
-                cc::report_note(c, c->types.tags[AST_TYPE(c, y->ty)->aux].loc,
-                                "forward declaration of '%s'",
-                                cc::tyname(c, y->ty));
+                cc::report_note(
+                    c, c->types.tags[cc::type_at(c, y->ty)->aux].loc,
+                    "forward declaration of '%s'", cc::tyname(c, y->ty));
             }
         }
         cc::unused_statics_report(c);
@@ -529,7 +529,8 @@ CC_PRIVATE void translation_unit_parse(cc::Context *c)
 {
     cc::RecoveryPoint r{};
 
-    if (CC_RECOVERY_ARM(c, &r))
+    cc::recovery_save(c, &r);
+    if (VSETJMP(r.jb))
         cc::recovery_restore(
             c, &r,
             cc::CcRecoveryTopLevel); /* after a parse error: on with the next declaration */
@@ -545,10 +546,9 @@ CC_PRIVATE void translation_unit_parse(cc::Context *c)
         if (cc::token_is(c, lex::LexTokenEof))
             break;
         if (cc::token_is(c, lex::LexTokenSemicolon)) {
-            CC_REPORT_EXTENSION_DELETE(c, ";", cc::tok(c)->flags, "extra-semi",
-                                       cc::warning_group_pedantic,
-                                       cc::tok(c)->loc,
-                                       "extra ';' outside of a function");
+            cc::report_extension(cc::at_removable_token(c, ";"), "extra-semi",
+                                 cc::warning_group_pedantic, cc::tok(c)->loc,
+                                 "extra ';' outside of a function");
             cc::next(c);
             continue;
         }
@@ -571,7 +571,7 @@ CC_PRIVATE void translation_unit_parse(cc::Context *c)
         c->in_extension = 0;
         c->ndops = 0;
     }
-    CC_RECOVERY_POP(c, &r);
+    cc::recovery_pop(c, &r);
 }
 
 } // namespace cc

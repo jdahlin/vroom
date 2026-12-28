@@ -20,7 +20,7 @@ CC_PRIVATE uint32_t builtin_arguments_parse(cc::Context *c, cc::IdList *args)
     c->args_rp = cc::tok(c)->loc;
     if (!cc::token_is(c, lex::LexTokenRightParen)) [[unlikely]] {
         /* clang: a call without its ')' is invalid; the last argument says so */
-        if (!args->empty() && AST_NODE_IS_ERROR((*args)[args->size() - 1]))
+        if (!args->empty() && cc::node_is_error(c, (*args)[args->size() - 1]))
             cc::recovery_skip_close(c, lex::LexTokenRightParen);
         else
             cc::recovery_expect_match_fail(c, lex::LexTokenRightParen, open);
@@ -43,7 +43,7 @@ static cc::AstQualifiedType type_unqualified_array(cc::Context *c,
     t = cc::ast_type_unqualified(t);
     if (!cc::type_is_array(c, t))
         return t;
-    x = AST_TYPE(c, t);
+    x = cc::type_at(c, t);
     if (x->flags & cc::AstTypeFlagVla)
         return t;
     {
@@ -65,7 +65,8 @@ CC_PRIVATE uint32_t builtin_node_new(cc::Context *c, int id,
         return cc::arm_rsr_body_build(c, (*args)[0], ty, loc);
     if (id == cc::CcBuiltinThreadPointer && args->empty())
         return cc::thread_pointer_body_build(c, ty, loc);
-    if (id == cc::CcBuiltinFltRounds && args->empty() && CC_X86_64(c))
+    if (id == cc::CcBuiltinFltRounds && args->empty() &&
+        cc::target_is_x86_64(c))
         return cc::flt_rounds_body_build(c, ty, loc);
     if (id == cc::CcBuiltinReadCycleCounter && args->empty())
         return cc::cycle_counter_body_build(c, ty, loc);
@@ -75,22 +76,23 @@ CC_PRIVATE uint32_t builtin_node_new(cc::Context *c, int id,
     if (id == cc::CcBuiltinDynamicObjectSize && args->size() == 2) {
         uint32_t m = (*args)[0];
         cc::Value mode{};
-        while (AST_NODE(m)->op == cc::AstNodeCast)
-            m = AST_NODE(m)->a;
-        if (AST_NODE(m)->op == cc::AstNodeMember &&
-            cc::type_is_pointer(c, AST_NODE(m)->ty) &&
+        while (cc::node_at(c, m)->op == cc::AstNodeCast)
+            m = cc::node_at(c, m)->a;
+        if (cc::node_at(c, m)->op == cc::AstNodeMember &&
+            cc::type_is_pointer(c, cc::node_at(c, m)->ty) &&
             !cc::builtin_has_effects(c, (*args)[0], true) &&
             cc::constant_eval(c, (*args)[1], &mode) &&
             mode.kind == cc::CcValueInteger && mode.i >= 0 && mode.i <= 2) {
-            uint32_t count = cc::node_member_field(c, AST_NODE(m))->counted_by;
-            const cc::Tag *r = &c->types.tags[AST_NODE(m)->b];
+            uint32_t count =
+                cc::node_member_field(c, cc::node_at(c, m))->counted_by;
+            const cc::Tag *r = &c->types.tags[cc::node_at(c, m)->b];
             for (uint32_t i = 0; count && i < r->nfield; i++) {
                 if (r->f[i].name != count ||
                     !cc::type_is_integer(c, r->f[i].ty))
                     continue;
-                uint32_t base = AST_NODE(m)->a;
-                uint64_t size =
-                    cc::type_size(c, AST_TYPE(c, AST_NODE(m)->ty)->base);
+                uint32_t base = cc::node_at(c, m)->a;
+                uint64_t size = cc::type_size(
+                    c, cc::type_at(c, cc::node_at(c, m)->ty)->base);
                 if (!size)
                     break;
                 uint32_t cnt = cc::conversion_apply(
@@ -104,12 +106,12 @@ CC_PRIVATE uint32_t builtin_node_new(cc::Context *c, int id,
     }
     uint32_t n = cc::node_new(c, cc::AstNodeBuiltin, ty, loc);
 
-    AST_NODE(n)->aux = static_cast<uint16_t>(id);
+    cc::node_at(c, n)->aux = static_cast<uint16_t>(id);
     if (c->fn &&
         (id == cc::CcBuiltinObjectSize || id == cc::CcBuiltinDynamicObjectSize))
         c->syms[c->fn].flags |= cc::AstSymbolFlagObjectSizeQuery;
-    AST_NODE(n)->b = cc::id_list_freeze(c, args);
-    AST_NODE(n)->c = args->size();
+    cc::node_at(c, n)->b = cc::id_list_freeze(c, args);
+    cc::node_at(c, n)->c = args->size();
     return n;
 }
 
@@ -139,12 +141,13 @@ CC_PRIVATE uint32_t builtin_offsetof_build(cc::Context *c, uint32_t loc)
                 cc::next(c);
                 break;
             }
-            ti = AST_TYPE(c, t)->aux;
+            ti = cc::type_at(c, t)->aux;
             d = cc::member_find(c, ti, cc::tok(c)->id, path.data(), 0);
             if (d < 0) {
                 cc::report_error(
                     c, cc::tok(c)->loc, "no member named '%.*s' in '%s'",
-                    CC_IDENTIFIER(cc::tok(c)->id), cc::tyname(c, t));
+                    cc::identifier_length(cc::tok(c)->id),
+                    cc::identifier_string(cc::tok(c)->id), cc::tyname(c, t));
                 cc::next(c);
                 break;
             }
@@ -154,7 +157,7 @@ CC_PRIVATE uint32_t builtin_offsetof_build(cc::Context *c, uint32_t loc)
                 off += static_cast<I128>(f->off / 8);
                 t = f->ty;
                 if (cc::type_is_record(c, t))
-                    ti = AST_TYPE(c, t)->aux;
+                    ti = cc::type_at(c, t)->aux;
             }
             cc::next(c);
         } else if (cc::token_accept(c, lex::LexTokenLeftSquare)) {
@@ -168,7 +171,7 @@ CC_PRIVATE uint32_t builtin_offsetof_build(cc::Context *c, uint32_t loc)
                     cc::tyname(c, t));
                 break;
             }
-            t = AST_TYPE(c, t)->base;
+            t = cc::type_at(c, t)->base;
             if (cc::constant_integer(c, ix, &k)) {
                 off += k * static_cast<I128>(cc::type_size(c, t));
             } else {
@@ -213,11 +216,11 @@ CC_PRIVATE uint32_t builtin_library_call_build(cc::Context *c,
         !strcmp(b->name, "__builtin_exit"))
         c->syms[s].flags |= cc::AstSymbolFlagNoreturn;
     fn = cc::node_new(c, cc::AstNodeVariable, ft, loc);
-    AST_NODE(fn)->a = s;
+    cc::node_at(c, fn)->a = s;
     n = cc::node_new(c, cc::AstNodeCall, rt, loc);
-    AST_NODE(n)->a = cc::conversion_decay(c, fn);
-    AST_NODE(n)->b = cc::id_list_freeze(c, args);
-    AST_NODE(n)->c = args->size();
+    cc::node_at(c, n)->a = cc::conversion_decay(c, fn);
+    cc::node_at(c, n)->b = cc::id_list_freeze(c, args);
+    cc::node_at(c, n)->c = args->size();
     return n;
 }
 
@@ -272,8 +275,8 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
             return cc::node_error_new(c, loc);
         }
         uint32_t a = cc::conversion_decay(c, operands[0]);
-        return cc::conversion_apply(c, a,
-                                    cc::ast_type_unqualified(AST_NODE(a)->ty));
+        return cc::conversion_apply(
+            c, a, cc::ast_type_unqualified(cc::node_at(c, a)->ty));
     }
     case cc::CcBuiltinNontemporalStore:
     case cc::CcBuiltinNontemporalLoad: {
@@ -289,14 +292,15 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
             return cc::node_error_new(c, loc);
         }
         uint32_t address = cc::conversion_decay(c, operands[wanted - 1]);
-        if (!cc::type_is_pointer(c, AST_NODE(address)->ty)) {
+        if (!cc::type_is_pointer(c, cc::node_at(c, address)->ty)) {
             cc::report_error(c, loc, "'%s' needs a pointer", b->name);
             return cc::node_error_new(c, loc);
         }
-        cc::AstQualifiedType t = AST_TYPE(c, AST_NODE(address)->ty)->base;
+        cc::AstQualifiedType t =
+            cc::type_at(c, cc::node_at(c, address)->ty)->base;
         uint32_t object = cc::node_new(c, cc::AstNodeDereference, t, loc);
-        AST_NODE(object)->a = address;
-        AST_NODE(object)->flags = cc::AstNodeFlagLvalue;
+        cc::node_at(c, object)->a = address;
+        cc::node_at(c, object)->flags = cc::AstNodeFlagLvalue;
         if (!store)
             return cc::node_rvalue(c, object);
         uint32_t value =
@@ -343,7 +347,7 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
         cc::token_expect_here(c, lex::LexTokenRightParen, "')'");
         if (!cc::constant_integer(c, cc::conversion_decay(c, cond), &v))
             cc::report_error(
-                c, AST_NODE(cond)->loc,
+                c, cc::node_at(c, cond)->loc,
                 "'__builtin_choose_expr' requires a constant expression");
         if (v) {
             return x;
@@ -377,7 +381,7 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
         t = cc::type_name_parse(c);
         cc::token_expect_here(c, lex::LexTokenRightParen, "')'");
         n = cc::node_new(c, cc::AstNodeVaArg, t, loc);
-        AST_NODE(n)->a = ap;
+        cc::node_at(c, n)->a = ap;
         return cc::vla_bounds_capture(c, t, first_bound, n, loc);
     }
     case cc::CcBuiltinConstantP: {
@@ -433,20 +437,20 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
         }
         for (int i = 0; i < 2; i++) {
             args[i] = cc::node_rvalue(c, args[i]);
-            if (!cc::type_is_float(c, AST_NODE(args[i])->ty)) {
+            if (!cc::type_is_float(c, cc::node_at(c, args[i])->ty)) {
                 cc::report_error(
-                    c, AST_NODE(args[i])->loc,
+                    c, cc::node_at(c, args[i])->loc,
                     "argument type '%s' is not a real floating point type",
-                    cc::tyname(c, AST_NODE(args[i])->ty));
+                    cc::tyname(c, cc::node_at(c, args[i])->ty));
                 return cc::node_error_new(c, loc);
             }
         }
-        cc::AstQualifiedType t = AST_NODE(args[0])->ty;
+        cc::AstQualifiedType t = cc::node_at(c, args[0])->ty;
         if (cc::ast_type_index(cc::canon(c, t)) !=
-            cc::ast_type_index(cc::canon(c, AST_NODE(args[1])->ty))) {
+            cc::ast_type_index(cc::canon(c, cc::node_at(c, args[1])->ty))) {
             cc::report_error(
                 c, loc, "arguments are of different types ('%s' vs '%s')",
-                cc::tyname(c, t), cc::tyname(c, AST_NODE(args[1])->ty));
+                cc::tyname(c, t), cc::tyname(c, cc::node_at(c, args[1])->ty));
             return cc::node_error_new(c, loc);
         }
         /* Both arguments are evaluated even if a surrounding __real__ or
@@ -492,11 +496,11 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
         } else {
             m = 0;
         }
-        if (m && AST_NODE(m)->op == cc::AstNodeMember &&
-            cc::node_member_field(c, AST_NODE(m))->counted_by) {
+        if (m && cc::node_at(c, m)->op == cc::AstNodeMember &&
+            cc::node_member_field(c, cc::node_at(c, m))->counted_by) {
             uint32_t cnt = cc::member(
-                c, AST_NODE(m)->a,
-                cc::node_member_field(c, AST_NODE(m))->counted_by, loc);
+                c, cc::node_at(c, m)->a,
+                cc::node_member_field(c, cc::node_at(c, m))->counted_by, loc);
 
             return cc::address_of_build(c, cnt, loc);
         }
@@ -522,7 +526,7 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
     }
     /* (the code generator knows this va_list on x86-64 alone: elsewhere it
        would copy and read the target's own) */
-    if (!CC_X86_64(c) && !strncmp(b->name, "__builtin_ms_va_", 16)) {
+    if (!cc::target_is_x86_64(c) && !strncmp(b->name, "__builtin_ms_va_", 16)) {
         cc::report_error(c, loc, "'%s' is supported for x86-64 only", b->name);
         return cc::node_error_new(c, loc);
     }
@@ -537,7 +541,7 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
     }
     {
         cc::AstQualifiedType ft = cc::builtin_type(c, b);
-        const cc::Ctype *f = AST_TYPE(c, ft);
+        const cc::Ctype *f = cc::type_at(c, ft);
         uint32_t np = f->n;
 
         for (uint32_t i = 0; i < args.size(); i++) {
@@ -549,7 +553,7 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
                 /* the variable part of __builtin_printf and the _chk
 				   forms: default argument promotions, as a call */
                 a = cc::node_rvalue(c, a);
-                if (AST_TYPE_KIND(c, AST_NODE(a)->ty) == cc::AstTypeFloat)
+                if (cc::type_kind(c, cc::node_at(c, a)->ty) == cc::AstTypeFloat)
                     a = cc::cast_insert(c, a, cc::type_basic(cc::AstTypeDouble),
                                         cc::AstCastFloatToFloat);
             }
@@ -596,19 +600,20 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
         case cc::CcBuiltinSubOverflow:
         case cc::CcBuiltinMulOverflow:
             if (args.size() != 3 ||
-                !cc::type_is_pointer(c, AST_NODE(args[2])->ty))
+                !cc::type_is_pointer(c, cc::node_at(c, args[2])->ty))
                 cc::report_error(
-                    c, args.size() == 3 ? AST_NODE(args[2])->loc : loc,
+                    c, args.size() == 3 ? cc::node_at(c, args[2])->loc : loc,
                     "result argument to overflow builtin must be a pointer to "
                     "a non-const integer type ('%s' invalid)",
-                    args.size() == 3 ? cc::tyname(c, AST_NODE(args[2])->ty)
-                                     : "void");
+                    args.size() == 3
+                        ? cc::tyname(c, cc::node_at(c, args[2])->ty)
+                        : "void");
             break;
         case cc::CcBuiltinLongjmp: {
             I128 value = 0;
             if (args.size() == 2 &&
                 (!cc::constant_integer(c, args[1], &value) || value != 1))
-                cc::report_error(c, AST_NODE(args[1])->loc,
+                cc::report_error(c, cc::node_at(c, args[1])->loc,
                                  "second argument to '__builtin_longjmp' must "
                                  "be the constant integer 1");
             break;
@@ -631,12 +636,12 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
                 cc::builtin_arity_check(c, loc, 1, &args);
                 return cc::node_error_new(c, loc);
             }
-            if (!cc::type_is_float(c, AST_NODE(args[0])->ty)) {
+            if (!cc::type_is_float(c, cc::node_at(c, args[0])->ty)) {
                 cc::report_error(
                     c, c->prevloc,
                     "floating point classification requires argument of "
                     "floating point type (passed in '%s')",
-                    cc::tyname(c, AST_NODE(args[0])->ty));
+                    cc::tyname(c, cc::node_at(c, args[0])->ty));
                 return cc::node_error_new(c, loc);
             }
             break;

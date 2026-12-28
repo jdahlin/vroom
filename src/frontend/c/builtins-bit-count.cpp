@@ -43,8 +43,8 @@ CC_PRIVATE uint32_t lowering_local_new(cc::Context *c, cc::IdList *body,
     uint32_t sym = cc::symbol_new(c, cc::AstSymbolVariable, 0, t, loc);
     c->syms[sym].sc = cc::AstStorageAuto;
     uint32_t var = cc::node_new(c, cc::AstNodeVariable, t, loc);
-    AST_NODE(var)->a = sym;
-    AST_NODE(var)->flags = cc::AstNodeFlagLvalue;
+    cc::node_at(c, var)->a = sym;
+    cc::node_at(c, var)->flags = cc::AstNodeFlagLvalue;
     cc::id_list_append(body,
                        cc::node_new_operands(c, cc::AstNodeDeclaration,
                                              cc::type_basic(cc::AstTypeVoid),
@@ -107,7 +107,7 @@ CC_PRIVATE uint32_t builtin_bit_count_bitint(cc::Context *c, int id, uint32_t x,
     cc::id_list_init(c, &loop);
     cc::id_list_init(c, &found);
     uint32_t value = cc::lowering_local_new(
-        c, &body, cc::ast_type_unqualified(AST_NODE(x)->ty), x, loc);
+        c, &body, cc::ast_type_unqualified(cc::node_at(c, x)->ty), x, loc);
     uint32_t fb = 0;
     if (fallback) {
         fb = cc::lowering_local_new(c, &body, cc::type_basic(cc::AstTypeInt),
@@ -123,9 +123,10 @@ CC_PRIVATE uint32_t builtin_bit_count_bitint(cc::Context *c, int id, uint32_t x,
         cc::node_integer_new(c, id == cc::CcBuiltinClzg ? limbs - 1 : 0,
                              cc::type_basic(cc::AstTypeInt), loc),
         loc);
-    uint32_t address = cc::node_new(
-        c, cc::AstNodeAddress, cc::type_pointer(c, AST_NODE(value)->ty), loc);
-    AST_NODE(address)->a = value;
+    uint32_t address =
+        cc::node_new(c, cc::AstNodeAddress,
+                     cc::type_pointer(c, cc::node_at(c, value)->ty), loc);
+    cc::node_at(c, address)->a = value;
     address = cc::cast_insert(
         c, address,
         cc::type_pointer(c, cc::type_basic(cc::AstTypeUnsignedLongLong)),
@@ -220,7 +221,7 @@ CC_PRIVATE uint32_t builtin_bit_count_bitint(cc::Context *c, int id, uint32_t x,
                               cc::id_list_freeze(c, &body), body.size());
     out = cc::node_new(c, cc::AstNodeStatementExpression,
                        cc::type_basic(cc::AstTypeInt), loc);
-    AST_NODE(out)->a = block;
+    cc::node_at(c, out)->a = block;
     return out;
 }
 
@@ -249,18 +250,18 @@ CC_PRIVATE uint32_t builtin_bit_count_generic(cc::Context *c, int id,
         return cc::node_integer_new(c, 0, cc::type_basic(cc::AstTypeInt), loc);
     }
     x = cc::conversion_decay(c, args[0]);
-    xt = cc::ast_type_unqualified(AST_NODE(x)->ty);
+    xt = cc::ast_type_unqualified(cc::node_at(c, x)->ty);
     if (!cc::type_is_integer(c, xt) || cc::type_is_signed(c, xt)) {
-        cc::report_error(c, AST_NODE(x)->loc,
+        cc::report_error(c, cc::node_at(c, x)->loc,
                          "1st argument must be a scalar unsigned integer type");
         return cc::node_integer_new(c, 0, cc::type_basic(cc::AstTypeInt), loc);
     }
     if (args.size() == 2) {
         uint32_t y = cc::conversion_decay(c, args[1]);
         cc::AstQualifiedType ft = cc::node_promoted_type(c, y);
-        if (AST_TYPE_KIND(c, ft) != cc::AstTypeInt || AST_TYPE(c, ft)->n) {
+        if (cc::type_kind(c, ft) != cc::AstTypeInt || cc::type_at(c, ft)->n) {
             cc::report_error(
-                c, AST_NODE(y)->loc,
+                c, cc::node_at(c, y)->loc,
                 "2nd argument must have type int after integer promotion");
             return cc::node_integer_new(c, 0, cc::type_basic(cc::AstTypeInt),
                                         loc);
@@ -275,8 +276,8 @@ CC_PRIVATE uint32_t builtin_bit_count_generic(cc::Context *c, int id,
 CC_PRIVATE uint32_t builtin_bit_count_lower(cc::Context *c, int id, uint32_t x,
                                             uint32_t fb, uint32_t loc)
 {
-    cc::AstQualifiedType xt = cc::ast_type_unqualified(AST_NODE(x)->ty);
-    unsigned bits = AST_TYPE_KIND(c, xt) == cc::AstTypeBool
+    cc::AstQualifiedType xt = cc::ast_type_unqualified(cc::node_at(c, x)->ty);
+    unsigned bits = cc::type_kind(c, xt) == cc::AstTypeBool
                         ? 1
                         : cc::type_integer_bits(c, xt),
              width = bits > 64   ? 128
@@ -380,19 +381,20 @@ CC_PRIVATE uint32_t builtin_rotate_build(cc::Context *c, const cc::Builtin *b,
     }
     args[0] = cc::conversion_decay(c, args[0]);
     args[1] = cc::conversion_decay(c, args[1]);
-    cc::AstQualifiedType t = cc::ast_type_unqualified(AST_NODE(args[0])->ty),
-                         ct = AST_NODE(args[1])->ty;
+    cc::AstQualifiedType t = cc::ast_type_unqualified(
+                             cc::node_at(c, args[0])->ty),
+                         ct = cc::node_at(c, args[1])->ty;
     if (!cc::type_is_integer(c, t) || cc::type_is_signed(c, t)) {
-        cc::report_error(c, AST_NODE(args[0])->loc,
+        cc::report_error(c, cc::node_at(c, args[0])->loc,
                          "rotation operand must have unsigned integer type");
         return cc::node_error_new(c, loc);
     }
     if (!cc::type_is_integer(c, ct)) {
-        cc::report_error(c, AST_NODE(args[1])->loc,
+        cc::report_error(c, cc::node_at(c, args[1])->loc,
                          "rotation count must have integer type");
         return cc::node_error_new(c, loc);
     }
-    unsigned bits = AST_TYPE_KIND(c, t) == cc::AstTypeBool
+    unsigned bits = cc::type_kind(c, t) == cc::AstTypeBool
                         ? 1
                         : cc::type_integer_bits(c, t);
     cc::AstQualifiedType work = 0;

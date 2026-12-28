@@ -103,7 +103,7 @@ CC_PRIVATE void return_stack_address_check(cc::Context *c, uint32_t e,
                                            bool addr)
 {
     while (e) {
-        const cc::Node *x = AST_NODE(e);
+        const cc::Node *x = cc::node_at(c, e);
 
         switch (x->op) {
         case cc::AstNodeCast:
@@ -170,7 +170,7 @@ CC_PRIVATE void return_stack_address_check(cc::Context *c, uint32_t e,
                 0, "address of stack memory associated with %s '%.*s' returned",
                 y->flags & cc::AstSymbolFlagParameter ? "parameter"
                                                       : "local variable",
-                CC_IDENTIFIER(y->name));
+                cc::identifier_length(y->name), cc::identifier_string(y->name));
             return;
         }
         default:

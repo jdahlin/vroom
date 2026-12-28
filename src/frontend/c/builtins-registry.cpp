@@ -23,7 +23,8 @@ CC_PRIVATE void builtin_arity_check(cc::Context *c, uint32_t loc, unsigned want,
     unsigned have = args->size();
 
     if (have &&
-        AST_NODE_IS_ERROR(
+        cc::node_is_error(
+            c,
             args->data()
                 [have -
                  1])) /* the ')' was missing (cc_builtin_arguments_parse): said */
@@ -1747,8 +1748,8 @@ CC_PRIVATE cc::AstQualifiedType builtin_signature_type(cc::Context *c, char ch)
     case 'M': /* x86-64: __builtin_ms_va_list, a char * (as Darwin's va_list: the emitter takes the operand's address) */
         return cc::type_pointer(c, cc::type_basic(cc::AstTypeChar));
     case 'V': /* a parameter: x86-64's array type is adjusted to the element pointer */
-        return AST_TYPE_KIND(c, c->t_valist) == cc::AstTypeArray
-                   ? cc::type_pointer(c, AST_TYPE(c, c->t_valist)->base)
+        return cc::type_kind(c, c->t_valist) == cc::AstTypeArray
+                   ? cc::type_pointer(c, cc::type_at(c, c->t_valist)->base)
                    : c->t_valist;
     default:
         VBUG("unhandled va_list kind in a builtin signature");
@@ -1950,7 +1951,7 @@ CC_PRIVATE bool builtin_stub_known(cc::Context *c, uint32_t id)
     auto length = static_cast<size_t>(cc::identifier_length(id));
     size_t skip = sizeof prefix - 1;
     unsigned target =
-        CC_X86_64(c) ? 2u
+        cc::target_is_x86_64(c) ? 2u
         : (c->o->target == pp::PpLinuxAarch64 || c->o->target == pp::PpDarwin)
             ? 1u
             : 0u;

@@ -24,13 +24,13 @@ CC_PRIVATE int reach_condition_constant(cc::ReachState *f, uint32_t n)
     if (cc::eval(c, n, &cv) && cv.kind == cc::CcValueInteger)
         return cv.i != 0;
     /* clang's tryEvaluateBool: && and || with one known side, !, a const variable's initializer */
-    switch (AST_NODE(n)->op) {
+    switch (cc::node_at(c, n)->op) {
     case cc::AstNodeLogicalOr: {
-        int a = cc::reach_condition_constant(f, AST_NODE(n)->a), b = 0;
+        int a = cc::reach_condition_constant(f, cc::node_at(c, n)->a), b = 0;
 
         if (a == 1)
             return 1;
-        b = cc::reach_condition_constant(f, AST_NODE(n)->b);
+        b = cc::reach_condition_constant(f, cc::node_at(c, n)->b);
         if (b == 1) {
             return 1;
         }
@@ -40,11 +40,11 @@ CC_PRIVATE int reach_condition_constant(cc::ReachState *f, uint32_t n)
         return -1;
     }
     case cc::AstNodeLogicalAnd: {
-        int a = cc::reach_condition_constant(f, AST_NODE(n)->a), b = 0;
+        int a = cc::reach_condition_constant(f, cc::node_at(c, n)->a), b = 0;
 
         if (a == 0)
             return 0;
-        b = cc::reach_condition_constant(f, AST_NODE(n)->b);
+        b = cc::reach_condition_constant(f, cc::node_at(c, n)->b);
         if (b == 0) {
             return 0;
         }
@@ -54,8 +54,8 @@ CC_PRIVATE int reach_condition_constant(cc::ReachState *f, uint32_t n)
         return -1;
     }
     case cc::AstNodeUnary:
-        if (AST_NODE(n)->aux == lex::LexTokenExclamation) {
-            int a = cc::reach_condition_constant(f, AST_NODE(n)->a);
+        if (cc::node_at(c, n)->aux == lex::LexTokenExclamation) {
+            int a = cc::reach_condition_constant(f, cc::node_at(c, n)->a);
 
             if (a < 0) {
                 return -1;
@@ -64,13 +64,13 @@ CC_PRIVATE int reach_condition_constant(cc::ReachState *f, uint32_t n)
         }
         return -1;
     case cc::AstNodeCast:
-        return AST_NODE(n)->aux == cc::AstCastBool ||
-                       AST_NODE(n)->aux == cc::AstCastInteger ||
-                       AST_NODE(n)->aux == cc::AstCastNop
-                   ? cc::reach_condition_constant(f, AST_NODE(n)->a)
+        return cc::node_at(c, n)->aux == cc::AstCastBool ||
+                       cc::node_at(c, n)->aux == cc::AstCastInteger ||
+                       cc::node_at(c, n)->aux == cc::AstCastNop
+                   ? cc::reach_condition_constant(f, cc::node_at(c, n)->a)
                    : -1;
     case cc::AstNodeVariable: {
-        const cc::Sym *y = &c->syms[AST_NODE(n)->a];
+        const cc::Sym *y = &c->syms[cc::node_at(c, n)->a];
 
         if (y->kind == cc::AstSymbolVariable &&
             (cc::ast_type_qualifiers(y->ty) & cc::AstQualifierConst) &&
@@ -90,22 +90,22 @@ CC_PRIVATE bool reach_is_noreturn(cc::ReachState *f, uint32_t e)
 {
     cc::Context *c = f->c;
 
-    while (e && AST_NODE(e)->op == cc::AstNodeCast)
-        e = AST_NODE(e)->a;
+    while (e && cc::node_at(c, e)->op == cc::AstNodeCast)
+        e = cc::node_at(c, e)->a;
     if (!e)
         return false;
-    if (AST_NODE(e)->op == cc::AstNodeComma)
-        return cc::reach_is_noreturn(f, AST_NODE(e)->a) ||
-               cc::reach_is_noreturn(f, AST_NODE(e)->b);
-    if (AST_NODE(e)->op == cc::AstNodeBuiltin)
-        return cc::builtin_is_noreturn(c, AST_NODE(e));
-    if (AST_NODE(e)->op == cc::AstNodeCall) {
-        uint32_t fn = AST_NODE(e)->a;
+    if (cc::node_at(c, e)->op == cc::AstNodeComma)
+        return cc::reach_is_noreturn(f, cc::node_at(c, e)->a) ||
+               cc::reach_is_noreturn(f, cc::node_at(c, e)->b);
+    if (cc::node_at(c, e)->op == cc::AstNodeBuiltin)
+        return cc::builtin_is_noreturn(c, cc::node_at(c, e));
+    if (cc::node_at(c, e)->op == cc::AstNodeCall) {
+        uint32_t fn = cc::node_at(c, e)->a;
 
-        while (AST_NODE(fn)->op == cc::AstNodeCast)
-            fn = AST_NODE(fn)->a;
-        if (AST_NODE(fn)->op == cc::AstNodeVariable &&
-            (c->syms[AST_NODE(fn)->a].flags & cc::AstSymbolFlagNoreturn))
+        while (cc::node_at(c, fn)->op == cc::AstNodeCast)
+            fn = cc::node_at(c, fn)->a;
+        if (cc::node_at(c, fn)->op == cc::AstNodeVariable &&
+            (c->syms[cc::node_at(c, fn)->a].flags & cc::AstSymbolFlagNoreturn))
             return true;
         /* a call through a pointer to a noreturn function type is not tracked */
     }
@@ -120,7 +120,7 @@ static bool reach_has_noreturn(cc::ReachState *f, uint32_t e)
 
     if (!e)
         return false;
-    x = AST_NODE(e);
+    x = cc::node_at(c, e);
     switch (x->op) {
     case cc::AstNodeCall:
         if (cc::reach_is_noreturn(f, e))
@@ -166,7 +166,7 @@ CC_PRIVATE bool reach_case_matches(cc::ReachState *f, uint32_t n, I128 v)
 
     if (!n)
         return false;
-    x = AST_NODE(n);
+    x = cc::node_at(c, n);
     switch (x->op) {
     case cc::AstNodeBlock:
         for (uint32_t i = 0; i < x->c; i++)
@@ -199,7 +199,7 @@ CC_PRIVATE bool reach_has_default(cc::ReachState *f, uint32_t n)
 
     if (!n)
         return false;
-    x = AST_NODE(n);
+    x = cc::node_at(c, n);
     switch (x->op) {
     case cc::AstNodeBlock:
         for (uint32_t i = 0; i < x->c; i++)
@@ -244,15 +244,16 @@ static bool reach_statement(cc::ReachState *f, uint32_t n, bool in)
 
     if (!n)
         return in;
-    x = AST_NODE(n);
+    x = cc::node_at(c, n);
     switch (x->op) {
     case cc::AstNodeBlock:
         for (uint32_t i = 0; i < x->c; i++)
             in = cc::reach_statement(f, c->lists[x->b + i], in);
         return in;
     case cc::AstNodeExpression:
-        if (in && x->a && AST_NODE(x->a)->op == cc::AstNodeStatementExpression)
-            return cc::reach_statement(f, AST_NODE(x->a)->a, in);
+        if (in && x->a &&
+            cc::node_at(c, x->a)->op == cc::AstNodeStatementExpression)
+            return cc::reach_statement(f, cc::node_at(c, x->a)->a, in);
         if (in && cc::reach_is_noreturn(f, x->a)) {
             f->fake = true;
             return false;
@@ -296,9 +297,11 @@ static bool reach_statement(cc::ReachState *f, uint32_t n, bool in)
         in = cc::reach_statement(f, x->a, in);
         k = cc::reach_condition_constant(f, x->b);
         end = cc::reach_loop_body(f, body, in && k != 0, &brk, &cont);
-        if (step && AST_NODE(step)->op == cc::AstNodeStatementExpression) {
+        if (step &&
+            cc::node_at(c, step)->op == cc::AstNodeStatementExpression) {
             /* a statement expression step (the kernel's scoped_guard: ({ goto l; })) */
-            bool back = cc::reach_statement(f, AST_NODE(step)->a, end || cont);
+            bool back =
+                cc::reach_statement(f, cc::node_at(c, step)->a, end || cont);
 
             return brk || ((in || back) && k != 1);
         }

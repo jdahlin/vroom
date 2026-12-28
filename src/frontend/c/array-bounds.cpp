@@ -176,7 +176,7 @@ array_bounds_art_draw(cc::Context *c, diag::Record *d, const char *nm, int nml,
 /* -Warray-bounds: a[CONST] outside a's array type (addr: &a[n] may point one past the end) */
 CC_PRIVATE void array_bounds_warn(cc::Context *c, uint32_t n, bool addr)
 {
-    const cc::Node *x = AST_NODE(n);
+    const cc::Node *x = cc::node_at(c, n);
     uint32_t a = 0, s = 0;
     const cc::Ctype *at = nullptr;
     cc::Value cv{};
@@ -185,20 +185,20 @@ CC_PRIVATE void array_bounds_warn(cc::Context *c, uint32_t n, bool addr)
     if (x->op != cc::AstNodeIndex ||
         (x->flags & cc::AstNodeFlagBoundsChecked) || c->dead)
         return;
-    AST_NODE(n)->flags |= cc::AstNodeFlagBoundsChecked;
+    cc::node_at(c, n)->flags |= cc::AstNodeFlagBoundsChecked;
     a = x->a;
-    if (AST_NODE(a)->op != cc::AstNodeCast ||
-        AST_NODE(a)->aux != cc::AstCastArrayDecay)
+    if (cc::node_at(c, a)->op != cc::AstNodeCast ||
+        cc::node_at(c, a)->aux != cc::AstCastArrayDecay)
         return;
-    a = AST_NODE(a)->a;
-    at = AST_TYPE(c, AST_NODE(a)->ty);
+    a = cc::node_at(c, a)->a;
+    at = cc::type_at(c, cc::node_at(c, a)->ty);
     if (at->kind != cc::AstTypeArray ||
         (at->flags & (cc::AstTypeFlagVla | cc::AstTypeFlagIncomplete)) ||
         at->n < 2 || !cc::eval(c, x->b, &cv) || cv.kind != cc::CcValueInteger)
         return;
-    if (AST_NODE(a)->op == cc::AstNodeVariable)
-        s = AST_NODE(a)->a;
-    else if (AST_NODE(a)->op != cc::AstNodeMember)
+    if (cc::node_at(c, a)->op == cc::AstNodeVariable)
+        s = cc::node_at(c, a)->a;
+    else if (cc::node_at(c, a)->op != cc::AstNodeMember)
         return;
     i = cv.i;
     if (i >= 0 && (i < static_cast<I128>(at->n) ||
@@ -220,7 +220,7 @@ CC_PRIVATE void array_bounds_warn(cc::Context *c, uint32_t n, bool addr)
                 "array index %lld is past the end of "
                 "the array (that has type '%s')",
                 static_cast<long long>(i),
-                cc::type_array_name(c, AST_NODE(a)->ty));
+                cc::type_array_name(c, cc::node_at(c, a)->ty));
         if (!d)
             return;
         diag::record_label_add(pp::diagnostics(c->p), d, r[1].b, r[1].e,
@@ -260,7 +260,7 @@ CC_PRIVATE void array_bounds_warn(cc::Context *c, uint32_t n, bool addr)
                                   "array '%.*s' declared here", m, nm);
         } else { /* a member */
             const cc::Field *f =
-                &c->types.tags[AST_NODE(a)->b].f[AST_NODE(a)->c];
+                &c->types.tags[cc::node_at(c, a)->b].f[cc::node_at(c, a)->c];
             int m = 0;
             const char *nm = cc::identifier_name(f->name, &m);
             uint32_t at0 = f->loc;

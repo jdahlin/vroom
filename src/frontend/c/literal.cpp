@@ -18,8 +18,8 @@ static inline cc::AstQualifiedType
 literal_integer_type(cc::Context *c, uint64_t v, int l, bool u, bool dec)
 {
     /* long: 64 bits, or 32 under LLP64 */
-    uint64_t lmax = CC_LONG32(c) ? INT32_MAX : INT64_MAX,
-             ulmax = CC_LONG32(c) ? UINT32_MAX : UINT64_MAX;
+    uint64_t lmax = cc::long_is_4_bytes(c) ? INT32_MAX : INT64_MAX,
+             ulmax = cc::long_is_4_bytes(c) ? UINT32_MAX : UINT64_MAX;
 
     if (l == 0 && !u && v <= INT32_MAX)
         return cc::type_basic(cc::AstTypeInt);
@@ -31,7 +31,7 @@ literal_integer_type(cc::Context *c, uint64_t v, int l, bool u, bool dec)
         return cc::type_basic(cc::AstTypeUnsignedLong);
     if (!u && v <= INT64_MAX)
         return cc::type_basic(cc::AstTypeLongLong);
-    if (l <= 1 && !CC_LONG32(c)) {
+    if (l <= 1 && !cc::long_is_4_bytes(c)) {
         return cc::type_basic(cc::AstTypeUnsignedLong);
     }
     return cc::type_basic(cc::AstTypeUnsignedLongLong);
@@ -67,8 +67,8 @@ static VNOINLINE uint32_t literal_number_parse_slow(cc::Context *c,
             memcpy(b + k - 1, s + k, n - k);
             v = cc::literal_number_parse_text(c, t, b, n - 1);
             return cc::complex_node_new(
-                c, cc::type_complex(c, AST_NODE(v)->ty),
-                cc::lowering_zero(c, AST_NODE(v)->ty, t->loc), v, t->loc);
+                c, cc::type_complex(c, cc::node_at(c, v)->ty),
+                cc::lowering_zero(c, cc::node_at(c, v)->ty, t->loc), v, t->loc);
         }
     }
     return cc::literal_number_parse_text(c, t, s, n);
@@ -80,7 +80,7 @@ literal_range_warn(cc::Context *c, const pp::Ptok *t, const char *s, size_t k,
                    cc::AstQualifiedType ty, bool big)
 {
     bool hex = k > 1 && s[0] == '0' && (s[1] | 32) == 'x';
-    int kd = AST_TYPE_KIND(c, ty);
+    int kd = cc::type_kind(c, ty);
     bool q = cc::type_is_float128(c, ty);
     const char *lim = nullptr;
     diag::Record *d = nullptr;
@@ -195,8 +195,9 @@ static uint32_t literal_number_parse_text(cc::Context *c, const pp::Ptok *t,
             (s[k] == 'q' ||
              s[k] ==
                  'Q')) /* __float128 (x86-64; binary128 long double elsewhere) */
-            ty = cc::type_basic(CC_X86_64(c) ? cc::AstTypeFloat128
-                                             : cc::AstTypeLongDouble);
+            ty =
+                cc::type_basic(cc::target_is_x86_64(c) ? cc::AstTypeFloat128
+                                                       : cc::AstTypeLongDouble);
         else if (k < n)
             ty = cc::type_basic(cc::AstTypeLongDouble);
         if (cc::type_is_float128(c, ty)) {
@@ -211,7 +212,7 @@ static uint32_t literal_number_parse_text(cc::Context *c, const pp::Ptok *t,
         char *text = VALLOCA(char, k + 1); /* s is not NUL terminated */
         memcpy(text, s, k);
         text[k] = 0;
-        d = AST_TYPE_KIND(c, ty) == cc::AstTypeFloat
+        d = cc::type_kind(c, ty) == cc::AstTypeFloat
                 ? static_cast<double>(strtof(text, nullptr))
                 : strtod(text, nullptr); /* one rounding */
         if (isinf(d) || d == 0) [[unlikely]]
@@ -223,9 +224,9 @@ static uint32_t literal_number_parse_text(cc::Context *c, const pp::Ptok *t,
     else if (n > 1 && s[0] == '0' && (s[1] == 'b' || s[1] == 'B')) {
         base = 2, i = 2;
         if (c->o->std != 23)
-            CC_REPORT_EXTENSION(c, "c23-extensions", cc::warning_group_pedantic,
-                                t->loc,
-                                "binary integer literals are a C23 extension");
+            cc::report_extension(c, "c23-extensions",
+                                 cc::warning_group_pedantic, t->loc,
+                                 "binary integer literals are a C23 extension");
     } else if (s[0] == '0')
         base = 8;
     for (; i < n; i++) {
@@ -319,7 +320,7 @@ static uint32_t literal_number_parse_text(cc::Context *c, const pp::Ptok *t,
             c, static_cast<I128>(v),
             cc::literal_integer_type(c, magnitude, l, u, base == 10), t->loc);
 
-        AST_NODE(r)->aux =
+        cc::node_at(c, r)->aux =
             base != 10
                 ? cc::AstNumberRadix
                 : 0; /* spelled with a leading 0 (-Wconstant-conversion) */
@@ -384,10 +385,10 @@ CC_PRIVATE uint32_t literal_number_parse(cc::Context *c, const pp::Ptok *t)
             ty = cc::literal_integer_type(c, v, l, u, dec);
         }
         uint32_t r = cc::node_new(c, cc::AstNodeNumber, ty, t->loc);
-        AST_NODE(r)->a = c->nipool;
+        cc::node_at(c, r)->a = c->nipool;
         c->ipool[c->nipool++] = v;
 
-        AST_NODE(r)->aux =
+        cc::node_at(c, r)->aux =
             dec ? 0
                 : cc::AstNumberRadix; /* spelled with a leading 0 (-Wconstant-conversion) */
         return r;

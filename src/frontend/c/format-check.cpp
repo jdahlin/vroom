@@ -51,7 +51,7 @@ static_assert(cc::format_table_linux.size() == cc::format_table_darwin.size());
 /* t's class, -1 if the table has none for it */
 static int format_check_class(cc::Context *c, cc::AstQualifiedType t)
 {
-    int k = AST_TYPE_KIND(c, t);
+    int k = cc::type_kind(c, t);
 
     switch (k) {
     case cc::AstTypeBool:
@@ -89,7 +89,7 @@ static int format_check_class(cc::Context *c, cc::AstQualifiedType t)
     case cc::AstTypeLongDouble:
         return cc::CcFormatTypeLdouble;
     case cc::AstTypeEnum: {
-        int b = AST_TYPE_KIND(c, AST_TYPE(c, t)->base);
+        int b = cc::type_kind(c, cc::type_at(c, t)->base);
 
         if (b == cc::AstTypeUnsignedInt) {
             return cc::CcFormatTypeEnumUnsigned;
@@ -100,10 +100,10 @@ static int format_check_class(cc::Context *c, cc::AstQualifiedType t)
         return -1;
     }
     case cc::AstTypePointer: {
-        cc::AstQualifiedType p = AST_TYPE(c, t)->base;
-        int pk = AST_TYPE_KIND(c, p), q = cc::ast_type_qualifiers(p);
+        cc::AstQualifiedType p = cc::type_at(c, t)->base;
+        int pk = cc::type_kind(c, p), q = cc::ast_type_qualifiers(p);
 
-        if (AST_TYPE(c, t)->flags & cc::AstTypeFlagBlock)
+        if (cc::type_at(c, t)->flags & cc::AstTypeFlagBlock)
             return -1;
         if (pk == cc::AstTypePointer)
             return cc::CcFormatTypePointerPointer;
@@ -430,7 +430,7 @@ static uint32_t typedef_sugar_expression_walk(cc::Context *c, uint32_t n,
 
     if (!n || depth > 32)
         return 0;
-    x = AST_NODE(n);
+    x = cc::node_at(c, n);
     switch (x->op) {
     case cc::AstNodeVariable:
         return c->syms[x->a].tdef;
@@ -489,8 +489,9 @@ CC_PRIVATE uint32_t typedef_sugar_expression(cc::Context *c, uint32_t n)
 {
     uint32_t td = cc::typedef_sugar_expression_walk(c, n, 0);
 
-    if (td && cc::ast_type_unqualified(cc::canon(c, c->syms[td].ty)) ==
-                  cc::ast_type_unqualified(cc::canon(c, AST_NODE(n)->ty))) {
+    if (td &&
+        cc::ast_type_unqualified(cc::canon(c, c->syms[td].ty)) ==
+            cc::ast_type_unqualified(cc::canon(c, cc::node_at(c, n)->ty))) {
         return td;
     }
     return 0;
@@ -536,30 +537,30 @@ CC_PRIVATE uint32_t format_check_attribute(cc::Context *c, uint32_t fs)
 
         if (strlen(entry.n) != len || memcmp(entry.n, nm, len))
             continue;
-        f = AST_TYPE(c, cc::canon(c, y->ty));
+        f = cc::type_at(c, cc::canon(c, y->ty));
         if ((f->flags & cc::AstTypeFlagNoPrototype) ||
-            AST_TYPE_KIND(c, cc::canon(c, f->base)) != cc::AstTypeInt ||
+            cc::type_kind(c, cc::canon(c, f->base)) != cc::AstTypeInt ||
             f->n != static_cast<uint32_t>(entry.fi + (entry.first ? 0 : 1)) ||
             !(f->flags & cc::AstTypeFlagVariadic) != !entry.first)
             return 0;
         /* the format: const char * */
         pt = cc::canon(c, c->types.params[f->aux + entry.fi - 1]);
-        if (AST_TYPE_KIND(c, pt) != cc::AstTypePointer ||
-            AST_TYPE_KIND(c, cc::canon(c, AST_TYPE(c, pt)->base)) !=
+        if (cc::type_kind(c, pt) != cc::AstTypePointer ||
+            cc::type_kind(c, cc::canon(c, cc::type_at(c, pt)->base)) !=
                 cc::AstTypeChar ||
-            !(cc::ast_type_qualifiers(AST_TYPE(c, pt)->base) &
+            !(cc::ast_type_qualifiers(cc::type_at(c, pt)->base) &
               cc::AstQualifierConst))
             return 0;
         /* before it: pointers (char *, char **, FILE *), snprintf's size */
         for (uint32_t k = 0; k + 1 < entry.fi; k++) {
             cc::AstQualifiedType a = cc::canon(c, c->types.params[f->aux + k]);
 
-            if (AST_TYPE_KIND(c, a) != cc::AstTypePointer &&
+            if (cc::type_kind(c, a) != cc::AstTypePointer &&
                 !(k == 1 && entry.fi == 3 && cc::type_is_integer(c, a)))
                 return 0;
             /* fprintf/vfprintf: FILE *, a struct */
             if ((entry.n[0] == 'f' || !strcmp(entry.n, "vfprintf")) &&
-                AST_TYPE_KIND(c, cc::canon(c, AST_TYPE(c, a)->base)) !=
+                cc::type_kind(c, cc::canon(c, cc::type_at(c, a)->base)) !=
                     cc::AstTypeStruct)
                 return 0;
         }
@@ -605,42 +606,43 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
     for (;;) {
         uint32_t cal = 0;
 
-        while (AST_NODE(s)->op == cc::AstNodeCast)
-            s = AST_NODE(s)->a;
+        while (cc::node_at(c, s)->op == cc::AstNodeCast)
+            s = cc::node_at(c, s)->a;
         /* a call of a format_arg function: its format argument (gettext) */
-        if (AST_NODE(s)->op != cc::AstNodeCall)
+        if (cc::node_at(c, s)->op != cc::AstNodeCall)
             break;
-        cal = AST_NODE(s)->a;
-        while (AST_NODE(cal)->op == cc::AstNodeCast)
-            cal = AST_NODE(cal)->a;
-        if (AST_NODE(cal)->op != cc::AstNodeVariable ||
-            c->syms[AST_NODE(cal)->a].kind != cc::AstSymbolFunction ||
-            !c->syms[AST_NODE(cal)->a].attrs)
+        cal = cc::node_at(c, s)->a;
+        while (cc::node_at(c, cal)->op == cc::AstNodeCast)
+            cal = cc::node_at(c, cal)->a;
+        if (cc::node_at(c, cal)->op != cc::AstNodeVariable ||
+            c->syms[cc::node_at(c, cal)->a].kind != cc::AstSymbolFunction ||
+            !c->syms[cc::node_at(c, cal)->a].attrs)
             break;
         {
-            uint32_t k = c->attr[c->syms[AST_NODE(cal)->a].attrs].fmtarg;
+            uint32_t k = c->attr[c->syms[cc::node_at(c, cal)->a].attrs].fmtarg;
 
-            if (!k || k > AST_NODE(s)->c)
+            if (!k || k > cc::node_at(c, s)->c)
                 break;
-            s = c->lists[AST_NODE(s)->b + k - 1];
+            s = c->lists[cc::node_at(c, s)->b + k - 1];
         }
     }
     if (first && first - 1 == nargs &&
-        (AST_NODE(s)->op == cc::AstNodeVariable ||
-         AST_NODE(s)->op == cc::AstNodeMember)) {
+        (cc::node_at(c, s)->op == cc::AstNodeVariable ||
+         cc::node_at(c, s)->op == cc::AstNodeMember)) {
         /* -Wformat-security: a format that is no literal and no data arguments */
-        cc::AstQualifiedType t = AST_NODE(s)->ty;
+        cc::AstQualifiedType t = cc::node_at(c, s)->ty;
         bool cst = false;
         if (cc::type_is_array(c, t)) {
             cst = static_cast<bool>(
-                (cc::ast_type_qualifiers(AST_TYPE(c, t)->base) &
+                (cc::ast_type_qualifiers(cc::type_at(c, t)->base) &
                  cc::AstQualifierConst));
         } else {
             cst = static_cast<bool>(
                 (cc::ast_type_qualifiers(t) & cc::AstQualifierConst));
         }
-        uint32_t v =
-            AST_NODE(s)->op == cc::AstNodeVariable ? AST_NODE(s)->a : 0;
+        uint32_t v = cc::node_at(c, s)->op == cc::AstNodeVariable
+                         ? cc::node_at(c, s)->a
+                         : 0;
 
         if (v && (c->syms[v].flags & cc::AstSymbolFlagParameter) && c->fn &&
             c->syms[c->fn].attrs && c->attr[c->syms[c->fn].attrs].fmt)
@@ -659,16 +661,16 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
         return;
     }
     x.isvia = false;
-    if (AST_NODE(s)->op == cc::AstNodeVariable &&
-        c->syms[AST_NODE(s)->a].kind == cc::AstSymbolVariable &&
-        c->syms[AST_NODE(s)->a].body) {
+    if (cc::node_at(c, s)->op == cc::AstNodeVariable &&
+        c->syms[cc::node_at(c, s)->a].kind == cc::AstSymbolVariable &&
+        c->syms[cc::node_at(c, s)->a].body) {
         /* a const char array (or const pointer) initialized with a literal (clang's checkFormatStringExpr) */
-        const cc::Sym *v = &c->syms[AST_NODE(s)->a];
+        const cc::Sym *v = &c->syms[cc::node_at(c, s)->a];
         cc::AstQualifiedType t = v->ty;
         bool cst = false;
         if (cc::type_is_array(c, t)) {
             cst = static_cast<bool>(
-                (cc::ast_type_qualifiers(AST_TYPE(c, t)->base) &
+                (cc::ast_type_qualifiers(cc::type_at(c, t)->base) &
                  cc::AstQualifierConst));
         } else {
             cst = cc::type_is_pointer(c, t) &&
@@ -676,21 +678,21 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
         }
         uint32_t b = v->body;
 
-        while (AST_NODE(b)->op == cc::AstNodeCast)
-            b = AST_NODE(b)->a;
-        if (cst && AST_NODE(b)->op == cc::AstNodeString) {
+        while (cc::node_at(c, b)->op == cc::AstNodeCast)
+            b = cc::node_at(c, b)->a;
+        if (cst && cc::node_at(c, b)->op == cc::AstNodeString) {
             x.via = cc::node_range(c, args[fi]), x.isvia = true;
             s = b;
         }
     }
-    if (AST_NODE(s)->op != cc::AstNodeString ||
-        (AST_NODE(s)->flags & cc::AstNodeFlagParenthesized) ||
-        c->strs[AST_NODE(s)->a].esz != 1)
+    if (cc::node_at(c, s)->op != cc::AstNodeString ||
+        (cc::node_at(c, s)->flags & cc::AstNodeFlagParenthesized) ||
+        c->strs[cc::node_at(c, s)->a].esz != 1)
         return;
     x.c = c, x.node = s;
     x.all = cc::node_range(c, s);
-    x.s = c->strs[AST_NODE(s)->a].s;
-    x.n = c->strs[AST_NODE(s)->a].n - 1;
+    x.s = c->strs[cc::node_at(c, s)->a].s;
+    x.n = c->strs[cc::node_at(c, s)->a].n - 1;
     n = x.n;
     for (uint32_t i = 0; i < n && !stopped;) {
         cc::FormatSpecification f{};
@@ -923,12 +925,14 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
                 uint32_t td = atd[first - 1 + ai];
                 std::array<char, 256> tn;
 
-                if (td && AST_TYPE_KIND(c, t) != cc::AstTypeFloat)
+                if (td && cc::type_kind(c, t) != cc::AstTypeFloat)
                     snprintf(tn.data(), sizeof(tn), "'%.*s' (aka '%s')",
-                             CC_IDENTIFIER(c->syms[td].name), cc::tyname(c, t));
+                             cc::identifier_length(c->syms[td].name),
+                             cc::identifier_string(c->syms[td].name),
+                             cc::tyname(c, t));
                 else
                     snprintf(tn.data(), sizeof(tn), "'%s'",
-                             AST_TYPE_KIND(c, t) == cc::AstTypeFloat
+                             cc::type_kind(c, t) == cc::AstTypeFloat
                                  ? "double"
                                  : cc::tyname(c, t));
                 if (l)
@@ -1112,7 +1116,7 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
             {
                 std::array<char, 64> ft;
                 diag::Fixit fx{};
-                bool en = AST_TYPE_KIND(c, t) == cc::AstTypeEnum;
+                bool en = cc::type_kind(c, t) == cc::AstTypeEnum;
 
                 std::array<char, 8> lcb;
                 std::array<char, 256> tn;
@@ -1154,10 +1158,12 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
                 }
                 if (td)
                     snprintf(tn.data(), sizeof(tn), "'%.*s' (aka '%s')",
-                             CC_IDENTIFIER(c->syms[td].name), cc::tyname(c, t));
+                             cc::identifier_length(c->syms[td].name),
+                             cc::identifier_string(c->syms[td].name),
+                             cc::tyname(c, t));
                 else
                     snprintf(tn.data(), sizeof(tn), "'%s'",
-                             en ? cc::tyname(c, AST_TYPE(c, t)->base)
+                             en ? cc::tyname(c, cc::type_at(c, t)->base)
                                 : cc::tyname(c, t));
                 if (code > 1) {
                     cc::format_check_fix_text(

@@ -13,8 +13,9 @@
 /* ---------------- per-TU state ---------------- */
 
 inline constexpr auto CC_DIRECTORY_BITS = 11;
-#define CC_DIRECTORY_PAGE (1u << CC_DIRECTORY_BITS)
-#define CC_DIRECTORY_COUNT ((1u << VINTERN_ID_BITS) >> CC_DIRECTORY_BITS)
+inline constexpr uint32_t CC_DIRECTORY_PAGE = 1u << CC_DIRECTORY_BITS;
+inline constexpr uint32_t CC_DIRECTORY_COUNT =
+    (1u << VINTERN_ID_BITS) >> CC_DIRECTORY_BITS;
 
 namespace cc
 {

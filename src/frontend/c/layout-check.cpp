@@ -16,7 +16,7 @@ static bool x86_header_builtin(cc::Context *c, uint32_t name)
          "_mm_lfence", "_mm_mfence", "_mm_pause", "_mm_prefetch", "_mm_setcsr",
          "_mm_sfence"});
 
-    if (!CC_X86_64(c))
+    if (!cc::target_is_x86_64(c))
         return false;
     for (const auto *entry : names)
         if (static_cast<size_t>(cc::identifier_length(name)) == strlen(entry) &&
@@ -45,7 +45,7 @@ static void layout_check_fields(cc::Context *c, common::Buffer *o,
             continue;
         if (!f->name) {
             if (cc::type_is_record(c, f->ty))
-                cc::layout_check_fields(c, o, rname, AST_TYPE(c, f->ty)->aux,
+                cc::layout_check_fields(c, o, rname, cc::type_at(c, f->ty)->aux,
                                         base + f->off / 8, prefix);
             continue;
         }
@@ -53,7 +53,8 @@ static void layout_check_fields(cc::Context *c, common::Buffer *o,
             o,
             "_Static_assert(__builtin_offsetof(%s, %s%.*s) "
             "== %llu, \"vcc\");\n",
-            rname, prefix, CC_IDENTIFIER(f->name),
+            rname, prefix, cc::identifier_length(f->name),
+            cc::identifier_string(f->name),
             static_cast<unsigned long long>(base + f->off / 8));
     }
 }
@@ -79,7 +80,8 @@ CC_PRIVATE void layout_check(cc::Context *c)
                      k == cc::AstTypeStruct  ? "struct"
                      : k == cc::AstTypeUnion ? "union"
                                              : "enum",
-                     CC_IDENTIFIER(r->name));
+                     cc::identifier_length(r->name),
+                     cc::identifier_string(r->name));
         } else if (r->typedef_name) {
             uint32_t s = cc::symbol_lookup(c, r->typedef_name);
 
@@ -87,7 +89,8 @@ CC_PRIVATE void layout_check(cc::Context *c)
                 cc::ast_type_index(c->syms[s].ty) != r->ty)
                 continue;
             snprintf(rn.data(), sizeof(rn), "%.*s",
-                     CC_IDENTIFIER(r->typedef_name));
+                     cc::identifier_length(r->typedef_name),
+                     cc::identifier_string(r->typedef_name));
         } else {
             continue;
         }
@@ -99,7 +102,7 @@ CC_PRIVATE void layout_check(cc::Context *c)
                                      rn.data(), r->align);
         if (k == cc::AstTypeEnum) {
             const char *bn = cc::type_integer_name(
-                AST_TYPE_KIND(c, c->types.ty[r->ty].base));
+                cc::type_kind(c, c->types.ty[r->ty].base));
 
             if (bn)
                 common::buffer_format_append(
@@ -122,14 +125,17 @@ CC_PRIVATE void layout_check(cc::Context *c)
                     &o,
                     "_Static_assert(sizeof(%.*s) == %llu && _Alignof(%.*s) == "
                     "%u, \"vcc\");\n",
-                    CC_IDENTIFIER(s->name),
+                    cc::identifier_length(s->name),
+                    cc::identifier_string(s->name),
                     static_cast<unsigned long long>(cc::type_size(c, s->ty)),
-                    CC_IDENTIFIER(s->name), cc::type_alignment(c, s->ty));
+                    cc::identifier_length(s->name),
+                    cc::identifier_string(s->name),
+                    cc::type_alignment(c, s->ty));
         } else if (s->kind == cc::AstSymbolVariable &&
                    cc::type_complete(c, s->ty)) {
             common::buffer_format_append(
                 &o, "_Static_assert(sizeof(%.*s) == %llu, \"vcc\");\n",
-                CC_IDENTIFIER(s->name),
+                cc::identifier_length(s->name), cc::identifier_string(s->name),
                 static_cast<unsigned long long>(cc::type_size(c, s->ty)));
         }
         if ((s->kind == cc::AstSymbolVariable ||
@@ -147,7 +153,8 @@ CC_PRIVATE void layout_check(cc::Context *c)
                     &o,
                     "_Static_assert(__builtin_types_compatible_p(__typeof__(%.*"
                     "s), %s), \"vcc\");\n",
-                    CC_IDENTIFIER(s->name), b.p);
+                    cc::identifier_length(s->name),
+                    cc::identifier_string(s->name), b.p);
         }
     }
     /* enumerators: value and type */
@@ -159,8 +166,8 @@ CC_PRIVATE void layout_check(cc::Context *c)
             cc::symbol_lookup(c, s->name) != i)
             continue;
         tn = cc::type_integer_name(
-            AST_TYPE_KIND(c, AST_TYPE_KIND(c, s->ty) == cc::AstTypeEnum
-                                 ? AST_TYPE(c, s->ty)->base
+            cc::type_kind(c, cc::type_kind(c, s->ty) == cc::AstTypeEnum
+                                 ? cc::type_at(c, s->ty)->base
                                  : s->ty));
         if (!tn)
             continue;
@@ -168,8 +175,9 @@ CC_PRIVATE void layout_check(cc::Context *c)
             &o,
             "_Static_assert((%.*s) == %lldLL && "
             "__builtin_types_compatible_p(__typeof__(%.*s), %s), \"vcc\");\n",
-            CC_IDENTIFIER(s->name), static_cast<long long>(s->val),
-            CC_IDENTIFIER(s->name), tn);
+            cc::identifier_length(s->name), cc::identifier_string(s->name),
+            static_cast<long long>(s->val), cc::identifier_length(s->name),
+            cc::identifier_string(s->name), tn);
     }
     if (!port::file_write_all(c->o->outfd, o.p, o.n))
         common::job_fail_errno("write error");

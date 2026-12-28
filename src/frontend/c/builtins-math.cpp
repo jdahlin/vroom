@@ -59,11 +59,11 @@ CC_PRIVATE uint32_t builtin_isfpclass_build(cc::Context *c,
     cc::id_list_init(c, &args);
     cc::id_list_append(&args, argv[0]);
     cc::id_list_append(&args, argv[1]);
-    if (!cc::type_is_float(c, AST_NODE(args[0])->ty)) {
-        cc::report_error(c, AST_NODE(args[0])->loc,
+    if (!cc::type_is_float(c, cc::node_at(c, args[0])->ty)) {
+        cc::report_error(c, cc::node_at(c, args[0])->loc,
                          "floating point classification requires argument "
                          "of floating point type (passed in '%s')",
-                         cc::tyname(c, AST_NODE(args[0])->ty));
+                         cc::tyname(c, cc::node_at(c, args[0])->ty));
         return cc::node_error_new(c, loc);
     }
     if (!cc::constant_integer(c, args[1], &mask)) {
@@ -142,11 +142,11 @@ CC_PRIVATE uint32_t builtin_math_call_build(cc::Context *c,
             cc::builtin_arity_check(c, loc, 6, &args);
             return cc::node_error_new(c, loc);
         }
-        if (!cc::type_is_float(c, AST_NODE(args[5])->ty)) {
-            cc::report_error(c, AST_NODE(args[5])->loc,
+        if (!cc::type_is_float(c, cc::node_at(c, args[5])->ty)) {
+            cc::report_error(c, cc::node_at(c, args[5])->loc,
                              "floating point classification requires argument "
                              "of floating point type (passed in '%s')",
-                             cc::tyname(c, AST_NODE(args[5])->ty));
+                             cc::tyname(c, cc::node_at(c, args[5])->ty));
             return cc::node_error_new(c, loc);
         }
         return cc::fpclassify_build(c, args.data(), loc);
@@ -170,7 +170,7 @@ CC_PRIVATE uint32_t builtin_abs_build(cc::Context *c, const char *name,
 
     for (const auto &f : functions) {
         if (strlen(f.name) != length || memcmp(f.name, name, length) ||
-            AST_TYPE_KIND(c, AST_NODE(arg)->ty) != f.kind)
+            cc::type_kind(c, cc::node_at(c, arg)->ty) != f.kind)
             continue;
         cc::AstQualifiedType t = cc::type_basic(f.kind);
         uint32_t pre = 0, x = cc::lowering_once(c, arg, &pre);

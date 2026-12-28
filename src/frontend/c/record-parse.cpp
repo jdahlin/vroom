@@ -59,13 +59,14 @@ VNOINLINE CC_PRIVATE void record_body_parse(cc::Context *c, uint32_t ti)
         cc::report_error(c, cc::tok(c)->loc, "record nested too deeply");
         longjmp(c->bail, 1);
     }
-    CC_REPLAY_TAG_WRITE_LOG(c, ti);
+    cc::replay_tag_write(c, ti);
     c->types.tags[ti].flags |= cc::AstRecordFlagBeingDefined;
     c->in_struct++;
     cc::token_expect(c, lex::LexTokenLeftBrace, "'{'");
     cc::RecoveryPoint rv{};
 
-    if (CC_RECOVERY_ARM(c, &rv)) {
+    cc::recovery_save(c, &rv);
+    if (VSETJMP(rv.jb)) {
         cc::recovery_restore(
             c, &rv,
             cc::CcRecoveryBlock); /* after a parse error: on with the next member */
@@ -86,8 +87,8 @@ VNOINLINE CC_PRIVATE void record_body_parse(cc::Context *c, uint32_t ti)
             longjmp(c->bail, 1);
         }
         if (cc::token_is(c, lex::LexTokenSemicolon)) {
-            CC_REPORT_EXTENSION_DELETE(
-                c, ";", cc::tok(c)->flags, "extra-semi",
+            cc::report_extension(
+                cc::at_removable_token(c, ";"), "extra-semi",
                 cc::warning_group_pedantic, cc::tok(c)->loc,
                 "extra ';' inside a %s",
                 c->types.tags[ti].flags & cc::AstRecordFlagUnion ? "union"
@@ -124,7 +125,8 @@ VNOINLINE CC_PRIVATE void record_body_parse(cc::Context *c, uint32_t ti)
 			 * record declares nothing, as in clang); with -fms-anonymous-structs also a
 			 * tagged or typedef'd complete record */
             if (cc::type_is_record(c, ds.ty) &&
-                ((!c->types.tags[AST_TYPE(c, ds.ty)->aux].name && !ds.tdef) ||
+                ((!c->types.tags[cc::type_at(c, ds.ty)->aux].name &&
+                  !ds.tdef) ||
                  (c->o->ms_anon && cc::type_complete(c, ds.ty)))) {
                 if (nf >= (1u << 20))
                     cc::report_fatal(c, ds.loc, "too many members");
@@ -162,7 +164,7 @@ VNOINLINE CC_PRIVATE void record_body_parse(cc::Context *c, uint32_t ti)
             if (cc::token_accept(c, lex::LexTokenColon)) {
                 I128 w = 0;
                 uint32_t wn = 0;
-                uint64_t bits = AST_TYPE_KIND(c, t) == cc::AstTypeBool
+                uint64_t bits = cc::type_kind(c, t) == cc::AstTypeBool
                                     ? 1
                                     : cc::type_integer_bits(c, t);
                 diag::Span wr{};
@@ -175,13 +177,16 @@ VNOINLINE CC_PRIVATE void record_body_parse(cc::Context *c, uint32_t ti)
                 else if (!cc::type_is_integer(c, t))
                     cc::report(c, "error", d.loc, &wr, 1, nullptr, 0,
                                "bit-field '%.*s' has non-integral type '%s'",
-                               CC_IDENTIFIER(d.name), cc::tyname(c, t));
+                               cc::identifier_length(d.name),
+                               cc::identifier_string(d.name), cc::tyname(c, t));
                 if (!cc::type_complete(c, t))
                     w = 0;
                 else if (w < 0)
                     cc::report_error(
                         c, d.loc, "bit-field '%.*s' has negative width (%lld)",
-                        CC_IDENTIFIER(d.name), static_cast<long long>(w)),
+                        cc::identifier_length(d.name),
+                        cc::identifier_string(d.name),
+                        static_cast<long long>(w)),
                         w = 0;
                 else if (static_cast<uint64_t>(w) > bits) {
                     if (bits == 1)
@@ -189,19 +194,24 @@ VNOINLINE CC_PRIVATE void record_body_parse(cc::Context *c, uint32_t ti)
                             c, d.loc,
                             "width of bit-field '%.*s' (%lld bits) "
                             "exceeds the width of its type (1 bit)",
-                            CC_IDENTIFIER(d.name), static_cast<long long>(w));
+                            cc::identifier_length(d.name),
+                            cc::identifier_string(d.name),
+                            static_cast<long long>(w));
                     else
                         cc::report_error(
                             c, d.loc,
                             "width of bit-field '%.*s' (%lld bits) exceeds the "
                             "width of its type (%llu bits)",
-                            CC_IDENTIFIER(d.name), static_cast<long long>(w),
+                            cc::identifier_length(d.name),
+                            cc::identifier_string(d.name),
+                            static_cast<long long>(w),
                             static_cast<unsigned long long>(bits));
                     w = 0;
                 } else if (w == 0 && d.name)
                     cc::report(c, "error", d.loc, &wr, 1, nullptr, 0,
                                "named bit-field '%.*s' has zero width",
-                               CC_IDENTIFIER(d.name));
+                               cc::identifier_length(d.name),
+                               cc::identifier_string(d.name));
                 f.bitfield = 1;
                 f.width = static_cast<uint16_t>(w);
             }
@@ -224,14 +234,16 @@ VNOINLINE CC_PRIVATE void record_body_parse(cc::Context *c, uint32_t ti)
             if (cc::type_is_function(c, t))
                 cc::report_error(c, d.loc,
                                  "field '%.*s' declared as a function",
-                                 CC_IDENTIFIER(d.name));
-            else if (AST_TYPE_KIND(c, t) == cc::AstTypeSveBuiltin) {
+                                 cc::identifier_length(d.name),
+                                 cc::identifier_string(d.name));
+            else if (cc::type_kind(c, t) == cc::AstTypeSveBuiltin) {
                 cc::report_error(c, d.loc, "field has sizeless type '%s'",
                                  cc::tyname(c, t));
                 f.invalid = 1;
             } else if (!ds.invalid && !cc::type_complete(c, t) &&
                        !(cc::type_is_array(c, t) &&
-                         (AST_TYPE(c, t)->flags & cc::AstTypeFlagIncomplete))) {
+                         (cc::type_at(c, t)->flags &
+                          cc::AstTypeFlagIncomplete))) {
                 cc::report_error(c, d.loc, "field has incomplete type '%s'",
                                  cc::tyname(c, t));
                 cc::report_forward_note(c, t);
@@ -247,7 +259,8 @@ VNOINLINE CC_PRIVATE void record_body_parse(cc::Context *c, uint32_t ti)
             for (uint32_t i = 0; f.name && i < nf; i++)
                 if (x->fs[base + i].name == f.name) {
                     cc::report_error(c, d.loc, "duplicate member '%.*s'",
-                                     CC_IDENTIFIER(f.name));
+                                     cc::identifier_length(f.name),
+                                     cc::identifier_string(f.name));
                     cc::report_note(c, x->fs[base + i].loc,
                                     "previous declaration is here");
                     break;
@@ -268,7 +281,7 @@ VNOINLINE CC_PRIVATE void record_body_parse(cc::Context *c, uint32_t ti)
         if (!cc::token_accept(c, lex::LexTokenSemicolon)) [[unlikely]]
             cc::record_member_semicolon_expect(c);
     }
-    CC_RECOVERY_POP(c, &rv);
+    cc::recovery_pop(c, &rv);
     c->in_extension = rv.in_extension;
     cc::next(c);
     c->in_struct--;
@@ -292,12 +305,13 @@ VNOINLINE CC_PRIVATE void record_body_parse(cc::Context *c, uint32_t ti)
         c->types.ty[r->ty].flags |= cc::AstTypeFlagTransparent;
     for (uint32_t i = 0; i < nf; i++)
         if (cc::type_is_array(c, fs[i].ty) &&
-            (AST_TYPE(c, fs[i].ty)->flags & cc::AstTypeFlagIncomplete)) {
+            (cc::type_at(c, fs[i].ty)->flags & cc::AstTypeFlagIncomplete)) {
             if (!(r->flags & cc::AstRecordFlagUnion) && i + 1 < nf) {
                 cc::report_error(c, fs[i].loc,
                                  "flexible array member '%.*s' with type '%s' "
                                  "is not at the end of struct",
-                                 CC_IDENTIFIER(fs[i].name),
+                                 cc::identifier_length(fs[i].name),
+                                 cc::identifier_string(fs[i].name),
                                  cc::tyname(c, fs[i].ty));
                 cc::report_note(c, fs[i + 1].loc,
                                 "next field declaration is here");
@@ -318,7 +332,7 @@ CC_PRIVATE void enum_body_parse(cc::Context *c, uint32_t ti, Attrs *after,
     cc::IdList cs{};
     cc::AstQualifiedType fixed = 0;
 
-    CC_REPLAY_TAG_WRITE_LOG(c, ti);
+    cc::replay_tag_write(c, ti);
     cc::id_list_init(c, &cs);
     if (cc::token_accept(c, lex::LexTokenColon)) {
         cc::DeclarationSpecifiers ds{};
@@ -329,17 +343,17 @@ CC_PRIVATE void enum_body_parse(cc::Context *c, uint32_t ti, Attrs *after,
         if (!cc::declaration_specifiers_parse(c, &ds, false))
             cc::report_fatal(c, baseloc, "expected an integer underlying type");
         fixed = ds.ty;
-        if (AST_TYPE(c, fixed)->flags & cc::AstTypeFlagAtomic) {
+        if (cc::type_at(c, fixed)->flags & cc::AstTypeFlagAtomic) {
             cc::report_error(
                 c, baseloc,
                 "atomic enumeration underlying type is not supported");
-            fixed = cc::ast_qualified_type(AST_TYPE(c, fixed)->n,
+            fixed = cc::ast_qualified_type(cc::type_at(c, fixed)->n,
                                            cc::ast_type_qualifiers(fixed));
         }
         if (!cc::type_is_integer(c, fixed) ||
-            AST_TYPE_KIND(c, fixed) == cc::AstTypeEnum ||
-            (cc::type_kind_is_integer(AST_TYPE_KIND(c, fixed)) &&
-             AST_TYPE(c, fixed)->n)) {
+            cc::type_kind(c, fixed) == cc::AstTypeEnum ||
+            (cc::type_kind_is_integer(cc::type_kind(c, fixed)) &&
+             cc::type_at(c, fixed)->n)) {
             cc::report_error(c, baseloc, "'%s' is an invalid underlying type",
                              cc::tyname(c, fixed));
             fixed = cc::type_basic(cc::AstTypeInt);
@@ -369,10 +383,10 @@ CC_PRIVATE void enum_body_parse(cc::Context *c, uint32_t ti, Attrs *after,
         c->types.ty[r->ty].size = r->size = cc::type_size(c, fixed);
         c->types.ty[r->ty].align = r->align = cc::type_alignment(c, fixed);
         if (c->o->std != 23)
-            CC_REPORT_EXTENSION(c, "c23-extensions", cc::warning_group_pedantic,
-                                loc,
-                                "enumeration types with a fixed underlying "
-                                "type are a C23 extension");
+            cc::report_extension(c, "c23-extensions",
+                                 cc::warning_group_pedantic, loc,
+                                 "enumeration types with a fixed underlying "
+                                 "type are a C23 extension");
         else {
             static const auto compat_groups = std::to_array<const char *const>(
                 {"pre-c23-compat-pedantic", nullptr});
@@ -422,7 +436,7 @@ CC_PRIVATE void enum_body_parse(cc::Context *c, uint32_t ti, Attrs *after,
             v++;
         if (fixed) {
             unsigned bits =
-                AST_TYPE_KIND(c, fixed) == cc::AstTypeBool
+                cc::type_kind(c, fixed) == cc::AstTypeBool
                     ? 1
                     : static_cast<unsigned>(cc::type_size(c, fixed)) * 8;
             bool sign = cc::type_is_signed(c, fixed);
@@ -469,12 +483,14 @@ CC_PRIVATE void enum_body_parse(cc::Context *c, uint32_t ti, Attrs *after,
                 if (c->syms[o].kind == cc::AstSymbolEnumerator)
                     cc::report_error(c, loc2,
                                      "redefinition of enumerator '%.*s'",
-                                     CC_IDENTIFIER(name));
+                                     cc::identifier_length(name),
+                                     cc::identifier_string(name));
                 else
                     cc::report_error(
                         c, loc2,
                         "redefinition of '%.*s' as different kind of symbol",
-                        CC_IDENTIFIER(name));
+                        cc::identifier_length(name),
+                        cc::identifier_string(name));
                 cc::report_note(c, c->syms[o].loc,
                                 "previous definition is here");
             }
@@ -484,12 +500,12 @@ CC_PRIVATE void enum_body_parse(cc::Context *c, uint32_t ti, Attrs *after,
             std::array<char, 48> b{};
 
             cc::format_i128(b.data(), sizeof b, v);
-            CC_REPORT_EXTENSION(c, "c23-extensions", cc::warning_group_pedantic,
-                                loc2,
-                                "enumerator value which exceeds the range of "
-                                "'int' is a C23 extension "
-                                "(%s is too %s)",
-                                b.data(), v < 0 ? "small" : "large");
+            cc::report_extension(c, "c23-extensions",
+                                 cc::warning_group_pedantic, loc2,
+                                 "enumerator value which exceeds the range of "
+                                 "'int' is a C23 extension "
+                                 "(%s is too %s)",
+                                 b.data(), v < 0 ? "small" : "large");
         }
         s = cc::symbol_new(
             c, cc::AstSymbolEnumerator, name,
@@ -497,8 +513,8 @@ CC_PRIVATE void enum_body_parse(cc::Context *c, uint32_t ti, Attrs *after,
             : v >= INT32_MIN && v <= INT32_MAX ? cc::type_basic(cc::AstTypeInt)
             : v >= 0 && v <= UINT32_MAX ? cc::type_basic(cc::AstTypeUnsignedInt)
             : v >= INT64_MIN && v <= INT64_MAX
-                ? cc::type_basic(CC_I64(c, false))
-                : cc::type_basic(CC_I64(c, true)),
+                ? cc::type_basic(cc::integer_64_kind(c, false))
+                : cc::type_basic(cc::integer_64_kind(c, true)),
             loc2);
         if (ea.depr) [[unlikely]]
             cc::attribute_apply_symbol(c, &c->syms[s], &ea);
@@ -526,7 +542,7 @@ CC_PRIVATE void enum_body_parse(cc::Context *c, uint32_t ti, Attrs *after,
                 } else if (mn >= INT32_MIN && mx <= INT32_MAX) {
                     best = cc::type_basic(cc::AstTypeInt);
                 } else {
-                    best = cc::type_basic(CC_I64(c, false));
+                    best = cc::type_basic(cc::integer_64_kind(c, false));
                 }
             } else {
                 if (mx <= UINT8_MAX) {
@@ -536,20 +552,20 @@ CC_PRIVATE void enum_body_parse(cc::Context *c, uint32_t ti, Attrs *after,
                 } else if (mx <= UINT32_MAX) {
                     best = cc::type_basic(cc::AstTypeUnsignedInt);
                 } else {
-                    best = cc::type_basic(CC_I64(c, true));
+                    best = cc::type_basic(cc::integer_64_kind(c, true));
                 }
             }
         } else if (mn < 0) {
             if (mn >= INT32_MIN && mx <= INT32_MAX) {
                 best = cc::type_basic(cc::AstTypeInt);
             } else {
-                best = cc::type_basic(CC_I64(c, false));
+                best = cc::type_basic(cc::integer_64_kind(c, false));
             }
         } else {
             if (mx <= UINT32_MAX) {
                 best = cc::type_basic(cc::AstTypeUnsignedInt);
             } else {
-                best = cc::type_basic(CC_I64(c, true));
+                best = cc::type_basic(cc::integer_64_kind(c, true));
             }
         }
         et->base = best;

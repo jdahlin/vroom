@@ -10,7 +10,7 @@ namespace cc
 CC_PRIVATE bool atomic_wide_type_is_wide(cc::Context *c, cc::AstQualifiedType t)
 {
     uint64_t n = cc::type_size(c, t);
-    return (c->o->target == pp::PpLinuxAarch64 || CC_X86_64(c) ||
+    return (c->o->target == pp::PpLinuxAarch64 || cc::target_is_x86_64(c) ||
             pp::target_is_wasm(c->o->target)) &&
            n && (n != 1 && n != 2 && n != 4 && n != 8);
 }
@@ -19,8 +19,8 @@ static uint32_t atomic_wide_address_build(cc::Context *c, uint32_t n,
                                           uint32_t loc)
 {
     uint32_t a = cc::node_new(c, cc::AstNodeAddress,
-                              cc::type_pointer(c, AST_NODE(n)->ty), loc);
-    AST_NODE(a)->a = n;
+                              cc::type_pointer(c, cc::node_at(c, n)->ty), loc);
+    cc::node_at(c, a)->a = n;
     return a;
 }
 
@@ -30,7 +30,7 @@ static uint32_t atomic_wide_call_new(cc::Context *c, const char *name,
 {
     std::array<cc::AstQualifiedType, 6> params;
     for (uint32_t i = 0; i < args->size(); i++)
-        params[i] = AST_NODE((*args)[i])->ty;
+        params[i] = cc::node_at(c, (*args)[i])->ty;
     cc::AstQualifiedType ft =
         cc::type_function(c, result, params.data(), args->size(), 0);
     uint32_t s = cc::symbol_new(c, cc::AstSymbolFunction,
@@ -39,10 +39,10 @@ static uint32_t atomic_wide_call_new(cc::Context *c, const char *name,
     c->syms[s].flags |= cc::AstSymbolFlagGlobal | cc::AstSymbolFlagUsed;
     uint32_t fn = cc::node_new(c, cc::AstNodeVariable, ft, loc),
              call = cc::node_new(c, cc::AstNodeCall, result, loc);
-    AST_NODE(fn)->a = s;
-    AST_NODE(call)->a = cc::conversion_decay(c, fn);
-    AST_NODE(call)->b = cc::id_list_freeze(c, args);
-    AST_NODE(call)->c = args->size();
+    cc::node_at(c, fn)->a = s;
+    cc::node_at(c, call)->a = cc::conversion_decay(c, fn);
+    cc::node_at(c, call)->b = cc::id_list_freeze(c, args);
+    cc::node_at(c, call)->c = args->size();
     return call;
 }
 
@@ -71,8 +71,8 @@ static uint32_t atomic_wide_statement_expression_finish(cc::Context *c,
     uint32_t block = cc::statement_new(
         c, cc::AstNodeBlock, loc, 0, cc::id_list_freeze(c, body), body->size());
     uint32_t n = cc::node_new(c, cc::AstNodeStatementExpression, t, loc);
-    AST_NODE(n)->a = block;
-    AST_NODE(n)->aux = cc::
+    cc::node_at(c, n)->a = block;
+    cc::node_at(c, n)->aux = cc::
         AstNodeAssign; /* a lowered operation, not an unused-value warning */
     return n;
 }
@@ -83,12 +83,12 @@ static uint32_t atomic_wide_value_save(cc::Context *c, cc::IdList *body,
                                        uint32_t n, uint32_t loc)
 {
     cc::AstQualifiedType t =
-        cc::ast_type_unqualified(cc::type_unatomic(c, AST_NODE(n)->ty));
+        cc::ast_type_unqualified(cc::type_unatomic(c, cc::node_at(c, n)->ty));
     uint32_t s = cc::symbol_new(c, cc::AstSymbolVariable, 0, t, loc);
     c->syms[s].sc = cc::AstStorageAuto;
     uint32_t v = cc::node_new(c, cc::AstNodeVariable, t, loc);
-    AST_NODE(v)->a = s;
-    AST_NODE(v)->flags = cc::AstNodeFlagLvalue;
+    cc::node_at(c, v)->a = s;
+    cc::node_at(c, v)->flags = cc::AstNodeFlagLvalue;
     cc::id_list_append(body, cc::node_new_operands(
                                  c, cc::AstNodeDeclaration,
                                  cc::type_basic(cc::AstTypeVoid), loc, s, n));
@@ -107,8 +107,8 @@ static uint32_t atomic_wide_buffer_new(cc::Context *c, cc::IdList *body,
     uint32_t s = cc::symbol_new(c, cc::AstSymbolVariable, 0, storage, loc);
     c->syms[s].sc = cc::AstStorageAuto;
     uint32_t v = cc::node_new(c, cc::AstNodeVariable, storage, loc);
-    AST_NODE(v)->a = s;
-    AST_NODE(v)->flags = cc::AstNodeFlagLvalue;
+    cc::node_at(c, v)->a = s;
+    cc::node_at(c, v)->flags = cc::AstNodeFlagLvalue;
     cc::id_list_append(
         body, cc::node_new_operands(
                   c, cc::AstNodeDeclaration, cc::type_basic(cc::AstTypeVoid),
@@ -157,8 +157,8 @@ static uint32_t atomic_wide_memory_build(cc::Context *c, int id,
 
 CC_PRIVATE uint32_t atomic_wide_load_build(cc::Context *c, uint32_t n)
 {
-    uint32_t loc = AST_NODE(n)->loc;
-    cc::AstQualifiedType t = AST_NODE(n)->ty,
+    uint32_t loc = cc::node_at(c, n)->loc;
+    cc::AstQualifiedType t = cc::node_at(c, n)->ty,
                          plain =
                              cc::ast_type_unqualified(cc::type_unatomic(c, t));
     cc::IdList body, args;
@@ -186,7 +186,7 @@ CC_PRIVATE uint32_t atomic_wide_assignment_build(cc::Context *c, uint32_t lhs,
                                                  uint32_t rhs, int op,
                                                  bool post, uint32_t loc)
 {
-    cc::AstQualifiedType t = AST_NODE(lhs)->ty,
+    cc::AstQualifiedType t = cc::node_at(c, lhs)->ty,
                          plain =
                              cc::ast_type_unqualified(cc::type_unatomic(c, t));
     bool incdec = !rhs;
@@ -352,9 +352,9 @@ CC_PRIVATE uint32_t atomic_wide_builtin_build(cc::Context *c, int id,
                 c, k == 6 ? lex::LexTokenGreater : lex::LexTokenLess,
                 cc::node_rvalue(c, old), cc::node_rvalue(c, a[1]), loc);
             value = cc::node_new(c, cc::AstNodeConditional, t, loc);
-            AST_NODE(value)->a = cond;
-            AST_NODE(value)->b = cc::node_rvalue(c, old);
-            AST_NODE(value)->c = cc::node_rvalue(c, a[1]);
+            cc::node_at(c, value)->a = cond;
+            cc::node_at(c, value)->b = cc::node_rvalue(c, old);
+            cc::node_at(c, value)->c = cc::node_rvalue(c, a[1]);
         }
         uint32_t update = cc::assignment_build(c, 0, desired, value, loc);
         args.clear();
@@ -472,7 +472,7 @@ CC_PRIVATE uint32_t atomic_wide_builtin_build(cc::Context *c, int id,
     }
     if (!result)
         return cc::atomic_wide_statement_expression_finish(
-            c, &body, AST_NODE(call)->ty, call, loc);
+            c, &body, cc::node_at(c, call)->ty, call, loc);
     cc::atomic_wide_statement_append(c, &body, call, loc);
     return cc::atomic_wide_statement_expression_finish(
         c, &body, cc::ast_type_unqualified(cc::type_unatomic(c, t)),

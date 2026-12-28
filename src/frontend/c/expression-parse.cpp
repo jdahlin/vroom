@@ -16,7 +16,7 @@ namespace cc
 static uint32_t sizeof_type_build(cc::Context *c, cc::AstQualifiedType t,
                                   uint32_t loc, uint32_t e, diag::Span r)
 {
-    int k = AST_TYPE_KIND(c, t);
+    int k = cc::type_kind(c, t);
 
     if (k == cc::AstTypeSveBuiltin) {
         cc::report_error(
@@ -24,18 +24,19 @@ static uint32_t sizeof_type_build(cc::Context *c, cc::AstQualifiedType t,
             cc::tyname(c, t));
         return cc::node_integer_new(c, 0, c->t_size, loc);
     }
-    if (k == cc::AstTypeArray && (AST_TYPE(c, t)->flags & cc::AstTypeFlagVla)) {
+    if (k == cc::AstTypeArray &&
+        (cc::type_at(c, t)->flags & cc::AstTypeFlagVla)) {
         uint32_t n = cc::node_new(c, cc::AstNodeSizeofVla, c->t_size, loc);
 
-        AST_NODE(n)->a = e;
-        AST_NODE(n)->b = t;
+        cc::node_at(c, n)->a = e;
+        cc::node_at(c, n)->b = t;
         return n;
     }
     if (k == cc::AstTypeVoid || k == cc::AstTypeFunction) {
-        CC_REPORT_EXTENSION_MICROSOFT(
-            c, "sizeof", "pointer-arith", cc::warning_group_pedantic, loc,
-            "invalid application of 'sizeof' to a %s type",
-            k == cc::AstTypeVoid ? "void" : "function");
+        cc::report_extension(cc::at_token(c, "sizeof"), "pointer-arith",
+                             cc::warning_group_pedantic, loc,
+                             "invalid application of 'sizeof' to a %s type",
+                             k == cc::AstTypeVoid ? "void" : "function");
         return cc::node_integer_new(c, 1, c->t_size, loc);
     }
     if (!cc::type_complete(c, t)) {
@@ -45,7 +46,7 @@ static uint32_t sizeof_type_build(cc::Context *c, cc::AstQualifiedType t,
                    "invalid application of 'sizeof' to an incomplete type '%s'",
                    cc::tyname(c, t));
         if (cc::type_is_record(c, t) || k == cc::AstTypeEnum)
-            cc::report_note(c, c->types.tags[AST_TYPE(c, t)->aux].loc,
+            cc::report_note(c, c->types.tags[cc::type_at(c, t)->aux].loc,
                             "forward declaration of '%s'", cc::tyname(c, t));
     }
     return cc::node_integer_new(c, static_cast<I128>(cc::type_size(c, t)),
@@ -62,7 +63,7 @@ static uint32_t countof_build(cc::Context *c, cc::AstQualifiedType t,
         r = cc::node_range(c, e);
         at = r.b;
     }
-    if (AST_TYPE_KIND(c, t) == cc::AstTypeFunction) {
+    if (cc::type_kind(c, t) == cc::AstTypeFunction) {
         cc::report(c, "error", at, &r, 1, nullptr, 0,
                    "invalid application of '_Countof' to a function type");
         return cc::node_integer_new(c, 1, c->t_size, loc);
@@ -83,17 +84,17 @@ static uint32_t countof_build(cc::Context *c, cc::AstQualifiedType t,
             cc::tyname(c, t));
         return cc::node_integer_new(c, 1, c->t_size, loc);
     }
-    const cc::Ctype *array = AST_TYPE(c, t);
+    const cc::Ctype *array = cc::type_at(c, t);
     if (!(array->flags & cc::AstTypeFlagVla))
         return cc::node_integer_new(
             c, static_cast<I128>(cc::type_array_length(c, t)), c->t_size, loc);
     uint32_t bound = array->n;
-    if (bound && AST_NODE(bound)->op == cc::AstNodeNumber)
-        return cc::node_integer_new(c, c->ipool[AST_NODE(bound)->a], c->t_size,
-                                    loc);
+    if (bound && cc::node_at(c, bound)->op == cc::AstNodeNumber)
+        return cc::node_integer_new(c, c->ipool[cc::node_at(c, bound)->a],
+                                    c->t_size, loc);
     /* the bytes of char[bound]; a variable's bound is the one it was declared
        with, and has no value to compute */
-    if (e && AST_NODE(e)->op == cc::AstNodeVariable)
+    if (e && cc::node_at(c, e)->op == cc::AstNodeVariable)
         e = 0;
     return cc::node_new_operands(
         c, cc::AstNodeSizeofVla, c->t_size, loc, e,
@@ -102,7 +103,7 @@ static uint32_t countof_build(cc::Context *c, cc::AstQualifiedType t,
 
 static uint32_t alignof_expression_build(cc::Context *c, uint32_t e)
 {
-    const cc::Node *x = AST_NODE(e);
+    const cc::Node *x = cc::node_at(c, e);
     uint32_t a = cc::type_alignment(c, x->ty);
 
     if (x->op == cc::AstNodeMember)
@@ -113,7 +114,7 @@ static uint32_t alignof_expression_build(cc::Context *c, uint32_t e)
         cc::AstQualifiedType t = x->ty;
 
         while (cc::type_is_array(c, t))
-            t = AST_TYPE(c, t)->base;
+            t = cc::type_at(c, t)->base;
         common::keep_max(a, cc::type_alignment(c, t));
     }
     return a;
@@ -162,7 +163,7 @@ static uint32_t sizeof_compound_literal_parse(cc::Context *c,
     uint32_t s = cc::symbol_new(c, cc::AstSymbolVariable, 0, ty, loc);
     uint32_t literal =
         cc::node_new_operands(c, cc::AstNodeCompoundLiteral, ty, loc, init, s);
-    AST_NODE(literal)->flags = cc::AstNodeFlagLvalue;
+    cc::node_at(c, literal)->flags = cc::AstNodeFlagLvalue;
     return cc::postfix_parse(c, literal);
 }
 
@@ -185,13 +186,14 @@ static VNOINLINE uint32_t unary_operator_parse(cc::Context *c)
         cc::next(c);
         /* Parenthesized type-names may begin an lvalue compound literal. */
         n = cc::cast_expression_parse(c);
-        if (AST_NODE_IS_ERROR(n))
+        if (cc::node_is_error(c, n))
             return n;
         cc::node_require_lvalue(c, n, t->loc);
-        if (cc::type_is_complex(c, AST_NODE(n)->ty))
+        if (cc::type_is_complex(c, cc::node_at(c, n)->ty))
             return cc::complex_increment(c, n, op, loc);
-        if ((AST_TYPE(c, AST_NODE(n)->ty)->flags & cc::AstTypeFlagAtomic) &&
-            cc::atomic_wide_type_is_wide(c, AST_NODE(n)->ty)) {
+        if ((cc::type_at(c, cc::node_at(c, n)->ty)->flags &
+             cc::AstTypeFlagAtomic) &&
+            cc::atomic_wide_type_is_wide(c, cc::node_at(c, n)->ty)) {
             int selected = 0;
             if (op == cc::AstNodePreIncrement) {
                 selected = lex::LexTokenPlus;
@@ -202,19 +204,20 @@ static VNOINLINE uint32_t unary_operator_parse(cc::Context *c)
                                                     loc);
         }
         cc::node_require_scalar(c, n, "increment");
-        if (cc::type_is_pointer(c, AST_NODE(n)->ty) &&
-            AST_TYPE_KIND(c, AST_TYPE(c, AST_NODE(n)->ty)->base) ==
+        if (cc::type_is_pointer(c, cc::node_at(c, n)->ty) &&
+            cc::type_kind(c, cc::type_at(c, cc::node_at(c, n)->ty)->base) ==
                 cc::AstTypeSveBuiltin)
-            cc::report_error(c, loc,
-                             "arithmetic on a pointer to sizeless type '%s'",
-                             cc::tyname(c, AST_TYPE(c, AST_NODE(n)->ty)->base));
+            cc::report_error(
+                c, loc, "arithmetic on a pointer to sizeless type '%s'",
+                cc::tyname(c, cc::type_at(c, cc::node_at(c, n)->ty)->base));
         {
-            uint32_t r = cc::node_new(
-                c, op,
-                cc::ast_type_unqualified(cc::type_unatomic(c, AST_NODE(n)->ty)),
-                loc);
+            uint32_t r =
+                cc::node_new(c, op,
+                             cc::ast_type_unqualified(
+                                 cc::type_unatomic(c, cc::node_at(c, n)->ty)),
+                             loc);
 
-            AST_NODE(r)->a = n;
+            cc::node_at(c, r)->a = n;
             return r;
         }
     }
@@ -222,7 +225,7 @@ static VNOINLINE uint32_t unary_operator_parse(cc::Context *c)
         cc::next(c);
         c->after_amp = cc::token_is(c, lex::LexTokenStar);
         n = cc::cast_expression_parse(c);
-        if (AST_NODE_IS_ERROR(n))
+        if (cc::node_is_error(c, n))
             return n;
         cc::array_bounds_warn(c, n, true);
         return cc::address_of_build(
@@ -233,19 +236,19 @@ static VNOINLINE uint32_t unary_operator_parse(cc::Context *c)
         c->after_amp = false;
         cc::next(c);
         n = cc::cast_expression_parse(c);
-        if (AST_TYPE_KIND(c, AST_NODE(n)->ty) == cc::AstTypeFunction ||
-            AST_NODE_IS_ERROR(n))
+        if (cc::type_kind(c, cc::node_at(c, n)->ty) == cc::AstTypeFunction ||
+            cc::node_is_error(c, n))
             return n;
         n = cc::dereference_build(c, n, loc);
         if (!amp && !c->unevaluated &&
-            AST_NODE(n)->op == cc::AstNodeDereference &&
-            AST_TYPE_KIND(c, AST_NODE(n)->ty) == cc::AstTypeVoid) {
-            diag::Span r = cc::node_range(c, AST_NODE(n)->a);
+            cc::node_at(c, n)->op == cc::AstNodeDereference &&
+            cc::type_kind(c, cc::node_at(c, n)->ty) == cc::AstTypeVoid) {
+            diag::Span r = cc::node_range(c, cc::node_at(c, n)->a);
 
             cc::report_warning(
                 c, "void-ptr-dereference", true, nullptr, loc, &r, 1, nullptr,
                 0, "ISO C does not allow indirection on operand of type '%s'",
-                cc::tyname(c, AST_NODE(AST_NODE(n)->a)->ty));
+                cc::tyname(c, cc::node_at(c, cc::node_at(c, n)->a)->ty));
         }
         return n;
     }
@@ -256,31 +259,31 @@ static VNOINLINE uint32_t unary_operator_parse(cc::Context *c)
 
         cc::next(c);
         n = cc::cast_expression_parse(c);
-        if (AST_NODE_IS_ERROR(n))
+        if (cc::node_is_error(c, n))
             return n;
         n = cc::node_rvalue(c, n);
-        if (cc::type_is_complex(c, AST_NODE(n)->ty))
+        if (cc::type_is_complex(c, cc::node_at(c, n)->ty))
             return cc::complex_unary(c, op, n, loc);
-        if (cc::type_is_vector(c, AST_NODE(n)->ty)
+        if (cc::type_is_vector(c, cc::node_at(c, n)->ty)
                 ? op == lex::LexTokenTilde &&
-                      !cc::type_is_integer(c,
-                                           AST_TYPE(c, AST_NODE(n)->ty)->base)
-                : !cc::type_is_arithmetic(c, AST_NODE(n)->ty) ||
+                      !cc::type_is_integer(
+                          c, cc::type_at(c, cc::node_at(c, n)->ty)->base)
+                : !cc::type_is_arithmetic(c, cc::node_at(c, n)->ty) ||
                       (op == lex::LexTokenTilde &&
-                       !cc::type_is_integer(c, AST_NODE(n)->ty))) {
+                       !cc::type_is_integer(c, cc::node_at(c, n)->ty))) {
             diag::Span r = cc::node_range(c, n);
 
             cc::report(c, "error", loc, &r, 1, nullptr, 0,
                        "invalid argument type '%s' to unary expression",
-                       cc::tyname(c, AST_NODE(n)->ty));
+                       cc::tyname(c, cc::node_at(c, n)->ty));
             return cc::node_error_new(c, loc);
         }
         {
             uint32_t r =
-                cc::node_new(c, cc::AstNodeUnary, AST_NODE(n)->ty, loc);
+                cc::node_new(c, cc::AstNodeUnary, cc::node_at(c, n)->ty, loc);
 
-            AST_NODE(r)->aux = static_cast<uint16_t>(op);
-            AST_NODE(r)->a = n;
+            cc::node_at(c, r)->aux = static_cast<uint16_t>(op);
+            cc::node_at(c, r)->a = n;
             if (op == lex::LexTokenMinus) {
                 cc::node_span_set(c, r, loc);
                 cc::expression_overflow_warn(c, op, r, loc, n, 0);
@@ -293,20 +296,21 @@ static VNOINLINE uint32_t unary_operator_parse(cc::Context *c)
 
         cc::next(c);
         n = cc::cast_expression_parse(c);
-        if (AST_NODE_IS_ERROR(n))
+        if (cc::node_is_error(c, n))
             return n;
-        if (cc::type_is_bool_vector(c, AST_NODE(n)->ty)) {
+        if (cc::type_is_bool_vector(c, cc::node_at(c, n)->ty)) {
             r = cc::node_new(c, cc::AstNodeUnary,
-                             cc::ast_type_unqualified(AST_NODE(n)->ty), loc);
-            AST_NODE(r)->aux = lex::LexTokenTilde,
-            AST_NODE(r)->a = cc::node_rvalue(c, n);
+                             cc::ast_type_unqualified(cc::node_at(c, n)->ty),
+                             loc);
+            cc::node_at(c, r)->aux = lex::LexTokenTilde,
+                           cc::node_at(c, r)->a = cc::node_rvalue(c, n);
             return r;
         }
         n = cc::condition_scalar(c, cc::node_rvalue(c, n), "'!'");
         r = cc::node_new(c, cc::AstNodeUnary, cc::type_basic(cc::AstTypeInt),
                          loc);
-        AST_NODE(r)->aux = lex::LexTokenExclamation;
-        AST_NODE(r)->a = n;
+        cc::node_at(c, r)->aux = lex::LexTokenExclamation;
+        cc::node_at(c, r)->a = n;
         return cc::bitint_node_fold(c, r);
     }
     case lex::LexTokenAmpersandAmpersand: { /* &&label */
@@ -315,15 +319,15 @@ static VNOINLINE uint32_t unary_operator_parse(cc::Context *c)
         cc::next(c);
         if (!cc::token_is(c, lex::LexTokenIdentifier))
             cc::report_fatal(c, cc::tok(c)->loc, "expected identifier");
-        CC_REPORT_EXTENSION_MICROSOFT(c, "&&", "gnu-label-as-value",
-                                      cc::warning_group_gnu, loc,
-                                      "use of GNU address-of-label extension");
+        cc::report_extension(cc::at_token(c, "&&"), "gnu-label-as-value",
+                             cc::warning_group_gnu, loc,
+                             "use of GNU address-of-label extension");
         r = cc::node_new(c, cc::AstNodeLabelAddress,
                          cc::type_pointer(c, cc::type_basic(cc::AstTypeVoid)),
                          loc);
-        AST_NODE(r)->a =
+        cc::node_at(c, r)->a =
             cc::label_reference(c, cc::tok(c)->id, cc::tok(c)->loc);
-        c->labels[AST_NODE(r)->a].addr_taken = 1;
+        c->labels[cc::node_at(c, r)->a].addr_taken = 1;
         cc::next(c);
         return r;
     }
@@ -340,7 +344,7 @@ static VNOINLINE uint32_t unary_operator_parse(cc::Context *c)
         if (n == UINT32_MAX) {
             if (cc::token_is(c, lex::LexTokenLeftBrace)) {
                 n = cc::sizeof_compound_literal_parse(c, ty, loc);
-                return cc::sizeof_type_build(c, AST_NODE(n)->ty, loc, n,
+                return cc::sizeof_type_build(c, cc::node_at(c, n)->ty, loc, n,
                                              VCC_LITERAL(diag::Span, 0, 0));
             }
             return cc::sizeof_type_build(c, ty, loc, 0, r);
@@ -348,7 +352,7 @@ static VNOINLINE uint32_t unary_operator_parse(cc::Context *c)
         if (cc::node_bitfield(c, n))
             cc::report_error(c, loc,
                              "invalid application of 'sizeof' to bit-field");
-        return cc::sizeof_type_build(c, AST_NODE(n)->ty, loc, n,
+        return cc::sizeof_type_build(c, cc::node_at(c, n)->ty, loc, n,
                                      VCC_LITERAL(diag::Span, 0, 0));
     }
     case cc::KW__Countof: {
@@ -358,18 +362,18 @@ static VNOINLINE uint32_t unary_operator_parse(cc::Context *c)
         diag::Span r = {};
 
         if (!c->o->c2y)
-            CC_REPORT_EXTENSION_MICROSOFT(c, "_Countof", "c2y-extensions",
-                                          groups.data(), loc,
-                                          "'_Countof' is a C2y extension");
+            cc::report_extension(cc::at_token(c, "_Countof"), "c2y-extensions",
+                                 groups.data(), loc,
+                                 "'_Countof' is a C2y extension");
         cc::next(c);
         n = cc::sizeof_operand_parse(c, &ty, &r);
         if (n != UINT32_MAX)
-            return cc::countof_build(c, AST_NODE(n)->ty, loc, n,
+            return cc::countof_build(c, cc::node_at(c, n)->ty, loc, n,
                                      VCC_LITERAL(diag::Span, 0, 0));
         if (!cc::token_is(c, lex::LexTokenLeftBrace))
             return cc::countof_build(c, ty, loc, 0, r);
         n = cc::sizeof_compound_literal_parse(c, ty, loc);
-        return cc::countof_build(c, AST_NODE(n)->ty, loc, n,
+        return cc::countof_build(c, cc::node_at(c, n)->ty, loc, n,
                                  VCC_LITERAL(diag::Span, 0, 0));
     }
     case cc::KW__Alignof:
@@ -381,15 +385,15 @@ static VNOINLINE uint32_t unary_operator_parse(cc::Context *c)
         n = cc::sizeof_operand_parse(c, &ty, nullptr);
         if (n == UINT32_MAX) {
             while (cc::type_is_array(c, ty))
-                ty = AST_TYPE(c, ty)->base;
-            if (AST_TYPE_KIND(c, ty) == cc::AstTypeVoid ||
-                AST_TYPE_KIND(c, ty) == cc::AstTypeFunction)
-                CC_REPORT_EXTENSION(
+                ty = cc::type_at(c, ty)->base;
+            if (cc::type_kind(c, ty) == cc::AstTypeVoid ||
+                cc::type_kind(c, ty) == cc::AstTypeFunction)
+                cc::report_extension(
                     c, "pointer-arith", cc::warning_group_pedantic, loc,
                     "invalid application of 'alignof' to a %s type",
-                    AST_TYPE_KIND(c, ty) == cc::AstTypeVoid ? "void"
+                    cc::type_kind(c, ty) == cc::AstTypeVoid ? "void"
                                                             : "function");
-            if (AST_TYPE_KIND(c, ty) == cc::AstTypeSveBuiltin)
+            if (cc::type_kind(c, ty) == cc::AstTypeSveBuiltin)
                 cc::report_error(
                     c, loc,
                     "invalid application of 'alignof' to sizeless type '%s'",
@@ -397,11 +401,11 @@ static VNOINLINE uint32_t unary_operator_parse(cc::Context *c)
             return cc::node_integer_new(c, cc::type_alignment(c, ty), c->t_size,
                                         loc);
         }
-        if (AST_TYPE_KIND(c, AST_NODE(n)->ty) == cc::AstTypeSveBuiltin)
+        if (cc::type_kind(c, cc::node_at(c, n)->ty) == cc::AstTypeSveBuiltin)
             cc::report_error(
                 c, loc,
                 "invalid application of 'alignof' to sizeless type '%s'",
-                cc::tyname(c, AST_NODE(n)->ty));
+                cc::tyname(c, cc::node_at(c, n)->ty));
         return cc::node_integer_new(c, cc::alignof_expression_build(c, n),
                                     c->t_size, loc);
     }
@@ -419,18 +423,19 @@ static VNOINLINE uint32_t unary_operator_parse(cc::Context *c)
 
         cc::next(c);
         n = cc::cast_expression_parse(c);
-        if (AST_NODE_IS_ERROR(n))
+        if (cc::node_is_error(c, n))
             return n;
-        if (cc::type_is_complex(c, AST_NODE(n)->ty))
+        if (cc::type_is_complex(c, cc::node_at(c, n)->ty))
             return cc::complex_part(c, n, im);
         n = cc::node_rvalue(c, n);
-        if (!cc::type_is_arithmetic(c, AST_NODE(n)->ty))
+        if (!cc::type_is_arithmetic(c, cc::node_at(c, n)->ty))
             cc::report_error(c, loc, "invalid type '%s' to %s operator", "",
                              im ? "__imag" : "__real");
         if (im) /* of a real value: 0 (the operand still evaluated) */
             return cc::node_new_operands(
-                c, cc::AstNodeComma, cc::ast_type_unqualified(AST_NODE(n)->ty),
-                loc, n, cc::lowering_zero(c, AST_NODE(n)->ty, loc));
+                c, cc::AstNodeComma,
+                cc::ast_type_unqualified(cc::node_at(c, n)->ty), loc, n,
+                cc::lowering_zero(c, cc::node_at(c, n)->ty, loc));
         return n;
     }
     default:
@@ -487,54 +492,57 @@ static uint32_t explicit_cast_build(cc::Context *c, uint32_t n,
     int k = 0;
     uint32_t r = 0;
 
-    if (AST_NODE_IS_ERROR(n))
+    if (cc::node_is_error(c, n))
         return n;
     n = cc::conversion_decay(c, n);
     if (cc::type_is_void(c, to))
         return cc::cast_insert(c, n, cc::ast_type_unqualified(to),
                                cc::AstCastVoid);
-    if (AST_TYPE_KIND(c, to) == cc::AstTypeUnion &&
-        !cc::type_is_compatible(c, to, AST_NODE(n)->ty)) {
+    if (cc::type_kind(c, to) == cc::AstTypeUnion &&
+        !cc::type_is_compatible(c, to, cc::node_at(c, n)->ty)) {
         if (!cc::conversion_is_union_target(c, to, n)) {
             diag::Span sp = cc::node_range(c, n);
 
             cc::report(c, "error", loc, &sp, 1, nullptr, 0,
                        "cast to union type from type '%s' not present in union",
-                       cc::tyname(c, AST_NODE(n)->ty));
+                       cc::tyname(c, cc::node_at(c, n)->ty));
         }
         return cc::cast_insert(c, n, cc::ast_type_unqualified(to),
                                cc::AstCastUnion);
     }
     if (cc::type_is_bool_vector(c, to) &&
-        cc::type_is_arithmetic(c, AST_NODE(n)->ty))
+        cc::type_is_arithmetic(c, cc::node_at(c, n)->ty))
         return cc::conversion_apply(
             c, n, to); /* explicit scalar casts splat the converted boolean */
     if ((cc::type_is_bool_vector(c, to) ||
-         cc::type_is_bool_vector(c, AST_NODE(n)->ty)) &&
-        !cc::type_is_compatible(c, to, AST_NODE(n)->ty)) {
+         cc::type_is_bool_vector(c, cc::node_at(c, n)->ty)) &&
+        !cc::type_is_compatible(c, to, cc::node_at(c, n)->ty)) {
         cc::report_error(
             c, loc, "invalid conversion between vector type '%s' and type '%s'",
-            cc::tyname(c, to), cc::tyname(c, AST_NODE(n)->ty));
+            cc::tyname(c, to), cc::tyname(c, cc::node_at(c, n)->ty));
         return cc::cast_insert(c, n, cc::ast_type_unqualified(to),
                                cc::AstCastNop);
     }
-    if (cc::type_is_vector(c, to) && cc::type_is_vector(c, AST_NODE(n)->ty) &&
-        AST_TYPE(c, to)->size == AST_TYPE(c, AST_NODE(n)->ty)->size)
+    if (cc::type_is_vector(c, to) &&
+        cc::type_is_vector(c, cc::node_at(c, n)->ty) &&
+        cc::type_at(c, to)->size == cc::type_at(c, cc::node_at(c, n)->ty)->size)
         return cc::cast_insert(c, n, cc::ast_type_unqualified(to),
                                cc::AstCastNop);
-    if (cc::type_is_vector(c, to) != cc::type_is_vector(c, AST_NODE(n)->ty) &&
+    if (cc::type_is_vector(c, to) !=
+            cc::type_is_vector(c, cc::node_at(c, n)->ty) &&
         (cc::type_is_vector(c, to) || cc::type_is_scalar(c, to))) {
         /* GNU: a vector and a scalar of the same size reinterpret the bits */
         uint32_t from = cc::node_rvalue(c, n);
 
-        if (cc::type_size(c, to) != cc::type_size(c, AST_NODE(from)->ty) ||
+        if (cc::type_size(c, to) !=
+                cc::type_size(c, cc::node_at(c, from)->ty) ||
             (!cc::type_is_vector(c, to) && !cc::type_is_arithmetic(c, to) &&
              !cc::type_is_pointer(c, to))) {
             cc::AstQualifiedType vt = cc::type_is_vector(c, to)
                                           ? to
-                                          : AST_NODE(n)->ty,
+                                          : cc::node_at(c, n)->ty,
                                  st = cc::type_is_vector(c, to)
-                                          ? AST_NODE(n)->ty
+                                          ? cc::node_at(c, n)->ty
                                           : to;
 
             cc::report_error(c, loc,
@@ -553,16 +561,16 @@ static uint32_t explicit_cast_build(cc::Context *c, uint32_t n,
                                    : cc::AstCastVectorBits);
     }
     if (cc::type_is_complex(c, to) ||
-        (cc::type_is_complex(c, AST_NODE(n)->ty) &&
+        (cc::type_is_complex(c, cc::node_at(c, n)->ty) &&
          cc::type_is_arithmetic(c, to))) {
         uint32_t r3 = 0;
 
-        if (!cc::type_is_arithmetic(c, AST_NODE(n)->ty) &&
-            !cc::type_is_complex(c, AST_NODE(n)->ty)) {
+        if (!cc::type_is_arithmetic(c, cc::node_at(c, n)->ty) &&
+            !cc::type_is_complex(c, cc::node_at(c, n)->ty)) {
             cc::report_error(
                 c, loc,
                 "used type '%s' where arithmetic or pointer type is required",
-                cc::tyname(c, AST_NODE(n)->ty));
+                cc::tyname(c, cc::node_at(c, n)->ty));
             return n;
         }
         r3 = cc::conversion_apply(c, cc::node_rvalue(c, n),
@@ -570,27 +578,27 @@ static uint32_t explicit_cast_build(cc::Context *c, uint32_t n,
         return r3;
     }
     if (!cc::type_is_scalar(c, to) &&
-        !cc::type_is_compatible(c, to, AST_NODE(n)->ty)) {
+        !cc::type_is_compatible(c, to, cc::node_at(c, n)->ty)) {
         cc::report_error(
             c, loc,
             "used type '%s' where arithmetic or pointer type is required",
-            cc::tyname(c, AST_NODE(n)->ty));
+            cc::tyname(c, cc::node_at(c, n)->ty));
         return n;
     }
-    if (cc::type_is_integer(c, AST_NODE(n)->ty))
+    if (cc::type_is_integer(c, cc::node_at(c, n)->ty))
         n = cc::node_rvalue(c, n);
-    k = cc::conversion_cast_kind(c, AST_NODE(n)->ty,
+    k = cc::conversion_cast_kind(c, cc::node_at(c, n)->ty,
                                  cc::ast_type_unqualified(to), n);
     if (k < 0 && cc::type_is_scalar(c, to) &&
-        !cc::type_is_scalar(c, AST_NODE(n)->ty)) {
+        !cc::type_is_scalar(c, cc::node_at(c, n)->ty)) {
         diag::Span r2 = cc::node_range(c, n);
 
         cc::report(
             c, "error", r2.b, &r2, 1, nullptr, 0,
             "operand of type '%s' where arithmetic or pointer type is required",
-            cc::tyname(c, AST_NODE(n)->ty));
+            cc::tyname(c, cc::node_at(c, n)->ty));
         n = cc::node_integer_new(c, 0, cc::ast_type_unqualified(to), loc);
-        AST_NODE(n)->flags |= cc::AstNodeFlagError;
+        cc::node_at(c, n)->flags |= cc::AstNodeFlagError;
         return n;
     }
     if (k < 0) {
@@ -601,7 +609,7 @@ static uint32_t explicit_cast_build(cc::Context *c, uint32_t n,
         k = cc::
             AstCastIntegerToPointer; /* keep (void *)0 recognisable as a cast */
     r = cc::cast_insert(c, n, cc::ast_type_unqualified(to), k);
-    AST_NODE(r)->loc = loc;
+    cc::node_at(c, r)->loc = loc;
     return r;
 }
 
@@ -616,8 +624,8 @@ CC_PRIVATE uint32_t vla_bounds_capture(cc::Context *c, cc::AstQualifiedType ty,
 
     for (cc::AstQualifiedType t = ty;
          cc::type_is_pointer(c, t) || cc::type_is_array(c, t);
-         t = AST_TYPE(c, t)->base) {
-        const cc::Ctype *a = AST_TYPE(c, t);
+         t = cc::type_at(c, t)->base) {
+        const cc::Ctype *a = cc::type_at(c, t);
         if (a->kind == cc::AstTypeArray && (a->flags & cc::AstTypeFlagVla) &&
             a->n >= first && a->n) {
             uint32_t bound = a->n;
@@ -626,9 +634,9 @@ CC_PRIVATE uint32_t vla_bounds_capture(cc::Context *c, cc::AstQualifiedType ty,
             uint32_t fix =
                 cc::node_new(c, cc::AstNodeSizeofVla, c->t_size, loc);
 
-            AST_NODE(fix)->a = bound;
-            AST_NODE(fix)->b = bt;
-            AST_NODE(fix)->aux =
+            cc::node_at(c, fix)->a = bound;
+            cc::node_at(c, fix)->b = bt;
+            cc::node_at(c, fix)->aux =
                 1; /* capture the bound before reading the cached size */
             if (effects) {
                 effects = cc::node_new_operands(c, cc::AstNodeComma, c->t_size,
@@ -640,10 +648,10 @@ CC_PRIVATE uint32_t vla_bounds_capture(cc::Context *c, cc::AstQualifiedType ty,
     }
     if (!effects)
         return value;
-    if (AST_NODE(value)->flags & cc::AstNodeFlagLvalue) {
+    if (cc::node_at(c, value)->flags & cc::AstNodeFlagLvalue) {
         /* Sequence through the address so a compound literal stays an lvalue,
 		   including when a later postfix operator modifies it. */
-        cc::AstQualifiedType vt = AST_NODE(value)->ty,
+        cc::AstQualifiedType vt = cc::node_at(c, value)->ty,
                              pt = cc::type_pointer(c, vt);
         uint32_t address =
             cc::node_new_operands(c, cc::AstNodeAddress, pt, loc, value, 0);
@@ -652,11 +660,11 @@ CC_PRIVATE uint32_t vla_bounds_capture(cc::Context *c, cc::AstQualifiedType ty,
         uint32_t result = cc::node_new_operands(c, cc::AstNodeDereference, vt,
                                                 loc, sequence, 0);
 
-        AST_NODE(result)->flags = AST_NODE(value)->flags;
+        cc::node_at(c, result)->flags = cc::node_at(c, value)->flags;
         return result;
     }
-    return cc::node_new_operands(c, cc::AstNodeComma, AST_NODE(value)->ty, loc,
-                                 effects, value);
+    return cc::node_new_operands(c, cc::AstNodeComma, cc::node_at(c, value)->ty,
+                                 loc, effects, value);
 }
 
 /* (type-name) cast-expression or compound literal; '(' (at loc) is consumed */
@@ -689,7 +697,7 @@ static VNOINLINE uint32_t cast_parenthesized_parse(cc::Context *c, uint32_t loc)
                     cc::AstSymbolFlagGlobal | cc::AstSymbolFlagDefined;
             n = cc::node_new_operands(c, cc::AstNodeCompoundLiteral, ty, loc,
                                       init, s);
-            AST_NODE(n)->flags = cc::AstNodeFlagLvalue;
+            cc::node_at(c, n)->flags = cc::AstNodeFlagLvalue;
             return cc::postfix_parse(
                 c, cc::vla_bounds_capture(c, ty, first_bound, n, loc));
         }
@@ -701,9 +709,10 @@ static VNOINLINE uint32_t cast_parenthesized_parse(cc::Context *c, uint32_t loc)
                 return cc::node_error_new(c, loc);
             r = cc::explicit_cast_build(c, n, ty, loc);
             /* an explicit cast to a typedef in a body: its name on the node's free b (-Wformat) */
-            if (td && c->fn && r != n && AST_NODE(r)->op == cc::AstNodeCast &&
-                !AST_NODE(r)->b)
-                AST_NODE(r)->b = td;
+            if (td && c->fn && r != n &&
+                cc::node_at(c, r)->op == cc::AstNodeCast &&
+                !cc::node_at(c, r)->b)
+                cc::node_at(c, r)->b = td;
             return cc::vla_bounds_capture(c, ty, first_bound, r, loc);
         }
     }
@@ -798,8 +807,8 @@ static int binary_precedence(int k)
 static inline void binary_self_compare_check(cc::Context *c, int op, uint32_t l,
                                              uint32_t r, uint32_t loc)
 {
-    if (cc::type_is_float(c, AST_NODE(l)->ty) ||
-        cc::type_is_float(c, AST_NODE(r)->ty) ||
+    if (cc::type_is_float(c, cc::node_at(c, l)->ty) ||
+        cc::type_is_float(c, cc::node_at(c, r)->ty) ||
         !cc::expression_is_same_reference(c, l, r, 0))
         return;
     cc::expression_self_compare_warn(c, op, l, r, loc);
@@ -821,24 +830,24 @@ static inline void binary_pointer_compare_check(cc::Context *c, int op,
 static inline void binary_range_compare_check(cc::Context *c, uint32_t n,
                                               uint32_t loc)
 {
-    const cc::Node *x = AST_NODE(n);
+    const cc::Node *x = cc::node_at(c, n);
     cc::Value v{};
 
     if (x->op != cc::AstNodeBinary ||
-        !cc::type_is_integer(c, AST_NODE(x->a)->ty) ||
-        !cc::type_is_integer(c, AST_NODE(x->b)->ty))
+        !cc::type_is_integer(c, cc::node_at(c, x->a)->ty) ||
+        !cc::type_is_integer(c, cc::node_at(c, x->b)->ty))
         return;
     { /* cheap first: an operand narrower than the comparison (or bool) */
-        uint64_t cw = cc::type_size(c, AST_NODE(x->a)->ty);
+        uint64_t cw = cc::type_size(c, cc::node_at(c, x->a)->ty);
         cc::AstQualifiedType
-            ta = AST_NODE(cc::node_without_implicit(c, x->a))->ty,
-            tb = AST_NODE(cc::node_without_implicit(c, x->b))->ty;
+            ta = cc::node_at(c, cc::node_without_implicit(c, x->a))->ty,
+            tb = cc::node_at(c, cc::node_without_implicit(c, x->b))->ty;
         bool na = cc::type_is_integer(c, ta) &&
                   (cc::type_size(c, ta) < cw ||
-                   AST_TYPE_KIND(c, ta) == cc::AstTypeBool);
+                   cc::type_kind(c, ta) == cc::AstTypeBool);
         bool nb = cc::type_is_integer(c, tb) &&
                   (cc::type_size(c, tb) < cw ||
-                   AST_TYPE_KIND(c, tb) == cc::AstTypeBool);
+                   cc::type_kind(c, tb) == cc::AstTypeBool);
 
         if (!na && !nb) [[likely]]
             return;
@@ -882,10 +891,10 @@ static VNOINLINE uint32_t binary_operators_parse(cc::Context *c, int minp,
             c->cnd -= lg;
             c->dead -= dead;
         }
-        if (AST_NODE_IS_ERROR(l) || AST_NODE_IS_ERROR(r)) [[unlikely]] {
+        if (cc::node_is_error(c, l) || cc::node_is_error(c, r)) [[unlikely]] {
             l = cc::node_error_new(c, loc);
             if (mac)
-                AST_NODE(l)->flags |= cc::AstNodeFlagFromMacro;
+                cc::node_at(c, l)->flags |= cc::AstNodeFlagFromMacro;
             cc::node_span_set(c, l, b);
         } else {
             uint32_t l0 = l;
@@ -896,18 +905,18 @@ static VNOINLINE uint32_t binary_operators_parse(cc::Context *c, int minp,
                 cc::expression_logical_constant_check(c, op, l, r, loc);
             else if (lex::token_is_comparison(op) && !mac) {
                 cc::binary_self_compare_check(c, op, l, r, loc);
-                if (cc::type_is_pointer(c, AST_NODE(l)->ty) ||
-                    cc::type_is_pointer(c, AST_NODE(r)->ty) ||
-                    cc::type_is_array(c, AST_NODE(l)->ty) ||
-                    cc::type_is_array(c, AST_NODE(r)->ty) ||
-                    cc::type_is_function(c, AST_NODE(l)->ty) ||
-                    cc::type_is_function(c, AST_NODE(r)->ty)) [[unlikely]]
+                if (cc::type_is_pointer(c, cc::node_at(c, l)->ty) ||
+                    cc::type_is_pointer(c, cc::node_at(c, r)->ty) ||
+                    cc::type_is_array(c, cc::node_at(c, l)->ty) ||
+                    cc::type_is_array(c, cc::node_at(c, r)->ty) ||
+                    cc::type_is_function(c, cc::node_at(c, l)->ty) ||
+                    cc::type_is_function(c, cc::node_at(c, r)->ty)) [[unlikely]]
                     cc::binary_pointer_compare_check(c, op, l, r);
             }
             cc::expression_runtime_warn(c, op, l, r, loc);
             l = cc::bitint_node_fold(c, cc::binary_build(c, op, l, r, loc));
             if (mac)
-                AST_NODE(l)->flags |= cc::AstNodeFlagFromMacro;
+                cc::node_at(c, l)->flags |= cc::AstNodeFlagFromMacro;
             cc::node_span_set(c, l, b);
             if (lex::token_is_comparison(op) && !mac &&
                 !cc::report_runtime_is_quiet(c))
@@ -915,9 +924,9 @@ static VNOINLINE uint32_t binary_operators_parse(cc::Context *c, int minp,
             if (op == lex::LexTokenPlus || op == lex::LexTokenMinus ||
                 op == lex::LexTokenStar)
                 cc::expression_overflow_warn(c, op, l, loc, l0, r);
-            else if ((AST_NODE(l0)->flags | AST_NODE(r)->flags) &
+            else if ((cc::node_at(c, l0)->flags | cc::node_at(c, r)->flags) &
                      cc::AstNodeFlagOverflowReported)
-                AST_NODE(l)->flags |= cc::AstNodeFlagOverflowReported;
+                cc::node_at(c, l)->flags |= cc::AstNodeFlagOverflowReported;
         }
     }
 }
@@ -941,7 +950,7 @@ static VNOINLINE uint32_t conditional_rest_parse(cc::Context *c, uint32_t cnd)
         int k = 0;
 
         cc::next(c);
-        if (!cc::type_is_bool_vector(c, AST_NODE(cnd)->ty))
+        if (!cc::type_is_bool_vector(c, cc::node_at(c, cnd)->ty))
             cnd = cc::condition_scalar(c, cc::conversion_decay(c, cnd),
                                        "conditional");
         if (cc::eval(c, cnd, &cv) && cv.kind == cc::CcValueInteger) {
@@ -954,8 +963,8 @@ static VNOINLINE uint32_t conditional_rest_parse(cc::Context *c, uint32_t cnd)
         if (!cc::token_is(c, lex::LexTokenColon))
             a = cc::expr(c);
         else
-            CC_REPORT_EXTENSION_MICROSOFT(
-                c, ":", "gnu-conditional-omitted-operand",
+            cc::report_extension(
+                cc::at_token(c, ":"), "gnu-conditional-omitted-operand",
                 cc::warning_group_gnu, cc::tok(c)->loc,
                 "use of GNU ?: conditional expression extension, omitting "
                 "middle operand");
@@ -965,8 +974,8 @@ static VNOINLINE uint32_t conditional_rest_parse(cc::Context *c, uint32_t cnd)
         b = cc::conditional_parse(c);
         c->cnd--;
         c->dead -= k == 1;
-        if (AST_NODE_IS_ERROR(cnd) || (a && AST_NODE_IS_ERROR(a)) ||
-            AST_NODE_IS_ERROR(b))
+        if (cc::node_is_error(c, cnd) || (a && cc::node_is_error(c, a)) ||
+            cc::node_is_error(c, b))
             return cc::node_error_new(c, loc);
         return cc::conditional_build(c, cnd, a, b, loc);
     }
@@ -1036,7 +1045,7 @@ static VNOINLINE uint32_t assignment_rest_parse(cc::Context *c, uint32_t l,
             c->uv_asg = 0;
         }
     }
-    if (AST_NODE_IS_ERROR(l) || AST_NODE_IS_ERROR(r))
+    if (cc::node_is_error(c, l) || cc::node_is_error(c, r))
         return cc::node_error_new(c, loc);
     if (op < 0 && !mac &&
         !(c->prevflags &
@@ -1050,7 +1059,7 @@ static VNOINLINE uint32_t assignment_rest_parse(cc::Context *c, uint32_t l,
     }
     r = cc::assignment_build(c, selected, l, r, loc);
     if (mac)
-        AST_NODE(r)->flags |= cc::AstNodeFlagFromMacro;
+        cc::node_at(c, r)->flags |= cc::AstNodeFlagFromMacro;
     return r;
 }
 
@@ -1072,7 +1081,7 @@ static VNOINLINE uint32_t comma_rest_parse(cc::Context *c, uint32_t l)
 
         cc::next(c);
         r = cc::assignment_parse(c);
-        if (AST_NODE_IS_ERROR(l) || AST_NODE_IS_ERROR(r)) [[unlikely]] {
+        if (cc::node_is_error(c, l) || cc::node_is_error(c, r)) [[unlikely]] {
             l = cc::node_error_new(c, loc);
             continue;
         }
@@ -1081,7 +1090,8 @@ static VNOINLINE uint32_t comma_rest_parse(cc::Context *c, uint32_t l)
             c, l); /* (a discarded value: clang's IgnoredValueConversions) */
         l = cc::node_new_operands(
             c, cc::AstNodeComma,
-            cc::ast_type_unqualified(AST_NODE(cc::conversion_decay(c, r))->ty),
+            cc::ast_type_unqualified(
+                cc::node_at(c, cc::conversion_decay(c, r))->ty),
             loc, l, cc::conversion_decay(c, r));
     }
     return l;
@@ -1107,22 +1117,22 @@ CC_PRIVATE bool constant_expression_parse(cc::Context *c, I128 *v, uint32_t *np)
     if (np)
         *np = n;
     cc::Value wide{};
-    if (cc::type_is_bitint(c, AST_NODE(n)->ty) &&
+    if (cc::type_is_bitint(c, cc::node_at(c, n)->ty) &&
         cc::constant_eval(c, n, &wide) && wide.kind == cc::CcValueBitint) {
         if (wide.ice &&
-            cc::bitint_conversion_is_exact(c, &wide, AST_NODE(n)->ty,
+            cc::bitint_conversion_is_exact(c, &wide, cc::node_at(c, n)->ty,
                                            cc::type_basic(cc::AstTypeInt128))) {
             *v = wide.i;
             return true;
         }
-        cc::report_error(c, AST_NODE(n)->loc,
+        cc::report_error(c, cc::node_at(c, n)->loc,
                          "wide integer constant is not representable in this "
                          "128-bit constant-expression context");
         *v = 0;
         return false;
     }
     if (!cc::constant_integer(c, n, v)) {
-        cc::report_error(c, AST_NODE(n)->loc,
+        cc::report_error(c, cc::node_at(c, n)->loc,
                          "expression is not an integer constant expression");
         *v = 0;
         return false;

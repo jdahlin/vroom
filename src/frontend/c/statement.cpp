@@ -32,20 +32,21 @@ CC_PRIVATE uint32_t statement_new(cc::Context *c, int op, uint32_t loc,
 {
     uint32_t n = cc::node_new(c, op, cc::type_basic(cc::AstTypeVoid), loc);
 
-    AST_NODE(n)->a = a, AST_NODE(n)->b = b, AST_NODE(n)->c = cc_;
+    cc::node_at(c, n)->a = a, cc::node_at(c, n)->b = b,
+                   cc::node_at(c, n)->c = cc_;
     return n;
 }
 
 /* -Wparentheses: "if (x = 1)" */
 static void statement_assignment_condition_warn(cc::Context *c, uint32_t e)
 {
-    if (AST_NODE(e)->op == cc::AstNodeAssign && !AST_NODE(e)->aux &&
-        !(AST_NODE(e)->flags &
+    if (cc::node_at(c, e)->op == cc::AstNodeAssign && !cc::node_at(c, e)->aux &&
+        !(cc::node_at(c, e)->flags &
           (cc::AstNodeFlagParenthesized | cc::AstNodeFlagFromMacro |
            cc::AstNodeFlagError))) {
-        uint32_t op = AST_NODE(e)->loc;
-        diag::Span r[2] = {cc::node_range(c, AST_NODE(e)->a),
-                           cc::node_range(c, AST_NODE(e)->b)};
+        uint32_t op = cc::node_at(c, e)->loc;
+        diag::Span r[2] = {cc::node_range(c, cc::node_at(c, e)->a),
+                           cc::node_range(c, cc::node_at(c, e)->b)};
         diag::Span all = {.b = r[0].b, .e = r[1].e};
         diag::Fixit p2[2] = {
             {.b = all.b, .e = all.b, .s = "(", .app = diag::ApplicabilityMaybe},
@@ -162,7 +163,7 @@ static void statement_switch_duplicates_check(cc::Context *c)
 static void statement_switch_enum_warn(cc::Context *c, cc::AstQualifiedType et,
                                        uint32_t cnd)
 {
-    const cc::Tag *t = &c->types.tags[AST_TYPE(c, et)->aux];
+    const cc::Tag *t = &c->types.tags[cc::type_at(c, et)->aux];
     std::array<uint32_t, 3> miss{};
     uint32_t nmiss = 0;
     char b[512];
@@ -197,9 +198,10 @@ static void statement_switch_enum_warn(cc::Context *c, cc::AstQualifiedType et,
             sep = ", ";
         }
 
-        k +=
-            static_cast<size_t>(snprintf(b + k, sizeof(b) - k, "%s'%.*s'", sep,
-                                         CC_IDENTIFIER(c->syms[miss[i]].name)));
+        k += static_cast<size_t>(
+            snprintf(b + k, sizeof(b) - k, "%s'%.*s'", sep,
+                     cc::identifier_length(c->syms[miss[i]].name),
+                     cc::identifier_string(c->syms[miss[i]].name)));
         if (k >= sizeof(b))
             return;
     }
@@ -257,8 +259,8 @@ CC_PRIVATE uint32_t asm_register_word(cc::Context *c, uint32_t word)
 {
     const char *spelled = c->strs[word - 1].s;
     std::array<char, 8> numbered = {0};
-    const char *name =
-        frontend::assembly_register_spelling(CC_X86_64(c), spelled, numbered);
+    const char *name = frontend::assembly_register_spelling(
+        cc::target_is_x86_64(c), spelled, numbered);
     if (name == spelled)
         return word;
     size_t length = strlen(name);
@@ -272,7 +274,7 @@ CC_PRIVATE uint32_t asm_register_word(cc::Context *c, uint32_t word)
 
 CC_PRIVATE bool asm_register_name_is_known(cc::Context *c, const char *s)
 {
-    return frontend::assembly_register_is_known(CC_X86_64(c), s);
+    return frontend::assembly_register_is_known(cc::target_is_x86_64(c), s);
 }
 
 /* whether operand constraint s of an input names an output: a number or
@@ -322,13 +324,13 @@ static bool asm_type_is_read_only(cc::Context *c, cc::AstQualifiedType t)
 {
     cc::AstQualifiedType element = t;
     while (cc::type_is_array(c, element))
-        element = AST_TYPE(c, element)->base;
+        element = cc::type_at(c, element)->base;
     if (cc::ast_type_qualifiers(element) & cc::AstQualifierConst)
         return true;
     /* (clang looks into a member that is a class, not an array of them) */
     if (!cc::type_is_record(c, t) || !cc::type_complete(c, t))
         return false;
-    const cc::Tag *record = &c->types.tags[AST_TYPE(c, t)->aux];
+    const cc::Tag *record = &c->types.tags[cc::type_at(c, t)->aux];
     for (uint32_t i = 0; i < record->nfield; i++)
         if (cc::asm_type_is_read_only(c, record->f[i].ty))
             return true;
@@ -340,10 +342,10 @@ static bool asm_type_is_read_only(cc::Context *c, cc::AstQualifiedType t)
 static bool asm_lvalue_check(cc::Context *c, uint32_t e, const char *cons,
                              bool out)
 {
-    const cc::AstQualifiedType type = AST_NODE(e)->ty;
-    const uint32_t loc = AST_NODE(e)->loc;
+    const cc::AstQualifiedType type = cc::node_at(c, e)->ty;
+    const uint32_t loc = cc::node_at(c, e)->loc;
 
-    if (AST_NODE(e)->op == cc::AstNodeDereference &&
+    if (cc::node_at(c, e)->op == cc::AstNodeDereference &&
         !cc::type_complete(c, type) && !cc::type_is_array(c, type) &&
         (out || !cc::type_is_void(c, type))) {
         cc::report_error(c, loc,
@@ -375,16 +377,17 @@ static bool asm_lvalue_check(cc::Context *c, uint32_t e, const char *cons,
 static void asm_immediate_check(cc::Context *c, uint32_t e, const char *cons)
 {
     const frontend::AssemblyImmediate wanted =
-        frontend::assembly_immediate(CC_X86_64(c), cons);
+        frontend::assembly_immediate(cc::target_is_x86_64(c), cons);
     cc::Value value = {};
 
-    if (!wanted.required || (AST_NODE(e)->flags & cc::AstNodeFlagError))
+    if (!wanted.required || (cc::node_at(c, e)->flags & cc::AstNodeFlagError))
         return;
     if (cc::eval(c, e, &value) && value.kind == cc::CcValueInteger &&
-        !cc::type_is_float(c, AST_NODE(e)->ty) &&
-        !wanted.admits(value.i, static_cast<uint32_t>(
-                                    cc::type_size(c, AST_NODE(e)->ty) * 8)))
-        cc::report_error(c, AST_NODE(e)->loc,
+        !cc::type_is_float(c, cc::node_at(c, e)->ty) &&
+        !wanted.admits(
+            value.i,
+            static_cast<uint32_t>(cc::type_size(c, cc::node_at(c, e)->ty) * 8)))
+        cc::report_error(c, cc::node_at(c, e)->loc,
                          "value '%lld' out of range for constraint '%s'",
                          static_cast<long long>(value.i), cons);
 }
@@ -415,7 +418,7 @@ static void asm_operands_parse(cc::Context *c, cc::IdList *ops,
         cons = cc::asm_word_parse(c, what, invalid);
         if (cons && !*invalid &&
             (!frontend::assembly_constraint_is_valid(
-                 CC_X86_64(c), c->strs[cons - 1].s, out) ||
+                 cc::target_is_x86_64(c), c->strs[cons - 1].s, out) ||
              (outs &&
               !cc::asm_matching_is_valid(c, c->strs[cons - 1].s, *outs)))) {
             *invalid = true; /* (clang: one per statement) */
@@ -432,13 +435,13 @@ static void asm_operands_parse(cc::Context *c, cc::IdList *ops,
         e = cc::expr(c);
         cc::token_expect(c, lex::LexTokenRightParen, "')'");
         if (out) {
-            if (!(AST_NODE(e)->flags & cc::AstNodeFlagLvalue) &&
-                AST_NODE(e)->op == cc::AstNodeCast)
-                cc::report_error(c, AST_NODE(e)->loc,
+            if (!(cc::node_at(c, e)->flags & cc::AstNodeFlagLvalue) &&
+                cc::node_at(c, e)->op == cc::AstNodeCast)
+                cc::report_error(c, cc::node_at(c, e)->loc,
                                  "invalid use of a cast in an inline asm "
                                  "context requiring an lvalue");
-            else if (!(AST_NODE(e)->flags & cc::AstNodeFlagLvalue))
-                cc::report_error(c, AST_NODE(e)->loc,
+            else if (!(cc::node_at(c, e)->flags & cc::AstNodeFlagLvalue))
+                cc::report_error(c, cc::node_at(c, e)->loc,
                                  "invalid lvalue in asm output");
             else if (cons)
                 cc::asm_lvalue_check(c, e, c->strs[cons - 1].s, true);
@@ -446,30 +449,32 @@ static void asm_operands_parse(cc::Context *c, cc::IdList *ops,
             /* clang: an input only memory satisfies ("m", "o", "V") is an
                lvalue */
             /* (a cast is clang's warning under -fheinous-gnu-extensions) */
-            if (cons && !(AST_NODE(e)->flags & cc::AstNodeFlagLvalue) &&
-                AST_NODE(e)->op == cc::AstNodeCast && *c->strs[cons - 1].s &&
+            if (cons && !(cc::node_at(c, e)->flags & cc::AstNodeFlagLvalue) &&
+                cc::node_at(c, e)->op == cc::AstNodeCast &&
+                *c->strs[cons - 1].s &&
                 !c->strs[cons - 1].s[strspn(c->strs[cons - 1].s, "moV%&,*?!")])
-                cc::report_error(c, AST_NODE(e)->loc,
+                cc::report_error(c, cc::node_at(c, e)->loc,
                                  "invalid use of a cast in an inline asm "
                                  "context requiring an lvalue");
-            else if (cons && !(AST_NODE(e)->flags & cc::AstNodeFlagLvalue) &&
-                     AST_NODE(e)->op != cc::AstNodeCast &&
+            else if (cons &&
+                     !(cc::node_at(c, e)->flags & cc::AstNodeFlagLvalue) &&
+                     cc::node_at(c, e)->op != cc::AstNodeCast &&
                      *c->strs[cons - 1].s &&
                      !c->strs[cons - 1]
                           .s[strspn(c->strs[cons - 1].s, "moV%&,*?!")])
-                cc::report_error(c, AST_NODE(e)->loc,
+                cc::report_error(c, cc::node_at(c, e)->loc,
                                  "invalid lvalue in asm input for constraint "
                                  "'%s'",
                                  c->strs[cons - 1].s);
-            else if (cons && cc::type_is_void(c, AST_NODE(e)->ty) &&
-                     !(AST_NODE(e)->flags & cc::AstNodeFlagError))
-                cc::report_error(c, AST_NODE(e)->loc,
+            else if (cons && cc::type_is_void(c, cc::node_at(c, e)->ty) &&
+                     !(cc::node_at(c, e)->flags & cc::AstNodeFlagError))
+                cc::report_error(c, cc::node_at(c, e)->loc,
                                  "invalid type '%s' in asm input for "
                                  "constraint '%s'",
-                                 cc::tyname(c, AST_NODE(e)->ty),
+                                 cc::tyname(c, cc::node_at(c, e)->ty),
                                  c->strs[cons - 1].s);
             else if (cons &&
-                     (!(AST_NODE(e)->flags & cc::AstNodeFlagLvalue) ||
+                     (!(cc::node_at(c, e)->flags & cc::AstNodeFlagLvalue) ||
                       cc::asm_lvalue_check(c, e, c->strs[cons - 1].s, false)))
                 cc::asm_immediate_check(c, e, c->strs[cons - 1].s);
             e = cc::conversion_decay(c, e);
@@ -549,9 +554,9 @@ static int asm_tied_output(cc::Context *c, const AstAsmStatement *a, uint32_t i)
 /* the name of a register variable's register, where operand e is one */
 static const char *asm_operand_register(cc::Context *c, uint32_t e)
 {
-    if (AST_NODE(e)->op != cc::AstNodeVariable)
+    if (cc::node_at(c, e)->op != cc::AstNodeVariable)
         return nullptr;
-    const cc::Sym *y = &c->syms[AST_NODE(e)->a];
+    const cc::Sym *y = &c->syms[cc::node_at(c, e)->a];
     if (y->sc != cc::AstStorageRegister || !y->attrs ||
         !c->attr[y->attrs].asmname)
         return nullptr;
@@ -561,7 +566,7 @@ static const char *asm_operand_register(cc::Context *c, uint32_t e)
 static frontend::AssemblyTied asm_tied_operand(cc::Context *c, uint32_t e,
                                                bool printed)
 {
-    const cc::AstQualifiedType type = AST_NODE(e)->ty;
+    const cc::AstQualifiedType type = cc::node_at(c, e)->ty;
     frontend::AssemblyTied tied = {.printed = printed};
     if (cc::type_is_integer(c, type) || cc::type_is_pointer(c, type))
         tied.domain = frontend::AssemblyDomain::Integer;
@@ -640,21 +645,21 @@ static void asm_statement_check(cc::Context *c, const AstAsmStatement *a,
     for (uint32_t i = a->nout; i < operands; i++) {
         const uint32_t e = a->ops[i].expr;
         const int tied = cc::asm_tied_output(c, a, i);
-        if (tied < 0 || (AST_NODE(e)->flags & cc::AstNodeFlagError))
+        if (tied < 0 || (cc::node_at(c, e)->flags & cc::AstNodeFlagError))
             continue;
         const uint32_t output = a->ops[tied].expr;
         for (uint32_t k = a->nout; k < i; k++)
             if (cc::asm_tied_output(c, a, k) == tied) {
-                cc::report_error(c, AST_NODE(e)->loc,
+                cc::report_error(c, cc::node_at(c, e)->loc,
                                  "more than one input constraint matches the "
                                  "same output '%d'",
                                  tied);
                 return;
             }
         const cc::AstQualifiedType to =
-            cc::ast_type_unqualified(AST_NODE(output)->ty);
+            cc::ast_type_unqualified(cc::node_at(c, output)->ty);
         const cc::AstQualifiedType from =
-            cc::ast_type_unqualified(AST_NODE(e)->ty);
+            cc::ast_type_unqualified(cc::node_at(c, e)->ty);
         /* (a typedef's alignment makes no other type) */
         if (to == from || cc::type_is_compatible(c, to, from))
             continue;
@@ -667,17 +672,17 @@ static void asm_statement_check(cc::Context *c, const AstAsmStatement *a,
                 c->strs[a->ops[tied].constraint - 1].s),
             constant);
         if (valid == frontend::AssemblyTie::Impossible) {
-            cc::report_error(c, AST_NODE(output)->loc,
+            cc::report_error(c, cc::node_at(c, output)->loc,
                              "impossible constraint in asm: cannot store "
                              "value into a register");
             return;
         }
         if (valid == frontend::AssemblyTie::Mismatch) {
-            cc::report_error(c, AST_NODE(e)->loc,
+            cc::report_error(c, cc::node_at(c, e)->loc,
                              "unsupported inline asm: input with type '%s' "
                              "matching output with type '%s'",
-                             cc::tyname(c, AST_NODE(e)->ty),
-                             cc::tyname(c, AST_NODE(output)->ty));
+                             cc::tyname(c, cc::node_at(c, e)->ty),
+                             cc::tyname(c, cc::node_at(c, output)->ty));
             return;
         }
     }
@@ -694,11 +699,11 @@ static void asm_clobber_conflict_check(cc::Context *c, const AstAsmStatement *a,
         const char *reg = cc::asm_operand_register(c, o->expr);
         if (!reg)
             reg = frontend::assembly_letter_register(
-                CC_X86_64(c), c->strs[o->constraint - 1].s);
+                cc::target_is_x86_64(c), c->strs[o->constraint - 1].s);
         for (uint32_t k = 0; reg && k < a->nclob; k++) {
             if (!a->clob[k] ||
                 !frontend::assembly_same_register(
-                    CC_X86_64(c), c->strs[a->clob[k] - 1].s, reg))
+                    cc::target_is_x86_64(c), c->strs[a->clob[k] - 1].s, reg))
                 continue;
             cc::report_error(c, locs[k],
                              "asm-specifier for input or output variable "
@@ -715,9 +720,8 @@ CC_PRIVATE uint32_t asm_statement_parse(cc::Context *c, bool toplevel)
 
     if (cc::token_keyword(cc::tok(c)) ==
         cc::KW_asm) /* (clang -pedantic: the GNU spelling) */
-        CC_REPORT_EXTENSION_MICROSOFT(c, "asm", "language-extension-token",
-                                      cc::warning_group_pedantic, loc,
-                                      "extension used");
+        cc::report_extension(cc::at_token(c, "asm"), "language-extension-token",
+                             cc::warning_group_pedantic, loc, "extension used");
     cc::IdList outs{}, ins{}, clob{}, clobber_locs{}, labs{}, label_locs{};
     int pending = 0;
     bool invalid = false;
@@ -824,7 +828,7 @@ CC_PRIVATE uint32_t asm_statement_parse(cc::Context *c, bool toplevel)
         for (uint32_t k = 0; k < i; k++)
             if (a->ops[i].name && a->ops[i].name == a->ops[k].name) {
                 cc::report_error(
-                    c, AST_NODE(a->ops[i].expr)->loc,
+                    c, cc::node_at(c, a->ops[i].expr)->loc,
                     "duplicate use of asm operand name \"%.*s\"",
                     static_cast<int>(port::intern_ents[a->ops[i].name].len),
                     port::intern_ents[a->ops[i].name].s);
@@ -905,7 +909,7 @@ static bool statement_keyword_typo(cc::Context *c, bool decls)
 /* "size_t n = 1;", "FILE *fp;" with the type's header missing: clang reports the
    undeclared identifier and then each declarator's uses; vcc parses a declaration of an
    invalid type, so the uses say nothing more.  Only where an expression cannot go on
-   (a name after a name), or "AST_TYPE *p" with AST_TYPE a standard type (frontend/c/libnames.h) */
+   (a name after a name), or "T *p" with T a standard type (frontend/c/libnames.h) */
 static VCOLD VNOINLINE bool
 statement_undeclared_type_declaration(cc::Context *c, cc::IdList *items)
 {
@@ -938,7 +942,7 @@ static void statement_for_semicolon_expect(cc::Context *c, uint32_t e)
 {
     if (cc::token_accept(c, lex::LexTokenSemicolon)) [[likely]]
         return;
-    if (!e || !AST_NODE_IS_ERROR(e))
+    if (!e || !cc::node_is_error(c, e))
         cc::token_expect_semicolon(c, "in 'for' statement specifier");
     cc::recovery_skip_close(c, -1);
     cc::token_accept(c, lex::LexTokenSemicolon);
@@ -954,11 +958,12 @@ static void compound_statement_item_parse(cc::Context *c, uint32_t loc,
             *sedone) { /* a statement expression: the one before was not the last */
         uint32_t ls = (*items)[items->size() - 1];
 
-        while (AST_NODE(ls)->op == cc::AstNodeLabel)
-            ls = AST_NODE(ls)->c;
-        if (AST_NODE(ls)->op == cc::AstNodeExpression && AST_NODE(ls)->a)
-            cc::unused_set_only_check(c, AST_NODE(ls)->a),
-                cc::unused_value_check(c, AST_NODE(ls)->a, false);
+        while (cc::node_at(c, ls)->op == cc::AstNodeLabel)
+            ls = cc::node_at(c, ls)->c;
+        if (cc::node_at(c, ls)->op == cc::AstNodeExpression &&
+            cc::node_at(c, ls)->a)
+            cc::unused_set_only_check(c, cc::node_at(c, ls)->a),
+                cc::unused_value_check(c, cc::node_at(c, ls)->a, false);
         *sedone = items->size();
     }
     if (cc::token_is(c, lex::LexTokenEof)) {
@@ -1012,11 +1017,12 @@ static void compound_statement_item_parse(cc::Context *c, uint32_t loc,
     c->se_direct = se;
     uint32_t n = cc::statement_parse(c);
 
-    if (AST_NODE(n)->op == cc::AstNodeBlock && AST_NODE(n)->aux == 1) {
+    if (cc::node_at(c, n)->op == cc::AstNodeBlock &&
+        cc::node_at(c, n)->aux == 1) {
         /* A flat label list is part of this block: in particular, its last
 		 * labeled expression still supplies a statement expression's value. */
-        for (uint32_t i = 0; i < AST_NODE(n)->c; i++)
-            cc::id_list_append(items, c->lists[AST_NODE(n)->b + i]);
+        for (uint32_t i = 0; i < cc::node_at(c, n)->c; i++)
+            cc::id_list_append(items, c->lists[cc::node_at(c, n)->b + i]);
     } else {
         cc::id_list_append(items, n);
     }
@@ -1056,7 +1062,8 @@ CC_PRIVATE uint32_t compound_statement_parse(cc::Context *c,
     {
         cc::RecoveryPoint r{};
 
-        if (CC_RECOVERY_ARM(c, &r))
+        cc::recovery_save(c, &r);
+        if (VSETJMP(r.jb))
             cc::recovery_restore(
                 c, &r,
                 cc::CcRecoveryBlock); /* after a parse error: on with the next statement */
@@ -1066,7 +1073,7 @@ CC_PRIVATE uint32_t compound_statement_parse(cc::Context *c,
                 c, loc, &items, last != nullptr,
                 &sedone); /* (sedone: in memory across the longjmp) */
         }
-        CC_RECOVERY_POP(c, &r);
+        cc::recovery_pop(c, &r);
     }
     /* (before the token behind the '}' and a #pragma STDC in front of that) */
     c->fp_state = fp_state, c->fp_state_block = c->fp_state_seen;
@@ -1086,14 +1093,14 @@ CC_PRIVATE uint32_t compound_statement_parse(cc::Context *c,
 
         while (
             ls &&
-            AST_NODE(ls)->op ==
+            cc::node_at(c, ls)->op ==
                 cc::AstNodeLabel) /* clang: a labeled statement gives its value */
-            ls = AST_NODE(ls)->c;
-        if (ls && AST_NODE(ls)->op == cc::AstNodeExpression &&
-            AST_NODE(ls)->a) {
-            uint32_t e = cc::conversion_decay(c, AST_NODE(ls)->a);
+            ls = cc::node_at(c, ls)->c;
+        if (ls && cc::node_at(c, ls)->op == cc::AstNodeExpression &&
+            cc::node_at(c, ls)->a) {
+            uint32_t e = cc::conversion_decay(c, cc::node_at(c, ls)->a);
 
-            *last = cc::ast_type_unqualified(AST_NODE(e)->ty);
+            *last = cc::ast_type_unqualified(cc::node_at(c, e)->ty);
         }
     }
     for (uint32_t i = locals.size(); i-- > 0;) {
@@ -1160,7 +1167,7 @@ static uint32_t labeled_statement_body_parse(cc::Context *c, uint32_t loc)
             cc::statement_new(c, cc::AstNodeBlock, loc, 0,
                               cc::id_list_freeze(c, &items), items.size());
 
-        AST_NODE(n)->aux = 1;
+        cc::node_at(c, n)->aux = 1;
         return n;
     }
     return cc::statement_parse(c);
@@ -1184,8 +1191,8 @@ static void statement_case_constant(cc::Context *c, I128 *value)
     uint32_t n = 0;
     if (cc::constant_expression_parse(c, value, &n) && c->switch_ty &&
         cc::type_is_bitint(c, c->switch_ty) &&
-        !cc::type_is_signed(c, AST_NODE(n)->ty) && *value < 0)
-        cc::report_error(c, AST_NODE(n)->loc,
+        !cc::type_is_signed(c, cc::node_at(c, n)->ty) && *value < 0)
+        cc::report_error(c, cc::node_at(c, n)->loc,
                          "wide integer constant is not representable in this "
                          "128-bit constant-expression context");
 }
@@ -1206,7 +1213,8 @@ static uint32_t labeled_statement_head_parse(cc::Context *c)
             cc::attribute_list_parse(c, &la);
             if (c->labels[l].defined)
                 cc::report_error(c, loc, "redefinition of label '%.*s'",
-                                 CC_IDENTIFIER(c->labels[l].name));
+                                 cc::identifier_length(c->labels[l].name),
+                                 cc::identifier_string(c->labels[l].name));
             s = 0;
             n = cc::statement_new(c, cc::AstNodeLabel, loc, l, 0, s);
             c->labels[l].defined = n;
@@ -1234,9 +1242,9 @@ static uint32_t labeled_statement_head_parse(cc::Context *c)
             static constexpr const char *const g[] = {"pedantic", nullptr};
 
             if (!c->o->c2y)
-                CC_REPORT_EXTENSION_MICROSOFT(
-                    c, "...", "c2y-extensions", g, cc::tok(c)->loc,
-                    "case ranges are a C2y extension");
+                cc::report_extension(cc::at_token(c, "..."), "c2y-extensions",
+                                     g, cc::tok(c)->loc,
+                                     "case ranges are a C2y extension");
             cc::next(c);
             cc::statement_case_constant(c, &hi);
         }
@@ -1307,22 +1315,23 @@ static uint32_t labeled_statement_parse(cc::Context *c, bool sed)
     cc::id_list_init(c, &labels);
     do {
         last = cc::labeled_statement_head_parse(c);
-        named &= AST_NODE(last)->op == cc::AstNodeLabel;
+        named &= cc::node_at(c, last)->op == cc::AstNodeLabel;
         cc::id_list_append(&labels, last);
     } while (cc::token_at_label(c));
     c->se_direct = sed;
-    body = cc::labeled_statement_body_parse(c, AST_NODE(last)->loc);
-    if (AST_NODE(body)->op == cc::AstNodeBlock && AST_NODE(body)->aux == 1) {
+    body = cc::labeled_statement_body_parse(c, cc::node_at(c, last)->loc);
+    if (cc::node_at(c, body)->op == cc::AstNodeBlock &&
+        cc::node_at(c, body)->aux == 1) {
         /* Keep labeled declarations in the enclosing block, including all
 		 * declarators and their cleanup/stack lifetimes. */
-        for (uint32_t i = 0; i < AST_NODE(body)->c; i++)
-            cc::id_list_append(&labels, c->lists[AST_NODE(body)->b + i]);
+        for (uint32_t i = 0; i < cc::node_at(c, body)->c; i++)
+            cc::id_list_append(&labels, c->lists[cc::node_at(c, body)->b + i]);
     } else if (sed && named) {
         /* In a statement expression the value is the final expression,
 		 * with its labels emitted immediately before it. */
         cc::id_list_append(&labels, body);
     } else {
-        AST_NODE(last)->c = body;
+        cc::node_at(c, last)->c = body;
     }
     if (labels.size() == 1)
         return last;
@@ -1330,7 +1339,7 @@ static uint32_t labeled_statement_parse(cc::Context *c, bool sed)
         cc::statement_new(c, cc::AstNodeBlock, loc, 0,
                           cc::id_list_freeze(c, &labels), labels.size());
 
-    AST_NODE(n)->aux =
+    cc::node_at(c, n)->aux =
         1; /* synthetic label list, flattened by cc_compound_statement_item_parse */
     return n;
 }
@@ -1456,8 +1465,8 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
         cc::next(c);
         if (c->o->std != 89)
             cc::scope_open(c);
-        if (CC_RECOVERY_ARM(
-                c, &r)) { /* an error in the header: on with the body */
+        cc::recovery_save(c, &r);
+        if (VSETJMP(r.jb)) { /* an error in the header: on with the body */
             cc::recovery_restore(c, &r, cc::CcRecoveryForHead);
             init = cnd = step = 0;
             goto for_body;
@@ -1490,15 +1499,15 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
             step = cc::expr(c);
         cc::token_expect_close(c, lex::LexTokenRightParen, open, step);
     for_body:
-        CC_RECOVERY_POP(c, &r);
+        cc::recovery_pop(c, &r);
         c->in_loop++;
         c->cnd++, body = cc::statement_sub_parse(c), c->cnd--;
         c->in_loop--;
-        if (init && AST_NODE(init)->op == cc::AstNodeExpression &&
-            AST_NODE(init)
+        if (init && cc::node_at(c, init)->op == cc::AstNodeExpression &&
+            cc::node_at(c, init)
                 ->a) /* clang's ActOnForStmt: the first and third clauses */
-            cc::unused_set_only_check(c, AST_NODE(init)->a),
-                cc::unused_value_check(c, AST_NODE(init)->a, false);
+            cc::unused_set_only_check(c, cc::node_at(c, init)->a),
+                cc::unused_value_check(c, cc::node_at(c, init)->a, false);
         if (step)
             cc::unused_set_only_check(c, step);
         if (c->o->std != 89)
@@ -1523,25 +1532,25 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
             cc::token_expect_left_paren_fail(c, "switch");
         cc::next(c);
         cnd = cc::expr(c);
-        et = AST_NODE(cnd)->ty;
-        while (AST_NODE(cnd)->op == cc::AstNodeCast && AST_NODE(cnd)->a &&
-               !c->span[cnd].e &&
-               AST_TYPE_KIND(c, AST_NODE(AST_NODE(cnd)->a)->ty) ==
+        et = cc::node_at(c, cnd)->ty;
+        while (cc::node_at(c, cnd)->op == cc::AstNodeCast &&
+               cc::node_at(c, cnd)->a && !c->span[cnd].e &&
+               cc::type_kind(c, cc::node_at(c, cc::node_at(c, cnd)->a)->ty) ==
                    cc::AstTypeEnum)
-            cnd = AST_NODE(cnd)->a,
-            et = AST_NODE(cnd)
+            cnd = cc::node_at(c, cnd)->a,
+            et = cc::node_at(c, cnd)
                      ->ty; /* -Wswitch looks at the enum before promotion */
         cnd = cc::node_rvalue(c, cnd);
         cc::token_expect_close(c, lex::LexTokenRightParen, open, cnd);
-        if (!cc::type_is_integer(c, AST_NODE(cnd)->ty)) {
+        if (!cc::type_is_integer(c, cc::node_at(c, cnd)->ty)) {
             diag::Span r = cc::node_range(c, cnd);
 
             cc::report(
                 c, "error", loc, &r, 1, nullptr, 0,
                 "statement requires expression of integer type ('%s' invalid)",
-                cc::tyname(c, AST_NODE(cnd)->ty));
+                cc::tyname(c, cc::node_at(c, cnd)->ty));
         }
-        c->switch_ty = AST_NODE(cnd)->ty;
+        c->switch_ty = cc::node_at(c, cnd)->ty;
         c->in_switch++;
         {
             uint32_t sb = c->case_base;
@@ -1550,7 +1559,7 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
             c->case_base = c->cases.size();
             c->sw_default = false;
             c->cnd++, body = cc::statement_sub_parse(c), c->cnd--;
-            if (!c->sw_default && AST_TYPE_KIND(c, et) == cc::AstTypeEnum)
+            if (!c->sw_default && cc::type_kind(c, et) == cc::AstTypeEnum)
                 cc::statement_switch_enum_warn(c, et, cnd);
             if (!c->sw_default) {
                 cc::Value cv{};
@@ -1564,7 +1573,7 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
                     if (!hit) {
                         diag::Span r = cc::node_range(c, cnd);
 
-                        if (cc::type_is_signed(c, AST_NODE(cnd)->ty))
+                        if (cc::type_is_signed(c, cc::node_at(c, cnd)->ty))
                             cc::report(c, "warning", r.b, nullptr, 0, nullptr,
                                        0,
                                        "no case matching constant switch "
@@ -1609,7 +1618,7 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
         uint32_t e = 0;
         cc::AstQualifiedType rt = 0;
         if (c->fn) {
-            rt = AST_TYPE(c, c->syms[c->fn].ty)->base;
+            rt = cc::type_at(c, c->syms[c->fn].ty)->base;
         } else {
             rt = cc::type_basic(cc::AstTypeInt);
         }
@@ -1629,58 +1638,63 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
                 cc::musttail_return_check(c, operand, loc, musttail);
             e = cc::conversion_decay(c, operand);
             if (!cc::type_is_void(c, rt) &&
-                !cc::type_is_void(c, AST_NODE(e)->ty)) {
+                !cc::type_is_void(c, cc::node_at(c, e)->ty)) {
                 if (!(cc::type_is_record(c, rt) &&
                       !cc::type_is_complex(c, rt))) {
                     e = cc::conversion_apply_as(
                         c, e, rt, cc::CcConversionContextReturn, loc);
                 }
             } else if (!cc::type_is_void(c, rt) &&
-                       cc::type_is_void(c, AST_NODE(e)->ty) &&
-                       !(AST_NODE(e)->flags & cc::AstNodeFlagError)) {
+                       cc::type_is_void(c, cc::node_at(c, e)->ty) &&
+                       !(cc::node_at(c, e)->flags & cc::AstNodeFlagError)) {
                 diag::Span r = cc::node_range(c, e);
                 std::array<char, 256> f{};
 
                 snprintf(
                     f.data(), sizeof f, "%s",
-                    cc::tyname(c, AST_NODE(e)->ty)); /* tyname: one buffer */
+                    cc::tyname(c,
+                               cc::node_at(c, e)->ty)); /* tyname: one buffer */
                 cc::report(c, "error", r.b, &r, 1, nullptr, 0,
                            "returning '%s' from a function with incompatible "
                            "result type '%s'",
                            f.data(), cc::tyname(c, rt));
             } else if (cc::type_is_void(c, rt) &&
-                       !cc::type_is_void(c, AST_NODE(e)->ty) && c->fn &&
-                       !(AST_NODE(e)->flags & cc::AstNodeFlagError)) {
+                       !cc::type_is_void(c, cc::node_at(c, e)->ty) && c->fn &&
+                       !(cc::node_at(c, e)->flags & cc::AstNodeFlagError)) {
                 diag::Span r = cc::node_range(c, e);
 
                 cc::report_flag_error(
                     c, "return-mismatch", return_group, loc, &r, 1,
                     "void function '%.*s' should not return a value",
-                    CC_IDENTIFIER(c->syms[c->fn].name));
+                    cc::identifier_length(c->syms[c->fn].name),
+                    cc::identifier_string(c->syms[c->fn].name));
             } else if (cc::type_is_void(c, rt) && c->fn) /* (clang -pedantic) */
-                CC_REPORT_EXTENSION(
-                    c, "pedantic", NULL, loc,
+                cc::report_extension(
+                    c, "pedantic", nullptr, loc,
                     "void function '%.*s' should not return void expression",
-                    CC_IDENTIFIER(c->syms[c->fn].name));
+                    cc::identifier_length(c->syms[c->fn].name),
+                    cc::identifier_string(c->syms[c->fn].name));
         } else if (c->fn && !cc::type_is_void(c, rt) && !c->o->implicit_int) {
             cc::report_flag_error(
                 c, "return-mismatch", return_group, loc, nullptr, 0,
                 "non-void function '%.*s' should return a value",
-                CC_IDENTIFIER(c->syms[c->fn].name));
+                cc::identifier_length(c->syms[c->fn].name),
+                cc::identifier_string(c->syms[c->fn].name));
         }
-        if ((e && AST_NODE_IS_ERROR(e)) &&
+        if ((e && cc::node_is_error(c, e)) &&
             !cc::token_is(c, lex::LexTokenSemicolon)) [[unlikely]]
             cc::recovery_skip_semicolon(
                 c); /* clang: after an invalid expression, silently */
         else
             cc::token_expect_semicolon(c, "after return statement");
-        if (e && c->fn && !AST_NODE_IS_ERROR(e))
+        if (e && c->fn && !cc::node_is_error(c, e))
             cc::return_stack_address_check(c, e, false);
         if (c->fn && (c->syms[c->fn].flags & cc::AstSymbolFlagNoreturn))
             cc::report_warning(
                 c, "invalid-noreturn", true, nullptr, loc, nullptr, 0, nullptr,
                 0, "function '%.*s' declared 'noreturn' should not return",
-                CC_IDENTIFIER(c->syms[c->fn].name));
+                cc::identifier_length(c->syms[c->fn].name),
+                cc::identifier_string(c->syms[c->fn].name));
         return cc::statement_new(c, cc::AstNodeReturn, loc, e, 0, 0);
     }
     case cc::KW_goto:
@@ -1688,9 +1702,9 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
         if (cc::token_is(c, lex::LexTokenStar)) {
             uint32_t e = 0;
 
-            CC_REPORT_EXTENSION_MICROSOFT(
-                c, "*", "gnu-label-as-value", cc::warning_group_gnu,
-                cc::tok(c)->loc, "use of GNU indirect-goto extension");
+            cc::report_extension(cc::at_token(c, "*"), "gnu-label-as-value",
+                                 cc::warning_group_gnu, cc::tok(c)->loc,
+                                 "use of GNU indirect-goto extension");
             cc::next(c);
             e = cc::conversion_decay(c, cc::expr(c));
 
@@ -1748,7 +1762,7 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
         int er = c->errors;
         uint32_t e = cc::expr(c);
 
-        if (!AST_NODE_IS_ERROR(e) && c->errors == er)
+        if (!cc::node_is_error(c, e) && c->errors == er)
             [[likely]] { /* (an invalid expression: reported already) */
             bool cmp = !c->in_stmtexpr && cc::unused_comparison_check(c, e);
 
@@ -1757,13 +1771,14 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
             if (!sed)
                 cc::unused_set_only_check(c, e);
             if (!sed && !cmp &&
-                !(c->in_stmtexpr && AST_NODE(e)->op == cc::AstNodeBinary &&
-                  lex::token_is_comparison(AST_NODE(e)->aux) &&
-                  !(AST_NODE(e)->flags &
+                !(c->in_stmtexpr &&
+                  cc::node_at(c, e)->op == cc::AstNodeBinary &&
+                  lex::token_is_comparison(cc::node_at(c, e)->aux) &&
+                  !(cc::node_at(c, e)->flags &
                     (cc::AstNodeFlagParenthesized | cc::AstNodeFlagFromMacro))))
                 cc::unused_value_check(c, e, false);
         }
-        if (!cc::token_is(c, lex::LexTokenSemicolon) && AST_NODE_IS_ERROR(e))
+        if (!cc::token_is(c, lex::LexTokenSemicolon) && cc::node_is_error(c, e))
             [[unlikely]]
             cc::recovery_skip_semicolon(
                 c); /* clang: after an invalid expression, silently to the ';' */

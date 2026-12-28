@@ -19,7 +19,7 @@ CC_PRIVATE uint32_t builtin_x86_addcarry_build(cc::Context *c,
     uint32_t pre = 0;
     uint32_t assign = 0;
 
-    if (!CC_X86_64(c)) {
+    if (!cc::target_is_x86_64(c)) {
         cc::report_error(c, loc, "builtin '%s' requires an x86-64 target",
                          b->name);
         return cc::node_error_new(c, loc);
@@ -35,7 +35,7 @@ CC_PRIVATE uint32_t builtin_x86_addcarry_build(cc::Context *c,
             c, cc::conversion_decay(c, (*args)[i]),
             cc::builtin_signature_type(c, b->sig[i + 1]),
             cc::CcConversionContextArgument, loc);
-        if (AST_NODE_IS_ERROR(arg))
+        if (cc::node_is_error(c, arg))
             return cc::node_error_new(c, loc);
         saved[i] = cc::lowering_save(c, arg, &assign);
         pre = cc::lowering_sequence(c, pre, assign);
@@ -84,7 +84,7 @@ CC_PRIVATE uint32_t builtin_x86_instruction_build(cc::Context *c,
 
     while (row < count && strcmp(frontend::x86_instructions[row].name, b->name))
         row++;
-    if (!CC_X86_64(c)) {
+    if (!cc::target_is_x86_64(c)) {
         cc::report_error(c, loc, "builtin '%s' requires an x86-64 target",
                          b->name);
         return cc::node_error_new(c, loc);
@@ -152,9 +152,9 @@ CC_PRIVATE uint32_t builtin_wasm_function_test_build(cc::Context *c,
                          amount, static_cast<unsigned>(args->size()));
         return cc::node_error_new(c, loc);
     }
-    const cc::AstQualifiedType type = AST_NODE((*args)[0])->ty;
-    if (AST_TYPE_KIND(c, type) != cc::AstTypePointer ||
-        AST_TYPE_KIND(c, AST_TYPE(c, type)->base) != cc::AstTypeFunction) {
+    const cc::AstQualifiedType type = cc::node_at(c, (*args)[0])->ty;
+    if (cc::type_kind(c, type) != cc::AstTypePointer ||
+        cc::type_kind(c, cc::type_at(c, type)->base) != cc::AstTypeFunction) {
         cc::report_error(c, loc,
                          "used type '%s' where function pointer is required",
                          cc::tyname(c, type));
@@ -170,7 +170,7 @@ CC_PRIVATE bool builtin_is_noreturn(const cc::Context *c, const cc::Node *x)
     if (x->aux == cc::CcBuiltinWasm) {
         const uint32_t row = c->lists[x->b + x->c - 1];
         return frontend::wasm_builtins[static_cast<size_t>(
-                                           c->ipool[AST_NODE(row)->a])]
+                                           c->ipool[cc::node_at(c, row)->a])]
                    .form == frontend::WasmBuiltinForm::Throw;
     }
     return x->aux == cc::CcBuiltinUnreachable || x->aux == cc::CcBuiltinTrap;
@@ -197,8 +197,8 @@ static uint32_t x86_cpu_symbol(cc::Context *c, const char *name,
     uint32_t id = port::intern_copy(padded.data(), strlen(padded.data()));
     uint32_t s = cc::library_implicit_declare(c, id, loc, t);
     uint32_t n = cc::node_new(c, cc::AstNodeVariable, c->syms[s].ty, loc);
-    AST_NODE(n)->a = s;
-    AST_NODE(n)->flags = cc::AstNodeFlagLvalue;
+    cc::node_at(c, n)->a = s;
+    cc::node_at(c, n)->flags = cc::AstNodeFlagLvalue;
     return n;
 }
 
@@ -207,7 +207,7 @@ CC_PRIVATE uint32_t builtin_x86_cpu_build(cc::Context *c, const cc::Builtin *b,
 {
     cc::AstQualifiedType word = cc::type_basic(cc::AstTypeUnsignedInt);
     cc::AstQualifiedType i = cc::type_basic(cc::AstTypeInt);
-    if (!CC_X86_64(c)) {
+    if (!cc::target_is_x86_64(c)) {
         cc::report_error(c, loc, "builtin '%s' requires an x86-64 target",
                          b->name);
         return cc::node_error_new(c, loc);
@@ -220,20 +220,20 @@ CC_PRIVATE uint32_t builtin_x86_cpu_build(cc::Context *c, const cc::Builtin *b,
                            loc);
         uint32_t call = cc::node_new(c, cc::AstNodeCall,
                                      cc::type_basic(cc::AstTypeVoid), loc);
-        AST_NODE(call)->a = cc::conversion_decay(c, fn);
+        cc::node_at(c, call)->a = cc::conversion_decay(c, fn);
         return call;
     }
     uint32_t m = 0;
     if (args->size() == 1)
         m = (*args)[0];
-    while (m && (AST_NODE(m)->op == cc::AstNodeCast ||
-                 AST_NODE(m)->op == cc::AstNodeAddress))
-        m = AST_NODE(m)->a;
-    if (!m || AST_NODE(m)->op != cc::AstNodeString) {
+    while (m && (cc::node_at(c, m)->op == cc::AstNodeCast ||
+                 cc::node_at(c, m)->op == cc::AstNodeAddress))
+        m = cc::node_at(c, m)->a;
+    if (!m || cc::node_at(c, m)->op != cc::AstNodeString) {
         cc::report_error(c, loc, "expression is not a string literal");
         return cc::node_error_new(c, loc);
     }
-    const Cstr *text = &c->strs[AST_NODE(m)->a];
+    const Cstr *text = &c->strs[cc::node_at(c, m)->a];
     bool is = b->id == cc::CcBuiltinCpuIs;
     const X86CpuQuery *q = x86_cpu_query(text->s, is);
     if (!q) {
@@ -252,7 +252,7 @@ CC_PRIVATE uint32_t builtin_x86_cpu_build(cc::Context *c, const cc::Builtin *b,
     uint32_t at = cc::node_new_operands(
         c, cc::AstNodeIndex, word, loc, cc::conversion_decay(c, table),
         cc::node_integer_new(c, q->word, c->t_ptrdiff, loc));
-    AST_NODE(at)->flags = cc::AstNodeFlagLvalue;
+    cc::node_at(c, at)->flags = cc::AstNodeFlagLvalue;
     uint32_t value = cc::node_rvalue(c, at);
     if (is)
         return cc::node_binary_new(c, lex::LexTokenEqualEqual, i, value,
@@ -273,13 +273,13 @@ CC_PRIVATE uint32_t builtin_x86_stencil_build(cc::Context *c,
                                               cc::AstQualifiedType rt,
                                               uint32_t loc)
 {
-    if (!CC_X86_64(c)) {
+    if (!cc::target_is_x86_64(c)) {
         cc::report_error(c, loc, "builtin '%s' requires an x86-64 target",
                          b->name);
         return cc::node_error_new(c, loc);
     }
     /* (a wrong number of arguments: the call has reported it) */
-    if (args->size() != AST_TYPE(c, cc::builtin_type(c, b))->n)
+    if (args->size() != cc::type_at(c, cc::builtin_type(c, b))->n)
         return cc::node_error_new(c, loc);
     /* (one whose instruction is a body of builtin-body.cpp: that body) */
     uint32_t body = cc::x86_header_call_build(c, b->name, strlen(b->name),
@@ -311,14 +311,15 @@ CC_PRIVATE uint32_t lane_generic_build(cc::Context *c, const char *name,
         uint32_t a = cc::conversion_decay(c, value);
         cc::id_list_append(
             &args, cc::conversion_apply(
-                       c, a, cc::ast_type_unqualified(AST_NODE(a)->ty)));
+                       c, a, cc::ast_type_unqualified(cc::node_at(c, a)->ty)));
     }
-    cc::AstQualifiedType t = cc::ast_type_unqualified(AST_NODE(args[0])->ty);
+    cc::AstQualifiedType t =
+        cc::ast_type_unqualified(cc::node_at(c, args[0])->ty);
     cc::AstQualifiedType element = t;
     unsigned width = 0;
     if (cc::type_is_vector(c, t)) {
         width = static_cast<unsigned>(cc::type_size(c, t));
-        element = AST_TYPE(c, t)->base;
+        element = cc::type_at(c, t)->base;
     }
     char kind = 'f';
     if (cc::type_is_integer(c, element))
@@ -344,7 +345,7 @@ CC_PRIVATE uint32_t lane_generic_build(cc::Context *c, const char *name,
     }
     auto bytes = static_cast<unsigned>(cc::type_size(c, element));
     const cc::Builtin *found = nullptr;
-    if (CC_X86_64(c))
+    if (cc::target_is_x86_64(c))
         found = cc::builtin_stencil_named(shaped.data());
     /* a scalar's square root with no stencil (x87's long double:
        llvm-libc's fputil::sqrt<long double> in V8): the target's own square
@@ -352,8 +353,8 @@ CC_PRIVATE uint32_t lane_generic_build(cc::Context *c, const char *name,
        does not */
     if (!found && !width && n == 1 &&
         !strcmp(name, "__builtin_elementwise_sqrt") &&
-        cc::type_is_float(c, t) && (CC_X86_64(c) || bytes < 16) &&
-        AST_TYPE_KIND(c, t) != cc::AstTypeFloat128) {
+        cc::type_is_float(c, t) && (cc::target_is_x86_64(c) || bytes < 16) &&
+        cc::type_kind(c, t) != cc::AstTypeFloat128) {
         cc::IdList one;
         cc::id_list_init(c, &one);
         cc::id_list_append(&one, args[0]);
@@ -401,7 +402,7 @@ CC_PRIVATE uint32_t builtin_x86_pcmpstr_build(cc::Context *c,
         count = 3;
     }
     I128 imm = 0;
-    if (!CC_X86_64(c)) {
+    if (!cc::target_is_x86_64(c)) {
         cc::report_error(c, loc, "'%s' requires an x86-64 target", b->name);
         return cc::node_error_new(c, loc);
     }
@@ -487,20 +488,20 @@ CC_PRIVATE uint32_t builtin_x86_simd_build(cc::Context *c, const cc::Builtin *b,
     std::array<uint32_t, 2> saved;
     std::array<uint32_t, 2> pre;
     for (unsigned i = 0; i < 2; i++) {
-        cc::AstQualifiedType t = AST_NODE((*args)[i])->ty;
+        cc::AstQualifiedType t = cc::node_at(c, (*args)[i])->ty;
         uint32_t sym = cc::symbol_new(c, cc::AstSymbolVariable, 0, t, loc);
         c->syms[sym].sc = cc::AstStorageAuto;
         saved[i] = cc::node_new(c, cc::AstNodeVariable, t, loc);
-        AST_NODE(saved[i])->a = sym;
-        AST_NODE(saved[i])->flags = cc::AstNodeFlagLvalue;
+        cc::node_at(c, saved[i])->a = sym;
+        cc::node_at(c, saved[i])->flags = cc::AstNodeFlagLvalue;
         pre[i] = cc::node_new_operands(c, cc::AstNodeAssign, t, loc, saved[i],
                                        (*args)[i]);
     }
     uint32_t sym = cc::symbol_new(c, cc::AstSymbolVariable, 0, vt, loc);
     c->syms[sym].sc = cc::AstStorageAuto;
     uint32_t out = cc::node_new(c, cc::AstNodeVariable, vt, loc);
-    AST_NODE(out)->a = sym;
-    AST_NODE(out)->flags = cc::AstNodeFlagLvalue;
+    cc::node_at(c, out)->a = sym;
+    cc::node_at(c, out)->flags = cc::AstNodeFlagLvalue;
     uint32_t result =
         cc::cast_insert(c, cc::node_rvalue(c, out), rt, cc::AstCastNop);
     for (unsigned i = 16 / cc::type_size(c, et); i--;) {

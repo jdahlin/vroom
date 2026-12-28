@@ -31,8 +31,8 @@ CC_PRIVATE uint32_t bitint_node_new_words(cc::Context *c, const uint32_t *a,
                                           cc::AstQualifiedType t, uint32_t loc)
 {
     uint32_t n = cc::node_new(c, cc::AstNodeBitintNumber, t, loc);
-    AST_NODE(n)->b = static_cast<uint32_t>(cc::type_size(c, t) / 4);
-    AST_NODE(n)->a = cc::bitint_words_store(c, a, AST_NODE(n)->b);
+    cc::node_at(c, n)->b = static_cast<uint32_t>(cc::type_size(c, t) / 4);
+    cc::node_at(c, n)->a = cc::bitint_words_store(c, a, cc::node_at(c, n)->b);
     return n;
 }
 CC_PRIVATE uint32_t bitint_node_new_integer(cc::Context *c, I128 value,
@@ -202,7 +202,7 @@ static bool bitint_to_float(cc::Context *c, const cc::Value *a,
         v->f = common::softfloat_to_double(v->q);
         return true;
     }
-    int k = AST_TYPE_KIND(c, to), p = k == cc::AstTypeFloat      ? 23
+    int k = cc::type_kind(c, to), p = k == cc::AstTypeFloat      ? 23
                                       : k == cc::AstTypeFloat16  ? 10
                                       : k == cc::AstTypeBfloat16 ? 7
                                                                  : 52;
@@ -306,7 +306,7 @@ CC_PRIVATE bool bitint_conversion_is_exact(cc::Context *c, const cc::Value *v,
     if (cc::type_is_integer(c, to)) {
         unsigned limit = cc::type_integer_bits(c, to);
         bool sign = cc::type_is_signed(c, to);
-        if (AST_TYPE_KIND(c, to) == cc::AstTypeBool)
+        if (cc::type_kind(c, to) == cc::AstTypeBool)
             exact = bits <= 1;
         else if (neg && !sign)
             exact = false;
@@ -320,7 +320,7 @@ CC_PRIVATE bool bitint_conversion_is_exact(cc::Context *c, const cc::Value *v,
         } else
             exact = bits <= limit;
     } else if (cc::type_is_float(c, to)) {
-        int k = AST_TYPE_KIND(c, to);
+        int k = cc::type_kind(c, to);
         unsigned precision = 0;
         if (k == cc::AstTypeFloat16) {
             precision = 11;
@@ -396,7 +396,7 @@ CC_PRIVATE char *bitint_value_format(cc::Context *c, const cc::Value *v,
  * needs new words is folded by cc_bitint_node_fold during parser construction. */
 CC_PRIVATE bool bitint_read_eval(cc::Context *c, uint32_t n, cc::Value *v)
 {
-    const cc::Node *x = AST_NODE(n);
+    const cc::Node *x = cc::node_at(c, n);
     cc::Value a{}, b{};
     if (x->op == cc::AstNodeBitintNumber) {
         if (!x->b || x->a > c->nlist || x->b > c->nlist - x->a)
@@ -415,12 +415,13 @@ CC_PRIVATE bool bitint_read_eval(cc::Context *c, uint32_t n, cc::Value *v)
     if (x->op == cc::AstNodeCast && cc::constant_eval(c, x->a, &a) &&
         a.kind == cc::CcValueBitint) {
         if (x->aux == cc::AstCastNop && cc::type_is_bitint(c, x->ty) &&
-            AST_NODE(x->a)->ty == x->ty) {
+            cc::node_at(c, x->a)->ty == x->ty) {
             *v = a;
             return true;
         }
         if (x->aux == cc::AstCastIntegerToFloat && cc::type_is_float(c, x->ty))
-            return cc::bitint_to_float(c, &a, AST_NODE(x->a)->ty, x->ty, v);
+            return cc::bitint_to_float(c, &a, cc::node_at(c, x->a)->ty, x->ty,
+                                       v);
         if (x->aux == cc::AstCastBool) {
             *v =
                 VCC_LITERAL(cc::Value, .kind = cc::CcValueInteger, .ice = a.ice,
@@ -444,7 +445,7 @@ CC_PRIVATE bool bitint_read_eval(cc::Context *c, uint32_t n, cc::Value *v)
         cc::constant_eval(c, x->a, &a) && cc::constant_eval(c, x->b, &b) &&
         a.kind == cc::CcValueBitint && b.kind == cc::CcValueBitint &&
         a.nbig == b.nbig) {
-        bool sa = cc::type_is_signed(c, AST_NODE(x->a)->ty),
+        bool sa = cc::type_is_signed(c, cc::node_at(c, x->a)->ty),
              na = sa && (c->lists[a.big + a.nbig - 1] >> 31),
              nb = sa && (c->lists[b.big + b.nbig - 1] >> 31);
         int cmp = 0;
@@ -488,16 +489,16 @@ CC_PRIVATE bool bitint_read_eval(cc::Context *c, uint32_t n, cc::Value *v)
 }
 CC_PRIVATE uint32_t bitint_node_fold(cc::Context *c, uint32_t node_index)
 {
-    const cc::Node *x = AST_NODE(node_index);
+    const cc::Node *x = cc::node_at(c, node_index);
     cc::AstQualifiedType to = x->ty;
     bool large = cc::type_is_bitint(c, to);
     cc::Value a{}, b{}, v{};
     if (x->op != cc::AstNodeCast && x->op != cc::AstNodeUnary &&
         x->op != cc::AstNodeBinary)
         return node_index;
-    if (!large && !cc::type_is_bitint(c, AST_NODE(x->a)->ty) &&
+    if (!large && !cc::type_is_bitint(c, cc::node_at(c, x->a)->ty) &&
         (x->op != cc::AstNodeBinary ||
-         !cc::type_is_bitint(c, AST_NODE(x->b)->ty)))
+         !cc::type_is_bitint(c, cc::node_at(c, x->b)->ty)))
         return node_index;
     bool grammar = cc::constexpr_initializer_is_ok(c, x->a) &&
                    (x->op != cc::AstNodeBinary ||
@@ -505,8 +506,9 @@ CC_PRIVATE uint32_t bitint_node_fold(cc::Context *c, uint32_t node_index)
     if (cc::bitint_read_eval(c, node_index, &v) &&
         v.kind == cc::CcValueInteger) {
         uint32_t result = cc::node_integer_new(c, v.i, to, x->loc);
-        AST_NODE(result)->aux |= (!v.ice ? cc::AstNumberNotIce : 0) |
-                                 (!grammar ? cc::AstNumberNotConstexpr : 0);
+        cc::node_at(c, result)->aux |=
+            (!v.ice ? cc::AstNumberNotIce : 0) |
+            (!grammar ? cc::AstNumberNotConstexpr : 0);
         return result;
     }
     if (!large || !cc::constant_eval(c, x->a, &a) ||
@@ -519,13 +521,13 @@ CC_PRIVATE uint32_t bitint_node_fold(cc::Context *c, uint32_t node_index)
         cc::report_fatal(c, x->loc, "out of memory");
     uint32_t *l = buf, *r = l + n, *out = r + n, *scratch = out + n;
     if (a.kind != cc::CcValueFloat)
-        cc::bitint_operand_load(c, l, n, &a, AST_NODE(x->a)->ty);
+        cc::bitint_operand_load(c, l, n, &a, cc::node_at(c, x->a)->ty);
     bool ok = true, ice = a.ice;
     if (x->op == cc::AstNodeCast && a.kind == cc::CcValueFloat) {
         bool valid = cc::bitint_from_float(
             out, n, cc::type_integer_bits(c, to), cc::type_is_signed(c, to),
             a.ld ? a.q : common::softfloat_of_double(a.f));
-        ice = AST_NODE(x->a)->op == cc::AstNodeFloatNumber && valid;
+        ice = cc::node_at(c, x->a)->op == cc::AstNodeFloatNumber && valid;
         grammar &= valid;
     } else if (x->op == cc::AstNodeCast)
         memcpy(out, l, n * 4);
@@ -548,7 +550,7 @@ CC_PRIVATE uint32_t bitint_node_fold(cc::Context *c, uint32_t node_index)
                (b.kind != cc::CcValueInteger && b.kind != cc::CcValueBitint))
         ok = false;
     else {
-        cc::bitint_operand_load(c, r, n, &b, AST_NODE(x->b)->ty);
+        cc::bitint_operand_load(c, r, n, &b, cc::node_at(c, x->b)->ty);
         ice &= b.ice;
         switch (x->aux) {
         case lex::LexTokenPlus:
@@ -642,7 +644,7 @@ CC_PRIVATE uint32_t bitint_node_fold(cc::Context *c, uint32_t node_index)
         } else if (x->op == cc::AstNodeBinary && x->aux == lex::LexTokenSlash) {
             /* Division above uses magnitudes; a positive result with the sign bit
       set is the signed-minimum / -1 overflow. */
-            overflow = cc::type_is_signed(c, AST_NODE(x->a)->ty) &&
+            overflow = cc::type_is_signed(c, cc::node_at(c, x->a)->ty) &&
                        a.kind == cc::CcValueBitint &&
                        (c->lists[a.big + a.nbig - 1] >> 31) &&
                        b.kind == cc::CcValueBitint &&
@@ -658,16 +660,19 @@ CC_PRIVATE uint32_t bitint_node_fold(cc::Context *c, uint32_t node_index)
     if (ok) {
         cc::bitint_result_store(c, &v, out, n, to, ice);
         result = cc::node_new(c, cc::AstNodeBitintNumber, to, x->loc);
-        AST_NODE(result)->a = v.big;
-        AST_NODE(result)->b = v.nbig;
-        AST_NODE(result)->aux = (!ice ? cc::AstNumberNotIce : 0) |
-                                (!grammar ? cc::AstNumberNotConstexpr : 0);
+        cc::node_at(c, result)->a = v.big;
+        cc::node_at(c, result)->b = v.nbig;
+        cc::node_at(c, result)->aux =
+            (!ice ? cc::AstNumberNotIce : 0) |
+            (!grammar ? cc::AstNumberNotConstexpr : 0);
         if (overflow) {
-            AST_NODE(result)->flags |= cc::AstNodeFlagOverflowReported;
+            cc::node_at(c, result)->flags |= cc::AstNodeFlagOverflowReported;
             if (!c->dead && !c->unevaluated &&
-                !(AST_NODE(x->a)->flags & cc::AstNodeFlagOverflowReported) &&
+                !(cc::node_at(c, x->a)->flags &
+                  cc::AstNodeFlagOverflowReported) &&
                 (x->op != cc::AstNodeBinary ||
-                 !(AST_NODE(x->b)->flags & cc::AstNodeFlagOverflowReported))) {
+                 !(cc::node_at(c, x->b)->flags &
+                   cc::AstNodeFlagOverflowReported))) {
                 char *value = cc::bitint_value_format(c, &v, to);
                 cc::report_warning(
                     c, "integer-overflow", true, nullptr, x->loc, nullptr, 0,

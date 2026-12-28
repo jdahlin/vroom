@@ -42,9 +42,6 @@
 #define CC_PRIVATE
 #endif
 
-#define CC_IDENTIFIER(id)                                                      \
-    cc::identifier_length((uint32_t)(id)), cc::identifier_string((uint32_t)(id))
-
 namespace cc
 {
 
@@ -62,9 +59,6 @@ struct BasicTypeLayout {
     uint8_t size, align;
 };
 
-#define AST_TYPE(c, t) (&(c)->types.ty[cc::ast_type_index(t)])
-#define AST_TYPE_KIND(c, t) ((c)->types.ty[cc::ast_type_index(t)].kind)
-
 /* ---------------- tokens ---------------- */
 
 /* per keyword id: a keyword in gnu11, starts a type name, starts a declaration */
@@ -77,10 +71,33 @@ enum {
 /* ordinary identifiers and tags; the sym's kind tells which */
 enum { CcSymbolNamespaceTag = 16 };
 
-#define AST_NODE(i) (&c->nodes[i])
-#define AST_NODE_IS_ERROR(n)                                                   \
-    (AST_NODE(n)->flags &                                                      \
-     cc::AstNodeFlagError) /* an error node: say nothing more about it */
+/* node i of the unit */
+inline cc::Node *node_at(cc::Unit *c, uint32_t i)
+{
+    return &c->nodes[i];
+}
+inline const cc::Node *node_at(const cc::Unit *c, uint32_t i)
+{
+    return &c->nodes[i];
+}
+/* the type t without its qualifiers, and its kind */
+inline cc::Ctype *type_at(cc::Unit *c, cc::AstQualifiedType t)
+{
+    return &c->types.ty[cc::ast_type_index(t)];
+}
+inline const cc::Ctype *type_at(const cc::Unit *c, cc::AstQualifiedType t)
+{
+    return &c->types.ty[cc::ast_type_index(t)];
+}
+inline int type_kind(const cc::Unit *c, cc::AstQualifiedType t)
+{
+    return cc::type_at(c, t)->kind;
+}
+/* an error node: say nothing more about it */
+inline bool node_is_error(const cc::Unit *c, uint32_t n)
+{
+    return cc::node_at(c, n)->flags & cc::AstNodeFlagError;
+}
 
 /* lists: append to a temporary vector, then freeze into c->lists */
 using IdList =
@@ -263,8 +280,8 @@ struct Declarator {
 
 /* the declarator op stack (shared, nested declarators push and pop) */
 inline constexpr auto CC_DECLARATOR_OPERATIONS_MAX = 1u << 20;
-#define CC_MEMBER_FIND_DEPTH_MAX                                               \
-    256 /* nested anonymous members cc_member_find follows */
+/* nested anonymous members cc_member_find follows */
+inline constexpr int CC_MEMBER_FIND_DEPTH_MAX = 256;
 
 /* ---------------- struct / union / enum bodies ---------------- */
 
@@ -300,11 +317,11 @@ replay_type_function(cc::Context *c, cc::AstQualifiedType ret,
 CC_PRIVATE void replay_type_new_log(cc::Context *c, uint32_t idx);
 CC_PRIVATE void replay_tag_write_log(cc::Context *c, uint32_t ti);
 /* a write to tag ti (or its record type) after its creation: replay.c's provenance must see it */
-#define CC_REPLAY_TAG_WRITE_LOG(c, ti)                                         \
-    do {                                                                       \
-        if (c->dr != NULL) [[unlikely]]                                        \
-            cc::replay_tag_write_log((c), (ti));                               \
-    } while (0)
+inline void replay_tag_write(cc::Context *c, uint32_t ti)
+{
+    if (c->dr) [[unlikely]]
+        cc::replay_tag_write_log(c, ti);
+}
 CC_PRIVATE void replay_region_begin(cc::Context *c);
 CC_PRIVATE void replay_region_end(cc::Context *c);
 /* diag.c */
@@ -340,32 +357,13 @@ CC_PRIVATE VFORMAT(5, 6) void report_extension(cc::Context *c, const char *flag,
                                                ...);
 extern const char *const warning_group_gnu[];      /* { "gnu", "pedantic" } */
 extern const char *const warning_group_pedantic[]; /* { "pedantic" } */
-/* an cc_report_extension that costs a load and a test while it is off */
-#define CC_REPORT_EXTENSION(c, flag, groups, loc, ...)                         \
-    do {                                                                       \
-        if (cc::extension_is_enabled(c, flag, groups)) [[unlikely]]            \
-            cc::report_extension((c), (flag), (groups), (loc), __VA_ARGS__);   \
-    } while (0)
-/* ... at a token spelled ms (from a macro: the caret at the invocation, the notes at the body) */
-#define CC_REPORT_EXTENSION_MICROSOFT(c, ms, flag, groups, loc, ...)           \
-    do {                                                                       \
-        if (cc::extension_is_enabled(c, flag, groups)) [[unlikely]] {          \
-            (c)->dms = (ms);                                                   \
-            cc::report_extension((c), (flag), (groups), (loc), __VA_ARGS__);   \
-        }                                                                      \
-    } while (0)
-/* ... the token at loc (from the source, not a macro: tf its flags) with a fix-it removing it */
-#define CC_REPORT_EXTENSION_DELETE(c, ms, tf, flag, groups, loc, ...)          \
-    do {                                                                       \
-        if (cc::extension_is_enabled(c, flag, groups)) [[unlikely]] {          \
-            (c)->dms = (ms);                                                   \
-            if (!((tf) & pp::PpTokenFlagFromMacro))                            \
-                (c)->dfx = VCC_LITERAL(diag::Fixit, (loc),                     \
-                                       (loc) + (uint32_t)strlen(ms), "",       \
-                                       diag::ApplicabilityMachine);            \
-            cc::report_extension((c), (flag), (groups), (loc), __VA_ARGS__);   \
-        }                                                                      \
-    } while (0)
+/* the context, for a report_extension at a token spelled `spelling` (from a macro: the caret at the invocation, the
+   notes at the body) */
+inline cc::Context *at_token(cc::Context *c, const char *spelling)
+{
+    c->dms = spelling;
+    return c;
+}
 CC_PRIVATE void report_flag_error(cc::Context *c, const char *flag,
                                   const char *const *groups, uint32_t loc,
                                   const diag::Span *r, int nr, const char *fmt,
@@ -394,6 +392,15 @@ CC_PRIVATE VFORMAT(10,
 CC_PRIVATE const char *identifier_name(uint32_t id, int *len);
 CC_PRIVATE int identifier_length(uint32_t id);
 CC_PRIVATE const char *identifier_string(uint32_t id);
+/* ... of a keyword, whose number is its identifier */
+inline int identifier_length(int keyword)
+{
+    return cc::identifier_length(static_cast<uint32_t>(keyword));
+}
+inline const char *identifier_string(int keyword)
+{
+    return cc::identifier_string(static_cast<uint32_t>(keyword));
+}
 /* type.c */
 extern const common::IndexedTable<cc::BasicTypeLayout, cc::AstTypePointer>
     basic_types;
@@ -559,8 +566,10 @@ static inline VALWAYS_INLINE void token_expect_match(cc::Context *c, int k,
 enum { CcRecoveryBlock, CcRecoveryTopLevel, CcRecoveryForHead };
 CC_PRIVATE void recovery_restore(cc::Context *c, cc::RecoveryPoint *r,
                                  int mode);
-#define CC_RECOVERY_ARM(c, r) (cc::recovery_save(c, r), VSETJMP((r)->jb))
-#define CC_RECOVERY_POP(c, r) ((c)->rec = (r)->prev)
+inline void recovery_pop(cc::Context *c, const cc::RecoveryPoint *r)
+{
+    c->rec = r->prev;
+}
 static inline VALWAYS_INLINE void token_expect(cc::Context *c, int kind,
                                                const char *what);
 CC_PRIVATE bool token_expect_semicolon(cc::Context *c, const char *after);
@@ -905,25 +914,51 @@ static inline void attribute_list_parse(cc::Context *c, Attrs *a);
 static inline bool attribute_is_empty(const Attrs *a);
 /* the data model: LP64, but ILP32 for wasm32 (long and pointers 4 bytes) and
    LLP64 for Windows x64 (long 4 bytes, pointers 8: size_t is unsigned long long) */
-#define CC_ILP32(c) ((c)->o->target == pp::PpWasm32)
-#define CC_LLP64(c) ((c)->o->target == pp::PpWin64)
-#define CC_LONG32(c) (CC_ILP32(c) || CC_LLP64(c)) /* long is 4 bytes */
-#define CC_PTRSIZE(c) (CC_ILP32(c) ? 4u : 8u)
+inline bool target_is_ilp32(const cc::Unit *c)
+{
+    return c->o->target == pp::PpWasm32;
+}
+inline bool target_is_llp64(const cc::Unit *c)
+{
+    return c->o->target == pp::PpWin64;
+}
+inline bool long_is_4_bytes(const cc::Unit *c)
+{
+    return cc::target_is_ilp32(c) || cc::target_is_llp64(c);
+}
+inline uint32_t pointer_size(const cc::Unit *c)
+{
+    return cc::target_is_ilp32(c) ? 4 : 8;
+}
 /* WebAssembly, either width */
-#define CC_WASM(c) pp::target_is_wasm((c)->o->target)
+inline bool target_is_wasm(const cc::Unit *c)
+{
+    return pp::target_is_wasm(c->o->target);
+}
 /* the 64-bit integer type: long, or long long where long is 32 bits */
-#define CC_I64(c, uns)                                                         \
-    (CC_LONG32(c)                                                              \
-         ? ((uns) ? cc::AstTypeUnsignedLongLong : cc::AstTypeLongLong)         \
-         : ((uns) ? cc::AstTypeUnsignedLong : cc::AstTypeLong))
+inline int integer_64_kind(const cc::Unit *c, bool is_unsigned)
+{
+    if (cc::long_is_4_bytes(c))
+        return is_unsigned ? cc::AstTypeUnsignedLongLong : cc::AstTypeLongLong;
+    return is_unsigned ? cc::AstTypeUnsignedLong : cc::AstTypeLong;
+}
 /* the integer type as wide as a pointer (intptr_t; size_t and ptrdiff_t are c->t_size, c->t_ptrdiff) */
-#define CC_INTPTR(c, uns)                                                      \
-    (CC_LLP64(c) ? ((uns) ? cc::AstTypeUnsignedLongLong : cc::AstTypeLongLong) \
-                 : ((uns) ? cc::AstTypeUnsignedLong : cc::AstTypeLong))
+inline int integer_pointer_kind(const cc::Unit *c, bool is_unsigned)
+{
+    if (cc::target_is_llp64(c))
+        return is_unsigned ? cc::AstTypeUnsignedLongLong : cc::AstTypeLongLong;
+    return is_unsigned ? cc::AstTypeUnsignedLong : cc::AstTypeLong;
+}
 /* the x86-64 CPU (x86-64 Linux or Windows x64): builtins, target attributes, x87 long double */
-#define CC_X86_64(c) pp::target_is_x86_64((c)->o->target)
+inline bool target_is_x86_64(const cc::Unit *c)
+{
+    return pp::target_is_x86_64(c->o->target);
+}
 /* Windows x64 (MinGW-w64): the OS and its ABI defaults (ms_abi, MS bit-fields, va_list char *) */
-#define CC_WIN64(c) ((c)->o->target == pp::PpWin64)
+inline bool target_is_win64(const cc::Unit *c)
+{
+    return c->o->target == pp::PpWin64;
+}
 CC_PRIVATE void attribute_merge(Attrs *to, const Attrs *from);
 /* flow.c: reach.c */
 struct ReachState {
@@ -1093,18 +1128,19 @@ static inline bool type_kind_is_float(int k)
    binary128's layout (include/common/softfloat.h) */
 static inline bool type_is_float128(cc::Context *c, cc::AstQualifiedType t)
 {
-    return (AST_TYPE_KIND(c, t) == cc::AstTypeLongDouble &&
+    return (cc::type_kind(c, t) == cc::AstTypeLongDouble &&
             c->types.ty[cc::ast_type_index(t)].size == 16) ||
-           AST_TYPE_KIND(c, t) == cc::AstTypeFloat128;
+           cc::type_kind(c, t) == cc::AstTypeFloat128;
 }
 /* Fraction bits for long double: binary64 on Darwin and MSVC, x87 on
    x86-64 MinGW and Linux, binary128 on arm64 Linux. */
 static inline int float_precision_bits(cc::Context *c, cc::AstQualifiedType t)
 {
-    if (AST_TYPE_KIND(c, t) == cc::AstTypeLongDouble &&
+    if (cc::type_kind(c, t) == cc::AstTypeLongDouble &&
         c->types.ty[cc::ast_type_index(t)].size == 8)
         return 52;
-    return CC_X86_64(c) && AST_TYPE_KIND(c, t) == cc::AstTypeLongDouble
+    return cc::target_is_x86_64(c) &&
+                   cc::type_kind(c, t) == cc::AstTypeLongDouble
                ? VSOFTFLOAT_X87_80
                : 112;
 }
@@ -1143,6 +1179,17 @@ static inline VALWAYS_INLINE void token_fetch(cc::Context *c, pp::Ptok *t)
 static inline pp::Ptok *tok(cc::Context *c)
 {
     return &c->tk[0];
+}
+/* at_token for the current token, with a fix-it removing it when it is from the source, not a macro */
+inline cc::Context *at_removable_token(cc::Context *c, const char *spelling)
+{
+    const pp::Ptok *token = cc::tok(c);
+    if (!(token->flags & pp::PpTokenFlagFromMacro))
+        c->dfx =
+            VCC_LITERAL(diag::Fixit, token->loc,
+                        token->loc + static_cast<uint32_t>(strlen(spelling)),
+                        "", diag::ApplicabilityMachine);
+    return cc::at_token(c, spelling);
 }
 
 /* clang's nullability qualifiers: no meaning for code generation */
@@ -1230,7 +1277,7 @@ static inline VALWAYS_INLINE void token_expect_close(cc::Context *c, int k,
 {
     if (c->tk[0].kind == k) [[likely]]
         cc::next(c);
-    else if (AST_NODE_IS_ERROR(e))
+    else if (cc::node_is_error(c, e))
         cc::recovery_skip_close(c, k);
     else
         cc::recovery_expect_match_fail(c, k, open);
@@ -1285,35 +1332,35 @@ static inline bool uninitialized_is_tracked(cc::Context *c,
                                             cc::AstQualifiedType t)
 {
     t = cc::canon(c, t);
-    if (AST_TYPE(c, t)->flags & cc::AstTypeFlagAtomic)
+    if (cc::type_at(c, t)->flags & cc::AstTypeFlagAtomic)
         return false;
     /* (records: clang tracks them in C, not an empty one) */
     return cc::type_is_scalar(c, t) ||
-           AST_TYPE_KIND(c, t) == cc::AstTypeVector ||
+           cc::type_kind(c, t) == cc::AstTypeVector ||
            (cc::type_is_record(c, t) && cc::type_complete(c, t) &&
             cc::type_size(c, t) > 0);
 }
 
 static inline uint32_t conversion_decay(cc::Context *c, uint32_t n)
 {
-    cc::AstQualifiedType t = AST_NODE(n)->ty;
-    int k = AST_TYPE_KIND(c, t);
+    cc::AstQualifiedType t = cc::node_at(c, n)->ty;
+    int k = cc::type_kind(c, t);
 
-    if (AST_NODE(n)->op == cc::AstNodeIndex) [[unlikely]]
+    if (cc::node_at(c, n)->op == cc::AstNodeIndex) [[unlikely]]
         cc::array_bounds_warn(c, n,
                               false); /* returns at once for anything else */
 
     if (k != cc::AstTypeArray && k != cc::AstTypeFunction &&
-        !(AST_TYPE(c, t)->flags & cc::AstTypeFlagAtomic)) [[likely]]
+        !(cc::type_at(c, t)->flags & cc::AstTypeFlagAtomic)) [[likely]]
         return n;
     return cc::conversion_decay_slow(c, n, t, k);
 }
 
-/* the value type of an _Atomic(AST_TYPE) (AST_TYPE, qualifiers kept); anything else unchanged */
+/* the value type of an _Atomic(T) (T, qualifiers kept); anything else unchanged */
 static inline cc::AstQualifiedType type_unatomic(cc::Context *c,
                                                  cc::AstQualifiedType t)
 {
-    const cc::Ctype *x = AST_TYPE(c, t);
+    const cc::Ctype *x = cc::type_at(c, t);
 
     if (x->flags & cc::AstTypeFlagAtomic) {
         return cc::ast_qualified_type(x->n, cc::ast_type_qualifiers(t));
@@ -1324,12 +1371,13 @@ static inline cc::AstQualifiedType type_unatomic(cc::Context *c,
 static inline uint32_t conversion_apply(cc::Context *c, uint32_t n,
                                         cc::AstQualifiedType to)
 {
-    if ((AST_NODE(n)->flags & cc::AstNodeFlagLvalue) &&
-        (AST_TYPE(c, AST_NODE(n)->ty)->flags & cc::AstTypeFlagAtomic) &&
-        cc::atomic_wide_type_is_wide(c, AST_NODE(n)->ty))
+    if ((cc::node_at(c, n)->flags & cc::AstNodeFlagLvalue) &&
+        (cc::type_at(c, cc::node_at(c, n)->ty)->flags &
+         cc::AstTypeFlagAtomic) &&
+        cc::atomic_wide_type_is_wide(c, cc::node_at(c, n)->ty))
         n = cc::atomic_wide_load_build(c, n);
     to = cc::ast_type_unqualified(to);
-    if (cc::ast_type_index(cc::canon(c, AST_NODE(n)->ty)) ==
+    if (cc::ast_type_index(cc::canon(c, cc::node_at(c, n)->ty)) ==
             cc::ast_type_index(cc::canon(c, to)) &&
         !cc::node_bitfield(c, n))
         return n;
@@ -1389,10 +1437,10 @@ static inline uint32_t typedef_sugar_declared(cc::Context *c, uint32_t td,
 
     if (!td || cc::ast_type_unqualified(t) == cc::ast_type_unqualified(dsty))
         return td;
-    k = AST_TYPE_KIND(c, t);
+    k = cc::type_kind(c, t);
     if ((k == cc::AstTypeFunction || k == cc::AstTypeArray ||
          k == cc::AstTypePointer) &&
-        cc::ast_type_unqualified(AST_TYPE(c, t)->base) ==
+        cc::ast_type_unqualified(cc::type_at(c, t)->base) ==
             cc::ast_type_unqualified(dsty))
         return td;
     return 0;

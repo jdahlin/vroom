@@ -23,14 +23,14 @@ CC_PRIVATE uint32_t node_new(cc::Context *c, int op, cc::AstQualifiedType ty,
 /* the character range of n for a diagnostic (implicit conversions: their operand's) */
 CC_PRIVATE diag::Span node_range_bare(cc::Context *c, uint32_t n)
 {
-    while (n && !c->span[n].e && AST_NODE(n)->op == cc::AstNodeCast &&
-           AST_NODE(n)->a)
-        n = AST_NODE(n)->a;
+    while (n && !c->span[n].e && cc::node_at(c, n)->op == cc::AstNodeCast &&
+           cc::node_at(c, n)->a)
+        n = cc::node_at(c, n)->a;
     if (!n)
         return VCC_LITERAL(diag::Span, 0, 0);
     if (!c->span[n].e)
-        return VCC_LITERAL(diag::Span, AST_NODE(n)->loc,
-                           pp::token_end_find(c->p, AST_NODE(n)->loc));
+        return VCC_LITERAL(diag::Span, cc::node_at(c, n)->loc,
+                           pp::token_end_find(c->p, cc::node_at(c, n)->loc));
     return VCC_LITERAL(diag::Span, c->span[n].b,
                        pp::token_end_find(c->p, c->span[n].e));
 }
@@ -40,13 +40,13 @@ CC_PRIVATE diag::Span node_range(cc::Context *c, uint32_t n)
 {
     diag::Span r{};
 
-    while (n && !c->span[n].e && AST_NODE(n)->op == cc::AstNodeCast &&
-           AST_NODE(n)->a)
-        n = AST_NODE(n)->a;
+    while (n && !c->span[n].e && cc::node_at(c, n)->op == cc::AstNodeCast &&
+           cc::node_at(c, n)->a)
+        n = cc::node_at(c, n)->a;
     r = cc::node_range_bare(c, n);
     if (n && (c->paren[n].l || c->paren[n].r)) {
-        uint32_t e =
-            (c->span[n].e ? c->span[n].e : AST_NODE(n)->loc) + c->paren[n].r;
+        uint32_t e = (c->span[n].e ? c->span[n].e : cc::node_at(c, n)->loc) +
+                     c->paren[n].r;
 
         r.b -= c->paren[n].l, r.e = pp::token_end_find(c->p, e);
     }
@@ -141,7 +141,7 @@ CC_PRIVATE uint32_t node_binary_new(cc::Context *c, int op,
 {
     uint32_t r = cc::node_new_operands(c, cc::AstNodeBinary, ty, loc, a, b);
 
-    AST_NODE(r)->aux = static_cast<uint16_t>(op);
+    cc::node_at(c, r)->aux = static_cast<uint16_t>(op);
     return r;
 }
 

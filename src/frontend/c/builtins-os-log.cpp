@@ -10,11 +10,12 @@ namespace cc
 static uint32_t builtin_os_log_argument(cc::Context *c, uint32_t a)
 {
     a = cc::node_rvalue(c, cc::conversion_decay(c, a));
-    if (AST_TYPE_KIND(c, AST_NODE(a)->ty) == cc::AstTypeFloat)
+    if (cc::type_kind(c, cc::node_at(c, a)->ty) == cc::AstTypeFloat)
         return cc::cast_insert(c, a, cc::type_basic(cc::AstTypeDouble),
                                cc::AstCastFloatToFloat);
-    if (cc::type_is_integer(c, AST_NODE(a)->ty))
-        return cc::conversion_apply(c, a, cc::type_promote(c, AST_NODE(a)->ty));
+    if (cc::type_is_integer(c, cc::node_at(c, a)->ty))
+        return cc::conversion_apply(c, a,
+                                    cc::type_promote(c, cc::node_at(c, a)->ty));
     return a;
 }
 
@@ -33,14 +34,14 @@ CC_PRIVATE uint32_t builtin_os_log_build(cc::Context *c, int id, uint32_t loc)
         return cc::node_error_new(c, loc);
     }
     uint32_t s = args[first];
-    while (AST_NODE(s)->op == cc::AstNodeCast)
-        s = AST_NODE(s)->a;
-    if (AST_NODE(s)->op != cc::AstNodeString) {
-        cc::report_error(c, AST_NODE(args[first])->loc,
+    while (cc::node_at(c, s)->op == cc::AstNodeCast)
+        s = cc::node_at(c, s)->a;
+    if (cc::node_at(c, s)->op != cc::AstNodeString) {
+        cc::report_error(c, cc::node_at(c, args[first])->loc,
                          "os_log() format must be a string literal");
         return cc::node_error_new(c, loc);
     }
-    const char *f = c->strs[AST_NODE(s)->a].s;
+    const char *f = c->strs[cc::node_at(c, s)->a].s;
     uint32_t *va = args.data() + first + 1;
     unsigned nva = args.size() - first - 1;
     for (auto &entry : common::vspan(va, nva))
@@ -53,18 +54,18 @@ CC_PRIVATE uint32_t builtin_os_log_build(cc::Context *c, int id, uint32_t loc)
     for (auto &item : common::vspan(layout.items.data(), layout.count))
         if (item.argument >= 0)
             item.size = static_cast<uint8_t>(
-                cc::type_size(c, AST_NODE(va[item.argument])->ty));
+                cc::type_size(c, cc::node_at(c, va[item.argument])->ty));
     if (id == cc::CcBuiltinOsLogSize)
         return cc::node_integer_new(c, layout.bytes(), c->t_size, loc);
 
-    /* ({ unsigned char *p = buf; p[0] = summary; ...; *(AST_TYPE *)(p + k) = arg; ...; (void *)p; }) */
+    /* ({ unsigned char *p = buf; p[0] = summary; ...; *(T *)(p + k) = arg; ...; (void *)p; }) */
     cc::IdList body;
     cc::id_list_init(c, &body);
     cc::AstQualifiedType u8p =
         cc::type_pointer(c, cc::type_basic(cc::AstTypeUnsignedChar));
     uint32_t buf = cc::node_rvalue(c, cc::conversion_decay(c, args[0]));
-    if (!cc::type_is_pointer(c, AST_NODE(buf)->ty)) {
-        cc::report_error(c, AST_NODE(args[0])->loc,
+    if (!cc::type_is_pointer(c, cc::node_at(c, buf)->ty)) {
+        cc::report_error(c, cc::node_at(c, args[0])->loc,
                          "os_log() buffer must be a pointer");
         return cc::node_error_new(c, loc);
     }
@@ -105,7 +106,7 @@ CC_PRIVATE uint32_t builtin_os_log_build(cc::Context *c, int id, uint32_t loc)
                 of = cc::type_basic(cc::AstTypeUnsignedLongLong);
             v = cc::node_integer_new(c, static_cast<I128>(item.value), of, loc);
         }
-        cc::AstQualifiedType t = AST_NODE(v)->ty;
+        cc::AstQualifiedType t = cc::node_at(c, v)->ty;
         uint32_t at = cc::binary_build(
             c, lex::LexTokenPlus, cc::node_rvalue(c, p),
             cc::node_integer_new(c, static_cast<I128>(off),
@@ -132,7 +133,7 @@ CC_PRIVATE uint32_t builtin_os_log_build(cc::Context *c, int id, uint32_t loc)
     uint32_t block = cc::statement_new(
         c, cc::AstNodeBlock, loc, 0, cc::id_list_freeze(c, &body), body.size());
     uint32_t out = cc::node_new(c, cc::AstNodeStatementExpression, vp, loc);
-    AST_NODE(out)->a = block;
+    cc::node_at(c, out)->a = block;
     return out;
 }
 

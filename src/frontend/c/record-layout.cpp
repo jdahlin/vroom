@@ -167,11 +167,11 @@ static void layout_field_place(cc::Context *c, cc::RecordLayout *l,
         int k = 0;
 
         while (cc::type_is_array(c, b))
-            b = AST_TYPE(c, b)->base;
-        k = AST_TYPE_KIND(c, b);
+            b = cc::type_at(c, b)->base;
+        k = cc::type_kind(c, b);
         if (k >= cc::AstTypeBool && k <= cc::AstTypeFloat128 &&
-            !AST_TYPE(c, b)->n &&
-            !(AST_TYPE(c, b)->flags & cc::AstTypeFlagAtomic)) {
+            !cc::type_at(c, b)->n &&
+            !(cc::type_at(c, b)->flags & cc::AstTypeFlagAtomic)) {
             uint64_t sz = cc::type_size(c, b) * 8u;
 
             if (sz > falign && std::has_single_bit(sz))
@@ -179,7 +179,7 @@ static void layout_field_place(cc::Context *c, cc::RecordLayout *l,
         }
     }
     if (cc::type_is_array(c, f->ty) &&
-        (AST_TYPE(c, f->ty)->flags & cc::AstTypeFlagIncomplete)) {
+        (cc::type_at(c, f->ty)->flags & cc::AstTypeFlagIncomplete)) {
         fsize = 0;
     } else {
         fsize = cc::type_size(c, f->ty) * 8;
@@ -256,7 +256,7 @@ CC_PRIVATE void layout_record(cc::Context *c, cc::Tag *r, const uint32_t *fa,
             c, r->loc,
             "structure '%.*s' is too large, which exceeds "
             "maximum allowed size of %llu bytes",
-            CC_IDENTIFIER(r->name),
+            cc::identifier_length(r->name), cc::identifier_string(r->name),
             static_cast<unsigned long long>(record_size_limit / 8));
         l.size = l.align;
     }

@@ -9,7 +9,7 @@ namespace cc
 CC_PRIVATE cc::AstQualifiedType complex_element_type(cc::Context *c,
                                                      cc::AstQualifiedType t)
 {
-    return c->types.tags[AST_TYPE(c, t)->aux].f[0].ty;
+    return c->types.tags[cc::type_at(c, t)->aux].f[0].ty;
 }
 
 CC_PRIVATE cc::AstQualifiedType type_complex(cc::Context *c,
@@ -18,9 +18,9 @@ CC_PRIVATE cc::AstQualifiedType type_complex(cc::Context *c,
     int k = 0;
 
     et = cc::ast_type_unqualified(cc::canon(c, et));
-    if (AST_TYPE_KIND(c, et) == cc::AstTypeEnum)
-        et = cc::ast_type_unqualified(AST_TYPE(c, et)->base);
-    k = AST_TYPE_KIND(c, et);
+    if (cc::type_kind(c, et) == cc::AstTypeEnum)
+        et = cc::ast_type_unqualified(cc::type_at(c, et)->base);
+    k = cc::type_kind(c, et);
     if (!c->cplx[k]) {
         uint32_t ti = cc::tag_new(c, cc::AstTypeStruct, 0, 0);
         cc::Tag *r = &c->types.tags[ti];
@@ -48,23 +48,23 @@ CC_PRIVATE uint32_t complex_node_new(cc::Context *c, cc::AstQualifiedType t,
 /* part k (0 real, 1 imaginary) of complex n */
 CC_PRIVATE uint32_t complex_part(cc::Context *c, uint32_t n, int k)
 {
-    cc::AstQualifiedType t = AST_NODE(n)->ty;
+    cc::AstQualifiedType t = cc::node_at(c, n)->ty;
     uint32_t m = 0;
 
-    if (AST_NODE(n)->op == cc::AstNodeComplex) {
+    if (cc::node_at(c, n)->op == cc::AstNodeComplex) {
         if (k) {
-            return AST_NODE(n)->b;
+            return cc::node_at(c, n)->b;
         }
-        return AST_NODE(n)->a;
+        return cc::node_at(c, n)->a;
     }
     m = cc::node_new(c, cc::AstNodeMember,
                      cc::type_qualify(c, cc::complex_element_type(c, t),
                                       cc::ast_type_qualifiers(t)),
-                     AST_NODE(n)->loc);
-    AST_NODE(m)->a = n;
-    AST_NODE(m)->b = AST_TYPE(c, t)->aux;
-    AST_NODE(m)->c = static_cast<uint32_t>(k);
-    AST_NODE(m)->flags = AST_NODE(n)->flags & cc::AstNodeFlagLvalue;
+                     cc::node_at(c, n)->loc);
+    cc::node_at(c, m)->a = n;
+    cc::node_at(c, m)->b = cc::type_at(c, t)->aux;
+    cc::node_at(c, m)->c = static_cast<uint32_t>(k);
+    cc::node_at(c, m)->flags = cc::node_at(c, n)->flags & cc::AstNodeFlagLvalue;
     return m;
 }
 
@@ -74,26 +74,27 @@ static void complex_parts(cc::Context *c, uint32_t n, uint32_t *re,
 {
     /* (e, f): e first, then f's parts (a product's NaN recovery ends in the complex of two
        scalars), not the pair stored to a temporary and read back */
-    if (AST_NODE(n)->op == cc::AstNodeComma) {
-        uint32_t first = AST_NODE(n)->a, rest = 0;
+    if (cc::node_at(c, n)->op == cc::AstNodeComma) {
+        uint32_t first = cc::node_at(c, n)->a, rest = 0;
 
-        complex_parts(c, AST_NODE(n)->b, re, im, &rest);
+        complex_parts(c, cc::node_at(c, n)->b, re, im, &rest);
         if (rest)
-            first =
-                cc::node_new_operands(c, cc::AstNodeComma, AST_NODE(rest)->ty,
-                                      AST_NODE(n)->loc, first, rest);
+            first = cc::node_new_operands(c, cc::AstNodeComma,
+                                          cc::node_at(c, rest)->ty,
+                                          cc::node_at(c, n)->loc, first, rest);
         *pre = first;
         return;
     }
-    if (AST_NODE(n)->op == cc::AstNodeComplex &&
+    if (cc::node_at(c, n)->op == cc::AstNodeComplex &&
         !cc::lowering_is_pure(c, n, 0)) {
         uint32_t p1 = 0, p2 = 0;
 
-        *re = cc::lowering_once(c, AST_NODE(n)->a, &p1);
-        *im = cc::lowering_once(c, AST_NODE(n)->b, &p2);
+        *re = cc::lowering_once(c, cc::node_at(c, n)->a, &p1);
+        *im = cc::lowering_once(c, cc::node_at(c, n)->b, &p2);
         if (p1 && p2) {
-            *pre = cc::node_new_operands(c, cc::AstNodeComma, AST_NODE(*im)->ty,
-                                         AST_NODE(n)->loc, p1, p2);
+            *pre = cc::node_new_operands(c, cc::AstNodeComma,
+                                         cc::node_at(c, *im)->ty,
+                                         cc::node_at(c, n)->loc, p1, p2);
         } else if (p1) {
             *pre = p1;
         } else {
@@ -113,8 +114,8 @@ static void complex_parts_for(cc::Context *c, uint32_t n, uint32_t *re,
                               uint32_t *im, uint32_t *pre, bool once,
                               bool in_place)
 {
-    if (once && AST_NODE(n)->op == cc::AstNodeVariable &&
-        (in_place || !(cc::ast_type_qualifiers(AST_NODE(n)->ty) &
+    if (once && cc::node_at(c, n)->op == cc::AstNodeVariable &&
+        (in_place || !(cc::ast_type_qualifiers(cc::node_at(c, n)->ty) &
                        cc::AstQualifierVolatile))) {
         *pre = 0;
         *re = cc::complex_part(c, n, 0);
@@ -129,16 +130,16 @@ CC_PRIVATE uint32_t complex_convert(cc::Context *c, uint32_t n,
                                     cc::AstQualifiedType t)
 {
     cc::AstQualifiedType et = cc::complex_element_type(c, t);
-    uint32_t loc = AST_NODE(n)->loc;
+    uint32_t loc = cc::node_at(c, n)->loc;
 
-    if (cc::type_is_complex(c, AST_NODE(n)->ty)) {
+    if (cc::type_is_complex(c, cc::node_at(c, n)->ty)) {
         uint32_t re = 0, im = 0, pre = 0;
 
-        if (cc::ast_type_index(cc::canon(c, AST_NODE(n)->ty)) ==
+        if (cc::ast_type_index(cc::canon(c, cc::node_at(c, n)->ty)) ==
             cc::ast_type_index(cc::canon(c, t)))
             return n;
-        if (AST_NODE(n)->op == cc::AstNodeComplex) {
-            re = AST_NODE(n)->a, im = AST_NODE(n)->b;
+        if (cc::node_at(c, n)->op == cc::AstNodeComplex) {
+            re = cc::node_at(c, n)->a, im = cc::node_at(c, n)->b;
         } else {
             n = cc::lowering_once(c, n, &pre);
             re = cc::complex_part(c, n, 0), im = cc::complex_part(c, n, 1);
@@ -156,8 +157,9 @@ CC_PRIVATE uint32_t complex_convert(cc::Context *c, uint32_t n,
 /* complex n != 0 */
 CC_PRIVATE uint32_t complex_to_bool(cc::Context *c, uint32_t n)
 {
-    uint32_t re = 0, im = 0, pre = 0, loc = AST_NODE(n)->loc;
-    cc::AstQualifiedType et = cc::complex_element_type(c, AST_NODE(n)->ty);
+    uint32_t re = 0, im = 0, pre = 0, loc = cc::node_at(c, n)->loc;
+    cc::AstQualifiedType et =
+        cc::complex_element_type(c, cc::node_at(c, n)->ty);
 
     cc::complex_parts(c, n, &re, &im, &pre);
     re = cc::node_binary_new(c, lex::LexTokenExclamationEqual,
@@ -191,11 +193,11 @@ static U128 complex_float_round(cc::Context *c, cc::AstQualifiedType t, U128 q)
     if (cc::type_is_float128(c, t))
         return common::softfloat_to_precision(q,
                                               cc::float_precision_bits(c, t));
-    if (AST_TYPE_KIND(c, t) == cc::AstTypeFloat16)
+    if (cc::type_kind(c, t) == cc::AstTypeFloat16)
         return common::softfloat_of_double(
             common::h_to_d(common::softfloat_to_half(q)));
     return common::softfloat_of_double(
-        AST_TYPE_KIND(c, t) == cc::AstTypeFloat
+        cc::type_kind(c, t) == cc::AstTypeFloat
             ? static_cast<double>(common::softfloat_to_float(q))
             : common::softfloat_to_double(q));
 }
@@ -217,7 +219,7 @@ static uint32_t complex_constant_node(cc::Context *c, cc::AstQualifiedType ct,
                                       im, cc::float_precision_bits(c, et)),
                                   et, loc),
             loc);
-    if (AST_TYPE_KIND(c, et) == cc::AstTypeFloat16)
+    if (cc::type_kind(c, et) == cc::AstTypeFloat16)
         return cc::complex_node_new(
             c, ct,
             cc::node_float_new(c, common::h_to_d(common::softfloat_to_half(re)),
@@ -228,12 +230,12 @@ static uint32_t complex_constant_node(cc::Context *c, cc::AstQualifiedType ct,
     return cc::complex_node_new(
         c, ct,
         cc::node_float_new(c,
-                           AST_TYPE_KIND(c, et) == cc::AstTypeFloat
+                           cc::type_kind(c, et) == cc::AstTypeFloat
                                ? common::softfloat_to_float(re)
                                : common::softfloat_to_double(re),
                            et, loc),
         cc::node_float_new(c,
-                           AST_TYPE_KIND(c, et) == cc::AstTypeFloat
+                           cc::type_kind(c, et) == cc::AstTypeFloat
                                ? common::softfloat_to_float(im)
                                : common::softfloat_to_double(im),
                            et, loc),
@@ -415,7 +417,7 @@ static uint32_t complex_helper_call(cc::Context *c, int op,
                                     uint32_t loc)
 {
     cc::AstQualifiedType result_ty = ct;
-    if (AST_TYPE_KIND(c, et) == cc::AstTypeFloat16) {
+    if (cc::type_kind(c, et) == cc::AstTypeFloat16) {
         et = cc::type_basic(cc::AstTypeFloat);
         ct = cc::type_complex(c, et);
     }
@@ -424,7 +426,7 @@ static uint32_t complex_helper_call(cc::Context *c, int op,
         {"__mulsc3", "__muldc3", "__mulxc3", "__multc3"},
         {"__divsc3", "__divdc3", "__divxc3", "__divtc3"}};
     int format = 3;
-    if (AST_TYPE_KIND(c, et) == cc::AstTypeFloat)
+    if (cc::type_kind(c, et) == cc::AstTypeFloat)
         format = 0;
     else if (!cc::type_is_float128(c, et))
         format = 1;
@@ -440,15 +442,15 @@ static uint32_t complex_helper_call(cc::Context *c, int op,
     c->syms[s].sc = cc::AstStorageExtern;
     c->syms[s].flags |= cc::AstSymbolFlagGlobal | cc::AstSymbolFlagUsed;
     fn = cc::node_new(c, cc::AstNodeVariable, ft, loc);
-    AST_NODE(fn)->a = s;
+    cc::node_at(c, fn)->a = s;
     cc::id_list_init(c, &args);
     for (auto entry : common::vspan(a, 4))
         cc::id_list_append(
             &args, cc::conversion_apply(c, cc::node_rvalue(c, entry), et));
     n = cc::node_new(c, cc::AstNodeCall, ct, loc);
-    AST_NODE(n)->a = cc::conversion_decay(c, fn);
-    AST_NODE(n)->b = cc::id_list_freeze(c, &args);
-    AST_NODE(n)->c = 4;
+    cc::node_at(c, n)->a = cc::conversion_decay(c, fn);
+    cc::node_at(c, n)->b = cc::id_list_freeze(c, &args);
+    cc::node_at(c, n)->c = 4;
     return cc::complex_convert(c, n, result_ty);
 }
 
@@ -513,19 +515,19 @@ static uint32_t complex_multiply(cc::Context *c, cc::AstQualifiedType ct,
         c, cc::complex_helper_call(c, lex::LexTokenStar, ct, et, args, loc),
         &save_t);
     uint32_t real =
-        cc::node_new_operands(c, cc::AstNodeAssign, AST_NODE(x)->ty, loc, x,
-                              cc::node_rvalue(c, cc::complex_part(c, t, 0)));
+        cc::node_new_operands(c, cc::AstNodeAssign, cc::node_at(c, x)->ty, loc,
+                              x, cc::node_rvalue(c, cc::complex_part(c, t, 0)));
     uint32_t imaginary =
-        cc::node_new_operands(c, cc::AstNodeAssign, AST_NODE(y)->ty, loc, y,
-                              cc::node_rvalue(c, cc::complex_part(c, t, 1)));
+        cc::node_new_operands(c, cc::AstNodeAssign, cc::node_at(c, y)->ty, loc,
+                              y, cc::node_rvalue(c, cc::complex_part(c, t, 1)));
     cc::AstQualifiedType void_type = cc::type_basic(cc::AstTypeVoid);
     uint32_t n = cc::node_new(c, cc::AstNodeConditional, void_type, loc);
-    AST_NODE(n)->a = cc::node_new_operands(c, cc::AstNodeLogicalAnd,
-                                           cc::type_basic(cc::AstTypeInt), loc,
-                                           x_nan, y_nan);
-    AST_NODE(n)->b = cc::lowering_sequence(
+    cc::node_at(c, n)->a = cc::node_new_operands(c, cc::AstNodeLogicalAnd,
+                                                 cc::type_basic(cc::AstTypeInt),
+                                                 loc, x_nan, y_nan);
+    cc::node_at(c, n)->b = cc::lowering_sequence(
         c, save_t, cc::lowering_sequence(c, real, imaginary));
-    AST_NODE(n)->c =
+    cc::node_at(c, n)->c =
         cc::node_integer_new(c, 0, cc::type_basic(cc::AstTypeInt), loc);
     uint32_t result =
         cc::node_new_operands(c, cc::AstNodeComma, ct, loc, n,
@@ -561,7 +563,7 @@ static uint32_t complex_product(cc::Context *c, cc::AstQualifiedType et,
 CC_PRIVATE uint32_t complex_binary(cc::Context *c, int op, uint32_t l,
                                    uint32_t r, uint32_t loc, bool in_place)
 {
-    cc::AstQualifiedType lt = AST_NODE(l)->ty, rt = AST_NODE(r)->ty;
+    cc::AstQualifiedType lt = cc::node_at(c, l)->ty, rt = cc::node_at(c, r)->ty;
     bool lc = cc::type_is_complex(c, lt), rc = cc::type_is_complex(c, rt);
     cc::AstQualifiedType le = lc ? cc::complex_element_type(c, lt) : lt,
                          re_ = rc ? cc::complex_element_type(c, rt) : rt,
@@ -606,7 +608,7 @@ CC_PRIVATE uint32_t complex_binary(cc::Context *c, int op, uint32_t l,
         /* _Float16 products are exact enough in the plain formula's wider
          * evaluation and have no helper here */
         if (lc && rc && cc::type_is_float(c, et) && !c->o->fast_math &&
-            AST_TYPE_KIND(c, et) != cc::AstTypeFloat16) {
+            cc::type_kind(c, et) != cc::AstTypeFloat16) {
             std::array<uint32_t, 4> args = {a, b, cr, d};
             uint32_t result = cc::complex_multiply(c, ct, et, args.data(), loc);
 
@@ -706,7 +708,7 @@ CC_PRIVATE uint32_t complex_unary(cc::Context *c, int op, uint32_t n,
                                   uint32_t loc)
 {
     uint32_t re = 0, im = 0, pre = 0;
-    cc::AstQualifiedType t = cc::ast_type_unqualified(AST_NODE(n)->ty);
+    cc::AstQualifiedType t = cc::ast_type_unqualified(cc::node_at(c, n)->ty);
 
     if (op == lex::LexTokenPlus)
         return n;
@@ -725,35 +727,37 @@ static uint32_t complex_atomic_increment(cc::Context *c, uint32_t n, int op,
                                          uint32_t loc)
 {
     cc::AstQualifiedType t = cc::ast_type_unqualified(
-                             cc::type_unatomic(c, AST_NODE(n)->ty)),
+                             cc::type_unatomic(c, cc::node_at(c, n)->ty)),
                          et = cc::complex_element_type(c, t);
     bool inc = op == cc::AstNodePreIncrement || op == cc::AstNodePostIncrement,
          post =
              op == cc::AstNodePostIncrement || op == cc::AstNodePostDecrement;
     uint32_t vars[2], pointers[2], pre = 0;
-    uint32_t address = cc::node_new(c, cc::AstNodeAddress,
-                                    cc::type_pointer(c, AST_NODE(n)->ty), loc);
-    AST_NODE(address)->a = n;
+    uint32_t address = cc::node_new(
+        c, cc::AstNodeAddress, cc::type_pointer(c, cc::node_at(c, n)->ty), loc);
+    cc::node_at(c, address)->a = n;
     address = cc::lowering_once(c, address, &pre);
     for (int i = 0; i < 2; i++) {
         uint32_t sym = cc::symbol_new(c, cc::AstSymbolVariable, 0, t, loc);
         c->syms[sym].sc = cc::AstStorageAuto;
         vars[static_cast<size_t>(i)] =
             cc::node_new(c, cc::AstNodeVariable, t, loc);
-        AST_NODE(vars[static_cast<size_t>(i)])->a = sym;
-        AST_NODE(vars[static_cast<size_t>(i)])->flags = cc::AstNodeFlagLvalue;
+        cc::node_at(c, vars[static_cast<size_t>(i)])->a = sym;
+        cc::node_at(c, vars[static_cast<size_t>(i)])->flags =
+            cc::AstNodeFlagLvalue;
         pointers[static_cast<size_t>(i)] =
             cc::node_new(c, cc::AstNodeAddress, cc::type_pointer(c, t), loc);
-        AST_NODE(pointers[static_cast<size_t>(i)])->a = vars[i];
+        cc::node_at(c, pointers[static_cast<size_t>(i)])->a = vars[i];
     }
     cc::IdList args, body;
     cc::id_list_init(c, &args);
     cc::id_list_init(c, &body);
     if (pre) {
-        cc::id_list_append(
-            &body, cc::node_new_operands(c, cc::AstNodeDeclaration,
-                                         cc::type_basic(cc::AstTypeVoid), loc,
-                                         AST_NODE(AST_NODE(pre)->a)->a, 0));
+        cc::id_list_append(&body,
+                           cc::node_new_operands(
+                               c, cc::AstNodeDeclaration,
+                               cc::type_basic(cc::AstTypeVoid), loc,
+                               cc::node_at(c, cc::node_at(c, pre)->a)->a, 0));
         cc::id_list_append(
             &body, cc::statement_new(c, cc::AstNodeExpression, loc, pre, 0, 0));
     }
@@ -761,7 +765,7 @@ static uint32_t complex_atomic_increment(cc::Context *c, uint32_t n, int op,
         cc::id_list_append(
             &body, cc::node_new_operands(c, cc::AstNodeDeclaration,
                                          cc::type_basic(cc::AstTypeVoid), loc,
-                                         AST_NODE(var)->a, 0));
+                                         cc::node_at(c, var)->a, 0));
     cc::id_list_append(&args, address);
     cc::id_list_append(&args, pointers[0]);
     cc::id_list_append(
@@ -814,8 +818,8 @@ static uint32_t complex_atomic_increment(cc::Context *c, uint32_t n, int op,
     uint32_t block = cc::statement_new(
         c, cc::AstNodeBlock, loc, 0, cc::id_list_freeze(c, &body), body.size());
     uint32_t out = cc::node_new(c, cc::AstNodeStatementExpression, t, loc);
-    AST_NODE(out)->a = block;
-    AST_NODE(out)->aux = static_cast<uint16_t>(op);
+    cc::node_at(c, out)->a = block;
+    cc::node_at(c, out)->aux = static_cast<uint16_t>(op);
     return out;
 }
 
@@ -828,18 +832,18 @@ CC_PRIVATE uint32_t complex_increment(cc::Context *c, uint32_t n, int op,
     bool post =
         op == cc::AstNodePostIncrement || op == cc::AstNodePostDecrement;
     cc::AstQualifiedType t = cc::ast_type_unqualified(
-                             cc::type_unatomic(c, AST_NODE(n)->ty)),
+                             cc::type_unatomic(c, cc::node_at(c, n)->ty)),
                          et = cc::complex_element_type(c, t);
     uint32_t pre = 0, save = 0, tmp = 0, value = 0, put = 0;
     if (!c->o->c2y) {
         static constexpr const char *const g[] = {"pedantic", nullptr};
-        CC_REPORT_EXTENSION_MICROSOFT(
-            c, inc ? "++" : "--", "c2y-extensions", g, loc,
+        cc::report_extension(
+            cc::at_token(c, inc ? "++" : "--"), "c2y-extensions", g, loc,
             "'%s' on an object of complex type is a C2y extension",
             inc ? "++" : "--");
     }
-    if (AST_TYPE(c, AST_NODE(n)->ty)->flags & cc::AstTypeFlagAtomic) {
-        if (cc::atomic_wide_type_is_wide(c, AST_NODE(n)->ty)) {
+    if (cc::type_at(c, cc::node_at(c, n)->ty)->flags & cc::AstTypeFlagAtomic) {
+        if (cc::atomic_wide_type_is_wide(c, cc::node_at(c, n)->ty)) {
             int selected = 0;
             if (inc) {
                 selected = lex::LexTokenPlus;
@@ -856,19 +860,20 @@ CC_PRIVATE uint32_t complex_increment(cc::Context *c, uint32_t n, int op,
             "atomic complex increment and decrement are not supported yet");
         return cc::node_error_new(c, loc);
     }
-    if (AST_NODE(n)->op != cc::AstNodeVariable) {
+    if (cc::node_at(c, n)->op != cc::AstNodeVariable) {
         /* This is an internal address, also valid for a register aggregate. */
-        uint32_t address = cc::node_new(
-            c, cc::AstNodeAddress, cc::type_pointer(c, AST_NODE(n)->ty), loc);
-        AST_NODE(address)->a = n;
+        uint32_t address =
+            cc::node_new(c, cc::AstNodeAddress,
+                         cc::type_pointer(c, cc::node_at(c, n)->ty), loc);
+        cc::node_at(c, address)->a = n;
         address = cc::lowering_once(c, address, &pre);
         n = cc::dereference_build(c, address, loc);
     }
     uint32_t sym = cc::symbol_new(c, cc::AstSymbolVariable, 0, t, loc);
     c->syms[sym].sc = cc::AstStorageAuto;
     tmp = cc::node_new(c, cc::AstNodeVariable, t, loc);
-    AST_NODE(tmp)->a = sym;
-    AST_NODE(tmp)->flags = cc::AstNodeFlagLvalue;
+    cc::node_at(c, tmp)->a = sym;
+    cc::node_at(c, tmp)->flags = cc::AstNodeFlagLvalue;
     save = cc::node_new_operands(c, cc::AstNodeAssign, t, loc, tmp,
                                  cc::node_rvalue(c, n));
     value = cc::binary_build(
@@ -881,8 +886,8 @@ CC_PRIVATE uint32_t complex_increment(cc::Context *c, uint32_t n, int op,
     uint32_t desired_sym = cc::symbol_new(c, cc::AstSymbolVariable, 0, et, loc);
     c->syms[desired_sym].sc = cc::AstStorageAuto;
     uint32_t desired = cc::node_new(c, cc::AstNodeVariable, et, loc);
-    AST_NODE(desired)->a = desired_sym;
-    AST_NODE(desired)->flags = cc::AstNodeFlagLvalue;
+    cc::node_at(c, desired)->a = desired_sym;
+    cc::node_at(c, desired)->flags = cc::AstNodeFlagLvalue;
     uint32_t compute =
         cc::node_new_operands(c, cc::AstNodeAssign, et, loc, desired, value);
     value = cc::node_rvalue(c, desired);
@@ -900,7 +905,7 @@ CC_PRIVATE uint32_t complex_increment(cc::Context *c, uint32_t n, int op,
             c, save,
             cc::lowering_sequence(c, compute,
                                   cc::lowering_sequence(c, put, result))));
-    AST_NODE(out)->aux = static_cast<uint16_t>(
+    cc::node_at(c, out)->aux = static_cast<uint16_t>(
         op); /* retain the source operation for unused-value diagnostics */
     return out;
 }

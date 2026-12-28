@@ -17,7 +17,7 @@ namespace cc
 static VCOLD void static_assert_layout_note(cc::Context *c,
                                             cc::AstQualifiedType t)
 {
-    const cc::Tag *g = &c->types.tags[AST_TYPE(c, t)->aux];
+    const cc::Tag *g = &c->types.tags[cc::type_at(c, t)->aux];
     std::array<char, 96> b;
     int npad = 0;
     uint64_t end = 0, sorted = 0;
@@ -95,7 +95,7 @@ static VCOLD void static_assert_layout_note(cc::Context *c,
     diag::record_emit(pp::diagnostics(c->p), d);
 }
 
-/* the records named by "sizeof(struct X)" / "sizeof(AST_TYPE)" in the source text of r */
+/* the records named by "sizeof(struct X)" / "sizeof(T)" in the source text of r */
 static VCOLD void static_assert_sizeof_layouts(cc::Context *c, diag::Span r)
 {
     size_t len = 0;
@@ -150,8 +150,8 @@ static bool static_assert_is_integer_literal(cc::Context *c, uint32_t e)
     size_t len = 0;
     const char *t = pp::source_text(c->p, r.b, r.e, &len);
 
-    return AST_NODE(e)->op == cc::AstNodeNumber && t && len && *t >= '0' &&
-           *t <= '9';
+    return cc::node_at(c, e)->op == cc::AstNodeNumber && t && len &&
+           *t >= '0' && *t <= '9';
 }
 
 /* clang's findFailedBooleanCondition: the failing operand of a chain of && */
@@ -160,14 +160,14 @@ static uint32_t static_assert_failed_term(cc::Context *c, uint32_t e)
     for (;;) {
         I128 a = 0;
 
-        while (AST_NODE(e)->op == cc::AstNodeCast && !c->span[e].e)
-            e = AST_NODE(e)->a;
-        if (AST_NODE(e)->op != cc::AstNodeLogicalAnd)
+        while (cc::node_at(c, e)->op == cc::AstNodeCast && !c->span[e].e)
+            e = cc::node_at(c, e)->a;
+        if (cc::node_at(c, e)->op != cc::AstNodeLogicalAnd)
             return e;
-        if (cc::constant_integer(c, AST_NODE(e)->a, &a) && !a) {
-            e = AST_NODE(e)->a;
+        if (cc::constant_integer(c, cc::node_at(c, e)->a, &a) && !a) {
+            e = cc::node_at(c, e)->a;
         } else {
-            e = AST_NODE(e)->b;
+            e = cc::node_at(c, e)->b;
         }
     }
 }
@@ -221,26 +221,27 @@ static_assert_failure_report(cc::Context *c, uint32_t e, const char *msg)
                                   "'double') and 16 on Arm Linux (binary128)");
         diag::record_emit(pp::diagnostics(c->p), d);
     }
-    while (AST_NODE(e)->op == cc::AstNodeCast && !c->span[e].e)
-        e = AST_NODE(e)->a;
-    if (AST_NODE(e)->op == cc::AstNodeBinary &&
-        lex::token_is_comparison(AST_NODE(e)->aux)) {
+    while (cc::node_at(c, e)->op == cc::AstNodeCast && !c->span[e].e)
+        e = cc::node_at(c, e)->a;
+    if (cc::node_at(c, e)->op == cc::AstNodeBinary &&
+        lex::token_is_comparison(cc::node_at(c, e)->aux)) {
         I128 a = 0, b = 0;
 
-        if (cc::constant_integer(c, AST_NODE(e)->a, &a) &&
-            cc::constant_integer(c, AST_NODE(e)->b, &b) &&
-            !(cc::static_assert_is_integer_literal(c, AST_NODE(e)->a) &&
+        if (cc::constant_integer(c, cc::node_at(c, e)->a, &a) &&
+            cc::constant_integer(c, cc::node_at(c, e)->b, &b) &&
+            !(cc::static_assert_is_integer_literal(c, cc::node_at(c, e)->a) &&
               cc::static_assert_is_integer_literal(
-                  c, AST_NODE(e)->b))) { /* clang: nothing to evaluate */
+                  c, cc::node_at(c, e)->b))) { /* clang: nothing to evaluate */
             std::array<diag::Span, 2> rr = {r, r};
             size_t ol = 0;
             const char *op = pp::source_text(
-                c->p, AST_NODE(e)->loc,
-                pp::token_end_find(c->p, AST_NODE(e)->loc), &ol);
+                c->p, cc::node_at(c, e)->loc,
+                pp::token_end_find(c->p, cc::node_at(c, e)->loc), &ol);
 
             if (op)
-                cc::report(c, "note", AST_NODE(e)->loc, rr.data(), 2, nullptr,
-                           0, "expression evaluates to '%lld %.*s %lld'",
+                cc::report(c, "note", cc::node_at(c, e)->loc, rr.data(), 2,
+                           nullptr, 0,
+                           "expression evaluates to '%lld %.*s %lld'",
                            static_cast<long long>(a), static_cast<int>(ol), op,
                            static_cast<long long>(b));
         }
@@ -285,8 +286,8 @@ CC_PRIVATE void static_assert_parse(cc::Context *c)
         }
         msg[k] = 0;
     }
-    if (!v &&
-        !AST_NODE_IS_ERROR(e)) /* (clang: nothing for an invalid condition) */
+    if (!v && !cc::node_is_error(
+                  c, e)) /* (clang: nothing for an invalid condition) */
         cc::static_assert_failure_report(c, e, msg);
     cc::token_expect_match(c, lex::LexTokenRightParen, open);
     cc::token_expect_semicolon(c, "after static_assert");

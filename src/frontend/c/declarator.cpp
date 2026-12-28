@@ -17,10 +17,10 @@ CC_PRIVATE cc::AstQualifiedType
 declarator_vector_attribute_apply(cc::Context *c, cc::AstQualifiedType t,
                                   uint32_t size, uint32_t loc)
 {
-    int kind = AST_TYPE_KIND(c, t);
+    int kind = cc::type_kind(c, t);
     if (kind == cc::AstTypePointer || kind == cc::AstTypeArray ||
         kind == cc::AstTypeFunction) {
-        cc::Ctype outer = *AST_TYPE(c, t);
+        cc::Ctype outer = *cc::type_at(c, t);
         outer.base =
             cc::declarator_vector_attribute_apply(c, outer.base, size, loc);
         if (kind == cc::AstTypeArray) {
@@ -174,7 +174,8 @@ static bool declarator_parameter_list_parse(cc::Context *c,
 
                 if (fa) [[unlikely]] {
                     int conv = 0;
-                    if (fa == (CC_WIN64(c) ? cc::CcFnabiMs : cc::CcFnabiSysv)) {
+                    if (fa == (cc::target_is_win64(c) ? cc::CcFnabiMs
+                                                      : cc::CcFnabiSysv)) {
                         conv = cc::CcFnabiDefault;
                     } else {
                         conv = static_cast<int>(fa);
@@ -188,7 +189,7 @@ static bool declarator_parameter_list_parse(cc::Context *c,
             /* adjustments (C11 6.7.6.3p7-8) */
             uint32_t vsize = 0;
 
-            int pk = AST_TYPE_KIND(c, t);
+            int pk = cc::type_kind(c, t);
 
             if (pk == cc::AstTypeArray) {
                 const cc::DeclaratorOperation *ad = nullptr;
@@ -205,12 +206,12 @@ static bool declarator_parameter_list_parse(cc::Context *c,
                 }
 
                 /* int a[n++]: the size is still evaluated on entry (cc_function_definition_parse) */
-                if ((AST_TYPE(c, t)->flags & cc::AstTypeFlagVla) &&
-                    AST_TYPE(c, t)->n &&
-                    cc::expression_has_side_effects(c, AST_TYPE(c, t)->n))
-                    vsize = AST_TYPE(c, t)->n;
+                if ((cc::type_at(c, t)->flags & cc::AstTypeFlagVla) &&
+                    cc::type_at(c, t)->n &&
+                    cc::expression_has_side_effects(c, cc::type_at(c, t)->n))
+                    vsize = cc::type_at(c, t)->n;
                 t = cc::ast_qualified_type(cc::ast_type_index(cc::type_pointer(
-                                               c, AST_TYPE(c, t)->base)),
+                                               c, cc::type_at(c, t)->base)),
                                            q);
             } else if (pk == cc::AstTypeFunction) {
                 t = cc::type_pointer(c, t);
@@ -236,7 +237,8 @@ static bool declarator_parameter_list_parse(cc::Context *c,
                     (c->syms[o].flags & cc::AstSymbolFlagParameter)) {
                     cc::report_error(c, d.loc,
                                      "redefinition of parameter '%.*s'",
-                                     CC_IDENTIFIER(d.name));
+                                     cc::identifier_length(d.name),
+                                     cc::identifier_string(d.name));
                     cc::report_note(c, c->syms[o].loc,
                                     "previous declaration is here");
                     d.name = 0; /* clang: the parameter loses its name */
@@ -359,12 +361,12 @@ static void declarator_array_suffix_parse(cc::Context *c,
         cc::Value bound{};
 
         cc::token_expect(c, lex::LexTokenRightSquare, "']'");
-        if (!cc::type_is_integer(c, AST_NODE(n)->ty)) {
+        if (!cc::type_is_integer(c, cc::node_at(c, n)->ty)) {
             diag::Span r = cc::node_range(c, n);
 
-            cc::report(c, "error", AST_NODE(n)->loc, &r, 1, nullptr, 0,
+            cc::report(c, "error", cc::node_at(c, n)->loc, &r, 1, nullptr, 0,
                        "size of array has non-integer type '%s'",
-                       cc::tyname(c, AST_NODE(n)->ty));
+                       cc::tyname(c, cc::node_at(c, n)->ty));
             v = 1;
         } else if (!cc::constant_eval(c, n, &bound) ||
                    bound.kind != cc::CcValueInteger ||
@@ -378,7 +380,7 @@ static void declarator_array_suffix_parse(cc::Context *c,
         } else {
             v = bound.i;
         }
-        bool negative = v < 0 && cc::type_is_signed(c, AST_NODE(n)->ty);
+        bool negative = v < 0 && cc::type_is_signed(c, cc::node_at(c, n)->ty);
         if (!negative && static_cast<U128>(v) >> 64) {
             std::array<char, 64> text{};
 
@@ -392,16 +394,17 @@ static void declarator_array_suffix_parse(cc::Context *c,
             if (name)
                 cc::report(c, "error", r.b, &r, 1, nullptr, 0,
                            "'%.*s' declared as an array with a negative size",
-                           CC_IDENTIFIER(name));
+                           cc::identifier_length(name),
+                           cc::identifier_string(name));
             else
                 cc::report(c, "error", r.b, &r, 1, nullptr, 0,
                            "array size is negative");
             v = 1;
         }
         if (v == 0) [[unlikely]]
-            CC_REPORT_EXTENSION(c, "zero-length-array", cc::warning_group_gnu,
-                                cc::node_range(c, n).b,
-                                "zero size arrays are an extension");
+            cc::report_extension(c, "zero-length-array", cc::warning_group_gnu,
+                                 cc::node_range(c, n).b,
+                                 "zero size arrays are an extension");
         op->a = static_cast<uint32_t>(static_cast<uint64_t>(v));
         op->b = static_cast<uint32_t>(static_cast<uint64_t>(v) >> 32);
     }
@@ -664,8 +667,8 @@ CC_PRIVATE cc::AstQualifiedType declarator_apply(cc::Context *c,
             if (o->fl & cc::AstTypeFlagBlock) {
                 cc::Ctype b = {.kind = cc::AstTypePointer,
                                .flags = cc::AstTypeFlagBlock,
-                               .align = CC_PTRSIZE(c),
-                               .size = CC_PTRSIZE(c),
+                               .align = cc::pointer_size(c),
+                               .size = cc::pointer_size(c),
                                .base = t};
 
                 t = cc::ast_qualified_type(cc::type_intern(c, &b),
@@ -675,7 +678,7 @@ CC_PRIVATE cc::AstQualifiedType declarator_apply(cc::Context *c,
                     cc::ast_type_index(cc::type_pointer(c, t)),
                     o->q & cc::AstQualifierMask);
             }
-            if (o->q & cc::CcDeclaratorQualifierAtomic) /* AST_TYPE *_Atomic */
+            if (o->q & cc::CcDeclaratorQualifierAtomic) /* T *_Atomic */
                 t = cc::type_atomic(c, t, 0);
             break;
         case 1:
@@ -685,7 +688,7 @@ CC_PRIVATE cc::AstQualifiedType declarator_apply(cc::Context *c,
                                  cc::tyname(c, t));
                 cc::report_forward_note(c, t);
             }
-            if (AST_TYPE_KIND(c, t) == cc::AstTypeSveBuiltin)
+            if (cc::type_kind(c, t) == cc::AstTypeSveBuiltin)
                 cc::report_error(c, o->np,
                                  "array has sizeless element type '%s'",
                                  cc::tyname(c, t));
@@ -694,7 +697,7 @@ CC_PRIVATE cc::AstQualifiedType declarator_apply(cc::Context *c,
                                  "array of functions is not allowed");
             if (o->fl & cc::AstTypeFlagVla)
                 t = cc::type_vla(c, t, o->a);
-            else if ((AST_TYPE(c, t)->flags & cc::AstTypeFlagVla) &&
+            else if ((cc::type_at(c, t)->flags & cc::AstTypeFlagVla) &&
                      !(o->fl & cc::AstTypeFlagIncomplete))
                 /* int a[6][n]: an array of VLAs is one too (its size is known only at run time) */
                 t = cc::type_vla(
@@ -758,7 +761,7 @@ CC_PRIVATE cc::AstQualifiedType type_name_parse(cc::Context *c)
             vs = ds.at.vecsize;
         }
 
-        /* (__attribute__((vector_size(AST_NODE))) AST_TYPE) */
+        /* (__attribute__((vector_size(N))) T) */
         if (vs)
             t = cc::declarator_vector_attribute_apply(c, t, vs, d.loc);
     }

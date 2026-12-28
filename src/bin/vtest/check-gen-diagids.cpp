@@ -36,7 +36,7 @@ struct Call {
 };
 
 /* the diagnostic calls of today's sources (VFORMAT(n, m) of each declaration: format index n - 1) */
-constexpr std::array<Call, 23> calls = {{
+constexpr std::array<Call, 20> calls = {{
     {.name = "report_fatal", .format = 2, .kind = "error"},
     {.name = "report_note", .format = 2, .kind = "note"},
     {.name = "report_error", .format = 2, .kind = "error"},
@@ -47,9 +47,6 @@ constexpr std::array<Call, 23> calls = {{
     {.name = "report_extension", .format = 4, .kind = "warning"},
     {.name = "report_warning_begin", .format = 5, .kind = "warning"},
     {.name = "format_check_report", .format = 7, .kind = "warning"},
-    {.name = "CC_REPORT_EXTENSION", .format = 4, .kind = "warning"},
-    {.name = "CC_REPORT_EXTENSION_MICROSOFT", .format = 5, .kind = "warning"},
-    {.name = "CC_REPORT_EXTENSION_DELETE", .format = 6, .kind = "warning"},
     {.name = "codegen_diagnostic_report", .format = 2, .kind = "?"},
     {.name = "codegen_error_report", .format = 2, .kind = "error"},
     {.name = "codegen_fatal_report", .format = 2, .kind = "error"},

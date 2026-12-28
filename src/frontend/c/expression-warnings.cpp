@@ -16,9 +16,9 @@ CC_PRIVATE void expression_runtime_warn(cc::Context *c, int op, uint32_t l,
     if (c->dead ||
         (op != lex::LexTokenSlash && op != lex::LexTokenPercent &&
          op != lex::LexTokenLessLess && op != lex::LexTokenGreaterGreater) ||
-        !cc::type_is_integer(c, AST_NODE(l)->ty) ||
-        !cc::type_is_integer(c, AST_NODE(r)->ty) || !cc::eval(c, r, &cv) ||
-        cv.kind != cc::CcValueInteger)
+        !cc::type_is_integer(c, cc::node_at(c, l)->ty) ||
+        !cc::type_is_integer(c, cc::node_at(c, r)->ty) ||
+        !cc::eval(c, r, &cv) || cv.kind != cc::CcValueInteger)
         return;
     if (op == lex::LexTokenSlash || op == lex::LexTokenPercent
             ? cv.i != 0
@@ -119,8 +119,8 @@ expression_logical_constant_warn(cc::Context *c, int op, uint32_t l, uint32_t r,
    parentheses and implicit conversions are gone (an explicit cast is another operand) */
 CC_PRIVATE uint32_t node_without_implicit(cc::Context *c, uint32_t n)
 {
-    while (AST_NODE(n)->op == cc::AstNodeCast && !c->span[n].e)
-        n = AST_NODE(n)->a;
+    while (cc::node_at(c, n)->op == cc::AstNodeCast && !c->span[n].e)
+        n = cc::node_at(c, n)->a;
     return n;
 }
 
@@ -130,52 +130,54 @@ CC_PRIVATE uint32_t node_without_implicit(cc::Context *c, uint32_t n)
 CC_PRIVATE bool expression_is_same_reference(cc::Context *c, uint32_t a,
                                              uint32_t b, int depth)
 {
-    while (AST_NODE(a)->op == cc::AstNodeCast && !c->span[a].e &&
-           AST_NODE(a)->a)
-        a = AST_NODE(a)->a;
-    while (AST_NODE(b)->op == cc::AstNodeCast && !c->span[b].e &&
-           AST_NODE(b)->a)
-        b = AST_NODE(b)->a;
-    if (AST_NODE(a)->op != AST_NODE(b)->op || depth > 16)
+    while (cc::node_at(c, a)->op == cc::AstNodeCast && !c->span[a].e &&
+           cc::node_at(c, a)->a)
+        a = cc::node_at(c, a)->a;
+    while (cc::node_at(c, b)->op == cc::AstNodeCast && !c->span[b].e &&
+           cc::node_at(c, b)->a)
+        b = cc::node_at(c, b)->a;
+    if (cc::node_at(c, a)->op != cc::node_at(c, b)->op || depth > 16)
         return false;
-    switch (AST_NODE(a)->op) {
+    switch (cc::node_at(c, a)->op) {
     case cc::AstNodeVariable: {
-        uint32_t nm = c->syms[AST_NODE(a)->a].name;
+        uint32_t nm = c->syms[cc::node_at(c, a)->a].name;
 
-        return AST_NODE(a)->a == AST_NODE(b)->a &&
-               c->syms[AST_NODE(a)->a].kind == cc::AstSymbolVariable && nm &&
+        return cc::node_at(c, a)->a == cc::node_at(c, b)->a &&
+               c->syms[cc::node_at(c, a)->a].kind == cc::AstSymbolVariable &&
+               nm &&
                pp::location_spells(
-                   c->p, AST_NODE(a)->loc, cc::identifier_string(nm),
+                   c->p, cc::node_at(c, a)->loc, cc::identifier_string(nm),
                    static_cast<uint32_t>(cc::identifier_length(nm))) &&
                pp::location_spells(
-                   c->p, AST_NODE(b)->loc, cc::identifier_string(nm),
+                   c->p, cc::node_at(c, b)->loc, cc::identifier_string(nm),
                    static_cast<uint32_t>(cc::identifier_length(nm)));
     }
     case cc::AstNodeMember: {
-        uint32_t x = AST_NODE(a)->a, y = AST_NODE(b)->a;
+        uint32_t x = cc::node_at(c, a)->a, y = cc::node_at(c, b)->a;
 
-        if (AST_NODE(a)->b != AST_NODE(b)->b ||
-            AST_NODE(a)->c != AST_NODE(b)->c)
+        if (cc::node_at(c, a)->b != cc::node_at(c, b)->b ||
+            cc::node_at(c, a)->c != cc::node_at(c, b)->c)
             return false;
-        if (AST_NODE(x)->op == cc::AstNodeDereference &&
-            AST_NODE(y)->op == cc::AstNodeDereference) /* p->m */
-            x = AST_NODE(x)->a, y = AST_NODE(y)->a;
+        if (cc::node_at(c, x)->op == cc::AstNodeDereference &&
+            cc::node_at(c, y)->op == cc::AstNodeDereference) /* p->m */
+            x = cc::node_at(c, x)->a, y = cc::node_at(c, y)->a;
         return cc::expression_is_same_reference(c, x, y, depth + 1);
     }
     case cc::AstNodeIndex: {
-        uint32_t i = AST_NODE(a)->b, j = AST_NODE(b)->b;
+        uint32_t i = cc::node_at(c, a)->b, j = cc::node_at(c, b)->b;
 
-        while (AST_NODE(i)->op == cc::AstNodeCast && !c->span[i].e &&
-               AST_NODE(i)->a)
-            i = AST_NODE(i)->a;
-        while (AST_NODE(j)->op == cc::AstNodeCast && !c->span[j].e &&
-               AST_NODE(j)->a)
-            j = AST_NODE(j)->a;
-        return AST_NODE(i)->op == cc::AstNodeNumber &&
-               AST_NODE(j)->op == cc::AstNodeNumber &&
-               c->ipool[AST_NODE(i)->a] == c->ipool[AST_NODE(j)->a] &&
-               cc::expression_is_same_reference(c, AST_NODE(a)->a,
-                                                AST_NODE(b)->a, depth + 1);
+        while (cc::node_at(c, i)->op == cc::AstNodeCast && !c->span[i].e &&
+               cc::node_at(c, i)->a)
+            i = cc::node_at(c, i)->a;
+        while (cc::node_at(c, j)->op == cc::AstNodeCast && !c->span[j].e &&
+               cc::node_at(c, j)->a)
+            j = cc::node_at(c, j)->a;
+        return cc::node_at(c, i)->op == cc::AstNodeNumber &&
+               cc::node_at(c, j)->op == cc::AstNodeNumber &&
+               c->ipool[cc::node_at(c, i)->a] ==
+                   c->ipool[cc::node_at(c, j)->a] &&
+               cc::expression_is_same_reference(
+                   c, cc::node_at(c, a)->a, cc::node_at(c, b)->a, depth + 1);
     }
     default:
         return false;
@@ -208,7 +210,7 @@ CC_PRIVATE VCOLD VNOINLINE void expression_self_compare_warn(cc::Context *c,
         return;
     diag::record_help_set(pp::diagnostics(c->p), d,
                           "both sides are the same %s: was another one meant?",
-                          AST_NODE(cc::node_without_implicit(c, l))->op ==
+                          cc::node_at(c, cc::node_without_implicit(c, l))->op ==
                                   cc::AstNodeVariable
                               ? "variable"
                               : "object");
@@ -219,7 +221,7 @@ CC_PRIVATE VCOLD VNOINLINE void expression_self_compare_warn(cc::Context *c,
 static void expression_operand_name(cc::Context *c, uint32_t n, char *b,
                                     size_t sz, size_t *k)
 {
-    const cc::Node *x = AST_NODE(n = cc::node_without_implicit(c, n));
+    const cc::Node *x = cc::node_at(c, n = cc::node_without_implicit(c, n));
     int l = 0;
     const char *nm = nullptr;
 
@@ -236,8 +238,8 @@ static void expression_operand_name(cc::Context *c, uint32_t n, char *b,
         const cc::Field *f = &c->types.tags[x->b].f[x->c];
         uint32_t base = cc::node_without_implicit(c, x->a);
 
-        if (AST_NODE(base)->op == cc::AstNodeDereference) {
-            cc::expression_operand_name(c, AST_NODE(base)->a, b, sz, k);
+        if (cc::node_at(c, base)->op == cc::AstNodeDereference) {
+            cc::expression_operand_name(c, cc::node_at(c, base)->a, b, sz, k);
             CC_EXPRESSION_OPERAND_NAME_APPEND("->", 2);
         } else {
             cc::expression_operand_name(c, base, b, sz, k);
@@ -263,7 +265,7 @@ CC_PRIVATE VCOLD VNOINLINE void
 expression_null_compare_warn(cc::Context *c, int op, uint32_t x, uint32_t nul)
 {
     uint32_t n = cc::node_without_implicit(c, x), at = 0;
-    const cc::Node *y = AST_NODE(n);
+    const cc::Node *y = cc::node_at(c, n);
     const char *what = nullptr;
     bool fn = false, eq = op == lex::LexTokenEqualEqual;
     std::array<char, 160> nm;
@@ -274,11 +276,11 @@ expression_null_compare_warn(cc::Context *c, int op, uint32_t x, uint32_t nul)
     if (y->op == cc::AstNodeAddress) {
         uint32_t in = cc::node_without_implicit(c, y->a);
 
-        if ((AST_NODE(in)->op != cc::AstNodeVariable &&
-             AST_NODE(in)->op != cc::AstNodeMember) ||
-            cc::type_is_function(c, AST_NODE(in)->ty) ||
-            (AST_NODE(in)->op == cc::AstNodeVariable &&
-             (c->syms[AST_NODE(in)->a].flags & cc::AstSymbolFlagWeak)))
+        if ((cc::node_at(c, in)->op != cc::AstNodeVariable &&
+             cc::node_at(c, in)->op != cc::AstNodeMember) ||
+            cc::type_is_function(c, cc::node_at(c, in)->ty) ||
+            (cc::node_at(c, in)->op == cc::AstNodeVariable &&
+             (c->syms[cc::node_at(c, in)->a].flags & cc::AstSymbolFlagWeak)))
             return;
         what = "address of ", n = in;
     } else if (y->op == cc::AstNodeVariable && cc::type_is_function(c, y->ty)) {
@@ -297,11 +299,11 @@ expression_null_compare_warn(cc::Context *c, int op, uint32_t x, uint32_t nul)
     cc::expression_operand_name(c, n, nm.data(), sizeof nm, &nl);
     if (!nl)
         return;
-    xr = cc::node_range(c, n), at = AST_NODE(n)->loc;
-    if (AST_NODE(n)->op ==
+    xr = cc::node_range(c, n), at = cc::node_at(c, n)->loc;
+    if (cc::node_at(c, n)->op ==
         cc::AstNodeMember) /* clang: at the member's name, after '.' or '->' */
-        at += AST_NODE(cc::node_without_implicit(c, AST_NODE(n)->a))->op ==
-                      cc::AstNodeDereference
+        at += cc::node_at(c, cc::node_without_implicit(c, cc::node_at(c, n)->a))
+                          ->op == cc::AstNodeDereference
                   ? 2
                   : 1;
     const char *selected = nullptr;
@@ -324,7 +326,7 @@ expression_null_compare_warn(cc::Context *c, int op, uint32_t x, uint32_t nul)
         diag::record_label_add(pp::diagnostics(c->p), d, xr.b, xr.e, nullptr);
         diag::record_label_add(pp::diagnostics(c->p), d, nr.b, nr.e, nullptr);
         if (fn) {
-            const cc::Ctype *ft = AST_TYPE(c, y->ty);
+            const cc::Ctype *ft = cc::type_at(c, y->ty);
             diag::Record *k = diag::record_note_add(
                 pp::diagnostics(c->p), d, xr.b,
                 "prefix with the address-of operator to silence this warning");
@@ -355,11 +357,11 @@ expression_null_compare_warn(cc::Context *c, int op, uint32_t x, uint32_t nul)
 CC_PRIVATE VCOLD VNOINLINE void
 expression_range_compare_warn(cc::Context *c, uint32_t n, int nk, uint32_t loc)
 {
-    const cc::Node *x = AST_NODE(n);
+    const cc::Node *x = cc::node_at(c, n);
     int op = x->aux;
     uint32_t k = nk ? x->b : x->a, o = nk ? x->a : x->b,
              os = cc::node_without_implicit(c, o);
-    cc::AstQualifiedType ot = AST_NODE(os)->ty;
+    cc::AstQualifiedType ot = cc::node_at(c, os)->ty;
     cc::Value v{}, ov{};
     I128 lo = 0, hi = 0;
     uint64_t w = 0;
@@ -374,12 +376,13 @@ expression_range_compare_warn(cc::Context *c, uint32_t n, int nk, uint32_t loc)
         !cc::eval(c, k, &v) || v.kind != cc::CcValueInteger)
         return;
     w = cc::type_size(c, ot) * 8;
-    if (cc::type_is_signed(c, ot) && !cc::type_is_signed(c, AST_NODE(k)->ty) &&
-        AST_TYPE_KIND(c, ot) != cc::AstTypeBool)
+    if (cc::type_is_signed(c, ot) &&
+        !cc::type_is_signed(c, cc::node_at(c, k)->ty) &&
+        cc::type_kind(c, ot) != cc::AstTypeBool)
         return; /* a signed operand in an unsigned comparison: not one interval (clang) */
-    if (AST_TYPE_KIND(c, ot) == cc::AstTypeBool)
+    if (cc::type_kind(c, ot) == cc::AstTypeBool)
         lo = 0, hi = 1;
-    else if (w >= 64 || w >= cc::type_size(c, AST_NODE(k)->ty) * 8)
+    else if (w >= 64 || w >= cc::type_size(c, cc::node_at(c, k)->ty) * 8)
         return; /* as wide as the comparison: every converted constant fits */
     else if (cc::type_is_signed(c, ot))
         lo = -(static_cast<I128>(1) << (w - 1)),
@@ -451,17 +454,17 @@ CC_PRIVATE void expression_logical_constant_check(cc::Context *c, int op,
 {
     cc::Value v{};
 
-    if (!cc::type_is_integer(c, AST_NODE(r)->ty) ||
-        !cc::type_is_integer(c, AST_NODE(l)->ty) ||
-        AST_TYPE_KIND(c, AST_NODE(l)->ty) == cc::AstTypeBool ||
+    if (!cc::type_is_integer(c, cc::node_at(c, r)->ty) ||
+        !cc::type_is_integer(c, cc::node_at(c, l)->ty) ||
+        cc::type_kind(c, cc::node_at(c, l)->ty) == cc::AstTypeBool ||
         !cc::eval(c, r, &v) || v.kind != cc::CcValueInteger || v.i == 0 ||
         v.i == 1)
         return;
-    if (AST_NODE(r)->op == cc::AstNodeNumber &&
-        (AST_NODE(r)->aux & cc::AstNumberEnumerator))
+    if (cc::node_at(c, r)->op == cc::AstNodeNumber &&
+        (cc::node_at(c, r)->aux & cc::AstNumberEnumerator))
         return;
-    if (AST_NODE(l)->op == cc::AstNodeNumber &&
-        (AST_NODE(l)->aux & cc::AstNumberEnumerator)) {
+    if (cc::node_at(c, l)->op == cc::AstNodeNumber &&
+        (cc::node_at(c, l)->aux & cc::AstNumberEnumerator)) {
         cc::Value lv{};
 
         if (cc::eval(c, l, &lv) && lv.kind == cc::CcValueInteger && lv.i != 0 &&
@@ -480,11 +483,12 @@ CC_PRIVATE void expression_overflow_warn(cc::Context *c, int op, uint32_t n,
     cc::Value a{}, b{};
     I128 v = 0;
     int bits = 0;
-    cc::AstQualifiedType t = AST_NODE(n)->ty;
+    cc::AstQualifiedType t = cc::node_at(c, n)->ty;
 
-    if ((AST_NODE(sub0)->flags & cc::AstNodeFlagOverflowReported) ||
-        (sub1 && (AST_NODE(sub1)->flags & cc::AstNodeFlagOverflowReported))) {
-        AST_NODE(n)->flags |= cc::AstNodeFlagOverflowReported;
+    if ((cc::node_at(c, sub0)->flags & cc::AstNodeFlagOverflowReported) ||
+        (sub1 &&
+         (cc::node_at(c, sub1)->flags & cc::AstNodeFlagOverflowReported))) {
+        cc::node_at(c, n)->flags |= cc::AstNodeFlagOverflowReported;
         return;
     }
     if (c->dead || c->unevaluated || !cc::type_is_integer(c, t) ||
@@ -504,7 +508,7 @@ CC_PRIVATE void expression_overflow_warn(cc::Context *c, int op, uint32_t n,
     if (v >= -(static_cast<I128>(1) << (bits - 1)) &&
         v < (static_cast<I128>(1) << (bits - 1)))
         return;
-    AST_NODE(n)->flags |= cc::AstNodeFlagOverflowReported;
+    cc::node_at(c, n)->flags |= cc::AstNodeFlagOverflowReported;
     {
         std::array<char, 48> d;
         std::array<char, 64> o;
@@ -563,38 +567,40 @@ static bool macro_argument_is_assigned(cc::Context *c, uint32_t loc,
 CC_PRIVATE void expression_self_assign_warn(cc::Context *c, uint32_t l,
                                             uint32_t r, uint32_t loc)
 {
-    while (AST_NODE(r)->op == cc::AstNodeCast && !c->span[r].e &&
-           AST_NODE(r)->a)
-        r = AST_NODE(r)->a;
-    if (AST_NODE(l)->op != cc::AstNodeVariable ||
-        AST_NODE(r)->op != cc::AstNodeVariable ||
-        AST_NODE(l)->a != AST_NODE(r)->a ||
-        (cc::ast_type_qualifiers(AST_NODE(l)->ty) & cc::AstQualifierVolatile) ||
-        c->syms[AST_NODE(l)->a].kind != cc::AstSymbolVariable)
+    while (cc::node_at(c, r)->op == cc::AstNodeCast && !c->span[r].e &&
+           cc::node_at(c, r)->a)
+        r = cc::node_at(c, r)->a;
+    if (cc::node_at(c, l)->op != cc::AstNodeVariable ||
+        cc::node_at(c, r)->op != cc::AstNodeVariable ||
+        cc::node_at(c, l)->a != cc::node_at(c, r)->a ||
+        (cc::ast_type_qualifiers(cc::node_at(c, l)->ty) &
+         cc::AstQualifierVolatile) ||
+        c->syms[cc::node_at(c, l)->a].kind != cc::AstSymbolVariable)
         return;
     {
-        uint32_t nm = c->syms[AST_NODE(l)->a].name;
+        uint32_t nm = c->syms[cc::node_at(c, l)->a].name;
 
         if (!pp::location_spells(
-                c->p, AST_NODE(l)->loc, cc::identifier_string(nm),
+                c->p, cc::node_at(c, l)->loc, cc::identifier_string(nm),
                 static_cast<uint32_t>(cc::identifier_length(nm))) ||
             !pp::location_spells(
-                c->p, AST_NODE(r)->loc, cc::identifier_string(nm),
+                c->p, cc::node_at(c, r)->loc, cc::identifier_string(nm),
                 static_cast<uint32_t>(cc::identifier_length(nm))) ||
-            macro_argument_is_assigned(c, loc, AST_NODE(r)->loc))
+            macro_argument_is_assigned(c, loc, cc::node_at(c, r)->loc))
             return; /* (clang: not from a macro) */
     }
     {
-        diag::Span rr[2] = {{.b = AST_NODE(l)->loc,
-                             .e = pp::token_end_find(c->p, AST_NODE(l)->loc)},
-                            {.b = AST_NODE(r)->loc,
-                             .e = pp::token_end_find(c->p, AST_NODE(r)->loc)}};
+        diag::Span rr[2] = {
+            {.b = cc::node_at(c, l)->loc,
+             .e = pp::token_end_find(c->p, cc::node_at(c, l)->loc)},
+            {.b = cc::node_at(c, r)->loc,
+             .e = pp::token_end_find(c->p, cc::node_at(c, r)->loc)}};
 
         cc::report_warning(
             c, "self-assign", false, cc::warning_group_self_assign, loc, rr, 2,
             nullptr, 0,
             "explicitly assigning value of variable of type '%s' to itself",
-            cc::tyname(c, AST_NODE(l)->ty));
+            cc::tyname(c, cc::node_at(c, l)->ty));
     }
 }
 

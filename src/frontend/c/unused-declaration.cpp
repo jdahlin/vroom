@@ -59,7 +59,8 @@ CC_PRIVATE void unused_variables_report(cc::Context *c, uint32_t m)
                 diag::warning_report(pp::diagnostics(c->p),
                                      "unused-but-set-variable", false, gb, &d,
                                      "variable '%.*s' set but not used",
-                                     CC_IDENTIFIER(y->name));
+                                     cc::identifier_length(y->name),
+                                     cc::identifier_string(y->name));
             }
             continue;
         }
@@ -77,7 +78,8 @@ CC_PRIVATE void unused_variables_report(cc::Context *c, uint32_t m)
 
             diag::warning_report(pp::diagnostics(c->p), "unused-variable",
                                  false, g, &d, "unused variable '%.*s'",
-                                 CC_IDENTIFIER(y->name));
+                                 cc::identifier_length(y->name),
+                                 cc::identifier_string(y->name));
         }
     }
 }
@@ -152,10 +154,10 @@ CC_PRIVATE void unused_statics_report(cc::Context *c)
                 .mlen = static_cast<uint32_t>(cc::identifier_length(y->name))};
 
             if (!fn) {
-                while (AST_TYPE_KIND(c, t) == cc::AstTypeArray)
+                while (cc::type_kind(c, t) == cc::AstTypeArray)
                     t = cc::ast_qualified_type(
-                        cc::ast_type_index(AST_TYPE(c, t)->base),
-                        cc::ast_type_qualifiers(AST_TYPE(c, t)->base) |
+                        cc::ast_type_index(cc::type_at(c, t)->base),
+                        cc::ast_type_qualifiers(cc::type_at(c, t)->base) |
                             cc::ast_type_qualifiers(t));
                 k = (cc::ast_type_qualifiers(t) & cc::AstQualifierConst) != 0;
             }
@@ -167,17 +169,21 @@ CC_PRIVATE void unused_statics_report(cc::Context *c)
                     pp::diagnostics(c->p), "unneeded-internal-declaration",
                     false, gu, &d,
                     "%s '%.*s' is not needed and will not be emitted",
-                    fn ? "function" : "variable", CC_IDENTIFIER(y->name));
+                    fn ? "function" : "variable",
+                    cc::identifier_length(y->name),
+                    cc::identifier_string(y->name));
             } else if (fn)
                 diag::warning_report(pp::diagnostics(c->p), "unused-function",
                                      false, g, &d, "unused function '%.*s'",
-                                     CC_IDENTIFIER(y->name));
+                                     cc::identifier_length(y->name),
+                                     cc::identifier_string(y->name));
             else
                 diag::warning_report(
                     pp::diagnostics(c->p),
                     k ? "unused-const-variable" : "unused-variable", false,
                     k ? gc : g, &d, "unused variable '%.*s'",
-                    CC_IDENTIFIER(y->name));
+                    cc::identifier_length(y->name),
+                    cc::identifier_string(y->name));
         }
     }
 }
@@ -216,7 +222,8 @@ CC_PRIVATE void unused_typedefs_report(cc::Context *c)
 
             diag::warning_report(pp::diagnostics(c->p), "unused-local-typedef",
                                  false, g, &d, "unused typedef '%.*s'",
-                                 CC_IDENTIFIER(y->name));
+                                 cc::identifier_length(y->name),
+                                 cc::identifier_string(y->name));
         }
     }
 }

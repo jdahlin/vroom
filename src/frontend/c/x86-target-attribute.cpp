@@ -9,7 +9,7 @@ namespace cc
 CC_PRIVATE void x86_target_attribute_parse(cc::Context *c, Attrs *a,
                                            uint32_t str, uint32_t loc)
 {
-    if (!str || !CC_X86_64(c))
+    if (!str || !cc::target_is_x86_64(c))
         return;
     const char *text = c->strs[str - 1].s;
     X86Features features = c->o->x86_features_set ? c->o->x86_raw

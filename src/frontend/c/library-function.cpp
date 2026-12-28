@@ -136,7 +136,7 @@ static bool library_signature_type(cc::Context *c, const char **p,
         t = cc::type_basic(cc::AstTypeVoid);
         break; /* FILE: only ever as P*, a void * */
     case 'W':
-        t = cc::type_basic(CC_I64(c, false));
+        t = cc::type_basic(cc::integer_64_kind(c, false));
         break; /* int64_t */
     case 'Z':
         t = cc::type_basic(cc::AstTypeInt);
@@ -335,7 +335,7 @@ CC_PRIVATE uint32_t library_builtin_declare(cc::Context *c, uint32_t id,
             else if (!strcmp(b->name, "__builtin_powif"))
                 lib = "__powisf2";
             else if (!strcmp(b->name, "__builtin_powil"))
-                lib = CC_X86_64(c)                 ? "__powixf2"
+                lib = cc::target_is_x86_64(c)      ? "__powixf2"
                       : cc::type_size(c, ret) == 8 ? "__powidf2"
                                                    : "__powitf2";
             if (c->o->microsoft_abi)
@@ -401,7 +401,7 @@ CC_PRIVATE uint32_t library_implicit_declare(cc::Context *c, uint32_t id,
                                              cc::AstQualifiedType t)
 {
     cc::DeclarationSpecifiers ds = {
-        .ty = AST_TYPE(c, t)->base, .sc = cc::AstStorageExtern, .loc = loc};
+        .ty = cc::type_at(c, t)->base, .sc = cc::AstStorageExtern, .loc = loc};
     cc::Declarator d = {.name = id, .loc = loc};
 
     return cc::declaration_bind(c, &ds, &d, t, c->depth == 0);
@@ -535,14 +535,14 @@ CC_PRIVATE uint32_t library_function_declare(cc::Context *c, uint32_t id,
             d = diag::record_begin(
                 pp::diagnostics(c->p), lv, loc,
                 "implicitly declaring library function '%.*s' with type '%s'",
-                CC_IDENTIFIER(id), t);
+                cc::identifier_length(id), cc::identifier_string(id), t);
         else
             d = diag::record_begin(
                 pp::diagnostics(c->p), lv, loc,
                 "call to undeclared library function '%.*s' with type '%s'; "
                 "ISO C99 and "
                 "later do not support implicit function declarations",
-                CC_IDENTIFIER(id), t);
+                cc::identifier_length(id), cc::identifier_string(id), t);
         diag::record_flag_set(d, "implicit-function-declaration");
         d->werror =
             lv == diag::LevelError && (c->o->std == 89 || c->o->implicit_fn);
@@ -551,7 +551,8 @@ CC_PRIVATE uint32_t library_function_declare(cc::Context *c, uint32_t id,
         cc::report_note(c, loc,
                         "include the header <%s> or explicitly provide a "
                         "declaration for '%.*s'",
-                        f->hdr, CC_IDENTIFIER(id));
+                        f->hdr, cc::identifier_length(id),
+                        cc::identifier_string(id));
     }
     {
         cc::DeclarationSpecifiers ds = {

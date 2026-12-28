@@ -17,7 +17,7 @@ CC_PRIVATE uint32_t lowering_zero(cc::Context *c, cc::AstQualifiedType t,
 /* evaluating n twice is the same as once (and cheap) */
 CC_PRIVATE bool lowering_is_pure(cc::Context *c, uint32_t n, int d)
 {
-    const cc::Node *x = AST_NODE(n);
+    const cc::Node *x = cc::node_at(c, n);
 
     if (d > 8)
         return false;
@@ -58,10 +58,10 @@ CC_PRIVATE uint32_t lowering_once(cc::Context *c, uint32_t n, uint32_t *pre)
     *pre = 0;
     /* A constant conditional must not acquire an automatic temporary merely
 	   because its selected complex value will be used twice. */
-    if (AST_NODE(n)->op == cc::AstNodeConditional &&
-        cc::lowering_is_pure(c, AST_NODE(n)->a, 0)) {
+    if (cc::node_at(c, n)->op == cc::AstNodeConditional &&
+        cc::lowering_is_pure(c, cc::node_at(c, n)->a, 0)) {
         cc::Value cv{};
-        if (cc::eval(c, AST_NODE(n)->a, &cv) &&
+        if (cc::eval(c, cc::node_at(c, n)->a, &cv) &&
             (cv.kind == cc::CcValueInteger || cv.kind == cc::CcValueFloat)) {
             bool yes = false;
             if (cv.kind == cc::CcValueInteger) {
@@ -73,13 +73,13 @@ CC_PRIVATE uint32_t lowering_once(cc::Context *c, uint32_t n, uint32_t *pre)
             }
             uint32_t selected_2 = 0;
             if (yes) {
-                if (AST_NODE(n)->b) {
-                    selected_2 = AST_NODE(n)->b;
+                if (cc::node_at(c, n)->b) {
+                    selected_2 = cc::node_at(c, n)->b;
                 } else {
-                    selected_2 = AST_NODE(n)->a;
+                    selected_2 = cc::node_at(c, n)->a;
                 }
             } else {
-                selected_2 = AST_NODE(n)->c;
+                selected_2 = cc::node_at(c, n)->c;
             }
             return cc::lowering_once(c, selected_2, pre);
         }
@@ -91,24 +91,24 @@ CC_PRIVATE uint32_t lowering_once(cc::Context *c, uint32_t n, uint32_t *pre)
 
 CC_PRIVATE uint32_t lowering_save(cc::Context *c, uint32_t n, uint32_t *pre)
 {
-    cc::AstQualifiedType t = cc::ast_type_unqualified(AST_NODE(n)->ty);
+    cc::AstQualifiedType t = cc::ast_type_unqualified(cc::node_at(c, n)->ty);
     uint32_t s = 0, v = 0;
 
-    s = cc::symbol_new(c, cc::AstSymbolVariable, 0, t, AST_NODE(n)->loc);
+    s = cc::symbol_new(c, cc::AstSymbolVariable, 0, t, cc::node_at(c, n)->loc);
     c->syms[s].sc = cc::AstStorageAuto;
-    v = cc::node_new(c, cc::AstNodeVariable, t, AST_NODE(n)->loc);
-    AST_NODE(v)->a = s;
-    AST_NODE(v)->flags = cc::AstNodeFlagLvalue;
-    *pre =
-        cc::node_new_operands(c, cc::AstNodeAssign, t, AST_NODE(n)->loc, v, n);
+    v = cc::node_new(c, cc::AstNodeVariable, t, cc::node_at(c, n)->loc);
+    cc::node_at(c, v)->a = s;
+    cc::node_at(c, v)->flags = cc::AstNodeFlagLvalue;
+    *pre = cc::node_new_operands(c, cc::AstNodeAssign, t,
+                                 cc::node_at(c, n)->loc, v, n);
     return v;
 }
 
 CC_PRIVATE uint32_t lowering_sequence(cc::Context *c, uint32_t pre, uint32_t n)
 {
     if (pre) {
-        return cc::node_new_operands(c, cc::AstNodeComma, AST_NODE(n)->ty,
-                                     AST_NODE(n)->loc, pre, n);
+        return cc::node_new_operands(c, cc::AstNodeComma, cc::node_at(c, n)->ty,
+                                     cc::node_at(c, n)->loc, pre, n);
     }
     return n;
 }
@@ -117,7 +117,7 @@ CC_PRIVATE uint32_t lowering_sequence(cc::Context *c, uint32_t pre, uint32_t n)
 CC_PRIVATE uint32_t condition_scalar(cc::Context *c, uint32_t n,
                                      const char *what)
 {
-    if (cc::type_is_complex(c, AST_NODE(n)->ty))
+    if (cc::type_is_complex(c, cc::node_at(c, n)->ty))
         return cc::complex_to_bool(c, n);
     cc::node_require_scalar(c, n, what);
     return n;
@@ -125,11 +125,11 @@ CC_PRIVATE uint32_t condition_scalar(cc::Context *c, uint32_t n,
 
 CC_PRIVATE uint32_t neg(cc::Context *c, uint32_t n)
 {
-    uint32_t r =
-        cc::node_new(c, cc::AstNodeUnary, AST_NODE(n)->ty, AST_NODE(n)->loc);
+    uint32_t r = cc::node_new(c, cc::AstNodeUnary, cc::node_at(c, n)->ty,
+                              cc::node_at(c, n)->loc);
 
-    AST_NODE(r)->aux = lex::LexTokenMinus;
-    AST_NODE(r)->a = n;
+    cc::node_at(c, r)->aux = lex::LexTokenMinus;
+    cc::node_at(c, r)->a = n;
     return r;
 }
 
@@ -139,12 +139,14 @@ CC_PRIVATE void operands_invalid_report(cc::Context *c, int op, uint32_t l,
 {
     std::array<diag::Span, 2> s = {cc::node_range(c, l), cc::node_range(c, r)};
 
-    if ((AST_NODE(l)->flags | AST_NODE(r)->flags) & cc::AstNodeFlagError)
+    if ((cc::node_at(c, l)->flags | cc::node_at(c, r)->flags) &
+        cc::AstNodeFlagError)
         return;
     c->dms = cc::punctuator_spelling(op);
     cc::report(c, "error", loc, s.data(), 2, nullptr, 0,
                "invalid operands to binary expression ('%s' and '%s')",
-               cc::tyname(c, AST_NODE(l)->ty), cc::tyname(c, AST_NODE(r)->ty));
+               cc::tyname(c, cc::node_at(c, l)->ty),
+               cc::tyname(c, cc::node_at(c, r)->ty));
 }
 
 } // namespace cc

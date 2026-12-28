@@ -90,7 +90,7 @@ struct UninitializedWalk {
     std::array<uint32_t, 16> sself{};
     std::array<uint32_t, 16> sloc{}; /* self-initializations */
     diag::Span sr[16];
-    /* AST_TYPE x = x (exactly): x stays uninitialized; a later read reports the initialization (clang) */
+    /* T x = x (exactly): x stays uninitialized; a later read reports the initialization (clang) */
     uint64_t selfv{};
     uint32_t xloc[64], xsym[64];
     diag::Span xr[64];
@@ -103,7 +103,7 @@ static bool uninitialized_condition_may_be_constant(cc::Context *c, uint32_t n)
 
     if (!n)
         return true;
-    x = AST_NODE(n);
+    x = cc::node_at(c, n);
     switch (x->op) {
     case cc::AstNodeNumber:
     case cc::AstNodeFloatNumber:
@@ -113,8 +113,8 @@ static bool uninitialized_condition_may_be_constant(cc::Context *c, uint32_t n)
     case cc::AstNodeVariable:
         return (cc::ast_type_qualifiers(c->syms[x->a].ty) &
                 cc::AstQualifierConst) ||
-               AST_TYPE_KIND(c, x->ty) == cc::AstTypeArray ||
-               AST_TYPE_KIND(c, x->ty) == cc::AstTypeFunction;
+               cc::type_kind(c, x->ty) == cc::AstTypeArray ||
+               cc::type_kind(c, x->ty) == cc::AstTypeFunction;
     case cc::AstNodeAddress:
         return true; /* (&global, &x->f) */
     case cc::AstNodeCast:
@@ -151,12 +151,12 @@ static int uninitialized_condition_constant(cc::UninitializedWalk *w,
 /* && || ?: in a condition: clang names that operator's edge instead */
 static bool uninitialized_condition_has_logic(cc::Context *c, uint32_t n)
 {
-    while (n && (AST_NODE(n)->op == cc::AstNodeCast ||
-                 AST_NODE(n)->op == cc::AstNodeUnary))
-        n = AST_NODE(n)->a;
+    while (n && (cc::node_at(c, n)->op == cc::AstNodeCast ||
+                 cc::node_at(c, n)->op == cc::AstNodeUnary))
+        n = cc::node_at(c, n)->a;
     if (!n)
         return false;
-    switch (AST_NODE(n)->op) {
+    switch (cc::node_at(c, n)->op) {
     case cc::AstNodeLogicalAnd:
     case cc::AstNodeLogicalOr:
     case cc::AstNodeConditional:
@@ -164,8 +164,8 @@ static bool uninitialized_condition_has_logic(cc::Context *c, uint32_t n)
     case cc::AstNodeBinary:
     case cc::AstNodeComma:
     case cc::AstNodeAssign:
-        return cc::uninitialized_condition_has_logic(c, AST_NODE(n)->a) ||
-               cc::uninitialized_condition_has_logic(c, AST_NODE(n)->b);
+        return cc::uninitialized_condition_has_logic(c, cc::node_at(c, n)->a) ||
+               cc::uninitialized_condition_has_logic(c, cc::node_at(c, n)->b);
     default:
         return false;
     }
@@ -220,7 +220,7 @@ static void uninitialized_switch_arm(cc::UninitializedWalk *w,
 /* a case label's value, default's keyword: the warning's range */
 static diag::Span uninitialized_case_range(cc::Context *c, uint32_t n)
 {
-    uint32_t b = AST_NODE(n)->loc;
+    uint32_t b = cc::node_at(c, n)->loc;
     size_t len = 0;
     const char *t = nullptr;
     size_t i = 0, e = 0;
@@ -229,7 +229,7 @@ static diag::Span uninitialized_case_range(cc::Context *c, uint32_t n)
          n2 /= 2) /* (near the end of the file) */
         t = pp::source_text(c->p, b, b + n2, &len);
 
-    if (AST_NODE(n)->op == cc::AstNodeDefault || !t)
+    if (cc::node_at(c, n)->op == cc::AstNodeDefault || !t)
         return VCC_LITERAL(diag::Span, b, b + 7);
     if (len > 4 && !memcmp(t, "case", 4))
         i = 4;
@@ -295,12 +295,12 @@ static void uninitialized_read(cc::UninitializedWalk *w, uint32_t n,
 
     if (!st->live)
         return;
-    if (w->self && AST_NODE(n)->a == w->self && !w->selfhit) {
-        w->selfhit = true, w->selfloc = AST_NODE(n)->loc,
+    if (w->self && cc::node_at(c, n)->a == w->self && !w->selfhit) {
+        w->selfhit = true, w->selfloc = cc::node_at(c, n)->loc,
         w->selfr = cc::node_range_bare(w->c, n);
         return;
     }
-    if ((k = cc::uninitialized_variable_index(w, AST_NODE(n)->a)) < 0)
+    if ((k = cc::uninitialized_variable_index(w, cc::node_at(c, n)->a)) < 0)
         return;
     b = 1ull << k;
     if (!w->report || !(st->u & b))
@@ -310,13 +310,13 @@ static void uninitialized_read(cc::UninitializedWalk *w, uint32_t n,
         if (!(w->done & b))
             w->order[w->nord++] = static_cast<uint32_t>(k);
         w->done |= b, w->kind[static_cast<size_t>(k)] = 1;
-        w->uloc[static_cast<size_t>(k)] = AST_NODE(n)->loc,
+        w->uloc[static_cast<size_t>(k)] = cc::node_at(c, n)->loc,
         w->ur[static_cast<size_t>(k)] = cc::node_range_bare(w->c, n),
         w->ublk[static_cast<size_t>(k)] = w->blk;
     } else if ((st->i & b) && (w->spend & b) &&
                w->sdep[static_cast<size_t>(k)] == w->dep && !(w->done & b)) {
         w->done |= b, w->kind[static_cast<size_t>(k)] = 2;
-        w->uloc[static_cast<size_t>(k)] = AST_NODE(n)->loc,
+        w->uloc[static_cast<size_t>(k)] = cc::node_at(c, n)->loc,
         w->ur[static_cast<size_t>(k)] = cc::node_range_bare(w->c, n),
         w->ublk[static_cast<size_t>(k)] = w->blk;
         w->order[w->nord++] = static_cast<uint32_t>(k);
@@ -327,7 +327,7 @@ static void uninitialized_write(cc::UninitializedWalk *w, uint32_t n,
                                 cc::UninitializedState *st)
 {
     cc::Context *c = w->c;
-    int k = cc::uninitialized_variable_index(w, AST_NODE(n)->a);
+    int k = cc::uninitialized_variable_index(w, cc::node_at(c, n)->a);
 
     if (k >= 0)
         st->u &= ~(1ull << k), st->i |= 1ull << k, w->spend &= ~(1ull << k),
@@ -343,11 +343,11 @@ static void uninitialized_lvalue(cc::UninitializedWalk *w, uint32_t e,
 {
     cc::Context *c = w->c;
 
-    while (e && (AST_NODE(e)->op == cc::AstNodeMember ||
-                 AST_NODE(e)->op ==
+    while (e && (cc::node_at(c, e)->op == cc::AstNodeMember ||
+                 cc::node_at(c, e)->op ==
                      cc::AstNodeUnary)) /* (a member, __real/__imag) */
-        e = AST_NODE(e)->a;
-    if (e && AST_NODE(e)->op != cc::AstNodeVariable)
+        e = cc::node_at(c, e)->a;
+    if (e && cc::node_at(c, e)->op != cc::AstNodeVariable)
         cc::uninitialized_expression(w, e, st, false);
 }
 
@@ -362,14 +362,14 @@ static void uninitialized_expression(cc::UninitializedWalk *w, uint32_t e,
 
     if (!e)
         return;
-    x = AST_NODE(e);
+    x = cc::node_at(c, e);
     switch (x->op) {
     case cc::AstNodeVariable:
         if (!ignore)
             cc::uninitialized_read(w, e, st);
         return;
     case cc::AstNodeAssign:
-        if (AST_NODE(x->a)->op == cc::AstNodeVariable) {
+        if (cc::node_at(c, x->a)->op == cc::AstNodeVariable) {
             if (x->aux)
                 cc::uninitialized_read(w, x->a, st);
             cc::uninitialized_expression(w, x->b, st, false);
@@ -378,15 +378,15 @@ static void uninitialized_expression(cc::UninitializedWalk *w, uint32_t e,
             uint32_t v = x->a;
 
             /* __real/__imag of a _Complex variable: initializes it (clang) */
-            while (AST_NODE(v)->op == cc::AstNodeMember ||
-                   AST_NODE(v)->op == cc::AstNodeUnary)
-                v = AST_NODE(v)->a;
+            while (cc::node_at(c, v)->op == cc::AstNodeMember ||
+                   cc::node_at(c, v)->op == cc::AstNodeUnary)
+                v = cc::node_at(c, v)->a;
             if (x->aux)
                 cc::uninitialized_expression(w, x->a, st, false);
             cc::uninitialized_expression(w, x->b, st, false);
             if (!x->aux)
                 cc::uninitialized_lvalue(w, x->a, st);
-            if (AST_NODE(v)->op == cc::AstNodeVariable)
+            if (cc::node_at(c, v)->op == cc::AstNodeVariable)
                 cc::uninitialized_write(w, v, st);
         }
         return;
@@ -395,16 +395,16 @@ static void uninitialized_expression(cc::UninitializedWalk *w, uint32_t e,
     case cc::AstNodePostIncrement:
     case cc::AstNodePostDecrement:
         cc::uninitialized_expression(w, x->a, st, false);
-        if (AST_NODE(x->a)->op == cc::AstNodeVariable)
+        if (cc::node_at(c, x->a)->op == cc::AstNodeVariable)
             cc::uninitialized_write(w, x->a, st);
         return;
     case cc::AstNodeAddress: {
         uint32_t v = x->a;
 
-        while (AST_NODE(v)->op == cc::AstNodeMember ||
-               AST_NODE(v)->op == cc::AstNodeUnary)
-            v = AST_NODE(v)->a;
-        if (AST_NODE(v)->op == cc::AstNodeVariable)
+        while (cc::node_at(c, v)->op == cc::AstNodeMember ||
+               cc::node_at(c, v)->op == cc::AstNodeUnary)
+            v = cc::node_at(c, v)->a;
+        if (cc::node_at(c, v)->op == cc::AstNodeVariable)
             cc::uninitialized_write(
                 w, v, st); /* (escapes: initialized from here on) */
         else
@@ -420,12 +420,14 @@ static void uninitialized_expression(cc::UninitializedWalk *w, uint32_t e,
             uint32_t a = c->lists[x->b + i];
 
             /* &v for a pointer-to-const parameter: neither a use nor an initialization */
-            if (AST_NODE(a)->op == cc::AstNodeCast &&
-                AST_NODE(AST_NODE(a)->a)->op == cc::AstNodeAddress &&
-                AST_NODE(AST_NODE(AST_NODE(a)->a)->a)->op ==
+            if (cc::node_at(c, a)->op == cc::AstNodeCast &&
+                cc::node_at(c, cc::node_at(c, a)->a)->op ==
+                    cc::AstNodeAddress &&
+                cc::node_at(c, cc::node_at(c, cc::node_at(c, a)->a)->a)->op ==
                     cc::AstNodeVariable &&
-                AST_TYPE_KIND(c, AST_NODE(a)->ty) == cc::AstTypePointer &&
-                (cc::ast_type_qualifiers(AST_TYPE(c, AST_NODE(a)->ty)->base) &
+                cc::type_kind(c, cc::node_at(c, a)->ty) == cc::AstTypePointer &&
+                (cc::ast_type_qualifiers(
+                     cc::type_at(c, cc::node_at(c, a)->ty)->base) &
                  cc::AstQualifierConst))
                 continue;
             cc::uninitialized_expression(w, a, st, false);
@@ -439,10 +441,10 @@ static void uninitialized_expression(cc::UninitializedWalk *w, uint32_t e,
 
             if (i == 0 && (x->aux == cc::CcBuiltinVaStart ||
                            x->aux == cc::CcBuiltinVaCopy)) {
-                while (AST_NODE(a)->op == cc::AstNodeCast ||
-                       AST_NODE(a)->op == cc::AstNodeAddress)
-                    a = AST_NODE(a)->a;
-                if (AST_NODE(a)->op == cc::AstNodeVariable) {
+                while (cc::node_at(c, a)->op == cc::AstNodeCast ||
+                       cc::node_at(c, a)->op == cc::AstNodeAddress)
+                    a = cc::node_at(c, a)->a;
+                if (cc::node_at(c, a)->op == cc::AstNodeVariable) {
                     cc::uninitialized_write(
                         w, a,
                         st); /* (va_start/va_copy initialize their va_list) */
@@ -526,9 +528,9 @@ static void uninitialized_expression(cc::UninitializedWalk *w, uint32_t e,
         cc::uninitialized_expression(w, x->a, st, false);
         return;
     case cc::AstNodeMember:
-        if (AST_NODE(x->a)->op == cc::AstNodeVariable &&
-            cc::type_is_record(c, AST_NODE(x->a)->ty) &&
-            !cc::type_is_complex(c, AST_NODE(x->a)->ty))
+        if (cc::node_at(c, x->a)->op == cc::AstNodeVariable &&
+            cc::type_is_record(c, cc::node_at(c, x->a)->ty) &&
+            !cc::type_is_complex(c, cc::node_at(c, x->a)->ty))
             cc::uninitialized_write(
                 w, x->a,
                 st); /* s.m of a struct variable: no use, and initialized from here on (clang) */
@@ -632,8 +634,9 @@ static void uninitialized_loop(cc::UninitializedWalk *w, const cc::Node *x,
             s.live &= k != 0;
             cc::uninitialized_statement(w, body, &s);
             cc::uninitialized_join(&s, &cont);
-            if (step && AST_NODE(step)->op == cc::AstNodeStatementExpression)
-                cc::uninitialized_statement(w, AST_NODE(step)->a, &s);
+            if (step &&
+                cc::node_at(c, step)->op == cc::AstNodeStatementExpression)
+                cc::uninitialized_statement(w, cc::node_at(c, step)->a, &s);
             else if (step)
                 cc::uninitialized_expression(w, step, &s, true);
             back = s;
@@ -669,7 +672,7 @@ static void uninitialized_statement(cc::UninitializedWalk *w, uint32_t n,
 
     if (!n)
         return;
-    x = AST_NODE(n);
+    x = cc::node_at(c, n);
     if (x->op < cc::AstNodeBlock) {
         cc::uninitialized_expression(w, n, st, true);
         return;
@@ -695,22 +698,22 @@ static void uninitialized_statement(cc::UninitializedWalk *w, uint32_t n,
         {
             uint32_t b0 = x->b;
 
-            while (AST_NODE(b0)->op == cc::AstNodeCast &&
-                   AST_NODE(b0)->aux == cc::AstCastNop)
-                b0 = AST_NODE(b0)->a;
-            if (AST_NODE(b0)->op == cc::AstNodeVariable &&
-                AST_NODE(b0)->a == x->a && k < 0 &&
+            while (cc::node_at(c, b0)->op == cc::AstNodeCast &&
+                   cc::node_at(c, b0)->aux == cc::AstCastNop)
+                b0 = cc::node_at(c, b0)->a;
+            if (cc::node_at(c, b0)->op == cc::AstNodeVariable &&
+                cc::node_at(c, b0)->a == x->a && k < 0 &&
                 cc::uninitialized_is_tracked(c, c->syms[x->a].ty))
                 k = cc::uninitialized_variable_add(
                     w,
                     x->a); /* (tracked from here: a later read is the report) */
-            if (k >= 0 && AST_NODE(b0)->op == cc::AstNodeVariable &&
-                AST_NODE(b0)->a == x->a) {
+            if (k >= 0 && cc::node_at(c, b0)->op == cc::AstNodeVariable &&
+                cc::node_at(c, b0)->a == x->a) {
                 if (st->live)
                     st->u |= 1ull << k, st->i &= ~(1ull << k);
                 w->selfv |= 1ull << k,
                     w->xsym[static_cast<size_t>(k)] = x->a,
-                    w->xloc[k] = AST_NODE(b0)->loc,
+                    w->xloc[k] = cc::node_at(c, b0)->loc,
                     w->xr[static_cast<size_t>(k)] = cc::node_range_bare(c, b0);
                 return;
             }
@@ -1057,7 +1060,7 @@ static void uninitialized_statement(cc::UninitializedWalk *w, uint32_t n,
             }
 
             (void)cs; /* (clang: a "+" operand is not a use, -Wuninitialized) */
-            if (AST_NODE(e)->op == cc::AstNodeVariable) {
+            if (cc::node_at(c, e)->op == cc::AstNodeVariable) {
                 cc::uninitialized_write(w, e, st);
             } else
                 cc::uninitialized_lvalue(w, e, st);
@@ -1074,8 +1077,8 @@ static void uninitialized_statement(cc::UninitializedWalk *w, uint32_t n,
 /* the end of a then/else statement as clang's getEndLoc: an expression statement ends with its expression */
 static uint32_t uninitialized_statement_end(cc::Context *c, uint32_t n)
 {
-    if (AST_NODE(n)->op == cc::AstNodeExpression && AST_NODE(n)->a)
-        return cc::node_range_bare(c, AST_NODE(n)->a).e;
+    if (cc::node_at(c, n)->op == cc::AstNodeExpression && cc::node_at(c, n)->a)
+        return cc::node_range_bare(c, cc::node_at(c, n)->a).e;
     return pp::token_end_find(c->p, c->span[n].e);
 }
 
@@ -1085,7 +1088,7 @@ static bool uninitialized_sometimes_report(cc::Context *c,
     static const auto g = std::to_array<const char *const>(
         {"uninitialized", "all", "most", nullptr});
     const cc::Sym *y = &c->syms[w->var[k]];
-    const cc::Node *x = AST_NODE(w->sif[k]);
+    const cc::Node *x = cc::node_at(c, w->sif[k]);
     diag::Span cr = cc::node_range_bare(c, x->a), r[2];
     int nr = 1;
     bool f = w->sfalse[k];
@@ -1121,8 +1124,8 @@ static bool uninitialized_sometimes_report(cc::Context *c,
                 nullptr, 0,
                 "variable '%.*s' is used uninitialized whenever '%s' condition "
                 "is %s",
-                CC_IDENTIFIER(y->name), op[static_cast<size_t>(kd)],
-                f ? "false" : "true"))
+                cc::identifier_length(y->name), cc::identifier_string(y->name),
+                op[static_cast<size_t>(kd)], f ? "false" : "true"))
             return false;
         diag::report_extended(pp::diagnostics(c->p), &d,
                               "uninitialized use occurs here");
@@ -1163,7 +1166,7 @@ static bool uninitialized_sometimes_report(cc::Context *c,
                 nullptr, 0,
                 "variable '%.*s' is used uninitialized whenever "
                 "'%s' loop exits because its condition is false",
-                CC_IDENTIFIER(y->name),
+                cc::identifier_length(y->name), cc::identifier_string(y->name),
                 x->op == cc::AstNodeWhile ? "while" : "for"))
             return false;
         diag::report_extended(pp::diagnostics(c->p), &d,
@@ -1207,8 +1210,10 @@ static bool uninitialized_sometimes_report(cc::Context *c,
                     nullptr, 0,
                     "variable '%.*s' is used uninitialized whenever switch %s "
                     "is taken",
-                    CC_IDENTIFIER(y->name),
-                    AST_NODE(ln)->op == cc::AstNodeCase ? "case" : "default"))
+                    cc::identifier_length(y->name),
+                    cc::identifier_string(y->name),
+                    cc::node_at(c, ln)->op == cc::AstNodeCase ? "case"
+                                                              : "default"))
                 continue;
             d = VCC_LITERAL(diag::Info, "note", w->uloc[k], &w->ur[k], 1, NULL,
                             0, NULL, 0);
@@ -1222,7 +1227,9 @@ static bool uninitialized_sometimes_report(cc::Context *c,
                             &cr, 1, nullptr, 0,
                             "variable '%.*s' is used uninitialized whenever "
                             "'if' condition is %s",
-                            CC_IDENTIFIER(y->name), f ? "false" : "true"))
+                            cc::identifier_length(y->name),
+                            cc::identifier_string(y->name),
+                            f ? "false" : "true"))
         return false;
     diag::report_extended(pp::diagnostics(c->p), &d,
                           "uninitialized use occurs here");
@@ -1230,7 +1237,7 @@ static bool uninitialized_sometimes_report(cc::Context *c,
         r[0] = VCC_LITERAL(diag::Span, c->span[w->sif[k]].b, c->span[x->b].b);
         if (x->c) /* (after an expression statement: its ';') */
             r[1] = VCC_LITERAL(diag::Span,
-                               AST_NODE(x->b)->op == cc::AstNodeExpression
+                               cc::node_at(c, x->b)->op == cc::AstNodeExpression
                                    ? c->span[x->b].e
                                    : cc::uninitialized_statement_end(c, x->b),
                                cc::uninitialized_statement_end(c, x->c)),
@@ -1238,7 +1245,7 @@ static bool uninitialized_sometimes_report(cc::Context *c,
     } else
         r[0] = VCC_LITERAL(diag::Span, c->span[w->sif[k]].b,
                            x->c ? c->span[x->c].b
-                           : AST_NODE(x->b)->op == cc::AstNodeBlock
+                           : cc::node_at(c, x->b)->op == cc::AstNodeBlock
                                ? cc::uninitialized_statement_end(c, x->b)
                                : c->span[x->b].e); /* (no else: the whole if) */
     d = VCC_LITERAL(diag::Info, "note", r[0].b, r, nr, NULL, 0, NULL, 0);
@@ -1257,7 +1264,7 @@ static bool uninitialized_sometimes_report(cc::Context *c,
 static const char *uninitialized_zero_initializer_text(cc::Context *c,
                                                        cc::AstQualifiedType t)
 {
-    int k = AST_TYPE_KIND(c, cc::canon(c, t));
+    int k = cc::type_kind(c, cc::canon(c, t));
 
     if (k == cc::AstTypeEnum ||
         ((k == cc::AstTypeStruct || k == cc::AstTypeUnion) &&
@@ -1335,7 +1342,8 @@ CC_PRIVATE void uninitialized_check(cc::Context *c, uint32_t body,
                            w->sloc[j], r, 2, nullptr, 0,
                            "variable '%.*s' is uninitialized when used within "
                            "its own initialization",
-                           CC_IDENTIFIER(y->name));
+                           cc::identifier_length(y->name),
+                           cc::identifier_string(y->name));
     }
     /* later blocks first, in order within a block */
     for (uint32_t j = 1; j < w->nord; j++)
@@ -1358,7 +1366,8 @@ CC_PRIVATE void uninitialized_check(cc::Context *c, uint32_t body,
                                w->xloc[k], r, 2, nullptr, 0,
                                "variable '%.*s' is uninitialized when used "
                                "within its own initialization",
-                               CC_IDENTIFIER(y->name));
+                               cc::identifier_length(y->name),
+                               cc::identifier_string(y->name));
             continue;
         }
         if (w->kind[k] == 2) {
@@ -1368,14 +1377,16 @@ CC_PRIVATE void uninitialized_check(cc::Context *c, uint32_t body,
                        c, "uninitialized", false, cc::warning_group_all,
                        w->uloc[k], &w->ur[k], 1, nullptr, 0,
                        "variable '%.*s' is uninitialized when used here",
-                       CC_IDENTIFIER(y->name)))
+                       cc::identifier_length(y->name),
+                       cc::identifier_string(y->name)))
             continue;
         if (z) {
             /* the declarator's end: the name, or ')' of a function pointer (not an asm label or attributes) */
             bool fp =
-                AST_TYPE_KIND(c, cc::canon(c, y->ty)) == cc::AstTypePointer &&
-                AST_TYPE_KIND(
-                    c, cc::canon(c, AST_TYPE(c, cc::canon(c, y->ty))->base)) ==
+                cc::type_kind(c, cc::canon(c, y->ty)) == cc::AstTypePointer &&
+                cc::type_kind(
+                    c,
+                    cc::canon(c, cc::type_at(c, cc::canon(c, y->ty))->base)) ==
                     cc::AstTypeFunction;
             uint32_t selected = 0;
             if (fp && y->ple && !y->asmname && !y->attrs) {
@@ -1397,11 +1408,11 @@ CC_PRIVATE void uninitialized_check(cc::Context *c, uint32_t body,
             diag::report_extended(
                 pp::diagnostics(c->p), &d,
                 "initialize the variable '%.*s' to silence this warning",
-                CC_IDENTIFIER(y->name));
+                cc::identifier_length(y->name), cc::identifier_string(y->name));
         } else
-            cc::report_note(c, y->plb ? y->plb : y->loc,
-                            "variable '%.*s' is declared here",
-                            CC_IDENTIFIER(y->name));
+            cc::report_note(
+                c, y->plb ? y->plb : y->loc, "variable '%.*s' is declared here",
+                cc::identifier_length(y->name), cc::identifier_string(y->name));
     }
     if (w->lab != small)
         free(w->lab);

@@ -131,7 +131,8 @@ static uint32_t tag_lookup_or_new(cc::Context *c, int kind, uint32_t name,
                 cc::report_error(c, loc,
                                  "use of '%.*s' with tag type that does not "
                                  "match previous declaration",
-                                 CC_IDENTIFIER(name));
+                                 cc::identifier_length(name),
+                                 cc::identifier_string(name));
             return ti;
         }
     }
@@ -139,18 +140,18 @@ static uint32_t tag_lookup_or_new(cc::Context *c, int kind, uint32_t name,
         uint32_t ti = cc::tag_new(c, kind, name, loc);
 
         if (kind == cc::AstTypeEnum && !define) /* (clang -pedantic) */
-            CC_REPORT_EXTENSION(
-                c, "pedantic", NULL, loc,
+            cc::report_extension(
+                c, "pedantic", nullptr, loc,
                 "ISO C forbids forward references to 'enum' types");
         if (name && c->in_proto)
-            cc::report_warning(c, "visibility", true, nullptr, loc, nullptr, 0,
-                               nullptr, 0,
-                               "declaration of '%s %.*s' will not be visible "
-                               "outside of this function",
-                               kind == cc::AstTypeStruct  ? "struct"
-                               : kind == cc::AstTypeUnion ? "union"
-                                                          : "enum",
-                               CC_IDENTIFIER(name));
+            cc::report_warning(
+                c, "visibility", true, nullptr, loc, nullptr, 0, nullptr, 0,
+                "declaration of '%s %.*s' will not be visible "
+                "outside of this function",
+                kind == cc::AstTypeStruct  ? "struct"
+                : kind == cc::AstTypeUnion ? "union"
+                                           : "enum",
+                cc::identifier_length(name), cc::identifier_string(name));
         if (name) {
             uint32_t ns = cc::symbol_new(
                 c, cc::CcSymbolNamespaceTag, name,
@@ -237,7 +238,7 @@ static cc::AstQualifiedType
 declaration_specifiers_typeof_evaluated(cc::Context *c, cc::AstQualifiedType ty,
                                         uint32_t *operand, uint32_t loc)
 {
-    cc::Ctype t = *AST_TYPE(c, ty);
+    cc::Ctype t = *cc::type_at(c, ty);
     bool changed = false;
 
     if (t.kind != cc::AstTypePointer && t.kind != cc::AstTypeArray)
@@ -282,8 +283,8 @@ static cc::AstQualifiedType declaration_specifiers_typeof_parse(cc::Context *c,
         if (cc::node_bitfield(c, n))
             cc::report_error(c, loc,
                              "invalid application of 'typeof' to bit-field");
-        t = cc::declaration_specifiers_typeof_evaluated(c, AST_NODE(n)->ty, &n,
-                                                        loc);
+        t = cc::declaration_specifiers_typeof_evaluated(
+            c, cc::node_at(c, n)->ty, &n, loc);
     }
     cc::token_expect_match(c, lex::LexTokenRightParen, open);
     if (unqual) {
@@ -326,12 +327,13 @@ declaration_specifiers_width_sign_report(cc::Context *c, int sgn, int nlong,
     if (sgn && kw != cc::KW_int && kw != cc::KW_char && kw != cc::KW_short &&
         kw != cc::KW___int128) {
         cc::report_error(c, ds->sgnloc, "'%.*s' cannot be signed or unsigned",
-                         CC_IDENTIFIER(kw));
+                         cc::identifier_length(kw), cc::identifier_string(kw));
         r |= cc::CcWidthSignDropSign;
     }
     if (nlong && kw != cc::KW_int && !(kw == cc::KW_double && nlong == 1)) {
         cc::report_error(c, ds->longloc, "'%s%.*s' is invalid",
-                         nlong > 1 ? "long long " : "long ", CC_IDENTIFIER(kw));
+                         nlong > 1 ? "long long " : "long ",
+                         cc::identifier_length(kw), cc::identifier_string(kw));
         r |= cc::CcWidthSignDropLong;
     }
     ds->invalid |=
@@ -355,7 +357,8 @@ declaration_specifiers_late_width_sign(cc::Context *c, int base, int nlong,
                 "cannot combine with previous 'short' declaration specifier");
         else
             cc::report_error(c, loc, "'long %.*s' is invalid",
-                             CC_IDENTIFIER(base)),
+                             cc::identifier_length(base),
+                             cc::identifier_string(base)),
                 ds->invalid = true;
         return true;
     }
@@ -363,7 +366,7 @@ declaration_specifiers_late_width_sign(cc::Context *c, int base, int nlong,
         base == cc::KW___int128 || base == cc::KW__BitInt)
         return false;
     cc::report_error(c, loc, "'%.*s' cannot be signed or unsigned",
-                     CC_IDENTIFIER(base));
+                     cc::identifier_length(base), cc::identifier_string(base));
     ds->invalid = true;
     return true;
 }
@@ -384,7 +387,7 @@ declaration_specifiers_tag_ends_line(cc::Context *c,
         c->in_tyname)
         return false;
     cc::declaration_specifiers_tag_semicolon_recover(
-        c, AST_TYPE_KIND(
+        c, cc::type_kind(
                c, cc::ast_qualified_type(c->types.tags[ds->tagdecl].ty, 0)));
     return true;
 }
@@ -393,7 +396,7 @@ static VNOINLINE VCOLD void
 declaration_specifiers_tag_width_report(cc::Context *c,
                                         cc::DeclarationSpecifiers *ds, int kw)
 {
-    int k = AST_TYPE_KIND(
+    int k = cc::type_kind(
         c, cc::ast_qualified_type(c->types.tags[ds->tagdecl].ty, 0));
     const char *tn = nullptr;
     if (k == cc::AstTypeEnum) {
@@ -408,7 +411,8 @@ declaration_specifiers_tag_width_report(cc::Context *c,
         return;
     if (kw == cc::KW_long || kw == cc::KW_short)
         cc::report_error(c, cc::tok(c)->loc, "'%.*s %s' is invalid",
-                         CC_IDENTIFIER(kw), tn);
+                         cc::identifier_length(kw), cc::identifier_string(kw),
+                         tn);
     else
         cc::report_error(c, cc::tok(c)->loc,
                          "'%s' cannot be signed or unsigned", tn);
@@ -431,12 +435,13 @@ declaration_specifiers_base_clash(cc::Context *c, int base, int kw, int nlong,
     if (base == cc::KW_short && kw != cc::KW_int && kw != cc::KW_short) {
         /* clang: short is a width, "short double" one invalid type */
         cc::report_error(c, baseloc, "'short %.*s' is invalid",
-                         CC_IDENTIFIER(kw));
+                         cc::identifier_length(kw), cc::identifier_string(kw));
         return false;
     }
     if (kw == cc::KW_short && base != cc::KW_int) {
         cc::report_error(c, loc, "'short %.*s' is invalid",
-                         CC_IDENTIFIER(base));
+                         cc::identifier_length(base),
+                         cc::identifier_string(base));
         return true;
     }
     if (!(base == cc::KW_int && kw == cc::KW_short) &&
@@ -444,7 +449,7 @@ declaration_specifiers_base_clash(cc::Context *c, int base, int kw, int nlong,
         !(base == cc::KW_double && kw == cc::KW_double)) {
         cc::report_error(
             c, loc, "cannot combine with previous '%.*s' declaration specifier",
-            CC_IDENTIFIER(base));
+            cc::identifier_length(base), cc::identifier_string(base));
         return true; /* clang: on with the first */
     }
     return kw == cc::KW_int;
@@ -591,16 +596,16 @@ static VNOINLINE VCOLD void declaration_specifiers_clash_report(
         cc::report_error(
             c, t->loc,
             "cannot combine with previous '%.*s' declaration specifier",
-            CC_IDENTIFIER(base));
+            cc::identifier_length(base), cc::identifier_string(base));
     else
         cc::report_error(
             c, t->loc,
             "cannot combine with previous '%s' declaration specifier",
-            AST_TYPE_KIND(
+            cc::type_kind(
                 c, cc::ast_qualified_type(c->types.tags[ds->tagdecl].ty, 0)) ==
                     cc::AstTypeEnum
                 ? "enum"
-            : AST_TYPE_KIND(c, cc::ast_qualified_type(
+            : cc::type_kind(c, cc::ast_qualified_type(
                                    c->types.tags[ds->tagdecl].ty, 0)) ==
                     cc::AstTypeUnion
                 ? "union"
@@ -759,7 +764,8 @@ again:
                 cc::report_error(
                     c, t->loc,
                     "cannot combine with previous '%.*s' declaration specifier",
-                    CC_IDENTIFIER(ds->sckw));
+                    cc::identifier_length(ds->sckw),
+                    cc::identifier_string(ds->sckw));
                 break;
             }
             ds->sc = sc;
@@ -809,7 +815,7 @@ again:
                 cc::next(c);
                 cc::AstQualifiedType operand = cc::type_name_parse(c);
 
-                if (AST_TYPE(c, operand)->flags & cc::AstTypeFlagAtomic) {
+                if (cc::type_at(c, operand)->flags & cc::AstTypeFlagAtomic) {
                     cc::report_error(
                         c, aloc,
                         "_Atomic cannot be applied to atomic type '%s'",
@@ -1055,13 +1061,15 @@ again:
                 cc::tag_deprecate(c, ti, &pre);
                 if (tag_is_open(c, ti)) {
                     cc::report_error(c, loc, "nested redefinition of '%.*s'",
-                                     CC_IDENTIFIER(name));
+                                     cc::identifier_length(name),
+                                     cc::identifier_string(name));
                     cc::report_note(c, r->loc, "previous definition is here");
                     ti = cc::tag_lookup_or_new(c, kind, 0, loc, true, false);
                 } else if ((r->flags & cc::AstRecordFlagComplete) &&
                            kind != cc::AstTypeEnum) {
                     cc::report_error(c, loc, "redefinition of '%.*s'",
-                                     CC_IDENTIFIER(name));
+                                     cc::identifier_length(name),
+                                     cc::identifier_string(name));
                     cc::report_note(c, r->loc, "previous definition is here");
                     /* as clang, the second body defines a tag of its own: parsed
                      * into the first one, "struct S { struct S s; }" would
@@ -1076,7 +1084,7 @@ again:
                     c->open_tags = open.outer;
                     cc::declaration_specifiers_tag_body_end(c, kind);
                 } else {
-                    CC_REPLAY_TAG_WRITE_LOG(c, ti);
+                    cc::replay_tag_write(c, ti);
                     c->types.tags[ti].flags |=
                         (pre.packed ? cc::AstRecordFlagPacked : 0) |
                         ((pre.ms_struct || c->ms_struct)
@@ -1130,8 +1138,8 @@ again:
                 goto done;
             if (kw == cc::KW_typeof &&
                 c->o->std != 23) /* (clang -pedantic: the GNU spelling) */
-                CC_REPORT_EXTENSION_MICROSOFT(
-                    c, "typeof", "language-extension-token",
+                cc::report_extension(
+                    cc::at_token(c, "typeof"), "language-extension-token",
                     cc::warning_group_pedantic, t->loc, "extension used");
             named = cc::declaration_specifiers_typeof_parse(
                 c, kw == cc::KW___typeof_unqual__);
@@ -1211,11 +1219,12 @@ done:
         ds->ty = cc::type_basic(selected_2);
     } else if (base == cc::KW___float128) {
         /* (WebAssembly's long double has the same format: taken for one) */
-        if (!CC_X86_64(c) && !CC_WASM(c))
+        if (!cc::target_is_x86_64(c) && !cc::target_is_wasm(c))
             cc::report_error(c, ds->loc,
                              "__float128 is not supported on this target");
-        ds->ty = cc::type_basic(CC_X86_64(c) ? cc::AstTypeFloat128
-                                             : cc::AstTypeLongDouble);
+        ds->ty =
+            cc::type_basic(cc::target_is_x86_64(c) ? cc::AstTypeFloat128
+                                                   : cc::AstTypeLongDouble);
     } else {
         if (!any) [[unlikely]] {
             if (c23auto && !nlong && !sgn && !cplx) {
@@ -1235,9 +1244,9 @@ done:
         if (!base && !nlong && !sgn && !have_named)
             ds->ty = cc::type_basic(
                 cc::AstTypeDouble); /* plain _Complex: double (GNU) */
-        if (cc::type_is_integer(c, ds->ty) && AST_TYPE(c, ds->ty)->n)
+        if (cc::type_is_integer(c, ds->ty) && cc::type_at(c, ds->ty)->n)
             cc::report_error(c, ds->loc, "'_Complex _BitInt' is invalid");
-        else if (AST_TYPE_KIND(c, ds->ty) == cc::AstTypeBfloat16)
+        else if (cc::type_kind(c, ds->ty) == cc::AstTypeBfloat16)
             cc::report_error(c, ds->loc, "_Complex __bf16 is invalid");
         else if (!cc::type_is_arithmetic(c, ds->ty))
             cc::report_error(c, ds->loc,

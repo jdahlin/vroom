@@ -10,7 +10,7 @@ namespace cc
 
 static int builtin_classify_type(cc::Context *c, cc::AstQualifiedType t)
 {
-    switch (AST_TYPE_KIND(c, t)) {
+    switch (cc::type_kind(c, t)) {
     case cc::AstTypeVoid:
         return 0;
     case cc::AstTypeBool:
@@ -188,16 +188,16 @@ CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
         v->ice = v->ice && v->kind == cc::CcValueInteger;
         return true;
     case cc::CcBuiltinClassifyType:
-        v->i = cc::builtin_classify_type(c, AST_NODE(arg[0])->ty);
+        v->i = cc::builtin_classify_type(c, cc::node_at(c, arg[0])->ty);
         return true;
     case cc::CcBuiltinStrlen: {
         uint32_t s = arg[0];
 
-        while (AST_NODE(s)->op == cc::AstNodeCast)
-            s = AST_NODE(s)->a;
-        if (AST_NODE(s)->op != cc::AstNodeString)
+        while (cc::node_at(c, s)->op == cc::AstNodeCast)
+            s = cc::node_at(c, s)->a;
+        if (cc::node_at(c, s)->op != cc::AstNodeString)
             return false;
-        v->i = static_cast<I128>(strlen(c->strs[AST_NODE(s)->a].s));
+        v->i = static_cast<I128>(strlen(c->strs[cc::node_at(c, s)->a].s));
         v->ice =
             true; /* clang: an integer constant expression (the kernel's __is_constexpr
 				   picks __builtin_strlen over __fortify_strlen in static initializers);
@@ -215,21 +215,21 @@ CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
     case cc::CcBuiltinNanf:
     case cc::CcBuiltinNans: {
         uint32_t n = arg[0];
-        while (AST_NODE(n)->op == cc::AstNodeCast)
-            n = AST_NODE(n)->a;
-        if (AST_NODE(n)->op != cc::AstNodeString)
+        while (cc::node_at(c, n)->op == cc::AstNodeCast)
+            n = cc::node_at(c, n)->a;
+        if (cc::node_at(c, n)->op != cc::AstNodeString)
             return false;
-        const char *text = c->strs[AST_NODE(n)->a].s;
+        const char *text = c->strs[cc::node_at(c, n)->a].s;
         /* (the payload's bits: a long double that is a double has double's) */
         int p = 112;
-        if (AST_TYPE_KIND(c, x->ty) == cc::AstTypeFloat16)
+        if (cc::type_kind(c, x->ty) == cc::AstTypeFloat16)
             p = 10;
-        else if (AST_TYPE_KIND(c, x->ty) == cc::AstTypeFloat)
+        else if (cc::type_kind(c, x->ty) == cc::AstTypeFloat)
             p = 23;
-        else if (AST_TYPE_KIND(c, x->ty) == cc::AstTypeDouble ||
+        else if (cc::type_kind(c, x->ty) == cc::AstTypeDouble ||
                  c->o->target == pp::PpDarwin || c->o->microsoft_abi)
             p = 52;
-        else if (CC_X86_64(c))
+        else if (cc::target_is_x86_64(c))
             p = 63;
         if (!common::softfloat_nan_payload(text, p, x->aux == cc::CcBuiltinNans,
                                            &v->q))
@@ -254,7 +254,7 @@ CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
             q = common::softfloat_of_double(a.f);
         }
         unsigned exponent = static_cast<unsigned>(q >> 112) & 0x7fff;
-        int kind = AST_TYPE_KIND(c, AST_NODE(arg[0])->ty);
+        int kind = cc::type_kind(c, cc::node_at(c, arg[0])->ty);
         unsigned minimum = 0;
         if (kind == cc::AstTypeFloat16) {
             minimum = static_cast<unsigned int>(16383 - 14);
@@ -313,8 +313,8 @@ CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
             return false;
         int p = 0;
         for (unsigned i = 0; i < 2; i++)
-            if (cc::type_is_float(c, AST_NODE(arg[i])->ty)) {
-                int kind = AST_TYPE_KIND(c, AST_NODE(arg[i])->ty);
+            if (cc::type_is_float(c, cc::node_at(c, arg[i])->ty)) {
+                int kind = cc::type_kind(c, cc::node_at(c, arg[i])->ty);
                 int bits = 0;
                 if (kind == cc::AstTypeBfloat16) {
                     bits = 7;
@@ -328,7 +328,8 @@ CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
                             kind != cc::AstTypeFloat128)) {
                     bits = 52;
                 } else {
-                    bits = cc::float_precision_bits(c, AST_NODE(arg[i])->ty);
+                    bits =
+                        cc::float_precision_bits(c, cc::node_at(c, arg[i])->ty);
                 }
                 common::keep_max(p, bits);
             }
@@ -343,7 +344,7 @@ CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
             }
         } else {
             l = common::softfloat_of_integer_with_precision(
-                a.i, cc::type_is_signed(c, AST_NODE(arg[0])->ty), p);
+                a.i, cc::type_is_signed(c, cc::node_at(c, arg[0])->ty), p);
         }
         U128 r = 0;
         if (b.kind == cc::CcValueFloat) {
@@ -354,7 +355,7 @@ CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
             }
         } else {
             r = common::softfloat_of_integer_with_precision(
-                b.i, cc::type_is_signed(c, AST_NODE(arg[1])->ty), p);
+                b.i, cc::type_is_signed(c, cc::node_at(c, arg[1])->ty), p);
         }
         int order = common::softfloat_compare(l, r);
         switch (x->aux) {
@@ -431,7 +432,7 @@ CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
 
         if (!cc::constant_eval(c, arg[0], &a) || a.kind != cc::CcValueInteger)
             return false;
-        at = AST_NODE(arg[0])->ty;
+        at = cc::node_at(c, arg[0])->ty;
         bits = static_cast<unsigned>(cc::type_size(c, at)) * 8;
         u = static_cast<U128>(
             cc::constant_truncate(c, a.i, cc::type_unsigned(c, at)));

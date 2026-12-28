@@ -246,7 +246,8 @@ CC_PRIVATE uint32_t undeclared_report(cc::Context *c, const char *msg,
         diag::report_extended(pp::diagnostics(c->p), &d,
                               tn ? "unknown type name '%.*s'"
                                  : "use of undeclared identifier '%.*s'",
-                              CC_IDENTIFIER(id));
+                              cc::identifier_length(id),
+                              cc::identifier_string(id));
         return 0;
     }
 
@@ -269,7 +270,7 @@ CC_PRIVATE uint32_t undeclared_report(cc::Context *c, const char *msg,
             c, "error", loc, &r, 1, &fx, 1,
             tn ? "unknown type name '%.*s'; did you mean '%s'?"
                : "use of undeclared identifier '%.*s'; did you mean '%s'?",
-            CC_IDENTIFIER(id), fs);
+            cc::identifier_length(id), cc::identifier_string(id), fs);
         if (s)
             cc::report_note(c, c->syms[s].loc, "'%s' declared here", fs);
     } else {
@@ -284,16 +285,17 @@ CC_PRIVATE uint32_t undeclared_report(cc::Context *c, const char *msg,
             d = diag::record_begin(pp::diagnostics(c->p), diag::LevelError, loc,
                                    tn ? "unknown type name '%.*s'"
                                       : "use of undeclared identifier '%.*s'",
-                                   CC_IDENTIFIER(id));
+                                   cc::identifier_length(id),
+                                   cc::identifier_string(id));
             if (!tn)
                 diag::record_label_add(pp::diagnostics(c->p), d, r.b, r.e,
                                        nullptr);
             if (w)
                 diag::record_help_set(pp::diagnostics(c->p), d, "%s", w);
             else
-                diag::record_help_set(pp::diagnostics(c->p), d,
-                                      "'%.*s' is declared in <%s>",
-                                      CC_IDENTIFIER(id), h);
+                diag::record_help_set(
+                    pp::diagnostics(c->p), d, "'%.*s' is declared in <%s>",
+                    cc::identifier_length(id), cc::identifier_string(id), h);
             if (h)
                 cc::library_include_fixit(c, d, loc, h);
             diag::record_emit(pp::diagnostics(c->p), d);
@@ -301,7 +303,7 @@ CC_PRIVATE uint32_t undeclared_report(cc::Context *c, const char *msg,
             cc::report(c, "error", loc, &r, tn ? 0 : 1, nullptr, 0,
                        tn ? "unknown type name '%.*s'"
                           : "use of undeclared identifier '%.*s'",
-                       CC_IDENTIFIER(id));
+                       cc::identifier_length(id), cc::identifier_string(id));
     }
     return s;
 }
