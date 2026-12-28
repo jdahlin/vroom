@@ -176,6 +176,7 @@ ci_test(asan clang-command "" [=["$B/clang-command-test"]=])
 ci_test(gcc task-test "" [=["$BUILD/task-test"]=])
 ci_test(gcc virtest-selftest "" [=["$BUILD/virtest" --selftest]=])
 ci_test(gcc vtest-vcc "" [=["$BUILD/vtest" vcc -j "$J"]=])
+ci_test(macos vroom-toolchain "" [=["$BUILD/vroom-toolchain-test" && "$BUILD/vroom-toolchain-test" --show arm64-apple-macosx14.0 clang++ x.cc]=])
 ci_test(macos task-test "" [=["$BUILD/task-test"]=])
 # our own regression tests, natively on the Mac: vtest links with vlink (Mach-O, libSystem) and runs each image;
 # what does not apply to the target says `skip when=os:darwin` in its source
@@ -203,6 +204,7 @@ ci_test(msvc archives "" [=[rm -rf build/msvc-out && mkdir -p build/msvc-out && 
 # vcc-ctests.py, which is now macOS's alone): the musl job builds every tool with
 # clang 23 and runs what needs no loader: the thread pool, VIR's builder self-test, and vcc compiling and
 # vlink linking a program (not run: the image is glibc's)
+ci_test(musl vroom-toolchain "" [=["$BUILD/vroom-toolchain-test" && "$BUILD/vroom-toolchain-test" --show x86_64-alpine-linux-musl clang x.c]=])
 ci_test(musl task-test "" [=["$BUILD/task-test"]=])
 ci_test(musl virtest-selftest "" [=["$BUILD/virtest" --selftest]=])
 ci_test(musl compile-link "" [=[sh -c 'D=$(mktemp -d) && trap "rm -rf \"$D\"" EXIT && printf "int main(void) { return 0; }\n" > "$D/a.c" && for L in 0 1 2 3; do "$1/v++" -c -O$L "$D/a.c" -o "$D/a.o" || exit 1; done && "$1/vlink" "$D/a.o" -o "$D/a" --entry=main' sh "$BUILD"]=])

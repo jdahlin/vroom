@@ -16,7 +16,6 @@ What is open is in [TODO.md](../TODO.md); the source tree is described in [src/R
 - [SEP-3.md](SEP-3.md): test collection, fixtures and recorded runs in vtest
 - [PLAN-no-clang-in-tests.md](PLAN-no-clang-in-tests.md): No test runs clang
 - [PLAN-build.md](PLAN-build.md): Vbuild: a Ninja replacement that knows it is compiling
-- [PLAN-toolchain.md](PLAN-toolchain.md): Finding the toolchain (steps TC0-TC9)
 
 ## Style and quality
 

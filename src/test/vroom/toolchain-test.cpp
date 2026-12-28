@@ -515,10 +515,11 @@ const char *verdict_name(vroom::Verdict verdict)
 int show(common::VspanRange<const std::string_view> words,
          std::string_view target)
 {
+    vroom::Storage storage;
     command::ParsedCommand parsed =
         command::parse(command::Dialect::Clang, {.words = words,
                                                  .directory = "/",
-                                                 .default_target = target});
+                                                 .default_target = target, .windows = vroom::windows_places_find(storage)});
     vroom::Session session({});
     Prepared prepared;
     const double start = port::clock_seconds();
@@ -532,7 +533,6 @@ int show(common::VspanRange<const std::string_view> words,
                    diagnostic.message.data());
     if (prepared.status != vroom::Status::Ok)
         return 1;
-    vroom::Storage storage;
     const vroom::Toolchain &toolchain = *prepared.value.toolchain;
     for (const vroom::Candidate &candidate : toolchain.candidates)
         printf("%-10s %.*s %.*s\n", verdict_name(candidate.verdict),

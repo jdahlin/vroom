@@ -18,8 +18,8 @@ frontend/ codegen/ as/ ld/
 | `options.h` | the vocabulary of a compile | says what is wanted, not who asked | defaults of code generation written |
 | `inspection.h` | what vroom's own developers ask a compile to show | nothing a user needs | written, read by nothing yet |
 | `link.h` | the vocabulary of a link | one ordered input list | types |
-| `files.h` | the only way to read a file | knows no include path | given files written, the disk is a stub |
-| `toolchain.h` | finds headers, startup files, libraries; says which a source or a link gets | the only place that looks; reads no environment | Linux with glibc |
+| `files.h` | the only way to read a file | knows no include path | written |
+| `toolchain.h` | finds headers, startup files, libraries; says which a source or a link gets | the only place that looks; reads no environment | written |
 | `plan.h` | cuts an invocation into jobs | decides, does nothing | written |
 | `session.h` | runs jobs, holds what they share | nothing in it changes a result | `run` written, jobs are stubs |
 | `staged-link.h` | a link that is given its objects as they are compiled | their order changes nothing | the interface and its checks; the work is still in `finish` |
@@ -34,6 +34,10 @@ frontend/ codegen/ as/ ld/
 
 `job-fields.h` (here) names every field of a compile job and what follows from it;
 a new field that is not in it does not compile.
+
+Where a system's parts are is one file for each: `toolchain-linux.cpp`, `-darwin`, `-msvc`,
+`-mingw`, `-wasm`.  `toolchain-search.h` has what they share, `toolchain-gcc.h` a GCC installation.
+A distribution that puts things elsewhere is a table entry there, not code.
 
 Rules:
 
@@ -57,9 +61,33 @@ done.  A result owns all it has.
 `src/test/vroom/scheduler-test.cpp` is a small build made of these parts: read it to see how they
 are used.  `vroom-scheduler-test --measure N` says what N kept commands cost.
 
+## How a toolchain is found
+
+- What is not installed is no failure until a command uses it.  So all commands for a target share
+  one toolchain, and a C file in a command with C++ files gets no C++ headers.
+- A command's given files are its sources and change no toolchain.  A made-up system is the
+  session's: `SessionOptions::system`.
+- Everything is looked for at once: a question costs 0.2 µs, and a lazy lookup a lock on each use.
+  Debian takes 37 questions and about 60 µs (`clang -###` asks 269 times).
+- Paths are spelled as clang spells them, `.../gcc/x86_64-linux-gnu/15/../../../../include/c++/15`:
+  depfiles show them.  A directory that is not there is left out, and remembered as absent.
+- Not as clang: a GCC without C++ headers is passed over for an older one that has them, and
+  Emscripten's `include/compat` is first.
+- `vroom-toolchain-test` holds each system to clang's recorded answers
+  (`src/test/vroom/toolchain-systems.h`).  `--show TARGET clang++ x.cc` prints what this machine has.
+
 ## Open, before the old driver goes
 
-- The toolchains of the other systems: [PLAN-toolchain.md](../../doc/PLAN-toolchain.md).
+- The resource directory has no `immintrin.h` and the like, so a compile for x86-64 has to name a
+  clang's directory with `-resource-dir`.
+- A C library without its headers (Debian without `libc6-dev`) is not said to be missing when
+  another directory of its kind is there; the link then says that `crt1.o` is.
+- `-framework NAME` is no input of a link yet.
+- `-fms-runtime-lib` is not read: a link for MSVC takes the static C library, as clang's default.
+- `toolchain_headers_missing` and `command/clang-answers.cpp` are to be called when a compile and
+  the program around it are written.
+- Keeping a toolchain from one run of `vbuild` to the next: its `dependencies` say when it is stale.
+
 - Which defaults are the language's or the target's, and which are clang's manners: the resolvers
   have clang 23's for all.  An MSVC front end can say its own in the request.
 - Resolved language options have the type of the unresolved ones; only code generation has two.
