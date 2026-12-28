@@ -737,6 +737,13 @@ void TypeTable::spell_paths(Type *t, OwnedArray<char> &out)
     writes_paths = false;
 }
 
+void TypeTable::spell_in_crate(Type *t, OwnedArray<char> &out)
+{
+    omits_own_crate = true;
+    spell_paths(t, out);
+    omits_own_crate = false;
+}
+
 /* a function that has items in its body, a::A<_>::f */
 void TypeTable::write_function(const Function &f, OwnedArray<char> &out)
 {
@@ -800,6 +807,8 @@ void TypeTable::write_module(const Module *m, OwnedArray<char> &out)
     } else if (m->parent) {
         write_module(m->parent, out);
         write(out, m->name);
+    } else if (omits_own_crate && m == unit.root) {
+        return;
     } else {
         unit.write_crate(*m, out);
     }

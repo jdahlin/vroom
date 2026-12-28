@@ -468,6 +468,8 @@ class TypeTable
     void spell_principal(const Type &t, OwnedArray<char> &out);
     /* ... as core::any::type_name does, with the paths of its names */
     void spell_paths(Type *t, OwnedArray<char> &out);
+    /* ... but for the name of the crate that is compiled */
+    void spell_in_crate(Type *t, OwnedArray<char> &out);
     /* Type: Trait<A> */
     void spell(const TraitRef &t, OwnedArray<char> &out);
 
@@ -483,6 +485,7 @@ class TypeTable
     void write_closure(const Type &t, OwnedArray<char> &out);
 
     bool writes_paths = false;
+    bool omits_own_crate = false;
 
     Unit &unit;
     Program &program;

@@ -669,6 +669,14 @@ Value FunctionLowering::evaluate_struct(Expression *e, Value into)
     return load(t, into);
 }
 
+/* `A`, `const { a }` or one of them coerced by `as`: [e; 0] makes none */
+static bool is_constant_item(const Expression *e)
+{
+    while (e->kind == Expression::Kind::Cast)
+        e = e->left;
+    return e->constant || e->kind == Expression::Kind::Constant;
+}
+
 /* [v; n] */
 Value FunctionLowering::evaluate_repeat(Expression *e, Value into)
 {
@@ -676,7 +684,7 @@ Value FunctionLowering::evaluate_repeat(Expression *e, Value into)
     uint64_t size = program.layout_of(t).size;
     Value v = evaluate(e->left);
     if (!t->length && program.needs_drop(element) && !b.is_terminated() &&
-        !e->left->constant && e->left->kind != Expression::Kind::Constant)
+        !is_constant_item(e->left))
         drop_at(element, spill(element, v));
     if (!size)
         return {};

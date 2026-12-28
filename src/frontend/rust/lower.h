@@ -579,6 +579,8 @@ class FunctionLowering
     Value equals(Type *t, Value x, Value y, bool is_negated = false);
     Value compares(Operator op, Type *t, Value x, Value y);
     void panic_if(Value condition, const char *message);
+    void panic_about(const char *before, Type *t, const char *after);
+    bool require_inhabited(Type *t);
     void panic_unless(Value condition, const char *function,
                       const Value *arguments);
 

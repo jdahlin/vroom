@@ -650,6 +650,55 @@ bool Program::is_uninhabited(Type *t, uint32_t level)
     return found;
 }
 
+/* whether a reference or box may be an address of such bytes: it need not be of
+   an object where that has no bytes */
+bool Program::may_be_address(Type *to, uint8_t byte)
+{
+    if (!byte)
+        return false;
+    if (to->is(Type::Kind::Slice))
+        to = to->element;
+    else if (unsized_tail(to))
+        return to->is(Type::Kind::Str);
+    else if (layout_of(to).size)
+        return false;
+    return layout_of(to).align == 1;
+}
+
+/* whether a t of such bytes may be, as rustc takes it: neither the elements of
+   an array nor the variants of an enum are asked */
+bool Program::may_be_filled(Type *t, uint8_t byte)
+{
+    t = TypeTable::known(t);
+    if (is_box(*t))
+        return may_be_address(TypeTable::known(t->arguments[0]), byte);
+    if (t->is(Type::Kind::Pointer))
+        return !TypeTable::known(t->element)->is(Type::Kind::Object);
+    if (t->is(Type::Kind::Reference))
+        return may_be_address(TypeTable::known(t->element), byte);
+    const bool is_adt = t->is(Type::Kind::Adt);
+    if (t->is(Type::Kind::Array) || (is_adt && t->adt->is_union))
+        return true;
+    const Layout &own = layout_of(t);
+    const bool is_enum = is_adt && t->adt->is_enum;
+    const bool is_one = !is_enum || own.is_single;
+    if (is_one && own.largest < own.variants.count)
+        for (const FieldLayout &field : own.variants[own.largest])
+            if (!may_be_filled(field.type, byte))
+                return false;
+    const bool is_limited = is_adt && (t->adt->is_never_null || t->adt->values);
+    const bool has_fields =
+        is_adt || t->is(Type::Kind::Tuple) || t->is(Type::Kind::Closure);
+    /* (a number, or an enum's tag) */
+    const Niche &niche = own.niche;
+    if (!niche.count() || (is_one && has_fields && !is_limited))
+        return true;
+    constexpr uint64_t every_byte = 0x0101010101010101;
+    const uint64_t value = (every_byte * byte) & niche.mask();
+    return ((value - niche.first) & niche.mask()) <=
+           ((niche.last - niche.first) & niche.mask());
+}
+
 /* one of the fields of v, a variant of t, is of a type without values */
 bool Program::has_no_value(Type *t, const Variant &v, uint32_t level)
 {

@@ -354,8 +354,10 @@ bool is_apart(const Pattern *p)
         p->kind != Pattern::Kind::Struct)
         return false;
     const Type *t = TypeTable::known(p->type);
+    /* (a #[non_exhaustive] enum is asked which it is, in its own crate too:
+       issue 147722) */
     return t->is(Type::Kind::Adt) && !t->adt->is_union &&
-           t->adt->variants.count == 1;
+           t->adt->variants.count == 1 && !(t->adt->is_enum && t->adt->is_open);
 }
 
 bool takes_nothing(const Pattern *p)

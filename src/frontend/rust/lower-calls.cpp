@@ -1178,6 +1178,22 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
     case Intrinsic::ChecksOn:
         return b.integer(vir::Type::I32,
                          static_cast<int64_t>(unit.has_ub_checks));
+    case Intrinsic::ChecksOverflow:
+        return b.integer(vir::Type::I32,
+                         static_cast<int64_t>(unit.checks_overflow));
+    case Intrinsic::AssertInhabited:
+        require_inhabited(t);
+        return {};
+    case Intrinsic::AssertZeroValid:
+        if (require_inhabited(t) && !program.may_be_filled(t, 0))
+            panic_about("attempted to zero-initialize type `", t,
+                        "`, which is invalid");
+        return {};
+    case Intrinsic::AssertFilledValid:
+        if (require_inhabited(t) && !program.may_be_filled(t, 1))
+            panic_about("attempted to leave type `", t,
+                        "` uninitialized, which is invalid");
+        return {};
     case Intrinsic::DropInPlace:
         drop_at(t, arguments[0]);
         return {};

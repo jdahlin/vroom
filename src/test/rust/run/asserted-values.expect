@@ -1,0 +1,14 @@
+vtest-expect exit=0
+false Some("attempted to instantiate uninhabited type `Never`")
+false Some("attempted to instantiate uninhabited type `Holds`")
+false Some("attempted to instantiate uninhabited type `[Holds; 2]`")
+false Some("attempted to zero-initialize type `&i32`, which is invalid")
+false Some("attempted to leave type `&i32` uninitialized, which is invalid")
+false Some("attempted to leave type `alloc::boxed::Box<u8>` uninitialized, which is invalid")
+false Some("attempted to zero-initialize type `(u8, core::num::nonzero::NonZero<u32>)`, which is invalid")
+false Some("attempted to zero-initialize type `FromOne`, which is invalid")
+false Some("attempted to leave type `Two` uninitialized, which is invalid")
+false Some("attempted to zero-initialize type `fn()`, which is invalid")
+false Some("attempted to leave type `char` uninitialized, which is invalid")
+false Some("attempted to zero-initialize type `*const dyn core::marker::Send`, which is invalid")
+true None

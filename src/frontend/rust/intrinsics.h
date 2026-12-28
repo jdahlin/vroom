@@ -43,6 +43,11 @@ enum class Intrinsic : uint8_t {
     ThreeWay,        /* an Ordering */
     FunctionAddress, /* FnPtr::addr */
     ChecksOn,
+    ChecksOverflow,
+    /* a panic, if a T may not be: at all, of zeros, and of bytes that are 1 */
+    AssertInhabited,
+    AssertZeroValid,
+    AssertFilledValid,
     Absolute, /* of a float */
     CallerLocation,
     FieldOffset,  /* of a type field_of! gives */

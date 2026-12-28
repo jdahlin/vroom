@@ -36,6 +36,39 @@ void FunctionLowering::panic_if(Value condition, const char *message)
     b.place(good);
 }
 
+/* what follows is not reached.  The newer library's panic is not caught */
+void FunctionLowering::panic_about(const char *before, Type *t,
+                                   const char *after)
+{
+    if (b.is_terminated())
+        return;
+    OwnedArray<char> message;
+    for (; *before; before++)
+        message.push_back(*before);
+    types.spell_in_crate(t, message);
+    for (; *after; after++)
+        message.push_back(*after);
+    message.push_back('\0');
+    const std::array<Value, 2> arguments = {text(message.data()), location()};
+    if (unit.has_newer_library)
+        call_function(
+            types.definition(program.lang_function("panic_nounwind"), {}),
+            arguments.data(), {});
+    else
+        call_prelude("__panic_text", arguments.data());
+    if (!b.is_terminated())
+        b.trap();
+    b.place(b.label());
+}
+
+bool FunctionLowering::require_inhabited(Type *t)
+{
+    if (!program.is_uninhabited(t, 0))
+        return true;
+    panic_about("attempted to instantiate uninhabited type `", t, "`");
+    return false;
+}
+
 /* ... unless condition holds, by one of core's functions for it */
 void FunctionLowering::panic_unless(Value condition, const char *function,
                                     const Value *arguments)

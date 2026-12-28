@@ -760,6 +760,11 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
      Open: a Type has no lifetimes, so where nothing but the `for<'a>` says which
      of the two is meant, the use is refused as not supported; nor does
      `TypeId::of` tell such types apart.
+  10. rustc's run-pass tests that compiled and then misbehaved are being worked
+     through.  Open: an array whose parts an arm moves is dropped last part first
+     also where that arm does not come back (`drop/if-let-guards.rs`); a chain of
+     generic types with unknown parts takes ten times as long for each level
+     (`bench/issue-32062.rs`): `Program::answers` keeps only what has no unknown.
 
 ## Tests
 

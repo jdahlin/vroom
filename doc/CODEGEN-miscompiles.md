@@ -2980,3 +2980,27 @@ Template:
   is behind it.  A call whose impl is not found is an error.  Both tests fail without it.
 - **Class**: one type in two forms, and a fallback that stands for a case nobody expected.
 - **Structure**: a type for the checker and one for the lowering, so that an opaque one cannot reach the second.
+
+### 2026-12-28 Rust: a closure takes only a part of a `#[non_exhaustive]` enum with one variant
+- **Symptom**: `move || match thing { E::One(x, _) => .., _ => .. }` left the rest of `thing` outside, which was dropped at the
+  next assignment to it and not with the closure.  Every target and level.
+- **Reduced**: `test/rust/run/one-variant-captures.rs`; found by rustc's `partial-move-drop-order.rs`.
+- **Root cause**: an enum of one variant was taken not to be asked which it is; one with the attribute is, in its own crate too.
+  The same test has `[A as T; 0]`, which dropped an `A` that was never made.
+- **Why nothing caught it**: the attribute was read for exhaustiveness only.
+- **Fix and test**: `is_apart` asks for it, `is_constant_item` looks behind a cast.  The test fails without each.
+- **Class**: an attribute with two meanings of which one was implemented.
+- **Structure**: one question, "is the variant read here", for the checker, the borrow checker and the captures.
+
+### 2026-12-28 Rust: `mem::zeroed::<&T>()` and an overflow at the end of a range go on in silence
+- **Symptom**: `zeroed` and `uninitialized` of a type that may not have such bytes gave a value (of `!`: an illegal
+  instruction), and `(254u8..).next()` panicked one number early, or not at all, by the level instead of by
+  `-C overflow-checks`.
+- **Reduced**: `test/rust/run/asserted-values.rs` and `ranges-from-the-last.rs` (at `-O2`); found by rustc's
+  `panic-uninitialized-zeroed.rs` and `rangefrom-overflow-overflow-checks.rs`.
+- **Root cause**: core's `assert_zero_valid` and its like were intrinsics that do nothing, and `overflow_checks` was the same as
+  `ub_checks`.
+- **Why nothing caught it**: an intrinsic that is left out on purpose looks as one that is done.
+- **Fix and test**: `Program::may_be_filled`, by rustc's rule, and an intrinsic of its own.  Both tests fail without it.
+- **Class**: an intrinsic mapped to nothing without a word.
+- **Structure**: the list of intrinsics says which are left out, so that they can be counted.
