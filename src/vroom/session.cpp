@@ -71,20 +71,11 @@ ArchiveResult Session::archive(const ArchiveJob & /*job*/, const StopFlag *stop)
     return result;
 }
 
-/* What of the system a command uses: a compile no startup file, and a link of
-   objects no header.  Asking for less finds more commands the same toolchain */
-static ToolchainRequest toolchain_needed(const Invocation &invocation)
+/* a path of the request that means another file in another directory */
+static bool is_relative(std::string_view path)
 {
-    ToolchainRequest request = invocation.toolchain;
-    bool compiles = false;
-    for (const Input &input : invocation.inputs)
-        compiles = compiles || std::holds_alternative<SourceInput>(input);
-    if (!compiles)
-        request.standard_includes = request.compiler_includes =
-            request.cxx_standard_includes = false;
-    if (invocation.action != Action::Link)
-        request.startup_files = request.default_libraries = false;
-    return request;
+    return !path.empty() && !path.starts_with('/') &&
+           !(path.size() > 1 && path[1] == ':');
 }
 
 /* null: there is none, and `status` and `diagnostics` say why */
@@ -92,29 +83,30 @@ const Toolchain *Session::toolchain_share(const Invocation &invocation,
                                           Status &status,
                                           Diagnostics &diagnostics)
 {
-    const ToolchainRequest request = toolchain_needed(invocation);
-    /* (given files can hide the system's: those commands get their own) */
-    const bool shares = invocation.given_files.empty();
-    const uint64_t key =
-        shares ? toolchain_key(request, invocation.directory) : 0;
+    const ToolchainRequest &request = invocation.toolchain;
+    const bool in_directory = is_relative(request.sysroot) ||
+                              is_relative(request.resource_directory) ||
+                              is_relative(request.gcc_directory);
+    const uint64_t key = toolchain_key(
+        request, in_directory ? invocation.directory : std::string_view());
     /* held while it is looked for: others would look for the same one */
     const port::Lock lock(toolchain_mutex);
-    if (shares) {
-        const auto before = toolchain_of.find(key);
-        if (before != toolchain_of.end()) {
-            status = Status::Ok;
-            return before->second;
-        }
+    const auto before = toolchain_of.find(key);
+    if (before != toolchain_of.end()) {
+        status = Status::Ok;
+        return before->second;
     }
-    Files files(invocation.directory, invocation.given_files);
+    FileSource source = options.system;
+    if (source.directory.empty())
+        source.directory = invocation.directory;
+    Files files(source);
     Result<Toolchain> found = toolchain_find(request, files);
     status = found.status;
     diagnostics = std::move(found.diagnostics);
     if (status != Status::Ok)
         return nullptr;
     const Toolchain *toolchain = &toolchains.add(std::move(found.value));
-    if (shares)
-        toolchain_of.insert_or_assign(key, toolchain);
+    toolchain_of.insert_or_assign(key, toolchain);
     return toolchain;
 }
 

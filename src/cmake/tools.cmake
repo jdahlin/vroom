@@ -134,6 +134,10 @@ vcc_tool(vroom-library-test HOST_LIBS OBJECTS vroom_library_test_main mod_vroom 
 vcc_objects(vroom_scheduler_test_main SOURCES test/vroom/scheduler-test.cpp)
 vcc_tool(vroom-scheduler-test HOST_LIBS OBJECTS vroom_scheduler_test_main mod_vroom mod_command lib
   LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
+# vroom-toolchain-test: finding a toolchain on made-up systems
+vcc_objects(vroom_toolchain_test_main SOURCES test/vroom/toolchain-test.cpp)
+vcc_tool(vroom-toolchain-test HOST_LIBS OBJECTS vroom_toolchain_test_main mod_vroom mod_command lib
+  LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
 # clang-command-test: the clang front end's reading of a command line
 vcc_objects(clang_command_test_main SOURCES test/command/clang-command-test.cpp)
 vcc_tool(clang-command-test HOST_LIBS OBJECTS clang_command_test_main mod_vroom mod_command lib

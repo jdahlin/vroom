@@ -247,8 +247,7 @@ static std::string_view toolchain_finish(Reading &reading,
     if (toolchain.resource_directory.empty())
         toolchain.resource_directory =
             storage.text_copy(line.resource_directory);
-    if (!reading.cxx_program)
-        toolchain.cxx_library = vroom::CxxLibrary::None;
+    reading.runtime().is_cxx = reading.cxx_program;
 
     const std::string_view triple =
         reading.triple.empty() ? line.default_target : reading.triple;

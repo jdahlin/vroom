@@ -4,11 +4,13 @@
  * and that a stub gives Unimplemented with a message, never a silent success.
  * Exit status 0: all hold.  The test vroom-library.
  */
+#include <array>
 #include <stdio.h>
 #include <string_view>
 #include <utility>
 
 #include "command/command.h"
+#include "port/process.h"
 #include "vroom/executor.h"
 #include "vroom/serialize.h"
 #include "vroom/session.h"
@@ -38,9 +40,8 @@ vroom::SourceInput source(std::string_view path, std::string_view object,
 /* a command that needs nothing of the system */
 void alone(vroom::Invocation &invocation)
 {
-    invocation.toolchain.standard_includes = false;
-    invocation.toolchain.startup_files = false;
-    invocation.toolchain.default_libraries = false;
+    invocation.link.runtime = {.startup_files = false,
+                               .default_libraries = false};
 }
 
 /* v++ -lfirst a.c between.o b.cpp -o program -nostdlib */
@@ -181,24 +182,28 @@ void toolchains_are_shared()
     const vroom::Result<vroom::PreparedCommand> fourth = prepare(session);
     check(fourth.value.toolchain &&
               fourth.value.toolchain != first.value.toolchain &&
-              first.value.toolchain->library_directories.empty(),
+              first.value.toolchain->target.system == vroom::System::Linux,
           "after a change it is looked for again, and the old one stays");
 }
 
-void finds_what_is_needed()
+/* a machine that has nothing */
+void misses_what_is_used()
 {
-    vroom::Session session({});
+    vroom::Session session({.system = {.disk = false}});
     vroom::Invocation compile;
     compile.action = vroom::Action::Object;
-    compile.toolchain.standard_includes = false;
     compile.inputs.push_back(source("a.c", "a.o", vroom::COptions{}));
     check(session.prepare(std::move(compile)).status == vroom::Status::Ok,
-          "a compile looks for no startup file");
+          "a compile does not miss what it does not include");
     vroom::Invocation link;
-    link.toolchain.startup_files = link.toolchain.default_libraries = false;
     link.inputs.push_back(vroom::LinkInput{.text = "a.o"});
-    check(session.prepare(std::move(link)).status == vroom::Status::Ok,
-          "a link of objects looks for no header");
+    const vroom::Result<vroom::PreparedCommand> missing =
+        session.prepare(std::move(link));
+    check(missing.status == vroom::Status::Failed &&
+              missing.diagnostics.has_error() &&
+              missing.diagnostics.all()[0].message.contains(
+                  "no GCC installation was found; looked in /usr/lib64/gcc"),
+          "a link says what is missing, and where it was looked for");
 }
 
 void links_in_stages()
@@ -373,7 +378,7 @@ void keys()
 void files_given()
 {
     const vroom::GivenFile given = {.path = "a.h", .content = "int a;"};
-    vroom::Files files("/", {&given, &given + 1});
+    vroom::Files files({.directory = "/", .given = {&given, &given + 1}, .disk = false});
     vroom::Diagnostics diagnostics;
     vroom::Status status = vroom::Status::Ok;
     const auto once = files.read("a.h", status, diagnostics);
@@ -381,6 +386,40 @@ void files_given()
     check(once && *once == "int a;" && again && status == vroom::Status::Ok &&
               files.dependencies().read.size() == 1,
           "a given file is read, and remembered once");
+}
+
+void reads_the_disk()
+{
+    /* a file that is there on every system: this program */
+    std::array<char, 4096> path{};
+    port::process_executable(path.data(), path.size());
+    const std::string_view program = path.data();
+    vroom::Files files({.directory = "/"});
+    vroom::Diagnostics diagnostics;
+    vroom::Status status = vroom::Status::Ok;
+    const auto content = files.read(program, status, diagnostics);
+    check(content && content->size() > 1000 && files.exists(program),
+          "a file is read from disk");
+    check(!files.read("no/such/file", status, diagnostics) &&
+              !files.exists("/no/such/file") && status == vroom::Status::Ok &&
+              files.names("/no/such/directory").empty(),
+          "one that is not there is no error");
+    const auto names = files.names("/");
+    bool sorted = !names.empty();
+    for (uint32_t i = 1; i < names.size(); i++)
+        sorted = sorted && names[i - 1] < names[i];
+    check(sorted && files.exists(names[0]),
+          "a directory's names are sorted, and relative to it");
+    const vroom::Dependencies &seen = files.dependencies();
+    check(seen.read.size() == 1 && seen.present.size() == 2 &&
+              seen.absent.size() == 2 && seen.listed.size() == 2,
+          "every question is remembered");
+
+    const vroom::GivenFile given[] = {{.path = "/a/b/c.h"}, {.path = "/a/d"}};
+    vroom::Files sealed({.given = {given, given + 2}, .disk = false});
+    check(sealed.exists("/a/b") && sealed.names("/a").size() == 2 &&
+              !sealed.exists("/a/b/c") && !sealed.exists(program),
+          "given files have directories, and can be all there is");
 }
 
 void stops()
@@ -442,13 +481,14 @@ int main()
     plan_refuses();
     prepared_commands_are_whole();
     toolchains_are_shared();
-    finds_what_is_needed();
+    misses_what_is_used();
     links_in_stages();
     codegen_defaults();
     diagnostics_own_their_text();
     diagnostics_keep_all();
     keys();
     files_given();
+    reads_the_disk();
     stops();
     stubs_say_so();
     return failures != 0;

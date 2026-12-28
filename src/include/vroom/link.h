@@ -112,6 +112,18 @@ using LinkFormat = std::variant<ElfLinkOptions, MachLinkOptions, PeLinkOptions,
 enum class Stripped : uint8_t { Nothing, DebugInfo, AllSymbols };
 enum class LocalSymbols : uint8_t { All, Named /* not .L ones */, None };
 
+/* What a link takes from the toolchain besides its own inputs */
+struct RuntimeUse {
+    bool startup_files = true;
+    bool default_libraries = true;
+    bool is_cxx = false;     /* the C++ library and what it needs */
+    bool cxx_library = true; /* false: only what it needs */
+    bool cxx_library_is_static = false;
+    bool compiler_runtime_is_static = false;
+    bool threads = false;
+    bool wide_entry = false; /* Windows: the program starts at wmain */
+};
+
 struct LinkOptions {
     std::string_view output;
     LinkOutput kind = LinkOutput::Executable;
@@ -131,6 +143,7 @@ struct LinkOptions {
     bool warnings_are_errors = false;
     bool written_despite_errors = false;
     uint32_t error_limit = 20; /* 0: none */
+    RuntimeUse runtime;
     LinkFormat format;
 };
 

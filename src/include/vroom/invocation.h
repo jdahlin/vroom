@@ -13,6 +13,7 @@
 #ifndef VCC_VROOM_INVOCATION_H
 #define VCC_VROOM_INVOCATION_H
 
+#include <optional>
 #include <stdint.h>
 #include <string_view>
 #include <variant>
@@ -73,7 +74,9 @@ struct Invocation {
     DiagnosticOptions diagnostics;
     InspectionOptions inspection;
     ToolchainRequest toolchain; /* with the target of the whole command */
-    LinkOptions link;           /* for Action::Link */
+    HeaderUse headers;
+    std::optional<CxxLibrary> cxx_library; /* empty: the target's usual */
+    LinkOptions link;                      /* for Action::Link */
 };
 
 } // namespace vroom

@@ -109,6 +109,18 @@ struct Reading : CommandReading {
     {
         return invocation.toolchain;
     }
+    vroom::Invocation &whole()
+    {
+        return invocation;
+    }
+    vroom::HeaderUse &headers()
+    {
+        return invocation.headers;
+    }
+    vroom::RuntimeUse &runtime()
+    {
+        return invocation.link.runtime;
+    }
     Presentation &presentation()
     {
         return command.presentation;

@@ -452,8 +452,8 @@ void linker_options()
               link.map == "m" && link.stripped == vroom::Stripped::DebugInfo &&
               parsed.threads == 4,
           "what every format has");
-    check(parsed.invocation()->toolchain.static_cxx_library &&
-              !parsed.invocation()->toolchain.link_cxx_library,
+    check(parsed.invocation()->link.runtime.cxx_library_is_static &&
+              !parsed.invocation()->link.runtime.cxx_library,
           "the C++ library");
     const command::ParsedCommand plain = parse({"a.o", "-static-pie"});
     elf = plain.invocation() ? std::get_if<vroom::ElfLinkOptions>(
@@ -540,7 +540,7 @@ void languages()
 
     const command::ParsedCommand platform =
         parse({"a.o", "-stdlib=libc++", "-stdlib=platform"}, "/bin/clang++");
-    check(platform.invocation() && !platform.invocation()->toolchain.cxx_library,
+    check(platform.invocation() && !platform.invocation()->cxx_library,
           "-stdlib=platform: the system's own");
     const command::ParsedCommand plus = parse({"-c", "a.c"}, "/bin/clang++");
     check(std::holds_alternative<vroom::CxxOptions>(source(plus, 0)->language),
@@ -645,7 +645,7 @@ void preprocessing()
               options.shown_prefixes[0].from == "/work/" &&
               options.shown_prefixes[0].to == "./",
           "-fmacro-prefix-map");
-    check(!parsed.invocation()->toolchain.compiler_includes, "-nobuiltininc");
+    check(!parsed.invocation()->headers.compiler, "-nobuiltininc");
     check(options.actions.size() == 2 && options.actions[0].text == "X=1",
           "-Wp,A,B is A and B");
 
@@ -766,8 +766,9 @@ void linker_alone()
         check(a && b && a->kind == b->kind && a->text == b->text,
               "ld and -Wl, agree on each input");
     }
-    check(!one.toolchain.startup_files && !one.toolchain.default_libraries &&
-              other.toolchain.startup_files,
+    check(!one.link.runtime.startup_files &&
+              !one.link.runtime.default_libraries &&
+              other.link.runtime.startup_files,
           "clang adds startup files, ld does not");
 
     /* ld makes an executable where clang makes a PIE */

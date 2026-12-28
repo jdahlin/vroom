@@ -188,12 +188,21 @@ enum class IncludeKind : uint8_t {
     Quote, /* only for #include "..." */
     User,
     System,     /* warnings are off in its files */
+    SystemC,    /* ... and what they declare is extern "C" in C++ */
     SystemLast, /* after the toolchain's own */
-    Framework
+    Framework,
+    SystemFramework
 };
 struct IncludeDirectory {
     IncludeKind kind = IncludeKind::User;
     std::string_view path;
+};
+
+/* Which of the toolchain's headers a source can include */
+struct HeaderUse {
+    bool compiler = true; /* <stddef.h> and its like */
+    bool c_library = true;
+    bool cxx_library = true;
 };
 
 /* what preprocessed output says of macros */

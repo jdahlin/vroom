@@ -19,7 +19,7 @@ frontend/ codegen/ as/ ld/
 | `inspection.h` | what vroom's own developers ask a compile to show | nothing a user needs | written, read by nothing yet |
 | `link.h` | the vocabulary of a link | one ordered input list | types |
 | `files.h` | the only way to read a file | knows no include path | given files written, the disk is a stub |
-| `toolchain.h` | finds headers, startup files, libraries | the only place that looks; reads no environment | stub |
+| `toolchain.h` | finds headers, startup files, libraries; says which a source or a link gets | the only place that looks; reads no environment | Linux with glibc |
 | `plan.h` | cuts an invocation into jobs | decides, does nothing | written |
 | `session.h` | runs jobs, holds what they share | nothing in it changes a result | `run` written, jobs are stubs |
 | `staged-link.h` | a link that is given its objects as they are compiled | their order changes nothing | the interface and its checks; the work is still in `finish` |
@@ -59,14 +59,12 @@ are used.  `vroom-scheduler-test --measure N` says what N kept commands cost.
 
 ## Open, before the old driver goes
 
-- The toolchain lookup, with `ToolchainRequest` split: [PLAN-toolchain.md](../../doc/PLAN-toolchain.md).
+- The toolchains of the other systems: [PLAN-toolchain.md](../../doc/PLAN-toolchain.md).
 - Which defaults are the language's or the target's, and which are clang's manners: the resolvers
   have clang 23's for all.  An MSVC front end can say its own in the request.
 - Resolved language options have the type of the unresolved ones; only code generation has two.
 - Writing a depfile from a cached result: `FileRead` does not say which files are system headers,
   which `-MMD` leaves out.
-- `ToolchainRequest` has what to find and what to link in one, so two links that differ in
-  `-static-libgcc` alone look for the toolchain twice.
 - A link that waits for another command's object finds it by the path in its inputs, and `-lNAME`
   of a library that the build makes is not found so: the caller has to know.
 - When a compile's bytes are wanted in memory, the caller clears `outputs.main` of its job.

@@ -53,6 +53,10 @@ struct SessionOptions {
     int threads = 0;
     Lifetime lifetime = Lifetime::Long;
     DeveloperOptions developer;
+    /* where toolchains are looked for, in place of this machine: for tests and
+       for a system that is not installed.  A command's given files are its
+       sources and change no toolchain */
+    FileSource system;
 };
 
 /* Called with each job's result as it is ready, one call at a time, on the
@@ -78,7 +82,7 @@ class Session
 
     /* a command's toolchain found and its jobs planned; runs none of them.  For
        who has a scheduler, and keeps the answer while a job of it may run.  Commands
-       that ask for the same toolchain get one; it is looked for once */
+       for the same target and sysroot share a toolchain; it is looked for once */
     [[nodiscard]] Result<PreparedCommand> prepare(Invocation invocation);
 
     /* a whole command: prepared, and its jobs run.  For a front end with

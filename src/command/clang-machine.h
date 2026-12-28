@@ -40,7 +40,7 @@ static void system_version(Reading &reading, const Argument &argument)
 /* -municode: main is wmain, and the headers' names are the wide ones */
 static void unicode(Reading &reading, const Argument & /*argument*/)
 {
-    reading.toolchain().wide_entry = true;
+    reading.runtime().wide_entry = true;
     reading.macros.push_back(
         {.kind = vroom::MacroActionKind::Define, .text = "UNICODE"});
 }

@@ -300,14 +300,14 @@ bool add(Scheduler &scheduler, std::string_view text)
 }
 
 /* two objects, a program of them and one more source, and one of one of them.
-   (No toolchain is found yet: the commands want none) */
+   (-nostdlib: the machine that runs the test may have no C library to link) */
 bool build_add(Scheduler &scheduler, bool define)
 {
-    const bool kept = add(scheduler, "clang -nostdinc -c a.c -o o/a.o") &&
+    const bool kept = add(scheduler, "clang -c a.c -o o/a.o") &&
               add(scheduler, define
-                                 ? "clang -nostdinc -DN -c b.c -o o/b.o"
-                                 : "clang -nostdinc -c b.c -o o/b.o") &&
-              add(scheduler, "clang -nostdinc -nostdlib c.c o/a.o /work/o/b.o "
+                                 ? "clang -DN -c b.c -o o/b.o"
+                                 : "clang -c b.c -o o/b.o") &&
+              add(scheduler, "clang -nostdlib c.c o/a.o /work/o/b.o "
                              "-o program") &&
               add(scheduler, "clang -nostdlib o/a.o -o other") &&
               scheduler.unit_count() == 3;
@@ -404,7 +404,7 @@ void large_command(Scheduler &scheduler, uint32_t number)
 {
     char text[4096];
     int size = snprintf(text, sizeof(text),
-                        "clang++ -nostdinc -nostdlib -MMD -MF o/unit%u.o.d "
+                        "clang++ -MMD -MF o/unit%u.o.d "
                         "-std=c++20 -O2 -g -fno-exceptions -fno-rtti "
                         "-fvisibility=hidden -fPIC -Wall -Wextra "
                         "-Wno-unused-parameter -ffunction-sections "

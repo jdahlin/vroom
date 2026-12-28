@@ -1,0 +1,168 @@
+/*
+ * toolchain-systems.h: made-up systems, and what clang 23.1 finds there.
+ *
+ * Recorded once from `clang -###`, but for what a system has not: clang passes
+ * a header or library directory on also when it is missing, vroom does not.
+ * /vroom stands for the resource directory.  A header directory has S: in
+ * front for -isystem, C: when it is extern "C" too, F: for frameworks.
+ */
+#ifndef VCC_TEST_VROOM_TOOLCHAIN_SYSTEMS_H
+#define VCC_TEST_VROOM_TOOLCHAIN_SYSTEMS_H
+
+#include <array>
+#include <string_view>
+
+/* All lists have a space behind each entry */
+struct System {
+    std::string_view target;
+    std::string_view files;
+    std::string_view cxx_headers, c_headers; /* of clang++ x.cc, clang x.c */
+    std::string_view libraries;              /* where they are looked for */
+    std::string_view dynamic_linker;
+};
+/* what is given to the linker, OBJECT for the source's own; `entry` in front */
+struct Expected {
+    const System *system;
+    std::string_view command;
+    std::string_view link;
+};
+
+inline constexpr System debian = {
+    .target = "x86_64-linux-gnu",
+    .files = "/usr/lib/gcc/x86_64-linux-gnu/14/crtbegin.o /usr/lib/gcc/x86_64-linux-gnu/14/crtbeginS.o /usr/lib/gcc/x86_64-linux-gnu/14/crtbeginT.o /usr/lib/gcc/x86_64-linux-gnu/14/crtend.o /usr/lib/gcc/x86_64-linux-gnu/14/crtendS.o /usr/lib/gcc/x86_64-linux-gnu/14/libgcc.a /usr/lib/gcc/x86_64-linux-gnu/15/crtbegin.o /usr/lib/gcc/x86_64-linux-gnu/15/crtbeginS.o /usr/lib/gcc/x86_64-linux-gnu/15/crtbeginT.o /usr/lib/gcc/x86_64-linux-gnu/15/crtend.o /usr/lib/gcc/x86_64-linux-gnu/15/crtendS.o /usr/lib/gcc/x86_64-linux-gnu/15/libgcc.a /usr/include/c++/14/vector /usr/include/c++/14/backward/hash_map /usr/include/x86_64-linux-gnu/c++/14/bits/c++config.h /usr/include/c++/15/vector /usr/include/c++/15/backward/hash_map /usr/include/x86_64-linux-gnu/c++/15/bits/c++config.h /usr/lib/x86_64-linux-gnu/crt1.o /usr/lib/x86_64-linux-gnu/Scrt1.o /usr/lib/x86_64-linux-gnu/rcrt1.o /usr/lib/x86_64-linux-gnu/crti.o /usr/lib/x86_64-linux-gnu/crtn.o /usr/lib/x86_64-linux-gnu/libc.so /lib/x86_64-linux-gnu/crt1.o /lib/x86_64-linux-gnu/Scrt1.o /lib/x86_64-linux-gnu/rcrt1.o /lib/x86_64-linux-gnu/crti.o /lib/x86_64-linux-gnu/crtn.o /lib/x86_64-linux-gnu/libc.so /usr/include/stdio.h /usr/include/x86_64-linux-gnu/sys/types.h /usr/local/include/local.h /usr/lib64/ld-linux-x86-64.so.2 /lib64/ld-linux-x86-64.so.2 /usr/include/c++/v1/vector /vroom/include/stddef.h ",
+    .cxx_headers = "S:/usr/lib/gcc/x86_64-linux-gnu/15/../../../../include/c++/15 S:/usr/lib/gcc/x86_64-linux-gnu/15/../../../../include/x86_64-linux-gnu/c++/15 S:/usr/lib/gcc/x86_64-linux-gnu/15/../../../../include/c++/15/backward S:/vroom/include S:/usr/local/include C:/usr/include/x86_64-linux-gnu C:/usr/include ",
+    .c_headers = "S:/vroom/include S:/usr/local/include C:/usr/include/x86_64-linux-gnu C:/usr/include ",
+    .libraries = "/usr/lib/gcc/x86_64-linux-gnu/15 /usr/lib/gcc/x86_64-linux-gnu/15/../../../../lib64 /lib/x86_64-linux-gnu /lib/../lib64 /usr/lib/x86_64-linux-gnu /usr/lib64 /lib /usr/lib ",
+    .dynamic_linker = "/lib64/ld-linux-x86-64.so.2"};
+
+inline constexpr System debian_a64 = {
+    .target = "aarch64-linux-gnu",
+    .files = "/usr/lib/gcc/aarch64-linux-gnu/14/crtbegin.o /usr/lib/gcc/aarch64-linux-gnu/14/crtbeginS.o /usr/lib/gcc/aarch64-linux-gnu/14/crtbeginT.o /usr/lib/gcc/aarch64-linux-gnu/14/crtend.o /usr/lib/gcc/aarch64-linux-gnu/14/crtendS.o /usr/lib/gcc/aarch64-linux-gnu/14/libgcc.a /usr/include/c++/14/vector /usr/include/c++/14/backward/hash_map /usr/include/aarch64-linux-gnu/c++/14/bits/c++config.h /usr/lib/aarch64-linux-gnu/crt1.o /usr/lib/aarch64-linux-gnu/Scrt1.o /usr/lib/aarch64-linux-gnu/rcrt1.o /usr/lib/aarch64-linux-gnu/crti.o /usr/lib/aarch64-linux-gnu/crtn.o /usr/lib/aarch64-linux-gnu/libc.so /lib/aarch64-linux-gnu/crt1.o /lib/aarch64-linux-gnu/Scrt1.o /lib/aarch64-linux-gnu/rcrt1.o /lib/aarch64-linux-gnu/crti.o /lib/aarch64-linux-gnu/crtn.o /lib/aarch64-linux-gnu/libc.so /usr/include/stdio.h /usr/include/aarch64-linux-gnu/sys/types.h /usr/local/include/local.h /vroom/include/stddef.h ",
+    .cxx_headers = "S:/usr/lib/gcc/aarch64-linux-gnu/14/../../../../include/c++/14 S:/usr/lib/gcc/aarch64-linux-gnu/14/../../../../include/aarch64-linux-gnu/c++/14 S:/usr/lib/gcc/aarch64-linux-gnu/14/../../../../include/c++/14/backward S:/vroom/include S:/usr/local/include C:/usr/include/aarch64-linux-gnu C:/usr/include ",
+    .c_headers = "S:/vroom/include S:/usr/local/include C:/usr/include/aarch64-linux-gnu C:/usr/include ",
+    .libraries = "/usr/lib/gcc/aarch64-linux-gnu/14 /lib/aarch64-linux-gnu /usr/lib/aarch64-linux-gnu /lib /usr/lib ",
+    .dynamic_linker = "/lib/ld-linux-aarch64.so.1"};
+
+inline constexpr System debian_cross = {
+    .target = "aarch64-linux-gnu",
+    .files = "/usr/lib/gcc-cross/aarch64-linux-gnu/14/crtbegin.o /usr/lib/gcc-cross/aarch64-linux-gnu/14/crtbeginS.o /usr/lib/gcc-cross/aarch64-linux-gnu/14/crtbeginT.o /usr/lib/gcc-cross/aarch64-linux-gnu/14/crtend.o /usr/lib/gcc-cross/aarch64-linux-gnu/14/crtendS.o /usr/lib/gcc-cross/aarch64-linux-gnu/14/libgcc.a /usr/aarch64-linux-gnu/include/c++/14/vector /usr/aarch64-linux-gnu/include/c++/14/backward/hash_map /usr/aarch64-linux-gnu/include/c++/14/aarch64-linux-gnu/bits/c++config.h /usr/aarch64-linux-gnu/include/stdio.h /usr/include/stdio.h /usr/local/include/local.h /lib/x86_64-linux-gnu/crt1.o /usr/lib/x86_64-linux-gnu/crt1.o /usr/aarch64-linux-gnu/lib/crt1.o /usr/aarch64-linux-gnu/lib/Scrt1.o /usr/aarch64-linux-gnu/lib/rcrt1.o /usr/aarch64-linux-gnu/lib/crti.o /usr/aarch64-linux-gnu/lib/crtn.o /usr/aarch64-linux-gnu/lib/libc.so /vroom/include/stddef.h ",
+    .cxx_headers = "S:/usr/lib/gcc-cross/aarch64-linux-gnu/14/../../../../aarch64-linux-gnu/include/c++/14 S:/usr/lib/gcc-cross/aarch64-linux-gnu/14/../../../../aarch64-linux-gnu/include/c++/14/aarch64-linux-gnu S:/usr/lib/gcc-cross/aarch64-linux-gnu/14/../../../../aarch64-linux-gnu/include/c++/14/backward S:/vroom/include S:/usr/local/include S:/usr/lib/gcc-cross/aarch64-linux-gnu/14/../../../../aarch64-linux-gnu/include C:/usr/include ",
+    .c_headers = "S:/vroom/include S:/usr/local/include S:/usr/lib/gcc-cross/aarch64-linux-gnu/14/../../../../aarch64-linux-gnu/include C:/usr/include ",
+    .libraries = "/usr/lib/gcc-cross/aarch64-linux-gnu/14 /usr/lib/gcc-cross/aarch64-linux-gnu/14/../../../../aarch64-linux-gnu/lib /lib /usr/lib ",
+    .dynamic_linker = "/lib/ld-linux-aarch64.so.1"};
+
+inline constexpr System fedora = {
+    .target = "x86_64-linux-gnu",
+    .files = "/usr/lib/gcc/x86_64-redhat-linux/15/crtbegin.o /usr/lib/gcc/x86_64-redhat-linux/15/crtbeginS.o /usr/lib/gcc/x86_64-redhat-linux/15/crtbeginT.o /usr/lib/gcc/x86_64-redhat-linux/15/crtend.o /usr/lib/gcc/x86_64-redhat-linux/15/crtendS.o /usr/lib/gcc/x86_64-redhat-linux/15/libgcc.a /usr/include/c++/15/vector /usr/include/c++/15/backward/hash_map /usr/include/c++/15/x86_64-redhat-linux/bits/c++config.h /usr/include/stdio.h /usr/local/include/local.h /usr/lib/os-release /lib/os-release /usr/lib64/crt1.o /usr/lib64/Scrt1.o /usr/lib64/rcrt1.o /usr/lib64/crti.o /usr/lib64/crtn.o /usr/lib64/libc.so /lib64/crt1.o /lib64/Scrt1.o /lib64/rcrt1.o /lib64/crti.o /lib64/crtn.o /lib64/libc.so /vroom/include/stddef.h ",
+    .cxx_headers = "S:/usr/lib/gcc/x86_64-redhat-linux/15/../../../../include/c++/15 S:/usr/lib/gcc/x86_64-redhat-linux/15/../../../../include/c++/15/x86_64-redhat-linux S:/usr/lib/gcc/x86_64-redhat-linux/15/../../../../include/c++/15/backward S:/vroom/include S:/usr/local/include C:/usr/include ",
+    .c_headers = "S:/vroom/include S:/usr/local/include C:/usr/include ",
+    .libraries = "/usr/lib/gcc/x86_64-redhat-linux/15 /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64 /lib/../lib64 /usr/lib64 /lib /usr/lib ",
+    .dynamic_linker = "/lib64/ld-linux-x86-64.so.2"};
+
+inline constexpr System arch = {
+    .target = "x86_64-linux-gnu",
+    .files = "/usr/lib/gcc/x86_64-pc-linux-gnu/14.2.1/crtbegin.o /usr/lib/gcc/x86_64-pc-linux-gnu/14.2.1/crtbeginS.o /usr/lib/gcc/x86_64-pc-linux-gnu/14.2.1/crtbeginT.o /usr/lib/gcc/x86_64-pc-linux-gnu/14.2.1/crtend.o /usr/lib/gcc/x86_64-pc-linux-gnu/14.2.1/crtendS.o /usr/lib/gcc/x86_64-pc-linux-gnu/14.2.1/libgcc.a /usr/include/c++/14.2.1/vector /usr/include/c++/14.2.1/backward/hash_map /usr/include/c++/14.2.1/x86_64-pc-linux-gnu/bits/c++config.h /usr/include/stdio.h /usr/lib/crt1.o /usr/lib/Scrt1.o /usr/lib/rcrt1.o /usr/lib/crti.o /usr/lib/crtn.o /usr/lib/libc.so /lib/crt1.o /lib/Scrt1.o /lib/rcrt1.o /lib/crti.o /lib/crtn.o /lib/libc.so /usr/lib64/crt1.o /usr/lib64/Scrt1.o /usr/lib64/rcrt1.o /usr/lib64/crti.o /usr/lib64/crtn.o /usr/lib64/libc.so /lib64/crt1.o /lib64/Scrt1.o /lib64/rcrt1.o /lib64/crti.o /lib64/crtn.o /lib64/libc.so /vroom/include/stddef.h ",
+    .cxx_headers = "S:/usr/lib/gcc/x86_64-pc-linux-gnu/14.2.1/../../../../include/c++/14.2.1 S:/usr/lib/gcc/x86_64-pc-linux-gnu/14.2.1/../../../../include/c++/14.2.1/x86_64-pc-linux-gnu S:/usr/lib/gcc/x86_64-pc-linux-gnu/14.2.1/../../../../include/c++/14.2.1/backward S:/vroom/include C:/usr/include ",
+    .c_headers = "S:/vroom/include C:/usr/include ",
+    .libraries = "/usr/lib/gcc/x86_64-pc-linux-gnu/14.2.1 /usr/lib/gcc/x86_64-pc-linux-gnu/14.2.1/../../../../lib64 /lib/../lib64 /usr/lib64 /lib /usr/lib ",
+    .dynamic_linker = "/lib64/ld-linux-x86-64.so.2"};
+
+inline constexpr auto expectations = std::to_array<Expected>({
+    Expected{.system = &debian,
+             .command = "clang++ x.cc",
+             .link = "/lib/x86_64-linux-gnu/Scrt1.o /lib/x86_64-linux-gnu/crti.o /usr/lib/gcc/x86_64-linux-gnu/15/crtbeginS.o OBJECT -lstdc++ -lm -lgcc_s -lgcc -lc -lgcc_s -lgcc /usr/lib/gcc/x86_64-linux-gnu/15/crtendS.o /lib/x86_64-linux-gnu/crtn.o "},
+    Expected{.system = &debian,
+             .command = "clang x.c",
+             .link = "/lib/x86_64-linux-gnu/Scrt1.o /lib/x86_64-linux-gnu/crti.o /usr/lib/gcc/x86_64-linux-gnu/15/crtbeginS.o OBJECT -lgcc --as-needed -lgcc_s --no-as-needed -lc -lgcc --as-needed -lgcc_s --no-as-needed /usr/lib/gcc/x86_64-linux-gnu/15/crtendS.o /lib/x86_64-linux-gnu/crtn.o "},
+    Expected{.system = &debian,
+             .command = "clang x.cc",
+             .link = "/lib/x86_64-linux-gnu/Scrt1.o /lib/x86_64-linux-gnu/crti.o /usr/lib/gcc/x86_64-linux-gnu/15/crtbeginS.o OBJECT -lgcc --as-needed -lgcc_s --no-as-needed -lc -lgcc --as-needed -lgcc_s --no-as-needed /usr/lib/gcc/x86_64-linux-gnu/15/crtendS.o /lib/x86_64-linux-gnu/crtn.o "},
+    Expected{.system = &debian,
+             .command = "clang++ x.cc -stdlib=libc++",
+             .link = "/lib/x86_64-linux-gnu/Scrt1.o /lib/x86_64-linux-gnu/crti.o /usr/lib/gcc/x86_64-linux-gnu/15/crtbeginS.o OBJECT -lc++ -lm -lgcc_s -lgcc -lc -lgcc_s -lgcc /usr/lib/gcc/x86_64-linux-gnu/15/crtendS.o /lib/x86_64-linux-gnu/crtn.o "},
+    Expected{.system = &debian,
+             .command = "clang++ x.cc -no-pie",
+             .link = "/lib/x86_64-linux-gnu/crt1.o /lib/x86_64-linux-gnu/crti.o /usr/lib/gcc/x86_64-linux-gnu/15/crtbegin.o OBJECT -lstdc++ -lm -lgcc_s -lgcc -lc -lgcc_s -lgcc /usr/lib/gcc/x86_64-linux-gnu/15/crtend.o /lib/x86_64-linux-gnu/crtn.o "},
+    Expected{.system = &debian,
+             .command = "clang++ x.cc -static",
+             .link = "/lib/x86_64-linux-gnu/crt1.o /lib/x86_64-linux-gnu/crti.o /usr/lib/gcc/x86_64-linux-gnu/15/crtbeginT.o OBJECT -lstdc++ -lm --start-group -lgcc -lgcc_eh -lc --end-group /usr/lib/gcc/x86_64-linux-gnu/15/crtend.o /lib/x86_64-linux-gnu/crtn.o "},
+    Expected{.system = &debian,
+             .command = "clang++ x.cc -static-pie",
+             .link = "/lib/x86_64-linux-gnu/rcrt1.o /lib/x86_64-linux-gnu/crti.o /usr/lib/gcc/x86_64-linux-gnu/15/crtbeginS.o OBJECT -lstdc++ -lm --start-group -lgcc -lgcc_eh -lc --end-group /usr/lib/gcc/x86_64-linux-gnu/15/crtendS.o /lib/x86_64-linux-gnu/crtn.o "},
+    Expected{.system = &debian,
+             .command = "clang++ x.cc -shared",
+             .link = "/lib/x86_64-linux-gnu/crti.o /usr/lib/gcc/x86_64-linux-gnu/15/crtbeginS.o OBJECT -lstdc++ -lm -lgcc_s -lgcc -lc -lgcc_s -lgcc /usr/lib/gcc/x86_64-linux-gnu/15/crtendS.o /lib/x86_64-linux-gnu/crtn.o "},
+    Expected{.system = &debian,
+             .command = "clang++ x.cc -r",
+             .link = "OBJECT "},
+    Expected{.system = &debian,
+             .command = "clang++ x.cc -pthread",
+             .link = "/lib/x86_64-linux-gnu/Scrt1.o /lib/x86_64-linux-gnu/crti.o /usr/lib/gcc/x86_64-linux-gnu/15/crtbeginS.o OBJECT -lstdc++ -lm -lgcc_s -lgcc -lpthread -lc -lgcc_s -lgcc /usr/lib/gcc/x86_64-linux-gnu/15/crtendS.o /lib/x86_64-linux-gnu/crtn.o "},
+    Expected{.system = &debian,
+             .command = "clang++ x.cc -pthread -static",
+             .link = "/lib/x86_64-linux-gnu/crt1.o /lib/x86_64-linux-gnu/crti.o /usr/lib/gcc/x86_64-linux-gnu/15/crtbeginT.o OBJECT -lstdc++ -lm --start-group -lgcc -lgcc_eh -lpthread -lc --end-group /usr/lib/gcc/x86_64-linux-gnu/15/crtend.o /lib/x86_64-linux-gnu/crtn.o "},
+    Expected{.system = &debian,
+             .command = "clang++ x.cc -static-libgcc",
+             .link = "/lib/x86_64-linux-gnu/Scrt1.o /lib/x86_64-linux-gnu/crti.o /usr/lib/gcc/x86_64-linux-gnu/15/crtbeginS.o OBJECT -lstdc++ -lm -lgcc -lgcc_eh -lc -lgcc -lgcc_eh /usr/lib/gcc/x86_64-linux-gnu/15/crtendS.o /lib/x86_64-linux-gnu/crtn.o "},
+    Expected{.system = &debian,
+             .command = "clang++ x.cc -static-libstdc++",
+             .link = "/lib/x86_64-linux-gnu/Scrt1.o /lib/x86_64-linux-gnu/crti.o /usr/lib/gcc/x86_64-linux-gnu/15/crtbeginS.o OBJECT -Bstatic -lstdc++ -Bdynamic -lm -lgcc_s -lgcc -lc -lgcc_s -lgcc /usr/lib/gcc/x86_64-linux-gnu/15/crtendS.o /lib/x86_64-linux-gnu/crtn.o "},
+    Expected{.system = &debian,
+             .command = "clang++ x.cc -static-libstdc++ -static",
+             .link = "/lib/x86_64-linux-gnu/crt1.o /lib/x86_64-linux-gnu/crti.o /usr/lib/gcc/x86_64-linux-gnu/15/crtbeginT.o OBJECT -lstdc++ -lm --start-group -lgcc -lgcc_eh -lc --end-group /usr/lib/gcc/x86_64-linux-gnu/15/crtend.o /lib/x86_64-linux-gnu/crtn.o "},
+    Expected{.system = &debian,
+             .command = "clang++ x.cc -nostartfiles",
+             .link = "OBJECT -lstdc++ -lm -lgcc_s -lgcc -lc -lgcc_s -lgcc "},
+    Expected{.system = &debian,
+             .command = "clang++ x.cc -nodefaultlibs",
+             .link = "/lib/x86_64-linux-gnu/Scrt1.o /lib/x86_64-linux-gnu/crti.o /usr/lib/gcc/x86_64-linux-gnu/15/crtbeginS.o OBJECT /usr/lib/gcc/x86_64-linux-gnu/15/crtendS.o /lib/x86_64-linux-gnu/crtn.o "},
+    Expected{.system = &debian,
+             .command = "clang++ x.cc -nostdlib++",
+             .link = "/lib/x86_64-linux-gnu/Scrt1.o /lib/x86_64-linux-gnu/crti.o /usr/lib/gcc/x86_64-linux-gnu/15/crtbeginS.o OBJECT -lm -lgcc_s -lgcc -lc -lgcc_s -lgcc /usr/lib/gcc/x86_64-linux-gnu/15/crtendS.o /lib/x86_64-linux-gnu/crtn.o "},
+    Expected{.system = &debian,
+             .command = "clang++ x.cc -nostdlib",
+             .link = "OBJECT "},
+    Expected{.system = &debian,
+             .command = "clang++ x.cc -stdlib=libc++ -static-libstdc++",
+             .link = "/lib/x86_64-linux-gnu/Scrt1.o /lib/x86_64-linux-gnu/crti.o /usr/lib/gcc/x86_64-linux-gnu/15/crtbeginS.o OBJECT -Bstatic -lc++ -Bdynamic -lm -lgcc_s -lgcc -lc -lgcc_s -lgcc /usr/lib/gcc/x86_64-linux-gnu/15/crtendS.o /lib/x86_64-linux-gnu/crtn.o "},
+    Expected{.system = &debian,
+             .command = "clang++ x.cc -static-libgcc -shared",
+             .link = "/lib/x86_64-linux-gnu/crti.o /usr/lib/gcc/x86_64-linux-gnu/15/crtbeginS.o OBJECT -lstdc++ -lm -lgcc -lgcc_eh -lc -lgcc -lgcc_eh /usr/lib/gcc/x86_64-linux-gnu/15/crtendS.o /lib/x86_64-linux-gnu/crtn.o "},
+    Expected{.system = &debian,
+             .command = "clang x.c -static",
+             .link = "/lib/x86_64-linux-gnu/crt1.o /lib/x86_64-linux-gnu/crti.o /usr/lib/gcc/x86_64-linux-gnu/15/crtbeginT.o OBJECT --start-group -lgcc -lgcc_eh -lc --end-group /usr/lib/gcc/x86_64-linux-gnu/15/crtend.o /lib/x86_64-linux-gnu/crtn.o "},
+    Expected{.system = &debian,
+             .command = "clang x.c -shared",
+             .link = "/lib/x86_64-linux-gnu/crti.o /usr/lib/gcc/x86_64-linux-gnu/15/crtbeginS.o OBJECT -lgcc --as-needed -lgcc_s --no-as-needed -lc -lgcc --as-needed -lgcc_s --no-as-needed /usr/lib/gcc/x86_64-linux-gnu/15/crtendS.o /lib/x86_64-linux-gnu/crtn.o "},
+    Expected{.system = &debian,
+             .command = "clang x.c -static-libgcc",
+             .link = "/lib/x86_64-linux-gnu/Scrt1.o /lib/x86_64-linux-gnu/crti.o /usr/lib/gcc/x86_64-linux-gnu/15/crtbeginS.o OBJECT -lgcc -lgcc_eh -lc -lgcc -lgcc_eh /usr/lib/gcc/x86_64-linux-gnu/15/crtendS.o /lib/x86_64-linux-gnu/crtn.o "},
+    Expected{.system = &debian_a64,
+             .command = "clang++ x.cc",
+             .link = "/lib/aarch64-linux-gnu/Scrt1.o /lib/aarch64-linux-gnu/crti.o /usr/lib/gcc/aarch64-linux-gnu/14/crtbeginS.o OBJECT -lstdc++ -lm -lgcc_s -lgcc -lc -lgcc_s -lgcc /usr/lib/gcc/aarch64-linux-gnu/14/crtendS.o /lib/aarch64-linux-gnu/crtn.o "},
+    Expected{.system = &debian_a64,
+             .command = "clang x.c",
+             .link = "/lib/aarch64-linux-gnu/Scrt1.o /lib/aarch64-linux-gnu/crti.o /usr/lib/gcc/aarch64-linux-gnu/14/crtbeginS.o OBJECT -lgcc --as-needed -lgcc_s --no-as-needed -lc -lgcc --as-needed -lgcc_s --no-as-needed /usr/lib/gcc/aarch64-linux-gnu/14/crtendS.o /lib/aarch64-linux-gnu/crtn.o "},
+    Expected{.system = &debian_a64,
+             .command = "clang++ x.cc -static",
+             .link = "/lib/aarch64-linux-gnu/crt1.o /lib/aarch64-linux-gnu/crti.o /usr/lib/gcc/aarch64-linux-gnu/14/crtbeginT.o OBJECT -lstdc++ -lm --start-group -lgcc -lgcc_eh -lc --end-group /usr/lib/gcc/aarch64-linux-gnu/14/crtend.o /lib/aarch64-linux-gnu/crtn.o "},
+    Expected{.system = &debian_cross,
+             .command = "clang++ x.cc",
+             .link = "/usr/lib/gcc-cross/aarch64-linux-gnu/14/../../../../aarch64-linux-gnu/lib/Scrt1.o /usr/lib/gcc-cross/aarch64-linux-gnu/14/../../../../aarch64-linux-gnu/lib/crti.o /usr/lib/gcc-cross/aarch64-linux-gnu/14/crtbeginS.o OBJECT -lstdc++ -lm -lgcc_s -lgcc -lc -lgcc_s -lgcc /usr/lib/gcc-cross/aarch64-linux-gnu/14/crtendS.o /usr/lib/gcc-cross/aarch64-linux-gnu/14/../../../../aarch64-linux-gnu/lib/crtn.o "},
+    Expected{.system = &debian_cross,
+             .command = "clang x.c",
+             .link = "/usr/lib/gcc-cross/aarch64-linux-gnu/14/../../../../aarch64-linux-gnu/lib/Scrt1.o /usr/lib/gcc-cross/aarch64-linux-gnu/14/../../../../aarch64-linux-gnu/lib/crti.o /usr/lib/gcc-cross/aarch64-linux-gnu/14/crtbeginS.o OBJECT -lgcc --as-needed -lgcc_s --no-as-needed -lc -lgcc --as-needed -lgcc_s --no-as-needed /usr/lib/gcc-cross/aarch64-linux-gnu/14/crtendS.o /usr/lib/gcc-cross/aarch64-linux-gnu/14/../../../../aarch64-linux-gnu/lib/crtn.o "},
+    Expected{.system = &fedora,
+             .command = "clang++ x.cc",
+             .link = "/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/Scrt1.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crti.o /usr/lib/gcc/x86_64-redhat-linux/15/crtbeginS.o OBJECT -lstdc++ -lm -lgcc_s -lgcc -lc -lgcc_s -lgcc /usr/lib/gcc/x86_64-redhat-linux/15/crtendS.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crtn.o "},
+    Expected{.system = &fedora,
+             .command = "clang x.c",
+             .link = "/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/Scrt1.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crti.o /usr/lib/gcc/x86_64-redhat-linux/15/crtbeginS.o OBJECT -lgcc --as-needed -lgcc_s --no-as-needed -lc -lgcc --as-needed -lgcc_s --no-as-needed /usr/lib/gcc/x86_64-redhat-linux/15/crtendS.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crtn.o "},
+    Expected{.system = &arch,
+             .command = "clang++ x.cc",
+             .link = "/usr/lib/gcc/x86_64-pc-linux-gnu/14.2.1/../../../../lib64/Scrt1.o /usr/lib/gcc/x86_64-pc-linux-gnu/14.2.1/../../../../lib64/crti.o /usr/lib/gcc/x86_64-pc-linux-gnu/14.2.1/crtbeginS.o OBJECT -lstdc++ -lm -lgcc_s -lgcc -lc -lgcc_s -lgcc /usr/lib/gcc/x86_64-pc-linux-gnu/14.2.1/crtendS.o /usr/lib/gcc/x86_64-pc-linux-gnu/14.2.1/../../../../lib64/crtn.o "},
+    Expected{.system = &arch,
+             .command = "clang x.c",
+             .link = "/usr/lib/gcc/x86_64-pc-linux-gnu/14.2.1/../../../../lib64/Scrt1.o /usr/lib/gcc/x86_64-pc-linux-gnu/14.2.1/../../../../lib64/crti.o /usr/lib/gcc/x86_64-pc-linux-gnu/14.2.1/crtbeginS.o OBJECT -lgcc --as-needed -lgcc_s --no-as-needed -lc -lgcc --as-needed -lgcc_s --no-as-needed /usr/lib/gcc/x86_64-pc-linux-gnu/14.2.1/crtendS.o /usr/lib/gcc/x86_64-pc-linux-gnu/14.2.1/../../../../lib64/crtn.o "}});
+
+#endif

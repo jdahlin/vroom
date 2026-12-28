@@ -63,6 +63,19 @@ compile_job_make(const Invocation &invocation, const SourceInput &source,
             .inspection = invocation.inspection};
 }
 
+/* what of the toolchain's headers the source can include */
+static common::VspanRange<const IncludeDirectory>
+source_headers(const Invocation &invocation, const SourceInput &source,
+               const Toolchain &toolchain, CxxLibrary library, Storage &storage)
+{
+    if (std::holds_alternative<RustOptions>(source.language))
+        return {};
+    HeaderUse use = invocation.headers;
+    use.cxx_library =
+        use.cxx_library && std::holds_alternative<CxxOptions>(source.language);
+    return toolchain_headers(toolchain, use, library, storage);
+}
+
 /* a compile of the plan writes this file */
 static bool output_is_taken(const Plan &plan, std::string_view output)
 {
@@ -91,9 +104,16 @@ static std::string_view unsupported_choice(const Invocation &invocation)
 static LinkJob link_job_make(const Invocation &invocation,
                              const Toolchain &toolchain,
                              common::VspanRange<const PlannedLinkInput> own,
-                             const ToolchainLinkInputs &around,
-                             Storage &storage)
+                             const RuntimeInputs &around, Storage &storage)
 {
+    LinkOptions options = invocation.link;
+    if (options.sysroot.empty())
+        options.sysroot = toolchain.sysroot;
+    if (options.entry.empty())
+        options.entry = around.entry;
+    const bool is_loaded =
+        options.kind == LinkOutput::Executable ||
+        options.kind == LinkOutput::PositionIndependentExecutable;
     common::Owned<common::vector<PlannedLinkInput>> inputs;
     for (const LinkInput &input : around.before)
         inputs.push_back(input);
@@ -105,10 +125,11 @@ static LinkJob link_job_make(const Invocation &invocation,
                       .given_files = invocation.given_files},
             .time = invocation.time,
             .target = invocation.toolchain.target,
-            .options = invocation.link,
+            .options = options,
             .inputs = storage.array_copy<PlannedLinkInput>(inputs),
             .system_library_directories = toolchain.library_directories,
-            .dynamic_linker = toolchain.dynamic_linker};
+            .dynamic_linker =
+                is_loaded ? toolchain.dynamic_linker : std::string_view()};
 }
 
 Result<Plan> plan_make(const Invocation &invocation, const Toolchain &toolchain)
@@ -119,6 +140,8 @@ Result<Plan> plan_make(const Invocation &invocation, const Toolchain &toolchain)
     if (!unsupported.empty())
         return plan_refuse("unsupported-by-target", unsupported);
 
+    const CxxLibrary library = invocation.cxx_library.value_or(
+        cxx_library_default(invocation.toolchain.target));
     Result<Plan> result;
     Plan &plan = result.value;
     common::Owned<common::vector<PlannedLinkInput>> link_inputs;
@@ -135,8 +158,10 @@ Result<Plan> plan_make(const Invocation &invocation, const Toolchain &toolchain)
         if (!source->is_header)
             link_inputs.push_back(
                 CompiledInput{.compile = plan.compiles.size()});
-        plan.compiles.push_back(compile_job_make(
-            invocation, *source, toolchain.include_directories));
+        plan.compiles.push_back(
+            compile_job_make(invocation, *source,
+                             source_headers(invocation, *source, toolchain,
+                                            library, plan.storage)));
     }
     plan.compiles.shrink_to_fit(); /* (plans are kept by the thousand) */
     result.status = Status::Ok;
@@ -148,8 +173,8 @@ Result<Plan> plan_make(const Invocation &invocation, const Toolchain &toolchain)
         return plan_refuse("output-taken",
                            "a source and the link have the same output file",
                            invocation.link.output);
-    Result<ToolchainLinkInputs> around = toolchain_link_inputs(
-        invocation.toolchain, toolchain, invocation.link.kind);
+    Result<RuntimeInputs> around =
+        toolchain_runtime(toolchain, invocation.link, library, plan.storage);
     if (around.status != Status::Ok) {
         Result<Plan> failed;
         failed.status = around.status;

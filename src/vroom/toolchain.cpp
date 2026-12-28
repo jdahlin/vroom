@@ -1,35 +1,222 @@
 /*
- * toolchain.cpp: finding the parts that are not ours (vroom/toolchain.h).
- * A stub, but for a request that wants none of them.
+ * toolchain.cpp: finding the parts that are not ours, and using them
+ * (vroom/toolchain.h).  What is one system's own is in toolchain-SYSTEM.cpp.
  */
 #include "vroom/toolchain.h"
+
+#include <algorithm>
+
+#include "common/buffer.h"
+#include "toolchain-search.h"
 
 namespace vroom
 {
 
-Result<Toolchain> toolchain_find(const ToolchainRequest &request,
-                                 Files & /*files*/)
+CxxLibrary cxx_library_default(const Target &target)
+{
+    switch (target.system) {
+    case System::Darwin:
+    case System::Wasi:
+    case System::Emscripten:
+        return CxxLibrary::Libcxx;
+    case System::Windows:
+        return target.abi == Abi::Microsoft ? CxxLibrary::Microsoft
+                                            : CxxLibrary::Libstdcxx;
+    case System::Linux:
+    case System::None:
+        break;
+    }
+    return CxxLibrary::Libstdcxx;
+}
+
+/* ---- headers ---- */
+
+static bool is_wanted(HeaderOwner owner, const HeaderUse &use,
+                      CxxLibrary library)
+{
+    switch (owner) {
+    case HeaderOwner::Compiler:
+        return use.compiler;
+    case HeaderOwner::Libstdcxx:
+        return use.cxx_library && library == CxxLibrary::Libstdcxx;
+    case HeaderOwner::Libcxx:
+        return use.cxx_library && library == CxxLibrary::Libcxx;
+    case HeaderOwner::CLibrary:
+        break;
+    }
+    return use.c_library;
+}
+
+static common::VspanRange<const IncludeDirectory>
+headers_choose(const Toolchain &toolchain, const HeaderUse &use,
+               CxxLibrary library, Storage &storage)
+{
+    common::Owned<common::vector<IncludeDirectory>> chosen;
+    for (const SystemDirectory &header : toolchain.headers)
+        if (is_wanted(header.owner, use, library))
+            chosen.push_back(header.directory);
+    return storage.array_copy<IncludeDirectory>(chosen);
+}
+
+common::VspanRange<const IncludeDirectory>
+toolchain_headers(const Toolchain &toolchain, const HeaderUse &use,
+                  CxxLibrary library, Storage &storage)
+{
+    if (!use.compiler || !use.c_library)
+        return headers_choose(toolchain, use, library, storage);
+    return use.cxx_library
+               ? toolchain.usual_headers[static_cast<size_t>(library)]
+               : toolchain.usual_headers.back();
+}
+
+static void usual_headers_make(Toolchain &toolchain)
+{
+    for (size_t i = 0; i < toolchain.usual_headers.size(); i++)
+        toolchain.usual_headers[i] = headers_choose(
+            toolchain, {.cxx_library = i + 1 < toolchain.usual_headers.size()},
+            static_cast<CxxLibrary>(i), toolchain.storage);
+}
+
+/* ---- finding ---- */
+
+Result<Toolchain> toolchain_find(const ToolchainRequest &request, Files &files)
 {
     Result<Toolchain> result;
-    if (!request.standard_includes && !request.startup_files &&
-        !request.default_libraries)
-        result.status = Status::Ok;
-    else
+    Toolchain &found = result.value;
+    found.target = {.architecture = request.target.architecture,
+                    .system = request.target.system,
+                    .abi = request.target.abi};
+    /* (without a slash at the end: every path below it begins with one) */
+    std::string_view sysroot = request.sysroot;
+    while (sysroot.ends_with('/'))
+        sysroot.remove_suffix(1);
+    found.sysroot = found.storage.text_copy(sysroot);
+
+    Search search(files, found);
+    result.status = Status::Ok;
+    switch (request.target.system) {
+    case System::Linux:
+        linux_find(request, search, found);
+        break;
+    case System::Darwin:
+    case System::Windows:
+    case System::Wasi:
+    case System::Emscripten:
         result.status =
-            unimplemented(result.diagnostics, "finding a toolchain");
+            unimplemented(result.diagnostics, "finding this system's parts");
+        return result;
+    case System::None:
+        search.compiler_headers(request.resource_directory);
+        break;
+    }
+    usual_headers_make(found);
+    found.dependencies = files.dependencies_take();
     return result;
 }
 
-Result<ToolchainLinkInputs>
-toolchain_link_inputs(const ToolchainRequest &request,
-                      const Toolchain & /*toolchain*/, LinkOutput /*output*/)
+/* ---- what is missing ---- */
+
+static std::string_view part_name(ToolchainPart part)
 {
-    Result<ToolchainLinkInputs> result;
-    if (!request.startup_files && !request.default_libraries)
-        result.status = Status::Ok;
-    else
-        result.status =
-            unimplemented(result.diagnostics, "a toolchain's link inputs");
+    switch (part) {
+    case ToolchainPart::CompilerHeaders:
+        return "vroom's own headers were not";
+    case ToolchainPart::CompilerRuntime:
+        return "no runtime library of the compiler was";
+    case ToolchainPart::CLibraryHeaders:
+        return "no headers of a C library were";
+    case ToolchainPart::Libstdcxx:
+        return "no libstdc++ headers were";
+    case ToolchainPart::Libcxx:
+        return "no libc++ headers were";
+    case ToolchainPart::StartupFiles:
+        return "no startup files of a C library were";
+    case ToolchainPart::Gcc:
+        return "no GCC installation was";
+    case ToolchainPart::MacosSdk:
+        return "no macOS SDK was";
+    case ToolchainPart::VisualStudio:
+        return "no Visual Studio with a C++ compiler was";
+    case ToolchainPart::WindowsSdk:
+        break;
+    }
+    return "no Windows SDK was";
+}
+
+static void append(common::Buffer &text, std::string_view part)
+{
+    common::buffer_append(&text, part.data(), part.size());
+}
+
+std::string_view toolchain_missing(const Toolchain &toolchain,
+                                   ToolchainPart part, Storage &storage)
+{
+    common::Buffer text = {};
+    append(text, part_name(part));
+    append(text, " found; looked in ");
+    uint32_t count = 0;
+    bool is_there = false;
+    for (const Candidate &candidate : toolchain.candidates) {
+        if (candidate.part != part)
+            continue;
+        is_there = is_there || candidate.verdict == Verdict::Used;
+        append(text, count++ ? ", " : "");
+        append(text, candidate.path);
+        if (candidate.verdict == Verdict::Incomplete) {
+            append(text, " (which has no ");
+            append(text, candidate.lacks);
+            append(text, ")");
+        }
+    }
+    std::string_view message;
+    if (count && !is_there)
+        message = storage.text_copy({text.p, text.n});
+    common::buffer_release(&text);
+    return message;
+}
+
+/* ---- a link ---- */
+
+/* the first of the parts that a link needs and that is not there */
+static std::string_view link_missing(const Toolchain &toolchain,
+                                     const RuntimeUse &use, Storage &storage)
+{
+    if (!use.startup_files && !use.default_libraries)
+        return {};
+    std::string_view missing;
+    for (const ToolchainPart part :
+         {ToolchainPart::MacosSdk, ToolchainPart::VisualStudio,
+          ToolchainPart::WindowsSdk, ToolchainPart::Gcc,
+          ToolchainPart::StartupFiles})
+        if (missing.empty() &&
+            (part != ToolchainPart::StartupFiles || use.startup_files))
+            missing = toolchain_missing(toolchain, part, storage);
+    return missing;
+}
+
+Result<RuntimeInputs> toolchain_runtime(const Toolchain &toolchain,
+                                        const LinkOptions &link,
+                                        CxxLibrary library, Storage &storage)
+{
+    Result<RuntimeInputs> result;
+    result.status = Status::Ok;
+    const RuntimeUse &use = link.runtime;
+    /* (another link makes the program) */
+    if (link.kind == LinkOutput::Relocatable ||
+        (!use.startup_files && !use.default_libraries))
+        return result;
+    std::string_view missing = link_missing(toolchain, use, storage);
+    if (missing.empty() && toolchain.target.system == System::None)
+        missing = "the target has no system, so no startup files or libraries";
+    if (!missing.empty()) {
+        result.diagnostics.add({.severity = Severity::Error,
+                                .id = "toolchain-missing",
+                                .message = missing});
+        result.status = Status::Failed;
+        return result;
+    }
+    RuntimeList list(result.value, storage);
+    linux_runtime(toolchain, link, library, list);
     return result;
 }
 

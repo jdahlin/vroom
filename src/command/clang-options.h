@@ -27,11 +27,13 @@ using vroom::CodegenSettings;
 using vroom::COptions;
 using vroom::CxxOptions;
 using vroom::DebugOptions;
+using vroom::HeaderUse;
 using vroom::IncludeKind;
 using vroom::MacroActionKind;
 using vroom::OutputOptions;
 using vroom::PrecompiledHeader;
 using vroom::PreprocessorOptions;
+using vroom::RuntimeUse;
 using vroom::Severity;
 using vroom::ToolchainRequest;
 
@@ -350,8 +352,14 @@ static void export_dynamic(Reading &reading, const Argument & /*argument*/)
 static void no_standard_libraries(Reading &reading,
                                   const Argument & /*argument*/)
 {
-    reading.toolchain().startup_files = false;
-    reading.toolchain().default_libraries = false;
+    reading.runtime().startup_files = false;
+    reading.runtime().default_libraries = false;
+}
+
+static void no_standard_headers(Reading &reading, const Argument & /*argument*/)
+{
+    reading.headers() = {
+        .compiler = false, .c_library = false, .cxx_library = false};
 }
 
 /* ---- the table ---- */
@@ -409,6 +417,10 @@ static constexpr OptionTable options(
             "resource-dir",
             text<&R::toolchain, &ToolchainRequest::resource_directory>, "DIR",
             "Where vroom's own headers are"),
+        Row::equals("gcc-install-dir",
+                    text<&R::toolchain, &ToolchainRequest::gcc_directory>,
+                    "DIR", "Use the GCC in DIR: .../lib/gcc/TRIPLE/VERSION")
+            .two_dashes(),
 
         /* the language */
         Row::equals("std", standard, "STANDARD", "The language's edition"),
@@ -450,15 +462,11 @@ static constexpr OptionTable options(
         Row::flag(
             "P",
             set<&R::preprocessor, &PreprocessorOptions::line_markers, false>),
-        Row::flag(
-            "nostdinc",
-            set<&R::toolchain, &ToolchainRequest::standard_includes, false>),
-        Row::flag(
-            "nobuiltininc",
-            set<&R::toolchain, &ToolchainRequest::compiler_includes, false>),
+        Row::flag("nostdinc", no_standard_headers),
+        Row::flag("nobuiltininc",
+                  set<&R::headers, &HeaderUse::compiler, false>),
         Row::flag("nostdinc++",
-                  set<&R::toolchain, &ToolchainRequest::cxx_standard_includes,
-                      false>),
+                  set<&R::headers, &HeaderUse::cxx_library, false>),
         Row::equals("embed-dir", append<&R::embed_directories>, "DIR",
                     "Look for #embed's files in DIR")
             .two_dashes(),
@@ -591,32 +599,28 @@ static constexpr OptionTable options(
         Row::flag("s", pass_on),
         Row::joined_or_separate("T", pass_on),
         Row::joined_or_separate("e", pass_on),
-        Row::flag("pthread",
-                  set<&R::toolchain, &ToolchainRequest::threads, true>,
+        Row::flag("pthread", set<&R::runtime, &RuntimeUse::threads, true>,
                   "The program has threads"),
         Row::flag("nostdlib", no_standard_libraries),
         Row::flag("nostartfiles",
-                  set<&R::toolchain, &ToolchainRequest::startup_files, false>),
+                  set<&R::runtime, &RuntimeUse::startup_files, false>),
+        Row::flag("nodefaultlibs",
+                  set<&R::runtime, &RuntimeUse::default_libraries, false>),
+        Row::flag("nostdlib++",
+                  set<&R::runtime, &RuntimeUse::cxx_library, false>),
+        Row::flag("static-libstdc++",
+                  set<&R::runtime, &RuntimeUse::cxx_library_is_static, true>),
         Row::flag(
-            "nodefaultlibs",
-            set<&R::toolchain, &ToolchainRequest::default_libraries, false>),
-        Row::flag(
-            "nostdlib++",
-            set<&R::toolchain, &ToolchainRequest::link_cxx_library, false>),
-        Row::flag(
-            "static-libstdc++",
-            set<&R::toolchain, &ToolchainRequest::static_cxx_library, true>),
-        Row::flag("shared-libgcc",
-                  set<&R::toolchain, &ToolchainRequest::static_compiler_runtime,
-                      false>),
+            "shared-libgcc",
+            set<&R::runtime, &RuntimeUse::compiler_runtime_is_static, false>),
         /* (there is one linker and one compiler runtime of each target) */
         Row::equals("rtlib", nullptr).either_dash(),
         Row::equals("unwindlib", nullptr).either_dash(),
         Row::equals("ld-path", nullptr).two_dashes(),
-        Row::flag("static-libgcc",
-                  set<&R::toolchain, &ToolchainRequest::static_compiler_runtime,
-                      true>),
-        one_of<&R::toolchain, &ToolchainRequest::cxx_library, cxx_libraries>(
+        Row::flag(
+            "static-libgcc",
+            set<&R::runtime, &RuntimeUse::compiler_runtime_is_static, true>),
+        one_of<&R::whole, &vroom::Invocation::cxx_library, cxx_libraries>(
             "stdlib", "LIBRARY", "The C++ library")
             .or_empty(),
     }));
