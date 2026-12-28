@@ -551,6 +551,49 @@ bool Lowering::finish_body(Location at, vir::Function &built,
     return true;
 }
 
+/* a function of a namespace or a class */
+void Lowering::namespace_function(Function f)
+{
+    /* (a specialization or a class template specialization's
+       member: emitted where used, or as its explicit declaration
+       says) */
+    bool instantiated = f.specialization() || f.instantiated_from() ||
+                        f.explicitly() != Explicitly::No;
+    if (instantiated || inlined_alone(f))
+        return;
+    if (!defined_where_used(f)) {
+        if (context.is_other_units(f))
+            return;
+        number_closures(f);
+        function(f);
+        return;
+    }
+    if (f.body() && is_kept(asked_of(f)))
+        function_symbol(f);
+    /* [abi:vague-vtable]: a key function declared inline after its
+       class: the virtual table is where it is defined, used or not */
+    if (f.body() && f.is_inline_out_of_class())
+        if (auto of = f.object_class();
+            of && f.is_virtual() && key_function(*of) == f)
+            define_tables(*of);
+}
+
+/* [class.friend]/6: the functions friend declarations of `c` alone define: no
+   scope has them.  (Of a class attached to a named module they are not
+   implicitly inline, /7) */
+void Lowering::hidden_friends(Class c)
+{
+    for (Optional<FriendIndex> at = c.first_friend(); at;) {
+        auto friend_ = c.next_friend(at);
+        if (!friend_ || !friend_->is_hidden())
+            continue;
+        auto f = friend_->as_function();
+        if (f && f->body() && !f->is_templated() &&
+            friends_defined.insert(f->index()))
+            namespace_function(*f);
+    }
+}
+
 /* [impl.clang]: in the order of the declarations, which numbers the closure
    types without a function ($_0); a variable defined after a function that
    names it has its object at that use (variable_symbol()) */
@@ -558,28 +601,7 @@ void Lowering::scope(Scope region)
 {
     for (Declaration d : context.in_unit_order(region)) {
         if (auto f = d.as_function()) {
-            /* (a specialization or a class template specialization's
-               member: emitted where used, or as its explicit declaration
-               says) */
-            bool instantiated = f->specialization() || f->instantiated_from() ||
-                                f->explicitly() != Explicitly::No;
-            if (instantiated || inlined_alone(*f))
-                continue;
-            if (!defined_where_used(*f)) {
-                if (context.is_other_units(*f))
-                    continue;
-                number_closures(*f);
-                function(*f);
-                continue;
-            }
-            if (f->body() && is_kept(asked_of(*f)))
-                function_symbol(*f);
-            /* [abi:vague-vtable]: a key function declared inline after its
-               class: the virtual table is where it is defined, used or not */
-            if (f->body() && f->is_inline_out_of_class())
-                if (auto of = f->object_class();
-                    of && f->is_virtual() && key_function(*of) == f)
-                    define_tables(*of);
+            namespace_function(*f);
         } else if (auto v = d.as_variable()) {
             /* (an inline one of another module unit's: where it is used) */
             if (context.is_other_units(d))
@@ -593,6 +615,7 @@ void Lowering::scope(Scope region)
             if (c->has_module_tables() && !context.is_other_units(d))
                 define_tables(*c);
             scope(c->members());
+            hidden_friends(*c);
         }
     }
 }

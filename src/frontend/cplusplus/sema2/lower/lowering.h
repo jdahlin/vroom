@@ -468,6 +468,10 @@ class Lowering
     static void end_elements(const ElementLoop &loop,
                              codegen::gen::FunctionBuilder &b);
     void scope(Scope region);
+    void namespace_function(Function f);
+    void hidden_friends(Class c);
+    /* (two classes may befriend one) */
+    IndexSet<DeclarationIndex> friends_defined;
     void aliases(Scope region);
     void alias(Declaration entity, Name target);
     Optional<Symbol> symbol_of(Declaration entity);
