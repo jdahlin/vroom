@@ -32,6 +32,7 @@ static void usage()
         "  -v             show all command lines while building\n"
         "  -d MODE        explain, or report=FILE (each edge's kind, time, "
         "peak memory)\n"
+        "  --quiet        do not print the summary at the build's end\n"
         "  --share-headers\n"
         "                 analyse headers that many C++ files include once "
         "for all of them\n"
@@ -262,6 +263,7 @@ int main(int argc, char **argv)
         } else if (a == "-v" || a == "--verbose") {
             opts.verbose = true;
         } else if (a == "--quiet") {
+            opts.quiet = true;
         } else if (a == "--share-headers") {
             opts.share_headers = true;
         } else if (a == "--no-share-headers") {

@@ -516,6 +516,35 @@ char *build_and_compare(Build &build, int jobs)
         free(dependencies);
         free(row);
     }
+    /* the summary counts what the report's rows say */
+    if (!why && build.disturbed == Build::Disturbed::No) {
+        size_t compiles = 0;
+        size_t shared = 0;
+        size_t servers = 0;
+        char *rows = text_dup(report);
+        common::vector<char *> all;
+        lines_of(rows, &all);
+        for (const char *line : all) {
+            servers += starts_with(line, "boundary\t");
+            if (!starts_with(line, "compile\t"))
+                continue;
+            compiles++;
+            const char *last = strrchr(line, '\t');
+            shared += last && !strcmp(last, "\tshared");
+        }
+        free(rows);
+        /* (one that failed has no row) */
+        for (const char *at = printed; (at = strstr(at, "FAILED: ")); at++)
+            compiles++;
+        char *said = text_format("vbuild: headers shared by %zu of %zu "
+                                 "compiles",
+                                 shared, compiles);
+        if ((strstr(printed, said) != nullptr) != (servers != 0))
+            why = text_format("-j %d: the report has %zu servers, and not in "
+                              "what was printed: %s\n%s",
+                              jobs, servers, said, printed);
+        free(said);
+    }
     /* what the build printed: the compiles' lines, in any order */
     if (!why) {
         common::vector<char *> expected, got;

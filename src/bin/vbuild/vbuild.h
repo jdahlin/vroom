@@ -213,6 +213,7 @@ struct Options {
     bool no_share_headers = false; // even explicit -include groups
     unsigned verify_shared = 0;    // percentage of accepted jobs
     std::string report; // -d report: per-edge time and memory, as TSV
+    bool quiet = false; // no summary at the build's end
 };
 
 // The prerequisites of a depfile (build.cpp).
@@ -249,6 +250,8 @@ struct Finished {
     // a compile of a group: how it went as a child of the group's server
     SharedResult shared;
     std::string why; // missed: the reason, for the report
+    // the CPU time of a child whose result was not taken (not in cpu_ms)
+    int64_t tried_cpu_ms = 0;
 };
 
 struct SharedJob {

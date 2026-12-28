@@ -263,6 +263,15 @@ vbuild --share-headers
 
 **Header sharing is experimental**, and `vbuild` only chooses headers to share when `--share-headers` asks for it. It analyses the headers that several C++ files have in common once, and compiles each file from there. A file whose result could differ from its own command's is compiled alone. `--verify-shared` compiles every shared file alone as well and compares the two. It needs Linux.
 
+A build ends with a short summary, which `--quiet` leaves out: the wall and CPU time, the largest process, how many files shared headers, what the sharing itself took, and the most frequent reasons why a file did not share. For example, Skia:
+
+```
+vbuild: 551 compiles and 0 other commands in 10.9 s, 40.7 s of CPU time; largest process 263 MB
+vbuild: headers shared by 447 of 551 compiles, 97 tried and compiled alone
+vbuild: sharing took 6 servers, 2.1 s of CPU time, largest 187 MB; 2.5 s more in tries not used
+vbuild: not shared because of searched-before (48), depends-on (20), altered (15), included-within (8)
+```
+
 Cold builds at `-O3` with six jobs, on a loaded x86-64 machine:
 
 | Project | Instructions, plain | Shared | Fewer | Wall time | Files that shared |

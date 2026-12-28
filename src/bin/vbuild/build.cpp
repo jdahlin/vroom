@@ -612,6 +612,81 @@ struct VerificationFile {
     }
 };
 
+// What a build did, printed at its end: what ran, the time and memory it took,
+// and how much of the headers' analysis was shared
+struct Summary {
+    int64_t began = now_ms();
+    size_t compiles = 0, others = 0;
+    size_t shared = 0, missed = 0;
+    int64_t cpu_ms = 0, tried_cpu_ms = 0, peak_rss_kb = 0;
+    // of a miss, its reason's first word: how many files
+    std::map<std::string, size_t> reasons;
+
+    void add(const Finished &f)
+    {
+        cpu_ms += f.cpu_ms + f.tried_cpu_ms;
+        tried_cpu_ms += f.tried_cpu_ms;
+        peak_rss_kb = std::max(peak_rss_kb, f.peak_rss_kb);
+        if (f.edge->kind() != EdgeKind::Compile) {
+            others++;
+            return;
+        }
+        compiles++;
+        shared += f.shared == SharedResult::Shared;
+        // (not one compiled alone because it was the only one, or whose
+        // group had no server)
+        const bool is_missed = f.shared == SharedResult::Missed ||
+                               f.shared == SharedResult::Failed;
+        missed += is_missed;
+        if (is_missed)
+            reasons[f.shared == SharedResult::Failed
+                        ? "failed"
+                        : f.why.substr(0, f.why.find(' '))]++;
+    }
+
+    void print(const std::vector<std::unique_ptr<SharedGroup>> &groups) const
+    {
+        int servers = 0;
+        int64_t server_cpu_ms = 0, server_peak_rss_kb = 0;
+        for (const std::unique_ptr<SharedGroup> &g : groups) {
+            servers += g->servers;
+            server_cpu_ms += g->server_cpu_ms;
+            server_peak_rss_kb =
+                std::max(server_peak_rss_kb, g->server_peak_rss_kb);
+        }
+        std::printf("vbuild: %zu compiles and %zu other commands in %.1f s, "
+                    "%.1f s of CPU time; largest process %lld MB\n",
+                    compiles, others, double(now_ms() - began) / 1000,
+                    double(cpu_ms + server_cpu_ms) / 1000,
+                    (long long)std::max(peak_rss_kb, server_peak_rss_kb) /
+                        1024);
+        if (!servers)
+            return;
+        std::printf("vbuild: headers shared by %zu of %zu compiles, %zu tried "
+                    "and compiled alone\n",
+                    shared, compiles, missed);
+        std::printf("vbuild: sharing took %d servers, %.1f s of CPU time, "
+                    "largest %lld MB; %.1f s more in tries not used\n",
+                    servers, double(server_cpu_ms) / 1000,
+                    (long long)server_peak_rss_kb / 1024,
+                    double(tried_cpu_ms) / 1000);
+        std::vector<std::pair<size_t, std::string>> most;
+        for (const auto &[reason, files] : reasons)
+            most.emplace_back(files, reason);
+        std::sort(most.rbegin(), most.rend());
+        if (most.empty())
+            return;
+        std::printf("vbuild: not shared because of");
+        const char *before = " ";
+        for (size_t i = 0; i < most.size() && i < 4; i++) {
+            std::printf("%s%s (%zu)", before, most[i].second.c_str(),
+                        most[i].first);
+            before = ", ";
+        }
+        std::printf("\n");
+    }
+};
+
 struct Runner {
     std::mutex mu;
     std::condition_variable cv;
@@ -1211,8 +1286,7 @@ struct Builder {
             return a->path_weight < b->path_weight;
         };
         std::vector<Edge *> waiting; // dirty and ready, not started (heap)
-        int64_t peak_job_rss = 0;
-        std::string peak_job;
+        Summary summary;
         bool stop = false;
 
         for (;;) {
@@ -1318,10 +1392,7 @@ struct Builder {
             if (auto in = group_of.find(e);
                 in != group_of.end() && --in->second->unfinished == 0)
                 in->second->end();
-            if (f.peak_rss_kb > peak_job_rss) {
-                peak_job_rss = f.peak_rss_kb;
-                peak_job = e->outputs[0]->path;
-            }
+            summary.add(f);
             if (f.status != 0) {
                 std::string outs;
                 for (size_t k = 0; k < e->explicit_outs; k++) {
@@ -1354,6 +1425,8 @@ struct Builder {
         }
         if (report)
             std::fclose(report);
+        if (ran_any && !opts.quiet && !opts.dry_run && !opts.silent_no_work)
+            summary.print(groups);
         std::string serr;
         if (!opts.dry_run && !log.save(&serr))
             std::fprintf(stderr, "vbuild: warning: %s\n", serr.c_str());

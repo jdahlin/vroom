@@ -987,6 +987,7 @@ SharedResult SharedGroup::ask(const std::string &cwd, const SharedJob &job,
             r->why = "ended";
     }
     if (child.missed || child.status != 0) {
+        r->tried_cpu_ms = child.cpu_ms;
         // nothing of the child's is the compile's: what it printed, and
         // what it may have written
         r->output.clear();
