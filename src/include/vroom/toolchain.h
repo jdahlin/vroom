@@ -132,6 +132,13 @@ struct Toolchain {
 toolchain_headers(const Toolchain &toolchain, const HeaderUse &use,
                   CxxLibrary library, Storage &storage);
 
+/* Why a header may not be found, for the note under that error: the first part
+   that `use` and `library` want and that is not installed.  Empty: they are all
+   there, so the header is of something else */
+[[nodiscard]] std::string_view
+toolchain_headers_missing(const Toolchain &toolchain, const HeaderUse &use,
+                          CxxLibrary library, Storage &storage);
+
 /* What the target's linker is given around a program's own inputs, in order:
    startup files before them, libraries and end files behind */
 struct RuntimeInputs {

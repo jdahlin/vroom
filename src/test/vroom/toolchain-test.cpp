@@ -14,7 +14,7 @@
 #include <string_view>
 #include <utility>
 
-#include "command/command.h"
+#include "command/clang.h"
 #include "port/clock.h"
 #include "toolchain-systems.h"
 #include "vroom/session.h"
@@ -273,6 +273,88 @@ void chooses_a_gcc()
           "or the one that was asked for");
 }
 
+/* what build systems read, as clang writes it */
+void says_where_it_looks()
+{
+    const Machine machine("/usr/lib/gcc/x86_64-linux-gnu/14/crtbegin.o "
+                          "/usr/lib/gcc/x86_64-linux-gnu/15/crtbegin.o "
+                          "/usr/include/c++/14/vector "
+                          "/usr/include/c++/15/vector "
+                          "/usr/include/stdio.h /vroom/include/stddef.h "
+                          "/usr/lib/x86_64-linux-gnu/crt1.o");
+    vroom::Session session({.system = machine.source()});
+    const Prepared prepared =
+        prepare(session,
+                "clang -c x.c -I here -iquote near -idirafter last "
+                "-isystem before",
+                "x86_64-linux-gnu");
+    common::Buffer text = {};
+    command::clang::include_directories_print(prepared.value.plan.compiles[0],
+                                              text);
+    check(std::string_view(text.p, text.n) ==
+              "#include \"...\" search starts here:\n near\n"
+              "#include <...> search starts here:\n here\n before\n"
+              " /vroom/include\n /usr/include\n last\n"
+              "End of search list.\n",
+          "-v: the include directories");
+    text.n = 0;
+    command::clang::toolchain_print(*prepared.value.toolchain, text);
+    check(std::string_view(text.p, text.n) ==
+              "Found candidate GCC installation: "
+              "/usr/lib/gcc/x86_64-linux-gnu/14\n"
+              "Found candidate GCC installation: "
+              "/usr/lib/gcc/x86_64-linux-gnu/15\n"
+              "Selected GCC installation: /usr/lib/gcc/x86_64-linux-gnu/15\n",
+          "-v: the GCC installations");
+    text.n = 0;
+    command::clang::search_directories_print(*prepared.value.toolchain,
+                                             "/vroom", text);
+    check(std::string_view(text.p, text.n) ==
+              "programs: =\nlibraries: =/vroom:/usr/lib/gcc/x86_64-linux-gnu/15:"
+              "/usr/lib/x86_64-linux-gnu:/usr/lib\n",
+          "-print-search-dirs");
+    common::buffer_release(&text);
+}
+
+void says_what_is_missing()
+{
+    const Machine machine("/usr/include/stdio.h /vroom/include/stddef.h "
+                          "/usr/lib/gcc/x86_64-linux-gnu/15/crtbegin.o");
+    vroom::Files files(machine.source());
+    const vroom::Result<vroom::Toolchain> found =
+        vroom::toolchain_find({.resource_directory = "/vroom"}, files);
+    vroom::Storage storage;
+    using vroom::CxxLibrary;
+    check(vroom::toolchain_headers_missing(found.value, {.cxx_library = false},
+                                           CxxLibrary::Libstdcxx, storage)
+              .empty(),
+          "C misses nothing");
+    check(vroom::toolchain_headers_missing(found.value, {},
+                                           CxxLibrary::Libstdcxx, storage) ==
+              "no libstdc++ headers were found; looked in "
+              "/usr/lib/gcc/x86_64-linux-gnu/15 (which has no include/c++)",
+          "a GCC without g++");
+    check(vroom::toolchain_headers_missing(found.value, {}, CxxLibrary::Libcxx,
+                                           storage)
+              .starts_with("no libc++ headers were found; looked in "),
+          "libc++");
+}
+
+void knows_c_libraries()
+{
+    vroom::Session session({.system = {.disk = false}});
+    const Prepared musl =
+        prepare(session, "clang -c x.c", "aarch64-alpine-linux-musl");
+    const Prepared gnu = prepare(session, "clang -c x.c", "aarch64-linux");
+    check(musl.value.toolchain->dynamic_linker == "/lib/ld-musl-aarch64.so.1" &&
+              gnu.value.toolchain->dynamic_linker ==
+                  "/lib/ld-linux-aarch64.so.1",
+          "-musl is another system than glibc's");
+    check(prepare(session, "clang -c x.c", "aarch64-linux-android").status !=
+              vroom::Status::Ok,
+          "one that is neither is not taken for glibc's");
+}
+
 /* ---- this machine ---- */
 
 const char *verdict_name(vroom::Verdict verdict)
@@ -345,5 +427,8 @@ int main(int argc, char **argv)
     finds_what_clang_finds();
     leaves_out_headers();
     chooses_a_gcc();
+    says_where_it_looks();
+    says_what_is_missing();
+    knows_c_libraries();
     return failures != 0;
 }

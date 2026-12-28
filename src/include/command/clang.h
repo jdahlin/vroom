@@ -11,6 +11,8 @@
 
 #include "command/command.h"
 #include "common/buffer.h"
+#include "vroom/plan.h"
+#include "vroom/toolchain.h"
 
 namespace command::clang
 {
@@ -26,6 +28,20 @@ void help_print(common::Buffer &text, bool with_developer_options = false);
 /* `diagnostics` as clang prints them, added to `text` */
 void diagnostics_print(const vroom::Diagnostics &diagnostics,
                        common::Buffer &text);
+
+/* the answer to -print-search-dirs.  Its first line, where clang has the
+   directories of programs it runs, is empty: vroom runs none */
+void search_directories_print(const vroom::Toolchain &toolchain,
+                              std::string_view resource_directory,
+                              common::Buffer &text);
+
+/* what -v says of a toolchain: the GCC installations, and which is used */
+void toolchain_print(const vroom::Toolchain &toolchain, common::Buffer &text);
+
+/* what -v says of a compile: where its #includes are looked for, in order.
+   Build systems read this text */
+void include_directories_print(const vroom::CompileJob &job,
+                               common::Buffer &text);
 
 } // namespace command::clang
 #endif

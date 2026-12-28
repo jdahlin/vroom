@@ -176,6 +176,35 @@ std::string_view toolchain_missing(const Toolchain &toolchain,
     return message;
 }
 
+std::string_view toolchain_headers_missing(const Toolchain &toolchain,
+                                           const HeaderUse &use,
+                                           CxxLibrary library, Storage &storage)
+{
+    std::string_view missing;
+    /* what the others are in comes before them */
+    for (const ToolchainPart part :
+         {ToolchainPart::MacosSdk, ToolchainPart::VisualStudio,
+          ToolchainPart::WindowsSdk})
+        if (missing.empty())
+            missing = toolchain_missing(toolchain, part, storage);
+    if (missing.empty() && use.compiler)
+        missing = toolchain_missing(toolchain, ToolchainPart::CompilerHeaders,
+                                    storage);
+    if (missing.empty() && use.c_library)
+        missing = toolchain_missing(toolchain, ToolchainPart::CLibraryHeaders,
+                                    storage);
+    if (missing.empty() && use.cxx_library && library == CxxLibrary::Libcxx)
+        missing = toolchain_missing(toolchain, ToolchainPart::Libcxx, storage);
+    if (missing.empty() && use.cxx_library &&
+        library == CxxLibrary::Libstdcxx) {
+        missing = toolchain_missing(toolchain, ToolchainPart::Gcc, storage);
+        if (missing.empty())
+            missing =
+                toolchain_missing(toolchain, ToolchainPart::Libstdcxx, storage);
+    }
+    return missing;
+}
+
 /* ---- a link ---- */
 
 /* the first of the parts that a link needs and that is not there */

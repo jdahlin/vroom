@@ -33,6 +33,7 @@ graph and parses the commands in it with these.
 | `command-reading.h`, `option-effects.h` | what every front end's state and rows share |
 | `clang-reading.h` | what the rows write to |
 | `clang.cpp` | the loop over the words, and what depends on several of them |
+| `clang-answers.cpp` | `-print-search-dirs` and what `-v` says of the toolchain |
 | `clang-sources.cpp` | the inputs: their languages and the names of their outputs |
 | `clang-warnings.cpp` | what a command asks for in vain |
 | `target-triple.h` | a triple as a `vroom::Target` |
