@@ -17,6 +17,12 @@
  * a mask is often shorter than 16: Skia's coverage of a path's edge).  Not where addresses are
  * compared at run time: that would be done twice.
  *
+ * A loop whose memory is all of 2-byte integers and that computes with more than those (a sound
+ * filter's sums, a mix of samples clamped to a sample) has lanes of 32 bits, `words`: what the
+ * 16-bit lanes refuse is looked at once more so.  The accesses are of the next element, or read
+ * both halves of a pair (`t[i]`, `t[i + 1]`, i += 2).  x86-64's alone: it is made of its
+ * punpcklwd, packssdw and pmaddwd.
+ *
  * A reduction of integers (Join) starts in each lane from what changes nothing and is joined at the
  * exit: a sum; one of 8 bytes of 4-byte elements, widened two lanes at a time; and, or, xor; the
  * smallest or largest.  Sums and and, or, xor may have up to four terms a round (`r = r ^ i ^ a[i]`).
@@ -298,6 +304,7 @@ struct State {
     bool byte_sums{};  /* the loop only adds up bytes (byte_sums_match) */
     uint32_t vf{}, esz{},
         lg{};      /* lanes; an element's bytes in memory, their log2 */
+    bool words{};  /* 32-bit lanes, of elements of 2 bytes */
     bool halves{}; /* 16-bit lanes, of elements of 2 bytes or 1 */
     bool
         rest{}; /* what a loop of eight bytes a time left, now four (vectorize-rest) */
@@ -864,8 +871,8 @@ void classify_shift(const State *state, const vir::Insn &in, const Operands &o,
         return;
     }
     if (in.type == vir::Type::I32 && state->ity == vir::Type::I32 &&
-        state->lg == 2 && info_is_lane(o[0]) && info_is_constant(o[1]) &&
-        o[1]->constant >= 0 && o[1]->constant < 32)
+        (state->lg == 2 || state->words) && info_is_lane(o[0]) &&
+        info_is_constant(o[1]) && o[1]->constant >= 0 && o[1]->constant < 32)
         r->kind = Kind::Vec;
 }
 
@@ -966,7 +973,8 @@ void classify_extension(State *state, const vir::Insn &in, uint32_t q,
                   .term_value = q,
                   .term_factor = 1};
     } else if (info_is_lane(o[0]) &&
-               ((state->lg == 2 && in.type == vir::Type::I32 &&
+               (((state->lg == 2 || state->words) &&
+                 in.type == vir::Type::I32 &&
                  f->insns[w[0]].type == vir::Type::I32) ||
                 (state->halves && (VIR_INSN_FLAG_WIDTH_LOG2(in.flags) >= 1 ||
                                    !(in.flags & vir::VirInsnFlagMs))))) {
@@ -2297,6 +2305,239 @@ uint32_t extremum_lanes(State *state, const Extremum &extremum, vir::Type vt)
     return insn_append(state, vb, vir::Op::Sub, vt, 0, a, above, 0);
 }
 
+/* the load of the element in front of load q's, a pair of which each round reads both; 0 none */
+uint32_t pair_low(State *state, uint32_t q)
+{
+    const Info *x = info_get(state, state->insn(q).a);
+
+    for (const Access &access :
+         common::vspan(state->accesses.data(), state->access_count)) {
+        const Info *y = info_get(state, state->insn(access.insn).a);
+        if (y->has_object == x->has_object &&
+            y->object_value == x->object_value && y->step == x->step &&
+            y->term_value == x->term_value &&
+            y->term_factor == x->term_factor &&
+            y->constant + state->esz == x->constant)
+            return access.insn;
+    }
+    return 0;
+}
+
+/* whether load q reads one half of a pair whose other half is read too */
+bool pair_is_whole(State *state, uint32_t q)
+{
+    if (pair_low(state, q))
+        return true;
+    for (const Access &access :
+         common::vspan(state->accesses.data(), state->access_count))
+        if (pair_low(state, access.insn) == q)
+            return true;
+    return false;
+}
+
+uint32_t x86_make(State *state, const char *name, vir::Type type, uint32_t a,
+                  uint32_t b)
+{
+    return insn_append(state, state->vector_body_block, vir::Op::X86, type, 0,
+                       a, b, state->ctx->x86_operator_code(name));
+}
+
+/* x shifted by 16 bits, each lane */
+uint32_t words_shift(State *state, vir::Op op, uint32_t x)
+{
+    const uint32_t vb = state->vector_body_block;
+
+    return insn_append(state, vb, op, vir::Type::I32x4, 0, x,
+                       constant_integer(state, vb, vir::Type::I32, 16), 0);
+}
+
+/* what the lanes v are the high halves of, sign-extended; 0: v is made otherwise */
+uint32_t high_words_of(const State *state, uint32_t v)
+{
+    const vir::Insn &in = state->insn(v);
+    int64_t k = 0;
+
+    if (in.op == vir::Op::Ashr && integer_constant(state->f, in.b, &k) &&
+        k == 16)
+        return in.a;
+    return 0;
+}
+
+/* ... the low halves of */
+uint32_t low_words_of(const State *state, uint32_t v)
+{
+    const uint32_t high = high_words_of(state, v);
+    int64_t k = 0;
+
+    if (high && state->insn(high).op == vir::Op::Shl &&
+        integer_constant(state->f, state->insn(high).b, &k) && k == 16)
+        return state->insn(high).a;
+    return 0;
+}
+
+/* a * b, 16-bit numbers in 32-bit lanes, by pmaddwd: a product of the lanes' low halves and one of
+   their high ones, which a's zeros make 0, added (SSE2's only other way is two pmuludq and three
+   shuffles); 0: not such numbers */
+uint32_t words_multiply(State *state, uint32_t a, uint32_t b)
+{
+    const uint32_t high = high_words_of(state, a);
+
+    if (!high || !high_words_of(state, b))
+        return 0;
+    if (const uint32_t low = low_words_of(state, b))
+        b = low;
+    return x86_make(state, "pmaddwd", vir::Type::I32x4,
+                    words_shift(state, vir::Op::Lshr, high), b);
+}
+
+/* v, a sum of two products, those of the low and of the high halves of the same lanes: pmaddwd */
+uint32_t words_products_sum(State *state, const vir::Insn &in)
+{
+    const vir::Insn x = state->insn(in.a), y = state->insn(in.b);
+
+    if (in.op != vir::Op::Add || x.op != vir::Op::Mul || y.op != vir::Op::Mul)
+        return 0;
+    const std::array<uint32_t, 4> factors = {x.a, x.b, y.a, y.b};
+    std::array<uint32_t, 4> low = {}, high = {};
+    for (size_t k = 0; k < 4; k++) {
+        const uint32_t lanes = vector_make(state, factors[k]);
+        if (!lanes)
+            return 0;
+        low[k] = low_words_of(state, lanes);
+        if (!low[k])
+            high[k] = high_words_of(state, lanes);
+    }
+    for (const size_t first : {size_t{0}, size_t{2}}) {
+        const size_t second = 2 - first;
+        const uint32_t a = low[first], b = low[first + 1];
+        if (a && b &&
+            ((high[second] == a && high[second + 1] == b) ||
+             (high[second] == b && high[second + 1] == a)))
+            return x86_make(state, "pmaddwd", vir::Type::I32x4, a, b);
+    }
+    return 0;
+}
+
+/* v is `x < k ? x : k` (is_minimum) or `x > k ? x : k`, signed: x; else 0 */
+uint32_t bounded_by(const State *state, uint32_t v, int64_t bound,
+                    bool is_minimum)
+{
+    const vir::Insn &in = state->insn(v);
+    int64_t taken = 0, tested = 0;
+
+    if (in.op != vir::Op::Select || in.type != vir::Type::I32)
+        return 0;
+    const vir::Insn &test = state->insn(in.a);
+    const uint32_t cc = test.flags & 15; /* 2 slt, 3 sle, 4 sgt, 5 sge */
+    if (test.op != vir::Op::Icmp || cc < 2 || cc > 5 ||
+        !integer_constant(state->f, test.b, &tested))
+        return 0;
+    const bool is_less = cc < 4;
+    uint32_t x = in.b, k = in.c;
+    if (is_less != is_minimum)
+        std::swap(x, k);
+    if (x != test.a || !integer_constant(state->f, k, &taken) || taken != bound)
+        return 0;
+    /* (x < k + 1 is x <= k; and at x = k either way gives k) */
+    const int64_t edge = tested - bound;
+    if (!edge || edge == (cc == 2 || cc == 5 ? 1 : -1))
+        return x;
+    return 0;
+}
+
+/* what is stored for v: x for x kept within a 16-bit number, as packssdw does it; else v */
+uint32_t clamped_by_packing(const State *state, uint32_t v)
+{
+    for (const bool is_minimum : {true, false}) {
+        const int64_t bound = is_minimum ? INT16_MAX : INT16_MIN;
+        const int64_t other = is_minimum ? INT16_MIN : INT16_MAX;
+        const uint32_t x = bounded_by(state, v, bound, is_minimum);
+        if (!x)
+            continue;
+        if (const uint32_t y = bounded_by(state, x, other, !is_minimum))
+            return y;
+    }
+    return v;
+}
+
+/* the lanes of load q, which reads one half of a pair; of the loads of both, from one vector */
+uint32_t pair_load(State *state, uint32_t q)
+{
+    bool rev = false;
+    uint32_t low = pair_low(state, q);
+    if (!low)
+        low = q;
+    const uint32_t a = address_make(state, low, &rev);
+    if (!a)
+        return 0;
+    const uint32_t both =
+        insn_append(state, state->vector_body_block, vir::Op::Load,
+                    vir::Type::I32x4, 2, a, 0, 0);
+    for (const Access &access :
+         common::vspan(state->accesses.data(), state->access_count)) {
+        uint32_t x = both;
+        if (access.insn == low)
+            x = words_shift(state, vir::Op::Shl, both);
+        else if (pair_low(state, access.insn) != low)
+            continue;
+        vir::Op shift = vir::Op::Lshr;
+        if (state->insn(access.insn).flags & vir::VirInsnFlagMs)
+            shift = vir::Op::Ashr;
+        state->infos[access.insn].lanes = words_shift(state, shift, x);
+    }
+    return state->infos[q].lanes;
+}
+
+/* the lanes of load q, of 2-byte elements */
+uint32_t words_load(State *state, uint32_t q, const vir::Insn &in)
+{
+    const uint32_t vb = state->vector_body_block;
+    const bool is_signed = in.flags & vir::VirInsnFlagMs;
+    const auto size = static_cast<int64_t>(state->esz);
+    bool rev = false;
+
+    if (info_get(state, in.a)->step == 2 * size)
+        return pair_load(state, q);
+    const uint32_t a = address_make(state, q, &rev);
+    if (!a)
+        return 0;
+    uint32_t x = insn_append(state, vb, vir::Op::Load, vir::Type::F64,
+                             BYTES_ACCESS, a, 0, 0);
+    x = x86_make(state, "movq", vir::Type::F64x2, x, x);
+    x = insn_append(state, vb, vir::Op::Bitcast, vir::Type::I32x4, 0, x, 0, 0);
+    x = x86_make(state, "punpcklwd", vir::Type::I32x4, x, x);
+    vir::Op shift = vir::Op::Lshr;
+    if (is_signed)
+        shift = vir::Op::Ashr;
+    x = words_shift(state, shift, x);
+    if (rev)
+        x = insn_append(state, vb, vir::Op::Vrev, vir::Type::I32x4, 0, x, 0, 0);
+    return x;
+}
+
+/* the low halves of what v's lanes are, stored at address a */
+bool words_store(State *state, uint32_t v, uint32_t a, bool rev)
+{
+    const uint32_t vb = state->vector_body_block,
+                   stored = clamped_by_packing(state, v);
+    uint32_t x = vector_make(state, stored);
+
+    if (!x)
+        return false;
+    /* (packssdw keeps a lane that is a signed 16-bit number) */
+    if (stored == v && !high_words_of(state, x))
+        x = words_shift(state, vir::Op::Ashr,
+                        words_shift(state, vir::Op::Shl, x));
+    if (rev)
+        x = insn_append(state, vb, vir::Op::Vrev, vir::Type::I32x4, 0, x, 0, 0);
+    x = x86_make(state, "packssdw", vir::Type::I32x4, x, x);
+    x = insn_append(state, vb, vir::Op::Bitcast, vir::Type::F64x2, 0, x, 0, 0);
+    x = insn_append(state, vb, vir::Op::Vextract, vir::Type::F64, 0, x, 0, 0);
+    insn_append(state, vb, vir::Op::Store, vir::Type::Void, BYTES_ACCESS, a, x,
+                0);
+    return !state->why;
+}
+
 /* the lanes of a Kind::Vec value */
 uint32_t vec_lanes(State *state, uint32_t v, vir::Type vt)
 {
@@ -2309,6 +2550,9 @@ uint32_t vec_lanes(State *state, uint32_t v, vir::Type vt)
          (in.op == vir::Op::Ext && (VIR_INSN_FLAG_WIDTH_LOG2(in.flags) ||
                                     lane_maximum(state, in.a) <= 0xff))))
         return vector_make(state, in.a); /* the same lanes */
+    if (state->words)
+        if (const uint32_t sum = words_products_sum(state, in))
+            return sum;
     switch (in.op) {
     case vir::Op::Add:
     case vir::Op::Sub:
@@ -2322,6 +2566,9 @@ uint32_t vec_lanes(State *state, uint32_t v, vir::Type vt)
     case vir::Op::Fdiv:
         if (!(a = vector_make(state, in.a)) || !(b = vector_make(state, in.b)))
             return 0;
+        if (state->words && in.op == vir::Op::Mul)
+            if (const uint32_t product = words_multiply(state, a, b))
+                return product;
         return insn_append(state, vb, in.op, vt, 0, a, b, 0);
     case vir::Op::Shl:
     case vir::Op::Lshr:
@@ -2817,6 +3064,34 @@ bool halves_check(State *state)
     return true;
 }
 
+/* 32-bit lanes of 2-byte elements: each access of the next element; or, where nothing is stored,
+   of the next pair.  (A pair is read as one lane, so both of its halves have to be the loop's.) */
+bool words_check(State *state)
+{
+    const auto size = static_cast<int64_t>(state->esz);
+    bool stores = false, pairs = false;
+
+    if (state->nfold || state->ncarry || state->gather_count)
+        return vectorize_reject(state,
+                                "words: a recurrence or an indexed read");
+    for (const Access &access :
+         common::vspan(state->accesses.data(), state->access_count)) {
+        const int64_t step = info_get(state, state->insn(access.insn).a)->step;
+
+        stores = stores || access.store;
+        if (step == size || step == -size)
+            continue;
+        pairs = true;
+        if (step != 2 * size || access.store ||
+            !pair_is_whole(state, access.insn))
+            return vectorize_reject(
+                state, "words: an access that is not the next element");
+    }
+    if (stores && pairs)
+        return vectorize_reject(state, "words: a store beside pairs");
+    return true;
+}
+
 /* the body instructions of block b (its parameters and terminator left out) */
 struct BodyRange {
     uint32_t first, end;
@@ -2950,9 +3225,10 @@ bool byte_sums_match(State *state)
 
 /* the lanes: the width of the loop's first store (of its first load when it stores nothing; one
    that reads the same address each time, as of a bound that is a member, says nothing) */
-void lanes_choose(State *state)
+bool lanes_choose(State *state)
 {
     const vir::Function *f = state->f;
+    bool reads_words = false;
 
     bool found = false;
     state->lg = 2;
@@ -2966,6 +3242,8 @@ void lanes_choose(State *state)
             for (uint32_t q = r.first; q < r.end && !found; q++) {
                 const uint32_t w = VIR_INSN_FLAG_WIDTH_LOG2(f->insns[q].flags);
                 uint32_t budget = 64;
+                reads_words =
+                    reads_words || (f->insns[q].op == vir::Op::Load && w == 1);
                 if (f->insns[q].op != op ||
                     (!st &&
                      (w < 2 || !value_varies(state, f->insns[q].a, &budget))))
@@ -2974,6 +3252,14 @@ void lanes_choose(State *state)
                 found = true;
             }
         }
+    }
+    if (state->words) {
+        if (!(found ? state->lg == 1 : reads_words))
+            return false;
+        state->lg = 1, state->esz = 2, state->vf = 4;
+        state->halves = state->byte_sums = false;
+        state->ity = vir::Type::I32, state->fty = vir::Type::F32;
+        return true;
     }
     state->byte_sums = !found && !state->rest && byte_sums_match(state);
     if (state->byte_sums)
@@ -3000,6 +3286,7 @@ void lanes_choose(State *state)
         state->fty = vir::Type::Void;
         break;
     }
+    return true;
 }
 
 /* the uses of v by the loop's instructions */
@@ -3829,6 +4116,10 @@ bool load_build(State *state, uint32_t q, const vir::Insn &in)
     }
     if (state->infos[q].kind != Kind::Vec)
         return true;
+    if (state->words) {
+        state->infos[q].lanes = words_load(state, q, in);
+        return state->infos[q].lanes != 0;
+    }
     if (info_get(state, in.a)->kind == Kind::Scalar) {
         std::array<uint32_t, 8> val = {};
         for (uint32_t lane = 0; lane < state->vf; lane++) {
@@ -3889,6 +4180,9 @@ bool store_build(State *state, uint32_t q, const vir::Insn &in)
     uint32_t vb = state->vector_body_block, a = 0, x = 0;
     bool rev = false;
 
+    if (state->words)
+        return (a = address_make(state, q, &rev)) &&
+               words_store(state, in.b, a, rev);
     const uint32_t stored = clamped_by_narrowing(state, in.b);
     if (!(x = vector_make(state, stored)) ||
         !(a = address_make(state, q, &rev)))
@@ -4442,7 +4736,7 @@ bool strided_lanes_pay(State *state)
          common::vspan(state->accesses.data(), state->access_count)) {
         const int64_t step = info_get(state, f->insns[access.insn].a)->step;
 
-        if (step == lane || step == -lane)
+        if (step == lane || step == -lane || state->words)
             saved += state->vf - 1;
         else
             taken_apart += state->vf;
@@ -4484,7 +4778,8 @@ bool loop_vectorize(State *state)
     state->ind_read.fill(false);
     state->unrolled = false;
     state->first_staged = f->insn_count;
-    lanes_choose(state);
+    if (!lanes_choose(state))
+        return vectorize_reject(state, "words: accesses of another width");
     if (state->lg == 0 && state->ctx->aligned_accesses)
         return vectorize_reject(state, "bytes at an address of any alignment");
     if (state->rest && state->lg)
@@ -4547,6 +4842,8 @@ bool loop_vectorize(State *state)
                 return vectorize_reject(state, "a sum used inside the loop");
     }
     if (state->halves && !halves_check(state))
+        return false;
+    if (state->words && !words_check(state))
         return false;
     if (!strided_lanes_pay(state))
         return vectorize_reject(
@@ -5132,6 +5429,33 @@ bool staging_commit(State *state, uint32_t staged_first)
 namespace
 {
 
+void infos_clear(State *state)
+{
+    for (const uint32_t v : common::vspan(state->touched, state->touched_count))
+        state->infos[v] = Info{};
+    state->touched_count = 0;
+}
+
+/* how much was staged before a loop: what a refused one staged goes, its location run too */
+struct StagingMark {
+    uint32_t insns, blocks, parameters, extra, locations;
+
+    explicit StagingMark(const State &state)
+        : insns(state.f->insn_count), blocks(state.next_block),
+          parameters(state.parameter_count), extra(state.f->extra_count),
+          locations(state.f->location_count)
+    {
+    }
+    void restore(State *state) const
+    {
+        state->f->insn_count = insns, state->next_block = blocks,
+        state->parameter_count = parameters, state->f->extra_count = extra;
+        state->f->location_count = locations;
+        state->terminator_override[state->predecessor] = 0;
+        infos_clear(state);
+    }
+};
+
 bool loops_vectorize(vir::Function *f, vir::PassContext *ctx, bool rest)
 {
     const bool hoists = !ctx->no_hoist_loop_constants;
@@ -5210,24 +5534,26 @@ bool loops_vectorize(vir::Function *f, vir::PassContext *ctx, bool rest)
             byte_or_reduce(&state)) {
             loop_report(&state, h, "vectorized byte OR");
         } else {
-            uint32_t mark_insns = f->insn_count, mark_blocks = state.next_block,
-                     mark_parameters = state.parameter_count,
-                     mark_extra = f->extra_count,
-                     mark_locations = f->location_count;
-
+            const StagingMark mark(state);
             done = !ctx->no_vectorize && loop_vectorize(&state);
-            if (!done) { /* (what it staged goes, its location run too) */
-                f->insn_count = mark_insns, state.next_block = mark_blocks,
-                state.parameter_count = mark_parameters,
-                f->extra_count = mark_extra;
-                f->location_count = mark_locations;
-                state.terminator_override[state.predecessor] = 0;
+            /* (what the 16-bit lanes refused: once more on 32-bit ones) */
+            if (!done && !ctx->no_vectorize && !rest && state.x64 &&
+                ctx->x86_operator_code) {
+                const char *refused = state.why;
+                mark.restore(&state);
+                state.why = nullptr, state.words = true;
+                done = loop_vectorize(&state);
+                state.words = false;
+                if (!done)
+                    state.why = refused;
             }
+            if (!done)
+                mark.restore(&state);
             /* (a loop it left is the constants pass's) */
             if (hoists && done)
                 loop_constants_pin(&state, state.join_block);
             if (done) {
-                debug_values_cleared(&state, mark_insns, mark_blocks);
+                debug_values_cleared(&state, mark.insns, mark.blocks);
                 f->blocks[h].flags |= vir::VirBlockFlagShort;
             }
             if (!ctx->no_vectorize) {
@@ -5245,9 +5571,7 @@ bool loops_vectorize(vir::Function *f, vir::PassContext *ctx, bool rest)
         }
         for (auto b : state.loop_blocks_range())
             state.in_loop[b] = 0;
-        for (uint32_t k = 0; k < state.touched_count; k++)
-            state.infos[state.touched[k]] = Info{};
-        state.touched_count = 0;
+        infos_clear(&state);
     }
     if (state
             .out_of_memory) { /* (the function is at VIR's limits: it fails as the editing layer's would) */
