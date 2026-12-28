@@ -9,9 +9,8 @@
  * bin/vasm. */
 module;
 
-#include <array>
 #include <ctype.h>
-#include <iterator>
+#include <array>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>

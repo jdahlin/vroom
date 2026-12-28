@@ -2,7 +2,6 @@
 module;
 
 #include <array>
-#include <iterator>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
