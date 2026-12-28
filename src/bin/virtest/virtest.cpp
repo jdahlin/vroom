@@ -344,6 +344,39 @@ static int virtest_selftest()
         vir::layout_chases_compute(&f, &o, chase, path);
         VIRTEST_CHECK(chase[2] == 2);
     }
+    /* A loop's step goes in front of the header when a branch of the body skips to it, unless the
+	 * source calls the skip unlikely. */
+    {
+        std::array<vir::Insn, 5> ins = {{{.op = vir::Op::Br, .a = 1},
+                                         {.op = vir::Op::Brif, .b = 3, .c = 2},
+                                         {.op = vir::Op::Brif, .b = 4, .c = 3},
+                                         {.op = vir::Op::Brif, .b = 1, .c = 4},
+                                         {.op = vir::Op::Ret}}};
+        std::array<vir::Block, 5> blk = {{{.first = 0, .insn_count = 1},
+                                          {.first = 1, .insn_count = 1},
+                                          {.first = 2, .insn_count = 1},
+                                          {.first = 3, .insn_count = 1},
+                                          {.first = 4, .insn_count = 1}}};
+        vir::Function skipping = {.insns = ins.data(), .blocks = blk.data()};
+        skipping.insn_count = skipping.block_count = 5;
+        std::array<uint32_t, 5> chase = {0, 1, 2, 3, 4}, order = {},
+                                position = {}, rotation = {};
+        vir::Loop loop = {
+            .head = 1, .end = 3, .parent = VIR_BLOCK_NONE, .depth = 1};
+        vir::Loops lp = {.loops = &loop, .count = 1};
+        vir::layout_order(&skipping, &lp, chase.data(), true, order.data(),
+                          position.data(), rotation.data());
+        VIRTEST_CHECK(order[0] == 0 && order[1] == 3 && order[2] == 1 &&
+                      order[3] == 2 && order[4] == 4 && position[3] == 1);
+        ins[1].flags = vir::VirInsnFlagUnlikely;
+        vir::layout_order(&skipping, &lp, chase.data(), true, order.data(),
+                          position.data(), rotation.data());
+        VIRTEST_CHECK(order[1] == 1 && order[2] == 2 && order[3] == 3);
+        ins[1].flags = 0;
+        vir::layout_order(&skipping, &lp, chase.data(), false, order.data(),
+                          position.data(), rotation.data());
+        VIRTEST_CHECK(order[1] == 1 && order[2] == 2 && order[3] == 3);
+    }
     /* ARM's dispatch-latch rule is shared too: one plain operation and br. */
     {
         vir::Insn ins[3] = {

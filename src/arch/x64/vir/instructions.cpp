@@ -4016,8 +4016,10 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             nt = i->b;
         } else if ((next == VIR_BLOCK_NONE || no != context->label[next]) &&
                    nt == i->c &&
-                   context->position[i->c] <= context->position[b] &&
-                   context->position[i->b] > context->position[b]) {
+                   context->position[context->chase[i->c]] <=
+                       context->position[b] &&
+                   context->position[context->chase[i->b]] >
+                       context->position[b]) {
             /* neither falls through and the false edge goes back: the
 			 * conditional jump takes it, one branch per iteration */
             uint32_t swap = yes;
