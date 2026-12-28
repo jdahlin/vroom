@@ -1,3 +1,4 @@
+//% skip when=os:emscripten why=WebAssembly has no _Float16 or __bf16 (clang refuses them)
 // The direct VIR builder: a class that is one half is 2 bytes, though it is
 // passed and returned in a 4-byte register piece ([expr.call]): neither the
 // result's store nor an argument's load goes past the object.

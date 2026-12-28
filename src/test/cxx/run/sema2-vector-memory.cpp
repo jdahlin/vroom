@@ -1,3 +1,4 @@
+//% skip when=os:emscripten why=inline assembly of x86-64 and arm64
 /* [ext:gnu_attributes] aligned: vectors read and written through pointers to
    a typedef-name of a weaker alignment and in packed classes, which an
    aligned move would trap on; [ext:gnu_asm_statements]: vectors in vector

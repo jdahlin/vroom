@@ -269,6 +269,11 @@ CC_PRIVATE bool library_builtin_is_disabled(const cc::Options *o,
     return (o->disabled_builtins[i / 64] >> (i % 64)) & 1;
 }
 
+bool builtin_is_enabled(const cc::Options *o, const char *name, size_t length)
+{
+    return !o->no_builtin && !library_builtin_is_disabled(o, name, length);
+}
+
 /* __has_builtin: a library builtin vcc declares (the table holds only the readable ones) */
 CC_PRIVATE bool library_builtin_is_known(const char *n)
 {

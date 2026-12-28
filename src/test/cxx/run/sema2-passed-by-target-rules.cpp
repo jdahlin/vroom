@@ -1,3 +1,4 @@
+//% skip when=os:emscripten why=WebAssembly has no _Float16 or __bf16 (clang refuses them)
 /* sema2, [abi:calls]: objects whose place is the target's to say, passed
  * between two functions neither of which sees the other: every register the
  * others leave is taken by a number behind them, so a place read wrong shows.

@@ -1,3 +1,4 @@
+/*% skip when=os:emscripten why=WebAssembly has no floating-point environment: one rounding mode, no exception flags (clang 23 prints the same) */
 /* #pragma STDC FP_CONTRACT and FENV_ACCESS (C11 7.12.2, 7.6.1): the first says whether
    a * b + c may be one operation, the second that the code reads the floating-point
    environment, so that what is computed under a rounding mode is not folded before.

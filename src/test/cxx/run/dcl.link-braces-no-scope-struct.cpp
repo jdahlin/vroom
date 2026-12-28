@@ -1,3 +1,4 @@
+//% skip when=os:emscripten why=WebAssembly has no _Float16 or __bf16 (clang refuses them)
 /* [dcl.link]: a linkage-specification's braces are no scope: struct
    timeval_like, defined in them, is complete outside (glibc's
    <bits/timex.h> has a member `struct timeval time;`). */

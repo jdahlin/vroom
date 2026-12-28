@@ -248,6 +248,7 @@ void MicrosoftMangler::fundamental_type(FundamentalType of)
     case FundamentalType::UnsignedBitPreciseInt:
     case FundamentalType::Float128:
     case FundamentalType::BuiltinVaListTag:
+    case FundamentalType::Externref:
     case FundamentalType::Count:
         break;
     }

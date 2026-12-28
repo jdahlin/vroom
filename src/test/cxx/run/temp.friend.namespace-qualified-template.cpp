@@ -1,3 +1,4 @@
+//% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32
 // [temp.friend]/1, [dcl.meaning]/1: a friend declaration naming a function
 // template of a namespace by a qualified declarator, its parameters'
 // types looked up in that namespace (abseil's MixingHashState)

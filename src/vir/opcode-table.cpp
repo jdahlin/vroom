@@ -19,8 +19,8 @@ static_assert(vir::opcode_info(vir::Op::Ret).effects & vir::VirEffectT);
 static_assert(vir::opcode_info(vir::Op::TargetFirst).name == nullptr);
 
 const char *const type_names[vir::type_count] = {
-    "void",  "i32",   "i64",   "f32",   "f64",   "ptr",   "multi",
-    "f32x4", "i32x4", "f64x2", "i64x2", "i16x8", "i64x4", "i64x8"};
+    "void",  "i32",   "i64",   "f32",   "f64",   "ptr",   "multi",    "f32x4",
+    "i32x4", "f64x2", "i64x2", "i16x8", "i64x4", "i64x8", "externref"};
 const char *const integer_condition_names[10] = {
     "eq", "ne", "slt", "sle", "sgt", "sge", "ult", "ule", "ugt", "uge"};
 const char *const float_condition_names[8] = {"oeq", "une", "olt", "ole",
@@ -42,7 +42,8 @@ uint32_t type_size(vir::Type ty)
     if (ty == vir::Type::I32 || ty == vir::Type::F32) {
         return 4;
     }
-    if (ty == vir::Type::I64 || ty == vir::Type::F64 || ty == vir::Type::Ptr) {
+    if (ty == vir::Type::I64 || ty == vir::Type::F64 || ty == vir::Type::Ptr ||
+        ty == vir::Type::Externref) { /* (its slot's, which is no memory) */
         return 8;
     }
     if (ty == vir::Type::I64x4) {

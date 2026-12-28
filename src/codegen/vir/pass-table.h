@@ -44,6 +44,10 @@ enum {
     VirbuildPassFlagWithPrevious =
         16384, /* the next conditional row asks whether this row or the one before it changed
                   something: rows that clean up for one simplifier */
+    VirbuildPassFlagTargetWasmSimd =
+        32768, /* as TargetX64, for WebAssembly with simd128; with both, for either */
+    VirbuildPassFlagsTarget = VirbuildPassFlagTargetX64 |
+        VirbuildPassFlagTargetWasmSimd,
 };
 
 struct VirbuildPass {
@@ -80,5 +84,7 @@ VPRIV bool x64_vir_operators_combine(cc::Unit *c, vir::Function *f, bool sse41,
                                      uint64_t *changes);
 /* arch/x64/vir/vector-elements.cpp: the x86-vector-elements row; the loads replaced */
 VPRIV uint32_t x64_vir_vector_elements_build(vir::Function *f);
+/* arch/wasm/vir/operators.cpp: the wasm-operators row; whether it changed f */
+VPRIV bool wasm_vir_operators_combine(vir::Function *f, uint64_t *changes);
 } // namespace codegen
 #endif

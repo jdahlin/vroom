@@ -34,6 +34,7 @@ uint32_t scalar_size(Scalar s)
     case Scalar::U64:
     case Scalar::F64:
     case Scalar::Ptr:
+    case Scalar::Externref:
         return 8;
     }
     return 8;
@@ -59,6 +60,8 @@ vir::Type scalar_type(Scalar s)
         return vir::Type::F64;
     case Scalar::Ptr:
         return vir::Type::Ptr;
+    case Scalar::Externref:
+        return vir::Type::Externref;
     case Scalar::I64:
     case Scalar::U64:
         return vir::Type::I64;
@@ -67,11 +70,17 @@ vir::Type scalar_type(Scalar s)
     }
 }
 
+/* whether a scalar is in a signature as it is anywhere */
+static bool is_its_piece(Scalar s)
+{
+    return scalar_is_float(s) || s == Scalar::Ptr || s == Scalar::Externref;
+}
+
 /* the type a scalar has as a register piece of a signature (9.1): VC_INT's
    is i64 or ptr */
 static vir::Type piece_type(Scalar s)
 {
-    if (scalar_is_float(s) || s == Scalar::Ptr)
+    if (is_its_piece(s))
         return scalar_type(s);
     return vir::Type::I64;
 }
@@ -91,6 +100,8 @@ void Signature::group(common::Owned<common::vector<uint32_t>> &out, Scalar s,
         piece = vir::VirClassF32;
     else if (s == Scalar::F64)
         piece = vir::VirClassF64;
+    else if (s == Scalar::Externref)
+        piece = vir::VirClassExternref;
     out.push_back(VIR_GROUP_WORD0(vir::VirGroupReg, 1, piece, 0, 0, 0, flags));
     /* (the size and alignment its stack slot takes when the registers run
        out: Apple's arm64 packs scalars by them) */
@@ -105,6 +116,8 @@ void Signature::group(common::Owned<common::vector<uint32_t>> &out,
     case Passing::Kind::Registers: {
         if (p.x87)
             flags |= vir::GROUP_X87;
+        if (p.simd)
+            flags |= vir::GROUP_SIMD;
         if (p.pieces == 1 && p.offsets[0])
             flags |= vir::GROUP_SECOND_WORD;
         out.push_back(VIR_GROUP_WORD0(vir::VirGroupReg, p.pieces, p.classes[0],
@@ -140,6 +153,7 @@ void Signature::result(Scalar s)
     group(words, s, 0);
     result_words = {words[0], words[1]};
     has_result = true;
+    result_is_pointer = s == Scalar::Ptr;
 }
 
 void Signature::result(const Passing &p)
@@ -165,10 +179,12 @@ void Signature::parameter(Scalar s, bool unnamed)
     if (unnamed)
         flags = VIR_GROUP_UNNAMED;
     group(argument_words, s, flags);
+    if (s == Scalar::Ptr)
+        pointers.push_back(groups);
     groups++;
 }
 
-const uint32_t *Signature::words(uint32_t *count)
+const uint32_t *Signature::words(uint32_t *count, uint32_t pointer_bytes)
 {
     built.clear();
     built.push_back(VIR_SIGNATURE_HEADER(groups, is_variadic));
@@ -183,8 +199,25 @@ const uint32_t *Signature::words(uint32_t *count)
     }
     for (unsigned int argument_word : argument_words)
         built.push_back(argument_word);
+    if (pointer_bytes != 8) {
+        const uint32_t size =
+            VIR_GROUP_WORD1(pointer_bytes, log2_of(pointer_bytes));
+
+        /* (after the header two words of the result, two a parameter) */
+        if (has_result && result_is_pointer)
+            built[2] = size;
+        for (unsigned int parameter : pointers)
+            built[4 + 2 * parameter] = size;
+    }
     *count = built.size();
     return built.data();
+}
+
+uint32_t pointer_bytes(vir::Target target)
+{
+    if (target == vir::Target::Wasm32)
+        return 4;
+    return 8;
 }
 
 /* ---- the function ---- */
@@ -202,7 +235,7 @@ FunctionBuilder::FunctionBuilder(vir::Function *function, vir::Target target,
     aapcs_list = target == vir::Target::A64Linux;
     vir::function_begin(f, target, symbol, 0);
     uint32_t n = 0;
-    const uint32_t *w = signature.words(&n);
+    const uint32_t *w = signature.words(&n, pointer_bytes(target));
     f->signature = vir::extra_add(f, w, n);
     open_block();
 }
@@ -252,7 +285,34 @@ Value FunctionBuilder::next_argument(Value list, const Passing &p)
         return next_argument_darwin(list, p);
     if (aapcs_list)
         return next_argument_a64(list, p);
+    if (vir::target_is_wasm(f->target))
+        return next_argument_wasm(list, p);
     return {};
+}
+
+/* WebAssembly, as clang's WebAssemblyABIInfo::EmitVAArg: the list points at
+   the next argument in the caller's buffer, each in slots of 4 bytes at its
+   own alignment when that is more; an aggregate that is not a single
+   element is there as the address of a copy */
+Value FunctionBuilder::next_argument_wasm(Value list, const Passing &p)
+{
+    bool reference = p.kind != Passing::Kind::Registers;
+    if (!reference && !p.pieces)
+        return slot(8, 8);
+    uint64_t size = p.size;
+    uint32_t align = p.align;
+    if (reference) { /* an address */
+        size = pointer_bytes(f->target);
+        align = static_cast<uint32_t>(size);
+    }
+    Place next = {.address = list, .scalar = Scalar::Ptr, .align = 8};
+    Value here = load(next);
+    if (align > 4)
+        here = align_up(here, align);
+    store(next, offset(here, static_cast<int64_t>((size + 3) / 4 * 4)));
+    if (reference)
+        return load({.address = here, .scalar = Scalar::Ptr, .align = 8});
+    return here;
 }
 
 /* the bytes of piece i of p */
@@ -649,7 +709,7 @@ Value FunctionBuilder::parameter(uint32_t g, Scalar s)
 /* a scalar from its signature piece (an integer in a whole register) */
 Value FunctionBuilder::to_piece(Value v, Scalar s)
 {
-    if (scalar_is_float(s) || s == Scalar::Ptr)
+    if (is_its_piece(s))
         return v;
     /* (a 4-byte integer's upper half is unspecified in an argument or result, as clang
        leaves it: zero-extended, which a 32-bit operation already did; narrower ones are
@@ -664,7 +724,7 @@ Value FunctionBuilder::to_piece(Value v, Scalar s)
 
 Value FunctionBuilder::from_piece(Value v, Scalar s)
 {
-    if (scalar_is_float(s) || s == Scalar::Ptr)
+    if (is_its_piece(s))
         return v;
     return convert(v, Scalar::I64, s);
 }
@@ -808,7 +868,10 @@ Value FunctionBuilder::symbol_address(uint32_t symbol)
 
 uint16_t FunctionBuilder::memory_flags(const Place &p) const
 {
-    uint32_t flags = log2_of(scalar_size(p.scalar)) | log2_of(p.align) << 4;
+    uint32_t size = scalar_size(p.scalar);
+    if (p.scalar == Scalar::Ptr)
+        size = pointer_bytes(f->target);
+    uint32_t flags = log2_of(size) | log2_of(p.align) << 4;
     if (p.is_volatile)
         flags |= vir::VirInsnFlagVol;
     return static_cast<uint16_t>(flags);
@@ -920,6 +983,27 @@ void FunctionBuilder::store_vector(Value address, Value v, uint32_t align)
 Value FunctionBuilder::x86(vir::Type t, Value a, Value b, uint32_t code)
 {
     return emit<vir::Op::X86>(t, 0, a, b, code);
+}
+
+Value FunctionBuilder::wasm(vir::Type t, Value x, Value y, uint32_t code)
+{
+    return emit<vir::Op::Wasm>(t, 0, x, y, code);
+}
+
+Value FunctionBuilder::wasm_effect(vir::Type t, Value x, Value y, Value z,
+                                   uint32_t row)
+{
+    return emit<vir::Op::Wasmeffect>(t, row, x, y, z);
+}
+
+Value FunctionBuilder::shuffle_bytes(vir::Type t, Value x, Value y,
+                                     const std::array<uint8_t, 16> &choices)
+{
+    std::array<uint32_t, 4> words{};
+    for (uint32_t k = 0; k < 16; k++)
+        words[k / 4] |= uint32_t{choices[k]} << 8 * (k % 4);
+    return emit<vir::Op::Vshuffle>(t, 0, x, y,
+                                   vir::extra_add(f, words.data(), 4));
 }
 
 Value FunctionBuilder::x86_dot(vir::Type t, uint32_t flag, Value a, Value b,
@@ -1673,7 +1757,7 @@ Value FunctionBuilder::call_instruction(vir::Type t, Value callee,
     uint32_t n = 0;
     if (microsoft)
         signature.microsoft();
-    const uint32_t *w = signature.words(&n);
+    const uint32_t *w = signature.words(&n, pointer_bytes(f->target));
     uint32_t sig = vir::extra_add(f, w, n);
     argument_words.clear();
     argument_words.push_back(count);
@@ -2288,6 +2372,27 @@ void PrebuiltFunctions::add(uint32_t s, const vir::Function *f,
     returns_twice.push_back(0);
     optimized_costs.push_back(UINT32_MAX);
     inline_costs.push_back(vir::inline_cost(&unit.functions.back()));
+}
+
+void PrebuiltFunctions::signature_note(uint32_t s, const uint32_t *words,
+                                       uint32_t count)
+{
+    while (signature_starts.size() <= s)
+        signature_starts.push_back(0);
+    if (signature_starts[s])
+        return;
+    signature_starts[s] = signatures.size() + 1;
+    for (uint32_t i = 0; i < count; i++)
+        signatures.push_back(words[i]);
+}
+
+const uint32_t *PrebuiltFunctions::signature(uint32_t s) const
+{
+    if (const vir::Function *f = find(s))
+        return &f->extra[f->signature];
+    if (s >= signature_starts.size() || !signature_starts[s])
+        return nullptr;
+    return &signatures[signature_starts[s] - 1];
 }
 
 void PrebuiltFunctions::reduced_set(uint32_t s, const vir::Function *f,

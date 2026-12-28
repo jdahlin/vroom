@@ -53,7 +53,9 @@ struct VirbuildSlot {
         incoming_object; /* SysV memory parameter: address of the caller-provided argument copy */
     uint8_t
         float32_written; /* an 8-byte slot whose last float stored was an f32 (its low 4 bytes) */
-    uint8_t is_pinned; /* -O0's named local: stays in memory as written */
+    bool
+        externref_written; /* ... whose last value stored was an __externref_t */
+    uint8_t is_pinned;     /* -O0's named local: stays in memory as written */
 };
 
 struct VirbuildLocation {
@@ -296,6 +298,7 @@ VPRIV CodegenValue virbuild_wide_helper_call(CodegenContext *e, int helper,
                                              const uint32_t *values);
 VPRIV uint32_t virbuild_extra_append(CodegenContext *e, const uint32_t *w,
                                      uint32_t n);
+VPRIV uint32_t virbuild_x86_rounding_mode(CodegenContext *e, uint32_t n);
 VPRIV uint32_t virbuild_asm_operands_append(CodegenContext *e,
                                             const uint32_t *words,
                                             const uint32_t *values);
@@ -406,6 +409,8 @@ VPRIV void virbuild_vector_half(CodegenContext *e, int ra, int at,
                                 const CodegenLvalue *d);
 /* AVX2: 256-bit values are VIR's i64x4 */
 VPRIV vir::Type virbuild_wide_type(CodegenContext *e, uint64_t bytes);
+/* the target is WebAssembly with simd128 */
+VPRIV bool virbuild_has_wasm_simd(const CodegenContext *e);
 VPRIV void virbuild_wide_unpack(CodegenContext *e, CodegenValue v,
                                 uint32_t words[2]);
 VPRIV CodegenValue virbuild_quad_wide_convert(CodegenContext *e, CodegenValue v,

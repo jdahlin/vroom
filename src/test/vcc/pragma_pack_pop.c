@@ -1,3 +1,4 @@
+/*% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32 */
 /* #pragma pack: pop with a value, pop to a missing label, pop on an empty
    stack, pack(0) and invalid values, all as clang (TODO.md tier 1,
    "#pragma pack(push, ident, N)"). */

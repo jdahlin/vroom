@@ -128,7 +128,7 @@ Predicate predicate(Compare c)
 
 /* the part a vector of size bytes goes in: the widest register it fills a
    whole number of times; 0: none */
-uint32_t LaneOperations::part_bytes(uint64_t size, uint32_t widest) const
+uint32_t X64LaneOperations::part_bytes(uint64_t size, uint32_t widest) const
 {
     if (!b.targets_x86_64() || !widest)
         return 0;
@@ -144,8 +144,8 @@ uint32_t LaneOperations::part_bytes(uint64_t size, uint32_t widest) const
     return bytes;
 }
 
-Value LaneOperations::load_part(const LaneOperand &x, uint64_t at,
-                                uint32_t bytes)
+Value X64LaneOperations::load_part(const LaneOperand &x, uint64_t at,
+                                   uint32_t bytes)
 {
     Value address = x.address;
     if (at)
@@ -164,8 +164,8 @@ Value LaneOperations::load_part(const LaneOperand &x, uint64_t at,
     return b.load_vector(address, register_type(bytes), align_at(x.align, at));
 }
 
-void LaneOperations::store_part(const LaneOperand &out, uint64_t at, Value v,
-                                uint32_t bytes)
+void X64LaneOperations::store_part(const LaneOperand &out, uint64_t at, Value v,
+                                   uint32_t bytes)
 {
     Value address = out.address;
     if (at)
@@ -199,7 +199,7 @@ static uint32_t operator_code(const char *mnemonic)
     return code;
 }
 
-Value LaneOperations::pattern_lanes(uint64_t pattern, uint32_t bytes)
+Value X64LaneOperations::pattern_lanes(uint64_t pattern, uint32_t bytes)
 {
     return b.splat_lanes(
         register_type(bytes),
@@ -207,7 +207,7 @@ Value LaneOperations::pattern_lanes(uint64_t pattern, uint32_t bytes)
 }
 
 /* the scalar v, an s, in every lane of a register */
-Value LaneOperations::every_lane(Value v, Scalar s, uint32_t bytes)
+Value X64LaneOperations::every_lane(Value v, Scalar s, uint32_t bytes)
 {
     static constexpr ByWidth broadcasts = {"pbroadcastb", "pbroadcastw",
                                            "pbroadcastd", ""};
@@ -250,9 +250,9 @@ Value LaneOperations::every_lane(Value v, Scalar s, uint32_t bytes)
 
 /* ---- operators ---- */
 
-bool LaneOperations::apply(const LaneOperand &out, Scalar s, uint64_t count,
-                           const LaneOperand &x, const LaneOperand &y,
-                           uint32_t bytes, const Plan &plan)
+bool X64LaneOperations::apply(const LaneOperand &out, Scalar s, uint64_t count,
+                              const LaneOperand &x, const LaneOperand &y,
+                              uint32_t bytes, const Plan &plan)
 {
     const uint64_t size = count * scalar_size(s);
     const vir::Type type = register_type(bytes);
@@ -301,8 +301,8 @@ bool LaneOperations::apply(const LaneOperand &out, Scalar s, uint64_t count,
     return true;
 }
 
-bool LaneOperations::plan_shift(Binary o, Scalar s, uint32_t bytes,
-                                Plan &plan) const
+bool X64LaneOperations::plan_shift(Binary o, Scalar s, uint32_t bytes,
+                                   Plan &plan) const
 {
     static constexpr ByWidth left = {"", "psllvw", "psllvd", "psllvq"};
     static constexpr ByWidth right = {"", "psrlvw", "psrlvd", "psrlvq"};
@@ -320,9 +320,9 @@ bool LaneOperations::plan_shift(Binary o, Scalar s, uint32_t bytes,
     return *mnemonic && x64_operator_named(mnemonic, -1, &plan.code);
 }
 
-bool LaneOperations::binary(const LaneOperand &out, Binary o, Scalar s,
-                            uint64_t count, const LaneOperand &x,
-                            const LaneOperand &y)
+bool X64LaneOperations::binary(const LaneOperand &out, Binary o, Scalar s,
+                               uint64_t count, const LaneOperand &x,
+                               const LaneOperand &y)
 {
     const uint64_t size = count * scalar_size(s);
     Plan plan;
@@ -381,9 +381,9 @@ bool LaneOperations::binary(const LaneOperand &out, Binary o, Scalar s,
 
 /* unsigned lanes by one constant: a power of two by a shift or a mask, words
    by the high half of a product (vir/word-division.h) */
-bool LaneOperations::divide(const LaneOperand &out, Binary o, Scalar s,
-                            uint64_t count, const LaneOperand &x,
-                            uint64_t divisor)
+bool X64LaneOperations::divide(const LaneOperand &out, Binary o, Scalar s,
+                               uint64_t count, const LaneOperand &x,
+                               uint64_t divisor)
 {
     const uint64_t size = count * scalar_size(s);
     const uint32_t bytes = part_bytes(size, integer_bytes);
@@ -433,8 +433,8 @@ bool LaneOperations::divide(const LaneOperand &out, Binary o, Scalar s,
 }
 
 /* unsigned words by words that inlining may show to be constants */
-bool LaneOperations::divide_words(const LaneOperand &out, uint64_t size,
-                                  const LaneOperand &x, const LaneOperand &y)
+bool X64LaneOperations::divide_words(const LaneOperand &out, uint64_t size,
+                                     const LaneOperand &x, const LaneOperand &y)
 {
     /* (not 8 bytes: the register's high half would be divided too) */
     if (part_bytes(size, integer_bytes) < 16)
@@ -455,8 +455,8 @@ bool LaneOperations::divide_words(const LaneOperand &out, uint64_t size,
     return true;
 }
 
-bool LaneOperations::plan_compare(Compare c, Scalar s, uint32_t bytes,
-                                  Plan &plan) const
+bool X64LaneOperations::plan_compare(Compare c, Scalar s, uint32_t bytes,
+                                     Plan &plan) const
 {
     const Predicate p = predicate(c);
     if (scalar_is_float(s)) {
@@ -509,9 +509,9 @@ bool LaneOperations::plan_compare(Compare c, Scalar s, uint32_t bytes,
     return x64_operator_named(of_width(greater, s), -1, &plan.code);
 }
 
-bool LaneOperations::compare(const LaneOperand &out, Compare c, Scalar s,
-                             uint64_t count, const LaneOperand &x,
-                             const LaneOperand &y)
+bool X64LaneOperations::compare(const LaneOperand &out, Compare c, Scalar s,
+                                uint64_t count, const LaneOperand &x,
+                                const LaneOperand &y)
 {
     uint32_t bytes = part_bytes(count * scalar_size(s), integer_bytes);
     Plan plan;
@@ -520,9 +520,9 @@ bool LaneOperations::compare(const LaneOperand &out, Compare c, Scalar s,
 }
 
 /* out = x op the pattern in every 64 bits */
-bool LaneOperations::bitwise(const LaneOperand &out, Scalar s, uint64_t count,
-                             const LaneOperand &x, const char *mnemonic,
-                             uint64_t pattern)
+bool X64LaneOperations::bitwise(const LaneOperand &out, Scalar s,
+                                uint64_t count, const LaneOperand &x,
+                                const char *mnemonic, uint64_t pattern)
 {
     const uint64_t size = count * scalar_size(s);
     const uint32_t bytes = part_bytes(size, integer_bytes);
@@ -538,8 +538,8 @@ bool LaneOperations::bitwise(const LaneOperand &out, Scalar s, uint64_t count,
     return true;
 }
 
-bool LaneOperations::negate(const LaneOperand &out, Scalar s, uint64_t count,
-                            const LaneOperand &x)
+bool X64LaneOperations::negate(const LaneOperand &out, Scalar s, uint64_t count,
+                               const LaneOperand &x)
 {
     if (scalar_is_float(s))
         return bitwise(out, s, count, x, "pxor", sign_pattern(s));
@@ -547,14 +547,14 @@ bool LaneOperations::negate(const LaneOperand &out, Scalar s, uint64_t count,
     return binary(out, Binary::Sub, s, count, zero, x);
 }
 
-bool LaneOperations::complement(const LaneOperand &out, Scalar s,
-                                uint64_t count, const LaneOperand &x)
+bool X64LaneOperations::complement(const LaneOperand &out, Scalar s,
+                                   uint64_t count, const LaneOperand &x)
 {
     return bitwise(out, s, count, x, "pxor", ~uint64_t{0});
 }
 
-bool LaneOperations::splat(const LaneOperand &out, Scalar s, uint64_t count,
-                           Value v)
+bool X64LaneOperations::splat(const LaneOperand &out, Scalar s, uint64_t count,
+                              Value v)
 {
     const uint64_t size = count * scalar_size(s);
     const uint32_t bytes = part_bytes(size, integer_bytes);
@@ -566,9 +566,9 @@ bool LaneOperations::splat(const LaneOperand &out, Scalar s, uint64_t count,
     return true;
 }
 
-bool LaneOperations::chosen(const LaneOperand &out, bool larger, Scalar s,
-                            uint64_t count, const LaneOperand &x,
-                            const LaneOperand &y)
+bool X64LaneOperations::chosen(const LaneOperand &out, bool larger, Scalar s,
+                               uint64_t count, const LaneOperand &x,
+                               const LaneOperand &y)
 {
     static constexpr std::array<std::array<ByWidth, 2>, 2> names = {
         {{{{"pminub", "pminuw", "pminud", ""},
@@ -593,20 +593,21 @@ bool LaneOperations::chosen(const LaneOperand &out, bool larger, Scalar s,
            apply(out, s, count, x, y, bytes, plan);
 }
 
-bool LaneOperations::least(const LaneOperand &out, Scalar s, uint64_t count,
-                           const LaneOperand &x, const LaneOperand &y)
+bool X64LaneOperations::least(const LaneOperand &out, Scalar s, uint64_t count,
+                              const LaneOperand &x, const LaneOperand &y)
 {
     return chosen(out, false, s, count, x, y);
 }
 
-bool LaneOperations::greatest(const LaneOperand &out, Scalar s, uint64_t count,
-                              const LaneOperand &x, const LaneOperand &y)
+bool X64LaneOperations::greatest(const LaneOperand &out, Scalar s,
+                                 uint64_t count, const LaneOperand &x,
+                                 const LaneOperand &y)
 {
     return chosen(out, true, s, count, x, y);
 }
 
-bool LaneOperations::magnitude(const LaneOperand &out, Scalar s, uint64_t count,
-                               const LaneOperand &x)
+bool X64LaneOperations::magnitude(const LaneOperand &out, Scalar s,
+                                  uint64_t count, const LaneOperand &x)
 {
     if (scalar_is_float(s))
         return bitwise(out, s, count, x, "pand", ~sign_pattern(s));
@@ -626,8 +627,8 @@ bool LaneOperations::magnitude(const LaneOperand &out, Scalar s, uint64_t count,
 
 /* ---- conversions ---- */
 
-bool LaneOperations::add_step(Steps &steps, const char *mnemonic,
-                              uint32_t bytes) const
+bool X64LaneOperations::add_step(Steps &steps, const char *mnemonic,
+                                 uint32_t bytes) const
 {
     if (steps.count == steps.items.size() || bytes > integer_bytes)
         return false;
@@ -640,8 +641,8 @@ bool LaneOperations::add_step(Steps &steps, const char *mnemonic,
 }
 
 /* the lanes of `bytes` bytes made half as wide by a saturating pack */
-bool LaneOperations::pack_fours(Steps &steps, const char *mnemonic,
-                                uint32_t bytes) const
+bool X64LaneOperations::pack_fours(Steps &steps, const char *mnemonic,
+                                   uint32_t bytes) const
 {
     if (steps.count == steps.items.size())
         return false;
@@ -653,8 +654,8 @@ bool LaneOperations::pack_fours(Steps &steps, const char *mnemonic,
 }
 
 /* lanes integers of from bytes made to bytes wide, extended or truncated */
-bool LaneOperations::resize(Steps &steps, uint32_t lanes, uint32_t from,
-                            uint32_t to, bool is_signed) const
+bool X64LaneOperations::resize(Steps &steps, uint32_t lanes, uint32_t from,
+                               uint32_t to, bool is_signed) const
 {
     static constexpr ByWidth zero_extends = {"pmovzxbw", "pmovzxwd", "pmovzxdq",
                                              ""};
@@ -702,8 +703,8 @@ bool LaneOperations::resize(Steps &steps, uint32_t lanes, uint32_t from,
     return true;
 }
 
-bool LaneOperations::plan_convert(Steps &steps, uint32_t lanes, Scalar from,
-                                  Scalar to) const
+bool X64LaneOperations::plan_convert(Steps &steps, uint32_t lanes, Scalar from,
+                                     Scalar to) const
 {
     const uint32_t in = scalar_size(from), out = scalar_size(to);
     const bool float_from = scalar_is_float(from),
@@ -768,7 +769,7 @@ bool LaneOperations::plan_convert(Steps &steps, uint32_t lanes, Scalar from,
     return out == 4 || resize(steps, lanes, 4, out, false);
 }
 
-Value LaneOperations::run(const Steps &steps, Value v)
+Value X64LaneOperations::run(const Steps &steps, Value v)
 {
     for (uint32_t i = 0; i < steps.count; i++) {
         const Step &step = steps.items[i];
@@ -797,12 +798,12 @@ Value LaneOperations::run(const Steps &steps, Value v)
     return v;
 }
 
-Value LaneOperations::both(const char *mnemonic, Value x, Value y)
+Value X64LaneOperations::both(const char *mnemonic, Value x, Value y)
 {
     return b.x86(vir::Type::I64x2, x, y, operator_code(mnemonic));
 }
 
-Value LaneOperations::shifted(const char *mnemonic, Value v, uint32_t bits)
+Value X64LaneOperations::shifted(const char *mnemonic, Value v, uint32_t bits)
 {
     uint32_t code = 0;
     if (!x64_operator_by_count(mnemonic, bits, &code))
@@ -812,8 +813,8 @@ Value LaneOperations::shifted(const char *mnemonic, Value v, uint32_t bits)
 
 /* the lanes of a row, integers of `from` bytes, each twice as wide: a lane joined with zeros, or
    with itself and shifted down */
-void LaneOperations::widen(Row &row, uint32_t lanes, uint32_t from,
-                           bool is_signed)
+void X64LaneOperations::widen(Row &row, uint32_t lanes, uint32_t from,
+                              bool is_signed)
 {
     static constexpr std::array<const char *, 2> low = {"punpcklbw",
                                                         "punpcklwd"};
@@ -841,7 +842,8 @@ void LaneOperations::widen(Row &row, uint32_t lanes, uint32_t from,
 
 /* the lanes of a row, integers of `from` bytes, cut off to `to` bytes and extended again: the
    packs saturate what is out of their range.  packssdw's is a signed word, also for a byte */
-void LaneOperations::cut(Row &row, uint32_t from, uint32_t to, bool is_signed)
+void X64LaneOperations::cut(Row &row, uint32_t from, uint32_t to,
+                            bool is_signed)
 {
     const uint32_t bits = 8 * (from - to);
     const char *up = "psllw", *down = "psraw";
@@ -859,7 +861,7 @@ void LaneOperations::cut(Row &row, uint32_t from, uint32_t to, bool is_signed)
 }
 
 /* the lanes of a row, integers of `from` bytes that fit, each half as wide */
-void LaneOperations::pack(Row &row, uint32_t from, bool is_signed)
+void X64LaneOperations::pack(Row &row, uint32_t from, bool is_signed)
 {
     const char *name = "packuswb";
     if (from == 4)
@@ -879,7 +881,7 @@ void LaneOperations::pack(Row &row, uint32_t from, bool is_signed)
 
 /* four dwords as floats.  Unsigned: the two halves of each as the fractions of 2^23 and 2^39, less
    both, so that the one sum rounds */
-Value LaneOperations::to_float(Value v, bool is_signed)
+Value X64LaneOperations::to_float(Value v, bool is_signed)
 {
     if (is_signed)
         return both("cvtdq2ps", v, v);
@@ -894,7 +896,7 @@ Value LaneOperations::to_float(Value v, bool is_signed)
 
 /* four floats as dwords.  Unsigned: those from 2^31 convert to 0x80000000, whose sign chooses the
    conversion of the rest */
-Value LaneOperations::from_float(Value v, bool is_signed)
+Value X64LaneOperations::from_float(Value v, bool is_signed)
 {
     Value whole = both("cvttps2dq", v, v);
     if (is_signed)
@@ -906,9 +908,9 @@ Value LaneOperations::from_float(Value v, bool is_signed)
 
 /* with SSE2 alone: lanes of 1, 2 and 4 bytes, 4 to 16 of them at a time, the narrower side in one
    register */
-bool LaneOperations::convert_by_halves(const LaneOperand &out, Scalar to,
-                                       uint64_t count, const LaneOperand &x,
-                                       Scalar from)
+bool X64LaneOperations::convert_by_halves(const LaneOperand &out, Scalar to,
+                                          uint64_t count, const LaneOperand &x,
+                                          Scalar from)
 {
     const uint32_t in = scalar_size(from), size = scalar_size(to);
     const bool float_from = scalar_is_float(from),
@@ -951,8 +953,9 @@ bool LaneOperations::convert_by_halves(const LaneOperand &out, Scalar to,
     return true;
 }
 
-bool LaneOperations::convert(const LaneOperand &out, Scalar to, uint64_t count,
-                             const LaneOperand &x, Scalar from)
+bool X64LaneOperations::convert(const LaneOperand &out, Scalar to,
+                                uint64_t count, const LaneOperand &x,
+                                Scalar from)
 {
     if (from == Scalar::Bool || to == Scalar::Bool || from == Scalar::Ptr ||
         to == Scalar::Ptr)
@@ -962,9 +965,9 @@ bool LaneOperations::convert(const LaneOperand &out, Scalar to, uint64_t count,
 }
 
 /* with AVX2's extensions and AVX-512's truncations */
-bool LaneOperations::convert_whole(const LaneOperand &out, Scalar to,
-                                   uint64_t count, const LaneOperand &x,
-                                   Scalar from)
+bool X64LaneOperations::convert_whole(const LaneOperand &out, Scalar to,
+                                      uint64_t count, const LaneOperand &x,
+                                      Scalar from)
 {
     const uint32_t in = scalar_size(from), size = scalar_size(to);
     const uint32_t wider = std::max(in, size), narrower = std::min(in, size);
@@ -998,7 +1001,7 @@ bool LaneOperations::convert_whole(const LaneOperand &out, Scalar to,
 }
 
 /* a register of bytes from its two halves */
-Value LaneOperations::joined(Value low, Value high, uint32_t bytes)
+Value X64LaneOperations::joined(Value low, Value high, uint32_t bytes)
 {
     const char *mnemonic = "insertf128";
     if (bytes == 64)
@@ -1010,8 +1013,8 @@ Value LaneOperations::joined(Value low, Value high, uint32_t bytes)
 }
 
 /* in parts of the widest register, moves which the float ones do too */
-bool LaneOperations::copy(const LaneOperand &out, const LaneOperand &x,
-                          uint64_t size)
+bool X64LaneOperations::copy(const LaneOperand &out, const LaneOperand &x,
+                             uint64_t size)
 {
     uint32_t bytes = 0;
     if (integer_bytes)

@@ -1,3 +1,4 @@
+//% skip when=os:emscripten why=WebAssembly has no _Float16 or __bf16 (clang refuses them)
 /* [ext:clang_float16] _Float16 arithmetic stays in _Float16 */
 extern "C" int printf(const char *, ...);
 

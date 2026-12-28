@@ -1,0 +1,29 @@
+custom name
+custom producers
+custom target_features
+data .data passive, 4 bytes
+data .tdata passive, 16 bytes
+export function __wasm_init_tls (i32) -> ()
+export function _start () -> ()
+export function tls_addr () -> (i32)
+export function tls_run (i32) -> (i32)
+export memory memory
+feature +atomics
+feature +bulk-memory
+feature +bulk-memory-opt
+feature +call-indirect-overlong
+feature +multivalue
+feature +mutable-globals
+feature +nontrapping-fptoint
+feature +reference-types
+feature +sign-ext
+function __wasm_init_memory () -> ()
+function __wasm_init_tls (i32) -> ()
+function _start () -> ()
+function tls_addr () -> (i32)
+function tls_run (i32) -> (i32)
+memory 2..16 shared
+module name tls-shared-max.wasm
+producer processed-by Ubuntu clang 23.1.8 (++20261215074230+8bd1f7f0e771-1~exp1~20261215074251.108)
+start () -> ()
+table funcref 1..1

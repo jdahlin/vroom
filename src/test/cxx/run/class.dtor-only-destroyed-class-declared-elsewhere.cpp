@@ -1,3 +1,4 @@
+//% skip when=os:emscripten why=inline assembly of x86-64 and arm64
 //% skip when=os:darwin why=its assembler names lack Mach-O's underscore
 /* cxx-run-flags: -std=c++20 */
 // [class.dtor]/12, [abi:vague-vtable]: deleting an object, or defining a virtual function that is not the key function,

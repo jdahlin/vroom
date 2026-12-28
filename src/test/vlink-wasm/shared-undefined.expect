@@ -1,0 +1,11 @@
+failed
+says pic-other32.o
+says operator delete(void*, unsigned long)
+says hid
+says own_fn
+says __heap_base
+says ext_data
+says __cxa_atexit
+says ext_fn
+says own_data
+says vtable for __cxxabiv1::__class_type_info

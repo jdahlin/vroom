@@ -1,3 +1,4 @@
+/*% skip when=os:emscripten why=no isnanf in emscripten's C library */
 /* Verify that we do not inline isnanf test info -ffast-math code but that we
    do inline trivial functions across -Ofast boundary.  */
 /* { dg-do run } */

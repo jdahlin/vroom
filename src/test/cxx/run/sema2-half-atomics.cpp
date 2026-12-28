@@ -1,3 +1,4 @@
+//% skip when=os:emscripten why=WebAssembly has no _Float16 or __bf16 (clang refuses them)
 // std: c++20
 /* [ext:clang_float16] atomic _Float16 and __bf16 objects, their operations,
    varargs, template arguments and class conversions */

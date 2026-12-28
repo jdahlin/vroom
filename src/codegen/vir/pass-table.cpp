@@ -56,6 +56,17 @@ static bool virbuild_pass_x86_operators(CodegenContext *e)
     return changed;
 }
 
+static bool virbuild_pass_wasm_operators(CodegenContext *e)
+{
+    uint64_t changes = 0;
+
+    const bool changed =
+        codegen::wasm_vir_operators_combine(&e->vir_builder->f, &changes);
+    if (vir::is_failed())
+        virbuild_fail(e, VIRBUILD_FAILURE(build_failed));
+    return changed;
+}
+
 static bool virbuild_pass_x86_vector_elements(CodegenContext *e)
 {
     return codegen::x64_vir_vector_elements_build(&e->vir_builder->f) != 0;
@@ -272,7 +283,8 @@ static const VirbuildPass virbuild_passes[] = {
     /* ... from constants: loaded from read-only data (vir/pass/vector-constants.cpp) */
     {.name = "vector-constants",
      .run = nullptr,
-     .flags = VirbuildPassFlagTargetX64 | VirbuildPassFlagFromO1,
+     .flags = VirbuildPassFlagTargetX64 | VirbuildPassFlagTargetWasmSimd |
+              VirbuildPassFlagFromO1,
      .vir = vir::pass_find("vector-constants", 16)},
     /* a vector loaded from a slot its element stores have just filled is built from the values
        (the set intrinsics): the slot is then only stored to, for promote-again */
@@ -345,7 +357,8 @@ static const VirbuildPass virbuild_passes[] = {
     /* a vector put together of others' lanes is a shuffle of them (vir/pass/lane-moves.cpp) */
     {.name = "lane-moves",
      .run = nullptr,
-     .flags = VirbuildPassFlagTargetX64 | VirbuildPassFlagFromO1,
+     .flags = VirbuildPassFlagTargetX64 | VirbuildPassFlagTargetWasmSimd |
+              VirbuildPassFlagFromO1,
      .vir = vir::pass_find("lane-moves", 10)},
     /* two floats stored and read back as one 8-byte value are joined in a register
        (vir/pass/pair-loads.cpp) */
@@ -440,7 +453,8 @@ static const VirbuildPass virbuild_passes[] = {
     /* (the lanes that promotion and the copies above made constants) */
     {.name = "vector-constants-again",
      .run = nullptr,
-     .flags = VirbuildPassFlagTargetX64 | VirbuildPassFlagFromO1,
+     .flags = VirbuildPassFlagTargetX64 | VirbuildPassFlagTargetWasmSimd |
+              VirbuildPassFlagFromO1,
      .vir = vir::pass_find("vector-constants", 16)},
     /* a copy into a slot that the folds above left unread goes, and the slot with it
        (a string a loop read by constants; a vector lane-moves read out of its stores, which no
@@ -599,8 +613,8 @@ static const VirbuildPass virbuild_passes[] = {
        function is in few blocks */
     {.name = "lane-moves-late",
      .run = nullptr,
-     .flags = VirbuildPassFlagTargetX64 | VirbuildPassFlagTargetAsked |
-              VirbuildPassFlagFromO1,
+     .flags = VirbuildPassFlagTargetX64 | VirbuildPassFlagTargetWasmSimd |
+              VirbuildPassFlagTargetAsked | VirbuildPassFlagFromO1,
      .vir = vir::pass_find("lane-moves", 10)},
     {.name = "simplify-moved",
      .run = nullptr,
@@ -675,6 +689,12 @@ static const VirbuildPass virbuild_passes[] = {
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagTargetX64 |
               VirbuildPassFlagTargetAsked,
      .vir = nullptr}, /* arch/x64/vir/operators.cpp */
+    /* WebAssembly's rules on its own (extmul from two extensions, andnot, a splat of bytes) */
+    {.name = "wasm-operators",
+     .run = virbuild_pass_wasm_operators,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagTargetWasmSimd |
+              VirbuildPassFlagWithPrevious,
+     .vir = nullptr}, /* arch/wasm/vir/operators.cpp */
     /* what the joins of floats that row made are made of (vir/pass/lane-moves.cpp) */
     {.name = "lane-moves-joined",
      .run = nullptr,
@@ -1265,6 +1285,7 @@ static bool virbuild_pass_vir_run(CodegenContext *e, const VirbuildPass *p)
     }
     ctx.no_vectorize = !on->vectorize; /* (unroll asks too) */
     ctx.no_vectors = e->unit->options->general_regs_only;
+    ctx.shuffles_any_bytes = CODEGEN_IS_WASM(e->compile_context);
     ctx.no_math_errno = e->unit->options->no_math_errno;
     ctx.calls_sqrt = !e->unit->options->opt && !ctx.no_math_errno;
     ctx.aligned_accesses = e->unit->options->strict_align;
@@ -1450,10 +1471,9 @@ static void virbuild_asm_template(void *context, uint32_t id, vir::Unit *u,
 {
     auto *e = static_cast<CodegenContext *>(context);
     const cc::Unit *c = e->compile_context;
-    if (id &
-        VIR_ASM_STENCIL) { /* an x86 builtin's stencil, not an asm statement */
+    if (id & VIR_ASM_STENCIL) { /* a builtin's code, not an asm statement */
         static constexpr std::array<const char *, 1> none = {nullptr};
-        out->asm_template = "x86 stencil";
+        out->asm_template = "builtin stencil";
         out->output_count = out->input_count = out->clobber_count = 0;
         out->labels = 0;
         out->outputs = out->inputs = out->clobbers =

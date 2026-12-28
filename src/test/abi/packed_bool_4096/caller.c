@@ -1,3 +1,4 @@
+/*% skip when=os:emscripten why=a function of 8194 parameters: WebAssembly engines take 1000 */
 /* vcc-xfail-win64: Windows x64: packed boolean vectors at calls (TODO.md) */
 /* abi-targets: linux; Wasm assembler signatures currently hold at most 1020 types. */
 #include "types.h"

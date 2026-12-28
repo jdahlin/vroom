@@ -1,3 +1,4 @@
+//% skip when=os:emscripten why=WebAssembly has no _Float16 or __bf16 (clang refuses them)
 /* [ext:gnu_vector_size], [over.ics.scs]: clang's lax vector conversions
    in overload resolution: integer vectors of the same size convert (a
    Conversion), a __bf16 or floating vector does not; the candidates are

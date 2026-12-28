@@ -1,0 +1,7 @@
+data at 65536, 6 bytes
+data at 65552, 20 bytes
+export function _start () -> ()
+export function run (i32) -> (i32)
+export memory memory
+memory 2..
+table funcref 1..1

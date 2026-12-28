@@ -90,11 +90,24 @@ virbuild_wcvt(CodegenContext *e, CodegenValue v, cc::AstQualifiedType from,
               cc::AstQualifiedType to);      /* __int128 on either side */
 VPRIV int virbuild_ftreg(CodegenContext *e); /* a free float temporary */
 VPRIV CodegenValue virbuild_x86_instruction(CodegenContext *e, uint32_t n);
+VPRIV CodegenValue virbuild_wasm_builtin(CodegenContext *e, uint32_t n);
+/* the instruction that does `operation` (&, | or ^) with rv on the object at rp:
+   what it held, in a new register; -1 where the target has none */
+VPRIV int virbuild_atomic_bits(CodegenContext *e, int operation, int size,
+                               int rp, int rv);
+VPRIV CodegenValue virbuild_wasm_function_test(CodegenContext *e, uint32_t n);
 VPRIV void virbuild_prefetch(CodegenContext *e, int r, int kind);
 /* a shuffle of two 16-byte vectors at ra and rb into *d, bytes[16] the source
    of each result byte (16 up: the second operand, -1 any); false: none */
 VPRIV bool virbuild_vector_shuffle(CodegenContext *e, const int *bytes, int ra,
                                    int rb, const CodegenLvalue *d);
+/* a shuffle of any two vectors of `operand_bytes` at ra and rb into *d: lane k
+   of `count` lanes of lane_bytes is lane from[k] of the two in a row, negative:
+   any.  False: none */
+VPRIV bool virbuild_vector_pick(CodegenContext *e, const int32_t *from,
+                                uint32_t count, uint32_t lane_bytes, int ra,
+                                int rb, uint64_t operand_bytes,
+                                const CodegenLvalue *d);
 /* a __builtin_convertvector of the vector at ra, from one 4-byte lane type to
    another, into *d; false: none, the caller does it lane by lane */
 VPRIV bool virbuild_vector_choice(CodegenContext *e, bool larger,

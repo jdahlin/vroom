@@ -46,6 +46,13 @@ uint32_t count_union_objects(Class c)
     return count;
 }
 
+bool holds_address(const Context &context, Type type)
+{
+    if (type.as_pointer() || type.as_reference() || type.as_block_pointer())
+        return true;
+    return type.as_member_pointer() && context.layout(type)->size < 8;
+}
+
 /* [basic.types] */
 ConstantValue value_at(const Context &context, const ConstantView &view,
                        uint32_t offset, Type type,
@@ -56,11 +63,13 @@ ConstantValue value_at(const Context &context, const ConstantView &view,
         which == FundamentalType::Float128)
         return context.read_floating(view.bytes + offset, which);
     common::UInt128 raw = 0;
-    uint64_t size = sizeof(uint64_t);
+    uint64_t size = context.pointer_layout().size;
     if (!type.as_reference())
         size = context.layout(type)->size;
     memcpy(&raw, view.bytes + offset, std::min(size, uint64_t{sizeof raw}));
     auto low = static_cast<uint64_t>(raw);
+    if (holds_address(context, type))
+        return ConstantValue::of(context.constants.address_held(low));
     if (is_half_format(which))
         return ConstantValue::of(
             context.half_kept(static_cast<uint16_t>(low), which));

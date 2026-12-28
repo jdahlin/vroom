@@ -1,3 +1,4 @@
+//% skip when=os:emscripten why=WebAssembly has no _Float16 or __bf16 (clang refuses them)
 /* A name spelled __builtin_ is the implementation's ([lex.name]/3): a
    namespace reopened in an extern "C++" block does not hide the builtin
    that A's function template g calls when it is instantiated (libc++'s

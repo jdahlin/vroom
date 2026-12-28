@@ -1,3 +1,4 @@
+/*% skip when=os:emscripten why=WebAssembly has no __builtin_setjmp and __builtin_longjmp (clang refuses them) */
 /* { dg-require-effective-target indirect_jumps } */
 /* { dg-additional-options "-fomit-frame-pointer -fno-inline" }  */
 

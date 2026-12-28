@@ -1,0 +1,29 @@
+custom dylink.0
+custom name
+custom producers
+custom target_features
+export function __wasm_call_ctors () -> ()
+export function k () -> (i32)
+feature +bulk-memory
+feature +bulk-memory-opt
+feature +call-indirect-overlong
+feature +exception-handling
+feature +multivalue
+feature +mutable-globals
+feature +nontrapping-fptoint
+feature +reference-types
+feature +sign-ext
+function __wasm_call_ctors () -> ()
+function bad (f64 i32) -> (i32)
+function k () -> (i32)
+function own_fn (i32) -> (i32)
+import function env.bad (f64 i32) -> (i32)
+import function env.own_fn (i32) -> (i32)
+import global GOT.mem.tl mutable i32
+import global env.__memory_base i32
+import global env.__table_base i32
+import memory env.memory 0..
+loaded memory 0 align 0 table 0 align 0
+loaded needs one32.so
+module name needed-any-signature.wasm
+producer processed-by Ubuntu clang 23.1.8 (++20261215074230+8bd1f7f0e771-1~exp1~20261215074251.108)

@@ -1,3 +1,4 @@
+//% skip when=os:emscripten why=prints what only x86-64 has
 #if defined(__x86_64__)
 /* [ext:gnu_library_builtins] the same as C++, with a function of the
    program's own that only shares a name */

@@ -353,6 +353,8 @@ VPRIV const char *x64_bits_mnemonic(int opcode);
 VPRIV int x64_memory_base_register(CodegenContext *e, const CodegenLvalue *l,
                                    uint32_t *ref);
 VPRIV bool x64_target_has_no_simd(CodegenContext *e);
+VPRIV bool x64_target_has_feature(CodegenContext *e, unsigned feature);
+VPRIV bool x64_target_has_no_x87(CodegenContext *e);
 /* VIR's x86 operation (Op::X86): the code naming an instruction */
 enum {
     X64X86Table = 1 << 12,     /* bits 0-11: a row of the builtin table */

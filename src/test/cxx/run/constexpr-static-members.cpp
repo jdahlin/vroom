@@ -1,3 +1,4 @@
+//% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32
 /* [dcl.constexpr]/10, [dcl.inline]/1: a constexpr static data member is
    const and an inline variable defined in its class, usable in constant
    expressions; an odr-use emits it (COMDAT, as clang).  [dcl.typedef]: a

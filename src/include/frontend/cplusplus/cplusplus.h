@@ -165,20 +165,23 @@ struct ImplementationDefinedBehavior {
     /* The pointer width is independent of long (Windows x64 is LLP64). */
     uint8_t pointer_width = 64;
     bool x86_64 = false;
+    bool wasm = false;
     /* its features by the command line (-maes, -march), none elsewhere */
     Optional<const X86Features &> x86_features = {};
     /* [basic.fundamental]/12: "The value representation of floating-point
        types is implementation-defined": IEEE binary32, binary64 and, for
        long double, binary128 (aarch64 Linux; 52 where it is binary64) */
     uint8_t long_double_fraction_bits = 112;
+    /* ... its alignment in bytes when it is not its size (Emscripten: 8) */
+    uint8_t long_double_alignment = 0;
     /* the widest _BitInt(N) (C23's BITINT_MAXWIDTH), clang's extension;
        [impl.clang] 128, x86-64 Linux 8388608 */
     uint32_t bit_precise_maximum_width = 128;
     /* [basic.fundamental]/8: wchar_t's width and signedness */
     uint8_t wchar_t_width = 32;
     bool wchar_t_is_signed = false;
-    /* [ext:gnu_vector_size] a vector is aligned to its whole size (x86-64);
-       else to at most 16 bytes (arm64) */
+    /* [ext:gnu_vector_size] a vector is aligned to its whole size (x86-64,
+       WebAssembly); else to at most 16 bytes (arm64) */
     bool vector_alignment_uncapped = false;
     /* [impl.clang] __builtin_va_list is x86-64 System V's
        __va_list_tag[1], not AAPCS64's struct (a va_list passed as an

@@ -1,3 +1,4 @@
+//% skip when=os:emscripten why=WebAssembly has no __builtin_longjmp (clang refuses it)
 /* [ext:gnu_library_builtins] __builtin_setjmp returns twice; __builtin_longjmp leaves nested calls */
 extern "C" int printf(const char*,...);
 void *buf[5];

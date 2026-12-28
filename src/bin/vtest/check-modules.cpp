@@ -188,11 +188,16 @@ constexpr auto places = std::to_array<Place>({
     /* constants of formats and processors, which use nothing of ours */
     {.start = "src/include/arch/a64/reloc.h", .module = Module::Facts},
     {.start = "src/include/arch/x64/", .module = Module::Facts},
+    {.start = "src/include/arch/wasm/features.h", .module = Module::Facts},
+    {.start = "src/include/arch/wasm/vector-operators.h",
+     .module = Module::Facts},
 
     {.start = "src/common/", .module = Module::Common},
     {.start = "src/include/common/", .module = Module::Common},
     /* constants, and the byte helpers that read them */
     {.start = "src/include/platform/win/coff-format.h",
+     .module = Module::Common},
+    {.start = "src/include/platform/wasm/wasm-format.h",
      .module = Module::Common},
     /* the compiler's differences, not the system's */
     {.start = "src/include/host-posix/host/attributes.h",
@@ -226,6 +231,7 @@ constexpr auto places = std::to_array<Place>({
     {.start = "src/arch/a64/obj/", .module = Module::Object},
     {.start = "src/arch/x64/obj/", .module = Module::Object},
     {.start = "src/platform/", .module = Module::Object},
+    {.start = "src/include/platform/", .module = Module::Object},
 
     {.start = "src/include/frontend/", .module = Module::FrontendTables},
 
@@ -238,6 +244,7 @@ constexpr auto places = std::to_array<Place>({
     {.start = "src/platform/darwin/macho-exports", .module = Module::Linker},
     {.start = "src/platform/darwin/macho-linker", .module = Module::Linker},
     {.start = "src/platform/darwin/unwind-info", .module = Module::Linker},
+    {.start = "src/platform/wasm/wasm-linker", .module = Module::Linker},
     {.start = "src/platform/win/pe-", .module = Module::Linker},
 
     {.start = "src/include/arch/a64/", .module = Module::A64Encoder},
@@ -253,6 +260,10 @@ constexpr auto places = std::to_array<Place>({
     {.start = "src/include/as/", .module = Module::Assembler},
     {.start = "src/arch/a64/as/", .module = Module::Assembler},
     {.start = "src/arch/x64/as/", .module = Module::Assembler},
+    {.start = "src/arch/wasm/as/", .module = Module::Assembler},
+    /* (the writer of the assembler's own model, arch/wasm/as/was.h) */
+    {.start = "src/platform/wasm/", .module = Module::Assembler},
+    {.start = "src/include/arch/wasm/as/", .module = Module::Assembler},
     {.start = "src/platform/darwin/apple-dialect-",
      .module = Module::Assembler},
 
@@ -266,6 +277,8 @@ constexpr auto places = std::to_array<Place>({
     {.start = "src/arch/x64/codegen/", .module = Module::Codegen},
     {.start = "src/arch/a64/vir/", .module = Module::Codegen},
     {.start = "src/arch/x64/vir/", .module = Module::Codegen},
+    {.start = "src/arch/wasm/codegen/", .module = Module::Codegen},
+    {.start = "src/arch/wasm/vir/", .module = Module::Codegen},
 
     {.start = "src/include/frontend/cplusplus/",
      .module = Module::CplusplusHeaders},

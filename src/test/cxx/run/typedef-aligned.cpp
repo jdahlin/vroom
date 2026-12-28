@@ -1,3 +1,4 @@
+//% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32
 /* [ext:gnu_attributes] aligned on a typedef-name: objects and members of
    the type through that name have the alignment, alignof(name) is it, the
    type is the aliased one, a pointer to it and sizeof are not changed */

@@ -1,3 +1,4 @@
+//% skip when=os:emscripten why=WebAssembly has no instruction cache to clear (clang refuses it)
 /* cxx-run-flags: -std=c++20 */
 /* cxx-run-requires: os!=windows */
 /* (libgcc's function) */

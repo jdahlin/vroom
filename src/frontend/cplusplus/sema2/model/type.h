@@ -651,6 +651,12 @@ class Type
                stored_.which == FundamentalType::Int;
     }
     /* [basic.fundamental]/13: cv void */
+    /* [impl.clang]: WebAssembly's __externref_t */
+    constexpr bool is_externref() const
+    {
+        return stored_.form == TypeForm::Fundamental &&
+               stored_.which == FundamentalType::Externref;
+    }
     constexpr bool is_void() const
     {
         return stored_.form == TypeForm::Fundamental &&
@@ -1223,7 +1229,8 @@ constexpr bool Type::is_scalar() const
 {
     if (form() == TypeForm::Fundamental)
         return is_arithmetic() ||
-               fundamental_type() == FundamentalType::StdNullptrT;
+               fundamental_type() == FundamentalType::StdNullptrT ||
+               is_externref();
     if (form() == TypeForm::Enumeration)
         return true;
     /* [ext:gnu_complex]: a complex type is one ([impl.clang]) */

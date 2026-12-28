@@ -443,6 +443,8 @@ int main(int argc, char **argv)
     if (driver::darwin_link_wanted(argc, argv))
         return driver::darwin_link_run(argc, argv, &e, vxx_vlink_spawn,
                                        nullptr);
+    if (driver::wasm_link_wanted(argc, argv))
+        return driver::wasm_link_run(argc, argv, &e, vxx_vlink_spawn, nullptr);
     const char *triple = nullptr;
     if (driver::link_requested(argc, argv, &triple)) {
         if (!triple)

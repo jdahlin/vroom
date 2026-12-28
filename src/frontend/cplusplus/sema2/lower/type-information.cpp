@@ -71,7 +71,8 @@ Symbol Lowering::type_info(Type type)
     } else if (in_the_runtime_library(type)) {
         OwnedBuffer name;
         TypeInfoName(context, type).symbol(itanium::Terminal::TITypeinfo, name);
-        made = back_end.declared_bytes(name.data(), name.size(), 16, 8);
+        made = back_end.declared_bytes(name.data(), name.size(),
+                                       2 * word_bytes(), word_bytes());
     } else if (type.as_pointer() || type.as_member_pointer()) {
         auto member = type.as_member_pointer();
         Type pointee = type;
@@ -167,7 +168,8 @@ Symbol Lowering::runtime_table(const char *kind)
     for (const RuntimeSymbol &made : runtime_symbols)
         if (!strcmp(made.name, kind))
             return made.symbol;
-    Symbol made = back_end.declared_bytes(kind, strlen(kind), 8, 8);
+    Symbol made =
+        back_end.declared_bytes(kind, strlen(kind), word_bytes(), word_bytes());
     runtime_symbols.append({.name = kind, .symbol = made});
     return made;
 }
@@ -190,19 +192,22 @@ Symbol Lowering::type_info_data(const TypeInfoName &name, Optional<Type> type,
                                 Optional<Symbol> member_of,
                                 ObjectLinkage linkage)
 {
-    uint32_t size = 16;
+    /* (the virtual table pointer and the name; the flags, an unsigned int
+       and its padding, and the pointee; the class) */
+    uint32_t word = word_bytes();
+    uint32_t size = 2 * word;
     if (pointee)
-        size = 32;
+        size = 4 * word;
     if (member_of)
-        size = 40;
+        size = 5 * word;
     ObjectData data(size);
     begin_type_info(name, type, kind, linkage, data);
     if (pointee) {
-        data.store_integer(16, flags);
-        data.store_address(24, *pointee);
+        data.store_integer(2 * word, flags, word);
+        data.store_address(3 * word, *pointee);
     }
     if (member_of)
-        data.store_address(32, *member_of);
+        data.store_address(4 * word, *member_of);
     return define_type_info(name, type, linkage, data);
 }
 
@@ -220,11 +225,11 @@ void Lowering::begin_type_info(const TypeInfoName &name, Optional<Type> type,
     type_info_visibility(spelled, type, linkage);
     /* (the virtual table's address point: past the offset to top and the
        typeinfo pointer) */
-    data.store_address(0, runtime_table(kind), 16);
+    data.store_address(0, runtime_table(kind), int64_t{2} * word_bytes());
     int64_t marked = 0;
     if (type && many_type_infos(*type, linkage))
         marked = INT64_MIN;
-    data.store_address(8, spelled, marked);
+    data.store_address(word_bytes(), spelled, marked);
 }
 
 /* Apple's arm64: the type_info of one type may be several objects, one in
@@ -243,7 +248,7 @@ Symbol Lowering::define_type_info(const TypeInfoName &name, Optional<Type> type,
 {
     OwnedBuffer symbol;
     name.symbol(itanium::Terminal::TITypeinfo, symbol);
-    Symbol made = back_end.defined_data(symbol, data, 8, linkage);
+    Symbol made = back_end.defined_data(symbol, data, word_bytes(), linkage);
     type_info_visibility(made, type, linkage);
     return made;
 }
@@ -293,8 +298,8 @@ Value Lowering::type_information(Expression e, FunctionBuilder &b)
         return runtime_call("__RTtypeid", {given.data(), given.size()},
                             Scalar::Ptr, true, b);
     }
-    Value table = b.load({.address = at, .scalar = Scalar::Ptr, .align = 8});
-    return b.load({.address = b.offset(table, int64_t{-8}),
+    Value table = b.load(pointer_place(at));
+    return b.load({.address = b.offset(table, -int64_t{word_bytes()}),
                    .scalar = Scalar::Ptr,
                    .align = 8});
 }
@@ -317,7 +322,7 @@ Value Lowering::dynamic_cast_value(Expression e, FunctionBuilder &b)
         target = target.as_pointer()->pointee();
         object = expression(operand, b);
     }
-    Place result = {.address = b.slot(8, 8), .scalar = Scalar::Ptr, .align = 8};
+    Place result = pointer_place(b.slot(8, 8));
     BlockLabel done_ = b.label();
     Value null = b.integer(vir::Type::Ptr, 0);
     if (!reference) {
@@ -344,11 +349,8 @@ Value Lowering::dynamic_cast_value(Expression e, FunctionBuilder &b)
         b.store(result, runtime_call(name, {given.data(), count}, Scalar::Ptr,
                                      reference, b));
     } else if (target.is_void()) {
-        Value table =
-            b.load({.address = object, .scalar = Scalar::Ptr, .align = 8});
-        Value top = b.load({.address = b.offset(table, int64_t{-16}),
-                            .scalar = Scalar::I64,
-                            .align = 8});
+        Value table = b.load(pointer_place(object));
+        Value top = load_word(b.offset(table, -2 * int64_t{word_bytes()}), b);
         b.store(result, b.offset(object, top));
     } else {
         /* (-1: no hint of where the source is in the target) */

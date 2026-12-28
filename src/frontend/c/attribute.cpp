@@ -11,6 +11,7 @@
 #include "attrnames.h"
 #include "attrnames-x86.h"
 #include "attrnames-win64.h"
+#include "attrnames-wasm.h"
 #include <string_view>
 #include "frontend/c/ast-builder.h"
 
@@ -41,6 +42,9 @@ enum {
     CcAttributeVisibility,
     CcAttributeConstructor,
     CcAttributeDestructor,
+    CcAttributeImportModule, /* WebAssembly */
+    CcAttributeImportName,
+    CcAttributeExportName,
     CcAttributeCountedBy,
     CcAttributeVectorSize,
     CcAttributeCold,
@@ -156,6 +160,9 @@ static constexpr auto attribute_names =
          {cc::CcAttributeVectorcall, "vectorcall"},
          {cc::CcAttributePascal, "pascal"},
          {cc::CcAttributeRegcall, "regcall"},
+         {cc::CcAttributeImportModule, "import_module"},
+         {cc::CcAttributeImportName, "import_name"},
+         {cc::CcAttributeExportName, "export_name"},
          {cc::CcAttributeMusttail, "musttail"},
          {cc::CcAttributeDeprecated, "deprecated"},
          {cc::CcAttributeWur, "warn_unused_result"},
@@ -339,6 +346,8 @@ static_assert(attribute_names_sorted(cc::attribute_gnu_x86_names));
 static_assert(attribute_names_sorted(cc::attribute_c_x86_names));
 static_assert(attribute_names_sorted(cc::attribute_gnu_win64_names));
 static_assert(attribute_names_sorted(cc::attribute_c_win64_names));
+static_assert(attribute_names_sorted(cc::attribute_gnu_wasm_names));
+static_assert(attribute_names_sorted(cc::attribute_c_wasm_names));
 
 /* x86-64: name in one of its sorted lists (gen-x86data.sh, gen-win64data.sh) */
 static bool attribute_x86_is_known(const char *const *tab, size_t n,
@@ -395,6 +404,10 @@ static bool attribute_is_known(cc::Context *c, int scope, const char *s,
 
         if (l < 0 || static_cast<size_t>(l) >= sizeof(k))
             return false;
+        if (CC_WASM(c))
+            return cc::attribute_x86_is_known(cc::attribute_c_wasm_names.data(),
+                                              cc::attribute_c_wasm_names.size(),
+                                              k.data(), static_cast<size_t>(l));
         if (CC_WIN64(c))
             return cc::attribute_x86_is_known(
                 cc::attribute_c_win64_names.data(),
@@ -417,6 +430,10 @@ static bool attribute_is_known(cc::Context *c, int scope, const char *s,
         }
         return false;
     }
+    if (CC_WASM(c))
+        return cc::attribute_x86_is_known(cc::attribute_gnu_wasm_names.data(),
+                                          cc::attribute_gnu_wasm_names.size(),
+                                          s, n);
     if (CC_WIN64(c))
         return cc::attribute_x86_is_known(cc::attribute_gnu_win64_names.data(),
                                           cc::attribute_gnu_win64_names.size(),
@@ -668,6 +685,9 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
             case cc::CcAttributeSection:
             case cc::CcAttributeAlias:
             case cc::CcAttributeVisibility:
+            case cc::CcAttributeImportModule:
+            case cc::CcAttributeImportName:
+            case cc::CcAttributeExportName:
                 cc::token_expect(c, lex::LexTokenLeftParen, "'('");
                 {
                     uint32_t sloc2 = cc::tok(c)->loc;
@@ -686,7 +706,14 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
                         a->section = s;
                     else if (an == cc::CcAttributeAlias)
                         a->alias = s;
-                    else
+                    else if (an == cc::CcAttributeImportModule)
+                        a->import_module = s;
+                    else if (an == cc::CcAttributeImportName)
+                        a->import_name = s;
+                    else if (an == cc::CcAttributeExportName) {
+                        a->export_name = s;
+                        a->used = 1; /* (as clang) */
+                    } else
                         a->visibility = s;
                 }
                 cc::token_expect(c, lex::LexTokenRightParen, "')'");
@@ -1209,6 +1236,12 @@ CC_PRIVATE void attribute_merge(Attrs *to, const Attrs *from)
         to->section = from->section;
     if (from->alias)
         to->alias = from->alias;
+    if (from->import_module)
+        to->import_module = from->import_module;
+    if (from->import_name)
+        to->import_name = from->import_name;
+    if (from->export_name)
+        to->export_name = from->export_name;
     if (from->asmname)
         to->asmname = from->asmname;
     if (from->cleanup)

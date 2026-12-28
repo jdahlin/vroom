@@ -216,6 +216,11 @@ bool
 bool
     native_all; /* --native-all: every program is linked for the system's loader (an arm64 target) */
 const char *dynamic_linker = "/lib64/ld-linux-x86-64.so.2";
+/* --wasm wasm32|wasm64: the programs are WebAssembly modules (suite.h: Host::wasm_bits), linked with wasm-ld's
+   command line (`-m wasm32`, the --exe-pre options and start-up objects, the objects, the --link archives) and
+   run by node, a shard's modules in one process of src/test/rt/wasm-run.mjs */
+const char *wasm_target;
+[[maybe_unused]] const char *wasm_node, *wasm_launcher, *wasm_pthread_layout;
 const char *
     external_linker; /* --linker PROG: ld.lld links, vlink's arm64 has no glibc executables */
 char **link_inputs;
@@ -459,7 +464,8 @@ void test_build_one(Test *t)
         compile_nanoseconds += clock_nanoseconds() - t0;
         free(av);
         t0 = clock_nanoseconds();
-        if (!status && !reason && !link_msvc) /* (an ELF scan) */
+        if (!status && !reason && !link_msvc &&
+            !wasm_target) /* (an ELF scan) */
             reason = object_unsupported(path);
         scan_nanoseconds += clock_nanoseconds() - t0;
         first = last + 1;
@@ -480,7 +486,8 @@ void test_build_one(Test *t)
     if (link_msvc)
         reason =
             nullptr; /* (every image is a Windows loader's: "--vtest-native" has nothing to ask for) */
-    if (reason && !exe_post_count) { /* (no C runtime files given for it) */
+    if (reason && !exe_post_count &&
+        !wasm_target) { /* (no C runtime files given for it) */
         dprintf(errfd, "vtest: not run in this process: %s\n", reason);
         flush_scratch_to_file(errfd, errfile.data());
         t->status = "unsupported";
@@ -507,6 +514,9 @@ void test_build_one(Test *t)
         lv[n++] = out_option.data();
         lv[n++] = const_cast<char *>("/SUBSYSTEM:CONSOLE");
         lv[n++] = const_cast<char *>("/OPT:REF");
+    } else if (wasm_target) {
+        lv[n++] = const_cast<char *>("-m");
+        lv[n++] = const_cast<char *>(wasm_target);
     }
 #ifndef __APPLE__ /* (Mach-O: vlink picks the format from the first input) */
     else if (link_pie && !reason)
@@ -518,7 +528,10 @@ void test_build_one(Test *t)
         lv[n++] = const_cast<char *>("-o");
         lv[n++] = image.data();
     }
-    if (reason) {
+    if (reason && wasm_target) {
+        for (int i = 0; i < exe_pre_count; i++)
+            lv[n++] = exe_pre[i];
+    } else if (reason) {
         /* a program for the system's own loader: the C runtime around the object */
         lv[n++] = const_cast<char *>(
             "--eh-frame-hdr"); /* (the system's unwinder finds frames through it) */
@@ -1406,12 +1419,78 @@ void stdio_repair()
 
 /* the tests build.tsv lists (those named in only, when there are any) are run */
 
+/* a wasm target's shard: every module of it in one node process (wasm-run.mjs), whose results file gives each
+   test its status; a test the launcher has no line for (node died) keeps "load" */
+void wasm_tests_run(const bool *wanted)
+{
+    std::array<char, 4096> manifest{}, results{};
+    snprintf(manifest.data(), manifest.size(), "%s/wasm-run-%d.manifest",
+             out_directory, shard_index);
+    snprintf(results.data(), results.size(), "%s/wasm-run-%d.tsv",
+             out_directory, shard_index);
+    FILE *m = fopen(manifest.data(), "w");
+    if (!m) {
+        perror(manifest.data());
+        exit(2);
+    }
+    for (int i = 0; i < test_count; i++) {
+        if (!wanted[i])
+            continue;
+        Test *t = &tests[i];
+        std::array<char, 4096> image{}, outfile{}, errfile{};
+        test_path(image.data(), image.size(), t, ".exe");
+        test_path(outfile.data(), outfile.size(), t, ".out");
+        test_path(errfile.data(), errfile.size(), t, ".runerr");
+        RunSettings settings;
+        run_settings_read(t, &settings);
+        const char *stdin_path = "";
+        if (settings.has_stdin)
+            stdin_path = settings.stdin_path.data();
+        fprintf(m, "%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%d\x1f%s", t->id,
+                image.data(), outfile.data(), errfile.data(), stdin_path,
+                settings.timeout, image.data());
+        for (size_t a = 1; settings.argv[a]; a++)
+            fprintf(m, "\x1f%s", settings.argv[a]);
+        fprintf(m, "\n");
+        t->status = "load";
+        t->code = 1;
+    }
+    fclose(m);
+    unlink(results.data());
+    int bits = 32;
+    if (!strcmp(wasm_target, "wasm64"))
+        bits = 64;
+    int status = vtest_suite::wasm_launcher_run(
+        wasm_node, wasm_launcher, bits, wasm_pthread_layout, manifest.data(),
+        results.data());
+    if (status)
+        fprintf(stderr, "vtest: the wasm launcher ended with %d\n", status);
+    if (access(results.data(), R_OK))
+        return;
+    char *text = file_read(results.data());
+    for (char *line = text; *line;) {
+        char *end = strchr(line, '\n');
+        if (!end)
+            break;
+        *end = 0;
+        char *id = strsep(&line, "\t");
+        char *state = strsep(&line, "\t");
+        char *code = strsep(&line, "\t");
+        for (int i = 0; id && state && code && i < test_count; i++)
+            if (wanted[i] && !strcmp(tests[i].id, id)) {
+                tests[i].status = state;
+                tests[i].code = atoi(code);
+            }
+        line = end + 1;
+    }
+}
+
 int run_main(char **only, int only_count, bool resume)
 {
     /* a test that reads memory malloc gave it and never wrote sees zeros, as in a
        fresh process: perturb 0xff fills with 0xff ^ 0xff, and the tcache, which
        skips the fill, is off; tunables are read at start, so exec ourselves once */
-    if (!getenv("GLIBC_TUNABLES")) {
+    if (!wasm_target && !getenv("GLIBC_TUNABLES")) {
         setenv("GLIBC_TUNABLES",
                "glibc.malloc.perturb=255:glibc.malloc.tcache_count=0", 1);
         execv(vtest_suite::own_executable(), saved_argv);
@@ -1448,6 +1527,21 @@ int run_main(char **only, int only_count, bool resume)
         if (line)
             t->milliseconds = atof(line);
         line = end + 1;
+    }
+    if (wasm_target) {
+        bool *wanted = static_cast<bool *>(
+            calloc(static_cast<size_t>(test_count) + 1, sizeof(bool)));
+        for (int i = 0; i < test_count; i++) {
+            bool named = only_count == 0;
+            for (int k = 0; k < only_count; k++)
+                named |= !strcmp(only[k], tests[i].id);
+            wanted[i] = named && i % shard_count == shard_index &&
+                        !strcmp(tests[i].status, "native");
+        }
+        wasm_tests_run(wanted);
+        results_write(results_name);
+        fflush(nullptr);
+        _exit(0);
     }
     signals_install();
     memcpy(stdout_pristine.data(), stdout, stdout_pristine.size());
@@ -1909,6 +2003,14 @@ int main(int argc, char **argv)
             external_linker = argv[++i];
         else if (!strcmp(argv[i], "--dynamic-linker") && i + 1 < argc)
             dynamic_linker = argv[++i];
+        else if (!strcmp(argv[i], "--wasm") && i + 1 < argc)
+            wasm_target = argv[++i];
+        else if (!strcmp(argv[i], "--wasm-node") && i + 1 < argc)
+            wasm_node = argv[++i];
+        else if (!strcmp(argv[i], "--wasm-launcher") && i + 1 < argc)
+            wasm_launcher = argv[++i];
+        else if (!strcmp(argv[i], "--wasm-pthread-layout") && i + 1 < argc)
+            wasm_pthread_layout = argv[++i];
 #ifdef _WIN32
         else if (!strcmp(argv[i], "--worker"))
             worker_mode = true;

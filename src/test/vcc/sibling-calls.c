@@ -11,6 +11,13 @@ extern __attribute__((noreturn)) void longjmp(long *, int);
 #else
 #define DEPTH 3000L
 #endif
+/* WebAssembly has one result: a record goes through memory, which is no jump
+   (clang's neither) */
+#if defined(__wasm__)
+#define PAIR_DEPTH 3000L
+#else
+#define PAIR_DEPTH DEPTH
+#endif
 #define NOINLINE __attribute__((noinline))
 
 typedef float F __attribute__((vector_size(16)));
@@ -230,8 +237,8 @@ int main(void)
     printf("%d %d\n", is_even(DEPTH), is_odd(DEPTH + 1));
     printf("%g\n", sum_double(DEPTH, 0, 0) - 1.5 * (double)DEPTH);
     printf("%s\n", walk_pointer("pointer", DEPTH));
-    struct two p = pair_chain(DEPTH, 1, 2), q = pair_swapped(10);
-    printf("%ld %ld %ld %ld\n", p.a - DEPTH, p.b - 2 * DEPTH, q.a, q.b);
+    struct two p = pair_chain(PAIR_DEPTH, 1, 2), q = pair_swapped(10);
+    printf("%ld %ld %ld %ld\n", p.a - PAIR_DEPTH, p.b - 2 * PAIR_DEPTH, q.a, q.b);
     printf("%d %d %d %d %d\n", local_argument(10), local_array(20),
            local_stored(30), parameter_address(40), local_member(50));
     printf("%d %d %d %d %d %d\n", local_in_register_struct(60),

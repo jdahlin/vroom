@@ -1,3 +1,4 @@
+/*% skip when=os:emscripten why=no file system in a standalone WebAssembly module (nothing to reopen or remove) */
 #include <stdio.h>
 
 int main()

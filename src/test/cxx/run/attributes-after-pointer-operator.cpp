@@ -1,3 +1,4 @@
+//% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32
 //% skip when=os:darwin why=ELF section names (Mach-O's are SEGMENT,SECTION)
 /* vtest-expect exit=0
    [ext:gnu_attributes]: __attribute__ after a pointer or reference operator is

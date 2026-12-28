@@ -653,6 +653,12 @@ struct
     int target; /* PP_LINUX_AARCH64 / PP_DARWIN / PP_LINUX_X86_64 / PP_WIN64 */
     int microsoft_abi; /* Microsoft x64 environment, distinct from MinGW */
     int unsigned_char;
+    int emscripten; /* a wasm target whose OS is emscripten (long double is 8-byte aligned) */
+    uint32_t wasm_features; /* wasm::Feature bits (arch/wasm/features.h) */
+    /* a wasm target's -c: where the code generator leaves the object's bytes
+       (malloc'ed; the driver writes and frees them) */
+    uint8_t **wasm_object;
+    size_t *wasm_object_size;
     int ms_anon; /* -fms-anonymous-structs / -fms-extensions: "struct S;" members */
     int ms_extensions; /* -fms-extensions (the MSVC target's default): _alloca */
     int strict_flex_arrays; /* -fstrict-flex-arrays=0..3 */
@@ -712,7 +718,8 @@ struct
 				   ast_builder_exceptions_ready makes the run-time symbols they need */
     int ms_eh; /* x86_64-pc-windows-msvc, C++ exceptions on (doc/PLAN-msvc.md, "Exceptions on the MSVC ABI") */
     int rtti; /* C++: -frtti (clang's default): the type_info objects of [abi:rtti] and the virtual tables' pointers to them */
-    int no_exceptions; /* C++: -fno-exceptions */
+    int no_exceptions;     /* C++: -fno-exceptions */
+    int ignore_exceptions; /* C++: -fignore-exceptions, and WebAssembly without -fwasm-exceptions: try and throw are accepted, nothing unwinds */
     int no_seh; /* Windows: -fno-asynchronous-unwind-tables without -funwind-tables: no .seh_* (no .pdata/.xdata) */
     const char *dbg_dir,
         *dbg_name; /* the compilation directory and the main file, as named */
@@ -742,6 +749,9 @@ struct
 };
 
 void builtin_disable(uint64_t *bits, const char *name);
+/* whether a function `name` is the library's: no -fno-builtin and no
+   -fno-builtin-NAME */
+bool builtin_is_enabled(const cc::Options *o, const char *name, size_t length);
 
 struct Unit;
 

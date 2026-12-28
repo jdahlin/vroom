@@ -1,3 +1,4 @@
+//% skip when=os:emscripten why=WebAssembly has no _Float16 or __bf16 (clang refuses them)
 /* [expr.const]/3, [class.static.data]/4: a static const member whose
    initializer names an enumerator of an extern "C" block that also opens
    a namespace std (libc++ after glibc's headers), and the members whose

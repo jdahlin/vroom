@@ -80,8 +80,7 @@ static bool expression_is_noreturn(cc::Context *c, uint32_t n, bool reach,
         return false;
     }
     case cc::AstNodeBuiltin:
-        return x->aux == cc::CcBuiltinUnreachable ||
-               x->aux == cc::CcBuiltinTrap;
+        return cc::builtin_is_noreturn(c, x);
     case cc::AstNodeComma:
         return cc::expression_is_noreturn(c, x->a, reach, f) ||
                cc::expression_is_noreturn(c, x->b, reach, f);

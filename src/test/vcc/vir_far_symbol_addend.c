@@ -1,3 +1,4 @@
+/*% skip when=arch:wasm32 why=an address past the 4 GiB there are (wasm-ld aborts on it) */
 /* A symbol's address with an addend past a 32-bit displacement (x86-64:
    not one lea; VIR adds it from a register). */
 #include <stdio.h>

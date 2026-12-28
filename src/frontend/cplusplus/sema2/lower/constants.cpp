@@ -21,14 +21,15 @@ using codegen::gen::Value;
 /* where the virtual table pointer of the subobject of class `of` at `offset`
    in a complete object of class `dynamic` points, from its virtual table's
    start */
-static int64_t address_point(Class dynamic, Class of, uint64_t offset)
+static int64_t address_point(Class dynamic, Class of, uint64_t offset,
+                             int64_t word)
 {
     /* [abi:vtable-components]: past the offset to top and the typeinfo
        pointer, unless offsets of virtual bases are before them */
     if (!offset && !dynamic.has_virtual_bases())
-        return 16;
+        return 2 * word;
     VtableLayout layout({.of = dynamic, .within = dynamic});
-    return int64_t{8} * layout.address_point(of, offset);
+    return word * layout.address_point(of, offset);
 }
 
 /* the symbol of what an address designates, none (refused at `at`) of
@@ -156,7 +157,10 @@ void Lowering::contents(Symbol symbol, ConstantView kept, Location at)
     auto visit = [&](const ValuePlace &place) {
         if (place.kind == ValuePlace::Kind::Scalar &&
             place.type.as_member_pointer()) {
-            member_pointer_bytes(place.type, data, place.offset);
+            member_pointer_bytes(
+                place.type,
+                kept_member_pointer(place.type, bytes.data() + place.offset),
+                data, place.offset);
             return true;
         }
         bool address =
@@ -165,11 +169,11 @@ void Lowering::contents(Symbol symbol, ConstantView kept, Location at)
             (place.kind == ValuePlace::Kind::Scalar && place.type.as_pointer());
         if (!address)
             return true;
-        uint64_t bits = 0;
-        memcpy(&bits, bytes.data() + place.offset, sizeof bits);
+        uint64_t bits =
+            context.constants.address_at(bytes.data() + place.offset);
         if (!bits)
             return true;
-        memset(bytes.data() + place.offset, 0, sizeof bits);
+        memset(bytes.data() + place.offset, 0, word_bytes());
         ConstantAddress pointed = ConstantAddress::from_value(bits);
         if (place.kind == ValuePlace::Kind::VirtualTablePointer) {
             Class dynamic =
@@ -179,10 +183,10 @@ void Lowering::contents(Symbol symbol, ConstantView kept, Location at)
                     place.offset,
                     *function_table_at(dynamic, pointed.offset()));
             else
-                data.store_address(place.offset, vtable_symbol(dynamic),
-                                   address_point(dynamic,
-                                                 *place.type.as_class(),
-                                                 pointed.offset()));
+                data.store_address(
+                    place.offset, vtable_symbol(dynamic),
+                    address_point(dynamic, *place.type.as_class(),
+                                  pointed.offset(), word_bytes()));
             return true;
         }
         auto target = designated_symbol(pointed, at);
@@ -388,8 +392,7 @@ Lowering::StaticInitialization Lowering::static_object(Variable v,
     if (type.as_member_pointer()) {
         auto size = static_cast<uint32_t>(context.layout(type)->size);
         ObjectData data(size);
-        data.store_integer(0, v.constant_value(), std::min(size, 8u));
-        member_pointer_bytes(type, data, 0);
+        member_pointer_bytes(type, v.constant_value(), data, 0);
         back_end.contents(symbol, data);
         return StaticInitialization::Constant;
     }
@@ -414,7 +417,7 @@ Lowering::StaticInitialization Lowering::static_object(Variable v,
     auto target = designated_symbol(address, v.where());
     if (!target)
         return StaticInitialization::Refused;
-    ObjectData data(8);
+    ObjectData data(word_bytes());
     data.store_address(0, *target, address.offset());
     back_end.contents(symbol, data);
     return StaticInitialization::Constant;

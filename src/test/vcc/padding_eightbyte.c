@@ -1,3 +1,4 @@
+/*% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32 */
 /* Records whose first eight bytes are an unnamed bit-field: returned, nine by name and nine through
    an ellipsis, past the registers. */
 #include <stdarg.h>

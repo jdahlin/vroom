@@ -342,7 +342,7 @@ Passing PassingRules::extended(Extended kind, bool result) const
         return out;
     }
     case Extended::Binary128:
-        return one_register(vir::VirClassV128, 16, 16);
+        return one_register(vir::VirClassV128, 16, binary128_align);
     case Extended::X87: {
         /* SysV: class X87, a result in st(0) */
         if (!result)
@@ -386,6 +386,19 @@ bool PassingRules::vector(const VectorShape &of, bool result,
 {
     using Lane = VectorShape::Lane;
     Extent extent = {.size = of.size, .align = of.align};
+    /* WebAssembly, as the C front end here (arch/wasm/codegen/abi.cpp): one
+       of 16 bytes is one v128, any other in memory, which no other
+       compiler defines */
+    if (vir::target_is_wasm(target)) {
+        if (of.lane == Lane::Bit)
+            return false;
+        out = in_memory(extent, result);
+        if (of.size == 16) {
+            out = one_register(vir::VirClassV128, of.size, of.align);
+            out.simd = wasm_simd;
+        }
+        return true;
+    }
     if (microsoft) {
         /* (of 16 bytes or more an argument is by the address of a copy as
            any other, a result in xmm0, a wider one through a pointer; 8 or
@@ -484,6 +497,42 @@ bool PassingRules::aggregate(Field *fields, uint32_t count, const Extent &of,
 {
     if (aggregate_by_size(of, result, out))
         return true;
+    if (vir::target_is_wasm(target)) {
+        /* the WebAssembly C ABI (clang's WebAssemblyABIInfo): an empty
+           class is nothing, one whose only member is a scalar of its size
+           is that scalar, any other is by the address of a copy (a result
+           through a pointer) */
+        if (!count) {
+            out.kind = Passing::Kind::Registers;
+            return true;
+        }
+        const Field &only = fields[0];
+        if (count == 1 && !only.offset && only.vector == 16 && of.size == 16) {
+            out = one_register(vir::VirClassV128, of.size, of.align);
+            /* (a binary128, whose scalar is F64, is two i64) */
+            out.simd = wasm_simd && only.scalar != Scalar::F64;
+            return true;
+        }
+        if (count == 2 && only.wide_integer && !only.offset && of.size == 16) {
+            out = general_registers(of.size, of.align);
+            return true;
+        }
+        uint32_t bytes = scalar_size(only.scalar);
+        if (only.scalar == Scalar::Ptr)
+            bytes = pointer_bytes(target);
+        if (count != 1 || only.vector || only.x87 || only.memory || only.half ||
+            only.offset || bytes != of.size)
+            return true;
+        uint8_t piece = vir::VirClassInt;
+        if (only.scalar == Scalar::F32)
+            piece = vir::VirClassF32;
+        else if (only.scalar == Scalar::F64)
+            piece = vir::VirClassF64;
+        out = one_register(piece, of.size, of.align);
+        /* (an i32 for one of at most 4 bytes, as the scalar) */
+        out.exact_size = true;
+        return true;
+    }
     /* (what in_memory found is the answer until a register is) */
     Passing memory = out;
     if (!count) {

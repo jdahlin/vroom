@@ -33,6 +33,10 @@ vir::Target BackEnd::target() const
         return vir::Target::X8664linux;
     case pp::PpDarwin:
         return vir::Target::A64Darwin;
+    case pp::PpWasm32:
+        return vir::Target::Wasm32;
+    case pp::PpWasm64:
+        return vir::Target::Wasm64;
     default:
         return vir::Target::A64Linux;
     }
@@ -48,9 +52,10 @@ bool BackEnd::exceptions() const
     return cc::ast_builder_exceptions_enabled(&unit);
 }
 
-bool BackEnd::no_exceptions() const
+bool BackEnd::exceptions_are_ignored() const
 {
-    return cc::ast_builder_options(&unit)->no_exceptions != 0;
+    const auto *options = cc::ast_builder_options(&unit);
+    return options->no_exceptions || options->ignore_exceptions;
 }
 
 bool BackEnd::instruments_functions() const
@@ -179,7 +184,9 @@ BackEnd::VectorRegisters BackEnd::vector_registers(Symbol function)
     uint32_t s = function.reference();
     return {.bytes = cc::ast_builder_vector_bytes(&unit, s),
             .integer_bytes = cc::ast_builder_integer_vector_bytes(&unit, s),
-            .byte_shuffle = cc::ast_builder_has_byte_shuffle(&unit, s)};
+            .byte_shuffle = cc::ast_builder_has_byte_shuffle(&unit, s),
+            .is_wasm = cc::ast_builder_has_wasm_feature(
+                &unit, ::wasm::FeatureSimd128)};
 }
 
 uint32_t BackEnd::constant_words(const uint32_t *words, uint32_t count)
@@ -277,6 +284,18 @@ Symbol BackEnd::declared_function(const char *name, size_t length)
     return Symbol(s);
 }
 
+void BackEnd::signature_note(Symbol function,
+                             codegen::gen::Signature &signature)
+{
+    if (!vir::target_is_wasm(target()))
+        return;
+    uint32_t count = 0;
+    const uint32_t *words =
+        signature.words(&count, codegen::gen::pointer_bytes(target()));
+    codegen::codegen_prebuilt_functions(&unit, target())
+        ->signature_note(function.reference(), words, count);
+}
+
 Symbol BackEnd::library_function(std::string_view name)
 {
     /* [impl.clang]: macOS has exp10 by its reserved name alone */
@@ -285,6 +304,18 @@ Symbol BackEnd::library_function(std::string_view name)
             name = "__exp10";
         else if (name == "exp10f")
             name = "__exp10f";
+    }
+    /* [impl.clang]: -fno-builtin leaves floor to the program, and
+       __builtin_floor is WebAssembly's instruction still: the code generator
+       tells them apart by the name, as C's */
+    if (vir::target_is_wasm(target()) &&
+        cc::ast_builder_options(&unit)->no_builtin) {
+        OwnedBuffer spelled;
+        common::buffer_string_append(spelled.get(), "__builtin_");
+        common::buffer_append(spelled.get(), name.data(), name.size());
+        Symbol made = declared_function(spelled.data(), spelled.size());
+        assembler_name(made, name);
+        return made;
     }
     return declared_function(name.data(), name.size());
 }
@@ -399,6 +430,8 @@ static cc::AstQualifiedType object_type(cc::Unit &unit,
     case Scalar::U32:
         basic = cc::AstTypeUnsignedInt;
         break;
+    /* (a local's slot: static storage has none) */
+    case Scalar::Externref:
     case Scalar::I64:
         basic = cc::AstTypeLongLong;
         break;
@@ -419,6 +452,30 @@ bool BackEnd::has_x86_feature(Symbol function, const char *name)
 {
     return cc::ast_builder_symbol_has_x86_feature(&unit, function.reference(),
                                                   name);
+}
+
+bool BackEnd::has_wasm_atomics() const
+{
+    return cc::ast_builder_has_wasm_feature(&unit, ::wasm::FeatureAtomics);
+}
+
+Optional<const char *>
+BackEnd::wasm_feature_missing(const frontend::WasmBuiltin &row) const
+{
+    if (row.form == frontend::WasmBuiltinForm::Half)
+        return "half-precision lanes (-mfp16)";
+    if (!row.feature || cc::ast_builder_has_wasm_feature(&unit, row.feature))
+        return none_value;
+    switch (row.feature) {
+    case ::wasm::FeatureSimd128:
+        return "a builtin that needs -msimd128";
+    case ::wasm::FeatureRelaxedSimd:
+        return "a builtin that needs -mrelaxed-simd";
+    case ::wasm::FeatureAtomics:
+        return "a builtin that needs -matomics";
+    default:
+        return "a builtin that needs a target feature not enabled";
+    }
 }
 
 /* (a half's lane is told by its size alone) */
@@ -522,6 +579,14 @@ void BackEnd::visibility(Symbol symbol, const char *name)
 void BackEnd::section(Symbol symbol, const char *name, size_t length)
 {
     cc::ast_builder_symbol_section(&unit, symbol.reference(), name, length);
+}
+
+void BackEnd::wasm_names(Symbol function, std::string_view import_module,
+                         std::string_view import_name,
+                         std::string_view export_name)
+{
+    cc::ast_builder_symbol_wasm_names(&unit, function.reference(),
+                                      import_module, import_name, export_name);
 }
 
 void BackEnd::alias(Symbol symbol, const char *name, size_t length)
@@ -715,8 +780,12 @@ Symbol BackEnd::defined_object(const char *name, size_t length,
            as the scalar has */
         std::array<uint8_t, 8> bytes{};
         vbytes_store_u64(bytes.data(), std::bit_cast<uint64_t>(value));
-        cc::ast_builder_symbol_raw_data(&unit, s, bytes.data(),
-                                        codegen::gen::scalar_size(scalar));
+        uint32_t size = codegen::gen::scalar_size(scalar);
+        /* (wasm32: a pointer in memory has four bytes) */
+        if (scalar == codegen::gen::Scalar::Ptr &&
+            target() == vir::Target::Wasm32)
+            size = 4;
+        cc::ast_builder_symbol_raw_data(&unit, s, bytes.data(), size);
     }
     cc::ast_builder_toplevel(&unit, s);
     return Symbol(s);
@@ -786,7 +855,7 @@ void BackEnd::raw_data(uint32_t symbol, CheckedSpan<const uint8_t> bytes,
     relocations.resize(0);
     for (const StoredAddress &stored : addresses) {
         uint8_t size = 8;
-        if (stored.in_image)
+        if (stored.in_image || target() == vir::Target::Wasm32)
             size = 4;
         relocations.append({.offset = stored.offset,
                             .reference = stored.symbol.reference(),

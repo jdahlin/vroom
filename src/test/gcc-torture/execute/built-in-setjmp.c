@@ -1,3 +1,4 @@
+/*% skip when=os:emscripten why=WebAssembly has no __builtin_setjmp and __builtin_longjmp (clang refuses them) */
 /* { dg-require-effective-target indirect_jumps } */
 
 extern int strcmp(const char *, const char *);

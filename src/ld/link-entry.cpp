@@ -15,7 +15,9 @@ int ld_main(int argc, char **argv, port::Dir dirfd, FILE *err, FILE *out)
     common::Owned<common::BlockArena<>> response_memory;
     port::response_files_expand(&argc, &argv, dirfd, &response_memory);
     int rc = 0;
-    if (ld::first_input_is_macho(argc, argv, dirfd)) {
+    if (ld::wasm_link_wanted(argc, argv, dirfd)) {
+        rc = ld::wasm_link(argc, argv, dirfd, err);
+    } else if (ld::first_input_is_macho(argc, argv, dirfd)) {
         rc = ld::macho_link(argc, argv, dirfd, err);
     } else if (ld::pe_link_wanted(argc, argv, dirfd)) {
         rc = ld::pe_link(argc, argv, dirfd, err);

@@ -1,4 +1,4 @@
-/*% xfail stage=compile why=an array of half the address space, which clang refuses too */
+/*% xfail when=arch:x86_64,aarch64,wasm64 stage=compile why=an array of half the address space, which clang refuses too */
 typedef __SIZE_TYPE__ Size_t;
 void abort(void);
 

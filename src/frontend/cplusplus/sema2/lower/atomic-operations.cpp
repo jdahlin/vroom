@@ -5,6 +5,7 @@
  * atomic-values.cpp.  Every access is sequentially consistent, which is
  * stronger than any memory order asked for.
  */
+#include "arch/wasm/vector-operators.h"
 #include "lowering.h"
 
 namespace cplusplus::sema2
@@ -462,17 +463,41 @@ Value Lowering::atomic_fetch(const AtomicOperation &operation,
             old = atomic_truncated(
                 b.binary(Binary::Add, old, delta, false, false), bits, b);
         if (moves)
-            return b.offset(b.integer(vir::Type::Ptr, 0), old);
+            return b.offset(b.integer(vir::Type::Ptr, 0),
+                            from_word(old, false, b));
         return b.convert(old, bits, held);
     }
     /* (the bytes of a pointer and of a bool as an integer) */
     Scalar computed = held;
     if (held == Scalar::Ptr)
-        computed = Scalar::U64;
+        computed = atomic_bits(word_bytes());
     if (held == Scalar::Bool)
         computed = Scalar::U8;
     if (computed != passed)
         operand = b.convert(operand, passed, computed);
+    bool bitwise = operation.kind == Kind::And || operation.kind == Kind::Or ||
+                   operation.kind == Kind::Xor;
+    if (bitwise && access.lock_free && back_end.has_wasm_atomics()) {
+        ::wasm::AtomicBits bits = ::wasm::AtomicBits::And;
+        if (operation.kind == Kind::Or)
+            bits = ::wasm::AtomicBits::Or;
+        else if (operation.kind == Kind::Xor)
+            bits = ::wasm::AtomicBits::Xor;
+        auto size = static_cast<uint32_t>(access.size);
+        Value old =
+            atomic_truncated(b.wasm_effect(codegen::gen::scalar_type(computed),
+                                           access.address, operand, operand,
+                                           ::wasm::atomic_bits_row(bits, size)),
+                             computed, b);
+        if (operation.after)
+            old = atomic_combined(operation, old, operand, computed, b);
+        if (held == Scalar::Ptr)
+            return b.offset(b.integer(vir::Type::Ptr, 0),
+                            from_word(old, false, b));
+        if (computed != held)
+            return b.convert(old, computed, held);
+        return old;
+    }
     Value expected = b.slot(access.size, access.align);
     atomic_load_into(access, expected, b);
     codegen::gen::Label retry = b.label();
@@ -493,7 +518,8 @@ Value Lowering::atomic_fetch(const AtomicOperation &operation,
     if (operation.after)
         result = made;
     if (held == Scalar::Ptr)
-        return b.offset(b.integer(vir::Type::Ptr, 0), result);
+        return b.offset(b.integer(vir::Type::Ptr, 0),
+                        from_word(result, false, b));
     if (computed != held)
         return b.convert(result, computed, held);
     return result;

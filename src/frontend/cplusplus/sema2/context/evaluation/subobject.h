@@ -33,6 +33,11 @@ bool zero_initializes(Type type);
 /* [ext:gnu_int128]: __int128 or its unsigned type */
 bool is_wide(Type type);
 
+/* whether an object's bytes hold a value of `type` as a pointer's are held
+   (ConstantMemory::held_address): a pointer, a reference, and a pointer to
+   data member of fewer bytes than its value */
+bool holds_address(const Context &context, Type type);
+
 /* the value of the scalar of `type` at `offset` (`bit_field`: of that
    member), one of 64 bits at most: a float's as the double it is */
 ConstantValue value_at(const Context &context, const ConstantView &view,

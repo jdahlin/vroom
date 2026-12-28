@@ -9,6 +9,7 @@
     "libpng",
     "lzo",
     "sqlite3",
+    "sqlite3-tests",
     "stockfish",
     "nlohmann-json-tests",
     "ada-tests",

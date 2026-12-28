@@ -1,3 +1,4 @@
+/*% skip when=os:emscripten why=WebAssembly has no floating-point environment: one rounding mode, no exception flags (clang 23 prints the same) */
 /* clang fp exceptions(strict): the code reads the floating-point environment, so that what a call
    may have changed is computed again. */
 #pragma clang fp contract(off) exceptions(strict)

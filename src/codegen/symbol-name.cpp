@@ -12,6 +12,7 @@
  * order.
  */
 #include <array>
+#include "arch/wasm/features.h"
 #include "codegen-internal.h"
 #include "codegen/gen.h"
 namespace codegen
@@ -22,7 +23,8 @@ VPRIV common::IntegerType integer_type(cc::Unit *c, cc::AstQualifiedType t)
     int k = KIND(c, t);
 
     if (k == cc::AstTypePointer)
-        return {.bits = 64, .is_signed = false};
+        return {.bits = static_cast<unsigned>(codegen_type_size(c, t)) * 8,
+                .is_signed = false};
     unsigned bits = 0;
     if (codegen_type_is_integer(c, t) && T(c, t)->n &&
         !(T(c, t)->flags & cc::AstTypeFlagAtomic)) {
@@ -253,8 +255,52 @@ VPRIV void codegen_symbol_name_append(cc::Unit *c, common::Buffer *b,
     }
     if (CODEGEN_IS_DARWIN(c))
         common::vtext_char_append(b, '_');
+    /* WebAssembly, as clang: the C library's entry calls main by the name
+       its parameters give it (a wasm call checks the callee's type) */
+    if (CODEGEN_IS_WASM(c) && y.kind == cc::AstSymbolFunction && !y.local &&
+        y.name_length == 4 && !memcmp(y.name, "main", 4) && !*prefix) {
+        common::vector<char> parameters;
+        char result = 0;
+
+        wasm_abi_function_signature(c, y.type, &parameters, &result);
+        /* (a definition without a prototype, main(argc, argv) int argc; ...:
+           its parameters are the body's) */
+        size_t count = parameters.size();
+        if (T(c, y.type)->flags & cc::AstTypeFlagNoPrototype) {
+            SymbolInfo definition = SymbolInfo::of(c, s, true);
+
+            if (definition.body)
+                count = N(definition.body)->aux;
+        }
+        /* (a front end that builds VIR: the function's signature) */
+        if (c->prebuilt_functions) {
+            const uint32_t *words = c->prebuilt_functions->signature(
+                codegen_symbol_canonical(c, s));
+
+            if (words)
+                count = VIR_SIGNATURE_GROUP_COUNT(words[0]);
+        }
+        if (!count) {
+            common::vtext_string_append(b, "__main_void");
+            return;
+        }
+        if (count == 2) {
+            common::vtext_string_append(b, "__main_argc_argv");
+            return;
+        }
+    }
+    /* (as LLVM: a longjmp whose address is taken is the one that throws) */
+    if (CODEGEN_IS_WASM(c) && y.kind == cc::AstSymbolFunction && !y.local &&
+        (c->o->wasm_features & ::wasm::FeatureExceptionHandling) &&
+        (CODEGEN_IDENTIFIER_IS(y.name_id, "longjmp") ||
+         CODEGEN_IDENTIFIER_IS(y.name_id, "_longjmp")) &&
+        !SymbolInfo::of(c, s, true).has_body) {
+        common::vtext_string_append(b, "__wasm_longjmp");
+        return;
+    }
     /* LLVM's x86 assembler requires quotes around non-ASCII names */
-    bool quoted = CODEGEN_IS_X64(c) && codegen_symbol_name_is_quoted(c, s);
+    bool quoted = (CODEGEN_IS_X64(c) || CODEGEN_IS_WASM(c)) &&
+                  codegen_symbol_name_is_quoted(c, s);
     if (quoted)
         common::vtext_char_append(b, '"');
     /* (prefix: .refptr. or __imp_, one symbol with the name, so inside the

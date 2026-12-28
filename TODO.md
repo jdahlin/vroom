@@ -1972,6 +1972,18 @@ in `src/test/cxx/run` (or the suite named) that compiles and passes.
   in size (`vaddpd %xmm1, %xmm2, %ymm3`, `vmovddup %xmm1, %ymm2`) instead of
   refusing them (`src/test/vas-obj`).
 
+## WebAssembly (2026-12-27)
+
+- `_Noreturn` on what is no function (`int _Noreturn n;`, a data member, a parameter, a typedef) is accepted in C++; clang:
+  "'_Noreturn' can only appear on functions".  Validated by a case of `vtest diag`.
+- Debug information has a function's locals at `-O0` only, all in the function's scope; from `-O1` on a local has no location, as
+  WebAssembly's locals are not described (`DW_OP_WASM_location` in a location list).  Validated by `vtest debug-info`.
+- `vlink --no-gc-sections` drops the functions of a duplicate COMDAT, which wasm-ld keeps in the module.  Validated by a
+  case of `vlink-wasm`.
+- `vlink --build-id` is accepted and writes no `build_id` section; wasm-ld writes one.  Validated by a case of `vlink-wasm`.
+- An unknown `-m` option (`-mfoo`) is accepted silently, on arm64 too; clang: "unknown argument".  Validated by
+  `driver-command-lines`.
+
 ## Rust in CI (2026-12-27)
 
 - What needs the library of 1.97 does not run in CI, which does not fetch it: unwinding (`unwind`, `coroutine-unwinds`,

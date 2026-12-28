@@ -642,7 +642,9 @@ static bool virbuild_function_lower(CodegenContext *e, uint32_t s,
         return false;
     }
     bool ok = false;
-    if (is_x64)
+    if (CODEGEN_IS_WASM(e->compile_context))
+        ok = wasm_vir_function_lower(e, s, why);
+    else if (is_x64)
         ok = x64_vir_function_lower(e, s, why);
     else
         ok = a64_vir_function_lower(e, s, why);

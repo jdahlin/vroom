@@ -13,6 +13,7 @@
 #include "statement-nodes.h"
 #include "../syntax/syntax.h"
 #include "frontend/sema2-x86-builtins.h"
+#include "../model/wasm-builtin-table.h"
 #include "frontend/vector-layout.h"
 
 #include <algorithm>
@@ -654,6 +655,8 @@ Context::Context(TokenStream &tokens, DiagnosticSink &sink)
       current(storage, region(none_value, ScopeKind::Namespace)),
       global(current)
 {
+    if (pointer_layout().size < sizeof(uint64_t))
+        constants.narrow_addresses();
 }
 
 ScopeIndex Context::region(Optional<DeclarationIndex> owner, ScopeKind kind)
@@ -1151,9 +1154,13 @@ Function Context::builtin_function(const BuiltinDescriptor &builtin,
                 static_cast<uint32_t>(parameter.type != parameters[i++]);
         return different == 0;
     };
-    /* (x86-64's rows follow the others') */
+    /* (x86-64's rows follow the others', and WebAssembly's follow those) */
     auto row = static_cast<uint32_t>(&builtin - builtin_table.data());
-    if (*builtin.signature)
+    if (*builtin.signature && is_wasm())
+        row = static_cast<uint32_t>(&builtin - wasm_builtin_table.data()) +
+              static_cast<uint32_t>(builtin_table.size() +
+                                    x86_builtin_table.size());
+    else if (*builtin.signature)
         row = static_cast<uint32_t>(&builtin - x86_builtin_table.data()) +
               static_cast<uint32_t>(builtin_table.size());
     Optional<Function> &first = builtin_functions[row];
@@ -2278,7 +2285,7 @@ void Context::make_bit_field(DataMember member, uint32_t declared)
 
 bool Context::lays_out_bit_fields() const
 {
-    return width(FundamentalType::LongInt) == 64 || microsoft_layout();
+    return !is_windows() || microsoft_layout();
 }
 
 void Context::declare_unnamed_bit_field(Class of, const UnnamedBitField &field)

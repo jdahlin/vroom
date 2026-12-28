@@ -51,6 +51,7 @@ enum class Scalar : uint8_t {
     F32,
     F64,
     Ptr,
+    Externref, /* WebAssembly's, in its local alone */
 };
 uint32_t scalar_size(Scalar s);
 bool scalar_is_signed(Scalar s);
@@ -125,6 +126,8 @@ struct Field {
     /* of SysV's MEMORY class, and so the whole aggregate: a vector of
        several __int128 */
     bool memory = false;
+    /* the first of an __int128's two words */
+    bool wide_integer = false;
 };
 
 /* how the target passes an aggregate (SPEC-vir.md 9.1's group) */
@@ -143,6 +146,8 @@ struct Passing {
     uint32_t align = 1;
     /* a result on the x87 stack (SPEC-vir.md 7.6.3) */
     bool x87 = false;
+    /* one v128 of WebAssembly's simd128 (vir::GROUP_SIMD) */
+    bool simd = false;
     /* on the stack it takes its size, not whole words: a _Float16 and
        AAPCS64's homogeneous aggregates (Apple's arm64 packs them) */
     bool exact_size = false;
@@ -219,6 +224,10 @@ struct PassingRules {
     bool microsoft = false;
     /* the widest vector register the function uses */
     uint32_t vector_bytes = 16;
+    /* a binary128 long double's alignment (Emscripten: 8) */
+    uint32_t binary128_align = 16;
+    /* WebAssembly's simd128: a vector is passed as a v128 */
+    bool wasm_simd = false;
 
     /* in memory whatever its bytes are */
     static Passing in_memory(const Extent &of, bool result);
@@ -241,6 +250,9 @@ struct PassingRules {
     bool atomic_aggregate(const Extent &of, bool result, Passing &out) const;
 };
 
+/* the bytes of a pointer in memory (a Scalar::Ptr's value has eight) */
+uint32_t pointer_bytes(vir::Target target);
+
 /* a signature (SPEC-vir.md 9) under construction: scalars in registers and
    aggregates as PassingRules says */
 class Signature
@@ -261,8 +273,8 @@ class Signature
     {
         is_microsoft = true;
     }
-    /* the words of section 9's layout */
-    const uint32_t *words(uint32_t *count);
+    /* the words of section 9's layout, a pointer of `pointer_bytes` */
+    const uint32_t *words(uint32_t *count, uint32_t pointer_bytes = 8);
 
   private:
     static void group(common::Owned<common::vector<uint32_t>> &out, Scalar s,
@@ -270,9 +282,12 @@ class Signature
     static void group(common::Owned<common::vector<uint32_t>> &out,
                       const Passing &p, bool result, uint32_t flags = 0);
     common::Owned<common::vector<uint32_t>> argument_words, built;
+    /* the parameters that are pointers, by number */
+    common::Owned<common::vector<uint32_t>> pointers;
     std::array<uint32_t, 2> result_words = {};
     uint32_t groups = 0;
-    bool has_result = false, is_variadic = false, is_microsoft = false;
+    bool has_result = false, is_variadic = false, is_microsoft = false,
+         result_is_pointer = false;
 };
 
 /* comparisons: icmp's codes (SPEC-vir.md 7), fcmp's ordered ones */
@@ -394,6 +409,10 @@ class FunctionBuilder
        the last block open for the caller to go on in */
     FunctionBuilder(vir::Function *f, bool windows);
     bool finish_fragment();
+    uint32_t pointer_size() const
+    {
+        return pointer_bytes(f->target);
+    }
     FunctionBuilder(const FunctionBuilder &) = delete;
     FunctionBuilder &operator=(const FunctionBuilder &) = delete;
 
@@ -482,6 +501,15 @@ class FunctionBuilder
     /* x86's operator code (vir::Op::X86) of vectors or of a vector and
        another, giving type t */
     Value x86(vir::Type t, Value a, Value b, uint32_t code);
+    /* ... WebAssembly's (vir::Op::Wasm, arch/wasm/vector-operators.h), y x
+       again for an instruction of one operand */
+    Value wasm(vir::Type t, Value x, Value y, uint32_t code);
+    /* ... row `row` of wasm::effect_operators, on as many of the operands as
+       it has (vir::Op::Wasmeffect) */
+    Value wasm_effect(vir::Type t, Value x, Value y, Value z, uint32_t row);
+    /* the two vectors' bytes, choices[k] in byte k (vir::Op::Vshuffle) */
+    Value shuffle_bytes(vir::Type t, Value x, Value y,
+                        const std::array<uint8_t, 16> &choices);
     /* the two 64-bit words of an __int128 */
     struct Words {
         Value low, high;
@@ -747,6 +775,7 @@ class FunctionBuilder
     uint16_t memory_flags(const Place &p) const;
     Place unit_piece(const Place &p, uint32_t done);
     Value next_argument_darwin(Value list, const Passing &p);
+    Value next_argument_wasm(Value list, const Passing &p);
     Value next_argument_a64(Value list, const Passing &p);
     Value next_argument_x64(Value list, const Passing &p);
     /* a va_list's field of 4 or 8 bytes */
@@ -879,6 +908,13 @@ class PrebuiltFunctions
     {
         return by_symbol.size();
     }
+    /* WebAssembly, where a function symbol has a type, in an import and in
+       the table too: the signature (SPEC-vir.md 9's words) of a function
+       the unit names and does not define, which VIR has at its calls only.
+       Noted by the front end before code is generated. */
+    void signature_note(uint32_t s, const uint32_t *words, uint32_t count);
+    /* s's signature: its function's, or the one noted; null: neither */
+    const uint32_t *signature(uint32_t s) const;
     /* s's function as added, unchanging while code is generated; null: none */
     const vir::Function *find(uint32_t s) const
     {
@@ -907,6 +943,8 @@ class PrebuiltFunctions
     common::Owned<common::vector<uint32_t>> labels;
     /* the debug events: symbol, count, then the events */
     common::Owned<common::vector<uint32_t>> events;
+    /* signature_note: the words, and per symbol where its start, plus 1 */
+    common::Owned<common::vector<uint32_t>> signatures, signature_starts;
     /* where s's entry starts in labels, plus 1; 0: none */
     uint32_t label_entry(uint32_t s) const;
 };

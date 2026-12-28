@@ -1,3 +1,4 @@
+//% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32
 /* [dcl.attr.nouniqueaddr]/2: [[no_unique_address]] on a non-static data
    member of a type that is not a class, or of an array, changes nothing: the
    members are laid out as C's and the objects run as clang's.  (A member of

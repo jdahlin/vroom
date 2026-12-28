@@ -69,6 +69,25 @@ Template:
 
 ## Entries
 
+### 2026-12-28 C on wasm: a union of one scalar is passed by its address
+- **Symptom**: a function that takes or returns such a union, or a structure of one, disagreed with clang's objects and
+  with vcc's own C++, in variadic calls too.  wasm32 and wasm64, every level.
+- **Reduced**: `union U { int a; }; int take(union U u) { return u.a; }`; found by a review that mixed objects with clang's.
+- **Root cause**: `wasm_abi_single_element` asked for a structure; clang's `isSingleElementStruct` is of any record.
+- **Why nothing caught it**: the suites compile both sides with vcc, and `abi`'s types have no union of one member.
+- **Fix and test**: any record; `test/asm-shape/wasm-single-member.c` fails without it.
+- **Class**: a wrong layout (ABI).
+- **Structure**: one classification for C and C++: the two front ends have one each.
+
+### 2026-12-28 wasm: `-fno-builtin-floor` and the program's own `floor`
+- **Symptom**: the call of a program's own function was `f64.floor`.  wasm32 and wasm64, every level.
+- **Reduced**: `test/asm-shape/wasm-no-builtin-name.c`; found by review.
+- **Root cause**: `math_instruction` asked for `-fno-builtin` and not for the names given one by one.
+- **Why nothing caught it**: no test gives the option for a function that is an instruction.
+- **Fix and test**: `cc::builtin_is_enabled` answers both, for C++'s driver too; that test fails without it.
+- **Class**: a name taken for the library's.
+- **Structure**: the option is asked through one function; the raw bits are still read in five places of the code generator.
+
 ### 2026-12-28 x86-64: `p[i] = i` stores at a register nobody set
 - **Symptom**: a crash, or stores at wrong addresses.  `-O1` and up: a loop with an `unsigned` index that is also the value stored.
 - **Reduced**: `vcc/store-index-as-value.c`; found by random loops for the vectorizer, one program of 1500, in a loop it left alone.
@@ -2586,3 +2605,96 @@ Template:
   passed before it.
 - **Class**: a new one: the linker leaves out a symbol that another module needs, and says nothing.
 - **Structure**: the link of a new kind is compared with lld's as a list of symbols, not only by running a program.
+
+### 2026-12-27 C on wasm32: a negative integer cast to a pointer is no address
+- **Symptom**: `*p == (void *)-1` was false for a `p` that holds all ones, and so was a comparison with `(void *)i` for a negative
+  `i`.  wasm32, all levels.
+- **Reduced**: `test/vcc/integer_to_pointer.c`; found by GCC's `pr43987.c`.
+- **Root cause**: VIR holds a pointer in 64 bits, zero-extended where it has four bytes.  The walker converted the integer to
+  the 64-bit word type, which extends its sign.
+- **Why nothing caught it**: every other target's pointer is as wide as VIR's; a load and a store of the wrong value are right.
+- **Fix and test**: `walk_cast_emit_t` converts to an unsigned int first.  The test prints zeros without it.
+- **Class**: a value wider than its type, whose upper half two makers fill differently.
+- **Structure**: VIR would have a pointer type of the target's width, or the verifier a rule for the upper half.
+
+### 2026-12-27 wasm32: a jump to a function that reads the caller's frame
+- **Symptom**: with `-mtail-call`, a function that stored a local's address through a copy of a pointer (`memcpy`, a class of one
+  pointer) jumped to a callee that reads the local.  wasm32, `-O1` and `-O3`.
+- **Reduced**: `test/cxx/run/sibling-calls-references.cpp` (`neg_bytes`, `neg_object`).
+- **Root cause**: `virbuild_tail_call_scan` follows an address stored in the frame through loads of 64 bits and more only.  A
+  pointer of four bytes is loaded as an `i32`.
+- **Why nothing caught it**: no target had pointers of four bytes.
+- **Fix and test**: an `i32` load counts on wasm32.  The test prints -2 for the two cases without it.
+- **Class**: a pass that knows a pointer by its width.
+- **Structure**: the same as the entry before.
+
+### 2026-12-27 WebAssembly: the C library's sqrt calls itself without end
+- **Symptom**: `sqrt`, `floor`, `rint` and the like overflowed the stack.  wasm32 and wasm64, all levels, wherever the library
+  is Emscripten's compiled by v++, whose `sqrt` is `return __builtin_sqrt(x);`.
+- **Reduced**: `test/asm-shape/wasm-math-builtins.c`; found by SQLite's `fuzzcheck` on its eighth database.
+- **Root cause**: a call of `__builtin_sqrt` was lowered as a call of the library's function, and made the instruction only
+  where the callee was a symbol, the unit did not define the function and -fno-builtin was not given.  The builtin has none of
+  these conditions: they are those of the plain name.
+- **Why nothing caught it**: the suites link Emscripten's library as clang compiled it, where the extra call is right and slow.
+- **Fix and test**: `math_instruction` (`arch/wasm/vir/calls.cpp`) asks them of the plain name alone, and C++ keeps the
+  builtin's name under -fno-builtin.  The two `asm-shape` tests find a call without it.
+- **Class**: two things under one name: the builtin and the library function it falls back to.
+- **Structure**: a VIR operation for each rounding function and the square root, which both front ends make of the builtin.
+
+### 2026-12-27 C on x86-64: a function that reads FLT_ROUNDS is not in the object
+- **Symptom**: a C function with `__builtin_flt_rounds()` was left out of the object without a message and with exit status 0;
+  the program did not link.  x86-64, all levels.  (On WebAssembly it was an error, in C++ too.)
+- **Reduced**: `test/vcc/flt_rounds.c`; found by CPython's `PyFloat_GetInfo`.
+- **Root cause**: `virbuild_flt_rounds` gave up on x86-64 with the reason that says the walker has reported an error.  Nothing had.
+- **Why nothing caught it**: the test of the builtin is C++, whose lowering is another; the driver believes the reason.
+- **Fix and test**: the walker reads the x87 control word, as the C++ lowering.  The test does not link without it.
+- **Class**: a failure that is not said.
+- **Structure**: the reason `emitter_error` is given by the function that reports the error alone; `unit-emit.cpp` is now its
+  only user.
+
+### 2026-12-27 WebAssembly: a widened NaN loses its sign
+- **Symptom**: `float("-nan")` was positive in CPython.  wasm32 and wasm64, -O2 and -O3.
+- **Reduced**: `test/vcc/nan_negated.c`; found by `test_float` and `test_decimal`.
+- **Root cause**: `simplify` makes the negation of a widened float the widening of the negated float.  WebAssembly gives the NaN
+  that `f64.promote_f32` makes any sign, so the negation has to be the last of the two.
+- **Why nothing caught it**: the VIR interpreter, which the pass is compared in, widens as the hosts do.
+- **Fix and test**: `float_sign_narrow` leaves WebAssembly alone, and a quiet NaN's widening is folded with its sign and
+  payload on every target.  The test exits with 1 without it.
+- **Class**: an operation of VIR whose result a target leaves open.
+- **Structure**: SPEC-vir.md says of each operation what it does with a NaN's sign; `fext` keeping it is what the pass assumed.
+
+### 2026-12-27 WebAssembly: a used array is dropped by the linker
+- **Symptom**: a function written with Emscripten's `EM_JS` was an undefined symbol of the link.
+- **Reduced**: `test/driver/link-wasm.c`; found by CPython.
+- **Root cause**: two.  `__attribute__((used))` on WebAssembly has to mark the section and the symbol for the linker, as clang
+  does; the header writer of that target did not look at it.  And `vlink` defines `__start_NAME` after it has marked the live
+  symbols, so one that only the command line exports was not live.
+- **Why nothing caught it**: no suite links a symbol that nothing names, and `vlink`'s cases had no section with such a name.
+- **Fix and test**: `sym_header_wasm` and `exported_symbol_mark`; `driver-link-wasm32-run` and `vlink-wasm`'s
+  `export-section-bounds` fail without them.
+- **Class**: an attribute that one target's writer leaves out in silence.
+- **Structure**: one list of what a symbol's header says, which every target's writer answers.
+
+### 2026-12-27 WebAssembly: C++ passes a record of one int as an i64
+- **Symptom**: calls between C and C++, or with code clang compiled, had two types for one function: `unreachable` at the call.
+  A record whose only member is an integer of at most four bytes was an i64, one of a pointer (wasm32) an address, one of an
+  `__int128` an address.  wasm32 and wasm64, every level.
+- **Reduced**: `test/cxx/run/record-of-one.cpp`; found by the linker's warnings in Skia (wuffs is C with a C++ side).
+- **Root cause**: the size of a register group is rounded up to words, which on WebAssembly decides the type; and a pointer's
+  size was taken as 8.
+- **Why nothing caught it**: the C++ suites compile both sides with the same rules, and the C front end has its own.
+- **Fix and test**: `PassingRules::aggregate` gives the exact size, the target's pointer and the two words.  The test does not
+  load without it.  30 record shapes were compared with clang's `.functype` once, at both widths.
+- **Class**: two front ends with one ABI written twice.
+- **Structure**: one set of passing rules for C and C++; `cxx-run-units` with a C unit for each kind of record until then.
+
+### 2026-12-28 WebAssembly: memcpy is called as a function without a result
+- **Symptom**: a C++ program that says `__builtin_memcpy_inline` stopped at an `unreachable`.  wasm32 and wasm64, `-O0`; at
+  the other levels a copy of a constant size was no call.
+- **Reduced**: `test/cxx/run/gnu-builtin-library-functions.cpp`; found by `cxx-run --target wasm32 -O 0`.
+- **Root cause**: the builtin's type has no result, the call is `memcpy`'s, and WebAssembly's linker puts a trap where a
+  call and its function differ in type.
+- **Why nothing caught it**: on a machine with registers a result nobody reads is no difference.
+- **Fix and test**: `call_lower` gives such a call `memcpy`'s result and drops it.  The test traps without it.
+- **Class**: a builtin lowered to a library function of another type.
+- **Structure**: the type of each library function the lowering may call, beside its name, for every target.

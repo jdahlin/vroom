@@ -96,6 +96,12 @@ namespace codegen
 /* Windows x64 (MinGW-w64, PLAN-win64.md): the OS branches (COFF, SEH unwind directives, the
  * Microsoft calling convention, LLP64) */
 #define CODEGEN_IS_WIN64(c) ((c)->o->target == pp::PpWin64)
+/* WebAssembly, either width (doc/PLAN-wasm.md): arch/wasm/vir/ lowers VIR to
+ * the assembler's text; where the walker asks "not x86-64" it gets arm64's
+ * answers unless this is asked first */
+#define CODEGEN_IS_WASM(c) pp::target_is_wasm((c)->o->target)
+/* data as .long and .quad (arm64's assemblers read .word and .xword) */
+#define CODEGEN_HAS_GNU_DIRECTIVES(c) (CODEGEN_IS_X64(c) || CODEGEN_IS_WASM(c))
 /* -g's DWARF version: -gdwarf-N, else clang's default (MinGW 4, else 5); below 5 the main file is .file 1 */
 #define CODEGEN_DWARF_VERSION(c)                                               \
     ((c)->o->dbg_version ? (c)->o->dbg_version : CODEGEN_IS_WIN64(c) ? 4 : 5)
@@ -1072,6 +1078,14 @@ struct TypeView {
 };
 
 static inline cc::AstQualifiedType codegen_type_primitive(int k);
+/* the integer a register and an address are computed in: size_t, but on
+   wasm32, whose addresses are 64-bit values in VIR (arch/wasm/vir) */
+static inline cc::AstQualifiedType codegen_word_type(const cc::Unit *c)
+{
+    return c->o->target == pp::PpWasm32
+               ? codegen_type_primitive(cc::AstTypeUnsignedLongLong)
+               : c->t_size;
+}
 static inline bool codegen_kind_is_integer(int k);
 static inline bool codegen_type_is_integer(codegen::TypeView c,
                                            cc::AstQualifiedType t);
@@ -1711,6 +1725,31 @@ VPRIV void
 virbuild_ecx_free(CodegenContext *e); /* codegen/vir/lower-call.cpp */
 VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t s,
                                   const char **why);
+/* codegen/function-output.cpp: the section of symbol s (or of the name
+   suffix), as defsec's with the name appended */
+VPRIV void codegen_wasm_section_append(cc::Unit *c, common::Buffer *b,
+                                       const char *defsec, uint32_t s,
+                                       const char *suffix);
+/* arch/wasm/vir/calls.cpp: the .functype line of function symbol
+   `reference`, nothing for another reference */
+VPRIV void wasm_function_type_append(cc::Unit *c, common::Buffer *b,
+                                     uint32_t reference);
+/* arch/wasm/codegen/abi.cpp: a function type as one letter per parameter
+   (i i32, l i64, f f32, d f64, v v128) and the result's, 0 for none; the
+   letters one parameter of type t takes in it */
+VPRIV void wasm_abi_parameter_letters(cc::Unit *c, cc::AstQualifiedType t,
+                                      common::vector<char> *letters);
+struct WalkArgument;
+/* how the WebAssembly C ABI passes t */
+VPRIV void wasm_abi_classify(cc::Unit *c, cc::AstQualifiedType t,
+                             WalkArgument *a, bool unnamed);
+/* the function type of the C type `type`, in those letters */
+VPRIV void wasm_abi_function_signature(cc::Unit *c, cc::AstQualifiedType type,
+                                       common::vector<char> *parameters,
+                                       char *result);
+/* arch/wasm/vir/function.cpp: the built VIR as the assembler's text */
+VPRIV bool wasm_vir_function_lower(CodegenContext *e, uint32_t s,
+                                   const char **why);
 VPRIV bool a64_vir_function_lower(
     CodegenContext *e, uint32_t s,
     const char **why); /* codegen/vir/a64.c: the built VIR as arm64 records */
@@ -1872,7 +1911,13 @@ static inline bool codegen_type_is_record_like(codegen::TypeView c,
 static inline bool codegen_type_is_sve(codegen::TypeView c,
                                        cc::AstQualifiedType t)
 {
-    return KIND(c, t) == cc::AstTypeSveBuiltin;
+    return KIND(c, t) == cc::AstTypeSveBuiltin && T(c, t)->size != 8;
+}
+/* WebAssembly's __externref_t: a value no memory holds, sizeless as SVE's */
+static inline bool codegen_type_is_externref(codegen::TypeView c,
+                                             cc::AstQualifiedType t)
+{
+    return KIND(c, t) == cc::AstTypeSveBuiltin && T(c, t)->size == 8;
 }
 static inline bool codegen_type_is_sve_predicate(codegen::TypeView c,
                                                  cc::AstQualifiedType t)

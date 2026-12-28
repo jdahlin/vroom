@@ -56,7 +56,8 @@ bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
     }
     /* (two words) */
     if (kind != WideKind::None) {
-        out.append({.offset = base, .scalar = Scalar::I64});
+        out.append(
+            {.offset = base, .scalar = Scalar::I64, .wide_integer = true});
         out.append({.offset = base + 8, .scalar = Scalar::I64});
         return true;
     }
@@ -344,7 +345,10 @@ void Lowering::AbiSignature::add(const Passed &passed, bool unnamed)
 
 bool Lowering::structor_returns_object(bool destructor) const
 {
+    /* (WebAssembly's C++ ABI: as Apple's arm64, clang's
+       WebAssemblyCXXABI::HasThisReturn) */
     return back_end.target() == vir::Target::A64Darwin ||
+           vir::target_is_wasm(back_end.target()) ||
            (context.microsoft_layout() && !destructor);
 }
 
@@ -415,12 +419,16 @@ void Lowering::abi_signature(const CallShape &shape, AbiSignature &out) const
             p.passing = codegen::gen::PassingRules::unnamed(p.passing);
         parameters.append(p);
     }
+    /* (size_t) */
+    Scalar size_scalar = Scalar::U64;
+    if (word_bytes() == 4)
+        size_scalar = Scalar::U32;
     uint32_t i = 0;
     for (const CallShape::Taken &taken : shape.parameters) {
         out.places.append(out.groups.size());
         out.add(parameters[i++], taken.unnamed);
         if (taken.object_size)
-            out.add({.scalar = Scalar::U64}, taken.unnamed);
+            out.add({.scalar = size_scalar}, taken.unnamed);
     }
     if (last) {
         out.hidden_group = out.groups.size();

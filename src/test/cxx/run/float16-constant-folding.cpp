@@ -1,3 +1,4 @@
+//% skip when=os:emscripten why=WebAssembly has no _Float16 or __bf16 (clang refuses them)
 /* [ext:clang_float16]: _Float16 constants are rounded to binary16 (to
    nearest, ties to even; overflow and subnormals), folded and evaluated as
    clang's: the printed bits are compared */

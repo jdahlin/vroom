@@ -237,6 +237,9 @@ int build_stage(const Options &o, common::vector<char *> &build_args,
     return rc;
 }
 
+/* (run_host: the suite's host, for what a wasm target's shard runs its modules with) */
+const Host *run_host;
+
 port::ChildProcess shard_spawn(const char *out_dir, const char *timeout, int k,
                                int shards, bool resume, bool isolate,
                                const char *wine, const char *program)
@@ -254,6 +257,18 @@ port::ChildProcess shard_spawn(const char *out_dir, const char *timeout, int k,
     if (wine) {
         args.push_back(text_dup("--wine"));
         args.push_back(text_dup(wine));
+    }
+    if (run_host && run_host->wasm_bits) {
+        args.push_back(text_dup("--wasm"));
+        args.push_back(text_dup(run_host->cpu));
+        args.push_back(text_dup("--wasm-node"));
+        args.push_back(text_dup(run_host->node));
+        args.push_back(text_dup("--wasm-launcher"));
+        args.push_back(text_dup(run_host->wasm_launcher));
+        if (run_host->wasm_pthread_layout) {
+            args.push_back(text_dup("--wasm-pthread-layout"));
+            args.push_back(text_dup(run_host->wasm_pthread_layout));
+        }
     }
     if (resume)
         args.push_back(text_dup("--resume"));
@@ -1037,6 +1052,20 @@ int suite_main(int argc, char **argv)
         case Opt::MsvcRoot:
             o.msvc_root = value;
             break;
+        case Opt::Target:
+            if (strcmp(value, "wasm32") && strcmp(value, "wasm64")) {
+                fprintf(stderr,
+                        "vtest: --target takes wasm32 or wasm64, not %s\n",
+                        value);
+                return 2;
+            }
+            o.target = value;
+            break;
+        case Opt::Linker:
+            o.linker = value;
+            /* (the build and the check suites' links are other processes and files: they read it here) */
+            setenv("VTEST_LINKER", value, 1);
+            break;
         case Opt::Keep:
             o.keep = true;
             break;
@@ -1131,7 +1160,9 @@ int suite_main(int argc, char **argv)
     }
     double t0 = port::clock_seconds();
     o.failed_file =
-        text_format("build/vtest-failed/%s%s.txt", suite->name, o.level);
+        text_format("build/vtest-failed/%s%s%s%s.txt", suite->name, o.level,
+                    choose_text(o.target != nullptr, "-", ""),
+                    choose_text(o.target != nullptr, o.target, ""));
     if (o.failed_only) {
         size_t length = 0;
         char *text = file_text(o.failed_file, &length);
@@ -1140,7 +1171,7 @@ int suite_main(int argc, char **argv)
                 o.failed_names.push_back(text);
     }
     Host host = {};
-    host_probe(&host, argv[0], o.msvc_root);
+    host_probe(&host, argv[0], o.msvc_root, o.target);
     /* a suite's scratch directory, also for the suites that run themselves: they write into it */
     if (!o.out_directory) {
         /* beside the tools: build/linux/src/vtest-out/NAME-O2 */
@@ -1156,6 +1187,8 @@ int suite_main(int argc, char **argv)
         }
         o.out_directory =
             text_format("%s/vtest-out/%s%s", base, suite->name, o.level);
+        if (o.target) /* (another target's files beside this host's) */
+            o.out_directory = text_format("%s-%s", o.out_directory, o.target);
     }
     /* the suites that run themselves mkdir only the last component: its parents must exist */
     make_directories(o.out_directory);
@@ -1171,7 +1204,14 @@ int suite_main(int argc, char **argv)
         return 2;
     }
     Collected all;
-    if (suite->native_c && !host_runs_native_c(host))
+    if (suite->native_c && host.wasm_bits && !host_runs_native_c(host))
+        case_drop(&all, suite->name,
+                  "no emscripten sysroot or no node in work/ "
+                  "(src/scripts/fetch-testsuites.sh emscripten node)");
+    else if (host.wasm_bits && !suite->native_c)
+        case_drop(&all, suite->name,
+                  "not a suite of programs built for the target (--target)");
+    else if (suite->native_c && !host_runs_native_c(host))
         case_drop(
             &all, suite->name,
             "this host has no C runtime files for its Linux target (crt1.o, "
@@ -1296,7 +1336,32 @@ int suite_main(int argc, char **argv)
     build_args.push_back(out_dir);
     build_args.push_back(text_dup("-j"));
     build_args.push_back(jobs);
-    if (suite->native_c && !strcmp(host.os, "windows")) {
+    if (suite->native_c && host.wasm_bits) {
+        /* wasm objects linked as wasm-ld would (wasm-target.cpp), every module run by node */
+        build_args.push_back(text_dup("--wasm"));
+        build_args.push_back(text_dup(host.cpu));
+        if (const char *other = getenv("VTEST_LINKER")) {
+            char *found = tool_path(other);
+            if (!found)
+                found = text_dup(other);
+            build_args.push_back(text_dup("--linker"));
+            build_args.push_back(found);
+        }
+        build_args.push_back(text_dup("--native-all"));
+        common::vector<char *> prefix, libraries;
+        wasm_link_prefix(host, suite->link_atomic, &prefix);
+        /* (libc++abi: only the atomic suite's C++ case, whose thread-safe variant no test names) */
+        wasm_link_libraries(host, suite->link_atomic, suite->link_atomic,
+                            &libraries);
+        for (char *p : prefix) {
+            build_args.push_back(text_dup("--exe-pre"));
+            build_args.push_back(p);
+        }
+        for (char *l : libraries) {
+            build_args.push_back(text_dup("--link"));
+            build_args.push_back(l);
+        }
+    } else if (suite->native_c && !strcmp(host.os, "windows")) {
         /* COFF objects linked as link.exe would, against the MSVC libraries on LIB */
         build_args.push_back(text_dup("--msvc"));
         /* (the helpers a compiler for the target calls are vccrt.lib, a default library of vlink) */
@@ -1385,6 +1450,7 @@ int suite_main(int argc, char **argv)
     }
     double built = port::clock_seconds();
     /* run: one process per shard */
+    run_host = &host;
     int shards = std::max(1, std::min(o.jobs, static_cast<int>(cases.size())));
     char *timeout = text_format("%d", o.timeout_milliseconds);
     common::vector<port::ChildProcess> children;

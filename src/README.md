@@ -194,6 +194,25 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   `pe-linker-internal.h`, COFF/PE constants in `include/platform/win/coff-format.h`, shared with `coff.cpp`): chosen
   when the first input is COFF x86-64 or by `-m i386pep`; ld.lld's MinGW
   command line, output byte-identical to lld's (doc/PLAN-win64.md WIN7).
+- `arch/wasm/as/`: the WebAssembly assembler (`as.cpp`: directives and data, `instructions.cpp`
+  and the opcode table, `dwarf-line.cpp`: `.file`/`.loc` to `.debug_line`), LLVM MC's text
+  syntax; `wasm::assemble_with` (`include/arch/wasm/as/wasmas.h`) is what the code generator
+  and `vasm --target=wasm32|wasm64-...` call.  Objects are byte-identical to `clang -c`
+  (`vtest vas-obj-wasm`).
+- `arch/wasm/vir/`: VIR lowered to WebAssembly in LLVM's assembly syntax: `function.cpp` (frame,
+  exceptions, locals, debug rows), `control-flow.cpp` (branches as `block` and `loop`),
+  `expression.cpp` (what is computed on the operand stack), `instructions.cpp`, `calls.cpp` (signatures, calls and tail
+  calls, variadic arguments, `setjmp`), `wide.cpp` (`__int128`, binary128, vectors) and
+  `inline-assembly.cpp`.  There is no register allocator: a value is a local.
+- `platform/wasm/`: the WebAssembly object writer (`wasm.cpp`, as MC's WasmObjectWriter) and
+  vlink's WebAssembly linker (`wasm-linker.cpp`: options, driver, messages, stub libraries;
+  `wasm-linker-input.cpp`: objects, archives, the symbol table; `wasm-linker-layout.cpp`:
+  liveness, memory, indexes, the synthetic functions; `wasm-linker-write.cpp`: the module;
+  model in `wasm-linker-internal.h`, the format's constants in
+  `include/platform/wasm/wasm-format.h`): wasm-ld's command line, chosen by `-m
+  wasm32|wasm64`, by the name `wasm-ld` or when the first input is a WebAssembly object;
+  output byte-identical to wasm-ld 24's (`vtest vlink-wasm`).  No `-r`, `-shared`, `-pie` or
+  LTO.
 - `runtime/`: vcc's run-time support library for x86_64-w64-mingw32
   (`libvccrt.a`, WIN7R; `cmake --build --preset vcc --target vccrt` runs `runtime/build.sh`, CC and
   AR as parameters, default vcc's own v++ and var: no LLVM tool): the helpers generated code calls (`__int128` division

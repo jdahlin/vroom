@@ -1,3 +1,4 @@
+//% skip when=os:emscripten why=inline assembly of x86-64 and arm64
 //% skip when=os:darwin why=its assembler names lack Mach-O's underscore
 // [dcl.asm]: asm-declarations at namespace scope, in a namespace and in a
 // linkage specification, are assembled with the translation unit.

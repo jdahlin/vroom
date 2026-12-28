@@ -151,6 +151,18 @@ The pre-commit hook and CI's `format-lint` job run them on changed files.
 - **arm64 Linux:** the same suites; natively on an arm64 host, on an Apple
   Silicon Mac in a virtual machine ([vm.sh](../src/scripts/env/linux/vm.sh)),
   or on x86-64 with `VTEST_QEMU=1` (needs `qemu-aarch64` and an aarch64 sysroot).
+- **WebAssembly (wasm32, wasm64):** `vtest SUITE --target wasm32|wasm64` for the
+  suites that build and run programs.  The programs are
+  `wasmNN-unknown-emscripten` standalone modules, linked against the
+  emscripten sysroot in `work/emscripten` and run by `work/node`, a shard's
+  modules in one node process (`src/test/rt/wasm-run.mjs`);
+  `src/scripts/fetch-testsuites.sh emscripten node` fetches both.  `--linker
+  wasm-ld` links with LLVM's linker until vlink has `-m wasm32|wasm64`.  A
+  test filters itself with the usual lines (`when=os:emscripten`,
+  `when=arch:wasm32`, `requires abi=lp64`), and `NAME.wasm32.expect` /
+  `NAME.wasm64.expect` hold another right answer.  `vtest wasm-runtime` tests
+  the sysroot, the link line and the launcher on objects clang compiled
+  ([PLAN-wasm.md](PLAN-wasm.md) W3).
 - **Windows MSVC target:** `vtest cxx-run --msvc-root DIR` under Wine, or
   `vtest --tests -L windows` when configuring found msvc-wine
   ([PLAN-msvc.md](PLAN-msvc.md)).
@@ -174,7 +186,7 @@ The pre-commit hook and CI's `format-lint` job run them on changed files.
 | ABI and exceptions | `abi`, `cxx-abi`, `eh`, `eh-lsda`, `bflayout`, `ldconst` |
 | VIR and optimization | `vir`, `vir-shape`, `vir-vectorize`, `vir-equiv`, `vir-equiv-a64`, `vir-roundtrip`, `vir-run-check`, `vir-mutate`, `vir-slots`, `vir-random`, `asm-shape`, `asm-random`, `opt-debug` |
 | x86-64 | `x86-intrinsics`, `x86-intrinsics-cxx`, `x86features`, `x86target`, `x86-leaf-frame`, `vir-x86`, `interrupt`, `host-dispatch` |
-| Assembler and linker | `vas-obj`, `vlink-dyn`, `vlink-opts`, `vlink-bad`, `vlink-pe-bad`, `vlink-msvc-cmdline`, `pic` |
+| Assembler and linker | `vas-obj`, `vas-obj-wasm`, `vlink-dyn`, `vlink-opts`, `vlink-bad`, `vlink-pe-bad`, `vlink-wasm`, `vlink-msvc-cmdline`, `pic` |
 | Debug info | `dwarf`, `cfi`, `debug-info`, `debug-values`, `debug-coverage` |
 | Diagnostics and driver | `diag`, `explain`, `onboarding`, `contracts`, `builtin-consistency` |
 | vtest itself | `vtest-self` (src/test/vtest) |
@@ -195,7 +207,7 @@ or drive something a vtest suite cannot; they are run by hand.
 
 ```
 build/linux/src/vtest --tests -L windows   # src/test/cxx/run for x86_64-pc-windows-msvc on x86-64 Linux, registered when configuring (`cmake --preset vcc`) finds Wine and an msvc-wine install (its msvcenv.sh on PATH, or -DVCC_MSVC_ROOT=DIR); by hand: `vtest cxx-run --msvc-root DIR` (vccrt.lib is `--target vccrt-msvc`); no known failures: a program of a feature the target lacks says `cxx-run-requires: os!=windows`
-build/linux/src/vtest --tests --preset packages   # (the vcc preset leaves them out: they are slow) real projects through vcpkg (packages/: manifest pinned by builtin-baseline, overlay ports and triplets, x64|arm64-linux-vcc = v++, the only triplets: no clang build): sqlite3, stockfish, openttd and v8 installed by v++, then run (stockfish's `bench` node count is checked against clang's, pinned in packages/tests.cmake).  Needs a vcpkg checkout (VCPKG_ROOT or work/vcpkg: `git clone https://github.com/microsoft/vcpkg work/vcpkg && work/vcpkg/bootstrap-vcpkg.sh -disableMetrics`); a new project is a port (ports/NAME) and a line in packages/tests.cmake; doc/HOWTO-project-bringup.md
+build/linux/src/vtest --tests --preset packages   # (the vcc preset leaves them out: they are slow) real projects through vcpkg (packages/: manifest pinned by builtin-baseline, overlay ports and triplets, x64|arm64-linux-vcc = v++; wasm32|wasm64-emscripten-vcc = emcc with v++ as its clang and vlink as its wasm-ld, registered when work/emscripten exists unpruned: `-R emscripten`; no clang build): sqlite3, stockfish, openttd and v8 installed by v++, then run (stockfish's `bench` node count is checked against clang's, pinned in packages/tests.cmake).  Needs a vcpkg checkout (VCPKG_ROOT or work/vcpkg: `git clone https://github.com/microsoft/vcpkg work/vcpkg && work/vcpkg/bootstrap-vcpkg.sh -disableMetrics`); a new project is a port (ports/NAME) and a line in packages/tests.cmake; doc/HOWTO-project-bringup.md
 cmake --preset release && cmake --build --preset release   # the tools with ThinLTO -> build/release/src: for releases and for benchmarks against other compilers (C++ about a quarter faster than the vcc preset's, same objects; doc/BUILDING.md)
 cmake --preset vcc -DVCC_LTO=-flto=thin   # any cache option of src/CMakeLists.txt (VCC_PGO, VCC_HOST_CPU, VCC_WERROR, VCC_CCACHE=OFF, ...); nothing is read from the environment
 build/linux/src/vtest --check layering   # a module includes only the modules below it, by their headers in src/include/; no I/O in common/ (doc/PLAN-layering.md); an include still to be taken out says `/* layering: ... */` on its line (<1 s)
@@ -220,6 +232,7 @@ build/linux/src/vtest cfi     # -fasynchronous-unwind-tables over src/test/vcc a
 build/linux/src/vtest dwarf   # -g line tables, aarch64 and x86-64 Linux over src/test/vcc and gcc-torture: dwarfdump --verify, .text unchanged, -c = assembling -S in process (~8 s; needs llvm-dwarfdump)
 build/linux/src/vtest onboarding   # 25 beginner C repair stories, x86-64 and arm64 targets: exact messages, JSON contracts, known gaps (src/test/onboarding; <0.1 s)
 build/linux/src/vtest vlink-bad   # corrupt objects/archives (src/test/vlink-bad): vlink, vobjcopy, vnm in process fail cleanly; under ASan: the asan CI job (<0.1 s)
+build/linux/src/vtest vlink-wasm   # WebAssembly links against wasm-ld 24's recorded answers (src/test/vlink-wasm: cases.txt, clang's objects, NAME.expect with what a loader sees of the module, or the failure and what its messages hold; --bless) and corrupt objects and archives (bad-*), in process (<0.1 s)
 build/linux/src/vtest vlink-opts   # vlink's options against ld.lld's answers (src/test/vlink-opts: inputs and lld's image hashes, program headers, stderr checked in; in process, <0.2 s)
 build/linux/src/vtest vlink-dyn  # x86-64 dynamic executables against glibc: PIE, no-PIE, -z now, -fPIC, -rdynamic --gc-sections; outputs src/test/vlink-dyn/*.expected (<1 s)
 build/linux/src/vtest interrupt|host-dispatch|x86features|x86target|opt-debug|x86-leaf-frame|vir-x86|switch-bitsets|constant-control|slot-observable|opt-rules-compile   # x86-64 and codegen contracts, in process, native programs linked by vlink against glibc (each <1 s)
@@ -249,7 +262,7 @@ vtest eh-lsda [-O L]          # the C++ tests' .gcc_except_table at -O0 as struc
 build/linux/src/vtest stress -j 6 [-k v++/]   # pathological inputs fail cleanly
 src/scripts/cxx-pp.py -j 6 [-v] [PAT]     # C++ front end phase 4 (v++ -fcxx-dump=tokens) vs clang -cc1 on clang's Preprocessor tests: tokens, diagnostics, -dM (~2 min)
 vtest --snapshot sema2            # developer-only, run rarely: records clang's error lines again (LLVM=DIR; src/scripts/sema2-oracle.py)
-build/linux/src/vtest cxx-run -j 6 [-O 0|1|2|3] [-k PAT] [--bless]   # src/test/cxx/run built by vcc's driver and vlink in one process, run, judged against NAME.expect (exit status, stdout) and, at -O0, NAME.symbols (the object's defined symbols = clang -O0's); no clang at test time; /* cxx-run-flags: F */, cxx-run-units, cxx-run-requires: cpu=; `vtest --tests -L vtest` runs it at -O0..3 with VCC_VMREG_CHECK=1 (~4 s a level)
+build/linux/src/vtest cxx-run -j 6 [-O 0|1|2|3] [-k PAT] [--bless]   # src/test/cxx/run built by vcc's driver and vlink in one process, run, judged against NAME.expect (exit status, stdout) and, at -O0, NAME.symbols (the object's defined symbols = clang -O0's); no clang at test time; /* cxx-run-flags: F */, cxx-run-units, cxx-run-requires: cpu=, os=, os!=; `vtest --tests -L vtest` runs it at -O0..3 with VCC_VMREG_CHECK=1 (~4 s a level)
 build/linux/src/vtest sema2   # clang's C++20 tests and ours: the error lines against clang's recorded ones (src/test/cxx/sema/clang-oracle.tsv); an error clang has not is one the test's expected-error names, and any other difference says `/*% differs why=... */` in the test's copy in src/test/cxx/sema2/clang, and fails when it is needed no more
 build/linux/src/vtest cxx-depfile   # C++ -MD/-MMD/-MP depfiles vs clang++'s (checked in: src/test/cxx/depfile), the job run from another directory (<0.1 s)
 cmake --build --preset vcc --target compile-commands   # build/linux/src/compile_commands.json: every compile of vcc
@@ -311,6 +324,7 @@ virtest --rules > d; virtest --equiv-dump d   # small functions for each of the 
 virtest --equiv [--passes A,B] [--seeds N] FILE... | --run [--args X,Y] FILE   # VIR's interpreter (vir/interpret.cpp, SPEC-vir.md 13): before/after the passes on N seeds; --run prints a function's log
 vtest vir-run-check -j 6 [-O L]   # the interpreter against compiled code: each suite function it runs without outside memory or calls, called natively (arm64: on an arm64 host or VTEST_QEMU=1) with the same arguments (~1 min)
 build/linux/src/vtest vas-obj   # assembler objects = clang -c's, also with -g (SHA-256 and error lines checked in: NAME.s.object, NAME.s.g.object; src/test/vas-obj, <0.2 s)
+build/linux/src/vtest vas-obj-wasm   # WebAssembly assembler objects = clang -c's (src/test/vas-obj/wasm32-*.s, wasm64-*.s; the first line has clang's flags), in process (<0.1 s)
 ```
 Fast loop while iterating (cold numbers on a loaded machine, in brackets):
 `vcc-sema.py batch` (3 s [33 s]), `vcc-diff.py batch --cmp --kernel` (3 s

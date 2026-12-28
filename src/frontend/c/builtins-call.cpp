@@ -209,6 +209,9 @@ CC_PRIVATE uint32_t builtin_library_call_build(cc::Context *c,
              n = 0;
 
     c->syms[s].val = static_cast<uint32_t>(b - cc::builtin_table_get());
+    if (!strcmp(b->name, "__builtin_abort") ||
+        !strcmp(b->name, "__builtin_exit"))
+        c->syms[s].flags |= cc::AstSymbolFlagNoreturn;
     fn = cc::node_new(c, cc::AstNodeVariable, ft, loc);
     AST_NODE(fn)->a = s;
     n = cc::node_new(c, cc::AstNodeCall, rt, loc);
@@ -580,6 +583,10 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
             return cc::builtin_x86_pcmpstr_build(c, b, &args, rt, loc);
         if (b->id == cc::CcBuiltinX86Instruction)
             return cc::builtin_x86_instruction_build(c, b, &args, rt, loc);
+        if (b->id == cc::CcBuiltinWasm)
+            return cc::builtin_wasm_build(c, b, &args, rt, loc);
+        if (b->id == cc::CcBuiltinWasmFunctionTest)
+            return cc::builtin_wasm_function_test_build(c, &args, rt, loc);
         if (b->id == cc::CcBuiltinX86Stencil)
             return cc::builtin_x86_stencil_build(c, b, &args, rt, loc);
         if (b->id == cc::CcBuiltinX86Simd)

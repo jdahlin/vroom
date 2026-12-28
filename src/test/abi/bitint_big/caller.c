@@ -1,3 +1,4 @@
+/*% skip when=os:emscripten why=clang refuses _BitInt over 128 bits on WebAssembly, and so does vcc */
 /* vcc-skip-arm64: clang refuses _BitInt over 128 bits on arm64 */
 #include <stdio.h>
 #include "big.h"

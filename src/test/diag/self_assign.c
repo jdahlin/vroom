@@ -1,6 +1,7 @@
 //% flags -Wall
 int g; struct S { int f; } s;
 #define SELF(x) x = x
+#define SAME(x) x
 void f(int p) {
 	int m = 0;
 	m = m;
@@ -9,7 +10,7 @@ void f(int p) {
 	s.f = s.f;
 	(m) = (m);
 	m = (m);
-	SELF(m);
+	SELF(m); m = SAME(m);
 	m += m;
 	volatile int v = 0; v = v;
 	int *q = &m; *q = *q;

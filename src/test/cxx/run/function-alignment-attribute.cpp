@@ -1,3 +1,4 @@
+//% skip when=os:emscripten why=a function's address is its index in the table
 /* cxx-run-flags: -std=c++20 */
 /* [ext:gnu_attributes]: aligned(N) of a function, a member template's too */
 struct Drawer {

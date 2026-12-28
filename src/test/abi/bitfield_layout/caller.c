@@ -1,3 +1,4 @@
+/*% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32 */
 /* vcc-skip-win64: 63-bit long bit-fields need LP64 (Windows is LLP64) */
 #include <stdio.h>
 #include "bf.h"

@@ -79,6 +79,9 @@ Analysed<LambdaRules::Captured> LambdaRules::by_copy(Location at, Type declared,
         return Captured{.type = type, .value = value};
     if (Checked complete = TemplateRules(context).complete(type); !complete)
         return complete.failure();
+    if (type.is_externref())
+        return context.ill_formed(at, "impl.clang",
+                                  "cannot capture WebAssembly reference");
     if (!type.is_complete())
         return context.ill_formed(at, "expr.prim.lambda.capture",
                                   "by-copy capture of variable with "

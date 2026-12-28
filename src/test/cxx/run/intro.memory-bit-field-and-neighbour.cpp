@@ -1,3 +1,4 @@
+//% skip when=os:emscripten why=starts a thread, which a module built without -pthread cannot
 /* cxx-run-requires: os!=windows */
 /* [intro.memory]/3: a bit-field and the member after it are two memory
    locations, as are two bit-fields that one of width zero separates: a store

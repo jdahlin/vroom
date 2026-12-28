@@ -1,0 +1,43 @@
+wasm_externref_cxx.cpp:4:19: error: field has sizeless type '__externref_t' [class.mem]
+    4 |     __externref_t field;
+      |                   ^
+wasm_externref_cxx.cpp:6:15: error: pointer to WebAssembly reference type is not allowed [impl.clang]
+    6 | __externref_t *pointer;
+      |               ^
+wasm_externref_cxx.cpp:10:24: error: array has sizeless element type '__externref_t' [impl.clang]
+   10 |     __externref_t array[3];
+      |                        ^
+wasm_externref_cxx.cpp:11:21: error: cannot take address of WebAssembly reference [impl.clang]
+   11 |     void *address = &reference;
+      |                     ^
+wasm_externref_cxx.cpp:12:5: error: cannot pass expression of type '__externref_t' to variadic function [expr.call]
+   12 |     variadic(1, reference);
+      |     ^
+wasm_externref_cxx.cpp:13:19: error: invalid operands to binary expression ('__externref_t' and '__externref_t') [expr.compound]
+   13 |     if (reference == reference)
+      |                   ^
+wasm_externref_cxx.cpp:14:23: error: invalid application of 'sizeof' to sizeless type '__externref_t' [expr.sizeof]
+   14 |         return sizeof reference;
+      |                       ^
+wasm_externref_cxx.cpp:15:12: error: C-style cast from '__externref_t' to 'int' is not allowed [expr.cast]
+   15 |     return (int)reference;
+      |            ^
+wasm_externref_cxx.cpp:17:26: error: reference to WebAssembly reference type is not allowed [impl.clang]
+   17 | void byref(__externref_t &r);
+      |                          ^
+wasm_externref_cxx.cpp:18:35: error: cannot capture WebAssembly reference [impl.clang]
+   18 | auto l(__externref_t a) { return [a] { return a; }; }
+      |                                   ^
+wasm_externref_cxx.cpp:20:57: error: cannot initialize a variable of type '__externref_t' with an rvalue of type 'int' [dcl.init]
+   20 | __externref_t init() { __externref_t x{}; __externref_t y = 0; return __externref_t(); }
+      |                                                         ^
+wasm_externref_cxx.cpp:21:11: error: allocation of sizeless type '__externref_t' [expr.new]
+   21 | auto *n = new __externref_t;
+      |           ^
+wasm_externref_cxx.cpp:22:29: error: cannot throw a WebAssembly reference type [except.throw]
+   22 | void thr(__externref_t a) { throw a; }
+      |                             ^
+wasm_externref_cxx.cpp:23:10: error: invalid application of 'alignof' to sizeless type '__externref_t' [expr.alignof]
+   23 | int al = alignof(__externref_t);
+      |          ^
+14 errors generated.

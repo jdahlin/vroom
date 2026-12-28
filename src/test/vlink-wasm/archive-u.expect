@@ -1,0 +1,23 @@
+custom name
+custom producers
+custom target_features
+data .data at 65536, 4 bytes
+export function _start () -> ()
+export function go () -> (i32)
+export memory memory
+feature +bulk-memory
+feature +bulk-memory-opt
+feature +call-indirect-overlong
+feature +multivalue
+feature +mutable-globals
+feature +nontrapping-fptoint
+feature +reference-types
+feature +sign-ext
+function _start () -> ()
+function go () -> (i32)
+function lib_get () -> (i32)
+function lib_twice () -> (i32)
+memory 2..
+module name archive-u.wasm
+producer processed-by Ubuntu clang 23.1.8 (++20261215074230+8bd1f7f0e771-1~exp1~20261215074251.108)
+table funcref 1..1

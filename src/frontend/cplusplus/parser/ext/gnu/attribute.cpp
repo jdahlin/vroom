@@ -67,15 +67,18 @@ bool Parser::at_gnu_attribute(unsigned ahead)
     ExtensionKeyword k = extension_keyword_of(peek(ahead));
     return k == ExtensionKeyword::Attribute ||
            k == ExtensionKeyword::Declspec ||
-           k == ExtensionKeyword::CallingConvention;
+           k == ExtensionKeyword::CallingConvention ||
+           k == ExtensionKeyword::Noreturn;
 }
 
 NodeIndex Parser::gnu_attribute_specifier()
 {
     if (at(ExtensionKeyword::Declspec))
         return microsoft_declspec();
-    if (at(ExtensionKeyword::CallingConvention)) {
-        /* [ext:microsoft_calling_convention] the keyword is the attribute */
+    if (at(ExtensionKeyword::CallingConvention) ||
+        at(ExtensionKeyword::Noreturn)) {
+        /* [ext:microsoft_calling_convention], [ext:clang_c11_keywords] the
+           keyword is the attribute */
         size_t specifier_mark = begin_node(), attribute_mark = begin_node();
         TokenIndex keyword = position;
         add_token();

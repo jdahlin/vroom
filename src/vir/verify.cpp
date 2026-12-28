@@ -79,7 +79,7 @@ static const char *verify_opcode_name(const vir::Insn *in)
 static bool verify_type_is_value(vir::Type ty)
 {
     return (ty >= vir::Type::I32 && ty <= vir::Type::Ptr) ||
-           vir::type_is_vector(ty);
+           vir::type_is_vector(ty) || ty == vir::Type::Externref;
 }
 
 bool operand_type_fits(uint32_t k, vir::Type ty, vir::Type rty)
@@ -167,10 +167,13 @@ static const char *verify_signature_check(const vir::Function *f, uint32_t off)
                 return "a register group has 1 to 8 pieces";
             for (uint32_t i = 0; i < 4; i++)
                 if ((i < n) != (VIR_GROUP_CLASS(w0, i) != vir::VirClassNone) ||
-                    VIR_GROUP_CLASS(w0, i) > vir::VirClassV512)
+                    VIR_GROUP_CLASS(w0, i) > vir::VirClassExternref)
                     return "the piece classes do not match the piece count";
             if ((VIR_GROUP_FLAGS(w0) & vir::GROUP_SECOND_WORD) && n != 1)
                 return "a second word is one piece";
+            if ((VIR_GROUP_FLAGS(w0) & vir::GROUP_SIMD) &&
+                (n != 1 || VIR_GROUP_CLASS(w0, 0) != vir::VirClassV128))
+                return "a simd group is one v128 piece";
         } else if (k == vir::VirGroupMem) {
             if (n || VIR_GROUP_SIZE(w1) == 0)
                 return "a memory group has a size and no pieces";
@@ -202,6 +205,8 @@ static vir::Type verify_class_type(uint32_t cl, vir::Type integer)
         return vir::Type::I64x4;
     case vir::VirClassV512:
         return vir::Type::I64x8;
+    case vir::VirClassExternref:
+        return vir::Type::Externref;
     default:
         return integer;
     }
@@ -677,8 +682,11 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
         else if (op == vir::Op::Ext)
             vt = opty[0], vir_alloc_checker = true;
         if (vir_alloc_checker) {
-            const uint32_t sz =
+            uint32_t sz =
                 vir::type_lane_size(vt); /* (a vector's width is its lanes') */
+            /* (wasm32: a pointer in memory is four bytes) */
+            if (vt == vir::Type::Ptr && f->target == vir::Target::Wasm32)
+                sz = 4;
             bool fp = vt == vir::Type::F32 || vt == vir::Type::F64 ||
                       vt == vir::Type::Ptr || vir::type_is_vector(vt);
 

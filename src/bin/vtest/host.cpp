@@ -125,7 +125,8 @@ static bool msvc_environment_set(const char *root)
     return true;
 }
 
-void host_probe(Host *h, const char *argv0, const char *msvc_root)
+void host_probe(Host *h, const char *argv0, const char *msvc_root,
+                const char *target)
 {
     port::HostMachine machine;
     port::host_machine(&machine);
@@ -164,6 +165,10 @@ void host_probe(Host *h, const char *argv0, const char *msvc_root)
         if (cut)
             *cut = 0;
         h->source_root = copy;
+    }
+    if (target) { /* --target wasm32|wasm64: nothing of this host's C runtime */
+        host_probe_wasm(h, target);
+        return;
     }
     /* VTEST_QEMU=1 on another CPU: the arm64 target, its images run by qemu-aarch64 against the cross sysroot */
     const char *want_qemu = getenv("VTEST_QEMU");
@@ -308,6 +313,8 @@ void host_probe(Host *h, const char *argv0, const char *msvc_root)
 
 bool host_has_native_runtime(const Host &h)
 {
+    if (h.wasm_bits) /* the sysroot's libraries and a node to run the modules */
+        return h.wasm_lib && h.node;
     if (!strcmp(h.os, "darwin"))
         return true; /* libSystem is the linker's own business */
     return (!strcmp(h.cpu, "x86_64") || !strcmp(h.cpu, "aarch64")) &&
@@ -327,7 +334,8 @@ bool host_runs_native_c(const Host &h)
 
 bool host_has_runtime(const Host &h)
 {
-    return !strcmp(h.cpu, "x86_64") && host_has_native_runtime(h);
+    return !h.wasm_bits && !strcmp(h.cpu, "x86_64") &&
+           host_has_native_runtime(h);
 }
 
 } // namespace vtest_suite

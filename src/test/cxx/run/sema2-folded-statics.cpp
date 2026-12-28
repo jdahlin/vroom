@@ -1,3 +1,4 @@
+//% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32
 /* cxx-run-flags: -std=c++20 */
 /* [impl.clang]: an object of static storage duration that no constant
    expression initializes is data when its initializer folds: numbers as

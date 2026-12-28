@@ -1,3 +1,4 @@
+/*% skip when=os:emscripten why=no file system in a standalone WebAssembly module (nothing to reopen or remove) */
 /* Native file-I/O ABI: freopen returns a full-width FILE pointer; fscanf
    reads through that returned stream. Bare-metal RT has no file-I/O backend. */
 #include <stdio.h>

@@ -1,3 +1,4 @@
+/*% skip when=os:emscripten why=no tail calls without the tail-call feature, which is not in the default set: the chains overflow the stack (clang 23 too) */
 /* __attribute__((musttail)): every call here is a jump.  Each chain is deep enough to overflow the
    stack many times over if any link were an ordinary call. */
 #include <stdio.h>

@@ -32,6 +32,8 @@ bool target_meets(const char *source)
         return true;
     if (!strncmp(needs, "cpu=", 4))
         return !strcmp(needs + 4, "x86_64");
+    if (!strncmp(needs, "os=", 3))
+        return !strcmp(needs + 3, "windows");
     return strcmp(needs, "os!=windows") != 0;
 }
 

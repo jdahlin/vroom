@@ -400,8 +400,7 @@ void Lowering::destroy(Type type, Value at, FunctionBuilder &b)
         Value bytes = object_bytes(element.as_class()->where(), type, b);
         if (back_end.exceptions() && destruction_throws(*element.as_class())) {
             Value extent = b.slot(8, 8);
-            b.store({.address = extent, .scalar = Scalar::Ptr, .align = 8},
-                    b.offset(at, bytes));
+            b.store(pointer_place(extent), b.offset(at, bytes));
             destroy_elements(*element.as_class(), at, extent, b);
             return;
         }
@@ -415,7 +414,7 @@ void Lowering::destroy(Type type, Value at, FunctionBuilder &b)
     /* [except.ctor]/3: the others are destroyed when one throws */
     if (back_end.exceptions() && destruction_throws(*element.as_class())) {
         Value extent = b.slot(8, 8);
-        b.store({.address = extent, .scalar = Scalar::Ptr, .align = 8},
+        b.store(pointer_place(extent),
                 element_address(at, array.bound() * size, b));
         destroy_elements(*element.as_class(), at, extent, b);
         return;
@@ -437,7 +436,7 @@ Optional<Value> Lowering::guard_elements(Type element, Value at,
         return none_value;
     element = element.element_type();
     Value extent = b.slot(8, 8);
-    b.store({.address = extent, .scalar = Scalar::Ptr, .align = 8}, at);
+    b.store(pointer_place(extent), at);
     live.append({.of = element,
                  .at = at,
                  .kind = LiveObject::Kind::Elements,
@@ -731,9 +730,8 @@ void Lowering::initialize_aggregate(Expression aggregate, Value at,
         /* [dcl.init.list]/5: the array's end */
         if (pointers && element->initializer == aggregate.argument(1)) {
             Type to = element->member->type().as_pointer()->pointee();
-            Value begin =
-                b.load({.address = first, .scalar = Scalar::Ptr, .align = 8});
-            b.store({.address = place, .scalar = Scalar::Ptr, .align = 8},
+            Value begin = b.load(pointer_place(first));
+            b.store(pointer_place(place),
                     element_address(begin,
                                     aggregate.argument(1).value().low *
                                         context.layout(to)->size,

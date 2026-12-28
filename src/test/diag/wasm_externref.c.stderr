@@ -1,0 +1,29 @@
+wasm_externref.c:4:19: error: field has sizeless type '__externref_t'
+    4 |     __externref_t field;
+      |                   ^
+wasm_externref.c:6:23: error: pointer to WebAssembly reference type is not allowed
+    6 | __externref_t *pointer;
+      |                       ^
+wasm_externref.c:10:25: error: array has sizeless element type '__externref_t'
+   10 |     __externref_t array[3];
+      |                         ^
+wasm_externref.c:11:21: error: cannot take address of WebAssembly reference
+   11 |     void *address = &reference;
+      |                     ^
+wasm_externref.c:12:17: error: cannot pass expression of type '__externref_t' to variadic function
+   12 |     variadic(1, reference);
+      |                 ^
+wasm_externref.c:13:19: warning: self-comparison always evaluates to true [-Wtautological-compare]
+   13 |     if (reference == reference)
+      |                   ^
+      = help: both sides are the same variable: was another one meant?
+wasm_externref.c:13:19: error: invalid operands to binary expression ('__externref_t' and '__externref_t')
+   13 |     if (reference == reference)
+      |         ~~~~~~~~~ ^  ~~~~~~~~~
+wasm_externref.c:14:16: error: invalid application of 'sizeof' to sizeless type '__externref_t'
+   14 |         return sizeof reference;
+      |                ^
+wasm_externref.c:15:17: error: operand of type '__externref_t' where arithmetic or pointer type is required
+   15 |     return (int)reference;
+      |                 ^~~~~~~~~
+1 warning and 8 errors generated.

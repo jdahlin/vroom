@@ -125,6 +125,17 @@ VPRIV bool virbuild_function_finish(CodegenContext *e)
     return virbuild_joins_store(e) && !vir::is_failed();
 }
 
+/* whether a target's own row is of the target compiled for */
+static bool virbuild_pass_is_of_target(const CodegenContext *e,
+                                       const struct VirbuildPass *p)
+{
+    if ((p->flags & VirbuildPassFlagTargetX64) &&
+        CODEGEN_IS_X64(e->compile_context))
+        return true;
+    return (p->flags & VirbuildPassFlagTargetWasmSimd) &&
+           virbuild_has_wasm_simd(e);
+}
+
 /* the rows of the table (pass-table.c) from first_row up to end_row in order; with -fvir-passes given, through the instrumented
    step (timing, leaving out, checking); false: the function cannot go through VIR (V->why) */
 VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
@@ -166,8 +177,8 @@ VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
         if ((p->flags & VirbuildPassFlagIfPreviousChanged) && !last)
             continue;
         /* (a function with a target's instructions is not inlined) */
-        if ((p->flags & VirbuildPassFlagTargetX64) &&
-            (e->reduces_functions || !CODEGEN_IS_X64(e->compile_context))) {
+        if ((p->flags & VirbuildPassFlagsTarget) &&
+            (e->reduces_functions || !virbuild_pass_is_of_target(e, p))) {
             if (p->flags & VirbuildPassFlagTargetAsked)
                 last = false;
             continue;
@@ -187,7 +198,7 @@ VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
         }
         if (!(p->flags &
               (VirbuildPassFlagIfPreviousChanged | VirbuildPassFlagPassesLast |
-               VirbuildPassFlagTargetX64)) ||
+               VirbuildPassFlagsTarget)) ||
             (p->flags & VirbuildPassFlagTargetAsked))
             last =
                 changed || ((p->flags & VirbuildPassFlagWithPrevious) && last);

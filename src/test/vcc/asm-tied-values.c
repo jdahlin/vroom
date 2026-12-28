@@ -1,3 +1,4 @@
+/*% skip when=os:emscripten why=inline assembly of x86-64 and arm64 */
 /* A tied input ("0") that is a struct, a union, a float or an __int128 is in
    its output's register by value; "X" and "g" of a value in no register are
    its bytes in memory. */

@@ -1,3 +1,4 @@
+//% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32
 /* cxx-run-flags: -std=c++20 -w */
 /* [expr.add], [impl.clang]: arithmetic on a pointer cast to a type the storage was not declared with, in the initializer of
    a variable of static storage duration */

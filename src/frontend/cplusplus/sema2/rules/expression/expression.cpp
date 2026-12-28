@@ -1276,6 +1276,10 @@ ExpressionRules::built_in_address_or_indirection(Location at, bool star,
             return context.ill_formed(operand.where(), "expr.unary.op",
                                       "the address of an rvalue");
         }
+        if (operand.type().is_externref())
+            return context.ill_formed(at, "impl.clang",
+                                      "cannot take address of WebAssembly "
+                                      "reference");
         /* [class.bit]/3: "The address-of operator & shall not be applied
            to a bit-field" */
         if (designates_bit_field(operand))
@@ -1500,9 +1504,12 @@ Analysed<Expression> ExpressionRules::primary_token(SyntaxElement token)
     /* [impl.gnu]: __null, an integer zero of the pointer's width and so
        a null pointer constant */
     if (context.spells(token, "__null")) {
-        FundamentalType type = FundamentalType::LongInt;
-        if (context.width(type) != 64)
-            type = FundamentalType::LongLongInt;
+        const uint64_t width = context.pointer_layout().size * 8;
+        FundamentalType type = FundamentalType::LongLongInt;
+        if (context.width(FundamentalType::LongInt) == width)
+            type = FundamentalType::LongInt;
+        if (context.width(FundamentalType::Int) == width)
+            type = FundamentalType::Int;
         return new (context) LiteralExpression(token, Type::fundamental(type),
                                                0, LiteralCategory::Integer);
     }

@@ -19,6 +19,8 @@ void c_native_flags(const Host &h, const Options &o,
                     bool lenient = true, bool run = true);
 /* (run: the program runs on this host, so Windows compiles it for its own target; false: code generation for Linux) */
 void runtime_source_add(const Host &h, Case *c);
+/* -fwasm-exceptions on a wasm target (--target), nothing elsewhere */
+void wasm_target_flags(const Host &h, common::vector<char *> *flags);
 /* the C++ support of src/test/rt/cxx-native.c, compiled into the program (suite-cxx-run.cpp) */
 void cxx_runtime_add_to(const Host &h, Case *c);
 

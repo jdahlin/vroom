@@ -1018,7 +1018,7 @@ VPRIV CodegenValue virbuild_soft_cvt(CodegenContext *e, CodegenValue v,
         int size = virbuild_walk_type_size(c, to);
         bool sgn = virbuild_walk_type_is_signed(c, to);
         int helper = 0;
-        cc::AstQualifiedType rt = primitive(cc::AstTypeLong);
+        cc::AstQualifiedType rt = primitive(cc::AstTypeLongLong);
         if (size == 8) {
             if (sgn) {
                 helper = CodegenLibraryFixtfdi;
@@ -1074,10 +1074,10 @@ VPRIV CodegenValue virbuild_soft_cvt(CodegenContext *e, CodegenValue v,
         if (size == 8) {
             if (sgn) {
                 helper = CodegenLibraryFloatditf;
-                at = primitive(cc::AstTypeLong);
+                at = primitive(cc::AstTypeLongLong);
             } else {
                 helper = CodegenLibraryFloatunditf;
-                at = primitive(cc::AstTypeUnsignedLong);
+                at = primitive(cc::AstTypeUnsignedLongLong);
             }
             x = virbuild_register_read(e, r, vir::Type::I64);
         } else if (size == 4 && !sgn) {

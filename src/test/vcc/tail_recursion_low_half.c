@@ -2,17 +2,17 @@
    the result, so that the recursion is no loop with a sum. */
 void abort(void);
 
-__attribute__((noinline)) unsigned long sum(unsigned long n, unsigned long x)
+__attribute__((noinline)) unsigned long long sum(unsigned long long n, unsigned long long x)
 {
     if (!n)
-        return 1ul << 40;
+        return 1ull << 40;
     return x + (unsigned)sum(n - 1, x + 1);
 }
 
-__attribute__((noinline)) unsigned long mix(unsigned long n, unsigned long x)
+__attribute__((noinline)) unsigned long long mix(unsigned long long n, unsigned long long x)
 {
     if (!n)
-        return ~0ul << 4;
+        return ~0ull << 4;
     return x ^ (unsigned)mix(n - 1, x + 1);
 }
 

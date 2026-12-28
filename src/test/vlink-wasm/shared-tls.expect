@@ -1,0 +1,15 @@
+failed
+says pic-tls32.o
+says et
+says operator new(unsigned long)
+says g()
+says __cpp_exception
+says __wasm_lpad_context
+says _Unwind_CallPersonality
+says __cxa_begin_catch
+says __cxa_end_catch
+says __cxa_allocate_exception
+says S::~S()
+says __cxa_throw
+says typeinfo for int
+says vtable for __cxxabiv1::__class_type_info

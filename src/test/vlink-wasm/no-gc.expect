@@ -1,0 +1,35 @@
+custom name
+custom producers
+custom target_features
+data .data at 65552, 40 bytes
+data .rodata at 65536, 6 bytes
+elements at 1
+export function _start () -> ()
+export function run (i32) -> (i32)
+export memory memory
+feature +bulk-memory
+feature +bulk-memory-opt
+feature +call-indirect-overlong
+feature +multivalue
+feature +mutable-globals
+feature +nontrapping-fptoint
+feature +reference-types
+feature +sign-ext
+function __wasm_call_ctors () -> ()
+function _start () -> ()
+function add (i32 i32) -> (i32)
+function init () -> ()
+function init_early () -> ()
+function msg () -> (i32)
+function msg2 () -> (i32)
+function pick (i32) -> (i32)
+function run (i32) -> (i32)
+function sub (i32 i32) -> (i32)
+function unused_function (i32) -> (i32)
+function weak_default () -> (i32)
+function weak_default () -> (i32)
+memory 2..
+module name no-gc.wasm
+producer processed-by Ubuntu clang 23.1.8 (++20261215074230+8bd1f7f0e771-1~exp1~20261215074251.108)
+table entries 2
+table funcref 3..3

@@ -8,6 +8,9 @@
  */
 #pragma once
 
+#include <string.h>
+
+#include "frontend/cplusplus/hash-table.h"
 #include "../../model/type.h"
 #include "../../storage/constant-address.h"
 
@@ -334,6 +337,58 @@ class ConstantMemory
         numbers.clear();
     }
 
+    /* A target whose pointer has fewer bytes than a ConstantAddress (wasm32,
+       four): an object's bytes hold, in a pointer's place, the number the
+       address has in a table, 0 the null pointer's.  Equal addresses have
+       one number, so that bytes are equal where the values are; a pointer
+       to data member, whose value has an offset above 32 bits, is held so
+       too.  (The table lasts as the kept blocks do, whose bytes name it.) */
+    void narrow_addresses()
+    {
+        narrow = true;
+    }
+    /* what an object's bytes hold of the address or member `value` */
+    uint64_t held_address(uint64_t value)
+    {
+        if (!narrow || !value)
+            return value;
+        auto [at, added] = narrow_numbers.try_emplace(value, 0U);
+        if (added) {
+            narrow_values.append(value);
+            at->second = narrow_values.size();
+        }
+        return at->second;
+    }
+    /* the address or member an object's bytes hold as `held` */
+    uint64_t address_held(uint64_t held) const
+    {
+        auto number = static_cast<uint32_t>(held);
+        if (!narrow || !number || number > narrow_values.size())
+            return held;
+        return narrow_values[number - 1];
+    }
+
+    /* the bytes a pointer has in an object */
+    uint32_t address_bytes() const
+    {
+        if (narrow)
+            return 4;
+        return 8;
+    }
+    /* the address the pointer at `bytes` of an object is */
+    uint64_t address_at(const uint8_t *bytes) const
+    {
+        uint64_t held = 0;
+        memcpy(&held, bytes, address_bytes());
+        return address_held(held);
+    }
+    /* ... given `value` */
+    void hold_address(uint8_t *bytes, uint64_t value)
+    {
+        uint64_t held = held_address(value);
+        memcpy(bytes, &held, address_bytes());
+    }
+
     /* one evaluation inside another (a variable's initializer) leaves the
        serials alone; the outermost starts them again */
     uint32_t evaluations = 0;
@@ -386,6 +441,9 @@ class ConstantMemory
     OwnedArray<uint64_t> numbers;
     OwnedArray<uint8_t> lifetimes;
     OwnedArray<StoredType> type_infos;
+    bool narrow = false;
+    OwnedArray<uint64_t> narrow_values;
+    unordered_map<uint64_t, uint32_t> narrow_numbers;
 };
 
 } // namespace cplusplus::sema2

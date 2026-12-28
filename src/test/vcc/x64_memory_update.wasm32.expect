@@ -1,0 +1,13 @@
+vtest-expect exit=0
+b8 a45c5af2
+b8 79ac5e7e
+b16 bad2cf77
+b16 9ff1cc02
+b32 2ee40106
+b32 118c3ca9
+b64 13258489
+b64 8fe48b97
+b64w 32257379
+narrow e4ce053a
+field 1 fffffffe 4 1 fffc fff9 4
+wider 7 79

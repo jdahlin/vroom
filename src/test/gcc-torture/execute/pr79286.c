@@ -1,3 +1,4 @@
+/*% skip when=arch:wasm32 why=an address past the 4 GiB there are (wasm-ld aborts on it) */
 int a = 0, c = 0;
 static int d[][8] = {};
 

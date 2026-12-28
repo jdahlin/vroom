@@ -1,3 +1,4 @@
+//% skip when=os:emscripten why=WebAssembly has no _Float16 or __bf16 (clang refuses them)
 /* __int128, long double and the half types, which the direct VIR builder
    passes, returns and copies (their arithmetic is not built yet) */
 extern "C" int printf(const char *, ...);

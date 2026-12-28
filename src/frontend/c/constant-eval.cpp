@@ -12,6 +12,17 @@
 namespace cc
 {
 
+/* an integer of type T holds a relocated address (clang: a wider one of a
+   32-bit target is no constant) */
+static bool holds_address(cc::Context *c, cc::AstQualifiedType t)
+{
+    const uint64_t size = cc::type_size(c, t);
+
+    if (CC_ILP32(c))
+        return size == CC_PTRSIZE(c);
+    return size >= CC_PTRSIZE(c);
+}
+
 static common::IntegerType constant_integer_type(cc::Context *c,
                                                  cc::AstQualifiedType t)
 {
@@ -26,6 +37,8 @@ CC_PRIVATE I128 constant_truncate(cc::Context *c, I128 v,
 
     if (k == cc::AstTypeBool)
         return v != 0;
+    if (k == cc::AstTypePointer && cc::type_size(c, t) == 4)
+        return static_cast<I128>(static_cast<uint32_t>(v));
     if (k == cc::AstTypePointer)
         return static_cast<I128>(static_cast<uint64_t>(v));
     return common::integer_extend(cc::constant_integer_type(c, t),
@@ -1200,7 +1213,7 @@ CC_PRIVATE bool constant_eval(cc::Context *c, uint32_t n, cc::Value *v)
             v->ice = false;
             if (a.kind == cc::CcValueInteger)
                 v->i = cc::constant_truncate(c, a.i, to);
-            else if (cc::type_size(c, to) < 8)
+            else if (!holds_address(c, to))
                 return false;
             return true;
         case cc::AstCastIntegerToPointer:
@@ -1315,9 +1328,9 @@ CC_PRIVATE bool constant_eval(cc::Context *c, uint32_t n, cc::Value *v)
                        static_cast<I128>(cc::pointer_element_size(c, lt));
                 return true;
             }
-            /* an address cast to a 64-bit integer, plus or minus an integer: a relocation */
+            /* an address cast to an integer of its size, plus or minus an integer: a relocation */
             if ((op == lex::LexTokenPlus || op == lex::LexTokenMinus) &&
-                cc::type_size(c, x->ty) == 8 &&
+                cc::type_size(c, x->ty) == CC_PTRSIZE(c) &&
                 ((a.kind == cc::CcValueAddress &&
                   b.kind == cc::CcValueInteger) ||
                  (op == lex::LexTokenPlus && a.kind == cc::CcValueInteger &&

@@ -445,7 +445,8 @@ char *directive_unmet(const DirectiveSpec &spec, const Host &h,
             have = level_digit(o);
         else
             have = choose_text(strstr(h.native_triple, "windows") != nullptr,
-                               "llp64", "lp64");
+                               "llp64",
+                               choose_text(h.wasm_bits == 32, "ilp32", "lp64"));
         if (!in_list(r.values, have))
             return text_format("requires %s=%s, this is %s", r.key, r.values,
                                have);

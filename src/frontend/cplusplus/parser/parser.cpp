@@ -104,6 +104,12 @@ Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
                          tokens.files.identifiers.intern(name, strlen(name)) +
                              1,
                          NameKind::TypeName);
+    /* ... and WebAssembly's reference type */
+    if (behavior.wasm)
+        names.declare_in(DeclaredNames::global_namespace,
+                         tokens.files.identifiers.intern("__externref_t", 13) +
+                             1,
+                         NameKind::TypeName);
     /* ... and of -fms-compatibility, as MSVC's */
     if (behavior.microsoft_compatibility)
         names.declare_in(DeclaredNames::global_namespace,

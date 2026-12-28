@@ -266,7 +266,8 @@ VPRIV void virbuild_eh_pads(CodegenContext *e)
                 e, r,
                 virbuild_variable_read(e, VIRBUILD_EXCEPTION_VARIABLE, run[m],
                                        vir::Type::Ptr));
-            virbuild_store(e, r, &var, 8);
+            virbuild_store(e, r, &var,
+                           static_cast<int>(codegen_type_size(c, c->t_size)));
             virbuild_tfree(e, r);
             for (uint32_t i = 0; i < count && !all; i++) {
                 uint32_t target =

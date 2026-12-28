@@ -1,10 +1,12 @@
 # The premerge jobs' container image (.github/ci/Dockerfile): Debian 13 with clang,
 # qemu and the rest of .github/ci/setup-debian.sh already installed, so that no job
 # installs from apt.llvm.org or Debian.  Tagged by .github/ci/image-tag.sh (a hash of
-# the Dockerfile, the setup script and the llvm-mingw pin):
+# the Dockerfile, the setup script and the pins of llvm-mingw, emscripten and node):
 #
 #   ghcr.io/OWNER/vroom-ci:TAG-arm64   base, for arm64.yml
 #   ghcr.io/OWNER/vroom-ci:TAG-amd64   base, for x86.yml
+#   ghcr.io/OWNER/vroom-ci:TAG-amd64-wasm   ... and node and emscripten's sysroot,
+#                                      for x86.yml's wasm job
 #   (VARIANT=win64 adds Wine and llvm-mingw; win64.yml is manual-only and
 #   installs in debian:trixie itself, so no job builds that variant now)
 #
@@ -31,6 +33,7 @@ jobs:
         include:
           - { variant: arm64, os: ubuntu-24.04-arm, arg: base }
           - { variant: amd64, os: ubuntu-24.04, arg: base }
+          - { variant: amd64-wasm, os: ubuntu-24.04, arg: wasm }
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
     steps:

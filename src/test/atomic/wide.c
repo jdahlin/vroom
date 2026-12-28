@@ -1,3 +1,4 @@
+/*% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32 */
 /* Hosted Linux regression: v++ -std=c2y -S, target C driver -pthread -latomic.
  * Run natively or under qemu-aarch64 -L /usr/aarch64-linux-gnu.
  * Whole-object snapshots and CAS must agree with other libatomic callers. */

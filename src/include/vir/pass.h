@@ -154,6 +154,8 @@ struct PassContext {
     bool calls_sqrt; /* -O0: a sqrt that may set errno stays a call */
     /* what a pass that makes one access of several may not make */
     bool no_vectors; /* -mgeneral-regs-only, -mno-sse */
+    bool
+        shuffles_any_bytes; /* one instruction does any Vshuffle (WebAssembly) */
     uint32_t
         vector_bytes; /* the widest vector the function may use; 0: not said, 16 */
     /* the accumulators vectorize spreads an integer sum over: 1 (0 too), 2 or 4 */
@@ -352,7 +354,8 @@ bool slot_address_loads_run(vir::Function *f, vir::PassContext *ctx);
 bool constant_division_run(vir::Function *f, vir::PassContext *ctx);
 /* a division of 16-bit lanes is a product, or lane by lane (vir/pass/lane-division.cpp) */
 bool lane_division_run(vir::Function *f, vir::PassContext *ctx);
-/* a vector of the lanes of others is a shuffle (vir/pass/lane-moves.cpp; x86-64) */
+/* a vector of the lanes of others is a shuffle (vir/pass/lane-moves.cpp; x86-64,
+   WebAssembly) */
 bool lane_moves_run(vir::Function *f, vir::PassContext *ctx);
 /* a vector of constants stored in pieces is `vconst` (vir/pass/vector-constants.cpp; x86-64) */
 bool vector_constants_run(vir::Function *f, vir::PassContext *ctx);

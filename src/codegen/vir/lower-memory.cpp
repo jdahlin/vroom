@@ -1,6 +1,7 @@
 /* The walker's lowering interface for memory: frame slots, loads and stores, locals. */
 #include <algorithm>
 #include <array>
+#include "arch/wasm/features.h"
 #include "common/literal.h"
 #include "../walk/walk.h"
 #include "../walk/proto.h"
@@ -470,6 +471,9 @@ VPRIV void virbuild_load(CodegenContext *e, int rd, const CodegenLvalue *l,
         size = 4, ty = vir::Type::F32;
         a = virbuild_address_make(e, l, 4, &slot, &rel);
     }
+    if (size == 8 && slot != VIRBUILD_BLOCK_NONE &&
+        context->slots[slot].externref_written)
+        ty = vir::Type::Externref;
     v = virbuild_insn_append(
         e, vir::Op::Load, ty,
         virbuild_memory_flags_make(size, l->align, !f && sgn && size < 8) |
@@ -493,6 +497,8 @@ static vir::Type virbuild_store_type(CodegenContext *e, uint32_t v, int size)
         }
         return vir::Type::Void;
     }
+    if (t == vir::Type::Externref)
+        return t;
     if (size == 8) {
         if (t == vir::Type::Ptr) {
             return vir::Type::Ptr;
@@ -518,7 +524,8 @@ VPRIV void virbuild_store(CodegenContext *e, int rs, const CodegenLvalue *l,
     if (l->kind == CodegenLvalueVariable) {
         vir::Type lt = virbuild_lvalue_type(e, l);
 
-        if (lt == vir::Type::F32 || lt == vir::Type::F64)
+        if (lt == vir::Type::F32 || lt == vir::Type::F64 ||
+            lt == vir::Type::Externref)
             v = virbuild_value_convert(e, v, lt);
         else {
             vir::Type selected{};
@@ -562,6 +569,8 @@ VPRIV void virbuild_store(CodegenContext *e, int rs, const CodegenLvalue *l,
             (fw || size == 8))
             context->slots[slot].float32_written =
                 fw; /* (what a load of the word into a float name reads back) */
+        if (slot != VIRBUILD_BLOCK_NONE)
+            context->slots[slot].externref_written = ty == vir::Type::Externref;
     }
     v = virbuild_value_convert(e, v, ty);
     {
@@ -930,6 +939,14 @@ VPRIV vir::Type virbuild_wide_type(CodegenContext *e, uint64_t bytes)
     return type;
 }
 
+VPRIV bool virbuild_has_wasm_simd(const CodegenContext *e)
+{
+    const cc::Unit *c = e->compile_context;
+
+    return CODEGEN_IS_WASM(c) &&
+           (c->o->wasm_features & ::wasm::FeatureSimd128) != 0;
+}
+
 /* a copy one of whose sides is a volatile object: loads and stores of words, then of
    the 4, 2 and 1 bytes left, that side's volatile, which no pass drops as it does
    a memcpy into a slot that nothing reads.  A larger one is a volatile memcpy */
@@ -987,7 +1004,7 @@ VPRIV void virbuild_copy(CodegenContext *e, int rdst, int rsrc, uint64_t n)
     vir::Type wide = virbuild_wide_type(e, n);
 
     if ((n == 16 || wide != vir::Type::Void) && e->copied_vector &&
-        CODEGEN_IS_X64(e->compile_context) &&
+        (CODEGEN_IS_X64(e->compile_context) || virbuild_has_wasm_simd(e)) &&
         codegen_type_size(e->compile_context, e->copied_vector) == n &&
         !codegen_type_is_bool_vector(e->compile_context, e->copied_vector)) {
         /* a vector: one value, which slot promotion can keep in a register */
@@ -1133,6 +1150,8 @@ VPRIV bool virbuild_local(CodegenContext *e, uint32_t s, CodegenLvalue *l)
     else if (KIND(c, t) == cc::AstTypeFloat16 ||
              KIND(c, t) == cc::AstTypeBfloat16)
         ty = vir::Type::I32; /* (a half's bits, SPEC-vir.md 7.6) */
+    else if (codegen_type_is_externref(c, t))
+        ty = vir::Type::Externref;
     else
         return false;
     uint32_t hash = common::hash_u64(common::pair_key(s, inst));

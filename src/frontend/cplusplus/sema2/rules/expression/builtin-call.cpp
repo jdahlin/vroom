@@ -23,6 +23,7 @@
 #include "../basic/allocation-functions.h"
 #include "frontend/c/cpu-supports.h"
 #include "frontend/sema2-x86-builtins.h"
+#include "../../model/wasm-builtin-table.h"
 
 namespace cplusplus::sema2
 {
@@ -79,6 +80,10 @@ spelled_builtin(const Context &context, Name name)
     if (whole.starts_with("__builtin_ia32_") && context.is_x86_64())
         return spelled_builtin(
             {x86_builtin_table.data(), x86_builtin_table.size()}, spelled,
+            length);
+    if (whole.starts_with("__builtin_wasm_") && context.is_wasm())
+        return spelled_builtin(
+            {wasm_builtin_table.data(), wasm_builtin_table.size()}, spelled,
             length);
     return spelled_builtin({builtin_table.data(), builtin_table.size()},
                            spelled, length);

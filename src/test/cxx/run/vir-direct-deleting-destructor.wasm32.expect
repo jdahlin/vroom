@@ -1,0 +1,11 @@
+vtest-expect exit=0
+~C
+~B
+~A
+delete A 40
+~C
+~B
+~A
+delete A 40
+~U
+delete U

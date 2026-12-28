@@ -1,3 +1,4 @@
+//% skip when=os:emscripten why=a program without threads has no thread pointer there (no __tls_base)
 //% skip when=os:darwin why=TPIDR_EL0 is not the thread's block there, and may be 0
 /* cxx-run-requires: os!=windows */
 /* (clang has no __builtin_thread_pointer on Windows) */

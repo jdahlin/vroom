@@ -1,3 +1,4 @@
+//% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32
 /* [temp.arg.template]/1, /3: an alias template as the argument of a
    template template-parameter (libc++'s __detected_or_t<_Default,
    __iterator_category, ...>), and P0522R0's matching: defaults of the

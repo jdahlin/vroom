@@ -1,3 +1,4 @@
+/*% skip when=os:emscripten why=_Float16 and __bf16 are not supported on WebAssembly, in clang and in vcc */
 /* __builtin_convertvector of __bf16 lanes was done as _Float16's (vcvtps2ph and
    vcvtph2ps) where the function has F16C */
 int printf(const char *, ...);

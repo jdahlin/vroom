@@ -229,6 +229,8 @@ Evaluated Evaluator::load_bytes(Expression at, const ConstantView &from,
             return uninitialized(at, place);
         return mutable_read(at);
     }
+    if (holds_address(context, type))
+        return value(memory.address_held(raw));
     FundamentalType which = type.representation();
     if (which == FundamentalType::LongDouble ||
         which == FundamentalType::Float128)
@@ -536,6 +538,8 @@ bool Evaluator::store(Expression at, ConstantAddress to, Type type,
     }
     if (type.representation() == FundamentalType::Float)
         stored.low = common::float_of_kept(stored.low);
+    if (holds_address(context, type))
+        stored.low = memory.held_address(stored.low);
     memcpy(bytes, &stored.low, std::min(size, 8U));
     /* (a pointer to member function's second word holds nothing here) */
     if (type.as_member_pointer())
@@ -683,7 +687,7 @@ Evaluated Evaluator::locate_name(Expression name)
         ConstantView held = memory.view(*place);
         if (held.mask[0] == 0)
             return violated(Violation::OutsideLifetime, name, *variable);
-        return value(raw_bytes(held.bytes, held.size));
+        return value(memory.address_at(held.bytes));
     }
     /* [basic.life]/6, [class.cdtor]/2: a variable in its own initializer */
     if (initializing && initializing->variable == variable->index() &&
@@ -1805,6 +1809,13 @@ Evaluated Evaluator::kept_value(ConstantAddress place, Type type, Expression at,
     /* (the walk reads the stack's copy, which nothing here moves) */
     ConstantView from = memory.view(object);
     auto bytes = static_cast<uint32_t>(context.pointer_layout().size);
+    /* (a pointer to data member narrower than its value is held as an
+       address is) */
+    auto member_held = [&](uint64_t held, Type of) {
+        if (holds_address(context, of))
+            return memory.address_held(held);
+        return held;
+    };
     auto visit = [&](const ValuePlace &found) {
         uint32_t size = bytes;
         if (found.kind != ValuePlace::Kind::Reference &&
@@ -1819,19 +1830,21 @@ Evaluated Evaluator::kept_value(ConstantAddress place, Type type, Expression at,
         if (reference || (found.kind == ValuePlace::Kind::Scalar &&
                           found.type.as_pointer())) {
             Evaluated address =
-                constant_address(raw_bytes(from.bytes + found.offset, size), at,
-                                 self, place, reference);
+                constant_address(memory.address_at(from.bytes + found.offset),
+                                 at, self, place, reference);
             if (!address)
                 return false;
-            memcpy(memory.kept(block).bytes + found.offset, &address.value,
-                   size);
+            memory.hold_address(memory.kept(block).bytes + found.offset,
+                                address.value);
         }
         if (found.kind == ValuePlace::Kind::Scalar &&
             found.type.as_member_pointer() &&
             /* (a pointer to a member function has 16 bytes, its value the
                first 8) */
-            !constant_member(
-                raw_bytes(from.bytes + found.offset, std::min(size, 8U)), at))
+            !constant_member(member_held(raw_bytes(from.bytes + found.offset,
+                                                   std::min(size, 8U)),
+                                         found.type),
+                             at))
             return false;
         if (found.is_mutable && place.base() == Base::Object && self)
             memset(memory.kept(block).mask + found.offset, 0, size);

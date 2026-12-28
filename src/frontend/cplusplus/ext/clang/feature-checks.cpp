@@ -37,6 +37,7 @@
 #include "frontend/cplusplus/print.h"
 #include "frontend/cplusplus/compile.h"
 #include "frontend/sema2-x86-builtins.h"
+#include "frontend/wasm-builtins.h"
 
 namespace cplusplus
 {
@@ -100,9 +101,27 @@ int compare_check(CheckKind kind, const char *name, size_t n,
     return 0;
 }
 
+/* the attributes clang has for WebAssembly alone (the table is arm64's) */
+bool is_wasm_attribute(CheckKind kind, std::string_view name)
+{
+    constexpr std::string_view scope = "clang::";
+
+    if (kind == CheckKind::CppAttribute || kind == CheckKind::CAttribute) {
+        if (!name.starts_with(scope))
+            return false;
+        name.remove_prefix(scope.size());
+    } else if (kind != CheckKind::Attribute) {
+        return false;
+    }
+    return name == "export_name" || name == "import_module" ||
+           name == "import_name";
+}
+
 int64_t answer(const ImplementationDefinedBehavior &b, CheckKind kind,
                const char *name, size_t n)
 {
+    if (b.wasm && is_wasm_attribute(kind, {name, n}))
+        return 1;
     size_t lo = 0, hi = std::size(feature_checks);
     uint64_t bit = check_variant(b);
     /* the rows of one operand are adjacent (one per value) */
@@ -253,6 +272,9 @@ static bool builtin_not_of_target(const ImplementationDefinedBehavior &b,
         size_t n = strlen(prefix);
         return length > n && !memcmp(name, prefix, n);
     };
+    if (starts("__builtin_wasm_"))
+        return !b.wasm || starts("__builtin_wasm_ref_") ||
+               !frontend::wasm_builtin_named(std::string_view(name, length));
     if (starts("__builtin_ia32_"))
         return !b.x86_64 || !b.x86_features ||
                !codegen::x86_builtin_available(name, length, *b.x86_features);
@@ -282,6 +304,8 @@ int64_t has_builtin(const ImplementationDefinedBehavior &b, const char *name,
     /* the table has the names clang was asked about; the front end's own
        tables have the rest of what it implements (__builtin_bswap32,
        __builtin_ia32_pause) */
+    if (length > 15 && !memcmp(name, "__builtin_wasm_", 15))
+        return 1;
     int64_t known = answer(b, CheckKind::Builtin, name, length);
     if (length > 15 && !memcmp(name, "__builtin_ia32_", 15))
         return x86_builtin_is_implemented(name, length);
@@ -374,6 +398,7 @@ static long long preprocessor_feature(const pp::Opts *o, const char *query,
     b.exceptions = !(o->cxx_dialect & pp::CxxDialectNoExceptions);
     b.rtti = !(o->cxx_dialect & pp::CxxDialectNoRtti);
     b.x86_64 = o->target == pp::PpLinuxX8664 || o->target == pp::PpWin64;
+    b.wasm = pp::target_is_wasm(o->target);
     if (b.x86_64 && o->x86_features)
         b.x86_features = *o->x86_features;
     b.claims_musttail = o->target == pp::PpLinuxX8664;

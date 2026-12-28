@@ -335,6 +335,52 @@ int no_linker(int, char **, void *)
     return 1;
 }
 
+/* a WebAssembly target: its sysroot's headers, clang's order, and an
+   assembly file read as LLVM's syntax for it */
+void webassembly()
+{
+    /* (emcc asks for the targets, vcpkg and CMake read the version from -v's
+       messages) */
+    CHECK(run({"-print-targets"}) == 0 && contains("out", "wasm32") &&
+          contains("out", "wasm64"));
+    CHECK(run({"-v"}) == 0 && contains("messages", "clang version "));
+    std::array<char, 4096> path{}, option{};
+
+    for (const char *part : {"w", "w/include", "w/include/c++", "w/include/c++/v1",
+                             "w/include/compat"}) {
+        snprintf(path.data(), path.size(), "%s/%s", directory, part);
+        port::path_make_directory(path.data());
+    }
+    write_text("w/include/c++/v1/vector", "#include_next <vector>\n#include <xlocale.h>\n");
+    write_text("w/include/vector", "int vector_below;\n");
+    write_text("w/include/compat/xlocale.h", "int locale_below;\n#include_next <xlocale.h>\n");
+    write_text("w/include/xlocale.h", "int plain_below;\n");
+    write_text("w.cpp", "#include <vector>\n");
+    write_text("w.s", "\t.functype\tin_w () -> ()\n\t.section\t.text.in_w,\"\",@\n"
+                      "\t.globl\tin_w\n\t.type\tin_w,@function\nin_w:\n"
+                      "\t.functype\tin_w () -> ()\n\tend_function\n");
+    snprintf(option.data(), option.size(), "--sysroot=%s/w", directory);
+    for (const char *target : {"--target=wasm32-unknown-emscripten", "--target=wasm64-unknown-emscripten"}) {
+        CHECK(run({target, option.data(), "-c", "w.cpp", "-o", "x.o"}) == 0);
+        CHECK(contains("x.o", "vector_below") && contains("x.o", "locale_below") && contains("x.o", "plain_below"));
+        CHECK(run({target, "-c", "w.s", "-o", "x.o"}) == 0);
+        CHECK(contains("x.o", "asm") && contains("x.o", "in_w"));
+    }
+    /* what contradicts itself or is another target's is an error, as clang's */
+    const char *wasm32 = "--target=wasm32-unknown-emscripten";
+    for (const auto &[given, against] : std::to_array<std::array<const char *, 2>>({
+             {"-pthread", "-mno-atomics"},
+             {"-pthread", "-mno-bulk-memory"},
+             {"-fwasm-exceptions", "-mno-exception-handling"},
+             {"-fPIC", "-mno-mutable-globals"},
+             {"-O1", "-mabi=multivalue"},
+             {"-O1", "-mexec-model=foo"},
+         })) {
+        CHECK(run({wasm32, given, against, "-c", "w.s", "-o", "x.o"}) != 0);
+        CHECK(run({wasm32, given, "-c", "w.s", "-o", "x.o"}) == 0);
+    }
+}
+
 /* a --sysroot has the C library's headers and libstdc++'s, never the host's */
 void sysroot_headers()
 {
@@ -610,6 +656,7 @@ int main(int argc, char **argv)
     header_made_later();
     rust_sysroot();
     sysroot_headers();
+    webassembly();
     precompiled_header();
     diagnostics_page();
     unchecked_bounds();
