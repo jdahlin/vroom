@@ -9,7 +9,7 @@ sema2-using-typename-pack.cpp:4:63: error: target of using declaration conflicts
 sema2-using-typename-pack.cpp:5:86: note: target of using declaration
 sema2-using-typename-pack.cpp:4:63: note: conflicting declaration
 sema2-using-typename-pack.cpp:7:12: note: in instantiation of template class 'S2<F1, F3>' requested here
-sema2-using-typename-pack.cpp:4:71: error: a member function's type invalid with the template's arguments [temp.inst]
+sema2-using-typename-pack.cpp:4:71: error: no type named 'x' in 'S2<>' [temp.res]
     4 | template <class... Ts> struct S2 : Ts... { using typename Ts::x...; x mem() { return x(1); } };
       |                                                                       ^
   ...

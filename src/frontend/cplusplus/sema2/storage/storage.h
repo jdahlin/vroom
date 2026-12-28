@@ -194,6 +194,7 @@ struct ParameterRecord {
     bool written_by_alias = false;
     ParameterAdjustment adjustment = ParameterAdjustment::None;
     bool explicit_object = false;
+    NullArgument null_argument = NullArgument::Unsaid;
 };
 
 /* [class.derived]/2: a direct base class, in its class's run */
@@ -1306,7 +1307,6 @@ struct Storage {
         bool deleted : 1 = false;
         /* [dcl.attr.noreturn]/1: its first declaration says noreturn */
         bool noreturn_ : 1 = false;
-        bool nonnull_ : 1 = false;
         /* [class.conv.fct]/1: a conversion function to a placeholder type
            with an ill-formed trailing-return-type, which is what it returns
            ([impl.clang]) */

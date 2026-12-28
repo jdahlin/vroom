@@ -91,7 +91,7 @@ sema2-local-class-rules.cpp:45:28: error: reference to local variable 'constant'
       |                            ^
   ...
    49 | int instances = in_template(1) + in_template(1.0);
-      |                                  - in instantiation of function template specialization 'in_template' requested here
+      |                                  - in instantiation of function template specialization 'in_template<double>' requested here
 sema2-local-class-rules.cpp:43:13: note: 'constant' declared here
-sema2-local-class-rules.cpp:49:34: note: in instantiation of function template specialization 'in_template' requested here
+sema2-local-class-rules.cpp:49:34: note: in instantiation of function template specialization 'in_template<double>' requested here
 1 warning and 20 errors generated.

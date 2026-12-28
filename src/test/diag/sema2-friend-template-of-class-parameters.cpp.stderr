@@ -3,9 +3,9 @@ sema2-friend-template-of-class-parameters.cpp:27:17: error: 'value' is a private
       |                 ^
   ...
    31 |     return archive::load(from, friendly) + archive::load(from, other);
-      |                                                     - in instantiation of function template specialization 'archive::load' requested here
+      |                                                     - in instantiation of function template specialization 'archive::load<Helper<Shared>, int>' requested here
 sema2-friend-template-of-class-parameters.cpp:19:9: note: declared private here
    19 |     int value = 4;
       |         ^
-sema2-friend-template-of-class-parameters.cpp:31:53: note: in instantiation of function template specialization 'archive::load' requested here
+sema2-friend-template-of-class-parameters.cpp:31:53: note: in instantiation of function template specialization 'archive::load<Helper<Shared>, int>' requested here
 1 error generated.

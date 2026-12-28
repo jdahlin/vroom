@@ -86,6 +86,14 @@ Expression written_expression(Expression e)
     return e;
 }
 
+Location beginning(Expression e)
+{
+    while (e.operand_count() &&
+           SourceReader::precedes(e.operand(0).where(), e.where()))
+        e = e.operand(0);
+    return e.where();
+}
+
 /* a floating-point value with the digits a double needs, clang's 1.5, 2
    or 1.0E+10; a written literal gets a final point when it has neither
    point nor exponent (2.) */
@@ -240,6 +248,33 @@ void ExpressionPrinter::designator(Expression e)
     }
 }
 
+/* a variable's name at `at`: qualified where it is written so, with the
+   arguments of a specialization, the default ones too */
+void ExpressionPrinter::named(Expression e)
+{
+    Declaration d = e.named();
+    Location at = e.where();
+    Restore<Optional<const ShownArguments &>> whole(context.shown, none_value);
+    if (context.qualified_start(at) == at) {
+        context.append_name(out, d.name());
+    } else if (auto through = context.named_through.find(e.index());
+               through != context.named_through.end()) {
+        Class qualifying = *context.declaration(through->second).as_class();
+        context.append_qualified_name(out, qualifying);
+        if (auto made = qualifying.specialization())
+            context.append_template_arguments(out, *made);
+        out.append("::");
+        context.append_name(out, d.name());
+    } else {
+        if (d.scope().is_global())
+            out.append("::");
+        context.append_qualified_name(out, d);
+    }
+    if (auto variable = d.as_variable())
+        if (auto made = variable->specialization())
+            context.append_template_arguments(out, *made);
+}
+
 void ExpressionPrinter::print_written(Expression e, unsigned allowed)
 {
     switch (e.kind()) {
@@ -256,7 +291,7 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
         return;
     }
     case ExpressionKind::Name:
-        context.append_name(out, e.named().name());
+        named(e);
         return;
     /* clang's: the elements braced */
     case ExpressionKind::ValueInitialize:

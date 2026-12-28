@@ -172,10 +172,10 @@ sema2-recovery-not-yet.cpp:175:38: error: vcc does not analyse the attribute 'ob
 sema2-recovery-not-yet.cpp:176:16: error: vcc does not analyse the attribute 'objc_gc' yet [dcl.attr.grammar]
   176 | __attribute__((objc_gc(2, 2), diagnose_if(true, "", "error"))) int both;
       |                ^
-sema2-recovery-not-yet.cpp:180:22: error: a data member's type invalid with the template's arguments [temp.inst]
+sema2-recovery-not-yet.cpp:180:22: error: type 'int' cannot be used prior to '::' because it has no members [basic.lookup.qual]
   180 |     typename T::nope a;
       |                      ^
-sema2-recovery-not-yet.cpp:181:25: error: a data member's type invalid with the template's arguments [temp.inst]
+sema2-recovery-not-yet.cpp:181:25: error: type 'int' cannot be used prior to '::' because it has no members [basic.lookup.qual]
   181 |     typename T::neither b;
       |                         ^
   ...
@@ -226,15 +226,15 @@ sema2-recovery-not-yet.cpp:227:18: error: 'int' is not a class, namespace, or en
       |                  ^
   ...
   230 | template struct Explicit<int>;
-      |          - in instantiation of member function 'Explicit::one' requested here
-sema2-recovery-not-yet.cpp:230:10: note: in instantiation of member function 'Explicit::one' requested here
+      |          - in instantiation of member function 'Explicit<int>::one' requested here
+sema2-recovery-not-yet.cpp:230:10: note: in instantiation of member function 'Explicit<int>::one' requested here
 sema2-recovery-not-yet.cpp:228:18: error: 'int' is not a class, namespace, or enumeration [basic.lookup.qual]
   228 |     void two() { T::neither(); }
       |                  ^
   229 | };
   230 | template struct Explicit<int>;
-      |          - in instantiation of member function 'Explicit::two' requested here
-sema2-recovery-not-yet.cpp:230:10: note: in instantiation of member function 'Explicit::two' requested here
+      |          - in instantiation of member function 'Explicit<int>::two' requested here
+sema2-recovery-not-yet.cpp:230:10: note: in instantiation of member function 'Explicit<int>::two' requested here
 sema2-recovery-not-yet.cpp:236:47: error: use of undeclared identifier 'nothing_here' [basic.lookup.unqual]
   236 |     asm("" : "bad"(a), "=r"(1) : "=r"(b), "r"(nothing_here));
       |                                               ^
@@ -381,6 +381,6 @@ sema2-recovery-not-yet.cpp:273:9: error: 'int' is not a class, namespace, or enu
       |         ^
   ...
   276 | Body<int> body;
-      |           - in instantiation of member function 'Body::Body' requested here
-sema2-recovery-not-yet.cpp:276:11: note: in instantiation of member function 'Body::Body' requested here
+      |           - in instantiation of member function 'Body<int>::Body' requested here
+sema2-recovery-not-yet.cpp:276:11: note: in instantiation of member function 'Body<int>::Body' requested here
 1 warning and 119 errors generated.

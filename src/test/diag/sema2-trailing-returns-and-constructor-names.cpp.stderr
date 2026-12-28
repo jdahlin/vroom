@@ -220,7 +220,7 @@ sema2-trailing-returns-and-constructor-names.cpp:312:122: warning: declaration d
 sema2-trailing-returns-and-constructor-names.cpp:316:12: warning: declaration does not declare anything [-Wmissing-declarations]
   316 | struct D { union {}; }; struct X { friend constexpr D::D() noexcept; }; constexpr D d = D();
       |            ^
-sema2-trailing-returns-and-constructor-names.cpp:328:37: error: a member typedef's type invalid with the template's arguments [temp.inst]
+sema2-trailing-returns-and-constructor-names.cpp:328:37: error: type 'int' cannot be used prior to '::' because it has no members [basic.lookup.qual]
   328 | template <class T> struct A { using X = typename T::X; }; template <class T> auto g(typename A<T>::X) -> typename T::X; template <class T> void g(...) { } void h() { g<int>(0); }
       |                                     ^                                                                                                                                 - while substituting explicitly-specified template arguments into function template 'g'
 sema2-trailing-returns-and-constructor-names.cpp:328:167: note: while substituting explicitly-specified template arguments into function template 'g'

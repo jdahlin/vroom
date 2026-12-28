@@ -170,8 +170,7 @@ VariableRules::initialized_variable(const NamedDeclaration &declared,
     if (Checked made = TemplateRules(context).complete(type); !made)
         return made.failure();
     if (!type.is_complete() && !type.is_instantiation_dependent())
-        return context.ill_formed(declared.at, "basic.def",
-                                  "variable has incomplete type '{}'", type);
+        return incomplete_variable_type(context, declared.at, type);
     Variable variable =
         context.declare_variable(declared.at, declared.name, type,
                                  {.duration = StorageDuration::Automatic,

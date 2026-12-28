@@ -755,9 +755,10 @@ Checked TemplateArgumentRules::braced_template_argument(
     if (!type)
         return type.failure();
     if (!*type)
-        return context.ill_formed(argument, "temp.arg.nontype",
-                                  "a non-type template parameter's type "
-                                  "invalid with the arguments before it");
+        return invalid_type(context, context.location(argument),
+                            "temp.arg.nontype",
+                            "a non-type template parameter's type "
+                            "invalid with the arguments before it");
     Type to = **type;
     InitializationRules initialization(
         context,
@@ -930,9 +931,10 @@ Checked TemplateArgumentRules::template_argument(
         if (!type)
             return type.failure();
         if (!*type)
-            return context.ill_formed(argument, "temp.arg.nontype",
-                                      "a non-type template parameter's type "
-                                      "invalid with the arguments before it");
+            return invalid_type(context, context.location(argument),
+                                "temp.arg.nontype",
+                                "a non-type template parameter's type "
+                                "invalid with the arguments before it");
         auto made = templates.non_type_argument(**type, *value, where);
         if (!made)
             return made.failure();

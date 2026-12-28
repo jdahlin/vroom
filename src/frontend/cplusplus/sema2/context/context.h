@@ -110,6 +110,20 @@ struct CallResult {
     Optional<ExpressionIndex> call;
 };
 
+/* [temp.deduct]/8: what makes a type invalid with a template's arguments */
+struct Invalidity {
+    enum class Cause : uint8_t {
+        Unknown,
+        /* `type` before :: is no class */
+        NoMembers,
+        /* no type `name` in the class `type` */
+        NoTypeNamed
+    };
+    Cause cause = Cause::Unknown;
+    StoredType type{};
+    Name name = Name(0);
+};
+
 /* where in an expression or an initializer analysis is, and what that says
    of the names and calls met there.  A definition instantiated because
    something there needs it is in none of it: a Restore of
@@ -1375,6 +1389,18 @@ class Context : public Diagnostics
     /* [impl.clang]: where the function being analysed discards a value, warned
        of at its end (StatementRules::unused_values) */
     OwnedArray<Location> unused_values;
+    /* the class whose name qualifies a static data member it inherits,
+       "is_same<int, char>::value": what diagnostics print */
+    unordered_map<ExpressionIndex, DeclarationIndex> named_through;
+    void name_through(Expression name, Class qualifying)
+    {
+        auto variable = name.named().as_variable();
+        if (variable && !(variable->scope() == qualifying.members()))
+            (void)named_through.try_emplace(name.index(), qualifying.index());
+    }
+    /* [temp.deduct]/8: why the last type a substitution found invalid is
+       (invalid_type) */
+    Invalidity invalidity;
     /* [dcl.attr.deprecated]/4: the uses of deprecated entities in the
        declaration being analysed, warned of at its end unless it is
        deprecated itself (DeprecatedUses) */
@@ -1445,6 +1471,8 @@ class Context : public Diagnostics
     const char *deleted_text(Function f) const;
     /* (of an ill-formed one, reported) */
     void set_parameter_type(FunctionParameters list, uint32_t i, Type type);
+    void refuse_null_argument(FunctionParameters list, uint32_t i,
+                              NullArgument how);
     /* [ext:gnu_attributes]: what is asked of the function's or variable's
        symbol (Declaration::add_symbol_attributes) */
     /* some declaration asks for a visibility other than default */

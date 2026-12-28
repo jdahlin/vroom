@@ -115,8 +115,9 @@ Checked FunctionRules::noreturn_declared(const DeclaratorMeaning &meaning,
     SymbolPragmaRules(context).declared(function);
     FunctionAttributes before = function_attributes(context, leading);
     FunctionAttributes after = function_attributes(context, meaning.attributes);
-    if (before.nonnull || after.nonnull)
-        function.mark_nonnull(context);
+    if (uint64_t nonnull =
+            before.nonnull | after.nonnull | meaning.effects.nonnull)
+        function.mark_nonnull(context, nonnull);
     if (before.vendor_noreturn || after.vendor_noreturn ||
         meaning.effects.noreturn)
         function.mark_noreturn(context);

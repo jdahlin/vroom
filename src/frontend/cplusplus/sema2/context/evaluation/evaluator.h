@@ -699,7 +699,7 @@ class Evaluator
                      ConstantAddress into, bool arguments,
                      Optional<uint32_t> bound = {});
     bool bind_parameters(Expression call, Function f);
-    bool bind_parameter(Expression call, Function f, Type type,
+    bool bind_parameter(Expression call, const Parameter &parameter,
                         Expression argument);
     Optional<Function> member_pointer_callee(Expression call,
                                              ConstantAddress &object);

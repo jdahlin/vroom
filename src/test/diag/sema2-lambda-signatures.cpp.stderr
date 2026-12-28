@@ -51,10 +51,10 @@ sema2-lambda-signatures.cpp:35:33: error: variable 'b' cannot be implicitly capt
       |           lambda expression begins here
    36 |         return a;
    37 |     }(0); }(0);
-      |            - in instantiation of function template specialization '(lambda at sema2-lambda-signatures.cpp:35:11)::operator()' requested here
+      |            - in instantiation of function template specialization '(lambda at sema2-lambda-signatures.cpp:35:11)::operator()<int>' requested here
 sema2-lambda-signatures.cpp:34:23: note: 'b' declared here
 sema2-lambda-signatures.cpp:35:11: note: lambda expression begins here
-sema2-lambda-signatures.cpp:37:12: note: in instantiation of function template specialization '(lambda at sema2-lambda-signatures.cpp:35:11)::operator()' requested here
+sema2-lambda-signatures.cpp:37:12: note: in instantiation of function template specialization '(lambda at sema2-lambda-signatures.cpp:35:11)::operator()<int>' requested here
 sema2-lambda-signatures.cpp:39:16: error: variable 'a' cannot be implicitly captured in a lambda with no capture-default specified [expr.prim.lambda.capture]
    34 | void f() { int a = 1, b = 2;
       |                - 'a' declared here
@@ -72,15 +72,15 @@ sema2-lambda-signatures.cpp:39:16: error: variable 'a' cannot be implicitly capt
    38 |     (void)[&b](auto c) { return b + [](auto) {   
       |                                     - lambda expression begins here
       |                                     |
-      |                                     in instantiation of function template specialization '(lambda at sema2-lambda-signatures.cpp:38:37)::operator()' requested here
+      |                                     in instantiation of function template specialization '(lambda at sema2-lambda-signatures.cpp:38:37)::operator()<int>' requested here
    39 |         return a;  
       |                ^
    40 |     }(0); }(0); 
-      |            - in instantiation of function template specialization '(lambda at sema2-lambda-signatures.cpp:38:11)::operator()' requested here
+      |            - in instantiation of function template specialization '(lambda at sema2-lambda-signatures.cpp:38:11)::operator()<int>' requested here
 sema2-lambda-signatures.cpp:34:16: note: 'a' declared here
 sema2-lambda-signatures.cpp:38:37: note: lambda expression begins here
-sema2-lambda-signatures.cpp:38:37: note: in instantiation of function template specialization '(lambda at sema2-lambda-signatures.cpp:38:37)::operator()' requested here
-sema2-lambda-signatures.cpp:40:12: note: in instantiation of function template specialization '(lambda at sema2-lambda-signatures.cpp:38:11)::operator()' requested here
+sema2-lambda-signatures.cpp:38:37: note: in instantiation of function template specialization '(lambda at sema2-lambda-signatures.cpp:38:37)::operator()<int>' requested here
+sema2-lambda-signatures.cpp:40:12: note: in instantiation of function template specialization '(lambda at sema2-lambda-signatures.cpp:38:11)::operator()<int>' requested here
 sema2-lambda-signatures.cpp:50:93: error: cannot initialize a variable of type 'int *' with an rvalue of type 'int' [dcl.init]
    50 | template <class T> auto h(T t) -> decltype([](auto x) { return x; }(t)); int b = h(3); int *c = h(4);
       |                                                                                             ^

@@ -197,10 +197,24 @@ void Function::mark_not_constexpr(Context &context)
     mutable_record(context).constexpr_kind = ConstexprKind::None;
 }
 
-void Function::mark_nonnull(Context &context)
+void Function::mark_nonnull(Context &context, uint64_t indices)
 {
     auto &record = mutable_record(context);
-    record.nonnull_ = true;
+    uint32_t before = is_called_on_object() && !has_explicit_object();
+    auto how = NullArgument::Named;
+    if (indices == every_pointer)
+        how = NullArgument::Every;
+    uint32_t i = 0;
+    for (Parameter parameter : parameters()) {
+        uint32_t position = i++;
+        Type type = parameter.type.without_reference();
+        if (position + before >= 64 ||
+            !((indices >> (position + before)) & 1) ||
+            (!type.as_pointer() && !type.is_dependent()))
+            continue;
+        context.refuse_null_argument(record.parameters, position, how);
+        record.parameters.null_arguments = true;
+    }
 }
 
 void Function::mark_static_member(Context &context)

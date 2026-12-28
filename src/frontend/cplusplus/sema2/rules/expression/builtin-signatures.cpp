@@ -360,6 +360,14 @@ Analysed<Type> BuiltinSignatures::object_pointer()
     auto object = pointee(0, wanted);
     if (!object)
         return object.failure();
+    if (builtin.id == BuiltinId::Launder && object->is_void())
+        return context.ill_formed(place, "ptr.launder",
+                                  "void pointer argument to "
+                                  "'__builtin_launder' is not allowed");
+    if (builtin.id == BuiltinId::Launder && object->as_function_type())
+        return context.ill_formed(place, "ptr.launder",
+                                  "function pointer argument to "
+                                  "'__builtin_launder' is not allowed");
     if (object->is_void() || object->as_function_type())
         return wrong(0, wanted);
     /* [ptr.launder]/2: "T is neither a function type nor cv void", and

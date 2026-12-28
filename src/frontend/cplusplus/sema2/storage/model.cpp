@@ -1412,7 +1412,8 @@ Parameter ParameterList::Iterator::operator*() const
                         .alias_alignment = stored.alias_alignment,
                         .written_by_alias = stored.written_by_alias,
                         .adjustment = stored.adjustment,
-                        .explicit_object = stored.explicit_object};
+                        .explicit_object = stored.explicit_object,
+                        .null_argument = stored.null_argument};
     if (stored.default_argument)
         parameter.default_argument =
             Expression(*home, *stored.default_argument);
@@ -1629,11 +1630,6 @@ Optional<Name> Declaration::abi_tag() const
 bool Function::is_noreturn() const
 {
     return record().noreturn_;
-}
-
-bool Function::is_nonnull() const
-{
-    return record().nonnull_;
 }
 
 Optional<Expression> Function::explicit_condition() const

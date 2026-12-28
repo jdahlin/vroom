@@ -5,6 +5,7 @@
  */
 #include "../../model/expression.h"
 #include "statements.h"
+#include "../../context/expression-printer.h"
 
 namespace cplusplus::sema2
 {
@@ -17,15 +18,6 @@ struct Unused {
     Expression value;
     Location at;
 };
-
-/* where the expression begins */
-Location beginning(Expression e)
-{
-    while (e.operand_count() &&
-           SourceReader::precedes(e.operand(0).where(), e.where()))
-        e = e.operand(0);
-    return e.where();
-}
 
 /* without what no one wrote around it */
 Expression as_written(Expression e)

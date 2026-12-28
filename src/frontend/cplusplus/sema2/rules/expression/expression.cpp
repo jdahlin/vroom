@@ -1108,7 +1108,10 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
             return data_member_access(place, base, *data_member, false);
         }
     }
-    return named_entity(identifier, *found, named->written);
+    auto value = named_entity(identifier, *found, named->written);
+    if (value && qualifying && value->kind() == ExpressionKind::Name)
+        context.name_through(*value, *qualifying);
+    return value;
 }
 
 /* clang: "use of undeclared identifier 'x'" */

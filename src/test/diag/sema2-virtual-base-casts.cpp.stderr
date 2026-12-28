@@ -52,6 +52,6 @@ sema2-virtual-base-casts.cpp:39:12: error: cannot cast 'V' to 'D' via virtual ba
       |            ^
   ...
    43 |     return cast<D *>(v);
-      |            - in instantiation of function template specialization 'cast' requested here
-sema2-virtual-base-casts.cpp:43:12: note: in instantiation of function template specialization 'cast' requested here
+      |            - in instantiation of function template specialization 'cast<D *, V>' requested here
+sema2-virtual-base-casts.cpp:43:12: note: in instantiation of function template specialization 'cast<D *, V>' requested here
 2 warnings and 14 errors generated.

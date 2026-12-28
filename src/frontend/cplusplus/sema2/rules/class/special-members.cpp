@@ -538,7 +538,7 @@ SpecialMemberRules::must_initialize(Location at, Class of,
         Function selected = named_default_constructor(*missing.class_);
         failed = context.ill_formed(at, "class.base.init",
                                     "call to deleted constructor of '{}'",
-                                    Declaration(*missing.class_));
+                                    Type::of_class(*missing.class_));
         if (s.member)
             context.note(s.member->where(),
                          "default constructed field '{}' declared here",

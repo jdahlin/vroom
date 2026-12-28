@@ -1,22 +1,22 @@
 sema2-typedef-in-template-body.cpp:26:5: error: constraints not satisfied for an alias template named here [temp.names]
    26 |     typedef typename T::type unused, *pointer;
       |     ^
-sema2-typedef-in-template-body.cpp:39:5: note: in instantiation of function template specialization 'by_member' requested here
+sema2-typedef-in-template-body.cpp:39:5: note: in instantiation of function template specialization 'by_member<Lacking>' requested here
    39 |     by_member<Lacking>();
       |     ^
 sema2-typedef-in-template-body.cpp:30:5: error: constraints not satisfied for an alias template named here [temp.names]
    30 |     using unused = typename T::type;
       |     ^
-sema2-typedef-in-template-body.cpp:40:5: note: in instantiation of function template specialization 'by_alias' requested here
+sema2-typedef-in-template-body.cpp:40:5: note: in instantiation of function template specialization 'by_alias<Lacking>' requested here
    40 |     by_alias<Lacking>();
       |     ^
 sema2-typedef-in-template-body.cpp:10:9: error: no member named 'required' in 'Lacking' [basic.lookup.qual]
    10 |         T::required();
       |         ^
-sema2-typedef-in-template-body.cpp:22:32: note: in instantiation of member function 'Requires::check' requested here
+sema2-typedef-in-template-body.cpp:22:32: note: in instantiation of member function 'Requires<Lacking>::check' requested here
    22 |     typedef Uses<&Requires<T>::check> unused;
       |                                ^
-sema2-typedef-in-template-body.cpp:38:5: note: in instantiation of function template specialization 'by_typedef' requested here
+sema2-typedef-in-template-body.cpp:38:5: note: in instantiation of function template specialization 'by_typedef<Lacking>' requested here
    38 |     by_typedef<Lacking>();
       |     ^
 3 errors generated.

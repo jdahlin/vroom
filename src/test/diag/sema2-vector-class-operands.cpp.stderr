@@ -1,16 +1,16 @@
-sema2-vector-class-operands.cpp:12:15: error: static assertion failed due to requirement 'same' [dcl.pre]
+sema2-vector-class-operands.cpp:12:15: error: static assertion failed due to requirement 'same<char __attribute__((ext_vector_type(16))), __attribute__((__vector_size__(16 * sizeof(char)))) char>' [dcl.pre]
    12 | static_assert(same<decltype(c ? tv : te), v16c>);
       |               ^
-sema2-vector-class-operands.cpp:14:15: error: static assertion failed due to requirement 'same' [dcl.pre]
+sema2-vector-class-operands.cpp:14:15: error: static assertion failed due to requirement 'same<long long __attribute__((ext_vector_type(2))), __attribute__((__vector_size__(2 * sizeof(long long)))) long long>' [dcl.pre]
    14 | static_assert(same<decltype(c ? tel : tl), v2l>);
       |               ^
-sema2-vector-class-operands.cpp:17:15: error: static assertion failed due to requirement 'same' [dcl.pre]
+sema2-vector-class-operands.cpp:17:15: error: static assertion failed due to requirement 'same<__attribute__((__vector_size__(16 * sizeof(char)))) char, __attribute__((__vector_size__(2 * sizeof(long long)))) long long>' [dcl.pre]
    17 | static_assert(same<decltype(c ? tv : tl), v2l>);
       |               ^
-sema2-vector-class-operands.cpp:19:15: error: static assertion failed due to requirement 'same' [dcl.pre]
+sema2-vector-class-operands.cpp:19:15: error: static assertion failed due to requirement 'same<char __attribute__((ext_vector_type(16))), long long __attribute__((ext_vector_type(2)))>' [dcl.pre]
    19 | static_assert(same<decltype(c ? te : tel), e2l>);
       |               ^
-sema2-vector-class-operands.cpp:25:15: error: static assertion failed due to requirement 'same' [dcl.pre]
+sema2-vector-class-operands.cpp:25:15: error: static assertion failed due to requirement 'same<to<__attribute__((__vector_size__(16 * sizeof(char)))) char> &, to<__attribute__((__vector_size__(16 * sizeof(char)))) char>>' [dcl.pre]
    25 | static_assert(same<decltype(c ? tv : tv), to<v16c>>);
       |               ^
 sema2-vector-class-operands.cpp:32:12: error: invalid argument type 'to<__attribute__((__vector_size__(16 * sizeof(char)))) char>' to unary expression [expr.unary.op]

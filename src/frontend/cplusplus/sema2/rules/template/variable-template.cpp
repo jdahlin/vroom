@@ -223,6 +223,10 @@ Checked VariableTemplateRules::variable_template(
                       .specialized_template(id, DeclarationKind::Variable);
         if (!of)
             return of.failure();
+        if (Checked checked = SpecializationRules(rules, place)
+                                  .may_specialize(id.template_id().name(), *of);
+            !checked)
+            return checked;
         declared =
             SpecializationRules(rules, place)
                 .partial_specialization(*of, id, parameters, constraints);
@@ -371,6 +375,10 @@ Checked VariableTemplateRules::explicit_variable_specialization(
                   .specialized_template(id, DeclarationKind::Variable);
     if (!of)
         return of.failure();
+    if (Checked checked = SpecializationRules(rules, place)
+                              .may_specialize(id.template_id().name(), *of);
+        !checked)
+        return checked;
     if (Checked counted = SpecializationRules(rules, place)
                               .template_headers(of->scope(), true, id);
         !counted)
@@ -729,15 +737,13 @@ Analysed<Variable> TemplateRules::instantiate_variable(
         if (!type_substituted)
             return type_substituted.failure();
         if (!*type_substituted)
-            return context.ill_formed(at, "temp.inst",
-                                      "a variable template's type invalid with "
-                                      "its arguments");
+            return invalid_type(context, at, "temp.inst",
+                                "a variable template's type invalid with "
+                                "its arguments");
         type = **type_substituted;
         /* [basic.types]/8: void is no object type */
         if (type.is_void())
-            return context.ill_formed(pattern.where(), "basic.def",
-                                      "variable has incomplete type '{}'",
-                                      type);
+            return incomplete_variable_type(context, pattern.where(), type);
         /* [temp.spec]/8 */
         if (type.as_function_type())
             return context.ill_formed(pattern.where(), "temp.spec",

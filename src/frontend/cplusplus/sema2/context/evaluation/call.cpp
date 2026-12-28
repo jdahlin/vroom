@@ -275,9 +275,8 @@ bool Evaluator::bind_parameters(Expression call, Function f)
     if (passed.size() == 2 && parameters.size() == 2 && right_first(call)) {
         Parameter left = *parameter;
         ++parameter;
-        return bind_parameter(call, f, (*parameter).type,
-                              *std::next(passed.begin())) &&
-               bind_parameter(call, f, left.type, *passed.begin());
+        return bind_parameter(call, *parameter, *std::next(passed.begin())) &&
+               bind_parameter(call, left, *passed.begin());
     }
     bool bound = true;
     for (Expression argument : passed) {
@@ -288,7 +287,7 @@ bool Evaluator::bind_parameters(Expression call, Function f)
                 return false;
             continue;
         }
-        if (!bind_parameter(call, f, (*parameter).type, argument)) {
+        if (!bind_parameter(call, *parameter, argument)) {
             if (!overlooked())
                 return false;
             bound = false;
@@ -299,9 +298,10 @@ bool Evaluator::bind_parameters(Expression call, Function f)
 }
 
 /* [expr.call], [dcl.init] */
-bool Evaluator::bind_parameter(Expression call, Function f, Type type,
+bool Evaluator::bind_parameter(Expression call, const Parameter &parameter,
                                Expression argument)
 {
+    Type type = parameter.type;
     Evaluated made = make(argument.where(), type);
     /* [class.inhctor.init]/1: the parameter is the object forwarded */
     if (made && argument.kind() == ExpressionKind::Forwarded) {
@@ -314,7 +314,7 @@ bool Evaluator::bind_parameter(Expression call, Function f, Type type,
     if (!made || !initialize(made.address(), type, argument))
         return false;
     /* (a call of a nonnull function) */
-    if (f.is_nonnull() && type.as_pointer()) {
+    if (parameter.null_argument >= NullArgument::Named && type.as_pointer()) {
         if (!memory.address_at(view(made.address())->bytes))
             return static_cast<bool>(
                 stated(call, "null passed to a callee that requires a "

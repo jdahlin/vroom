@@ -221,9 +221,9 @@ Analysed<Substitution::Deduced> Substitution::deduced(Variable pattern)
     if (!written)
         return written.failure();
     if (!*written)
-        return context.ill_formed(at, "temp.inst",
-                                  "a type invalid with the template's "
-                                  "arguments");
+        return invalid_type(context, at, "temp.inst",
+                            "a type invalid with the template's "
+                            "arguments");
     /* [dcl.type.class.deduct]/1: initialized as the class deduced */
     if ((*written)->as_deduced_class()) {
         auto made = initializer(*pattern.initializer());
@@ -723,9 +723,9 @@ Analysed<Statement> Substitution::range_for(Statement pattern)
     if (!declared)
         return declared.failure();
     if (!*declared)
-        return context.ill_formed(at, "temp.inst",
-                                  "a type invalid with the template's "
-                                  "arguments");
+        return invalid_type(context, at, "temp.inst",
+                            "a type invalid with the template's "
+                            "arguments");
     NamedDeclaration again{.at = variable.where(),
                            .id = {},
                            .name = variable.name(),
@@ -935,9 +935,9 @@ Checked Substitution::block_function(Function pattern)
             context.set_default_argument(*made, of, *value);
         }
     if (!made)
-        return context.ill_formed(at, "temp.inst",
-                                  "a function's type invalid with the "
-                                  "template's arguments");
+        return invalid_type(context, at, "temp.inst",
+                            "a function's type invalid with the "
+                            "template's arguments");
     DeclarationRules declarations(context);
     auto function = FunctionRules(declarations)
                         .instantiated_block_function(pattern, **returns, *made);
@@ -1006,18 +1006,17 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
             return declared_substituted.failure();
         Optional<Type> declared = *declared_substituted;
         if (!declared)
-            return context.ill_formed(variable.where(), "temp.inst",
-                                      "a type invalid with the template's "
-                                      "arguments");
+            return invalid_type(context, variable.where(), "temp.inst",
+                                "a type invalid with the template's "
+                                "arguments");
         if (Checked made = TemplateRules(context).complete(*declared); !made)
             return made.failure();
         /* [basic.def]/5 */
         if (declared->is_void() ||
             (declared->as_class() && !declared->is_dependent() &&
              !declared->is_complete()))
-            return context.ill_formed(variable.where(), "basic.def",
-                                      "variable has incomplete type '{}'",
-                                      *declared);
+            return incomplete_variable_type(context, variable.where(),
+                                            *declared);
         Variable instance = declared_instance(variable, *declared);
         if (instance.type().is_variably_sized() &&
             !variable.type().is_variably_sized()) {

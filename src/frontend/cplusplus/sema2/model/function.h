@@ -43,6 +43,11 @@ enum class ConstexprKind : uint8_t {
    pointer */
 enum class ParameterAdjustment : uint8_t { None, Array, Function };
 
+/* [ext:gnu_attributes], [ext:clang_nullability]: whether a null argument is
+   warned of: _Nonnull qualifies its type, or the nonnull attribute names it
+   or every pointer, which makes the call no constant expression too */
+enum class NullArgument : uint8_t { Unsaid, Qualified, Named, Every };
+
 struct Parameter {
     Type type;
     Location where;
@@ -69,6 +74,7 @@ struct Parameter {
     /* P0847R7 (C++23's [dcl.fct]/6): `this T self`, the first of a member
        function's */
     bool explicit_object = false;
+    NullArgument null_argument = NullArgument::Unsaid;
 
     static uint8_t object_size_code(uint32_t type, bool dynamic)
     {
@@ -123,6 +129,8 @@ struct ExceptionSpecification {
 struct EnableIf {
     ExpressionIndex condition;
     Optional<Name> message;
+    /* diagnose_if's fourth argument: the warning's group ("nonnull") */
+    Optional<Name> group;
     /* the first one written with an equivalent condition: two functions that
        differ in theirs are overloads */
     EnableIfIndex same;
@@ -165,6 +173,8 @@ struct FunctionParameters {
     /* [dcl.fct]/2: declared with a trailing-return-type, which follows the
        parameters in lexical order ([temp.deduct]/7) */
     bool trailing_return = false;
+    /* one of them has a Parameter::null_argument */
+    bool null_arguments = false;
     /* its constant-expression, when it could not be evaluated there */
     Optional<ExceptionSpecificationIndex> exception;
     /* the first of its enable_if attributes */
@@ -574,10 +584,10 @@ class Function : public Declaration
     /* [ext:gnu_attributes]: the position, from 1, of its first
        parameter with that attribute (0: none) */
     uint32_t first_sized_parameter() const;
-    /* [ext:gnu_attributes]: __attribute__((nonnull)): a null pointer
-       argument is not a constant expression */
-    void mark_nonnull(Context &context);
-    bool is_nonnull() const;
+    /* [ext:gnu_attributes]: __attribute__((nonnull(I, ...))): bit I - 1 of
+       `indices` is its I-th parameter, the implicit object the first */
+    static constexpr uint64_t every_pointer = ~uint64_t{0};
+    void mark_nonnull(Context &context, uint64_t indices);
     /* [class.static.mfct]: a static member */
     /* [temp.expl.spec]/14: an explicit specialization's own inline */
     void declare_inline(Context &context, bool inline_);

@@ -3,6 +3,7 @@
  */
 #include "enable-if.h"
 #include "../../context/evaluation/evaluator.h"
+#include "../../context/expression-printer.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
 #include "../expression/source-location.h"
@@ -68,6 +69,9 @@ Analysed<EnableIf> EnableIfRules::condition(SyntaxElement arguments,
                                   "expected string literal as argument of "
                                   "'{}' attribute",
                                   attribute);
+    Optional<Name> group;
+    if (items.size() == 4)
+        group = context.string_name(items[3]);
     uint8_t severity = 0;
     if (diagnosing) {
         if (context.spells(items[2], "\"error\""))
@@ -97,6 +101,7 @@ Analysed<EnableIf> EnableIfRules::condition(SyntaxElement arguments,
     Expression e = **value;
     EnableIf made{.condition = e.index(),
                   .message = *message,
+                  .group = group,
                   .same = {},
                   .function = none_value,
                   .severity = severity,
@@ -393,10 +398,50 @@ EnableIfRules::unsatisfied(Location at, Function f,
     return first_unmet(f, {given.data(), given.size()});
 }
 
+/* [ext:gnu_attributes], [ext:clang_nullability]: a null argument of a
+   parameter that shall have none, of a call that is evaluated: warned of
+   at the argument, for an attribute that names none at the call's ) or the
+   object constructed ([impl.clang]) */
+void EnableIfRules::null_arguments(Location at, Function f,
+                                   const ScratchFrame<Expression> &arguments)
+{
+    if (!f.declared_parameters().null_arguments || context.is_trapping() ||
+        context.within.unevaluated)
+        return;
+    uint32_t i = 0;
+    for (Parameter parameter : f.parameters()) {
+        if (i == arguments.size())
+            return;
+        Expression argument = arguments[i++];
+        if (parameter.null_argument == NullArgument::Unsaid ||
+            !argument.type().as_pointer() || argument.is_type_dependent() ||
+            argument.is_value_dependent())
+            continue;
+        bool null = false;
+        {
+            Diagnostics::Trap quiet(context);
+            auto value = InitializationRules(context).constant_value(argument);
+            quiet.answered();
+            null = value && *value && **value == ConstantValue{};
+        }
+        Location place = beginning(argument);
+        if (parameter.null_argument == NullArgument::Every) {
+            place = at;
+            if (!f.is_constructor())
+                place = context.list_end(beginning(arguments[0]));
+        }
+        if (null)
+            context.warning(place, "nonnull",
+                            "null passed to a callee that requires a non-null "
+                            "argument");
+    }
+}
+
 Checked EnableIfRules::diagnose(Location at, Function f,
                                 const ScratchFrame<Expression> &arguments,
                                 Optional<Expression> object)
 {
+    null_arguments(at, f, arguments);
     if (!f.declared_parameters().diagnoses)
         return done;
     OwnedArray<Optional<Expression>> given;
@@ -455,7 +500,11 @@ Checked EnableIfRules::judged(Location at, Function f,
                          "from 'diagnose_if' attribute on '{}':", f.name());
             return failed;
         }
-        context.warning(at, "user-defined-warnings", "{}", *asked.message);
+        const char *group = "user-defined-warnings";
+        size_t length = 0;
+        if (asked.group)
+            group = context.spelling(*asked.group, &length);
+        context.warning(at, group, "{}", *asked.message);
     }
     return done;
 }

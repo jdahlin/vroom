@@ -161,6 +161,11 @@ struct AttributeEffects {
     /* [ext:microsoft_calling_convention] __ptr32 of a ptr-operator, whose
        effects alone are asked for sizes_only */
     bool narrow = false;
+    /* a parameter's: the nonnull attribute; its outermost pointer is
+       _Nonnull ([ext:clang_nullability]) */
+    bool nonnull_pointer = false;
+    /* ... on a function: Function::mark_nonnull's */
+    uint64_t nonnull = 0;
     /* cleanup(f)'s f */
     SyntaxElement cleanup;
     /* msvc::constexpr's name, and the declaration's constexpr or consteval,
@@ -234,6 +239,7 @@ struct AttributeEffects {
         symbol.merge(other.symbol);
         if (other.object_size)
             object_size = other.object_size;
+        nonnull |= other.nonnull;
         for (uint32_t i = 0; i < other.diagnose_count; i++)
             add_diagnosis(other.diagnoses[std::min(i, most_diagnoses - 1)]);
         if_exists = if_exists || other.if_exists;
@@ -432,7 +438,8 @@ Checked same_import(Context &context, Declaration declared,
    [ext:gnu_attributes]: whether it has __attribute__((nonnull)) */
 struct FunctionAttributes {
     bool noreturn = false, vendor_noreturn = false;
-    bool nonnull = false;
+    /* ([ext:gnu_attributes]: Function::mark_nonnull's) */
+    uint64_t nonnull = 0;
 };
 FunctionAttributes function_attributes(Context &context, SyntaxElement seq);
 

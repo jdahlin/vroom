@@ -81,6 +81,21 @@ void AccessRules::check_deferred(uint32_t first)
         (void)accessible(use.at, use.member, use.naming);
 }
 
+/* [class.friend]/7: the class template's specialization that defines the
+   friend function `f`, or the friend template `f` is a specialization of */
+static Optional<Class> defining_instance(Function f)
+{
+    if (auto made = f.friend_of_instance())
+        return made;
+    auto of = f.specialization();
+    if (!of)
+        return none_value;
+    auto pattern = of->of().definition().pattern();
+    if (!pattern)
+        return none_value;
+    return pattern->as_function()->friend_of_instance();
+}
+
 AccessRules::Site AccessRules::here() const
 {
     if (of_declared) {
@@ -102,7 +117,7 @@ AccessRules::Site AccessRules::here() const
        defines is in that class's lexical scope) */
     Optional<Class> defined_by;
     if (site.function)
-        defined_by = site.function->friend_of_instance();
+        defined_by = defining_instance(*site.function);
     if (defined_by)
         site.instance = defined_by->members();
     else if (site.function)

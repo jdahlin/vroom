@@ -1626,7 +1626,10 @@ void Context::add_parameter(FunctionParameters &list, Parameter parameter)
                            .alias_alignment = parameter.alias_alignment,
                            .written_by_alias = parameter.written_by_alias,
                            .adjustment = parameter.adjustment,
-                           .explicit_object = parameter.explicit_object};
+                           .explicit_object = parameter.explicit_object,
+                           .null_argument = parameter.null_argument};
+    list.null_arguments =
+        list.null_arguments || record.null_argument != NullArgument::Unsaid;
     if (parameter.default_argument)
         record.default_argument = parameter.default_argument->index();
     storage.parameters.append(record);
@@ -1697,6 +1700,13 @@ void Context::set_parameter_type(FunctionParameters list, uint32_t i, Type type)
 {
     check_element(i < list.count);
     storage.parameters[list.first.after(i)].type = type.stored();
+}
+
+void Context::refuse_null_argument(FunctionParameters list, uint32_t i,
+                                   NullArgument how)
+{
+    check_element(i < list.count);
+    storage.parameters[list.first.after(i)].null_argument = how;
 }
 
 void Context::drop_parameters(FunctionParameters list)

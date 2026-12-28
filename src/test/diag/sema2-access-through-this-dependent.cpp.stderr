@@ -4,7 +4,7 @@ sema2-access-through-this-dependent.cpp:25:19: error: cannot cast 'ThroughHidden
 sema2-access-through-this-dependent.cpp:13:17: note: constrained by private inheritance here
    13 | struct Hidden : private Base {};
       |                 ^
-sema2-access-through-this-dependent.cpp:35:65: note: in instantiation of member function 'ThroughHidden::read' requested here
+sema2-access-through-this-dependent.cpp:35:65: note: in instantiation of member function 'ThroughHidden<Base>::read' requested here
    35 |     return ThroughPublic<Base>().read() + ThroughHidden<Base>().read() +
       |                                                                 ^
 1 error generated.

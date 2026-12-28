@@ -19,6 +19,7 @@
 #include "frontend/cplusplus/hash-table.h"
 #include "frontend/cplusplus/stable-array.h"
 #include "frontend/cplusplus/optional.h"
+#include "frontend/cplusplus/owned.h"
 #include "frontend/cplusplus/table-index.h"
 #include "frontend/cplusplus/cplusplus.h"
 #include "frontend/cplusplus/flags.h"
@@ -1686,6 +1687,11 @@ class Parser
     /* the tokens are the grammar but break a rule on its form (quoted, of
        subclause), at token at; returns 0 */
     NodeIndex violates(const char *rule, const char *subclause, TokenIndex at);
+    /* ... for the qualified-id of `length` tokens at `first`, before a '<',
+       whose name lookup finds and no template has */
+    NodeIndex no_template_named(TokenIndex first, uint32_t length);
+    /* (its message, which the failure state names) */
+    OwnedBuffer unnamed_template;
     /* the name before a '<' is dependent and not written template */
     bool type_argument_follows();
     /* [ext:gnu_auto_type]: __auto_type is a variable's type only */

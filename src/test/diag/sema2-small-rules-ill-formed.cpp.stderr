@@ -1,13 +1,13 @@
 sema2-small-rules-ill-formed.cpp:7:9: error: no enum named 'Missing' [temp.mem.enum]
     7 | enum N::Missing : int {};
       |         ^
-sema2-small-rules-ill-formed.cpp:11:51: error: implicit instantiation of undefined member 'Enums::Q' [temp.inst]
+sema2-small-rules-ill-formed.cpp:11:51: error: implicit instantiation of undefined member 'Enums<1>::Q' [temp.inst]
    11 | template <int I> struct Uses { using Enums<I>::Q::nothing; };
       |                                                   ^
    12 | Uses<1> uses_opaque;
       |         - in instantiation of template class 'Uses<1>' requested here
 sema2-small-rules-ill-formed.cpp:12:9: note: in instantiation of template class 'Uses<1>' requested here
-sema2-small-rules-ill-formed.cpp:13:52: error: no member named 'absent' in 'Enums::R' [namespace.udecl]
+sema2-small-rules-ill-formed.cpp:13:52: error: no member named 'absent' in 'Enums<1>::R' [namespace.udecl]
    13 | template <int I> struct Uses2 { using Enums<I>::R::absent; using Enums<I>::R::r; };
       |                                                    ^
    14 | Uses2<1> uses_absent;

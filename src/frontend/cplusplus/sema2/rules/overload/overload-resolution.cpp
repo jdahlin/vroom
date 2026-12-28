@@ -458,6 +458,11 @@ Failed OverloadResolution::none_viable(const char *message,
         operator_failed = context.ill_formed(
             at, "over.sub", "no viable overloaded operator[] for type '{}'",
             object->type());
+    else if (name.is_constructor() && !candidates.empty() &&
+             candidates[0].function.object_class())
+        operator_failed = context.ill_formed(
+            at, "over.match.viable", message,
+            Type::of_class(*candidates[0].function.object_class()));
     else
         operator_failed =
             context.ill_formed(at, "over.match.viable", message, name);
@@ -637,14 +642,18 @@ Failed OverloadResolution::deleted_chosen(Function chosen,
     if (chosen.is_constructor()) {
         Failed failed = context.ill_formed(
             at, "dcl.fct.def.delete", "call to deleted constructor of '{}'{}",
-            Declaration(*chosen.object_class()), context.deleted_text(chosen));
+            Type::of_class(*chosen.object_class()),
+            context.deleted_text(chosen));
         context.note(chosen.where(),
                      "'{}' has been explicitly marked deleted here", name);
         return failed;
     }
+    bool called_object =
+        object && name.is_operator() &&
+        name.operator_token() == PreprocessingOpOrPunc::LeftParenthesis;
     /* (clang's words of a member function that is the only one named) */
     if (chosen.object_class() && candidates.size() == 1 &&
-        !chosen.specialization() && !operator_form) {
+        !chosen.specialization() && !operator_form && !called_object) {
         Failed failed = context.ill_formed(
             at, "dcl.fct.def.delete", "attempt to use a deleted function{}",
             context.deleted_text(chosen));
@@ -662,6 +671,11 @@ Failed OverloadResolution::deleted_chosen(Function chosen,
             at, "dcl.fct.def.delete",
             "overload resolution selected deleted operator '{}'{}",
             operator_text(chosen.name()), context.deleted_text(chosen));
+    else if (called_object)
+        stated = context.ill_formed(
+            at, "dcl.fct.def.delete",
+            "call to deleted function call operator in type '{}'{}",
+            object->type(), context.deleted_text(chosen));
     else
         stated = context.ill_formed(at, "dcl.fct.def.delete", message, name,
                                     context.deleted_text(chosen));
@@ -1157,6 +1171,14 @@ Analysed<Optional<Function>> OverloadResolution::choose(Attempt &attempt)
             if (sequence->form == ConversionSequence::Form::Bad)
                 return context.ill_formed(at, "over.match.viable", none_viable,
                                           name);
+        }
+        /* (a deleted one no argument converts to is not viable: initializing
+           the parameters would not say so) */
+        if (only.is_deleted()) {
+            if (Checked ranked = rank(attempt); !ranked)
+                return ranked.failure();
+            if (!has_sequences(attempt, 0))
+                return unexplained(this->none_viable(none_viable, attempt));
         }
         tell_used(candidate_at(attempt, 0));
         if (only.is_deleted())

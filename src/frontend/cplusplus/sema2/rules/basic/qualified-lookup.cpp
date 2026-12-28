@@ -856,6 +856,9 @@ Failed not_found_in(Context &context, SyntaxElement id, QualifiedRegion region,
         return context.ill_formed(id, "basic.lookup.qual",
                                   "no {} named '{}' in namespace '{}'", what,
                                   name, *owner);
+    /* (one its instantiation did not make, which was reported) */
+    if (auto c = owner->as_class(); c && c->has_lost_members())
+        return Failed{Failure::Diagnosed};
     /* [class.copy.assign]/2: the implicitly-declared one */
     if (region.kind() == QualifiedRegion::Kind::Class &&
         name == Name::operator_of(PreprocessingOpOrPunc::Equal))

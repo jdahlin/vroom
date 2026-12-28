@@ -96,6 +96,53 @@ bool SourceReader::in_macro_body(Location at) const
     return tokens.in_macro_body(at.token);
 }
 
+Location SourceReader::qualified_start(Location name) const
+{
+    Location start = name;
+    while (start.token.index() && tokens.spells(start.token - 1, "::")) {
+        TokenIndex i = start.token - 1;
+        start.token = i;
+        if (!i.index())
+            break;
+        i = i - 1;
+        if (tokens.spells(i, ">")) {
+            uint32_t open = 0;
+            for (; i.index() && !tokens.spells(i, ";"); i = i - 1) {
+                if (tokens.spells(i, ">"))
+                    open++;
+                else if (tokens.spells(i, ">>"))
+                    open += 2;
+                else if (tokens.spells(i, "<"))
+                    open--;
+                if (!open)
+                    break;
+            }
+            i = i - 1;
+        }
+        if (!tokens.identifier(i))
+            break;
+        start.token = i;
+    }
+    return start;
+}
+
+Location SourceReader::list_end(Location inside) const
+{
+    Location end = inside;
+    uint32_t open = 0;
+    for (TokenIndex i = inside.token; !tokens.spells(i, ";"); i = i + 1) {
+        end.token = i;
+        if (tokens.spells(i, "(") || tokens.spells(i, "{"))
+            open++;
+        else if (tokens.spells(i, ")") || tokens.spells(i, "}")) {
+            if (!open)
+                return end;
+            open--;
+        }
+    }
+    return end;
+}
+
 SourceLocation SourceReader::invocation_end(Location at) const
 {
     return tokens.invocation_end(at.token);

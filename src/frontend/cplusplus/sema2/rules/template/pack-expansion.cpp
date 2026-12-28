@@ -282,9 +282,9 @@ Checked Substitution::bind_declared_parameters(Declaration named)
         if (!valid)
             return valid.failure();
         if (!*valid)
-            return context.ill_formed(point, "temp.deduct",
-                                      "a parameter's type invalid with the "
-                                      "template's arguments");
+            return invalid_type(context, point, "temp.deduct",
+                                "a parameter's type invalid with the "
+                                "template's arguments");
         bool pack = written->type().as_pack_expansion().has_value();
         if (pack)
             rename_pack(parameter);
@@ -387,6 +387,12 @@ Substitution::pack_element(const UnexpandedPacks &named, Expression written)
     bool known = expanding->state == Expansion::State::Made;
     PackElement chosen{.index = *index};
     if (index->is_value_dependent()) {
+        /* (the member template's arguments give the index: kept as written
+           until then) */
+        if (known && partial) {
+            mixed = true;
+            return Failed{Failure::Diagnosed};
+        }
         if (known)
             return context.not_yet(point, "ext:clang_pack_indexing",
                                    "a pack index that depends on a parameter "

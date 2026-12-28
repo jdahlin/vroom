@@ -82,9 +82,9 @@ Substitution::scoped_member(Expression pattern, Location at, bool address)
     if (!named)
         return named.failure();
     if (!*named)
-        return context.ill_formed(at, "temp.inst",
-                                  "a nested-name-specifier invalid with the "
-                                  "template's arguments");
+        return invalid_type(context, at, "temp.inst",
+                            "a nested-name-specifier invalid with the "
+                            "template's arguments");
     auto parts = (*named)->as_dependent_name();
     ScopedMember member{.named = **named, .address = address};
     /* ([temp.dep.expr]/3: or a conversion-function-id of a dependent type) */
@@ -208,7 +208,10 @@ Analysed<Expression> Substitution::scoped_value(const ScopedMember &member,
                 TemplateRules(context).variable_named(*variable, at);
             !defined)
             return defined.failure();
-        return new (context) VariableName(at, *variable);
+        Expression name = new (context) VariableName(at, *variable);
+        if (member.of)
+            context.name_through(name, *member.of);
+        return name;
     }
     if (auto enumerator = first->as_enumerator())
         return new (context) EnumeratorName(at, *enumerator);

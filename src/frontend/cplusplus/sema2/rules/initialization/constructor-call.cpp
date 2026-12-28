@@ -1271,7 +1271,7 @@ InitializationRules::class_list_initialize(Class c, Expression list, bool copy)
         if (from_list->function->is_deleted())
             return context.ill_formed(at, "dcl.fct.def.delete",
                                       "call to deleted constructor of '{}'",
-                                      Declaration(c));
+                                      Type::of_class(c));
         if (Checked checked = object_made(at, c); !checked)
             return checked.failure();
         if (Checked defined = use_constructor(*from_list->function, at);

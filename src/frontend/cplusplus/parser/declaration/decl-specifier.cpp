@@ -1101,9 +1101,7 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                             "basic.lookup.unqual", position);
                     /* [temp.names]/2: N::B<int> with N::B no template */
                     if (length > 1 && at(PreprocessingOpOrPunc::Less, length))
-                        return violates("a declarator after a type-name that "
-                                        "names no template",
-                                        "temp.names", position + length);
+                        return no_template_named(position, length);
                     return beyond_this_step();
                 }
                 break;

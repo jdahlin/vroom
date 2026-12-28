@@ -208,6 +208,28 @@ NodeIndex Parser::violates(const char *rule, const char *subclause,
     return 0;
 }
 
+/* [impl.clang]: "no template named 'B' in namespace 'N'" at the name, of
+   N::B with N a namespace of the innermost scopes */
+NodeIndex Parser::no_template_named(TokenIndex first, uint32_t length)
+{
+    TokenIndex name = first + length - 1;
+    bool of_namespace = length == 3 &&
+                        tokens[first].kind == TokenKind::Identifier &&
+                        names.lookup_unqualified(tokens.identifier(first)) ==
+                            NameKind::NamespaceName;
+    if (failure.failed || !of_namespace)
+        return violates("a declarator after a type-name that names no template",
+                        "temp.names", first + length);
+    unnamed_template.clear();
+    common::Buffer *text = unnamed_template.get();
+    buffer_string_append(text, "no template named '");
+    tokens.spelling(name, text);
+    buffer_string_append(text, "' in namespace '");
+    tokens.spelling(first, text);
+    buffer_append(text, "'", 2);
+    return violates(unnamed_template.data(), "temp.names", name);
+}
+
 void Parser::violation(const char *rule, const char *subclause, TokenIndex at)
 {
     diagnostics.issue(DiagnosticId::ParseViolation, tokens.location(at))

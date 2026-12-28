@@ -85,7 +85,6 @@ class PrettyNames final : public TypeNaming
     Context &context;
     bool keyed;
     void append_named(DiagnosticText &out, Declaration named) const;
-    uint32_t shown_arguments(Class c, Specialization s) const;
     bool preferred_name(DiagnosticText &out, Class c) const;
 };
 
@@ -139,11 +138,12 @@ static bool is_compared_default(const Context &context,
    that are the parameters' default template-arguments for the arguments
    before them.  An explicit
    specialization's are written: all of them */
-uint32_t PrettyNames::shown_arguments(Class c, Specialization s) const
+static uint32_t shown_arguments(Context &context, Specialization s)
 {
     uint32_t shown = s.argument_count();
     Template of = s.of();
-    if (c.explicitly() == Explicitly::Specialized ||
+    auto c = s.declaration().as_class();
+    if ((c && c->explicitly() == Explicitly::Specialized) ||
         shown != of.parameter_count())
         return shown;
     OwnedArray<TemplateArgument> arguments;
@@ -172,6 +172,11 @@ uint32_t PrettyNames::shown_arguments(Class c, Specialization s) const
         shown--;
     }
     return shown;
+}
+
+uint32_t DefaultsLeftOut::count(Specialization s) const
+{
+    return shown_arguments(context, s);
 }
 
 /* clang: "&n::x", an array "n::a" that became a pointer to its first element,
@@ -299,7 +304,7 @@ void PrettyNames::append_class(DiagnosticText &out, Class c) const
         out.append("(unnamed struct)");
     if (auto s = c.specialization()) {
         out.append("<");
-        append_arguments(out, *s, shown_arguments(c, *s), none_value);
+        append_arguments(out, *s, shown_arguments(context, *s), none_value);
         out.append(">");
     }
 }

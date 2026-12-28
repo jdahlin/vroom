@@ -9,13 +9,13 @@ sema2-constrained-alias-checks-ill-formed.cpp:11:33: error: constraints not sati
    11 | template <class T> int body() { return sizeof(A<T>); }
       |                                 ^
    12 | int called = body<int>();
-      |              - in instantiation of function template specialization 'body' requested here
-sema2-constrained-alias-checks-ill-formed.cpp:12:14: note: in instantiation of function template specialization 'body' requested here
+      |              - in instantiation of function template specialization 'body<int>' requested here
+sema2-constrained-alias-checks-ill-formed.cpp:12:14: note: in instantiation of function template specialization 'body<int>' requested here
 sema2-constrained-alias-checks-ill-formed.cpp:14:16: error: constraints not satisfied for an alias template named here [temp.names]
    14 |     void f() { A<T> y{}; }
       |                ^
    15 | };
    16 | void use(Function<int> w) { w.f(); }
-      |                               - in instantiation of member function 'Function::f' requested here
-sema2-constrained-alias-checks-ill-formed.cpp:16:31: note: in instantiation of member function 'Function::f' requested here
+      |                               - in instantiation of member function 'Function<int>::f' requested here
+sema2-constrained-alias-checks-ill-formed.cpp:16:31: note: in instantiation of member function 'Function<int>::f' requested here
 3 errors generated.

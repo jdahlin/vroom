@@ -30,6 +30,6 @@ sema2-access-from-declaration.cpp:19:27: error: no matching function for call [o
       |                           ^
   ...
    23 |     return c.f(1);
-      |              - in instantiation of member function 'Current::f' requested here
-sema2-access-from-declaration.cpp:23:14: note: in instantiation of member function 'Current::f' requested here
+      |              - in instantiation of member function 'Current<int>::f' requested here
+sema2-access-from-declaration.cpp:23:14: note: in instantiation of member function 'Current<int>::f' requested here
 4 errors generated.

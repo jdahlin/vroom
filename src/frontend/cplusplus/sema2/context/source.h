@@ -261,6 +261,11 @@ class SourceReader
     bool in_system_macro(Location at) const;
     /* TokenStream::in_macro_body */
     bool in_macro_body(Location at) const;
+    /* [expr.prim.id.qual]: where the qualified-id starts whose last name is
+       at `name` (`name`: of an unqualified one) */
+    Location qualified_start(Location name) const;
+    /* the ) or } that ends the list the token at `inside` is in */
+    Location list_end(Location inside) const;
     /* TokenStream::invocation_end */
     SourceLocation invocation_end(Location at) const;
     /* [ext:gnu_asm_labels]: whether `name` is a register of the target */

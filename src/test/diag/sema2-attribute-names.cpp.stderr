@@ -15,6 +15,6 @@ sema2-attribute-names.cpp:27:31: error: function returns a type 'Task<char>' mar
       |                               ^
   ...
    30 |     made<char>();
-      |     - in instantiation of function template specialization 'made' requested here
-sema2-attribute-names.cpp:30:5: note: in instantiation of function template specialization 'made' requested here
+      |     - in instantiation of function template specialization 'made<char>' requested here
+sema2-attribute-names.cpp:30:5: note: in instantiation of function template specialization 'made<char>' requested here
 5 errors generated.

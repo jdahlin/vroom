@@ -9,6 +9,6 @@ cxx_analysis_formats.cpp:13:14: error: no member named 'missing' in 'Pair' [expr
       |              ^
    14 | }
    15 | int used = member(Pair());
-      |            - in instantiation of function template specialization 'member' requested here
-cxx_analysis_formats.cpp:15:12: note: in instantiation of function template specialization 'member' requested here
+      |            - in instantiation of function template specialization 'member<Pair>' requested here
+cxx_analysis_formats.cpp:15:12: note: in instantiation of function template specialization 'member<Pair>' requested here
 3 errors generated.

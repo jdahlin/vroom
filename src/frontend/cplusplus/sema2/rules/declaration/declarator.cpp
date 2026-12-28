@@ -1153,8 +1153,10 @@ DeclarationRules::ptr_operator(syntax::PtrOperator written, Type operand,
                                      AttributeSubject::Type, taking);
         !checked)
         return checked.failure();
-    if (of_pointer.object_size && parameter)
+    if ((of_pointer.object_size || of_pointer.nonnull) && parameter)
         parameter->merge(of_pointer);
+    if (parameter)
+        parameter->nonnull_pointer = false;
     /* [ext:gnu_attributes]: `void *__attribute__((target("x"))) f()` asks
        it of f, `T *__attribute__((cleanup(f))) v` of v, as clang */
     if (declared) {
@@ -1314,6 +1316,8 @@ DeclarationRules::ptr_operator(syntax::PtrOperator written, Type operand,
                                    "a qualifier of a pointer other than "
                                    "const and volatile");
     }
+    if (parameter)
+        parameter->nonnull_pointer = nullability.nonnull();
     if (!atomic)
         return in_address_space(context, space, pointer->qualified(cv));
     auto made = atomic_type(atomic, *pointer);
@@ -2411,6 +2415,10 @@ Checked DeclarationRules::parameter_adjusted(WrittenParameter &p,
 Checked DeclarationRules::parameter_attributes(WrittenParameter &p)
 {
     p.made.object_size = std::exchange(p.taken.object_size, uint8_t{0});
+    if (p.taken.nonnull_pointer)
+        p.made.null_argument = NullArgument::Qualified;
+    if (p.taken.nonnull)
+        p.made.null_argument = NullArgument::Named;
     /* [ext:gnu_attributes] the object's alignment, or of a pointer, its
        pointee's (Lowering::pointee_alignment) */
     if (auto pointer = p.made.type.as_pointer();

@@ -56,7 +56,7 @@ sema2-using-if-exists-members.cpp:20:74: error: reference to unresolved using de
       |                                            |
       |                                            using declaration annotated with 'using_if_exists' here
    21 | R<E> re; int i1 = re.f();
-      |                      - in instantiation of member function 'R::f' requested here
+      |                      - in instantiation of member function 'R<E>::f' requested here
 sema2-using-if-exists-members.cpp:20:44: note: using declaration annotated with 'using_if_exists' here
-sema2-using-if-exists-members.cpp:21:22: note: in instantiation of member function 'R::f' requested here
+sema2-using-if-exists-members.cpp:21:22: note: in instantiation of member function 'R<E>::f' requested here
 1 warning and 10 errors generated.

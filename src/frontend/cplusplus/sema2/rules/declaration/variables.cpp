@@ -58,8 +58,7 @@ Failed VariableRules::incomplete_variable(SyntaxElement id, Type type)
                                       "initializer");
         incomplete = array->element();
     }
-    return context.ill_formed(id, "basic.def",
-                              "variable has incomplete type '{}'", incomplete);
+    return incomplete_variable_type(context, context.location(id), incomplete);
 }
 
 /* [ext:gnu_attributes] [impl.clang] auto deduced from a name declared

@@ -563,14 +563,16 @@ static void spell_argument(const Diagnostics &d, DiagnosticText &out,
 
 /* (`pack_typed`: `s` is a pack's elements: whether typed) */
 static void spell_list(const Diagnostics &d, DiagnosticText &out,
-                       Specialization s, bool &first, Optional<bool> pack_typed)
+                       Specialization s, uint32_t count, bool &first,
+                       Optional<bool> pack_typed)
 {
-    for (uint32_t i = 0; i < s.argument_count(); i++) {
+    for (uint32_t i = 0; i < count; i++) {
         bool typed = pack_typed.value_or(false);
         if (!pack_typed)
             typed = s.typed_argument(i);
         if (s.argument(i).kind == TemplateArgumentKind::Pack) {
-            spell_list(d, out, s.elements(i), first, typed);
+            Specialization pack = s.elements(i);
+            spell_list(d, out, pack, pack.argument_count(), first, typed);
             continue;
         }
         if (!first)
@@ -590,7 +592,10 @@ static void spell_arguments(const Diagnostics &d, DiagnosticText &out,
     }
     out.append("<");
     bool first = true;
-    spell_list(d, out, s, first, pack_typed);
+    uint32_t count = s.argument_count();
+    if (d.shown && !pack_typed)
+        count = d.shown->count(s);
+    spell_list(d, out, s, count, first, pack_typed);
     out.append(">");
 }
 
@@ -851,6 +856,9 @@ void Diagnostics::append_qualified_name(DiagnosticText &out,
     if (auto owner = named_owner(d)) {
         if (owner->as_namespace() || owner->as_class()) {
             append_qualified_name(out, *owner);
+            auto c = owner->as_class();
+            if (auto made = c ? c->specialization() : none_value)
+                append_template_arguments(out, *made);
             out.append("::");
         }
     }

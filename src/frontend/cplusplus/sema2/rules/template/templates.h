@@ -1003,6 +1003,14 @@ class TemplateRules
    class template whose injected-class-name it is */
 Optional<Template> injected_template(Declaration found);
 
+/* the error of a type a substitution found invalid at `at`: why, where that
+   is known, else `otherwise` */
+Failed invalid_type(Context &context, Location at, const char *subclause,
+                    const char *otherwise);
+
+/* the error of a variable at `at` of incomplete type `type`, in clang's words */
+Failed incomplete_variable_type(Context &context, Location at, Type type);
+
 /* [temp.inst]: one instantiation's substitution of `arguments` for the
    parameters of a template of `depth` (an outer template's are kept) */
 class Substitution
@@ -1292,6 +1300,8 @@ class Substitution
     }
 
   private:
+    Substituted<Type> invalid(const Invalidity &why);
+    Substituted<Type> unexplained();
     Context &context;
     Restore<bool> instantiating;
     /* Types substituted are kept (Context::substituted_types), so that one

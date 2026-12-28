@@ -145,8 +145,8 @@ Analysed<Expression> Substitution::waiting_callee(Expression target)
 
 Failed Substitution::invalid_arguments(Location at)
 {
-    return context.ill_formed(at, "temp.inst",
-                              "a type invalid with the template's arguments");
+    return invalid_type(context, at, "temp.inst",
+                        "a type invalid with the template's arguments");
 }
 
 /* [temp.dep.expr]/5: whether a member's written name still depends: its
@@ -431,9 +431,9 @@ Substitution::dependent(Expression pattern,
             return to_substituted.failure();
         Optional<Type> to = *to_substituted;
         if (!to)
-            return context.ill_formed(at, "temp.inst",
-                                      "a type invalid with the template's "
-                                      "arguments");
+            return invalid_type(context, at, "temp.inst",
+                                "a type invalid with the template's "
+                                "arguments");
         auto written = static_cast<WrittenCast>(pattern.dependent_operator());
         if (written == WrittenCast::ConvertVector)
             return expressions.convert_vector(at, *to, operands[0]);
@@ -469,9 +469,9 @@ Substitution::dependent(Expression pattern,
             return destination_substituted.failure();
         Optional<Type> destination = *destination_substituted;
         if (!destination)
-            return context.ill_formed(at, "temp.inst",
-                                      "a type invalid with the template's "
-                                      "arguments");
+            return invalid_type(context, at, "temp.inst",
+                                "a type invalid with the template's "
+                                "arguments");
         /* [expr.type.conv]/2: an object of the type: a complete one */
         if (Checked made = TemplateRules(context).complete(*destination, at);
             !made)
@@ -520,9 +520,9 @@ Substitution::dependent(Expression pattern,
             return destination_substituted.failure();
         Optional<Type> destination = *destination_substituted;
         if (!destination)
-            return context.ill_formed(at, "temp.inst",
-                                      "a type invalid with the template's "
-                                      "arguments");
+            return invalid_type(context, at, "temp.inst",
+                                "a type invalid with the template's "
+                                "arguments");
         InitializedEntity::Kind kind = InitializedEntity::Kind::Variable;
         if (static_cast<InitializedEntity::Kind>(
                 pattern.dependent_operator()) ==
@@ -870,9 +870,9 @@ Analysed<Expression> Substitution::dependent_new(Expression pattern)
     if (!allocated)
         return allocated.failure();
     if (!*allocated)
-        return context.ill_formed(at, "temp.inst",
-                                  "a type invalid with the template's "
-                                  "arguments");
+        return invalid_type(context, at, "temp.inst",
+                            "a type invalid with the template's "
+                            "arguments");
     if (form.unbounded)
         allocated = Optional<Type>(context.array_of(**allocated, none_value));
     NewParts parts{.written = {},

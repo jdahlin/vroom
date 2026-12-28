@@ -87,6 +87,16 @@ class TypeNaming
     ~TypeNaming() = default;
 };
 
+/* how many arguments of a specialization its name is printed with */
+class ShownArguments
+{
+  public:
+    virtual uint32_t count(Specialization s) const = 0;
+
+  protected:
+    ~ShownArguments() = default;
+};
+
 /* [lex.icon]/2 Table 8's suffix of a literal of `type`, as clang prints it
    ("": int's or a type without one) */
 const char *integer_suffix(FundamentalType type);
@@ -218,6 +228,8 @@ class Diagnostics : public SourceReader
     void append_type(DiagnosticText &out, Type type) const;
     /* ... its classes and enumerations named by it (none: as here) */
     Optional<const TypeNaming &> naming;
+    /* ... the defaults its last arguments are left out (none: with all) */
+    Optional<const ShownArguments &> shown;
     /* a template argument of class type is told with its values, "N<P{1, 2}>"
        (a message leaves them out, "N<P{...}>") */
     bool object_arguments_whole = false;
