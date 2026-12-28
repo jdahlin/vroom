@@ -694,8 +694,10 @@ void TemplateRules::analyse_waiting(Function pattern)
     Restore<bool> none(context.instantiating, false);
     Restore<uint32_t> nested(context.instantiation_depth, 0);
     Restore<uint32_t> use(context.defining_use, 0);
-    InstantiationUnit written_in(context, waiting.at);
+    InstantiationUnit written_in(context, context.location(waiting.body));
     EnteredScope in(context, waiting.around);
+    /* (where the names of its lambdas are written) */
+    Restore<SyntaxElement> analysed(context.analysed_declaration, waiting.body);
     DeclarationRules declarations(context);
     auto body = FunctionDefinitionRules(declarations)
                     .function_body(syntax::FunctionBody(waiting.body),
@@ -1502,7 +1504,8 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
     if (Checked room = may_nest(pattern.where()); !room)
         return room;
     Deeper deeper(context.instantiation_depth);
-    InstantiationUnit written_in(context, pattern.where());
+    InstantiationUnit written_in(
+        context, pattern.body() ? pattern.body()->where() : pattern.where());
     /* [dcl.fct.def.default]/5: "defined at the point where it is explicitly
        defaulted", for these arguments */
     if (pattern.is_defaulted_later())

@@ -913,8 +913,10 @@ Analysed<Statement> FunctionDefinitionRules::function_body(
                                  .at = where,
                                  .next = context.next_declaration(),
                                  .imported = !defined->is_templated()});
+        /* (where the body is: its declaration may be another unit's) */
         Statement placeholder(new (context) CompoundNode(
-            where, ScratchFrame<Statement>(context.scratch)));
+            context.location(written),
+            ScratchFrame<Statement>(context.scratch)));
         Function(*defined).await_body(context, placeholder);
         if (context.used_undefined_yet.contains(defined->index()))
             TemplateRules(context).define_later(*defined, where);

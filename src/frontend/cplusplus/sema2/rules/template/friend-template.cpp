@@ -111,6 +111,7 @@ void FriendRules::friend_class_template(
     Scope region = of_class;
     for (Optional<Scope> s = of_class; s; s = s->enclosing()) {
         region = *s;
+        context.share_with_friend(region, name);
         /* (the same template whether it is found or declared here) */
         context.aside(true);
         LookupResult declared = context.declared_in(region, name);
@@ -437,6 +438,7 @@ Optional<MemberFunctionBody> FriendRules::friend_function_template(
        depends on a template parameter from an enclosing template shall be a
        definition." */
     bool constrained = constraints.joined || meaning.trailing_requires_clause;
+    context.share_with_friend(target, rules.declared_name(meaning));
     bool dependent = false;
     if (of_template && !definition && constrained) {
         uint16_t depth = parameters[0].position.depth;

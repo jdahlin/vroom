@@ -1636,7 +1636,9 @@ ImportedUnit::~ImportedUnit()
 
 InstantiationUnit::InstantiationUnit(Context &context, Location pattern)
     : context(context), from(context.storage.module_units.current()),
-      attached(context.attached), exporting(context.exporting, false)
+      attached(context.attached), exporting(context.exporting, false),
+      filters(context.storage.module_units.filters,
+              context.storage.module_units.several)
 {
     if (!context.several_module_units())
         return;
@@ -1658,7 +1660,7 @@ InstantiationUnit::~InstantiationUnit()
 bool Context::sees_from_context(Declaration declared) const
 {
     const ModuleUnits &units = storage.module_units;
-    if (!units.several || storage.seen_from(units.current(), declared.index()))
+    if (!units.filters || storage.seen_from(units.current(), declared.index()))
         return true;
     for (ModuleUnitNumber unit : instantiation_units)
         if (storage.seen_from(unit, declared.index()))
@@ -1701,6 +1703,25 @@ void Context::share_name(Name name)
          d = storage.declarations[*d].same_name)
         if (storage.declarations[*d].name == name)
             share_global(*d);
+}
+
+void Context::share_with_friend(Scope region, Name name)
+{
+    ModuleUnits &units = storage.module_units;
+    if (!units.several || region.kind() != ScopeKind::Namespace)
+        return;
+    Restore<Scope> in(current, region);
+    share_name(name);
+    if (!attached)
+        return;
+    auto module = units.module_of(units.current());
+    for (auto d = storage.names_first(region.index(), name); d;
+         d = storage.declarations[*d].same_name) {
+        const Storage::DeclarationRecord &known = storage.declarations[*d];
+        if (known.attached && !known.internal && module &&
+            units.module_of(units.unit_of(*d)) == module)
+            units.share(*d, units.current(), false);
+    }
 }
 
 bool Context::is_other_units(Declaration entity) const

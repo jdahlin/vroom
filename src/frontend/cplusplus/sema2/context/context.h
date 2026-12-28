@@ -2238,6 +2238,9 @@ class Context : public Diagnostics
        the current scope */
     void share_with_unit(DeclarationIndex from, DeclarationIndex to);
     void share_name(Name name);
+    /* ... of the name in `region` that a friend declaration is about to
+       declare: also what another unit of the module declared */
+    void share_with_friend(Scope region, Name name);
     /* its definition is in the object of another module unit, unless one is
        made wherever it is used */
     bool is_other_units(Declaration entity) const;
@@ -3135,6 +3138,8 @@ class InstantiationUnit
     Context &context;
     ModuleUnitNumber from;
     Restore<bool> attached, exporting;
+    /* (not the ReachableNames of what asked for it) */
+    Restore<bool> filters;
 };
 
 /* [module.reach]: while it lives, a lookup the language makes itself (of a

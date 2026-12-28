@@ -157,7 +157,10 @@ static void c_token_fields(const pp::CxxToken &c, IdentifierTable &table,
         size_t length = 0;
 
         out.kind = K::Identifier;
-        if (t.id && !out.spelling_differs) {
+        /* (phase 4's import-keyword is spelled as no identifier with its
+           number is) */
+        if (t.id && !out.spelling_differs &&
+            pp::cxx_directive_keyword(c) == pp::CxxDirectiveKeyword::None) {
             out.identifier = table.intern_written(t.id, t.s, t.len) + 1;
             return;
         }

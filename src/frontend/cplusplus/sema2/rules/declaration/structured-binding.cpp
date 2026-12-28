@@ -829,6 +829,8 @@ Analysed<Expression> StructuredBindingRules::tuple_get(Expression e, uint32_t i)
                                                 *found, arguments, written, at,
                                                 none_value, given);
     arguments.append(e);
+    /* ([impl.clang]: of a class that an import names, its unit's) */
+    ReachableNames every_unit(context);
     return expressions.named_call(SyntaxElement(), at, get, LookupResult(),
                                   true, arguments, written, none_value, given);
 }

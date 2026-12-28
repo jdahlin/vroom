@@ -624,8 +624,10 @@ void keep_function_declarator(Context &context, Function function,
                               SyntaxElement definition)
 {
     /* (a friend a class template defines and a local class's member are
-       not templated themselves) */
+       not templated themselves; an imported unit's body may be analysed
+       from any place) */
     if (!function.is_templated() && !context.scope().is_templated() &&
+        context.module_units().current() == own_module_unit &&
         !FunctionDefinition(definition).function_body().defaulted())
         return;
     keep_declarator(context, function, definition, true);
