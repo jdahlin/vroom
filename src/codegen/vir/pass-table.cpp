@@ -599,6 +599,12 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagVectorGate,
      .vir = vir::pass_find("demanded-bytes", 14)},
+    /* a record of two fields that is copied in one go, for the vectorizer: field by field */
+    {.name = "copied-fields",
+     .run = nullptr,
+     .flags = VirbuildPassFlagVectorGate,
+     .vir =
+         vir::pass_find("copied-fields", 13)}, /* vir/pass/copied-fields.cpp */
     /* the loop vectorizer and the loop constants (one pass: the constants go in front of the
        vector loop when there is one) */
     {.name = "vectorize",

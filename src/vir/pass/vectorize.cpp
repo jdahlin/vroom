@@ -5254,6 +5254,12 @@ bool strided_lanes_pay(State *state)
     }
     if (!taken_apart)
         return true;
+    /* (a float sum, a largest: made lane after lane, in order) */
+    taken_apart += state->nfold * state->vf;
+    for (const Reduction &reduction :
+         common::vspan(state->reductions.data(), state->reduction_count))
+        if (state->insn(reduction.parameter).type == state->fty)
+            taken_apart += 2 * state->vf - 1; /* (counted as saved below) */
     for (uint32_t i = 0; i < state->loop_block_count; i++) {
         BodyRange r = block_body(f, state->loop_blocks[i]);
 

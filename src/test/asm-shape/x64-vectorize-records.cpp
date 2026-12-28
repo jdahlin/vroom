@@ -11,6 +11,7 @@
  * MATCH: hits: cmpps \$1
  * MATCH: hits: unpckhpd
  * MATCH: product: mulpd
+ * MATCH: copied: mulps
  */
 struct Point { float x, y; };
 struct Box { float left, top, right, bottom; };
@@ -22,6 +23,15 @@ extern "C" void move(Point *to, const Point *from, int n, float a, float b)
         const float x = from[i].x, y = from[i].y;
         to[i].x = x * a + b;
         to[i].y = y * b + a;
+    }
+}
+
+/* (the front end copies a point in one access of 8 bytes) */
+extern "C" void copied(Point *to, const Point *from, int n, float a, float b)
+{
+    for (int i = 0; i < n; i++) {
+        const Point p = from[i];
+        to[i] = {p.x * a + b, p.y * b + a};
     }
 }
 

@@ -3357,6 +3357,35 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                      "\tvpandn\t%%xmm%d, %%xmm%d, %%xmm%d\n"
                      "\tvpor\t%%xmm14, %%xmm%d, %%xmm%d\n",
                      set, mask, clear, mask, into, into, into);
+        } else if (vir::type_element(i->type) == vir::Type::F32 ||
+                   vir::type_element(i->type) == vir::Type::F64) {
+            /* (mask & set) | (~mask & clear), as clang: two operations behind either value where
+               the exclusive ors below are three, and none leaves the unit of floats */
+            size_t length = 0;
+            if (into == mask)
+                length =
+                    static_cast<size_t>(snprintf(text.data(), sizeof text,
+                                                 "\tmovaps\t%%xmm%d, %%xmm14\n"
+                                                 "\tandps\t%%xmm%d, %%xmm14\n"
+                                                 "\tandnps\t%%xmm%d, %%xmm%d\n",
+                                                 set, mask, clear, into));
+            else if (into == set)
+                length =
+                    static_cast<size_t>(snprintf(text.data(), sizeof text,
+                                                 "\tmovaps\t%%xmm%d, %%xmm14\n"
+                                                 "\tandnps\t%%xmm%d, %%xmm14\n"
+                                                 "\tandps\t%%xmm%d, %%xmm%d\n",
+                                                 mask, clear, mask, into));
+            else
+                length = static_cast<size_t>(
+                    snprintf(text.data(), sizeof text,
+                             "\tmovaps\t%%xmm%d, %%xmm14\n"
+                             "\tandnps\t%%xmm%d, %%xmm14\n"
+                             "\tmovaps\t%%xmm%d, %%xmm%d\n"
+                             "\tandps\t%%xmm%d, %%xmm%d\n",
+                             mask, clear, mask, into, set, into));
+            snprintf(text.data() + length, sizeof text - length,
+                     "\torps\t%%xmm14, %%xmm%d\n", into);
         } else if (into == mask) {
             snprintf(text.data(), sizeof text,
                      "\tmovaps\t%%xmm%d, %%xmm14\n"

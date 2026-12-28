@@ -47,6 +47,39 @@ struct I { int a, b, c, d; };
           count += (r - l > a.l) || (b - t > a.t); }                                                \
       return count; }
 
+// ... and records copied whole, in one access of 8 bytes, which the fields are taken from
+struct N { int a, b; };
+template <typename T> NOINLINE void copied_map(T *o, const T *p, int n, float a)
+{
+    for (int i = 0; i < n; i++) {
+        const T from = p[i];
+        o[i] = {from.x * a + 1, from.y + from.x * a};
+    }
+}
+NOINLINE void copied_ints(N *o, const N *p, int n)
+{
+    for (int i = 0; i < n; i++) {
+        const N from = p[i];
+        o[i] = {from.a - from.b, from.a ^ from.b};
+    }
+}
+NOINLINE void copied_map_slow(volatile float *o, const volatile float *p, int n, float a)
+{
+    for (int i = 0; i < n; i++) {
+        const float x = p[2 * i], y = p[2 * i + 1];
+        o[2 * i] = x * a + 1;
+        o[2 * i + 1] = y + x * a;
+    }
+}
+NOINLINE void copied_ints_slow(volatile int *o, const volatile int *p, int n)
+{
+    for (int i = 0; i < n; i++) {
+        const int x = p[2 * i], y = p[2 * i + 1];
+        o[2 * i] = static_cast<int>(static_cast<unsigned>(x) - static_cast<unsigned>(y));
+        o[2 * i + 1] = x ^ y;
+    }
+}
+
 #define NOTHING
 LOOPS(fast, NOTHING)
 LOOPS(slow, volatile)
@@ -62,7 +95,7 @@ static void fill()
     for (int i = 0; i < FLOATS; i++) {
         s = s * 1103515245u + 12345u;
         in[i] = f[i] = g[i] = static_cast<float>((s >> 9) % 97) - 40;
-        ii[i] = fi[i] = gi[i] = static_cast<int>(s);
+        ii[i] = fi[i] = gi[i] = static_cast<int>(s >> 4);
         id[i] = fd[i] = gd[i] = static_cast<double>((s >> 7) % 89) - 30;
     }
 }
@@ -101,6 +134,19 @@ int main()
         CHECK(17, three(as<Q>(f), as<Q>(in), n), three(as<Q>(g), as<Q>(in), n));
         CHECK(18, crossing(f, n), crossing(g, n));
         CHECK(19, ahead(f, n), ahead(g, n));
+        constexpr int shifts[] = {0, 1, 2, 6};
+        for (const int shift : shifts) {
+            fill();
+            copied_map(as<P>(f + shift), as<P>(f), n, 1.5f);
+            copied_map_slow(g + shift, g, n, 1.5f);
+            if (!same())
+                return 22;
+            fill();
+            copied_ints(as<N>(fi + shift), as<N>(ii), n);
+            copied_ints_slow(gi + shift, ii, n);
+            if (!same())
+                return 23;
+        }
         fill();
         if (fast_hits(as<Q>(f), box, n) != slow_hits(as<Q>(g), box, n))
             return 20;
