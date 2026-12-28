@@ -1,5 +1,3 @@
-/* rust-run-target: x86_64 */
-/* (elsewhere a tail call has no argument in memory yet) */
 /* `become f(..)`: what is here is dropped before the call, and the call's frame
    takes the place of this one's */
 #![feature(explicit_tail_calls)]
