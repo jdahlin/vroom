@@ -152,8 +152,9 @@ template <typename T, typename Allocator = HeapAllocator> class vector
     template <typename Range> void append_range(const Range &range)
     {
         auto n = static_cast<size_t>(range.end() - range.begin());
+        /* (an iterator of MSVC's string_view is no pointer) */
         if (n)
-            memcpy(static_cast<void *>(extend(n)), range.begin(),
+            memcpy(static_cast<void *>(extend(n)), &*range.begin(),
                    n * sizeof(T));
     }
     /* value before the element at `at`; it may not be an element of this vector */
