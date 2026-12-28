@@ -1,0 +1,16 @@
+cxx_error_limit_instantiations.cpp:6:14: error: member reference base type 'int' is not a structure or union [expr.ref]
+    6 |     return x.missing;
+      |              ^
+  ...
+   10 |     return wrong(1) + wrong(2u) + wrong('3') + wrong(4.0);
+      |            - in instantiation of function template specialization 'wrong' requested here
+cxx_error_limit_instantiations.cpp:10:12: note: in instantiation of function template specialization 'wrong' requested here
+cxx_error_limit_instantiations.cpp:6:14: error: member reference base type 'unsigned int' is not a structure or union [expr.ref]
+    6 |     return x.missing;
+      |              ^
+  ...
+   10 |     return wrong(1) + wrong(2u) + wrong('3') + wrong(4.0);
+      |                       - in instantiation of function template specialization 'wrong' requested here
+cxx_error_limit_instantiations.cpp:10:23: note: in instantiation of function template specialization 'wrong' requested here
+fatal error: too many errors emitted, stopping now [-ferror-limit=]
+3 errors generated.

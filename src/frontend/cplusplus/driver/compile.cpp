@@ -177,6 +177,8 @@ class Reporter final : public sema2::DiagnosticSink
     void report(int level, SourceLocation location, const char *text,
                 size_t length, const char *flag = "")
     {
+        if (!shows(level))
+            return;
         diag::record_emit(pp::diagnostics(p),
                           diag::record_text_begin(pp::diagnostics(p), level,
                                                   place(location), text, length,
@@ -201,15 +203,44 @@ class Reporter final : public sema2::DiagnosticSink
     /* sema2's, as each is made */
     void report(const Report &made) override
     {
+        int level = level_of(made.severity);
+        if (!shows(level))
+            return;
         diag::Record *d = diag::record_text_begin(
-            pp::diagnostics(p), level_of(made.severity), place(made.at),
-            made.message, strlen(made.message), made.group);
+            pp::diagnostics(p), level, place(made.at), made.message,
+            strlen(made.message), made.group);
         if (made.promoted)
             diag::record_promoted_set(d);
         diag::record_emit(pp::diagnostics(p), d);
     }
 
+    bool stopped() const override
+    {
+        return limit_reached;
+    }
+
   private:
+    /* [impl.clang] whether a diagnostic is shown: after -ferror-limit's N
+       errors, 19 without the option, a fatal one says so in place of the
+       next, and nothing is shown after it */
+    bool shows(int level)
+    {
+        int limit = pp::option_error_limit(p);
+        if (!limit)
+            limit = 19;
+        if (limit_reached || level < diag::LevelError || limit < 0 ||
+            pp::error_count(p) < limit)
+            return !limit_reached;
+        limit_reached = true;
+        static constexpr char message[] =
+            "too many errors emitted, stopping now [-ferror-limit=]";
+        diag::record_emit(pp::diagnostics(p),
+                          diag::record_text_begin(
+                              pp::diagnostics(p), diag::LevelFatal, UINT32_MAX,
+                              message, sizeof message - 1, ""));
+        return false;
+    }
+
     static int level_of(DiagnosticSeverity severity)
     {
         switch (severity) {
@@ -258,6 +289,7 @@ class Reporter final : public sema2::DiagnosticSink
     pp::Context *p;
     const SourceFiles &files;
     OwnedArray<Added> added;
+    bool limit_reached = false;
 };
 
 /* -g: a location of the lowered AST (0: none, a node the lowering made up) */

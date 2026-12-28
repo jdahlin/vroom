@@ -32,6 +32,8 @@ static void sequence_declaration(Context &context,
                                  DeclarationRules &declarations,
                                  syntax::Declaration d)
 {
+    if (context.stopped())
+        return;
     context.analysed_declaration = d;
     declarations.declaration(d);
     context.declaration_analysed();

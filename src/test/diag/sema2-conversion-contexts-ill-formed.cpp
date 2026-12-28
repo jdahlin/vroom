@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20  */
+/* diag-vxx-flags: -ferror-limit=0 -std=c++20  */
 /* [conv]/5, [stmt.switch]/2, [dcl.array]/1, [dcl.enum]/5, [dcl.dcl]/6: objects
    of classes where an integral constant, a switch condition or a condition
    is expected */

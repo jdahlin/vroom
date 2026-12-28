@@ -514,6 +514,8 @@ void TemplateRules::define_used()
     uint32_t next_class = 0;
     do {
         while (next < context.used_instantiations.size()) {
+            if (context.stopped())
+                return;
             Context::UsedInstantiation used =
                 context.used_instantiations[next++];
             Restore<uint32_t> deeper(context.instantiation_depth, used.depth);

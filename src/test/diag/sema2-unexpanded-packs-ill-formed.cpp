@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20  */
+/* diag-vxx-flags: -ferror-limit=0 -std=c++20  */
 /* [temp.variadic]/7: "An appearance of a name of a pack that is not
    expanded is ill-formed", of each construct that holds one; in a
    lambda-expression, a pack declared outside it is the business of the

@@ -85,6 +85,8 @@ void Analysis::translation_unit()
     context.translation_unit = SyntaxRef(s.parser.tree.root);
     analyse_translation_unit(context,
                              syntax::TranslationUnit(context.translation_unit));
+    if (context.stopped())
+        return;
     end_of_translation_unit(context);
     for (TokenIndex unread : s.parser.unread_attributes)
         context.ill_formed(SyntaxElement::from_token(unread),

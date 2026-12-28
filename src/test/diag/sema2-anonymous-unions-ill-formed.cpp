@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20  */
+/* diag-vxx-flags: -ferror-limit=0 -std=c++20  */
 /* [class.union.anon], [class.union], [class.base.init]/13: ill-formed
    anonymous unions and structs, clang's messages and places */
 struct S { S(); S(const S &); ~S(); int s; }; struct NT { NT(); };

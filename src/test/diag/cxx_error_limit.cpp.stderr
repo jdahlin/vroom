@@ -1,0 +1,59 @@
+cxx_error_limit.cpp:3:10: error: use of undeclared identifier 'missing_1' [basic.lookup.unqual]
+    3 | int v1 = missing_1;
+      |          ^
+cxx_error_limit.cpp:4:10: error: use of undeclared identifier 'missing_2' [basic.lookup.unqual]
+    4 | int v2 = missing_2;
+      |          ^
+cxx_error_limit.cpp:5:10: error: use of undeclared identifier 'missing_3' [basic.lookup.unqual]
+    5 | int v3 = missing_3;
+      |          ^
+cxx_error_limit.cpp:6:10: error: use of undeclared identifier 'missing_4' [basic.lookup.unqual]
+    6 | int v4 = missing_4;
+      |          ^
+cxx_error_limit.cpp:7:10: error: use of undeclared identifier 'missing_5' [basic.lookup.unqual]
+    7 | int v5 = missing_5;
+      |          ^
+cxx_error_limit.cpp:8:10: error: use of undeclared identifier 'missing_6' [basic.lookup.unqual]
+    8 | int v6 = missing_6;
+      |          ^
+cxx_error_limit.cpp:9:10: error: use of undeclared identifier 'missing_7' [basic.lookup.unqual]
+    9 | int v7 = missing_7;
+      |          ^
+cxx_error_limit.cpp:10:10: error: use of undeclared identifier 'missing_8' [basic.lookup.unqual]
+   10 | int v8 = missing_8;
+      |          ^
+cxx_error_limit.cpp:11:10: error: use of undeclared identifier 'missing_9' [basic.lookup.unqual]
+   11 | int v9 = missing_9;
+      |          ^
+cxx_error_limit.cpp:12:11: error: use of undeclared identifier 'missing_10' [basic.lookup.unqual]
+   12 | int v10 = missing_10;
+      |           ^
+cxx_error_limit.cpp:13:11: error: use of undeclared identifier 'missing_11' [basic.lookup.unqual]
+   13 | int v11 = missing_11;
+      |           ^
+cxx_error_limit.cpp:14:11: error: use of undeclared identifier 'missing_12' [basic.lookup.unqual]
+   14 | int v12 = missing_12;
+      |           ^
+cxx_error_limit.cpp:15:11: error: use of undeclared identifier 'missing_13' [basic.lookup.unqual]
+   15 | int v13 = missing_13;
+      |           ^
+cxx_error_limit.cpp:16:11: error: use of undeclared identifier 'missing_14' [basic.lookup.unqual]
+   16 | int v14 = missing_14;
+      |           ^
+cxx_error_limit.cpp:17:11: error: use of undeclared identifier 'missing_15' [basic.lookup.unqual]
+   17 | int v15 = missing_15;
+      |           ^
+cxx_error_limit.cpp:18:11: error: use of undeclared identifier 'missing_16' [basic.lookup.unqual]
+   18 | int v16 = missing_16;
+      |           ^
+cxx_error_limit.cpp:19:11: error: use of undeclared identifier 'missing_17' [basic.lookup.unqual]
+   19 | int v17 = missing_17;
+      |           ^
+cxx_error_limit.cpp:20:11: error: use of undeclared identifier 'missing_18' [basic.lookup.unqual]
+   20 | int v18 = missing_18;
+      |           ^
+cxx_error_limit.cpp:21:11: error: use of undeclared identifier 'missing_19' [basic.lookup.unqual]
+   21 | int v19 = missing_19;
+      |           ^
+fatal error: too many errors emitted, stopping now [-ferror-limit=]
+20 errors generated.

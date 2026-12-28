@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20  */
+/* diag-vxx-flags: -ferror-limit=0 -std=c++20  */
 /* braces, designators, incomplete enumerations, block-scope defaults, and
    what stays known of an ill-formed declaration */
 namespace n1

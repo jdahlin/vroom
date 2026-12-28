@@ -248,6 +248,11 @@ class Diagnostics : public SourceReader
     {
         return error_count;
     }
+    /* no diagnostic is shown any more (-ferror-limit) */
+    bool stopped() const
+    {
+        return sink.stopped();
+    }
     /* [impl.sema2] a refusal that follows from an earlier one (a name
        whose declaration was refused): counted, not reported again */
     Failed refused_quietly(uint32_t origin = 0)

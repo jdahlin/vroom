@@ -1,4 +1,4 @@
-//% flags -std=c++20 -fsyntax-only
+/* diag-vxx-flags: -std=c++20 -fsyntax-only -ferror-limit=0 */
 /* [ext:clang_ptrauth_vtable_pointer], [impl.clang]: the policy's arguments, and
    the classes it may be an attribute of */
 #define V(...) [[clang::ptrauth_vtable_pointer(__VA_ARGS__)]]

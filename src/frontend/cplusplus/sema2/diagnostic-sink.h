@@ -22,6 +22,12 @@ class DiagnosticSink
         bool promoted = false;
     };
     virtual void report(const Report &made) = 0;
+    /* [impl.clang] -ferror-limit: a fatal error was reported, after which
+       nothing is shown and analysis has nothing to go on for */
+    virtual bool stopped() const
+    {
+        return false;
+    }
 
   protected:
     ~DiagnosticSink() = default;

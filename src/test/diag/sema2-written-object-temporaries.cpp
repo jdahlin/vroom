@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -Wno-dangling */
+/* diag-vxx-flags: -ferror-limit=0 -std=c++20 -Wno-dangling */
 /* [impl.clang] (not [class.temporary]/6 as CWG1697 has it): the temporaries
    that the references of an object written T{...} are bound to are not
    extended to the constexpr or constinit variable that it initializes; those

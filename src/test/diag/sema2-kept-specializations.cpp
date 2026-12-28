@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20  -fsyntax-only */
+/* diag-vxx-flags: -ferror-limit=0 -std=c++20  -fsyntax-only */
 struct A {
   template<typename T> struct C;
   template<typename T> void f();

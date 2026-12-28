@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 */
+/* diag-vxx-flags: -ferror-limit=0 -std=c++20 */
 /* [dcl.constexpr]/10, [dcl.constinit]/2 ([impl.clang]): an ill-formed default
    argument or default member initializer is reported where it is written, and
    again for a constexpr or constinit variable only where an array's omitted

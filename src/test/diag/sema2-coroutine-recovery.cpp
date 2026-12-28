@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fexceptions -fsyntax-only */
+/* diag-vxx-flags: -ferror-limit=0 -std=c++20 -fexceptions -fsyntax-only */
 /* [dcl.fct.def.coroutine], [expr.await]: what a coroutine's promise lacks is
    said where the function is defined, and its body is analysed all the same */
 namespace std

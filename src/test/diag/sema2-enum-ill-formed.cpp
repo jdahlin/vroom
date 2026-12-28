@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20  */
+/* diag-vxx-flags: -ferror-limit=0 -std=c++20  */
 /* sema2: enumerations the standard forbids ([dcl.enum], [dcl.type.elab],
    [enum.udecl], [basic.lookup.qual]), each on clang's line with clang's
    words */

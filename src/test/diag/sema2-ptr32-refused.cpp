@@ -1,4 +1,4 @@
-/* diag-vxx-flags: --target=x86_64-pc-windows-msvc -std=c++20 */
+/* diag-vxx-flags: -ferror-limit=0 --target=x86_64-pc-windows-msvc -std=c++20 */
 /* [ext:microsoft_calling_convention] a pointer of 4 bytes is named, sized and declared; an expression with one in its
    type is refused, unevaluated ones too */
 using U = unsigned long long;
