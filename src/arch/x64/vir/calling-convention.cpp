@@ -278,6 +278,17 @@ static bool x64_vir_operands_commute(const vir::Insn &in)
     }
 }
 
+/* v is an integer load that one instruction reads, whose operand it may be */
+static bool vir_is_loaded_once(const X64VirContext *context,
+                               const vir::Function *f, uint32_t v)
+{
+    const vir::Insn &in = f->insns[v];
+
+    return in.op == vir::Op::Load && !(in.flags & vir::VirInsnFlagVol) &&
+           context->uses[v] == 1 &&
+           vir::type_size(in.type) == 1u << VIR_INSN_FLAG_WIDTH_LOG2(in.flags);
+}
+
 VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
                                        vir::RegisterConstraint *x, void *ctx)
 {
@@ -531,6 +542,13 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         /* (by a constant, lea and imul have a destination of their own; shl has none) */
         if (!(x->mem & 2) || std::has_single_bit(static_cast<uint64_t>(k)))
             x->flags |= vir::VirConstraintFlagTied;
+        break;
+    case vir::Op::Add:
+        /* (an operand in memory: `addl (%rdi), %edx`, where lea wants it in a register) */
+        if (target && (vir_is_loaded_once(target, f, i->a) ||
+                       vir_is_loaded_once(target, f, i->b)))
+            x->flags |=
+                vir::VirConstraintFlagTied | vir::VirConstraintFlagCommutative;
         break;
     case vir::Op::Shl:
     case vir::Op::Lshr:
