@@ -747,8 +747,7 @@ bool x64_vir_memory_cast_fold(X64VirContext *context, uint32_t b, uint32_t v)
            x64_vir_memory_next_fold(context, b, v + 1);
 }
 
-bool x64_vir_address_memory_fold(X64VirContext *context, uint32_t b,
-                                       uint32_t v)
+bool x64_vir_address_memory_fold(X64VirContext *context, uint32_t b, uint32_t v)
 {
     return (context->function->insns[v].op == vir::Op::Ptradd &&
             x64_vir_memory_next_fold(context, b, v)) ||
@@ -1046,8 +1045,7 @@ bool vir_shift_is_narrow(X64VirContext *context, uint32_t b, uint32_t v,
 
 /* v, the bswap.i32 of a number of 16 bits, is read by the next instruction alone, which shifts the
    two bytes down: rorw swaps them in place */
-bool vir_half_is_swapped(const X64VirContext *context, uint32_t b,
-                               uint32_t v)
+bool vir_half_is_swapped(const X64VirContext *context, uint32_t b, uint32_t v)
 {
     const vir::Function *f = context->function;
     const vir::Insn &in = f->insns[v];
@@ -1068,7 +1066,7 @@ bool vir_half_is_swapped(const X64VirContext *context, uint32_t b,
 /* v, the low 32 bits of a value with zeros above, is read by the next instruction alone, which
    shifts them down: a shift of 32 bits reads no more than those and writes the zeros */
 bool vir_extension_is_shifted(const X64VirContext *context, uint32_t b,
-                                    uint32_t v)
+                              uint32_t v)
 {
     const vir::Function *f = context->function;
     const vir::Insn &in = f->insns[v];
@@ -1582,8 +1580,8 @@ void x64::vir_setcc_take_back(X64VirContext *context, uint32_t value)
     virbuild_value_unwritten(&context->drv, value);
 }
 
-uint8_t x64_vir_condition_lower(X64VirContext *context, uint32_t b,
-                                      uint32_t v, uint32_t value, int reg)
+uint8_t x64_vir_condition_lower(X64VirContext *context, uint32_t b, uint32_t v,
+                                uint32_t value, int reg)
 {
     CodegenContext *e = context->context;
     bool flags = context->compare_condition == value &&

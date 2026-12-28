@@ -42,7 +42,7 @@ static unsigned escape_digit_value(unsigned char h)
 
 /* the largest value one code unit of an encoding holds */
 uint32_t largest_code_unit(const ImplementationDefinedBehavior &b,
-                                 EncodingPrefix prefix)
+                           EncodingPrefix prefix)
 {
     switch (prefix) {
     case EncodingPrefix::Utf16:

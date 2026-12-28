@@ -3103,11 +3103,11 @@ CodegenValue virbuild_x86_instruction(CodegenContext *e, uint32_t n)
         }
     }
     if (target_is_x64(c) && (virbuild_float_builtin(e, n, &whole) ||
-                              virbuild_bits_builtin(e, n, &whole) ||
-                              virbuild_mixed_builtin(e, n, &whole) ||
-                              virbuild_load_builtin(e, n, &whole) ||
-                              virbuild_mask_memory_builtin(e, n, &whole) ||
-                              virbuild_gather_builtin(e, n, &whole)))
+                             virbuild_bits_builtin(e, n, &whole) ||
+                             virbuild_mixed_builtin(e, n, &whole) ||
+                             virbuild_load_builtin(e, n, &whole) ||
+                             virbuild_mask_memory_builtin(e, n, &whole) ||
+                             virbuild_gather_builtin(e, n, &whole)))
         return whole;
     int crossing = 0;
     if (target_is_x64(c))

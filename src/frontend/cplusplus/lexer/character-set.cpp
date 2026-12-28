@@ -19,7 +19,7 @@ namespace cplusplus
 {
 
 bool code_point_in(const CodePointRange *ranges, size_t count,
-                         uint32_t code_point)
+                   uint32_t code_point)
 {
     size_t lo = 0, hi = count;
     while (lo < hi) {
@@ -37,7 +37,7 @@ bool code_point_in(const CodePointRange *ranges, size_t count,
 /* the well-formed UTF-8 sequences of Unicode Table 3-7: no overlong forms,
    no surrogates, nothing above U+10FFFF */
 uint32_t decode_utf8(const unsigned char *bytes, uint32_t available,
-                           uint32_t *code_point)
+                     uint32_t *code_point)
 {
     unsigned char b = bytes[0];
     uint32_t length = 0, value = 0;

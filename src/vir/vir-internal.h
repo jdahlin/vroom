@@ -76,17 +76,17 @@ const char *analyses_stale(vir::Function *f, uint32_t which);
  * comparison (SAFE), an exposure (SINK) or a value derived from it (FLOW:
  * *out, the derived value or the branch's block parameter) */
 enum { VirVerifyExposureSafe, VirVerifyExposureSink, VirVerifyExposureFlow };
-int verify_exposure_use(vir::Function *f, const vir::Insn *x,
-                              uint32_t ins, uint32_t pos, uint32_t *out);
+int verify_exposure_use(vir::Function *f, const vir::Insn *x, uint32_t ins,
+                        uint32_t pos, uint32_t *out);
 /* the first debug value at or after instruction q (D5a: sorted by before) */
 uint32_t debug_value_first(const vir::Function *f, uint32_t q);
 void constant_table_rebuild(vir::Function *f);
 uint32_t constant_find(const vir::Context *x, const vir::Function *f,
-                             vir::Op op, vir::Type ty, uint32_t a, uint32_t b,
-                             uint32_t c);
+                       vir::Op op, vir::Type ty, uint32_t a, uint32_t b,
+                       uint32_t c);
 void constant_enter(vir::Context *x, const vir::Insn &k, uint32_t v);
 const char *unit_string_copy(vir::Unit *u, const char *s,
-                                   size_t n); /* a copy owned by the unit */
+                             size_t n); /* a copy owned by the unit */
 
 /* a printf into a vbuffer, and a one-line error for the verifier and the parser */
 #define VIR_FORMAT_PRINTF VFORMAT(2, 3)

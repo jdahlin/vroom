@@ -315,8 +315,7 @@ bool x64_vir_is_constant_splat(const vir::Function *f, const vir::Insn *i)
                                         f->insns[i->a].op == vir::Op::Fconst);
 }
 
-bool x64_vir_is_constant_float(const vir::Function *f,
-                                     const vir::Insn &in)
+bool x64_vir_is_constant_float(const vir::Function *f, const vir::Insn &in)
 {
     return in.op == vir::Op::Bitcast &&
            (in.type == vir::Type::F32 || in.type == vir::Type::F64) &&
@@ -876,7 +875,7 @@ void x64_vir_constant_vector_lower(X64VirContext *context, uint32_t b,
 }
 
 void x64_vir_float_materialize(X64VirContext *context, int d, int size,
-                                     int64_t bits)
+                               int64_t bits)
 {
     X64LoweringContext *x64 = context->context->x64_context;
     if (!bits) { /* (+0.0: xorps, as clang) */
@@ -901,7 +900,7 @@ void x64_vir_float_materialize(X64VirContext *context, int d, int size,
 }
 
 void x64_vir_constant_materialize(X64VirContext *context, uint8_t dst,
-                                        uint32_t v)
+                                  uint32_t v)
 {
     const vir::Insn *i = &context->function->insns[v];
     int d = x64_vir_register_number(dst);

@@ -145,7 +145,7 @@ KeywordStatus keyword_status_of(const ImplementationDefinedBehavior &b,
 } // namespace
 
 int lookup_keyword(const ImplementationDefinedBehavior &behavior,
-                         const char *spelling, size_t length)
+                   const char *spelling, size_t length)
 {
     int index = keyword_spelled(spelling, length);
     if (index < 0)
@@ -186,7 +186,7 @@ int keyword_table_size()
 }
 
 bool keyword_is_alternative_representation(int keyword,
-                                                 PreprocessingOpOrPunc *op)
+                                           PreprocessingOpOrPunc *op)
 {
     if (!description_of(keyword).flags.has(KeywordFlag::OperatorName))
         return false;

@@ -141,8 +141,8 @@ uint32_t Lexer::scan_pp_number(uint32_t at, bool *spelling_differs)
  * underscore for the standard library; as clang, only those the library uses
  * are taken, any other is an invalid suffix.
  */
-bool is_valid_ud_suffix(const ImplementationDefinedBehavior &b,
-                              const char *s, size_t n)
+bool is_valid_ud_suffix(const ImplementationDefinedBehavior &b, const char *s,
+                        size_t n)
 {
     if (!b.has(LanguageFeature::UserDefinedLiterals) || !n)
         return false;

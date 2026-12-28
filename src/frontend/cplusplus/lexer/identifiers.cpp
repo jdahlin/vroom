@@ -76,8 +76,7 @@ uint32_t hexadecimal_value(char c)
 
 /* the code point of the universal-character-name at s[i] ('\' 'u' or 'U'
    or 'N'), and its length; 0 if there is none */
-size_t universal_character_name(const char *s, size_t n, size_t i,
-                                      uint32_t *c)
+size_t universal_character_name(const char *s, size_t n, size_t i, uint32_t *c)
 {
     if (i + 1 >= n || s[i] != '\\')
         return 0;

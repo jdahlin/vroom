@@ -118,8 +118,8 @@ static inline bool constant_matches(const vir::Insn *x, vir::Op op,
 
 /* the constant's value, or 0 when f has none */
 uint32_t constant_find(const vir::Context *x, const vir::Function *f,
-                             vir::Op op, vir::Type ty, uint32_t a, uint32_t b,
-                             uint32_t c)
+                       vir::Op op, vir::Type ty, uint32_t a, uint32_t b,
+                       uint32_t c)
 {
     uint32_t v =
         x->constants.find(vir::constant_hash(op, ty, a, b, c), [&](uint32_t i) {

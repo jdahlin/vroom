@@ -297,7 +297,7 @@ static bool vir_is_loaded_once(const X64VirContext *context,
 /* a value loaded right in front of the one operation that reads it is its second operand where the
    two commute: that one may stay in memory, and the first one's register is the result's */
 void x64_vir_loaded_operands_exchange(const X64VirContext *context,
-                                            vir::Function *f)
+                                      vir::Function *f)
 {
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
         vir::Insn &in = f->insns[i];
@@ -313,7 +313,7 @@ void x64_vir_loaded_operands_exchange(const X64VirContext *context,
 }
 
 void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
-                                       vir::RegisterConstraint *x, void *ctx)
+                                 vir::RegisterConstraint *x, void *ctx)
 {
     const vir::Insn *i = &f->insns[v];
     const auto *target = static_cast<const X64VirContext *>(ctx);
