@@ -16,10 +16,10 @@
  * InstCombine).  A NaN fails all four.
  *
  * Before the joins, as the pre-IR did: a brif on a constant (or a slot's address) becomes a br,
- * and a jump is threaded where a block M only tests its parameter p (p, p == K, p != K, p ^ K, or p's
- * low bytes: a bool that a call returned)
+ * and a jump is threaded where a block M only computes its condition from its parameter p, in up to
+ * CHAIN_MAX steps with constants (p == K, p ^ K, p's low bytes: a bool that a call returned),
  * and a predecessor passes a constant for it: that predecessor goes to M's target directly.
- * The predecessor may be in front of a relay: a block that only hands its parameters on to M, as
+ * The predecessor may be in front of a relay: a block that only hands its parameters on to M, or what it computes from them, as
  * the returns of functions inlined into each other are (`a.x == b.x && equal(a.y, b.y)`).
  * What M's parameters are read for must lie behind M's other target, and that target behind M
  * alone (`if (S *s = find()) use(s);`, find inlined and returning a null pointer).  The joins
@@ -39,6 +39,7 @@
 #include "vir/pass.h"
 #include "port/reserve.h"
 #include "block-snapshot.h"
+#include "integer-fold.h"
 
 namespace vir::condition_merge
 {
@@ -110,6 +111,9 @@ uint32_t behind(const vir::Function *f, uint32_t x)
         return f->insns[terminator(f, x)].a;
     return x;
 }
+
+/* the operations between a parameter and the branch on it, or the block it is handed to */
+constexpr uint32_t CHAIN_MAX = 4;
 
 struct Pass {
     vir::Function *f;
@@ -286,7 +290,8 @@ struct Pass {
             vir::Op c = f->insns[f->insns[t].a].op;
             if (c == vir::Op::Iconst || c == vir::Op::Slotaddr ||
                 (blocks[b].parameter_count &&
-                 blocks[b].insn_count <= blocks[b].parameter_count + 2U))
+                 blocks[b].insn_count <=
+                     blocks[b].parameter_count + 1U + CHAIN_MAX))
                 return true;
             for (int side = 0; side < 2; side++) {
                 uint32_t s = f->insns[t].b, o = behind(f, f->insns[t].c);
@@ -303,19 +308,110 @@ struct Pass {
         }
         return false;
     }
-    /* m does nothing but hand its parameters on to another block, and nothing else reads them */
+    /* the steps from a parameter of block m to a value: each an operation on the one before and constants */
+    struct Chain {
+        uint32_t parameter = 0; /* 0: the value is none such */
+        uint32_t count = 0;
+        std::array<uint32_t, CHAIN_MAX> step = {}; /* the last one first */
+    };
+
+    /* the operand of `in` that is no constant, when `in` is an operation chain_value knows; else 0 */
+    uint32_t chain_operand(const vir::Insn &in) const
+    {
+        int64_t k = 0;
+
+        if (vir::type_is_vector(in.type))
+            return 0;
+        if (in.op == vir::Op::Ext || in.op == vir::Op::Trunc)
+            return in.a;
+        if (in.op == vir::Op::Icmp) {
+            if (integer_constant(f, in.b, &k))
+                return in.a;
+            return 0;
+        }
+        const uint32_t operands = vir::integer_operands(in);
+        if (operands == 1 || (operands == 2 && integer_constant(f, in.b, &k)))
+            return in.a;
+        if (operands == 2 && integer_constant(f, in.a, &k))
+            return in.b;
+        return 0;
+    }
+
+    Chain chain_find(uint32_t v, uint32_t m) const
+    {
+        Chain chain;
+
+        for (;;) {
+            if (block_of[v] != m)
+                return chain;
+            if (f->insns[v].op == vir::Op::Bparam) {
+                chain.parameter = v;
+                return chain;
+            }
+            if (chain.count == CHAIN_MAX)
+                return chain;
+            chain.step[chain.count++] = v;
+            v = chain_operand(f->insns[v]);
+            if (!v)
+                return chain;
+        }
+    }
+
+    /* what the chain makes of the constant *value; false: it has no value (a trap) */
+    bool chain_value(const Chain &chain, int64_t *value) const
+    {
+        for (uint32_t i = chain.count; i-- > 0;) {
+            const vir::Insn &in = f->insns[chain.step[i]];
+            int64_t a = *value, b = 0;
+
+            if (in.op == vir::Op::Icmp) {
+                integer_constant(f, in.b, &b);
+                *value =
+                    compare_constants(in.flags & 15, f->insns[in.a].type, a, b);
+            } else if (in.op == vir::Op::Trunc) {
+                *value = static_cast<int32_t>(a);
+            } else if (in.op == vir::Op::Ext) {
+                const uint32_t shift =
+                    64 - (8U << VIR_INSN_FLAG_WIDTH_LOG2(in.flags));
+                const uint64_t high = static_cast<uint64_t>(a) << shift;
+
+                *value = static_cast<int64_t>(high >> shift);
+                if (in.flags & vir::VirInsnFlagMs)
+                    *value = static_cast<int64_t>(high) >> shift;
+            } else {
+                if (integer_constant(f, in.a, &a))
+                    b = *value;
+                else if (vir::integer_operands(in) == 2)
+                    integer_constant(f, in.b, &b);
+                if (!vir::integer_fold(in, a, b, value))
+                    return false;
+            }
+        }
+        return true;
+    }
+
+    /* m does nothing but compute from its parameters what it hands on to another block, and nothing else
+       reads any of it */
     bool is_relay(uint32_t m) const
     {
         const vir::Block &k = blocks[m];
         const uint32_t t = terminator(f, m);
 
-        if (!k.parameter_count || k.insn_count != k.parameter_count + 1U ||
+        if (!k.parameter_count ||
+            k.insn_count > k.parameter_count + 1U + CHAIN_MAX ||
             (k.flags & (vir::VirBlockFlagAddr | vir::VirBlockFlagLpad)) || !t ||
             f->insns[t].op != vir::Op::Br || f->insns[t].a == m)
             return false;
         uint32_t own = 0, reads = 0;
-        for (uint32_t i = 0; i < k.parameter_count; i++)
-            reads += uses[k.first + i];
+        for (uint32_t v = k.first; v < t; v++) {
+            reads += uses[v];
+            if (v < k.first + k.parameter_count)
+                continue;
+            const uint32_t operand = chain_operand(f->insns[v]);
+            if (!operand)
+                return false;
+            own += block_of[operand] == m;
+        }
         for (uint32_t i = 0; i < blocks[f->insns[t].a].parameter_count; i++)
             own += block_of[br_argument(f, t, i)] == m;
         return own == reads;
@@ -342,8 +438,11 @@ constexpr uint32_t RELAYS = 32;
 
 Pass::Way *Pass::ways_find(uint32_t m, uint32_t position, uint32_t *count) const
 {
+    /* a parameter, and what becomes of it on the way to m's: `chain` makes the value that is passed for
+       the parameter `next` stands for */
     struct Asked {
-        uint32_t block, position;
+        uint32_t block, position, next;
+        Chain chain;
     };
     std::array<Asked, RELAYS> asked = {};
     uint32_t nasked = 1;
@@ -352,7 +451,8 @@ Pass::Way *Pass::ways_find(uint32_t m, uint32_t position, uint32_t *count) const
         ways_found = static_cast<Way *>(
             port::vreserve(static_cast<size_t>(VIR_MAX_INS) * sizeof(Way),
                            "vir: condition-merge ways"));
-    asked[0] = {.block = m, .position = position};
+    asked[0].block = m;
+    asked[0].position = position;
     *count = 0;
     for (uint32_t i = 0; i < nasked; i++) {
         const Asked at = asked[i];
@@ -365,18 +465,27 @@ Pass::Way *Pass::ways_find(uint32_t m, uint32_t position, uint32_t *count) const
                 continue;
             const uint32_t v = br_argument(f, t, at.position);
             if (integer_constant(f, v, &constant)) {
-                ways_found[(*count)++] = {.block = from, .constant = constant};
+                bool has_value = true;
+
+                for (uint32_t a = i; a && has_value; a = asked[a].next)
+                    has_value = chain_value(asked[a].chain, &constant);
+                if (has_value)
+                    ways_found[(*count)++] = {.block = from,
+                                              .constant = constant};
                 continue;
             }
+            const Chain chain = chain_find(v, from);
             /* (past a relay that heads a loop is into the loop, as past m) */
-            bool seen = nasked == RELAYS || block_of[v] != from ||
-                        f->insns[v].op != vir::Op::Bparam || !is_relay(from) ||
-                        is_shared_loop_header(from);
+            bool seen = nasked == RELAYS || !chain.parameter ||
+                        !is_relay(from) || is_shared_loop_header(from);
             for (uint32_t k = 0; k < nasked && !seen; k++)
                 seen = asked[k].block == from;
             if (!seen)
                 asked[nasked++] = {.block = from,
-                                   .position = v - blocks[from].first};
+                                   .position =
+                                       chain.parameter - blocks[from].first,
+                                   .next = i,
+                                   .chain = chain};
         }
     }
     return ways_found;
@@ -438,38 +547,11 @@ bool Pass::fold_and_thread()
         uint32_t t_value = f->insns[tm].b, f_value = f->insns[tm].c;
         if (t_value == m || f_value == m || t_value == f_value)
             continue;
-        /* the condition: p, icmp.eq/ne p, K or xor p, K (a negated flag) */
-        uint32_t p = f->insns[tm].a, cmp = 0;
-        int test = 0; /* 0 p, 1 p == K, 2 p != K, 3 p ^ K, 4 p & K */
-        int64_t key = 0;
-        if (block_of[p] == m && (f->insns[p].op == vir::Op::Icmp ||
-                                 f->insns[p].op == vir::Op::Xor)) {
-            int kind = 3;
-            if (f->insns[p].op == vir::Op::Icmp) {
-                int cc = f->insns[p].flags & 15;
-
-                kind = 0;
-                if (cc == 0)
-                    kind = 1;
-                else if (cc == 1)
-                    kind = 2;
-            }
-            if (kind && integer_constant(f, f->insns[p].b, &key)) {
-                cmp = p;
-                test = kind;
-                p = f->insns[p].a;
-            }
-        }
-        const uint32_t bits = 8U << VIR_INSN_FLAG_WIDTH_LOG2(f->insns[p].flags);
-        if (!cmp && block_of[p] == m && f->insns[p].op == vir::Op::Ext &&
-            bits < 64) {
-            cmp = p;
-            test = 4;
-            key = static_cast<int64_t>((UINT64_C(1) << bits) - 1);
-            p = f->insns[p].a;
-        }
-        if (f->insns[p].op != vir::Op::Bparam || block_of[p] != m)
+        /* the condition is a parameter, or computed from one */
+        const Chain chain = chain_find(f->insns[tm].a, m);
+        if (!chain.parameter)
             continue;
+        const uint32_t p = chain.parameter;
         const uint32_t position = p - km->first;
         const uint8_t sides = sides_read(m);
         if (sides & SideOther)
@@ -478,7 +560,8 @@ bool Pass::fold_and_thread()
         bool only = true;
         block_body(f, m, &begin, &end);
         for (uint32_t q = begin; q < end; q++)
-            only &= q == cmp && uses[q] == 1;
+            only &= uses[q] == 1;
+        only &= end - begin == chain.count;
         if (!only || is_shared_loop_header(m))
             continue;
         uint32_t nways = 0;
@@ -489,18 +572,12 @@ bool Pass::fold_and_thread()
 
             if (p_value == m || redirect[p_value])
                 continue;
-            int64_t kk = key;
-            if (f->insns[p].type == vir::Type::I32)
-                c = static_cast<uint32_t>(c), kk = static_cast<uint32_t>(kk);
+            if (!chain_value(chain, &c))
+                continue;
+            const vir::Type type = f->insns[f->insns[tm].a].type;
             bool taken = c != 0;
-            if (test == 1)
-                taken = c == kk;
-            else if (test == 2)
-                taken = c != kk;
-            else if (test == 3)
-                taken = (c ^ kk) != 0;
-            else if (test == 4)
-                taken = (c & kk) != 0;
+            if (type == vir::Type::I32)
+                taken = static_cast<uint32_t>(c) != 0;
             uint32_t target = f_value;
             uint8_t side = SideFalse;
             if (taken)

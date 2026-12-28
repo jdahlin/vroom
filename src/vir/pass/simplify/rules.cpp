@@ -1383,6 +1383,42 @@ static bool outcomes_compare(State *state, uint32_t q, const vir::Insn &in,
     return true;
 }
 
+/* a value of few bits (a narrow unsigned load, a mask) compared with the constant k, when every number
+   of that many bits answers the same: an unsigned short is never below 0, a byte never 300 */
+static bool narrow_value_compare(State *state, const vir::Insn &in, uint32_t cc,
+                                 int64_t k, uint32_t *r)
+{
+    const vir::Function *f = state->f;
+    const uint32_t value = state->resolve(in.a);
+    const vir::Type type = f->insns[value].type;
+    unsigned bits = 0;
+
+    if (cc > 9 || in.flags & ~15u)
+        return false;
+    if (type == vir::Type::I32)
+        bits = static_cast<unsigned>(
+            std::bit_width(vir::value_possible_bits(f, value, 4)));
+    else if (type == vir::Type::I64)
+        bits = 64 - vir::value_leading_zero_bits(f, value, 4);
+    else
+        return false;
+    /* (from 0 to `most` signed and unsigned order are one, so an ordered compare that both ends answer
+       alike has that answer) */
+    if (bits >= 8 * vir::type_size(type))
+        return false;
+    const auto most = static_cast<int64_t>((UINT64_C(1) << bits) - 1);
+    const bool least_holds = compare_constants(cc, type, 0, k),
+               most_holds = compare_constants(cc, type, most, k);
+    if (least_holds != most_holds)
+        return false;
+    if (cc <= 1 &&
+        !compare_constants(static_cast<uint32_t>(vir::IntCondition::Ugt), type,
+                           k, most))
+        return false;
+    *r = constant_integer(state, vir::Type::I32, least_holds);
+    return true;
+}
+
 bool icmp_simplify(State *state, uint32_t q, uint32_t *r)
 {
     const vir::Function *f = state->f;
@@ -1461,6 +1497,8 @@ bool icmp_simplify(State *state, uint32_t q, uint32_t *r)
         return false;
     if (sign_extended_compare(state, q, in, cc, k))
         return true;
+    if (narrow_value_compare(state, in, cc, k, r))
+        return false;
     uint32_t x = state->resolve(in.a);
     const vir::Insn &xi = f->insns[x];
     vir::Type ty = xi.type;

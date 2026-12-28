@@ -124,12 +124,25 @@ void count(Counts *counts, Kind kind)
     (*counts)[static_cast<size_t>(kind)]++;
 }
 
-void line_count(const Line &line, bool *extended, Counts *counts)
+/* what the names of one register's parts share: ax of %eax and %rax, r8 of %r8d */
+std::string_view register_stem(std::string_view name)
+{
+    name = tail(name, 1);
+    if (name.size() == 3 && (name.front() == 'e' || name.front() == 'r') &&
+        (name[1] < '0' || name[1] > '9'))
+        return tail(name, 1);
+    if (!name.empty() && name.front() == 'r' && name.back() == 'd')
+        return head(name, name.size() - 1);
+    return name;
+}
+
+/* *extended: the register that the line before extended, none when empty; then this line's */
+void line_count(const Line &line, std::string_view *extended, Counts *counts)
 {
     const std::string_view name = line.mnemonic;
-    const bool was_extended = *extended;
+    const std::string_view was_extended = *extended;
 
-    *extended = false;
+    *extended = {};
     count(counts, Kind::Instructions);
     if (name.starts_with("call")) {
         count(counts, Kind::Calls);
@@ -146,7 +159,9 @@ void line_count(const Line &line, bool *extended, Counts *counts)
         count(counts, Kind::Branches);
         return;
     }
-    if (was_extended && name.starts_with("test"))
+    if (!was_extended.empty() && name.starts_with("test") &&
+        register_stem(trim(
+            tail(line.operands, line.operands.rfind(',') + 1))) == was_extended)
         count(counts, Kind::TestedExtensions);
     if (!name.starts_with("mov"))
         return;
@@ -161,7 +176,7 @@ void line_count(const Line &line, bool *extended, Counts *counts)
     if (operand_is_register(from) && operand_is_register(to)) {
         if (name.starts_with("movz")) {
             count(counts, Kind::Extensions);
-            *extended = true;
+            *extended = register_stem(to);
         } else if (!name.starts_with("movs") || name == "movsd" ||
                    name == "movss") {
             count(counts, Kind::Moves);
@@ -185,7 +200,7 @@ char *unit_count(const char *name, const char *compiler, Counts *counts)
     if (!text)
         return text_format("cannot read %s", output);
     std::string_view rest(text, length);
-    bool extended = false;
+    std::string_view extended;
     *counts = {};
     while (!rest.empty()) {
         size_t end = rest.find('\n');
