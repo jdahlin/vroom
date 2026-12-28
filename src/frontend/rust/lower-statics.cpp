@@ -635,8 +635,43 @@ bool CrateLowering::is_promotable(Expression &e)
     return are_parts;
 }
 
-/* is_changed: by what has its address */
+/* all that a constant is made of, as a key */
+static void append_bytes(OwnedArray<char> &out, uint64_t value)
+{
+    for (const char byte : std::bit_cast<std::array<char, sizeof value>>(value))
+        out.push_back(byte);
+}
+
+/* is_changed: by what has its address.  Constants that are equal are one, as
+   rustc's are: a program may see it, though none may rely on it */
 Symbol CrateLowering::constant_data(const StaticData &data, uint32_t align,
+                                    bool is_changed)
+{
+    /* (large ones are seldom equal) */
+    constexpr size_t most = 1024;
+    if (is_changed || data.bytes.size() > most)
+        return numbered_data(data, align, is_changed);
+    OwnedArray<char> made;
+    append_bytes(made, align);
+    append_bytes(made, data.bytes.size());
+    for (const uint8_t byte : data.bytes)
+        made.push_back(static_cast<char>(byte));
+    for (const cc::RawRelocation &address : data.addresses) {
+        append_bytes(made, address.offset);
+        append_bytes(made, address.reference);
+        append_bytes(made, static_cast<uint64_t>(address.addend));
+        append_bytes(made, address.size);
+        append_bytes(made, static_cast<uint64_t>(address.image_relative));
+    }
+    const List<char> kept = program.unit.pool.list(made);
+    const auto [known, is_new] = constants_by_data.try_emplace(
+        common::string_key(kept.items, kept.count), Symbol{0});
+    if (is_new)
+        known->second = numbered_data(data, align, false);
+    return known->second;
+}
+
+Symbol CrateLowering::numbered_data(const StaticData &data, uint32_t align,
                                     bool is_changed)
 {
     std::array<char, 32> number{};

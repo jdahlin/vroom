@@ -204,6 +204,8 @@ class CrateLowering
     bool copy_constant(Symbol constant, StaticData &out, uint64_t at);
     Symbol constant_data(const StaticData &data, uint32_t align,
                          bool is_changed = false);
+    Symbol numbered_data(const StaticData &data, uint32_t align,
+                         bool is_changed);
     void report_cycle(const Constant &c);
     static void write_address(StaticData &out, uint64_t at, Symbol symbol);
     Symbol private_function(const char *format);
@@ -304,6 +306,8 @@ class CrateLowering
     Symbol personality_symbol = 0;
     uint32_t run_depth = 0; /* of constants that use others */
     uint32_t promoted_count = 0, private_count = 0;
+    /* of the constants that nothing changes, by what they are made of */
+    OwnedMap<common::StringKey, Symbol> constants_by_data;
     uint32_t lowered_count = 0;
 };
 
