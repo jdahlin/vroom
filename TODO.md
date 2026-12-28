@@ -308,6 +308,9 @@ by its effect, whoever found it and however sure it is.
 
 - [ ] **`slp` leaves a region with more than 512 loads and stores alone** (`src/vir/pass/slp.cpp`, `ACCESSES_MAX`): it could
   take the first 512.  Validated by a `.vir` case of 600.
+- [ ] **`slp` makes no lanes of fused multiply-adds** (`src/vir/pass/slp.cpp`): under `-mfma` a sum of products is an `fma`
+  before the pass runs, so it finds less than without the option.  Lanes must keep the `contracted` flag, which `fused-chains`
+  reads.  Validated by a `.vir` case and matmul_f64_4x4 with `-mfma`.
 - [ ] **`slp` does not know `restrict`**: `p[0] = r[0] * s; p[1] = r[1] * s;` through restrict pointers stays scalar, since the
   second load may read what the first store wrote; clang makes lanes.  Validated by an asm-shape case.
 - [ ] **n-body is 2 to 3 % slower since `slp`** (llvm-test-suite, 1.07 to 1.10 of clang's cycles at `-O2`), and nobody has measured
@@ -1431,8 +1434,9 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   macOS (`link-darwin.cpp`) and Windows, and CMake accepts `v++`.
   *Validate:* T11: an autoconf project (e.g. GNU hello) configures and builds
   with `CC=v++`, tests pass, on aarch64 Linux and macOS.
-- [ ] **Options accepted and ignored** [P] (`driver/cmdline.cpp`): `-fsanitize=*`, `-flto`, `-ftrapv`, `-coverage`,
-  `-mcmodel=large`, `-fopenmp` pragmas, unknown `-W`.  Every option is implemented, ignored with a written reason, or an
+- [ ] **Options accepted and ignored** [P] (`driver/cmdline.cpp`): those of clang's that change the result
+  (`-fsanitize=*`, `-flto`, `-ftrapv`, `-coverage`, `-fopenmp`, ...) are warned about
+  (`driver/unimplemented-options.cpp`); `-mcmodel=large` and unknown `-f` and `-W` are still silent.  Every option is implemented, ignored with a written reason, or an
   error.  *Validate:* T11, with a table made from clang's option list.
 - [ ] **Unknown `-f` options are accepted**: `-fno-enforce-eh-specs` (GCC's) and `-fnonsense` compile without a word;
   clang refuses them ("unknown argument"), and configure scripts ask that way what a compiler has (LibreOffice's
@@ -1776,6 +1780,9 @@ listed operations "only", which 7.5.1c and the opcode table contradict.
 
 - A volatile record past 256 bytes is copied by `rep movsb` on x86-64, a byte at a time to a device; clang and gcc
   use wider accesses.  Validate: `volatile` in `src/test/asm-shape/volatile-record-large.c`.
+- **[P]** `_Float16` complex products: clang and GCC compute the products and the sum in `float` and round once, vcc
+  rounds each operation, with `-ffp-contract=off` too (`-march=x86-64-v3`).  Validate: the products of random
+  `_Complex _Float16` equal clang's.
 - `(*s)++` on a volatile `_Complex` stores only the real part, the one it changes; clang stores both.  Validate:
   `src/test/volatile/wide-values.c`.
 - `return ++s->f` on a volatile `_Bool` bit-field reads its unit twice before the store, as clang 23 does at `-O0` to

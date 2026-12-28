@@ -2280,6 +2280,7 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
 
+        unimplemented_option_note(job, a);
         if (is_cxx_argument(a)) {
             if (!job->cxx_arguments)
                 job->cxx_arguments = static_cast<const char **>(

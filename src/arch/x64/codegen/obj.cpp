@@ -68,7 +68,12 @@ VPRIV bool x64_record_object_prepare(CodegenContext *e, const Record *i,
     case X64OpBsf:
     case X64OpBsr:
     case X64OpPopcnt:
+    case X64OpTzcnt:
+    case X64OpLzcnt:
     case X64OpBlsr:
+    case X64OpBlsi:
+    case X64OpBlsmsk:
+    case X64OpAndn:
     case X64OpMulw:
     case X64OpSmulw:
     case X64OpDiv:
@@ -550,17 +555,20 @@ VPRIV int x64_function_commit(CodegenCommitContext *context, const char *p,
         case X64OpBsf:
         case X64OpBsr:
         case X64OpPopcnt:
+        case X64OpTzcnt:
+        case X64OpLzcnt:
         case X64OpBlsr:
+        case X64OpBlsi:
+        case X64OpBlsmsk:
             x64_encode_register(&o[0], i->registers[1], sz);
-            if (i->opcode == X64OpPopcnt) {
-                mn = "popcnt";
-            } else if (i->opcode == X64OpBlsr) {
-                mn = "blsr";
-            } else if (i->opcode == X64OpBsf) {
-                mn = "bsf";
-            } else {
-                mn = "bsr";
-            }
+            mn = x64_bits_mnemonic(i->opcode);
+            break;
+        case X64OpAndn:
+            mn = "andn";
+            count = 3;
+            x64_encode_register(&o[0], i->registers[2], sz);
+            x64_encode_register(&o[2], dst, sz);
+            dst = i->registers[1];
             break;
         case X64OpMulw:
         case X64OpSmulw:

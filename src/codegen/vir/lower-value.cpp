@@ -3393,6 +3393,47 @@ static bool virbuild_contraction_is_allowed(const CodegenContext *e)
            !e->compile_context->o->no_fp_contract;
 }
 
+/* the function's target has a fused multiply-add: arm64's fmadd, x86-64's FMA */
+static bool virbuild_target_fuses(CodegenContext *e)
+{
+    if (e->compile_context->o->target <= pp::PpDarwin)
+        return true;
+    return e->vir_builder->f.target == vir::Target::X8664linux &&
+           x86_feature_has(cc::x86_features_get(e->compile_context,
+                                                e->walk_state->function_symbol),
+                           X86_FEATURE_FMA);
+}
+
+/* v is known without running the program, as clang folds it: a constant, or a conversion or arithmetic
+   of constants, depth deep */
+static bool virbuild_float_is_constant(const vir::Function &f, uint32_t v,
+                                       uint32_t depth)
+{
+    const vir::Insn &in = f.insns[v];
+
+    switch (in.op) {
+    case vir::Op::Fconst:
+    case vir::Op::Iconst:
+        return true;
+    case vir::Op::Fneg:
+    case vir::Op::Fext:
+    case vir::Op::Ftrunc:
+    case vir::Op::S2f:
+    case vir::Op::U2f:
+    case vir::Op::Ext:
+    case vir::Op::Trunc:
+        return depth && virbuild_float_is_constant(f, in.a, depth - 1);
+    case vir::Op::Fadd:
+    case vir::Op::Fsub:
+    case vir::Op::Fmul:
+    case vir::Op::Fdiv:
+        return depth && virbuild_float_is_constant(f, in.a, depth - 1) &&
+               virbuild_float_is_constant(f, in.b, depth - 1);
+    default:
+        return false;
+    }
+}
+
 /* a is the product an expression just made (in its name still), or that negated: the fmul, else 0.
  * *fl: VIR_INSN_FLAG_NEGP when negated. */
 static uint32_t virbuild_float_product(CodegenContext *e, const CodegenValue *a,
@@ -3402,9 +3443,7 @@ static uint32_t virbuild_float_product(CodegenContext *e, const CodegenValue *a,
     uint32_t m = x;
 
     *fl = 0;
-    /* (arm64 only: the one lowering with fmadd) */
-    if (!virbuild_contraction_is_allowed(e) ||
-        e->compile_context->o->target > pp::PpDarwin ||
+    if (!virbuild_contraction_is_allowed(e) || !virbuild_target_fuses(e) ||
         a->kind != CodegenValueRegister ||
         a->register_number < VIRBUILD_FLOAT_REGISTER_FIRST ||
         context->float_products[a->register_number -
@@ -3416,10 +3455,19 @@ static uint32_t virbuild_float_product(CodegenContext *e, const CodegenValue *a,
     if (context->f.insns[m].op != vir::Op::Fmul ||
         context->f.insns[m].type != ty)
         return 0;
-    if (context->f.insns[context->f.insns[m].a].op == vir::Op::Fconst &&
-        context->f.insns[context->f.insns[m].b].op == vir::Op::Fconst)
-        return 0; /* (a constant product is rounded on its own) */
+    /* (a constant product is rounded on its own) */
+    if (virbuild_float_is_constant(context->f, m, 8))
+        return 0;
     return m;
+}
+
+/* value is that of ({ ...; a * b; }), a temporary's in clang: a sum outside is not fused with it */
+VPRIV void virbuild_product_forget(CodegenContext *e, const CodegenValue &value)
+{
+    if (value.kind == CodegenValueRegister &&
+        value.register_number >= VIRBUILD_FLOAT_REGISTER_FIRST)
+        e->vir_builder->float_products[value.register_number -
+                                       VIRBUILD_FLOAT_REGISTER_FIRST] = 0;
 }
 
 VPRIV CodegenValue virbuild_fbin(CodegenContext *e, int op,
@@ -3470,6 +3518,7 @@ VPRIV CodegenValue virbuild_fbin(CodegenContext *e, int op,
             fl ^= vir::VirInsnFlagNegp, pb = insn[pb].a;
         if (insn[c].op == vir::Op::Fneg)
             fl ^= vir::VirInsnFlagNegc, c = insn[c].a;
+        fl |= vir::VirInsnFlagContracted;
         v = virbuild_insn_append(e, vir::Op::Fma, ty, fl, pa, pb, c);
     } else {
         v = virbuild_insn_append(e, vop, ty, 0, x, y, 0);

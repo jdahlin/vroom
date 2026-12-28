@@ -158,6 +158,7 @@ struct PassContext {
         vector_bytes; /* the widest vector the function may use; 0: not said, 16 */
     /* the accumulators vectorize spreads an integer sum over: 1 (0 too), 2 or 4 */
     uint32_t sum_accumulators;
+    bool fused_addend_waits; /* an addition is faster than an fma */
     bool
         aligned_accesses; /* -mstrict-align: none wider than its claimed alignment */
     bool
@@ -170,6 +171,7 @@ struct PassContext {
     /* its bytes when it is a scalar variable, else 0; NULL: not known */
     uint64_t (*symbol_size)(const void *data, uint32_t ref);
     const void *symbol_data;
+    bool minimum_size;  /* -Oz: the shorter code, not the faster */
     bool pointers_wrap; /* -fwrapv: a pointer plus a constant may be anywhere */
     const vir::SimplifyHost
         *simplify_host; /* the compiler's answers; NULL none */
@@ -280,6 +282,8 @@ bool tested_values_run(vir::Function *f, vir::PassContext *ctx);
 bool null_checks_run(vir::Function *f, vir::PassContext *ctx);
 bool load_sink_run(vir::Function *f, vir::PassContext *ctx);
 bool rotate_form_run(vir::Function *f, vir::PassContext *ctx);
+bool fused_chains_run(vir::Function *f, vir::PassContext *ctx);
+bool multiply_steps_run(vir::Function *f, vir::PassContext *ctx);
 
 /* an index scaled by 2, 4 or 8 for several loads and stores is scaled in each one's address
    (vir/pass/scaled-indexes.cpp) */

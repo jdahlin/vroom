@@ -50,7 +50,11 @@ static unsigned x64_copy_fields(const Record *i)
     case X64OpBsf:
     case X64OpBsr:
     case X64OpPopcnt:
+    case X64OpTzcnt:
+    case X64OpLzcnt:
     case X64OpBlsr:
+    case X64OpBlsi:
+    case X64OpBlsmsk:
     case X64OpBswap:
         return 1u << 1;
     case X64OpExt: /* (a high byte register, %ah..%bh, has no other name) */
@@ -61,6 +65,7 @@ static unsigned x64_copy_fields(const Record *i)
     case X64OpAdd:
     case X64OpSub:
     case X64OpAnd:
+    case X64OpAndn:
     case X64OpOr:
     case X64OpXor:
     case X64OpImul:

@@ -385,7 +385,9 @@ enum {
        lets such a loop be taken to end if it has no effect (C11 6.8.5p6, C++ [intro.progress]) */
     VirInsnFlagFinite = 4,
     VirInsnFlagNegp = 1,
-    VirInsnFlagNegc = 2 /* fma: the product, the addend negated */
+    VirInsnFlagNegc = 2, /* fma: the product, the addend negated */
+    /* fma: of a product and a sum of the source, which may be computed apart again */
+    VirInsnFlagContracted = 4
 };
 /* load store atomics: bits 0-1 log2 width, 4-7 log2 alignment */
 #define VIR_INSN_FLAG_WIDTH_LOG2(fl) ((fl) & 3)

@@ -964,7 +964,20 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagTargetX64,
      .vir = vir::pass_find("rotate-form", 11)}, /* vir/pass/rotate-form.cpp */
-    /* behind the rows that share values and move accesses */
+    /* a sum that a loop carries is no fma where an addition is faster (x86_tuning) */
+    {.name = "fused-chains",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagTargetX64,
+     .vir = vir::pass_find("fused-chains", 12)}, /* vir/pass/fused-chains.cpp */
+    /* a product by a constant as two of lea, shl, add and sub; before the rows that put a shift
+       into the address behind it */
+    {.name = "multiply-steps",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagTargetX64,
+     .vir = vir::pass_find("multiply-steps",
+                           14)}, /* vir/pass/multiply-steps.cpp */
+    /* behind the rows that share values and move accesses, and behind multiply-steps: the shift of
+       x * 24 = (x * 3) << 3 goes into the addresses too */
     {.name = "scaled-indexes",
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagTargetX64,
@@ -1260,10 +1273,13 @@ static bool virbuild_pass_vir_run(CodegenContext *e, const VirbuildPass *p)
     ctx.symbol_size = virbuild_symbol_size;
     ctx.symbol_data = e->compile_context;
     ctx.pointers_wrap = e->unit->options->wrapv;
+    ctx.minimum_size = e->unit->options->minimum_size != 0;
     if (e->vir_builder->f.target == vir::Target::X8664linux) {
         ctx.x86_operator_code = x64_x86_operator_code;
         ctx.sum_accumulators = static_cast<uint32_t>(
             e->unit->options->x86_tuning.sum_accumulators);
+        ctx.fused_addend_waits =
+            e->unit->options->x86_tuning.fused_addend_waits != 0;
         if (x86_feature_has(
                 cc::x86_features_get(e->compile_context,
                                      e->walk_state->function_symbol),

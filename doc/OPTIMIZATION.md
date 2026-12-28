@@ -178,6 +178,8 @@ last unmarked one changed the function.
 | `x86-operators`, `lane-moves-joined`* | `-O1` | x86-64's own operator rules (`arch/x64/vir/operators.cpp`), and `lane-moves` over the joins they make |
 | `lane-division` | `-O1` | x86-64: 16-bit lanes divided by a constant as a product (the lowering has no other way) |
 | `address-clone`, `row-offsets`, `address-offsets` | `-O1` | x86-64: accesses fold a shared address as their displacement, and the constant in front of or in an index |
+| `fused-chains` | `-O1` | x86-64 with FMA, on a CPU whose addition is faster than an fma (`fused_addend_waits`, `include/arch/x64/tuning.h`): a sum that a loop carries is a product and an addition again |
+| `multiply-steps` | `-O1`, not `-Oz` | x86-64: a product by a constant that two of `lea`, `shl`, `add` and `sub` make (24, 45, 31, 33) is those |
 | `carry-placement` | `-O1` | a carry or borrow test right behind its addition, whose flags the lowering reads |
 | `wide-stores` | `-O1` | x86-64 with AVX, behind `hoist-loop-values`: a loop that stores one 16-byte vector twice side by side stores 32 bytes |
 | `group-invariants` | `-O1` | the terms of a sum, a product or a bitwise operation that a loop does not change are one value, which `hoist-loop-values` then computes once |

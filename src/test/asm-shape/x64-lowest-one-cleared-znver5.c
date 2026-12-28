@@ -8,7 +8,7 @@
  *
  * TARGET: x86_64-linux-gnu
  * FLAGS: -mbmi -mtune=znver5
- * MATCH: ones: \txorl\t(%\w+), \1\n\tbsfq\t
+ * MATCH: ones: \txorl\t(%\w+), \1\n\ttzcntq\t
  * MATCH: ones: \tblsrq\t(%\w+), \1\n\tjne\t
  * MATCH: other: \txorl\t%e(\w+), %e\1\n\tblsrq\t%rdi, %r\1\n
  * NO-MATCH: other: \tandq\t
