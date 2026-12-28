@@ -268,7 +268,8 @@ void Specializations::declare_explicitly(Declaration of, Explicitly &kind,
     /* (whose object has it) */
     if (defined_here && context.storage.module_units.several)
         context.storage.module_units.share(
-            of.index(), context.storage.module_units.current());
+            of.index(), context.storage.module_units.current(),
+            context.exports());
     if (defined_here && !was)
         context.made_explicitly(of);
 }

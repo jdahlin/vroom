@@ -1657,14 +1657,15 @@ void Context::share_with_unit(DeclarationIndex from, DeclarationIndex to)
          d = storage.declarations.following(d))
         if (Declaration(storage, d).scope().kind() == ScopeKind::Namespace &&
             !storage.declarations[d].attached)
-            units.share(d, units.current());
+            units.share(d, units.current(), exporting);
 }
 
 void Context::share_global(DeclarationIndex declared)
 {
     const Storage::DeclarationRecord &known = storage.declarations[declared];
     if (!known.attached && !known.internal)
-        storage.module_units.share(declared, storage.module_units.current());
+        storage.module_units.share(declared, storage.module_units.current(),
+                                   exporting);
 }
 
 /* [basic.link]/8: what the global module's declarations of a name in the
@@ -3618,7 +3619,7 @@ void Context::define_class(Class defined)
     /* (declared in another, its definition is this unit's) */
     if (storage.module_units.several)
         storage.module_units.share(defined.index(),
-                                   storage.module_units.current());
+                                   storage.module_units.current(), exporting);
     get_record(defined).empty = holds_nothing(defined);
     /* (a member refused: no layout, so nothing reads a wrong one) */
     if (!get_record(defined).member_refused) {

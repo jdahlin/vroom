@@ -45,8 +45,12 @@ class ModuleUnits
     Optional<Name> module_of(ModuleUnitNumber unit) const;
     /* the unit a declaration was made in */
     ModuleUnitNumber unit_of(DeclarationIndex declaration) const;
-    /* `unit` declares it as well */
-    void share(DeclarationIndex declaration, ModuleUnitNumber unit);
+    /* `unit` declares it as well, and exports it */
+    void share(DeclarationIndex declaration, ModuleUnitNumber unit,
+               bool exported);
+    /* a unit that `from` imports declares it as well, where `from` sees it */
+    bool is_shared_with_importer(DeclarationIndex declaration,
+                                 ModuleUnitNumber from) const;
     bool is_shared(DeclarationIndex declaration, ModuleUnitNumber unit) const;
     /* how the names of `of` are seen from `from` */
     enum class Sight : uint8_t {
@@ -127,6 +131,14 @@ class ModuleUnits
     OwnedArray<Optional<Name>> modules;
     OwnedArray<Optional<DeclarationIndex>> purviews;
     unordered_map<SharedKey, bool> shared;
+    /* the units that declare it as well in their purviews, a list each */
+    struct PurviewShare {
+        ModuleUnitNumber unit = own_module_unit;
+        bool exported = false;
+        Optional<uint32_t> next;
+    };
+    OwnedArray<PurviewShare> purview_shares;
+    unordered_map<DeclarationIndex, uint32_t> purview_shared;
 };
 
 } // namespace cplusplus::sema2

@@ -151,9 +151,39 @@ ModuleUnits::Sight ModuleUnits::sight(ModuleUnitNumber from,
     return Sight::Exported;
 }
 
-void ModuleUnits::share(DeclarationIndex declaration, ModuleUnitNumber unit)
+void ModuleUnits::share(DeclarationIndex declaration, ModuleUnitNumber unit,
+                        bool exported)
 {
-    shared.try_emplace({.declaration = declaration, .unit = unit}, true);
+    bool first =
+        shared.try_emplace({.declaration = declaration, .unit = unit}, true)
+            .second;
+    /* (once more only for the export) */
+    if (unit >= purviews.size() || !purviews[unit] || (!first && !exported))
+        return;
+    uint32_t entry = purview_shares.size();
+    purview_shares.append({.unit = unit, .exported = exported});
+    auto [known, made] = purview_shared.try_emplace(declaration, entry);
+    if (made)
+        return;
+    purview_shares[entry].next = known->second;
+    known->second = entry;
+}
+
+bool ModuleUnits::is_shared_with_importer(DeclarationIndex declaration,
+                                          ModuleUnitNumber from) const
+{
+    auto known = purview_shared.find(declaration);
+    if (known == purview_shared.end())
+        return false;
+    for (Optional<uint32_t> at = known->second; at;
+         at = purview_shares[*at].next) {
+        const PurviewShare &share = purview_shares[*at];
+        Sight seen = sight(from, share.unit);
+        if (seen == Sight::SameModule ||
+            (seen == Sight::Exported && share.exported))
+            return true;
+    }
+    return false;
 }
 
 bool ModuleUnits::is_shared(DeclarationIndex declaration,
@@ -221,6 +251,8 @@ bool Storage::seen_from(ModuleUnitNumber from, DeclarationIndex at) const
        by any) */
     if (declared.detail.kind() == DeclarationKind::Namespace &&
         declared.exported)
+        return true;
+    if (module_units.is_shared_with_importer(at, from))
         return true;
     switch (module_units.sight(from, unit)) {
     case ModuleUnits::Sight::None:
