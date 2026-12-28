@@ -1052,7 +1052,7 @@ struct Writer {
         else
             snprintf(product.data(), product.size(), "mul v%d, %zu:%s",
                      next_value, 2 + random.below(11), name);
-        if (type == I32 && test < 2 && chance(20)) {
+        if (type == I32 && test < 2 && chance(70)) {
             snprintf(product.data(), product.size(), "mul v%d, 1000000007:i32",
                      next_value);
             limit = 2900000000 + random.below(1200000000);
@@ -1091,9 +1091,9 @@ struct Writer {
         int sum = 0;
         if (chance(30))
             join = "add";
-        if (chance(15))
+        if (chance(30))
             stored = random.below(count);
-        if (chance(15))
+        else if (chance(15))
             wrong = random.below(count);
         for (size_t i = 0; i < count; i++) {
             size_t at = offset + i + (i == wrong);
@@ -1106,8 +1106,18 @@ struct Writer {
                     next_value);
             int byte = next_value + 1;
             next_value += 2;
-            if (i == stored)
-                store(*values);
+            if (i == stored) { /* (to a byte that is loaded already) */
+                const size_t old = random.below(i + 1);
+                size_t to = offset + old;
+                if (reversed)
+                    to = offset + count - 1 - old;
+                const Operand value = operand(I32, *values);
+                fprintf(out,
+                        "  v%d:ptr = ptradd %s, %zu:i64\n"
+                        "  store.1 v%d, %s\n",
+                        next_value, base.data(), to, next_value, value.data());
+                next_value++;
+            }
             if (i) {
                 fprintf(out,
                         "  v%d:%s = shl v%d, %zu:%s\n  v%d:%s = %s v%d, v%d\n",
@@ -1445,7 +1455,7 @@ struct Writer {
                 local_access(values);
             } else if (what < 72) {
                 stores_beside(values);
-            } else if (what < 74) {
+            } else if (what < 73) {
                 copy(*values);
             } else if (what < 75) {
                 bytes_joined(values);
@@ -1460,7 +1470,7 @@ struct Writer {
                     wrapping_loop(values);
                 else if (chance(25))
                     search_loop(values);
-                else if (chance(20))
+                else if (chance(40))
                     scaled_loop(values);
                 else
                     array_loop(values);
