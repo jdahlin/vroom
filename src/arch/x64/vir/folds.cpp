@@ -125,6 +125,7 @@ VPRIV bool x64_vir_value_is_supported(const vir::Function *f, uint32_t v)
     case vir::Op::Fneg:
     case vir::Op::Fabs:
     case vir::Op::Fsqrt:
+    case vir::Op::Fma: /* (made where the target has FMA) */
     case vir::Op::Neg:
     case vir::Op::Not:
         return true;
@@ -625,6 +626,9 @@ VPRIV bool x64_vir_vector_load_fold(X64VirContext *context, uint32_t b,
             return false;
         const vir::Insn *use = &f->insns[v + 1];
 
+        if (use->op == vir::Op::Fma) /* (one of its three, whichever) */
+            return use->type == load->type &&
+                   (use->a == v || use->b == v || use->c == v);
         if (!x64_vir_scalar_mnemonic(*use) || use->type != load->type ||
             use->a == use->b)
             return false;
@@ -1431,10 +1435,12 @@ VPRIV bool x64_vir_flags_are_of_result(X64VirContext *context, uint32_t value,
     const bool equality = asked == X64ConditionE || asked == X64ConditionNe;
     switch (last->opcode) {
     case X64OpAnd:
+    case X64OpAndn:
     case X64OpAndi:
     case X64OpOr:
     case X64OpXor:
         return !constant;
+    case X64OpBlsi:
     case X64OpBlsr: /* (its carry says that the operand was 0) */
         return !constant && equality;
     case X64OpAddi:

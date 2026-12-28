@@ -184,7 +184,8 @@ inline constexpr std::array opcode_rows{
                    vir::VirEffectP | vir::VirEffectF),
     VIR_OPCODE_ROW(vir::Op::Fma, "fma", vir::VirFormStd,
                    vir::VirTypeMaskF | vir::VirTypeMaskVf, T, T, T,
-                   vir::VirInsnFlagNegp | vir::VirInsnFlagNegc,
+                   vir::VirInsnFlagNegp | vir::VirInsnFlagNegc |
+                       vir::VirInsnFlagContracted,
                    vir::VirEffectP | vir::VirEffectF),
     VIR_OPCODE_ROW(vir::Op::Fext, "fext", vir::VirFormStd, vir::VirTypeMaskF64,
                    F32, None, None, 0, vir::VirEffectP | vir::VirEffectF),

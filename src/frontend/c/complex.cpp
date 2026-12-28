@@ -454,10 +454,12 @@ static uint32_t complex_helper_call(cc::Context *c, int op,
 
 /* (a + b*i) * (cr + d*i) in a floating type: the plain formula inline, and
  * the runtime helper when both parts come out NaN (Annex G: an infinite
- * operand gives an infinite product), as clang does. */
+ * operand gives an infinite product), as clang does.  The four products are
+ * values of their own: clang fuses none of them with the sum behind it, so
+ * that z * z and |z| share their squares. */
 static uint32_t complex_multiply(cc::Context *c, cc::AstQualifiedType ct,
                                  cc::AstQualifiedType et, uint32_t *args,
-                                 uint32_t x, uint32_t y, uint32_t loc)
+                                 uint32_t loc)
 {
     std::array<U128, 4> q;
     int constants = 0;
@@ -476,9 +478,27 @@ static uint32_t complex_multiply(cc::Context *c, cc::AstQualifiedType ct,
     if (constants == 4)
         return cc::complex_multiply_constant(c, ct, et, q.data(), loc);
 
+    static constexpr std::array<uint8_t, 8> factors = {0, 2, 1, 3, 0, 3, 1, 2};
+    std::array<uint32_t, 4> products = {}, saves = {};
+    for (size_t i = 0; i < 4; i++)
+        products[i] = cc::lowering_save(
+            c,
+            cc::node_binary_new(c, lex::LexTokenStar, et, args[factors[2 * i]],
+                                args[factors[2 * i + 1]], loc),
+            &saves[i]);
     uint32_t save_x = 0, save_y = 0;
-    x = cc::lowering_save(c, x, &save_x);
-    y = cc::lowering_save(c, y, &save_y);
+    const uint32_t x = cc::lowering_save(
+        c,
+        cc::node_binary_new(c, lex::LexTokenMinus, et,
+                            cc::node_rvalue(c, products[0]),
+                            cc::node_rvalue(c, products[1]), loc),
+        &save_x);
+    const uint32_t y = cc::lowering_save(
+        c,
+        cc::node_binary_new(c, lex::LexTokenPlus, et,
+                            cc::node_rvalue(c, products[2]),
+                            cc::node_rvalue(c, products[3]), loc),
+        &save_y);
     uint32_t x_nan =
         cc::node_binary_new(c, lex::LexTokenExclamationEqual,
                             cc::type_basic(cc::AstTypeInt), x, x, loc);
@@ -510,8 +530,31 @@ static uint32_t complex_multiply(cc::Context *c, cc::AstQualifiedType ct,
     uint32_t result =
         cc::node_new_operands(c, cc::AstNodeComma, ct, loc, n,
                               cc::complex_node_new(c, ct, x, y, loc));
-    return cc::lowering_sequence(c, save_x,
-                                 cc::lowering_sequence(c, save_y, result));
+    result = cc::lowering_sequence(c, save_x,
+                                   cc::lowering_sequence(c, save_y, result));
+    for (size_t i = 4; i--;)
+        result = cc::lowering_sequence(c, saves[i], result);
+    return result;
+}
+
+/* l * r, a part of a complex product: a floating one is a value of its own, which *pre makes and a
+   sum behind it is not fused with (as clang's); one of constants stays a constant */
+static uint32_t complex_product(cc::Context *c, cc::AstQualifiedType et,
+                                uint32_t l, uint32_t r, uint32_t loc,
+                                uint32_t *pre)
+{
+    const uint32_t product =
+        cc::node_binary_new(c, lex::LexTokenStar, et, l, r, loc);
+    cc::Value left{}, right{};
+
+    if (!cc::type_is_float(c, et) ||
+        (cc::eval(c, l, &left) && cc::eval(c, r, &right)))
+        return product;
+    uint32_t save = 0;
+    const uint32_t value =
+        cc::node_rvalue(c, cc::lowering_save(c, product, &save));
+    *pre = cc::lowering_sequence(c, *pre, save);
+    return value;
 }
 
 /* l op r with a complex operand: + - * / == != on the parts */
@@ -560,12 +603,22 @@ CC_PRIVATE uint32_t complex_binary(cc::Context *c, int op, uint32_t l,
                   : CC_COMPLEX_BINARY(op, b, d);
         break;
     case lex::LexTokenStar:
+        /* _Float16 products are exact enough in the plain formula's wider
+         * evaluation and have no helper here */
+        if (lc && rc && cc::type_is_float(c, et) && !c->o->fast_math &&
+            AST_TYPE_KIND(c, et) != cc::AstTypeFloat16) {
+            std::array<uint32_t, 4> args = {a, b, cr, d};
+            uint32_t result = cc::complex_multiply(c, ct, et, args.data(), loc);
+
+            return cc::lowering_sequence(c, p1,
+                                         cc::lowering_sequence(c, p2, result));
+        }
         if (!lc)
-            x = CC_COMPLEX_BINARY(lex::LexTokenStar, a, cr),
-            y = CC_COMPLEX_BINARY(lex::LexTokenStar, a, d);
+            x = complex_product(c, et, a, cr, loc, &p2),
+            y = complex_product(c, et, a, d, loc, &p2);
         else if (!rc)
-            x = CC_COMPLEX_BINARY(lex::LexTokenStar, a, cr),
-            y = CC_COMPLEX_BINARY(lex::LexTokenStar, b, cr);
+            x = complex_product(c, et, a, cr, loc, &p2),
+            y = complex_product(c, et, b, cr, loc, &p2);
         else
             x = CC_COMPLEX_BINARY(lex::LexTokenMinus,
                                   CC_COMPLEX_BINARY(lex::LexTokenStar, a, cr),
@@ -573,17 +626,6 @@ CC_PRIVATE uint32_t complex_binary(cc::Context *c, int op, uint32_t l,
             y = CC_COMPLEX_BINARY(lex::LexTokenPlus,
                                   CC_COMPLEX_BINARY(lex::LexTokenStar, a, d),
                                   CC_COMPLEX_BINARY(lex::LexTokenStar, b, cr));
-        /* _Float16 products are exact enough in the plain formula's wider
-         * evaluation and have no helper here */
-        if (lc && rc && cc::type_is_float(c, et) && !c->o->fast_math &&
-            AST_TYPE_KIND(c, et) != cc::AstTypeFloat16) {
-            std::array<uint32_t, 4> args = {a, b, cr, d};
-            uint32_t result =
-                cc::complex_multiply(c, ct, et, args.data(), x, y, loc);
-
-            return cc::lowering_sequence(c, p1,
-                                         cc::lowering_sequence(c, p2, result));
-        }
         break;
     case lex::LexTokenSlash:
         if (!rc) {

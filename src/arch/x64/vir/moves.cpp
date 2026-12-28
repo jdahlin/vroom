@@ -388,6 +388,61 @@ VPRIV bool x64_vir_constant_splat_fold(X64VirContext *context, uint32_t b,
     return true;
 }
 
+/* The digits of the form name its operands in the order destination, second, memory: 231 adds to
+   d, 213 multiplies d and adds what may be in memory, 132 multiplies d by that. */
+VPRIV void x64_vir_fma_emit(X64VirContext *context, const vir::Insn &in, int d,
+                            int a, int b, int c)
+{
+    const bool is_product_negated = in.flags & vir::VirInsnFlagNegp;
+    const char *operation = "add";
+    const char *negated = "";
+    const char *lanes = "sd";
+    const uint32_t loaded = context->vector_load;
+    std::array<char, 160> text = {};
+
+    if (in.flags & vir::VirInsnFlagNegc)
+        operation = "sub";
+    if (is_product_negated)
+        negated = "n";
+    if (in.type == vir::Type::F32)
+        lanes = "ss";
+    else if (in.type == vir::Type::F32x4)
+        lanes = "ps";
+    else if (in.type == vir::Type::F64x2)
+        lanes = "pd";
+    context->vector_load = 0;
+    /* a factor in memory is b, a factor that d is, is a */
+    if (loaded && in.a == loaded)
+        std::swap(a, b);
+    const bool factor_loaded = loaded && in.c != loaded;
+    if (!factor_loaded && d == b)
+        std::swap(a, b);
+
+    const char *form = "213";
+    int second = b, last = c;
+    if (factor_loaded && d == a) {
+        form = "132";
+        second = c;
+    } else if (factor_loaded || (d == c && in.c != loaded)) {
+        form = "231";
+        second = a;
+        last = b;
+        if (d != c)
+            x64_mov(context->context, d, c);
+    } else if (d != a) {
+        x64_mov(context->context, d, a);
+    }
+    std::array<char, 12> number = {};
+    const char *operand = context->vector_address;
+    if (!loaded) {
+        snprintf(number.data(), sizeof number, "%%xmm%d", last - Xmm0);
+        operand = number.data();
+    }
+    snprintf(text.data(), sizeof text, "\tvf%sm%s%s%s\t%s, %%xmm%d, %%xmm%d\n",
+             negated, operation, form, lanes, operand, second - Xmm0, d - Xmm0);
+    x64_vir_text_append(context, text.data());
+}
+
 /* d = b * c + a, fused: the form that writes the register d is, and reads the operand that is in
    memory last (231: d += x * y; 213: d = d * x + y; 132: d = d * y + x) */
 VPRIV void x64_vir_fused_emit(X64VirContext *context, const vir::Insn *i, int d,

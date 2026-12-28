@@ -3,6 +3,7 @@
  * xmm0-xmm3), else at 16 + 8g above the frame base (the caller's 32 bytes of shadow space below it). */
 
 #include <algorithm>
+#include <bit>
 #include "common/bytes.h"
 #include "common/literal.h"
 #include "common/keep-extremum.h"
@@ -495,7 +496,6 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
     case vir::Op::Crc32c64:
     case vir::Op::Sub:
     case vir::Op::Psub:
-    case vir::Op::Mul:
     case vir::Op::And:
     case vir::Op::Or:
     case vir::Op::Xor:
@@ -525,6 +525,11 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
     case vir::Op::Vshuffle:
         /* (pshufd and its kin have a destination of their own) */
         if (x64_vir_shuffle_in_place(f, *i))
+            x->flags |= vir::VirConstraintFlagTied;
+        break;
+    case vir::Op::Mul:
+        /* (by a constant, lea and imul have a destination of their own; shl has none) */
+        if (!(x->mem & 2) || std::has_single_bit(static_cast<uint64_t>(k)))
             x->flags |= vir::VirConstraintFlagTied;
         break;
     case vir::Op::Shl:

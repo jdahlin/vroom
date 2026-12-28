@@ -2152,6 +2152,7 @@ int run_to(int argc, char **argv, FILE *out_stream, FILE *err_stream)
                                         .budget = vir::VirPassBudget,
                                         .checked = true,
                                         .vector_bytes = 32,
+                                        .fused_addend_waits = true,
                                         .simplifies_after = true};
                 std::array<char, 200> msg{};
                 bool changed{};

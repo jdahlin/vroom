@@ -445,6 +445,8 @@ static void print_flags_append(vir::PrintState *p, const vir::Insn *in)
             vir::print_append(p, " negp");
         if (fl & vir::VirInsnFlagNegc)
             vir::print_append(p, " negc");
+        if (fl & vir::VirInsnFlagContracted)
+            vir::print_append(p, " contracted");
         break;
     case vir::Op::Load:
     case vir::Op::Store:

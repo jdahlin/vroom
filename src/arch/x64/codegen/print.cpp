@@ -283,6 +283,28 @@ static void x64_memory_operand_append(CodegenContext *e, common::Buffer *b,
     common::vtext_char_append(b, ')');
 }
 
+VPRIV const char *x64_bits_mnemonic(int opcode)
+{
+    switch (opcode) {
+    case X64OpBsf:
+        return "bsf";
+    case X64OpBsr:
+        return "bsr";
+    case X64OpTzcnt:
+        return "tzcnt";
+    case X64OpLzcnt:
+        return "lzcnt";
+    case X64OpBlsr:
+        return "blsr";
+    case X64OpBlsi:
+        return "blsi";
+    case X64OpBlsmsk:
+        return "blsmsk";
+    default:
+        return "popcnt";
+    }
+}
+
 /* "\top" with the size suffix, then a tab */
 static void x64_mnemonic_append(common::Buffer *b, const char *op, int sz)
 {
@@ -1937,22 +1959,23 @@ VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
         case X64OpUd2:
             common::vtext_string_append(b, "\tud2");
             break;
+        case X64OpAndn:
+            x64_mnemonic_append(b, "andn", sz);
+            x64_register_name_append(b, i->registers[2], sz);
+            common::vtext_string_append(b, ", ");
+            x64_register_name_append(b, i->registers[1], sz);
+            common::vtext_string_append(b, ", ");
+            x64_register_name_append(b, i->registers[0], sz);
+            break;
         case X64OpBsf:
         case X64OpBsr:
+        case X64OpTzcnt:
+        case X64OpLzcnt:
         case X64OpBlsr:
-        case X64OpPopcnt: {
-            const char *selected_21 = nullptr;
-            if (i->opcode == X64OpPopcnt) {
-                selected_21 = "popcnt";
-            } else if (i->opcode == X64OpBlsr) {
-                selected_21 = "blsr";
-            } else if (i->opcode == X64OpBsf) {
-                selected_21 = "bsf";
-            } else {
-                selected_21 = "bsr";
-            }
-            x64_mnemonic_append(b, selected_21, sz);
-        }
+        case X64OpBlsi:
+        case X64OpBlsmsk:
+        case X64OpPopcnt:
+            x64_mnemonic_append(b, x64_bits_mnemonic(i->opcode), sz);
             x64_register_name_append(b, i->registers[1], sz);
             common::vtext_string_append(b, ", ");
             x64_register_name_append(b, i->registers[0], sz);

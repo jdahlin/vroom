@@ -98,8 +98,8 @@ Most of it is for every x86-64 CPU, and the first four are the vectorizer's.
    leading and trailing zeros (`i2d`, `divc`, `popcnt_arr`, `clz_sum`, `ctz_sum`): 2 to 10 times.
 5. **`memcmp(p, q, 16) == 0`** (`cmp_mem`): 9.0 cycles, clang 2.0.
 6. **A binary search over a constant length** (`binsearch`): 61 cycles, clang 21, gcc 37.  Not looked into.
-7. **A multiplication by 2^n - 1 as a shift and a subtraction** (`horner`): 4 cycles a round, 3 with it.
-8. **`andn`** with BMI (`andn`): 3 cycles a round, 2 with it.
+7. ~~A multiplication by 2^n - 1 as a shift and a subtraction~~: done (`multiply-steps`), see the guides' rules below.
+8. ~~`andn` with BMI~~: done, with `blsi`, `blsmsk`, `tzcnt` and `lzcnt`.
 9. **Conditional sums and stores through masks** (`sum_if`, `cond_store`), with AVX2 or AVX-512.
 10. **Idioms**: the loop that counts ones as `popcnt` (`popcnt_loop`), a sum of a line as its formula (`tri`).
 11. **A sum kept in memory**: one into a member of the returned struct is a store each round, and the loop
@@ -136,3 +136,70 @@ LLVM's x86 back end also has passes for what these kernels do not reach: a load 
 store (`X86AvoidStoreForwardingBlocks`), the domain of a vector instruction (`ExecutionDomainFix`),
 `cmov` back to a branch in a loop (`X86CmovConversion`), the order of long chains of additions (`MachineCombiner`)
 and shorter forms of vector constants (`X86FixupVectorConstants`).  Whether v++ loses anything there is not measured.
+
+## The guides, rule by rule
+
+The other way round: what the optimization guides ask of a compiler, and whether v++ does it.  Read for it:
+AMD's guide for Zen 5 (58455, 1.00), Agner Fog's microarchitecture and assembly manuals, GCC's
+`x86-tune.def` and LLVM's `X86.td`.  Intel's list of coding rules was not read.  Latencies are measured on the
+Ryzen 7 9700X.
+
+| Rule | v++ |
+|---|---|
+| A compare or an `add`, `sub`, `and`, `inc`, `dec` right in front of its branch (one operation) | done; step tests read the step's flags |
+| `mov a, b` right in front of the operation on a | done by the two-address pass |
+| `xor` to clear a register, also in front of `setcc`; no `mov $0` | mostly; a `mov $0` is left where flags are live |
+| `pxor` in front of conversions and `sqrt` that keep the upper lanes | done |
+| `tzcnt`, `bsf` and `blsr` wait for their destination | done for Zen 5 (tuning table) |
+| `mfence` is slow, a locked `or` is not | done |
+| FMA for a product and a sum | **done here, in C**; C++ has none yet, see below |
+| ... but not where a loop carries the addend | **done here** for Zen 5 (tuning table) |
+| `andn`, `blsi`, `blsmsk`, `lzcnt` with BMI and LZCNT | **done here**: `not` and `and` 2 cycles, `andn` 1; `bsr` and `xor` 2, `lzcnt` 1 |
+| `imul` by a constant as `lea`, `shl`, `sub` where two are enough | **done here**: 3 cycles, 2 |
+| Several accumulators for a sum | done for integers (tuning table); a floating-point sum may not be reordered |
+| Loops aligned to 64 bytes, targets to 16 | done |
+| A load never wider than the store it reads | `pair-loads`, `slot-copies`; not measured on large programs |
+| 256- and 512-bit vectors | **missing**: the vectorizer makes 128-bit ones only |
+| Bytes loaded or stored one by one as one word | missing for loads in little-endian order |
+| `c >= '0' && c <= '9'` as one subtraction and compare | missing in some forms |
+| `floor`, `ceil`, `trunc` through `roundsd` (SSE4.1) | missing: calls |
+| `memcmp(p, q, 16) == 0` in place | missing: 9.0 cycles, clang 2.0 |
+| `shld` avoided, 128-bit shifts by a variable | longer than clang's |
+| `bzhi`, `bt`, `bts`, `movbe` | missing; no measured loss |
+| Values in registers, not on the stack | SQLite: 57,000 instructions touch the stack, clang's about 20,000 |
+
+### What it gave
+
+llvm-test-suite's SingleSource, `-O2 -march=znver5`, user cycles, the least of 8 runs, before = 1:
+
+| Program | now | clang |
+|---|---|---|
+| Misc/flops-6 | 0.683 | 0.659 |
+| Misc/flops-5 | 0.701 | 0.668 |
+| Misc/flops-8 | 0.703 | 0.677 |
+| Misc/flops-3 | 0.715 | 0.668 |
+| Misc/flops-4 | 0.721 | 1.000 |
+| Misc/flops-1 | 0.817 | 0.807 |
+| CoyoteBench/lpbench | 0.922 | 0.598 |
+| Misc/oourafft | 0.935 | 0.781 |
+| BenchmarkGame/n-body | 0.949 | 0.905 |
+| CoyoteBench/fftbench (C++, no fma) | 1.022 | 1.065 |
+
+All of that is FMA.  **The bit instructions and the products by constants made no program measurably
+faster**: without FMA the 73 programs were at 0.995 of the cycles, which is noise, and Stockfish's `bench 16 1 11` at
+3.09 G cycles for 3.10 G (clang 3.01 G).  They stay because the code is shorter and no slower.
+
+Two things the measurements corrected:
+
+- `z * z` of a `_Complex` was 13 % slower in `Misc/mandel-2` when fused: the loop's test had both squares
+  already, and the subtraction of two known values became a multiplication.  Clang fuses nothing in a complex
+  product, and v++ now does not either.
+- A product by a power of two is a `shl`, which writes its operand; treating it as `imul`, with a
+  destination of its own, cost a copy.
+
+Where clang is still far ahead, it is the width of the vectors: puzzle (0.10 of v++'s cycles), matmul_f64_4x4 (0.12), dt
+(0.25), Shootout's matrix (0.50) and ary3 (0.54).
+
+**C++ does not fuse.**  Its front end builds VIR itself and has no contraction, on arm64 neither; clang's default does.
+It needs `-ffp-contract` and the pragmas (`STDC FP_CONTRACT`, `clang fp contract`), which that front end accepts
+and ignores.

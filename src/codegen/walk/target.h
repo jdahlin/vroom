@@ -50,6 +50,7 @@ struct VirbuildWalkTarget {
     static constexpr auto op_eh_pads = &virbuild_eh_pads;
     static constexpr auto op_fbin = &virbuild_fbin;
     static constexpr auto op_fbits = &virbuild_fbits;
+    static constexpr auto op_product_forget = &virbuild_product_forget;
     static constexpr auto op_fcmp = &virbuild_fcmp;
     static constexpr auto op_fconst = &virbuild_fconst;
     static constexpr auto op_finish = &virbuild_finish;
