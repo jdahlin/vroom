@@ -447,8 +447,8 @@ out and a `throw` calls the library, as with clang.
   `__tls_base` + `x@TLSREL`, the landing pads' context too; atomics,
   mutexes, `<thread>` and thread-local destructors run under node with
   shared memory (`vtest wasm-runtime` compiles its programs with threads
-  with `v++`).  Left: `atomic.rmw` instructions in place of a
-  compare-exchange loop.
+  with `v++`).  Add, subtract and exchange are
+  `atomic.rmw`.  Left: and, or and xor, which are a compare-exchange loop.
 - 2026-12-27, **W12: the builtins work.**  Clang's `__builtin_wasm_*` in C
   and C++, `-msimd128`, and `<wasm_simd128.h>` through emcc.  The
   vectorizer uses them.  Of the other builtins `__builtin_wasm_rethrow` is
