@@ -19,8 +19,9 @@ namespace command::clang
    do not honour is a warning, never silence */
 [[nodiscard]] ParsedCommand parse(const CommandLine &line);
 
-/* --help: the options, from the table that parses them */
-void help_print(common::Buffer &text);
+/* --help: the options, from the tables that parse them; --help-hidden: also
+   those for vroom's own developers */
+void help_print(common::Buffer &text, bool with_developer_options = false);
 
 /* `diagnostics` as clang prints them, added to `text` */
 void diagnostics_print(const vroom::Diagnostics &diagnostics,

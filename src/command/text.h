@@ -58,5 +58,27 @@ template <class T>
     return true;
 }
 
+/* the same, or a hexadecimal number behind 0x */
+template <class T>
+[[nodiscard]] constexpr bool address_parse(std::string_view text, T &value)
+{
+    if (!text.starts_with("0x") && !text.starts_with("0X"))
+        return number_parse(text, value);
+    text = text_after(text, 2);
+    T parsed = 0;
+    for (const char c : text) {
+        const int letter = (c | 0x20) - 'a';
+        const int digit = c >= '0' && c <= '9' ? c - '0' : letter + 10;
+        if (digit < 0 || digit > 15 || (digit > 9 && letter < 0) ||
+            !common::checked_multiply(parsed, 16, &parsed) ||
+            !common::checked_add(parsed, digit, &parsed))
+            return false;
+    }
+    if (text.empty())
+        return false;
+    value = parsed;
+    return true;
+}
+
 } // namespace command
 #endif

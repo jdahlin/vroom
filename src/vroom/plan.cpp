@@ -40,7 +40,8 @@ compile_job_make(const Invocation &invocation, const SourceInput &source,
             .system_directories = system_directories,
             .codegen = codegen_options_resolve(invocation.codegen, target,
                                                source.language),
-            .diagnostics = invocation.diagnostics};
+            .diagnostics = invocation.diagnostics,
+            .inspection = invocation.inspection};
 }
 
 /* two compiles of one command would write one file */

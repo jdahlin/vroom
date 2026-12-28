@@ -122,6 +122,50 @@ inline constexpr auto sanitizer_names =
                                      "vla-bound",
                                      "vptr"});
 
+/* gcc's optimizations that neither clang nor vroom has, as -fNAME[=VALUE] and
+   -fno-NAME.  Taken with clang's warning: builds written for gcc pass them */
+inline constexpr auto gcc_optimizations =
+    std::to_array<std::string_view>({"align-jumps",
+                                     "align-labels",
+                                     "align-loops",
+                                     "branch-count-reg",
+                                     "caller-saves",
+                                     "default-inline",
+                                     "devirtualize",
+                                     "expensive-optimizations",
+                                     "float-store",
+                                     "gcse",
+                                     "gcse-after-reload",
+                                     "gcse-las",
+                                     "gcse-sm",
+                                     "inline-functions-called-once",
+                                     "inline-limit",
+                                     "inline-small-functions",
+                                     "ipa-cp",
+                                     "ivopts",
+                                     "keep-inline-functions",
+                                     "merge-constants",
+                                     "peel-loops",
+                                     "prefetch-loop-arrays",
+                                     "rename-registers",
+                                     "reorder-blocks",
+                                     "schedule-insns",
+                                     "schedule-insns2",
+                                     "single-precision-constant",
+                                     "strength-reduce",
+                                     "tracer",
+                                     "tree-dce",
+                                     "tree-ter",
+                                     "tree-vrp",
+                                     "unroll-all-loops",
+                                     "unsafe-loop-optimizations",
+                                     "unswitch-loops",
+                                     "use-linker-plugin",
+                                     "variable-expansion-in-unroller",
+                                     "vect-cost-model",
+                                     "web",
+                                     "whole-program"});
+
 /* those a command has asked for and not taken back */
 struct UnimplementedOptions {
     std::array<std::string_view, unimplemented_count> words{}; /* or empty */

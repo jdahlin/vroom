@@ -75,9 +75,16 @@ struct Reading : CommandReading {
     vroom::BranchProtection branches;
     List<std::string_view> builtins_disabled;
     UnimplementedOptions unimplemented;
+    List<std::string_view> ignored_optimizations; /* as written */
+    List<std::string_view> unused_words;          /* the same */
     vroom::DiagnosticOptions diagnostics;
     List<vroom::WarningChoice> warnings;
-    bool unused_quiet = false; /* -Qunused-arguments */
+    vroom::TokenInspection tokens;
+    vroom::CxxInspection cxx_inspection;
+    vroom::VirInspection vir;
+    vroom::InspectionOptions inspection; /* but for those three */
+    Presentation presentation;           /* its strings are the invocation's */
+    bool unused_quiet = false;           /* -Qunused-arguments */
     vroom::ToolchainRequest toolchain;
     std::string_view triple;
     List<std::string_view> cpu_features;
@@ -94,9 +101,13 @@ struct Reading : CommandReading {
        means what the linker says and is written once */
     gnu_linker::Reading linker;
     bool link_static = false; /* -static: more than the linker's word */
+    bool link_static_pie = false;
 
     explicit Reading(ParsedCommand &to) : CommandReading(to), linker(to)
     {
+        /* what clang asks of a linker, unless the command says otherwise */
+        linker.elf.eh_frame_header = true;
+        linker.elf.hash = vroom::SymbolHash::Gnu;
     }
 };
 

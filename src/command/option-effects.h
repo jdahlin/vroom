@@ -11,6 +11,9 @@
 #ifndef VCC_COMMAND_OPTION_EFFECTS_H
 #define VCC_COMMAND_OPTION_EFFECTS_H
 
+#include <optional>
+#include <type_traits>
+
 #include "option-table.h"
 #include "text.h"
 
@@ -72,11 +75,23 @@ void toggle(StateOf<Field> &reading, const Argument &argument)
 
 /* ---- rows whose value is checked ---- */
 
+/* what an optional holds; any other type itself */
+template <class T> struct Held {
+    using Type = T;
+};
+template <class T> struct Held<std::optional<T>> {
+    using Type = T;
+};
+
 /* the value is a number */
 template <auto Group, auto Field>
 void number(StateOf<Group> &reading, const Argument &argument)
 {
-    if (!number_parse(argument.value, (reading.*Group).*Field))
+    auto &field = (reading.*Group).*Field;
+    typename Held<std::remove_reference_t<decltype(field)>>::Type value = 0;
+    if (number_parse(argument.value, value))
+        field = value;
+    else
         reading.value_refuse(argument);
 }
 

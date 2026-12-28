@@ -17,6 +17,7 @@
 #include <stdint.h>
 #include <string_view>
 
+#include "command/presentation.h"
 #include "common/span.h"
 #include "vroom/diagnostic.h"
 #include "vroom/invocation.h"
@@ -45,8 +46,14 @@ struct CommandLine {
 /* a question a command asks in place of a compile */
 enum class Question : uint8_t {
     Help,
+    DeveloperHelp, /* with the options for vroom's own developers */
     Version,
+    LinkerHelp, /* asked of the linker, through a compiler's command */
+    LinkerVersion,
     Target,
+    Targets,           /* all there are */
+    Explanation,       /* of the diagnostic ParsedCommand::subject */
+    CxxInspectionHelp, /* the outputs of vroom::CxxInspection */
     SearchDirectories,
     ResourceDirectory
 };
@@ -58,8 +65,13 @@ struct ParsedCommand {
     vroom::Diagnostics diagnostics;
     std::optional<vroom::Invocation> invocation;
     std::optional<Question> question;
+    std::string_view subject; /* what a question is about, if it says so */
+    Presentation presentation;
     bool print_jobs = false; /* -v, -###: show what is run */
     bool run_jobs = true;    /* false: -### */
+    bool show_times = false; /* what each job took */
+    uint32_t threads = 0;    /* that one job may use; 0: the session's choice */
+    vroom::Storage storage;  /* of `subject` and the paths of `presentation` */
 };
 
 /* parses by the dialect's own parser */

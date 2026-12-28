@@ -45,7 +45,9 @@ struct ToolchainRequest {
     bool default_libraries = true;
     bool threads = false;
     bool wide_entry = false; /* Windows: the program starts at wmain */
+    bool link_cxx_library = true;
     bool static_compiler_runtime = false;
+    bool static_cxx_library = false;
 };
 
 /* What was found.  Owns its strings; not changed after toolchain_find made it,

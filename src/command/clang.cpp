@@ -6,6 +6,7 @@
  * depends on more than one word: the target, each output's name, whether a
  * -std fits its source.
  */
+#include "clang-developer.h"
 #include "clang-features.h"
 #include "clang-machine.h"
 #include "clang-options.h"
@@ -148,18 +149,42 @@ static_assert(!options.has_any(machine.prefix()));
 /* which of `options` the command has */
 using Given = OptionSet<options.all().size()>;
 
+static void optimization_ignore(Reading &reading, const Argument &argument)
+{
+    reading.ignored_optimizations.push_back(argument.word);
+}
+
+static consteval std::array<Option<Reading>, gcc_optimizations.size()>
+ignored_rows()
+{
+    std::array<Option<Reading>, gcc_optimizations.size()> rows;
+    for (size_t i = 0; i < rows.size(); i++)
+        rows[i] =
+            Row::equals_or_alone(gcc_optimizations[i], optimization_ignore)
+                .or_off();
+    return rows;
+}
+static constexpr OptionTable ignored_features("-f", ignored_rows());
+
 /* the row that `word` is written by, of whatever table */
 static OptionMatch<Reading> option_match(std::string_view word, Given &given)
 {
-    if (word.starts_with(features.prefix()))
-        return features.match(word);
+    if (word.starts_with(features.prefix())) {
+        const OptionMatch<Reading> feature = features.match(word);
+        if (feature.option)
+            return feature;
+        const OptionMatch<Reading> ignored = ignored_features.match(word);
+        return ignored.option ? ignored : developer_features.match(word);
+    }
     if (word.starts_with(machine.prefix()))
         return machine.match(word);
     const OptionMatch<Reading> match = options.match(word);
-    if (!match.option)
-        return rust_options.match(word);
-    given.add(match.id);
-    return match;
+    if (match.option) {
+        given.add(match.id);
+        return match;
+    }
+    const OptionMatch<Reading> rust = rust_options.match(word);
+    return rust.option ? rust : developer_options.match(word);
 }
 
 static void words_read(Reading &reading,
@@ -354,7 +379,9 @@ static void link_finish(Reading &reading)
     /* what clang tells the linker, unless the command did */
     if (reading.output)
         linker.link.output = *reading.output;
-    if (reading.link_static)
+    if (reading.link_static_pie)
+        linker.kind = vroom::LinkOutput::StaticPositionIndependentExecutable;
+    else if (reading.link_static)
         linker.kind = vroom::LinkOutput::StaticExecutable;
     else if (!linker.kind && target.system == vroom::System::Linux)
         linker.kind = vroom::LinkOutput::PositionIndependentExecutable;
@@ -408,6 +435,19 @@ static void warn(Reading &reading, std::string_view group, std::string_view id,
 }
 
 static constexpr std::string_view unused_group = "unused-command-line-argument";
+
+static void ignored_options_warn(Reading &reading)
+{
+    for (const std::string_view word : reading.ignored_optimizations)
+        warn(reading, "ignored-optimization-argument",
+             "warn_drv_optimization_flag_not_supported",
+             {"optimization flag '", word, "' is not supported"});
+    if (reading.unused_quiet)
+        return;
+    for (const std::string_view word : reading.unused_words)
+        warn(reading, unused_group, "warn_drv_unused_argument",
+             {"argument unused during compilation: '", word, "'"});
+}
 
 static void unused_options_warn(Reading &reading, const Given &given)
 {
@@ -502,8 +542,10 @@ static void machine_check(Reading &reading, std::string_view triple)
         wrong = "-mretpoline-external-thunk";
     else if (!is_a64 && reading.settings.strict_alignment)
         wrong = "-mstrict-align";
-    else if (!is_a64 && !branches.empty())
-        wrong = branches;
+    else if (!is_a64 && !branches.empty()) {
+        wrong = "-mbranch-protection=";
+        branches = {}; /* (no warning as well) */
+    }
     if (!wrong.empty())
         reading.report(
             Severity::Error, "err_drv_unsupported_opt_for_target",
@@ -567,11 +609,16 @@ static void finish(Reading &reading, const CommandLine &line,
         storage.array_copy<vroom::PathPrefix>(reading.shown_prefixes);
     invocation.preprocessor.precompiled = reading.precompiled;
     invocation.codegen = codegen_finish(reading);
+    invocation.inspection = reading.inspection;
+    invocation.inspection.tokens = reading.tokens;
+    invocation.inspection.cxx = reading.cxx_inspection;
+    invocation.inspection.vir = reading.vir;
     invocation.diagnostics = reading.diagnostics;
     invocation.diagnostics.warnings =
         storage.array_copy<vroom::WarningChoice>(reading.warnings);
-    reading.toolchain.resource_directory =
-        storage.text_copy(line.resource_directory);
+    if (reading.toolchain.resource_directory.empty())
+        reading.toolchain.resource_directory =
+            storage.text_copy(line.resource_directory);
     if (!reading.cxx_program)
         reading.toolchain.cxx_library = vroom::CxxLibrary::None;
     invocation.toolchain = reading.toolchain;
@@ -581,6 +628,7 @@ static void finish(Reading &reading, const CommandLine &line,
                        {"no input files"});
     sources_finish(reading);
     link_finish(reading);
+    ignored_options_warn(reading);
     unused_options_warn(reading, given);
     unimplemented_warn(reading);
 }
@@ -616,12 +664,16 @@ static void help_table_print(const OptionTable<Reading, N> &table,
     }
 }
 
-void help_print(common::Buffer &text)
+void help_print(common::Buffer &text, bool with_developer_options)
 {
     help_table_print(options, text);
     help_table_print(features, text);
     help_table_print(machine, text);
     help_table_print(rust_options, text);
+    if (with_developer_options) {
+        help_table_print(developer_features, text);
+        help_table_print(developer_options, text);
+    }
 }
 
 ParsedCommand parse(const CommandLine &line)
@@ -635,6 +687,16 @@ ParsedCommand parse(const CommandLine &line)
         reading.cxx_program = file_name(words[0]).contains("++");
     Given given;
     words_read(reading, words, given);
+    /* -Wl,--version, and nothing to link */
+    if (command.invocation->inputs.empty() && reading.linker.asked)
+        command.question = *reading.linker.asked == Question::Help
+                               ? Question::LinkerHelp
+                               : Question::LinkerVersion;
+    command.presentation = reading.presentation;
+    command.presentation.sarif_path =
+        command.storage.text_copy(reading.presentation.sarif_path);
+    command.presentation.html_path =
+        command.storage.text_copy(reading.presentation.html_path);
     if (!command.question) {
         environment_read(reading, line);
         finish(reading, line, given);

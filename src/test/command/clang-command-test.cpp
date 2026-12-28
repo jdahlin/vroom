@@ -334,6 +334,13 @@ void not_implemented()
         check(parse(quiet).status == vroom::Status::Ok &&
                   parse(quiet).diagnostics.all().empty(),
               "no warning when it was taken back, or none is wanted");
+    says({"-c", "a.c", "-fno-gcse"}, vroom::Severity::Warning,
+         "optimization flag '-fno-gcse' is not supported");
+    says({"-c", "a.c", "-falign-jumps=8"}, vroom::Severity::Warning,
+         "optimization flag '-falign-jumps=8' is not supported");
+    says({"-c", "a.c", "--param", "x=1"}, vroom::Severity::Warning,
+         "argument unused during compilation: '--param x=1'");
+    refuses({"-c", "a.c", "-flto=x"}, "invalid value 'x' in '-flto=x'");
     says({"-c", "a.c", "-fsanitize=address"}, vroom::Severity::Warning,
          "-fsanitize=address is not implemented yet: nothing is checked");
     says({"-c", "a.cc", "-fsanitize=undefined", "-fsanitize-trap=undefined"},
@@ -342,6 +349,129 @@ void not_implemented()
          "checked");
     refuses({"-c", "a.c", "-fsanitize=foo"},
             "unsupported argument 'foo' to option '-fsanitize='");
+}
+
+void presentation()
+{
+    const command::ParsedCommand parsed =
+        parse({"-c", "a.c", "-fdiagnostics-color", "-fno-caret-diagnostics",
+               "-fdiagnostics-format=sarif", "-fdiagnostics-style=narrated",
+               "-fdiagnostics-text-art-charset=emoji", "--fix",
+               "-fdiagnostics-add-output=html:file=x.html",
+               "-fmacro-backtrace-limit=2", "-fno-spell-checking",
+               "-fvcc-threads=3"});
+    const command::Presentation &look = parsed.presentation;
+    check(look.color == command::ColorChoice::Always && !look.source_lines &&
+              look.format == command::DiagnosticFormat::Sarif &&
+              look.style == command::DiagnosticStyle::Narrated &&
+              look.characters == command::DrawingCharacters::Unicode &&
+              look.fixes_applied && look.html_path == "x.html" &&
+              look.macro_notes == 2 && parsed.threads == 3,
+          "the look of diagnostics");
+    check(parsed.invocation &&
+              !parsed.invocation->diagnostics.spelling_corrected,
+          "-fno-spell-checking");
+    check(parse({"-c", "a.c", "-fdiagnostics-color=auto"})
+                      .presentation.color == command::ColorChoice::ByTerminal &&
+              parse({"-c", "a.c", "-fno-color-diagnostics"})
+                      .presentation.color == command::ColorChoice::Never,
+          "the other colors");
+    refuses({"-c", "a.c", "-fdiagnostics-color=foo"},
+            "invalid value 'foo' in '-fdiagnostics-color=foo'");
+}
+
+void questions()
+{
+    using command::Question;
+    check(parse({"-print-targets"}).question == Question::Targets &&
+              parse({"--help-hidden"}).question == Question::DeveloperHelp &&
+              parse({"-fcxx-dump=help"}).question ==
+                  Question::CxxInspectionHelp,
+          "questions");
+    const command::ParsedCommand explained = parse({"--explain", "unused"});
+    check(explained.question == Question::Explanation &&
+              explained.subject == "unused",
+          "--explain ID");
+    check(parse({"-Wl,--version"}).question == Question::LinkerVersion,
+          "a question to the linker");
+    check(parse({"-Wl,--version", "a.o"}).invocation.has_value(),
+          "... which a link does not wait for");
+}
+
+void developer()
+{
+    const command::ParsedCommand parsed =
+        parse({"-c", "a.cc", "-fcxx-dump=syntax", "-fcxx-speculation-limit=9",
+               "-fvir-verify", "-fno-vir-check", "-fvir-bisect-limit=0",
+               "-fvir-probe=0x1f", "-fvir-ccmp=all", "--vcc-tokcount"});
+    check(parsed.invocation.has_value(), "options for vroom's developers");
+    if (!parsed.invocation)
+        return;
+    const vroom::InspectionOptions &options = parsed.invocation->inspection;
+    check(options.cxx.outputs == "syntax" &&
+              options.cxx.speculation_limit == 9U && options.vir.verified &&
+              !options.vir.allocation_checked && options.vir.pass_limit == 0U &&
+              options.vir.probes == 31 &&
+              options.vir.compares == vroom::CompareMerging::All &&
+              options.tokens.hashed && options.tokens.counted,
+          "each in its component's group");
+    const command::ParsedCommand lint = parse({"--lint", "a.c"});
+    check(lint.invocation && lint.invocation->action == vroom::Action::Check,
+          "--lint makes no code");
+}
+
+void linker_options()
+{
+    const command::ParsedCommand parsed =
+        parse({"a.o", "-shared", "-Wl,-z,defs", "-z", "now",
+               "-Wl,-z,max-page-size=0x4000", "-Wl,--version-script=a",
+               "-Wl,--version-script=b", "-Wl,--build-id=sha1", "-u", "main",
+               "-Wl,-Bsymbolic-functions", "-Wl,--no-relax", "-Wl,-Map,m",
+               "-Wl,--threads=4", "-Wl,-S", "-Wl,-O1", "-Wl,--hash-style=both",
+               "-Wl,--no-eh-frame-hdr", "-static-libstdc++", "-nostdlib++",
+               "-fuse-ld=lld", "-Wl,--orphan-handling=warn"});
+    check(parsed.invocation.has_value(), "ld's options through clang");
+    if (!parsed.invocation)
+        return;
+    const vroom::LinkOptions &link = parsed.invocation->link;
+    const auto *elf = std::get_if<vroom::ElfLinkOptions>(&link.format);
+    check(elf && elf->undefined_refused && elf->bound_at_start &&
+              elf->page_size == 0x4000 && elf->version_scripts.size() == 2 &&
+              elf->build_id == "sha1" &&
+              elf->symbolic == vroom::SymbolicBinding::Functions &&
+              elf->hash == vroom::SymbolHash::Both && !elf->eh_frame_header &&
+              elf->orphan_sections == vroom::OrphanSections::Warn,
+          "what only ELF has");
+    check(link.required_symbols.size() == 1 &&
+              link.required_symbols[0] == "main" && !link.relaxes &&
+              link.map == "m" && link.stripped == vroom::Stripped::DebugInfo &&
+              parsed.threads == 4,
+          "what every format has");
+    check(parsed.invocation->toolchain.static_cxx_library &&
+              !parsed.invocation->toolchain.link_cxx_library,
+          "the C++ library");
+    const command::ParsedCommand plain = parse({"a.o", "-static-pie"});
+    elf = plain.invocation ? std::get_if<vroom::ElfLinkOptions>(
+                                 &plain.invocation->link.format)
+                           : nullptr;
+    check(elf && elf->eh_frame_header && elf->hash == vroom::SymbolHash::Gnu &&
+              plain.invocation->link.kind ==
+                  vroom::LinkOutput::StaticPositionIndependentExecutable,
+          "what clang asks of a linker by itself");
+    const command::ParsedCommand words = parse(
+        {"a.o", "-Wl,--hash-style,sysv,--orphan-handling,error,--vroom-stubs",
+         });
+    elf = words.invocation ? std::get_if<vroom::ElfLinkOptions>(
+                                 &words.invocation->link.format)
+                           : nullptr;
+    check(elf && elf->hash == vroom::SymbolHash::Sysv && elf->stubs &&
+              elf->orphan_sections == vroom::OrphanSections::Refuse,
+          "values as their own words");
+    says({"a.o", "-Wl,-z,foo"}, vroom::Severity::Warning, "ignoring -z foo");
+    refuses({"a.o", "-Wl,-z,max-page-size=x"},
+            "invalid value 'max-page-size=x' in '-z'");
+    refuses({"a.o", "-Wl,--orphan-handling=x"},
+            "invalid value 'x' in '--orphan-handling=x'");
 }
 
 void languages()
@@ -363,6 +493,10 @@ void languages()
               !source(parsed, 3)->is_preprocessed,
           "-x none: by suffix again");
 
+    const command::ParsedCommand platform =
+        parse({"a.o", "-stdlib=libc++", "-stdlib=platform"}, "/bin/clang++");
+    check(platform.invocation && !platform.invocation->toolchain.cxx_library,
+          "-stdlib=platform: the system's own");
     const command::ParsedCommand plus = parse({"-c", "a.c"}, "/bin/clang++");
     check(std::holds_alternative<vroom::CxxOptions>(source(plus, 0)->language),
           "clang++ takes .c as C++");
@@ -608,7 +742,8 @@ void linker_alone()
     check(static_link.invocation &&
               static_link.invocation->link.kind ==
                   vroom::LinkOutput::StaticExecutable &&
-              static_link.invocation->link.strip &&
+              static_link.invocation->link.stripped ==
+                  vroom::Stripped::AllSymbols &&
               static_link.invocation->link.library_directories.size() == 2 &&
               static_link.invocation->link.library_directories[1] == "two",
           "what clang shares with ld is passed on");
@@ -701,7 +836,7 @@ void refusals()
     refuses({}, "no input files");
 }
 
-void questions()
+void more_questions()
 {
     const command::ParsedCommand version = parse({"--version"});
     check(version.status == vroom::Status::Ok && !version.invocation &&
@@ -736,6 +871,10 @@ int main()
     machine();
     optimizations();
     not_implemented();
+    presentation();
+    more_questions();
+    developer();
+    linker_options();
     languages();
     language_options();
     rust();

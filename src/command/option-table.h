@@ -142,6 +142,13 @@ template <class State> struct Option {
         return changed;
     }
 
+    /* this row, of -name=VALUE, with -name VALUE too */
+    consteval Option or_separate() const
+    {
+        Option row = *this;
+        row.form = Form::EqualsOrSeparate;
+        return row;
+    }
     /* this row, with a value that may be left out behind the "=" */
     consteval Option or_empty() const
     {

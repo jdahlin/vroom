@@ -430,7 +430,9 @@ struct WarningChoice {
 struct DiagnosticOptions {
     common::VspanRange<const WarningChoice> warnings; /* in order: last wins */
     bool warnings_off = false;
-    uint32_t error_limit = 20; /* 0: none */
+    uint32_t error_limit = 20;      /* 0: none */
+    bool spelling_corrected = true; /* "did you mean" */
+    uint32_t spelling_limit = 50;   /* so many times; 0: always */
 };
 
 /* The files one compile writes; an empty path is a file not asked for.  They

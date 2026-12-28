@@ -160,6 +160,23 @@ static void automatic_variables(Reading &reading, const Argument &argument)
         reading, {.word = argument.word, .on = argument.value == "pattern"});
 }
 
+/* an option that is not implemented, with a value among `Names` or none */
+template <Unimplemented What, const auto &Names>
+static void not_implemented_one_of(Reading &reading, const Argument &argument)
+{
+    bool known = argument.value.empty();
+    for (const std::string_view name : Names)
+        known = known || name == argument.value;
+    if (known)
+        not_implemented<What>(reading, argument);
+    else
+        reading.value_refuse(argument);
+}
+static constexpr std::array<std::string_view, 4> lto_kinds = {
+    "full", "thin", "auto", "jobserver"};
+static constexpr std::array<std::string_view, 3> openmp_runtimes = {
+    "libomp", "libgomp", "libiomp5"};
+
 static void cleared_registers(Reading &reading, const Argument &argument)
 {
     not_implemented<Unimplemented::ClearedRegisters>(
@@ -286,6 +303,52 @@ static void float_model(Reading &reading, const Argument &argument)
         reading.floating.rounding_mode_varies = true;
         reading.codegen.float_exceptions = vroom::FloatExceptions::Strict;
     }
+}
+
+/* ---- the look of diagnostics ---- */
+
+static constexpr std::array diagnostic_formats = {
+    ValueName{"text", DiagnosticFormat::Text},
+    ValueName{"clang", DiagnosticFormat::Text},
+    ValueName{"json", DiagnosticFormat::Json},
+    ValueName{"sarif", DiagnosticFormat::Sarif}};
+
+static constexpr std::array diagnostic_styles = {
+    ValueName{"vcc", DiagnosticStyle::Vroom},
+    ValueName{"clang", DiagnosticStyle::Clang},
+    ValueName{"narrated", DiagnosticStyle::Narrated}};
+
+static constexpr std::array drawing_characters = {
+    ValueName{"ascii", DrawingCharacters::Ascii},
+    ValueName{"none", DrawingCharacters::Ascii},
+    ValueName{"unicode", DrawingCharacters::Unicode},
+    ValueName{"emoji", DrawingCharacters::Unicode}};
+
+static constexpr std::array color_choices = {
+    ValueName{"always", ColorChoice::Always},
+    ValueName{"never", ColorChoice::Never},
+    ValueName{"auto", ColorChoice::ByTerminal}};
+
+static void color(Reading &reading, const Argument &argument)
+{
+    reading.presentation.color =
+        argument.on ? ColorChoice::Always : ColorChoice::Never;
+    choice<&R::presentation, &Presentation::color, color_choices>(reading,
+                                                                  argument);
+}
+
+/* KIND:file=PATH */
+static void diagnostics_file(Reading &reading, const Argument &argument)
+{
+    constexpr std::string_view sarif = "sarif:file=", html = "html:file=";
+    if (argument.value.starts_with(sarif))
+        reading.presentation.sarif_path =
+            text_after(argument.value, sarif.size());
+    else if (argument.value.starts_with(html))
+        reading.presentation.html_path =
+            text_after(argument.value, html.size());
+    else
+        reading.value_refuse(argument);
 }
 
 /* ---- the table ---- */
@@ -439,6 +502,9 @@ static constexpr OptionTable features(
             text<&R::debug, &vroom::DebugOptions::directory>, "DIR",
             "The directory that debug information names"),
 
+        /* (there is one linker) */
+        Row::equals("use-ld", nullptr),
+
         /* checks at run time */
         Row::equals("sanitize", sanitizers<true>, "CHECKS",
                     "Check at run time: array-bounds"),
@@ -524,7 +590,8 @@ static constexpr OptionTable features(
 
         /* asked for and not there */
         Row::equals_or_alone(
-            "lto", not_implemented<Unimplemented::LinkTimeOptimization>)
+            "lto", not_implemented_one_of<Unimplemented::LinkTimeOptimization,
+                                          lto_kinds>)
             .or_off(),
         Row::equals_or_alone("profile-generate",
                              not_implemented<Unimplemented::ProfileGenerate>)
@@ -546,7 +613,9 @@ static constexpr OptionTable features(
         Row::toggle("coverage-mapping",
                     not_implemented<Unimplemented::Coverage>),
         Row::toggle("xray-instrument", not_implemented<Unimplemented::Xray>),
-        Row::equals_or_alone("openmp", not_implemented<Unimplemented::OpenMp>)
+        Row::equals_or_alone(
+            "openmp",
+            not_implemented_one_of<Unimplemented::OpenMp, openmp_runtimes>)
             .or_off(),
         Row::toggle("trapv", not_implemented<Unimplemented::TrappingOverflow>),
         Row::toggle("stack-clash-protection",
@@ -562,6 +631,40 @@ static constexpr OptionTable features(
             "error-limit",
             number<&R::diagnostics, &vroom::DiagnosticOptions::error_limit>,
             "N", "Stop after N errors; 0: never"),
+        Row::toggle("spell-checking",
+                    toggle<&R::diagnostics,
+                           &vroom::DiagnosticOptions::spelling_corrected>,
+                    "Suggest what a misspelled name may be"),
+        Row::equals(
+            "spell-checking-limit",
+            number<&R::diagnostics, &vroom::DiagnosticOptions::spelling_limit>,
+            "N", "... N times; 0: always"),
+        Row::equals("macro-backtrace-limit",
+                    number<&R::presentation, &Presentation::macro_notes>, "N",
+                    "Show N of a message's macro expansions; 0: all"),
+        Row::toggle("color-diagnostics", color, "Color"),
+        Row::equals_or_alone("diagnostics-color", color, "always|never|auto",
+                             "When there is color")
+            .or_off(),
+        Row::toggle("caret-diagnostics",
+                    toggle<&R::presentation, &Presentation::source_lines>,
+                    "Show the source line"),
+        Row::toggle("diagnostics-show-id",
+                    toggle<&R::presentation, &Presentation::ids>,
+                    "Show each message's name"),
+        one_of<&R::presentation, &Presentation::format, diagnostic_formats>(
+            "diagnostics-format", "FORMAT", "Messages for people or programs"),
+        one_of<&R::presentation, &Presentation::style, diagnostic_styles>(
+            "diagnostics-style", "STYLE", "How a message looks"),
+        one_of<&R::presentation, &Presentation::characters, drawing_characters>(
+            "diagnostics-text-art-charset", "SET", "What drawings are made of"),
+        Row::equals("diagnostics-add-output", diagnostics_file,
+                    "KIND:file=PATH",
+                    "Write the messages to PATH too, as sarif or html"),
+        Row::toggle("diagnostics-parseable-fixits",
+                    toggle<&R::presentation, &Presentation::fixes_as_lines>),
+        Row::flag("diagnostics-generate-patch",
+                  set<&R::presentation, &Presentation::fixes_as_patch, true>),
     }));
 
 } // namespace command::clang

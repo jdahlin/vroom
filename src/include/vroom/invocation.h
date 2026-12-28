@@ -18,6 +18,7 @@
 #include <variant>
 
 #include "common/vector.h"
+#include "vroom/inspection.h"
 #include "vroom/files.h"
 #include "vroom/link.h"
 #include "vroom/options.h"
@@ -70,6 +71,7 @@ struct Invocation {
     PreprocessorOptions preprocessor;
     CodegenRequest codegen;
     DiagnosticOptions diagnostics;
+    InspectionOptions inspection;
     ToolchainRequest toolchain; /* with the target of the whole command */
     LinkOptions link;           /* for Action::Link */
 };

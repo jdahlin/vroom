@@ -27,6 +27,10 @@ struct Reading : CommandReading {
     std::optional<vroom::LinkOutput> kind;           /* empty: not said */
     std::optional<vroom::Architecture> architecture; /* -m */
     List<std::string_view> library_directories, run_directories;
+    List<std::string_view> version_scripts, dynamic_lists, dynamic_symbols;
+    List<std::string_view> required_symbols;
+    /* --help or --version: the answer when there is nothing to link */
+    std::optional<Question> asked;
 
     /* an option whose value is the next word, whoever gives that: ld sees one
        line, and -Wl,-rpath -Wl,DIR is a way to write it */

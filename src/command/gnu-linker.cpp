@@ -19,7 +19,9 @@ void word_read(Reading &reading, std::string_view word)
     if (reading.waiting) {
         const Option<Reading> *option = reading.waiting;
         reading.waiting = nullptr;
-        option->apply(reading, {.word = reading.waiting_word, .value = word});
+        if (option->apply)
+            option->apply(reading,
+                          {.word = reading.waiting_word, .value = word});
         return;
     }
     if (word.starts_with('@')) {
@@ -34,7 +36,8 @@ void word_read(Reading &reading, std::string_view word)
     }
     const std::string_view one_dash =
         word.starts_with("--") ? text_after(word, 1) : word;
-    const OptionMatch<Reading> match = options.match(one_dash);
+    OptionMatch<Reading> match = options.match(one_dash);
+    match.argument.word = word; /* as written, for messages */
     if (!match.option) {
         reading.unknown_refuse(word);
     } else if (match.value == ValuePlace::Missing) {
@@ -61,9 +64,9 @@ static vroom::LinkFormat format_make(Reading &reading,
     case vroom::System::Emscripten:
         break;
     }
-    if (!elf.soname.empty() || !elf.version_script.empty() ||
+    if (!elf.soname.empty() || !elf.version_scripts.empty() ||
         !elf.linker_script.empty() || !elf.dynamic_linker.empty() ||
-        elf.build_id)
+        !elf.build_id.empty())
         reading.report(Severity::Error, "err_drv_unsupported_opt_for_target",
                        {"unsupported linker option for this target: it is for "
                         "ELF files"});
@@ -81,6 +84,14 @@ void finish(Reading &reading, const vroom::Target &target)
     vroom::Storage &storage = reading.invocation.storage;
     vroom::LinkOptions &link = reading.invocation.link;
     link = reading.link;
+    link.required_symbols =
+        storage.array_copy<std::string_view>(reading.required_symbols);
+    reading.elf.version_scripts =
+        storage.array_copy<std::string_view>(reading.version_scripts);
+    reading.elf.dynamic_lists =
+        storage.array_copy<std::string_view>(reading.dynamic_lists);
+    reading.elf.dynamic_symbols =
+        storage.array_copy<std::string_view>(reading.dynamic_symbols);
     if (link.output.empty())
         link.output = "a.out";
     link.kind = reading.kind.value_or(LinkOutput::Executable);
@@ -99,6 +110,8 @@ ParsedCommand parse(const CommandLine &line)
     Reading reading(command);
     for (size_t i = 1; i < words.size(); i++)
         word_read(reading, words[i]);
+    if (command.invocation->inputs.empty())
+        command.question = reading.asked;
     if (!command.question) {
         vroom::Invocation &invocation = *command.invocation;
         vroom::ToolchainRequest &toolchain = invocation.toolchain;

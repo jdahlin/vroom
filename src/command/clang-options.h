@@ -37,9 +37,11 @@ using vroom::ToolchainRequest;
 
 /* ---- values ---- */
 
+using CxxLibraryChoice = std::optional<vroom::CxxLibrary>;
 static constexpr std::array cxx_libraries = {
-    ValueName{"libc++", vroom::CxxLibrary::Libcxx},
-    ValueName{"libstdc++", vroom::CxxLibrary::Libstdcxx}};
+    ValueName{"libc++", CxxLibraryChoice(vroom::CxxLibrary::Libcxx)},
+    ValueName{"libstdc++", CxxLibraryChoice(vroom::CxxLibrary::Libstdcxx)},
+    ValueName{"platform", CxxLibraryChoice()}};
 
 /* ---- what the command does ---- */
 
@@ -47,6 +49,12 @@ template <Question Asked>
 static void ask(Reading &reading, const Argument & /*argument*/)
 {
     reading.command.question = Asked;
+}
+
+static void explain(Reading &reading, const Argument &argument)
+{
+    reading.command.question = Question::Explanation;
+    reading.command.subject = reading.command.storage.text_copy(argument.value);
 }
 
 template <bool Run>
@@ -255,6 +263,15 @@ static void split_dwarf_off(Reading &reading, const Argument & /*argument*/)
     not_implemented<Unimplemented::SplitDwarf>(reading, {.on = false});
 }
 
+static void gcc_parameter(Reading &reading, const Argument &argument)
+{
+    const bool is_one_word = argument.word.contains('=');
+    reading.unused_words.push_back(
+        is_one_word ? argument.word
+                    : reading.invocation.storage.text_join(
+                          {argument.word, " ", argument.value}));
+}
+
 /* -gdwarf-N: debug information too, when there is none yet */
 static void dwarf_version(Reading &reading, const Argument &argument)
 {
@@ -319,6 +336,12 @@ static void pass_on(Reading &reading, const Argument &argument)
         gnu_linker::word_read(reading.linker, argument.value);
 }
 
+/* -nopie, a name of clang's own */
+static void no_pie(Reading &reading, const Argument & /*argument*/)
+{
+    gnu_linker::word_read(reading.linker, "-no-pie");
+}
+
 static void export_dynamic(Reading &reading, const Argument & /*argument*/)
 {
     gnu_linker::word_read(reading.linker, "-export-dynamic");
@@ -353,6 +376,19 @@ static constexpr OptionTable options(
             .either_dash(),
         Row::flag("print-resource-dir", ask<Question::ResourceDirectory>)
             .either_dash(),
+        Row::flag("print-targets", ask<Question::Targets>,
+                  "Show the processors there is code for")
+            .either_dash(),
+        Row::flag("help-hidden", ask<Question::DeveloperHelp>,
+                  "Show this and the options for vroom's developers")
+            .two_dashes(),
+        Row::equals_or_separate("explain", explain, "ID",
+                                "Explain the diagnostic ID")
+            .two_dashes(),
+        Row::flag("fix",
+                  set<&R::presentation, &Presentation::fixes_applied, true>,
+                  "Apply the fixes that messages suggest")
+            .two_dashes(),
         Row::flag("print-target-triple", ask<Question::Target>).either_dash(),
         Row::flag("dumpmachine", ask<Question::Target>),
         Row::flag("pipe", nullptr)
@@ -368,6 +404,11 @@ static constexpr OptionTable options(
             .two_dashes(),
         Row::joined_or_separate(
             "isysroot", text<&R::toolchain, &ToolchainRequest::sysroot>),
+
+        Row::equals_or_separate(
+            "resource-dir",
+            text<&R::toolchain, &ToolchainRequest::resource_directory>, "DIR",
+            "Where vroom's own headers are"),
 
         /* the language */
         Row::equals("std", standard, "STANDARD", "The language's edition"),
@@ -513,6 +554,8 @@ static constexpr OptionTable options(
         Row::equals_or_alone("save-temps",
                              not_implemented<Unimplemented::SavedTemporaries>)
             .either_dash(),
+        /* (gcc's knobs; clang takes the option and has none of them) */
+        Row::equals_or_separate("param", gcc_parameter).two_dashes(),
         Row::flag("emit-llvm", not_implemented<Unimplemented::LlvmOutput>),
 
         /* warnings */
@@ -537,8 +580,13 @@ static constexpr OptionTable options(
         Row::flag("shared", pass_on, "Make a shared library").either_dash(),
         Row::flag("static", set<&R::link_static, true>, "Use no shared library")
             .either_dash(),
+        Row::flag("static-pie", set<&R::link_static_pie, true>,
+                  "A position-independent program without shared libraries"),
         Row::flag("r", pass_on),
         Row::toggle("pie", pass_on),
+        Row::flag("nopie", no_pie),
+        Row::joined_or_separate("u", pass_on),
+        Row::joined_or_separate("z", pass_on),
         Row::flag("rdynamic", export_dynamic),
         Row::flag("s", pass_on),
         Row::joined_or_separate("T", pass_on),
@@ -552,6 +600,19 @@ static constexpr OptionTable options(
         Row::flag(
             "nodefaultlibs",
             set<&R::toolchain, &ToolchainRequest::default_libraries, false>),
+        Row::flag(
+            "nostdlib++",
+            set<&R::toolchain, &ToolchainRequest::link_cxx_library, false>),
+        Row::flag(
+            "static-libstdc++",
+            set<&R::toolchain, &ToolchainRequest::static_cxx_library, true>),
+        Row::flag("shared-libgcc",
+                  set<&R::toolchain, &ToolchainRequest::static_compiler_runtime,
+                      false>),
+        /* (there is one linker and one compiler runtime of each target) */
+        Row::equals("rtlib", nullptr).either_dash(),
+        Row::equals("unwindlib", nullptr).either_dash(),
+        Row::equals("ld-path", nullptr).two_dashes(),
         Row::flag("static-libgcc",
                   set<&R::toolchain, &ToolchainRequest::static_compiler_runtime,
                       true>),

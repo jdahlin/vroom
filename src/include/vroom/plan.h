@@ -17,6 +17,7 @@
 
 #include "common/span.h"
 #include "common/vector.h"
+#include "vroom/inspection.h"
 #include "vroom/diagnostic.h"
 #include "vroom/invocation.h"
 #include "vroom/options.h"
@@ -44,6 +45,7 @@ struct CompileJob {
     common::VspanRange<const IncludeDirectory> system_directories;
     CodegenOptions codegen;
     DiagnosticOptions diagnostics;
+    InspectionOptions inspection;
 };
 
 /* Inputs to one linked file.  `inputs` is complete: the linker adds no startup

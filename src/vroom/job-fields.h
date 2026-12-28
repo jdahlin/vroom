@@ -314,10 +314,72 @@ template <class V> void fields_visit(V &visitor, const WarningChoice &choice)
 template <class V>
 void fields_visit(V &visitor, const DiagnosticOptions &options)
 {
-    const auto &[warnings, warnings_off, error_limit] = options;
+    const auto &[warnings, warnings_off, error_limit, spelling_corrected,
+                 spelling_limit] = options;
     visitor(Effect::Everything, warnings);
     visitor(Effect::Everything, warnings_off);
     visitor(Effect::Everything, error_limit);
+    visitor(Effect::Everything, spelling_corrected);
+    visitor(Effect::Everything, spelling_limit);
+}
+
+/* (all Everything: no build has them, so nothing is lost) */
+template <class V> void fields_visit(V &visitor, const TokenInspection &options)
+{
+    const auto &[compared, uncached, hashed, counted] = options;
+    visitor(Effect::Everything, compared);
+    visitor(Effect::Everything, uncached);
+    visitor(Effect::Everything, hashed);
+    visitor(Effect::Everything, counted);
+}
+
+template <class V> void fields_visit(V &visitor, const CxxInspection &options)
+{
+    const auto &[outputs, only_lexical, fallbacks, statistics, notes,
+                 speculation_limit] = options;
+    visitor(Effect::Everything, outputs);
+    visitor(Effect::Everything, only_lexical);
+    visitor(Effect::Everything, fallbacks);
+    visitor(Effect::Everything, statistics);
+    visitor(Effect::Everything, notes);
+    visitor(Effect::Everything, speculation_limit);
+}
+
+template <class V> void fields_visit(V &visitor, const VirInspection &options)
+{
+    const auto &[verified, allocation_checked, dumped, dumped_after, stops,
+                 functions_reported, loops_reported, statistics, passes,
+                 pass_limit, limited_function, limited_listed, compares, probes,
+                 edits_mapped, mapped_function] = options;
+    visitor(Effect::Everything, verified);
+    visitor(Effect::Everything, allocation_checked);
+    visitor(Effect::Everything, dumped);
+    visitor(Effect::Everything, dumped_after);
+    visitor(Effect::Everything, stops);
+    visitor(Effect::Everything, functions_reported);
+    visitor(Effect::Everything, loops_reported);
+    visitor(Effect::Everything, statistics);
+    visitor(Effect::Everything, passes);
+    visitor(Effect::Everything, pass_limit);
+    visitor(Effect::Everything, limited_function);
+    visitor(Effect::Everything, limited_listed);
+    visitor(Effect::Everything, compares);
+    visitor(Effect::Everything, probes);
+    visitor(Effect::Everything, edits_mapped);
+    visitor(Effect::Everything, mapped_function);
+}
+
+template <class V>
+void fields_visit(V &visitor, const InspectionOptions &options)
+{
+    const auto &[tokens, cxx, vir, style_checked, layouts_listed,
+                 failing_function] = options;
+    visitor(Effect::Everything, tokens);
+    visitor(Effect::Everything, cxx);
+    visitor(Effect::Everything, vir);
+    visitor(Effect::Everything, style_checked);
+    visitor(Effect::Everything, layouts_listed);
+    visitor(Effect::Everything, failing_function);
 }
 
 /* (a depfile is written from the result's dependencies, cached or not) */
@@ -359,7 +421,7 @@ template <class V> void fields_visit(V &visitor, const JobPlace &place)
 template <class V> void fields_visit(V &visitor, const CompileJob &job)
 {
     const auto &[place, time, action, source, target, preprocessor,
-                 system_directories, codegen, diagnostics] = job;
+                 system_directories, codegen, diagnostics, inspection] = job;
     visitor(Effect::Everything, place);
     /* (a result that shows it is not cached: CompileResult::time_used) */
     visitor(Effect::Nothing, time);
@@ -370,6 +432,7 @@ template <class V> void fields_visit(V &visitor, const CompileJob &job)
     visitor(Effect::Everything, system_directories);
     visitor(Effect::Everything, codegen);
     visitor(Effect::Everything, diagnostics);
+    visitor(Effect::Everything, inspection);
 }
 
 } // namespace vroom
