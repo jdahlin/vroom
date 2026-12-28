@@ -96,6 +96,11 @@ Pointers pointers_describe(const vir::Function *f,
                            const vir::PassContext *context = nullptr);
 /* no byte reached from address a is one reached from address b */
 bool pointers_distinct(const Pointers &pointers, uint32_t a, uint32_t b);
+/* in is an equality compare of a slot's address, which nothing but accesses and such compares has,
+   with a pointer that is based on something else: they differ.  (Where the slot is behind another
+   variable its address may be that one's end: which it is is unspecified, [expr.eq]/3, but every
+   compare must say the same.  So of a slot whose address is known elsewhere, none is decided.) */
+bool compares_frame_address(const Pointers &pointers, const vir::Insn &in);
 
 /* so many bytes at an address and an offset, 0: not known how many */
 struct Access {

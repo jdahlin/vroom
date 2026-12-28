@@ -21,6 +21,7 @@
 #include <utility>
 
 #include "simplify/simplify-internal.h"
+#include "vir/alias.h"
 #include "vir/edit.h"
 #include "common/scoped-cleanup.h"
 #include "port/reserve.h"
@@ -1098,6 +1099,30 @@ bool commit(State *state)
 
 /* a brif on a constant becomes a br to the target it takes (C4: neither target takes
    parameters); canon then drops the block no longer reached */
+/* &other != this, of a local variable's address: decided (vir/alias.h).  It is written as a compare
+   of a value with itself, which the rules fold; the variable can be promoted then */
+bool frame_compares_decide(vir::Function *f, const vir::PassContext *ctx)
+{
+    vir::alias::Pointers pointers;
+    bool any = false;
+
+    for (uint32_t q = f->constant_count; q < f->insn_count && f->slot_count;
+         q++) {
+        vir::Insn &in = f->insns[q];
+        if (in.op != vir::Op::Icmp || (in.flags & 15) > 1 ||
+            f->insns[in.a].type != vir::Type::Ptr)
+            continue;
+        if (!pointers.f)
+            pointers = vir::alias::pointers_describe(f, ctx);
+        if (!vir::alias::compares_frame_address(pointers, in))
+            continue;
+        in.b = in.a;
+        in.flags ^= 1; /* eq: a != a */
+        any = true;
+    }
+    return any;
+}
+
 bool constant_branches_fold(vir::Function *f)
 {
     bool any = false;
@@ -1200,7 +1225,7 @@ static bool simplify_once(vir::Function *f, vir::PassContext *ctx, bool *folded,
 /* rounds while a branch folds, at most budget (SPEC-vir 10.4) */
 bool simplify_run(vir::Function *f, vir::PassContext *ctx)
 {
-    bool any = false, folded = true;
+    bool any = vir::simplify::frame_compares_decide(f, ctx), folded = true;
 
     for (uint32_t round = 0; folded && round < ctx->budget; round++)
         any |= simplify_once(f, ctx, &folded, false);

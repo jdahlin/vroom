@@ -152,11 +152,14 @@ static uint32_t pointer_base(const vir::Function *f, uint32_t v)
     return 0;
 }
 
-/* operand `position` of in is only accessed through, or offset from */
+/* operand `position` of in is only accessed through, offset from, or compared for equality, which
+   gives nobody the address */
 static bool address_is_kept(const vir::Insn &in, uint32_t position)
 {
     if (in.op == vir::Op::Memcpy)
         return position <= 1;
+    if (in.op == vir::Op::Icmp)
+        return (in.flags & 15) <= 1;
     return position == 0 &&
            (in.op == vir::Op::Load || in.op == vir::Op::Store ||
             in.op == vir::Op::Memset || in.op == vir::Op::Ptradd);
@@ -260,6 +263,26 @@ bool pointers_distinct(const Pointers &pointers, uint32_t a, uint32_t b)
         return other.a != f->insns[a].a;
     return other.op == vir::Op::Param || other.op == vir::Op::Symaddr ||
            !pointers.exposed[f->insns[a].a];
+}
+
+bool compares_frame_address(const Pointers &pointers, const vir::Insn &in)
+{
+    const vir::Function *f = pointers.f;
+
+    if (in.op != vir::Op::Icmp || (in.flags & 15) > 1 ||
+        f->insns[in.a].type != vir::Type::Ptr)
+        return false;
+    uint32_t a = pointer_base(f, in.a), b = pointer_base(f, in.b);
+    if (f->insns[a].op != vir::Op::Slotaddr)
+        std::swap(a, b);
+    const vir::Op other = f->insns[b].op;
+    /* (a number: an address too far from the slot may wrap to it) */
+    if (b < f->constant_count && other != vir::Op::Slotaddr &&
+        other != vir::Op::Symaddr)
+        return false;
+    return f->insns[a].op == vir::Op::Slotaddr &&
+           !pointers.exposed[f->insns[a].a] &&
+           pointers_distinct(pointers, a, b);
 }
 
 /* access `other` does not fit into the variable of `variable`, a scalar's */
