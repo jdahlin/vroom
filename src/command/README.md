@@ -7,9 +7,10 @@ text, and compiles, links and looks for nothing itself.
 | Header (`include/command/`) | Purpose | State |
 |---|---|---|
 | `command.h` | what all share: `CommandLine`, `ParsedCommand`, `parse` by dialect | written |
-| `clang.h` | `clang`, `clang++`, `gcc`, `g++` | parser written, options being ported; printing is a stub |
-| `gnu-linker.h` | `ld` | parser written, options being ported |
+| `clang.h` | `clang`, `clang++`, `gcc`, `g++` | parser written; printing is a stub |
+| `gnu-linker.h` | `ld` | parser written |
 | `msvc.h` | `cl` | stub |
+| `presentation.h` | how a command wants its diagnostics shown | written |
 
 A front end includes nothing of another, with one exception that is the point of it:
 clang's has a reader of GNU ld's inside (below).  `vbuild` is not one: it reads a build's
@@ -22,6 +23,11 @@ graph and parses the commands in it with these.
 | `option-table.h` | the forms of an option and the table made of rows at compile time; knows no option |
 | `clang-options.h` | clang's options, one row each |
 | `clang-features.h` | the `-f` options, by bare name; a `-f` word is looked for only here |
+| `clang-machine.h` | the `-m` options, the same way; and x86-64's features |
+| `clang-developer.h` | vroom's own, for its developers: `--help-hidden` shows them |
+| `clang-unimplemented.h` | options that are taken with a warning, and what does not happen |
+| `rust-options.h` | rustc's |
+| `make-quote.h` | names as a makefile spells them |
 | `gnu-linker-options.h`, `gnu-linker.cpp` | GNU ld's |
 | `gnu-linker-reading.h` | what clang's front end passes linker words to |
 | `command-reading.h`, `option-effects.h` | what every front end's state and rows share |
@@ -43,6 +49,12 @@ So each is written once, in the linker's table; `ld -shared a.o` and `clang -sha
 in one `LinkOptions`; and a library stands among the inputs where the command had it.  What
 differs is what clang adds: startup files, libraries, a PIE.
 
-Not there yet: `-z`, `--eh-frame-hdr`, `--hash-style`; response files, `-Wa,`, `-Wp,`, `-MQ`, `C_INCLUDE_PATH` and its like, linker
-options of Mach-O and PE, and the options of `driver/cmdline.cpp` without a row.  An
-option without a row is an error, never ignored.
+**What is taken and does nothing.**  An option that is asked for and not implemented warns,
+in `-Wunused-command-line-argument`: `-flto`, `-fsanitize=address`, ...  A row without an
+effect is for what is so anyway (`-pipe`, `-m64`).
+
+Not there yet: response files, `C_INCLUDE_PATH` and its like, linker options of Mach-O and
+PE, and options of clang's that the old driver has no row for either and took in silence:
+`-fno-plt`, `-fno-ident`, `-fno-semantic-interposition`, `-falign-functions=`,
+`-fno-access-control`, ...  An option without a row is an error, never ignored.  Left out on
+purpose: `-fvcc-kernel`, `-fvir-cxx=only`, and what gcc has and clang refuses.

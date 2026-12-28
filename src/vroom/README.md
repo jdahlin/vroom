@@ -16,6 +16,7 @@ frontend/ codegen/ as/ ld/
 |---|---|---|---|
 | `invocation.h` | one command, understood | no argv, no spelling of an option | types |
 | `options.h` | the vocabulary of a compile | says what is wanted, not who asked | defaults of code generation written |
+| `inspection.h` | what vroom's own developers ask a compile to show | nothing a user needs | written, read by nothing yet |
 | `link.h` | the vocabulary of a link | one ordered input list | types |
 | `files.h` | the only way to read a file | knows no include path | given files written, the disk is a stub |
 | `toolchain.h` | finds headers, startup files, libraries | the only place that looks; reads no environment | stub |
