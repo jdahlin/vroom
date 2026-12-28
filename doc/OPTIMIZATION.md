@@ -236,7 +236,7 @@ shrink-wrapping) and the clean-ups on records.  `-g` changes no code.
   constant strides become 128-bit vector loops in front of the scalar loop,
   which runs the rest (NEON on arm64, SSE2 on x86-64); inductions, integer
   sums (also of 4-byte elements in 8 bytes, of bytes, and of how far bytes are apart),
-  and, or, xor, the smallest and largest, counted comparisons (`n += a[i] < b`) and ordered floating-point
+  and, or, xor (each of up to four terms a round), the smallest and largest, counted comparisons (`n += a[i] < b`) and ordered floating-point
   reductions (no reassociation); shifts by a constant, `int` from `float` and the
   smaller or larger of two floats have lane forms.  A loop whose
   accesses it cannot prove separate stays scalar; so does a loop that is only
