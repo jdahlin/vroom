@@ -893,8 +893,8 @@ Checked TemplateArgumentRules::template_argument(
         if (member)
             type = *member;
         else if (argument.is_token()) {
-            Restore<SyntaxElement> whole(context.within.type_argument,
-                                         argument);
+            Restore<Optional<Location>> whole(context.within.type_argument,
+                                              context.location(argument));
             type = rules.simple_type_specifier(argument);
         } else
             type = rules.type_id(argument);
@@ -1264,9 +1264,12 @@ Analysed<Type> TemplateArgumentRules::template_id_type(
             return aliased.failure();
         /* (clang's place: the type-id that is invalid) */
         if (!*aliased) {
-            Failed failed = context.ill_formed(
-                Declaration(of).where(), "temp.alias",
-                "'{}' invalid with these template arguments", of.name());
+            DiagnosticText otherwise;
+            context.format(otherwise,
+                           "'{}' invalid with these template arguments",
+                           of.name());
+            Failed failed = invalid_type(context, Declaration(of).where(),
+                                         "temp.alias", otherwise.text());
             context.note(context.location(written),
                          "in instantiation of template type alias '{}' "
                          "requested here",

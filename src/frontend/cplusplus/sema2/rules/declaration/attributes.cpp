@@ -1534,6 +1534,8 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
     case AttributeMeaning::Hint:
         if (effects && token.names("nonnull"))
             effects->nonnull |= nonnull_indices(context, a.arguments);
+        if (effects && token.names("alloc_align") && a.arguments)
+            effects->alignments |= nonnull_indices(context, a.arguments);
         if (effects && token.names("lifetimebound"))
             effects->lifetimebound = true;
         return done;
@@ -1749,6 +1751,8 @@ struct FindOfFunction {
         SourceReader::AttributeToken token = context.attribute_token(a);
         if (token.names("nonnull"))
             found.nonnull |= nonnull_indices(context, a.arguments);
+        if (token.names("alloc_align") && a.arguments)
+            found.alignments |= nonnull_indices(context, a.arguments);
         if (!token.names("noreturn"))
             return;
         if (token.scope == Namespace::None)

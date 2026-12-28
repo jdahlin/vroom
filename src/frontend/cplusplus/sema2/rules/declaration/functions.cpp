@@ -118,6 +118,9 @@ Checked FunctionRules::noreturn_declared(const DeclaratorMeaning &meaning,
     if (uint64_t nonnull =
             before.nonnull | after.nonnull | meaning.effects.nonnull)
         function.mark_nonnull(context, nonnull);
+    if (uint64_t alignments =
+            before.alignments | after.alignments | meaning.effects.alignments)
+        function.mark_alignment(context, alignments);
     if (before.vendor_noreturn || after.vendor_noreturn ||
         meaning.effects.noreturn)
         function.mark_noreturn(context);

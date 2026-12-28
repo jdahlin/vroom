@@ -16,6 +16,8 @@ class WrittenType
     /* the class `c` of the object being initialized (Context::initialized),
        else as types are named */
     WrittenType(Context &context, Class c);
+    /* `type`, of the template parameter declared at `id` */
+    WrittenType(Context &context, Type type, Optional<Location> id);
     /* in quotes: 'PT' (aka 'N::P<int>') */
     const char *text() const
     {
@@ -23,6 +25,8 @@ class WrittenType
     }
 
   private:
+    void quote(const DiagnosticText &canonical, const DiagnosticText &written,
+               bool known);
     DiagnosticText out;
 };
 

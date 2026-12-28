@@ -217,6 +217,18 @@ void Function::mark_nonnull(Context &context, uint64_t indices)
     }
 }
 
+void Function::mark_alignment(Context &context, uint64_t indices)
+{
+    auto &record = mutable_record(context);
+    uint32_t position = is_called_on_object() && !has_explicit_object();
+    for (uint32_t i = 0; i < parameters().size(); i++, position++) {
+        if (position >= 64 || !((indices >> position) & 1))
+            continue;
+        context.mark_alignment_parameter(record.parameters, i);
+        record.parameters.null_arguments = true;
+    }
+}
+
 void Function::mark_static_member(Context &context)
 {
     auto &record = mutable_record(context);

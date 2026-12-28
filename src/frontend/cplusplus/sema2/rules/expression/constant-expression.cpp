@@ -269,6 +269,12 @@ void ConstantExpressionRules::note(const EvaluationResult &result,
     case Violation::StatedOfType:
         note_at(result, result.what, result.at->type());
         return;
+    case Violation::AlignmentLess:
+        note_at(result,
+                "alignment of the base pointee object ({} {}) is less than "
+                "the asserted {} bytes",
+                result.low, result.low == 1 ? "byte" : "bytes", result.high);
+        return;
     case Violation::Uninitialized:
         note_at(result, "read of uninitialized object is not allowed in a {}",
                 "constant expression");

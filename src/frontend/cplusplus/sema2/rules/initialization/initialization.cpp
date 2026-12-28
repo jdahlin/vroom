@@ -1005,6 +1005,21 @@ InitializationRules::converted_value(Type destination, Expression initializer)
     return **converted;
 }
 
+Failed drops_qualifiers(Context &context, Location at, const char *subclause,
+                        Type referred, Type value)
+{
+    CvQualifiers to = referred.qualifiers(), from = value.qualifiers();
+    CvQualifiers dropped{.const_ = from.const_ && !to.const_,
+                         .volatile_ = from.volatile_ && !to.volatile_};
+    const char *noun = "qualifier";
+    if (dropped.const_ && dropped.volatile_)
+        noun = "qualifiers";
+    return context.ill_formed(at, subclause,
+                              "binding reference of type '{}' to value of "
+                              "type '{}' drops '{}' {}",
+                              referred, value, cv_spelling(dropped), noun);
+}
+
 /* [impl.clang] clang's messages: "cannot initialize a variable of type
    'D' with an lvalue of type 'S'" at the declarator-id, "cannot
    initialize return object of type ..." at the operand, and of a call's
@@ -1734,10 +1749,8 @@ InitializationRules::bind_reference(ReferenceType reference,
         return unbound_reference(t1, initializer, related);
     if (related &&
         ((cv2.const_ && !cv1.const_) || (cv2.volatile_ && !cv1.volatile_)))
-        return context.ill_formed(initializer.where(), "dcl.init.ref",
-                                  "binding reference of type '{}' to value "
-                                  "of type '{}' drops qualifiers",
-                                  t1, t2);
+        return drops_qualifiers(context, initializer.where(), "dcl.init.ref",
+                                t1, t2);
     return temporary_bound(t1, initializer, !reference.is_lvalue());
 }
 

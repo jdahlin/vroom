@@ -32,20 +32,65 @@ static void append_unqualified(DiagnosticText &out, std::string_view text)
     }
 }
 
+/* whether `text` has the name of a parameter of a template that `d`, being
+   instantiated, is made from: clang names its argument there */
+static bool names_parameter(const Context &context, Optional<Declaration> d,
+                            std::string_view text)
+{
+    for (; d; d = d->scope().owner()) {
+        Optional<Specialization> made;
+        if (auto f = d->as_function())
+            made = f->specialization();
+        else if (auto c = d->as_class())
+            made = c->specialization();
+        if (!made)
+            continue;
+        for (TemplateParameter parameter : made->of().origin().parameters()) {
+            if (!parameter.name)
+                continue;
+            size_t length = 0;
+            const char *spelled = context.spelling(*parameter.name, &length);
+            std::string_view name(spelled, length);
+            for (size_t at = text.find(name); at != std::string_view::npos;
+                 at = text.find(name, at + 1))
+                if ((!at || !is_word(text[at - 1])) &&
+                    (at + length == text.size() || !is_word(text[at + length])))
+                    return true;
+        }
+    }
+    return false;
+}
+
 WrittenType::WrittenType(Context &context, Class c)
 {
     DiagnosticText canonical, written;
     context.format(canonical, "{}", Declaration(c));
     const Optional<Context::Initialized> &object = context.initialized;
     bool known = false;
-    /* (an instantiation's names template parameters) */
-    if (!context.instantiation_depth && object && object->class_ == c &&
-        !object->cast_from) {
+    if (object && object->class_ == c && !object->cast_from) {
         if (object->declared)
             known = context.written_type_before(object->at, written);
         else
             known = context.written_type_from(object->at, written);
     }
+    if (auto within = context.enclosing_function();
+        known && within && context.instantiation_depth)
+        known = !names_parameter(context, Declaration(*within),
+                                 {written.text(), written.size()});
+    quote(canonical, written, known);
+}
+
+WrittenType::WrittenType(Context &context, Type type, Optional<Location> id)
+{
+    DiagnosticText canonical, written;
+    context.format(canonical, "{}", type);
+    bool known = id && context.written_type_before(*id, written);
+    quote(canonical, written, known);
+}
+
+void WrittenType::quote(const DiagnosticText &canonical,
+                        const DiagnosticText &written, bool known)
+{
     out.append("'");
     if (!known) {
         out.append(canonical);

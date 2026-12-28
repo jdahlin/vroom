@@ -27,13 +27,23 @@ void DanglingRules::name(Expression e, bool through_call)
     }
 }
 
+/* a pointer, or an object that may hold one */
+static bool may_point(Type type)
+{
+    return type.as_pointer() || type.as_class();
+}
+
 void DanglingRules::refers(Expression e, bool through_call)
 {
     switch (e.kind()) {
     case ExpressionKind::Name:
         return name(e, through_call);
     case ExpressionKind::Materialize:
-        return temporary(e.where(), through_call);
+        temporary(e.where(), through_call);
+        /* (that temporary is kept, what it refers to is not) */
+        if (bound && !through_call && may_point(e.operand().type()))
+            points(e.operand(), false);
+        return;
     case ExpressionKind::Member:
         if (!e.declaration()->as_data_member()->type().as_reference())
             refers(e.object(), through_call);
@@ -177,12 +187,6 @@ void DanglingRules::temporary(Location at, bool through_call)
                         "variable '{}' will be destroyed at the end of the "
                         "full-expression",
                         bound->name());
-}
-
-/* a pointer, or an object that may hold one */
-static bool may_point(Type type)
-{
-    return type.as_pointer() || type.as_class();
 }
 
 void DanglingRules::initialized(Variable variable, Expression value)

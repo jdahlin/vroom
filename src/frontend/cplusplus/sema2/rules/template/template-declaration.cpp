@@ -1680,9 +1680,12 @@ Checked TemplateParameterRules::non_type_parameter(
     }
     if (parts.default_argument)
         parameter.default_argument = context.location(parts.default_argument);
+    Optional<Location> named;
+    if (id)
+        named = parameter.where;
     /* /6 */
     if (Checked checked =
-            TemplateRules(context).structural(*type, parameter.where);
+            TemplateRules(context).structural(*type, parameter.where, named);
         !checked)
         return checked.failure();
     parameter.type_written_dependent = context.alias_folded;

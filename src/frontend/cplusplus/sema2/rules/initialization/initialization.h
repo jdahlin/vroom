@@ -13,6 +13,11 @@ namespace cplusplus::sema2
 
 struct ConversionSequence;
 
+/* the error of a reference to `referred` bound to a value of type `value`,
+   which has a cv-qualifier that is not in it, in clang's words */
+Failed drops_qualifiers(Context &context, Location at, const char *subclause,
+                        Type referred, Type value);
+
 /* [dcl.init]/15: what copy-initialization initializes: a variable, a
    function's return object or a parameter from a call's argument, which
    names it in the diagnostic when no conversion exists: the
@@ -41,6 +46,8 @@ struct InitializedEntity {
     /* [temp.inst]: an instantiation's, which has no syntax: where it is
        (when `written` is empty) */
     Optional<Location> place;
+    /* ... that of a variable's declarator-id */
+    bool declared = false;
     Optional<Class> constructed;
     /* [class.copy.ctor]: a subobject its class's copy or move constructor
        copies */
@@ -126,7 +133,8 @@ class InitializationRules
         if (context.initialized && context.initialized->at == at)
             return context.initialized;
         /* (without an identifier, no declaration has it) */
-        if (entity.kind == InitializedEntity::Kind::Variable && !entity.written)
+        if (entity.kind == InitializedEntity::Kind::Variable &&
+            !entity.written && !entity.declared)
             return none_value;
         bool declared = entity.kind == InitializedEntity::Kind::Variable;
         if (!declared && entity.kind != InitializedEntity::Kind::Temporary &&

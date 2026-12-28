@@ -177,6 +177,7 @@ static bool is_unconditional(const EvaluationResult &result)
     case Violation::CopyRemainder:
     case Violation::CopyRange:
     case Violation::CopyOverlap:
+    case Violation::AlignmentLess:
         return true;
     }
     return true;

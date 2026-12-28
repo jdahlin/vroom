@@ -1273,7 +1273,8 @@ Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier,
         if (!context.is_trapping())
             context.unnamed_types.unknown++;
         const char *unknown = "unknown type name '{}'";
-        if (context.within.type_argument == identifier)
+        if (context.within.type_argument &&
+            *context.within.type_argument == context.location(identifier))
             unknown = "use of undeclared identifier '{}'";
         return context.ill_formed(identifier, "basic.lookup.unqual", unknown,
                                   context.name(identifier));

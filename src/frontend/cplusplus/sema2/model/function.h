@@ -77,6 +77,8 @@ struct Parameter {
     /* [impl.clang] lifetimebound: what the call returns refers to its
        argument */
     bool lifetimebound = false;
+    /* [ext:gnu_attributes] alloc_align: the argument is an alignment */
+    bool alignment = false;
     NullArgument null_argument = NullArgument::Unsaid;
 
     static uint8_t object_size_code(uint32_t type, bool dynamic)
@@ -176,7 +178,7 @@ struct FunctionParameters {
     /* [dcl.fct]/2: declared with a trailing-return-type, which follows the
        parameters in lexical order ([temp.deduct]/7) */
     bool trailing_return = false;
-    /* one of them has a Parameter::null_argument */
+    /* one of them has a Parameter::null_argument or is an alignment */
     bool null_arguments = false;
     /* ... is lifetimebound, and so is the implicit object parameter */
     bool lifetimebound = false;
@@ -595,6 +597,8 @@ class Function : public Declaration
        `indices` is its I-th parameter, the implicit object the first */
     static constexpr uint64_t every_pointer = ~uint64_t{0};
     void mark_nonnull(Context &context, uint64_t indices);
+    /* ... alloc_align: those are alignments */
+    void mark_alignment(Context &context, uint64_t indices);
     /* [class.static.mfct]: a static member */
     /* [temp.expl.spec]/14: an explicit specialization's own inline */
     void declare_inline(Context &context, bool inline_);

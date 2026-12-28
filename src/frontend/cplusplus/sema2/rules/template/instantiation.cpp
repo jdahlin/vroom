@@ -1199,6 +1199,7 @@ TemplateRules::named_parameters(Function used, ParameterList definition,
                                    .name = written.name,
                                    .object_size = (*made).object_size,
                                    .lifetimebound = (*made).lifetimebound,
+                                   .alignment = (*made).alignment,
                                    .null_argument = (*made).null_argument});
             ++made;
         }
@@ -2429,9 +2430,9 @@ Checked TemplateRules::instantiate_base(Substitution &substitution,
     if (!valid)
         return valid.failure();
     if (!*valid)
-        return context.ill_formed(where, "class.derived",
-                                  "a base class invalid with the template's "
-                                  "arguments");
+        return invalid_type(context, where, "class.derived",
+                            "a base class invalid with the template's "
+                            "arguments");
     Failures failed;
     for (Type type : types) {
         auto base = type.as_class();

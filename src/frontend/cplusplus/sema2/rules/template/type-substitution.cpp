@@ -95,6 +95,9 @@ Failed invalid_type(Context &context, Location at, const char *subclause,
                                   "cannot determine underlying type of "
                                   "incomplete enumeration type '{}'",
                                   context.bound_type(why.type));
+    case Invalidity::Cause::NotAtomic:
+        return context.ill_formed(at, "ext:clang_atomic", why.atomic_fault,
+                                  context.bound_type(why.type));
     case Invalidity::Cause::ReferenceToVoid:
         return context.ill_formed(at, "dcl.ref",
                                   "cannot form a reference to '{}'",
@@ -249,7 +252,9 @@ Substituted<Type> Substitution::type_anew(Type pattern)
         auto item = type(array->element());
         if (!item)
             return item.failure();
-        if (!*item || (*item)->as_reference() || (*item)->is_void() ||
+        if (!*item)
+            return invalid_part();
+        if ((*item)->as_reference() || (*item)->is_void() ||
             (*item)->as_function_type() || abstract_class(**item))
             return unexplained();
         if (array->has_dependent_bound()) {
@@ -371,8 +376,9 @@ Substituted<Type> Substitution::type_anew(Type pattern)
         auto pointee = type(pointer->pointee());
         if (!pointee)
             return pointee.failure();
-        if (!*pointee || (*pointee)->as_reference() ||
-            of_object_function(**pointee))
+        if (!*pointee)
+            return invalid_part();
+        if ((*pointee)->as_reference() || of_object_function(**pointee))
             return unexplained();
         Type pointer_made = context.pointer_to(**pointee);
         if (unqualified.is_narrow_pointer() &&
@@ -395,7 +401,9 @@ Substituted<Type> Substitution::type_anew(Type pattern)
         if (!fault)
             return fault.failure();
         if (*fault)
-            return unexplained();
+            return invalid({.cause = Invalidity::Cause::NotAtomic,
+                            .type = (**value).stored(),
+                            .atomic_fault = **fault});
         return made(context.atomic_of(**value).qualified(cv));
     }
     if (auto pointer = unqualified.as_member_pointer()) {
@@ -408,8 +416,9 @@ Substituted<Type> Substitution::type_anew(Type pattern)
         /* [temp.deduct]/11: a "pointer to member of T" of a T that is no
            class type is invalid; [dcl.mptr]/3: nor to a member of
            reference type or cv void */
-        if (!*of || !*member ||
-            (!(*of)->as_class() && !(*of)->is_dependent()) ||
+        if (!*of || !*member)
+            return invalid_part();
+        if ((!(*of)->as_class() && !(*of)->is_dependent()) ||
             (*member)->as_reference() || (*member)->is_void())
             return unexplained();
         return made(context.member_pointer_to((*of)->unqualified(), **member)
@@ -422,7 +431,9 @@ Substituted<Type> Substitution::type_anew(Type pattern)
         if (*referred && (*referred)->is_void())
             return invalid({.cause = Invalidity::Cause::ReferenceToVoid,
                             .type = (*referred)->unqualified().stored()});
-        if (!*referred || of_object_function(**referred))
+        if (!*referred)
+            return invalid_part();
+        if (of_object_function(**referred))
             return unexplained();
         /* [dcl.ref]/6: reference collapsing */
         return made(context.reference_to(**referred, reference->is_lvalue()));

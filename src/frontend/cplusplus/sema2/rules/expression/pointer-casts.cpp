@@ -462,11 +462,8 @@ Analysed<Expression> ExpressionRules::reference_cast(Location at,
             if (kinds == WrittenCast::Reinterpret)
                 return casts_away(at, kinds, from, to.type());
             if (to.is_lvalue())
-                return context.ill_formed(
-                    at, "expr.static.cast",
-                    "binding reference of type '{}' to value of type '{}' "
-                    "drops qualifiers",
-                    referred, from);
+                return drops_qualifiers(context, at, "expr.static.cast",
+                                        referred, from);
             return context.ill_formed(
                 at, "expr.static.cast",
                 "cannot cast from lvalue of type '{}' to rvalue reference "

@@ -873,10 +873,10 @@ Analysed<Optional<Function>> OverloadResolution::best_operator(Attempt &attempt)
         return context.refused_quietly();
     /* ([impl.clang]: an operator template is warned of, then its
        specialization) */
-    if (auto pattern = chosen.instantiated_from();
-        operator_form && chosen.specialization() && pattern)
-        if (Checked usable = available(context, at, *pattern); !usable)
-            return usable.failure();
+    if (auto made = chosen.specialization(); operator_form && made)
+        if (auto pattern = made->of().pattern())
+            if (Checked usable = available(context, at, *pattern); !usable)
+                return usable.failure();
     if (Checked usable = available(context, at, chosen); !usable)
         return usable.failure();
     if (chosen.is_main())

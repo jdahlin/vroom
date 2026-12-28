@@ -78,17 +78,19 @@ bool is_comparison_call(Expression e)
     }
 }
 
-Optional<Unused> unused_in(Expression e);
+UseAdvice::Purity library_purity(const Context &context, Function f);
+Optional<Unused> unused_in(const Context &context, Expression e);
 
 /* (a chosen operand may be there for its effects: both must be unused) */
-Optional<Unused> unused_in_both(Expression first, Expression second)
+Optional<Unused> unused_in_both(const Context &context, Expression first,
+                                Expression second)
 {
-    if (!unused_in(first))
+    if (!unused_in(context, first))
         return none_value;
-    return unused_in(second);
+    return unused_in(context, second);
 }
 
-Optional<Unused> unused_in(Expression e)
+Optional<Unused> unused_in(const Context &context, Expression e)
 {
     e = as_written(e);
     if (e.is_type_dependent() || e.type().is_void())
@@ -125,7 +127,7 @@ Optional<Unused> unused_in(Expression e)
         /* (a cast that copies an object calls its constructor) */
         Expression from = as_written(e.operand());
         if (e.is_prvalue() && e.type().as_class())
-            return unused_in(from);
+            return unused_in(context, from);
         return Unused{.value = e, .at = e.where()};
     }
     case ExpressionKind::Aggregate:
@@ -152,14 +154,15 @@ Optional<Unused> unused_in(Expression e)
         if (function) {
             const UseAdvice advice = function->use_advice();
             named =
-                advised(advice) || advice.purity != UseAdvice::Purity::Unsaid;
+                advised(advice) || advice.purity != UseAdvice::Purity::Unsaid ||
+                library_purity(context, *function) != UseAdvice::Purity::Unsaid;
         }
         if (!named && !(e.is_prvalue() && advised(type_advice(e.type()))))
             return none_value;
         return Unused{.value = e, .at = beginning(e)};
     }
     case ExpressionKind::Logical:
-        if (!unused_in_both(e.left(), e.right()))
+        if (!unused_in_both(context, e.left(), e.right()))
             return none_value;
         return Unused{.value = e, .at = e.where()};
     case ExpressionKind::Comma: {
@@ -168,12 +171,12 @@ Optional<Unused> unused_in(Expression e)
         if (right.kind() == ExpressionKind::Literal &&
             right.type().is_integral() && right.is_null_pointer_constant())
             return none_value;
-        return unused_in(right);
+        return unused_in(context, right);
     }
     case ExpressionKind::Conditional:
         if (e.common_operand())
-            return unused_in(e.if_false());
-        return unused_in_both(e.if_true(), e.if_false());
+            return unused_in(context, e.if_false());
+        return unused_in_both(context, e.if_true(), e.if_false());
     case ExpressionKind::StatementExpression: {
         Optional<Expression> last;
         for (Statement s : e.body().statements())
@@ -181,7 +184,7 @@ Optional<Unused> unused_in(Expression e)
                                                          : none_value;
         if (!last)
             return none_value;
-        return unused_in(*last);
+        return unused_in(context, *last);
     }
     default:
         return none_value;
@@ -343,7 +346,7 @@ void StatementRules::unused_result(Expression discarded, bool before_comma)
 {
     if (context.within.unevaluated || context.is_trapping())
         return;
-    auto unused = unused_in(discarded);
+    auto unused = unused_in(context, discarded);
     if (!unused || warned_comparison(context, as_written(discarded)))
         return;
     /* (a call whose value a cast converts is the call) */

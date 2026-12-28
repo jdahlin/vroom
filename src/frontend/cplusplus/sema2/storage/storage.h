@@ -197,6 +197,8 @@ struct ParameterRecord {
     /* [impl.clang] lifetimebound: what the call returns refers to its
        argument */
     bool lifetimebound = false;
+    /* [ext:gnu_attributes] alloc_align: the argument is an alignment */
+    bool alignment = false;
     NullArgument null_argument = NullArgument::Unsaid;
 };
 

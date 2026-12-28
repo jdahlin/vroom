@@ -673,14 +673,17 @@ bool SourceReader::written_type_before(Location id, DiagnosticText &out)
     uint32_t open = 0;
     while (first.index()) {
         TokenIndex before = first - 1;
-        bool opens = tokens.spells(before, "(");
-        if (tokens.spells(before, ")"))
+        /* (a template-parameter's ends at the < or , before it) */
+        bool opens = tokens.spells(before, "(") || tokens.spells(before, "<");
+        if (tokens.spells(before, ">>"))
+            open += 2;
+        else if (tokens.spells(before, ")") || tokens.spells(before, ">"))
             open++;
         else if (open)
             open -= static_cast<uint32_t>(opens);
-        else if (opens || tokens.spells(before, ";") ||
-                 tokens.spells(before, "{") || tokens.spells(before, "}") ||
-                 tokens.spells(before, ":"))
+        else if (opens || tokens.spells(before, ",") ||
+                 tokens.spells(before, ";") || tokens.spells(before, "{") ||
+                 tokens.spells(before, "}") || tokens.spells(before, ":"))
             break;
         first = before;
     }
@@ -688,7 +691,7 @@ bool SourceReader::written_type_before(Location id, DiagnosticText &out)
         if (!append_type_token(tokens, t, out))
             return false;
     char last = out.last();
-    return is_word_character(last) || last == '>';
+    return first < id.token && (is_word_character(last) || last == '>');
 }
 
 bool SourceReader::written_type_from(Location first, DiagnosticText &out)

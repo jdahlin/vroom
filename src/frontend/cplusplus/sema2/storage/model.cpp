@@ -1414,6 +1414,7 @@ Parameter ParameterList::Iterator::operator*() const
                         .adjustment = stored.adjustment,
                         .explicit_object = stored.explicit_object,
                         .lifetimebound = stored.lifetimebound,
+                        .alignment = stored.alignment,
                         .null_argument = stored.null_argument};
     if (stored.default_argument)
         parameter.default_argument =

@@ -58,7 +58,7 @@ sema2-microsoft-dependent-base-lookup.cpp:29:9: error: no member named 'absent' 
 sema2-microsoft-dependent-base-lookup.cpp:30:17: error: no type named 'Absent' in 'Derived<int>' [temp.res]
    30 |         Absent::call();
       |                 ^
-sema2-microsoft-dependent-base-lookup.cpp:31:17: error: a type invalid with the template's arguments [temp.inst]
+sema2-microsoft-dependent-base-lookup.cpp:31:17: error: no type named 'Absent' in 'Derived<int>' [temp.res]
    31 |         Absent *pointer = new Absent;
       |                 ^
 sema2-microsoft-dependent-base-lookup.cpp:44:10: note: in instantiation of member function 'Derived<int>::missing' requested here

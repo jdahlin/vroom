@@ -273,7 +273,16 @@ Analysed<Statement> Substitution::statement(Statement pattern)
         uint32_t unused = context.unused_values.size();
         ScratchFrame<Statement> made(context.scratch);
         Failures failed;
+        /* (past a type that is invalid, what it was to declare is missing:
+           only the other types named are still checked) */
+        bool only_types = false;
         for (Statement s : pattern.statements()) {
+            bool of_types = s.kind() == StatementKind::StaticAssert &&
+                            !s.assertion_written();
+            if (only_types && !of_types)
+                continue;
+            if (!only_types)
+                told.truncate(0);
             only_initializers = false;
             auto one = statement(s);
             if (Checked checked =
@@ -283,6 +292,11 @@ Analysed<Statement> Substitution::statement(Statement pattern)
                 failed.add(checked.failure());
             if (!one) {
                 failed.add(one.failure());
+                if (of_types && !context.is_trapping() &&
+                    one.failure().why == Failure::Diagnosed) {
+                    only_types = true;
+                    continue;
+                }
                 bool declared = declares_nothing_after(s.kind()) ||
                                 (s.kind() == StatementKind::Declaration &&
                                  only_initializers &&
@@ -647,8 +661,8 @@ Analysed<Statement> Substitution::statement(Statement pattern)
 }
 
 /* [temp.res]/8 of the types a statement of the template names (ImpliedChecks),
-   which `held`, their check's value, says are not all valid: the first that is
-   not is told of (what follows is often made of it, as a pointer to it is) */
+   which `held`, their check's value, says are not all valid: each that is not
+   is told of once in a block (one for no reason that is kept: the first) */
 Checked Substitution::implied_types_valid(Statement pattern, Expression held)
 {
     Expression asserted = pattern.assertion();
@@ -660,6 +674,7 @@ Checked Substitution::implied_types_valid(Statement pattern, Expression held)
         return valid.failure();
     if (*valid && !(**valid == ConstantValue{}))
         return done;
+    Failures failures;
     for (Expression requirement : asserted.operands()) {
         if (requirement.requirement_kind() != RequirementKind::Type)
             continue;
@@ -667,12 +682,21 @@ Checked Substitution::implied_types_valid(Statement pattern, Expression held)
         auto made =
             expand_parameter(requirement.requirement_type(), types, false);
         if (!made)
-            return made.failure();
-        if (!*made)
-            return invalid_type(context, requirement.where(), "temp.names",
-                                "constraints not satisfied for an alias "
-                                "template named here");
+            failures.add(made.failure());
+        if (!made || *made)
+            continue;
+        bool repeated = false;
+        for (const Invalidity &before : told)
+            repeated = repeated || before.same_part(context.invalidity);
+        if (repeated)
+            continue;
+        told.append(context.invalidity);
+        failures.add(invalid_type(context, requirement.where(), "temp.names",
+                                  "constraints not satisfied for an alias "
+                                  "template named here"));
     }
+    if (failures)
+        return failures.failed();
     return done;
 }
 
@@ -1080,7 +1104,8 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
             return checked.failure();
         InitializationRules initialization(
             context, {.kind = InitializedEntity::Kind::Variable,
-                      .place = variable.where()});
+                      .place = variable.where(),
+                      .declared = true});
         if (auto initializer = variable.initializer()) {
             auto value = expression(*initializer);
             if (value.diagnosed())

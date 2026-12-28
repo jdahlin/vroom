@@ -107,6 +107,9 @@ enum class Violation : uint8_t {
     CopyRemainder,
     CopyRange,
     CopyOverlap,
+    /* ... __builtin_assume_aligned: `at`, whose object is aligned to `low`
+       bytes, less than the `high` asserted */
+    AlignmentLess,
 };
 
 /* what is done with an object that does not allow it */

@@ -1628,10 +1628,11 @@ void Context::add_parameter(FunctionParameters &list, Parameter parameter)
                            .adjustment = parameter.adjustment,
                            .explicit_object = parameter.explicit_object,
                            .lifetimebound = parameter.lifetimebound,
+                           .alignment = parameter.alignment,
                            .null_argument = parameter.null_argument};
     list.lifetimebound = list.lifetimebound || record.lifetimebound;
-    list.null_arguments =
-        list.null_arguments || record.null_argument != NullArgument::Unsaid;
+    list.null_arguments = list.null_arguments || record.alignment ||
+                          record.null_argument != NullArgument::Unsaid;
     if (parameter.default_argument)
         record.default_argument = parameter.default_argument->index();
     storage.parameters.append(record);
@@ -1709,6 +1710,12 @@ void Context::refuse_null_argument(FunctionParameters list, uint32_t i,
 {
     check_element(i < list.count);
     storage.parameters[list.first.after(i)].null_argument = how;
+}
+
+void Context::mark_alignment_parameter(FunctionParameters list, uint32_t i)
+{
+    check_element(i < list.count);
+    storage.parameters[list.first.after(i)].alignment = true;
 }
 
 void Context::drop_parameters(FunctionParameters list)

@@ -664,7 +664,9 @@ class TemplateRules
     Checked dependent_value_converts(Type type, Expression value, Location at);
     Expression argument_expression(const TemplateArgument &argument,
                                    Location at);
-    Checked structural(Type type, Location at);
+    /* (`id`: the parameter's name, for how its type is written) */
+    Checked structural(Type type, Location at,
+                       Optional<Location> id = none_value);
     Checked designated(ConstantAddress address, Type type, Location at);
     bool designates_templated_local(ConstantAddress address) const;
     Analysed<Variable> parameter_object(Type type, uint32_t block,
@@ -1111,6 +1113,9 @@ class Substitution
     /* what failed in the declaration-statement last made: initializers
        alone, its variables declared */
     bool only_initializers = false;
+    /* the invalid types the block being instantiated has been told of: an
+       alias of one is not another */
+    OwnedArray<Invalidity> told;
     /* the statement substituted next is the value of a statement expression */
     bool keeps_value = false;
     /* a sizeof... stays as the pattern writes it

@@ -133,13 +133,23 @@ struct Invalidity {
         /* ... __make_integer_seq's length, negative */
         NegativeLength,
         /* [dcl.array]: an array of `count` elements */
-        TooManyElements
+        TooManyElements,
+        /* [ext:clang_atomic]: `atomic_fault` of _Atomic(`type`) */
+        NotAtomic
     };
     Cause cause = Cause::Unknown;
     StoredType type{};
     Name name = Name(0);
     uint64_t count = 0;
     uint64_t index = 0;
+    const char *atomic_fault = "";
+    /* whether it is the same part that is invalid */
+    bool same_part(const Invalidity &other) const
+    {
+        return cause == other.cause && type == other.type &&
+               name == other.name && count == other.count &&
+               index == other.index;
+    }
 };
 
 /* where in an expression or an initializer analysis is, and what that says
@@ -179,7 +189,7 @@ struct OperandState {
     Optional<Scope> default_argument_of;
     /* [temp.arg]/2: an identifier that is a whole template-argument, which
            clang reports as an expression when it names nothing */
-    SyntaxElement type_argument;
+    Optional<Location> type_argument;
     /* [class.mem]/10, [expr.prim.this]/2: the class whose default member
        initializer is being analysed, where `this` is of it */
     Optional<Class> initializer_class;
@@ -1506,6 +1516,7 @@ class Context : public Diagnostics
     void set_parameter_type(FunctionParameters list, uint32_t i, Type type);
     void refuse_null_argument(FunctionParameters list, uint32_t i,
                               NullArgument how);
+    void mark_alignment_parameter(FunctionParameters list, uint32_t i);
     /* [ext:gnu_attributes]: what is asked of the function's or variable's
        symbol (Declaration::add_symbol_attributes) */
     /* some declaration asks for a visibility other than default */

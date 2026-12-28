@@ -2,6 +2,7 @@
  * enable-if.cpp: [ext:gnu_attributes] clang's enable_if, see enable-if.h.
  */
 #include "enable-if.h"
+#include "../expression/constant-expression.h"
 #include "../../context/evaluation/evaluator.h"
 #include "../../context/expression-printer.h"
 #include "../expression/expressions.h"
@@ -422,6 +423,18 @@ bool EnableIfRules::is_null(Expression argument)
     }
 }
 
+/* [ext:gnu_attributes]: an alloc_align parameter's constant argument */
+void EnableIfRules::alignment(Expression argument)
+{
+    if (argument.is_type_dependent() || argument.is_value_dependent())
+        return;
+    auto value = ConstantExpressionRules(context).evaluate(
+        argument, ConstantExpressionRules::Report::Nothing);
+    if (value && *value && !std::has_single_bit((**value).low))
+        context.warning(beginning(argument), "non-power-of-two-alignment",
+                        "requested alignment is not a power of 2");
+}
+
 /* [ext:gnu_attributes], [ext:clang_nullability]: a null argument of a
    parameter that shall have none, of a call that is evaluated: warned of
    at the argument, for an attribute that names none at the call's ) or the
@@ -437,6 +450,8 @@ void EnableIfRules::null_arguments(Location at, Function f,
         if (i == arguments.size())
             return;
         Expression argument = arguments[i++];
+        if (parameter.alignment)
+            alignment(argument);
         if (parameter.null_argument == NullArgument::Unsaid ||
             !argument.type().as_pointer() || argument.is_type_dependent() ||
             argument.is_value_dependent())

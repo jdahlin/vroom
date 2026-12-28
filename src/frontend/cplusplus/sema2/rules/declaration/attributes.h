@@ -166,6 +166,7 @@ struct AttributeEffects {
     bool nonnull_pointer = false;
     /* ... on a function: Function::mark_nonnull's */
     uint64_t nonnull = 0;
+    uint64_t alignments = 0;
     /* lifetimebound: a parameter's, or in a function's type its implicit
        object parameter's */
     bool lifetimebound = false;
@@ -243,6 +244,7 @@ struct AttributeEffects {
         if (other.object_size)
             object_size = other.object_size;
         nonnull |= other.nonnull;
+        alignments |= other.alignments;
         for (uint32_t i = 0; i < other.diagnose_count; i++)
             add_diagnosis(other.diagnoses[std::min(i, most_diagnoses - 1)]);
         if_exists = if_exists || other.if_exists;
@@ -443,6 +445,7 @@ struct FunctionAttributes {
     bool noreturn = false, vendor_noreturn = false;
     /* ([ext:gnu_attributes]: Function::mark_nonnull's) */
     uint64_t nonnull = 0;
+    uint64_t alignments = 0;
 };
 FunctionAttributes function_attributes(Context &context, SyntaxElement seq);
 
