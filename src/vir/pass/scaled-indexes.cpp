@@ -89,9 +89,8 @@ void reads_count(vir::Function *f)
         const vir::Block &k = f->blocks[b];
 
         for (uint32_t v = k.first; v < k.first + k.insn_count; v++) {
-            vir::OperandIterator it = {};
-
-            vir::operand_iterator_init(&it, f, &f->insns[v], false);
+            vir::OperandIterator it =
+                vir::operand_iterator(f, &f->insns[v], false);
             while (const uint32_t *o = vir::operand_iterator_next(&it))
                 if (*o < f->insn_count && f->scratch[*o] < READS)
                     f->scratch[*o]++;
