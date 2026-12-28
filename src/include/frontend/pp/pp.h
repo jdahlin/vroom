@@ -276,6 +276,9 @@ void header_cache_statistics_format(char *buf, size_t n);
 int error_count(const pp::Context *p);
 /* where this unit's diagnostics go (diag/diag.h) */
 diag::Engine *diagnostics(pp::Context *p);
+/* the unit's end: the count of its diagnostics (diag::summary_print) or,
+   with -verify, how they differ from what its comments expect */
+void diagnostics_finish(pp::Context *p);
 const diag::Engine *diagnostics(const pp::Context *p);
 
 /* is loc in a system header */

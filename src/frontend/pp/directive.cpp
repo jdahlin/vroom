@@ -134,6 +134,7 @@ static VNOINLINE VCOLD void directive_comments_flush(pp::Context *p,
 static void conditional_group_skip(pp::Context *p, pp::PpContext *c, uint32_t k)
 {
     const pp::DirectiveSpan *dir = c->skeleton->directives;
+    const uint32_t after = c->index ? c->index - 1 : 0;
 
     for (;;) {
         const pp::DirectiveSpan *d = &dir[k];
@@ -146,6 +147,8 @@ static void conditional_group_skip(pp::Context *p, pp::PpContext *c, uint32_t k)
             k = d->next_in_group;
             continue;
         }
+        if (p->options->verify_prefix_count) [[unlikely]]
+            pp::verify_skip(p, c, after, d->hash_token);
         c->index = d->end_token;
         c->next_directive = k + 1;
         if (p->output_text_mode > 1)
@@ -786,6 +789,8 @@ VPRIV int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out)
             pp::directive_extra_tokens_check(p, c, &c->skeleton->directives[k]),
             c->skeleton->directives[k].kind != pp::PpDirectiveEndif)
             k = c->skeleton->directives[k].next_in_group;
+        if (p->options->verify_prefix_count) [[unlikely]]
+            pp::verify_skip(p, c, e - 1, c->skeleton->directives[k].hash_token);
         c->index = c->skeleton->directives[k].end_token;
         c->next_directive = k + 1;
         if (p->output_text_mode > 1) [[unlikely]]

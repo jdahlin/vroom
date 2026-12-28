@@ -45,6 +45,13 @@ struct Options {
     int argc;
     const char *const *wargs; /* -W..., -w options in command-line order */
     int nwargs;
+    /* -verify: nothing is printed; the diagnostics are compared with the
+       comments' directives of these prefixes (0: not verifying) */
+    const char *const *verify_prefixes;
+    int verify_prefix_count;
+    unsigned verify_ignored; /* -verify-ignore-unexpected: 1 << 0 errors,
+                                1 warnings, 2 remarks, 3 notes */
+    int *verify_problems;    /* ... how many differences there are */
     int fatal_continue; /* -E text: a fatal error (file not found) does not end the TU, as clang */
 };
 

@@ -7,6 +7,7 @@
  * table for O(1) lookup, avoiding long strcmp chains.
  */
 #include <array>
+#include <ctype.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string_view>
@@ -811,6 +812,75 @@ bool handle_math_errno(Job *job, const char *, const char *)
     return true;
 }
 
+/* the first of a list's items */
+std::string_view until_comma(std::string_view list)
+{
+    return {list.data(), std::min(list.find(','), list.size())};
+}
+
+/* -verify[=PREFIX,PREFIX...], as clang's front end takes it */
+bool handle_verify(Job *job, const char *a, const char *list)
+{
+    pp::Opts &options = job->pp_options;
+    std::string_view rest = "expected";
+    if (a[strlen("-verify")] == '=')
+        rest = list;
+    while (true) {
+        const std::string_view prefix = until_comma(rest);
+        bool valid = !prefix.empty() &&
+                     isalpha(static_cast<unsigned char>(prefix.front()));
+        for (char c : prefix)
+            valid = valid && (isalnum(static_cast<unsigned char>(c)) ||
+                              c == '-' || c == '_');
+        if (!valid) {
+            dprintf(job->errfd,
+                    "error: invalid value '%.*s' in '-verify='\nnote: -verify "
+                    "prefixes must start with a letter and contain only "
+                    "alphanumeric characters, hyphens, and underscores\n",
+                    static_cast<int>(prefix.size()), prefix.data());
+            job->status = 1;
+            return false;
+        }
+        bool known = false;
+        for (const char *each : job->verify_prefixes)
+            known = known || prefix == each;
+        if (!known)
+            job->verify_prefixes.push_back(
+                strndup(prefix.data(), prefix.size()));
+        if (prefix.size() == rest.size())
+            break;
+        rest.remove_prefix(prefix.size() + 1);
+    }
+    options.verify_prefixes = job->verify_prefixes.data();
+    options.verify_prefix_count = static_cast<int>(job->verify_prefixes.size());
+    return true;
+}
+
+bool handle_verify_ignore(Job *job, const char *a, const char *list)
+{
+    constexpr auto levels =
+        std::to_array<std::string_view>({"error", "warning", "remark", "note"});
+    if (a[strlen("-verify-ignore-unexpected")] != '=') {
+        job->pp_options.verify_ignored = 15;
+        return true;
+    }
+    for (std::string_view rest = list;;) {
+        const std::string_view level = until_comma(rest);
+        bool known = false;
+        for (unsigned i = 0; i < levels.size(); i++) {
+            if (level != levels[i])
+                continue;
+            known = true;
+            job->pp_options.verify_ignored |= 1u << i;
+        }
+        if (!known)
+            job->bad_value_option = a;
+        if (level.size() == rest.size())
+            return true;
+        rest.remove_prefix(level.size() + 1);
+    }
+}
+
 bool handle_diag_format(Job *job, const char *, const char *f)
 {
     if (!strcmp(f, "json"))
@@ -1221,9 +1291,6 @@ constexpr auto option_defs = std::to_array<OptionDef>({
     opt_unsupported("-CC"),
     opt_unsupported("-traditional-cpp"),
     opt_unsupported("-traditional"),
-    /* (taken and not done, a test of diagnostics would mean nothing) */
-    opt_unsupported("-verify"),
-    opt_unsupported("-verify-ignore-unexpected"),
 
     /* Common language standards and dialect */
     opt_fn(OptionGroup::Language, "-std=", "STD",
@@ -1395,6 +1462,18 @@ constexpr auto option_defs = std::to_array<OptionDef>({
              "Show diagnostic IDs.", &Job::show_diagnostic_id, 1),
     opt_flag(OptionGroup::Diagnostics, "-fno-diagnostics-show-id", nullptr,
              &Job::show_diagnostic_id, 0),
+    opt_fn(OptionGroup::Diagnostics, "-verify", nullptr,
+           "Compare the diagnostics with the expected-* comments.",
+           ArgKind::Flag, handle_verify),
+    opt_fn(OptionGroup::Diagnostics, "-verify=", "PREFIXES",
+           "... with the comments of these prefixes.", ArgKind::Equals,
+           handle_verify),
+    opt_fn(OptionGroup::Diagnostics, "-verify-ignore-unexpected", nullptr,
+           "With -verify: diagnostics no comment expects are ignored.",
+           ArgKind::Flag, handle_verify_ignore),
+    opt_fn(OptionGroup::Diagnostics, "-verify-ignore-unexpected=", "LEVELS",
+           "... of these levels (error, warning, remark, note).",
+           ArgKind::Equals, handle_verify_ignore),
     opt_fn(OptionGroup::Diagnostics, "-fdiagnostics-format=", "FMT",
            "Diagnostic output format (text, json, sarif).", ArgKind::Equals,
            handle_diag_format),

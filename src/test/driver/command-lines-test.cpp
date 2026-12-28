@@ -282,8 +282,66 @@ void clang_front_end_options()
     CHECK(!contains("messages", "warning"));
     CHECK(run({LINUX, "-x", "objective-c++", "-c", "a.c"}) != 0);
     CHECK(contains("messages", "Objective-C is not supported"));
-    CHECK(run({LINUX, "-c", "-Xclang", "-verify", "a.c"}) != 0);
-    CHECK(run({LINUX, "-c", "-Xclang", "-verify-ignore-unexpected", "a.c"}) != 0);
+}
+
+/* TEXT as verify.cpp, checked by -verify with OPTIONS: the exit status */
+int verify(const char *text, const char *option = "-Xclang", const char *value = "-verify")
+{
+    write_text("verify.cpp", text);
+    return run({LINUX, "-fsyntax-only", "-Xclang", "-verify", option, value, "verify.cpp"});
+}
+
+/* -verify: directives, their places, counts and patterns; every message is clang's (recorded from clang 23) */
+void verify_mode()
+{
+    /* what is expected and nothing else: success, whatever the errors */
+    CHECK(verify("#error abc // expected-error {{abc}}\n") == 0);
+    CHECK(verify("// expected-error@+1 {{abc}}\n#error abc\n// expected-error@-1 0+ {{abc}}\n") == 0);
+    CHECK(verify("// expected-no-diagnostics\nint x;\n") == 0);
+    CHECK(verify("#error abc // #here\n#error abc\n// expected-error@#here {{abc}} expected-error@2 {{a}}\n") == 0);
+    CHECK(verify("#error a(b)c\n// expected-error-re@* {{a(b){{[a-c]|x}}}}\n") == 0);
+    CHECK(verify("#error a{{b}}\n// expected-error@*:* {{{a{{b}}}}}\n") == 0);
+    CHECK(verify("/* expected-error@+2\\\n {{abc}} */\n#error abc\n") == 0);
+    CHECK(verify("#warning w // expected-warning 1-2 {{w}}\n") == 0);
+    /* a skipped group says nothing */
+    CHECK(verify("#if 0\n// expected-error {{a}}\n#elif 1\n// expected-no-diagnostics\n#else\n"
+                 "// expected-error {{a}}\n#endif\n") == 0);
+    write_text("verify.cpp", "#error abc // chk-error {{abc}} expected-error {{x}}\n");
+    CHECK(run({LINUX, "-fsyntax-only", "-Xclang", "-verify=chk", "verify.cpp"}) == 0);
+
+    CHECK(verify("int x;\n") == 1);
+    CHECK(contains("messages",
+                   "error: no expected directives found: consider use of 'expected-no-diagnostics'\n"
+                   "1 error generated.\n"));
+    CHECK(verify("#error abc // expected-error {{abd}}\n") == 1);
+    CHECK(contains("messages",
+                   "error: 'expected-error' diagnostics expected but not seen: \n  File verify.cpp Line 1: abd\n"
+                   "error: 'expected-error' diagnostics seen but not expected: \n  File verify.cpp Line 1: abc\n"
+                   "2 errors generated.\n"));
+    CHECK(verify("// expected-warning@+3 2 {{abc}}\n") == 1);
+    CHECK(contains("messages", "\n  File verify.cpp Line 1 (directive at verify.cpp:1): abc\n") ||
+          contains("messages", "\n  File verify.cpp Line 2 (directive at verify.cpp:1): abc\n"));
+    CHECK(verify("// expected-no-diagnostics\n// expected-error {{a}}\n") == 1);
+    CHECK(contains("messages",
+                   "Line 2: 'expected-error' directive cannot follow 'expected-no-diagnostics' directive\n"));
+    CHECK(verify("// expected-error@ {{z}} expected-error 3-2 {{z}} expected-error@#m {{q}} expected-error {{z\n") ==
+          1);
+    CHECK(contains("messages", "missing or invalid line number following '@' in expected string"));
+    CHECK(contains("messages", "invalid range following '-' in expected string"));
+    CHECK(contains("messages", "cannot find end ('}}') of expected string"));
+    CHECK(contains("messages", "use of undefined marker '#m'"));
+    CHECK(verify("// expected-error-re {{abc}}\n") == 1);
+    CHECK(contains("messages", "cannot find start of regex ('{{') in abc"));
+
+    /* an unexpected one is ignored, a missing one is not */
+    CHECK(verify("#warning w\n// expected-no-diagnostics\n", "-Xclang", "-verify-ignore-unexpected=warning") == 0);
+    CHECK(verify("#error w\n// expected-no-diagnostics\n", "-Xclang", "-verify-ignore-unexpected=warning,note") ==
+          1);
+    CHECK(verify("#error w\n// expected-error {{x}}\n", "-Xclang", "-verify-ignore-unexpected") == 1);
+    CHECK(verify("int x;", "-Xclang", "-verify=1x") != 0);
+    CHECK(contains("messages", "error: invalid value '1x' in '-verify='\nnote: -verify prefixes must start with a "
+                               "letter and contain only alphanumeric characters, hyphens, and underscores\n"));
+    CHECK(verify("int x;", "-Xclang", "-verify-ignore-unexpected=foo") != 0);
 }
 
 /* a failure on a thread that helps with the code is the job's: its message in the job's messages,
@@ -692,6 +750,7 @@ int main(int argc, char **argv)
     user_directory_that_is_systems();
     included_files();
     clang_front_end_options();
+    verify_mode();
     failure_on_helper();
     failure_in_walk();
     header_made_later();

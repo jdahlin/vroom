@@ -35,7 +35,7 @@ VPRIV void header_cache_mode_set(pp::Context *p, int mode)
     p->header_cache_on =
         !pp::header_cache_disabled && !p->options->show_includes &&
         !p->options->dump_defines && !p->options->comments &&
-        !p->options->markers &&
+        !p->options->verify_prefix_count && !p->options->markers &&
         !p->options->imacros; /* -H: a replay has no nesting to print */
     p->output_mode = mode;
 }

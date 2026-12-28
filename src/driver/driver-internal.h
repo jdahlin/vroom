@@ -75,6 +75,8 @@ struct Job {
         macro_backtrace_limit, spell_checking_limit, show_diagnostic_id,
         diagnostic_format, warning_argument_count, diagnostic_style,
         diagnostic_unicode;
+    common::vector<char *> verify_prefixes;
+    int verify_problems = -1; /* -verify: what it found; -1: not run */
     const char
         *bad_value_option; /* an option with a value clang would reject */
     const char **warning_arguments;

@@ -325,6 +325,7 @@ static void job_pp_options_finish(driver::Job *job,
     }
     job->pp_options.diag_nocaret = job->no_caret;
     job->pp_options.diag_show_id = job->show_diagnostic_id;
+    job->pp_options.verify_problems = &job->verify_problems;
     job->pp_options.diag_style = job->diagnostic_style;
     job->pp_options.diag_unicode = job->diagnostic_unicode;
     job->pp_options.diag_format = job->diagnostic_format;
@@ -1198,6 +1199,9 @@ static void job_cleanup(driver::Job *job)
     common::job_name = nullptr;
     free(job->warning_arguments);
     free(job->cxx_arguments);
+    for (char *prefix : job->verify_prefixes)
+        free(prefix);
+    job->verify_prefixes.release();
     job->warning_arguments = nullptr;
     job->cxx_arguments = nullptr;
     common::buffer_release(&job->predefines);
@@ -1251,7 +1255,7 @@ static VNOINLINE int job_run_one(int argc, char **argv,
         common::job_jb = nullptr;
     }
     if (!p) {
-        job->status = 1;
+        job->status = job->verify_problems != 0;
         job_cleanup(job);
         return job->status;
     }
@@ -1276,7 +1280,9 @@ static VNOINLINE int job_run_one(int argc, char **argv,
     common::job_jb = nullptr;
     if (common::job_internal_error)
         job->status = common::job_failure_status();
-    diag::summary_print(pp::diagnostics(p));
+    pp::diagnostics_finish(p);
+    if (job->verify_problems >= 0 && !common::job_internal_error)
+        job->status = job->verify_problems != 0;
     pp::pp_close(p);
     job_cleanup(job);
     return job->status;

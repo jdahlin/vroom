@@ -1454,9 +1454,12 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
 - [ ] **Unknown `-f` options are accepted**: `-fno-enforce-eh-specs` (GCC's) and `-fnonsense` compile without a word;
   clang refuses them ("unknown argument"), and configure scripts ask that way what a compiler has (LibreOffice's
   takes the first for supported).  *Validate:* T11 rows, exit status 1.
-- [ ] **`-Xclang -verify` is refused**: libc++'s 613 `.verify.cpp` tests are left out for it, and LibreOffice's three CompilerTests (`o3tl/qa/compile-*.cxx`,
-  `sal/qa/rtl/strings/compile-oustring.cxx`) are left out of `packages/ports/libreoffice` for it; v++ reports the
-  errors their `expected-error` comments name, on those lines.  *Validate:* the port with them in.
+- [ ] **`-Xclang -verify`** works in both languages (`frontend/pp/verify.cpp`), with `-verify=PREFIX,...` and
+  `-verify-ignore-unexpected[=LEVELS]`; its own reports are clang's words.  Of libc++'s 613 `.verify.cpp` tests 237
+  passed at first: the rest want clang's wording of a message, or a warning vcc does not have (`nodiscard`,
+  `deprecated`, `-Wthread-safety`).  LibreOffice's three CompilerTests (`o3tl/qa/compile-*.cxx`,
+  `sal/qa/rtl/strings/compile-oustring.cxx`) are still left out of `packages/ports/libreoffice`.
+  *Validate:* libc++'s tests in `packages/ports/llvm-tests`, and that port with them in.
 - [ ] **Missing**: `-save-temps`, and the queries that need no input: `-dumpmachine`, `-dumpversion`,
   `-print-search-dirs`, `-print-prog-name=`, `-print-file-name=` ("no input file"; libtool's configure
   asks for the third and then uses its own list).  (`-v`, `-###`, `-shared`,

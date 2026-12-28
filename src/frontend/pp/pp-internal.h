@@ -367,6 +367,11 @@ struct LineMark {                 /* #line / GNU line markers */
     pp::LineMarkSystem system;
 };
 
+/* -verify: a conditional group nothing was read of, by offsets in its file */
+struct SkippedGroup {
+    uint32_t file, from, to;
+};
+
 struct MacroDefineRecord;
 /* -Wunused-macros: a macro of the main file that nothing has used yet */
 struct UnusedMacro {
@@ -597,6 +602,7 @@ struct Context {
     bool time_or_main_named;
     pp::LineMark *line_marks;
     uint32_t line_mark_count;
+    pp::PermanentVector<pp::SkippedGroup> verify_skipped; /* -verify */
     int in_directive; /* evaluating a directive's tokens (#if, #include, #line) */
     int collecting_arguments; /* in pp_macro_arguments_collect(): directives are inside macro arguments */
     uint32_t collecting_location,
@@ -959,6 +965,10 @@ VPRIV void file_enter(pp::Context *p, const lex::File *f, const char *path,
                       int32_t sdir);
 VPRIV void include_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
                        int kind, uint32_t loc);
+/* verify.cpp: the lines after token `after` and before token `before` of the
+   file being read are skipped */
+VPRIV VCOLD void verify_skip(pp::Context *p, const pp::PpContext *c,
+                             uint32_t after, uint32_t before);
 /* directive.c */
 /* translation-unit.cpp: a text of the TU's own, lexed */
 VPRIV void text_file_lex(pp::Context *p, lex::File *f, const char *name,
