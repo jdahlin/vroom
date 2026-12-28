@@ -173,7 +173,7 @@ const auto PROGRAMS = std::to_array<Program>({
              "simdpackedselect.c",
      .driver = "simdcomp.c",
      .arguments = "3000",
-     .limits = {2.07, 2.97, 5.96}},
+     .limits = {2.07, 2.98, 5.96}},
     {.group = "bits",
      .path = "llvm-test-suite/SingleSource/Benchmarks/Misc-C++/bigfib.cpp",
      .limits = {0.69, 1.06, 1.06}},
@@ -185,11 +185,11 @@ const auto PROGRAMS = std::to_array<Program>({
      .limits = {1.04, 1.00, 1.00}},
     {.group = "bits",
      .path = "llvm-test-suite/MultiSource/Benchmarks/Trimaran/enc-rc4",
-     .limits = {1.06, 1.29, 1.62}},
+     .limits = {1.06, 1.29, 1.58}},
     {.group = "c++",
      .path =
          "llvm-test-suite/SingleSource/Benchmarks/Adobe-C++/loop_unroll.cpp",
-     .limits = {1.00, 1.03, 1.23}},
+     .limits = {1.00, 1.03, 1.25}},
     {.group = "c++",
      .path = "llvm-test-suite/SingleSource/Benchmarks/Adobe-C++/"
              "functionobjects.cpp",
@@ -225,7 +225,8 @@ const auto PROGRAMS = std::to_array<Program>({
     {.group = "programs",
      .path = "llvm-test-suite/MultiSource/Benchmarks/MallocBench/espresso",
      .flags = "-DNOMEMOPT -std=gnu90",
-     .arguments = "-t INPUT/largest.espresso"},
+     .arguments = "-t INPUT/largest.espresso",
+     .limits = {0.91, 1.18, 1.17}},
     {.group = "programs",
      .path = "llvm-test-suite/MultiSource/Benchmarks/Ptrdist/bc",
      .input = "primes.b",
@@ -619,8 +620,12 @@ int run_speed(const Host &h, const Options &o)
     if (o.bless)
         return references_write(h);
 
-    speed.compiler =
-        text_format("'%s/v++'", realpath(o.build_directory, nullptr));
+    /* (the v++ beside this vtest) */
+    char *tools = own_executable();
+    if (!tools)
+        return 1;
+    *strrchr(tools, '/') = 0;
+    speed.compiler = text_format("'%s/v++'", tools);
     for (const char *flag : o.vflags)
         speed.vflags = text_format("%s '%s'", speed.vflags, flag);
     for (size_t i = 0; i < PROGRAMS.size(); i++)

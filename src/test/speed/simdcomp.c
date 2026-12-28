@@ -5,13 +5,15 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* (static: the stack's address changes from run to run, and memcmp's instruction count with it) */
+static uint32_t in[128], back[128];
+static __m128i packed[32];
+
 int main(int argc, char **argv)
 {
 	if (argc != 2)
 		return 2;
 	int rounds = atoi(argv[1]);
-	uint32_t in[128], back[128];
-	__m128i packed[32];
 	uint32_t seed = 1, sum = 0;
 
 	for (int round = 0; round < rounds; round++) {
