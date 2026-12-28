@@ -129,6 +129,7 @@ last unmarked one changed the function.
 | Row | From | What it does |
 |---|---|---|
 | `canon` | `-O0` | canonical form: blocks in reverse postorder, unreachable ones dropped (`vir/vir.cpp`) |
+| `x86-population` | `-O0`, required | x86-64 without POPCNT: a count of one bits is the sums of its bit fields; behind the inliner, so a header's helper uses the instruction where its caller has it (`arch/x64/vir/population.cpp`) |
 | `tail-recursion` | `-O1` | a self call in tail position is a loop (today also with `-fno-optimize-sibling-calls`: TODO.md) |
 | `slot-copies` | `-O1` | a copy into or out of a slot, of up to 64 bytes and sixteen fields, is loads and stores that promotion can take |
 | `promote`, `trivial-promoted`* | `-O1` | frame slots whose address does not escape become SSA values (`slot-promotion.cpp`); block parameters with one value go |
@@ -167,8 +168,10 @@ last unmarked one changed the function.
 | `if-conversion` | `-O1` | small diamonds and triangles become selects (`csel`, `cmov`), a clamp both of its choices; not a choice of where the next round of a loop loads from |
 | `unroll-converted`, `simplify-unrolled`*, `unroll-folded`*, `simplify-folded`* | `-O1` | unrolling of loops if-conversion made straight |
 | `constant-division` | `-O1` | an integer division or remainder by a constant is a product (`include/vir/integer-division.h`); `a / b` and `a % b` share one quotient, whatever b is; a pointer difference is exact ([expr.add]/5): a shift and a product, or nothing where only compared |
+| `demanded-bytes-summed` | `-O2` | in front of the vectorizer: a sum kept in a `short` or a `char` is one of `int`, extended where it is read behind the loop |
 | `vectorize` | `-O2`, not `-Oz` | the loop vectorizer, below |
 | `vectorize-rest`* | `-O2`, not `-Oz` | the bytes a vector loop of 16 a trip leaves, and all of a shorter row, four at a time |
+| `simplify-vectorized`* | `-O2`, not `-Oz` | a constant count folded: no rest behind a vector loop that leaves none |
 | `hoist-loop-constants` | `-O1` | constants that cost instructions made once in front of an innermost loop, or of a nest that has few |
 | `dead-params`, `join-blocks` | `-O1` | unused block parameters; blocks with one way in |
 | `lane-moves-late`, `simplify-moved`*, `dead-stores-moved` | `-O1` | `lane-moves` again and what it leaves |
@@ -190,11 +193,12 @@ last unmarked one changed the function.
 | `sink-loop-stores`, `promote-sunk`*, `trivial-sunk`*, `if-conversion-sunk`*, `simplify-sunk`* | `-O1` | a variable in memory that every round of a loop stores is a value in the loop, stored once at each way out; not where a round may store nothing, or another access may touch the bytes |
 | `steady-parameters`, `simplify-steady`* | `-O1` | a loop's variables that every round leaves with the constant they entered with, alone or together, are those constants (Misc/whetstone's integer module) |
 | `delete-loops-hoisted`, `simplify-hoisted`* | `-O1` | `delete-loops` again, for a loop whose work was hoisted in front of it whole |
-| `hoist-loop-constants-again` | `-O1` | |
 | `unroll-left`, `simplify-left`* | `-O2`, not `-Os`, `-Oz` | full unrolling of the scalar loops of 9 to 16 rounds that the vectorizer did not take, up to 256 instructions |
 | `unroll-two` | `-O2` | vector loops unrolled by two |
 | `unroll-counted` | `-O2`, not `-Os`, `-Oz` | several rounds at a time of a small loop whose count is known when it starts (options below); shares `loop-rounds.h` with `unroll-two` |
+| `simplify-counted`* | `-O2` | the rounds of a constant count; in front of `hoist-loop-constants-again`, whose addresses the simplifier would fold back |
 | `address-offsets-unrolled`* | `-O2` | the copies' `i + 1` as displacements |
+| `hoist-loop-constants-again` | `-O1` | |
 | `hoist-loop-addresses`, `hoist-loop-loads` | `-O1` | see the options below |
 | `separate-loops` | `-O1` | two nested loops that go back to one block get a header each |
 | `guard-loops` | `-O1` | a loop's first test also in front of it, when a load or a store of its body can then leave the loop (`-fno-rotate-loops`) |
