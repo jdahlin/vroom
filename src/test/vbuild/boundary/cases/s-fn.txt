@@ -1,0 +1,43 @@
+the header included in a function
+//--- all.h
+#include "a.h"
+//--- a.h
+#pragma once
+enum { A1 = 3 };
+struct L {
+    int a = A1;
+    int g() {
+        static int n;
+        return ++n;
+    }
+};
+//--- u.cpp
+// missed
+int f() {
+#include "a.h"
+    return L().g() + A1;
+}
+//--- u2.cpp
+// missed
+struct S {
+#include "a.h"
+    int k() { return L().g(); }
+};
+int f() { return S().k(); }
+//--- u3.cpp
+// missed
+extern "C" {
+#include "a.h"
+}
+int f() { return L().g(); }
+//--- u4.cpp
+// failed
+struct S {}
+#include "a.h"
+;
+int f() { return L().g(); }
+//--- u5.cpp
+// shared
+struct S {};
+#include "a.h"
+int f() { return L().g(); }

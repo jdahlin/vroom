@@ -112,6 +112,8 @@ VPRIV const lex::File *path_try(const pp::Opts *o, const char *path, size_t len)
 {
     const lex::File *f = pp::path_try_inner(o->cwd, path, len);
 
+    if (!f && o->absent) [[unlikely]]
+        o->absent->push_back(strdup(path));
     if (f && o->trigraphs)
         f = lex::file_trigraphs_replace(f, o->cxx != 0);
     if (f && o->c89)
@@ -526,7 +528,6 @@ static void file_entry_add(pp::Context *p, pp::PpContext *c, const lex::File *f,
         name = d;
         nl = tl + nl - fl;
     }
-    e->hidden = 0;
     e->location_base = p->next_location_base;
     e->diagnostic_state = p->diagnostics.pragma_state;
     e->lex_file = f;
@@ -805,12 +806,14 @@ VPRIV void file_enter(pp::Context *p, const lex::File *f, const char *path,
 
     sys = pp::include_system_kind(p, sdir);
     if (p->prefix && from && f != &p->builtin_file) [[unlikely]]
-        pp::prefix_included(p, from->lex_file, f, path, sys);
+        pp::prefix_included(p, from, f, path, sys, sdir);
     /* (the main file is entered whatever a prefix has defined or marked) */
     if (p->file_context_count && fi->guard_macro &&
         pp::macro_guard_is_defined(p, fi->guard_macro) &&
         !((p->options->show_includes || p->output_text_mode) &&
           !pp::include_guard_is_known(p, f))) [[unlikely]] {
+        if (p->prefix) [[unlikely]]
+            pp::prefix_reached(p, f, path, sys, sdir, true);
         if (p->options->deps)
             pp::dependency_add(p, path, sys);
         /* (clang runs the #ifndef, which uses the macro, until it has learnt
@@ -831,6 +834,8 @@ VPRIV void file_enter(pp::Context *p, const lex::File *f, const char *path,
         p->recording.once_marks[p->recording.once_mark_count++] =
             VCC_LITERAL(pp::HeaderCacheOnceMark, f, oi >= 0);
     if (oi >= 0) {
+        if (p->prefix) [[unlikely]]
+            pp::prefix_reached(p, f, path, sys, sdir, true);
         if (p->options->deps)
             pp::dependency_add(p, path, sys);
         return;
@@ -896,6 +901,10 @@ VPRIV void file_enter(pp::Context *p, const lex::File *f, const char *path,
         from->lex_file != &p->builtin_file) [[unlikely]]
         pp::include_show(p, path);
     pp::file_entry_add(p, c, f, path);
+    if (p->prefix && from && f != &p->builtin_file) [[unlikely]] {
+        pp::prefix_entered(p, c);
+        pp::prefix_reached(p, f, path, sys, sdir, false);
+    }
     p->files[c->file_index].comment_position = f->src;
     p->files[c->file_index].is_system = sys;
     p->files[c->file_index].guard_open =

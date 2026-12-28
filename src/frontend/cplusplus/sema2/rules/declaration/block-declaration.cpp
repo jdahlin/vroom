@@ -63,7 +63,7 @@ Optional<Function> FunctionRules::earlier_function(Scope target, Name name,
                                                    ParameterList parameters)
 {
     Optional<Function> earlier;
-    for (Declaration previous : context.lookup_in(target, name))
+    for (Declaration previous : context.declared_in(target, name))
         if (auto function = previous.as_function();
             function && function->parameters() == parameters)
             earlier = function;
@@ -265,7 +265,7 @@ VariableRules::block_variable(SyntaxElement id, Type type,
     if (type.is_void())
         return incomplete_variable(id, type);
     Optional<Variable> earlier;
-    if (auto previous = context.lookup_in(target, name).first())
+    if (auto previous = context.declared_in(target, name).first())
         earlier = previous->as_variable();
     if (!earlier)
         earlier = context.hidden_variable(target, name);

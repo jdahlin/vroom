@@ -377,6 +377,9 @@ static Checked declare_typedef_name(Context &context, SyntaxElement id,
                                     Type type, AliasAlignment alias)
 {
     Name name = context.name(id);
+    if (context.watch() && !context.scope().is_global()) [[unlikely]]
+        context.prefix_declared_in_scope(
+            TokenIndex(context.location(id).token_number()));
     auto previous = context.scope().find(name);
     if (!previous) {
         /* [dcl.typedef]/9: "If the typedef declaration defines an unnamed
@@ -428,6 +431,7 @@ static Checked declare_typedef_name(Context &context, SyntaxElement id,
         return context.ill_formed(id, "dcl.typedef",
                                   "a typedef-name redeclared as another type");
     }
+    context.declared_again(*previous, context.location(id));
     /* [ext:gnu_attributes] [impl.clang] each declaration's alignment is
        the name's, the strictest; a class's or enumeration's own name takes
        it too (an elaborated-type-specifier does not) */

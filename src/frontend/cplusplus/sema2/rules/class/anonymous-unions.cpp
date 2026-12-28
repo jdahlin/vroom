@@ -236,7 +236,8 @@ void AnonymousUnionRules::names_accessed(Class c, MemberAccess access,
             continue;
         if (auto inner = data->anonymous_class())
             names_accessed(*inner, access, written);
-        LookupResult found = context.lookup_in(context.scope(), member.name());
+        LookupResult found =
+            context.declared_in(context.scope(), member.name());
         for (auto it = found.begin(); it != found.end(); ++it)
             if (it.entry().is_using() && *it == member)
                 context.member_accessed(it.entry().introduction(), access,

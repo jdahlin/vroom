@@ -63,6 +63,9 @@ class OverloadedAddress
     Analysed<Expression> single_specialization(Expression set);
     /* /1: & before the set */
     Analysed<Expression> with_address(Location at, Expression set);
+    /* (prefix-fact.h) none of the set was chosen, which any of them may be
+       the reason for */
+    void none_chosen(Expression set);
     /* [conv.fctptr]/1, [dcl.init.ref]/4: a function of type `from` is one
        of type `to`: the same, or but for `from`'s noexcept */
     bool compatible(Type from, Type to);

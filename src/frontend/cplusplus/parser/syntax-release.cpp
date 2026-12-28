@@ -40,7 +40,16 @@ void SyntaxRelease::start(const void *base, Released &of, size_t kept_bytes)
 /* (the host's page, not 4096: where a page is 16 or 64 KB, giving back a
    part of one gives back all of it, with the nodes not yet analysed; no
    test on a host of 4 KB pages can show that) */
-SyntaxRelease::SyntaxRelease(SyntaxTree &tree)
+SyntaxRelease::Kept SyntaxRelease::so_far(const SyntaxTree &tree)
+{
+    return {.nodes = tree.nodes.size(), .child_lists = tree.child_lists.size()};
+}
+
+SyntaxRelease::SyntaxRelease(SyntaxTree &tree) : SyntaxRelease(tree, Kept{})
+{
+}
+
+SyntaxRelease::SyntaxRelease(SyntaxTree &tree, Kept kept)
     : tree(tree), page_bytes(port::page_size())
 {
     if (getenv("VCC_SYNTAX_RELEASE_CHECK"))
@@ -58,8 +67,10 @@ SyntaxRelease::SyntaxRelease(SyntaxTree &tree)
     nodes_at = tree.nodes.data();
     child_lists_at = tree.child_lists.data();
     /* node 0 is no node: what a view of an absent child reads */
-    start(nodes_at, nodes, sizeof(SyntaxNode));
-    start(child_lists_at, child_lists, 0);
+    if (!kept.nodes)
+        kept.nodes = 1;
+    start(nodes_at, nodes, kept.nodes * sizeof(SyntaxNode));
+    start(child_lists_at, child_lists, kept.child_lists * sizeof(SyntaxChild));
 }
 
 SyntaxRelease::~SyntaxRelease()

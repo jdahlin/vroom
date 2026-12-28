@@ -1,0 +1,11 @@
+_Z4keptIiEiv weak comdat
+_Z5valueIiE weak comdat
+_Z6at_endIiEvv weak comdat
+_Z8at_startIiEvv weak comdat
+_Z8kept_allIiEiv weak comdat
+_Z9registersIiEvv weak comdat
+_ZN3HasIiE6memberE weak comdat
+_ZN6Holder6memberIiEEiv weak comdat
+main global
+ran global
+started global

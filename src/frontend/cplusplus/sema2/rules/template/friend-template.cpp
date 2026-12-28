@@ -109,7 +109,11 @@ void FriendRules::friend_class_template(
     Scope region = of_class;
     for (Optional<Scope> s = of_class; s; s = s->enclosing()) {
         region = *s;
-        for (Declaration d : context.lookup_in(region, name))
+        /* (the same template whether it is found or declared here) */
+        context.aside(true);
+        LookupResult declared = context.declared_in(region, name);
+        context.aside(false);
+        for (Declaration d : declared)
             if (auto t = d.as_template();
                 t && t->templated() == DeclarationKind::Class)
                 found = t;
@@ -452,7 +456,7 @@ Optional<MemberFunctionBody> FriendRules::friend_function_template(
            nothing of the classes around the friend declaration */
         Optional<Template> matched;
         for (Declaration d :
-             context.lookup_in(target, rules.declared_name(meaning)))
+             context.declared_in(target, rules.declared_name(meaning)))
             if (auto t = d.as_template();
                 t && t->templated() == DeclarationKind::Function &&
                 TemplateDeclarationRules(rules, place)
@@ -563,7 +567,7 @@ Checked TemplateRules::instantiate_friend_template(Substitution &substitution,
        class template; recovery as clang's [impl.clang]: every function
        template of the name is a friend, so that no access error follows) */
     if (own && !friend_.is_defined()) {
-        for (Declaration d : context.lookup_in(region, friend_.name()))
+        for (Declaration d : context.declared_in(region, friend_.name()))
             if (auto t = d.as_template();
                 t && t->templated() == DeclarationKind::Function)
                 context.befriend(made, *t);
@@ -579,7 +583,7 @@ Checked TemplateRules::instantiate_friend_template(Substitution &substitution,
                 t->scope() == region)
                 others.append(*t);
     } else {
-        for (Declaration d : context.lookup_in(region, friend_.name()))
+        for (Declaration d : context.declared_in(region, friend_.name()))
             if (auto t = d.as_template();
                 t && t->templated() == DeclarationKind::Function)
                 others.append(*t);

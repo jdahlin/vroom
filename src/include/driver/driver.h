@@ -14,10 +14,32 @@
 #define VCC_PPDRIVER_H
 
 #include <stdbool.h>
+#include "frontend/cplusplus/prefix-fact.h"
 #include <array>
 #include <atomic>
 namespace driver
 {
+/* the names of a job that a C++ compile's boundary may change
+   (Environment::cxx_boundary) */
+struct BoundaryFiles {
+    const char *main_file;      /* as the command line names it */
+    const char *output_file;    /* -o, or null */
+    const char *depfile;        /* -MF, or null */
+    const char *depfile_target; /* -MT/-MQ, or null */
+    /* lines of #define and #undef for the callee to give, or null: how the
+       job's command line defines macros otherwise than this one's.  They are
+       run before the main file, as its command line's */
+    const char *definitions;
+    /* the files read so far, as spelled (not to change): what the analysis
+       at the boundary is the analysis of */
+    const char *const *read;
+    size_t read_count;
+    /* the paths an #include or __has_include looked at and found no file at,
+       which are to stay without one */
+    const char *const *absent;
+    size_t absent_count;
+};
+
 struct Environment {
     const char
         *cwd; /* relative paths are relative to this (NULL: process cwd) */
@@ -27,10 +49,45 @@ struct Environment {
     /* write an output file where it is, not to a temporary renamed over it (a test harness that owns the
        directory: the create, stat and rename were a tenth of a small compile on macOS) */
     bool direct_output;
+    /* a C++ compile that analyses its unit (not -E) stops once at the
+       boundary (doc/PLAN-header-sharing.md, I1): what the predefines and the
+       -include files declare is analysed, the main file is not opened.  The
+       callee may give the job other names, strings that live until the job
+       returns: the main file is read then, and the object, the depfile and
+       -g's file name are those of a job started with these names.  It may
+       fork: the job goes on in both.  Null: no stop.  A job that has no
+       boundary (of another language, or whose output is opened before the
+       compile: -S, -fcxx-dump=) fails, and writes nothing */
+    void (*cxx_boundary)(void *context, BoundaryFiles *files);
+    void *cxx_boundary_context;
+    /* with cxx_boundary, and not null then: set when the job is not that of the same command
+       line without a boundary, and is to be run again without one.  Before
+       the callback when that is so whatever the main file (the -include
+       files' own template definitions, made before the stop, have an
+       error, or their text expanded __DATE__, __TIME__, __TIMESTAMP__ or
+       __BASE_FILE__); else at the job's end, which then fails and writes no
+       output (the main file declares a function one of those definitions
+       would have called). */
+    bool *cxx_boundary_missed;
+    /* with cxx_boundary, or null: the job's -include files are not the
+       command's own, and the unit may not include them all.  What it
+       reaches and depends on of them is told (prefix-fact.h), from the
+       boundary to the job's end; the files it does not reach are left out
+       of its depfile.  Whether the job's result is that of the command is
+       the caller's to tell from the facts */
+    cplusplus::PrefixWatch *cxx_prefix_watch;
 };
 
 /* the compile a command line asks for, one job for each input; argv[0] is ignored.  Returns the exit status. */
 int job_run(int argc, char **argv, const driver::Environment *env);
+/* the target of an -MT, or of an -MQ (quoted), behind those already in
+   `targets`, as a job's own command line has them */
+void depfile_target_add(char *targets, size_t size, const char *target,
+                        bool quoted);
+/* off: the jobs of this process read no file ahead on threads of their own,
+   so that a job with no thread stays so (a process that forks in
+   Environment::cxx_boundary); on, the default, also after it was off */
+void read_ahead_set(bool on);
 /* x86_64-w64-mingw32 without -c/-S/-E: compile the sources (driver_job_run) and link them with the
  * MinGW-w64 CRT and libvccrt.a (driver/link-mingw.cpp); LINK runs the linker on the vlink argv it is given */
 using LinkerFunction = int(int argc, char **argv, void *ctx);

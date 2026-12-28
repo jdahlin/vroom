@@ -716,6 +716,10 @@ class Lowering
        the read-only copies of the constants functions copy */
     OwnedArray<Optional<Symbol>> kept_objects, copied_objects;
     uint32_t merged_constants = 0;
+    /* the copies made, which names each: the order in which code needed
+       them, not the analysis' number of the object (that one depends on
+       when a template's specialization was defined) */
+    uint32_t copied_count = 0;
     /* the name of the variable being initialized, which names the
        temporaries it extends, and how many it has named */
     Optional<const OwnedBuffer &> naming;

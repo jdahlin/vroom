@@ -1,0 +1,33 @@
+the better candidate has a function parameter pack
+//--- all.h
+#include "b.h"
+#include "a.h"
+#include "c.h"
+//--- b.h
+#pragma once
+namespace x {
+struct A {
+    int v;
+};
+template <class T> int pick(const T &, long, long) { return 1; }
+} // namespace x
+//--- a.h
+#pragma once
+#include "b.h"
+inline int go() { return pick(x::A{}, 1, 2); }
+//--- c.h
+#pragma once
+#include "b.h"
+namespace x {
+template <class... T> int pick(const A &, const T &...) { return 2; }
+} // namespace x
+//--- u1.cpp
+// missed
+#include "c.h"
+#include "a.h"
+int f() { return go(); }
+//--- u2.cpp
+// shared
+#include "a.h"
+#include "c.h"
+int f() { return go(); }

@@ -88,6 +88,22 @@ VPRIV int depfile_write(const pp::Context *p, const char *cwd,
     return r;
 }
 
+void depfile_target_add(char *targets, size_t size, const char *target,
+                        bool quoted)
+{
+    size_t k = strlen(targets);
+    if (k && k + 1 < size)
+        targets[k++] = ' ';
+    for (const char *t = target; *t && k + 3 < size; t++) {
+        if (quoted && *t == '$')
+            targets[k++] = '$';
+        else if (quoted && (*t == ' ' || *t == '\t' || *t == '#'))
+            targets[k++] = '\\';
+        targets[k++] = *t;
+    }
+    targets[k] = 0;
+}
+
 /* the dependency file's target and name */
 VPRIV void depfile_names(driver::Job *job)
 {

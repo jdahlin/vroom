@@ -110,6 +110,14 @@ Value constant_value(Scalar scalar, int64_t value, FunctionBuilder &b)
     return b.integer(type, value);
 }
 
+/* [ext:gnu_attributes] used, constructor, destructor: emitted though nothing
+   refers to it (asked_of: a specialization has its template's too, as
+   clang's) */
+static bool is_kept(const SymbolAttributes &asked)
+{
+    return asked.used || asked.before_main || asked.after_main;
+}
+
 /* [dcl.constexpr]/1: a constexpr function is inline, its definition emitted
    where it is used ([dcl.inline]/6) */
 /* ... and so is a function of this translation unit alone
@@ -168,14 +176,22 @@ void Lowering::translation_unit(const char *main_path)
     for (uint32_t i = 0; i < context.explicit_instantiation_count(); i++)
         if (auto f = context.explicit_instantiation(i).as_function();
             f && f->constexpr_kind() != ConstexprKind::Consteval &&
-            !f->is_templated())
+            !f->is_templated()) {
+            /* ([temp.expl.spec]/14, [dcl.inline]/6: an explicit
+               specialization declared inline is defined where it is used,
+               as any inline function) */
+            if (f->explicitly() == Explicitly::Specialized &&
+                defined_where_used(*f) && !is_kept(asked_of(*f)))
+                continue;
             explicit_instantiation(*f);
+        }
     if (context.has_alias)
         aliases(context.global_scope());
     /* [dcl.asm] */
-    for (StringUnits text : context.file_assemblies) {
+    for (const Context::FileAssembly &assembly :
+         context.assemblies_in_unit_order()) {
         OwnedBuffer characters;
-        context.characters(text, characters.get());
+        context.characters(assembly.text, characters.get());
         back_end.file_assembly({characters.data(), characters.size()});
     }
     scope(context.global_scope());
@@ -245,22 +261,39 @@ void Lowering::translation_unit(const char *main_path)
    [ext:gnu_attributes] the functions with the attribute used, and ... */
 void Lowering::kept_instantiations()
 {
-    for (const Context::UsedInstantiation &one : context.used_instantiations) {
-        auto f = context.declaration(one.function).as_function();
-        if (f && f->body() && asked_of(*f).used &&
-            f->explicitly() == Explicitly::No && !f->is_templated())
-            function_symbol(*f);
+    for (uint32_t i = 0; i < context.used_instantiations.size(); i++) {
+        auto f = context.declaration(context.used_instantiations[i].function)
+                     .as_function();
+        if (!f || !f->body() || !asked_of(*f).used ||
+            f->explicitly() != Explicitly::No || f->is_templated())
+            continue;
+        /* (whether a header the unit includes made it is not known: its
+           place may be in the template that a header it does not include
+           instantiated) */
+        if (i < context.leading_used && context.watch()) {
+            (*context.watch()).order_unknown(f->where().token_number());
+            if (context.is_beyond_unit(f->where()))
+                continue;
+        }
+        function_symbol(*f);
     }
     /* [impl.clang]: a template's variable that is used and whose
        initialization or destruction does something, though only code that is
        not emitted names it */
-    for (DeclarationIndex one : context.used_variables) {
-        auto v = context.declaration(one).as_variable();
-        if (v && v->is_defined() && !symbols[v->index()] &&
-            v->explicitly() == Explicitly::No && !v->is_pattern() &&
-            !v->is_thread_local() && !context.is_imported(*v) &&
-            initialized_with_effects(*v))
-            (void)variable_symbol(*v);
+    for (uint32_t i = 0; i < context.used_variables.size(); i++) {
+        auto v = context.declaration(context.used_variables[i]).as_variable();
+        if (!v || !v->is_defined() || symbols[v->index()] ||
+            v->explicitly() != Explicitly::No || v->is_pattern() ||
+            v->is_thread_local() || context.is_imported(*v) ||
+            !initialized_with_effects(*v))
+            continue;
+        /* (nor is it known which header used it) */
+        if (i < context.leading_used_variables && context.watch()) {
+            (*context.watch()).order_unknown(v->where().token_number());
+            if (context.is_beyond_unit(v->where()))
+                continue;
+        }
+        (void)variable_symbol(*v);
     }
 }
 
@@ -292,7 +325,7 @@ void Lowering::explicit_variables(Optional<Location> at)
         if (!v || !v->is_defined() || symbols[v->index()])
             continue;
         if (v->explicitly() == Explicitly::Specialized &&
-            object_linkage(*v) == ObjectLinkage::Vague)
+            object_linkage(*v) == ObjectLinkage::Vague && !asked_of(*v).used)
             continue;
         if (at && !context.precedes(v->definition_where(), *at))
             return;
@@ -515,7 +548,7 @@ bool Lowering::finish_body(Location at, vir::Function &built,
    names it has its object at that use (variable_symbol()) */
 void Lowering::scope(Scope region)
 {
-    for (Declaration d : region) {
+    for (Declaration d : context.in_unit_order(region)) {
         if (auto f = d.as_function()) {
             /* (a specialization or a class template specialization's
                member: emitted where used, or as its explicit declaration
@@ -524,14 +557,12 @@ void Lowering::scope(Scope region)
                                 f->explicitly() != Explicitly::No;
             if (instantiated || inlined_alone(*f))
                 continue;
-            SymbolAttributes asked = f->symbol_attributes();
-            bool kept = asked.used || asked.before_main || asked.after_main;
             if (!defined_where_used(*f)) {
                 number_closures(*f);
                 function(*f);
                 continue;
             }
-            if (f->body() && kept)
+            if (f->body() && is_kept(asked_of(*f)))
                 function_symbol(*f);
             /* [abi:vague-vtable]: a key function declared inline after its
                class: the virtual table is where it is defined, used or not */
@@ -556,7 +587,7 @@ void Lowering::scope(Scope region)
    function's names a symbol of another unit */
 void Lowering::aliases(Scope region)
 {
-    for (Declaration d : region) {
+    for (Declaration d : context.in_unit_order(region)) {
         if (auto n = d.as_namespace()) {
             aliases(n->members());
         } else if (auto c = d.as_class()) {
@@ -629,7 +660,7 @@ Optional<Symbol> Lowering::symbol_of(Declaration entity)
 Optional<Declaration> Lowering::definition_named(Scope region,
                                                  std::string_view symbol)
 {
-    for (Declaration d : region) {
+    for (Declaration d : context.in_unit_order(region)) {
         Optional<Scope> inside;
         if (auto n = d.as_namespace())
             inside = n->members();
@@ -686,8 +717,12 @@ bool Lowering::has_symbol(Declaration entity, std::string_view symbol)
 /* the closures named early in `f` or before it (Context::named_early) */
 void Lowering::number_closures(Function f)
 {
+    if (context.is_beyond_unit(f.where()))
+        return;
     auto count = static_cast<uint32_t>(context.named_early.end() -
                                        context.named_early.begin());
+    /* (Context::lowering_begins saw to those) */
+    next_early = std::max(next_early, context.leading_early);
     for (; next_early < count; next_early++) {
         Context::NamedEarly early = context.named_early.begin()[next_early];
         Closure closure =
@@ -702,7 +737,7 @@ void Lowering::number_closures(Function f)
                 if (auto of = within->object_class())
                     c = of->closure();
         }
-        if (within != f && !SourceReader::precedes(early.at, f.where()))
+        if (within != f && !context.precedes(early.at, f.where()))
             return;
         if (!Context::closure_numbered(closure))
             (void)context.unit_number(closure.type());
@@ -720,6 +755,8 @@ void Lowering::function(Function f, Optional<Symbol> as)
        emitted */
     if (f.constexpr_kind() == ConstexprKind::Consteval)
         return;
+    context.uses(f);
+    context.uses_definition(body->where());
     /* [dcl.fct]: a void result, a scalar's, or an object of class type
        ([abi:calls]); [class.this]/1: a member function's object pointer
        first.  The parameters are passed as the signature says when each is

@@ -22,6 +22,7 @@ namespace vbuild
 namespace
 {
 
+#if defined(__linux__) && defined(__x86_64__)
 bool starts_with(const std::string &s, const char *prefix)
 {
     return s.rfind(prefix, 0) == 0;
@@ -57,6 +58,7 @@ std::string gcc_directory()
         return std::string();
     return base + "/" + std::to_string(newest);
 }
+#endif
 
 int refuse(const std::string &what)
 {
@@ -64,6 +66,7 @@ int refuse(const std::string &what)
     return 1;
 }
 
+#if defined(__linux__) && defined(__x86_64__)
 // a path as a depfile spells it (make's escapes)
 std::string depfile_escape(const std::string &path)
 {
@@ -96,6 +99,7 @@ std::string user_library(const std::string &name,
     }
     return std::string();
 }
+#endif
 
 } // namespace
 

@@ -179,6 +179,8 @@ void Context::declaration_analysed()
     if (syntax_release && analysed_declaration.is_node())
         (*syntax_release).release_through(analysed_declaration.index());
     analysed_declaration = SyntaxElement();
+    if (storage.watch)
+        (*storage.watch).analyses(UINT32_MAX);
 }
 
 SyntaxElement Context::kept_syntax(SyntaxElement written, bool declaration)
@@ -272,8 +274,640 @@ void *Context::node_slot()
     return slot;
 }
 
+const char *Context::WatchedText::file(uint32_t token) const
+{
+    if (auto path = context.prefix_file(TokenIndex(token)))
+        return *path;
+    return {};
+}
+
+uint64_t Context::WatchedText::section(uint32_t token) const
+{
+    return context.prefix_section(TokenIndex(token));
+}
+
+uint64_t Context::WatchedText::reached(uint64_t section) const
+{
+    return context.prefix_order(section);
+}
+
+bool Context::WatchedText::may_count(uint32_t with, PrefixEntity one) const
+{
+    if (!with || one.number == UINT64_MAX)
+        return true;
+    const Declaration declared = context.declaration(
+        context.storage.declarations.told(static_cast<uint32_t>(one.number)));
+    context.aside(true);
+    const bool may =
+        context.may_match(declared, context.searches_with[with - 1]);
+    context.aside(false);
+    return may;
+}
+
+uint32_t Context::searched_with(const SearchedWith &operands)
+{
+    auto [number, is_new] =
+        searched_numbers.try_emplace(operands, searches_with.size() + 1);
+    if (is_new)
+        searches_with.append(operands);
+    return number->second;
+}
+
+Context::Searching Context::searching_beyond()
+{
+    Searching beyond = searching;
+    if (beyond.with) {
+        SearchedWith operands = searches_with[beyond.with - 1];
+        operands.ends = none_value;
+        beyond.with = searched_with(operands);
+    }
+    return beyond;
+}
+
+/* the declaration in the text that `d` is made of */
+static Declaration written_origin(Declaration d)
+{
+    d = d.made_from();
+    if (auto f = d.as_function())
+        if (auto made = f->specialization())
+            return Declaration(made->of()).made_from();
+    if (auto v = d.as_variable())
+        if (auto made = v->specialization())
+            return Declaration(made->of()).made_from();
+    return d;
+}
+
+KeptAnswer::KeptAnswer(const Context &context) : watch(context.watch())
+{
+    if (watch)
+        (*watch).answer_begins();
+}
+
+KeptAnswer::~KeptAnswer()
+{
+    if (watch)
+        (*watch).answer_ends(kept);
+}
+
+JudgedCandidate::JudgedCandidate(const Context &context, Declaration candidate)
+    : watch(context.watch())
+{
+    if (watch)
+        (*watch).candidate_begins(written_origin(candidate).watched());
+}
+
+JudgedCandidate::~JudgedCandidate()
+{
+    if (watch)
+        (*watch).candidate_ends();
+}
+
+void Context::lacks(PrefixSearched searched) const
+{
+    /* (at the end of the unit every declaration is there:
+       Analysis::leading_declarations; finds_since.  What a template looks
+       up as at its definition is not) */
+    Searching as;
+    if (searching.depth == instantiation_depth)
+        as = searching;
+    uint32_t from = as.from;
+    if (waiting_body)
+        from = waiting_body->token;
+    if (!storage.watch || (early_definitions && from == UINT32_MAX))
+        return;
+    searched.with = as.with;
+    (*storage.watch).lacks(searched, from);
+}
+
+void Context::searches(Scope region, Name name) const
+{
+    if (region.kind() == ScopeKind::Namespace)
+        lacks({.kind = PrefixSearched::Kind::Name,
+               .of = region.index().hashed(),
+               .name = name.hashed()});
+}
+
+void Context::searches_directives(Scope region) const
+{
+    if (region.kind() == ScopeKind::Namespace)
+        lacks({.kind = PrefixSearched::Kind::Directives,
+               .of = region.index().hashed()});
+}
+
+void Context::tell_use(Declaration used) const
+{
+    /* [basic.stc.dynamic]/2: these "are implicitly declared in global
+       scope in each translation unit of a program": the unit has them
+       whatever file declares them */
+    /* (and a compiler's builtin, made where it is first called) */
+    if (auto f = used.as_function();
+        f &&
+        (f->is_implicitly_declared_allocation() || f->builtin_descriptor()))
+        return;
+    const Declaration origin = written_origin(used);
+    PrefixEntity entity = used.watched();
+    /* (a variable template's specialization has the place that first named
+       it, which may be any file's) */
+    if (auto v = used.as_variable();
+        v && v->specialization() && v->explicitly() != Explicitly::Specialized)
+        entity.token = origin.watched().token;
+    (*storage.watch).uses(entity);
+    if (origin != used)
+        (*storage.watch).uses(origin.watched());
+}
+
+OwnedArray<Declaration> Context::in_unit_order(Scope region) const
+{
+    OwnedArray<Declaration> made;
+    for (Declaration d : region)
+        made.append(d);
+    if (!storage.watch || region.kind() != ScopeKind::Namespace)
+        return made;
+    OwnedArray<PrefixEntity> entities;
+    for (Declaration d : made)
+        entities.append(d.watched());
+    OwnedArray<uint32_t> order;
+    order.resize_zeroed(made.size());
+    uint32_t count =
+        (*storage.watch).unit_order(entities.data(), made.size(), order.data());
+    OwnedArray<Declaration> ordered;
+    for (uint32_t i = 0; i < count; i++)
+        ordered.append(made[order[i]]);
+    return ordered;
+}
+
+OwnedArray<Context::FileAssembly> Context::assemblies_in_unit_order() const
+{
+    OwnedArray<FileAssembly> ordered;
+    for (const FileAssembly &assembly : file_assemblies) {
+        if (is_beyond_unit(assembly.where))
+            continue;
+        ordered.append(assembly);
+        for (uint32_t i = ordered.size() - 1;
+             i && precedes(ordered[i].where, ordered[i - 1].where); i--)
+            std::swap(ordered[i], ordered[i - 1]);
+    }
+    return ordered;
+}
+
+void Context::lowering_begins()
+{
+    if (!storage.watch)
+        return;
+    explicit_order.resize_zeroed(explicit_instantiation_count());
+    (*storage.watch).lowers(explicit_order.size(), explicit_order.data());
+    /* (one named by its place and signature needs no number) */
+    for (uint32_t i = 0; i < leading_early; i++) {
+        NamedEarly early = named_early.begin()[i];
+        if (!closure_numbered(
+                *declaration(early.closure).as_class()->closure()))
+            (*storage.watch).order_unknown(early.at.token_number());
+    }
+}
+
+/* [basic.lookup]: what a lookup finds the unit's declarations depend on,
+   but for functions, of which the one called is told (append); a
+   using-declaration that brings one, too (of a function named in no call:
+   uses_brought) */
+void Context::uses(const LookupResult &found) const
+{
+    if (!storage.watch)
+        return;
+    for (auto it = found.begin(); it != found.end(); ++it) {
+        if (!it.entry().is_using())
+            continue;
+        const DeclarationIndex by = it.entry().introduction().index();
+        if (!brought_by.contains(by))
+            brought.append({.function = (*it).index(), .by = by});
+    }
+    for (auto it = found.begin(); it != found.end(); ++it)
+        if (it.entry().is_using())
+            (void)brought_by.insert(it.entry().introduction().index());
+    if (instantiation_depth)
+        return;
+    for (auto it = found.begin(); it != found.end(); ++it) {
+        Declaration d = *it;
+        if (d.as_function())
+            return;
+        if (auto t = d.as_template();
+            t && t->templated() == DeclarationKind::Function)
+            return;
+        /* (a namespace alias too) */
+        if (it.entry().is_using())
+            uses(it.entry().introduction());
+        uses(d);
+    }
+}
+
+void Context::uses_brought(Declaration named) const
+{
+    if (!storage.watch)
+        return;
+    for (const Brought &entry : brought)
+        if (entry.function == named.index())
+            uses(declaration(entry.by));
+}
+
+bool Context::may_convert(Class from) const
+{
+    if (!from.is_defined() || Declaration(from).is_pattern())
+        return true;
+    for (Declaration d :
+         lookup_in(from.members(), Name::conversion_function())) {
+        auto f = d.as_function();
+        if (!f || !f->is_explicit())
+            return true;
+    }
+    bool may = false;
+    for (BaseClass base : from.bases())
+        may = may || may_convert(base.base);
+    return may;
+}
+
+bool Context::may_derive_from(Class derived, Template of) const
+{
+    if (!derived.is_defined())
+        return true;
+    if (auto made = derived.specialization();
+        made && Declaration(made->of()) == Declaration(of))
+        return true;
+    bool may = false;
+    for (BaseClass base : derived.bases())
+        may = may || may_derive_from(base.base, of);
+    return may;
+}
+
+bool Context::is_deduced(Type type, uint32_t specified) const
+{
+    type = bound_type(type.stored());
+    if (auto parameter = type.as_template_parameter())
+        return parameter->index >= specified;
+    if (auto pointer = type.as_pointer())
+        return is_deduced(pointer->pointee(), specified);
+    if (auto reference = type.as_reference())
+        return is_deduced(reference->referred(), specified);
+    if (auto array = type.as_array())
+        return is_deduced(array->element(), specified);
+    if (auto function = type.as_function_type())
+        return is_deduced(function->return_type(), specified);
+    if (auto named = type.as_dependent_specialization())
+        return is_deduced(specialization(*named), specified);
+    return false;
+}
+
+bool Context::is_deduced(Specialization named, uint32_t specified) const
+{
+    bool deduced = false;
+    for (TemplateArgument argument : named.arguments()) {
+        if (argument.kind == TemplateArgumentKind::Type)
+            deduced =
+                deduced || is_deduced(bound_type(argument.type), specified);
+        if (argument.kind == TemplateArgumentKind::Pack)
+            deduced = deduced || is_deduced(elements(argument), specified);
+    }
+    return deduced;
+}
+
+/* [temp.deduct.call]/4: X<T> is deduced from an X or a class derived from
+   one; no conversion makes one of anything else.  (X<int>, or X of what is
+   not deduced, is converted to as any class: [temp.arg.explicit]/7) */
+bool Context::may_deduce(Specialization to, Type from, uint32_t specified) const
+{
+    if (to.of().parameter_position())
+        return true;
+    const bool deduced = is_deduced(to, specified);
+    if (!deduced || from.is_dependent())
+        return true;
+    if (from.as_array())
+        return false;
+    auto passed = from.as_class();
+    return passed && may_derive_from(*passed, to.of());
+}
+
+bool Context::may_be_derived(Class derived, Class base) const
+{
+    if (!derived.is_defined() || Declaration(derived) == Declaration(base))
+        return true;
+    bool may = false;
+    for (BaseClass each : derived.bases())
+        may = may || may_be_derived(each.base, base);
+    return may;
+}
+
+bool Context::may_be_made(Class to, Type from) const
+{
+    if (!to.is_defined() || Declaration(to).is_pattern() ||
+        to.inherits_constructors())
+        return true;
+    for (Declaration d :
+         lookup_in(to.members(), Name::constructor_of(to.name()))) {
+        auto f = d.as_function();
+        if (!f)
+            return true;
+        if (f->is_explicit())
+            continue;
+        if (f->parameters().empty()) {
+            if (f->parameters().variadic())
+                return true;
+            continue;
+        }
+        /* ([over.best.ics]/4: no other conversion by a constructor) */
+        const Parameter first = *f->parameters().begin();
+        if (first.type.as_pack_expansion() || may_take(first.type, from, 0))
+            return true;
+    }
+    return false;
+}
+
+bool Context::may_take(Type to, Type from, uint32_t specified) const
+{
+    if (auto reference = to.as_reference())
+        to = reference->referred();
+    if (to.as_array())
+        return true;
+    to = to.unqualified();
+    if (auto of = to.as_dependent_specialization())
+        return may_deduce(specialization(*of), from, specified);
+    if (to.is_dependent())
+        return true;
+    const auto passed = from.as_class();
+    if (passed && may_convert(*passed))
+        return true;
+    if (auto c = to.as_class())
+        return passed && may_be_derived(*passed, *c);
+    if (to.is_enumeration())
+        return to == from;
+    return !passed;
+}
+
+bool Context::may_match(Type to, Optional<StoredType> operand,
+                        uint32_t specified) const
+{
+    if (!operand)
+        return true;
+    Type from = bound_type(*operand);
+    if (from.is_dependent())
+        return true;
+    from = from.without_reference().unqualified();
+    if (may_take(to, from, specified))
+        return true;
+    if (auto reference = to.as_reference())
+        to = reference->referred();
+    auto c = to.as_class();
+    return c && may_be_made(*c, from);
+}
+
+uint32_t Context::may_specialize(Specialization wanted,
+                                 const SearchedWith &with, uint32_t i) const
+{
+    for (TemplateArgument to : wanted.arguments()) {
+        if (i >= with.operands.size() || to.expansion)
+            return UINT32_MAX - 1;
+        if (to.kind == TemplateArgumentKind::Pack) {
+            i = may_specialize(elements(to), with, i);
+            if (i >= with.operands.size())
+                return i;
+            continue;
+        }
+        const auto given = with.operands[i++];
+        if (!given || to.kind != TemplateArgumentKind::Type)
+            continue;
+        const Type from = bound_type(*given);
+        const Type type = bound_type(to.type);
+        if (from.is_dependent())
+            continue;
+        if (!type.is_dependent()) {
+            if (!(type == from))
+                return UINT32_MAX;
+            continue;
+        }
+        const auto template_id = type.as_dependent_specialization();
+        if (!template_id || type.is_const() || type.is_volatile())
+            continue;
+        const Template named = specialization(*template_id).of();
+        if (named.parameter_position() ||
+            named.templated() != DeclarationKind::Class)
+            continue;
+        const auto c = from.as_class();
+        const auto made = c ? c->specialization() : none_value;
+        if (!made || !(Declaration(made->of()) == Declaration(named)))
+            return UINT32_MAX;
+    }
+    return i;
+}
+
+void Context::searched_argument(TemplateArgument argument,
+                                SearchedWith &with) const
+{
+    if (argument.kind == TemplateArgumentKind::Pack) {
+        for (TemplateArgument element : elements(argument).arguments())
+            searched_argument(element, with);
+        return;
+    }
+    if (with.count == with.operands.size())
+        return;
+    if (argument.kind == TemplateArgumentKind::Type && !argument.expansion)
+        with.operands[with.count] = argument.type;
+    with.count++;
+}
+
+bool Context::may_match(Declaration function, const SearchedWith &with) const
+{
+    auto f = function.as_function();
+    if (auto t = function.as_template()) {
+        if (auto partial = t->partial_of()) {
+            auto of = partial->as_dependent_specialization();
+            return !of ||
+                   may_specialize(specialization(*of), with, 0) != UINT32_MAX;
+        }
+        if (t->pattern())
+            f = t->pattern()->as_function();
+    }
+    if (!f)
+        return true;
+    if (with.waits)
+        return false;
+    if (with.ends && !(function.scope().index() == *with.ends))
+        return true;
+    if (with.is_usual) {
+        /* [basic.stc.dynamic.deallocation]/3 */
+        bool usual = true;
+        bool is_first = true;
+        for (Parameter parameter : f->parameters()) {
+            usual = usual && (is_first || parameter.type.is_arithmetic() ||
+                              parameter.type.is_enumeration());
+            is_first = false;
+        }
+        return usual;
+    }
+    if (!with.count && !with.is_call)
+        return true;
+    ParameterList parameters = f->parameters();
+    bool takes_more = parameters.variadic();
+    for (Parameter parameter : parameters)
+        takes_more = takes_more || parameter.type.as_pack_expansion();
+    if (takes_more)
+        return true;
+    if (parameters.size() < with.count)
+        return false;
+    /* [over.inc]/1: the second of a postfix ++ or -- */
+    if (parameters.size() != with.count && !with.is_call)
+        return with.count == 1 && parameters.size() == 2 &&
+               (function.name() ==
+                    Name::operator_of(PreprocessingOpOrPunc::PlusPlus) ||
+                function.name() ==
+                    Name::operator_of(PreprocessingOpOrPunc::MinusMinus));
+    const uint32_t known = std::min<uint32_t>(with.count, 2);
+    bool in_order = true;
+    bool reversed = !with.is_call && with.count == 2;
+    uint32_t i = 0;
+    for (Parameter parameter : parameters) {
+        if (i >= with.count && !parameter.has_default)
+            return false;
+        if (i >= known) {
+            i++;
+            continue;
+        }
+        in_order = in_order &&
+                   may_match(parameter.type, with.operands[i], with.specified);
+        reversed =
+            reversed && may_match(parameter.type, with.operands[1 - i], 0);
+        i++;
+    }
+    return in_order || reversed;
+}
+
+/* the operator function may be viable for the operands: not one of another
+   number of parameters, nor of an enumeration that an operand neither is of
+   nor converts to ([over.best.ics]), nor of a class template's
+   specializations when an operand is of none */
+bool Context::may_take(Function function, const Hiding &by) const
+{
+    if (!by.operands[0])
+        return true;
+    ParameterList parameters = function.parameters();
+    if (parameters.size() != 1 + uint32_t{by.operands[1].has_value()})
+        return false;
+    uint32_t i = 0;
+    for (Parameter parameter : parameters) {
+        Type to = parameter.type;
+        if (auto reference = to.as_reference())
+            to = reference->referred();
+        if (!to.as_array())
+            to = to.unqualified();
+        const Type passed = bound_type(*by.operands[i++]);
+        if (auto of = to.as_dependent_specialization();
+            of && !may_deduce(specialization(*of), passed))
+            return false;
+        if (!to.is_enumeration() || passed.is_dependent())
+            continue;
+        if (passed.as_array())
+            return false;
+        if (to == passed.unqualified())
+            continue;
+        auto converted = passed.as_class();
+        if (!converted || !may_convert(*converted))
+            return false;
+    }
+    return true;
+}
+
+/* what a lookup finds that searches the scope, unless it is in `known`: in
+   it and its inline namespaces, and (`nominated`) in what they nominate.
+   [namespace.udir]/2: to an unqualified lookup a namespace nominated in one
+   that encloses it is as that one's own, and not hidden */
+void Context::found_in(Scope region, const Hiding &by, bool nominated,
+                       IndexSet<ScopeIndex> &known,
+                       OwnedArray<PrefixEntity> &out) const
+{
+    bool together = false;
+    if (nominated && by.unqualified)
+        for (Optional<Scope> at = region; at; at = at->enclosing())
+            together = together || at->index() == by.region;
+    if (known.insert(region.index()) && !together) {
+        LookupResult found = declared_in(region, by.name);
+        for (auto it = found.begin(); it != found.end(); ++it) {
+            auto f = (*it).as_function();
+            if (auto t = (*it).as_template(); t && t->pattern())
+                f = t->pattern()->as_function();
+            if (!f || may_take(*f, by))
+                out.append(it.entry().introduction().watched());
+        }
+    }
+    for (auto cursor = region.first_directive(); cursor && nominated;) {
+        Scope named = next_directive(cursor).members();
+        if (!known.contains(named.index()))
+            found_in(named, by, true, known, out);
+    }
+    for (auto inner = region.first_inline_namespace(); inner;
+         inner = inner->next_inline())
+        found_in(inner->members(), by, nominated, known, out);
+}
+
+void Context::uses_as_hiding(const LookupResult &found, const Hiding &by,
+                             Location at)
+{
+    if (!storage.watch || found.empty())
+        return;
+    /* (a name was looked up where the template wrote it, an operator is now
+       that its operands have types) */
+    uint32_t from = UINT32_MAX;
+    if (instantiation_depth && !by.operands[0])
+        return;
+    if (instantiation_depth)
+        from = at.token_number();
+    for (Declaration d : found) {
+        auto t = d.as_template();
+        if (!d.as_function() &&
+            !(t && t->templated() == DeclarationKind::Function))
+            return;
+    }
+    auto [number, is_new] = hiding_numbers.try_emplace(by, hidings.size());
+    if (is_new)
+        hidings.append(by);
+    const Declaration first = found.begin().entry().introduction();
+    /* (the unit's own lookup sees what is there now) */
+    if (early_end) {
+        if (!first.index().precedes(*early_end))
+            return;
+        tell_end(number->second);
+    }
+    (*storage.watch).uses_end(number->second, first.watched().token, from);
+}
+
+void Context::tell_end(uint32_t number) const
+{
+    const Hiding &by = hidings[number];
+    const Scope region = {storage, by.region};
+    Hiding ending = by;
+    ending.operands = {};
+    OwnedArray<PrefixEntity> at;
+    OwnedArray<PrefixEntity> hidden;
+    IndexSet<ScopeIndex> known;
+    aside(true);
+    found_in(region, ending, false, known, at);
+    found_in(region, by, true, known, hidden);
+    if (by.unqualified)
+        for (auto outer = region.enclosing(); outer; outer = outer->enclosing())
+            found_in(*outer, by, true, known, hidden);
+    aside(false);
+    if (!hidden.empty())
+        (*storage.watch)
+            .ends(number, {.first = at.data(), .count = at.size()},
+                  {.first = hidden.data(), .count = hidden.size()});
+}
+
+void Context::hidings_settled() const
+{
+    for (uint32_t i = 0; i < hidings.size(); i++)
+        tell_end(i);
+}
+
 Expression Context::append(const Storage::ExpressionRecord &record)
 {
+    if (storage.watch) [[unlikely]]
+        if (auto named = expression_shape(record).declaration)
+            uses(declaration(*named));
     /* how many operators were applied (binary_count) */
     if (record.kind == ExpressionKind::Binary ||
         record.kind == ExpressionKind::Unary ||
@@ -805,8 +1439,31 @@ Optional<Variable> Context::local_instance(Variable pattern,
 
 /* its name's chain in scope `in`: an overload set, or a declaration a
    later one hides */
+/* prefix-fact.h: `made` is found by the name in the namespace, and
+   ([namespace.def]/7) in those an inline one is of */
+void Context::tell_named(Scope in, Name name, DeclarationIndex made) const
+{
+    if (in.kind() != ScopeKind::Namespace)
+        return;
+    for (;;) {
+        (*storage.watch)
+            .gains({.kind = PrefixSearched::Kind::Name,
+                    .of = in.index().hashed(),
+                    .name = name.hashed()},
+                   Declaration(storage, made).watched());
+        auto owner = in.owner();
+        auto around = in.enclosing();
+        if (!owner || !around || !owner->as_namespace() ||
+            !owner->as_namespace()->is_inline())
+            return;
+        in = *around;
+    }
+}
+
 void Context::chain_name(ScopeIndex in, Name name, DeclarationIndex made)
 {
+    if (storage.watch) [[unlikely]]
+        tell_named(scope_at(in), name, made);
     if (auto same = storage.names_first(in, name)) {
         /* [basic.scope.hiding]/2: "A class name or enumeration name can be
            hidden by the name of a variable, data member, function, or
@@ -865,13 +1522,22 @@ bool Context::declared_unbounded(Variable variable) const
     return false;
 }
 
-void Context::nominate(Namespace nominated)
+void Context::nominate(Namespace nominated, Location at)
 {
+    /* (an unnamed namespace's is written nowhere: it comes with whichever
+       definition of the namespace is first) */
+    uint32_t token = UINT32_MAX;
+    if (!nominated.is_unnamed())
+        token = at.token_number();
     Storage::ScopeRecord &here = storage.scopes[current.index()];
     here.directives =
         storage.using_directives.append({.nominated = nominated.index(),
                                          .before = next_declaration(),
-                                         .next = here.directives});
+                                         .next = here.directives,
+                                         .token = token});
+    if (current.kind() == ScopeKind::Namespace)
+        gains(PrefixSearched::Kind::Directives, current.index().hashed(),
+              {.number = UINT64_MAX, .token = token});
 }
 
 DeclarationIndex Context::declared_after(UsingDirectiveIndex directive) const
@@ -1013,6 +1679,8 @@ void Context::set_default_argument(Function function, uint32_t i,
     ParameterRecord &record =
         storage.parameters[storage.functions[d.detail.function_record()]
                                .parameters.first.after(i)];
+    if (!record.has_default)
+        altered(function);
     record.has_default = true;
     if (value)
         record.default_argument = value->index();
@@ -1286,6 +1954,8 @@ Class Context::declare_hidden_class(Scope target, Location at, Name name,
 void Context::reveal(Declaration hidden)
 {
     DeclarationIndex made = hidden.index();
+    if (storage.watch)
+        (*storage.watch).revealed(made.hashed());
     Storage::DeclarationRecord &record = storage.declarations[made];
     /* off its key's chain */
     Storage::HiddenKey key = storage.hidden_key(hidden);
@@ -1693,6 +2363,15 @@ void Context::end_constant(Variable variable,
         .constant = ConstantState::Unknown;
 }
 
+/* (one that is instantiated is defined where it is needed, by whoever needs
+   it) */
+void Context::gains_definition(Declaration defined, Location at) const
+{
+    if (storage.watch && !defined.instantiated_from())
+        gains(PrefixSearched::Kind::Definition, defined.index().hashed(),
+              {.number = UINT64_MAX, .token = at.token_number()});
+}
+
 void Context::define_variable(Variable variable, Location at, bool inline_)
 {
     auto &record = storage.variables[storage.declarations[variable.index()]
@@ -1700,6 +2379,7 @@ void Context::define_variable(Variable variable, Location at, bool inline_)
     record.defined_at = at;
     record.inline_ = record.inline_ || inline_;
     storage.declarations[variable.index()].defined = true;
+    gains_definition(variable, at);
 }
 
 void Context::forget_definition(Variable variable)
@@ -1719,6 +2399,7 @@ void Context::define_outside(Variable variable, bool initialized)
 
 void Context::declare_inline(Variable variable, bool inline_)
 {
+    altered(variable);
     storage
         .variables[storage.declarations[variable.index()]
                        .detail.variable_record()]
@@ -1727,6 +2408,7 @@ void Context::declare_inline(Variable variable, bool inline_)
 
 void Context::declare_constexpr(Variable variable)
 {
+    altered(variable);
     storage
         .variables[storage.declarations[variable.index()]
                        .detail.variable_record()]
@@ -1905,6 +2587,8 @@ Template Context::declare_partial_specialization(
     hide(declared);
     /* (the newest first: chosen by matching, in no order) */
     storage.templates[primary_record].first_partial = declared;
+    gains(PrefixSearched::Kind::Partial, primary.index().hashed(),
+          Declaration(storage, declared).watched());
     return {storage, declared};
 }
 
@@ -2011,9 +2695,18 @@ uint32_t Context::explicit_instantiation_count() const
                                  explicit_instantiations.begin());
 }
 
+void Context::made_explicitly(Declaration made)
+{
+    explicit_instantiations.append(made.index());
+    if (storage.watch)
+        (*storage.watch).made_explicitly();
+}
+
 Declaration Context::explicit_instantiation(uint32_t i) const
 {
     check_element(i < explicit_instantiation_count());
+    if (i < explicit_order.size())
+        i = explicit_order[i];
     return {storage, explicit_instantiations.begin()[i]};
 }
 

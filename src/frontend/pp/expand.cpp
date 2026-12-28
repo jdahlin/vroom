@@ -368,6 +368,7 @@ macro_argument_preexpand_run(pp::Context *p, pp::MacroArguments *a, uint32_t k,
         /* runs of tokens that are not macros: as pp_token_expanded_next() returns them, straight into sv */
         if (c->type == pp::PpContextTokens && c->index < c->count &&
             !(c->first_flags | p->owed_spacing) && !p->recording.on &&
+            !p->prefix &&
             (p->scratch_token_count + (c->count - c->index) <=
              PP_SCRATCH_TOKENS_MAX)) [[likely]] {
             const pp::Ptok *pt = c->tokens;
@@ -751,6 +752,10 @@ static pp::Ptok paste_tokens(pp::Context *p, uint32_t eloc, const pp::Ptok *l,
          pp::PpTokenFlagFromMacro); /* (PP_TOKEN_FLAG_FROM_MACRO: diagnostics) */
     if (k == lex::LexTokenIdentifier) {
         t.id = port::intern_copy(b, t.len);
+        /* (no text has the name: that it is no macro here is told, too) */
+        if (p->prefix && !pp::prefix_hides(p)) [[unlikely]]
+            pp::prefix_macro_read(p, t.id,
+                                  pp::macro_table_get(p, t.id).macro());
     } else {
         t.id = 0;
     }
@@ -1339,7 +1344,7 @@ VPRIV int macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
     if (!p->unused_macros.empty()) [[unlikely]]
         pp::unused_macro_used(p, m->name);
     if (p->prefix) [[unlikely]]
-        pp::prefix_macro_used(p, m->name);
+        pp::prefix_macro_read(p, m->name, m);
     if (m->kind == pp::PpMacroBuiltin)
         return pp::builtin_macro_expand(p, m, t);
     if (m->kind == pp::PpMacroObjectLike) {

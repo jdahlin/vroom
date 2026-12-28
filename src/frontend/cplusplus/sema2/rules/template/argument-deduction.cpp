@@ -1102,6 +1102,10 @@ bool TemplateRules::deduce_or_base(Type p, Type a,
         return true;
     OwnedArray<Class> bases;
     base_matches(*derived, context.specialization(*pattern), bases);
+    /* (a unit that does not define the class has it without any: it depends
+       on the definition when there is one) */
+    if (context.watch() && !bases.empty())
+        context.uses_defined(*derived);
     OwnedArray<Deduced> only;
     Optional<Class> matched;
     /* (the list grows: a base that gives no deduction has its own bases
@@ -1137,7 +1141,10 @@ bool TemplateRules::deduce_or_base(Type p, Type a,
 void TemplateRules::base_matches(Class derived, Specialization pattern,
                                  OwnedArray<Class> &found) const
 {
-    for (BaseClass b : derived.bases()) {
+    context.aside(true);
+    BaseList direct = derived.bases();
+    context.aside(false);
+    for (BaseClass b : direct) {
         auto of = b.base.specialization();
         if (!of || (!pattern.of().parameter_position() &&
                     !(Declaration(of->of()) == Declaration(pattern.of())))) {
@@ -1413,8 +1420,10 @@ bool TemplateRules::deduce_specialization(Specialization pattern, Type argument,
         if (!ps.empty() && !ps[ps.size() - 1].expansion)
             while (as.size() > ps.size() &&
                    as.size() <= actual->of().parameter_count() &&
-                   actual->of().parameter(as.size() - 1).default_argument)
+                   actual->of().parameter(as.size() - 1).default_argument) {
+                context.uses_default(actual->of().parameter(as.size() - 1));
                 as.truncate(as.size() - 1);
+            }
         return deduce_list({ps.data(), ps.size()}, {as.data(), as.size()},
                            deduced);
     }
@@ -2003,8 +2012,13 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
         copied.append(argument);
     CheckedSpan<const TemplateArgument> kept(copied.data(), copied.size());
     Specializations published(context);
-    if (auto made = published.find(of, kept))
+    if (auto made = published.find(of, kept)) {
+        if (context.watch())
+            (*context.watch())
+                .uses_answer(made->declaration().index().hashed());
         return made->declaration().as_function();
+    }
+    KeptAnswer answer(context);
     Function pattern = *of.pattern()->as_function();
     /* (its types may call the template itself) */
     if (Checked room = may_nest(pattern.where()); !room)
@@ -2095,6 +2109,7 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
         of.scope(), pattern.where(), pattern.name(), *returns, *parameters,
         declared.constexpr_kind);
     context.specialization_made(made);
+    answer.is(made);
     /* [class.access]/1: a member template's specialization has its access */
     if (of.scope().kind() == ScopeKind::Class)
         context.member_accessed(made, Declaration(of).member_access(),

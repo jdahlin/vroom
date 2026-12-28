@@ -12,6 +12,9 @@ run in premerge; the jobs for MinGW-w64 (`win64.yml`) are off.  There is no comp
 one may come back on `vbuild`), so G8 is dropped.  The gate criteria for C++, and G5's metric now that every level goes
 through VIR, are to be defined.
 
+**Header sharing** (G2). The generic CI suite runs `vbuild --verify-shared` on the boundary
+fixtures and grouped C++ run cases. Full project comparisons remain separate from this check.
+
 **Real projects** (G2) are built through vcpkg: a port in `packages/ports/`, run by
 `vtest --tests --preset packages`.  A project without a port gets one; there are no
 per-project build scripts.

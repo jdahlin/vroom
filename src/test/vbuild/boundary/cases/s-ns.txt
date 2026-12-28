@@ -1,0 +1,55 @@
+the header included in a namespace
+//--- all.h
+#include "a.h"
+//--- a.h
+#pragma once
+struct PP {
+    char c;
+    long l;
+};
+inline __attribute__((noinline)) int va() {
+    static int s;
+    return ++s + sizeof(PP);
+}
+inline __attribute__((noinline)) double vf(double a, double b, double c) {
+    return a * b + c;
+}
+inline __attribute__((noinline)) double third() { return 1.0 / 3.0; }
+struct VV {
+    virtual int v();
+};
+inline int VV::v() { return 1; }
+//--- u.cpp
+// missed
+namespace N {
+#include "a.h"
+}
+int f() { return N::va(); }
+//--- u2.cpp
+// shared
+extern "C++" {
+#include "a.h"
+}
+int f() { return va(); }
+//--- u3.cpp
+// missed
+inline namespace N {
+#include "a.h"
+}
+int f() { return va(); }
+//--- u4.cpp
+// missed
+extern "C++"
+#include "a.h"
+    int f() {
+    return va();
+}
+//--- u5.cpp
+// shared
+namespace N {}
+extern "C" {
+extern "C++" {
+#include "a.h"
+}
+}
+int f() { return va(); }

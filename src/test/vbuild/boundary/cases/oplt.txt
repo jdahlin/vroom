@@ -1,0 +1,36 @@
+... of < and >
+//--- all.h
+#include "a.h"
+#include "b.h"
+//--- b.h
+#pragma once
+bool operator>(B, B);
+struct W {};
+W mkW();
+int operator<=>(A, W);
+bool operator==(A, W);
+inline __attribute__((noinline)) int ua() {
+    A a{};
+    return (a < B{}) + (W{} == a) + (mkW() < a);
+}
+//--- a.h
+#pragma once
+struct A {
+    int x;
+};
+struct B {
+    int y;
+};
+bool operator<(A, B);
+//--- u1.cpp
+// missed
+#include "a.h"
+bool operator<(B, A);
+#include "b.h"
+int f() { return ua(); }
+//--- u2.cpp
+// shared
+#include "a.h"
+bool operator>(B, A);
+#include "b.h"
+int f() { return ua(); }

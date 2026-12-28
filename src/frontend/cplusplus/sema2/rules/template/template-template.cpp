@@ -381,9 +381,12 @@ Checked TemplateRules::template_matches(Template p, Template a, Location at,
         }
     }
     /* /3's example: the rest of A's parameters have default arguments */
-    for (; i < a.parameter_count(); i++)
-        if (!a.parameter(i).pack && !a.parameter(i).default_argument)
+    for (; i < a.parameter_count(); i++) {
+        TemplateParameter parameter = a.parameter(i);
+        if (!parameter.pack && !parameter.default_argument)
             return argument_count(context, at, a, "few");
+        context.uses_default(parameter);
+    }
     return done;
 }
 

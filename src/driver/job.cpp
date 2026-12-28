@@ -221,6 +221,15 @@ static void job_pp_options_prepare(driver::Job *job,
     }
 }
 
+/* the job is one Environment::cxx_boundary is called for: a C++ unit that
+   is analysed, with no output opened before the compile */
+static bool stops_at_boundary(const driver::Job *job,
+                              const driver::Environment *env)
+{
+    return env->cxx_boundary && job->cxx && !job->preprocess_explicit &&
+           !job->pch_build && !job->layout_checks && job->emit_assembly != 1;
+}
+
 /* the second half: what follows the predefine text (markers, the main file, diagnostics, -fmacro-prefix-map) */
 static void job_pp_options_finish(driver::Job *job,
                                   const driver::Environment *env, int argc,
@@ -288,6 +297,13 @@ static void job_pp_options_finish(driver::Job *job,
     }
     job->pp_options.main_src = job->stdin_src,
     job->pp_options.main_len = job->stdin_len;
+    if (driver::stops_at_boundary(job, env)) {
+        /* the preprocessor reads the predefines and the -include files and
+           ends; the main file is entered at the boundary (pp::main_enter) */
+        job->pp_options.main_src = "";
+        job->pp_options.main_len = 0;
+        job->pp_options.absent = &job->absent;
+    }
     if (job->rust) {
         /* (it only reports the code generator's diagnostics) */
         job->pp_options.predef = "";
@@ -363,6 +379,49 @@ static void job_defaults(driver::Job *job)
     }
 }
 
+struct CxxBoundary {
+    driver::Job *job;
+    const driver::Environment *env;
+    pp::Context *p;
+    cc::Options *options; /* the code generator's: -g's file name */
+    const common::vector<const char *> &absent; /* BoundaryFiles::absent */
+};
+
+/* CplusplusCompileOptions::boundary: Environment::cxx_boundary, and the
+   names it gave in the job */
+static void cxx_boundary_reached(void *context, const char **path,
+                                 const char **definitions)
+{
+    auto *b = static_cast<driver::CxxBoundary *>(context);
+    driver::Job *job = b->job;
+    driver::BoundaryFiles files = {.main_file = job->main_file,
+                                   .output_file = job->output_file,
+                                   .depfile = job->depfile,
+                                   .depfile_target = job->depfile_target,
+                                   .definitions = nullptr};
+    common::vector<const char *> read;
+    pp::prefix_file_names(b->p, &read);
+    files.read = read.data();
+    files.read_count = read.size();
+    files.absent = b->absent.data();
+    files.absent_count = b->absent.size();
+    /* (files the unit may not include: its own __COUNTER__ begins at 0) */
+    if (pp::names_time_or_main(b->p) ||
+        (b->env->cxx_prefix_watch && pp::counter_value(b->p)))
+        *b->env->cxx_boundary_missed = true;
+    b->env->cxx_boundary(b->env->cxx_boundary_context, &files);
+    if (strcmp(files.main_file, job->main_file)) {
+        pp::dependency_main_set(b->p, files.main_file);
+        *path = files.main_file;
+    }
+    *definitions = files.definitions;
+    job->main_file = files.main_file;
+    b->options->dbg_name = files.main_file;
+    job->output_file = files.output_file;
+    job->depfile = files.depfile;
+    job->depfile_target = files.depfile_target;
+}
+
 /* a C++ translation unit (frontend/cplusplus):
    the predefines and search path the driver resolved, the code generator's
    options C has; the C preprocessor p only reports the code generator's
@@ -396,6 +455,14 @@ static int job_compile_cplusplus(driver::Job *job, pp::Context *p,
         size_t l = strlen(main);
         o.preprocessed_input = (l > 2 && !strcmp(main + l - 2, ".i")) ||
                                (l > 3 && !strcmp(main + l - 3, ".ii"));
+    }
+    driver::CxxBoundary boundary = {
+        .job = job, .env = env, .p = p, .options = co, .absent = job->absent};
+    if (driver::stops_at_boundary(job, env)) {
+        o.boundary = driver::cxx_boundary_reached;
+        o.boundary_context = &boundary;
+        o.boundary_missed = env->cxx_boundary_missed;
+        o.prefix_watch = env->cxx_prefix_watch;
     }
     int failed = cplusplus::compile_pipeline(&o, p, co) || pp::error_count(p);
     pp::options_restore(p, &job->pp_options);
@@ -723,7 +790,14 @@ static void job_preprocess(driver::Job *job, pp::Context *p,
     const char *text = nullptr;
     size_t length = 0;
 
-    {
+    if (job->dependency_print_mode && !job->dump_macros && !job->compare_file &&
+        !job->object_mode) {
+        /* -M: only which files are read, and the errors */
+        pp::Ptok t{};
+        do
+            pp::token_next(p, &t);
+        while (t.kind != lex::LexTokenEof);
+    } else {
         pp::text_render(p, &text, &length);
         if (job->dump_macros) {
             char *m = nullptr;
@@ -902,6 +976,11 @@ static bool job_run_several(int argc, char **argv,
     return true;
 }
 
+void read_ahead_set(bool on)
+{
+    lex::file_prefetch_set(on);
+}
+
 /* the words of the command line's response files (@FILE), from the job's directory */
 static void response_files_read(int *argc, char ***argv,
                                 const driver::Environment *env,
@@ -979,6 +1058,8 @@ static bool job_parse_and_validate(driver::Job *job, int argc, char **argv,
     common::job_name = job->main_file;
     common::job_internal_error = false;
     if (driver::cmdline_check(job, env->outfd))
+        return false;
+    if (env->cxx_boundary && !driver::stops_at_boundary(job, env))
         return false;
     if (driver::warning_groups_check(job))
         return false;

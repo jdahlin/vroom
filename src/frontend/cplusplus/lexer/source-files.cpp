@@ -438,6 +438,35 @@ SourceLocation SourceFiles::c_location(SourceLocation location) const
     return e->c_origin + (location - e->base);
 }
 
+void SourceFiles::prefix_declared_in_scope(SourceLocation location) const
+{
+    if (c_preprocessor)
+        pp::prefix_declared_in_scope(&*c_preprocessor, c_location(location));
+}
+
+Optional<const char *> SourceFiles::prefix_file(SourceLocation location) const
+{
+    if (!c_preprocessor)
+        return none_value;
+    const char *path =
+        pp::prefix_file_at(&*c_preprocessor, c_location(location));
+    if (!path)
+        return none_value;
+    return path;
+}
+
+uint64_t SourceFiles::prefix_section(SourceLocation location) const
+{
+    if (!c_preprocessor)
+        return UINT64_MAX;
+    return pp::prefix_section_at(&*c_preprocessor, c_location(location));
+}
+
+uint64_t SourceFiles::prefix_order(uint64_t section) const
+{
+    return pp::prefix_order(&*c_preprocessor, section);
+}
+
 bool SourceFiles::in_system_header(SourceLocation location) const
 {
     if (c_preprocessor)
@@ -540,6 +569,48 @@ Token SourceFiles::convert_string_literals(const PreprocessingToken *pieces,
                                            size_t count)
 {
     return conversion.lex.convert_string_literals(pieces, count);
+}
+
+uint64_t SourceFiles::pragmas_hash() const
+{
+    uint64_t hash = common::hash_combine(
+        0, uint64_t{layout_pragma.alignment_limit} |
+               uint64_t{layout_pragma.displacement} << 8 |
+               uint64_t{layout_pragma.unknown} << 16 |
+               uint64_t{layout_pragma.initializer_segment} << 17 |
+               uint64_t{pack_pragma} << 24 | uint64_t{target_pragma} << 32);
+    hash = common::hash_combine(
+        hash, static_cast<uint64_t>(visibility_pragma.value) |
+                  static_cast<uint64_t>(floating_point_pragma) << 8);
+    /* (each with its length: one's end is not another's beginning) */
+    hash = common::hash_combine(hash, pack_stack.size());
+    for (uint32_t i = 0; i < pack_stack.size(); i++)
+        hash = common::hash_combine(hash, uint64_t{pack_labels[i]} << 8 |
+                                              pack_stack[i]);
+    hash = common::hash_combine(hash, displacement_stack.size());
+    for (uint8_t displacement : displacement_stack)
+        hash = common::hash_combine(hash, displacement);
+    hash = common::hash_combine(hash, target_stack.size());
+    for (uint32_t target : target_stack)
+        hash = common::hash_combine(hash, target);
+    hash = common::hash_combine(hash, visibility_stack.size());
+    for (const VisibilityPragma &visibility : visibility_stack)
+        hash =
+            common::hash_combine(hash, static_cast<uint64_t>(visibility.value));
+    hash = common::hash_combine(hash, floating_point_pragma_stack.size());
+    for (FloatingRoundingMode mode : floating_point_pragma_stack)
+        hash = common::hash_combine(hash, static_cast<uint64_t>(mode));
+    return hash;
+}
+
+bool SourceFiles::pragmas_in_effect() const
+{
+    return !(layout_pragma == LayoutPragmas()) || target_pragma ||
+           visibility_pragma.push ||
+           /* (seen: the lowering of the whole unit goes by it) */
+           floating_point_pragma_seen || !pack_stack.empty() ||
+           !displacement_stack.empty() || !target_stack.empty() ||
+           !visibility_stack.empty() || !floating_point_pragma_stack.empty();
 }
 
 } // namespace cplusplus

@@ -57,8 +57,8 @@ Optional<Template> Specializations::template_of(Class pattern)
     Scope region = Declaration(pattern).scope();
     if (!region.is_template_parameters())
         return none_value;
-    for (Declaration found :
-         context.lookup_in(*region.enclosing(), Declaration(pattern).name())) {
+    for (Declaration found : context.declared_in(*region.enclosing(),
+                                                 Declaration(pattern).name())) {
         auto t = found.as_template();
         if (!t)
             continue;
@@ -152,12 +152,15 @@ Specializations::satisfied(Template of,
     auto s = SpecializationKeys::find(storage, of.index(), arguments, true);
     if (!s)
         return none_value;
+    if (storage.watch && storage.specializations[*s].satisfied)
+        (*storage.watch).uses_answer(KeptAnswer::satisfaction(*s));
     return storage.specializations[*s].satisfied;
 }
 
-void Specializations::satisfied(Template of,
-                                CheckedSpan<const TemplateArgument> arguments,
-                                Satisfaction result)
+SpecializationIndex
+Specializations::satisfied(Template of,
+                           CheckedSpan<const TemplateArgument> arguments,
+                           Satisfaction result)
 {
     Storage &storage = context.storage;
     auto s = SpecializationKeys::find(storage, of.index(), arguments, true);
@@ -165,6 +168,7 @@ void Specializations::satisfied(Template of,
         s = SpecializationKeys::add(storage, of.index(), arguments, of.index(),
                                     true);
     storage.specializations[*s].satisfied = result;
+    return *s;
 }
 
 void Specializations::instantiation(Function f, Instantiation state)
@@ -253,9 +257,16 @@ void Specializations::declare_explicitly(Declaration of, Explicitly &kind,
                         declared == Explicitly::Specialized;
     bool was =
         kind == Explicitly::Instantiated || kind == Explicitly::Specialized;
+    if (defined_here && kind == Explicitly::No && context.watch())
+        (*context.watch()).made_late(of.index().hashed());
     kind = declared;
+    /* (a member instantiated with its class has it from the class) */
+    auto owner = of.scope().owner();
+    if (declared != Explicitly::InstantiatedElsewhere || !owner ||
+        !owner->as_class() || owner->as_class()->explicitly() != declared)
+        context.altered_explicitly(of);
     if (defined_here && !was)
-        context.explicit_instantiations.append(of.index());
+        context.made_explicitly(of);
 }
 
 void Specializations::explicitly(Class c, Explicitly declared)

@@ -1,0 +1,20 @@
+__COUNTER__ in macros of the header
+//--- all.h
+#include "a.h"
+//--- a.h
+#pragma once
+inline int va() { return 1; }
+#define CN(x) x##__COUNTER__
+#define C2 __COUNTER__
+#define IN2(n)                                                                 \
+    inline int n() { return __LINE__ + C2; }
+//--- u1.cpp
+// shared
+int a0 = __COUNTER__;
+#include "a.h"
+IN2(zz)
+int f() { return va() + __COUNTER__ + zz(); }
+//--- u2.cpp
+// shared
+#include "a.h"
+IN2(zz) IN2(zy) int f() { return va() + __COUNTER__ + zz() + zy(); }

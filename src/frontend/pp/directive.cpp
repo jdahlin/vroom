@@ -527,8 +527,12 @@ VPRIV int pragma_run(pp::Context *p, const char *s, size_t n, uint32_t loc,
         uint32_t id = pp::pragma_macro_name_read(q, static_cast<size_t>(e - q));
 
         PP_HEADER_CACHE_REGION_REJECT(p);
+        if (p->prefix) [[unlikely]]
+            pp::prefix_pops(p, id);
         for (uint32_t i = p->pushed_macro_count; i-- > 0;)
             if (p->pushed_macros[i].id == id) {
+                if (p->prefix) [[unlikely]]
+                    pp::prefix_macro_defined(p, id, p->pushed_macros[i].m);
                 pp::macro_define_record(p, id, p->pushed_macros[i].m);
                 memmove(&p->pushed_macros[i], &p->pushed_macros[i + 1],
                         (p->pushed_macro_count - i - 1) *
@@ -759,6 +763,14 @@ VPRIV int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out)
     case pp::PpDirectiveIfdef:
     case pp::PpDirectiveIfndef:
         pp::directive_extra_tokens_check(p, c, d);
+        if (p->prefix) [[unlikely]] {
+            bool run = pp::prefix_condition(p, c, d);
+            run = pp::conditional_is_true(p, c, d) || run;
+            p->prefix->condition_defines = p->prefix->condition_declares = 0;
+            if (!run)
+                pp::conditional_group_skip(p, c, d->next_in_group);
+            return 0;
+        }
         if (!pp::conditional_is_true(p, c, d))
             pp::conditional_group_skip(p, c, d->next_in_group);
         return 0;
@@ -814,6 +826,8 @@ VPRIV int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out)
 
             if (!p->unused_macros.empty()) [[unlikely]]
                 pp::unused_macro_end(p, c->lexed_tokens[b + 1].id);
+            if (p->prefix) [[unlikely]]
+                pp::prefix_macro_defined(p, c->lexed_tokens[b + 1].id, nullptr);
             pp::macro_define_record(p, c->lexed_tokens[b + 1].id, nullptr);
             if (shown)
                 pp::macro_define_event_record(p, c->lexed_tokens[b + 1].id,
@@ -825,6 +839,8 @@ VPRIV int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out)
     case pp::PpDirectiveInclude:
     case pp::PpDirectiveIncludeNext:
     case pp::PpDirectiveImport:
+        if (p->prefix && d->kind == pp::PpDirectiveIncludeNext) [[unlikely]]
+            pp::prefix_asks_next(p);
         if (p->collecting_arguments) [[unlikely]] {
             diag::Info n = {.what = "note",
                             .loc = p->collecting_location,

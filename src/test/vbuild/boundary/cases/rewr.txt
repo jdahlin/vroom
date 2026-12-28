@@ -1,0 +1,42 @@
+!= declared by the unit, which == then does not rewrite
+//--- all.h
+#include "a.h"
+#include "b.h"
+//--- b.h
+#pragma once
+inline int e(A a, B b) { return b == a; }
+template <class T, class S> int et(T a, S b) { return b == a; }
+//--- a.h
+#pragma once
+struct A {};
+struct B {};
+bool operator==(A, B);
+//--- u1.cpp
+// failed
+#include "a.h"
+bool operator!=(A, B);
+#include "b.h"
+int f() { return e(A{}, B{}); }
+//--- u2.cpp
+// failed
+#include "a.h"
+#include "b.h"
+bool operator!=(A, B);
+int f() { return e(A{}, B{}) + et(A{}, B{}); }
+//--- u3.cpp
+// shared
+#include "a.h"
+#include "b.h"
+int f() { return e(A{}, B{}) + et(A{}, B{}); }
+//--- u4.cpp
+// missed
+#include "a.h"
+bool operator==(B, A);
+#include "b.h"
+int f() { return e(A{}, B{}) + et(A{}, B{}); }
+//--- u5.cpp
+// failed
+#include "a.h"
+bool operator!=(A, B);
+#include "b.h"
+int f() { return et(A{}, B{}); }

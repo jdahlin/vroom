@@ -1,0 +1,110 @@
+a class declared by the unit before the header, with attributes
+//--- all.h
+#include "a.h"
+//--- a.h
+#pragma once
+struct S;
+struct S {
+    int a;
+    virtual ~S() {}
+    virtual void k() {}
+};
+enum E : int;
+inline int va() {
+    S s;
+    s.k();
+    return sizeof(S);
+}
+//--- u1.cpp
+// shared
+struct S;
+#include "a.h"
+int f() {
+    S s;
+    return va() + alignof(S);
+}
+//--- u2.cpp
+// missed
+struct __attribute__((visibility("hidden"))) S;
+#include "a.h"
+int f() {
+    S s;
+    return va() + alignof(S);
+}
+//--- u3.cpp
+// failed
+struct alignas(32) S;
+#include "a.h"
+int f() {
+    S s;
+    return va() + alignof(S);
+}
+//--- u4.cpp
+// shared
+struct [[deprecated]] S;
+#include "a.h"
+int f() {
+    S s;
+    return va() + alignof(S);
+}
+//--- u5.cpp
+// shared
+class S;
+#include "a.h"
+int f() {
+    S s;
+    return va() + alignof(S);
+}
+//--- u6.cpp
+// shared
+enum E : int;
+#include "a.h"
+int f() {
+    S s;
+    return va() + alignof(S);
+}
+//--- u7.cpp
+// shared
+enum E : int { e1 };
+#include "a.h"
+int f() {
+    S s;
+    return va() + alignof(S);
+}
+//--- u8.cpp
+// missed
+struct __attribute__((packed)) S;
+#include "a.h"
+int f() {
+    S s;
+    return va() + alignof(S);
+}
+//--- u9.cpp
+// shared
+struct T {
+    friend struct S;
+};
+#include "a.h"
+int f() {
+    S s;
+    return va() + alignof(S);
+}
+//--- u10.cpp
+// failed
+namespace Z {
+struct S {};
+} // namespace Z
+using Z::S;
+#include "a.h"
+int f() {
+    S s;
+    return va() + alignof(S);
+}
+//--- u11.cpp
+// missed
+typedef struct S S;
+#include "a.h"
+int f() {
+    S s;
+    return va() + alignof(S);
+}

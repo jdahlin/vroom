@@ -23,6 +23,7 @@
 #include <atomic>
 #include "common/bytes.h"
 #include "common/owned-array.h"
+#include "port/job-regions.h"
 #include "port/page-snapshot.h"
 #include <stddef.h>
 #include <stdlib.h>
@@ -352,6 +353,8 @@ template <typename T> class OwnedObject
     }
     ~OwnedObject()
     {
+        if (port::process_shares_job)
+            return;
         object->~T();
         heap_free(object);
     }
@@ -375,8 +378,8 @@ template <typename T> class OwnedObject
     T *object;
 };
 
-/* set in a forked child that exits when its job is done, so nothing needs
-   to be torn down (vbuild --prefix-server) */
+/* set in a process that ends when its job is done (v++ on one file, a child
+   vbuild forks for a compile) */
 inline bool process_ends_after_job = false;
 
 /* objects of any type T, each made in place at an address that does not

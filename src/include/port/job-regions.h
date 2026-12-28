@@ -124,6 +124,11 @@ static inline int job_region_debug()
 
 /* ---- the regions ---- */
 
+/* set in a child that vbuild forks for a compile: what the job had is not
+   cleared or freed, which would copy pages it shares.  (Not in v++, whose
+   job takes a region again that it had released.) */
+inline bool process_shares_job = false;
+
 /* set once at start: scratch regions are trimmed to job_region_keep_bytes at release */
 inline bool job_region_trim_scratch = false;
 /* how many bytes of a zeroed region stay mapped between jobs (VJOB_REGION_KEEP) */
@@ -155,6 +160,9 @@ static inline VUSE VNONNULL(1) void *job_region_acquire(port::JobRegion *r,
 /* the job is done with it; [0, used) may have been written (VJOB_REGION_SCRATCH: keep as is) */
 static inline void job_region_release(port::JobRegion *r, size_t used)
 {
+    /* (still busy: whoever takes it all the same gets a fresh one) */
+    if (port::process_shares_job)
+        return;
     r->busy = 0;
     if (port::job_region_debug()) [[unlikely]]
         port::job_region_debug_release(r, used);

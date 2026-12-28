@@ -1,0 +1,24 @@
+the unit defines the header's guard, or undefines it
+//--- all.h
+#include "g.h"
+//--- g.h
+#ifndef A_G
+#define A_G
+inline int gv() { return 1; }
+#endif
+//--- u1.cpp
+// missed
+#define A_G
+#include "g.h"
+int gv() { return 9; }
+int f() { return gv(); }
+//--- u2.cpp
+// shared
+#include "g.h"
+#undef A_G
+int f() { return gv(); }
+//--- u3.cpp
+// shared
+#include "g.h"
+#include "g.h"
+int f() { return gv(); }

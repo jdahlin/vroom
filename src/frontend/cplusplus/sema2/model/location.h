@@ -23,6 +23,11 @@ class Location
     TokenIndex token;
 
   public:
+    /* its token's among the translation unit's */
+    uint32_t token_number() const
+    {
+        return token.index();
+    }
     friend bool operator==(const Location &a, const Location &b) = default;
 };
 

@@ -410,6 +410,15 @@ static const char *operator_symbol(Name name)
     return preprocessing_op_or_punc_spelling(name.operator_token());
 }
 
+/* prefix-fact.h: the outcome depends on the candidate, and on the
+   using-declaration that brought it */
+void OverloadResolution::tell_used(const Candidate &c) const
+{
+    context.uses(c.function);
+    if (c.introduction)
+        context.uses(*c.introduction);
+}
+
 Failed OverloadResolution::none_viable(const char *message,
                                        const Attempt &attempt)
 {
@@ -986,6 +995,7 @@ OverloadResolution::to_parameter(Expression argument, Type parameter,
 Checked OverloadResolution::append_sequences(
     const Candidate &c, ScratchFrame<ConversionSequence> &sequences)
 {
+    JudgedCandidate judged(context, c.function);
     Function f = c.function;
     uint32_t before = explicit_object(f);
     uint32_t end = sequences.size() + width();
@@ -1147,6 +1157,7 @@ Analysed<Optional<Function>> OverloadResolution::choose(Attempt &attempt)
                 return context.ill_formed(at, "over.match.viable", none_viable,
                                           name);
         }
+        tell_used(candidate_at(attempt, 0));
         if (only.is_deleted())
             return deleted_chosen(only, attempt);
         selected = candidate_at(attempt, 0);
@@ -1190,6 +1201,8 @@ Analysed<Optional<Function>> OverloadResolution::choose(Attempt &attempt)
         return Optional<Function>();
     if (unique && operator_form)
         warn_ambiguous_reversed(*best, attempt);
+    if (unique)
+        tell_used(candidate_at(attempt, *best));
     if (unique && candidate_at(attempt, *best).function.is_deleted())
         return deleted_chosen(candidate_at(attempt, *best).function, attempt);
     if (unique) {
@@ -1203,6 +1216,9 @@ Analysed<Optional<Function>> OverloadResolution::choose(Attempt &attempt)
     }
     /* (clang notes the candidates the best is not better than, itself
        among them) */
+    for (uint32_t f = 0; f < viable_count; f++)
+        if (has_sequences(attempt, f))
+            tell_used(candidate_at(attempt, f));
     Optional<Failed> ambiguity;
     if (operator_form && arguments.size() == 2)
         ambiguity = context.ill_formed(

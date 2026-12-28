@@ -9,6 +9,7 @@
 #include "lower/back-end.h"
 #include "lower/lowering.h"
 #include "rules/class/special-members.h"
+#include "rules/basic/argument-dependent-lookup.h"
 #include "rules/basic/translation-unit.h"
 #include "rules/expression/lambda-escape.h"
 #include "rules/template/templates.h"
@@ -24,6 +25,18 @@ struct Analysis::State {
     const Parser &parser;
     Options options;
     Context context;
+    /* the translation unit's first declarations, analysed before the rest
+       was parsed (leading_declarations) */
+    uint32_t leading = 0;
+    /* a definition made with them (leading_declarations) was ill-formed */
+    bool early_errors = false;
+    bool early_ones_stale = false;
+    /* a #pragma weak or redefine_extname whose entity they do not declare: a
+       unit that does not include the pragma may declare that */
+    bool names_waiting = false;
+    /* what one of them asked for that had no definition: one that the
+       translation unit defines may give another answer */
+    OwnedArray<DeclarationIndex> undefined_early;
 };
 
 /* Context::define_function */
@@ -48,12 +61,9 @@ Analysis::Analysis(const Parser &parser, DiagnosticSink &sink, Options options)
     : state(parser, sink, options)
 {
     Context &context = (*state).context;
-    context.syntax_release = options.release;
     context.define_function = define_function;
     context.define_initializer = define_initializer;
     context.is_trivially_copyable = is_trivially_copyable;
-    context.severities_from(parser.diagnostics);
-    context.after_syntax_errors = parser.diagnostics.error_count != 0;
 }
 
 Analysis::~Analysis() = default;
@@ -73,19 +83,87 @@ static void settle_class_passing(Context &context)
     }
 }
 
-void Analysis::translation_unit()
+void Analysis::leading_declarations(const OwnedArray<NodeIndex> &parsed)
 {
     State &s = *state;
     Context &context = s.context;
+    context.severities_from(s.parser.diagnostics);
+    context.after_syntax_errors = s.parser.diagnostics.error_count != 0;
+    /* (the parser goes on after this step: the views are this step's) */
+    const SyntaxContext syntax(s.parser.tree, s.parser.tokens, s.parser);
+    SyntaxScope views(syntax);
+    analyse_leading_declarations(context, parsed);
+    s.leading = parsed.size();
+    /* [temp.point]/7: the end of the translation unit is a point of
+       instantiation of each specialization used so far; so is where it was
+       used, and here, after that, they are defined once for whatever the
+       translation unit goes on with.  "If two different points of
+       instantiation give a template specialization different meanings
+       according to the one-definition rule" the program is ill-formed, no
+       diagnostic required; compilers take the end's, so leading_missed
+       tells when this one may differ */
+    const uint32_t errors = context.errors();
+    context.early_definitions = true;
+    OwnedArray<DeclarationIndex> undefined;
+    context.collect_undefined(undefined);
+    TemplateRules(context).define_used(false);
+    context.collect_undefined(none_value);
+    context.early_definitions = false;
+    for (DeclarationIndex asked : undefined)
+        if (!context.declaration(asked).is_defined())
+            s.undefined_early.append(asked);
+    context.early_end = context.next_declaration();
+    s.early_errors = context.errors() != errors;
+    s.names_waiting =
+        context.watch() &&
+        (!context.symbol_pragmas_waiting.empty() ||
+         context.symbol_pragmas_read < context.symbol_pragma_count());
+}
+
+void Analysis::watched_by(PrefixWatch &watch)
+{
+    (*state).context.watched_by(watch);
+}
+
+void Analysis::unit_begins(uint32_t token)
+{
+    Context &context = (*state).context;
+    context.leading_early = static_cast<uint32_t>(context.named_early.end() -
+                                                  context.named_early.begin());
+    context.leading_used = context.used_instantiations.size();
+    context.leading_used_variables = context.used_variables.size();
+    (*context.watch())
+        .unit_begins(context.watched_text, context.next_declaration().hashed(),
+                     token);
+}
+
+bool Analysis::leading_missed() const
+{
+    const State &s = *state;
+    return s.early_errors || s.early_ones_stale || s.names_waiting;
+}
+
+void Analysis::translation_unit(Optional<SyntaxRelease &> release)
+{
+    State &s = *state;
+    Context &context = s.context;
+    context.syntax_release = release;
+    context.severities_from(s.parser.diagnostics);
+    context.after_syntax_errors = s.parser.diagnostics.error_count != 0;
     /* the views read the tree as it is now: its arrays must not move while
        this step runs */
     const SyntaxContext syntax(s.parser.tree, s.parser.tokens, s.parser);
     SyntaxScope views(syntax);
     Measurement analysis(s.options.statistics);
     context.translation_unit = SyntaxRef(s.parser.tree.root);
-    analyse_translation_unit(context,
-                             syntax::TranslationUnit(context.translation_unit));
+    analyse_translation_unit(
+        context, syntax::TranslationUnit(context.translation_unit), s.leading);
     end_of_translation_unit(context);
+    s.early_ones_stale = ArgumentDependentLookup::early_ones_stale(context);
+    context.hidings_settled();
+    for (DeclarationIndex asked : s.undefined_early)
+        s.early_ones_stale =
+            s.early_ones_stale || context.declaration(asked).is_defined();
     for (TokenIndex unread : s.parser.unread_attributes)
         context.ill_formed(SyntaxElement::from_token(unread),
                            "ext:gnu_attributes",
@@ -110,6 +188,7 @@ void Analysis::lower(cc::Unit &unit, const char *main_path)
                         "the code of a module unit");
         return;
     }
+    context.lowering_begins();
     settle_class_passing(context);
     BackEnd back_end(unit);
     Lowering lowering(context, back_end);

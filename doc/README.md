@@ -38,6 +38,8 @@ What is open is in [TODO.md](../TODO.md); the source tree is described in [src/R
 - [PLAN-spec-examples.md](PLAN-spec-examples.md): The standard's examples as a conformance suite
 - [PLAN-builtins.md](PLAN-builtins.md): Builtin coverage for C and C++
 - [PLAN-cxx-prefix.md](PLAN-cxx-prefix.md): Sharing a header prefix between C++ files
+- [RESEARCH-header-sharing.md](RESEARCH-header-sharing.md): Sharing header work between C++ files: every attempt, and the next one
+- [PLAN-header-sharing.md](PLAN-header-sharing.md): Header sharing on sema2 (steps HS0-HS6)
 - [PLAN-pch.md](PLAN-pch.md): Precompiled headers with clang's command line
 
 ## Rust front end

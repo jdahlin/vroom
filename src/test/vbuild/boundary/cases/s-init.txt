@@ -1,0 +1,18 @@
+the header included in an initializer
+//--- all.h
+const int t[] = {
+#include "a.h"
+};
+//--- a.h
+1, 2, 3
+//--- u.cpp
+// shared
+int f(int i) {
+    static const int q[] = {
+#include "a.h"
+    };
+    return q[i];
+}
+//--- u0.cpp
+// shared
+int g() { return 4; }

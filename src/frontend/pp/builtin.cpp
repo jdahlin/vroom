@@ -441,6 +441,7 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
     }
     case pp::PpBuiltinBaseFile:
         PP_HEADER_CACHE_REGION_REJECT(p);
+        p->time_or_main_named = true;
         pp::token_string_make(p, t, p->base_file_name,
                               p->base_file_name_length);
         break;
@@ -480,6 +481,7 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
     case pp::PpBuiltinTime:
     case pp::PpBuiltinTimestamp: {
         time_t now = 0;
+        p->time_or_main_named = true;
         if (p->options->has_epoch) {
             now = static_cast<time_t>(p->options->epoch);
         } else {
@@ -631,15 +633,20 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
         pp::token_raw_next(p, &r);
         if (r.kind != lex::LexTokenRightParen)
             PP_ERROR(p, t->loc, "missing ')' after __has_include");
+        if (p->prefix && m->builtin == pp::PpBuiltinHasIncludeNext) [[unlikely]]
+            pp::prefix_asks_next(p);
         {
             const lex::File *hf = pp::include_find(
                 p, fc, buf.data(), n, angled,
                 m->builtin == pp::PpBuiltinHasIncludeNext, &sd, &path, nullptr);
 
-            if (hf && p->options->deps)
-                pp::dependency_add(p, path,
-                                   pp::include_system_kind(
-                                       p, sd)); /* a dependency, as clang's */
+            if (hf) {
+                const uint8_t sys = pp::include_system_kind(p, sd);
+                if (p->options->deps) /* a dependency, as clang's */
+                    pp::dependency_add(p, path, sys);
+                if (p->prefix) [[unlikely]]
+                    pp::prefix_named(p, fc, path, sys);
+            }
             pp::token_number_make(p, t, hf != nullptr);
         }
         break;

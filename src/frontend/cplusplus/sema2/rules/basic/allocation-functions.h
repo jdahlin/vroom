@@ -42,7 +42,9 @@ class AllocationRules
         LookupResult functions;
         bool in_class = false;
     };
-    Analysed<Found> lookup(Name name, Optional<Class> c, Location at);
+    /* (`is_usual`: only the usual deallocation functions are looked for) */
+    Analysed<Found> lookup(Name name, Optional<Class> c, Location at,
+                           bool is_usual = false);
     /* [expr.delete]/9-/10: the usual deallocation function that destroys
        storage of an object of class `c` (or an array of them), or of no
        class type */

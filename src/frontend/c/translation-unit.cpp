@@ -416,7 +416,7 @@ static void tables_init()
 
 /* the tables once in a process, whichever front end is first: a second
    tables_init would change them under a thread that parses */
-static void tables_ready()
+void tables_ready()
 {
     static port::Once once = PORT_ONCE_INIT;
     port::once(&once, cc::tables_init);

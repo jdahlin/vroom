@@ -62,6 +62,8 @@ struct Opts : diag::Options {
     size_t main_len;
     const char *const
         *dirs; /* search path: -iquote dirs, then -I, -isystem, -idirafter */
+    /* or NULL: where each path is added that was looked at and has no file */
+    common::vector<const char *> *absent;
     const char *const *edirs; /* --embed-dir: #embed's search path */
     int nedirs;
     int ndirs, nquote; /* dirs[0..nquote) only for "" includes */
@@ -168,21 +170,75 @@ struct LaterMain {
 };
 bool main_enter(pp::Context *p, const pp::LaterMain &main);
 /*
- * A prefix read once and shared by units on several threads (vbuild): P is
- * opened with #include of it and LaterMain's placeholder, prefix_track()ed,
- * read to the end and left as it is; each unit then opens its own, takes P's
- * state with prefix_share() and goes on with main_enter().  P outlives them.
+ * Files read before the main file that the unit may not include (vbuild's,
+ * Environment::cxx_prefix_watch).  prefix_track, before the first of them:
+ * what each reads, defines and includes is recorded.
  */
 void prefix_track(Context *p);
-void prefix_share(Context *p, const Context *from);
-/* -fcxx-prefix-checked: what the prefix read is hidden until the unit
-   includes it */
+/* what the front end has in effect at the #include that is run now.  The
+   preprocessor adds its own (macros pushed, #pragma diagnostic, whether the
+   file is a system header) */
+struct PrefixWithin {
+    uint64_t in_effect; /* equal numbers: the same */
+    uint32_t tokens;    /* made so far */
+    bool c_linkage;     /* apart: it is nothing to many files */
+    /* the preprocessor's: where the file was found, from which its
+       #include_next goes on */
+    int32_t search_directory = 0;
+};
+struct PrefixAround {
+    PrefixWithin (*within)(void *context);
+    /* the tokens made since `tokens` declare something that has a language
+       linkage */
+    bool (*has_linkage)(void *context, uint32_t tokens);
+    void *context;
+};
+/* from prefix_track on */
+void prefix_around_set(Context *p, const PrefixAround &around);
+/* a file read so far ended with something else in effect than it began */
+bool prefix_unbalanced(const Context *p);
+/* before main_enter: what they did is hidden until the unit includes them */
 void prefix_hide(Context *p);
 bool prefix_hides(const Context *p);
-bool location_is_hidden(const Context *p, uint32_t loc);
+/* the files read so far, as spelled: those prefix_hide hid too */
+void prefix_file_names(const Context *p, common::vector<const char *> *names);
+/* a #pragma push_macro or diagnostic, not undone, is in effect here */
+bool pragmas_in_effect(const Context *p);
+/* a typedef at `loc` is in a namespace or another scope: when its #ifndef's
+   macro is the one another file declares it by, the name is not that one's */
+void prefix_declared_in_scope(const Context *p, uint32_t loc);
 /* the first use of a hidden macro, "" if none */
 const char *prefix_hidden_macro(Context *p);
+/* a macro that a shown file read otherwise than a unit reading the shown
+   files itself reads it, "" if none: defined then by a file that is not
+   shown, or not defined then and defined by a file shown before it */
+const char *prefix_macro_read_otherwise(Context *p);
+/* a hidden file is shown, the unit having included it or a file that
+   includes it: told once for each, in the order the unit reaches them.
+   macros_changed: the unit has by now defined a macro of a name that the
+   file's text has and no hidden file defines.  path_differs: the
+   unit reaches it by another path than it was read by.  within_differs: ...
+   with something else in effect that the file goes by (PrefixWithin).  It
+   gives how many tokens the unit has made by then */
+using PrefixShown = uint32_t (*)(void *context, const char *path,
+                                 bool macros_changed, bool path_differs,
+                                 bool within_differs);
+void prefix_shown_set(Context *p, PrefixShown shown, void *context);
+/* which stretch between two #include lines `loc` is in, of a file that
+   prefix_hide hid; UINT64_MAX: in none */
+uint64_t prefix_section_at(const Context *p, uint32_t loc);
+/* where the unit reaches a prefix_section_at: greater for what it reaches
+   later, the tokens it has made by then in the upper half; UINT64_MAX when
+   it has not */
+uint64_t prefix_order(const Context *p, uint64_t section);
+/* the path of the file `loc` is in when prefix_hide hid it (shown since or
+   not), NULL when it did not */
+const char *prefix_file_at(const Context *p, uint32_t loc);
 unsigned counter_value(const Context *p);
+/* the text so far expanded __DATE__, __TIME__, __TIMESTAMP__ or
+   __BASE_FILE__: it is that of this compile, at this time, of this main
+   file alone */
+bool names_time_or_main(const Context *p);
 /* after main_enter's search path is gone: the unit's own options again */
 void options_restore(pp::Context *p, const pp::Opts *o);
 void pp_close(pp::Context *p);

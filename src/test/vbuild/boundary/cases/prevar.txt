@@ -1,0 +1,91 @@
+a variable declared by the unit before the header
+//--- all.h
+#include "a.h"
+//--- a.h
+#pragma once
+extern const int N;
+extern int M;
+inline int I = 4;
+extern int Th;
+inline int va() { return N + M + I; }
+template <class T> int vt() { return N + M + I + T(); }
+//--- u1.cpp
+// missed
+constexpr int N = 5;
+#include "a.h"
+int f() { return va() + vt<int>(); }
+//--- u2.cpp
+// missed
+extern const int N = 5;
+#include "a.h"
+int f() { return va() + vt<int>(); }
+//--- u3.cpp
+// shared
+extern "C" int M;
+#include "a.h"
+int f() { return va() + vt<int>(); }
+//--- u4.cpp
+// failed
+static int M;
+#include "a.h"
+int f() { return va() + vt<int>(); }
+//--- u5.cpp
+// missed
+extern int M __attribute__((visibility("hidden")));
+#include "a.h"
+int f() { return va() + vt<int>(); }
+//--- u6.cpp
+// missed
+extern inline int I;
+#include "a.h"
+int f() { return va() + vt<int>(); }
+//--- u7.cpp
+// missed
+int M = 7;
+#include "a.h"
+int f() { return va() + vt<int>(); }
+//--- u8.cpp
+// missed
+extern int M asm("mm");
+#include "a.h"
+int f() { return va() + vt<int>(); }
+//--- u9.cpp
+// missed
+extern int M __attribute__((weak));
+#include "a.h"
+int f() { return va() + vt<int>(); }
+//--- u10.cpp
+// missed
+extern int M __attribute__((aligned(64)));
+#include "a.h"
+int f() { return va() + vt<int>(); }
+//--- u11.cpp
+// missed
+extern int M __attribute__((section("ss")));
+#include "a.h"
+int f() { return va() + vt<int>(); }
+//--- u12.cpp
+// missed
+constinit inline const int N = 9;
+#include "a.h"
+int f() { return va() + vt<int>(); }
+//--- u13.cpp
+// shared
+#include "a.h"
+constexpr int N = 5;
+int f() { return va() + vt<int>(); }
+//--- u14.cpp
+// shared
+#include "a.h"
+__attribute__((weak)) extern int M;
+int f() { return va() + vt<int>(); }
+//--- u15.cpp
+// shared
+#include "a.h"
+extern int M asm("mm");
+int f() { return vt<int>(); }
+//--- u16.cpp
+// shared
+#include "a.h"
+inline const int N = 6;
+int f() { return vt<int>() + va(); }

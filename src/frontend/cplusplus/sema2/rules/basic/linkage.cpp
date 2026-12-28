@@ -96,12 +96,15 @@ void LinkageRules::declared(Function function)
 Checked LinkageRules::redeclared(SyntaxElement id, Function earlier)
 {
     Declaration before(earlier);
+    context.declared_again(before, context.location(id));
     /* (/5: "A C language linkage is ignored in determining the language
        linkage of the names of class members", in or outside the class) */
+    bool c = before.has_c_language_linkage();
+    if (before.has_internal_linkage() || c)
+        context.altered_by_first(before);
     if (before.has_internal_linkage() ||
         before.scope().kind() == ScopeKind::Class)
         return done;
-    bool c = before.has_c_language_linkage();
     if (c == context.c_linkage() || (c && !context.cxx_linkage_written()))
         return done;
     Failed failed = context.ill_formed(
@@ -122,7 +125,7 @@ static void c_candidates(const Context &context, Name name,
         (!in_global && !context.c_linkage()))
         return;
     if (!in_global)
-        for (Declaration d : context.lookup_in(global, name))
+        for (Declaration d : context.declared_in(global, name))
             found.append(d);
     for (DeclarationIndex i : context.namespaced_c)
         if (Declaration d = context.declaration(i);

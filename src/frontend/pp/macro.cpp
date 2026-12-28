@@ -37,7 +37,7 @@ static uint32_t macro_hash(const pp::Macro *m)
     return static_cast<uint32_t>(h);
 }
 
-static bool macro_is_same(const pp::Macro *a, const pp::Macro *b)
+VPRIV bool macro_is_same(const pp::Macro *a, const pp::Macro *b)
 {
     if (a->name != b->name || a->kind != b->kind || a->flags != b->flags ||
         a->parameter_count != b->parameter_count ||
@@ -416,7 +416,7 @@ VPRIV void macro_define(pp::Context *p, pp::PpContext *c, uint32_t b,
     if (!p->unused_macros.empty()) [[unlikely]]
         pp::unused_macro_end(p, m->name);
     if (p->prefix) [[unlikely]]
-        pp::prefix_macro_defined(p, m->name);
+        pp::prefix_macro_defined(p, m->name, m);
     pp::macro_define_record(p, m->name, m);
     if (c->type == pp::PpContextFile && c->file_index == p->main_file_index &&
         c->lex_file != &p->builtin_file &&

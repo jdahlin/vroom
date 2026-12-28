@@ -354,19 +354,9 @@ bool handle_assembler_options(Job *job, const char *a, const char *)
 bool handle_dep_target(Job *job, const char *a, const char *t)
 {
     static thread_local std::array<char, 4096> q;
-    size_t k = 0;
-    if (job->dependency_target)
-        k = strlen(q.data());
-    if (k && k + 1 < q.size())
-        q[k++] = ' ';
-    for (; *t && k + 3 < q.size(); t++) {
-        if (a[2] == 'Q' && *t == '$')
-            q[k++] = '$';
-        else if (a[2] == 'Q' && (*t == ' ' || *t == '\t' || *t == '#'))
-            q[k++] = '\\';
-        q[k++] = *t;
-    }
-    q[k] = 0;
+    if (!job->dependency_target)
+        q[0] = 0;
+    depfile_target_add(q.data(), q.size(), t, a[2] == 'Q');
     job->dependency_target = q.data();
     return true;
 }

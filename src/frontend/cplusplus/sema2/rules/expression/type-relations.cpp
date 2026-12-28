@@ -13,6 +13,7 @@
 #include "../class/class-completion.h"
 #include "../class/special-members.h"
 #include "../initialization/initialization.h"
+#include "../overload/implicit-conversion-sequence.h"
 #include "../template/templates.h"
 
 namespace cplusplus::sema2
@@ -245,6 +246,23 @@ ExpressionRules::conversion_of(Location at, Type from, Type to)
     return unrelated(context, [&] {
         return hypothetical(context, at).copy_initialize(to, value);
     });
+}
+
+bool ExpressionRules::may_convert(Location at, Type from, Type to)
+{
+    Expression value = declared_value(context, at, from);
+    bool converts = true;
+    /* (nothing the program depends on: it is asked about its analysis) */
+    context.aside(true);
+    auto judged = unrelated(context, [&]() -> Analysed<Expression> {
+        auto sequence = ConversionSequenceRules(context).implicit(value, to);
+        if (!sequence)
+            return sequence.failure();
+        converts = sequence->form != ConversionSequence::Form::Bad;
+        return value;
+    });
+    context.aside(false);
+    return converts || !judged || !*judged;
 }
 
 /* a non-static data member or an unnamed bit-field, as [class.mem]/22

@@ -80,16 +80,33 @@ static bool corresponds(TemplateRules &templates, Declaration a, Declaration b)
     return same;
 }
 
+static Context::SearchedWith
+searched_by_operator(Context &context, CheckedSpan<const Expression> operands)
+{
+    return ArgumentDependentLookup::searched_operands(context, operands);
+}
+
 /* [impl.clang] (P2468, which clang applies in C++20 too): an operator== is
    no candidate with reversed parameters when an operator!= of the same
    parameters is declared where it is */
 static bool matched_by_not_equal(Context &context, TemplateRules &templates,
-                                 Declaration equal)
+                                 Declaration equal,
+                                 CheckedSpan<const Expression> operands)
 {
+    /* (one of the same parameters is viable for the same operands) */
+    Context::Searching searching;
+    if (context.watch())
+        searching =
+            context.searching_with(searched_by_operator(context, operands));
+    Restore<Context::Searching> searched(context.searching, searching);
     Name name = Name::operator_of(PreprocessingOpOrPunc::ExclamationEqual);
+    const JudgedCandidate judged(context, equal);
     bool matched = false;
     for (Declaration d : context.lookup_in(equal.scope(), name))
-        matched = matched || corresponds(templates, equal, d);
+        if (corresponds(templates, equal, d)) {
+            context.uses(d);
+            matched = true;
+        }
     return matched;
 }
 
@@ -119,7 +136,7 @@ Checked ExpressionRules::consider_operator(OverloadResolution &resolution,
     if (!f || (!member && !of_enumeration_operand(*f, operands.all)))
         return done;
     if (form.reversed && form.name == PreprocessingOpOrPunc::EqualEqual &&
-        matched_by_not_equal(context, templates, d))
+        matched_by_not_equal(context, templates, d, operands.all.span()))
         return done;
     resolution.consider(Candidate{.function = *f,
                                   .rewritten = form.rewritten,
@@ -236,11 +253,13 @@ rewritten_operator(PreprocessingOpOrPunc op)
 
 /* [over.match.oper]/3.2: the unqualified lookup of operator `name`, from
    where the template wrote it in an instantiation */
-Analysed<LookupResult> ExpressionRules::operator_lookup(Location at, Name name)
+Analysed<LookupResult>
+ExpressionRules::operator_lookup(Location at, Name name,
+                                 CheckedSpan<const Expression> operands)
 {
     if (!template_wrote)
-        return operator_lookup(at, name, context.scope(), none_value);
-    auto found = operator_lookup(at, name, template_wrote->scope,
+        return operator_lookup(at, name, operands, context.scope(), none_value);
+    auto found = operator_lookup(at, name, operands, template_wrote->scope,
                                  template_wrote->before);
     if (!found)
         return found.failure();
@@ -249,7 +268,8 @@ Analysed<LookupResult> ExpressionRules::operator_lookup(Location at, Name name)
     auto first = found->first_entry();
     if (!first || !first->is_block_declaration())
         return found;
-    auto made = operator_lookup(at, name, context.scope(), none_value);
+    auto made =
+        operator_lookup(at, name, operands, context.scope(), none_value);
     if (!made)
         return made.failure();
     if (auto here = made->first_entry(); here && here->is_block_declaration())
@@ -260,17 +280,26 @@ Analysed<LookupResult> ExpressionRules::operator_lookup(Location at, Name name)
 /* ... from scope `from`, of the functions declared before `before`, member
    functions ignored */
 Analysed<LookupResult>
-ExpressionRules::operator_lookup(Location at, Name name, Scope from,
-                                 Optional<DeclarationIndex> before)
+ExpressionRules::operator_lookup(Location at, Name name,
+                                 CheckedSpan<const Expression> operands,
+                                 Scope from, Optional<DeclarationIndex> before)
 {
     if (name.operator_token() == PreprocessingOpOrPunc::Equal)
         return LookupResult();
     NameLookup lookup(context);
+    lookup.of_operands(operands);
     lookup.ignore_members();
     if (before)
         lookup.before(*before);
     EnteredScope written_in(context, from);
-    return lookup.unqualified(name, at);
+    if (!context.watch())
+        return lookup.unqualified(name, at);
+    uint32_t written = UINT32_MAX;
+    if (before)
+        written = at.token_number();
+    return ArgumentDependentLookup::found_for(
+        context, lookup, none_value, name, at,
+        searched_by_operator(context, operands), written);
 }
 
 /* [over.match.oper]/3.1: the member candidates, of the first operand's
@@ -459,11 +488,12 @@ ExpressionRules::overloaded_operator(Location at, PreprocessingOpOrPunc op,
                 !made)
                 return made.failure();
     bool searched = primary != PreprocessingOpOrPunc::Equal;
-    auto unqualified = operator_lookup(at, name);
+    auto unqualified = operator_lookup(at, name, operands.span());
     if (!unqualified)
         return unqualified.failure();
     ArgumentDependentLookup dependent(context, name, *unqualified, operands,
                                       searched);
+    dependent.for_operands(operands);
     /* (/3.4: the rewritten candidates' functions, of another name for all
        but == and <=>) */
     Optional<PreprocessingOpOrPunc> rewritten;
@@ -473,13 +503,14 @@ ExpressionRules::overloaded_operator(Location at, PreprocessingOpOrPunc op,
     Name rewritten_name = Name::operator_of(rewritten.value_or(primary));
     LookupResult rewritten_found;
     if (of_another_name) {
-        auto found = operator_lookup(at, rewritten_name);
+        auto found = operator_lookup(at, rewritten_name, operands.span());
         if (!found)
             return found.failure();
         rewritten_found = *found;
     }
     ArgumentDependentLookup rewritten_dependent(
         context, rewritten_name, rewritten_found, operands, of_another_name);
+    rewritten_dependent.for_operands(operands);
     /* (found before the resolution, whose candidates grow) */
     ScratchFrame<Declaration> functions(context.scratch);
     for (Declaration d : *unqualified)

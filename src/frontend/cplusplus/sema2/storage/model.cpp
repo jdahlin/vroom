@@ -1255,7 +1255,43 @@ Location Declaration::where() const
 
 bool Declaration::is_defined() const
 {
-    return home->declarations[slot].defined;
+    const Storage::DeclarationRecord &record = home->declarations[slot];
+    if (home->watch && record.defined &&
+        record.detail.kind() == DeclarationKind::Class) [[unlikely]]
+        tell_defined_asked();
+    if ((home->watch || home->found_undefined) && !record.defined &&
+        record.detail.kind() == DeclarationKind::Class) [[unlikely]]
+        tell_undefined_asked();
+    return record.defined;
+}
+
+void Declaration::tell_undefined_asked() const
+{
+    if (home->watch)
+        (*home->watch)
+            .lacks(
+                {.kind = PrefixSearched::Kind::Definition, .of = slot.hashed()},
+                UINT32_MAX);
+    if (home->found_undefined)
+        (*home->found_undefined).append(slot);
+}
+
+void Declaration::tell_defined_asked() const
+{
+    (*home->watch).asks_defined(watched(), made_from().watched());
+}
+
+PrefixEntity Declaration::watched() const
+{
+    return {.number = slot.hashed(), .token = where().token_number()};
+}
+
+Declaration Declaration::made_from() const
+{
+    Declaration from = *this;
+    while (auto pattern = from.instantiated_from())
+        from = *pattern;
+    return from;
 }
 
 Optional<Namespace> Declaration::as_namespace() const
@@ -2075,11 +2111,17 @@ Location Variable::definition_where() const
 
 Type Variable::type() const
 {
-    return Type::bound(*home, record().type);
+    const Type type = Type::bound(*home, record().type);
+    /* ([basic.types]/6: a declaration after this may complete it) */
+    if (home->watch && type.is_array_of_unknown_bound()) [[unlikely]]
+        Declaration(*this).tell_undefined_asked();
+    return type;
 }
 
 Optional<Expression> Variable::initializer() const
 {
+    if (home->watch && !record().initializer) [[unlikely]]
+        Declaration(*this).tell_undefined_asked();
     return handle<Expression>(*home, record().initializer);
 }
 
@@ -2443,6 +2485,15 @@ bool LookupResult::all_functions() const
     for (Declaration d : *this)
         all = all && (d.as_function() || d.as_template());
     return all;
+}
+
+bool LookupResult::has_function_template() const
+{
+    bool has = false;
+    for (Declaration d : *this)
+        if (auto t = d.as_template())
+            has = has || t->templated() == DeclarationKind::Function;
+    return has;
 }
 
 Optional<Function> LookupResult::only_function() const
@@ -3119,12 +3170,24 @@ Class::DependentBase Class::dependent_base(uint32_t i) const
 BaseList Class::bases() const
 {
     const Storage::ClassRecord &c = record();
+    /* (one that is not complete has none either) */
+    if (home->watch && c.base_count) [[unlikely]]
+        tell_defined_asked();
+    if (home->watch && !c.base_count) [[unlikely]]
+        if (const auto &declared =
+                home->declarations[Declaration(*this).index()];
+            !declared.defined)
+            Declaration(*this).tell_undefined_asked();
+    if (home->found_undefined && !c.base_count) [[unlikely]]
+        (void)is_defined();
     return {*home, c.first_base, c.base_count};
 }
 
 BaseList Class::virtual_bases() const
 {
     const Storage::ClassRecord &c = record();
+    if (home->watch && c.virtual_base_count) [[unlikely]]
+        tell_defined_asked();
     return {*home, c.first_virtual_base, c.virtual_base_count};
 }
 
@@ -3175,8 +3238,22 @@ static Class::BaseSubobjects nonvirtual_subobjects(Class c, Class base)
     return found;
 }
 
-/* (a virtual base's are one set, along however many paths) */
+/* (that `base` is none is what a unit without the class's definition has:
+   that depends on it only when it is one) */
 Class::BaseSubobjects Class::find_base(Class base) const
+{
+    if (!home->watch) [[likely]]
+        return base_subobjects(base);
+    (*home->watch).aside(true);
+    BaseSubobjects found = base_subobjects(base);
+    (*home->watch).aside(false);
+    if (found.count)
+        return base_subobjects(base);
+    return found;
+}
+
+/* (a virtual base's are one set, along however many paths) */
+Class::BaseSubobjects Class::base_subobjects(Class base) const
 {
     BaseSubobjects found = nonvirtual_subobjects(*this, base);
     for (BaseClass shared : virtual_bases()) {

@@ -94,34 +94,6 @@ void pragma_handle(diag::Engine *engine, const char *q, const char *e,
     pragma_state_push(engine, engine->pragma_node_count++, loc);
 }
 
-/* room for pragma_table_max elements in to's memory, the first count of them from's */
-template <typename T>
-static T *pragma_table_copy(const diag::Engine *to, const T *from, size_t count)
-{
-    if (!from)
-        return nullptr;
-    auto *copy = static_cast<T *>(
-        common::region_alloc(to->memory, pragma_table_max * sizeof(T)));
-
-    if (count)
-        memcpy(copy, from, count * sizeof(T));
-    return copy;
-}
-
-void pragma_state_copy(diag::Engine *to, const diag::Engine *from)
-{
-    to->pragma_nodes =
-        pragma_table_copy(to, from->pragma_nodes, from->pragma_node_count);
-    to->pragma_node_count = from->pragma_node_count;
-    to->pragma_transitions = pragma_table_copy(to, from->pragma_transitions,
-                                               from->pragma_transition_count);
-    to->pragma_transition_count = from->pragma_transition_count;
-    to->pragma_state = from->pragma_state;
-    to->pragma_enabling_count = from->pragma_enabling_count;
-    to->pragma_stack_depth = from->pragma_stack_depth;
-    to->pragma_stack = from->pragma_stack;
-}
-
 /* the state at loc: the last transition before it in its file, else the one its file was
    entered in (clang's DiagStateMap) */
 static uint32_t pragma_state_at(const diag::Engine *engine, uint32_t loc)

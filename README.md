@@ -253,6 +253,34 @@ v++ -O2 foo.c -o foo
 
 On arm64 Linux `v++` links programs but no shared libraries (`-shared`) yet. On the other platforms compile with `-c` and link with the system's linker. `v++ --help` lists the options, and `v++ --explain ID` explains many of the diagnostics. For benchmarks use the `release` preset, which makes a faster compiler. [doc/BUILDING.md](doc/BUILDING.md) has the other presets and options.
 
+### Building with vbuild
+
+`vbuild` builds what Ninja builds, from the same `build.ninja`, with the compiler in its own process:
+
+```sh
+vbuild --share-headers
+```
+
+**Header sharing is experimental**, and `vbuild` only chooses headers to share when `--share-headers` asks for it. It analyses the headers that several C++ files have in common once, and compiles each file from there. A file whose result could differ from its own command's is compiled alone. `--verify-shared` compiles every shared file alone as well and compares the two. It needs Linux.
+
+A build ends with a short summary, which `--quiet` leaves out: the wall and CPU time, the largest process, how many files shared headers, what the sharing itself took, and the most frequent reasons why a file did not share. For example, Skia:
+
+```
+vbuild: 551 compiles and 0 other commands in 10.9 s, 40.7 s of CPU time; largest process 263 MB
+vbuild: headers shared by 447 of 551 compiles, 97 tried and compiled alone
+vbuild: sharing took 6 servers, 2.1 s of CPU time, largest 187 MB; 2.5 s more in tries not used
+vbuild: not shared because of searched-before (48), depends-on (20), altered (15), included-within (8)
+```
+
+Cold builds at `-O3` with six jobs, on a loaded x86-64 machine:
+
+| Project | Instructions, plain | Shared | Fewer | Wall time | Files that shared |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Skia (`libskia`) | 1,199 G | 449 G | **2.7×** | 23 s → 11 s | 447 of 551 |
+| Stockfish 17.1 | 85.6 G | 61.4 G | **1.4×** | 1.7 s → 1.4 s | 18 of 23 |
+
+Every object equals the plain compile's. [doc/PLAN-header-sharing.md](doc/PLAN-header-sharing.md) has the rules, more measurements and what is open.
+
 ### Building on Windows
 
 vcc builds with MSVC (`cl`) on Windows x64 with the same commands as on Linux and macOS, from any prompt

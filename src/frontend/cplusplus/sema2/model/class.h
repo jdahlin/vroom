@@ -279,6 +279,7 @@ class Class : public Declaration
         Optional<DeclarationIndex> virtual_base;
     };
     BaseSubobjects find_base(Class base) const;
+    BaseSubobjects base_subobjects(Class base) const; /* find_base, walked */
     /* [class.mi]/4: its virtual base classes, direct and indirect, each
        once, depth first; their offsets are a complete object's */
     BaseList virtual_bases() const;

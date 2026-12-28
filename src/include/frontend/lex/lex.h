@@ -254,6 +254,9 @@ void cache_epoch_advance();
  * it, so that lex_file_get() only lexes.  Never required for correctness.
  */
 void file_prefetch(const char *path, size_t pathlen);
+/* off: file_prefetch does nothing, and starts no thread (a process that
+   forks: a thread is not in the child); on again, as at first */
+void file_prefetch_set(bool on);
 /*
  * Fuzzing and tests: when set, lex_file_get() asks only this (no cache, no file
  * system).  The files it returns must stay valid while a pp uses them.

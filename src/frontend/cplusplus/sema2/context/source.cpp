@@ -58,6 +58,34 @@ bool SourceReader::in_system_header(Location at) const
                                                severities->location_base);
 }
 
+void SourceReader::prefix_declared_in_scope(TokenIndex at) const
+{
+    if (severities && severities->files)
+        severities->files->prefix_declared_in_scope(tokens.location(at) +
+                                                    severities->location_base);
+}
+
+Optional<const char *> SourceReader::prefix_file(TokenIndex at) const
+{
+    if (!severities || !severities->files)
+        return none_value;
+    return severities->files->prefix_file(tokens.location(at) +
+                                          severities->location_base);
+}
+
+uint64_t SourceReader::prefix_section(TokenIndex at) const
+{
+    if (!severities || !severities->files)
+        return UINT64_MAX;
+    return severities->files->prefix_section(tokens.location(at) +
+                                             severities->location_base);
+}
+
+uint64_t SourceReader::prefix_order(uint64_t section) const
+{
+    return severities->files->prefix_order(section);
+}
+
 bool SourceReader::in_system_macro(Location at) const
 {
     return tokens.spelled_in_system_header(at.token);

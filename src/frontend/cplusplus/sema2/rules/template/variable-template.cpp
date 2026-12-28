@@ -248,8 +248,10 @@ Checked VariableTemplateRules::variable_template(
                                       "redefinition of '{}' with a different "
                                       "type: '{}' vs '{}'",
                                       name, type, pattern->type());
-        if (auto array = type.as_array(); array && array->states_bound())
+        if (auto array = type.as_array(); array && array->states_bound()) {
             context.complete_variable_type(*pattern, type);
+            context.gains_definition(*pattern, context.location(meaning.id));
+        }
         if (Checked agrees =
                 same_import(context, *pattern, meaning.effects.symbol,
                             context.location(meaning.id));
@@ -523,6 +525,10 @@ Checked VariableTemplateRules::explicit_variable(
         published.add(of, arguments, *made);
         published.explicitly(*made, Explicitly::Specialized);
     }
+    if (Checked asked =
+            VariableRules(rules).variable_effects(*made, meaning.effects);
+        !asked)
+        return asked;
     if (!defines)
         return done;
     Location at = context.location(meaning.id);
@@ -671,6 +677,7 @@ Checked TemplateRules::initialized_late(Variable used, Location at)
 Analysed<Variable> TemplateRules::instantiate_variable(
     Template of, CheckedSpan<const TemplateArgument> written, Location at)
 {
+    KeptAnswer answer(context);
     Specializations published(context);
     CheckedSpan<const TemplateArgument> kept = written;
     OwnedArray<TemplateArgument> deduced;
@@ -746,6 +753,7 @@ Analysed<Variable> TemplateRules::instantiate_variable(
          .constinit_ = pattern.is_constinit(),
          .thread_ = pattern.thread_storage()});
     published.add(of, written, made);
+    answer.is(made);
     context.instantiated_from(made, pattern);
     /* (a placeholder's type is deduced from the initializer above) */
     context.closures_written_in(closures, made, 0);

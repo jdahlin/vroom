@@ -1,0 +1,37 @@
+... and an explicit one, after the implicit instantiation
+//--- all.h
+#include "a.h"
+#include "b.h"
+#include "c.h"
+//--- b.h
+#pragma once
+inline __attribute__((noinline)) int ua() { return sizeof(Y); }
+//--- a.h
+#pragma once
+template <class T> struct X {
+    int a;
+};
+template <class T> int pv = 1;
+using Y = X<int *>;
+template <class T> struct O {
+    using P = X<T>;
+};
+//--- c.h
+#pragma once
+inline __attribute__((noinline)) int uc() { return sizeof(O<int>::P); }
+//--- u1.cpp
+// missed
+#include "a.h"
+template <class T> struct X<T *> {
+    long a[4];
+};
+#include "b.h"
+int f() { return ua(); }
+//--- u2.cpp
+// failed
+#include "a.h"
+template <> struct X<int> {
+    long a[4];
+};
+#include "c.h"
+int f() { return uc(); }

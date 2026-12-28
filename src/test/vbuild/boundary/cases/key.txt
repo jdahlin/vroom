@@ -1,0 +1,35 @@
+key functions, inline in the unit
+//--- all.h
+#include "a.h"
+//--- a.h
+#pragma once
+struct K {
+    virtual int a();
+    virtual int b();
+};
+inline int uk(K *k) { return k->a(); }
+struct K2 {
+    virtual int a();
+};
+//--- u1.cpp
+// shared
+#include "a.h"
+int K::a() { return 1; }
+int K::b() { return 2; }
+//--- u2.cpp
+// shared
+#include "a.h"
+inline int K::a() { return 1; }
+int K::b() { return 2; }
+//--- u3.cpp
+// shared
+#include "a.h"
+inline int K2::a() { return 1; }
+int f() {
+    K2 k;
+    return k.a();
+}
+//--- u4.cpp
+// shared
+#include "a.h"
+int f() { return sizeof(K); }

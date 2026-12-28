@@ -252,6 +252,7 @@ Symbol Lowering::vtt_symbol(Class c)
 /* the class's tables where its key function is defined */
 void Lowering::define_tables(Class c)
 {
+    context.uses(c);
     if (context.microsoft_layout()) {
         (void)function_table_symbols(c);
         (void)base_table_symbols(c);

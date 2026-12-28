@@ -202,8 +202,6 @@ struct Engine {
 void engine_open(Engine *engine, const Options *options,
                  const SourceMap *source, void *source_context,
                  common::Region *memory);
-/* `to` begins with the #pragma diagnostic state of `from` */
-void pragma_state_copy(Engine *to, const Engine *from);
 
 /* ---------------- reporting ---------------- */
 
@@ -328,8 +326,9 @@ const uint32_t *warning_enabled_count_reference(const Engine *engine);
 
 /* ---------------- the end of a unit ---------------- */
 
-/* a fatal error reported from here on returns instead of ending the job */
-void fatal_returns_set(Engine *engine);
+/* a fatal error reported from here on returns instead of ending the job
+   (`returns`), or ends it again */
+void fatal_returns_set(Engine *engine, bool returns = true);
 /* a record still waiting for its notes, rendered now */
 void pending_text_flush(Engine *engine);
 /* the end of the unit's diagnostics: the last JSON record, the SARIF log (summary_print calls it) */

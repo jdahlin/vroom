@@ -1,0 +1,27 @@
+a function declared by a typedef
+//--- all.h
+#include "a.h"
+//--- a.h
+#pragma once
+typedef int fn(int);
+struct M {
+    fn m;
+    static fn s;
+    fn *p;
+};
+typedef fn *pf;
+//--- u.cpp
+// missed
+extern "C" {
+#include "a.h"
+fn ext;
+}
+pf q = ext;
+void tk(pf) {}
+void z() {
+    tk(q);
+    M::s(1);
+}
+//--- u0.cpp
+// shared
+#include "all.h"

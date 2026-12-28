@@ -96,6 +96,7 @@ Checked TemplateRules::defaulted_validly(Function used)
 
 Checked TemplateRules::define(Function used)
 {
+    KeptAnswer answer(context, used);
     if (Checked known = exception_needed(used); !known)
         return known;
     if (used.body() || used.is_deleted())
@@ -217,6 +218,9 @@ void TemplateRules::define_constructed_members(uint32_t &next)
     /* (a body defined may make more) */
     while (next < context.constructed_count()) {
         ConstructedClass made = context.constructed(next++);
+        /* (the unit makes no object of a class it does not have) */
+        if (context.is_beyond_unit(made.class_))
+            continue;
         /* [class.dtor]/16: its virtual destructor calls it */
         if (auto freed = made.class_.deallocation(); freed && freed->function)
             (void)use(*freed->function, made.at);
@@ -521,7 +525,7 @@ void TemplateRules::undefined_instantiation(Declaration entity, Location at)
         context.note(from->where(), "explicit instantiation refers here");
 }
 
-void TemplateRules::define_used()
+void TemplateRules::define_used(bool at_end)
 {
     /* (each definition may use others, and make objects of other classes) */
     uint32_t next = 0;
@@ -535,7 +539,7 @@ void TemplateRules::define_used()
             Restore<uint32_t> within(context.defining_use, next);
             if (auto variable = entity.as_variable()) {
                 (void)define(*variable);
-                if (used.required && !variable->is_defined())
+                if (at_end && used.required && !variable->is_defined())
                     undefined_instantiation(entity, used.at);
                 continue;
             }
@@ -549,7 +553,8 @@ void TemplateRules::define_used()
                     note_requested(context.declaration(by.function), by.at);
                     outer = by.within;
                 }
-            if (defined && used.required && !entity.as_function()->body())
+            if (at_end && defined && used.required &&
+                !entity.as_function()->body())
                 undefined_instantiation(entity, used.at);
         }
         define_constructed_members(next_class);
@@ -661,7 +666,9 @@ void TemplateRules::analyse_waiting(Function pattern)
     /* (before its analysis: an instantiation within it may read it) */
     context.waited_bodies.try_emplace(pattern.index().hashed(), waiting.next);
     Restore<Optional<Context::WaitedBody>> analysing(
-        context.waiting_body, Context::WaitedBody{.next = waiting.next});
+        context.waiting_body,
+        Context::WaitedBody{.next = waiting.next,
+                            .token = waiting.at.token_number()});
     DefinitionApart apart(context);
     /* (it is no part of the body whose instantiation needs it) */
     Restore<Optional<Function>> instantiated(context.body_instantiated,
@@ -785,7 +792,7 @@ bool TemplateRules::of_class_with_packs(Function used)
     for (Optional<Class> in = region.owner()->as_class(); in;) {
         Declaration declared(*in);
         Scope outer = declared.scope().outside_template_parameters();
-        for (Declaration d : context.lookup_in(outer, declared.name()))
+        for (Declaration d : context.declared_in(outer, declared.name()))
             if (auto t = d.as_template())
                 for (TemplateParameter parameter : t->parameters())
                     if (parameter.pack)
@@ -825,7 +832,7 @@ bool TemplateRules::kept_arguments(Template sibling, Function kept,
 bool TemplateRules::kept_constraints_hold(Template sibling, Function kept)
 {
     Template pattern = kept.specialization()->of();
-    for (Declaration d : context.lookup_in(sibling.scope(), pattern.name())) {
+    for (Declaration d : context.declared_in(sibling.scope(), pattern.name())) {
         Optional<Declaration> from = d.instantiated_from();
         if (!d.as_template() || !from || !(*from == Declaration(pattern)))
             continue;
@@ -962,6 +969,7 @@ Checked TemplateRules::define(Variable used)
 
 Checked TemplateRules::instantiate_definition(Variable used, Variable pattern)
 {
+    KeptAnswer answer(context, used);
     ImmediateAccess immediate(context);
     Location at = pattern.where();
     Optional<Declaration> owner = used.scope().owner();
@@ -1863,6 +1871,7 @@ TemplateRules::default_argument(Template of, uint32_t i,
         return Optional<TemplateArgument>();
     if (parameter.default_refused)
         return context.refused_quietly();
+    context.uses_default(parameter);
     /* [temp.deduct]/8: "Access checking is done as part of the substitution
        process", also in a declaration whose own names' access waits
        ([class.access]/6) */
@@ -2060,7 +2069,12 @@ Checked TemplateRules::complete(Class c)
     if ((!specialization && !member_pattern) ||
         c.explicitly() == Explicitly::Specialized)
         return done;
-    switch (c.instantiation()) {
+    Instantiation before = c.instantiation();
+    /* (one that found no definition is kept by nothing: asked again) */
+    if (context.watch() && before != Instantiation::NotBegun &&
+        before != Instantiation::Used)
+        (*context.watch()).uses_answer(Declaration(c).index().hashed());
+    switch (before) {
     case Instantiation::Defining:
     case Instantiation::Defined:
         return done;
@@ -2072,6 +2086,7 @@ Checked TemplateRules::complete(Class c)
     case Instantiation::Used:
         break;
     }
+    KeptAnswer answer(context);
     Optional<Class> pattern = member_pattern;
     Optional<Specialization> with;
     if (specialization) {
@@ -2090,6 +2105,7 @@ Checked TemplateRules::complete(Class c)
         matching.instantiation(c, Instantiation::NotBegun);
         if (!partial && partial.failure().why == Failure::Diagnosed) {
             matching.instantiation(c, Instantiation::Diagnosed);
+            answer.is(c);
             context.note(needed_at.value_or(c.where()),
                          "in instantiation of template class '{}' requested "
                          "here",
@@ -2136,6 +2152,7 @@ Checked TemplateRules::complete(Class c)
     DefinitionApart apart(context);
     Specializations published(context);
     published.instantiation(c, Instantiation::Defining);
+    answer.is(c);
     Class(c).instantiate_from(context, *pattern, with);
     Substitution substitution(context, pattern->where());
     (void)enclose(c, substitution);
@@ -2291,7 +2308,7 @@ Checked TemplateRules::instantiate_friends(Substitution &substitution,
         if (!earlier && !function->trailing_requires_clause()) {
             ParameterList list = context.parameter_list(*parameters);
             for (Declaration d :
-                 context.lookup_in(function->scope(), function->name()))
+                 context.declared_in(function->scope(), function->name()))
                 if (auto visible = d.as_function();
                     visible && !visible->specialization() &&
                     visible->parameters() == list)

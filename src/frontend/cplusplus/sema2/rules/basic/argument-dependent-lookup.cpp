@@ -4,6 +4,7 @@
  * (expression/function-call.cpp), which had it from sema/'s.
  */
 #include "argument-dependent-lookup.h"
+#include "../expression/expressions.h"
 #include "../template/templates.h"
 
 namespace cplusplus::sema2
@@ -150,18 +151,33 @@ void ArgumentDependentLookup::associate(Type type)
    function templates are ignored." */
 void ArgumentDependentLookup::associate_class(Class c, bool base)
 {
+    /* (one without a definition so far: next records what it may add) */
+    const auto undefined = context.undefined_collected();
+    if (!c.specialization())
+        context.collect_undefined(none_value);
     /* [temp.inst]/2: its bases and friends are associated (a failure is
        reported there; the lookup goes on without them) */
     (void)TemplateRules(context).complete(c);
     /* (a class met as a base class before: the class it is a member of is
        associated now) */
     if (!with_bases.insert(c.index())) {
+        context.collect_undefined(undefined);
         if (!base)
             associate_namespace_of(c);
         return;
     }
     namespaces.add(c.members());
-    for (BaseClass of : c.bases())
+    if (context.watch() && !base)
+        direct.add(c.members());
+    /* (a unit that does not define the class has it without bases: that
+       tells only when something is found through one, see next) */
+    context.aside(true);
+    BaseList bases = c.bases();
+    context.aside(false);
+    context.collect_undefined(undefined);
+    if (context.watch() && bases.begin() != bases.end())
+        derived.append(c);
+    for (BaseClass of : bases)
         associate_class(of.base, true);
     associate_namespace_of(c, base);
 }
@@ -174,11 +190,16 @@ void ArgumentDependentLookup::associate_namespace_of(Declaration entity,
 {
     Scope region = entity.scope();
     if (auto owner = region.owner(); owner && !base)
-        if (auto member_of = owner->as_class())
+        if (auto member_of = owner->as_class()) {
             namespaces.add(member_of->members());
+            if (context.watch())
+                direct.add(member_of->members());
+        }
     while (region.kind() != ScopeKind::Namespace)
         region = *region.enclosing();
     NameLookup::associated_namespace(region, namespaces);
+    if (context.watch() && !base)
+        NameLookup::associated_namespace(region, direct);
 }
 
 /* [basic.lookup.argdep]/2: a class template specialization's associated
@@ -207,6 +228,8 @@ void ArgumentDependentLookup::associate_arguments(Specialization list)
             while (region.kind() != ScopeKind::Namespace)
                 region = *region.enclosing();
             NameLookup::associated_namespace(region, namespaces);
+            if (context.watch())
+                NameLookup::associated_namespace(region, direct);
         }
     }
 }
@@ -237,8 +260,274 @@ bool ArgumentDependentLookup::found_before(Declaration d)
     return met_before(d);
 }
 
+void ArgumentDependentLookup::for_operands(
+    const ScratchFrame<Expression> &operands)
+{
+    if (!context.early_definitions && !context.watch())
+        return;
+    operand_count = operands.size();
+    operand_types = told_operands(context, operands.span());
+    if (context.watch())
+        with =
+            context.searched_with(searched_operands(context, operands.span()));
+}
+
+void ArgumentDependentLookup::for_call(
+    const ScratchFrame<Expression> &arguments)
+{
+    if (context.watch())
+        with =
+            context.searched_with(searched_by_call(context, arguments.span()));
+}
+
+Context::SearchedWith ArgumentDependentLookup::searched_by_call(
+    Context &context, CheckedSpan<const Expression> operands)
+{
+    Context::SearchedWith searched = searched_operands(context, operands);
+    searched.is_call = true;
+    for (Expression operand : operands)
+        searched.waits = searched.waits || operand.is_type_dependent();
+    return searched;
+}
+
+Analysed<LookupResult> ArgumentDependentLookup::found_for(
+    Context &context, NameLookup &lookup, Optional<Scope> qualified, Name name,
+    Location at, Context::SearchedWith operands, uint32_t from)
+{
+    Restore<Context::Searching> searched(
+        context.searching, context.searching_with(operands, from));
+    auto found = found_in(lookup, qualified, name, at);
+    if (!found || found->empty() || operands.waits)
+        return found;
+    bool may = false;
+    context.aside(true);
+    for (Declaration d : *found)
+        may = may || context.may_match(d, operands);
+    context.aside(false);
+    if (!may)
+        return found;
+    operands.ends = found->begin().entry().scope().index();
+    context.searching = context.searching_with(operands, from);
+    return found_in(lookup, qualified, name, at);
+}
+
+Analysed<LookupResult>
+ArgumentDependentLookup::found_in(NameLookup &lookup, Optional<Scope> qualified,
+                                  Name name, Location at)
+{
+    if (qualified)
+        return lookup.in_namespace(*qualified, name, at);
+    return lookup.unqualified(name, at);
+}
+
+Context::SearchedWith ArgumentDependentLookup::searched_operands(
+    Context &context, CheckedSpan<const Expression> operands)
+{
+    Context::SearchedWith searched = {.count = operands.size()};
+    /* (what is asked to tell it is no question of the unit's) */
+    context.aside(true);
+    const auto told = told_operands(context, operands);
+    context.aside(false);
+    uint32_t i = 0;
+    for (Expression operand : operands) {
+        if (i == told.size())
+            break;
+        /* (a value of no class type too: what one converts to is not told
+           apart, Context::may_match) */
+        const Type type = operand.type();
+        if (told[i])
+            searched.operands[i] = told[i]->stored();
+        else if (operand.kind() != ExpressionKind::OverloadSet &&
+                 operand.kind() != ExpressionKind::BracedList &&
+                 (type.is_arithmetic() || type.as_pointer()))
+            searched.operands[i] = type.stored();
+        i++;
+    }
+    return searched;
+}
+
+std::array<Optional<Type>, 2>
+ArgumentDependentLookup::told_operands(Context &context,
+                                       CheckedSpan<const Expression> operands)
+{
+    std::array<Optional<Type>, 2> told = {};
+    uint32_t i = 0;
+    for (Expression operand : operands) {
+        if (i == told.size())
+            break;
+        Type type = operand.type();
+        /* (0 is a null pointer constant too, [conv.ptr]/1; a string literal
+           converts as no other array, a set of functions as none) */
+        bool is_told = operand.kind() != ExpressionKind::OverloadSet &&
+                       operand.kind() != ExpressionKind::BracedList;
+        if (auto c = type.as_class())
+            is_told = is_told && Declaration(*c).is_defined();
+        else if (!type.as_enumeration())
+            is_told = is_told && operand.is_lvalue() && !type.as_array() &&
+                      !type.as_function_type();
+        if (is_told && operand.is_lvalue())
+            type = context.reference_to(type, true);
+        if (is_told)
+            told[i] = type;
+        i++;
+    }
+    return told;
+}
+
+/* `c` is a specialization of `of`, or derived from one
+   ([temp.deduct.call]/4.3) */
+static bool is_made_of(Class c, Template of)
+{
+    auto made = c.specialization();
+    bool is_one = made && made->of() == of;
+    for (BaseClass base : c.bases())
+        is_one = is_one || is_made_of(base.base, of);
+    return is_one;
+}
+
+/* whether an operand of type `from` may be an argument for a parameter of
+   type `to` */
+static bool may_reach(Context &context, Optional<Type> from, Type to,
+                      Location at)
+{
+    if (!from)
+        return true;
+    if (!to.is_dependent())
+        return ExpressionRules(context).may_convert(at, *from, to);
+    if (auto reference = to.as_reference())
+        to = reference->referred();
+    if (to.as_array())
+        return true;
+    auto written = to.unqualified().as_dependent_specialization();
+    if (!written)
+        return true;
+    /* (deduced from the operand's own type, not from what it converts to) */
+    Template of = context.specialization(*written).of();
+    if (of.parameter_position() || !of.pattern() || !of.pattern()->as_class())
+        return true;
+    auto c = from->without_reference().as_class();
+    return c && is_made_of(*c, of);
+}
+
+/* `d` may be a viable function ([over.match.viable]) for the operands, in
+   their order or as a rewritten candidate in the other
+   ([over.match.oper]/3.4.4) */
+static bool may_be_viable(Context &context, Declaration d,
+                          const Context::EarlyLookup &searched)
+{
+    auto f = d.as_function();
+    if (auto t = d.as_template(); t && t->pattern())
+        f = t->pattern()->as_function();
+    if (!f)
+        return true;
+    ScratchFrame<Type> parameters(context.scratch);
+    for (Parameter parameter : f->parameters())
+        parameters.append(parameter.type);
+    const uint32_t count = parameters.size();
+    if (!searched.operand_count || count != searched.operand_count)
+        return true;
+    const Location at = d.where();
+    bool in_order = true;
+    bool reversed = count == 2;
+    for (uint32_t i = 0; i < count; i++) {
+        in_order = in_order &&
+                   may_reach(context, searched.operands[i], parameters[i], at);
+        reversed = reversed && may_reach(context, searched.operands[1 - i],
+                                         parameters[i], at);
+    }
+    return in_order || reversed;
+}
+
+/* the class of `searched`, which had no definition then, has one now that
+   gives the lookup something: a friend of its own or of a base class, or a
+   function of a base class's namespace */
+static bool gives_since(Context &context, Class c, Scope around,
+                        const Context::EarlyLookup &searched)
+{
+    if (!c.is_defined())
+        return false;
+    auto friends = c.first_friend();
+    while (auto hidden = context.next_hidden_friend(searched.name, friends))
+        if (may_be_viable(context, *hidden, searched))
+            return true;
+    Scope region = Declaration(c).scope();
+    while (region.kind() != ScopeKind::Namespace)
+        region = *region.enclosing();
+    if (region.index() != around.index())
+        for (Declaration d : context.declared_in(region, searched.name))
+            if (may_be_viable(context, d, searched))
+                return true;
+    for (BaseClass of : c.bases())
+        if (gives_since(context, of.base, around, searched))
+            return true;
+    return false;
+}
+
+bool ArgumentDependentLookup::early_ones_stale(Context &context)
+{
+    if (!context.early_end)
+        return false;
+    uint32_t number = 0;
+    for (const Context::EarlyLookup &searched : context.early_lookups) {
+        bool is_stale = false;
+        Scope region = context.scope_at(searched.region);
+        if (region.kind() == ScopeKind::Class) {
+            Scope around = region;
+            while (around.kind() != ScopeKind::Namespace)
+                around = *around.enclosing();
+            is_stale = gives_since(context, *region.owner()->as_class(), around,
+                                   searched);
+            region = around;
+        }
+        for (Declaration d : context.declared_in(region, searched.name))
+            is_stale = is_stale || (!d.index().precedes(*context.early_end) &&
+                                    may_be_viable(context, d, searched));
+        if (is_stale && !context.watch())
+            return true;
+        /* (the unit may not have what looked it up) */
+        if (is_stale)
+            (*context.watch()).finds_since(number);
+        number++;
+    }
+    return false;
+}
+
+void ArgumentDependentLookup::record_undefined(Scope of_class)
+{
+    if (!context.early_definitions)
+        return;
+    const auto undefined = context.undefined_collected();
+    context.collect_undefined(none_value);
+    context.aside(true);
+    const bool is_defined = of_class.owner()->is_defined();
+    context.aside(false);
+    context.collect_undefined(undefined);
+    if (is_defined)
+        return;
+    context.early_lookups.append({.region = of_class.index(),
+                                  .name = name,
+                                  .operand_count = operand_count,
+                                  .operands = operand_types});
+    if (context.watch())
+        (*context.watch()).looks_up(context.early_lookups.size() - 1);
+}
+
+/* the next declaration is found in `region`: perhaps only because these
+   classes are defined */
+void ArgumentDependentLookup::found_in(Scope region)
+{
+    if (derived.empty() || !direct.add(region))
+        return;
+    for (Class c : derived)
+        (void)c.bases();
+}
+
 Optional<Declaration> ArgumentDependentLookup::next()
 {
+    const Name equal = Name::operator_of(PreprocessingOpOrPunc::EqualEqual);
+    Restore<Context::Searching> searched_so(
+        context.searching,
+        {.with = with, .depth = context.instantiation_depth});
     for (;;) {
         /* [basic.lookup.argdep]/4.3: "Any namespace-scope friend functions
            or friend function templates ([class.friend]) declared in classes with reachable
@@ -249,6 +538,7 @@ Optional<Declaration> ArgumentDependentLookup::next()
             if (auto hidden = context.next_hidden_friend(name, friend_at)) {
                 if (found_before(Declaration(*hidden)))
                     continue;
+                found_in(befriending->members());
                 return Declaration(*hidden);
             }
             befriending = none_value;
@@ -258,9 +548,33 @@ Optional<Declaration> ArgumentDependentLookup::next()
                 return none_value;
             Scope region = namespaces[searched++];
             if (region.kind() == ScopeKind::Class) {
+                record_undefined(region);
                 befriending = region.owner()->as_class();
                 friend_at = befriending->first_friend();
                 break;
+            }
+            /* (a search of the same namespace for the same name again
+               tells nothing new) */
+            const Context::EarlyLookup searching = {.region = region.index(),
+                                                    .name = name,
+                                                    .operand_count =
+                                                        operand_count,
+                                                    .operands = operand_types};
+            if (context.early_definitions &&
+                (context.early_lookups.empty() ||
+                 context.early_lookups.back() != searching))
+                context.early_lookups.append(searching);
+            if (context.early_definitions && context.watch())
+                (*context.watch()).looks_up(context.early_lookups.size() - 1);
+            /* (overloaded-operators.cpp, matched_by_not_equal) */
+            Context::EarlyLookup unequal = searching;
+            unequal.name =
+                Name::operator_of(PreprocessingOpOrPunc::ExclamationEqual);
+            if (context.early_definitions && name == equal) {
+                context.early_lookups.append(unequal);
+                if (context.watch())
+                    (*context.watch())
+                        .looks_up(context.early_lookups.size() - 1);
             }
             at = context.lookup_in(region, name).begin();
         }
@@ -272,8 +586,10 @@ Optional<Declaration> ArgumentDependentLookup::next()
         if (auto limit = context.namespace_limit(none_value);
             limit && !d.index().precedes(*limit))
             continue;
-        if ((d.as_function() || d.as_template()) && !found_before(d))
+        if ((d.as_function() || d.as_template()) && !found_before(d)) {
+            found_in(namespaces[searched - 1]);
             return d;
+        }
     }
 }
 

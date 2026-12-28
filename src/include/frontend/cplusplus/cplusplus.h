@@ -1120,6 +1120,11 @@ class SourceFiles
     VisibilityPragma visibility_pragma;
     OwnedArray<VisibilityPragma> visibility_stack;
     uint32_t visibility_pushes = 0;
+    /* one of the pragmas above is in effect, or pushed and not popped, or
+       leaves its mark on the whole unit */
+    bool pragmas_in_effect() const;
+    /* what they have in effect, and what each open push would give back */
+    uint64_t pragmas_hash() const;
     /* [ext:gnu_pragmas] #pragma weak and redefine_extname, in order */
     OwnedArray<SymbolPragma> symbol_pragmas;
     /* text that is not a file: the predefined macros, the command line's,
@@ -1137,6 +1142,15 @@ class SourceFiles
        one, or a line marker's flag 3 made the lines after it one ([GNU cpp
        manual 9, Preprocessor Output]) */
     bool in_system_header(SourceLocation location) const;
+    /* pp::prefix_file_at: the path of the file `location` is in when it is
+       one of those before a boundary, hidden from the unit until it
+       includes them; else none */
+    Optional<const char *> prefix_file(SourceLocation location) const;
+    /* pp::prefix_declared_in_scope */
+    void prefix_declared_in_scope(SourceLocation location) const;
+    /* pp::prefix_section_at, pp::prefix_order */
+    uint64_t prefix_section(SourceLocation location) const;
+    uint64_t prefix_order(uint64_t section) const;
     /* not a header's nor the predefines' */
     bool in_main_file(SourceLocation location) const;
     /* a line marker at location, its flags 3 or not */

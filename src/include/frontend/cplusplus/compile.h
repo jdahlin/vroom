@@ -6,6 +6,7 @@
  * frontend/cplusplus, lowered to VIR (sema2/lower/) and compiled by the
  * code generator.
  */
+#include "frontend/cplusplus/prefix-fact.h"
 #include "frontend/cplusplus/c-front-end.h"
 
 #ifdef __cplusplus
@@ -39,6 +40,31 @@ struct CplusplusCompileOptions {
     const char *const *embed_directories;
     int embed_directory_count;
     int preprocessed_input; /* the main file is a .i or .ii */
+    /* the boundary (doc/PLAN-header-sharing.md, I1), or NULL.  The
+       preprocessor p was opened without the main file (main_src "",
+       main_len 0), so its tokens end after the predefines and the -include
+       files.  Their declarations are parsed and analysed, then this is
+       called once, with the analysis at rest and the main file not opened:
+       it may name another main file in *path (which is then read from
+       there, not from `text`), and give lines of #define and #undef in
+       *definitions, which are run before it.  The translation unit goes on
+       with that file.  What the compile gives is that of the same command
+       line without a boundary */
+    void (*boundary)(void *context, const char **path,
+                     const char **definitions);
+    void *boundary_context;
+    /* set when that does not hold, and the unit is to be compiled without a
+       boundary: before the call when it holds for no main file (an error in
+       a template definition made for the -include files), else by the end
+       of the compile, which then fails without an output (the main file
+       declares what such a definition would have found).  Not NULL when
+       there is a boundary */
+    bool *boundary_missed;
+    /* with boundary, or NULL: the unit may not include the -include files
+       itself, and what it reaches and depends on of them is told
+       (frontend/cplusplus/prefix-fact.h).  The files it does not reach are no
+       dependencies of the compile */
+    cplusplus::PrefixWatch *prefix_watch;
 };
 
 /* the C preprocessor's __has_* queries of a C++ unit answered as the front

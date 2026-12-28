@@ -72,7 +72,12 @@ static bool is_known(const OwnedArray<Declaration> &out, uint32_t own,
 Checked UserConversionRules::visible(Class c, OwnedArray<Declaration> &out)
 {
     BaseConversions known;
-    return visible(c, out, known);
+    Checked found = visible(c, out, known);
+    /* (a unit that does not define the class has it without any: it depends
+       on the definition when there is one) */
+    if (context.watch() && !out.empty())
+        context.uses_defined(c);
+    return found;
 }
 
 Checked UserConversionRules::visible(Class c, OwnedArray<Declaration> &out,
@@ -91,7 +96,10 @@ Checked UserConversionRules::visible(Class c, OwnedArray<Declaration> &out,
          context.lookup_in(c.members(), Name::conversion_function()))
         out.append(d);
     uint32_t own = out.size();
-    for (BaseClass base : c.bases()) {
+    context.aside(true);
+    BaseList bases = c.bases();
+    context.aside(false);
+    for (BaseClass base : bases) {
         DeclarationIndex index = base.base.index();
         if (known.without.contains(index))
             continue;

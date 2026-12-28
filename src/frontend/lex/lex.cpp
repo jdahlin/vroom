@@ -3096,12 +3096,21 @@ static void prefetch_threads_start()
     }
 }
 
+static std::atomic<bool> prefetch_off;
+
+void file_prefetch_set(bool on)
+{
+    lex::prefetch_off.store(!on, std::memory_order_relaxed);
+}
+
 void file_prefetch(const char *path, size_t len)
 {
     static port::Once once = PORT_ONCE_INIT;
     bool ins = false;
     lex::CacheEntry *e = nullptr;
 
+    if (lex::prefetch_off.load(std::memory_order_relaxed))
+        return;
 #ifdef __EMSCRIPTEN__
     return; /* no threads: the reader loads the file itself */
 #endif

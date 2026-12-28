@@ -200,8 +200,8 @@ Analysed<Function> FunctionDefinitionRules::function_defined(
        outside it with a head of its own */
     if (place.heads) {
         bool templated = false, plain = false;
-        for (Declaration d : context.lookup_in(context.scope(),
-                                               rules.declared_name(*meaning))) {
+        for (Declaration d : context.declared_in(
+                 context.scope(), rules.declared_name(*meaning))) {
             templated = templated || d.as_template();
             plain = plain || d.as_function();
         }
@@ -914,6 +914,9 @@ Analysed<Statement> FunctionDefinitionRules::function_body(
         Function(*defined).await_body(context, placeholder);
         return placeholder;
     }
+    /* (what its other declarations gave it, the definition has) */
+    if (defined && !Declaration(*defined).instantiated_from())
+        context.uses(*defined);
     /* (written_signature reads the declarator this body is of) */
     if (defined)
         context.open_definitions.append(

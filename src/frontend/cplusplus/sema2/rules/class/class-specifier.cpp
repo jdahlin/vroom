@@ -881,7 +881,7 @@ ClassRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
                                     written.identifier(), *key, false);
         if (!declared)
             return declared.failure();
-        if (declared->is_defined() && effects.symbol.alignas_)
+        if (effects.symbol.alignas_ && declared->is_defined())
             if (Checked same = same_alignment(written, *declared, effects);
                 !same)
                 return same.failure();
@@ -895,7 +895,15 @@ ClassRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
             return same.failure();
         if (!(effects.symbol == SymbolAttributes()))
             declared->add_symbol_attributes(context, effects.symbol);
-        if (!declared->is_defined()) {
+        /* (asked only when there is something to add: a unit that names the
+           class alone may not have its definition) */
+        SymbolAttributes placed = declared->symbol_attributes();
+        placed.displacement = displacement(written.identifier(), *declared);
+        bool adds =
+            !(placed == declared->symbol_attributes()) ||
+            context.pragma_visibility(context.location(written.identifier())) !=
+                SymbolVisibility::Unsaid;
+        if (adds && !declared->is_defined()) {
             note_displacement(written.identifier(), *declared);
             declared->add_pragma_visibility(
                 context, context.location(written.identifier()));
@@ -1174,6 +1182,11 @@ static Analysed<Class> class_named(Context &context, SyntaxElement key_at,
     }
     if (context.scope().is_block())
         context.declared_again(*earlier);
+    else
+        context.declared_again(*earlier, context.location(id));
+    if (definition)
+        context.declared_again(*earlier, context.location(id),
+                               PrefixWatch::Again::Defines);
     if (Checked again = redeclared_in_module(context, id, *earlier); !again)
         return again.failure();
     return *earlier;

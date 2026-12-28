@@ -1,0 +1,37 @@
+an explicit instantiation declaration that the unit does not have
+//--- all.h
+#include "b.h"
+#include "a.h"
+//--- b.h
+#pragma once
+template <class T> struct ET {
+    int m();
+    static int s;
+};
+template <class T> int ET<T>::m() { return 4; }
+template <class T> int ET<T>::s = 3;
+inline int ue() { return ET<int>().m() + ET<int>::s; }
+//--- a.h
+#pragma once
+extern template struct ET<int>;
+//--- u1.cpp
+// missed
+#include "b.h"
+int f() { return ue(); }
+//--- u2.cpp
+// shared
+#include "b.h"
+#include "a.h"
+int f() { return ue(); }
+//--- u3.cpp
+// shared
+#include "b.h"
+#include "a.h"
+template struct ET<int>;
+int f() { return ue(); }
+//--- u4.cpp
+// failed
+#include "b.h"
+template <> int ET<int>::s;
+template <> int ET<long>::m() { return 1; }
+int f() { return ET<long>().m(); }

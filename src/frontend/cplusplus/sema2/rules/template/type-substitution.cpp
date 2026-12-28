@@ -625,9 +625,11 @@ Substituted<Type> Substitution::member_type(Type written)
     if (!*named)
         return invalid();
     auto parts = (*named)->as_dependent_name();
-    Optional<Scope> named_in = alias_class;
+    Optional<Declaration> named_in = member_alias;
     if (!named_in)
         named_in = context.alias_naming(written);
+    if (named_in)
+        context.uses(*named_in);
     if (parts->qualifier.is_dependent()) {
         if (named_in)
             context.named_in_alias(**named, *named_in);
@@ -664,7 +666,7 @@ Substituted<Type> Substitution::member_type(Type written)
     };
     /* [class.access]/4: a member alias template's type names it where the
        alias template is declared, whatever class names the alias */
-    if (named_in && accessible_in(*named_in)) {
+    if (named_in && accessible_in(named_in->scope())) {
         /* (no check of the substitution's own context) */
     } else if (diagnoses_failures && !context.is_trapping()) {
         if (Checked checked =

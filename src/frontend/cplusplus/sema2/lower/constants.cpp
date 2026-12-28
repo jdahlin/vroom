@@ -450,7 +450,7 @@ Symbol Lowering::constant_object(uint32_t block, uint32_t alignment,
     ConstantView kept = context.constants.kept(block);
     /* (the assembler's local prefix: no symbol of the object file) */
     OwnedBuffer name;
-    print(name.get(), ".L__const.", block);
+    print(name.get(), ".L__const.", copied_count++);
     Symbol made = back_end.object(name.data(), name.size(), kept.size,
                                   alignment, true, ObjectLinkage::Internal);
     copied_objects[block] = made;

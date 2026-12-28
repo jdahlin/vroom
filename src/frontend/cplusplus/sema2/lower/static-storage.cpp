@@ -183,6 +183,16 @@ void Lowering::variable(Variable v)
         v.is_constexpr() || (v.constant_state() == ConstantState::Constant &&
                              trivially_destructible(v.type()));
     ObjectLinkage linkage = object_linkage(v);
+    /* (whether nothing read it yet or something did: the answer is the
+       initializer's, not that of what the unit happened to evaluate) */
+    if (!constant && is_vague(linkage) && v.is_defined() &&
+        v.constant_state() == ConstantState::Unknown) {
+        /* (a question of the lowering's: what answering it reads, the
+           unit does not depend on) */
+        context.aside(true);
+        constant = constant_object(v);
+        context.aside(false);
+    }
     /* ([impl.clang]: an inline static data member declared at namespace
        scope, too ([depr.static.constexpr]), is an object of every unit
        with that declaration) */
@@ -269,6 +279,8 @@ void Lowering::namespace_object(Variable v)
                "a use of this variable template specialization");
         return;
     }
+    context.uses(v);
+    context.uses_definition(v.definition_where());
     OwnedBuffer name;
     SymbolName(context, name.get()).symbol(v);
     ObjectLinkage linkage = object_linkage(v);

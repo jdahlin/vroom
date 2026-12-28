@@ -1,0 +1,36 @@
+a using-declaration in a block brings what its namespace has by then
+//--- all.h
+#include "b.h"
+#include "a.h"
+#include "c.h"
+//--- b.h
+#pragma once
+namespace y {
+template <class T> int s(const T &) { return 1; }
+} // namespace y
+struct A {
+    int v;
+};
+//--- a.h
+#pragma once
+#include "b.h"
+inline int go() {
+    using y::s;
+    return s(A{});
+}
+//--- c.h
+#pragma once
+#include "b.h"
+namespace y {
+inline int s(const A &) { return 2; }
+} // namespace y
+//--- u1.cpp
+// missed
+#include "c.h"
+#include "a.h"
+int f() { return go(); }
+//--- u2.cpp
+// shared
+#include "a.h"
+#include "c.h"
+int f() { return go(); }

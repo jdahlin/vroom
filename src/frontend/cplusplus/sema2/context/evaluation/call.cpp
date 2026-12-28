@@ -356,8 +356,10 @@ Evaluated Evaluator::invoke(Expression call, Function f, ConstantAddress object,
             return unsupported(call, "the constant evaluation of an "
                                      "uninstantiated function");
         /* /5.3: "an invocation of an undefined constexpr function" */
-        if (!body)
+        if (!body) {
+            f.tell_undefined_asked();
             return violated(Violation::UndefinedFunction, call, f);
+        }
         /* [temp.point]/1, /7: a specialization a non-template function
            names before the template's definition ([impl.clang]: clang 23
            instantiates it at the end of the translation unit alone, and

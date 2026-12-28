@@ -32,6 +32,16 @@ static void usage()
         "  -v             show all command lines while building\n"
         "  -d MODE        explain, or report=FILE (each edge's kind, time, "
         "peak memory)\n"
+        "  --quiet        do not print the summary at the build's end\n"
+        "  --share-headers\n"
+        "                 analyse headers that many C++ files include once "
+        "for all of them\n"
+        "  --no-share-headers  disable all sharing, including -include\n"
+        "  --verify-shared[=N%%]  compare accepted jobs with standalone "
+        "compiles (default 100%%)\n"
+        "  --shared-time-limit=SECONDS  end a shared compile that takes longer "
+        "and compile\n"
+        "                 the file alone [default=300]\n"
         "  -t TOOL        commands, compdb, targets, classify, recompact, "
         "clean, restat, cleandead\n");
 }
@@ -198,6 +208,11 @@ int main(int argc, char **argv)
     // vbuild again, as the compiler and linker of one edge (build.cpp)
     if (argc > 2 && std::strcmp(argv[1], "--compile") == 0)
         return compile_driver(argc, argv);
+    if (argc > 3 && std::strcmp(argv[1], "--compile-each") == 0)
+        return compile_each(argc, argv);
+    if (argc > 3 && (std::strcmp(argv[1], "--compile-server") == 0 ||
+                     std::strcmp(argv[1], "--compile-server-added") == 0))
+        return compile_server(argc, argv);
     if (argc > 2 && std::strcmp(argv[1], "--link") == 0)
         return link_driver(argc, argv);
     Options opts;
@@ -248,6 +263,32 @@ int main(int argc, char **argv)
         } else if (a == "-v" || a == "--verbose") {
             opts.verbose = true;
         } else if (a == "--quiet") {
+            opts.quiet = true;
+        } else if (a == "--share-headers") {
+            opts.share_headers = true;
+        } else if (a == "--no-share-headers") {
+            opts.no_share_headers = true;
+        } else if (a == "--verify-shared") {
+            opts.verify_shared = 100;
+        } else if (a.starts_with("--verify-shared=")) {
+            std::string rate = a.substr(sizeof("--verify-shared=") - 1);
+            if (rate.size() < 2 || rate.size() > 4 || rate.back() != '%' ||
+                rate.find_first_not_of("0123456789") != rate.size() - 1 ||
+                std::atoi(rate.c_str()) > 100) {
+                std::fprintf(stderr,
+                             "vbuild: expected --verify-shared=0%% to 100%%\n");
+                return 1;
+            }
+            opts.verify_shared = static_cast<unsigned>(std::atoi(rate.c_str()));
+        } else if (a.starts_with("--shared-time-limit=")) {
+            int limit =
+                std::atoi(a.c_str() + sizeof("--shared-time-limit=") - 1);
+            if (limit <= 0) {
+                std::fprintf(stderr, "vbuild: expected "
+                                     "--shared-time-limit=SECONDS, above 0\n");
+                return 1;
+            }
+            shared_time_limit = static_cast<unsigned>(limit);
         } else if (a.rfind("-d", 0) == 0) {
             std::string mode = value("-d");
             if (mode == "explain") {

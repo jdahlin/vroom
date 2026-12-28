@@ -1,0 +1,19 @@
+the headers in the other order: the better candidate comes first
+//--- all.h
+#include "a.h"
+#include "b.h"
+//--- b.h
+#pragma once
+int pick(int);
+//--- a.h
+#pragma once
+int pick(long);
+inline __attribute__((noinline)) int ua() { return pick(1); }
+//--- u1.cpp
+// missed
+#include "b.h"
+#include "a.h"
+int f() { return ua(); }
+//--- u0.cpp
+// shared
+#include "all.h"

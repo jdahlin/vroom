@@ -58,6 +58,19 @@ class AssociatedScopes
     IndexSet<ScopeIndex> known;
 };
 
+/* ... those of them that no base class is needed for */
+class DirectScopes
+{
+  public:
+    bool add(Scope scope)
+    {
+        return known.insert(scope.index());
+    }
+
+  private:
+    IndexSet<ScopeIndex> known;
+};
+
 class NameLookup
 {
   public:
@@ -87,6 +100,8 @@ class NameLookup
         outermost = last;
         return unqualified(name, at);
     }
+    /* the name is that of an operator with these operands */
+    void of_operands(CheckedSpan<const Expression> given);
     /* [over.match.oper]/3.2: "except that all member functions are ignored":
        no class is searched */
     void ignore_members()
@@ -120,7 +135,8 @@ class NameLookup
        associated namespaces `set`, with the inline namespaces around and
        in it, transitively (each one added is an associated namespace the
        rule applies to in turn) */
-    static void associated_namespace(Scope region, AssociatedScopes &set);
+    template <typename Scopes>
+    static void associated_namespace(Scope region, Scopes &set);
     /* two declarations of one entity: a C language linkage function's or
        variable's in two namespaces ([dcl.link]/6), two typedef-names of
        one type */
@@ -137,12 +153,16 @@ class NameLookup
     Optional<Declaration> considered(Scope region, Name name) const;
 
   private:
+    void tell_brought(const LookupResult &found, Name name) const;
     /* [namespace.udir]/2: a nominated namespace, and the namespace "which
        contains both the using-directive and the nominated namespace", as
        whose members its names appear to an unqualified lookup */
     struct Nominated {
         Scope region;
         Scope appears_in;
+        /* the using-directive, and that of the list whose namespace has it */
+        uint32_t token = UINT32_MAX;
+        Optional<uint32_t> through;
     };
     struct Nominations {
         explicit Nominations(Scratch &scratch) : list(scratch)
@@ -162,7 +182,10 @@ class NameLookup
     /* the namespaces the using-directives of `region` nominate, and
        (/4: "is transitive") theirs, into `nominated`; `directive`: the
        namespace the first directive is in */
-    void nominations(Scope directive, Scope region, Nominations &nominated);
+    void nominations(Scope directive, Scope region, Nominations &nominated,
+                     Optional<uint32_t> through = none_value);
+    /* the unit depends on the directives that nominated the i'th */
+    void found_through(const Nominations &nominated, uint32_t i) const;
     /* the introductions of `name` that `region` and its inline namespace
        set declare and the lookup considers, each entity once */
     void collect(Scope region, Name name, Found &found);
@@ -191,7 +214,22 @@ class NameLookup
     LookupFor which;
     Optional<Scope> outermost;
     Optional<DeclarationIndex> horizon;
+    std::array<Optional<StoredType>, 2> operands = {};
     bool members_ignored = false;
 };
+
+template <typename Scopes>
+void NameLookup::associated_namespace(Scope region, Scopes &set)
+{
+    if (!set.add(region))
+        return;
+    for (auto inner = region.first_inline_namespace(); inner;
+         inner = inner->next_inline())
+        associated_namespace(inner->members(), set);
+    if (auto owner = region.owner())
+        if (auto namespace_ = owner->as_namespace();
+            namespace_ && namespace_->is_inline())
+            associated_namespace(*region.enclosing(), set);
+}
 
 } // namespace cplusplus::sema2

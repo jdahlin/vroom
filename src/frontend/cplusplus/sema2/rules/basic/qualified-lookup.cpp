@@ -13,11 +13,13 @@
  * template-id's with its arguments); the lookup of its members waits for
  * the instantiation ([temp.res]/5).
  */
+#include "argument-dependent-lookup.h"
 #include "dependent-base-lookup.h"
 #include "qualified-lookup.h"
 #include "name-lookup.h"
 #include "../class/access.h"
 #include "../class/member-lookup.h"
+#include "../expression/expressions.h"
 #include "../declaration/declarations.h"
 #include "../template/template-arguments.h"
 #include "../template/templates.h"
@@ -42,6 +44,27 @@ Analysed<LookupResult> QualifiedNameRules::lookup(QualifiedRegion region,
 {
     return NameLookup::resolved(context, introduced(region, name, at, which),
                                 name, at);
+}
+
+Analysed<LookupResult>
+QualifiedNameRules::lookup_called(QualifiedRegion region, Name name,
+                                  Location at,
+                                  const Context::SearchedWith &searched)
+{
+    if (!context.watch() || region.kind() == QualifiedRegion::Kind::Class ||
+        region.kind() == QualifiedRegion::Kind::Enumeration ||
+        is_builtin_function(context, name))
+        return lookup(region, name, at);
+    /* (a call that waits keeps whether there is one function alone:
+       waiting_qualified_call) */
+    NameLookup names(context);
+    auto found = ArgumentDependentLookup::found_for(
+        context, names, region.members(), name, at, searched);
+    if (found && searched.waits &&
+        (found->only_function() ||
+         (searched.specified && !found->has_function_template())))
+        return lookup(region, name, at);
+    return NameLookup::resolved(context, found, name, at);
 }
 
 Analysed<LookupResult> QualifiedNameRules::introduced(QualifiedRegion region,

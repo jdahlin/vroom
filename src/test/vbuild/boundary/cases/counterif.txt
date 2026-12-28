@@ -1,0 +1,18 @@
+__COUNTER__ in an #if of the header
+//--- all.h
+#include "a.h"
+//--- a.h
+#pragma once
+#if __COUNTER__ == 0
+inline int va() { return 1; }
+#else
+inline int va() { return 2; }
+#endif
+//--- u1.cpp
+// no-server
+int a0 = __COUNTER__;
+#include "a.h"
+int f() { return va(); }
+//--- u0.cpp
+// no-server
+#include "all.h"

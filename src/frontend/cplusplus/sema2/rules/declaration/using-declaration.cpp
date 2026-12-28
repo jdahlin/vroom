@@ -113,6 +113,11 @@ Checked UsingRules::using_declarator(UsingDeclarator written, bool typename_,
     if (!region)
         return region.failure();
     Name name = context.name(id);
+    /* (in a block, what it brings is told at its use: NameLookup::tell_brought) */
+    Context::Searching searching;
+    if (context.watch() && context.scope().is_block())
+        searching = context.searching_with({.waits = true});
+    Restore<Context::Searching> searched(context.searching, searching);
     auto found = QualifiedNameRules(context).introduced(*region, name,
                                                         context.location(id));
     if (!found)
@@ -247,10 +252,10 @@ Analysed<Optional<Declaration>> UsingRules::introduce(Location id,
         /* [namespace.udecl]/9: "A using-declaration is a declaration and
            can therefore be used repeatedly where (and only where) multiple
            declarations are allowed": the same entity again */
-        if (earlier == target)
+        if (earlier == target || NameLookup::same_entity(earlier, target)) {
+            context.declared_again(entry.entry().introduction(), id);
             return Optional<Declaration>();
-        if (NameLookup::same_entity(earlier, target))
-            return Optional<Declaration>();
+        }
         if (earlier.kind() == DeclarationKind::UnresolvedUsing &&
             target.kind() == DeclarationKind::UnresolvedUsing)
             return Optional<Declaration>();

@@ -1,0 +1,54 @@
+a trait of a class the unit completes
+//--- all.h
+#include "a.h"
+//--- a.h
+#pragma once
+struct F;
+template <class T, class = void> struct is_c {
+    static constexpr int v = 0;
+};
+template <class T> struct is_c<T, decltype(void(sizeof(T)))> {
+    static constexpr int v = 1;
+};
+inline __attribute__((noinline)) int ua() { return is_c<F>::v; }
+struct H;
+int dl(void *);
+int dl(const H *);
+struct Bs {};
+struct Dv;
+int cv(const Bs *);
+int cv(const void *);
+inline __attribute__((noinline)) int ub(Dv *d) { return cv(d); }
+inline __attribute__((noinline)) int uc() {
+    return requires(F f) { f.a; };
+}
+int sf(...);
+template <class T> decltype(sizeof(T), 0) sf(T *);
+inline __attribute__((noinline)) int ud(F *p) { return sf(p); }
+inline constexpr bool ie = __is_empty(Bs);
+//--- u1.cpp
+// no-server
+struct F {
+    int a;
+};
+#include "a.h"
+int f() { return ua(); }
+//--- u2.cpp
+// no-server
+struct Bs;
+struct Bs {};
+int z;
+//--- u3.cpp
+// no-server
+struct F {
+    int a;
+};
+#include "a.h"
+int f() { return uc(); }
+//--- u4.cpp
+// no-server
+struct F {
+    int a;
+};
+#include "a.h"
+int f(F *p) { return ud(p); }

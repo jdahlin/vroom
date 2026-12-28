@@ -308,7 +308,6 @@ struct Parse {
         (*parser).debug_fallbacks = request.debug_fallbacks;
         if (request.speculation_limit)
             (*parser).speculation_limit = request.speculation_limit;
-        (*parser).translation_unit();
     }
     OwnedObject<SyntaxTree> tree;
     OwnedObject<DeclaredNames> names;
@@ -327,6 +326,304 @@ static cc::Unit &open_unit(pp::Context *p, const cc::Options *co,
     return unit;
 }
 
+/* what the boundary's step left for the rest of the compile */
+struct LeadingPart {
+    /* the main file */
+    const char *path = "";
+    /* the lines run before it, or null */
+    const char *definitions = {};
+    /* the syntax the analysis read, of which it kept no copy */
+    SyntaxRelease::Kept kept = {};
+    /* the errors the analysis reported: no syntax errors */
+    unsigned analysis_errors = 0;
+    /* the analysis has leading declarations; and told that it missed */
+    bool analysed = false;
+    bool missed = false;
+};
+
+/* compile.h, prefix_watch: the files the unit reaches, each with the number
+   of tokens the unit had when it did, told as Reached; and for the
+   preprocessor, what the front end has in effect at an #include, of the unit
+   or of an -include file (pp::PrefixWithin) */
+struct PrefixReached {
+    const CplusplusCompileOptions *options;
+    TokenStream &tokens;
+    /* the braces open after the tokens below `counted`: each as what a
+       declaration in them has of it */
+    static constexpr uint32_t LinkageCplusplus = 0, LinkageC = 1, Other = 2;
+    OwnedArray<uint32_t> braces;
+    uint32_t counted = 0;
+    /* the #includes at file scope, or in a linkage-specification: where a
+       declaration has to begin (begins_declarations) */
+    struct Include {
+        const char *path; /* the file's, of one the unit reaches */
+        uint32_t position;
+    };
+    OwnedArray<Include> includes;
+    /* from the boundary on: the #pragma weak and redefine_extname before it,
+       of the -include files */
+    bool in_unit = false;
+    size_t symbol_pragmas = 0;
+
+    static uint32_t shown(void *context, const char *path, bool macros_changed,
+                          bool path_differs, bool within_differs)
+    {
+        auto &reached = *static_cast<PrefixReached *>(context);
+        auto position = static_cast<uint32_t>(reached.tokens.made());
+        reached.includes.append({.path = path, .position = position});
+        reached.tell(cplusplus::PrefixFact::Reached, path, position);
+        if (macros_changed)
+            reached.tell(cplusplus::PrefixFact::ReachedAfterMacros, path,
+                         position);
+        if (path_differs)
+            reached.tell(cplusplus::PrefixFact::ReachedByOtherPath, path,
+                         position);
+        if (within_differs)
+            reached.tell(cplusplus::PrefixFact::ReachedWithin, path, position);
+        return position;
+    }
+    void tell(cplusplus::PrefixFact fact, const char *path, uint32_t position)
+    {
+        options->prefix_watch->tell(fact, path, position);
+    }
+
+    static pp::PrefixWithin within(void *context)
+    {
+        return static_cast<PrefixReached *>(context)->now();
+    }
+    /* the pragmas, and [dcl.link], [namespace.def]: what is open around the
+       next token.  Two places in linkage-specifications of one language are
+       the same; any other place in braces, or in the middle of a declaration,
+       is only itself */
+    pp::PrefixWithin now()
+    {
+        const auto made = static_cast<uint32_t>(tokens.made());
+        for (; counted < made; counted++) {
+            PreprocessingOpOrPunc punctuator =
+                tokens[TokenIndex(counted)].op_or_punc;
+            if (punctuator == PreprocessingOpOrPunc::LeftBrace)
+                braces.append(brace(counted));
+            else if (punctuator == PreprocessingOpOrPunc::RightBrace &&
+                     !braces.empty())
+                braces.resize(braces.size() - 1);
+        }
+        uint32_t scope = LinkageCplusplus;
+        for (uint32_t open : braces) {
+            scope = open;
+            if (open >= Other)
+                break;
+        }
+        if (scope < Other && !between_declarations(made))
+            scope = Other + made;
+        if (scope < Other && !in_unit)
+            includes.append({.path = "", .position = made});
+        size_t asked = 0;
+        if (in_unit)
+            asked = tokens.files.symbol_pragmas.size() - symbol_pragmas;
+        uint32_t other = 0;
+        if (scope >= Other)
+            other = scope;
+        return {.in_effect =
+                    common::hash_combine(common::hash_combine(other, asked),
+                                         tokens.files.pragmas_hash()),
+                .tokens = made,
+                .c_linkage = scope == LinkageC};
+    }
+    /* [dcl.link]/1: functions and variables have a language linkage.  A file
+       has none for certain when it is typedefs, and classes and enumerations
+       without a friend, a template or a declarator (/5: the members' names
+       have none) */
+    bool begins_members(uint32_t before_brace) const
+    {
+        const TokenIndex at(before_brace);
+        if (tokens.spells(at, "struct") || tokens.spells(at, "union") ||
+            tokens.spells(at, "enum"))
+            return true;
+        return tokens[at].kind == TokenKind::Identifier &&
+               !tokens.spells(at, "const") && !tokens.spells(at, "override") &&
+               !tokens.spells(at, "final") && !tokens.spells(at, "noexcept") &&
+               !tokens.spells(at, "volatile") && !tokens.spells(at, "try") &&
+               !tokens.spells(at, "mutable") && !tokens.spells(at, "do") &&
+               !tokens.spells(at, "else");
+    }
+    static bool has_linkage(void *context, uint32_t from)
+    {
+        const auto &reached = *static_cast<PrefixReached *>(context);
+        TokenStream &tokens = reached.tokens;
+        const auto made = static_cast<uint32_t>(tokens.made());
+        while (from < made) {
+            if (tokens.spells(TokenIndex(from), "__extension__")) {
+                from++;
+                continue;
+            }
+            const bool names_type = tokens.spells(TokenIndex(from), "typedef");
+            if (!names_type && !tokens.spells(TokenIndex(from), "struct") &&
+                !tokens.spells(TokenIndex(from), "union") &&
+                !tokens.spells(TokenIndex(from), "enum"))
+                return true;
+            const uint32_t first = from;
+            uint32_t depth = 0;
+            for (;; from++) {
+                if (from == made || tokens.spells(TokenIndex(from), "friend") ||
+                    tokens.spells(TokenIndex(from), "template"))
+                    return true;
+                PreprocessingOpOrPunc punctuator =
+                    tokens[TokenIndex(from)].op_or_punc;
+                /* a function's body, which may declare another in a block:
+                   each other brace here follows a name or a class-key */
+                if (punctuator == PreprocessingOpOrPunc::Arrow ||
+                    (punctuator == PreprocessingOpOrPunc::LeftBrace &&
+                     (from == first || !reached.begins_members(from - 1))))
+                    return true;
+                if (punctuator == PreprocessingOpOrPunc::LeftBrace)
+                    depth++;
+                else if (punctuator == PreprocessingOpOrPunc::RightBrace)
+                    depth--;
+                else if (punctuator == PreprocessingOpOrPunc::Semicolon &&
+                         !depth)
+                    break;
+            }
+            /* `struct A;`, `struct A { ... };` */
+            if (!names_type && from != first + 2 &&
+                tokens[TokenIndex(from - 1)].op_or_punc !=
+                    PreprocessingOpOrPunc::RightBrace)
+                return true;
+            from++;
+        }
+        return false;
+    }
+    uint32_t brace(uint32_t at)
+    {
+        if (at < 2 || !tokens.spells(TokenIndex(at - 2), "extern"))
+            return Other + at;
+        if (tokens.spells(TokenIndex(at - 1), "\"C\""))
+            return LinkageC;
+        if (tokens.spells(TokenIndex(at - 1), "\"C++\""))
+            return LinkageCplusplus;
+        return Other + at;
+    }
+    /* the token before `at` can end a declaration */
+    bool between_declarations(uint32_t at)
+    {
+        if (!at)
+            return true;
+        PreprocessingOpOrPunc last = tokens[TokenIndex(at - 1)].op_or_punc;
+        return last == PreprocessingOpOrPunc::Semicolon ||
+               last == PreprocessingOpOrPunc::RightBrace ||
+               last == PreprocessingOpOrPunc::LeftBrace;
+    }
+    /* ... and once the declarations are parsed: an #include behind a `}` that
+       did not end one (`struct A {}`, #include, `a;`).  Gives its file, or
+       none */
+    Optional<const char *> in_declaration(const SyntaxTree &tree,
+                                          const OwnedArray<NodeIndex> &of) const
+    {
+        uint32_t i = 0;
+        for (const Include &include : includes) {
+            while (i < of.size() &&
+                   tree[of[i]].end_token.index() <= include.position)
+                i++;
+            if (i < of.size() && is_within(tree, of[i], include.position))
+                return include.path;
+        }
+        return none_value;
+    }
+    static bool is_within(const SyntaxTree &tree, NodeIndex node, uint32_t at)
+    {
+        const SyntaxNode &n = tree[node];
+        if (at <= n.first_token.index() || at >= n.end_token.index())
+            return false;
+        if (n.kind != SyntaxKind::LinkageSpecification &&
+            n.kind != SyntaxKind::DeclarationSeq)
+            return true;
+        for (uint32_t i = 0; i < n.child_count; i++) {
+            SyntaxChild child = tree.children(node)[i];
+            if (!child.is_token() && is_within(tree, child.node(), at))
+                return true;
+        }
+        return false;
+    }
+};
+
+/* the boundary (compile.h; doc/PLAN-header-sharing.md, I1).  The tokens end
+   after the predefines and the -include files: their declarations are
+   parsed and, when they parsed, analysed; then the caller's stop, and the
+   main file it names entered behind them.  After an error in them nothing
+   is analysed here, and the translation unit's analysis does all of it, as
+   without a boundary.  false: the main file cannot be read (reported) */
+static bool leading_part(const CplusplusCompileOptions *o, pp::Context *p,
+                         TokenStream &tokens, DiagnosticConsumer &diagnostics,
+                         Parse &parse, Reporter &reporter,
+                         sema2::Analysis &analysis, LeadingPart &part,
+                         PrefixReached &reached)
+{
+    if (o->prefix_watch) {
+        pp::prefix_track(p);
+        pp::prefix_around_set(p, {.within = PrefixReached::within,
+                                  .has_linkage = PrefixReached::has_linkage,
+                                  .context = &reached});
+        analysis.watched_by(*o->prefix_watch);
+    }
+    OwnedArray<NodeIndex> leading;
+    (*parse.parser).prefix_declarations(&leading);
+    if (!diagnostics.error_count && !diagnostics.fatal_count &&
+        !pp::error_count(p)) {
+        diag::fatal_returns_set(pp::diagnostics(p));
+        /* (the parser's messages so far before the analysis's; those of
+           the main file's parse come after these, not before) */
+        reporter.messages(diagnostics);
+        analysis.leading_declarations(leading);
+        diag::fatal_returns_set(pp::diagnostics(p), false);
+        part.kept = SyntaxRelease::so_far(*parse.tree);
+        part.analysis_errors = static_cast<unsigned>(pp::error_count(p));
+        part.analysed = true;
+        if (analysis.leading_missed()) {
+            part.missed = true;
+            *o->boundary_missed = true;
+        }
+    }
+    /* (what a file leaves in effect would be in effect in a unit that does
+       not include that file) */
+    if (o->prefix_watch &&
+        (tokens.files.pragmas_in_effect() || pp::pragmas_in_effect(p) ||
+         pp::prefix_unbalanced(p) ||
+         reached.in_declaration(*parse.tree, leading))) {
+        part.missed = true;
+        *o->boundary_missed = true;
+    }
+    /* (only what was analysed is told of: else the unit's analysis does
+       all of it, and the caller is told that it missed) */
+    if (o->prefix_watch && part.analysed) {
+        pp::prefix_hide(p);
+        pp::prefix_shown_set(p, PrefixReached::shown, &reached);
+        const auto first = static_cast<uint32_t>(tokens.made());
+        reached.includes.resize(0);
+        reached.in_unit = true;
+        reached.symbol_pragmas = tokens.files.symbol_pragmas.size();
+        analysis.unit_begins(first);
+    }
+    /* (the text styles keep the last message back until the next) */
+    diag::pending_text_flush(pp::diagnostics(p));
+    o->boundary(o->boundary_context, &part.path, &part.definitions);
+    /* (no text: read from its path; no search path of its own) */
+    pp::LaterMain main = {};
+    main.path = part.path;
+    if (part.definitions) {
+        main.definitions = part.definitions;
+        main.definitions_length = strlen(part.definitions);
+    }
+    if (part.path == o->path) {
+        main.text = o->text;
+        main.text_length = o->text_length;
+    }
+    if (!pp::main_enter(p, main)) {
+        dprintf(o->errfd, "vcc: error: cannot read %s\n", part.path);
+        return false;
+    }
+    tokens.resume();
+    return true;
+}
+
 /* (98 and 3 are the oldest editions) */
 static bool older_than_cplusplus20(int edition)
 {
@@ -343,8 +640,33 @@ analyse_translation_unit(const CplusplusCompileOptions *o, pp::Context *p,
                          TokenStream &tokens, DiagnosticConsumer &diagnostics,
                          common::Buffer *out, Optional<cc::Unit &> &lowered)
 {
-    /* 1: the parse */
     Parse parse(tokens, diagnostics, request);
+    /* (the analysis's messages after the parser's: it reports none before
+       the parse is over, but for what the boundary has it analyse) */
+    Reporter reporter(p, tokens.files);
+    diag::fatal_returns_set(pp::diagnostics(p), false);
+    sema2::Analysis analysis(
+        *parse.parser, reporter,
+        {.statistics = tokens.files.behavior.analysis_statistics,
+         .errfd = o->errfd});
+    LeadingPart leading = {.path = o->path};
+    PrefixReached reached = {.options = o, .tokens = tokens};
+    if (o->boundary && !leading_part(o, p, tokens, diagnostics, parse, reporter,
+                                     analysis, leading, reached))
+        return 1;
+    /* 1: the parse */
+    (*parse.parser).translation_unit();
+    if (o->prefix_watch) {
+        OwnedArray<NodeIndex> declarations;
+        (*parse.tree).declarations(&declarations);
+        if (auto path = reached.in_declaration(*parse.tree, declarations))
+            reached.tell(cplusplus::PrefixFact::ReachedWithin, *path, 0);
+        const char *macro = pp::prefix_hidden_macro(p);
+        if (!*macro && leading.analysed)
+            macro = pp::prefix_macro_read_otherwise(p);
+        if (*macro)
+            reached.tell(cplusplus::PrefixFact::MacroUsed, macro, 0);
+    }
     if (request.phase() == DumpPhase::Parsing) {
         dump_parsing(request, *parse.tree, tokens, *parse.parser, out);
         return 0;
@@ -353,7 +675,8 @@ analyse_translation_unit(const CplusplusCompileOptions *o, pp::Context *p,
        nothing to lower or to claim then, nor anything to read after a fatal
        one */
     const bool syntax_errors =
-        diagnostics.error_count != 0 || pp::error_count(p) != 0;
+        diagnostics.error_count != 0 ||
+        static_cast<unsigned>(pp::error_count(p)) != leading.analysis_errors;
     const bool claims = request.phase() == DumpPhase::Analysis;
     const bool notes = tokens.files.behavior.analysis_notes;
     if (diagnostics.fatal_count || (syntax_errors && (co->emit || claims))) {
@@ -365,7 +688,7 @@ analyse_translation_unit(const CplusplusCompileOptions *o, pp::Context *p,
         dprintf(o->errfd,
                 "vcc: note: analysed what parsed, after syntax errors\n");
     /* (the parser's messages before the analysis's) */
-    Reporter reporter(p, tokens.files);
+    diag::fatal_returns_set(pp::diagnostics(p));
     reporter.messages(diagnostics);
 
     /* the preprocessor read its last file: what the lexer keeps of every
@@ -375,8 +698,11 @@ analyse_translation_unit(const CplusplusCompileOptions *o, pp::Context *p,
        And the parser's own lookup, which nothing asks again: a region and
        its few declarations per scope, small blocks all over the heap that
        the analysis does not allocate in place of, so their pages go back
-       too (html_element.cc of Blink: 56 MB of 902) */
-    if (process_ends_after_job) {
+       too (html_element.cc of Blink: 56 MB of 902).  Not after a boundary:
+       what was made before it is its caller's to keep (a process forked
+       there shares those pages, and giving them back costs 22 M
+       instructions on ten library headers for nothing) */
+    if (process_ends_after_job && !o->boundary) {
         pp::line_tables_complete(p);
         lex::cache_contents_release();
         (*parse.names).release();
@@ -385,15 +711,19 @@ analyse_translation_unit(const CplusplusCompileOptions *o, pp::Context *p,
 
     /* 2: the analysis */
     /* the syntax of what the analysis is past goes back too, where nothing
-       reads it after the analysis: no developer output does here */
-    SyntaxRelease release(*parse.tree);
-    sema2::Analysis::Options analysis_options{
-        .statistics = tokens.files.behavior.analysis_statistics,
-        .errfd = o->errfd};
-    if (!claims)
-        analysis_options.release = release;
-    sema2::Analysis analysis(*parse.parser, reporter, analysis_options);
-    analysis.translation_unit();
+       reads it after the analysis: no developer output does here.  (Not in a
+       process forked at the boundary: the tree would first be copied to get
+       room, all of the -include files' for the little of the unit's.) */
+    if (claims || (o->boundary && process_ends_after_job)) {
+        analysis.translation_unit(none_value);
+    } else {
+        SyntaxRelease release(*parse.tree, leading.kept);
+        analysis.translation_unit(release);
+    }
+    if (leading.analysed && !leading.missed && analysis.leading_missed()) {
+        *o->boundary_missed = true;
+        return 1;
+    }
     if (claims)
         analysis.write_claims(
             {.declarations = request.has(DumpOutput::DeclarationClaims),
@@ -404,7 +734,7 @@ analyse_translation_unit(const CplusplusCompileOptions *o, pp::Context *p,
     /* 3: the lowering, of a well-formed translation unit */
     if (co->emit && !analysis.errors()) {
         cc::Unit &unit = open_unit(p, co, tokens.files);
-        analysis.lower(unit, o->path);
+        analysis.lower(unit, leading.path);
         if (analysis.errors())
             codegen::codegen_built_unit_close(&unit);
         else

@@ -475,6 +475,9 @@ Analysed<Variable> VariableRules::variable_defined(
         declared = first_declared(object, type);
     if (!declared || (*earlier && !object.defines))
         return declared;
+    /* (what its other declarations gave it, the definition has) */
+    if (object.defines && !object.block)
+        context.uses(*declared);
     if (deduced.later) {
         if (Checked checked = expanded(context, *deduced.initial,
                                        deduced.initial->where(), "initializer");
@@ -1289,8 +1292,10 @@ VariableRules::variable_redeclaration(SyntaxElement id, Variable earlier,
             return context.ill_formed(id, "basic.link",
                                       "a variable redeclared with another "
                                       "type");
-        if (type.as_array()->states_bound())
+        if (type.as_array()->states_bound()) {
             context.complete_variable_type(earlier, type);
+            context.gains_definition(earlier, context.location(id));
+        }
     }
     if (Checked again = redeclared_in_module(context, id, earlier); !again)
         return again.failure();

@@ -164,9 +164,14 @@ DebugInformation::RecordedType DebugInformation::unqualified_type(Type type,
                                                    vector->lanes());
         return cc::ast_builder_type_vector(&unit, element, vector->lanes());
     }
-    if (auto atomic = type.as_atomic())
-        return cc::ast_builder_type_atomic(&unit,
-                                           type_of(atomic->value(), false));
+    if (auto atomic = type.as_atomic()) {
+        RecordedType value = type_of(atomic->value(), false);
+        /* (the back end's types have no _Atomic vector: described as the
+           vector) */
+        if (atomic->value().as_vector())
+            return value;
+        return cc::ast_builder_type_atomic(&unit, value);
+    }
     if (type.as_block_pointer())
         return cc::ast_builder_type_pointer(
             &unit, cc::ast_builder_type_basic(cc::AstTypeVoid));

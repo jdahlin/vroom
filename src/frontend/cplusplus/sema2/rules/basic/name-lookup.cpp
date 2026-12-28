@@ -123,7 +123,7 @@ Optional<Declaration> NameLookup::considered(Scope region, Name name) const
 }
 
 void NameLookup::nominations(Scope directive, Scope region,
-                             Nominations &nominated)
+                             Nominations &nominated, Optional<uint32_t> through)
 {
     for (auto cursor = region.first_directive(); cursor;) {
         UsingDirectiveIndex written = *cursor;
@@ -131,20 +131,41 @@ void NameLookup::nominations(Scope directive, Scope region,
         if (!follows(region, written) || named == directive ||
             !nominated.known.insert(named.index()))
             continue;
-        nominated.list.append(
-            {.region = named,
-             .appears_in = common_namespace(directive, named)});
+        context.searches_directives(named);
+        nominated.list.append({.region = named,
+                               .appears_in = common_namespace(directive, named),
+                               .token = context.written_at(written),
+                               .through = through});
         /* /4: "The using-directive is transitive: if a scope contains a
            using-directive that nominates a second namespace that itself
            contains using-directives, the effect is as if the
            using-directives from the second namespace also appeared in the
            first." */
-        nominations(directive, named, nominated);
+        nominations(directive, named, nominated, nominated.list.size() - 1);
     }
     /* [namespace.def]/7: its inline namespaces' directives as its own */
     for (auto inner = region.first_inline_namespace(); inner;
-         inner = inner->next_inline())
-        nominations(directive, inner->members(), nominated);
+         inner = inner->next_inline()) {
+        context.searches_directives(inner->members());
+        nominations(directive, inner->members(), nominated, through);
+    }
+}
+
+void NameLookup::found_through(const Nominations &nominated, uint32_t i) const
+{
+    if (!context.watch())
+        return;
+    for (Optional<uint32_t> at = i; at; at = nominated.list[*at].through)
+        (*context.watch()).uses_text(nominated.list[*at].token);
+}
+
+void NameLookup::of_operands(CheckedSpan<const Expression> given)
+{
+    if (!context.watch())
+        return;
+    uint32_t i = 0;
+    for (Expression operand : given)
+        operands[i++] = operand.type().stored();
 }
 
 /* [basic.lookup.unqual]/1: the scopes from the current one outward, the
@@ -176,6 +197,28 @@ Analysed<LookupResult> NameLookup::resolved(Context &context,
     return found;
 }
 
+/* (what a using-declaration in a block brought was looked for there without
+   what it is for, DeclarationRules::using_declarator: the use says it) */
+void NameLookup::tell_brought(const LookupResult &found, Name name) const
+{
+    if (!context.watch() || found.empty() ||
+        !found.begin().entry().scope().is_block())
+        return;
+    /* (none of theirs is hidden by the block's) */
+    Restore<Context::Searching> searched(context.searching,
+                                         context.searching_beyond());
+    for (auto it = found.begin(); it != found.end(); ++it)
+        if (it.entry().is_using())
+            for (Optional<Scope> region = (*it).scope(); region;
+                 region = region->enclosing()) {
+                context.searches(*region, name);
+                auto named = region->owner();
+                auto space = named ? named->as_namespace() : none_value;
+                if (!space || !space->is_inline())
+                    break;
+            }
+}
+
 Analysed<LookupResult> NameLookup::unqualified(Name name, Location at)
 {
     Nominations nominated(context.scratch);
@@ -193,14 +236,23 @@ Analysed<LookupResult> NameLookup::unqualified(Name name, Location at)
         }
         if (members_ignored && region->kind() == ScopeKind::Class)
             continue;
+        context.searches_directives(*region);
         if (region->first_directive() || region->has_inline_namespaces())
             nominations(namespace_around(*region), *region, nominated);
         if (region->kind() != ScopeKind::Namespace || nominated.list.empty()) {
             auto found = in_scope(*region, name, at);
             if (!found)
                 return found.failure();
-            if (!found->empty())
+            if (!found->empty()) {
+                context.uses_as_hiding(*found,
+                                       {.region = region->index(),
+                                        .name = name,
+                                        .unqualified = true,
+                                        .operands = operands},
+                                       at);
+                tell_brought(*found, name);
                 return resolved(context, found, name, at);
+            }
             if (outermost && *outermost == *region)
                 return found;
             /* ([basic.scope.hiding]/1: one that is ill-formed hides what is
@@ -212,11 +264,24 @@ Analysed<LookupResult> NameLookup::unqualified(Name name, Location at)
         }
         Found found(context.scratch);
         collect(*region, name, found);
-        for (Nominated n : nominated.list)
-            if (n.appears_in == *region)
-                collect(n.region, name, found);
-        if (!found.list.empty() || (outermost && *outermost == *region))
-            return resolved(context, together(found.list, name, at), name, at);
+        for (uint32_t i = 0; i < nominated.list.size(); i++) {
+            uint32_t before = found.list.size();
+            if (nominated.list[i].appears_in == *region)
+                collect(nominated.list[i].region, name, found);
+            if (found.list.size() != before)
+                found_through(nominated, i);
+        }
+        if (!found.list.empty() || (outermost && *outermost == *region)) {
+            auto all = together(found.list, name, at);
+            if (all)
+                context.uses_as_hiding(*all,
+                                       {.region = region->index(),
+                                        .name = name,
+                                        .unqualified = true,
+                                        .operands = operands},
+                                       at);
+            return resolved(context, all, name, at);
+        }
     }
     /* [impl.sema2]: a name whose declaration was refused */
     Optional<uint32_t> held;
@@ -294,6 +359,10 @@ Analysed<LookupResult> NameLookup::in_scope(Scope region, Name name,
 struct Searched {
     Scope region;
     bool declares;
+    /* the using-directive it is searched for, if one, and that of the list
+       whose namespace has it */
+    Optional<uint32_t> token;
+    Optional<uint32_t> through;
 };
 
 /* [namespace.qual]/2: "Let S'(X, m) be the set of all declarations of m in
@@ -305,28 +374,47 @@ Analysed<LookupResult> NameLookup::in_namespace(Scope region, Name name,
                                                 Location at)
 {
     auto own = in_scope(region, name, at);
+    if (own)
+        context.uses_as_hiding(
+            *own,
+            {.region = region.index(), .name = name, .unqualified = false}, at);
     if (!own || !own->empty())
         return own;
     ScratchFrame<Searched> searched(context.scratch);
-    searched.append({.region = region, .declares = false});
+    searched.append({.region = region,
+                     .declares = false,
+                     .token = none_value,
+                     .through = none_value});
     IndexSet<ScopeIndex> known;
     known.insert(region.index());
     for (uint32_t i = 0; i < searched.size(); i++) {
         Scope in = searched[i].region;
         if (considered(in, name)) {
-            searched.set(i, {.region = in, .declares = true});
+            Searched here = searched[i];
+            here.declares = true;
+            searched.set(i, here);
+            for (Optional<uint32_t> by = i; by && context.watch();
+                 by = searched[*by].through)
+                if (searched[*by].token)
+                    (*context.watch()).uses_text(*searched[*by].token);
             continue;
         }
+        context.searches_directives(in);
         for (auto inner = in.first_inline_namespace(); inner;
              inner = inner->next_inline())
             if (known.insert(inner->members().index()))
-                searched.append(
-                    {.region = inner->members(), .declares = false});
+                searched.append({.region = inner->members(),
+                                 .declares = false,
+                                 .token = none_value,
+                                 .through = i});
         for (auto cursor = in.first_directive(); cursor;) {
             UsingDirectiveIndex written = *cursor;
             Scope named = context.next_directive(cursor).members();
             if (follows(in, written) && known.insert(named.index()))
-                searched.append({.region = named, .declares = false});
+                searched.append({.region = named,
+                                 .declares = false,
+                                 .token = context.written_at(written),
+                                 .through = i});
         }
     }
     Found found(context.scratch);
@@ -451,17 +539,4 @@ NameLookup::together(const ScratchFrame<Declaration> &found, Name name,
    namespace ([namespace.def]), its enclosing namespace is also included in
    the set.  If an associated namespace directly contains inline
    namespaces, those inline namespaces are also included in the set." */
-void NameLookup::associated_namespace(Scope region, AssociatedScopes &set)
-{
-    if (!set.add(region))
-        return;
-    for (auto inner = region.first_inline_namespace(); inner;
-         inner = inner->next_inline())
-        associated_namespace(inner->members(), set);
-    if (auto owner = region.owner())
-        if (auto namespace_ = owner->as_namespace();
-            namespace_ && namespace_->is_inline())
-            associated_namespace(*region.enclosing(), set);
-}
-
 } // namespace cplusplus::sema2

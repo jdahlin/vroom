@@ -1,0 +1,30 @@
+a library function declared otherwise by the unit
+//--- all.h
+#include "a.h"
+//--- a.h
+#pragma once
+extern "C" unsigned long strlen(const char *);
+inline __attribute__((noinline)) int sl(const char *s) {
+    return strlen(s) + strlen("abc");
+}
+//--- u1.cpp
+// shared
+#define FOO
+#include "a.h"
+extern "C" __attribute__((weak)) unsigned long strlen(const char *);
+int f(const char *s) { return sl(s); }
+//--- u2.cpp
+// missed
+extern "C" unsigned long strlen(const char *) asm("mystrlen");
+#include "a.h"
+int f(const char *s) { return sl(s); }
+//--- u3.cpp
+// shared
+extern "C" unsigned long strlen(const char *s) { return 1; }
+#include "a.h"
+int f(const char *s) { return sl(s); }
+//--- u4.cpp
+// missed
+static unsigned long strlen(int);
+#include "a.h"
+int f(const char *s) { return sl(s); }

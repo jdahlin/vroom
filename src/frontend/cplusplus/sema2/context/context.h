@@ -679,8 +679,14 @@ class Context : public Diagnostics
     /* [ext:gnu_asm_statements] */
     Assembly make_assembly(const AssemblyForm &form,
                            const ScratchFrame<AssemblyPart> &parts);
-    /* [dcl.asm]: the namespaces' asm-declarations, in order */
-    OwnedArray<StringUnits> file_assemblies;
+    /* [dcl.asm]: the namespaces' asm-declarations, as they are met;
+       assemblies_in_unit_order: those the unit has, in its order */
+    struct FileAssembly {
+        StringUnits text = {};
+        Location where;
+    };
+    OwnedArray<FileAssembly> file_assemblies;
+    OwnedArray<FileAssembly> assemblies_in_unit_order() const;
     /* [ext:clang_source_location]: the builtins' values, in the order of
        their nodes; and the kept blocks of __builtin_source_location()'s
        objects, which lowering names itself */
@@ -898,6 +904,302 @@ class Context : public Diagnostics
        (TemplateRules::odr_use) */
     OwnedArray<DeclarationIndex> used_variables;
     IndexSet<DeclarationIndex> is_used_variable;
+    /* (watched: how many of them the files read before the unit made) */
+    uint32_t leading_used = 0;
+    uint32_t leading_used_variables = 0; /* ... of used_variables */
+    /* [temp.point]/7: the specializations used so far are defined before
+       the end of the translation unit (Analysis::leading_declarations).
+       Such a definition is the one the end would make unless a call in it
+       finds, by argument-dependent lookup, what is declared after it: the
+       namespaces searched meanwhile, each with the name, and where the
+       declarations after them begin */
+    struct EarlyLookup {
+        ScopeIndex region;
+        Name name;
+        /* it is an operator expression's, with so many operands; each one's
+           type, an lvalue reference for an lvalue: none when it alone does
+           not say what the operand converts to */
+        uint32_t operand_count = 0;
+        std::array<Optional<Type>, 2> operands = {};
+        bool operator==(const EarlyLookup &) const = default;
+    };
+    /* [impl.sema2] prefix-fact.h, storage.watch: what it asks */
+    struct WatchedText final : PrefixText {
+        explicit WatchedText(const Context &context) : context(context)
+        {
+        }
+        const char *file(uint32_t token) const override;
+        uint64_t section(uint32_t token) const override;
+        uint64_t reached(uint64_t section) const override;
+        bool may_count(uint32_t with, PrefixEntity one) const override;
+        const Context &context;
+    };
+    const WatchedText watched_text{*this};
+    void watched_by(PrefixWatch &watch)
+    {
+        storage.watch = watch;
+    }
+    Optional<PrefixWatch &> watch() const
+    {
+        return storage.watch;
+    }
+    /* ... and is told, when there is one.  In a class, of what a namespace
+       has: by a friend declaration */
+    void declared_again(
+        Declaration earlier, Location at,
+        PrefixWatch::Again how = PrefixWatch::Again::Redeclares) const
+    {
+        if (!storage.watch) [[likely]]
+            return;
+        if (scope().kind() == ScopeKind::Class &&
+            earlier.scope().kind() != ScopeKind::Class)
+            how = PrefixWatch::Again::Befriends;
+        (*storage.watch)
+            .named_again(earlier.index().hashed(), at.token_number(), how);
+        if (how == PrefixWatch::Again::Defines)
+            gains(PrefixSearched::Kind::Definition, earlier.index().hashed(),
+                  {.number = UINT64_MAX, .token = at.token_number()});
+    }
+    /* Storage::found_undefined */
+    void collect_undefined(Optional<OwnedArray<DeclarationIndex> &> into)
+    {
+        storage.found_undefined = into;
+    }
+    Optional<OwnedArray<DeclarationIndex> &> undefined_collected() const
+    {
+        return storage.found_undefined;
+    }
+    /* where the top-level declaration in analysis begins */
+    Optional<DeclarationIndex> declaration_begins;
+    /* prefix-fact.h: this declaration gives `of`, which an earlier one
+       declared, what it did not have */
+    void altered(Declaration of) const
+    {
+        if (storage.watch && declaration_begins &&
+            of.index().precedes(*declaration_begins)) [[unlikely]]
+            altered_explicitly(of);
+    }
+    /* ... or declares it by what it gives: an explicit instantiation */
+    void altered_explicitly(Declaration of) const
+    {
+        if (storage.watch) [[unlikely]]
+            (*storage.watch).altered(of.index().hashed(), UINT32_MAX);
+    }
+    /* ... or takes something from the first declaration of it */
+    void altered_by_first(Declaration of) const
+    {
+        if (storage.watch) [[unlikely]]
+            (*storage.watch)
+                .altered(of.index().hashed(), of.where().token_number());
+    }
+    void uses(Declaration used) const
+    {
+        if (storage.watch) [[unlikely]]
+            tell_use(used);
+    }
+    void tell_use(Declaration used) const;
+    /* prefix-fact.h: a search of the namespace `region` for the name; for its
+       using-directives */
+    void searches(Scope region, Name name) const;
+    void searches_directives(Scope region) const;
+    /* ... for the operator of an expression or a call: the number of its
+       operands and the first two's types, as EarlyLookup::operands; or of a
+       template's arguments, for its partial specializations */
+    struct SearchedWith {
+        uint32_t count = 0;
+        std::array<Optional<StoredType>, 2> operands = {};
+        /* a function's name, not an operator's: it may have parameters that
+           are given nothing */
+        bool is_call = false;
+        /* an operand depends on a template's parameters: the functions are
+           looked up again when it is known, and that told */
+        bool waits = false;
+        /* for a delete: the usual deallocation functions alone */
+        bool is_usual = false;
+        /* how many template arguments are written */
+        uint32_t specified = 0;
+        /* where the lookup ended with a function that may be viable: any
+           other of the name, in a scope before, hides it */
+        Optional<ScopeIndex> ends;
+        bool operator==(const SearchedWith &) const = default;
+        uint32_t hashed() const
+        {
+            uint32_t number = common::hash_u64(common::pair_key(
+                specified << 24 | count << 3 | uint32_t{is_usual} << 2 |
+                    uint32_t{is_call} << 1 | static_cast<uint32_t>(waits),
+                ends ? (*ends).hashed() : 0));
+            for (const Optional<StoredType> &type : operands)
+                number = common::hash_u64(common::pair_key(
+                    number, type ? type->hashed() : UINT32_MAX));
+            return number;
+        }
+    };
+    /* the number of it, from 1 on */
+    uint32_t searched_with(const SearchedWith &operands);
+    /* what the searches from here on are made with; and the token whose
+       place they are made at, when that is not here */
+    struct Searching {
+        uint32_t with = 0;
+        uint32_t from = UINT32_MAX;
+        /* (what is instantiated meanwhile searches for itself) */
+        uint32_t depth = 0;
+    };
+    Searching searching;
+    Searching searching_with(const SearchedWith &operands,
+                             uint32_t from = UINT32_MAX)
+    {
+        return {.with = searched_with(operands),
+                .from = from,
+                .depth = instantiation_depth};
+    }
+    /* ... wherever the lookup ended */
+    Searching searching_beyond();
+    /* the function may be viable for the operands, in their order or the
+       other, by the parameters' types alone: nothing is instantiated to
+       tell, and what is not known may be */
+    bool may_match(Declaration function, const SearchedWith &with) const;
+    /* ... the partial specialization of the arguments `wanted` match a
+       template's from the i-th on: the next one, or UINT32_MAX when they
+       do not */
+    uint32_t may_specialize(Specialization wanted, const SearchedWith &with,
+                            uint32_t i) const;
+    /* a template's argument, or those of a pack, as a search's operands */
+    void searched_argument(TemplateArgument argument, SearchedWith &with) const;
+    bool may_match(Type to, Optional<StoredType> operand,
+                   uint32_t specified) const;
+    /* ... without a constructor of the parameter's class */
+    bool may_take(Type to, Type from, uint32_t specified) const;
+    /* a template's parameter, the first `specified` given, is deduced from
+       it ([temp.deduct.type]/8) */
+    bool is_deduced(Type type, uint32_t specified) const;
+    bool is_deduced(Specialization named, uint32_t specified) const;
+    void lacks(PrefixSearched searched) const;
+    /* the next declaration of a sequence is analysed */
+    void begins(Location declaration) const
+    {
+        if (storage.watch) [[unlikely]]
+            (*storage.watch).reads(declaration.token_number());
+    }
+    /* it is given what it lacked (tell_undefined_asked): a variable its initializer or its array's bound,
+       a function its body */
+    void gains_definition(Declaration defined, Location at) const;
+    void gains(PrefixSearched::Kind kind, uint32_t of, PrefixEntity one) const
+    {
+        if (storage.watch) [[unlikely]]
+            (*storage.watch).gains({.kind = kind, .of = of}, one);
+    }
+    void uses(const LookupResult &found) const;
+    /* the function was named in no call: on the using-declarations that
+       brought it among others (brought) */
+    void uses_brought(Declaration named) const;
+    /* ... on the parameter having its default argument, which the
+       declaration that gives it may not have been the first to declare */
+    void uses_default(const TemplateParameter &parameter) const
+    {
+        if (storage.watch && parameter.default_argument) [[unlikely]]
+            (*storage.watch)
+                .uses_text(parameter.default_argument->token_number());
+    }
+    /* a lookup that ends in `region`: functions there hide what is further
+       out, the scopes around (unqualified) and the namespaces nominated */
+    struct Hiding {
+        ScopeIndex region;
+        Name name;
+        bool unqualified = false;
+        /* the types of an operator's operands: a function that takes no
+           such ones is none to hide */
+        std::array<Optional<StoredType>, 2> operands = {};
+        friend bool operator==(const Hiding &, const Hiding &) = default;
+        uint32_t hashed() const
+        {
+            uint32_t number = common::hash_u64(
+                common::pair_key(region.hashed(), name.hashed()));
+            for (const Optional<StoredType> &type : operands)
+                if (type)
+                    number = common::hash_u64(
+                        common::pair_key(number, (*type).hashed()));
+            return number;
+        }
+    };
+    /* ... on that lookup having ended there, at `found` */
+    void uses_as_hiding(const LookupResult &found, const Hiding &by,
+                        Location at);
+    /* the end of the unit: what each of them hid */
+    void hidings_settled() const;
+    /* a definition, which may be in another file than the entity's first
+       declaration */
+    void uses_definition(Location at) const
+    {
+        if (storage.watch) [[unlikely]]
+            (*storage.watch).uses_text(at.token_number());
+    }
+    void aside(bool begins) const
+    {
+        if (storage.watch) [[unlikely]]
+            (*storage.watch).aside(begins);
+    }
+    /* the unit depends on the class being defined (what the lowering asks of
+       every class there is, it does not) */
+    void uses_defined(Class c) const
+    {
+        if (storage.watch) [[unlikely]]
+            (*storage.watch).uses_defined(c.watched(), c.made_from().watched());
+    }
+    /* [basic.scope]: a region's members, and explicit_instantiation's, in
+       the order the unit declares them: the order they are made in but for
+       those of files read before the unit */
+    OwnedArray<Declaration> in_unit_order(Scope region) const;
+    void lowering_begins();
+    OwnedArray<uint32_t> explicit_order;
+    /* `a` is before `b` in the translation unit */
+    bool precedes(Location a, Location b) const
+    {
+        if (storage.watch) [[unlikely]]
+            return (*storage.watch)
+                .precedes(a.token_number(), b.token_number());
+        return SourceReader::precedes(a, b);
+    }
+    /* (storage.watch) `at` is in a file read before the unit that the unit
+       does not include: it has no place in the unit's order */
+    bool is_beyond_unit(Location at) const
+    {
+        return storage.watch && !(*storage.watch).is_reached(at.token_number());
+    }
+    bool is_beyond_unit(Class c) const
+    {
+        return storage.watch &&
+               !(*storage.watch)
+                    .is_defined(c.watched(), c.made_from().watched());
+    }
+    bool early_definitions = false;
+    OwnedArray<EarlyLookup> early_lookups;
+    /* (storage.watch) a function, or a function template, that a lookup
+       found by a using-declaration, and that one */
+    struct Brought {
+        DeclarationIndex function;
+        DeclarationIndex by;
+    };
+    mutable OwnedArray<Brought> brought;
+    mutable IndexSet<DeclarationIndex> brought_by;
+    OwnedArray<Hiding> hidings;
+    OwnedArray<SearchedWith> searches_with;
+    unordered_map<SearchedWith, uint32_t> searched_numbers;
+    unordered_map<Hiding, uint32_t> hiding_numbers;
+    bool may_take(Function function, const Hiding &by) const;
+    /* the specialization's arguments are deduced from a call's argument, and
+       one of type `from` may give them */
+    bool may_deduce(Specialization to, Type from, uint32_t specified = 0) const;
+    bool may_derive_from(Class derived, Template of) const;
+    /* a conversion function converts an object of it implicitly, or may */
+    bool may_convert(Class from) const;
+    /* ... of something that is no such class */
+    bool may_be_made(Class to, Type from) const;
+    bool may_be_derived(Class derived, Class base) const;
+    void tell_end(uint32_t number) const;
+    void found_in(Scope region, const Hiding &by, bool nominated,
+                  IndexSet<ScopeIndex> &known,
+                  OwnedArray<PrefixEntity> &out) const;
+    Optional<DeclarationIndex> early_end;
     /* [basic.def.odr]/10: the functions and variables used before a
        definition (rules/basic/linkage.cpp) */
     struct UndefinedUse {
@@ -1240,7 +1542,11 @@ class Context : public Diagnostics
     Optional<Template> friend_template(Scope region, Name name,
                                        DeclarationKind templated) const;
     /* [namespace.udir]/1: a using-directive in the current scope */
-    void nominate(Namespace nominated);
+    void nominate(Namespace nominated, Location at);
+    uint32_t written_at(UsingDirectiveIndex directive) const
+    {
+        return storage.using_directives[directive].token;
+    }
     /* the namespace the using-directive at `cursor` (from
        Scope::first_directive) nominates; `cursor` moves to the next */
     Namespace next_directive(Optional<UsingDirectiveIndex> &cursor) const;
@@ -1442,6 +1748,7 @@ class Context : public Diagnostics
        theirs: Function::explicitly, Class::explicitly) */
     uint32_t explicit_instantiation_count() const;
     Declaration explicit_instantiation(uint32_t i) const;
+    void made_explicitly(Declaration made);
     /* [temp.inst]/11: "it is unspecified whether or not an implementation
        implicitly instantiates a virtual member function of a class
        template if the virtual member function would not otherwise be
@@ -1796,7 +2103,21 @@ class Context : public Diagnostics
     }
     LookupResult lookup_in(Scope region, Name name) const
     {
-        return LookupResult(region.introduction(name));
+        LookupResult found(region.introduction(name));
+        if (storage.watch) [[unlikely]] {
+            uses(found);
+            searches(region, name);
+        }
+        return found;
+    }
+    /* ... for a declaration, of what it may declare again: another entity of
+       the name changes nothing about it, so it is no search (prefix-fact.h) */
+    LookupResult declared_in(Scope region, Name name) const
+    {
+        LookupResult found(region.introduction(name));
+        if (storage.watch) [[unlikely]]
+            uses(found);
+        return found;
     }
     /* [basic.scope.namespace]/4: the global namespace's region */
     Scope global_scope() const
@@ -1972,20 +2293,20 @@ class Context : public Diagnostics
     };
     unordered_map<uint32_t, KeptDeclaration> kept_declarations;
     /* [class.access]/4: a dependent name `type` that a member alias
-       template's type has, whose access is that of `in`, the alias
-       template's class, in whatever context it is substituted */
-    void named_in_alias(Type type, Scope in)
+       template's type has, whose access is that of the class of `alias`, the
+       alias template, in whatever context it is substituted */
+    void named_in_alias(Type type, Declaration alias)
     {
-        alias_namings.insert_or_assign(type.stored(), in);
+        alias_namings.insert_or_assign(type.stored(), alias.index());
     }
-    Optional<Scope> alias_naming(Type type) const
+    Optional<Declaration> alias_naming(Type type) const
     {
         auto known = alias_namings.find(type.stored());
         if (known == alias_namings.end())
             return none_value;
-        return known->second;
+        return declaration(known->second);
     }
-    unordered_map<StoredType, Scope> alias_namings;
+    unordered_map<StoredType, DeclarationIndex> alias_namings;
     /* [class.mem]: the member-declaration being analysed, if one */
     SyntaxElement declaring_member;
     Optional<SyntaxElement> kept_declaration(Location where) const;
@@ -2047,6 +2368,7 @@ class Context : public Diagnostics
        instantiated */
     struct WaitedBody {
         DeclarationIndex next;
+        uint32_t token = UINT32_MAX; /* where it is written */
     };
     Optional<WaitedBody> waiting_body;
     unordered_map<uint32_t, DeclarationIndex> waited_bodies;
@@ -2345,6 +2667,8 @@ class Context : public Diagnostics
         Location at;
     };
     Table<Index<struct NamedEarlyTag>, NamedEarly> named_early;
+    /* (watched: how many of them are of the files read before the unit) */
+    uint32_t leading_early = 0;
     /* [expr.prim.id.unqual]/2: `e`, a name, is the expression `as` */
     void name_captured(Expression e, Expression as);
     /* the results of the calls directly in the decltype operands being
@@ -2527,6 +2851,7 @@ class Context : public Diagnostics
     /* ... or kept from lookup on its scope's hidden list */
     void hide(DeclarationIndex made);
     void chain_name(ScopeIndex in, Name name, DeclarationIndex made);
+    void tell_named(Scope in, Name name, DeclarationIndex made) const;
     bool names_type(DeclarationIndex introduction) const;
     bool hides_types(DeclarationIndex introduction) const;
     FunctionRecordIndex function_record(Type returns,
@@ -2947,6 +3272,56 @@ class BlockScope
     Restore<uint32_t> number;
     Context &context;
     uint32_t hidden;
+};
+
+/* prefix-fact.h, answer_begins: while it lives, what the analysis asks is
+   behind the answer it keeps as `kept` */
+class KeptAnswer
+{
+  public:
+    explicit KeptAnswer(const Context &context);
+    KeptAnswer(const Context &context, Declaration made) : KeptAnswer(context)
+    {
+        is(made);
+    }
+    ~KeptAnswer();
+    KeptAnswer(const KeptAnswer &) = delete;
+    KeptAnswer &operator=(const KeptAnswer &) = delete;
+    void is(Declaration made)
+    {
+        kept = made.index().hashed();
+    }
+    /* whether constraints are satisfied, of the arguments' record */
+    static uint64_t satisfaction(SpecializationIndex of)
+    {
+        return uint64_t{1} << 32 | of.hashed();
+    }
+    /* ... of a function's own requires-clause */
+    static uint64_t satisfaction(Declaration of)
+    {
+        return uint64_t{2} << 32 | of.index().hashed();
+    }
+    template <typename Of> void is_satisfaction(Of of)
+    {
+        kept = satisfaction(of);
+    }
+
+  private:
+    Optional<PrefixWatch &> watch;
+    uint64_t kept = UINT64_MAX;
+};
+
+/* prefix-fact.h, candidate_begins */
+class JudgedCandidate
+{
+  public:
+    JudgedCandidate(const Context &context, Declaration candidate);
+    ~JudgedCandidate();
+    JudgedCandidate(const JudgedCandidate &) = delete;
+    JudgedCandidate &operator=(const JudgedCandidate &) = delete;
+
+  private:
+    Optional<PrefixWatch &> watch;
 };
 
 } // namespace cplusplus::sema2

@@ -180,9 +180,9 @@ void record_promoted_set(diag::Record *d)
     d->werror = true;
 }
 
-void fatal_returns_set(diag::Engine *engine)
+void fatal_returns_set(diag::Engine *engine, bool returns)
 {
-    engine->fatal_returns = true;
+    engine->fatal_returns = returns;
 }
 
 void record_label_add(diag::Engine *engine, diag::Record *d, uint32_t b,

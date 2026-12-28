@@ -4,6 +4,7 @@
  */
 #pragma once
 
+#include "frontend/cplusplus/prefix-fact.h"
 #include "../model/source-location.h"
 
 #include "../model/class.h"
@@ -326,9 +327,17 @@ struct UsingDirectiveRecord {
     DeclarationIndex nominated;
     DeclarationIndex before;
     Optional<UsingDirectiveIndex> next;
+    /* where it is written */
+    uint32_t token = UINT32_MAX;
 };
 
 struct Storage {
+    /* [impl.sema2] prefix-fact.h: told of the analysis, when it goes on
+       from files the unit may not include */
+    Optional<PrefixWatch &> watch;
+    /* the classes asked for while they had no definition; collected while a
+       list is here (Context::early_definitions) */
+    Optional<OwnedArray<DeclarationIndex> &> found_undefined;
     /* what every expression has, and what its kind has beyond that: one
        payload struct per kind, in a union whose member is the one `kind`
        names.  A payload is written when the record is made and read only

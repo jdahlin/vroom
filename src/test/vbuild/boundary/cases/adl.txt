@@ -1,0 +1,68 @@
+argument-dependent lookup in a template, and friends
+//--- all.h
+#include "a.h"
+//--- a.h
+#pragma once
+struct Y;
+int g(...);
+template <class T> int call(T &t) { return g(t); }
+inline int k(Y &y) { return call(y); }
+namespace n {
+struct Z {};
+} // namespace n
+template <class T> int c2(T t) { return h(t); }
+inline int k2() { return 1; }
+//--- u1.cpp
+// missed
+struct Y {
+    friend int g(Y &) { return 1; }
+};
+#include "a.h"
+int f(Y &y) { return k(y); }
+//--- u2.cpp
+// missed
+#include "a.h"
+struct Y {
+    friend int g(Y &) { return 1; }
+};
+int f(Y &y) { return k(y) + call(y); }
+//--- u3.cpp
+// missed
+#include "a.h"
+int g(Y &);
+int f(Y &y) { return k(y) + call(y); }
+//--- u4.cpp
+// missed
+struct Y;
+int g(Y &);
+#include "a.h"
+int f(Y &y) { return k(y); }
+//--- u5.cpp
+// shared
+#include "a.h"
+namespace n {
+int h(Z);
+inline int h(...) { return 3; }
+} // namespace n
+int f() { return c2(n::Z()); }
+//--- u6.cpp
+// shared
+namespace n {
+struct Z;
+int h(Z);
+} // namespace n
+#include "a.h"
+int f() { return c2(n::Z()) + k2(); }
+//--- u7.cpp
+// failed
+#include "a.h"
+template <> int call<Y>(Y &);
+int f(Y &y) { return call(y); }
+//--- u8.cpp
+// missed
+#include "a.h"
+struct Q {
+    operator Y &();
+};
+int g(Q);
+int f(Q q) { return call(q); }

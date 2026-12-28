@@ -1,0 +1,37 @@
+functions declared after the first point of instantiation
+//--- all.h
+#include "a.h"
+//--- a.h
+#pragma once
+namespace n {
+struct Z {};
+int g(...);
+} // namespace n
+template <class T> __attribute__((noinline)) int call(T t) { return g(t); }
+inline int k() { return call(n::Z{}); }
+template <class T> struct W {
+    int m(T t) { return g(t); }
+};
+inline int kw() { return W<n::Z>().m({}); }
+//--- u1.cpp
+// missed
+#include "a.h"
+namespace n {
+int g(Z);
+}
+int f() { return k() + kw(); }
+//--- u2.cpp
+// missed
+#include "a.h"
+int f() { return k() + kw(); }
+namespace n {
+int g(Z);
+}
+//--- u3.cpp
+// missed
+namespace n {
+struct Z;
+int g(Z);
+} // namespace n
+#include "a.h"
+int f() { return k() + kw(); }

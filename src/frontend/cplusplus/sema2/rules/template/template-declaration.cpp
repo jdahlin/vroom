@@ -2843,6 +2843,7 @@ Analysed<Template> TemplateDeclarationRules::template_named(
         earlier->constrain(context, constraints);
     }
     context.redeclare_template(*earlier, parameters, definition);
+    context.declared_again(*earlier, context.location(id));
     context.used_by.entity = *earlier;
     if (Checked again = redeclared_in_module(context, id, *earlier); !again)
         return again.failure();
@@ -2872,7 +2873,7 @@ Analysed<Template> TemplateDeclarationRules::function_template_named(
         return context.ill_formed(id, "basic.start.main",
                                   "'main' declared as a template");
     Optional<Template> earlier;
-    LookupResult found = context.lookup_in(around, name);
+    LookupResult found = context.declared_in(around, name);
     for (auto it = found.begin(); it != found.end(); ++it) {
         Declaration d = *it;
         /* [basic.scope.declarative]/4: "they shall all refer to the same
@@ -3014,6 +3015,7 @@ Analysed<Template> TemplateDeclarationRules::function_template_named(
         earlier->specialize_by(context, head);
     }
     context.redeclare_template(*earlier, parameters, definition);
+    context.declared_again(*earlier, context.location(id));
     context.used_by.entity = *earlier;
     if (Checked again = redeclared_in_module(context, id, *earlier); !again)
         return again.failure();
@@ -3029,7 +3031,7 @@ Checked TemplateDeclarationRules::static_overload_allowed(
 {
     Scope around = *context.scope().enclosing();
     for (Declaration d :
-         context.lookup_in(around, rules.declared_name(meaning))) {
+         context.declared_in(around, rules.declared_name(meaning))) {
         auto t = d.as_template();
         if (!t || t->templated() != DeclarationKind::Function || !t->pattern())
             continue;

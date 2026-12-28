@@ -1,0 +1,26 @@
+a using-directive before the header's call
+//--- all.h
+#include "a.h"
+//--- a.h
+#pragma once
+namespace M {
+struct T {};
+int pick(int);
+} // namespace M
+int pick(long);
+inline int ua() { return pick(1); }
+template <class T> int ut(T t) { return pick(t); }
+//--- u.cpp
+// missed
+namespace M {
+struct T;
+int pick(int);
+} // namespace M
+using namespace M;
+#include "a.h"
+int f() { return ua() + ut(1) + ut(1L); }
+//--- u2.cpp
+// shared
+#include "a.h"
+using namespace M;
+int f() { return ua() + ut(1) + ut(1L); }

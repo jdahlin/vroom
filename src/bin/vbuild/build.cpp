@@ -13,6 +13,7 @@
 #include "common/hash.h"
 #include "port/clock.h"
 #include "port/fd.h"
+#include "port/file.h"
 #include "vbuild.h"
 
 #include "port/task.h"
@@ -33,6 +34,7 @@
 #include <sys/resource.h>
 #include <sys/wait.h>
 #include <time.h>
+#include <unistd.h>
 
 extern char **environ;
 
@@ -553,13 +555,136 @@ bool read_depfile(const std::string &path, std::vector<std::string> *deps)
 namespace
 {
 
-struct Finished {
-    Edge *edge;
-    int status;
-    std::string output;
-    int64_t duration_ms;
-    int64_t peak_rss_kb;
-    int64_t cpu_ms;
+// The paths of an edge's explicit inputs
+std::vector<std::string> sources_of(const Edge *e)
+{
+    std::vector<std::string> paths;
+    for (size_t i = 0; i < e->explicit_ins; i++)
+        paths.push_back(e->inputs[i]->path);
+    return paths;
+}
+
+// Move each accepted output aside on its own filesystem. The original
+// command must see its original paths (including for debug info and -MT).
+struct VerificationFile {
+    std::string path, directory, saved;
+
+    VerificationFile(const std::string &cwd, const std::string &name)
+        : path(name)
+    {
+        if (path[0] != '/' && !cwd.empty())
+            path = cwd + "/" + path;
+        directory =
+            path.substr(0, path.rfind('/') + 1) + ".vbuild-verify-XXXXXX";
+    }
+
+    // (-MF /dev/null: nothing is kept of it, so nothing is compared)
+    bool is_discarded() const
+    {
+        struct stat st{};
+        return lstat(path.c_str(), &st) == 0 && !S_ISREG(st.st_mode);
+    }
+
+    bool save()
+    {
+        if (!mkdtemp(directory.data()))
+            return false;
+        saved = directory + "/shared";
+        if (rename(path.c_str(), saved.c_str()) == 0)
+            return true;
+        rmdir(directory.c_str());
+        return false;
+    }
+
+    bool matches() const
+    {
+        port::MappedFile a, b;
+        port::FileStat st{};
+        return port::file_map(saved.c_str(), &a, &st) &&
+               port::file_map(path.c_str(), &b, &st) && a.n == b.n &&
+               (!a.n || !std::memcmp(a.p, b.p, a.n));
+    }
+
+    void discard() const
+    {
+        unlink(saved.c_str());
+        rmdir(directory.c_str());
+    }
+};
+
+// What a build did, printed at its end: what ran, the time and memory it took,
+// and how much of the headers' analysis was shared
+struct Summary {
+    int64_t began = now_ms();
+    size_t compiles = 0, others = 0;
+    size_t shared = 0, missed = 0;
+    int64_t cpu_ms = 0, tried_cpu_ms = 0, peak_rss_kb = 0;
+    // of a miss, its reason's first word: how many files
+    std::map<std::string, size_t> reasons;
+
+    void add(const Finished &f)
+    {
+        cpu_ms += f.cpu_ms + f.tried_cpu_ms;
+        tried_cpu_ms += f.tried_cpu_ms;
+        peak_rss_kb = std::max(peak_rss_kb, f.peak_rss_kb);
+        if (f.edge->kind() != EdgeKind::Compile) {
+            others++;
+            return;
+        }
+        compiles++;
+        shared += f.shared == SharedResult::Shared;
+        // (not one compiled alone because it was the only one, or whose
+        // group had no server)
+        const bool is_missed = f.shared == SharedResult::Missed ||
+                               f.shared == SharedResult::Failed;
+        missed += is_missed;
+        if (is_missed)
+            reasons[f.shared == SharedResult::Failed
+                        ? "failed"
+                        : f.why.substr(0, f.why.find(' '))]++;
+    }
+
+    void print(const std::vector<std::unique_ptr<SharedGroup>> &groups) const
+    {
+        int servers = 0;
+        int64_t server_cpu_ms = 0, server_peak_rss_kb = 0;
+        for (const std::unique_ptr<SharedGroup> &g : groups) {
+            servers += g->servers;
+            server_cpu_ms += g->server_cpu_ms;
+            server_peak_rss_kb =
+                std::max(server_peak_rss_kb, g->server_peak_rss_kb);
+        }
+        std::printf("vbuild: %zu compiles and %zu other commands in %.1f s, "
+                    "%.1f s of CPU time; largest process %lld MB\n",
+                    compiles, others, double(now_ms() - began) / 1000,
+                    double(cpu_ms + server_cpu_ms) / 1000,
+                    (long long)std::max(peak_rss_kb, server_peak_rss_kb) /
+                        1024);
+        if (!servers)
+            return;
+        std::printf("vbuild: headers shared by %zu of %zu compiles, %zu tried "
+                    "and compiled alone\n",
+                    shared, compiles, missed);
+        std::printf("vbuild: sharing took %d servers, %.1f s of CPU time, "
+                    "largest %lld MB; %.1f s more in tries not used\n",
+                    servers, double(server_cpu_ms) / 1000,
+                    (long long)server_peak_rss_kb / 1024,
+                    double(tried_cpu_ms) / 1000);
+        std::vector<std::pair<size_t, std::string>> most;
+        for (const auto &[reason, files] : reasons)
+            most.emplace_back(files, reason);
+        std::sort(most.rbegin(), most.rend());
+        if (most.empty())
+            return;
+        std::printf("vbuild: not shared because of");
+        const char *before = " ";
+        for (size_t i = 0; i < most.size() && i < 4; i++) {
+            std::printf("%s%s (%zu)", before, most[i].second.c_str(),
+                        most[i].first);
+            before = ", ";
+        }
+        std::printf("\n");
+    }
 };
 
 struct Runner {
@@ -568,24 +693,116 @@ struct Runner {
     std::deque<Finished> finished;
     int running = 0;
 
-    void start(Edge *edge, const std::string &cmd, bool console)
+    // group: the edge is a compile that goes to its group's server
+    void start(Edge *edge, const std::string &cmd, bool console,
+               SharedGroup *group, unsigned rate)
     {
+        const std::string &output = edge->outputs[0]->path;
+        bool verify =
+            group && rate &&
+            common::hash_fnv1a(output.data(), output.size()) % 100 < rate;
         running++;
-        std::thread([this, edge, cmd, console]() {
+        std::thread([this, edge, cmd, console, group, verify]() {
             if (!edge->outputs.empty())
                 name_thread("a", edge->outputs[0]->path);
-            Finished r = run(edge, cmd, console);
+            Finished r = run(edge, cmd, console, group, verify);
             std::lock_guard<std::mutex> lock(mu);
             finished.push_back(std::move(r));
             cv.notify_one();
         }).detach();
     }
 
-    static Finished run(Edge *edge, const std::string &cmd, bool console)
+    static Finished run(Edge *edge, const std::string &cmd, bool console,
+                        SharedGroup *group, bool verify)
     {
-        Finished r{edge, -1, std::string(), 0, 0, 0};
+        Finished r{edge, -1, std::string(), 0, 0, 0, SharedResult::Alone};
         JobSlot slot;
         int64_t t0 = now_ms();
+        if (group) {
+            std::vector<std::string> words;
+            std::string cwd, key;
+            SharedJob job;
+            if (compile_argv(edge, &words, &cwd) &&
+                shared_compile_key(words, cwd, sources_of(edge),
+                                   added_prefix(edge), &key, &job))
+                r.shared = group->compile(cwd, job, &r);
+            if (r.shared == SharedResult::Shared) {
+                if (verify)
+                    verify_result(r, job, cwd, cmd, t0);
+                r.duration_ms = now_ms() - t0;
+                return r;
+            }
+        }
+        return standalone(std::move(r), cmd, console, t0);
+    }
+
+    static void verify_result(Finished &r, const SharedJob &job,
+                              const std::string &cwd, const std::string &cmd,
+                              int64_t t0)
+    {
+        std::vector<VerificationFile> files;
+        std::vector<const char *> kinds;
+        if (!job.output.empty()) {
+            files.emplace_back(cwd, job.output);
+            kinds.push_back(" object");
+        }
+        if (!job.depfile.empty()) {
+            files.emplace_back(cwd, job.depfile);
+            kinds.push_back(" depfile");
+        }
+        for (size_t i = files.size(); i-- > 0;) {
+            if (!files[i].is_discarded())
+                continue;
+            files.erase(files.begin() + ptrdiff_t(i));
+            kinds.erase(kinds.begin() + ptrdiff_t(i));
+        }
+        for (size_t i = 0; i < files.size(); ++i) {
+            if (!files[i].save()) {
+                r.status = 1;
+                r.output +=
+                    "vbuild: cannot save shared output for verification: " +
+                    files[i].path + "\n";
+                if (i)
+                    r.output +=
+                        "shared object saved at " + files[0].saved + "\n";
+                return;
+            }
+        }
+        Finished plain = standalone(
+            {r.edge, -1, {}, 0, 0, 0, SharedResult::Alone}, cmd, false, t0);
+        r.cpu_ms += plain.cpu_ms;
+        r.peak_rss_kb = std::max(r.peak_rss_kb, plain.peak_rss_kb);
+        std::string differences;
+        if (plain.status != r.status)
+            differences += " exit status";
+        if (plain.output != r.output)
+            differences += " diagnostics";
+        for (size_t i = 0; i < files.size(); ++i)
+            if (!files[i].matches())
+                differences += kinds[i];
+        if (differences.empty()) {
+            for (const VerificationFile &file : files)
+                file.discard();
+            r.why = "verified";
+            return;
+        }
+        r.status = 1;
+        r.output = "vbuild: shared verification failed for " + job.main_file +
+                   " (differences:" + differences + ")\nshared diagnostics:\n" +
+                   r.output + "\nstandalone diagnostics:\n" + plain.output +
+                   "\n";
+        for (const VerificationFile &file : files) {
+            r.output += file.path + ": shared copy at " + file.saved + "\n";
+            auto other = file.directory + "/standalone";
+            if (rename(file.path.c_str(), other.c_str()) == 0)
+                r.output += "standalone copy at " + other + "\n";
+        }
+    }
+
+    static Finished standalone(Finished r, const std::string &cmd, bool console,
+                               int64_t t0)
+    {
+        Edge *edge = r.edge;
         int fds[2] = {-1, -1};
         posix_spawn_file_actions_t fa;
         posix_spawn_file_actions_init(&fa);
@@ -692,6 +909,142 @@ struct Builder {
     bool ran_any = false;
     std::string err;
     FILE *report = nullptr;
+    // the compiles that share their -include files' analysis, and each such
+    // edge's group
+    std::vector<std::unique_ptr<SharedGroup>> groups;
+    std::unordered_map<Edge *, SharedGroup *> group_of;
+    std::unordered_map<SharedGroup *, std::vector<Edge *>> to_choose;
+
+    // Groups of two wanted compiles or more.  One whose command no other has
+    // joins the largest group of commands that differ from it in -D options
+    // only (SharedJob::defines)
+    void find_groups()
+    {
+        // the wanted compiles of one command
+        struct Command {
+            std::vector<std::string> argv;
+            std::string added;
+            std::vector<Edge *> edges;
+        };
+        std::unordered_map<
+            std::string, std::map<std::map<std::string, std::string>, Command>>
+            commands;
+        for (Edge *e : wanted) {
+            std::vector<std::string> words;
+            std::string cwd, key;
+            SharedJob job;
+            if (e->get("vbuild_prefix") == "none")
+                continue;
+            std::string prefix = added_prefix(e);
+            if (prefix.empty() && opts.share_headers)
+                prefix = prefix_to_choose;
+            if (compile_argv(e, &words, &cwd) &&
+                shared_compile_key(words, cwd, sources_of(e), prefix, &key,
+                                   &job)) {
+                Command &command = commands[key][job.defines];
+                if (command.edges.empty()) {
+                    command.argv = words;
+                    if (job.added)
+                        command.added = prefix;
+                }
+                command.edges.push_back(e);
+            }
+        }
+        for (auto &[key, by_defines] : commands) {
+            SharedGroup *largest = nullptr;
+            size_t most = 0;
+            std::vector<Edge *> alone;
+            for (auto &[defines, command] : by_defines) {
+                if (command.edges.size() < 2) {
+                    alone.push_back(command.edges[0]);
+                    continue;
+                }
+                SharedGroup *made =
+                    make_group(key, command.argv, defines, command.added);
+                add_to_group(made, command.edges);
+                made->alike = command.edges.size();
+                if (command.edges.size() > most) {
+                    most = command.edges.size();
+                    largest = made;
+                }
+            }
+            if (!largest && alone.size() > 1) {
+                auto &[defines, command] = *by_defines.begin();
+                largest = make_group(key, command.argv, defines, command.added);
+                largest->alike = alone.size();
+            }
+            if (largest)
+                add_to_group(largest, alone);
+        }
+    }
+
+    SharedGroup *make_group(const std::string &key,
+                            const std::vector<std::string> &argv,
+                            const std::map<std::string, std::string> &defines,
+                            const std::string &added)
+    {
+        groups.push_back(std::make_unique<SharedGroup>());
+        SharedGroup *made = groups.back().get();
+        made->key = key;
+        for (const auto &[name, value] : defines)
+            made->key += '\0' + name + "=" + value;
+        made->argv = argv;
+        made->defines = defines;
+        made->added = added;
+        made->choose = added == prefix_to_choose;
+        return made;
+    }
+
+    void add_to_group(SharedGroup *to, const std::vector<Edge *> &edges)
+    {
+        for (Edge *e : edges) {
+            group_of[e] = to;
+            to->unfinished++;
+            if (to->choose)
+                to_choose[to].push_back(e);
+        }
+    }
+
+    // The group's prefix, chosen when its first compile starts (the build
+    // that has nothing to compile reads no source); false: it has none, and
+    // its compiles run alone
+    bool choose(SharedGroup *group, int jobs)
+    {
+        std::vector<Edge *> edges = std::move(to_choose[group]);
+        to_choose.erase(group);
+        std::vector<PrefixScan> scans;
+        // (not of those that joined it: their macros are others)
+        for (size_t i = 0; i < group->alike; i++) {
+            Edge *e = edges[i];
+            PrefixScan scan;
+            std::vector<std::string> sources = sources_of(e);
+            if (!compile_argv(e, &scan.argv, &scan.cwd) || sources.empty())
+                continue;
+            scan.source = sources[0];
+            auto logged = log.entries.find(e->outputs[0]->path);
+            if (logged != log.entries.end())
+                scan.known = logged->second.deps;
+            scans.push_back(std::move(scan));
+        }
+        group->choose = false;
+        group->chosen = true;
+        group->added = choose_prefix(
+            scans, jobs, log.path.substr(0, log.path.rfind('/')), group->key);
+        for (Edge *e : edges) {
+            e->prefix = group->added;
+            if (group->added.empty())
+                group_of.erase(e);
+        }
+        return !group->added.empty();
+    }
+
+    SharedGroup *group(Edge *e) const
+    {
+        auto it = group_of.find(e);
+        if (it == group_of.end())
+            return nullptr;
+        return it->second;
+    }
 
     Builder(State &s, BuildLog &l, const Options &o) : state(s), log(l), opts(o)
     {
@@ -880,10 +1233,11 @@ struct Builder {
             log.entries[o->path] = entry;
         }
         if (report)
-            std::fprintf(report, "%s\t%s\t%lld\t%lld\t%lld\n",
+            std::fprintf(report, "%s\t%s\t%lld\t%lld\t%lld\t%s\t%s\n",
                          edge_kind_name(e->kind()), e->outputs[0]->path.c_str(),
                          (long long)f.duration_ms, (long long)f.cpu_ms,
-                         (long long)f.peak_rss_kb);
+                         (long long)f.peak_rss_kb, f.why.c_str(),
+                         shared_result_name(f.shared));
     }
 
     int run(const std::vector<Node *> &targets)
@@ -901,6 +1255,8 @@ struct Builder {
             }
         }
         compute_priorities();
+        if (!opts.dry_run && !opts.no_share_headers)
+            find_groups();
         std::vector<Edge *> ready;
         for (Edge *e : wanted) {
             e->pending = 0;
@@ -914,8 +1270,9 @@ struct Builder {
         if (!opts.report.empty()) {
             report = std::fopen(opts.report.c_str(), "w");
             if (report)
-                std::fputs("kind\toutput\twall_ms\tcpu_ms\tpeak_rss_kb\n",
-                           report);
+                std::fputs(
+                    "kind\toutput\twall_ms\tcpu_ms\tpeak_rss_kb\twhy\tshared\n",
+                    report);
         }
         int jobs = opts.jobs;
         if (jobs <= 0) {
@@ -929,8 +1286,7 @@ struct Builder {
             return a->path_weight < b->path_weight;
         };
         std::vector<Edge *> waiting; // dirty and ready, not started (heap)
-        int64_t peak_job_rss = 0;
-        std::string peak_job;
+        Summary summary;
         bool stop = false;
 
         for (;;) {
@@ -960,6 +1316,8 @@ struct Builder {
                                  explain.c_str());
                 waiting.push_back(e);
                 std::push_heap(waiting.begin(), waiting.end(), by_priority);
+                if (SharedGroup *g = group(e))
+                    g->waiting++;
             }
             // start what the job limit and the pools allow (JobSlot)
             std::vector<Edge *> held;
@@ -999,7 +1357,23 @@ struct Builder {
                 }
                 if (e->pool)
                     e->pool->running++;
-                runner.start(e, e->command(), e->pool == &state.console);
+                // a group's server is for two compiles or more: the first
+                // goes to it when another waits (an edit of one file
+                // compiles as it did)
+                SharedGroup *g = group(e);
+                // (chosen once a second compile of the group waits)
+                if (g && g->choose && g->waiting > 1 &&
+                    !choose(g, std::max(jobs - runner.running, 1)))
+                    g = nullptr;
+                if (g) {
+                    g->waiting--;
+                    if (!g->begun && g->waiting == 0)
+                        g = nullptr;
+                    else
+                        g->begun = true;
+                }
+                runner.start(e, e->command(), e->pool == &state.console, g,
+                             opts.verify_shared);
             }
             for (Edge *e : held) {
                 waiting.push_back(e);
@@ -1015,10 +1389,10 @@ struct Builder {
                 e->pool->running--;
             finished++;
             ran_any = true;
-            if (f.peak_rss_kb > peak_job_rss) {
-                peak_job_rss = f.peak_rss_kb;
-                peak_job = e->outputs[0]->path;
-            }
+            if (auto in = group_of.find(e);
+                in != group_of.end() && --in->second->unfinished == 0)
+                in->second->end();
+            summary.add(f);
             if (f.status != 0) {
                 std::string outs;
                 for (size_t k = 0; k < e->explicit_outs; k++) {
@@ -1041,8 +1415,18 @@ struct Builder {
             record(f);
             on_done(e, ready);
         }
+        // the servers end; what each group's used, a row of its own
+        for (const std::unique_ptr<SharedGroup> &g : groups) {
+            g->end();
+            if (report && g->servers)
+                std::fprintf(report, "boundary\t%d\t0\t%lld\t%lld\t\t-\n",
+                             g->servers, (long long)g->server_cpu_ms,
+                             (long long)g->server_peak_rss_kb);
+        }
         if (report)
             std::fclose(report);
+        if (ran_any && !opts.quiet && !opts.dry_run && !opts.silent_no_work)
+            summary.print(groups);
         std::string serr;
         if (!opts.dry_run && !log.save(&serr))
             std::fprintf(stderr, "vbuild: warning: %s\n", serr.c_str());

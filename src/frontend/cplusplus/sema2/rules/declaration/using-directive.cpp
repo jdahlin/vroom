@@ -55,7 +55,7 @@ Checked UsingRules::using_directive(UsingDirective written)
                                     written.identifier());
     if (!nominated)
         return nominated.failure();
-    context.nominate(*nominated);
+    context.nominate(*nominated, context.location(written));
     return done;
 }
 
@@ -143,7 +143,9 @@ void DeclarationRules::unnamed_namespace_definition(
     if (!extended) {
         extended = context.declare_namespace(context.location(written), Name(0),
                                              inline_);
-        context.nominate(*extended);
+        context.nominate(*extended, context.location(written));
+    } else {
+        context.declared_again(*extended, context.location(written));
     }
     namespace_body(*extended, syntax::namespace_declarations(written));
 }

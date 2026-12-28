@@ -117,6 +117,8 @@ class LookupResult
     /* the function found, when it is all that is: no template nor made
        again by an instantiation, and called for no object */
     [[nodiscard]] Optional<Function> only_function() const;
+    /* among them a function template */
+    [[nodiscard]] bool has_function_template() const;
     /* the first as it was found */
     [[nodiscard]] Optional<LookupEntry> first_entry() const
     {

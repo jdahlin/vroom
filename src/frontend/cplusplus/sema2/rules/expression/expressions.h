@@ -150,6 +150,9 @@ class ExpressionRules
     explicit ExpressionRules(Context &context) : context(context)
     {
     }
+    /* [over.best.ics]: false when there is no implicit conversion sequence
+       from declval<from>() to a parameter of type `to` */
+    bool may_convert(Location at, Type from, Type to);
     /* the error of an assignment is_assignable is false for */
     void explain_assignment(Location at, Type to, Type from);
     /* [temp.constr.normal]/1: of a constraint-expression: a concept-id
@@ -716,9 +719,13 @@ class ExpressionRules
         Type type = operand.type();
         return type.as_class() || type.is_enumeration();
     }
-    Analysed<LookupResult> operator_lookup(Location at, Name name);
-    Analysed<LookupResult> operator_lookup(Location at, Name name, Scope from,
-                                           Optional<DeclarationIndex> before);
+    Analysed<LookupResult>
+    operator_lookup(Location at, Name name,
+                    CheckedSpan<const Expression> operands);
+    Analysed<LookupResult>
+    operator_lookup(Location at, Name name,
+                    CheckedSpan<const Expression> operands, Scope from,
+                    Optional<DeclarationIndex> before);
     Checked consider_operators(OverloadResolution &resolution,
                                OperatorForm form, bool reversed,
                                const ScratchFrame<Declaration> &functions,
@@ -982,6 +989,9 @@ class ExpressionRules
     Analysed<Expression> member_call(const WrittenCall &call,
                                      const MemberLookup &member);
     Analysed<Expression> template_name_call(const WrittenCall &call);
+    Context::SearchedWith
+    searched_by_template_id(const WrittenCall &call,
+                            SyntaxElement template_id) const;
     Analysed<Expression> unqualified_call(const WrittenCall &call);
     Analysed<Expression> waiting_call(const WrittenCall &call, Name name,
                                       const LookupResult &found);
