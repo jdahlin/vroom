@@ -113,6 +113,10 @@ static void global_symbols_write(void *arg, size_t c)
 VPRIV bool global_symbol_is_in_symbol_table(ld::Context *ctx, uint32_t g)
 {
     ld::GlobalSymbol *s = &ctx->symbols.globals[g];
+    /* lld's includeInSymtab: --gc-sections removed its section, and nothing
+       kept refers to it */
+    if (s->demoted && s->reference_dropped)
+        return false;
     /* isUsedInRegularObj: referenced by an object or the script */
     return s->state != ld::LdSymbolStateUndefined ||
            (ld::key_load(&s->first_occurrence) != UINT64_MAX &&

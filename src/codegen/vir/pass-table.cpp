@@ -570,6 +570,16 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagVectorGate,
      .vir = vir::pass_find("search-loops", 12)},
+    /* the short scalar loops that the vectorizer was left and did not take */
+    {.name = "unroll-left",
+     .run = nullptr,
+     .flags = 0,
+     .vir = vir::pass_find("unroll-left", 11),
+     .option = &cc::Optimizations::unroll_loops}, /* vir/pass/unroll.cpp */
+    {.name = "simplify-left",
+     .run = nullptr,
+     .flags = VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("simplify", 8)},
     /* an innermost scalar loop's constants made once in front of it (vir/pass/hoist-loop-constants.cpp;
        the vectorizer makes its own loops' */
     {.name = "hoist-loop-constants",
@@ -947,6 +957,12 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagTargetX64,
      .vir = vir::pass_find("rotate-form", 11)}, /* vir/pass/rotate-form.cpp */
+    /* behind the rows that share values and move accesses */
+    {.name = "scaled-indexes",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagTargetX64,
+     .vir = vir::pass_find("scaled-indexes",
+                           14)}, /* vir/pass/scaled-indexes.cpp */
     /* both halves of a 128-bit product: one mul (x86-64; arm64 has an instruction for each) */
     {.name = "wide-products",
      .run = nullptr,
