@@ -34,8 +34,28 @@ Expression unconverted(Expression e)
     return e;
 }
 
+/* [lex.ccon]/3: the character the simple-escape-sequence of `written` is,
+   0 for no such sequence and for the control characters besides \t and \n */
+char simple_escape(char written)
+{
+    switch (written) {
+    case '"':
+    case '\'':
+    case '\\':
+    case '?':
+        return written;
+    case 't':
+        return '\t';
+    case 'n':
+        return '\n';
+    default:
+        return 0;
+    }
+}
+
 /* a piece of a string-literal appended to `message` without its quotes;
-   false for one with a prefix or an escape (not read yet) */
+   false for one with a prefix, or an escape other than the simple ones that
+   write a graphic character, a tab or a new-line (not read yet) */
 bool append_piece(Context &context, SyntaxElement piece,
                   common::Buffer *message)
 {
@@ -52,14 +72,25 @@ bool append_piece(Context &context, SyntaxElement piece,
         }
         if (*p != '"')
             return false;
-        const char *close = p + 1;
-        while (close < end && *close != '"' && *close != '\\')
-            close++;
-        if (close == end || *close != '"')
-            return false;
-        common::buffer_append(message, p + 1,
-                              static_cast<size_t>(close - p - 1));
-        p = close + 1;
+        p++;
+        for (;;) {
+            const char *stop = p;
+            while (stop < end && *stop != '"' && *stop != '\\')
+                stop++;
+            common::buffer_append(message, p, static_cast<size_t>(stop - p));
+            if (stop == end)
+                return false;
+            p = stop + 1;
+            if (*stop == '"')
+                break;
+            if (p == end)
+                return false;
+            char escaped = simple_escape(*p);
+            if (!escaped)
+                return false;
+            common::buffer_append(message, &escaped, 1);
+            p++;
+        }
     }
     return true;
 }
@@ -292,9 +323,10 @@ Failed StaticAssertRules::static_assert_failed(StaticAssertDeclaration written,
     OwnedBuffer message;
     if (SyntaxElement literal = syntax::static_assert_message(written)) {
         if (!message_text(context, literal, message.get()))
-            return context.not_yet(literal, "lex.string",
-                                   "a static_assert message with a prefix "
-                                   "or an escape");
+            return context.not_yet(
+                literal, "lex.string",
+                "a static_assert message with a prefix "
+                "or an escape for a number or a control character");
     }
     Expression shown = written_expression(condition);
     DiagnosticText requirement;

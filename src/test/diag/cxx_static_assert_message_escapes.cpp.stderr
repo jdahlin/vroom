@@ -1,0 +1,17 @@
+cxx_static_assert_message_escapes.cpp:3:15: error: static assertion failed due to requirement 'sizeof(int) == 0': store it in an "auto" variable? [dcl.pre]
+    3 | static_assert(sizeof(int) == 0, "store it in an \"auto\" variable\?");
+      |               ^           - expression evaluates to '4 == 0'
+cxx_static_assert_message_escapes.cpp:3:27: note: expression evaluates to '4 == 0'
+cxx_static_assert_message_escapes.cpp:4:15: error: static assertion failed due to requirement 'sizeof(int) == 0': two pieces: 'b' \ "c" [dcl.pre]
+    4 | static_assert(sizeof(int) == 0, "two " "pieces: \'b\' \\ \"c\"");
+      |               ^           - expression evaluates to '4 == 0'
+cxx_static_assert_message_escapes.cpp:4:27: note: expression evaluates to '4 == 0'
+cxx_static_assert_message_escapes.cpp:6:19: error: static assertion failed due to requirement 'sizeof(int) == 0': a	tab in "T" [dcl.pre]
+    6 |     static_assert(sizeof(T) == 0, "a\ttab in \"T\"");
+      |                   ^         - expression evaluates to '4 == 0'
+    7 | };
+    8 | empty<int> object;
+      |            - in instantiation of template class 'empty<int>' requested here
+cxx_static_assert_message_escapes.cpp:6:29: note: expression evaluates to '4 == 0'
+cxx_static_assert_message_escapes.cpp:8:12: note: in instantiation of template class 'empty<int>' requested here
+3 errors generated.

@@ -23,7 +23,7 @@ class StaticAssertRules
     Checked instantiated_assertion(uint32_t written, Expression condition,
                                    Location at);
     /* a message's string-literal, its text without its quotes appended to
-       `message`; false for one with a prefix or an escape */
+       `message`; false for one with a prefix or an escape other than a simple one */
     static bool message_text(Context &context, SyntaxElement literal,
                              common::Buffer *message);
 
