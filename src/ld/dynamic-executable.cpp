@@ -1500,10 +1500,17 @@ VPRIV void dyn_write(ld::Context *ctx)
         dt_flags |= 8; /* DF_BIND_NOW */
     if (ctx->dyn.shlib && ctx->options.bsymbolic)
         dt_flags |= static_cast<uint32_t>(ld::DfSymbolic);
-    if (ctx->dyn.shlib)
+    if (ctx->dyn.shlib) {
         for (const auto entry : ctx->output.got_symbols)
             if (ctx->symbols.globals[entry].type == ld::SttTls)
                 dt_flags |= 0x10; /* DF_STATIC_TLS */
+        for (const auto entry : ctx->output.got_locals)
+            if ((ctx->inputs.objects[entry.object_index]
+                     ->symbols[entry.symbol_index]
+                     .st_info &
+                 15) == ld::SttTls)
+                dt_flags |= 0x10;
+    }
     if (dt_flags)
         XDYN(30, dt_flags); /* DT_FLAGS */
     if (ctx->options.pie || ctx->options.znow)
