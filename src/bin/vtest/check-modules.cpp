@@ -54,6 +54,8 @@ enum class Module : uint8_t {
     Sema2Lower,
     Cplusplus,
     Rust,
+    Library,
+    Command,
     Driver,
     Programs,
     Count
@@ -160,6 +162,14 @@ constexpr std::array<ModuleRow, module_count> modules = {{
      .name = "rust",
      .uses = base | set(Module::Vir, Module::Lex, Module::FrontendTables,
                         Module::Preprocessor, Module::C, Module::Codegen)},
+    /* the library knows no command line: neither the front ends nor the old driver */
+    {.module = Module::Library,
+     .name = "vroom",
+     .uses = bit(Module::Library) - 1},
+    /* a front end describes work to the library and does none itself */
+    {.module = Module::Command,
+     .name = "command",
+     .uses = base | set(Module::Library)},
     {.module = Module::Driver,
      .name = "driver",
      .uses = bit(Module::Driver) - 1},
@@ -219,6 +229,11 @@ constexpr auto places = std::to_array<Place>({
     {.start = "src/port/", .module = Module::Port},
     {.start = "src/include/port/", .module = Module::Port},
     {.start = "src/include/host-", .module = Module::Port},
+
+    {.start = "src/vroom/", .module = Module::Library},
+    {.start = "src/include/vroom/", .module = Module::Library},
+    {.start = "src/command/", .module = Module::Command},
+    {.start = "src/include/command/", .module = Module::Command},
 
     {.start = "src/vir/", .module = Module::Vir},
     {.start = "src/include/vir/", .module = Module::Vir},

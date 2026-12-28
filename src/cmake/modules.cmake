@@ -23,6 +23,9 @@ endforeach()
 vcc_module(cplusplus FLAGS ${CPLUSPLUS_FLAGS})
 target_precompile_headers(mod_cplusplus PRIVATE "${SRC}/frontend/cplusplus/cplusplus-internal.h")
 vcc_module(rust FLAGS ${CPLUSPLUS_FLAGS})
+# the library and its front ends (src/vroom/README.md): in no tool yet, only in their test
+vcc_module(vroom)
+vcc_module(command)
 
 # ---- object groups shared by the tools ----
 vcc_objects(lib SOURCES ${LIB_SRC})

@@ -126,6 +126,10 @@ vcc_tool(command-lines-test HOST_LIBS OBJECTS command_lines_test_main lex lib ${
 vcc_objects(sema2_model_test_main SOURCES test/cxx/sema2-model-test.cpp FLAGS -fno-rtti)
 vcc_tool(sema2-model-test HOST_LIBS OBJECTS sema2_model_test_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
   LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
+# vroom-library-test: the library's planning and defaults, and that a stub says so
+vcc_objects(vroom_library_test_main SOURCES test/vroom/library-test.cpp)
+vcc_tool(vroom-library-test HOST_LIBS OBJECTS vroom_library_test_main mod_vroom mod_command lib
+  LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
 # task-test: the unit test of port/task.cpp
 set_source_files_properties(test/port/task-test.c PROPERTIES LANGUAGE CXX)
 vcc_objects(task_test_main SOURCES test/port/task-test.c)

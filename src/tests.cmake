@@ -166,6 +166,8 @@ foreach(option -Cpanic=abort -Zcrate-attr=no_std --crate-type --test)
   vcc_add_test(NAME driver-rust-option${option} COMMAND ${OUT}/v++ ${given} -fsyntax-only ${SRC}/test/driver/link-linux.c)
   vcc_test_properties(driver-rust-option${option} PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION "error: unknown argument: '${option}'")
 endforeach()
+vcc_add_test(NAME vroom-library COMMAND ${OUT}/vroom-library-test)
+vcc_test_properties(vroom-library PROPERTIES LABELS "x86;fast")
 vcc_add_test(NAME sema2-model-test COMMAND ${OUT}/sema2-model-test)
 vcc_test_properties(sema2-model-test PROPERTIES LABELS "x86;fast")
 # the C++ front end's skipping of false groups

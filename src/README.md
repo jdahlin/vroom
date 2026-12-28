@@ -21,6 +21,8 @@ The layout follows PostgreSQL's: generic code in the component directories, code
 | [ld/](ld/) | the linker |
 | [platform/](platform/) | ELF, Mach-O, COFF/PE |
 | [driver/](driver/) | one compile job from a clang command line |
+| [vroom/](vroom/) | the toolchain as a library: typed jobs in place of command lines (being written, replaces `driver/`) |
+| [command/](command/) | the front ends of the library: clang's and cl's command lines (being written) |
 | [diag/](diag/) | diagnostics |
 | [common/](common/) | shared data structures |
 | [port/](port/) | host-dependent code |
