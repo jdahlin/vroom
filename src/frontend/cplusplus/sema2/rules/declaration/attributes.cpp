@@ -180,7 +180,8 @@ constexpr auto rules = std::to_array<AttributeRule>({
     hint("require_explicit_initialization"),
     hint("enforce_read_only_placement"),
     hint("reinitializes"),
-    hint("may_alias"),
+    rule("may_alias", AttributeMeaning::MayAlias, vendor, anything, "",
+         "ext:gnu_attributes"),
     hint("noescape"),
     hint("assume_aligned"),
     hint("align_value"),
@@ -1462,6 +1463,9 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
        subjects) */
     case AttributeMeaning::Hint:
     case AttributeMeaning::Fallthrough:
+        return done;
+    case AttributeMeaning::MayAlias:
+        context.has_may_alias = true;
         return done;
     case AttributeMeaning::PreferredName:
         if (effects)

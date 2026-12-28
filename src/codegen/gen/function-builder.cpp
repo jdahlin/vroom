@@ -908,6 +908,7 @@ Place FunctionBuilder::unit_piece(const Place &p, uint32_t done)
         piece.address = offset(p.address, static_cast<int64_t>(done));
     piece.scalar = unit_scalar(bytes);
     piece.width = 0;
+    piece.tag = AliasTag::Anything;
     return piece;
 }
 
@@ -952,10 +953,12 @@ Value FunctionBuilder::load(const Place &p)
         t == vir::Type::I32) {
         if (scalar_is_signed(p.scalar))
             flags |= vir::VirInsnFlagMs;
-        Value wide = emit<vir::Op::Load>(vir::Type::I64, flags, p.address, 0);
+        Value wide = emit<vir::Op::Load>(vir::Type::I64, flags, p.address,
+                                         static_cast<uint32_t>(p.tag));
         return emit<vir::Op::Trunc>(0, wide);
     }
-    return emit<vir::Op::Load>(t, flags, p.address, 0);
+    return emit<vir::Op::Load>(t, flags, p.address,
+                               static_cast<uint32_t>(p.tag));
 }
 
 /* a vector access's width field is its lane's size (SPEC-vir.md 7.5.1) */
@@ -1198,7 +1201,8 @@ void FunctionBuilder::store(const Place &p, Value v)
         }
         return;
     }
-    emit<vir::Op::Store>(memory_flags(p), p.address, v, 0);
+    emit<vir::Op::Store>(memory_flags(p), p.address, v,
+                         static_cast<uint32_t>(p.tag));
 }
 
 Value FunctionBuilder::binary(Binary op, Value a, Value b, bool is_signed,

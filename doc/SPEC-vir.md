@@ -371,7 +371,7 @@ terminator.
 | `ret` | 0 `BYTE`, 1 `HALF`: the caller reads the low 1 or 2 bytes of the one value |
 
 The alias tag of `load` (operand `b`) and `store` (operand `c`; text form `tag N`)
-is the type-based alias class of the access (C11 6.5p7, set by the C front end
+is the type-based alias class of the access (C11 6.5p7, set by the front ends
 with `-fstrict-aliasing`, on at `-O1` as clang's default): 0 means unknown, the access
 may touch any object; two accesses with different nonzero tags never touch the same
 bytes (the program has no defined behaviour if they do), two with the same tag or

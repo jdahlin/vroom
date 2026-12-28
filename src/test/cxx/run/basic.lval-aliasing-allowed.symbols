@@ -1,0 +1,15 @@
+_ZL11written_outi local
+_ZL6remadePvi local
+_ZL6reusedPvi local
+_ZL7by_byteISt4byteEjPiPKT_i local
+_ZL7by_byteIcEjPiPKT_i local
+_ZL7by_byteIhEjPiPKT_i local
+_ZL7by_signPiPKji local
+_ZL9by_memberP6Punnedi local
+_ZN5ShapeC2Ev weak comdat
+_ZN6SquareC2Ev weak comdat
+_ZNK5Shape5sidesEv weak comdat
+_ZNK6Square5sidesEv weak comdat
+_ZTV5Shape weak comdat
+_ZTV6Square weak comdat
+main global

@@ -155,6 +155,10 @@ class Lowering
                                 codegen::gen::FunctionBuilder &b) const;
     /* where a pointer is, at `address` */
     codegen::gen::Place pointer_place(codegen::gen::Value address) const;
+    /* [basic.lval]/11: the alias tag of an access of an object of a scalar
+       type, or of the one `glvalue` designates (aliasing.cpp) */
+    codegen::gen::AliasTag alias_tag(Type type) const;
+    codegen::gen::AliasTag alias_tag(Expression glvalue) const;
     /* [abi:member-pointers] (member-pointers.cpp) */
     struct MemberFunctionWords {
         /* ptr: a function's address, or this value */

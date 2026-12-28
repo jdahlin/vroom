@@ -662,6 +662,11 @@ bool BackEnd::is_unoptimized() const
     return !cc::ast_builder_options(&unit)->opt;
 }
 
+bool BackEnd::strict_aliasing() const
+{
+    return cc::ast_builder_options(&unit)->optimize.strict_aliasing;
+}
+
 bool BackEnd::finite_loops() const
 {
     return cc::ast_builder_options(&unit)->finite_loops != 0;
