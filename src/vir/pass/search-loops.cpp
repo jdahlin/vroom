@@ -496,10 +496,12 @@ struct VectorTest {
                 vir::Op::Vicmp, lanes,
                 static_cast<uint16_t>(vir::IntCondition::Eq), clean, zeros, 0);
 
-            return b.compare(
-                vir::IntCondition::Ne,
-                b.insn(vir::Op::Vreduce, vir::Type::I32, 0, zero_lanes, 0, 0),
-                b.constant(vir::Type::I32, static_cast<uint32_t>(-4)));
+            /* (arguments that each make an instruction would have no order: here and below) */
+            const uint32_t sum =
+                b.insn(vir::Op::Vreduce, vir::Type::I32, 0, zero_lanes, 0, 0);
+            const uint32_t all =
+                b.constant(vir::Type::I32, static_cast<uint32_t>(-4));
+            return b.compare(vir::IntCondition::Ne, sum, all);
         }
         auto code = static_cast<uint16_t>(match);
         uint32_t low_match = 0, high_match = 0;
@@ -519,9 +521,10 @@ struct VectorTest {
            of those add up to 0 unless all are 0) */
         if (lanes != vir::Type::I32x4)
             any = b.insn(vir::Op::Bitcast, vir::Type::I32x4, 0, any, 0, 0);
-        return b.compare(vir::IntCondition::Ne,
-                         b.insn(vir::Op::Vreduce, vir::Type::I32, 0, any, 0, 0),
-                         b.constant(vir::Type::I32, 0));
+        const uint32_t sum =
+            b.insn(vir::Op::Vreduce, vir::Type::I32, 0, any, 0, 0);
+        const uint32_t none = b.constant(vir::Type::I32, 0);
+        return b.compare(vir::IntCondition::Ne, sum, none);
     }
 };
 
@@ -569,10 +572,10 @@ void search_apply(vir::Editor &ed, vir::Function *f, const Search *s)
         ed.block_restart(peel_address);
     }
     uint32_t address = b.address(s, &renaming);
-    uint32_t low =
-        b.insn(vir::Op::And, vir::Type::I64, 0,
-               b.insn(vir::Op::P2i, vir::Type::I64, 0, address, 0, 0),
-               b.constant(vir::Type::I64, SEARCH_ALIGNMENT - 1), 0);
+    const uint32_t bits =
+        b.insn(vir::Op::P2i, vir::Type::I64, 0, address, 0, 0);
+    const uint32_t mask = b.constant(vir::Type::I64, SEARCH_ALIGNMENT - 1);
+    uint32_t low = b.insn(vir::Op::And, vir::Type::I64, 0, bits, mask, 0);
 
     b.branch(
         b.compare(vir::IntCondition::Eq, low, b.constant(vir::Type::I64, 0)),
@@ -600,9 +603,10 @@ void search_apply(vir::Editor &ed, vir::Function *f, const Search *s)
     if (s->bounded && type == vir::Type::Ptr) {
         uint32_t shift = 2 - (s->width == 2) - 2 * (s->width == 1);
 
-        left = b.insn(vir::Op::Lshr, vir::Type::I64, 0,
-                      b.insn(vir::Op::Psub, vir::Type::I64, 0, s->bound, i, 0),
-                      b.constant(vir::Type::I64, shift), 0);
+        const uint32_t bytes =
+            b.insn(vir::Op::Psub, vir::Type::I64, 0, s->bound, i, 0);
+        const uint32_t count = b.constant(vir::Type::I64, shift);
+        left = b.insn(vir::Op::Lshr, vir::Type::I64, 0, bytes, count, 0);
     } else if (s->bounded) {
         left = b.insn(vir::Op::Sub, type, 0, s->bound, i, 0);
         if (type == vir::Type::I32)
@@ -1026,16 +1030,18 @@ void rounds_apply(vir::Editor &ed, vir::Function *f, const Rounds *r)
     ed.block_restart(round_out);
     uint32_t done = b.insn(vir::Op::Ashr, i64, 0, d, b.constant(i64, shift), 0);
 
-    done = b.insn(vir::Op::Select, i64, 0,
-                  b.compare(vir::IntCondition::Slt, done, b.constant(i64, 0)),
-                  b.constant(i64, 0), done);
+    const uint32_t negative =
+        b.compare(vir::IntCondition::Slt, done, b.constant(i64, 0));
+    const uint32_t zero = b.constant(i64, 0);
+    done = b.insn(vir::Op::Select, i64, 0, negative, zero, done);
     done = b.insn(vir::Op::Select, i64, 0,
                   b.compare(vir::IntCondition::Sgt, done, count), count, done);
-    to_header(
-        b.insn(vir::Op::Ptradd, vir::Type::Ptr, 0, pointer,
-               b.insn(vir::Op::Mul, i64, 0, done, b.constant(i64, bytes), 0),
-               0),
-        b.insn(vir::Op::Sub, i64, 0, count, done, 0));
+    const uint32_t passed =
+        b.insn(vir::Op::Mul, i64, 0, done, b.constant(i64, bytes), 0);
+    const uint32_t next =
+        b.insn(vir::Op::Ptradd, vir::Type::Ptr, 0, pointer, passed, 0);
+    const uint32_t remaining = b.insn(vir::Op::Sub, i64, 0, count, done, 0);
+    to_header(next, remaining);
 }
 
 } // namespace
