@@ -9,9 +9,20 @@
  * as_directive_dispatch calls as_directive_coff first for a COFF object (a->object->format); it returns
  * 1 when it took the directive (its result in *rc), 0 to let the common directives run.  The state is
  * the open .def (a->coff_symbol_definition), reset by as_begin. */
+module;
+
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
 #include "common/literal.h"
-#include "as-internal.h"
+
+module as;
+
+import :internal;
+
+extern "C++" {
 
 namespace as
 {
@@ -657,8 +668,8 @@ static int coff_seh(as::Context *a, as::Text d, const char *p, const char *e)
 
 /* ---------------------------------------------------------------- dispatch */
 
-VPRIV int directive_coff(as::Context *a, as::Text w, const char *p,
-                         const char *e, int *rc)
+int directive_coff(as::Context *a, as::Text w, const char *p, const char *e,
+                   int *rc)
 {
     const char *d = w.text + 1;
     size_t n = w.length - 1;
@@ -756,3 +767,5 @@ VPRIV int directive_coff(as::Context *a, as::Text w, const char *p,
 }
 
 } // namespace as
+
+} // extern "C++"

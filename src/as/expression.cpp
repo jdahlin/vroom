@@ -7,25 +7,33 @@
  * what is known now: absolute symbols, equal symbols and two symbols defined in the same frag; a
  * difference across frags stays a value for the fixup or variable-item code.  Parsing never allocates
  * outside the context and reports through as_error_report. */
-#include "common/format.h"
-#include "common/hash.h"
-#include "common/attributes.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include <utility>
 #include "common/literal.h"
-#include "as-internal.h"
+
+module as;
+
+import :internal;
+
+extern "C++" {
 
 namespace as
 {
 
 /* ---------------------------------------------------------------- expressions */
 
-VPRIV int value_is_absolute(as::Context *a, as::Value *v)
+int value_is_absolute(as::Context *a, as::Value *v)
 {
     (void)a;
     return !v->add && !v->sub;
 }
 
 /* fold add - sub when both are in the same frag (or absolute) */
-VPRIV void value_fold(as::Context *a, as::Value *v)
+void value_fold(as::Context *a, as::Value *v)
 {
     obj::ElfObj *o = a->object;
     if (v->add) {
@@ -68,7 +76,7 @@ static int value_is_deferred_symbol(as::Context *a, const as::Value *v)
 }
 
 /* a value the layout settles: a constant, a label difference, a deferred expression */
-VPRIV int value_is_deferrable(as::Context *a, const as::Value *v)
+int value_is_deferrable(as::Context *a, const as::Value *v)
 {
     return as::value_is_absolute(a, const_cast<as::Value *>(v)) ||
            (v->add && v->sub) || as::value_is_deferred_symbol(a, v);
@@ -630,8 +638,8 @@ static int expression_parse(as::ExpressionReader *l, as::Value *v)
     return as::expression_precedence_parse(l, v, 1);
 }
 
-VPRIV int expression_absolute_parse(as::Context *a, const char **pp,
-                                    const char *e, int64_t *out)
+int expression_absolute_parse(as::Context *a, const char **pp, const char *e,
+                              int64_t *out)
 {
     as::ExpressionReader l = {.context = a, .cursor = *pp, .end = e};
     as::Value v;
@@ -644,8 +652,8 @@ VPRIV int expression_absolute_parse(as::Context *a, const char **pp,
     return 0;
 }
 
-VPRIV int expression_value_parse(as::Context *a, const char **pp, const char *e,
-                                 as::Value *v)
+int expression_value_parse(as::Context *a, const char **pp, const char *e,
+                           as::Value *v)
 {
     as::ExpressionReader l = {.context = a, .cursor = *pp, .end = e};
     if (as::expression_parse(&l, v))
@@ -655,3 +663,5 @@ VPRIV int expression_value_parse(as::Context *a, const char **pp, const char *e,
 }
 
 } // namespace as
+
+} // extern "C++"

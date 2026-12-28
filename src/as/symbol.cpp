@@ -7,16 +7,25 @@
  * materialised at as_end), both in the context's definitions region.  Redefinition and a bad attribute
  * fail the assembly.  .symver is applied at the end (as_symver_finish) because the versioned name may
  * be defined after it. */
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 #include "common/literal.h"
-#include "as-internal.h"
-#include "common/span.h"
+
+module as;
+
+import :internal;
+
+extern "C++" {
 
 namespace as
 {
 
 /* ---------------------------------------------------------------- symbols */
 
-VPRIV uint32_t symbol_intern(as::Context *a, const char *s, size_t n)
+uint32_t symbol_intern(as::Context *a, const char *s, size_t n)
 {
     uint32_t y = obj::elf_sym(a->object, s, static_cast<uint32_t>(n));
     obj::ElfSym *p = obj::elf_symp(a->object, y);
@@ -25,14 +34,14 @@ VPRIV uint32_t symbol_intern(as::Context *a, const char *s, size_t n)
     return y;
 }
 
-VPRIV uint32_t symbol_temporary(as::Context *a)
+uint32_t symbol_temporary(as::Context *a)
 {
     uint32_t y = obj::elf_sym_anon(a->object, "", 0);
     obj::elf_symp(a->object, y)->flags |= obj::EsymTemp;
     return y;
 }
 
-VPRIV uint32_t label_temporary_define(as::Context *a)
+uint32_t label_temporary_define(as::Context *a)
 {
     uint32_t y = as::symbol_temporary(a);
     obj::elf_define(a->object, y, a->fragment_current,
@@ -40,7 +49,7 @@ VPRIV uint32_t label_temporary_define(as::Context *a)
     return y;
 }
 
-VPRIV as::Variable *variable_slot_find(as::Context *a, uint32_t y, int create)
+as::Variable *variable_slot_find(as::Context *a, uint32_t y, int create)
 {
     uint32_t hash = common::hash_u64(y);
     auto same = [&](uint32_t i) { return a->variables[i].symbol == y; };
@@ -62,8 +71,8 @@ VPRIV as::Variable *variable_slot_find(as::Context *a, uint32_t y, int create)
 
 /* ---------------------------------------------------------------- symbols directives */
 
-VPRIV int directive_symbol_attribute(as::Context *a, const char *p,
-                                     const char *e, int what)
+int directive_symbol_attribute(as::Context *a, const char *p, const char *e,
+                               int what)
 {
     for (;;) {
         as::Text n{};
@@ -109,7 +118,7 @@ VPRIV int directive_symbol_attribute(as::Context *a, const char *p,
     }
 }
 
-VPRIV int directive_type(as::Context *a, const char *p, const char *e)
+int directive_type(as::Context *a, const char *p, const char *e)
 {
     as::Text n{};
     if (as::name_parse(a, &p, e, &n))
@@ -150,7 +159,7 @@ VPRIV int directive_type(as::Context *a, const char *p, const char *e)
     return 0;
 }
 
-VPRIV int directive_size(as::Context *a, const char *p, const char *e)
+int directive_size(as::Context *a, const char *p, const char *e)
 {
     as::Text n{};
     if (as::name_parse(a, &p, e, &n))
@@ -173,7 +182,7 @@ VPRIV int directive_size(as::Context *a, const char *p, const char *e)
 }
 
 /* x86: the register sym was made an alias of, or NULL */
-VPRIV const char *register_alias_find(as::Context *a, uint32_t y)
+const char *register_alias_find(as::Context *a, uint32_t y)
 {
     for (uint32_t i = a->register_aliases.size(); i-- > 0;)
         if (a->register_aliases[i].sym == y) {
@@ -187,7 +196,7 @@ VPRIV const char *register_alias_find(as::Context *a, uint32_t y)
 
 /* .symver orig, name@[@[@]]ver[, remove|local|hidden]: an alias defined at
    the end (MC's ELFObjectWriter::executePostLayoutBinding) */
-VPRIV int directive_symver(as::Context *a, const char *p, const char *e)
+int directive_symver(as::Context *a, const char *p, const char *e)
 {
     as::Text o{}, v{};
     if (as::name_parse(a, &p, e, &o))
@@ -222,7 +231,7 @@ VPRIV int directive_symver(as::Context *a, const char *p, const char *e)
     return 0;
 }
 
-VPRIV void symver_finish(as::Context *a)
+void symver_finish(as::Context *a)
 {
     obj::ElfObj *o = a->object;
     for (const auto &symver : a->symvers) {
@@ -313,3 +322,5 @@ VPRIV void symver_finish(as::Context *a)
 }
 
 } // namespace as
+
+} // extern "C++"

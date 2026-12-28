@@ -7,13 +7,21 @@
  * range and returns a malloc'ed copy that the caller frees (padded with zero bytes after the end, as
  * the assembler's SIMD scanning needs).  Callers: driver/job.cpp (-c and assembler jobs for Darwin) and
  * bin/vasm. */
+module;
+
 #include <array>
-#include "as/as.h"
-#include "common/buffer.h"
 #include <ctype.h>
-#include <stdbool.h>
+#include <iterator>
+#include <stddef.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+module as;
+
+import :internal;
+
+extern "C++" {
 
 namespace as
 {
@@ -479,3 +487,5 @@ char *macho_dialect_translate(const char *t, size_t n, size_t *outn)
 }
 
 } // namespace as
+
+} // extern "C++"

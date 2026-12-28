@@ -7,8 +7,18 @@
  * .prefalign split goes on in its continuation, so a frag taken from cur or prev goes through
  * as_fragment_latest first.  .section flags and types are checked against ELF's
  * (SHF_MERGE needs an entry size, SHF_GROUP a group) and fail the assembly when wrong. */
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 #include "common/literal.h"
-#include "as-internal.h"
+
+module as;
+
+import :internal;
+
+extern "C++" {
 
 namespace as
 {
@@ -22,7 +32,7 @@ static int text_has_prefix(as::Text n, const char *pre)
            (n.length == k || n.text[k] == '.');
 }
 
-VPRIV uint32_t fragment_latest(
+uint32_t fragment_latest(
     as::Context *a,
     uint32_t frag) /* a frag split by .prefalign goes on in its continuation */
 {
@@ -42,7 +52,7 @@ VPRIV uint32_t fragment_latest(
     return frag;
 }
 
-VPRIV void fragment_switch(as::Context *a, uint32_t frag)
+void fragment_switch(as::Context *a, uint32_t frag)
 {
     frag = as::fragment_latest(a, frag);
     if (frag != a->fragment_current) {
@@ -52,7 +62,7 @@ VPRIV void fragment_switch(as::Context *a, uint32_t frag)
     a->fragment_current = frag;
 }
 
-VPRIV uint32_t section_standard_find(as::Context *a, const char *name)
+uint32_t section_standard_find(as::Context *a, const char *name)
 {
     as::Text n = {.text = name, .length = static_cast<uint32_t>(strlen(name))};
     if (a->object->format == obj::ObjCoff) {
@@ -80,8 +90,7 @@ VPRIV uint32_t section_standard_find(as::Context *a, const char *name)
     return obj::elf_section(a->object, n.text, n.length, type, flags, 0, 0);
 }
 
-VPRIV int name_parse(as::Context *a, const char **pp, const char *e,
-                     as::Text *out)
+int name_parse(as::Context *a, const char **pp, const char *e, as::Text *out)
 {
     const char *p = as::whitespace_skip(*pp, e);
     if (p < e && *p == '"') {
@@ -106,8 +115,7 @@ VPRIV int name_parse(as::Context *a, const char **pp, const char *e,
 }
 
 /* .section name [, "flags" [, @type [, entsize]]] ; push = .pushsection */
-VPRIV int directive_section(as::Context *a, const char *p, const char *e,
-                            int push)
+int directive_section(as::Context *a, const char *p, const char *e, int push)
 {
     as::Text name{};
     if (as::name_parse(a, &p, e, &name))
@@ -316,3 +324,5 @@ VPRIV int directive_section(as::Context *a, const char *p, const char *e,
 }
 
 } // namespace as
+
+} // extern "C++"

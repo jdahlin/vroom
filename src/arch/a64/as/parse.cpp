@@ -7,20 +7,30 @@
  * A symbol or label operand becomes a fixup recorded in the ElfObj (never a number here), so
  * relaxation and relocation stay in the object.  Pending literal pools live in the context
  * (a->literal_pools) and are written by .ltorg (a64_as_pools_ltorg) or at as_end (a64_as_pools_flush).  A malformed statement fails the assembly through as_error_report. */
-#include "common/bytes.h"
-#include "port/strings.h"
+module;
+
+#include <stdlib.h>
+
 #include <array>
 #include <bit>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
 #include "common/literal.h"
-#include "../../../as/as-internal.h"
-#include "common/span.h"
+
+module as;
+
+import :internal;
+
+extern "C++" {
 
 namespace as
 {
 
 /* ---------------------------------------------------------------- instructions */
 
-VPRIV uint32_t alias_find(const as::Context *a, const char *s, size_t n)
+uint32_t alias_find(const as::Context *a, const char *s, size_t n)
 {
     return a->alias_index.find(
         common::hash_spelling_caseless(s, n), [&](uint32_t i) {
@@ -597,7 +607,7 @@ static uint32_t pool_entry(as::Context *a, as::Value v, uint32_t size)
 }
 
 /* emitAll: per section in first-use order, align naturally, label, value */
-VPRIV int a64_as_pools_flush(as::Context *a)
+int a64_as_pools_flush(as::Context *a)
 {
     for (uint32_t i = 0; i < a->literal_pools.size(); i++) {
         uint32_t sec = a->literal_pools[i].sec;
@@ -632,7 +642,7 @@ VPRIV int a64_as_pools_flush(as::Context *a)
 }
 
 /* .ltorg: the current section's literal pool, here */
-VPRIV int a64_as_pools_ltorg(as::Context *a)
+int a64_as_pools_ltorg(as::Context *a)
 {
     uint32_t sec = obj::elf_frag(a->object, a->fragment_current)->sec, k = 0;
     for (uint32_t j = 0; j < a->literal_pools.size(); j++) {
@@ -661,8 +671,8 @@ VPRIV int a64_as_pools_ltorg(as::Context *a)
 int trace_level; /* print each instruction statement and its encoding (testing) */
 
 /* p: the statement from its mnemonic, which is wn bytes long */
-VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
-                                      const char *e, size_t wn)
+int a64_as_instruction_assemble(as::Context *a, const char *p, const char *e,
+                                size_t wn)
 {
     const char *p0 = p;
     const char *s = p;
@@ -971,3 +981,5 @@ put:;
 }
 
 } // namespace as
+
+} // extern "C++"

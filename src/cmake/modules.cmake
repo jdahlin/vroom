@@ -6,7 +6,6 @@ set(cc_PCH frontend/c/cc-internal.h)
 set(pp_PCH frontend/pp/pp-internal.h)
 set(codegen_PCH codegen/codegen-internal.h)
 set(driver_PCH driver/driver-internal.h)
-set(as_PCH as/as-internal.h)
 set(vir_PCH vir/vir-internal.h)
 set(cplusplus_PCH frontend/cplusplus/cplusplus-internal.h)
 # NAME_importers_SRC, of NAME_SRC: the files that import C++ modules, as the group mod_NAME_importers
@@ -48,7 +47,7 @@ vcc_objects(vira SOURCES ${VIRA_SRC})
 vcc_objects(mod_gen SOURCES ${gen_SRC})
 
 vcc_objects(ld_files SOURCES ${LD_SRC})
-set(AS_OBJ as_files mod_as mod_obj obj_interface)
+set(AS_OBJ as_files mod_as mod_obj obj_interface as_interface)
 set(PP_OBJ pp_files mod_cc mod_diag diag_interface mod_pp mod_codegen mod_codegen_importers mod_driver mod_vir vir_interface
   mod_gen vira mod_cplusplus mod_cplusplus_importers mod_rust)
 # the ELF linker with main() for vlink, and without it (ld_main) for vtest

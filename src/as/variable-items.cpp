@@ -8,17 +8,27 @@
  * layout (the stale offsets MC uses), alignments and LEBs against the live one: this difference is
  * what makes the output byte-identical to clang's, so do not "simplify" it.  The size tree and ranks
  * live in the context's definitions region for the duration of the run. */
+module;
+
 #include <algorithm>
 #include <array>
 #include <bit>
-#include "as-internal.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+module as;
+
+import :internal;
+
+extern "C++" {
 
 namespace as
 {
 
 /* After relaxation, debug encoders only read the layout until they append
  * their completed table. Cache the offsets once for that immutable interval. */
-VPRIV void fragment_offsets_cache(obj::ElfObj *o)
+void fragment_offsets_cache(obj::ElfObj *o)
 {
     for (uint32_t s = 1; s < o->nsec; s++) {
         uint64_t off = 0;
@@ -33,7 +43,7 @@ VPRIV void fragment_offsets_cache(obj::ElfObj *o)
 /* ---------------------------------------------------------------- .prefalign */
 
 /* close the current frag with a variable-size item; what follows goes to a new frag */
-VPRIV as::VariableItem *variable_item_add(as::Context *a, int kind)
+as::VariableItem *variable_item_add(as::Context *a, int kind)
 {
     as::VariableItem *v = &a->variable_items.emplace_back();
     v->kind = static_cast<uint8_t>(kind);
@@ -53,8 +63,7 @@ static as::VariableItem *short_branch_add(as::Context *a, int cc)
 }
 
 /* Compiler jump to an ordinary label. The fresh item is already zeroed. */
-VPRIV int variable_item_label_branch_add(as::Context *a, int cc,
-                                         uint32_t symbol)
+int variable_item_label_branch_add(as::Context *a, int cc, uint32_t symbol)
 {
     obj::elf_code(a->object, a->fragment_current);
     obj::elf_reg(a->object, symbol);
@@ -62,7 +71,7 @@ VPRIV int variable_item_label_branch_add(as::Context *a, int cc,
     return 0;
 }
 
-VPRIV int variable_item_branch_add(as::Context *a, int cc, as::Value v, int mod)
+int variable_item_branch_add(as::Context *a, int cc, as::Value v, int mod)
 {
     (void)mod;
     obj::elf_code(a->object, a->fragment_current);
@@ -76,7 +85,7 @@ VPRIV int variable_item_branch_add(as::Context *a, int cc, as::Value v, int mod)
 
 /* .prefalign p2, end, nop|fill: align to min(2^p2, the power of two that
  * holds [here, end)) (MC) */
-VPRIV int directive_prefalign(as::Context *a, const char *p, const char *e)
+int directive_prefalign(as::Context *a, const char *p, const char *e)
 {
     int64_t p2 = 0, fill = 0;
     if (as::expression_absolute_parse(a, &p, e, &p2))
@@ -244,7 +253,7 @@ static int variable_item_evaluate(as::Context *a, as::VariableItem *v,
 }
 
 /* MC's relaxation: recompute every size until none changes, then emit */
-VPRIV void variable_items_finish(as::Context *a)
+void variable_items_finish(as::Context *a)
 {
     obj::ElfObj *o = a->object;
     for (uint32_t i = 0; i < a->variable_items.size(); i++)
@@ -507,3 +516,5 @@ VPRIV void variable_items_finish(as::Context *a)
 }
 
 } // namespace as
+
+} // extern "C++"

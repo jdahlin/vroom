@@ -2,11 +2,22 @@
  * set) and x64_i_x87ar (x87 arithmetic with %st registers and integer memory operands, fcmov).
  *
  * Each returns X64_NEXT for a mnemonic that is not theirs; the order in which asm.c tries the
- * families is in x64as.h (x64_i_x87ar is tried late, after the SSE, system and bit families).
+ * families is in x64.cppm (x64_i_x87ar is tried late, after the SSE, system and bit families).
  * Memory forms go through x64_x87m, register forms through x64_x87r.  The bytes equal LLVM MC's
  * (src/scripts/vas-enc.py). */
+module;
+
 #include <array>
-#include "x64as.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+module as;
+
+import :internal;
+import :x64;
+
+extern "C++" {
 
 namespace as
 {
@@ -16,7 +27,7 @@ static bool x64_is_stack(const as::XOp *o)
     return o->kind == as::XkReg && o->cls == as::XrSt;
 }
 
-VPRIV int x64_i_x87(as::Context *a, char *mn, as::XOp *o, int nops)
+int x64_i_x87(as::Context *a, char *mn, as::XOp *o, int nops)
 {
     std::array<char, 32> stem;
     int sz = 0, cc = 0;
@@ -166,7 +177,7 @@ VPRIV int x64_i_x87(as::Context *a, char *mn, as::XOp *o, int nops)
     return as::X64Next;
 }
 
-VPRIV int x64_i_x87ar(as::Context *a, char *mn, as::XOp *o, int nops)
+int x64_i_x87ar(as::Context *a, char *mn, as::XOp *o, int nops)
 {
     std::array<char, 32> stem;
     int sz = 0, cc = 0;
@@ -276,3 +287,5 @@ VPRIV int x64_i_x87ar(as::Context *a, char *mn, as::XOp *o, int nops)
 }
 
 } // namespace as
+
+} // extern "C++"

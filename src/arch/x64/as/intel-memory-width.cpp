@@ -2,8 +2,19 @@
  * AT&T syntax has the width of a memory operand in the mnemonic (fldl, cvtsi2sdq, vcvtpd2psy) or in
  * the registers beside it.  Here the width written becomes that suffix, or is checked against the
  * one the mnemonic and the registers give. */
-#include "x64as.h"
-#include "common/span.h"
+module;
+
+#include <array>
+#include <stddef.h>
+#include <string.h>
+#include <string_view>
+
+module as;
+
+import :internal;
+import :x64;
+
+extern "C++" {
 
 namespace as
 {
@@ -211,7 +222,7 @@ static const char *x64_memory_suffix(std::string_view name, int bytes)
 }
 
 /* a string instruction's name ends in its element: d in Intel syntax, l in AT&T's */
-VPRIV bool x64_string_name(std::string_view name)
+bool x64_string_name(std::string_view name)
 {
     std::string_view stem = name;
 
@@ -285,9 +296,9 @@ static int x64_general_memory_width(std::string_view name, int width)
 
 /* Take a memory operand of bytes ("size ptr"; 0: not said) into the mnemonic, or check it.
  * operands: in AT&T's order. */
-VPRIV int x64_intel_memory_width(as::Context *a, char *mn, size_t capacity,
-                                 common::VspanRange<const as::XOp> operands,
-                                 int bytes)
+int x64_intel_memory_width(as::Context *a, char *mn, size_t capacity,
+                           common::VspanRange<const as::XOp> operands,
+                           int bytes)
 {
     const as::XOp *vector = nullptr, *general = nullptr, *mask = nullptr;
     const as::XOp *memory = nullptr;
@@ -383,3 +394,5 @@ VPRIV int x64_intel_memory_width(as::Context *a, char *mn, size_t capacity,
 }
 
 } // namespace as
+
+} // extern "C++"

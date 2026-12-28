@@ -98,7 +98,7 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   and types (`codegen-internal.h`), the work queue and threads (`unit-emit.cpp`), data
   objects, the prepass; the arm64 part is `arch/a64/codegen/`.
 - `as/`: GNU as syntax (`as.cpp`: statements, directives, macros,
-  conditionals, expressions; internal header `as-internal.h`; one module with
+  conditionals, expressions; internal header `internal.cppm`; one module with
   `arch/<cpu>/as/parse.cpp`, `as_SRC`).
 - `obj/`: the in-memory object (`obj.h`: sections, frags, symbols, fixups)
   and its layout; with `arch/<cpu>/obj/fixup.cpp` and `platform/linux/elf.cpp`
@@ -170,7 +170,7 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   VIR builder), compiled once;
 - `arch/x64/as/`: the x86-64 assembler, AT&T syntax with MC's encodings:
   operands, the encoder (REX, VEX and EVEX) and the dispatcher in `asm.cpp`
-  (shared header `x64as.h`), one file per instruction family (`sys.cpp`,
+  (shared header `x64.cppm`), one file per instruction family (`sys.cpp`,
   `gpr.cpp`, `x87.cpp`, `sse.cpp`, `avx.cpp`), `intel.cpp` for `.intel_syntax noprefix`; `vtest vas-obj` checks `x86-*.s` (ELF) and `win64-*.s` (COFF).  The
   x86-64 target's feature table is `include/arch/x64/x86features.h`.
 - `platform/linux/`: the ELF writer (`elf.cpp`: relocations, string table,

@@ -2,23 +2,33 @@
  * (the input, macro and .rept expansions), the statement scanner, directive dispatch, the
  * instruction hand-off, and the lifecycle (as_new, as_begin, as_snippet_assemble, as_end).
  * Everything else is in the files beside it, one job each; as_SRC in the Makefile lists them. */
-#include "common/indexed-table.h"
-#include "port/strings.h"
+module;
+
 #include <algorithm>
 #include <array>
 #include <bit>
-#include "port/memory.h"
+#include <stdarg.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
 #include "common/attributes.h"
 #include "common/literal.h"
-#include "as-internal.h"
-#include <ctype.h>
-#include <stdbool.h>
-#include "common/span.h"
+#include "obj/obj.h"
+#ifdef __aarch64__
+#include <arm_neon.h>
+#endif
+
+module as;
+
+import :internal;
+
+extern "C++" {
 
 namespace as
 {
 
-VPRIV as::Text text_duplicate(as::Context *a, const char *s, size_t n)
+as::Text text_duplicate(as::Context *a, const char *s, size_t n)
 {
     char *p =
         static_cast<char *>(common::region_push(&a->definitions, n + 1, 8));
@@ -27,7 +37,7 @@ VPRIV as::Text text_duplicate(as::Context *a, const char *s, size_t n)
     return VCC_LITERAL(as::Text, p, (uint32_t)n);
 }
 
-VPRIV uint32_t line_current(as::Context *a)
+uint32_t line_current(as::Context *a)
 {
     for (int i = a->frame_count - 1; i >= 0; i--)
         if (a->frames[i].kind == as::AsFrameFile)
@@ -35,7 +45,7 @@ VPRIV uint32_t line_current(as::Context *a)
     return a->end_line;
 }
 
-VPRIV int error_report(as::Context *a, const char *fmt, ...)
+int error_report(as::Context *a, const char *fmt, ...)
 {
     if (a->failed)
         return -1;
@@ -59,8 +69,7 @@ VPRIV int error_report(as::Context *a, const char *fmt, ...)
 
 /* ---------------------------------------------------------------- frames and statements */
 
-VPRIV int frame_push(as::Context *a, const char *p, size_t n, int kind,
-                     size_t mark)
+int frame_push(as::Context *a, const char *p, size_t n, int kind, size_t mark)
 {
     if (a->frame_count >= AS_FRAMES_MAX)
         return as::error_report(a, "macros nested too deeply");
@@ -80,7 +89,7 @@ VPRIV int frame_push(as::Context *a, const char *p, size_t n, int kind,
     return 0;
 }
 
-VPRIV void frame_pop(as::Context *a)
+void frame_pop(as::Context *a)
 {
     as::Frame *f = &a->frames[--a->frame_count];
     if (f->kind != as::AsFrameFile)
@@ -301,8 +310,8 @@ slow:
 }
 
 /* for the other files of the module */
-VPRIV size_t statement_next(as::Context *a, as::Frame *f, const char **raw,
-                            const char **s)
+size_t statement_next(as::Context *a, as::Frame *f, const char **raw,
+                      const char **s)
 {
     return statement_next_here(a, f, raw, s);
 }
@@ -1382,3 +1391,5 @@ int run(as::Context *a, obj::ElfObj *o, const char *text, size_t len,
 }
 
 } // namespace as
+
+} // extern "C++"

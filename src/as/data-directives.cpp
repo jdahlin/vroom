@@ -8,21 +8,25 @@
  * time, relative to the context's directory (as_include_directory_set) unless the path is absolute.
  * as_data_relocation_type is thread-local state that carries an x86 sym@MOD relocation type from the
  * operand parser to as_value_emit.  Bad operands fail the assembly through as_error_report. */
-#include "common/bytes.h"
-#include "common/format.h"
-#include "port/strings.h"
-#include "common/int128.h"
+module;
+
+#include <math.h>
+
 #include <algorithm>
 #include <array>
-#include <string_view>
 #include <bit>
-#include "port/fd.h"
-#include "as-internal.h"
-#include "port/reserve.h"
-#include <ctype.h>
-#include "port/cpu.h"
-#include <limits>
-#include <math.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <string_view>
+
+module as;
+
+import :internal;
+
+extern "C++" {
 
 namespace as
 {
@@ -32,7 +36,7 @@ namespace as
 static thread_local uint32_t
     data_relocation_type; /* x86 data with sym@MOD: the relocation type as_value_emit uses */
 
-VPRIV int value_emit(as::Context *a, int size, as::Value *v)
+int value_emit(as::Context *a, int size, as::Value *v)
 {
     obj::ElfObj *o = a->object;
     obj::elf_data(o, a->fragment_current);
@@ -88,8 +92,7 @@ VPRIV int value_emit(as::Context *a, int size, as::Value *v)
     return 0;
 }
 
-VPRIV int value_emit_relocation(as::Context *a, int size, as::Value *v,
-                                uint32_t type)
+int value_emit_relocation(as::Context *a, int size, as::Value *v, uint32_t type)
 {
     as::data_relocation_type = type;
     int r = as::value_emit(a, size, v);
@@ -98,7 +101,7 @@ VPRIV int value_emit_relocation(as::Context *a, int size, as::Value *v,
 }
 
 /* .octa: 16-byte integer literals (only literals: 128-bit expressions do not exist here) */
-VPRIV int directive_octa(as::Context *a, const char *p, const char *e)
+int directive_octa(as::Context *a, const char *p, const char *e)
 {
     for (p = as::whitespace_skip(p, e); p < e;) {
         common::UInt128 x = 0;
@@ -167,7 +170,7 @@ static void reloc_fixup_add(obj::ElfObj *o, uint32_t f, uint64_t off,
         fx[prev].next = id;
 }
 
-VPRIV int directive_reloc(as::Context *a, const char *p, const char *e)
+int directive_reloc(as::Context *a, const char *p, const char *e)
 {
     static const struct {
         const char *n;
@@ -278,7 +281,7 @@ VPRIV int directive_reloc(as::Context *a, const char *p, const char *e)
                             ".reloc offset is not inside the section's data");
 }
 
-VPRIV int directive_data(as::Context *a, const char *p, const char *e, int size)
+int directive_data(as::Context *a, const char *p, const char *e, int size)
 {
     if (a->dwarf_row_is_pending)
         as::dwarf_line_row_append(a);
@@ -388,8 +391,8 @@ VPRIV int directive_data(as::Context *a, const char *p, const char *e, int size)
     }
 }
 
-VPRIV int string_parse(as::Context *a, const char **pp, const char *e,
-                       char *out, size_t *n)
+int string_parse(as::Context *a, const char **pp, const char *e, char *out,
+                 size_t *n)
 {
     const char *p = as::whitespace_skip(*pp, e);
     if (p >= e || *p != '"')
@@ -449,7 +452,7 @@ VPRIV int string_parse(as::Context *a, const char **pp, const char *e,
     return 0;
 }
 
-VPRIV int directive_ascii(as::Context *a, const char *p, const char *e, int z)
+int directive_ascii(as::Context *a, const char *p, const char *e, int z)
 {
     if (a->dwarf_row_is_pending)
         as::dwarf_line_row_append(a);
@@ -485,8 +488,7 @@ VPRIV int directive_ascii(as::Context *a, const char *p, const char *e, int z)
 }
 
 /* .float/.single (size 4), .double (8): literals, as llvm-mc (inf, nan, signs) */
-VPRIV int directive_float(as::Context *a, const char *p, const char *e,
-                          int size)
+int directive_float(as::Context *a, const char *p, const char *e, int size)
 {
     if (a->dwarf_row_is_pending)
         as::dwarf_line_row_append(a);
@@ -554,7 +556,7 @@ VPRIV int directive_float(as::Context *a, const char *p, const char *e,
 }
 
 /* .base64 "..." */
-VPRIV int directive_base64(as::Context *a, const char *p, const char *e)
+int directive_base64(as::Context *a, const char *p, const char *e)
 {
     char buf[4096];
     size_t n = 0;
@@ -615,12 +617,12 @@ static int section_is_code(as::Context *a)
 
 /* .align/.p2align (p2 = 1) or .balign (p2 = 0); .balignw/.p2alignl..: a
  * fill of fsz bytes (little-endian pattern) */
-VPRIV int directive_align(as::Context *a, const char *p, const char *e, int p2)
+int directive_align(as::Context *a, const char *p, const char *e, int p2)
 {
     return as::directive_align_width(a, p, e, p2, 1);
 }
-VPRIV int directive_align_width(as::Context *a, const char *p, const char *e,
-                                int p2, int fsz)
+int directive_align_width(as::Context *a, const char *p, const char *e, int p2,
+                          int fsz)
 {
     int64_t n = 0, fill = 0, max = 0;
     int hasfill = 0;
@@ -701,8 +703,7 @@ VPRIV int directive_align_width(as::Context *a, const char *p, const char *e,
 }
 
 /* .comm name, size[, align] (SHN_COMMON, or .bss when the name is local) and .lcomm */
-VPRIV int directive_comm(as::Context *a, const char *p, const char *e,
-                         int local)
+int directive_comm(as::Context *a, const char *p, const char *e, int local)
 {
     as::Text nm{};
     int64_t size = 0, al = 0;
@@ -771,8 +772,7 @@ VPRIV int directive_comm(as::Context *a, const char *p, const char *e,
 }
 
 /* .uleb128/.sleb128 expr, ...: constants (label differences resolved by then) */
-VPRIV int directive_leb128(as::Context *a, const char *p, const char *e,
-                           int sgn)
+int directive_leb128(as::Context *a, const char *p, const char *e, int sgn)
 {
     if (a->dwarf_row_is_pending)
         as::dwarf_line_row_append(a);
@@ -817,7 +817,7 @@ VPRIV int directive_leb128(as::Context *a, const char *p, const char *e,
     }
 }
 
-VPRIV int directive_space(as::Context *a, const char *p, const char *e)
+int directive_space(as::Context *a, const char *p, const char *e)
 {
     int64_t n = 0, fill = 0;
     {
@@ -859,7 +859,7 @@ VPRIV int directive_space(as::Context *a, const char *p, const char *e)
     return 0;
 }
 
-VPRIV int directive_fill(as::Context *a, const char *p, const char *e)
+int directive_fill(as::Context *a, const char *p, const char *e)
 {
     int64_t n = 0, size = 1, val = 0;
     {
@@ -917,7 +917,7 @@ VPRIV int directive_fill(as::Context *a, const char *p, const char *e)
     return 0;
 }
 
-VPRIV int directive_org(as::Context *a, const char *p, const char *e)
+int directive_org(as::Context *a, const char *p, const char *e)
 {
     as::Value v;
     int64_t fill = 0;
@@ -952,7 +952,7 @@ VPRIV int directive_org(as::Context *a, const char *p, const char *e)
     return 0;
 }
 
-VPRIV int directive_incbin(as::Context *a, const char *p, const char *e)
+int directive_incbin(as::Context *a, const char *p, const char *e)
 {
     std::array<char, 1024> path;
     size_t n = 0;
@@ -1017,7 +1017,7 @@ VPRIV int directive_incbin(as::Context *a, const char *p, const char *e)
     return 0;
 }
 
-VPRIV int directive_inst(as::Context *a, const char *p, const char *e)
+int directive_inst(as::Context *a, const char *p, const char *e)
 {
     for (;;) {
         as::Value v;
@@ -1040,3 +1040,5 @@ VPRIV int directive_inst(as::Context *a, const char *p, const char *e)
 }
 
 } // namespace as
+
+} // extern "C++"
