@@ -113,6 +113,11 @@ VNOINLINE inline bool buffer_make_room(common::Buffer *b, size_t extra)
         common::buffer_fail(b, "text too long for a fixed buffer", false);
         return false;
     }
+    /* (a size the doubling below could not reach) */
+    if (extra > SIZE_MAX / 4) {
+        common::buffer_fail(b, "text too long", false);
+        return false;
+    }
     cap = 4096;
     if (b->cap && !(b->flags & common::VbufferInline))
         cap = b->cap * 2;
@@ -141,7 +146,7 @@ inline VNONNULL(1) bool buffer_reserve(common::Buffer *b, size_t extra)
 {
     if (b->failed)
         return false;
-    if (b->n + extra + 1 <= b->cap) [[likely]]
+    if (extra < b->cap - b->n) [[likely]] /* (n <= cap; room for a NUL) */
         return true;
     return common::buffer_make_room(b, extra);
 }
