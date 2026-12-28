@@ -1149,6 +1149,9 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   all for it, where the same body as a `for` is vectorized.  Adobe-C++/loop_unroll's
   `test_do_loop_unroll_factor<1, int>` takes twice clang's cycles for it.  Validated by a `vir-vectorize` case and
   that function's cycles.
+- [ ] **`__builtin_expect`, `[[likely]]` and `[[unlikely]]` do not reach the generated code**: VIR's `brif` has the
+  flags and the layout reads them, but no front end sets them.  Validated by an asm-shape case where the unlikely
+  side of a loop's branch is out of its line.
 - [ ] **Many loops in one function are slow to compile** (review of #1589, not reproduced since):
   5,000 loops take 16 to 30 s, two thirds of it in `branch_unrolling::loop_contents`; loops nested
   1,000 deep take 1.9 s for 0.5, in `motion_apply` (`vir/pass/loop-motion.h`), which walks all
