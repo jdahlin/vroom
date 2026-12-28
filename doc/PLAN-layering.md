@@ -184,7 +184,7 @@ before `main`; a failure before that ends with its status and no message.
 
 ## C++20 modules afterwards
 
-Not a step.  What was measured (clang 18, x86-64, 2026-12-25): `sema.h` as a
+Their own plan: [PLAN-modules.md](PLAN-modules.md).  What was measured (clang 18, x86-64, 2026-12-25): `sema.h` as a
 header unit compiles as fast as the precompiled header (10 `sema/` files at
 `-O2`: 4.45 s and 4.43 s of CPU), so build time is no reason for them.  Named
 modules were not measured.  What they would add is that a name not exported

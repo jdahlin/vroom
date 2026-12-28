@@ -1,0 +1,159 @@
+# C++20 modules: in v++, then for vcc's own components
+
+Steps MO1-MO9, a proposal (2026-12-28); nothing of it is done.  Two goals, in this order:
+
+1. **v++ compiles named modules**: interface units, partitions, implementation units and
+   imports, with clang's command line, so that CMake and Ninja build a project with it.
+2. **vcc's components are modules**: a row of [PLAN-layering.md](PLAN-layering.md)'s table
+   is a named module.  What it does not export cannot be used, and the compiler says so,
+   not a check of `#include` lines.
+
+The second needs the first: v++ compiles its own sources, and must go on doing so.
+
+## What there is
+
+Read on main at `a719536b3f`.
+
+| Part | State |
+|---|---|
+| Phase 4: `import`, `module`, `export` at the start of a line | done (`frontend/pp/cxx-token.cpp`) |
+| Grammar of [module] | done (`parser/module/module-unit.cpp`); a header unit's name is an error |
+| Rules inside one unit: export, module linkage, attachment, private fragment | done (`sema2/rules/module/`) |
+| Code for a module unit | refused, "the code of a module unit" (`sema2/sema2.cpp`): no module names in symbols, no module initializer |
+| Import | always "module 'M' not found": no compiled interface is written or read |
+| Command line | none of clang's module options; no dependency scanner |
+| `vbuild` | no `dyndep`, which CMake's module builds use |
+| Layers of vcc | done (LY0-LY8): no cycle between components, checked in CI |
+
+The last row was the hard condition for goal 2, as modules cannot import in a circle.
+
+## The compiled interface
+
+What an import costs, and most of the work, is decided by what the file (`.pcm`, clang's
+suffix) holds.  Two parts, made in two steps:
+
+1. **The unit after phase 4**: its tokens with their spellings and places, the module's
+   name, its imports, and the options that must match.  An import parses and analyses them
+   into the importing unit, with the declarations attached to their module (MO3).
+2. **The analysis**: the syntax tree and `sema2`'s tables, read in place of analysing
+   again (MO6).
+
+The first part is not thrown away by the second.  A template is instantiated from its
+syntax and every place is a token (`model/location.h`), so an analysed interface holds
+the tokens and the tree in any case.  With part 1 alone everything about modules can be
+written and tested: visibility, reachability, merging, symbols.  An import then costs a
+parse and an analysis, which is no slower than the `#include` it replaces.
+
+For part 2 the tables are well placed: they are arrays of records that refer to each
+other by typed index (`storage/table.h`, `model/index.h`), not by pointer.  A unit's first import could be mapped as
+it is.  Any other has to be appended with each index moved by its table's offset, and with
+names, compound types and specializations looked up again, as those are unique in a unit.
+That needs one list of the index fields of each record, checked when vcc is
+compiled, or a new field is silently left out.  Which interfaces are mapped and which moved, and whether
+declarations are read only when looked up (as clang does), is decided on MO5's numbers.
+
+### The same header in two modules
+
+`<stdint.h>` in the global module fragments of `vir` and of `obj`, and included by the file
+that imports both, declares the same entities three times.  [basic.def.odr] allows it, and
+an importer must make them one.  This is where the other compilers have had most of their
+module bugs, and vcc's own code needs it from its first module.  So it belongs to MO3:
+a declaration of the global module that is already there from another unit is matched by
+its name, scope and signature, and its second definition is compared by its tokens.  A
+difference is an error, as in clang.
+
+## Steps: v++
+
+Each is a pull request or a few, with tests that compile, link and run.  The rules are
+written from `[module.*]`; where the standard leaves it open, clang decides.
+
+**MO1. Code for a module unit.**  Symbols with the module's name (the Itanium ABI's
+module names, `_ZW1M1fv` for `f` of `M`), for what is attached to a module; module
+linkage; the initializer `_ZGIW1M` and its calls for the imports, run once.  Inline functions and
+variables attached to a module are emitted as clang does.  Needs no import: a module with only an interface unit, called through its symbols.
+*Validate:* symbols equal to clang's, recorded in `cxx-mangle-unit`; objects of v++ and clang linked together.
+
+**MO2. The command line.**  `-x c++-module`, `.cppm`, `--precompile`, `-fmodule-output[=F]`,
+`-fmodule-file=M=F`, `-fprebuilt-module-path=D`; the file with part 1; clang's errors for a missing file, a
+wrong option and a file of another vcc.  The file's version is vcc's build: it is a cache,
+never an exchange format, and clang's `.pcm` files are not read.
+*Validate:* `src/test/diag` for the errors; damaged files fail cleanly.
+
+**MO3. Import.**  Of a primary interface, by any unit and by the module's own
+implementation units; `export import`; visibility ([basic.lookup], with argument-dependent lookup),
+reachability ([module.reach], [module.context]) and the merging above.  Templates of a module instantiated in the importer.
+*Validate:* the standard's examples of [module], now left out as they are several files
+(`cxx-spec`); a new vtest suite of programs in several files; clang's `test/CXX/module` and `test/Modules/*.cppm`.
+
+**MO4. Partitions and the private fragment**, interface and internal partitions with their
+visibility.  An internal partition is what replaces a component's `x-internal.h`.
+*Validate:* as MO3.
+
+**MO5. Builds.**  A dependency scan of phase 4 alone, written as P1689, behind the
+command line of `clang-scan-deps` that CMake runs
+(`CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS` names the program); `dyndep` in `vbuild`.
+*Validate:* a CMake project with `FILE_SET CXX_MODULES` built by Ninja and by `vbuild`, clean and after an edit;
+then a real project with modules from `packages/`.  Measured: instructions of an import against the `#include` it replaces.
+
+**MO6. Part 2 of the file: no analysis at an import.**  *Validate:* the same
+diagnostics and objects, byte for byte, with part 1 alone and with both, over all module
+tests; the gate is a unit importing a large module and using one name, in instructions, against clang's.
+
+Later, not needed for goal 2: `import std` (the libraries' own `std` interface units, a good
+test of MO3 and MO6) and header units (`import <vector>;`), which bring macros with them.
+
+## Steps: vcc's own sources
+
+**MO7. One component, `vir`.**  It uses only `common`, `port` and the facts, and its
+internals are apart already.
+- `vir.cppm` exports what `src/include/vir/` declares.  In the pilot it includes those
+  headers in its global module fragment and exports their names with
+  `export using`; the entities stay in the global module, so files that
+  still include the headers go on working and symbols do not change.
+- Its users import `vir`, one component at a time.
+- Macros are not exported: `src/include/vir/` has 33 `#define`s, include guards counted out.
+  Constants become `constexpr`; a macro that has to be one stays in a small header.
+  `VBUG` needs none of its own: `std::source_location` gives the place.
+*Validate:* every host compiler builds it; measured before and after: a build from
+scratch, a build after an edit of `vir`'s interface and of its internals, and the speed of `v++`.
+
+**MO8. Decide on the numbers.**  Go on if a build from scratch is at most 10 % slower,
+a build after an edit of internals is no slower, and `v++` is as fast.
+What to expect is not known: PLAN-layering.md measured a header unit equal to the
+precompiled header, and named modules were not measured.  Against them: an interface is compiled
+before its users, so the build is less parallel.
+
+**MO9. The other components**, from the bottom of the layers up: `common`, `port`, `lex`, `obj`,
+`diag`, `pp`, `as`, `ld`, `codegen`, the front ends, `driver`.  In each, declarations move
+from the header into the interface unit and become the module's own; `x-internal.h` becomes an internal partition, and
+`VPRIV`, which expands to nothing (on about 2,700 lines), goes.  `vtest --check layering` then reads
+`import` lines, for the direction; its rule `internal` is the compiler's.
+
+## What stands in the way of MO7
+
+The compilers that build vcc must all take named modules:
+
+| Host | Today | With modules |
+|---|---|---|
+| clang 23 (Linux, Homebrew on macOS) | main compiler | works |
+| v++ itself | CI | after MO5 |
+| GCC 14 | CI (`debian13-gcc14`) | has them; to be tried in MO7, a newer GCC if it fails |
+| MSVC | cl on Windows | has them; to be tried in MO7 |
+| Apple's clang | preset `vcc-apple-clang` | CMake does not support modules with it |
+
+CMake goes from 3.25 to 3.28 at least, for `FILE_SET CXX_MODULES`.
+
+## Decisions for the owner
+
+- **MD1. Apple's clang as a host.**  Recommended: drop the preset at MO7; Homebrew's clang builds vcc
+  on macOS.  The alternative, headers kept beside every module, is two
+  descriptions of each interface for good.
+- **MD2. Order.**  Recommended: MO1-MO5, then MO7 and MO6 side by side.
+  The pilot could start today with clang as the only compiler,
+  but v++ would stop compiling itself until MO5.
+- **MD3. Named modules, not header units**, for vcc's components.  Recommended: named.
+  Header units hide nothing, which is what goal 2 is for.
+
+## Status
+
+2026-12-28: proposed.

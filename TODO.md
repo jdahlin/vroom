@@ -333,6 +333,7 @@ by its effect, whoever found it and however sure it is.
   parser kept as tokens yet" (`parser/declaration/simple-declaration.cpp`, left over from the first steps).
 - [ ] **R24-37 Modules, contracts and reflection** are missing.  sema2 parses and checks a
   module unit but makes no code for it, and no compiled module interface is written or read, so every import fails.
+  Modules: `doc/PLAN-modules.md`.
 - [ ] **R24-45 vlink options**: `-Map` and `--fatal-warnings` are accepted and do nothing (`ld/option-parse.cpp`);
   `v++ -s` is refused.
 - [ ] **R24-63 The x86-64 kernel with vcc alone.**  It booted Debian on 2026-11-11, linked by another linker and with 25

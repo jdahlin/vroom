@@ -41,6 +41,7 @@ What is open is in [TODO.md](../TODO.md); the source tree is described in [src/R
 - [RESEARCH-header-sharing.md](RESEARCH-header-sharing.md): Sharing header work between C++ files: every attempt, and the next one
 - [PLAN-header-sharing.md](PLAN-header-sharing.md): Header sharing on sema2 (steps HS0-HS6)
 - [PLAN-pch.md](PLAN-pch.md): Precompiled headers with clang's command line
+- [PLAN-modules.md](PLAN-modules.md): C++20 modules: in v++, then for vcc's own components (steps MO1-MO9)
 
 ## Rust front end
 
