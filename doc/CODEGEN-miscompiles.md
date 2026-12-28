@@ -3004,3 +3004,17 @@ Template:
 - **Fix and test**: `Program::may_be_filled`, by rustc's rule, and an intrinsic of its own.  Both tests fail without it.
 - **Class**: an intrinsic mapped to nothing without a word.
 - **Structure**: the list of intrinsics says which are left out, so that they can be counted.
+
+### 2026-12-28 Rust: an array that something moves out of elsewhere is dropped in the order of a partly moved one
+- **Symptom**: with `match a { [_, _x, _] if guard() => .., _ => .. }` the elements of `a` were dropped last run first, also
+  where the guard is always false; and what a destructor's panic left of its value went after the variables around it.
+  Every target and level; no value was dropped twice or not at all.
+- **Reduced**: `test/rust/run/array-drop-order.rs` and `panic-drop-order.rs`; found by rustc's `if-let-guards.rs`, the panics by
+  random programs compared with rustc.
+- **Root cause**: whether an array is dropped in parts was asked of the whole function, not of the ways to that drop.  The
+  rest of a value was scheduled in the scope of the code, which at a scope's end is outside the variables'.
+- **Why nothing caught it**: the tests of partly moved arrays moved on every way there is.
+- **Fix and test**: `settle_drops` finds, once the function is made, which flags may be clear at each drop; ways out of the same
+  kind to the same place share the answer, as they share the drop in rustc.  Both tests fail without it.
+- **Class**: a fact of one point of a function taken for one of all of it.
+- **Structure**: drops placed on the graph of the function (`flow.h`), where that question has an answer, not while lowering.

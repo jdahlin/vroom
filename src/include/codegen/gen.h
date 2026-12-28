@@ -635,6 +635,20 @@ class FunctionBuilder
        std::nullopt: cl then fails in every file that imports this) */
     void branch_if(Value condition, Label if_true, Label if_false,
                    std::optional<bool> expected = {});
+    /* a branch to one of the two that settle(), before finish, says: what only
+       the other leads to goes */
+    uint32_t branch_later(Label if_true, Label if_false);
+    void settle(uint32_t branch, bool holds);
+    /* the block that is open, from 1; and which lead to which, once all labels
+       are placed */
+    uint32_t open_number() const
+    {
+        return f->block_count;
+    }
+    struct Edge {
+        uint32_t from = 0, to = 0;
+    };
+    void edges(common::vector<Edge> &out);
     /* a VIR switch on selector (an i32 or i64) by the arms, which are
        sorted and disjoint (SPEC-vir.md 6); the lowering picks a jump
        table, a bit set or a search */

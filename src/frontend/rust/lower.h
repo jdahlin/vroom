@@ -350,6 +350,39 @@ struct Owned {
 Owned *find_part(const Owned &whole, Owned::Kind kind, uint32_t variant,
                  uint32_t index);
 
+/* What code leaves scopes by.  In rustc all ways out of the same kind to the same
+   place share the code that drops what they leave, and with it what may have
+   been moved */
+enum class Leaves : uint8_t {
+    End /* alone */,
+    Return,
+    Unwind,
+    Coroutine,
+    Jump
+};
+
+/* a flag of an Owned's that is set or cleared, in a block of the function's */
+struct FlagChange {
+    uint32_t block = 0, flag = 0;
+    bool is_there = false;
+};
+
+/* the drop of a place that has parts with flags, at the end of a block: `count`
+   of FunctionLowering::flags_asked, from `first` on, are its own */
+struct PartialDrop {
+    uint32_t block = 0, branch = 0;
+    uint32_t first = 0, count = 0;
+    Leaves by = Leaves::End;
+    uint32_t to = 0; /* a Jump's label */
+    /* the first flag is the same: whether both are of one place, not of one and
+       a part of it, on ways out of the same kind to the same place */
+    bool shares(const PartialDrop &other) const
+    {
+        return by != Leaves::End && by == other.by && to == other.to &&
+               count == other.count;
+    }
+};
+
 /* the rest of a destructor or an assignment, if a part of it panics
    (lower-unwind.cpp) */
 struct Rest {
@@ -368,6 +401,9 @@ struct Rest {
     Owned *place = nullptr;
     Value counter, end;
     Value from;
+    /* the way out that the drop it is the rest of is on */
+    Leaves by = Leaves::End;
+    Label to;
 };
 
 struct Scheduled {
@@ -486,6 +522,9 @@ class FunctionLowering
     void run_drop(Type *of);
     /* the code for a call that panics, behind the function's own */
     void finish_unwinding();
+    /* once all of the function is made: which of the places that drop_partly()
+       met are whole */
+    void settle_drops();
     /* calls definition from where it is */
     void run_pointed(Type *closure, const SignatureTypes &signature);
     void run_untracked(Type *definition, const SignatureTypes &signature);
@@ -848,6 +887,10 @@ class FunctionLowering
         return outer;
     }
     void drop_scheduled(size_t first, size_t last);
+    /* ... of all from `first` on, on the way out of their scopes */
+    void drop_leaving(size_t first, Leaves by, Label to = {});
+    Leaves leaves_by = Leaves::End;
+    Label leaves_to;
     /* ... where those behind them are not there yet */
     void drop_failed(size_t first, size_t last);
     void end_scope(size_t first);
@@ -866,6 +909,13 @@ class FunctionLowering
     void call_drop(Value function, Type *of, Value address);
     void drop_elements(Type *element, Value address, Value at, Value end);
     void drop_parts(Type *t, Value address, Owned *place);
+    void drop_partly(Value address, Owned &place);
+    void drop_array(Type *t, Value address, Owned &place);
+    OwnedArray<FlagChange> flag_changes;
+    OwnedArray<PartialDrop> partial_drops;
+    OwnedArray<uint32_t> flags_asked;
+    void ask_flags(const Owned &place);
+    void set_flag(Value flag, bool is_there);
     void drop_part(Type *whole, Type *t, Value address, Owned *place,
                    uint32_t variant, uint32_t index);
     void drop_box(Type *t, Value address, Owned *place);

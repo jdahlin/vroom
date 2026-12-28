@@ -1646,6 +1646,35 @@ void FunctionBuilder::branch_if(Value condition, Label if_true, Label if_false,
     terminate(emit<vir::Op::Brif>(hint, condition, if_true, if_false));
 }
 
+uint32_t FunctionBuilder::branch_later(Label if_true, Label if_false)
+{
+    branch_if(integer(vir::Type::I32, 0), if_true, if_false);
+    return terminators[terminators.size() - 1];
+}
+
+void FunctionBuilder::settle(uint32_t branch, bool holds)
+{
+    vir::Insn &in = f->insns[branch];
+    if (holds)
+        in.c = in.b;
+    else
+        in.b = in.c;
+}
+
+void FunctionBuilder::edges(common::vector<Edge> &out)
+{
+    uint32_t block = 0;
+    for (const uint32_t terminator : terminators) {
+        while (terminator >=
+               f->blocks[block].first + f->blocks[block].insn_count)
+            block++;
+        vir::OperandIterator it =
+            vir::operand_iterator(f, &f->insns[terminator], true);
+        while (const uint32_t *label = vir::operand_iterator_next(&it))
+            out.push_back({.from = block + 1, .to = label_blocks[*label - 1]});
+    }
+}
+
 void FunctionBuilder::switch_on(Value selector, Label fallback,
                                 const SwitchArm *arms, uint32_t count)
 {

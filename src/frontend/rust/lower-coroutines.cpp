@@ -432,7 +432,7 @@ void FunctionLowering::suspend()
     Label drops = b.label(), runs = b.label();
     b.branch_if(is_dropping(), drops, runs);
     b.place(drops);
-    drop_scheduled(0, scheduled.size());
+    drop_leaving(0, Leaves::Coroutine);
     set_state(state::Ended);
     b.return_void();
     b.place(runs);

@@ -314,7 +314,15 @@ void FunctionLowering::moved_from(const Owned *place)
     if (!place->is_moved)
         VBUG("a value moves that was not planned to");
     if (place->flag.id)
-        store_scalar(Scalar::Bool, place->flag, b.integer(vir::Type::I32, 0));
+        set_flag(place->flag, false);
+}
+
+void FunctionLowering::set_flag(Value flag, bool is_there)
+{
+    store_scalar(Scalar::Bool, flag,
+                 b.integer(vir::Type::I32, static_cast<int64_t>(is_there)));
+    flag_changes.push_back(
+        {.block = b.open_number(), .flag = flag.id, .is_there = is_there});
 }
 
 /* the place has a value, or, with is_there false, has none yet */
@@ -323,8 +331,7 @@ void FunctionLowering::set_flags(Owned &place, bool is_there)
     if (place.is_moved) {
         if (!place.flag.id)
             place.flag = make_slot(1, 1);
-        store_scalar(Scalar::Bool, place.flag,
-                     b.integer(vir::Type::I32, static_cast<int64_t>(is_there)));
+        set_flag(place.flag, is_there);
     }
     for (Owned *part = place.first; part; part = part->next)
         set_flags(*part, is_there);
@@ -516,6 +523,15 @@ void FunctionLowering::drop_scheduled(size_t first, size_t last)
         scheduled[i].is_gone = false;
 }
 
+void FunctionLowering::drop_leaving(size_t first, Leaves by, Label to)
+{
+    leaves_by = by;
+    leaves_to = to;
+    drop_scheduled(first, scheduled.size());
+    leaves_by = Leaves::End;
+    leaves_to = {};
+}
+
 void FunctionLowering::drop_failed(size_t first, size_t last)
 {
     for (size_t i = last; i < scheduled.size(); i++)
@@ -572,7 +588,7 @@ void FunctionLowering::end_branch(size_t first)
             continue;
         kept.flag = make_slot(1, 1);
         if (!b.is_terminated())
-            store_scalar(Scalar::Bool, kept.flag, b.integer(vir::Type::I32, 1));
+            set_flag(kept.flag, true);
     }
 }
 
@@ -598,8 +614,7 @@ void FunctionLowering::end_branches(const Branches &of)
     b.branch(end);
     b.place(of.unset);
     for (size_t i = of.first; i < scheduled.size(); i++)
-        store_scalar(Scalar::Bool, scheduled[i].value->flag,
-                     b.integer(vir::Type::I32, 0));
+        set_flag(scheduled[i].value->flag, false);
     b.branch(of.start);
     b.place(end);
 }
@@ -720,7 +735,7 @@ void FunctionLowering::drop_owned(Owned &place)
                       load_scalar(Scalar::U64, place.gone),
                       size_constant(place.type->length));
     else if (place.first)
-        drop_parts(place.type, address, &place);
+        drop_partly(address, place);
     else
         drop_at(place.type, address);
     b.branch(gone);
@@ -785,6 +800,214 @@ void FunctionLowering::drop_elements(Type *element, Value address, Value at,
     b.place(done);
 }
 
+void FunctionLowering::ask_flags(const Owned &place)
+{
+    if (place.flag.id)
+        flags_asked.push_back(place.flag.id);
+    for (const Owned *part = place.first; part; part = part->next)
+        ask_flags(*part);
+}
+
+/* what is dropped in parts goes in another order than all of it does: an
+   array's elements that nothing is moved out of are not beside the others */
+static bool is_reordered(const Owned &place)
+{
+    if (place.type->is(Type::Kind::Array) && place.type->length > 1)
+        return true;
+    for (const Owned *part = place.first; part; part = part->next)
+        if (part->first && is_reordered(*part))
+            return true;
+    return false;
+}
+
+/* The place at address, which has parts something is moved out of.  In rustc its
+   parts are dropped one by one only where some way to here moves one; else it
+   is dropped as any value of its type.  Which it is settle_drops() knows */
+void FunctionLowering::drop_partly(Value address, Owned &place)
+{
+    PartialDrop asked{
+        .first = flags_asked.size(), .by = leaves_by, .to = leaves_to.id};
+    if (is_reordered(place)) {
+        ask_flags(place);
+        for (const Owned *whole = place.parent; whole; whole = whole->parent)
+            if (whole->flag.id)
+                flags_asked.push_back(whole->flag.id);
+    }
+    asked.count = flags_asked.size() - asked.first;
+    if (!asked.count) {
+        drop_parts(place.type, address, &place);
+        return;
+    }
+    const Label whole = b.label(), partly = b.label(), end = b.label();
+    asked.block = b.open_number();
+    asked.branch = b.branch_later(whole, partly);
+    partial_drops.push_back(asked);
+    b.place(partly);
+    drop_parts(place.type, address, &place);
+    b.branch(end);
+    b.place(whole);
+    drop_at(place.type, aligned(place.type, address, packed_around(place)));
+    b.branch(end);
+    b.place(end);
+}
+
+/* the elements of an array that something is moved out of, as in rustc: the last
+   of those that are moved alone and of the runs between them is first, and a
+   run's first element */
+void FunctionLowering::drop_array(Type *t, Value address, Owned &place)
+{
+    OwnedArray<uint32_t> order;
+    for (auto end = static_cast<uint32_t>(t->length); end;) {
+        uint32_t from = end - 1;
+        while (from && !find_part(place, Owned::Kind::Field, 0, from) &&
+               !find_part(place, Owned::Kind::Field, 0, from - 1))
+            from--;
+        for (uint32_t i = from; i < end; i++)
+            order.push_back(i);
+        end = from;
+    }
+    const size_t rest = scheduled.size();
+    for (size_t i = order.size(); i-- > 0;)
+        leave({.kind = Rest::Kind::Part,
+               .type = t,
+               .address = address,
+               .part = t->element,
+               .index = order[i],
+               .place = &place});
+    for (const uint32_t i : order) {
+        if (scheduled.size() > rest)
+            scheduled.pop_back();
+        drop_part(t, t->element, address, &place, 0, i);
+    }
+}
+
+/* The blocks of a function that is made but for finish(): where a flag may be
+   clear */
+class ClearFlags
+{
+  public:
+    using Edge = codegen::gen::FunctionBuilder::Edge;
+    ClearFlags(FunctionBuilder &b, const OwnedArray<FlagChange> &all)
+        : changes(all)
+    {
+        b.edges(edges);
+        const uint32_t count = b.open_number() + 1;
+        first.resize(count + 1);
+        last.resize(count);
+        is_reached.resize(count);
+        for (const Edge &e : edges)
+            first[e.from + 1]++;
+        for (uint32_t i = 1; i <= count; i++)
+            first[i] += first[i - 1];
+        /* (the entry has the number 1) */
+        is_reached[1] = true;
+        waiting.push_back(1);
+        spread(is_reached);
+    }
+    /* flag may be clear at the end of block: some way there clears it, and does
+       not set it after that */
+    bool may_be_clear(uint32_t flag, uint32_t block);
+
+  private:
+    enum class Last : uint8_t { None, Set, Clear };
+    /* what the waiting blocks lead to is `is` too, but for a block that says
+       something of the flag itself */
+    void spread(OwnedArray<bool> &is);
+
+    const OwnedArray<FlagChange> &changes;
+    common::Owned<common::vector<Edge>> edges; /* by their `from` */
+    OwnedArray<uint32_t> first, waiting;
+    OwnedArray<Last> last; /* what each block says last of the flag */
+    OwnedArray<bool> is_reached;
+    /* the answers for the flag asked for last */
+    uint32_t asked = 0;
+    OwnedArray<bool> is_clear;
+};
+
+void ClearFlags::spread(OwnedArray<bool> &is)
+{
+    while (!waiting.empty()) {
+        const uint32_t block = waiting[waiting.size() - 1];
+        waiting.pop_back();
+        for (uint32_t i = first[block]; i < first[block + 1]; i++) {
+            const uint32_t to = edges[i].to;
+            if (is[to] || last[to] != Last::None)
+                continue;
+            is[to] = true;
+            waiting.push_back(to);
+        }
+    }
+}
+
+bool ClearFlags::may_be_clear(uint32_t flag, uint32_t block)
+{
+    if (flag == asked)
+        return is_clear[block];
+    asked = flag;
+    is_clear.clear();
+    is_clear.resize(is_reached.size());
+    for (const FlagChange &change : changes) {
+        if (change.flag != flag)
+            continue;
+        last[change.block] = Last::Clear;
+        if (change.is_there)
+            last[change.block] = Last::Set;
+    }
+    for (const FlagChange &change : changes)
+        if (last[change.block] == Last::Clear && is_reached[change.block] &&
+            !is_clear[change.block]) {
+            is_clear[change.block] = true;
+            waiting.push_back(change.block);
+        }
+    spread(is_clear);
+    for (const FlagChange &change : changes)
+        last[change.block] = Last::None;
+    return is_clear[block];
+}
+
+/* A place is whole where no way to its drop clears a flag of its own and does
+   not set it again; the drops that share their code agree */
+void FunctionLowering::settle_drops()
+{
+    if (partial_drops.empty())
+        return;
+    ClearFlags flags(b, flag_changes);
+    /* (those of one place together, which have its flags) */
+    OwnedArray<size_t> order;
+    for (size_t i = 0; i < partial_drops.size(); i++)
+        order.push_back(i);
+    std::sort(order.data(), order.data() + order.size(),
+              [this](size_t x, size_t y) {
+                  const uint32_t one = flags_asked[partial_drops[x].first];
+                  const uint32_t other = flags_asked[partial_drops[y].first];
+                  return one < other || (one == other && x < y);
+              });
+    OwnedArray<bool> is_partly;
+    is_partly.resize(partial_drops.size());
+    for (size_t first = 0, end = 0; first < order.size(); first = end) {
+        const uint32_t flag = flags_asked[partial_drops[order[first]].first];
+        uint32_t count = 0; /* (a part of the place has fewer) */
+        while (end < order.size() &&
+               flags_asked[partial_drops[order[end]].first] == flag)
+            count = std::max(count, partial_drops[order[end++]].count);
+        for (uint32_t k = 0; k < count; k++)
+            for (size_t i = first; i < end; i++) {
+                const PartialDrop &drop = partial_drops[order[i]];
+                if (k < drop.count &&
+                    flags.may_be_clear(flags_asked[drop.first + k], drop.block))
+                    is_partly[order[i]] = true;
+            }
+        for (size_t i = first; i < end; i++) {
+            const PartialDrop &drop = partial_drops[order[i]];
+            bool is_whole = !is_partly[order[i]];
+            for (size_t k = first; k < end && is_whole; k++)
+                is_whole = !is_partly[order[k]] ||
+                           !drop.shares(partial_drops[order[k]]);
+            b.settle(drop.branch, is_whole);
+        }
+    }
+}
+
 /* the parts of the t at address, but for those that place says are gone */
 void FunctionLowering::drop_parts(Type *t, Value address, Owned *place)
 {
@@ -804,32 +1027,7 @@ void FunctionLowering::drop_parts(Type *t, Value address, Owned *place)
         return;
     }
     if (t->is(Type::Kind::Array)) {
-        /* (one that something was moved out of: as in rustc, the last of the
-           elements that are moved alone and of the runs between them is first,
-           and a run's first element) */
-        OwnedArray<uint32_t> order;
-        for (auto end = static_cast<uint32_t>(t->length); end;) {
-            uint32_t from = end - 1;
-            while (from && !find_part(*place, Owned::Kind::Field, 0, from) &&
-                   !find_part(*place, Owned::Kind::Field, 0, from - 1))
-                from--;
-            for (uint32_t i = from; i < end; i++)
-                order.push_back(i);
-            end = from;
-        }
-        const size_t rest = scheduled.size();
-        for (size_t i = order.size(); i-- > 0;)
-            leave({.kind = Rest::Kind::Part,
-                   .type = t,
-                   .address = address,
-                   .part = t->element,
-                   .index = order[i],
-                   .place = place});
-        for (const uint32_t i : order) {
-            if (scheduled.size() > rest)
-                scheduled.pop_back();
-            drop_part(t, t->element, address, place, 0, i);
-        }
+        drop_array(t, address, *place);
         return;
     }
     const Layout &layout = program.layout_of(t);

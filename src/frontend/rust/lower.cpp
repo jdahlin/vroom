@@ -1327,6 +1327,7 @@ void CrateLowering::lower_body(Type *of, Symbol symbol, Role role,
         break;
     }
     lowering.finish_unwinding();
+    lowering.settle_drops();
     program.meets_packed = outer;
     checks = outer_checks;
     const bool is_whole = b.finish();

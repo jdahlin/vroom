@@ -736,7 +736,7 @@ Value FunctionLowering::evaluate_jump(Expression *e)
         }
         if (e->left)
             v = evaluate(e->left);
-        drop_scheduled(0, scheduled.size());
+        drop_leaving(0, Leaves::Return);
         return_value(v);
         return {};
     }
@@ -744,7 +744,7 @@ Value FunctionLowering::evaluate_jump(Expression *e)
     while (target->loop != e->loop)
         target = target->outer;
     if (e->kind == Expression::Kind::Continue) {
-        drop_scheduled(target->scheduled, scheduled.size());
+        drop_leaving(target->scheduled, Leaves::Jump, target->next);
         end_slots(target->slots);
         b.branch(target->next);
         return {};
@@ -766,7 +766,7 @@ Value FunctionLowering::evaluate_jump(Expression *e)
         if (target->loop->is_labeled_block && scheduled[i].outlives >= least)
             scheduled[i].value = nullptr;
     }
-    drop_scheduled(target->scheduled, scheduled.size());
+    drop_leaving(target->scheduled, Leaves::Jump, target->end);
     for (size_t i = 0; i < kept.size(); i++)
         scheduled[target->scheduled + i].value = kept[i];
     /* (a labeled block's value may be in one of its own) */
@@ -833,10 +833,10 @@ Value FunctionLowering::evaluate_try(Expression *e, Value into)
     }
     if (e->loop) {
         store(leaves_with, block->result, returned);
-        drop_scheduled(block->scheduled, scheduled.size());
+        drop_leaving(block->scheduled, Leaves::Jump, block->end);
         b.branch(block->end);
     } else {
-        drop_scheduled(0, scheduled.size());
+        drop_leaving(0, Leaves::Return);
         return_value(returned);
     }
     b.place(good);
