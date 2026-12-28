@@ -19,6 +19,7 @@
 #include "port/jump.h"
 #include "port/sync.h"
 #include <array>
+#include <algorithm>
 #include "common/literal.h"
 #include "common/scoped-cleanup.h"
 #include "../walk/walk.h"
@@ -890,9 +891,16 @@ VPRIV void virbuild_function_compile(CodegenContext *e, uint32_t s)
             static_cast<int>(id->len), id->s, why, separator, detail);
         return;
     }
-    codegen_error_report(
-        e, SymbolInfo::of(e->compile_context, s, false).location,
-        "cannot compile function '%.*s': %s%s%s", static_cast<int>(id->len),
-        id->s, why, separator, detail);
+    /* (a mangled name of thousands of characters would leave no room for the
+       reason) */
+    constexpr uint32_t shown = 200;
+    const char *rest = "";
+    if (id->len > shown)
+        rest = "...";
+    codegen_error_report(e,
+                         SymbolInfo::of(e->compile_context, s, false).location,
+                         "cannot compile function '%.*s%s': %s%s%s",
+                         static_cast<int>(std::min<uint32_t>(id->len, shown)),
+                         id->s, rest, why, separator, detail);
 }
 } // namespace codegen

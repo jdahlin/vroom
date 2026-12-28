@@ -109,6 +109,7 @@ struct Opts : diag::Options {
     int ndd_order;
     int comments; /* -C: comments in the -E text (not in directives or macro arguments) */
     int show_includes; /* -H: each file entered, dots for its depth, to errfd */
+    int show_skipped_includes; /* ... and the files a guard or #pragma once skips */
     int deps; /* -M/-MD: files skipped by guard or #pragma once are dependencies too */
     int markers; /* -E without -P: GNU line markers (# N "file" flags), 2 with -undef */
     unsigned predef_cmdl, predef_incl; /* ... and its -imacros/-include part */

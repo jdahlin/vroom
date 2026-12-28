@@ -89,12 +89,14 @@ AccessRules::Site AccessRules::here() const
         return {.scope = context.used_by.region.value_or(context.scope()),
                 .instance = none_value,
                 .function = function,
-                .template_ = context.used_by.entity};
+                .template_ = context.used_by.entity,
+                .deduced = context.used_by.deduced};
     }
     Site site{.scope = context.scope(),
               .instance = none_value,
               .function = context.enclosing_function(),
-              .template_ = context.used_by.entity};
+              .template_ = context.used_by.entity,
+              .deduced = context.used_by.deduced};
     /* ([class.friend]/7: a friend a class template's specialization
        defines is in that class's lexical scope) */
     Optional<Class> defined_by;
@@ -161,6 +163,9 @@ bool AccessRules::in_member_or_friend(const Site &r, Class n) const
     /* (a constructor's deduction guide has the constructor's access) */
     if (r.template_ && within_member_or_friend(r.template_->scope(), n))
         return true;
+    if (auto made = n.specialization(); r.deduced && made)
+        if (made->of().pattern() == Optional<Declaration>(*r.deduced))
+            return true;
     /* [impl.clang] a friend declaration clang does not support, of the class
        or its pattern, befriends everything */
     for (DeclarationIndex open : context.open_classes) {
@@ -908,11 +913,11 @@ Checked AccessRules::virtual_bases_accessible(Class c)
 template <typename At>
 Checked AccessRules::destructor_access(At at, Class c, Destroyed what)
 {
-    if (!context.within.unevaluated && what == Destroyed::Deleted)
+    /* (what makes the object marks that: of a call's result, the callee) */
+    if (!context.within.unevaluated &&
+        (what == Destroyed::Deleted || what == Destroyed::Variable ||
+         what == Destroyed::Temporary))
         context.mark_constructed(c, context.location(at), ObjectUse::Destroyed);
-    else if (!context.within.unevaluated &&
-             (what == Destroyed::Variable || what == Destroyed::Temporary))
-        context.mark_constructed(c, context.location(at));
     /* [class.dtor]/14: an implicitly-defined destructor calls those of the
        virtual base classes too */
     if (!context.within.unevaluated && !c.destructor())

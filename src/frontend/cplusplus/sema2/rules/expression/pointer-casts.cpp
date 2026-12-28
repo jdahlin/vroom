@@ -394,7 +394,10 @@ Analysed<Expression> ExpressionRules::reference_cast(Location at,
     /* a function: itself, or the lvalue *reinterpret_cast<T2 *>(p) of
        [expr.reinterpret.cast]/11 */
     if (referred.as_function_type() || from.as_function_type()) {
-        if (same)
+        /* [expr.static.cast]/4, [dcl.init.ref]/4: a function that does not
+           throw is reference-compatible with one that may */
+        if (same || (by_static && from.as_function_type() &&
+                     reference_compatible(context, referred, from)))
             return glvalue_cast(at, to, operand, ConversionKind::Identity,
                                 kinds);
         if (!by_reinterpret || operand.is_prvalue())

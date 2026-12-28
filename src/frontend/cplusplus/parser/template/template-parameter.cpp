@@ -102,7 +102,10 @@ NodeIndex type_parameter_rest(Parser &p, size_t mark, TokenIndex first,
             /* [temp.res]/5: a default argument of a type-parameter is a
                type-id-only context */
             FlagSet only(p.type_id_only, true);
+            const TokenIndex default_first = p.position;
             p.type_id();
+            p.default_types.append(
+                {.name = name, .first = default_first, .end = p.position});
         }
         if (p.failed())
             return 0;

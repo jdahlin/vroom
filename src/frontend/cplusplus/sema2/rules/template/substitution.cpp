@@ -981,7 +981,12 @@ SubstitutedByKind Substitution::of_kind(Expression pattern)
             return of.failure();
         if (!*of || **of == pattern.type())
             break;
-        return InitializationRules(context).value_initialize(**of, at);
+        /* (a mem-initializer's W(), W the class being instantiated) */
+        InitializedEntity entity{.kind = InitializedEntity::Kind::Variable,
+                                 .written = {}};
+        if (subobject_type && *subobject_type == pattern.type())
+            entity.kind = InitializedEntity::Kind::Base;
+        return InitializationRules(context, entity).value_initialize(**of, at);
     }
     case ExpressionKind::Lambda:
         return LambdaRules(context).instantiated(

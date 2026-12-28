@@ -841,8 +841,16 @@ static bool compile_arguments(const CplusplusCompileOptions *o,
             return false;
         } else if (!strncmp(a, "-fsanitize-address-field-padding=", 33))
             behavior.address_field_padding = decimal_at(a + 33) > 0;
-        else if (!strcmp(a, "-faligned-new") || !strcmp(a, "-fno-aligned-new"))
-            behavior.aligned_new = a[2] == 'a';
+        else if (!strcmp(a, "-faligned-new") ||
+                 !strcmp(a, "-faligned-allocation"))
+            behavior.aligned_new = true;
+        else if (!strcmp(a, "-fno-aligned-new") ||
+                 !strcmp(a, "-fno-aligned-allocation"))
+            behavior.aligned_new = false;
+        else if (!strcmp(a, "-fsized-deallocation"))
+            behavior.sized_deallocation = true;
+        else if (!strcmp(a, "-fno-sized-deallocation"))
+            behavior.sized_deallocation = false;
         else if (!strcmp(a, "-fcheck-uninstantiated-templates") ||
                  !strcmp(a, "-fno-check-uninstantiated-templates"))
             behavior.check_uninstantiated_templates = a[2] == 'c';

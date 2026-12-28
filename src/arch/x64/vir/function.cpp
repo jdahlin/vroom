@@ -401,7 +401,9 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
     /* -fstack-protector*: whether the builder's walk of the function asked for a canary
        (walk_local_slot_t: arrays, aggregates, address-taken locals, alloca; all under -all).
        The printer stores and checks it relative to rbp, so the frame keeps its pointer. */
-    bool guarded = e->unit->options->sprot && e->walk_state->canary &&
+    /* (a naked function's assembly makes its own frame) */
+    const bool naked = codegen_function_is_naked(e->compile_context, sym);
+    bool guarded = !naked && e->unit->options->sprot && e->walk_state->canary &&
                    e->walk_state->stack_pointer_needed;
     /* the stack pointer moved (alloca, stackrestore), rbp read (frameaddr, retaddr) or
        restored (setjmp's resume): the frame is rbp's */
@@ -423,7 +425,7 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
             break;
         }
     /* (a variadic function's va_start: the incoming stack arguments from rbp) */
-    bool variadic = (f->flags & vir::VirFunctionFlagVariadic) != 0;
+    bool variadic = !naked && (f->flags & vir::VirFunctionFlagVariadic) != 0;
     /* __attribute__((interrupt)): the printer saves every general register (and the FP state with
        fxsave), keeps the hardware frame at rbp and realigns the locals' frame to r12 (print.cpp) */
     const Attrs *fattrs = codegen_symbol_attributes(e->compile_context, sym);
@@ -439,6 +441,8 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
                    !guarded && !variadic && !e->unit->cleanups_disabled &&
                    !ms && !moves_stack && !musttail_stack &&
                    !(f->flags & vir::VirFunctionFlagEh);
+    if (naked)
+        spframe = true;
     bool r10 = true;
     uint64_t cs =
         (1u << Rbx) | (1u << R12) | (1u << R13) | (1u << R14) | (1u << R15);
@@ -488,6 +492,8 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
         .callee = {cs, ms ? ((1u << 14) - 1) & ~((1u << 6) - 1) : 0},
         .fixed = x64_vir_fixed_registers_get,
         .context = &x64_vir_context};
+    if (naked)
+        regs.callee[0] = regs.callee[1] = 0;
     x64_vir_context.vector_size = 16;
     for (const auto &insn : common::vspan(f->insns, f->insn_count))
         x64_vir_context.vector_size =
@@ -766,7 +772,7 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
             state->eh_action.assign(size_t{f->block_count} + 1, 0);
         }
     }
-    if (ms && VIR_SIGNATURE_IS_VARIADIC(f->extra[f->signature]))
+    if (ms && !naked && VIR_SIGNATURE_IS_VARIADIC(f->extra[f->signature]))
         /* the register words to the caller's shadow space, where va_arg reads every argument
            (a float's too: a variadic call passes it in both registers) */
         for (int p = 0; p < 4; p++) {
@@ -783,6 +789,7 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
     /* (where the address of a result in memory is kept, unless its register keeps it: known
        once the function is lowered) */
     const bool result_in_memory =
+        !naked &&
         VIR_GROUP_KIND(f->extra[f->signature + 1]) == vir::VirGroupSret;
     const uint32_t result_pointer_record = e->x64_context->record_count;
     int result_pointer = Rdi;

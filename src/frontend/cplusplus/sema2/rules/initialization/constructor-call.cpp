@@ -69,7 +69,7 @@ static bool copies_through_base(Function constructor, Class constructed)
    type, as a function return type, or as the type of an explicit
    conversion"; /2: "no objects of an abstract class can be created except
    as subobjects of a class derived from it" */
-Checked InitializationRules::object_made(Location at, Class c)
+Checked InitializationRules::object_made(Location at, Class c, bool elided)
 {
     /* ([expr.new]: a new-expression destroys no object; a constructor
        declared by the class makes its subobjects where it is defined) */
@@ -84,6 +84,10 @@ Checked InitializationRules::object_made(Location at, Class c)
        initializes, which its caller has ([impl.clang]) */
     if (allocated || (entity.returned && *entity.returned == c))
         use = ObjectUse::Made;
+    if (elided && use == ObjectUse::Made)
+        elsewhere = true;
+    if (elided)
+        use = ObjectUse::Destroyed;
     if (!context.within.unevaluated && !elsewhere && !member)
         context.mark_constructed(c, at, use);
     /* [class.dtor]/15: a temporary's destructor is accessible and not
@@ -327,7 +331,10 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
                                bool list_arguments)
 {
     Type type = Type::of_class(c);
-    if (Checked checked = object_made(at, c); !checked)
+    bool elided = arguments.size() == 1 && arguments[0].is_prvalue() &&
+                  arguments[0].kind() != ExpressionKind::BracedList &&
+                  of_class(arguments[0].type(), c);
+    if (Checked checked = object_made(at, c, elided); !checked)
         return checked.failure();
     SpecialMemberRules special(context);
     if (arguments.size() == 1)

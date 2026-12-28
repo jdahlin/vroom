@@ -474,6 +474,8 @@ class Lowering
     Optional<Declaration> definition_named(Scope region,
                                            std::string_view symbol);
     void function(Function f, Optional<Symbol> as = none_value);
+    void naked_function(Function f, Statement body);
+    void key_function_tables(Class c, Function f);
     /* [class.base.init]/13: the bases, then the members, of the object of
        class `c` at `at`, initialized by `constructor`'s mem-initializers
        or as default-initialization does; `complete`: its virtual bases

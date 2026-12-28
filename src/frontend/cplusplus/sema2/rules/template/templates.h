@@ -633,6 +633,9 @@ class TemplateRules
        of a specialization, is instantiated from (else `of`): its
        constraints and partial specializations are that one's */
     static Template origin(Template of);
+    /* [temp.deduct]/8: what names the members that `of`, substituted into,
+       does */
+    Context::UsedBy substituted_use(Template of) const;
     /* friend-template.cpp */
     Checked instantiate_friend_template(Substitution &substitution,
                                         Template friend_, Class made);
@@ -774,6 +777,8 @@ class TemplateRules
     uint32_t specified_elements(const TemplateArgument &pattern,
                                 const ScratchFrame<Deduced> &deduced) const;
     Checked complete_argument(Type parameter, Expression argument);
+    Optional<Type> specified_alias_type(Type parameter,
+                                        const ScratchFrame<Deduced> &deduced);
     /* deduce_from_argument, the argument's class complete where its bases are
        asked for */
     Analysed<bool> deduce_completing(Type parameter, Expression argument,

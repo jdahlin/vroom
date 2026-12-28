@@ -254,6 +254,38 @@ void user_directory_that_is_systems()
     CHECK(run({LINUX, "-fsyntax-only", "-Isecond", "-Ifirst", "-Isecond", "two.c"}) == 0);
 }
 
+/* clang's other spellings of -E and -H, and with -H the files a guard skips, as deep as one read there */
+void included_files()
+{
+    write_text("inner.h", "#ifndef INNER\n#define INNER\n#endif\n");
+    write_text("outer.h", "#pragma once\n#include \"inner.h\"\n#include \"inner.h\"\n");
+    write_text("tree.cc", "#include \"outer.h\"\n#include \"outer.h\"\n#include \"inner.h\"\n");
+    CHECK(run({LINUX, "--preprocess", "--trace-includes", "tree.cc"}) == 0);
+    CHECK(contains("out", "# 1 \"tree.cc\""));
+    CHECK(contains("messages", ". ./outer.h\n.. ./inner.h\n") ||
+          contains("messages", ". outer.h\n.. inner.h\n"));
+    CHECK(!contains("messages", "inner.h\n."));
+    CHECK(run({LINUX, "-E", "-H", "-fshow-skipped-includes", "tree.cc"}) == 0);
+    CHECK(contains("messages",
+                   ". ./outer.h\n.. ./inner.h\n.. ./inner.h\n. ./outer.h\n. ./inner.h\n") ||
+          contains("messages",
+                   ". outer.h\n.. inner.h\n.. inner.h\n. outer.h\n. inner.h\n"));
+}
+
+/* clang's options among the front end's own -fcxx- ones, and what vcc refuses so that a build system's
+   probe of it gets a true answer */
+void clang_front_end_options()
+{
+    CHECK(run({LINUX, "-x", "c++", "-c", "-fmodules", "-fcxx-modules", "-fcxx-exceptions", "a.c"}) == 0);
+    CHECK(run({LINUX, "-x", "c++", "-c", "-fcxx-not-an-option", "a.c"}) != 0);
+    CHECK(run({LINUX, "-x", "c++", "-c", "-Wno-deprecated", "-fno-sized-deallocation", "-fno-aligned-allocation", "a.c"}) == 0);
+    CHECK(!contains("messages", "warning"));
+    CHECK(run({LINUX, "-x", "objective-c++", "-c", "a.c"}) != 0);
+    CHECK(contains("messages", "Objective-C is not supported"));
+    CHECK(run({LINUX, "-c", "-Xclang", "-verify", "a.c"}) != 0);
+    CHECK(run({LINUX, "-c", "-Xclang", "-verify-ignore-unexpected", "a.c"}) != 0);
+}
+
 /* a failure on a thread that helps with the code is the job's: its message in the job's messages,
    no object, and this process goes on */
 void failure_on_helper()
@@ -658,6 +690,8 @@ int main(int argc, char **argv)
     targets();
     missing_values();
     user_directory_that_is_systems();
+    included_files();
+    clang_front_end_options();
     failure_on_helper();
     failure_in_walk();
     header_made_later();

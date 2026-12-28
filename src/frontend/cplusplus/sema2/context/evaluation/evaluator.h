@@ -628,6 +628,7 @@ class Evaluator
     Evaluated vector_scalar(Expression e);
     Optional<uint64_t> elementwise(VectorOperator op, Type element, uint64_t x,
                                    uint64_t y, uint64_t z) const;
+    Evaluated elementwise_wide(Expression at, ConstantValue x, ConstantValue y);
     Evaluated elementwise(Expression at, Type element, uint64_t x, uint64_t y,
                           uint64_t z);
     Evaluated assign_vector(Expression e);

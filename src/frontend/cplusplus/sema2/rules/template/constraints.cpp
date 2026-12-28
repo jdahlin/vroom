@@ -795,11 +795,19 @@ Substitution::type_requirement(Expression pattern,
                                Optional<RebuiltRequires &> rebuilt)
 {
     ScratchFrame<Type> types(context.scratch);
-    auto valid = expand_parameter(pattern.requirement_type(), types, false);
-    if (!valid)
-        return valid.failure();
-    if (!*valid)
-        return Satisfaction::Unsatisfied;
+    {
+        Diagnostics::Trap trap(context);
+        auto valid = expand_parameter(pattern.requirement_type(), types, false);
+        if (!valid && valid.failure().why == Failure::Diagnosed &&
+            trap.sprung()) {
+            trap.answered();
+            return Satisfaction::Unsatisfied;
+        }
+        if (!valid)
+            return valid.failure();
+        if (!*valid)
+            return Satisfaction::Unsatisfied;
+    }
     for (Type type : types) {
         if (type.is_dependent())
             requirement_waits = true;

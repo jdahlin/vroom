@@ -2513,12 +2513,13 @@ void Context::enclose_members(Class c, Scope around)
 
 Scope Context::template_parameter_scope(
     const ScratchFrame<TemplateParameter> &parameters,
-    Optional<uint16_t> levels)
+    Optional<uint16_t> levels, bool renames)
 {
     Scope region(storage,
                  this->region(none_value, ScopeKind::TemplateParameters));
     storage.scopes[region.index()].template_levels =
         levels.value_or(current.template_levels() + 1);
+    storage.scopes[region.index()].renames_parameters = renames;
     Restore<Scope> entered(current, region);
     for (TemplateParameter parameter : parameters) {
         if (!parameter.name)

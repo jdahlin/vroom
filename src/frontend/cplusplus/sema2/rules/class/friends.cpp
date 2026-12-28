@@ -93,9 +93,10 @@ void FriendRules::friend_types(ClangFriendTypeDeclaration written)
     SyntaxElement extension = types[0].ellipsis;
     if (!extension)
         extension = types[1].specifiers;
-    context.extension_warning(
-        context.location(extension), "c++26-extensions",
-        "variadic 'friend' declarations are a C++2c extension");
+    if (!context.has(LanguageFeature::VariadicFriends))
+        context.extension_warning(
+            context.location(extension), "c++26-extensions",
+            "variadic 'friend' declarations are a C++2c extension");
     SyntaxElement friend_;
     for (syntax::FriendTypeSpecifier one : types) {
         DeclSpecifiers flags;

@@ -191,6 +191,7 @@ static void job_pp_options_prepare(driver::Job *job,
     job->pp_options.deps =
         job->dependency_print_mode || job->depfile || job->pch_build;
     job->pp_options.show_includes = job->show_includes;
+    job->pp_options.show_skipped_includes = job->show_skipped_includes;
     job->pp_options.comments = job->comments;
     job->pp_options.dump_defines = job->dump_defines;
     job->target_linux = !job->darwin && !job->target_x64 && !job->target_wasm;

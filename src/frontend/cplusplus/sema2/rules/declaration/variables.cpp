@@ -856,6 +856,11 @@ VariableRules::earlier_variable(const ObjectDeclaration &object)
                                   "redefinition as a different kind of "
                                   "entity");
     /* (a block's variable is declared once: [basic.def.odr]/1) */
+    if (object.block && !object.static_ && !object.extern_ &&
+        !object.specifiers.thread_ &&
+        NameLookup::placeholder_again(context, object.name,
+                                      context.location(id), *earlier))
+        return Optional<Variable>();
     if (object.block)
         return redefinition(context, id, earlier->where());
     /* [class.static.data]/3: a static data member is declared once in

@@ -300,6 +300,11 @@ bool handle_language_x(Job *job, const char *, const char *lang)
         job->status = 1;
         return false;
     }
+    if (strstr(lang, "objective-c") || strstr(lang, "objc")) {
+        dprintf(job->errfd, "vcc: error: Objective-C is not supported\n");
+        job->status = 1;
+        return false;
+    }
     job->asm_mode = !strcmp(lang, "assembler-with-cpp");
     job->pch_build = job->pch_emit || !strcmp(lang, "c-header") ||
                      !strcmp(lang, "c++-header");
@@ -1091,6 +1096,8 @@ constexpr auto option_defs = std::to_array<OptionDef>({
     /* Compilation modes and output */
     opt_flag(OptionGroup::Modes, "-E", "Run only the preprocessor.",
              &Job::preprocess_explicit, 1),
+    opt_flag(OptionGroup::Modes, "--preprocess", nullptr,
+             &Job::preprocess_explicit, 1),
     opt_fn(OptionGroup::Modes, "-fsyntax-only", nullptr,
            "Check syntax and semantics without generating code.", ArgKind::Flag,
            handle_syntax_only),
@@ -1160,6 +1167,11 @@ constexpr auto option_defs = std::to_array<OptionDef>({
              &Job::dump_defines, 1),
     opt_flag(OptionGroup::Preprocessor, "-H",
              "Show header includes and nesting depth.", &Job::show_includes, 1),
+    opt_flag(OptionGroup::Preprocessor, "--trace-includes", nullptr,
+             &Job::show_includes, 1),
+    opt_flag(OptionGroup::Preprocessor, "-fshow-skipped-includes",
+             "With -H, show the includes a guard or #pragma once skips too.",
+             &Job::show_skipped_includes, 1),
     opt_flag(OptionGroup::Preprocessor, "-C",
              "Preserve comments during preprocessing.", &Job::comments, 1),
     opt_flag(OptionGroup::Preprocessor, "-P",
@@ -1209,6 +1221,9 @@ constexpr auto option_defs = std::to_array<OptionDef>({
     opt_unsupported("-CC"),
     opt_unsupported("-traditional-cpp"),
     opt_unsupported("-traditional"),
+    /* (taken and not done, a test of diagnostics would mean nothing) */
+    opt_unsupported("-verify"),
+    opt_unsupported("-verify-ignore-unexpected"),
 
     /* Common language standards and dialect */
     opt_fn(OptionGroup::Language, "-std=", "STD",
@@ -1726,6 +1741,9 @@ constexpr auto option_defs = std::to_array<OptionDef>({
              &Job::pch_content, 1, true),
     opt_flag(OptionGroup::Pch, "-fno-validate-pch", nullptr,
              &Job::pch_no_validate, 1, true),
+    /* (as -fmodules: a header is read as text) */
+    opt_ignore(OptionGroup::Cxx, "-fcxx-modules"),
+    opt_ignore(OptionGroup::Cxx, "-fno-cxx-modules"),
     opt_ignore(OptionGroup::Pch, "-fpch-codegen"),
     opt_ignore(OptionGroup::Pch, "-fpch-debuginfo"),
     opt_ignore(OptionGroup::Pch, "-fno-pch-codegen"),
@@ -1957,6 +1975,14 @@ bool input_is_source(const char *a)
     return matching_suffix(a, sfx) != nullptr;
 }
 
+/* the C++ front end's own developer options; -fcxx-exceptions and
+   -fcxx-modules are clang's, in the table */
+bool is_front_end_option(const char *a)
+{
+    return !strncmp(a, "-fcxx-", 6) && strcmp(a, "-fcxx-exceptions") != 0 &&
+           strcmp(a, "-fcxx-modules") != 0;
+}
+
 bool is_cxx_argument(const char *a)
 {
     static constexpr auto exact = std::to_array<const char *const>({
@@ -1970,6 +1996,10 @@ bool is_cxx_argument(const char *a)
         "-fms-compatibility",
         "-faligned-new",
         "-fno-aligned-new",
+        "-faligned-allocation",
+        "-fno-aligned-allocation",
+        "-fsized-deallocation",
+        "-fno-sized-deallocation",
         "-fcheck-uninstantiated-templates",
         "-fno-check-uninstantiated-templates",
         "-fchar8_t",
@@ -1990,7 +2020,7 @@ bool is_cxx_argument(const char *a)
         if (!strcmp(a, entry))
             return true;
     return (a[0] == '-' && a[1] == 'W' && a[2] && a[3] != ',') ||
-           !strncmp(a, "-fcxx-", 6) || cplusplus::limit_name_length(a) ||
+           is_front_end_option(a) || cplusplus::limit_name_length(a) ||
            !strncmp(a, "-fsanitize-address-field-padding=", 33);
 }
 
@@ -2297,7 +2327,7 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
                            sizeof(*job->cxx_arguments)));
             job->cxx_arguments[job->cxx_argument_count++] = a;
             /* the front end's own developer options: nothing here */
-            if (!strncmp(a, "-fcxx-", 6))
+            if (is_front_end_option(a))
                 continue;
             /* (the C++ front end reads it; a C file takes it and clang
                checks its value all the same) */

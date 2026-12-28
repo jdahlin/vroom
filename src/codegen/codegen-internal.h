@@ -1366,6 +1366,10 @@ static inline uint32_t codegen_label_count(const cc::Unit *c)
     return c->nlabel;
 }
 VPRIV const Attrs *codegen_symbol_attributes(const cc::Unit *c, uint32_t s);
+static inline bool codegen_function_is_naked(const cc::Unit *c, uint32_t s)
+{
+    return (codegen_symbol_attributes(c, s)->flags & CcAttributeFlagNaked) != 0;
+}
 /* the scope symbol's handlers: (type symbol or 0, label) pairs; NULL when s is not a catch scope */
 static inline const uint32_t *codegen_catch_scope(cc::Unit *c, uint32_t s,
                                                   uint32_t *count)

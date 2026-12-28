@@ -863,7 +863,9 @@ Checked LambdaRules::init_capture(const syntax::CaptureParts &parts,
 {
     Name name = context.name(parts.identifier);
     Location at = context.location(parts.identifier);
-    if (lambda.closure.members().find(name))
+    /* (P2169R4: _ may be captured again) */
+    auto earlier = lambda.closure.members().find(name);
+    if (earlier && !NameLookup::placeholder_again(context, name, at, *earlier))
         return context.ill_formed(at, "expr.prim.lambda.capture",
                                   "'{}' can appear only once in a capture "
                                   "list",

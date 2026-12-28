@@ -1120,6 +1120,17 @@ bool VectorLowering::operation(Expression e, const Vector &out)
     if (packed)
         return refuse(e, "lowering this operation of a boolean vector");
     if (out.words != WideKind::None || from[0].words != WideKind::None) {
+        if (out.words != WideKind::None && from[0].words != WideKind::None &&
+            count == 2) {
+            Type lane = e.type().as_vector()->element();
+            for (uint32_t i = 0; i < out.lanes; i++)
+                if (!words_elementwise(which, lane, lane_at(out, i),
+                                       lane_at(from[0], i),
+                                       lane_at(from[1], i)))
+                    return refuse(e, "lowering this elementwise builtin of "
+                                     "__int128");
+            return true;
+        }
         if (which != VectorOperator::Select || out.words == WideKind::None ||
             from[0].words == WideKind::None)
             return refuse(e, "lowering this elementwise builtin of __int128");
@@ -1426,6 +1437,88 @@ static std::string_view math_function(VectorOperator op)
         "fmod",      "copysign", "fmax",  "fmin",  "fmaximum",  "fminimum"};
     return functions[static_cast<size_t>(op) -
                      static_cast<size_t>(VectorOperator::Floor)];
+}
+
+/* the least or the greatest of the __int128 (`type`) at x and y, or their
+   saturated sum or difference, made at `at`; false: another operation */
+bool VectorLowering::words_elementwise(VectorOperator which, Type type,
+                                       Value at, Value x, Value y)
+{
+    bool is_signed = lowering.wide_kind(type) == WideKind::Signed128;
+    std::array<Value, 2> l, r, made;
+    for (uint32_t k = 0; k < 2; k++) {
+        l[k] = lowering.wide_word(x, k, false, b);
+        r[k] = lowering.wide_word(y, k, false, b);
+    }
+    if (which == VectorOperator::Minimum || which == VectorOperator::Maximum) {
+        Compare chooses = Compare::Lt;
+        if (which == VectorOperator::Maximum)
+            chooses = Compare::Gt;
+        Value first = lowering.wide_compare(chooses, x, y, type, b);
+        lowering.store_wide(at, choose(first, l[0], r[0]),
+                            choose(first, l[1], r[1]), false, b);
+        return true;
+    }
+    bool adds = which == VectorOperator::AddSaturated;
+    if (!adds && which != VectorOperator::SubtractSaturated)
+        return false;
+    /* (the carry or the borrow of the low words) */
+    Binary o = Binary::Sub;
+    if (adds)
+        o = Binary::Add;
+    made[0] = op(o, l[0], r[0]);
+    Value carried = b.compare(Compare::Lt, l[0], r[0], false);
+    if (adds)
+        carried = b.compare(Compare::Lt, made[0], l[0], false);
+    made[1] =
+        op(o, op(o, l[1], r[1]), b.convert(carried, Scalar::U32, Scalar::U64));
+    std::array<Value, 2> end;
+    Value passes;
+    if (is_signed) {
+        /* (past the end on the first operand's side: its sign repeated is
+           the low word, that with the sign bit turned over the high one) */
+        Value changed = op(Binary::And, op(Binary::Xor, l[1], made[1]),
+                           op(Binary::Xor, l[1], r[1]));
+        if (adds)
+            changed = op(Binary::And, op(Binary::Xor, l[1], made[1]),
+                         op(Binary::Xor, r[1], made[1]));
+        passes = b.compare(Compare::Lt, changed, word(0), true);
+        Value sign =
+            b.negate(b.convert(b.compare(Compare::Lt, l[1], word(0), true),
+                               Scalar::U32, Scalar::I64));
+        end[0] = op(Binary::Xor, sign, word(~uint64_t{0}));
+        end[1] = op(Binary::Xor, sign, word(~uint64_t{0} >> 1));
+    } else {
+        /* (the high words decide unless they are equal) */
+        Value equal = b.compare(Compare::Eq, l[1], r[1], false);
+        Value low = carried;
+        passes = b.compare(Compare::Lt, l[1], r[1], false);
+        end[0] = end[1] = word(0);
+        if (adds) {
+            equal = b.compare(Compare::Eq, made[1], l[1], false);
+            passes = b.compare(Compare::Lt, made[1], l[1], false);
+            /* (the high words' sum is the first one's: the second is zero,
+               or all ones and a carry) */
+            low = b.compare(Compare::Ne, r[1], word(0), false);
+            end[0] = end[1] = word(~uint64_t{0});
+        }
+        passes = op(Binary::Or, passes, op(Binary::And, equal, low));
+    }
+    lowering.store_wide(at, choose(passes, end[0], made[0]),
+                        choose(passes, end[1], made[1]), false, b);
+    return true;
+}
+
+bool VectorLowering::words_scalar(Expression e, Value at)
+{
+    if (e.arguments().size() != 2)
+        return false;
+    std::array<Value, 2> given;
+    uint32_t count = 0;
+    for (Expression argument : e.arguments())
+        given[count++] = lowering.expression(argument, b);
+    return words_elementwise(e.vector_operator(), e.type(), at, given[0],
+                             given[1]);
 }
 
 /* an elementwise builtin of long doubles in x87's format, made at `at`;

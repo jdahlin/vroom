@@ -333,6 +333,27 @@ Checked FunctionDefinitionRules::parameters_complete(Function function)
     return done;
 }
 
+/* [ext:gnu_attributes] naked: the body is assembly alone, and register
+   variables without an initializer; clang's words */
+Checked FunctionDefinitionRules::assembly_alone(Statement body)
+{
+    for (Statement s : body.statements()) {
+        if (s.kind() == StatementKind::Assembly ||
+            (s.kind() == StatementKind::Expression && !s.operand()))
+            continue;
+        bool registers = s.kind() == StatementKind::Declaration;
+        if (registers)
+            for (Variable v : s.variables())
+                registers = registers && v.symbol_attributes().asm_label &&
+                            !v.initializer();
+        if (!registers)
+            return context.ill_formed(s.where(), "ext:gnu_attributes",
+                                      "non-ASM statement in naked function is "
+                                      "not supported");
+    }
+    return done;
+}
+
 /* [dcl.fct.def.general]/2: "The type of a parameter or the return type for a
    function definition shall not be a (possibly cv-qualified) class type that
    is incomplete ..."; clang's words */
@@ -1052,6 +1073,9 @@ Analysed<Statement> FunctionDefinitionRules::function_body_statement(
        and its parameters' names */
     if (body && defined) {
         Function f(*defined);
+        if (f.symbol_attributes().naked)
+            if (Checked checked = assembly_alone(*body); !checked)
+                return checked.failure();
         if (Checked deduced =
                 PlaceholderRules(context).finish_return_deduction(f);
             !deduced)

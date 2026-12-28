@@ -4,6 +4,40 @@
 namespace cc
 {
 
+static bool function_is_naked(const cc::Context *c, uint32_t s)
+{
+    uint32_t attributes = c->syms[s].attrs;
+    return attributes && (c->attr[attributes].flags & CcAttributeFlagNaked);
+}
+
+/* __attribute__((naked)): a body of assembly alone, and register variables
+   without an initializer, that names no parameter; clang's words */
+static void naked_body_check(cc::Context *c, uint32_t body,
+                             const cc::Declarator *d)
+{
+    for (uint32_t i = 0; i < AST_NODE(body)->c; i++) {
+        const cc::Node *n = AST_NODE(c->lists[AST_NODE(body)->b + i]);
+        bool registers = n->op == cc::AstNodeDeclaration && !n->b &&
+                         c->syms[n->a].attrs &&
+                         c->attr[c->syms[n->a].attrs].asmname;
+        if (n->op == cc::AstNodeAsm || registers ||
+            (n->op == cc::AstNodeExpression && !n->a))
+            continue;
+        cc::report_error(
+            c, n->loc, "non-ASM statement in naked function is not supported");
+        return;
+    }
+    for (uint32_t i = 0; i < d->npsyms; i++) {
+        const cc::Sym *p = &c->syms[c->lists[d->psyms + i]];
+        if (p->flags & (cc::AstSymbolFlagUsed | cc::AstSymbolFlagReferenced)) {
+            cc::report_error(
+                c, p->loc,
+                "parameter references not allowed in naked functions");
+            return;
+        }
+    }
+}
+
 CC_PRIVATE void function_definition_parse(cc::Context *c, uint32_t s,
                                           const cc::Declarator *d)
 {
@@ -75,6 +109,9 @@ CC_PRIVATE void function_definition_parse(cc::Context *c, uint32_t s,
             errs; /* after an error the body is incomplete: no flow warnings */
     }
     cc::scope_close(c);
+    const bool naked = cc::function_is_naked(c, s);
+    if (naked && clean)
+        cc::naked_body_check(c, body, d);
     if (d->kr && d->npsyms) /* (clang: at the end of the body) */
         cc::report_warning(
             c, "deprecated-non-prototype", true, nullptr, d->loc, nullptr, 0,
@@ -91,7 +128,7 @@ CC_PRIVATE void function_definition_parse(cc::Context *c, uint32_t s,
         bool main_ = cc::identifier_length(y->name) == 4 &&
                      !memcmp(cc::identifier_string(y->name), "main", 4);
 
-        if (clean && (nr || (!cc::type_is_void(c, rt) && !main_))) {
+        if (clean && !naked && (nr || (!cc::type_is_void(c, rt) && !main_))) {
             int k = cc::reach_body_falls_off(c, body, first_label);
 
             if (k && nr)
@@ -136,7 +173,7 @@ CC_PRIVATE void function_definition_parse(cc::Context *c, uint32_t s,
         if (!lb->local && cc::scope_get(c->ldir, lb->name) == l)
             *cc::scope_slot(c, c->ldir, lb->name) = 0;
     }
-    if (c->o->instrument &&
+    if (c->o->instrument && !naked &&
         !(c->syms[s].flags &
           (cc::AstSymbolFlagNoInstrument | cc::AstSymbolFlagAlwaysInline)))
         body = cc::instrument_functions(c, s, body);

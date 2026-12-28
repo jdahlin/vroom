@@ -57,9 +57,10 @@ struct BoundNames {
        template */
     void pack_named()
     {
-        context.extension_warning(*pack, "c++26-extensions",
-                                  "structured binding packs are a C++2c "
-                                  "extension ");
+        if (!context.has(LanguageFeature::StructuredBindingPacks))
+            context.extension_warning(*pack, "c++26-extensions",
+                                      "structured binding packs are a C++2c "
+                                      "extension ");
         if (first_pack) {
             failed.add(context.ill_formed(*pack, "dcl.struct.bind",
                                           "multiple packs in structured "
@@ -113,10 +114,13 @@ Analysed<Type> DeclarationRules::bound_names(Written written, Type type,
     for (uint32_t i = 0; i < names->size(); i++) {
         BoundName bound = (*names)[i];
         /* [basic.scope.declarative]/4: one entity of a name in the region */
-        bool again = static_cast<bool>(context.scope().find(bound.name));
+        auto earlier = context.scope().find(bound.name);
+        bool again = static_cast<bool>(earlier);
         for (uint32_t k = 0; k < i; k++)
             again = again || (*names)[k].name == bound.name;
-        if (again)
+        if (again && !(context.scope().is_block() &&
+                       NameLookup::placeholder_again(context, bound.name,
+                                                     bound.where, earlier)))
             failed.add(context.ill_formed(bound.where,
                                           "basic.scope.declarative",
                                           "redefinition of '{}'", bound.name));

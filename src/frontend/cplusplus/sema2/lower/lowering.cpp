@@ -791,6 +791,10 @@ void Lowering::function(Function f, Optional<Symbol> as)
     lowered = f;
     parameters_as_written =
         !f.specialization() && f.instantiation() == Instantiation::NotBegun;
+    if (asked_of(f).naked && !structor) {
+        naked_function(f, *body);
+        return;
+    }
     AbiSignature abi;
     abi_signature(shape, abi);
     if (abi.described == Described::Nothing) {
@@ -854,17 +858,8 @@ void Lowering::function(Function f, Optional<Symbol> as)
        class" */
     if (f.name().is_destructor() && calls_virtual_functions(*of, *body))
         store_vtable_pointers(*of, *this_value, vtt_value, b);
-    /* [abi:vague-vtable]: the virtual table with its key function */
-    if (of && !as) {
-        auto key = key_function(*of);
-        if (key && *key == f)
-            define_tables(*of);
-        /* [abi:rtti-layout]: with this one come the type_infos of the
-           fundamental types */
-        if (key && *key == f && of->is_fundamental_type_info() &&
-            back_end.rtti())
-            fundamental_type_infos();
-    }
+    if (of && !as)
+        key_function_tables(*of, f);
     /* (an object returned in registers that has a destructor: the variable
        returned is made where they are loaded from, not copied) */
     if (result.aggregate && !result_object && !trivially_destructible(returns))
@@ -938,6 +933,38 @@ void Lowering::function(Function f, Optional<Symbol> as)
     for (const VtableComponent &entry : layout.components)
         if (entry.thunk.any() && entry.function && *entry.function == f)
             (void)thunk_symbol(entry);
+}
+
+/* [abi:vague-vtable]: the virtual table with its key function */
+void Lowering::key_function_tables(Class c, Function f)
+{
+    auto key = key_function(c);
+    if (!key || *key != f)
+        return;
+    define_tables(c);
+    /* [abi:rtti-layout]: with this one come the type_infos of the
+       fundamental types */
+    if (c.is_fundamental_type_info() && back_end.rtti())
+        fundamental_type_infos();
+}
+
+/* [ext:gnu_attributes] naked: the assembly finds the parameters where the
+   caller left them, and returns itself */
+void Lowering::naked_function(Function f, Statement body)
+{
+    codegen::gen::Signature nothing;
+    vir::Function built{};
+    FunctionBuilder b = body_builder(built, nothing);
+    debug.define(f, body.where());
+    body_block = body;
+    if (auto of = f.object_class())
+        key_function_tables(*of, f);
+    statement(body, b);
+    if (failed)
+        return;
+    if (!b.is_terminated())
+        b.trap();
+    (void)finish_body(f.where(), built, b);
 }
 
 /* [ext:clang_vla]: the bounds the definition's parameters wrote, evaluated

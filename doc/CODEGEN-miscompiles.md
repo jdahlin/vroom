@@ -2698,3 +2698,25 @@ Template:
 - **Fix and test**: `call_lower` gives such a call `memcpy`'s result and drops it.  The test traps without it.
 - **Class**: a builtin lowered to a library function of another type.
 - **Structure**: the type of each library function the lowering may call, beside its name, for every target.
+
+### 2026-12-28 `naked` functions have a frame
+- **Symptom**: `__attribute__((naked))` was taken without a word and ignored in C, on x86-64 and arm64: the body's assembly ran
+  behind a prologue, so its own return went to a saved register, and an argument on the stack was read from the wrong place.
+- **Reduced**: `test/vcc/naked.c`, `test/cxx/run/naked-function.cpp`; found by libunwind's `unw_resume.pass.cpp`.
+- **Root cause**: the attribute was in the list of those known and in no code.
+- **Why nothing caught it**: the kernel's arm64 code writes such functions in assembly files, and no suite has one.
+- **Fix and test**: the function is lowered to its assembly alone, with no frame, saved register or parameter; a body of
+  anything else is an error, as clang's.  Both tests stop or fail at every level without it.
+- **Class**: an attribute that is accepted and does nothing.
+- **Structure**: the attributes taken and ignored are one list, each with the reason why that changes no result.
+
+### 2026-12-28 `-fno-sized-deallocation` and `-fno-aligned-allocation` change nothing
+- **Symptom**: a program compiled with them still called `operator delete(void *, size_t)` and the aligned functions; and with
+  `-fsized-deallocation` in C++11 it did not.
+- **Reduced**: `test/cxx/run/allocation-options.cpp`, `allocation-options-none.cpp`; found by libc++'s `libcpp_deallocate.sh.cpp`.
+- **Root cause**: the driver passes an option it does not know in silence.
+- **Why nothing caught it**: every suite compiles with the edition's own rule.
+- **Fix and test**: both are options of the front end, with the feature-test macros they define or take back.  The tests return 1
+  or do not compile without it.
+- **Class**: an option that is accepted and does nothing.
+- **Structure**: an unknown option is an error, as clang's (TODO.md, "Unknown `-f` options are accepted").

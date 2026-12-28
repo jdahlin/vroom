@@ -119,6 +119,11 @@ enum class LanguageFeature : uint8_t {
     InitCapturePacks,
     ConstexprPlacementNew,
     ConstantCastFromVoidPointer,
+    StaticCallOperator,
+    PackIndexing,
+    VariadicFriends,
+    PlaceholderVariables,
+    StructuredBindingPacks,
     Count
 };
 
@@ -241,6 +246,11 @@ inline constexpr auto language_features = std::to_array<LanguageFeatureDescripti
     {.feature = LanguageFeature::InitCapturePacks, .name = "init_capture_packs", .since = StandardEdition::Cplusplus20, .until = StandardEdition::Never, .reference = "P0780R2: an init-capture pack, ...identifier initializer"},
     {.feature = LanguageFeature::ConstexprPlacementNew, .name = "constexpr_placement_new", .since = StandardEdition::Cplusplus26, .until = StandardEdition::Never, .reference = "P2747R2: a placement new-expression in a constant expression"},
     {.feature = LanguageFeature::ConstantCastFromVoidPointer, .name = "constant_cast_from_void_pointer", .since = StandardEdition::Cplusplus26, .until = StandardEdition::Never, .reference = "P2738R1: a cast from cv void* to a pointer to object is allowed in a constant expression"},
+    {.feature = LanguageFeature::StaticCallOperator, .name = "static_call_operator", .since = StandardEdition::Cplusplus23, .until = StandardEdition::Never, .reference = "P1169R4, P2589R1: a static operator() or operator[], a static lambda"},
+    {.feature = LanguageFeature::PackIndexing, .name = "pack_indexing", .since = StandardEdition::Cplusplus26, .until = StandardEdition::Never, .reference = "P2662R3: pack-index-expression and pack-index-specifier"},
+    {.feature = LanguageFeature::VariadicFriends, .name = "variadic_friends", .since = StandardEdition::Cplusplus26, .until = StandardEdition::Never, .reference = "P2893R3: a friend-type-specifier-list, pack expansions among them"},
+    {.feature = LanguageFeature::PlaceholderVariables, .name = "placeholder_variables", .since = StandardEdition::Cplusplus26, .until = StandardEdition::Never, .reference = "P2169R4: a name-independent declaration, of '_' again"},
+    {.feature = LanguageFeature::StructuredBindingPacks, .name = "structured_binding_packs", .since = StandardEdition::Cplusplus26, .until = StandardEdition::Never, .reference = "P1061R10: a structured binding pack"},
 });
 // clang-format on
 

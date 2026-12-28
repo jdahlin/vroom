@@ -1,0 +1,7 @@
+sema2-naked-body.cpp:2:57: error: non-ASM statement in naked function is not supported [ext:gnu_attributes]
+    2 | __attribute__((naked)) int returns(int a) { asm("nop"); return a; }
+      |                                                         ^
+sema2-naked-body.cpp:3:53: error: non-ASM statement in naked function is not supported [ext:gnu_attributes]
+    3 | template <typename T> [[gnu::naked]] void local() { T t; asm("nop"); }
+      |                                                     ^
+2 errors generated.

@@ -1164,6 +1164,15 @@ void InitializationRules::function_mismatch(DiagnosticText &message,
         message.append(": different exception specifications");
 }
 
+/* whether `width` bits hold `value`, one of a signed or an unsigned type */
+static bool keeps_low_bits(ConstantValue value, bool is_signed, uint32_t width)
+{
+    if (is_signed)
+        return static_cast<common::Int128>(value.bits()) < 0 &&
+               ~value.bits() >> (width - 1) == 0;
+    return value.bits() >> width == 0;
+}
+
 /* [impl.clang] -Wconstant-conversion: clang warns when an integral
    conversion ([conv.integral]) to a narrower type changes a constant's
    value (not a conversion to bool, [conv.bool]; a change of sign at the
@@ -1217,7 +1226,7 @@ void InitializationRules::warn_changed_value(Type destination,
         return;
     }
     if (converted.conversion() != ConversionKind::Integral ||
-        entity.constant_context)
+        entity.constant_context || context.nesting.discarded)
         return;
     auto known = constants.evaluate(converted.operand(),
                                     ConstantExpressionRules::Report::Nothing);
@@ -1236,6 +1245,12 @@ void InitializationRules::warn_changed_value(Type destination,
     if (converted.operand().kind() == ExpressionKind::Literal && to_signed &&
         context.writes_bits(converted.operand().where()) &&
         !(before.bits() >> context.width(to)))
+        return;
+    /* (nor of a change of the sign alone, which -Wsign-conversion is for:
+       of a negative value `to`'s width holds, and an unsigned one) */
+    ConstantValue extended =
+        context.converted_value(before, from, FundamentalType::Int128).value;
+    if (keeps_low_bits(extended, context.is_signed(from), context.width(to)))
         return;
     context.warning(initializer.where(), "constant-conversion",
                     "implicit conversion from '{}' to '{}' changes value "

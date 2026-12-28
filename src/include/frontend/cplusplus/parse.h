@@ -1948,7 +1948,23 @@ class Parser
     /* the classes among the template arguments of the type-id at
        [first, end), appended to classes */
     void collect_argument_classes(TokenIndex first, TokenIndex end,
-                                  OwnedArray<ScopeIndex> &classes);
+                                  OwnedArray<ScopeIndex> &classes,
+                                  bool outermost = false);
+    /* the default type-ids of the type-parameters whose template is read */
+    struct DefaultType {
+        uint32_t name;
+        TokenIndex first, end;
+    };
+    OwnedArray<DefaultType> default_types;
+    /* a class template with a type-parameter as its base: a class the
+       parameter's default names, a base of what derives from a
+       specialization */
+    struct DefaultBase {
+        ScopeIndex primary;
+        ScopeIndex argument;
+    };
+    OwnedArray<DefaultBase> default_bases;
+    void record_default_base(ScopeIndex derived, TokenIndex first);
     /* a typedef-name of a specialization whose bases the parser does not
        know (using X = Helper<Base>, Helper deriving from its parameter):
        a class among its arguments, a base of what derives from X */

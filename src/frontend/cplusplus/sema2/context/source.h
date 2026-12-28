@@ -151,6 +151,13 @@ class SourceReader
         return tokens.files.behavior.aligned_new.value_or(
             has(LanguageFeature::AlignedAllocation));
     }
+    /* [expr.delete]/10, since C++14; [impl.clang]: or as
+       -fsized-deallocation says */
+    bool sized_deallocation() const
+    {
+        return tokens.files.behavior.sized_deallocation.value_or(
+            has(LanguageFeature::SizedDeallocation));
+    }
     void severities_from(DiagnosticConsumer &consumer)
     {
         severities = consumer;

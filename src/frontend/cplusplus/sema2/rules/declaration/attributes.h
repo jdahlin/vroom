@@ -81,6 +81,7 @@ enum class AttributeMeaning : uint8_t {
     Nothrow,
     Overloadable,
     AlwaysInline,
+    Naked,
     /* ... with no more to it than its bit (AttributeRule::request) */
     Request,
     TlsModel,

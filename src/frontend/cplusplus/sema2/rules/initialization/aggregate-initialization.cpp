@@ -353,12 +353,13 @@ Analysed<uint32_t> InitializationRules::designated_member(
                               designator.member, Type::of_class(c));
 }
 
-/* [impl.clang] `{1}` for a scalar element or parameter (-Wbraced-scalar-init) */
+/* [impl.clang] `{1}` for a scalar element or parameter (-Wbraced-scalar-init);
+   not in an instantiation, whose template may have been given a class */
 void InitializationRules::braced_scalar(Type type, Expression list)
 {
     if (type.is_scalar() && list.argument_count() == 1 &&
         list.argument(0).kind() != ExpressionKind::BracedList &&
-        !context.errors_trapped())
+        !context.errors_trapped() && !context.instantiation_depth)
         context.warning(list.where(), "braced-scalar-init",
                         "braces around scalar initializer");
 }

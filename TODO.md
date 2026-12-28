@@ -950,11 +950,6 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   by the former `vcc-win64.py` (gone; a vtest suite to be written).
   *Validate:* the Windows x64 run of `tcc/95_bitfields_ms` passes without the
   `skip` line of its source.
-- [ ] **x86-64: `naked` functions** [C].  `__attribute__((naked))` is not
-  implemented for x86-64: the body gets a frame, so the asm's `retq` sits
-  inside it; on Windows the epilogue checker (`vcc-win64.py --seh`, gone) flags
-  `vcc/dead_results` (`XFAIL`, stage seh; the function is never called).
-  *Validate:* the Windows epilogue check of `vcc/dead_results` XPASSes.
 - [ ] **Windows x64: `-c` without text for the frame and sections** [P].
   `v++ -c` for the target encodes records directly but hands the `.def`
   records, sections/COMDAT, `.seh_*`, data and strings to the TU's assembler
@@ -1453,10 +1448,13 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   (`driver/unimplemented-options.cpp`); `-mcmodel=large`, `-mretpoline`, `-fsanitize-coverage=`,
   `-fsplit-stack`, `-falign-functions=` and unknown `-f` and `-W` are still silent.  Every option is implemented, ignored with a written reason, or an
   error.  *Validate:* T11, with a table made from clang's option list.
+- [ ] **Vectors of `long double`** [P]: clang keeps the lanes 10 bytes apart (LLVM's `<2 x x86_fp80>`), GCC 16; v++ refuses a
+  lane, and a class that holds one as a parameter or a result.  libc++'s `experimental/simd` tests need them.
+  *Validate:* the port `llvm-tests`' check-cxx: `experimental/simd`.
 - [ ] **Unknown `-f` options are accepted**: `-fno-enforce-eh-specs` (GCC's) and `-fnonsense` compile without a word;
   clang refuses them ("unknown argument"), and configure scripts ask that way what a compiler has (LibreOffice's
   takes the first for supported).  *Validate:* T11 rows, exit status 1.
-- [ ] **`-Xclang -verify` is ignored**: LibreOffice's three CompilerTests (`o3tl/qa/compile-*.cxx`,
+- [ ] **`-Xclang -verify` is refused**: libc++'s 613 `.verify.cpp` tests are left out for it, and LibreOffice's three CompilerTests (`o3tl/qa/compile-*.cxx`,
   `sal/qa/rtl/strings/compile-oustring.cxx`) are left out of `packages/ports/libreoffice` for it; v++ reports the
   errors their `expected-error` comments name, on those lines.  *Validate:* the port with them in.
 - [ ] **Missing**: `-save-temps`, and the queries that need no input: `-dumpmachine`, `-dumpversion`,

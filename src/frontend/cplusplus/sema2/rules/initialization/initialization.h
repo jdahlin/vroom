@@ -100,7 +100,8 @@ class InitializationRules
   public:
     /* an object of class `c` is initialized at `at`: not of an abstract
        class, but as a base class subobject */
-    Checked object_made(Location at, Class c);
+    /* (`elided`: a prvalue that another made is the object, [dcl.init]/17.6.1) */
+    Checked object_made(Location at, Class c, bool elided = false);
     explicit InitializationRules(Context &context)
         : context(context), constants(context)
     {

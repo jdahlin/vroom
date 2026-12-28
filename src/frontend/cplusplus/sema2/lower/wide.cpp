@@ -515,6 +515,8 @@ bool Lowering::wide_value(Expression e, Value at, FunctionBuilder &b)
     case ExpressionKind::VectorOperation:
         if (kind == WideKind::X87)
             return VectorLowering(*this, b).x87_scalar(e, at);
+        if (e.type().is_int128())
+            return VectorLowering(*this, b).words_scalar(e, at);
         return kind == WideKind::Half &&
                VectorLowering(*this, b).half_scalar(e, at);
     case ExpressionKind::Conversion: {

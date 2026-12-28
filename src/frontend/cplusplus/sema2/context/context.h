@@ -660,6 +660,10 @@ class Context : public Diagnostics
         Optional<Declaration> entity;
         /* the region of the class it is a member of */
         Optional<Scope> region;
+        /* [over.match.class.deduct]/1: where `entity` is a constructor whose
+           deduction guide is substituted into: its class template's pattern,
+           whose specialization's members the guide names */
+        Optional<Class> deduced;
     };
     /* (set as the declaration is analysed, for the DeferredAccessCheck around
        it, which puts it back) */
@@ -1626,10 +1630,12 @@ class Context : public Diagnostics
         return implicit_std;
     }
     /* [temp.local]/6: the region of a template-declaration's parameters,
-       in the current scope, its named parameters declared in it */
+       in the current scope, its named parameters declared in it
+       (`renames`: Scope::renames_parameters) */
     Scope
     template_parameter_scope(const ScratchFrame<TemplateParameter> &parameters,
-                             Optional<uint16_t> levels = none_value);
+                             Optional<uint16_t> levels = none_value,
+                             bool renames = false);
     /* [temp.mem.class]/1: the names in the members of `c`, defined outside
        its class, are looked up in `around` after it */
     void enclose_members(Class c, Scope around);

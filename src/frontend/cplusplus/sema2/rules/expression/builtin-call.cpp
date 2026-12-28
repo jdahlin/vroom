@@ -565,7 +565,7 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
         return no_matrix_builtin(context, place, name, arguments);
     if (!builtin)
         return Optional<Expression>(none_value);
-    if (arguments.size() < builtin->least || arguments.size() > builtin->most)
+    if (!builtin->takes(arguments.size()))
         return wrong_argument_count(*builtin, arguments.size(), written,
                                     closing);
     if (builtin->id == BuiltinId::MakeComplex ||

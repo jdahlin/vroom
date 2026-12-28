@@ -425,6 +425,8 @@ constexpr auto rules = std::to_array<AttributeRule>({
          "functions", "ext:gnu_attributes", true),
     rule("always_inline", AttributeMeaning::AlwaysInline, vendor, function,
          "functions", "ext:gnu_attributes", true),
+    rule("naked", AttributeMeaning::Naked, vendor, function, "functions",
+         "ext:gnu_attributes", true),
     rule("aligned", AttributeMeaning::Aligned, vendor, anything, "",
          "ext:gnu_attributes", true),
     rule("packed", AttributeMeaning::Packed, vendor, anything, "",
@@ -948,6 +950,9 @@ Checked effect(Context &context, const syntax::SyntaxAttribute &a,
     case AttributeMeaning::AlwaysInline:
         effects.symbol.always_inline = true;
         return done;
+    case AttributeMeaning::Naked:
+        effects.symbol.naked = true;
+        return done;
     case AttributeMeaning::Overloadable:
         effects.symbol.overloadable = true;
         return done;
@@ -1319,14 +1324,13 @@ Checked microsoft_attribute(Context &context, const syntax::SyntaxAttribute &a,
     if (token.names("allocator") || token.names("deprecated") ||
         token.names("dllexport") || token.names("dllimport") ||
         token.names("no_sanitize_address") || token.names("noalias") ||
-        token.names("noinline") || token.names("noreturn") ||
-        token.names("nothrow") || token.names("novtable") ||
-        token.names("restrict")) {
+        token.names("naked") || token.names("noinline") ||
+        token.names("noreturn") || token.names("nothrow") ||
+        token.names("novtable") || token.names("restrict")) {
         taken = false;
         return done;
     }
-    if (layout || token.names("naked") || token.names("cpu_dispatch") ||
-        token.names("cpu_specific")) {
+    if (layout || token.names("cpu_dispatch") || token.names("cpu_specific")) {
         DiagnosticText what;
         context.format(what, "__declspec({})", context.name(a.name));
         return context.not_yet(a.name, "ext:microsoft_declspec", what.text());
@@ -1367,6 +1371,7 @@ static bool is_of_declaration(AttributeMeaning meaning)
     case AttributeMeaning::GnuInline:
     case AttributeMeaning::Nothrow:
     case AttributeMeaning::AlwaysInline:
+    case AttributeMeaning::Naked:
     case AttributeMeaning::Aligned:
     case AttributeMeaning::Packed:
     case AttributeMeaning::InitPriority:
@@ -1598,6 +1603,7 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
     case AttributeMeaning::Nothrow:
     case AttributeMeaning::Overloadable:
     case AttributeMeaning::AlwaysInline:
+    case AttributeMeaning::Naked:
     case AttributeMeaning::Aligned:
     case AttributeMeaning::Packed:
     case AttributeMeaning::Mode:

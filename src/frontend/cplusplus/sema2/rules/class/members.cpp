@@ -1468,7 +1468,9 @@ Analysed<DataMember> MemberRules::data_member(SyntaxElement id, Type type,
     /* [class.mem]/5: "A member shall not be declared twice in the
        member-specification" */
     if (auto earlier = context.scope().find(name);
-        earlier && !earlier->as_class() && !earlier->as_enumeration())
+        earlier && !earlier->as_class() && !earlier->as_enumeration() &&
+        !NameLookup::placeholder_again(context, name, context.location(id),
+                                       *earlier))
         return context.ill_formed(id, "class.mem", "a member declared twice");
     return context.declare_data_member(context.location(id), name, type,
                                        mutable_);

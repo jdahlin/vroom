@@ -844,6 +844,9 @@ struct Storage {
         /* OPTIMIZATION: a template parameter scope, or in one: what is in
            none is not templated, and is asked without a walk outwards */
         bool in_template_parameters = false;
+        /* [temp.mem.func]/1: the template-heads of a member's definition
+           outside its class, whose names stand for the class template's */
+        bool renames_parameters = false;
         /* [temp.mem]: the template-heads around what it declares */
         uint16_t template_levels = 0;
         /* its members, a list through DeclarationRecord::next */

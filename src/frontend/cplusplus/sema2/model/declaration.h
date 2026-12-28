@@ -248,6 +248,8 @@ struct SymbolAttributes {
     bool gnu_inline = false;
     /* its calls are inlined whatever the optimization */
     bool always_inline = false;
+    /* naked: its body is assembly alone, with no prologue and no epilogue */
+    bool naked = false;
     /* overloadable: its name is mangled though its linkage is C's */
     bool overloadable = false;
     /* a call of it throws nothing (its type does not say so) */
@@ -393,6 +395,7 @@ struct SymbolAttributes {
         used = used || other.used;
         gnu_inline = gnu_inline || other.gnu_inline;
         always_inline = always_inline || other.always_inline;
+        naked = naked || other.naked;
         overloadable = overloadable || other.overloadable;
         nothrow = nothrow || other.nothrow;
         unchecked_bounds = unchecked_bounds || other.unchecked_bounds;

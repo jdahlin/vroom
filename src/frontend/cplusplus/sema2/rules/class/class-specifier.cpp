@@ -1071,10 +1071,12 @@ static bool is_template_parameter(Declaration d)
 
 static Checked no_template_parameter(Context &context, Location at, Name name)
 {
-    for (Optional<Scope> around = context.scope().enclosing(); around;
-         around = around->enclosing()) {
+    bool renamed = false;
+    for (Optional<Scope> around = context.scope().enclosing();
+         around && !renamed; around = around->enclosing()) {
         if (!around->is_template_parameters())
             continue;
+        renamed = around->renames_parameters();
         auto outer = around->find(name);
         if (!outer || !is_template_parameter(*outer))
             continue;
@@ -1098,9 +1100,15 @@ void redeclared_parameter(Context &context, Location at, Name name)
     if (!context.scope().is_templated())
         return;
     /* (one an inner declaration hides was redeclared by that) */
+    bool renamed = false;
     for (Optional<Scope> around = context.scope();
          around && around->kind() != ScopeKind::Namespace;
          around = around->enclosing()) {
+        if (around->is_template_parameters()) {
+            if (renamed)
+                return;
+            renamed = around->renames_parameters();
+        }
         auto found = around->find(name);
         if (!found)
             continue;

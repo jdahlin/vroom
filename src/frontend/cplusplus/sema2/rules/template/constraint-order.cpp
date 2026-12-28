@@ -18,6 +18,17 @@
 namespace cplusplus::sema2
 {
 
+/* the constraints that order `t`.  [impl.clang]: not what the arguments of a
+   constrained alias template it names require, which is no associated
+   constraint of `t` ([temp.constr.decl]) */
+static Optional<Expression> ordering_constraint(Template t)
+{
+    Optional<Expression> constraint = t.constraint();
+    if (constraint && constraint->is_implied_requirement())
+        return none_value;
+    return constraint;
+}
+
 /* [temp.constr.normal]/1 */
 uint32_t ConstraintOrder::normalize(Expression e, uint16_t depth,
                                     Optional<uint32_t> mapping)
@@ -25,6 +36,11 @@ uint32_t ConstraintOrder::normalize(Expression e, uint16_t depth,
     /* /1.1: "The normal form of an expression ( E ) is the normal form of
        E." (the tree has no parentheses); /1.2, /1.3 */
     if (auto parts = connective(e)) {
+        /* (ordering_constraint) */
+        if (parts->and_ && parts->left.is_implied_requirement())
+            return normalize(parts->right, depth, mapping);
+        if (parts->and_ && parts->right.is_implied_requirement())
+            return normalize(parts->left, depth, mapping);
         uint32_t left = normalize(parts->left, depth, mapping);
         uint32_t right = normalize(parts->right, depth, mapping);
         /* (P and P, P or P: P) */
@@ -136,21 +152,6 @@ Optional<uint32_t> ConstraintOrder::map(Expression e, uint16_t depth,
     return mappings.size() - 1;
 }
 
-/* [temp.alias]: what a constrained alias template's arguments require is
-   written by no one, so no appearance of an expression tells two apart:
-   the atoms of equivalent requirements are one */
-bool ConstraintOrder::same_implied(const Form &a, const Form &b)
-{
-    Expression first = context.expression(a.atom);
-    Expression second = context.expression(b.atom);
-    return !a.mapping && !b.mapping &&
-           first.kind() == ExpressionKind::Requires &&
-           second.kind() == ExpressionKind::Requires &&
-           first.is_implied_requirement() && second.is_implied_requirement() &&
-           TemplateRules(context).equivalent(first, second) ==
-               Equivalence::Same;
-}
-
 /* [temp.constr.atomic]/2: "Two atomic constraints, e1 and e2, are
    identical if they are formed from the same appearance of the same
    expression and if, given a hypothetical template A whose
@@ -162,7 +163,7 @@ bool ConstraintOrder::same_implied(const Form &a, const Form &b)
    mapping of e2" */
 bool ConstraintOrder::identical(const Form &a, const Form &b)
 {
-    if (!(a.atom == b.atom) && !same_implied(a, b))
+    if (!(a.atom == b.atom))
         return false;
     if (!a.mapping || !b.mapping)
         return !a.mapping && !b.mapping;
@@ -431,8 +432,8 @@ void ConstraintOrder::forget(uint32_t kept)
    at least as constrained as D1" */
 bool ConstraintOrder::more_constrained(Template a, Template b)
 {
-    Optional<Expression> ca = a.constraint();
-    Optional<Expression> cb = b.constraint();
+    Optional<Expression> ca = ordering_constraint(a);
+    Optional<Expression> cb = ordering_constraint(b);
     if (!ca)
         return false;
     if (!cb)
@@ -444,8 +445,8 @@ bool ConstraintOrder::more_constrained(Template a, Template b)
 
 bool ConstraintOrder::at_least_as_constrained(Template a, Template b)
 {
-    Optional<Expression> ca = a.constraint();
-    Optional<Expression> cb = b.constraint();
+    Optional<Expression> ca = ordering_constraint(a);
+    Optional<Expression> cb = ordering_constraint(b);
     if (!cb)
         return true;
     if (!ca)

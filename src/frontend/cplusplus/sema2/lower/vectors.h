@@ -29,6 +29,8 @@ class VectorLowering
     bool half_scalar(Expression e, Value at);
     /* ... of long double scalars in x87's format */
     bool x87_scalar(Expression e, Value at);
+    /* [ext:gnu_int128]: ... of __int128, two operands */
+    bool words_scalar(Expression e, Value at);
     bool initialize(Expression e, Value at);
     /* a VectorOperation of scalar type: a reduction, or an elementwise
        builtin of scalars */
@@ -101,6 +103,8 @@ class VectorLowering
     codegen::gen::X64LaneOperations x64_operations() const;
     bool refuse(Expression e, const char *what);
     Value lane_value(Expression lane, const Vector &out);
+    bool words_elementwise(VectorOperator which, Type type, Value at, Value x,
+                           Value y);
     Value float_lanes(Expression e, const Vector &shape);
     Value float_lane(Value slot, uint32_t i);
     bool half_binary(Expression e, const Vector &out);

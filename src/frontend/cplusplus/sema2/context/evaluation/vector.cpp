@@ -342,12 +342,63 @@ Evaluated Evaluator::elementwise(Expression at, Type element, uint64_t x,
     return violated(Violation::None, at);
 }
 
+/* [ext:clang_builtin_functions]: __builtin_elementwise_add_sat, _sub_sat, _min
+   or _max of two __int128 */
+Evaluated Evaluator::elementwise_wide(Expression at, ConstantValue x,
+                                      ConstantValue y)
+{
+    VectorOperator op = at.vector_operator();
+    FundamentalType which = at.type().representation();
+    unsigned width = context.width(which);
+    bool is_signed = context.is_signed(which);
+    if (op == VectorOperator::Minimum || op == VectorOperator::Maximum) {
+        BinaryOperator chooses = BinaryOperator::Less;
+        if (op == VectorOperator::Maximum)
+            chooses = BinaryOperator::Greater;
+        if (context.binary_value(chooses, x, which, y, which).value.low)
+            return valued(x);
+        return valued(y);
+    }
+    if ((op != VectorOperator::AddSaturated &&
+         op != VectorOperator::SubtractSaturated) ||
+        width != 128)
+        return unsupported(at, "this elementwise builtin");
+    bool adds = op == VectorOperator::AddSaturated;
+    common::UInt128 a = x.bits(), b = y.bits();
+    common::UInt128 made = a - b;
+    if (adds)
+        made = a + b;
+    common::UInt128 lowest = 0, highest = ~lowest;
+    bool passes_end = a < b;
+    bool upwards = false;
+    if (is_signed) {
+        lowest = common::UInt128{1} << 127;
+        highest = ~lowest;
+        /* (it passes the end the second operand moves towards) */
+        bool negative = static_cast<common::Int128>(b) < 0;
+        upwards = negative != adds;
+        common::UInt128 changed = (a ^ b) & (a ^ made);
+        if (adds)
+            changed = (a ^ made) & (b ^ made);
+        passes_end = static_cast<common::Int128>(changed) < 0;
+    } else if (adds) {
+        passes_end = made < a;
+        upwards = true;
+    }
+    if (passes_end && upwards)
+        made = highest;
+    else if (passes_end)
+        made = lowest;
+    return valued(ConstantValue::of_bits(made));
+}
+
 /* [ext:gnu_vector_size]: a reduction, or an elementwise builtin of scalars */
 Evaluated Evaluator::vector_scalar(Expression e)
 {
     if (folding())
         return violated(Violation::None, e);
     std::array<uint64_t, 3> given{};
+    std::array<ConstantValue, 3> wide{};
     uint32_t count = 0;
     for (Expression operand : e.arguments()) {
         auto vector = operand.type().as_vector();
@@ -365,8 +416,11 @@ Evaluated Evaluator::vector_scalar(Expression e)
             }
             return folded;
         }
+        wide[count] = held(made, operand.type());
         given[count++] = made.value;
     }
+    if (count == 2 && e.type().is_integral() && is_wide(e.type()))
+        return elementwise_wide(e, wide[0], wide[1]);
     /* (__builtin_elementwise_clzg's value of zero) */
     if (count == 2 && !given[0] &&
         (e.vector_operator() == VectorOperator::LeadingZeros ||

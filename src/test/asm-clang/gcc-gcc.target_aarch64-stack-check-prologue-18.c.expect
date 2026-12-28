@@ -1,4 +1,3 @@
 gcc: accept
-vcc: refused
-verdict: refused
-refused: cannot compile function 'test1': VIR: allocation failed: more than 512 operands at instruction 1880
+vcc: accept
+verdict: agree

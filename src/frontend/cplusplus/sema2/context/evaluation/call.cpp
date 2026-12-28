@@ -463,6 +463,7 @@ Evaluated Evaluator::invoke(Expression call, Function f, ConstantAddress object,
                 return {};
             if (memory[i].destroyed) {
                 memory[i].destroyed = false;
+                memory[i].read_only = false;
                 if (!destroy(memory.address(i),
                              context.bound_type(memory[i].block.type), call))
                     return {};

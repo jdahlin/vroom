@@ -90,6 +90,14 @@ bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
            i128, which are none of the AAPCS64's: not yet) */
         if (words && !sysv)
             return false;
+        /* ([impl.clang]: one of 1, 2 or 4 bytes is an integer's class, and no
+           base type of a homogeneous aggregate) */
+        if (layout &&
+            (layout->size == 1 || layout->size == 2 || layout->size == 4)) {
+            for (uint64_t byte = 0; byte < layout->size; byte++)
+                out.append({.offset = base + byte, .scalar = Scalar::U8});
+            return true;
+        }
         if (!layout || is_bool_vector(*vector) ||
             (!scalar_of(vector->element()) && !words &&
              !is_half(wide_kind(vector->element()))) ||
