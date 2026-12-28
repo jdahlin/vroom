@@ -60,8 +60,6 @@ static bool virbuild_pass_wasm_operators(CodegenContext *e)
 {
     uint64_t changes = 0;
 
-    if (!virbuild_has_wasm_simd(e))
-        return false;
     const bool changed =
         codegen::wasm_vir_operators_combine(&e->vir_builder->f, &changes);
     if (vir::is_failed())
@@ -694,8 +692,8 @@ static const VirbuildPass virbuild_passes[] = {
     /* WebAssembly's rules on its own (extmul from two extensions, andnot, a splat of bytes) */
     {.name = "wasm-operators",
      .run = virbuild_pass_wasm_operators,
-     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagTargetX64 |
-              VirbuildPassFlagTargetWasmSimd | VirbuildPassFlagWithPrevious,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagTargetWasmSimd |
+              VirbuildPassFlagWithPrevious,
      .vir = nullptr}, /* arch/wasm/vir/operators.cpp */
     /* what the joins of floats that row made are made of (vir/pass/lane-moves.cpp) */
     {.name = "lane-moves-joined",

@@ -249,11 +249,11 @@ struct PassingRules {
     bool atomic_aggregate(const Extent &of, bool result, Passing &out) const;
 };
 
-/* a signature (SPEC-vir.md 9) under construction: scalars in registers and
-   aggregates as PassingRules says */
 /* the bytes of a pointer in memory (a Scalar::Ptr's value has eight) */
 uint32_t pointer_bytes(vir::Target target);
 
+/* a signature (SPEC-vir.md 9) under construction: scalars in registers and
+   aggregates as PassingRules says */
 class Signature
 {
   public:

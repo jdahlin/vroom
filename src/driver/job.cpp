@@ -481,11 +481,11 @@ static void warn_of_unchecked_bounds(const driver::Job *job, pp::Context *p)
                          "-fsanitize=array-bounds checks nothing %s", missing);
 }
 
-/* Build the code generator and front-end options from the parsed job. */
 /* a wasm target's object, from the code generator (cc::Options::wasm_object) */
 static thread_local uint8_t *wasm_object;
 static thread_local size_t wasm_object_size;
 
+/* Build the code generator and front-end options from the parsed job. */
 static cc::Options job_build_cc_options(const driver::Job *job,
                                         const driver::Environment *env,
                                         char *dbgdir, size_t dbgdir_size)

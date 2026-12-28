@@ -45,7 +45,9 @@ enum {
         16384, /* the next conditional row asks whether this row or the one before it changed
                   something: rows that clean up for one simplifier */
     VirbuildPassFlagTargetWasmSimd =
-        32768, /* with TargetX64: ... and for WebAssembly with simd128 */
+        32768, /* as TargetX64, for WebAssembly with simd128; with both, for either */
+    VirbuildPassFlagsTarget = VirbuildPassFlagTargetX64 |
+        VirbuildPassFlagTargetWasmSimd,
 };
 
 struct VirbuildPass {

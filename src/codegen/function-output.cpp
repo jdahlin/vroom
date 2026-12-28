@@ -248,6 +248,7 @@ VPRIV void codegen_wasm_section_append(cc::Unit *c, common::Buffer *b,
         common::vtext_string_append(b, ",\"\",@\n");
 }
 
+/* a symbol's directives up to its label, for WebAssembly */
 static void sym_header_wasm(CodegenContext *e, common::Buffer *b, uint32_t s,
                             bool fn, const char *defsec, uint32_t align)
 {
