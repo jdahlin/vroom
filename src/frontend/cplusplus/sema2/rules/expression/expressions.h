@@ -989,6 +989,9 @@ class ExpressionRules
     Analysed<Expression> member_call(const WrittenCall &call,
                                      const MemberLookup &member);
     Analysed<Expression> template_name_call(const WrittenCall &call);
+    Context::SearchedWith
+    searched_by_template_id(const WrittenCall &call,
+                            SyntaxElement template_id) const;
     Analysed<Expression> unqualified_call(const WrittenCall &call);
     Analysed<Expression> waiting_call(const WrittenCall &call, Name name,
                                       const LookupResult &found);

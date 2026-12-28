@@ -248,8 +248,10 @@ Checked VariableTemplateRules::variable_template(
                                       "redefinition of '{}' with a different "
                                       "type: '{}' vs '{}'",
                                       name, type, pattern->type());
-        if (auto array = type.as_array(); array && array->states_bound())
+        if (auto array = type.as_array(); array && array->states_bound()) {
             context.complete_variable_type(*pattern, type);
+            context.gains_definition(*pattern, context.location(meaning.id));
+        }
         if (Checked agrees =
                 same_import(context, *pattern, meaning.effects.symbol,
                             context.location(meaning.id));

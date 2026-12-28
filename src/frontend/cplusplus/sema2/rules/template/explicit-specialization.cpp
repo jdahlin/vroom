@@ -2,6 +2,7 @@
  * sema2: [temp.expl.spec] explicit specializations of class and function
  * templates.
  */
+#include "../basic/argument-dependent-lookup.h"
 #include "../basic/function-name.h"
 #include "../basic/name-lookup.h"
 #include "../basic/qualified-lookup.h"
@@ -1119,7 +1120,19 @@ SpecializationRules::named_specialization(
         for (Declaration d : context.declared_in(context.scope(), named.name))
             found.append(d);
     } else {
-        auto looked_up = NameLookup(context).unqualified(named.name, named.id);
+        NameLookup lookup(context);
+        /* (one that takes the declared parameters is found alone) */
+        Context::SearchedWith searched = {.count = declared.size(),
+                                          .is_call = true};
+        uint32_t given = 0;
+        for (Parameter parameter : declared)
+            if (given < searched.operands.size())
+                searched.operands[given++] = parameter.type.stored();
+        auto looked_up = context.watch()
+                             ? ArgumentDependentLookup::found_for(
+                                   context, lookup, none_value, named.name,
+                                   context.location(named.id), searched)
+                             : lookup.unqualified(named.name, named.id);
         if (!looked_up)
             return looked_up.failure();
         for (Declaration d : *looked_up)

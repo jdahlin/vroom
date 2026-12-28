@@ -268,8 +268,8 @@ void ArgumentDependentLookup::for_operands(
     operand_count = operands.size();
     operand_types = told_operands(context, operands.span());
     if (context.watch())
-        with = context.searched_with(
-            searched_operands(operand_types, operand_count));
+        with =
+            context.searched_with(searched_operands(context, operands.span()));
 }
 
 void ArgumentDependentLookup::for_call(
@@ -283,8 +283,7 @@ void ArgumentDependentLookup::for_call(
 Context::SearchedWith ArgumentDependentLookup::searched_by_call(
     Context &context, CheckedSpan<const Expression> operands)
 {
-    Context::SearchedWith searched =
-        searched_operands(told_operands(context, operands), operands.size());
+    Context::SearchedWith searched = searched_operands(context, operands);
     searched.is_call = true;
     for (Expression operand : operands)
         searched.waits = searched.waits || operand.is_type_dependent();
@@ -322,12 +321,25 @@ ArgumentDependentLookup::found_in(NameLookup &lookup, Optional<Scope> qualified,
 }
 
 Context::SearchedWith ArgumentDependentLookup::searched_operands(
-    const std::array<Optional<Type>, 2> &types, uint32_t count)
+    Context &context, CheckedSpan<const Expression> operands)
 {
-    Context::SearchedWith searched = {.count = count};
-    for (uint32_t i = 0; i < 2; i++)
-        if (types[i])
-            searched.operands[i] = types[i]->stored();
+    Context::SearchedWith searched = {.count = operands.size()};
+    const auto told = told_operands(context, operands);
+    uint32_t i = 0;
+    for (Expression operand : operands) {
+        if (i == told.size())
+            break;
+        /* (a value of no class type too: what one converts to is not told
+           apart, Context::may_match) */
+        const Type type = operand.type();
+        if (told[i])
+            searched.operands[i] = told[i]->stored();
+        else if (operand.kind() != ExpressionKind::OverloadSet &&
+                 operand.kind() != ExpressionKind::BracedList &&
+                 (type.is_arithmetic() || type.as_pointer()))
+            searched.operands[i] = type.stored();
+        i++;
+    }
     return searched;
 }
 

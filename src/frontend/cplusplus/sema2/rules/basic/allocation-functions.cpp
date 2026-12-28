@@ -172,7 +172,7 @@ Checked AllocationRules::implicit_exception(SyntaxElement id, Name name,
     /* (each declaration is compared with the one before) */
     bool written = true;
     Optional<Function> declared;
-    for (Declaration d : context.lookup_in(context.global_scope(), name))
+    for (Declaration d : context.declared_in(context.global_scope(), name))
         if (auto f = d.as_function(); f && f->parameters() == parameters) {
             written = f->parameters().declared().noexcept_written;
             declared = f;
@@ -229,7 +229,7 @@ void AllocationRules::implicit_declaration(Location at, Name name,
     list.non_throwing = name.is_deallocation();
     list.noexcept_written = name.is_deallocation();
     ParameterList given = context.parameter_list(list);
-    for (Declaration d : context.lookup_in(context.global_scope(), name))
+    for (Declaration d : context.declared_in(context.global_scope(), name))
         if (auto f = d.as_function(); f && f->parameters() == given) {
             context.drop_parameters(list);
             return;
@@ -289,8 +289,10 @@ void AllocationRules::declare_alignment(Location at)
     implicit_declarations(at);
 }
 
-Analysed<AllocationRules::Found>
-AllocationRules::lookup(Name name, Optional<Class> c, Location at)
+Analysed<AllocationRules::Found> AllocationRules::lookup(Name name,
+                                                         Optional<Class> c,
+                                                         Location at,
+                                                         bool is_usual)
 {
     if (c) {
         /* [class.free]/2, [expr.new]/12: "If this lookup fails to find the
@@ -303,6 +305,10 @@ AllocationRules::lookup(Name name, Optional<Class> c, Location at)
             return Found{.functions = found->found, .in_class = true};
     }
     implicit_declarations(at);
+    Context::Searching searching;
+    if (context.watch() && is_usual)
+        searching = context.searching_with({.is_usual = true});
+    Restore<Context::Searching> searched(context.searching, searching);
     return Found{.functions = context.lookup_in(context.global_scope(), name),
                  .in_class = false};
 }
@@ -310,7 +316,7 @@ AllocationRules::lookup(Name name, Optional<Class> c, Location at)
 Analysed<Function> AllocationRules::selected(Deallocated of, Location at)
 {
     Name name = Name::allocation(true, of.array);
-    auto found = lookup(name, of.of, at);
+    auto found = lookup(name, of.of, at, true);
     if (!found)
         return found.failure();
     AllocationTypes types = allocation_types(context);

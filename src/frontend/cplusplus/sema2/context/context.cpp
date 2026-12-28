@@ -312,6 +312,17 @@ uint32_t Context::searched_with(const SearchedWith &operands)
     return number->second;
 }
 
+Context::Searching Context::searching_beyond()
+{
+    Searching beyond = searching;
+    if (beyond.with) {
+        SearchedWith operands = searches_with[beyond.with - 1];
+        operands.ends = none_value;
+        beyond.with = searched_with(operands);
+    }
+    return beyond;
+}
+
 /* the declaration in the text that `d` is made of */
 static Declaration written_origin(Declaration d)
 {
@@ -525,18 +536,45 @@ bool Context::may_derive_from(Class derived, Template of) const
     return may;
 }
 
+bool Context::is_deduced(Type type, uint32_t specified) const
+{
+    type = bound_type(type.stored());
+    if (auto parameter = type.as_template_parameter())
+        return parameter->index >= specified;
+    if (auto pointer = type.as_pointer())
+        return is_deduced(pointer->pointee(), specified);
+    if (auto reference = type.as_reference())
+        return is_deduced(reference->referred(), specified);
+    if (auto array = type.as_array())
+        return is_deduced(array->element(), specified);
+    if (auto function = type.as_function_type())
+        return is_deduced(function->return_type(), specified);
+    if (auto named = type.as_dependent_specialization())
+        return is_deduced(specialization(*named), specified);
+    return false;
+}
+
+bool Context::is_deduced(Specialization named, uint32_t specified) const
+{
+    bool deduced = false;
+    for (TemplateArgument argument : named.arguments()) {
+        if (argument.kind == TemplateArgumentKind::Type)
+            deduced =
+                deduced || is_deduced(bound_type(argument.type), specified);
+        if (argument.kind == TemplateArgumentKind::Pack)
+            deduced = deduced || is_deduced(elements(argument), specified);
+    }
+    return deduced;
+}
+
 /* [temp.deduct.call]/4: X<T> is deduced from an X or a class derived from
    one; no conversion makes one of anything else.  (X<int>, or X of what is
    not deduced, is converted to as any class: [temp.arg.explicit]/7) */
-bool Context::may_deduce(Specialization to, Type from) const
+bool Context::may_deduce(Specialization to, Type from, uint32_t specified) const
 {
     if (to.of().parameter_position())
         return true;
-    bool deduced = false;
-    for (TemplateArgument argument : to.arguments())
-        deduced =
-            deduced || (argument.kind == TemplateArgumentKind::Type &&
-                        bound_type(argument.type).as_template_parameter());
+    const bool deduced = is_deduced(to, specified);
     if (!deduced || from.is_dependent())
         return true;
     if (from.as_array())
@@ -555,7 +593,7 @@ bool Context::may_be_derived(Class derived, Class base) const
     return may;
 }
 
-bool Context::may_be_made(Class to) const
+bool Context::may_be_made(Class to, Type from) const
 {
     if (!to.is_defined() || Declaration(to).is_pattern() ||
         to.inherits_constructors())
@@ -565,18 +603,44 @@ bool Context::may_be_made(Class to) const
         auto f = d.as_function();
         if (!f)
             return true;
-        /* (those of the class itself are what derived classes convert by) */
-        if (f->is_explicit() || f->parameters().empty())
+        if (f->is_explicit())
             continue;
-        auto first = (*f->parameters().begin()).type.as_reference();
-        auto same = first ? first->referred().as_class() : none_value;
-        if (!same || !(Declaration(*same) == Declaration(to)))
+        if (f->parameters().empty()) {
+            if (f->parameters().variadic())
+                return true;
+            continue;
+        }
+        /* ([over.best.ics]/4: no other conversion by a constructor) */
+        const Parameter first = *f->parameters().begin();
+        if (first.type.as_pack_expansion() || may_take(first.type, from, 0))
             return true;
     }
     return false;
 }
 
-bool Context::may_match(Type to, Optional<StoredType> operand) const
+bool Context::may_take(Type to, Type from, uint32_t specified) const
+{
+    if (auto reference = to.as_reference())
+        to = reference->referred();
+    if (to.as_array())
+        return true;
+    to = to.unqualified();
+    if (auto of = to.as_dependent_specialization())
+        return may_deduce(specialization(*of), from, specified);
+    if (to.is_dependent())
+        return true;
+    const auto passed = from.as_class();
+    if (passed && may_convert(*passed))
+        return true;
+    if (auto c = to.as_class())
+        return passed && may_be_derived(*passed, *c);
+    if (to.is_enumeration())
+        return to == from;
+    return !passed;
+}
+
+bool Context::may_match(Type to, Optional<StoredType> operand,
+                        uint32_t specified) const
 {
     if (!operand)
         return true;
@@ -584,48 +648,40 @@ bool Context::may_match(Type to, Optional<StoredType> operand) const
     if (from.is_dependent())
         return true;
     from = from.without_reference().unqualified();
+    if (may_take(to, from, specified))
+        return true;
     if (auto reference = to.as_reference())
         to = reference->referred();
-    if (to.as_array())
-        return true;
-    to = to.unqualified();
-    if (auto of = to.as_dependent_specialization())
-        return may_deduce(specialization(*of), from);
-    if (to.is_dependent())
-        return true;
-    const auto passed = from.as_class();
-    if (passed && may_convert(*passed))
-        return true;
-    if (auto c = to.as_class())
-        return (passed && may_be_derived(*passed, *c)) || may_be_made(*c);
-    if (to.is_enumeration())
-        return to == from;
-    return !passed;
+    auto c = to.as_class();
+    return c && may_be_made(*c, from);
 }
 
-bool Context::may_specialize(Template partial, const SearchedWith &with) const
+uint32_t Context::may_specialize(Specialization wanted,
+                                 const SearchedWith &with, uint32_t i) const
 {
-    const auto of = partial.partial_of()->as_dependent_specialization();
-    if (!of)
-        return true;
-    uint32_t i = 0;
-    for (TemplateArgument to : specialization(*of).arguments()) {
-        if (i == with.operands.size() || to.expansion)
-            break;
+    for (TemplateArgument to : wanted.arguments()) {
+        if (i >= with.operands.size() || to.expansion)
+            return UINT32_MAX - 1;
+        if (to.kind == TemplateArgumentKind::Pack) {
+            i = may_specialize(elements(to), with, i);
+            if (i >= with.operands.size())
+                return i;
+            continue;
+        }
         const auto given = with.operands[i++];
         if (!given || to.kind != TemplateArgumentKind::Type)
             continue;
         const Type from = bound_type(*given);
-        const Type wanted = bound_type(to.type);
+        const Type type = bound_type(to.type);
         if (from.is_dependent())
             continue;
-        if (!wanted.is_dependent()) {
-            if (!(wanted == from))
-                return false;
+        if (!type.is_dependent()) {
+            if (!(type == from))
+                return UINT32_MAX;
             continue;
         }
-        const auto template_id = wanted.as_dependent_specialization();
-        if (!template_id || wanted.is_const() || wanted.is_volatile())
+        const auto template_id = type.as_dependent_specialization();
+        if (!template_id || type.is_const() || type.is_volatile())
             continue;
         const Template named = specialization(*template_id).of();
         if (named.parameter_position() ||
@@ -634,17 +690,35 @@ bool Context::may_specialize(Template partial, const SearchedWith &with) const
         const auto c = from.as_class();
         const auto made = c ? c->specialization() : none_value;
         if (!made || !(Declaration(made->of()) == Declaration(named)))
-            return false;
+            return UINT32_MAX;
     }
-    return true;
+    return i;
+}
+
+void Context::searched_argument(TemplateArgument argument,
+                                SearchedWith &with) const
+{
+    if (argument.kind == TemplateArgumentKind::Pack) {
+        for (TemplateArgument element : elements(argument).arguments())
+            searched_argument(element, with);
+        return;
+    }
+    if (with.count == with.operands.size())
+        return;
+    if (argument.kind == TemplateArgumentKind::Type && !argument.expansion)
+        with.operands[with.count] = argument.type;
+    with.count++;
 }
 
 bool Context::may_match(Declaration function, const SearchedWith &with) const
 {
     auto f = function.as_function();
     if (auto t = function.as_template()) {
-        if (t->partial_of())
-            return may_specialize(*t, with);
+        if (auto partial = t->partial_of()) {
+            auto of = partial->as_dependent_specialization();
+            return !of ||
+                   may_specialize(specialization(*of), with, 0) != UINT32_MAX;
+        }
         if (t->pattern())
             f = t->pattern()->as_function();
     }
@@ -654,7 +728,18 @@ bool Context::may_match(Declaration function, const SearchedWith &with) const
         return false;
     if (with.ends && !(function.scope().index() == *with.ends))
         return true;
-    if (!with.count)
+    if (with.is_usual) {
+        /* [basic.stc.dynamic.deallocation]/3 */
+        bool usual = true;
+        bool is_first = true;
+        for (Parameter parameter : f->parameters()) {
+            usual = usual && (is_first || parameter.type.is_arithmetic() ||
+                              parameter.type.is_enumeration());
+            is_first = false;
+        }
+        return usual;
+    }
+    if (!with.count && !with.is_call)
         return true;
     ParameterList parameters = f->parameters();
     bool takes_more = parameters.variadic();
@@ -664,18 +749,28 @@ bool Context::may_match(Declaration function, const SearchedWith &with) const
         return true;
     if (parameters.size() < with.count)
         return false;
-    /* (++ and -- have an operand less than parameters) */
+    /* [over.inc]/1: the second of a postfix ++ or -- */
     if (parameters.size() != with.count && !with.is_call)
-        return with.count == 1 && parameters.size() == 2;
+        return with.count == 1 && parameters.size() == 2 &&
+               (function.name() ==
+                    Name::operator_of(PreprocessingOpOrPunc::PlusPlus) ||
+                function.name() ==
+                    Name::operator_of(PreprocessingOpOrPunc::MinusMinus));
     const uint32_t known = std::min<uint32_t>(with.count, 2);
     bool in_order = true;
     bool reversed = !with.is_call && with.count == 2;
     uint32_t i = 0;
     for (Parameter parameter : parameters) {
-        if (i == known)
-            break;
-        in_order = in_order && may_match(parameter.type, with.operands[i]);
-        reversed = reversed && may_match(parameter.type, with.operands[1 - i]);
+        if (i >= with.count && !parameter.has_default)
+            return false;
+        if (i >= known) {
+            i++;
+            continue;
+        }
+        in_order = in_order &&
+                   may_match(parameter.type, with.operands[i], with.specified);
+        reversed =
+            reversed && may_match(parameter.type, with.operands[1 - i], 0);
         i++;
     }
     return in_order || reversed;
@@ -729,7 +824,7 @@ void Context::found_in(Scope region, const Hiding &by, bool nominated,
         for (Optional<Scope> at = region; at; at = at->enclosing())
             together = together || at->index() == by.region;
     if (known.insert(region.index()) && !together) {
-        LookupResult found = lookup_in(region, by.name);
+        LookupResult found = declared_in(region, by.name);
         for (auto it = found.begin(); it != found.end(); ++it) {
             auto f = (*it).as_function();
             if (auto t = (*it).as_template(); t && t->pattern())
@@ -2261,6 +2356,15 @@ void Context::end_constant(Variable variable,
         .constant = ConstantState::Unknown;
 }
 
+/* (one that is instantiated is defined where it is needed, by whoever needs
+   it) */
+void Context::gains_definition(Declaration defined, Location at) const
+{
+    if (storage.watch && !defined.instantiated_from())
+        gains(PrefixSearched::Kind::Definition, defined.index().hashed(),
+              {.number = UINT64_MAX, .token = at.token_number()});
+}
+
 void Context::define_variable(Variable variable, Location at, bool inline_)
 {
     auto &record = storage.variables[storage.declarations[variable.index()]
@@ -2268,6 +2372,7 @@ void Context::define_variable(Variable variable, Location at, bool inline_)
     record.defined_at = at;
     record.inline_ = record.inline_ || inline_;
     storage.declarations[variable.index()].defined = true;
+    gains_definition(variable, at);
 }
 
 void Context::forget_definition(Variable variable)

@@ -38,8 +38,7 @@ class ArgumentDependentLookup
     static std::array<Optional<Type>, 2>
     told_operands(Context &context, CheckedSpan<const Expression> operands);
     static Context::SearchedWith
-    searched_operands(const std::array<Optional<Type>, 2> &types,
-                      uint32_t count);
+    searched_operands(Context &context, CheckedSpan<const Expression> operands);
     /* `name` is called with the arguments: told of the search as
        (prefix-fact.h) */
     void for_call(const ScratchFrame<Expression> &arguments);

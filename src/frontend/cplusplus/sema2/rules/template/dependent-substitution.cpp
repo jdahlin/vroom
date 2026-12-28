@@ -185,10 +185,17 @@ Analysed<LookupResult> Substitution::found_at_definition(
         region.kind() == ScopeKind::Namespace)
         qualified = region;
     if (context.watch()) {
-        Context::SearchedWith searched;
-        if (called_with)
+        /* (else only a class's member is asked for) */
+        Context::SearchedWith searched = {.waits = !called_with};
+        if (called_with) {
             searched = ArgumentDependentLookup::searched_by_call(context,
                                                                  *called_with);
+            if (auto named = callee.type().as_dependent_specialization())
+                searched.specified =
+                    context.specialization(*named).argument_count();
+            if (callee.type().as_dependent_name())
+                searched.specified = UINT8_MAX;
+        }
         return ArgumentDependentLookup::found_for(
             context, as_at_definition, qualified, name, at, searched,
             callee.where().token_number());

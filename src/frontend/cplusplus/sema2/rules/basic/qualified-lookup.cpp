@@ -49,23 +49,20 @@ Analysed<LookupResult> QualifiedNameRules::lookup(QualifiedRegion region,
 Analysed<LookupResult>
 QualifiedNameRules::lookup_called(QualifiedRegion region, Name name,
                                   Location at,
-                                  CheckedSpan<const Expression> arguments)
+                                  const Context::SearchedWith &searched)
 {
     if (!context.watch() || region.kind() == QualifiedRegion::Kind::Class ||
         region.kind() == QualifiedRegion::Kind::Enumeration ||
         is_builtin_function(context, name))
         return lookup(region, name, at);
     /* (a call that waits keeps whether there is one function alone:
-       waiting_qualified_call; so not only its functions' parameters say
-       that another changes nothing) */
-    auto searched =
-        ArgumentDependentLookup::searched_by_call(context, arguments);
-    const bool waits = searched.waits;
-    searched.waits = false;
+       waiting_qualified_call) */
     NameLookup names(context);
     auto found = ArgumentDependentLookup::found_for(
         context, names, region.members(), name, at, searched);
-    if (found && waits && found->only_function())
+    if (found && searched.waits &&
+        (found->only_function() ||
+         (searched.specified && !found->has_function_template())))
         return lookup(region, name, at);
     return NameLookup::resolved(context, found, name, at);
 }

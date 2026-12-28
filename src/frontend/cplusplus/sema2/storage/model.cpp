@@ -1258,20 +1258,21 @@ bool Declaration::is_defined() const
     if (home->watch && record.defined &&
         record.detail.kind() == DeclarationKind::Class) [[unlikely]]
         tell_defined_asked();
-    if (home->watch && !record.defined &&
+    if ((home->watch || home->found_undefined) && !record.defined &&
         record.detail.kind() == DeclarationKind::Class) [[unlikely]]
         tell_undefined_asked();
-    if (home->found_undefined && !record.defined &&
-        record.detail.kind() == DeclarationKind::Class) [[unlikely]]
-        (*home->found_undefined).append(slot);
     return record.defined;
 }
 
 void Declaration::tell_undefined_asked() const
 {
-    (*home->watch)
-        .lacks({.kind = PrefixSearched::Kind::Definition, .of = slot.hashed()},
-               UINT32_MAX);
+    if (home->watch)
+        (*home->watch)
+            .lacks(
+                {.kind = PrefixSearched::Kind::Definition, .of = slot.hashed()},
+                UINT32_MAX);
+    if (home->found_undefined)
+        (*home->found_undefined).append(slot);
 }
 
 void Declaration::tell_defined_asked() const
@@ -2106,11 +2107,17 @@ Location Variable::definition_where() const
 
 Type Variable::type() const
 {
-    return Type::bound(*home, record().type);
+    const Type type = Type::bound(*home, record().type);
+    /* ([basic.types]/6: a declaration after this may complete it) */
+    if (home->watch && type.is_array_of_unknown_bound()) [[unlikely]]
+        Declaration(*this).tell_undefined_asked();
+    return type;
 }
 
 Optional<Expression> Variable::initializer() const
 {
+    if (home->watch && !record().initializer) [[unlikely]]
+        Declaration(*this).tell_undefined_asked();
     return handle<Expression>(*home, record().initializer);
 }
 
@@ -2474,6 +2481,15 @@ bool LookupResult::all_functions() const
     for (Declaration d : *this)
         all = all && (d.as_function() || d.as_template());
     return all;
+}
+
+bool LookupResult::has_function_template() const
+{
+    bool has = false;
+    for (Declaration d : *this)
+        if (auto t = d.as_template())
+            has = has || t->templated() == DeclarationKind::Function;
+    return has;
 }
 
 Optional<Function> LookupResult::only_function() const

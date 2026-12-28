@@ -153,6 +153,7 @@ class NameLookup
     Optional<Declaration> considered(Scope region, Name name) const;
 
   private:
+    void tell_brought(const LookupResult &found, Name name) const;
     /* [namespace.udir]/2: a nominated namespace, and the namespace "which
        contains both the using-directive and the nominated namespace", as
        whose members its names appear to an unqualified lookup */

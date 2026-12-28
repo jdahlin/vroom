@@ -1013,16 +1013,20 @@ class Context : public Diagnostics
         /* an operand depends on a template's parameters: the functions are
            looked up again when it is known, and that told */
         bool waits = false;
+        /* for a delete: the usual deallocation functions alone */
+        bool is_usual = false;
+        /* how many template arguments are written */
+        uint32_t specified = 0;
         /* where the lookup ended with a function that may be viable: any
            other of the name, in a scope before, hides it */
         Optional<ScopeIndex> ends;
         bool operator==(const SearchedWith &) const = default;
         uint32_t hashed() const
         {
-            uint32_t number = common::hash_u64(
-                common::pair_key(count << 2 | uint32_t{is_call} << 1 |
-                                     static_cast<uint32_t>(waits),
-                                 ends ? (*ends).hashed() : 0));
+            uint32_t number = common::hash_u64(common::pair_key(
+                specified << 24 | count << 3 | uint32_t{is_usual} << 2 |
+                    uint32_t{is_call} << 1 | static_cast<uint32_t>(waits),
+                ends ? (*ends).hashed() : 0));
             for (const Optional<StoredType> &type : operands)
                 number = common::hash_u64(common::pair_key(
                     number, type ? type->hashed() : UINT32_MAX));
@@ -1047,13 +1051,27 @@ class Context : public Diagnostics
                 .from = from,
                 .depth = instantiation_depth};
     }
+    /* ... wherever the lookup ended */
+    Searching searching_beyond();
     /* the function may be viable for the operands, in their order or the
        other, by the parameters' types alone: nothing is instantiated to
        tell, and what is not known may be */
     bool may_match(Declaration function, const SearchedWith &with) const;
-    /* ... the partial specialization match a template's arguments */
-    bool may_specialize(Template partial, const SearchedWith &with) const;
-    bool may_match(Type to, Optional<StoredType> operand) const;
+    /* ... the partial specialization of the arguments `wanted` match a
+       template's from the i-th on: the next one, or UINT32_MAX when they
+       do not */
+    uint32_t may_specialize(Specialization wanted, const SearchedWith &with,
+                            uint32_t i) const;
+    /* a template's argument, or those of a pack, as a search's operands */
+    void searched_argument(TemplateArgument argument, SearchedWith &with) const;
+    bool may_match(Type to, Optional<StoredType> operand,
+                   uint32_t specified) const;
+    /* ... without a constructor of the parameter's class */
+    bool may_take(Type to, Type from, uint32_t specified) const;
+    /* a template's parameter, the first `specified` given, is deduced from
+       it ([temp.deduct.type]/8) */
+    bool is_deduced(Type type, uint32_t specified) const;
+    bool is_deduced(Specialization named, uint32_t specified) const;
     void lacks(PrefixSearched searched) const;
     /* the next declaration of a sequence is analysed */
     void begins(Location declaration) const
@@ -1061,6 +1079,9 @@ class Context : public Diagnostics
         if (storage.watch) [[unlikely]]
             (*storage.watch).reads(declaration.token_number());
     }
+    /* it is given what it lacked (tell_undefined_asked): a variable its initializer or its array's bound,
+       a function its body */
+    void gains_definition(Declaration defined, Location at) const;
     void gains(PrefixSearched::Kind kind, uint32_t of, PrefixEntity one) const
     {
         if (storage.watch) [[unlikely]]
@@ -1166,12 +1187,12 @@ class Context : public Diagnostics
     bool may_take(Function function, const Hiding &by) const;
     /* the specialization's arguments are deduced from a call's argument, and
        one of type `from` may give them */
-    bool may_deduce(Specialization to, Type from) const;
+    bool may_deduce(Specialization to, Type from, uint32_t specified = 0) const;
     bool may_derive_from(Class derived, Template of) const;
     /* a conversion function converts an object of it implicitly, or may */
     bool may_convert(Class from) const;
     /* ... of something that is no such class */
-    bool may_be_made(Class to) const;
+    bool may_be_made(Class to, Type from) const;
     bool may_be_derived(Class derived, Class base) const;
     void tell_end(uint32_t number) const;
     void found_in(Scope region, const Hiding &by, bool nominated,

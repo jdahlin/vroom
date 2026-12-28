@@ -113,6 +113,11 @@ Checked UsingRules::using_declarator(UsingDeclarator written, bool typename_,
     if (!region)
         return region.failure();
     Name name = context.name(id);
+    /* (in a block, what it brings is told at its use: NameLookup::tell_brought) */
+    Context::Searching searching;
+    if (context.watch() && context.scope().is_block())
+        searching = context.searching_with({.waits = true});
+    Restore<Context::Searching> searched(context.searching, searching);
     auto found = QualifiedNameRules(context).introduced(*region, name,
                                                         context.location(id));
     if (!found)

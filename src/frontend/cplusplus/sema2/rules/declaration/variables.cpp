@@ -1292,8 +1292,10 @@ VariableRules::variable_redeclaration(SyntaxElement id, Variable earlier,
             return context.ill_formed(id, "basic.link",
                                       "a variable redeclared with another "
                                       "type");
-        if (type.as_array()->states_bound())
+        if (type.as_array()->states_bound()) {
             context.complete_variable_type(earlier, type);
+            context.gains_definition(earlier, context.location(id));
+        }
     }
     if (Checked again = redeclared_in_module(context, id, earlier); !again)
         return again.failure();

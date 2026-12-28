@@ -931,6 +931,21 @@ static bool names_variable_template(const LookupResult &found)
     return t && t->templated() == DeclarationKind::Variable;
 }
 
+/* what a call of a template-id is told to search with: the arguments, and how
+   many template arguments are written */
+Context::SearchedWith
+ExpressionRules::searched_by_template_id(const WrittenCall &call,
+                                         SyntaxElement template_id) const
+{
+    auto searched = ArgumentDependentLookup::searched_by_call(
+        context, call.arguments.span());
+    ScratchFrame<SyntaxElement> items(context.scratch);
+    if (auto written = syntax::unqualified_name(template_id).arguments)
+        template_argument_items(written, &items);
+    searched.specified = items.size();
+    return searched;
+}
+
 /* [temp.arg.explicit]/2: "Template arguments can be specified when
    referring to a function template specialization that is not a
    specialization of a constructor template by qualifying the function
@@ -940,7 +955,16 @@ Analysed<Expression>
 ExpressionRules::template_name_call(const WrittenCall &call)
 {
     SyntaxElement id = syntax::unqualified_name(call.name).name;
-    auto looked_up = NameLookup(context).unqualified(context.name(id), id);
+    NameLookup lookup(context);
+    auto looked_up = context.watch()
+                         ? ArgumentDependentLookup::found_for(
+                               context, lookup, none_value, context.name(id),
+                               context.location(id),
+                               searched_by_template_id(call, call.name))
+                         : lookup.unqualified(context.name(id), id);
+    /* (one that waits is looked up again, but for that there is a template) */
+    if (looked_up && context.watch() && !looked_up->has_function_template())
+        looked_up = lookup.unqualified(context.name(id), id);
     if (!looked_up)
         return lost_candidate(id, call.arguments, looked_up.failure());
     /* [expr.type.conv]: a builtin template's simple-template-id is a
@@ -1184,7 +1208,10 @@ Analysed<Expression> ExpressionRules::qualified_name_call(
 {
     Name name = context.name(identifier);
     auto found = QualifiedNameRules(context).lookup_called(
-        region, name, context.location(identifier), call.arguments.span());
+        region, name, context.location(identifier),
+        context.watch() ? ArgumentDependentLookup::searched_by_call(
+                              context, call.arguments.span())
+                        : Context::SearchedWith());
     if (!found)
         return found.failure();
     if (found->empty() && is_unknown_specialization(region)) {
@@ -1280,8 +1307,11 @@ Analysed<Expression> ExpressionRules::qualified_call(const WrittenCall &call)
         bool of_class = region.kind() == QualifiedRegion::Kind::Class;
         if (of_class || region.kind() == QualifiedRegion::Kind::Namespace ||
             region.kind() == QualifiedRegion::Kind::Global) {
-            auto found = QualifiedNameRules(context).lookup(
-                region, context.name(id), id);
+            Context::SearchedWith searched;
+            if (context.watch())
+                searched = searched_by_template_id(call, template_id);
+            auto found = QualifiedNameRules(context).lookup_called(
+                region, context.name(id), context.location(id), searched);
             if (!found)
                 return found.failure();
             if (found->empty() && !of_class)

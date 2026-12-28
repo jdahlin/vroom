@@ -83,9 +83,7 @@ static bool corresponds(TemplateRules &templates, Declaration a, Declaration b)
 static Context::SearchedWith
 searched_by_operator(Context &context, CheckedSpan<const Expression> operands)
 {
-    return ArgumentDependentLookup::searched_operands(
-        ArgumentDependentLookup::told_operands(context, operands),
-        operands.size());
+    return ArgumentDependentLookup::searched_operands(context, operands);
 }
 
 /* [impl.clang] (P2468, which clang applies in C++20 too): an operator== is

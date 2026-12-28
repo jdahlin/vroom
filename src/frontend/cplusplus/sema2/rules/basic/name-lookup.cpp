@@ -197,6 +197,28 @@ Analysed<LookupResult> NameLookup::resolved(Context &context,
     return found;
 }
 
+/* (what a using-declaration in a block brought was looked for there without
+   what it is for, DeclarationRules::using_declarator: the use says it) */
+void NameLookup::tell_brought(const LookupResult &found, Name name) const
+{
+    if (!context.watch() || found.empty() ||
+        !found.begin().entry().scope().is_block())
+        return;
+    /* (none of theirs is hidden by the block's) */
+    Restore<Context::Searching> searched(context.searching,
+                                         context.searching_beyond());
+    for (auto it = found.begin(); it != found.end(); ++it)
+        if (it.entry().is_using())
+            for (Optional<Scope> region = (*it).scope(); region;
+                 region = region->enclosing()) {
+                context.searches(*region, name);
+                auto named = region->owner();
+                auto space = named ? named->as_namespace() : none_value;
+                if (!space || !space->is_inline())
+                    break;
+            }
+}
+
 Analysed<LookupResult> NameLookup::unqualified(Name name, Location at)
 {
     Nominations nominated(context.scratch);
@@ -228,6 +250,7 @@ Analysed<LookupResult> NameLookup::unqualified(Name name, Location at)
                                         .unqualified = true,
                                         .operands = operands},
                                        at);
+                tell_brought(*found, name);
                 return resolved(context, found, name, at);
             }
             if (outermost && *outermost == *region)

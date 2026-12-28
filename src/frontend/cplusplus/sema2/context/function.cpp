@@ -232,6 +232,7 @@ void Function::define(Context &context, Statement body,
     context.get_declaration(*this).defined = true;
     auto &record = mutable_record(context);
     record.body = body.index();
+    context.gains_definition(*this, body.where());
     record.definition_parameters = parameters;
     record.parameter_scope = parameter_scope.index();
     /* (its class's virtual tables are used by a constructor or destructor,

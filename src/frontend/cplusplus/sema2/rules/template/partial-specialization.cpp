@@ -1037,13 +1037,8 @@ Analysed<Optional<Template>> TemplateRules::instantiated_from(
         Context::Searching searching;
         if (context.watch()) {
             Context::SearchedWith given;
-            for (TemplateArgument argument : arguments) {
-                if (given.count == given.operands.size())
-                    break;
-                if (argument.kind == TemplateArgumentKind::Type)
-                    given.operands[given.count] = argument.type;
-                given.count++;
-            }
+            for (TemplateArgument argument : arguments)
+                context.searched_argument(argument, given);
             searching = context.searching_with(given);
         }
         Restore<Context::Searching> searched(context.searching, searching);

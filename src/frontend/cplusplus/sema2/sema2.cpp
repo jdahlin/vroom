@@ -34,7 +34,7 @@ struct Analysis::State {
     /* a #pragma weak or redefine_extname whose entity they do not declare: a
        unit that does not include the pragma may declare that */
     bool names_waiting = false;
-    /* the classes one of them asked for that had no definition: one that the
+    /* what one of them asked for that had no definition: one that the
        translation unit defines may give another answer */
     OwnedArray<DeclarationIndex> undefined_early;
 };
