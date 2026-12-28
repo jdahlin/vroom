@@ -429,7 +429,8 @@ static int job_finite_loops(const driver::Job *job)
    its run-time library, and any in C */
 static void warn_of_unchecked_bounds(const driver::Job *job, pp::Context *p)
 {
-    if (!job->sanitize_array_bounds || job->rust || job->syntax_only_given)
+    if (!job->sanitize_array_bounds || job->rust || job->syntax_only_given ||
+        sanitizes_undefined(job))
         return;
     const char *missing = nullptr;
     if (!job->cxx)
@@ -609,6 +610,7 @@ static void job_compile(driver::Job *job, pp::Context *p,
         unsigned long long t1 = driver::clock_nanoseconds();
         port::Perf v1 = port::performance_now();
 
+        driver::unimplemented_options_report(job, p);
         driver::warn_of_unchecked_bounds(job, p);
         if (job->rust)
             job->status = driver::job_compile_rust(job, p, env, co);

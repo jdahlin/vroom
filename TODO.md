@@ -1425,8 +1425,9 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   macOS (`link-darwin.cpp`) and Windows, and CMake accepts `v++`.
   *Validate:* T11: an autoconf project (e.g. GNU hello) configures and builds
   with `CC=v++`, tests pass, on aarch64 Linux and macOS.
-- [ ] **Options accepted and ignored** [P] (`driver/cmdline.cpp`): `-fsanitize=*`, `-flto`, `-ftrapv`, `-coverage`,
-  `-mcmodel=large`, `-fopenmp` pragmas, unknown `-W`.  Every option is implemented, ignored with a written reason, or an
+- [ ] **Options accepted and ignored** [P] (`driver/cmdline.cpp`): those of clang's that change the result
+  (`-fsanitize=*`, `-flto`, `-ftrapv`, `-coverage`, `-fopenmp`, ...) are warned about
+  (`driver/unimplemented-options.cpp`); `-mcmodel=large` and unknown `-f` and `-W` are still silent.  Every option is implemented, ignored with a written reason, or an
   error.  *Validate:* T11, with a table made from clang's option list.
 - [ ] **C++ `__builtin_flt_rounds` reads the x87 control word with `-mno-80387` or `-mgeneral-regs-only`**
   (`Lowering::rounding_mode`), where clang's and the C front end's is 1: the lowering has no question about a target
