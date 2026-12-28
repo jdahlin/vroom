@@ -10,9 +10,20 @@
  * the function's end, each the entry's cleanup and a jump to the one around
  * it, so a cleanup is written once however many calls unwind to it.
  */
-#include "../context/exception-specification.h"
-#include "../model/class.h"
-#include "lowering.h"
+module;
+
+#include <array>
+#include <stdint.h>
+#include <string.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :model;
+import :lower;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -763,3 +774,5 @@ void Lowering::handler(Statement s, uint32_t region, bool rethrows,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

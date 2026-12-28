@@ -8,7 +8,15 @@
  * meaning is implementation-defined."  GNU's asm with operands and an asm
  * label after a declarator are extensions (P9).
  */
-#include "../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -35,3 +43,5 @@ NodeIndex Parser::asm_declaration()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

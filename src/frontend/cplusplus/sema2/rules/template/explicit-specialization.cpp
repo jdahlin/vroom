@@ -2,26 +2,20 @@
  * sema2: [temp.expl.spec] explicit specializations of class and function
  * templates.
  */
-#include "../basic/argument-dependent-lookup.h"
-#include "../basic/function-name.h"
-#include "../basic/name-lookup.h"
-#include "../basic/qualified-lookup.h"
-#include "../class/access.h"
-#include "../declaration/declarations.h"
-#include "constraint-expressions.h"
-#include "constraint-order.h"
-#include "specializations.h"
-#include "template-arguments.h"
-#include "template-declaration.h"
-#include "templates.h"
-#include "../../context/specializations.h"
-#include "../declaration/enumerations.h"
-#include "../declaration/enumerators.h"
-#include "../class/classes.h"
-#include "variable-template.h"
-#include "../declaration/function-definition.h"
-#include "../declaration/functions.h"
-#include "../declaration/variables.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_basic;
+import :rules_class;
+import :rules_declaration;
+import :rules_template;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -1309,3 +1303,5 @@ SpecializationRules::specialized_member(const DeclaratorMeaning &meaning,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

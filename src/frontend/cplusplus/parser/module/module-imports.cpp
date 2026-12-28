@@ -2,13 +2,19 @@
  * module-imports.cpp: [module.import] the module files a translation unit
  * imports, found by the options of [impl.clang] (module-imports.h).
  */
-#include "frontend/cplusplus/module-imports.h"
-#include "frontend/cplusplus/module-file.h"
-#include "port/file.h"
-#include "port/path.h"
+module;
 
 #include <array>
-#include <stdlib.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string_view>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -216,3 +222,5 @@ void ModuleImports::leave(pp::Context &p)
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

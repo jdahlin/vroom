@@ -29,8 +29,8 @@ namespace common
 
 using F128I = common::Int128; // NOLINT(readability-identifier-naming)
 using F128U = common::UInt128;
-#define Q_M112 (((common::F128U)1 << 112) - 1)
-#define Q_SIGN ((common::F128U)1 << 127)
+#define Q_M112 ((static_cast<common::F128U>(1) << 112) - 1)
+#define Q_SIGN (static_cast<common::F128U>(1) << 127)
 
 /* Encode a NaN payload from the string argument of a compiler builtin.
    The destination format has p fraction bits. */

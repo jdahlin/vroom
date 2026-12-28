@@ -12,11 +12,6 @@
  */
 #pragma once
 
-#include <stdint.h>
-
-#include "common/int128.h"
-#include "frontend/cplusplus/cplusplus.h"
-
 namespace cplusplus::sema2
 {
 

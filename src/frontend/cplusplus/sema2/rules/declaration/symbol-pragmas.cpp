@@ -7,8 +7,19 @@
  * namespace where it is written, whatever its language linkage; when that is
  * nothing, to the entity with C language linkage declared later.
  */
-#include "symbol-pragmas.h"
-#include "../../model/lookup.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_declaration;
+import :model;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -115,3 +126,5 @@ void SymbolPragmaRules::finish()
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

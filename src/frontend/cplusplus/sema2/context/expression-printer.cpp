@@ -2,10 +2,18 @@
  * expression-printer.cpp: [impl.clang] expressions and values as clang
  * prints them in a diagnostic (expression-printer.h).
  */
-#include "common/softfloat.h"
-#include "expression-printer.h"
+module;
 
-#include <bit>
+#include <array>
+#include <stdint.h>
+#include <stdio.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -20,7 +28,7 @@ struct BinarySpelling {
     const char *text;
     unsigned precedence;
 };
-constexpr std::array binary_spellings{
+static constexpr std::array binary_spellings{
     BinarySpelling{
         .op = BinaryOperator::Multiply, .text = "*", .precedence = 5},
     BinarySpelling{.op = BinaryOperator::Divide, .text = "/", .precedence = 5},
@@ -709,3 +717,5 @@ void ExpressionPrinter::operation(ConstantValue l, Type left, BinaryOperator op,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

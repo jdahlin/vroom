@@ -555,7 +555,7 @@ class SyntaxRelease
     void start(const void *base, Released &of, size_t kept_bytes);
     SyntaxTree &tree;
     /* the host's page */
-    size_t page_bytes;
+    size_t page_bytes = 0;
     Released nodes, child_lists;
     Room free, limit;
     /* the arrays, which have not moved since */

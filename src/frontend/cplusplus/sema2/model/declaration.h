@@ -5,12 +5,9 @@
  */
 #pragma once
 
-#include "frontend/cplusplus/prefix-fact.h"
 #include "handle.h"
 #include "name.h"
 #include "location.h"
-
-#include <algorithm>
 
 namespace cplusplus::sema2
 {

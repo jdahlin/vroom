@@ -5,8 +5,20 @@
  * atomic-values.cpp.  Every access is sequentially consistent, which is
  * stronger than any memory order asked for.
  */
-#include "arch/wasm/vector-operators.h"
-#include "lowering.h"
+module;
+
+#include <string_view>
+#include <algorithm>
+#include <array>
+#include <stdint.h>
+#include "common/fail.h"
+
+module cplusplus;
+
+import :internal;
+import :lower;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -740,3 +752,5 @@ Value Lowering::atomic_call(Expression e, FunctionBuilder &b,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

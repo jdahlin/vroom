@@ -2,23 +2,27 @@
  * context.cpp: sema2's context: the model's records, and where analysis
  * is.
  */
-#include "context.h"
-#include "class-layout.h"
-#include "evaluation/subobject.h"
-#include "../model/subobject-initializers.h"
-#include "overriders.h"
-#include "lists.h"
-#include "expression-nodes.h"
-#include "../storage/expression-shape.h"
-#include "statement-nodes.h"
-#include "../syntax/syntax.h"
-#include "frontend/sema2-x86-builtins.h"
-#include "../model/wasm-builtin-table.h"
-#include "frontend/vector-layout.h"
+module;
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <ranges>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include <string_view>
+#include <utility>
+#include "common/fail.h"
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :model;
+import :syntax;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -4337,3 +4341,5 @@ bool Context::destroyed_by_callee(Type type) const
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

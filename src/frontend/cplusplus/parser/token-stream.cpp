@@ -16,7 +16,18 @@
  * are made when first asked for, so what the parser does can still reach the
  * preprocessor before a later token is read.
  */
-#include "../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include <string_view>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -589,3 +600,5 @@ void TokenStream::share_from(const TokenStream &base)
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

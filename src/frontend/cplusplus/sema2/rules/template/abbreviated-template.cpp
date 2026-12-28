@@ -5,15 +5,19 @@
  * or of an abbreviated function template: added after the ones written in
  * a template-head, with the constraints their type-constraints introduce.
  */
-#include "../basic/qualified-lookup.h"
-#include "constraint-expressions.h"
-#include "specializations.h"
-#include "template-declaration.h"
-#include "template-parameters.h"
-#include "templates.h"
-#include "../declaration/declarations.h"
-#include "../../syntax/lambda-expression.h"
-#include <array>
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_basic;
+import :rules_template;
+import :rules_declaration;
+import :syntax;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -387,3 +391,5 @@ SpecializationRules::abbreviated_specialization(ExplicitSpecialization written,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

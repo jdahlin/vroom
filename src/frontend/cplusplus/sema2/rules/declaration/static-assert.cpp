@@ -8,16 +8,21 @@
  *         static_assert ( constant-expression ) ;
  *         static_assert ( constant-expression , string-literal ) ;
  */
-#include "../template/unexpanded-packs.h"
-#include "attributes.h"
-#include "declarations.h"
-#include "../../context/expression-printer.h"
-#include "../expression/expressions.h"
-#include "../initialization/initialization.h"
-#include "../template/templates.h"
-#include "static-assert.h"
+module;
 
-#include <bit>
+#include <stddef.h>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_template;
+import :rules_declaration;
+import :context;
+import :rules_expression;
+import :rules_initialization;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -338,3 +343,5 @@ Failed StaticAssertRules::static_assert_failed(StaticAssertDeclaration written,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

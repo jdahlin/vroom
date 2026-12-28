@@ -5,15 +5,6 @@
  */
 #pragma once
 
-#include <stdint.h>
-#include <string.h>
-
-#include "common/fail.h"
-
-#include "../model/class.h"
-#include "../model/declaration.h"
-#include "../model/template.h"
-#include "../model/type.h"
 #include "../diagnostic-sink.h"
 #include "analysed.h"
 #include "diagnostic-text.h"

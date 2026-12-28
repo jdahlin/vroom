@@ -1,25 +1,27 @@
 /*
  * mangling.cpp: [abi:mangling] the symbols of sema2's entities.
  */
-#include "mangling.h"
+module;
 
 #include <algorithm>
 #include <array>
-#include <string_view>
-#include "linkage.h"
-#include "../context/encodable.h"
-#include "../context/equivalence.h"
-#include "../context/restore.h"
-#include "../context/specializations.h"
-#include "../model/type-trait.h"
-
-#include "common/fail.h"
-#include "common/keep-extremum.h"
-#include "frontend/cplusplus/print.h"
-
-#include <array>
 #include <ranges>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
 #include <string.h>
+#include <string_view>
+#include <utility>
+#include "common/fail.h"
+
+module cplusplus;
+
+import :internal;
+import :lower;
+import :context;
+import :model;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -2945,3 +2947,5 @@ void Mangler::ref_qualifier(RefQualifier ref)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

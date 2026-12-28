@@ -5,12 +5,17 @@
  *     coroutine-return-statement:
  *         co_return expr-or-braced-init-list_opt ;
  */
-#include "../declaration/coroutine-definition.h"
+module;
 
-#include "../../context/expression-nodes.h"
-#include "../../context/statement-nodes.h"
-#include "../expression/expressions.h"
-#include "../initialization/initialization.h"
+module cplusplus;
+
+import :internal;
+import :rules_declaration;
+import :context;
+import :rules_expression;
+import :rules_initialization;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -67,3 +72,5 @@ Analysed<Expression> CoroutineRules::return_value(Optional<Expression> operand)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -2,8 +2,16 @@
  * comment.cpp: [lex.comment] Comments, and the white space between
  * preprocessing tokens ([lex.pptoken]/2).
  */
-#include "../cplusplus-internal.h"
+module;
+
+#include <stdint.h>
 #include "simd-search.h"
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -78,3 +86,5 @@ uint32_t Lexer::scan_comment(uint32_t at)
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

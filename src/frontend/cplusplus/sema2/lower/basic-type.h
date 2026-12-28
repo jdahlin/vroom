@@ -8,10 +8,6 @@
  * [impl.clang]: the choices are clang's for the target.
  */
 
-#include <cstdint>
-
-#include "frontend/cplusplus/cplusplus.h"
-
 namespace cplusplus
 {
 

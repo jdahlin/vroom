@@ -7,8 +7,6 @@
  */
 #pragma once
 
-#include "../model/function.h"
-
 namespace cplusplus::sema2
 {
 

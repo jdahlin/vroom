@@ -2,15 +2,18 @@
  * tokens.cpp: the developer outputs of phases 4 to 7 (dump.h): preprocessed
  * (the C preprocessor's tokens) and parser-tokens.
  */
-#include <stdlib.h>
+module;
+
+#include <stddef.h>
+#include <stdint.h>
 #include <string.h>
 
-#include "frontend/pp/cxx.h"
+module cplusplus;
 
-#include "../cplusplus-internal.h"
+import :internal;
+
+extern "C++" {
 #include "dump.h"
-#include "common/span.h"
-#include "frontend/cplusplus/print.h"
 
 namespace cplusplus
 {
@@ -149,3 +152,5 @@ void dump_parser_tokens(const DumpRequest &r, SourceFiles &files,
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

@@ -2,13 +2,21 @@
  * logical-operators.cpp: the operators that sequence their operands:
  * [expr.log.and], [expr.log.or] and [expr.comma].
  */
+module;
+
 #include <array>
-#include "../../context/expression-nodes.h"
-#include "../conversion/standard-conversions.h"
-#include "../initialization/initialization.h"
-#include "expressions.h"
-#include "../overload/overloaded-address.h"
-#include "lambda.h"
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :rules_conversion;
+import :rules_initialization;
+import :rules_expression;
+import :rules_overload;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -225,3 +233,5 @@ Analysed<Expression> ExpressionRules::comma_values(Location at, Expression left,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

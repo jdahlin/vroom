@@ -1,9 +1,13 @@
 /* exception-specification.cpp: [except.spec] (exception-specification.h) */
-#include "exception-specification.h"
-#include "../storage/storage.h"
-#include "../model/index-set.h"
-#include "../model/statement.h"
-#include "../model/template.h"
+module;
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :model;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -471,3 +475,5 @@ OperandEffects destructor_effects(Class c)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

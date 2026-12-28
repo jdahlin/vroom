@@ -8,12 +8,6 @@
  */
 #pragma once
 
-#include <string.h>
-
-#include "frontend/cplusplus/hash-table.h"
-#include "../../model/type.h"
-#include "../../storage/constant-address.h"
-
 namespace cplusplus::sema2
 {
 

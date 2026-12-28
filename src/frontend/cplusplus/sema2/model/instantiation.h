@@ -4,8 +4,6 @@
  */
 #pragma once
 
-#include <stdint.h>
-
 namespace cplusplus::sema2
 {
 

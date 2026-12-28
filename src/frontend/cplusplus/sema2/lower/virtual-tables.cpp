@@ -5,17 +5,21 @@
  * its constructors and destructor store, and the dispatch of a call of a
  * virtual function.
  */
-
-#include "lowering.h"
-#include "linkage.h"
-#include "microsoft-mangling.h"
+module;
 
 #include <array>
-#include <string.h>
 #include <ranges>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 
-#include "../model/class.h"
-#include "symbol-name.h"
+module cplusplus;
+
+import :internal;
+import :lower;
+import :model;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -830,3 +834,5 @@ void Lowering::thunk_body(const ThunkBody &body)
     (void)finish_body(at, built, b);
 }
 } // namespace cplusplus::sema2
+
+} // extern "C++"

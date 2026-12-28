@@ -19,25 +19,28 @@
  * equivalent; an enumeration type declared with one of these is a scoped
  * enumeration, and its enumerators are scoped enumerators."
  */
-#include "../template/specializations.h"
-#include "../class/access.h"
-#include "../template/template-arguments.h"
-#include "../template/template-declaration.h"
-#include "../template/unexpanded-packs.h"
-#include "declarations.h"
-#include "../overload/user-conversion.h"
-#include "../../context/expression-nodes.h"
-#include "../expression/expressions.h"
-#include "../conversion/standard-conversions.h"
-#include "../initialization/initialization.h"
-#include "../basic/name-lookup.h"
-#include "../template/templates.h"
-#include "../basic/qualified-lookup.h"
-#include "../../context/evaluation/evaluator.h"
-#include "enumerations.h"
-#include "enumerators.h"
-#include "using-declaration.h"
+module;
+
+#include <algorithm>
+#include <array>
 #include <ranges>
+#include <stdint.h>
+#include <stdio.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_template;
+import :rules_class;
+import :rules_declaration;
+import :rules_overload;
+import :context;
+import :rules_expression;
+import :rules_conversion;
+import :rules_initialization;
+import :rules_basic;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -1525,3 +1528,5 @@ Checked UsingRules::enumerator_used(Enumerator e, Location at,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -10,10 +10,18 @@
  * syntactic context says; whether an attribute may apply to that is a
  * semantic rule, not checked here.
  */
-#include "../../cplusplus-internal.h"
-#include "attribute-names.h"
+module;
 
+#include <stddef.h>
+#include <string.h>
 #include <string_view>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
+#include "attribute-names.h"
 
 namespace cplusplus
 {
@@ -40,7 +48,7 @@ const char *closing_spelling(PreprocessingOpOrPunc op)
  * nomerge, unsafe_buffer_usage and gsl::Owner and gsl::Pointer (analyses),
  * and hints about use and optimization.
  */
-constexpr const char *ignored_by_the_parser[] = {
+static constexpr const char *ignored_by_the_parser[] = {
     "lifetimebound", "coro_lifetimebound", "coro_disable_lifetimebound",
     "lifetime_capture_by", "lifetime_capture_by_this", "annotate",
     "annotate_type",
@@ -634,3 +642,5 @@ NodeIndex Parser::misplaced_attribute_brackets()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

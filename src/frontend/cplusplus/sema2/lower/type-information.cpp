@@ -4,9 +4,18 @@
  * ([abi:rtti-layout]; a class's is virtual-tables.cpp's).  Ported from
  * emit/typeinfo.cpp and vir-build/conversions.cpp.
  */
-#include "linkage.h"
-#include "lowering.h"
-#include "mangling.h"
+module;
+
+#include <array>
+#include <stdint.h>
+#include <string.h>
+
+module cplusplus;
+
+import :internal;
+import :lower;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -378,3 +387,5 @@ Value Lowering::dynamic_cast_value(Expression e, FunctionBuilder &b)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -3,13 +3,23 @@
  * of their own, not of the C library's functions: their code
  * (builtin-code.h) and what of the function each needs.
  */
+module;
+
+#include <algorithm>
 #include <array>
-#include <bit>
 #include <limits>
-#include "builtin-code.h"
-#include "lowering.h"
-#include "wasm-builtins.h"
-#include "x86-builtins.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include <string_view>
+#include "common/fail.h"
+
+module cplusplus;
+
+import :internal;
+import :lower;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -1459,3 +1469,5 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

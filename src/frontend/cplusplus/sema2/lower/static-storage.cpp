@@ -7,17 +7,25 @@
  * ([basic.start.term]).  Ported from emit/static-storage.cpp,
  * emit/constant-data.cpp and vir-build/declarations.cpp.
  */
-#include "lowering.h"
-#include "linkage.h"
-#include "microsoft-mangling.h"
-#include "symbol-name.h"
-#include "../model/class.h"
-#include "../context/exception-specification.h"
-#include "../context/restore.h"
+module;
 
-#include "frontend/cplusplus/print.h"
 #include <algorithm>
-#include <bit>
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <string_view>
+
+module cplusplus;
+
+import :internal;
+import :lower;
+import :model;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -1098,3 +1106,5 @@ Optional<Symbol> Lowering::variable_symbol(Variable v)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

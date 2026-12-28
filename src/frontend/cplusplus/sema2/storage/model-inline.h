@@ -8,7 +8,6 @@
 #pragma once
 
 #include "storage.h"
-#include "../model/lookup.h"
 
 namespace cplusplus::sema2
 {
@@ -228,7 +227,7 @@ inline LookupResult::Iterator LookupResult::begin() const
 {
     if (!found)
         return end();
-    return {found->home, found->index(), bound, others, several};
+    return {found->record_storage(), found->index(), bound, others, several};
 }
 
 inline Declaration LookupResult::Iterator::operator*() const

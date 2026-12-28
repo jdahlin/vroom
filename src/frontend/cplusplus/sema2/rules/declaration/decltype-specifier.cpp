@@ -8,11 +8,16 @@
  * A structured binding and a non-type template-parameter (/1.1, /1.2)
  * are not in the model yet: no expression names one.
  */
-#include "../expression/decltype-operand.h"
-#include "../expression/decltype-type.h"
-#include "declarations.h"
-#include "../expression/expressions.h"
-#include "../../context/unexpanded.h"
+module;
+
+module cplusplus;
+
+import :internal;
+import :rules_expression;
+import :rules_declaration;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -99,3 +104,5 @@ DeclarationRules::decltype_specifier(DecltypeSpecifier written,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -32,7 +32,16 @@
  * a placeholder-type-specifier, so the parameter is a parameter-declaration
  * ([dcl.spec.auto]).
  */
-#include "../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -206,3 +215,5 @@ NodeIndex Parser::type_constraint()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

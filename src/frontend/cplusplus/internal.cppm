@@ -3,32 +3,91 @@
  *
  * Each file compiles alone; a helper one file defines for another is (extern).
  */
-#ifndef VCC_CPLUSPLUS_INTERNAL_H
-#define VCC_CPLUSPLUS_INTERNAL_H
+module;
 
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <bit>
+#include <concepts>
+#include <cstddef>
+#include <cstdint>
+#include <errno.h>
+#include <limits.h>
+#include <limits>
+#include <setjmp.h>
+#include <source_location>
+#include <stdarg.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <string_view>
+#include <time.h>
 #include <type_traits>
 #include <utility>
 
+module cplusplus:internal;
+
+extern "C++" {
+// (what the files share of vcc's: an importer of the partition sees the names, not the macros)
 #include "frontend/lex/character-names.h"
 #include "frontend/cplusplus/cplusplus.h"
 #include "frontend/cplusplus/parse.h"
-
-#define VPRIV
+#include "frontend/cplusplus/print.h"
+#include "frontend/cplusplus/syntax.h"
+#include "frontend/cplusplus/flags.h"
+#include "frontend/cplusplus/extensions.h"
+#include "common/fail.h"
+#include "frontend/cplusplus/optional.h"
+#include "frontend/cplusplus/owned.h"
+#include "common/constant-arithmetic.h"
+#include "frontend/wasm-builtins.h"
+#include "common/int128.h"
+#include "frontend/cplusplus/hash-table.h"
+#include "port/clock.h"
+#include "port/performance-counters.h"
+#include "frontend/c/os-log.h"
+#include "common/bytes.h"
+#include "common/buffer.h"
+#include "frontend/itanium/writer.h"
+#include "frontend/cplusplus/prefix-fact.h"
+#include "frontend/sema2-builtins.h"
+#include "frontend/cplusplus/standard-iterator.h"
+#include "common/hash.h"
+#include "frontend/assembly-constraint.h"
+#include "frontend/cplusplus/module-imports.h"
+#include "port/fd.h"
+#include "common/format.h"
+#include "frontend/cplusplus/compile.h"
+#include "common/span.h"
+#include "port/reserve.h"
+#include "frontend/cplusplus/module-file.h"
+#include "frontend/pp/cxx.h"
+#include "arch/x64/x86-builtins.h"
+#include "frontend/cplusplus/c-builtin-fold.h"
+#include "frontend/cplusplus/c-front-end.h"
+#include "frontend/sema2-x86-builtins.h"
+#include "common/keep-extremum.h"
+#include "frontend/cplusplus/c-headers.h"
+#include "common/hash-table.h"
+#include "frontend/pp/pp.h"
+#include "port/memory.h"
+#include "port/path.h"
+#include "port/file.h"
+#include "common/softfloat.h"
+#include "frontend/vector-layout.h"
+#include "frontend/builtin-fold.h"
+#include "port/stack-guard.h"
+#include "arch/wasm/vector-operators.h"
+#include "frontend/lex/lex.h"
+#include "common/digest.h"
+#include "frontend/c/cpu-supports.h"
 
 namespace cplusplus
 {
-
-/*
- * [lex.phases]/1.1-1.2 as one step: a character of a logical source line and
- * the number of physical source file characters it was made of: more than one
- * for a trigraph, or when splices come before it.
- */
-struct Lexer::TranslationCharacter {
-    unsigned char character;
-    uint32_t extent;
-};
 
 /* RAII: the lexer looks ahead without issuing diagnostics */
 struct DiagnosticsSuppressed {
@@ -62,41 +121,10 @@ struct DiagnosticsSuppressedIf {
 
 /* ---- [lex.ppnumber] --------------------------------------------------- */
 
-/* a pp-number read by the grammars of [lex.icon] and [lex.fcon] */
-struct Lexer::PpNumberAnalysis {
-    const char *spelling = "";
-    size_t length = 0;
-    /* [lex.icon]/1 Table 7: the base N of the digits (10 for a decimal
-       floating-point-literal, 16 for a hexadecimal one) */
-    unsigned base = 10;
-    /* the digits without the prefix: [digits_begin, suffix_begin) */
-    size_t digits_begin = 0, suffix_begin = 0;
-    bool period = false, exponent = false, floating = false;
-    /* integer-suffix and floating-point-suffix, and clang's extensions */
-    bool unsigned_suffix = false, long_suffix = false, long_long_suffix = false;
-    bool size_suffix = false, float_suffix = false, float16_suffix = false;
-    bool quad_suffix = false; /* [ext:gnu_float128] q or Q: __float128 */
-    bool imaginary = false, bit_precise_suffix = false;
-    uint8_t microsoft_integer_bits = 0;
-    /* [lex.ext]: the suffix is a ud-suffix */
-    bool ud_suffix = false;
-    bool error = false;
-};
-
 bool is_valid_ud_suffix(const ImplementationDefinedBehavior &b,
                               const char *s, size_t n);
 
 /* ---- [lex.ccon], [lex.string] ----------------------------------------- */
-
-/* the meaning of one c-char or s-char: a code unit (an escape-sequence) or a
-   code point the encoding turns into code units */
-struct Lexer::CChar {
-    uint32_t value = 0;
-    bool is_code_point = false;
-    /* bytes that are not UTF-8: value is the byte */
-    bool invalid_encoding = false;
-    bool error = false;
-};
 
 uint32_t largest_code_unit(const ImplementationDefinedBehavior &b,
                                  EncodingPrefix prefix);
@@ -380,4 +408,4 @@ inline bool is_assignment_operator(const Token &t)
 
 } // namespace cplusplus
 
-#endif
+} // extern "C++"

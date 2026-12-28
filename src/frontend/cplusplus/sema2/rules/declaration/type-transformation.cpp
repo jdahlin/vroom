@@ -3,10 +3,18 @@
  * transformations; each is the member type of the class template of
  * <type_traits> ([meta.trans]) its name says.
  */
-#include "type-transformation.h"
+module;
 
-#include "nullability.h"
-#include "declarations.h"
+#include <array>
+#include <stdint.h>
+#include "common/fail.h"
+
+module cplusplus;
+
+import :internal;
+import :rules_declaration;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -248,3 +256,5 @@ Analysed<Type> TypeTransformationRules::transformed(Location at,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

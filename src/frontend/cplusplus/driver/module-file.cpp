@@ -1,10 +1,19 @@
 /*
  * module-file.cpp: vcc's module file, written and read (module-file.h).
  */
-#include "frontend/cplusplus/module-file.h"
+module;
 
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
+#include <string_view>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -139,3 +148,5 @@ Optional<ModuleFile> module_file_read(std::string_view file)
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

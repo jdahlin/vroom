@@ -12,8 +12,6 @@
 
 #include "user-conversion.h"
 
-#include <array>
-
 namespace cplusplus::sema2
 {
 

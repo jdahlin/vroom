@@ -7,7 +7,6 @@
 #include "expression.h"
 #include "label.h"
 #include "variable.h"
-#include "frontend/cplusplus/optional.h"
 #include "iterator.h"
 
 namespace cplusplus::sema2

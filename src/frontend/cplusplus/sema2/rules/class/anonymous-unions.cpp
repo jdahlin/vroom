@@ -2,11 +2,19 @@
  * anonymous-unions.cpp: [class.union.anon] Anonymous unions, and clang's
  * anonymous structs ([impl.clang]).
  */
-#include "../declaration/declarations.h"
-#include "../expression/expressions.h"
-#include "../initialization/initialization.h"
-#include "anonymous-unions.h"
-#include "../declaration/variables.h"
+module;
+
+#include <string_view>
+
+module cplusplus;
+
+import :internal;
+import :rules_declaration;
+import :rules_expression;
+import :rules_initialization;
+import :rules_class;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -299,3 +307,5 @@ AnonymousUnionRules::anonymous_variable(Class c, Type type,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

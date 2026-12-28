@@ -3,8 +3,6 @@
  */
 #pragma once
 
-#include "../../model/type.h"
-
 namespace cplusplus::sema2
 {
 

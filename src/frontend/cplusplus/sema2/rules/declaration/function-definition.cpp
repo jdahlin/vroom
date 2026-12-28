@@ -10,32 +10,23 @@
  *         = default ;
  *         = delete ;
  */
-#include "../basic/function-name.h"
-#include "coroutine-definition.h"
-#include "../basic/allocation-functions.h"
-#include "../class/constructor-initializer.h"
-#include "../class/defaulted-comparison.h"
-#include "../class/abstract-classes.h"
-#include "../class/local-class.h"
-#include "../expression/literal-type.h"
-#include "declarations.h"
-#include "../basic/linkage.h"
-#include "../../context/specializations.h"
-#include "../../context/statement-nodes.h"
-#include "../class/special-members.h"
-#include "../template/constraint-expressions.h"
-#include "../template/specializations.h"
-#include "../template/template-declaration.h"
-#include "../template/templates.h"
-#include "../statement/statements.h"
-#include "../class/access.h"
-#include "../basic/qualified-lookup.h"
-#include "../../model/template.h"
-#include "../expression/constant-expression.h"
-#include "function-definition.h"
-#include "functions.h"
-#include "placeholder-deduction.h"
-#include "static-assert.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_basic;
+import :rules_declaration;
+import :rules_class;
+import :rules_expression;
+import :context;
+import :rules_template;
+import :rules_statement;
+import :model;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -1117,3 +1108,5 @@ Checked FunctionDefinitionRules::constexpr_result(Function f, bool complete,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

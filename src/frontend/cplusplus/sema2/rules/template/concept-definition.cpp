@@ -7,24 +7,22 @@
  *
  * Their satisfaction is rules/template/constraints.cpp's.
  */
-#include "unexpanded-packs.h"
-#include "constraint-expressions.h"
-#include "template-declaration.h"
-#include "template-arguments.h"
-#include "template-parameters.h"
-#include "templates.h"
-#include "implied-checks.h"
+module;
 
 #include <array>
+#include <stdint.h>
 
-#include "../declaration/declarations.h"
-#include "../../syntax/lambda-expression.h"
-#include "../expression/expressions.h"
-#include "../../context/expression-nodes.h"
-#include "../../syntax/syntax.h"
-#include "../../context/specializations.h"
-#include "../basic/name-lookup.h"
-#include "../basic/qualified-lookup.h"
+module cplusplus;
+
+import :internal;
+import :rules_template;
+import :rules_declaration;
+import :syntax;
+import :rules_expression;
+import :context;
+import :rules_basic;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -451,3 +449,5 @@ ConstraintRules::same_constraint(Function earlier,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

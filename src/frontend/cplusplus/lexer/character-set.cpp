@@ -3,13 +3,17 @@
  * and UTF-8, the encoding in which this implementation reads physical source
  * files ([lex.phases]/1.1 leaves the mapping implementation-defined).
  */
-#include <algorithm>
-#include "common/format.h"
-#include "common/keep-extremum.h"
-#include <array>
-#include <stdio.h>
+module;
 
-#include "../cplusplus-internal.h"
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -210,3 +214,5 @@ bool is_unicode_white_space(uint32_t code_point)
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

@@ -1,16 +1,18 @@
 /*
  * linkage.cpp: which symbols are local to the object file, see linkage.h.
  */
-#include "linkage.h"
-#include "../storage/constant-address.h"
-#include "../context/context.h"
-#include "../model/class.h"
-#include "../model/closure.h"
-#include "../model/enumeration.h"
-#include "../model/function.h"
-#include "../model/scope.h"
-#include "../model/template.h"
-#include "../model/variable.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :lower;
+import :context;
+import :model;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -204,3 +206,5 @@ bool names_local_type(Type type)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

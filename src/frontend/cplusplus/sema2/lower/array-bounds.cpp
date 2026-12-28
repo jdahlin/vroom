@@ -3,7 +3,16 @@
  * -fsanitize-trap: an index into an array whose bound is known is compared
  * with it, and one outside traps.
  */
-#include "lowering.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :lower;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -135,3 +144,5 @@ void Lowering::check_index(Value index, Value bound, bool accessed,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -1,8 +1,16 @@
 /*
  * closure.cpp: the queries of a closure type's record (model/closure.h).
  */
-#include "storage.h"
-#include "../model/closure.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :model;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -157,3 +165,5 @@ Optional<Closure> Closure::pattern() const
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

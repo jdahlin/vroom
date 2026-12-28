@@ -5,14 +5,21 @@
  * sema/declaration/initializer.cpp's aggregate_elements,
  * aggregate_class_elements and designated_elements.
  */
-#include "../expression/source-location.h"
-#include "initialization.h"
-#include "../expression/expressions.h"
-#include "../../context/expression-nodes.h"
-#include "../class/access.h"
-#include "../overload/implicit-conversion-sequence.h"
-#include "../template/templates.h"
-#include "../overload/user-conversion.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_expression;
+import :rules_initialization;
+import :context;
+import :rules_class;
+import :rules_overload;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -866,3 +873,5 @@ InitializationRules::aggregate_array(Type type, ListCursor &cursor, bool elided)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

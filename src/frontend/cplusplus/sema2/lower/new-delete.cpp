@@ -4,9 +4,21 @@
  * table ([abi:array-cookies]: where an array's count is kept).  Ported from
  * vir-build/new-delete.cpp.
  */
-#include "../context/exception-specification.h"
-#include "../model/class.h"
-#include "lowering.h"
+module;
+
+#include <ranges>
+#include <algorithm>
+#include <array>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :model;
+import :lower;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -733,3 +745,5 @@ void Lowering::free_object(Class c, Value object, FunctionBuilder &b)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

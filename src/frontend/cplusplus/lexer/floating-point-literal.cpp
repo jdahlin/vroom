@@ -6,13 +6,21 @@
  *         decimal-floating-point-literal
  *         hexadecimal-floating-point-literal
  */
-#include "common/hash.h"
-#include "common/int128.h"
+module;
+
 #include <array>
 #include <bit>
-#include "frontend/cplusplus/c-headers.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include "common/softfloat.h"
 
-#include "../cplusplus-internal.h"
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -268,3 +276,5 @@ void Lexer::convert_floating_point_literal(const PpNumberAnalysis &a,
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

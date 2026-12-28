@@ -2,10 +2,20 @@
  * name-lookup.cpp: [basic.lookup.unqual], [namespace.def]/7 and
  * [namespace.udir], see name-lookup.h.
  */
-#include "../../context/unexpanded.h"
-#include "name-lookup.h"
-#include "../../model/namespace.h"
-#include "../class/member-lookup.h"
+module;
+
+#include <stdint.h>
+#include "common/fail.h"
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :rules_basic;
+import :model;
+import :rules_class;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -542,3 +552,5 @@ NameLookup::together(const ScratchFrame<Declaration> &found, Name name,
    the set.  If an associated namespace directly contains inline
    namespaces, those inline namespaces are also included in the set." */
 } // namespace cplusplus::sema2
+
+} // extern "C++"

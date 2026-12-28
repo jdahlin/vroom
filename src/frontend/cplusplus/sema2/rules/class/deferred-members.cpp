@@ -2,18 +2,22 @@
  * deferred-members.cpp: [class.mem]/6: the complete-class contexts of a
  * class definition, analysed once the outermost class is complete.
  */
-#include "deferred-members.h"
-#include "local-class.h"
-#include "../../context/expression-nodes.h"
-#include "../../context/specializations.h"
-#include "../expression/expressions.h"
-#include "../expression/source-location.h"
-#include "../initialization/initialization.h"
-#include "../template/implied-checks.h"
-#include "../template/templates.h"
-#include "../template/unexpanded-packs.h"
-#include "../declaration/function-definition.h"
-#include "../declaration/functions.h"
+module;
+
+#include <algorithm>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_class;
+import :context;
+import :rules_expression;
+import :rules_initialization;
+import :rules_template;
+import :rules_declaration;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -253,3 +257,5 @@ void DeferredMembers::analyse(DeclarationRules &rules,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

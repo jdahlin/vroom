@@ -1,13 +1,19 @@
 /*
  * constant-expression.cpp: [expr.const] (constant-expression.h).
  */
-#include "source-location.h"
-#include "constant-expression.h"
-#include "../template/templates.h"
-#include "../../context/expression-nodes.h"
+module;
 
 #include <algorithm>
-#include <bit>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_expression;
+import :rules_template;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -1087,3 +1093,5 @@ Checked ConstantExpressionRules::check_uses(Optional<Function> in, bool names)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

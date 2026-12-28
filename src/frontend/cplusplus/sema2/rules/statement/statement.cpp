@@ -11,16 +11,18 @@
  *         declaration-statement
  *         attribute-specifier-seq_opt try-block
  */
-#include "../declaration/coroutine-definition.h"
-#include "../../context/statement-nodes.h"
-#include "statements.h"
-#include "../declaration/declarations.h"
-#include "../basic/name-lookup.h"
-#include "../basic/qualified-lookup.h"
-#include "../template/unexpanded-packs.h"
-#include "../declaration/enumerations.h"
-#include "../declaration/static-assert.h"
-#include "../declaration/using-declaration.h"
+module;
+
+module cplusplus;
+
+import :internal;
+import :rules_declaration;
+import :context;
+import :rules_statement;
+import :rules_basic;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -178,3 +180,5 @@ Analysed<Statement> StatementRules::statement(syntax::Statement written)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

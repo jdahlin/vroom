@@ -1,12 +1,18 @@
 /*
  * subobject.cpp: the subobjects of an object (subobject.h).
  */
-#include "common/softfloat.h"
-#include "subobject.h"
+module;
 
 #include <algorithm>
-#include <bit>
+#include <stdint.h>
 #include <string.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -609,3 +615,5 @@ bool is_wide(Type type)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

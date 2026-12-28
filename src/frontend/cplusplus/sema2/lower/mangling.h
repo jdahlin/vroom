@@ -6,10 +6,6 @@
 #pragma once
 
 #include "vtable-layout.h"
-#include "../context/context.h"
-#include "../model/closure.h"
-#include "common/buffer.h"
-#include "frontend/itanium/writer.h"
 
 namespace cplusplus::sema2
 {

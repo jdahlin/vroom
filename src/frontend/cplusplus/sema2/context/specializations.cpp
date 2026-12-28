@@ -2,9 +2,18 @@
  * specializations.cpp: the specializations as they are published
  * (specializations.h).
  */
-#include "specializations.h"
-#include "expression-nodes.h"
-#include "../storage/specialization-keys.h"
+module;
+
+#include <array>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :model;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -287,3 +296,5 @@ void Specializations::explicitly(Class c, Explicitly declared)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

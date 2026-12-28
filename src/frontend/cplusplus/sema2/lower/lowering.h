@@ -6,11 +6,8 @@
 #pragma once
 
 #include "bit-field-units.h"
-#include "../context/context.h"
 #include "microsoft-tables.h"
 #include "vtable-layout.h"
-#include "../context/evaluation/evaluator.h"
-#include "../model/index-set.h"
 #include "back-end.h"
 #include "debug-information.h"
 #include "visibility.h"

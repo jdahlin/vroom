@@ -9,13 +9,18 @@
  *         attribute-specifier-seq_opt decl-specifier-seq declarator
  *         attribute-specifier-seq_opt decl-specifier-seq ref-qualifier_opt [ identifier-list ]
  */
-#include "declarations.h"
-#include "../class/access.h"
-#include "../initialization/initialization.h"
-#include "../template/templates.h"
-#include "cleanup-attribute.h"
-#include "placeholder-deduction.h"
-#include "variables.h"
+module;
+
+#include <array>
+module cplusplus;
+
+import :internal;
+import :rules_declaration;
+import :rules_class;
+import :rules_initialization;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -199,3 +204,5 @@ VariableRules::initialized_variable(const NamedDeclaration &declared,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

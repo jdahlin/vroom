@@ -9,23 +9,24 @@
  *         for ( init-statement condition_opt ; expression_opt ) statement
  *         for ( init-statement_opt for-range-declaration : for-range-initializer ) statement
  */
-#include "../template/unexpanded-packs.h"
-#include "../overload/user-conversion.h"
-#include "../../context/statement-nodes.h"
-#include "range-for.h"
-#include "../declaration/coroutine-definition.h"
-#include "statements.h"
+module;
 
 #include <algorithm>
-#include "../../context/expression-nodes.h"
-#include "../../context/restore.h"
-#include "../declaration/attributes.h"
-#include "../declaration/declarations.h"
-#include "../conversion/standard-conversions.h"
-#include "../expression/expressions.h"
-#include "../initialization/initialization.h"
-#include "../declaration/structured-binding.h"
-#include "../declaration/variables.h"
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_template;
+import :rules_overload;
+import :context;
+import :rules_statement;
+import :rules_declaration;
+import :rules_conversion;
+import :rules_expression;
+import :rules_initialization;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -878,3 +879,5 @@ Analysed<Statement> StatementRules::break_or_continue(syntax::Jump written,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

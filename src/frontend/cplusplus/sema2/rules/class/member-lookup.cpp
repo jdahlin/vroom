@@ -2,9 +2,18 @@
  * member-lookup.cpp: [class.member.lookup] Member name lookup, see
  * member-lookup.h.
  */
-#include "member-lookup.h"
-#include "../basic/name-lookup.h"
-#include "special-members.h"
+module;
+
+#include <array>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_class;
+import :rules_basic;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -243,3 +252,5 @@ Analysed<ClassLookup> MemberLookupRules::introduced(Class c, Name name,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

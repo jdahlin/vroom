@@ -3,9 +3,17 @@
  * register variable's asm label may name, for the analysis and code
  * generation.
  */
-#include "../../cplusplus-internal.h"
+module;
 
 #include <array>
+#include <stddef.h>
+#include <string.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -106,3 +114,5 @@ int gnu_register_variable_number(bool x64, const char *name,
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

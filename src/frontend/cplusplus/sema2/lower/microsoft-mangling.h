@@ -6,13 +6,7 @@
  */
 #pragma once
 
-#include "../context/context.h"
-#include "../model/closure.h"
-#include "common/buffer.h"
 #include "microsoft-tables.h"
-
-#include <array>
-#include <string_view>
 
 namespace cplusplus::sema2
 {
@@ -186,8 +180,8 @@ class MicrosoftMangler
             friend bool operator==(const Parameter &,
                                    const Parameter &) = default;
         };
-        std::array<Written, 10> names;
-        std::array<Parameter, 10> parameters;
+        std::array<Written, 10> names{};
+        std::array<Parameter, 10> parameters{};
         uint32_t name_count = 0, parameter_count = 0;
     };
     /* the digit of a parameter written before: false when it is not */

@@ -8,7 +8,15 @@
  * [basic.link]/1: "A translation unit consists of a sequence of
  * declarations."
  */
-#include "../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -59,3 +67,5 @@ void Parser::translation_unit_declarations()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

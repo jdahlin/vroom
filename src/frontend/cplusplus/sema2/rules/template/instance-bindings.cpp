@@ -4,11 +4,20 @@
  * (Substitution::rename), and the members of the specialization the
  * pattern's class became ([temp.dep.type]/1), declared when they are named.
  */
-#include "templates.h"
-#include "../expression/lambda.h"
-#include "../basic/qualified-lookup.h"
-#include "../declaration/declarations.h"
-#include "../expression/expressions.h"
+module;
+
+#include <stdint.h>
+#include <stdio.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_template;
+import :rules_expression;
+import :rules_basic;
+import :rules_declaration;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -315,3 +324,5 @@ Optional<Declaration> Substitution::declaration(Declaration from)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

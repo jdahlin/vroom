@@ -5,11 +5,6 @@
  */
 #pragma once
 
-#include "frontend/cplusplus/optional.h"
-#include "frontend/cplusplus/owned.h"
-#include "frontend/cplusplus/syntax.h"
-#include "diagnostic-sink.h"
-
 namespace cc
 {
 struct Unit;
@@ -17,7 +12,6 @@ struct Unit;
 
 namespace cplusplus
 {
-struct PrefixWatch;
 } // namespace cplusplus
 
 namespace cplusplus::sema2

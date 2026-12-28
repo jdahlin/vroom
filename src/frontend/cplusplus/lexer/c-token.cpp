@@ -3,8 +3,15 @@
  * (frontend/pp/cxx.h).  The conversion is token.cpp's; this says what each
  * token is in this front end's terms.
  */
-#include "../cplusplus-internal.h"
-#include "frontend/pp/cxx.h"
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -255,3 +262,5 @@ void Lexer::convert_into(Token &out, const pp::CxxToken *pieces, size_t count,
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

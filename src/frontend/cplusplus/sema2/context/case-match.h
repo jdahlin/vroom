@@ -4,7 +4,6 @@
  */
 #pragma once
 
-#include "common/constant-arithmetic.h"
 #include "context.h"
 
 namespace cplusplus::sema2

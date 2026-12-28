@@ -14,13 +14,24 @@
  * for that use's place, so constant evaluation and lowering see nothing
  * new.
  */
-#include "../basic/qualified-lookup.h"
-#include "source-location.h"
-#include "../../context/expression-nodes.h"
-#include "../basic/function-name.h"
-#include "../initialization/initialization.h"
-#include "../template/templates.h"
-#include "constant-expression.h"
+module;
+
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include <utility>
+
+module cplusplus;
+
+import :internal;
+import :rules_basic;
+import :rules_expression;
+import :context;
+import :rules_initialization;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -611,3 +622,5 @@ Checked SourceLocationRules::bind_constructor(Function constructor, Location at)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

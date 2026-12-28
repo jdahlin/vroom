@@ -2,11 +2,22 @@
  * vectors.cpp: vectors.h (ported from vir-build/vectors.cpp and
  * initialize.cpp).
  */
-#include "vectors.h"
-#include "x86-builtins.h"
+module;
 
-#include <bit>
+#include <algorithm>
+#include <array>
 #include <limits>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include <string_view>
+
+module cplusplus;
+
+import :internal;
+import :lower;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -1763,3 +1774,5 @@ bool Lowering::vector_passed_as(VectorType vector, bool atomic, bool result,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

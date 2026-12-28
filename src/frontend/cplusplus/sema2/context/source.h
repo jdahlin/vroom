@@ -6,24 +6,6 @@
  */
 #pragma once
 
-#include <string_view>
-
-#include <stddef.h>
-#include <stdint.h>
-#include <string.h>
-
-#include <array>
-
-#include "frontend/c/os-log.h"
-#include "../model/expression.h"
-#include "common/constant-arithmetic.h"
-#include "../model/constant-value.h"
-#include "common/int128.h"
-#include "../model/name.h"
-#include "../model/type.h"
-#include "frontend/cplusplus/syntax.h"
-#include "../syntax/syntax.h"
-
 namespace cplusplus::sema2
 {
 

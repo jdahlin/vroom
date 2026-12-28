@@ -1,20 +1,24 @@
 /*
  * diagnostics.cpp: the errors analysis reports, as clang prints one.
  */
-#include "diagnostics.h"
-#include "../storage/storage.h"
-#include "common/softfloat.h"
-
-#include "../model/class.h"
-#include "../model/enumeration.h"
-#include "../model/namespace.h"
-#include "../model/template.h"
+module;
 
 #include <array>
-#include <bit>
 #include <math.h>
+#include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <string_view>
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :model;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -987,3 +991,5 @@ void DiagnosticText::append_floating(double value, unsigned precision)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

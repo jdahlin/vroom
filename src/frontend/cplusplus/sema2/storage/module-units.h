@@ -6,12 +6,6 @@
  */
 #pragma once
 
-#include "../model/declaration.h"
-#include "../model/index.h"
-#include "frontend/cplusplus/hash-table.h"
-#include "frontend/cplusplus/module-imports.h"
-#include "frontend/cplusplus/owned.h"
-
 namespace cplusplus::sema2
 {
 

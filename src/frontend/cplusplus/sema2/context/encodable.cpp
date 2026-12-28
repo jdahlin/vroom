@@ -3,7 +3,16 @@
  * signature or constraint Mangler::type and Mangler::expression have a
  * production for ([abi:mangling-type], [abi:expressions]).
  */
-#include "encodable.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -381,3 +390,5 @@ bool encodable(const Context &context, Expression e)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -13,14 +13,19 @@
  * can compare them; how severe each one is follows clang's command line
  * (-W<group>, -Wno-<group>, -pedantic, -pedantic-errors, -Werror, -w).
  */
-#include <algorithm>
-#include "common/keep-extremum.h"
-#include <array>
-#include <stdio.h>
+module;
 
-#include "../cplusplus-internal.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include <utility>
 #include "diagnostic-groups.h"
-#include "frontend/cplusplus/print.h"
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -552,3 +557,5 @@ void DiagnosticConsumer::render(const DiagnosticMessage &message,
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

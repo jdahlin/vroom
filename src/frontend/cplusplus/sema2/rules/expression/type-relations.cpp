@@ -6,15 +6,22 @@
  * own initialization and assignment of stand-in operands (declval), its
  * errors trapped; what the analysis refuses, the trait refuses.
  */
-#include "expressions.h"
-#include "../../context/expression-nodes.h"
-#include "../../context/restore.h"
-#include "../../context/well-formed.h"
-#include "../class/class-completion.h"
-#include "../class/special-members.h"
-#include "../initialization/initialization.h"
-#include "../overload/implicit-conversion-sequence.h"
-#include "../template/templates.h"
+module;
+
+#include <array>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_expression;
+import :context;
+import :rules_class;
+import :rules_initialization;
+import :rules_overload;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -815,3 +822,5 @@ Analysed<bool> ExpressionRules::equality_comparable(Location at, Type type)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -9,11 +9,17 @@
  * the template itself) wrote it, and the arguments of the concept-id it
  * was reached through, in terms of the constrained template's parameters.
  */
+module;
 
-#include "templates.h"
-#include "constraint-order.h"
-#include "../../context/equivalence.h"
-#include "../../context/unexpanded.h"
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_template;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -506,3 +512,5 @@ bool ConstraintOrder::more_constrained(Function a, Function b)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

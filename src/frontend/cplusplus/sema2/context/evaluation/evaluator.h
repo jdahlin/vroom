@@ -147,7 +147,7 @@ struct EvaluationResult {
 };
 
 /* [impl.clang]: an object larger than this is not evaluated */
-static constexpr uint64_t object_size_limit = ConstantAddress::size_limit;
+inline constexpr uint64_t object_size_limit = ConstantAddress::size_limit;
 
 inline Type innermost_element(Type type)
 {

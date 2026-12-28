@@ -3,13 +3,18 @@
  * spells the character it designates, [lex.charset]/2) and the numbers the
  * pragma and feature handlers give a name.
  */
-#include <array>
-#include <stdio.h>
+module;
 
-#include "common/format.h"
-#include "../cplusplus-internal.h"
-#include "common/hash.h"
-#include "common/span.h"
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -135,3 +140,5 @@ uint32_t IdentifierTable::intern_written(const char *s, size_t n)
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

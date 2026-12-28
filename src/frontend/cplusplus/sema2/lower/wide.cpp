@@ -7,9 +7,17 @@
  * division and the floating-point conversions are compiler-rt's (libgcc's)
  * functions.
  */
-#include "lowering.h"
-#include "complex.h"
-#include "vectors.h"
+module;
+
+#include <array>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :lower;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -682,3 +690,5 @@ bool Lowering::wide_value(Expression e, Value at, FunctionBuilder &b)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

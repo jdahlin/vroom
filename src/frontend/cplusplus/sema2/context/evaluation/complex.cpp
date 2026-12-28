@@ -3,9 +3,17 @@
  * (evaluator.h).  A complex value is the address of an object of the
  * evaluation, its real part then its imaginary one.
  */
-#include "evaluator.h"
-#include "common/softfloat.h"
+module;
+
 #include <array>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -294,3 +302,5 @@ bool Evaluator::complex_parts(ConstantAddress place, Type type, Expression e,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

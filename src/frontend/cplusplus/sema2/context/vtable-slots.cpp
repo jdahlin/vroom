@@ -3,8 +3,16 @@
  * it extends ([abi:class-types] I), and the slots of its virtual functions
  * ([abi:vtable-components]).  Context records both.
  */
-#include "class-layout.h"
-#include "overriders.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -105,3 +113,5 @@ VtableSlots assign_vtable_slots(Context &context, Class defined)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

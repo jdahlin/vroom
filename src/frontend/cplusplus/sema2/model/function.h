@@ -10,7 +10,6 @@
 #include "statement.h"
 #include "iterator.h"
 #include "instantiation.h"
-#include "frontend/sema2-builtins.h"
 
 namespace cplusplus::sema2
 {
@@ -309,7 +308,11 @@ class ParameterList
        the presence or absence of the ellipsis ... is the function's
        parameter-type-list": the two lists are the same, and the implicit
        object parameters of the same cv-qualifiers and ref-qualifier */
-    friend bool operator==(ParameterList a, ParameterList b);
+    [[nodiscard]] bool same_as(ParameterList b) const;
+    friend bool operator==(ParameterList a, ParameterList b)
+    {
+        return a.same_as(b);
+    }
     /* the parameter-type-lists alone are ([over.load]/2.2, /2.3; with
        clang's enable_if conditions, which make overloads too) */
     [[nodiscard]] bool same_types(ParameterList b) const;

@@ -5,10 +5,17 @@
  * class's records that depend on them kept in step.  Whether a function
  * may be any of these is the clause rules' to decide.
  */
-#include "context.h"
-#include "lists.h"
+module;
 
-#include <algorithm>
+#include <stddef.h>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -526,3 +533,5 @@ void Function::set_member_initializers(
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

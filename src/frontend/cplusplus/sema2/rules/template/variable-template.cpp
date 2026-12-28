@@ -5,18 +5,19 @@
  * explicit instantiations ([temp.explicit]), and the specializations made
  * of them ([temp.inst]/7).
  */
-#include "../declaration/declarations.h"
-#include "../initialization/initialization.h"
-#include "specializations.h"
-#include "template-declaration.h"
-#include "unexpanded-packs.h"
-#include "../../context/expression-nodes.h"
-#include "../../context/specializations.h"
-#include "port/stack-guard.h"
-#include "templates.h"
-#include "../declaration/placeholder-deduction.h"
-#include "variable-template.h"
-#include "../declaration/variables.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_declaration;
+import :rules_initialization;
+import :rules_template;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -920,3 +921,5 @@ Checked TemplateRules::define_specialization(Variable used)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -37,8 +37,6 @@
  * clang's [[gnu::noreturn]] is part of its function types.
  */
 
-#include "frontend/cplusplus/print.h"
-
 #ifndef VCC_CPLUSPLUS_DUMP_DECLARATOR_CLAIMS_H
 #define VCC_CPLUSPLUS_DUMP_DECLARATOR_CLAIMS_H
 

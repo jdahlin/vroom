@@ -8,10 +8,18 @@
  *
  * The table of spellings is operator-or-punctuator.h.
  */
-#include <algorithm>
-#include "common/keep-extremum.h"
+module;
+
 #include <array>
-#include "../cplusplus-internal.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <utility>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -65,10 +73,11 @@ constexpr OpOrPuncIndex make_op_or_punc_index()
     return index;
 }
 
-constexpr OpOrPuncIndex op_or_punc_by_first_character = make_op_or_punc_index();
+static constexpr OpOrPuncIndex op_or_punc_by_first_character =
+    make_op_or_punc_index();
 
 /* scan_preprocessing_op_or_punc reads this many characters ahead */
-constexpr uint8_t op_or_punc_lookahead = 4;
+static constexpr uint8_t op_or_punc_lookahead = 4;
 static_assert(
     op_or_punc_by_first_character.longest <= op_or_punc_lookahead,
     "a spelling of operator-or-punctuator.h is longer than the scanner "
@@ -179,3 +188,5 @@ uint32_t Lexer::scan_preprocessing_op_or_punc(uint32_t at,
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

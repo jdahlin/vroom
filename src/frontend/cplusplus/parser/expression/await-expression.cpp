@@ -9,7 +9,15 @@
  * expression within the compound-statement of a function-body outside of a
  * handler": a semantic rule.
  */
-#include "../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -26,3 +34,5 @@ NodeIndex Parser::await_expression()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

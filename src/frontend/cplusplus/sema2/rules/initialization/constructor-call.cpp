@@ -2,20 +2,23 @@
  * constructor-call.cpp: [dcl.init]/17.6.2 and [over.match.ctor]: an object
  * of class type initialized by a constructor.
  */
-#include "../expression/source-location.h"
-#include "../overload/enable-if.h"
-#include "../overload/user-conversion.h"
-#include "../template/templates.h"
-#include "../expression/constant-expression.h"
-#include "initialization.h"
-#include "../../model/subobject-initializers.h"
-#include "../expression/expressions.h"
-#include "../../context/expression-nodes.h"
-#include "../class/access.h"
-#include "../class/special-members.h"
-#include "../overload/candidate-functions.h"
-#include "../overload/overload-resolution.h"
+module;
+
 #include <ranges>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_expression;
+import :rules_overload;
+import :rules_template;
+import :rules_initialization;
+import :model;
+import :context;
+import :rules_class;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -1406,3 +1409,5 @@ InitializationRules::default_initialize(SyntaxElement written, Location at,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

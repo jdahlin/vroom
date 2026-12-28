@@ -8,11 +8,6 @@
  */
 #pragma once
 
-#include <stdint.h>
-
-#include "common/hash.h"
-#include "../model/type.h"
-#include "frontend/cplusplus/hash-table.h"
 #include "table.h"
 
 namespace cplusplus::sema2

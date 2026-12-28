@@ -10,10 +10,20 @@
  * each operand is promoted to are formed: every other one converts the
  * operand worse, where one conversion function makes it.
  */
-#include "built-in-candidates.h"
-#include "../conversion/standard-conversions.h"
-#include "../template/templates.h"
-#include "best-choice.h"
+module;
+
+#include <initializer_list>
+#include <array>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_overload;
+import :rules_conversion;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -541,3 +551,5 @@ Analysed<Expression> BuiltInCandidates::converted(const Chosen &chosen,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

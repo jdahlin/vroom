@@ -17,7 +17,16 @@
  * after the derived class's own region; of another base nothing is known,
  * and a name not found in the class is unknown, as before.
  */
-#include "../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -331,3 +340,5 @@ NodeIndex Parser::class_or_decltype(ScopeIndex *region)
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

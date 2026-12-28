@@ -2,7 +2,18 @@
  * pointer.cpp: arithmetic on pointers and their comparison
  * ([expr.add], [expr.rel], [expr.eq]) (evaluator.h).
  */
-#include "evaluator.h"
+module;
+
+#include <algorithm>
+#include <array>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -436,3 +447,5 @@ Evaluated Evaluator::pointer_binary(Expression e, uint64_t left, uint64_t right)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

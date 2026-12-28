@@ -3,15 +3,8 @@
  */
 #pragma once
 
-#include "../../context/context.h"
-#include "../expression/constant-expression.h"
-#include "../overload/implicit-conversion-sequence.h"
-#include "../../syntax/syntax.h"
-
 namespace cplusplus::sema2
 {
-
-struct ConversionSequence;
 
 /* [dcl.init]/15: what copy-initialization initializes: a variable, a
    function's return object or a parameter from a call's argument, which
@@ -83,9 +76,6 @@ struct ListCursor {
         return list.argument(next);
     }
 };
-
-class OverloadResolution;
-struct ViableConversion;
 
 /* [over.match.copy], [over.match.list]/1.1: the constructors of one argument
    that are candidates */

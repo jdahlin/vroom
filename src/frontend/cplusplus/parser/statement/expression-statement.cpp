@@ -7,6 +7,15 @@
  * [stmt.expr]/1: "An expression statement with the expression missing is
  * called a null statement."
  */
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 #include "ambiguity-resolution.h"
 
 namespace cplusplus
@@ -30,3 +39,5 @@ NodeIndex Parser::expression_statement()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

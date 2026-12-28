@@ -4,22 +4,10 @@
  */
 #pragma once
 
-#include "frontend/cplusplus/prefix-fact.h"
-#include "../model/source-location.h"
-
-#include "../model/class.h"
-#include "../model/closure.h"
-#include "../model/enumeration.h"
-#include "../model/function.h"
-#include "../model/namespace.h"
-#include "../model/template.h"
-#include "../model/variable.h"
-#include "frontend/cplusplus/hash-table.h"
 #include "module-units.h"
 #include "type-interner.h"
 #include "table.h"
 #include "wide-constants.h"
-#include "common/fail.h"
 
 namespace cplusplus::sema2
 {

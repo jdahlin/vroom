@@ -4,9 +4,18 @@
  * frame, as clang's: the resume function, null once the coroutine is done, the destroy
  * function, then the promise at its own alignment.
  */
-#include <algorithm>
+module;
 
-#include "lowering.h"
+#include <algorithm>
+#include <stdint.h>
+#include <string.h>
+
+module cplusplus;
+
+import :internal;
+import :lower;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -87,3 +96,5 @@ Value Lowering::coroutine_builtin(Expression e, BuiltinId which,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

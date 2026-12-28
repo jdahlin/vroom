@@ -2,23 +2,23 @@
  * variables.cpp: [dcl.pre]/11, [dcl.init] the variable an object declaration
  * declares and its initializer.
  */
-#include "../template/template-declaration.h"
-#include "../template/unexpanded-packs.h"
-#include "../basic/linkage.h"
-#include "cleanup-attribute.h"
-#include "placeholder-deduction.h"
-#include "variables.h"
-#include "../class/abstract-classes.h"
-#include "declarations.h"
-#include "../../context/expression-nodes.h"
-#include "../template/templates.h"
-#include "../basic/main-function.h"
-#include "../initialization/initialization.h"
-#include "../class/access.h"
-#include "../../context/expression-nodes.h"
-#include "../../context/restore.h"
-#include "frontend/assembly-constraint.h"
-#include "frontend/cplusplus/owned.h"
+module;
+
+#include <algorithm>
+#include <stddef.h>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_template;
+import :rules_basic;
+import :rules_declaration;
+import :rules_class;
+import :context;
+import :rules_initialization;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -1320,3 +1320,5 @@ VariableRules::variable_redeclaration(SyntaxElement id, Variable earlier,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -4,16 +4,23 @@
  *     expression-statement:
  *         expression_opt ;
  */
-#include "../template/unexpanded-packs.h"
-#include "../../context/statement-nodes.h"
-#include "statements.h"
-#include "../basic/qualified-lookup.h"
-#include "../../syntax/packs.h"
-#include "../template/templates.h"
-#include "../../context/expression-nodes.h"
-#include "../expression/expressions.h"
-#include "../initialization/initialization.h"
-#include "../overload/overloaded-address.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_template;
+import :context;
+import :rules_statement;
+import :rules_basic;
+import :syntax;
+import :rules_expression;
+import :rules_initialization;
+import :rules_overload;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -233,3 +240,5 @@ StatementRules::comparison_statement(syntax::SimpleDeclaration written)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

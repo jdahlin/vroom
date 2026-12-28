@@ -6,7 +6,16 @@
  *         unnamed-namespace-definition
  *         nested-namespace-definition
  */
-#include "declarations.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_declaration;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -165,3 +174,5 @@ void DeclarationRules::namespace_body(
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

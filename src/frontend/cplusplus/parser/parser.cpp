@@ -3,9 +3,19 @@
  * function builds its node, tentative parsing, and the scaffolding for the
  * parts of the grammar that are not written yet (doc/PLAN-cxx-parse.md).
  */
+module;
+
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 #include <string_view>
-#include "../cplusplus-internal.h"
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 #include "../lexer/keyword.h"
 #include "ext/extension-keywords.h"
 
@@ -906,3 +916,5 @@ NodeIndex Parser::unparsed_group()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

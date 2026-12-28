@@ -2,7 +2,14 @@
  * abstract-classes.cpp: [class.abstract] Abstract classes, see
  * abstract-classes.h.
  */
-#include "abstract-classes.h"
+module;
+
+module cplusplus;
+
+import :internal;
+import :rules_class;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -48,3 +55,5 @@ Checked not_abstract(Context &context, Location at, Type type, AbstractUse use)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

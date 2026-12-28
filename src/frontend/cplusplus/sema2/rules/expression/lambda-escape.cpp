@@ -1,9 +1,15 @@
 /*
  * lambda-escape.cpp: [impl.vcc] -Wlambda-escape (lambda-escape.h).
  */
-#include "lambda-escape.h"
-#include "../../model/closure.h"
-#include "../../model/index-set.h"
+module;
+
+module cplusplus;
+
+import :internal;
+import :rules_expression;
+import :model;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -112,3 +118,5 @@ void LambdaEscapes::converted(Location at, Type from, Type to)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

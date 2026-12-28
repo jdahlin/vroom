@@ -15,6 +15,15 @@
  * constexpr P0292R2's; before them both are [ext.clang] clang's extensions,
  * P9's, as is P1938R3's if consteval (C++23).
  */
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 #include "ambiguity-resolution.h"
 
 namespace cplusplus
@@ -98,3 +107,5 @@ NodeIndex Parser::selection_statement()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

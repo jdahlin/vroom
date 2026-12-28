@@ -2,9 +2,17 @@
  * specialization-keys.cpp: the specializations by template and arguments
  * (specialization-keys.h).
  */
-#include "common/hash.h"
-#include "specialization-keys.h"
+module;
+
+#include <stdint.h>
 #include <string.h>
+
+module cplusplus;
+
+import :internal;
+import :model;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -108,3 +116,5 @@ SpecializationKeys::add(Storage &storage, DeclarationIndex of,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

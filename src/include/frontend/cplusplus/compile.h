@@ -9,10 +9,6 @@
 #include "frontend/cplusplus/prefix-fact.h"
 #include "frontend/cplusplus/c-front-end.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 struct CplusplusCompileOptions {
     const char *path; /* the main file, as the command line names it */
     /* the main file's bytes when it is not read from path (standard input,
@@ -81,9 +77,6 @@ void cplusplus_feature_checks(pp::Opts *o, bool gnu,
 int cplusplus_compile(const struct CplusplusCompileOptions *o, pp::Context *p,
                       const cc::Options *co);
 
-#ifdef __cplusplus
-}
-
 namespace cplusplus
 {
 
@@ -102,6 +95,5 @@ int compile_pipeline(const CplusplusCompileOptions *o, pp::Context *p,
                      const cc::Options *co);
 
 } // namespace cplusplus
-#endif
 
 #endif

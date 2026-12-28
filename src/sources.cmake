@@ -46,7 +46,19 @@ set(cc_interface_SRC frontend/c/cc.cppm frontend/c/internal.cppm)
 set(codegen_interface_SRC codegen/codegen.cppm codegen/internal.cppm codegen/walk/walk.cppm codegen/vir/builder.cppm
   arch/x64/codegen/x64.cppm arch/a64/vir/a64_lowering.cppm arch/x64/vir/x64_lowering.cppm
   arch/wasm/vir/wasm_lowering.cppm)
-set(interface_SRC ${cc_interface_SRC} ${codegen_interface_SRC} ${driver_interface_SRC} ${diag_interface_SRC} ${pp_interface_SRC} ${obj_interface_SRC} ${as_interface_SRC} ${ld_interface_SRC} ${vir_interface_SRC})
+set(cplusplus_interface_SRC frontend/cplusplus/cplusplus.cppm frontend/cplusplus/internal.cppm
+  frontend/cplusplus/sema2/syntax/syntax.cppm frontend/cplusplus/sema2/model.cppm frontend/cplusplus/sema2/context/context.cppm
+  frontend/cplusplus/sema2/rules/basic/rules_basic.cppm
+  frontend/cplusplus/sema2/rules/declaration/rules_declaration.cppm
+  frontend/cplusplus/sema2/rules/expression/rules_expression.cppm
+  frontend/cplusplus/sema2/rules/conversion/rules_conversion.cppm
+  frontend/cplusplus/sema2/rules/template/rules_template.cppm frontend/cplusplus/sema2/rules/class/rules_class.cppm
+  frontend/cplusplus/sema2/rules/overload/rules_overload.cppm
+  frontend/cplusplus/sema2/rules/initialization/rules_initialization.cppm
+  frontend/cplusplus/sema2/rules/module/rules_module.cppm
+  frontend/cplusplus/sema2/rules/statement/rules_statement.cppm frontend/cplusplus/sema2/lower/lower.cppm
+  frontend/cplusplus/sema2/sema2.cppm)
+set(interface_SRC ${cplusplus_interface_SRC} ${cc_interface_SRC} ${codegen_interface_SRC} ${driver_interface_SRC} ${diag_interface_SRC} ${pp_interface_SRC} ${obj_interface_SRC} ${as_interface_SRC} ${ld_interface_SRC} ${vir_interface_SRC})
 vcc_glob(vir_pass vir/pass/*.cpp)
 set(vir_SRC vir/opcode-table.cpp vir/vir.cpp vir/print.cpp vir/parse.cpp vir/verify.cpp
   vir/slot-colouring.cpp vir/coroutine.cpp vir/facts.cpp vir/layout.cpp vir/loops.cpp vir/compact.cpp vir/dead-values.cpp vir/alias.cpp vir/edit.cpp vir/inline.cpp vir/known-bits.cpp vir/byte-shuffle.cpp vir/interpret.cpp vir/pass-list.cpp ${vir_pass})
@@ -83,8 +95,6 @@ foreach(g frontend/cplusplus/*/*.cpp frontend/cplusplus/parser/*/*.cpp
   vcc_glob(part ${g})
   list(APPEND cplusplus_SRC ${part})
 endforeach()
-vcc_glob(cplusplus_importers_SRC frontend/cplusplus/sema2/lower/*.cpp)
-list(APPEND cplusplus_importers_SRC frontend/cplusplus/sema2/sema2.cpp)
 vcc_glob(rust_SRC frontend/rust/*.cpp)
 # the ELF linker's parts, in the order ld/ld.cpp includes them
 file(STRINGS "${SRC}/ld/ld.cpp" ld_includes REGEX "^#include \"[^\"]*\\.cpp\"$")

@@ -4,12 +4,22 @@
  * gotos ([stmt.label], [stmt.goto]), loops ([stmt.iter]) and switches
  * ([stmt.switch]).
  */
-#include "lowering.h"
+module;
 
 #include <algorithm>
 #include <ranges>
-#include "../context/case-match.h"
-#include "../context/restore.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include "common/fail.h"
+
+module cplusplus;
+
+import :internal;
+import :lower;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -602,3 +612,5 @@ void Lowering::substatement(Statement s, FunctionBuilder &b)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

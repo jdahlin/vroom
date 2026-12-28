@@ -1,30 +1,26 @@
 /*
  * initialization.cpp: [dcl.init] Initializers.
  */
-#include "initialization.h"
-#include "../template/class-deduction.h"
-#include "../../context/well-formed.h"
-#include "../class/special-members.h"
-#include "../expression/lambda.h"
-#include "../template/templates.h"
-#include "../../context/expression-nodes.h"
-#include "../class/access.h"
-#include "../conversion/standard-conversions.h"
-#include "../conversion/composite-types.h"
-#include "../expression/constant-expression.h"
-#include "../expression/expressions.h"
-#include "../expression/literal-type.h"
-#include "../../context/restore.h"
-#include "../overload/user-conversion.h"
-#include "../overload/implicit-conversion-sequence.h"
-#include "../overload/overloaded-address.h"
+module;
 
-#include "port/stack-guard.h"
 #include <array>
-#include <bit>
 #include <math.h>
-#include <stdio.h>
 #include <ranges>
+#include <stdint.h>
+#include <stdio.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_initialization;
+import :rules_template;
+import :context;
+import :rules_class;
+import :rules_expression;
+import :rules_conversion;
+import :rules_overload;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -2380,3 +2376,5 @@ Checked InitializationRules::initializers_known(Location at, Type type)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

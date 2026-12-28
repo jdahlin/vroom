@@ -24,7 +24,16 @@
  *
  * namespace-body passes its declaration-seq through.
  */
-#include "../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -290,3 +299,5 @@ NodeIndex Parser::linkage_specification()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

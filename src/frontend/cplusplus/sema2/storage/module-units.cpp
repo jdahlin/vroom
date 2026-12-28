@@ -1,7 +1,17 @@
 /*
  * module-units.cpp: see module-units.h.
  */
-#include "storage.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :model;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -266,3 +276,5 @@ bool Storage::seen_from(ModuleUnitNumber from, DeclarationIndex at) const
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

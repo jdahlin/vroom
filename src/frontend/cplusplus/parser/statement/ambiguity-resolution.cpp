@@ -3,6 +3,15 @@
  * can be by its first tokens.  How the two readings are then tried is
  * ambiguity-resolution.h's.
  */
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 #include "ambiguity-resolution.h"
 
 namespace cplusplus
@@ -261,3 +270,5 @@ bool Parser::call_of_undeclared_name(unsigned ahead)
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

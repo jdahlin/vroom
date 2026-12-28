@@ -8,20 +8,6 @@
  */
 #pragma once
 
-#include <array>
-#include <stddef.h>
-#include <stdint.h>
-#include <string.h>
-
-#include "codegen/gen.h"
-#include "codegen/lane-operations.h"
-#include "codegen/x86-stencil.h"
-#include "common/bytes.h"
-#include "frontend/c/cc.h"
-#include "frontend/cplusplus/optional.h"
-#include "frontend/cplusplus/owned.h"
-#include "../model/declaration.h"
-
 namespace cc
 {
 struct Unit;

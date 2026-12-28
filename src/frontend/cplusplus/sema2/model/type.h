@@ -9,10 +9,6 @@
  */
 #pragma once
 
-#include <array>
-#include "common/hash.h"
-#include "frontend/cplusplus/cplusplus.h"
-#include "frontend/cplusplus/optional.h"
 #include "declaration.h"
 #include "iterator.h"
 

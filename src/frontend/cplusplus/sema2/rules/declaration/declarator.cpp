@@ -15,26 +15,28 @@
  *
  * ([dcl.meaning] is the meaning of a declarator)
  */
-#include "../class/deferred-members.h"
-#include "../template/unexpanded-packs.h"
-#include "../../syntax/packs.h"
-#include "../class/abstract-classes.h"
-#include "../class/conversion-functions.h"
-#include "../class/local-class.h"
-#include "../overload/enable-if.h"
-#include "declarations.h"
-#include "../../syntax/lambda-expression.h"
-#include "../template/implied-checks.h"
-#include "../template/templates.h"
-#include "../../context/evaluation/evaluator.h"
-#include "../../context/unexpanded.h"
-#include "../../context/expression-nodes.h"
-#include "../expression/expressions.h"
-#include "../basic/name-lookup.h"
-#include "../basic/qualified-lookup.h"
-#include "../../model/namespace.h"
-#include "../conversion/standard-conversions.h"
-#include "../initialization/initialization.h"
+module;
+
+#include <array>
+#include <stdint.h>
+#include <utility>
+
+module cplusplus;
+
+import :internal;
+import :rules_class;
+import :rules_template;
+import :syntax;
+import :rules_overload;
+import :rules_declaration;
+import :context;
+import :rules_expression;
+import :rules_basic;
+import :model;
+import :rules_conversion;
+import :rules_initialization;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -2860,3 +2862,5 @@ Failed DeclarationRules::names_no_function(SyntaxElement id, Name name,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -13,18 +13,23 @@
  * Not analysed: thread_local; with static storage duration, /1's array
  * copied and /4's variables; a bit-field bound.
  */
-#include "declarations.h"
-#include "../basic/qualified-lookup.h"
-#include "../class/access.h"
-#include "../expression/expressions.h"
-#include "../initialization/initialization.h"
-#include "../template/templates.h"
-#include "../../context/expression-nodes.h"
-#include "../../context/specializations.h"
-#include "placeholder-deduction.h"
-#include "structured-binding.h"
-#include "variables.h"
+module;
+
 #include <array>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_declaration;
+import :rules_basic;
+import :rules_class;
+import :rules_expression;
+import :rules_initialization;
+import :rules_template;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -904,3 +909,5 @@ StructuredBindingRules::bind_tuple_element(Variable e, Type type,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

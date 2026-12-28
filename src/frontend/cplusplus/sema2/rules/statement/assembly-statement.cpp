@@ -3,16 +3,22 @@
  * Language with C) an asm statement, whose operands the template names.
  * Whether an operand suits its constraint is the lowering's to say.
  */
-#include "../../context/statement-nodes.h"
-#include "assembly-checks.h"
-#include "statements.h"
-#include "../../model/class.h"
-#include "../expression/expressions.h"
-#include "../initialization/initialization.h"
-#include "frontend/assembly-constraint.h"
-#include "frontend/cplusplus/owned.h"
+module;
 
+#include <stddef.h>
+#include <stdint.h>
 #include <string.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :rules_statement;
+import :model;
+import :rules_expression;
+import :rules_initialization;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -331,3 +337,5 @@ StatementRules::assembly(Location at, const AssemblyForm &form,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -19,19 +19,25 @@
  * instance-bindings.cpp (what a pattern's declaration is in the
  * instantiation).
  */
-#include "../expression/source-location.h"
-#include "../../context/specializations.h"
-#include "templates.h"
-#include "../expression/lambda.h"
-#include "../../context/expression-nodes.h"
-#include "../conversion/standard-conversions.h"
-#include "../basic/qualified-lookup.h"
-#include "../declaration/declarations.h"
-#include "../expression/constant-expression.h"
-#include "../expression/expressions.h"
-#include "../initialization/initialization.h"
-#include "../overload/overloaded-address.h"
-#include "../statement/statements.h"
+module;
+
+#include <stdint.h>
+#include "common/fail.h"
+
+module cplusplus;
+
+import :internal;
+import :rules_expression;
+import :context;
+import :rules_template;
+import :rules_conversion;
+import :rules_basic;
+import :rules_declaration;
+import :rules_initialization;
+import :rules_overload;
+import :rules_statement;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -1265,3 +1271,5 @@ Analysed<Expression> Substitution::of_substituted_operands(Expression pattern)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

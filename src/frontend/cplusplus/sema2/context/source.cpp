@@ -1,23 +1,25 @@
 /*
  * source.cpp: the translation unit as written: the lexer's answers.
  */
-#include "common/format.h"
-#include "source.h"
-#include "../storage/storage.h"
-#include "../syntax/syntax.h"
+module;
 
-#include "../../cplusplus-internal.h"
-
-#include "common/constant-arithmetic.h"
-#include "common/softfloat.h"
+#include <algorithm>
+#include <array>
 #include <bit>
 #include <math.h>
-
-#include <array>
+#include <stddef.h>
+#include <stdint.h>
 #include <string.h>
+#include <string_view>
 
-#include "common/buffer.h"
-#include "frontend/assembly-constraint.h"
+module cplusplus;
+
+import :context;
+import :model;
+import :syntax;
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -1000,3 +1002,5 @@ CheckedSpan<const Name> SourceReader::preferred_names()
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

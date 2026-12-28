@@ -11,7 +11,15 @@
  *     clang-convertvector-expression:
  *         __builtin_convertvector ( assignment-expression , type-id )
  */
-#include "../../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -39,3 +47,5 @@ NodeIndex Parser::clang_convertvector_expression()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

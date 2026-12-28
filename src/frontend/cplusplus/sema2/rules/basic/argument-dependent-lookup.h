@@ -7,7 +7,6 @@
  */
 #pragma once
 
-#include "../../context/context.h"
 #include "name-lookup.h"
 
 namespace cplusplus::sema2
@@ -90,7 +89,7 @@ class ArgumentDependentLookup
     /* when the compile is watched: those of `namespaces` that no base class
        is needed for, and the classes whose bases gave the others */
     DirectScopes direct;
-    OwnedArray<Class> derived;
+    OwnedArray<Class> derived{};
     /* the classes associated with their bases, the specializations with
        their template arguments, and the function types with theirs */
     IndexSet<DeclarationIndex> with_bases;
@@ -112,7 +111,7 @@ class ArgumentDependentLookup
     /* the declarations of X (from the first one of Y on: `compared`) and
        those found; of them the ones with C language linkage */
     IndexSet<DeclarationIndex> met;
-    OwnedArray<Declaration> c_language;
+    OwnedArray<Declaration> c_language{};
     bool compared = false;
     /* of an associated class searched now, the next friend to look at */
     Optional<Class> befriending;

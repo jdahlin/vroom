@@ -95,8 +95,8 @@ vcc_cxx_module(driver USERS mod_driver)
 vcc_cxx_module(ld USERS ld_parts ld_main)
 vcc_cxx_module(cc USERS mod_cc)
 vcc_cxx_module(codegen USERS mod_codegen)
-vcc_cxx_module(vir USERS virtest_files viralloc_main mod_gen mod_codegen_importers mod_cplusplus_importers
-  mod_rust)
+vcc_cxx_module(cplusplus USERS mod_cplusplus)
+vcc_cxx_module(vir USERS virtest_files viralloc_main mod_gen mod_codegen_importers mod_rust)
 if(TARGET vtest_vir)
   vcc_cxx_module_users(vir vtest_vir)
 endif()
@@ -142,7 +142,9 @@ vcc_objects(command_lines_test_main SOURCES test/driver/command-lines-test.cpp)
 vcc_tool(command-lines-test HOST_LIBS OBJECTS command_lines_test_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
   LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
 # sema2-model-test: sema2's storage checks that only a failing program reaches
-vcc_objects(sema2_model_test_main SOURCES test/cxx/sema2-model-test.cpp FLAGS -fno-rtti)
+vcc_objects(sema2_model_test_main SOURCES test/cxx/sema2-model-test.cpp
+  test/cxx/sema2-model-test-main.cpp FLAGS -fno-rtti)
+vcc_cxx_module_users(cplusplus sema2_model_test_main)
 vcc_tool(sema2-model-test HOST_LIBS OBJECTS sema2_model_test_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
   LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
 # task-test: the unit test of port/task.cpp

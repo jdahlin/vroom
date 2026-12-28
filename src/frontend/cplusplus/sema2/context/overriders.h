@@ -7,10 +7,6 @@
  */
 #pragma once
 
-#include "../model/class.h"
-#include "../model/function.h"
-#include "../model/index-set.h"
-
 namespace cplusplus::sema2
 {
 

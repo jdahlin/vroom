@@ -9,19 +9,23 @@
  * A (its packs: pack-deduction.cpp).  Not yet: a braced list, an overload
  * set as an argument.
  */
-#include "class-deduction.h"
-#include "templates.h"
-#include "constraint-order.h"
-#include "../declaration/declarations.h"
-#include "../overload/implicit-conversion-sequence.h"
-#include "../overload/overloaded-address.h"
-#include "../overload/user-conversion.h"
-#include "../class/access.h"
+module;
+
+#include <algorithm>
+#include <stddef.h>
+#include <stdint.h>
 #include <string.h>
-#include "../../context/equivalence.h"
-#include "../../context/specializations.h"
-#include "../../context/unexpanded.h"
-#include "../declaration/operator-function.h"
+
+module cplusplus;
+
+import :internal;
+import :rules_template;
+import :rules_declaration;
+import :rules_overload;
+import :rules_class;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -2162,3 +2166,5 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

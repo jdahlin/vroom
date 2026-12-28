@@ -15,7 +15,6 @@
 #pragma once
 
 #include "staged-node.h"
-#include <ranges>
 
 namespace cplusplus::sema2
 {

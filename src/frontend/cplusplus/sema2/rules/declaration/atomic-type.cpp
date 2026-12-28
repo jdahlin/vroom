@@ -5,10 +5,16 @@
  * type, an atomic type, or a qualified type", and clang's trivially copyable
  * classes).
  */
-#include "atomic-type.h"
-#include "declarations.h"
-#include "../class/special-members.h"
-#include "../template/templates.h"
+module;
+
+module cplusplus;
+
+import :internal;
+import :rules_declaration;
+import :rules_class;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -89,3 +95,5 @@ Analysed<Type> DeclarationRules::atomic_qualified(SyntaxElement written,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

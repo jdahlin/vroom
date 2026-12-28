@@ -1,10 +1,18 @@
 /*
  * bit-cast.cpp: [bit.cast] __builtin_bit_cast in a constant expression.
  */
-#include "../../model/class.h"
-#include "../context.h"
-#include "evaluator.h"
-#include "subobject.h"
+module;
+
+#include <stdint.h>
+#include <string.h>
+
+module cplusplus;
+
+import :internal;
+import :model;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -230,3 +238,5 @@ bool Evaluator::bit_cast(ConstantAddress place, Expression e)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -14,45 +14,27 @@
  * instantiation is analysed in the template's own scope, not the
  * user's.
  */
-#include "template-declaration.h"
-#include "../declaration/operator-function.h"
-#include "../class/virtual-functions.h"
-#include "../basic/linkage.h"
-#include "../class/anonymous-unions.h"
-#include "../class/base-classes.h"
-#include "../class/bit-fields.h"
-#include "../class/class-completion.h"
-#include "../expression/source-location.h"
-#include "../basic/allocation-functions.h"
-#include "../class/classes.h"
-#include "../class/constructor-initializer.h"
-#include "../class/defaulted-comparison.h"
-#include "../class/abstract-classes.h"
-#include "../class/friends.h"
-#include "../class/local-class.h"
-#include "../class/access.h"
-#include "../declaration/attributes.h"
-#include "../declaration/coroutine-definition.h"
-#include "../declaration/declarations.h"
-#include "port/stack-guard.h"
-#include "templates.h"
-#include "../expression/lambda.h"
-#include "../../context/specializations.h"
-#include "../../context/overriders.h"
-#include "../../context/expression-nodes.h"
-#include "../class/special-members.h"
-#include "../declaration/declarations.h"
-#include "../initialization/initialization.h"
-#include "../statement/statements.h"
-#include "../expression/constant-expression.h"
-#include "../declaration/enumerators.h"
-#include "../declaration/function-definition.h"
-#include "../declaration/placeholder-deduction.h"
-#include "../declaration/static-assert.h"
-#include "../declaration/using-declaration.h"
-#include "../declaration/variables.h"
+module;
 
+#include <ranges>
 #include <algorithm>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_template;
+import :rules_declaration;
+import :rules_class;
+import :rules_basic;
+import :rules_expression;
+import :context;
+import :rules_initialization;
+import :rules_statement;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -3874,3 +3856,5 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -18,13 +18,20 @@
  * spelling is a keyword; keyword_status() is clang's reading of them
  * (IdentifierTable.cpp, getKeywordStatus).
  */
-#include <algorithm>
-#include "common/hash-table.h"
-#include "common/keep-extremum.h"
+module;
+
 #include <array>
-#include "../cplusplus-internal.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include <string_view>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 #include "keyword.h"
-#include "common/span.h"
 
 namespace cplusplus
 {
@@ -32,7 +39,8 @@ namespace cplusplus
 namespace
 {
 
-constexpr int keyword_count = static_cast<int>(keyword_descriptions.size());
+static constexpr int keyword_count =
+    static_cast<int>(keyword_descriptions.size());
 
 /* the table's entry of a keyword's id */
 constexpr const KeywordDescription &description_of(int keyword)
@@ -52,7 +60,7 @@ constexpr common::FixedHashIndex<1024> make_keyword_index()
     return index;
 }
 
-constexpr auto keyword_index = make_keyword_index();
+static constexpr auto keyword_index = make_keyword_index();
 
 /* the entry of the keyword table spelled so (-1: none) */
 int keyword_spelled(const char *spelling, size_t length)
@@ -194,3 +202,5 @@ bool keyword_is_alternative_representation(int keyword,
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

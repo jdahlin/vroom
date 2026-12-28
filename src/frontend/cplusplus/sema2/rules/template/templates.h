@@ -15,11 +15,6 @@
  */
 #pragma once
 
-#include "../../context/context.h"
-#include "../../context/equivalence.h"
-#include "../../context/unexpanded.h"
-#include "../expression/expressions.h"
-
 namespace cplusplus::sema2
 {
 
@@ -30,7 +25,6 @@ namespace cplusplus::sema2
 void template_argument_items(SyntaxElement list,
                              ScratchFrame<SyntaxElement> *written);
 
-class DecltypeOperand;
 class Substitution;
 
 /* a substitution's result: none, invalid with the arguments
@@ -1357,7 +1351,7 @@ class Substitution
         uint32_t count = 0;
     };
     OwnedArray<PackBinding> packs;
-    OwnedArray<Declaration> pack_variables;
+    OwnedArray<Declaration> pack_variables{};
     struct Instance {
         Class pattern, instance;
     };

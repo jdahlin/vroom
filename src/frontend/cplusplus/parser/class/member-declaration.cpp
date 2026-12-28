@@ -40,7 +40,17 @@
  * class's first pass, so each member-specification is read twice, not once
  * per enclosing class.
  */
-#include "../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -881,3 +891,5 @@ NodeIndex Parser::member_declarator(const DeclSpecifierFacts &specifiers,
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

@@ -15,8 +15,16 @@
  * their parameters' scopes and which names depend on a parameter
  * (doc/PLAN-cxx-parse.md lists what each step adds).
  */
-#include "common/hash.h"
-#include "../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -940,3 +948,5 @@ NameKind DeclaredNames::lookup_qualified(ScopeIndex in, uint32_t name,
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

@@ -19,7 +19,16 @@
  *         decl-specifier attribute-specifier-seq_opt
  *         decl-specifier decl-specifier-seq
  */
-#include "../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -1633,3 +1642,5 @@ NodeIndex Parser::decltype_specifier()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

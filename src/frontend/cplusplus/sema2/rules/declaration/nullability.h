@@ -8,8 +8,6 @@
 #ifndef VCC_FRONTEND_CPLUSPLUS_SEMA2_RULES_DECLARATION_NULLABILITY_H
 #define VCC_FRONTEND_CPLUSPLUS_SEMA2_RULES_DECLARATION_NULLABILITY_H
 
-#include "../../context/context.h"
-
 namespace cplusplus::sema2
 {
 

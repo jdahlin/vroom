@@ -100,11 +100,20 @@ class CountedHeap : public port::PageSnapshots
     }
 };
 
-using common::check_element;
-using common::CheckedSpan;
-using common::OwnedPlacement;
-using common::relocatable_record;
-using common::table_slot;
+/* common's, by definitions of this namespace: of a using-declaration in a module's interface and in :internal, GCC 14
+   finds two and cl none */
+constexpr void check_element(bool there)
+{
+    common::check_element(there);
+}
+template <typename T> using CheckedSpan = common::CheckedSpan<T>;
+using OwnedPlacement = common::OwnedPlacement;
+template <typename T>
+inline constexpr bool relocatable_record = common::relocatable_record<T>;
+inline size_t table_slot(size_t i)
+{
+    return common::table_slot(i);
+}
 
 template <typename T, typename Index = size_t>
 using OwnedArray = common::OwnedArray<T, Index, CountedHeap>;

@@ -5,13 +5,20 @@
  *         declaration-seq_opt
  *         global-module-fragment_opt module-declaration declaration-seq_opt private-module-fragment_opt
  */
-#include "../declaration/symbol-pragmas.h"
-#include "../expression/constant-expression.h"
-#include "../module/modules.h"
-#include "linkage.h"
-#include "translation-unit.h"
-#include "../declaration/declarations.h"
-#include "../template/templates.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_declaration;
+import :rules_expression;
+import :rules_module;
+import :rules_basic;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -106,3 +113,5 @@ void end_of_translation_unit(Context &context)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

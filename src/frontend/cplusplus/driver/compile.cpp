@@ -1,7 +1,25 @@
 /* compile.cpp: one C++ translation unit for the driver (parse, analyse, lower, write). */
+module;
+
 #include <array>
-#include <string_view>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <string_view>
+#include "codegen/emit.h"
+#include "port/fd.h"
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :sema2;
+
+extern "C++" {
+#include "../dump/dump.h"
+
 /*
  * compile.cpp: one C++ translation unit for the driver
  * (include/frontend/cplusplus/compile.h).
@@ -15,16 +33,6 @@
  * front end reads the file, and its developer outputs (-fcxx-dump=,
  * dump/dump.h), it reads itself from o->arguments.
  */
-#include "port/fd.h"
-#include "common/format.h"
-#include "../cplusplus-internal.h"
-#include "../dump/dump.h"
-#include "codegen/emit.h"
-#include "frontend/cplusplus/compile.h"
-#include "../sema2/sema2.h"
-#include "common/span.h"
-#include "frontend/cplusplus/print.h"
-#include "port/reserve.h"
 
 namespace cplusplus
 {
@@ -1043,3 +1051,5 @@ int cplusplus_compile(const CplusplusCompileOptions *o, pp::Context *p,
 {
     return cplusplus::compile_pipeline(o, p, co);
 }
+
+} // extern "C++"

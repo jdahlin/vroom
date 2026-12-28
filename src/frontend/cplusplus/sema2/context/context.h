@@ -6,30 +6,14 @@
  */
 #pragma once
 
-#include "../model/source-location.h"
-
-#include <array>
-
 #include "evaluation/memory.h"
-#include "../model/class.h"
-#include "../model/enumeration.h"
-#include "../model/function.h"
-#include "../model/index-set.h"
-#include "../model/namespace.h"
-#include "../model/lookup.h"
-#include "../model/scope.h"
-#include "../model/variable.h"
-#include "../storage/storage.h"
 #include "analysed.h"
 #include "block-entities.h"
 #include "diagnostics.h"
 #include "list-conversions.h"
-#include "../storage/member-pointer-value.h"
 #include "measurement.h"
 #include "restore.h"
 #include "source.h"
-#include "frontend/cplusplus/syntax.h"
-#include "frontend/wasm-builtins.h"
 
 namespace cplusplus::sema2
 {
@@ -1278,7 +1262,7 @@ class Context : public Diagnostics
     /* [abi:non-trivial-parameters]: the classes passed or returned that
        were not complete yet: how each is passed is settled once it is, at
        the latest before the lowering asks */
-    OwnedArray<Class> unsettled_passing;
+    OwnedArray<Class> unsettled_passing{};
     /* ... `c` among them, once */
     void settle_passing_later(Class c);
     /* [temp.res]/8: a template's definition is being analysed, whose types
@@ -2483,7 +2467,7 @@ class Context : public Diagnostics
         }
         uint64_t generations = 0;
         uint32_t findings = 0;
-        std::array<Entry, count> entries;
+        std::array<Entry, count> entries{};
     };
     SubstitutedTypes substituted_types;
     /* the limit of a lookup in a namespace: `before` (the point a dependent
@@ -2956,11 +2940,11 @@ class Context : public Diagnostics
     Optional<Type> object;
     Optional<Class> va_list_class;
     /* (in step with BuiltinTemplate) */
-    std::array<Optional<Template>, builtin_template_count> builtin_templates;
+    std::array<Optional<Template>, builtin_template_count> builtin_templates{};
     /* (in step with builtin_table) */
     std::array<Optional<Function>, builtin_table.size() + x86_builtin_count +
                                        frontend::wasm_builtins.size()>
-        builtin_functions;
+        builtin_functions{};
     LibraryNames library_names_made;
     bool library_names_known = false;
     /* (a custom-checked builtin's further signatures) */

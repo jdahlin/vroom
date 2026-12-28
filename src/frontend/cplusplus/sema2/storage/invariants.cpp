@@ -4,16 +4,18 @@
  * Each concept asks whether an operation compiles where a rule would write
  * it; the static_asserts say which must and which must not.
  */
-#include <stdint.h>
+module;
+
 #include <concepts>
+#include <stdint.h>
 #include <type_traits>
 
-#include "../model/class.h"
-#include "../model/expression.h"
-#include "../model/function.h"
-#include "../model/lookup.h"
-#include "../model/statement.h"
-#include "storage.h"
+module cplusplus;
+
+import :internal;
+import :model;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -22,7 +24,7 @@ namespace
 {
 
 template <typename T>
-constexpr bool plain =
+static constexpr bool plain =
     std::is_trivially_copyable_v<T> && std::is_trivially_destructible_v<T>;
 
 template <typename A, typename B>
@@ -142,3 +144,5 @@ static_assert(!Comparable<Declaration, DeclarationIndex> &&
 } // namespace
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

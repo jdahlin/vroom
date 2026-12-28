@@ -4,9 +4,17 @@
  * functions and the alignments.  Every integer operand is taken as its two
  * words, extended as its type's signedness says.
  */
-#include "builtin-code.h"
-#include "lowering.h"
+module;
+
 #include <array>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :lower;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -651,3 +659,5 @@ Value Lowering::two_word_builtin(Expression e, FunctionBuilder &b,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

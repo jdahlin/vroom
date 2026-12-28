@@ -7,9 +7,6 @@
 #pragma once
 
 #include "expressions.h"
-#include "../declaration/declarations.h"
-#include "../../model/closure.h"
-#include "../../syntax/lambda-expression.h"
 
 namespace cplusplus::sema2
 {

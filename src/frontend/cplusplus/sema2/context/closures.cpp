@@ -2,9 +2,17 @@
  * closures.cpp: the records of closure types ([expr.prim.lambda.closure])
  * as the rules establish them (model/closure.h).
  */
-#include "context.h"
+module;
 
 #include <algorithm>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -418,3 +426,5 @@ void Context::name_captured(Expression e, Expression as)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

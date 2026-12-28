@@ -7,18 +7,21 @@
  *         attribute-specifier-seq decl-specifier-seq init-declarator-list ;
  *         attribute-specifier-seq_opt decl-specifier-seq ref-qualifier_opt [ identifier-list ] initializer ;
  */
-#include "../template/constraint-expressions.h"
-#include "../template/specializations.h"
-#include "../template/unexpanded-packs.h"
-#include "../basic/linkage.h"
-#include "functions.h"
-#include "variables.h"
-#include "declarations.h"
-#include "symbol-pragmas.h"
-#include "../class/access.h"
-#include "../../context/restore.h"
-#include "../expression/expressions.h"
-#include "../class/anonymous-unions.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_template;
+import :rules_basic;
+import :rules_declaration;
+import :rules_class;
+import :context;
+import :rules_expression;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -652,3 +655,5 @@ Checked type_after_using(Context &context, SyntaxElement id, Name name)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

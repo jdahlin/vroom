@@ -4,11 +4,20 @@
  *     compound-statement:
  *         { statement-seq_opt }
  */
-#include "../../context/statement-nodes.h"
-#include "../basic/qualified-lookup.h"
-#include "../expression/constant-expression.h"
-#include "../template/implied-checks.h"
-#include "statements.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :rules_basic;
+import :rules_expression;
+import :rules_template;
+import :rules_statement;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -145,3 +154,5 @@ StatementRules::compound_statement(syntax::CompoundStatement written,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

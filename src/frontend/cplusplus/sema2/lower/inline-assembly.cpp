@@ -4,15 +4,19 @@
  * registers are fixed here, so that no operand's choice is left to the
  * register allocator.  What a constraint asks for beyond that is refused.
  */
-#include "inline-assembly.h"
+module;
 
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
 #include <string.h>
 
-#include "frontend/assembly-constraint.h"
-#include "frontend/cplusplus/owned.h"
+module cplusplus;
 
-import vir;
+import :internal;
+import :lower;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -1040,3 +1044,5 @@ void AssemblyLowering::statement()
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

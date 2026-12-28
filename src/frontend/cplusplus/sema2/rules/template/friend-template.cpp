@@ -4,18 +4,20 @@
  * and a class template's friend function templates, made for each of its
  * specializations.
  */
-#include "../class/access.h"
-#include "../class/classes.h"
-#include "../declaration/attributes.h"
-#include "template-declaration.h"
-#include "templates.h"
-#include "../../context/equivalence.h"
-#include "../../context/restore.h"
-#include "../../context/unexpanded.h"
-#include "../basic/name-lookup.h"
-#include "../basic/qualified-lookup.h"
-#include "../declaration/declarations.h"
-#include "../class/friends.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_class;
+import :rules_declaration;
+import :rules_template;
+import :context;
+import :rules_basic;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -634,3 +636,5 @@ Checked TemplateRules::instantiate_friend_template(Substitution &substitution,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

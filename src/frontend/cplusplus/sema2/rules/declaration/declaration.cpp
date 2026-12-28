@@ -19,18 +19,22 @@
  * (the parse gives block-declaration's and namespace-definition's
  * alternatives themselves)
  */
-#include "declarations.h"
-#include "../expression/constant-expression.h"
-#include "enumerations.h"
-#include "function-definition.h"
-#include "../module/modules.h"
-#include "static-assert.h"
-#include "symbol-pragmas.h"
-#include "../basic/qualified-lookup.h"
-#include "../template/specializations.h"
-#include "../template/template-declaration.h"
-#include "../template/unexpanded-packs.h"
-#include "using-declaration.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+#include <string_view>
+
+module cplusplus;
+
+import :internal;
+import :rules_declaration;
+import :rules_expression;
+import :rules_module;
+import :rules_basic;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -240,3 +244,5 @@ void DeclarationRules::linkage_specification(LinkageSpecification written)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

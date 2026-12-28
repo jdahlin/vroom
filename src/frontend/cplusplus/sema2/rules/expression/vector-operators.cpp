@@ -12,13 +12,23 @@
  * one's type (clang's -flax-vector-conversions=all) but for two
  * ext_vector_types; and a vector and a scalar, which every lane gets.
  */
-#include "../../context/expression-nodes.h"
-#include "../conversion/standard-conversions.h"
-#include "../initialization/initialization.h"
-#include "constant-expression.h"
-#include "expressions.h"
+module;
+
+#include <array>
 #include <bit>
+#include <stddef.h>
+#include <stdint.h>
 #include <string_view>
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :rules_conversion;
+import :rules_initialization;
+import :rules_expression;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -644,3 +654,5 @@ Failed ExpressionRules::illegal_component(Location at, Name name)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -1,7 +1,18 @@
 /*
  * memory.cpp: the objects of constant evaluation (memory.h).
  */
-#include "memory.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -97,3 +108,5 @@ void ConstantMemory::restart()
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

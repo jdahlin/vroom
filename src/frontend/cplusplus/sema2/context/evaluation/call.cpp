@@ -3,8 +3,17 @@
  * (evaluator.h): its arguments in objects of its parameters, then its
  * body.
  */
-#include "evaluator.h"
-#include "../overriders.h"
+module;
+
+#include <algorithm>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -481,3 +490,5 @@ Evaluated Evaluator::invoke(Expression call, Function f, ConstantAddress object,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

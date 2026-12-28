@@ -5,7 +5,16 @@
  * Whether a declaration may do any of these is the template rules' to
  * decide.
  */
-#include "context.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -163,3 +172,5 @@ bool Context::awaits_instantiation(const TemplateArgument &argument) const
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -2,8 +2,18 @@
  * evaluator.cpp: an evaluation as its caller asks for one, and its
  * failures (evaluator.h).
  */
-#include "evaluator.h"
-#include "../expression-nodes.h"
+module;
+
+#include <algorithm>
+#include <stdint.h>
+#include <string.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -650,3 +660,5 @@ EvaluationResult Evaluator::initialize_variable(Variable variable,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

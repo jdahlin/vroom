@@ -10,7 +10,17 @@
  * (at_phase4_keyword).  The export-keyword is the keyword export right
  * before one.  P1103R3 (C++20).
  */
-#include "../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+#include <string_view>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -312,3 +322,5 @@ void Parser::declaration_seq_until(ModulePartEnd part_end)
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

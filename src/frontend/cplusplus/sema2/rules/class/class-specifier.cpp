@@ -13,32 +13,23 @@
  * alone, with no declarator, is analysed; a class named as the type of
  * something is refused.
  */
-#include "../template/unexpanded-packs.h"
-#include "base-classes.h"
-#include "class-completion.h"
-#include "classes.h"
-#include "../../context/written-signature.h"
-#include "conversion-functions.h"
-#include "deferred-members.h"
-#include "abstract-classes.h"
-#include "access.h"
-#include "defaulted-comparison.h"
-#include "local-class.h"
-#include "../overload/enable-if.h"
-#include "../declaration/declarations.h"
-#include "../basic/allocation-functions.h"
-#include "../template/specializations.h"
-#include "../template/template-arguments.h"
-#include "../template/template-declaration.h"
-#include "../template/templates.h"
-#include "../basic/function-name.h"
-#include "../basic/name-lookup.h"
-#include "../basic/qualified-lookup.h"
-#include "../initialization/initialization.h"
-#include "../expression/expressions.h"
-#include "members.h"
-#include "special-members.h"
-#include "virtual-functions.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_template;
+import :rules_class;
+import :context;
+import :rules_overload;
+import :rules_declaration;
+import :rules_basic;
+import :rules_initialization;
+import :rules_expression;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -1482,3 +1473,5 @@ static Analysed<Type> base_class(Context &context,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -13,26 +13,30 @@
  *         constinit
  *         inline
  */
-#include "type-transformation.h"
-#include "../basic/dependent-base-lookup.h"
-#include "declarations.h"
-#include "../initialization/initialization.h"
-#include "../conversion/standard-conversions.h"
-#include "../expression/expressions.h"
-#include "../../context/expression-nodes.h"
-#include "../template/template-arguments.h"
-#include "../template/templates.h"
-#include "../../context/specializations.h"
-#include "../basic/name-lookup.h"
-#include "../basic/qualified-lookup.h"
-#include "../class/access.h"
-#include "../overload/enable-if.h"
-#include "../../model/namespace.h"
-#include "../class/classes.h"
-#include "../class/friends.h"
-#include "enumerations.h"
+module;
 
+#include <algorithm>
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include <string_view>
+
+module cplusplus;
+
+import :internal;
+import :rules_declaration;
+import :rules_basic;
+import :rules_initialization;
+import :rules_conversion;
+import :rules_expression;
+import :context;
+import :rules_template;
+import :rules_class;
+import :rules_overload;
+import :model;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -2065,3 +2069,5 @@ Optional<AliasAlignment> expression_alias(const Context &context, Expression e)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

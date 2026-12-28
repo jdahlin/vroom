@@ -4,10 +4,19 @@
  *     declaration-statement:
  *         block-declaration
  */
-#include "../../context/statement-nodes.h"
-#include "statements.h"
-#include "../declaration/declarations.h"
-#include "../expression/literal-type.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :rules_statement;
+import :rules_declaration;
+import :rules_expression;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -166,3 +175,5 @@ Statement StatementRules::declares_no_variable(SyntaxElement written)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

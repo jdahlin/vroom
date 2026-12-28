@@ -1,8 +1,18 @@
 /*
  * usual-deallocation.cpp: [basic.stc.dynamic.deallocation] (the header's).
  */
-#include "usual-deallocation.h"
-#include "../../model/index-set.h"
+module;
+
+#include <array>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_basic;
+import :model;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -140,3 +150,5 @@ LookupResult class_deallocation_functions(Context &context, Class c, Name name)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

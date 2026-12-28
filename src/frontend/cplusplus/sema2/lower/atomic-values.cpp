@@ -7,8 +7,18 @@
  * exchanged: by an instruction of 1, 2, 4 and 8 bytes, by libatomic of
  * another size.
  */
-#include "builtin-code.h"
-#include "lowering.h"
+module;
+
+#include <array>
+#include <bit>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :lower;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -21,7 +31,7 @@ using codegen::gen::Scalar;
 using codegen::gen::Value;
 
 /* __ATOMIC_SEQ_CST, libatomic's memory order */
-constexpr int64_t seq_cst = 5;
+static constexpr int64_t seq_cst = 5;
 
 Scalar atomic_bits(uint32_t size)
 {
@@ -394,3 +404,5 @@ Value Lowering::atomic_assign(Expression e, Value &stored, FunctionBuilder &b)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

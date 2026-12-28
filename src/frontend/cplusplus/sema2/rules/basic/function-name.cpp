@@ -12,10 +12,19 @@
  * out, an inline namespace left out where it is redundant, and an
  * instantiated specialization's preferred_name typedef.
  */
-#include "function-name.h"
-#include "../../context/evaluation/subobject.h"
-#include "../../context/restore.h"
-#include "../template/templates.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_basic;
+import :context;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -712,3 +721,5 @@ bool append_pretty_function_name(Context &context, DiagnosticText &out,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

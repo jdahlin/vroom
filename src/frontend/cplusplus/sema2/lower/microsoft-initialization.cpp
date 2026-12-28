@@ -7,13 +7,20 @@
  * when a thread starts.  Its destructor is run by a function of its own that
  * atexit, or __tlregdtor for a thread's, is given.
  */
-#include "lowering.h"
-#include "microsoft-mangling.h"
-#include "symbol-name.h"
-#include "../context/expression-nodes.h"
+module;
 
-#include "codegen/initializer-section.h"
-#include "frontend/cplusplus/print.h"
+#include <array>
+#include <stdint.h>
+#include <string.h>
+#include <string_view>
+
+module cplusplus;
+
+import :internal;
+import :lower;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -225,3 +232,5 @@ void Lowering::microsoft_guard_acquire(Value guard, BlockLabel mine,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

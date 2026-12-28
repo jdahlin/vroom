@@ -18,13 +18,23 @@
  * two properties.  An extended character written in UTF-8 is, by
  * [lex.phases]/1.1, the universal-character-name that designates it.
  */
+module;
+
 #include <algorithm>
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
-
-#include "../cplusplus-internal.h"
-#include "identifier.h"
+#include <string.h>
+#include <string_view>
 #include "simd-search.h"
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
+#include "identifier.h"
 
 namespace cplusplus
 {
@@ -328,3 +338,5 @@ uint32_t Lexer::scan_identifier(uint32_t at, bool *spelling_differs)
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

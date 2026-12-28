@@ -7,8 +7,17 @@
  * deduces template arguments for subsequent positions in the template
  * parameter packs expanded by Pi." (/9)
  */
-#include "templates.h"
-#include "../../context/specializations.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_template;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -211,3 +220,5 @@ bool TemplateRules::deduce_list(CheckedSpan<const TemplateArgument> pattern,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

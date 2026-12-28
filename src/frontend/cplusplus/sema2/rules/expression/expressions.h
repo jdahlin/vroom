@@ -3,19 +3,11 @@
  */
 #pragma once
 
-#include "../basic/qualified-lookup.h"
-#include "../../context/context.h"
-#include "../../model/index-set.h"
-#include "frontend/cplusplus/hash-table.h"
-#include "../../syntax/syntax.h"
-#include <array>
-
 namespace cplusplus::sema2
 {
 
 /* [ext:clang_type_traits] the keyword of a TypeTrait's trait */
 
-class ArgumentDependentLookup;
 class OverloadResolution;
 struct Candidate;
 class CandidateFunctions;

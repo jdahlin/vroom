@@ -9,14 +9,20 @@
  * read outside the class (Substitution::outside); their constraints are
  * checked on the constructor's own declaration (guide_holds).
  */
-#include "class-deduction.h"
-#include "constraint-order.h"
-#include "../../context/specializations.h"
-#include "../expression/expressions.h"
-#include "../initialization/initialization.h"
-#include "../overload/candidate-functions.h"
-#include "../overload/overload-resolution.h"
-#include "../overload/user-conversion.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_template;
+import :context;
+import :rules_expression;
+import :rules_initialization;
+import :rules_overload;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -912,3 +918,5 @@ Checked ClassDeduction::element(Type type, Substitution &substitution,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

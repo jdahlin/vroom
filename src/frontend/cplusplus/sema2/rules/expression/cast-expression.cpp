@@ -10,17 +10,22 @@
  *         unary-expression
  *         ( type-id ) cast-expression
  */
-#include "expressions.h"
-#include "lambda-escape.h"
-#include "lambda.h"
-#include "../overload/overloaded-address.h"
-#include "../template/templates.h"
-#include "../../context/evaluation/evaluator.h"
-#include "../../context/expression-nodes.h"
-#include "../conversion/standard-conversions.h"
-#include "../declaration/declarations.h"
-#include "../initialization/initialization.h"
-#include "../declaration/placeholder-deduction.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_expression;
+import :rules_overload;
+import :rules_template;
+import :context;
+import :rules_conversion;
+import :rules_declaration;
+import :rules_initialization;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -995,3 +1000,5 @@ Analysed<Expression> ExpressionRules::type_conversion(SyntaxElement at,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

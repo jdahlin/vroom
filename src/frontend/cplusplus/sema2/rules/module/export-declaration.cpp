@@ -13,11 +13,16 @@
  * As P2615R1 amends [module.interface]/3, a defect report against C++20
  * that clang follows: an exported declaration need not declare a name.
  */
-#include "modules.h"
-#include "../declaration/declarations.h"
-#include "../../model/class.h"
-#include "../../model/enumeration.h"
-#include "../../model/variable.h"
+module;
+
+module cplusplus;
+
+import :internal;
+import :rules_module;
+import :rules_declaration;
+import :model;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -254,3 +259,5 @@ void member_not_exported(Context &context, SyntaxElement id)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

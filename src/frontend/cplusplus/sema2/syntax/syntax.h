@@ -9,61 +9,59 @@
  */
 #pragma once
 
-#include "frontend/cplusplus/owned.h"
-#include "frontend/cplusplus/syntax.h"
-
 namespace cplusplus::sema2::syntax
 {
 
-/* the syntax views sema2 names as syntax::X */
-using cplusplus::AliasDeclaration;
-using cplusplus::Assignment;
-using cplusplus::BracedInitList;
-using cplusplus::BraceOrEqualInitializer;
-using cplusplus::ClangTypeTraitExpression;
-using cplusplus::ClassHead;
-using cplusplus::ClassSpecifier;
-using cplusplus::CompoundStatement;
-using cplusplus::CvQualifierSeq;
-using cplusplus::Declaration;
-using cplusplus::DeclarationSeq;
-using cplusplus::Declarator;
-using cplusplus::DeclSpecifierSeq;
-using cplusplus::DefiningTypeId;
-using cplusplus::ElaboratedClassSpecifier;
-using cplusplus::ExceptionDeclaration;
-using cplusplus::Expression;
-using cplusplus::FunctionBody;
-using cplusplus::FunctionDefinition;
-using cplusplus::Handler;
-using cplusplus::InitializerList;
-using cplusplus::Jump;
-using cplusplus::MemberSimpleDeclaration;
-using cplusplus::MemberSpecification;
-using cplusplus::NamedNamespaceDefinition;
-using cplusplus::NamespaceBody;
-using cplusplus::NestedNamespaceDefinition;
-using cplusplus::NestedNameSpecifier;
-using cplusplus::NoexceptExpression;
-using cplusplus::NoexceptSpecifier;
-using cplusplus::NoptrAbstractDeclarator;
-using cplusplus::ParameterDeclaration;
-using cplusplus::ParametersAndQualifiers;
-using cplusplus::ParenthesizedInitializer;
-using cplusplus::ParenthesizedOrThis;
-using cplusplus::PointerAbstractDeclarator;
-using cplusplus::PtrAbstractDeclarator;
-using cplusplus::PtrOperator;
-using cplusplus::QualifiedId;
-using cplusplus::SimpleDeclaration;
-using cplusplus::SimpleTypeName;
-using cplusplus::Statement;
-using cplusplus::StaticAssertDeclaration;
-using cplusplus::TemplateDeclaration;
-using cplusplus::TemplateHead;
-using cplusplus::TemplateParameter;
-using cplusplus::TranslationUnit;
-using cplusplus::TypeParameter;
+/* the syntax views sema2 names as syntax::X (aliases: GCC 14 takes a using-declaration that another unit of the
+   module has for no class) */
+using AliasDeclaration = cplusplus::AliasDeclaration;
+using Assignment = cplusplus::Assignment;
+using BracedInitList = cplusplus::BracedInitList;
+using BraceOrEqualInitializer = cplusplus::BraceOrEqualInitializer;
+using ClangTypeTraitExpression = cplusplus::ClangTypeTraitExpression;
+using ClassHead = cplusplus::ClassHead;
+using ClassSpecifier = cplusplus::ClassSpecifier;
+using CompoundStatement = cplusplus::CompoundStatement;
+using CvQualifierSeq = cplusplus::CvQualifierSeq;
+using Declaration = cplusplus::Declaration;
+using DeclarationSeq = cplusplus::DeclarationSeq;
+using Declarator = cplusplus::Declarator;
+using DeclSpecifierSeq = cplusplus::DeclSpecifierSeq;
+using DefiningTypeId = cplusplus::DefiningTypeId;
+using ElaboratedClassSpecifier = cplusplus::ElaboratedClassSpecifier;
+using ExceptionDeclaration = cplusplus::ExceptionDeclaration;
+using Expression = cplusplus::Expression;
+using FunctionBody = cplusplus::FunctionBody;
+using FunctionDefinition = cplusplus::FunctionDefinition;
+using Handler = cplusplus::Handler;
+using InitializerList = cplusplus::InitializerList;
+using Jump = cplusplus::Jump;
+using MemberSimpleDeclaration = cplusplus::MemberSimpleDeclaration;
+using MemberSpecification = cplusplus::MemberSpecification;
+using NamedNamespaceDefinition = cplusplus::NamedNamespaceDefinition;
+using NamespaceBody = cplusplus::NamespaceBody;
+using NestedNamespaceDefinition = cplusplus::NestedNamespaceDefinition;
+using NestedNameSpecifier = cplusplus::NestedNameSpecifier;
+using NoexceptExpression = cplusplus::NoexceptExpression;
+using NoexceptSpecifier = cplusplus::NoexceptSpecifier;
+using NoptrAbstractDeclarator = cplusplus::NoptrAbstractDeclarator;
+using ParameterDeclaration = cplusplus::ParameterDeclaration;
+using ParametersAndQualifiers = cplusplus::ParametersAndQualifiers;
+using ParenthesizedInitializer = cplusplus::ParenthesizedInitializer;
+using ParenthesizedOrThis = cplusplus::ParenthesizedOrThis;
+using PointerAbstractDeclarator = cplusplus::PointerAbstractDeclarator;
+using PtrAbstractDeclarator = cplusplus::PtrAbstractDeclarator;
+using PtrOperator = cplusplus::PtrOperator;
+using QualifiedId = cplusplus::QualifiedId;
+using SimpleDeclaration = cplusplus::SimpleDeclaration;
+using SimpleTypeName = cplusplus::SimpleTypeName;
+using Statement = cplusplus::Statement;
+using StaticAssertDeclaration = cplusplus::StaticAssertDeclaration;
+using TemplateDeclaration = cplusplus::TemplateDeclaration;
+using TemplateHead = cplusplus::TemplateHead;
+using TemplateParameter = cplusplus::TemplateParameter;
+using TranslationUnit = cplusplus::TranslationUnit;
+using TypeParameter = cplusplus::TypeParameter;
 
 /*
  * [stmt.jump]/1:

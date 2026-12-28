@@ -243,7 +243,7 @@ CMake goes from 3.25 to 3.28 at least, for `FILE_SET CXX_MODULES`.
   - A constant of a shared header is `inline constexpr`, one of a file `static constexpr`.
   - MSVC 19.52 (`cl` under Wine, the flags of `cmake/flags.cmake`) compiles `vir`, `diag`, `obj` and what
     imports them.
-  - Next: the C++ front end; `common` and `port` last, for they have most
+  - Next: the Rust front end; `common` and `port` last, for they have most
     macros (about 100) and every file includes them.  `vtest --check layering` reads `import NAME;` and `.cppm` files.
   - Windows: nothing may come before `module;`, so a module unit has no forced `host/posix.h` (only `cl` allows one);
     `port`'s Windows headers include what they use (`common` may not include it: it has `<windows.h>`).
@@ -253,6 +253,18 @@ CMake goes from 3.25 to 3.28 at least, for `FILE_SET CXX_MODULES`.
   otherwise.
 - `cc`, the C front end, done: 69 files, `cc:internal`; about 2,400 uses of macros became functions.  The tables stay
   textual headers.  The precompiled header had hidden clang's warnings about its text; a partition does not.
+- `cplusplus`, the C++ front end, done: 386 files, sixteen partitions.  `:internal` is what the lexer and the parser
+  share; each layer of `sema2/` is one (`:syntax`, `:model`, `:context`, `:rules_CLAUSE`, `:lower`, `:sema2`), a
+  `.cppm` that includes the directory's headers.  Those headers include only their own partition's.
+  - `:model` is `model/` and `storage/` together: the handles' inline functions are defined in `storage/`.
+  - 45 files, every eighth, one core, clang 23: 29.0 s of CPU before (precompiled header), 10.7 s as a module (272 G
+    and 91 G instructions).  The seventeen interface units take 5 s; an edit of a header of `model/` rebuilds all of `sema2/`.
+  - GCC 14 finds a using-declaration twice that two units have (an alias or a definition instead); it fails internally on a
+    call through a member pointer that is a template argument (through a variable instead), on a member initialized by
+    default whose type another unit has the constructor of (`{}`), and on a `static` function whose address an
+    inline function keeps (a static member instead).
+  - `cl` does not see such a using-declaration at all, takes a class that one unit declares and another defines for
+    incomplete, and reads a class's friends with it: `Handle` befriends none that holds a handle.
 - `codegen` done: 131 files of three architectures, seven partitions (`:internal`, `:walk`, `:builder`, `:x64`,
   `:a64_lowering`, `:x64_lowering`, `:wasm_lowering`).  About 1,900 uses of macros became functions and constants first.
   `gen.h` reads `vir` in the partition, once.  GCC 14 takes a structure that one partition declares and another

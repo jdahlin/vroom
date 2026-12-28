@@ -2,14 +2,21 @@
  * delete-expression.cpp: [expr.delete].  Ported from the old analysis's
  * delete_expression (sema/expression/delete-expression.cpp).
  */
-#include "../../context/expression-nodes.h"
-#include "../../syntax/new-expression.h"
-#include "../basic/allocation-functions.h"
-#include "../class/access.h"
-#include "../initialization/initialization.h"
-#include "../template/templates.h"
-#include "../overload/user-conversion.h"
-#include "expressions.h"
+module;
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :syntax;
+import :rules_basic;
+import :rules_class;
+import :rules_initialization;
+import :rules_template;
+import :rules_overload;
+import :rules_expression;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -188,3 +195,5 @@ Analysed<Expression> ExpressionRules::delete_value(Location at, bool global,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

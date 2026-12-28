@@ -10,13 +10,20 @@
  * declaration that imports it first; they are analysed there, in the same
  * regions, as another unit's (storage/module-units.h).
  */
-#include "modules.h"
-#include "../basic/translation-unit.h"
-#include "../declaration/declarations.h"
-#include "common/digest.h"
+module;
 
 #include <array>
 #include <bit>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_module;
+import :rules_basic;
+import :rules_declaration;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -140,3 +147,5 @@ Optional<uint32_t> ModuleRules::repeats(syntax::Declaration written)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

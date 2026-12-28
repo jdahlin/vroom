@@ -5,8 +5,6 @@
  */
 #pragma once
 
-#include "../../context/evaluation/evaluator.h"
-
 namespace cplusplus::sema2
 {
 

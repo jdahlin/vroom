@@ -6,12 +6,17 @@
  *
  * and [except.spec]/6, which expressions are potentially-throwing.
  */
-#include "../class/defaulted-comparison.h"
-#include "../../context/exception-specification.h"
-#include "../../context/restore.h"
-#include "expressions.h"
-#include "../template/templates.h"
-#include "../../context/expression-nodes.h"
+module;
+
+module cplusplus;
+
+import :internal;
+import :rules_class;
+import :context;
+import :rules_expression;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -172,3 +177,5 @@ Analysed<Type> ExpressionRules::needed_type(Location at, Function named)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

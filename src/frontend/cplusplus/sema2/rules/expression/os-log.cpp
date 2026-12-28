@@ -3,10 +3,18 @@
  * __builtin_os_log_format_buffer_size: a call that writes the arguments its
  * format names into a buffer, and that buffer's size (frontend/c/os-log.h).
  */
-#include "expressions.h"
-#include "../initialization/initialization.h"
-#include "../../context/expression-nodes.h"
-#include "frontend/c/os-log.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_expression;
+import :rules_initialization;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -108,3 +116,5 @@ ExpressionRules::os_log_builtin(const BuiltinDescriptor &builtin,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

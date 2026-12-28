@@ -4,9 +4,18 @@
  * are written on (GCC manual, "Using Vector Instructions through Built-in
  * Functions"; clang Language Extensions, "Vectors and Extended Vectors").
  */
-#include "attributes.h"
-#include "../expression/expressions.h"
-#include "../initialization/initialization.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_declaration;
+import :rules_expression;
+import :rules_initialization;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -265,3 +274,5 @@ Analysed<uint32_t> vector_lanes(Context &context, Location at, Type element,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

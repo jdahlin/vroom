@@ -6,11 +6,6 @@
  */
 #pragma once
 
-#include <stdint.h>
-
-#include "frontend/cplusplus/optional.h"
-#include "frontend/cplusplus/owned.h"
-
 namespace cplusplus::sema2
 {
 

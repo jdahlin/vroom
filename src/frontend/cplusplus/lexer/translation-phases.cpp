@@ -10,7 +10,16 @@
  * (a splice may follow) and a '?' (with trigraphs, a trigraph may start) take
  * the longer path.
  */
-#include "../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -196,3 +205,5 @@ size_t Lexer::spelling_in_file(const PreprocessingToken &token,
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

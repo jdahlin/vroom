@@ -20,7 +20,15 @@
  *     unary-operator: one of
  *         * & + - ! ~
  */
-#include "../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -196,3 +204,5 @@ NodeIndex Parser::noexcept_expression()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

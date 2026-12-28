@@ -4,13 +4,20 @@
  * written for candidates that are not known yet (ArgumentMatching), and a
  * complete list arranged among its template's parameters.
  */
-#include "../../context/specializations.h"
-#include "class-deduction.h"
-#include "templates.h"
-#include "../expression/lambda.h"
-#include "../basic/qualified-lookup.h"
-#include "../declaration/declarations.h"
-#include "../expression/expressions.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :rules_template;
+import :rules_expression;
+import :rules_basic;
+import :rules_declaration;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -307,3 +314,5 @@ Analysed<bool> Substitution::substituted_complete_arguments(
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

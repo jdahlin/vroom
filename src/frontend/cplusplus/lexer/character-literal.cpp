@@ -20,8 +20,16 @@
  * Unicode: UTF-8 for char and char8_t, UTF-16 for char16_t, UTF-32 for
  * char32_t and the 32-bit wchar_t (UTF-16 for a 16-bit one).
  */
-#include "common/format.h"
-#include "../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -499,3 +507,5 @@ void Lexer::convert_character_literal(const char *spelling, size_t length,
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

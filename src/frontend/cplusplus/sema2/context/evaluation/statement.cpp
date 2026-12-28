@@ -2,8 +2,16 @@
  * statement.cpp: the execution of a constexpr function's statements
  * (evaluator.h).
  */
-#include "../case-match.h"
-#include "evaluator.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -424,3 +432,5 @@ Evaluated Evaluator::statement_expression(Expression e, ConstantAddress into)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

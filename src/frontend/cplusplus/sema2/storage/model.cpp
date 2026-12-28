@@ -1,17 +1,19 @@
 /*
  * model.cpp: the model's handles, read from storage.
  */
-#include "expression-shape.h"
-#include "storage.h"
-#include "constant-address.h"
-#include "../model/index-set.h"
-#include "member-pointer-value.h"
-#include "../model/lookup.h"
-#include "common/fail.h"
-#include "common/hash.h"
-#include "frontend/sema2-x86-builtins.h"
-#include "../model/wasm-builtin-table.h"
+module;
+
+#include <algorithm>
 #include <ranges>
+#include <stdint.h>
+#include "common/fail.h"
+
+module cplusplus;
+
+import :internal;
+import :model;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -1466,10 +1468,10 @@ bool ParameterList::needs_no_argument() const
     return needed == 0;
 }
 
-bool operator==(ParameterList a, ParameterList b)
+bool ParameterList::same_as(ParameterList b) const
 {
-    return a.list.object_cv == b.list.object_cv &&
-           a.list.object_ref == b.list.object_ref && a.same_types(b);
+    return list.object_cv == b.list.object_cv &&
+           list.object_ref == b.list.object_ref && same_types(b);
 }
 
 bool ParameterList::same_conditions(ParameterList b) const
@@ -4508,7 +4510,8 @@ Optional<BaseUsing> LookupResult::base_using() const
 
 Type Type::of_class(Declaration declared)
 {
-    return bound(*declared.home, StoredType::of_class(declared.index()));
+    return bound(*declared.record_storage(),
+                 StoredType::of_class(declared.index()));
 }
 
 Type Type::pointer_to(Storage &storage, Type pointee)
@@ -5339,7 +5342,7 @@ ConstantValue Enumerator::value() const
 
 Type Type::of_enumeration(Enumeration declared)
 {
-    return bound(*declared.home,
+    return bound(*declared.record_storage(),
                  StoredType::of_enumeration(declared.index(),
                                             declared.underlying_type()));
 }
@@ -5359,3 +5362,5 @@ bool Type::is_unscoped_enumeration() const
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

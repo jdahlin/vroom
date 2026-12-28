@@ -46,7 +46,15 @@
  * out-of-class definition's declarator-id puts the names in the class
  * ([temp.local]/8).
  */
-#include "../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -356,3 +364,5 @@ NodeIndex Parser::constraint_logical_or_expression()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

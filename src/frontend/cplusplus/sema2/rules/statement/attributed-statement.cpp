@@ -8,11 +8,18 @@
  *         attribute-specifier-seq_opt expression-statement
  *         ...
  */
-#include "../../context/statement-nodes.h"
-#include "statements.h"
-#include "../declaration/attributes.h"
-#include "../expression/expressions.h"
-#include "../template/unexpanded-packs.h"
+module;
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :rules_statement;
+import :rules_declaration;
+import :rules_expression;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -292,3 +299,5 @@ Checked StatementRules::fallthrough_not_last(Statement body)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

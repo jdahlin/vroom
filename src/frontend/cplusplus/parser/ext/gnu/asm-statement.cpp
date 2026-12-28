@@ -46,7 +46,15 @@
  * asm qualifier".  The label section is asm goto's, and asm goto has one
  * with a label in it (clang: "expected ':'", "expected identifier").
  */
-#include "../../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -174,3 +182,5 @@ NodeIndex Parser::gnu_asm_statement()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

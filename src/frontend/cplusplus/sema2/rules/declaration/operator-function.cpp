@@ -2,8 +2,16 @@
  * operator-function.cpp: [over.oper] the declaration of an operator
  * function: where it may be declared and how many operands it has.
  */
-#include "declarations.h"
-#include "operator-function.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_declaration;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -257,3 +265,5 @@ Checked OperatorFunctionRules::operator_function(Location id, Name name,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

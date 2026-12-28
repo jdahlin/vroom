@@ -6,8 +6,6 @@
  */
 #pragma once
 
-#include "../model/index.h"
-
 namespace cplusplus::sema2
 {
 

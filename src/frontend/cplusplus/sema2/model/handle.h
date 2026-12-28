@@ -6,8 +6,6 @@
  */
 #pragma once
 
-#include <stdint.h>
-
 #include "index.h"
 
 namespace cplusplus::sema2
@@ -39,17 +37,19 @@ template <typename I> class Handle
     {
         return home == &storage;
     }
+    /* (a class type binds its declaration's storage, a lookup's walk reads
+       its first declaration's.  Not friends of this class: cl reads a
+       friend with the class, and both hold a Declaration) */
+    const Storage *record_storage() const
+    {
+        return home;
+    }
     friend bool operator==(Handle a, Handle b)
     {
         return a.home == b.home && a.slot == b.slot;
     }
 
   protected:
-    /* (a class type binds its declaration's storage) */
-    friend class Type;
-    /* (a lookup's walk reads its first declaration's storage) */
-    friend class LookupResult;
-    friend class LookupEntry;
     /* (Optional's empty state alone: see SEMA2_HANDLE_OPTIONAL) */
     Handle() = default;
     Handle(const Storage &storage, I record) : home(&storage), slot(record)

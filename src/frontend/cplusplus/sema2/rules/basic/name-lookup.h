@@ -8,10 +8,6 @@
  */
 #pragma once
 
-#include "../../context/context.h"
-#include "../../model/index-set.h"
-#include "../../syntax/syntax.h"
-
 namespace cplusplus::sema2
 {
 

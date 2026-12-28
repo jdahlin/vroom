@@ -3,9 +3,19 @@
  * argument-dependent-lookup.h.  Moved from the call's analysis
  * (expression/function-call.cpp), which had it from sema/'s.
  */
-#include "argument-dependent-lookup.h"
-#include "../expression/expressions.h"
-#include "../template/templates.h"
+module;
+
+#include <array>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_basic;
+import :rules_expression;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -655,3 +665,5 @@ Optional<Declaration> ArgumentDependentLookup::next()
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -4,25 +4,25 @@
  * the instantiation's (instance-bindings.cpp) and their initializers
  * analysed with the types they have there.
  */
-#include "../../context/statement-nodes.h"
-#include "templates.h"
-#include "../expression/lambda.h"
-#include "../../context/expression-nodes.h"
-#include "../basic/qualified-lookup.h"
-#include "../class/access.h"
-#include "../declaration/cleanup-attribute.h"
-#include "../declaration/coroutine-definition.h"
-#include "../declaration/declarations.h"
-#include "../expression/expressions.h"
-#include "../initialization/initialization.h"
-#include "../overload/overloaded-address.h"
-#include "../statement/range-for.h"
-#include "../statement/statements.h"
-#include "../declaration/functions.h"
-#include "../declaration/placeholder-deduction.h"
-#include "../declaration/static-assert.h"
-#include "../declaration/structured-binding.h"
-#include "../declaration/variables.h"
+module;
+
+#include <stdint.h>
+#include <stdio.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :rules_template;
+import :rules_expression;
+import :rules_basic;
+import :rules_class;
+import :rules_declaration;
+import :rules_initialization;
+import :rules_overload;
+import :rules_statement;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -1105,3 +1105,5 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

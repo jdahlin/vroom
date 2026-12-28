@@ -5,10 +5,6 @@
  */
 #pragma once
 
-#include "codegen/gen.h"
-#include "../context/lists.h"
-#include "../model/function.h"
-
 namespace cplusplus::sema2
 {
 

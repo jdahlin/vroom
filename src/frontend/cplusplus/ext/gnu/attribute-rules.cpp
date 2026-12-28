@@ -3,10 +3,19 @@
  * have a meaning here, for the parser: where an attribute without one stands,
  * it goes on; what the meaning is, sema2/rules/declaration/attributes.cpp says.
  */
+module;
+
 #include <algorithm>
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
 #include <string_view>
-#include "../../cplusplus-internal.h"
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -223,3 +232,5 @@ bool only_gnu_attributes(const SyntaxTree &tree, NodeIndex n)
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

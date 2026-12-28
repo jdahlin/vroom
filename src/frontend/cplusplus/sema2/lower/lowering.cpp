@@ -1,21 +1,27 @@
 /*
  * lowering.cpp: sema2's model to VIR and the back end's symbols.
  */
-#include "port/stack-guard.h"
-#include "../model/subobject-initializers.h"
-#include "inline-assembly.h"
-#include "lowering.h"
-#include "vectors.h"
-#include "complex.h"
-#include "../context/exception-specification.h"
-#include "linkage.h"
-#include "symbol-name.h"
+module;
 
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <ranges>
-#include <algorithm>
+#include <stddef.h>
+#include <stdint.h>
 #include <string.h>
+#include <string_view>
+#include <utility>
+#include "common/fail.h"
+
+module cplusplus;
+
+import :internal;
+import :model;
+import :lower;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -4835,3 +4841,5 @@ void Lowering::refuse(Location at, const char *subclause, const char *what)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -5,16 +5,25 @@
  * the qualifier is checked, then ill-formed as clang has it without the
  * option, and the type goes on without it.
  */
-#include "declarations.h"
-#include "../expression/expressions.h"
-#include "../initialization/initialization.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_declaration;
+import :rules_expression;
+import :rules_initialization;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
 
 namespace
 {
-constexpr const char *rule = "ext:clang_ptrauth_qualifier";
+static constexpr const char *rule = "ext:clang_ptrauth_qualifier";
 
 /* clang's isSignableType: a pointer that points to an object or a function,
    or an integer of its size */
@@ -119,3 +128,5 @@ void DeclarationRules::ptrauth_qualifier(SyntaxElement written, Type type)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

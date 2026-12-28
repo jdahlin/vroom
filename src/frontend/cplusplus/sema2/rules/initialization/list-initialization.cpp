@@ -5,15 +5,22 @@
  * given to a type (list_initialize); an aggregate's elements are
  * aggregate-initialization.cpp's.
  */
-#include "initialization.h"
-#include "../template/implied-checks.h"
-#include "../template/class-deduction.h"
-#include "../template/templates.h"
-#include "../../context/expression-nodes.h"
-#include "../expression/constant-expression.h"
-#include "../expression/expressions.h"
-#include "../overload/implicit-conversion-sequence.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
 #include <string.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_initialization;
+import :rules_template;
+import :context;
+import :rules_expression;
+import :rules_overload;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -741,3 +748,5 @@ Analysed<Expression> InitializationRules::list_element(Type destination,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

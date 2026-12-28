@@ -10,12 +10,19 @@
  * template it stays one inside a Dependent operation, and its calls are made
  * when that operation is substituted.
  */
-#include "../../context/context.h"
-#include "../../context/expression-nodes.h"
-#include "../initialization/initialization.h"
-#include "../class/access.h"
-#include "../class/member-lookup.h"
-#include "expressions.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :rules_initialization;
+import :rules_class;
+import :rules_expression;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -219,3 +226,5 @@ Analysed<Expression> ExpressionRules::property_increment(Location at,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

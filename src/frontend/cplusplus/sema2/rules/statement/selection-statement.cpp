@@ -6,16 +6,22 @@
  *         if constexpr_opt ( init-statement_opt condition ) statement else statement
  *         switch ( init-statement_opt condition ) statement
  */
-#include "../../context/expression-nodes.h"
-#include "../../context/statement-nodes.h"
-#include "statements.h"
-#include "../template/implied-checks.h"
+module;
 
+#include <algorithm>
 #include <array>
-#include <utility>
-#include "../../context/restore.h"
-#include "../expression/expressions.h"
-#include "../initialization/initialization.h"
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :rules_statement;
+import :rules_template;
+import :rules_expression;
+import :rules_initialization;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -217,3 +223,5 @@ Statement StatementRules::constexpr_if_taken(Location at,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

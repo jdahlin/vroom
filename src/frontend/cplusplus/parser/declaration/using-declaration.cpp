@@ -16,7 +16,16 @@
  * declaration introduced by the using-declarator": the name gets the kind
  * the qualified lookup finds.
  */
-#include "../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -174,3 +183,5 @@ NodeIndex Parser::using_declarator()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

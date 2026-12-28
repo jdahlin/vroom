@@ -5,14 +5,22 @@
  * dependent expressions an instantiation makes the elements of
  * (rules/template/pack-expansion.cpp).
  */
-#include "../template/implied-checks.h"
-#include "../../syntax/packs.h"
-#include "../../context/expression-nodes.h"
-#include "../../context/unexpanded.h"
-#include "../basic/name-lookup.h"
-#include "../initialization/initialization.h"
-#include "lambda.h"
+module;
+
 #include <array>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_template;
+import :syntax;
+import :context;
+import :rules_basic;
+import :rules_initialization;
+import :rules_expression;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -233,3 +241,5 @@ Analysed<Expression> ExpressionRules::sizeof_pack(SyntaxElement written,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

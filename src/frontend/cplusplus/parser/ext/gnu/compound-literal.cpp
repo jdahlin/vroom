@@ -16,7 +16,15 @@
  * is one (ambiguity-resolution.cpp), and the postfix-expression's suffixes may
  * follow it: (struct s){1, 2}.x.
  */
-#include "../../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -33,3 +41,5 @@ NodeIndex Parser::gnu_compound_literal(size_t mark, TokenIndex first)
 }
 
 } // namespace cplusplus
+
+} // extern "C++"
