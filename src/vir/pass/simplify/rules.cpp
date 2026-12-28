@@ -1631,6 +1631,44 @@ static bool field_read(State *state, uint32_t q, const vir::Insn &in,
                          (uint64_t{1} << (width - down)) - 1);
 }
 
+/* q, (x & mask) >> down of a field whose lowest bit is `down`, is (x >> down) & low bits, as
+   (x >> down) & 0xff is written elsewhere: one zero extension of a byte (x86-64's %ah), or a bit-field
+   extract.  The mask, which only the shift reads, becomes the shift */
+static bool masked_field_shift(State *state, uint32_t q, const vir::Insn &in,
+                               const vir::Insn &masked, int64_t down)
+{
+    int64_t mask = 0;
+
+    if (in.op != vir::Op::Lshr || masked.op != vir::Op::And ||
+        masked.type != in.type || down <= 0 || state->is_constant(in.a) ||
+        state->use_counts[in.a] != 1 ||
+        !value_integer_constant(state, masked.b, &mask))
+        return false;
+    uint64_t bits = static_cast<uint64_t>(mask);
+    if (in.type == vir::Type::I32)
+        bits = static_cast<uint32_t>(mask);
+    bits >>= down;
+    /* (a mask that is an immediate of either target) */
+    if (!bits || bits & (bits + 1) || bits > INT32_MAX)
+        return false;
+    const uint32_t low =
+        constant_integer(state, in.type, static_cast<int64_t>(bits));
+    if (!low)
+        return false;
+    use_count_decrement(state, masked.b);
+    use_count_increment(state, low);
+    debug_values_forget(state, in.a);
+    vir::Insn &shift = state->f->insns[in.a];
+    shift.op = vir::Op::Lshr;
+    shift.b = in.b;
+    shift.flags = 0;
+    vir::Insn &field = state->f->insns[q];
+    field.op = vir::Op::And;
+    field.b = low;
+    field.flags = 0;
+    return true;
+}
+
 /* q, `and` or `or` with k, of the other one with a constant: the inner one goes when it changes
    only bits that q sets or clears itself (a bit-field's old value) */
 static bool field_overwritten(State *state, uint32_t q, const vir::Insn &in,
@@ -1740,6 +1778,8 @@ bool shift_simplify(State *state, uint32_t q, uint32_t *r)
         return true;
     if (*r != q)
         return false;
+    if (masked_field_shift(state, q, in, inner, k))
+        return true;
     if (inner.op != in.op || inner.type != in.type ||
         !value_integer_constant(state, state->resolve(inner.b), &j) || j < 0 ||
         k < 0 || j >= width || k >= width || j + k >= width)

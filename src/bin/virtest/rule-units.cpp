@@ -383,7 +383,11 @@ constexpr auto shapes = std::to_array<Shape>({
      .pools = {"and $x, 255|and $x, 256|and $x, -1|urem $x, 256|urem $x, 257|"
                "load.1u @g align 1|load.1s @g align 1|load.2u @g align 1",
                "lshr|ashr", "7|8|9|15|16"},
-     .rewritten = {50, 50}},
+     .rewritten = {52, 52}},
+    {.name = "masked-field-shifted",
+     .body = "v8:$T = and $x, $0;v9:$T = $1 v8, $2;$r v9",
+     .pools = {"65280|64768|256|-256|2147483392|65281", "lshr|ashr", "8|7|9"},
+     .rewritten = {9, 11}},
     {.name = "small-shifted-out-extended",
      .body = "v7:i32 = and $c, $0;v8:i64 = ext.$1 v7;v9:i64 = $2 v8, $3;ret v9",
      .pools = {"127|255|256", "1u|1s|2s|4u|4s", "lshr|ashr", "7|8"},
