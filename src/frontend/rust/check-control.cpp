@@ -376,11 +376,29 @@ Type *Checker::check_match(Expression *e, Type *expected, bool demanded)
         j.type = expected;
     const bool lacks_else =
         e->is_if && e->arms[1].body->kind == Expression::Kind::Tuple;
+    /* (every arm's pattern may say what is matched, which the guards and the
+       values ask) */
+    const size_t outer = scope.size();
+    OwnedArray<Local *> named;
+    OwnedArray<size_t> ends_at;
+    pattern_scope = outer;
     for (Arm &arm : e->arms) {
-        size_t outer = scope.size();
         ended = before;
-        pattern_scope = outer;
         check_matched(e->left, arm.pattern, matched);
+        for (size_t i = outer; i < scope.size(); i++)
+            named.push_back(scope[i]);
+        ends_at.push_back(named.size());
+        scope.resize(outer);
+        if (lacks_else)
+            break;
+    }
+    size_t next = 0;
+    for (uint32_t n = 0; n < e->arms.count; n++) {
+        Arm &arm = e->arms[n];
+        ended = before;
+        for (; next < ends_at[n]; next++)
+            scope.push_back(named[next]);
+        pattern_scope = outer;
         if (arm.guard)
             check_condition(arm.guard);
         ended = before;

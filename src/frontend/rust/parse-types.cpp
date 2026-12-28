@@ -283,6 +283,7 @@ TypeSyntax *Parser::type()
         bool comma = true;
         while (comma && !at(TokenKind::RightParenthesis)) {
             elements.push_back(type());
+            bare_object(*elements.back());
             comma = list_goes_on(TokenKind::RightParenthesis);
         }
         expect(TokenKind::RightParenthesis);
@@ -630,6 +631,19 @@ Expression *Parser::expression_with_tokens(bool is_operand)
     return e;
 }
 
+/* `A + Send`, before 2021: t is the A */
+void Parser::bare_object(TypeSyntax &t)
+{
+    if (t.kind != TypeSyntax::Kind::Path || !at(TokenKind::Plus) ||
+        scope->edition >= 2021)
+        return;
+    advance();
+    t.kind = TypeSyntax::Kind::Object;
+    t.bounds = unit.pool.list(&t.path, 1);
+    bounds(t.bounds, t.may_be_unsized);
+    outlived_by(t);
+}
+
 /* a type, or a const parameter's value: a literal or a block
    (reference.items.generics.const.argument) */
 TypeSyntax *Parser::generic_argument()
@@ -637,15 +651,7 @@ TypeSyntax *Parser::generic_argument()
     if (!at_pattern_literal() && !at(TokenKind::LeftBrace) &&
         !at(TokenKind::Const)) {
         TypeSyntax *made = type();
-        /* (`A + Send`, before 2021) */
-        if (made->kind == TypeSyntax::Kind::Path && at(TokenKind::Plus) &&
-            scope->edition < 2021) {
-            advance();
-            made->kind = TypeSyntax::Kind::Object;
-            made->bounds = unit.pool.list(&made->path, 1);
-            bounds(made->bounds, made->may_be_unsized);
-            outlived_by(*made);
-        }
+        bare_object(*made);
         return made;
     }
     auto *t = unit.pool.make<TypeSyntax>();
@@ -682,6 +688,7 @@ void Parser::generic_arguments(PathSegment &s)
         if (at_associated(TokenKind::Equal)) {
             TypeBinding binding{.name = current.name, .at = current.at};
             advance();
+            take(TokenKind::PathSeparator);
             if (at(TokenKind::Less)) {
                 PathSegment own;
                 generic_arguments(own);
@@ -718,9 +725,13 @@ void Parser::generic_arguments(PathSegment &s)
    is not one that a bound's name has */
 uint32_t Parser::behind_arguments(bool &has_equal) const
 {
-    if (ahead(1).kind != TokenKind::Less)
+    uint32_t n = 1, within = 1;
+    if (ahead(1).kind == TokenKind::PathSeparator &&
+        ahead(2).kind == TokenKind::Less)
+        n++;
+    if (ahead(n).kind != TokenKind::Less)
         return 1;
-    uint32_t n = 2, within = 1;
+    n++;
     while (within) {
         switch (ahead(n).kind) {
         case TokenKind::Less:
@@ -750,8 +761,11 @@ uint32_t Parser::behind_arguments(bool &has_equal) const
             return n;
         case TokenKind::End:
         case TokenKind::Semicolon:
-        case TokenKind::LeftBrace:
             return 0;
+        case TokenKind::LeftBrace:
+        case TokenKind::LeftBracket:
+            n = closing(position + n) - position;
+            break;
         default:
             break;
         }
@@ -822,6 +836,7 @@ void Parser::associated_bounds(PathSegment &s)
     named->path->as_trait = of_trait;
     PathSegment name{.name = current.name, .at = current.at};
     advance();
+    take(TokenKind::PathSeparator);
     if (at(TokenKind::Less))
         generic_arguments(name);
     expect(TokenKind::Colon);

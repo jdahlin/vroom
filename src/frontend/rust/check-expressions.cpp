@@ -1168,7 +1168,13 @@ Type *Checker::check_array(Expression *e, Type *expected)
             demand(e->left, element);
         else
             element = check(e->left, nullptr);
-        return types.array(element, program.repeat_of(*e->right, environment));
+        Type *made =
+            types.array(element, program.repeat_of(*e->right, environment));
+        /* (that it is copied may say what it is) */
+        if (program.copy_trait && e->left->kind != Expression::Kind::Constant &&
+            types.resolve(element, false)->has_unknown)
+            open_repeats.push_back(made);
+        return made;
     }
     /* (`[_; 2]` of two functions' names: a pointer is what both are) */
     Type *wanted = element;
@@ -1386,9 +1392,12 @@ Type *Checker::check_try(Expression *e)
 /* the error of e? is returned as a `to` */
 void Checker::convert_error(Expression *e, Type *error, Type *to)
 {
-    /* (`let n: i32 = s.parse()?`: its error is known by what n is) */
-    const bool is_later = program.from_trait && settled(error)->is_open() &&
-                          !settled(to)->is_open();
+    /* (`let n: i32 = s.parse()?`: its error is known by what n is, and that of
+       `-> Result<(), impl Debug>` by what the function returns; a `try` block's
+       is the operand's) */
+    const bool is_later = program.from_trait &&
+                          settled(error)->is_open() != settled(to)->is_open() &&
+                          !(e->loop && settled(to)->is_open());
     size_t mark = types.mark();
     if (!is_later && types.unify(error, to))
         return;
@@ -1611,7 +1620,8 @@ Type *Checker::check_kind(Expression *e, Type *expected)
         }
     case Expression::Kind::Dereference: {
         Type *t = required(check(e->left, nullptr));
-        if (t->is(Type::Kind::Pointer))
+        /* (&raw const *p reads nothing) */
+        if (t->is(Type::Kind::Pointer) && e != raw_operand)
             require_unsafe(e->at, "dereference of raw pointer");
         if (t->is(Type::Kind::Pointer) || t->is(Type::Kind::Reference))
             return t->element;

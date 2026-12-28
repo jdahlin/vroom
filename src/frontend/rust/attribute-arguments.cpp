@@ -417,6 +417,12 @@ void Parser::represent(Attributes &given)
 {
     Representation &r = given.representation;
     const Location where = current.at;
+    /* (a macro's $repr:ty) */
+    if (take(TokenKind::OpenGroup)) {
+        represent(given);
+        expect(TokenKind::CloseGroup);
+        return;
+    }
     if (is_literal(current.kind)) {
         refuse(where, "E0565", "meta item in `repr` must be an identifier");
         skip_attribute_arguments();

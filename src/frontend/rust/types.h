@@ -178,6 +178,7 @@ struct ClosureType {
     bool is_made = false;
     /* what is found once its body's types are known */
     bool has_captures = false;
+    bool is_walked = false; /* they are being found */
     List<Capture> captures;
     bool is_erased = false; /* ... and are those of the instance */
     /* an async closure's: Program::once_made(), and the function that makes

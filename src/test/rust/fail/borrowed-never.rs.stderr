@@ -1,0 +1,6 @@
+borrowed-never.rs:4:13: error: mismatched types: expected `&usize`, found `&!` [E0308]
+    4 |     *into = &loop {};
+      |             ^
+borrowed-never.rs:25:25: error: dereference of raw pointer is unsafe and requires unsafe block [E0133]
+   25 |     let _ = &raw const (*p).0;
+      |                         ^

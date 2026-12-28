@@ -861,6 +861,11 @@ Value FunctionLowering::evaluate_cast(Expression *e)
     Value v = evaluate(e->left);
     if (from == to)
         return v;
+    /* (an `enum E { }` has no value to cast) */
+    if (from->is(Type::Kind::Adt) && from->adt->variants.empty()) {
+        b.trap();
+        return anything(to, {});
+    }
     if (from->is(Type::Kind::Definition))
         v = b.symbol_address(crate.function_symbol(from));
     /* (a slice's pointer as an element's) */

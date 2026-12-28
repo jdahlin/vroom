@@ -699,6 +699,12 @@ const MacroRules *find_macro(const Unit &unit, const Path &path,
     const uint32_t in = unit.site(path.segments[0].at.expansion);
     const bool is_opaque = in && unit.expansions[in].is_opaque;
     const bool is_of_program = is_opaque && unit.expansions[in].macro->program;
+    const uint32_t writer = path.segments[0].at.expansion;
+    if (writer && unit.expansions[writer].macro->has_local_inner) {
+        const Module *crate = unit.expansions[writer].macro->scope->root();
+        if (const MacroRules *found = search.in_module(crate, name))
+            return found;
+    }
     for (const MacroRules *m = textual; m; m = m->before) {
         const bool is_seen =
             !is_of_program ||

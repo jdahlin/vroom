@@ -1082,6 +1082,8 @@ void Parser::attribute(Attributes &given)
         unit.no_main = unit.no_main || scope == unit.root;
     } else if (unit.is_named(name, "macro_export")) {
         given.is_exported = true;
+        given.has_local_inner = at(TokenKind::LeftParenthesis) &&
+                                at_word_token(1, "local_inner_macros");
         skip_attribute_arguments();
     } else if (unit.is_named(name, "macro_use") ||
                unit.is_named(name, "macro_escape")) {
@@ -1773,13 +1775,11 @@ bool Parser::at_nameless_item() const
     uint32_t next = 0;
     if (at(TokenKind::Unsafe))
         next++;
-    const TokenKind is = ahead(next).kind, after = ahead(next + 1).kind;
+    const TokenKind is = ahead(next).kind;
     if (is == TokenKind::Impl)
-        return after != TokenKind::LeftParenthesis;
+        return ahead(next + 1).kind != TokenKind::LeftParenthesis;
     return is == TokenKind::Extern &&
-           (after == TokenKind::LeftBrace ||
-            (after == TokenKind::String &&
-             ahead(next + 2).kind == TokenKind::LeftBrace));
+           behind_convention(next + 1) == TokenKind::LeftBrace;
 }
 
 /* what is as visible as its trait */
@@ -1929,6 +1929,12 @@ void Parser::bounds(List<Path *> &out, bool &may_be_unsized)
         if (at(TokenKind::LeftBrace) || at(TokenKind::Comma) ||
             at(TokenKind::Equal) || at(TokenKind::Greater) ||
             at(TokenKind::Semicolon))
+            break;
+        /* (`impl &`: a macro's type is the `impl` alone, and a later token of
+           the rule is not there) */
+        if (matching &&
+            (at(TokenKind::And) || at(TokenKind::End) || closes(current.kind) ||
+             (at(TokenKind::LeftBracket) && ahead(1).kind != TokenKind::Const)))
             break;
         if (at(TokenKind::Use)) {
             captured_generics();
@@ -2468,9 +2474,26 @@ void Parser::function_qualifiers(Function *f)
     f->is_unwinding = convention.is_unwinding;
 }
 
+/* the token n ahead, or the one behind a calling convention there */
+TokenKind Parser::behind_convention(uint32_t n) const
+{
+    if (ahead(n).kind == TokenKind::OpenGroup)
+        n = closing(position + n) - position + 1;
+    else if (ahead(n).kind == TokenKind::String)
+        n++;
+    return ahead(n).kind;
+}
+
 /* the "..." behind `extern` */
 Convention Parser::calling_convention()
 {
+    /* (a macro's $abi:literal) */
+    if (at(TokenKind::OpenGroup) && ahead(1).kind == TokenKind::String) {
+        advance();
+        const Convention made = calling_convention();
+        expect(TokenKind::CloseGroup);
+        return made;
+    }
     convention_name = unit.intern("C");
     if (!at(TokenKind::String))
         return {.is_c = true};
@@ -2498,6 +2521,23 @@ Convention Parser::calling_convention()
         unsupported("this calling convention");
     advance();
     return {.is_c = !is_rust, .is_unwinding = is_unwinding};
+}
+
+/* f has a semicolon for a body, which only a trait's and a foreign one may have:
+   said once, and what calls f is checked all the same */
+void Parser::refuse_bodiless(Function *f, const char *text)
+{
+    unit.error(f->at, nullptr, "%s", text);
+    static constexpr auto never = std::to_array<TokenKind>(
+        {TokenKind::LeftBrace, TokenKind::Loop, TokenKind::LeftBrace,
+         TokenKind::RightBrace, TokenKind::RightBrace, TokenKind::End});
+    OwnedArray<Token> made;
+    for (const TokenKind kind : never)
+        made.push_back({.kind = kind, .at = f->at});
+    f->body = unit.pool.make<Block>();
+    read_later({.into = f->body, .function = f});
+    bodies.back().tokens = unit.pool.list(made);
+    bodies.back().position = 0;
 }
 
 /* from `fn` on */
@@ -2530,8 +2570,17 @@ Function *Parser::function(bool in_block)
     opaques = nullptr;
     impl_of = nullptr;
     where_clause(f->generics);
-    if (in_block && take(TokenKind::Semicolon))
+    if ((in_block || matching) && take(TokenKind::Semicolon))
         return f;
+    if (at(TokenKind::Semicolon)) {
+        clauses = given;
+        const char *text = "free function without a body";
+        if (is_in_impl)
+            text = "associated function in `impl` without body";
+        refuse_bodiless(f, text);
+        advance();
+        return f;
+    }
     clauses = given;
     Contract contract;
     written_contract(contract);
@@ -2611,6 +2660,7 @@ bool Parser::is_for_later()
     advance();
     const bool is_there = find_macro(unit, *name, textual) ||
                           is_selection(*name) ||
+                          (is_inclusion(*name) && !closes(ahead(1).kind)) ||
                           unit.is_named(name->last().name, "compile_error");
     if (!is_there) {
         const bool needs_semicolon = !at(TokenKind::LeftBrace);
@@ -2666,7 +2716,9 @@ void Parser::make_intrinsic(Function &f)
 void Parser::external_block()
 {
     ExternalItems of{.convention = {.is_c = true}};
-    if (at(TokenKind::String)) {
+    if (at(TokenKind::OpenGroup)) {
+        of.convention = calling_convention();
+    } else if (at(TokenKind::String)) {
         const std::string_view name = unit.string_of(current);
         of.intrinsics =
             scope->in_core && (name == "intrinsic" || name == "rust-intrinsic");
@@ -2730,6 +2782,7 @@ void Parser::external_items(const ExternalItems &of)
         if (take(TokenKind::Static)) {
             auto *c = unit.pool.make<Constant>();
             c->is_static = c->is_external = true;
+            c->is_safe = is_safe;
             c->is_weak = given.is_weak;
             c->placement = given.placement;
             c->visibility = visible;
@@ -3411,7 +3464,7 @@ void Parser::find_macro_crates()
 /* ---- modules ---- */
 
 /* the directory a path's last name is in, ended by its separator */
-static const char *directory_of(Unit &unit, const char *path)
+const char *directory_of(Unit &unit, const char *path)
 {
     return unit.pool.text(path, Unit::directory_length(path), "", 0, "");
 }
@@ -3456,6 +3509,8 @@ void Parser::file_module(Module *m, const Attributes &given)
             path = other;
         }
     }
+    if (!found || given.has_bad_path)
+        unit.add(m);
     if (given.has_bad_path)
         return;
     if (!found) {
@@ -3471,6 +3526,7 @@ void Parser::file_module(Module *m, const Attributes &given)
             (unit.sources[loaded].file &&
              unit.sources[p->source].file == unit.sources[loaded].file &&
              unit.sources[p->source].device == unit.sources[loaded].device)) {
+            unit.add(m);
             unit.error(m->at, nullptr, "circular modules: %s", path);
             return;
         }
@@ -3495,12 +3551,13 @@ void Parser::module(Visibility visible, const Attributes &given)
     m->in_core = scope->in_core;
     m->edition = scope->edition;
     if (take(TokenKind::Semicolon)) {
-        unit.add(m);
         bool in_block = false;
         for (const Module *around = scope; around; around = around->parent)
             in_block = in_block || around->is_block;
         if (in_block)
             unit.unsupported(m->at, "a module's file inside a block");
+        if (in_block)
+            unit.add(m);
         else
             file_module(m, given);
         return;
@@ -4098,7 +4155,9 @@ void Parser::implementation_members(Impl *i, Members &out)
         else
             refuse_async("async functions are not allowed in `const` impls");
         allows_conditional = qualified.is_constant || are_constant;
+        is_in_impl = true;
         Function *f = function(false);
+        is_in_impl = false;
         const bool has_header = !failed;
         allows_conditional = are_constant;
         f->visibility = visible;
@@ -4156,8 +4215,9 @@ bool Parser::at_item() const
         return true;
     case TokenKind::Const:
         /* (a block or a closure, else) */
-        return after != TokenKind::LeftBrace && after != TokenKind::Move &&
-               after != TokenKind::Or && after != TokenKind::OrOr;
+        return after != TokenKind::LeftBrace && after != TokenKind::OpenGroup &&
+               after != TokenKind::Move && after != TokenKind::Or &&
+               after != TokenKind::OrOr;
     case TokenKind::Static:
         return after != TokenKind::Move && after != TokenKind::Or &&
                after != TokenKind::OrOr;
@@ -4269,7 +4329,9 @@ bool Parser::restricts_impls() const
 
 void Parser::known_item(const Attributes &given)
 {
-    if (at_word("macro_rules") && ahead(1).kind == TokenKind::Not) {
+    /* (`macro_rules! { }` calls a macro of that name) */
+    if (at_word("macro_rules") && ahead(1).kind == TokenKind::Not &&
+        (ahead(2).kind == TokenKind::Identifier || !opens(ahead(2).kind))) {
         macro_definition(given);
         return;
     }
@@ -4374,7 +4436,7 @@ void Parser::known_item(const Attributes &given)
             external_crate(visible, given);
             return;
         }
-        if (at(TokenKind::LeftBrace) || ahead(1).kind == TokenKind::LeftBrace) {
+        if (behind_convention(0) == TokenKind::LeftBrace) {
             if (is_unsafe)
                 unit.lint(Lint::UnsafeCode, starts,
                           "usage of an `unsafe extern` block");
@@ -4546,8 +4608,6 @@ static bool may_begin_bound(const Token &t)
     case TokenKind::SelfType:
     case TokenKind::Super:
     case TokenKind::Dollar:
-    case TokenKind::LeftBracket: /* [const] A */
-    case TokenKind::Const:
         return true;
     default:
         return false;
@@ -4640,9 +4700,11 @@ void Parser::file()
     inner_attributes(given, around);
     allows_overflow = allows_overflow || given.allows_overflow;
     scope->no_prelude = scope->no_prelude || given.no_prelude;
-    /* #![cfg(...)] */
+    /* #![cfg(...)]: the module is not there either */
     if (given.is_left_out)
         return;
+    if (outer)
+        unit.add(scope);
     if (!scope->parent && !scope->in_core)
         find_macro_crates();
     while (!at(TokenKind::End))

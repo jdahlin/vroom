@@ -371,6 +371,7 @@ void Parser::macro_definition(const Attributes &given)
     m->inside = nested;
     m->name = identifier();
     m->is_exported = given.is_exported;
+    m->has_local_inner = given.has_local_inner;
     m->allowed = given.allowed;
     if (!opens(current.kind)) {
         fail("{");
@@ -619,7 +620,8 @@ bool Parser::begins(Fragment fragment) const
     case Fragment::Type:
         return is_type || at(TokenKind::For) || at(TokenKind::Impl) ||
                at(TokenKind::Fn) || at(TokenKind::Unsafe) ||
-               at(TokenKind::Extern) || at(TokenKind::Dyn);
+               at(TokenKind::Extern) || at(TokenKind::Dyn) ||
+               at(TokenKind::Question);
     case Fragment::Visibility:
         return is_type || is_word || at(TokenKind::Comma);
     default:
@@ -768,12 +770,14 @@ List<Token> Parser::matched_tokens(Fragment kind)
         taken.push_back(first);
     for (uint32_t i = from + 1; i < position; i++)
         taken.push_back(tokens[i]);
-    if (current.at.at != tokens[position].at.at) {
-        Token half = tokens[position];
-        if (position == from)
-            half = first;
-        half.kind = first_half(half.kind);
-        half.length = current.at.at - half.at.at;
+    Token whole = tokens[position];
+    if (position == from)
+        whole = first;
+    /* (one `>`, or both of a `>>=`) */
+    for (; whole.at.at < current.at.at; whole.at.at++) {
+        Token half = whole;
+        half.kind = first_half(whole.kind);
+        half.length = 1;
         taken.push_back(half);
     }
     for (Token &t : taken)
@@ -949,7 +953,9 @@ Stream Parser::here() const
     return {.tokens = tokens,
             .position = position,
             .current = current,
-            .nested = nested};
+            .nested = nested,
+            .beside = beside,
+            .inside = inside};
 }
 
 /* what is read now is what a call became */
@@ -973,6 +979,8 @@ void Parser::go_back(const Stream &to)
     position = to.position;
     current = to.current;
     nested = to.nested;
+    beside = to.beside;
+    inside = to.inside;
     if (failed)
         stop();
 }
@@ -1094,6 +1102,7 @@ bool Parser::enter_file(const Path &name, bool are_items, Stream &outside)
     if (!included_file(file, false))
         return false;
     outside = here();
+    beside = inside = directory_of(unit, unit.sources[file].path);
     tokens = tokens_of(
         unit, file,
         {.edition = scope->edition, .may_have_frontmatter = are_items});

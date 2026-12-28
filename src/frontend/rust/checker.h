@@ -311,6 +311,7 @@ class Checker
     /* the types that the traits of what was found so far decide, for those
        not known yet */
     void settle();
+    void settle_repeats();
     bool settle_once();
     void erase();
     /* t as far as it is known, settled if it is not */
@@ -457,7 +458,7 @@ class Checker
     void no_method(const Expression *e, const char *type);
     Type *find_wrapped(Type *t, const PathSegment &s, bool of_trait);
     Type *find_method(Expression *e, Type *receiver);
-    Type *refuse_value(const Path &path);
+    Type *refuse_value(Expression *e);
     bool refuse_method_value(Expression &e);
     Type *find_delegated(Expression *e, Type *receiver);
     bool fits_delegated(Type *callee, Type *receiver);
@@ -563,6 +564,7 @@ class Checker
     OwnedArray<Expression *> expressions;
     /* instances whose arguments are not all known yet */
     OwnedArray<Type *> open_instances;
+    OwnedArray<Type *> open_repeats; /* the types of [a; n] */
     /* the types of values that are made, whose bounds may say what an argument
        is: struct A<T: B>, only i64 has B, A { x: 1 } */
     OwnedArray<Type *> open_adts;

@@ -578,7 +578,8 @@ Type *Checker::check_path(Expression *e, Type *expected)
             return use_constant(e, program.constant_definition(c->function, {},
                                                                s, environment));
         e->constant = c;
-        const bool is_foreign = c->is_external && !c->implementable;
+        const bool is_foreign =
+            c->is_external && !c->implementable && !c->is_safe;
         if (c->is_static && (c->is_mutable || is_foreign || c->is_unsafe) &&
             e != raw_operand)
             require_unsafe(e->at, "use of mutable or extern static");
@@ -599,15 +600,16 @@ Type *Checker::check_path(Expression *e, Type *expected)
         return types.unknown();
     }
     if (!path.of)
-        return refuse_value(path);
+        return refuse_value(e);
     unit.error(s.at, "E0425", "cannot find value `%.*s` in this scope",
                unit.length_of(s.name), unit.text_of(s.name));
     return types.unknown();
 }
 
 /* a path that names no value: what it does name, or nothing */
-Type *Checker::refuse_value(const Path &path)
+Type *Checker::refuse_value(Expression *e)
 {
+    const Path &path = *e->path;
     const PathSegment &s = path.last();
     const Function *from = nullptr;
     if (checked)
@@ -624,6 +626,13 @@ Type *Checker::refuse_value(const Path &path)
     }
     if (is_alone && unit.is_named(s.name, "Self") &&
         unit.outer_generic(path) == OuterName::Self) {
+        /* (it is accepted, and a lint, where the type has no generics) */
+        Impl *around = unit.impl_around(path);
+        if (around && around->generics.empty()) {
+            Type *of = program.self_of(*around, {});
+            if (of->is(Type::Kind::Adt) && !of->adt->is_enum)
+                return use_variant(e, &of->adt->variants[0], of);
+        }
         unit.error(s.at, "E0401",
                    "can't reference `Self` constructor from outer item");
         return types.unknown();

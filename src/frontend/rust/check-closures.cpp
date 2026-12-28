@@ -373,6 +373,8 @@ class CaptureWalk
                 return true;
         return false;
     }
+    uint32_t before_destructor(const Local &local, const PlaceStep *steps,
+                               uint32_t count) const;
     void capture(Local *local, const PlaceStep *steps, uint32_t count, Use use,
                  Location at);
     /* what the patterns leave of a value of type t, which the closure takes,
@@ -445,8 +447,13 @@ void CaptureWalk::find_first(Type *t)
 {
     t = TypeTable::known(t);
     if (t->is(Type::Kind::Closure)) {
-        if (!t->closure->has_captures && t != closure)
+        ClosureType &c = *t->closure;
+        /* (one that calls the function it is made in is in its own type) */
+        if (!c.has_captures && !c.is_walked && t != closure) {
+            c.is_walked = true;
             CaptureWalk(program, t).run();
+            c.is_walked = false;
+        }
         return;
     }
     if (t->element)
@@ -467,6 +474,24 @@ bool CaptureWalk::takes_variables() const
         written = c.constant->module;
     return written &&
            program.unit.edition_at(c.expression->at, *written) < 2021;
+}
+
+/* how many of the steps lead to what may be moved: nothing is moved out of
+   what has a destructor (reference.types.closure.capture.precision) */
+uint32_t CaptureWalk::before_destructor(const Local &local,
+                                        const PlaceStep *steps,
+                                        uint32_t count) const
+{
+    if (!count || program.is_copy(steps[count - 1].type))
+        return count;
+    Type *t = TypeTable::known(local.type);
+    for (uint32_t i = 0; i < count; i++) {
+        if (t->is(Type::Kind::Adt) && !steps[i].is_dereference &&
+            program.has_destructor(t))
+            return i;
+        t = TypeTable::known(steps[i].type);
+    }
+    return count;
 }
 
 /* a place, as much of it as the closure is to have
@@ -530,6 +555,8 @@ void CaptureWalk::capture(Local *local, const PlaceStep *steps, uint32_t count,
         length = std::min(length, first_pointer);
     else if (use == Use::Read && last_shared)
         length = last_shared;
+    if (c.expression->is_move || use == Use::Move)
+        length = before_destructor(*local, steps, length);
     OwnedArray<PlaceStep> kept;
     for (uint32_t i = 0; i < length; i++)
         kept.push_back(steps[i]);

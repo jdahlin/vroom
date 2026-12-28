@@ -125,6 +125,7 @@ void Checker::enter(const Environment &in)
     patterns.clear();
     locals.clear();
     open_instances.clear();
+    open_repeats.clear();
     open_adts.clear();
     program.projections.clear();
     program.open_constants.clear();
@@ -1659,6 +1660,8 @@ void Checker::finish_cast(Expression *e)
     if (to_integer)
         good = good || from.is(Type::Kind::Bool) ||
                from.is(Type::Kind::Character) || Program::is_plain_enum(from) ||
+               (from.is(Type::Kind::Adt) && from.adt->is_enum &&
+                from.adt->variants.empty()) ||
                from.is(Type::Kind::Function) ||
                from.is(Type::Kind::Definition) ||
                (from.is(Type::Kind::Pointer) && is_thin_pointer(program, from));
@@ -2658,7 +2661,7 @@ void Checker::settle()
     /* (impls that make a type of the one they are asked for would go on) */
     constexpr uint32_t most_rounds = 100;
     bool goes_on = !open_instances.empty() || !open_adts.empty() ||
-                   !program.projections.empty() ||
+                   !open_repeats.empty() || !program.projections.empty() ||
                    !program.open_constants.empty() || !hidden.empty();
     for (uint32_t i = 0; goes_on && i < most_rounds; i++)
         goes_on = settle_once();
@@ -3118,6 +3121,22 @@ void Checker::needs_annotation(const Expression &e)
     needs_annotation(e.at, e.type);
 }
 
+/* that a value which is repeated is copied is asked last of all, before the
+   numbers' types are taken as i32: it may say what the value is */
+void Checker::settle_repeats()
+{
+    for (Type *array : open_repeats) {
+        const Type *t = types.resolve(array, false);
+        const Type *length = TypeTable::known(t->arguments[0]);
+        if (length->is(Type::Kind::Constant) && length->length > 1)
+            static_cast<void>(program.satisfies(
+                program.standard_ref(*program.copy_trait, t->element), true));
+    }
+    if (!open_repeats.empty())
+        settle();
+    open_repeats.clear();
+}
+
 bool Checker::finish(uint32_t errors_before)
 {
     check_lifetimes();
@@ -3128,6 +3147,7 @@ bool Checker::finish(uint32_t errors_before)
     settle();
     settle_casts();
     settle_results();
+    settle_repeats();
     if (!open_instances.empty() || !program.projections.empty() ||
         !program.open_constants.empty()) {
         /* (a number that nothing decides may decide others) */

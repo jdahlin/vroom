@@ -96,6 +96,19 @@ static bool has_prelude(const Module *m)
     return !m;
 }
 
+/* whether the prelude of scope's edition has the name: core's is that of the
+   newest one (reference.names.preludes.std) */
+static bool is_in_prelude(const Unit &unit, const Module &scope, Name name)
+{
+    if (scope.in_core || scope.edition >= 2024)
+        return true;
+    if (unit.is_named(name, "Future") || unit.is_named(name, "IntoFuture"))
+        return false;
+    return scope.edition >= 2021 ||
+           !(unit.is_named(name, "TryFrom") || unit.is_named(name, "TryInto") ||
+             unit.is_named(name, "FromIterator"));
+}
+
 const Definitions *Unit::look_up(const Module *scope, Name name,
                                  Namespace n) const
 {
@@ -113,7 +126,7 @@ const Definitions *Unit::look_up_outside(const Module *scope, Name name,
                                          Namespace n) const
 {
     const Definitions *of_prelude = nullptr;
-    if (has_prelude(scope))
+    if (has_prelude(scope) && is_in_prelude(*this, *scope, name))
         of_prelude = definitions(std_prelude, name);
     for (const Definitions *d : std::to_array<const Definitions *>(
              {crate_named(scope, name), of_prelude}))
@@ -471,7 +484,8 @@ bool Unit::is_trait_in_scope(const Module *scope, const Trait &t)
     if (!has_prelude(scope))
         return found;
     for (const Definitions *d = std_prelude->first; d; d = d->next_in_module)
-        found = found || d->trait == &t;
+        found =
+            found || (d->trait == &t && is_in_prelude(*this, *scope, d->name));
     return found;
 }
 

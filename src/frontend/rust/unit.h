@@ -489,6 +489,7 @@ class Unit
     const char *type_kind(const Path &path);
     /* (outer-names.cpp) */
     bool names_outer_local(const Path &path, const Function *from) const;
+    static Impl *impl_around(const Path &path);
     OuterName outer_generic(const Path &path) const;
     bool refuse_outer_generic(const Path &path);
     void refuse_ambiguous(const PathSegment &s, const Binding &binding,

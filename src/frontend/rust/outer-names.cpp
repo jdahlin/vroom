@@ -72,6 +72,15 @@ OuterName Unit::outer_generic(const Path &path) const
     return OuterName::None;
 }
 
+/* the impl whose function has the item that the path is in, or null */
+Impl *Unit::impl_around(const Path &path)
+{
+    for (const Module *m = path.scope; m && m->is_block; m = m->parent)
+        if (m->function && m->function->impl)
+            return m->function->impl;
+    return nullptr;
+}
+
 /* true: it was one, and has been refused */
 bool Unit::refuse_outer_generic(const Path &path)
 {

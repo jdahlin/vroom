@@ -95,6 +95,9 @@ struct MacroRules {
     List<MacroRule> rules;
     List<Name> allowed; /* unstable features its text may use */
     bool is_exported = false;
+    /* the macros that it calls by their names are of its own crate
+       (reference.macros-by-example.hygiene.local_inner_macros) */
+    bool has_local_inner = false;
     bool is_item = false; /* `macro name`, and no macro_rules! */
     uint32_t inside = 0;  /* Unit::nestings */
     /* a procedural one's, which has no rules: its number there; the names of

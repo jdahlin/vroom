@@ -400,6 +400,7 @@ Expression *Parser::unary()
 
 Expression *Parser::postfix(Expression *e)
 {
+    bool is_behind_dot = false; /* `t.0.`, lexed as `t` `.` `0.` */
     for (;;) {
         Location where = current.at;
         if (take(TokenKind::Question)) {
@@ -435,7 +436,8 @@ Expression *Parser::postfix(Expression *e)
             check_parentheses(from, made->right, Enclosed::Index);
             expect(TokenKind::RightBracket);
             e = made;
-        } else if (take(TokenKind::Dot)) {
+        } else if (std::exchange(is_behind_dot, false) ||
+                   take(TokenKind::Dot)) {
             Expression *made = make(Expression::Kind::Field, current.at);
             made->left = e;
             if (current.suffix &&
@@ -464,10 +466,9 @@ Expression *Parser::postfix(Expression *e)
                     }
                 }
                 advance();
-                /* (`t.0.` before a method) */
                 if (digits.back() == '.') {
-                    unsupported("`.0.name` without parentheses");
-                    return e;
+                    made = inner;
+                    is_behind_dot = true;
                 }
             } else if (at(TokenKind::Match)) {
                 gate(current.at, "postfix_match",

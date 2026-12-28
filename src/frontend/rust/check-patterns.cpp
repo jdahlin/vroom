@@ -187,6 +187,18 @@ Variant *Checker::variant_of_path(const Path &path, Namespace n, Type *&type)
     return &only;
 }
 
+/* `_`, also as `_ | _` */
+static bool reads_nothing(const Pattern &p)
+{
+    bool found = p.kind == Pattern::Kind::Wildcard;
+    if (p.kind == Pattern::Kind::Or) {
+        found = true;
+        for (const Pattern *one : p.alternatives)
+            found = found && reads_nothing(*one);
+    }
+    return found;
+}
+
 /* whether p has a `ref mut` to a part of the place it is matched with */
 static bool borrows_mutable(const Pattern *p)
 {
@@ -410,7 +422,7 @@ void Checker::check_variant_pattern(Pattern *p, Type *type, Binding mode)
     given.resize(v.fields.count);
     bool has_unknown = false;
     for (FieldPattern &f : p->fields) {
-        if (is_union && f.pattern->kind != Pattern::Kind::Wildcard)
+        if (is_union && !reads_nothing(*f.pattern))
             require_unsafe(p->at, "access to union field");
         if (f.from_end && f.from_end <= v.fields.count)
             f.position = v.fields.count - f.from_end;

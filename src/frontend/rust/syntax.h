@@ -1204,6 +1204,7 @@ struct Constant {
     bool is_block = false;   /* const { } among items */
     bool is_of_type = false; /* `type const` */
     bool is_static = false, is_mutable = false, is_external = false;
+    bool is_safe = false; /* `safe static`, in an `unsafe extern` */
     /* an external one whose value is the address of what has its name */
     bool is_weak = false;
     Placement placement;

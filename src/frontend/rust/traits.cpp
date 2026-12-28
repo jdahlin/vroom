@@ -1988,6 +1988,15 @@ Match Program::satisfies(const TraitRef &wanted, bool commits)
     return match_concrete(wanted, commits, by);
 }
 
+/* whether t is compared as its parts are, and by no impl of the library: that
+   has its own for arrays, and the newer one's for tuples are read.  Two impls
+   would be one too many where the parts are not known yet */
+bool Program::compares_parts(const Type &t) const
+{
+    return !unit.alloc || t.is(Type::Kind::Adt) ||
+           (t.is(Type::Kind::Tuple) && !unit.has_newer_library);
+}
+
 Match Program::satisfies_itself(const TraitRef &wanted, bool commits)
 {
     const Trait &trait = *wanted.trait;
@@ -2040,13 +2049,17 @@ Match Program::satisfies_itself(const TraitRef &wanted, bool commits)
     case Marker::Primitive:
         return match_if(is_primitive(*t));
     case Marker::EqualParts:
-        return match_if(parts_satisfy(t, *equal_trait, derive::PartialEq));
+        return match_if(compares_parts(*t) &&
+                        parts_satisfy(t, *equal_trait, derive::PartialEq));
     case Marker::TotalParts:
-        return match_if(parts_satisfy(t, *total_trait, derive::Eq));
+        return match_if(compares_parts(*t) &&
+                        parts_satisfy(t, *total_trait, derive::Eq));
     case Marker::CompareParts:
-        return match_if(parts_satisfy(t, *compare_trait, derive::PartialOrd));
+        return match_if(compares_parts(*t) &&
+                        parts_satisfy(t, *compare_trait, derive::PartialOrd));
     case Marker::OrderParts:
-        return match_if(parts_satisfy(t, *order_trait, derive::Ord));
+        return match_if(compares_parts(*t) &&
+                        parts_satisfy(t, *order_trait, derive::Ord));
     case Marker::CloneParts:
         /* (core has impls for the other types that are copied) */
         if (unit.alloc &&

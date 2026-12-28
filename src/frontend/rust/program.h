@@ -754,6 +754,7 @@ class Program
     Match project(const TraitRef &from, const Associated &named, Type *&result);
     Match project_itself(const TraitRef &from, const Associated &named,
                          Type *&result);
+    bool compares_parts(const Type &t) const;
     Match satisfies_itself(const TraitRef &wanted, bool commits);
     void gate_notation(const Module &in, const Trait &t, const PathSegment &s);
     /* ---- auto traits (auto-traits.cpp) ---- */

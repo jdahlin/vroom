@@ -154,7 +154,8 @@ struct Attributes {
     bool is_reserved = false; /* #[rustc_reservation_impl] */
     /* #[macro_export], #[macro_use] */
     bool is_exported = false, keeps_macros = false;
-    bool is_built_in = false; /* a macro of the compiler's own */
+    bool has_local_inner = false; /* macro_export's local_inner_macros */
+    bool is_built_in = false;     /* a macro of the compiler's own */
     /* #[macro_use(a, b)] */
     bool names_macros = false;
     List<Name> macros;
@@ -208,7 +209,12 @@ struct Stream {
     uint32_t position = 0;
     Token current;
     uint32_t nested = 0; /* Unit::nestings */
+    /* the parser's own, which an included file has others of */
+    const char *beside = "", *inside = "";
 };
+
+/* the directory a path's last name is in, ended by its separator */
+const char *directory_of(Unit &unit, const char *path);
 
 /* #[requires(c)], #[ensures(|result| c)]: at its delimiter */
 struct ContractClause {
@@ -456,6 +462,7 @@ class Parser
     void macro_crate(const Attributes &given, Name name, Location where);
     void find_macro_crates();
     Function *function(bool in_block);
+    void refuse_bodiless(Function *f, const char *text);
     void make_intrinsic(Function &f);
     std::string_view attribute_text();
     struct ExternalItems {
@@ -500,6 +507,7 @@ class Parser
     void function_qualifiers(Function *f);
     void refuse_async(std::string_view what);
     Convention calling_convention();
+    TokenKind behind_convention(uint32_t n) const;
     void external_block();
     /* an error, for which nothing else is left unsaid */
     void refuse(Location at, const char *code, std::string_view what);
@@ -568,6 +576,7 @@ class Parser
     bool at_range_to() const;
     /* has_equal: the `>` that ends them has a `=` behind it */
     uint32_t behind_arguments(bool &has_equal) const;
+    void bare_object(TypeSyntax &t);
     void predicate_of(TypeSyntax *t, OwnedArray<Predicate> &out);
     bool at_associated(TokenKind after) const;
     void field_patterns(Pattern *p, TokenKind end);
@@ -787,6 +796,7 @@ class Parser
        there is */
     void defined_by(const Attributes &given, Function *f, Constant *c);
     Function *impl_of = nullptr;
+    bool is_in_impl = false; /* the function that is read is an impl's */
     bool is_foreign = false; /* it is in an `extern` block */
     const char *in_foreign(const char *where) const
     {
