@@ -938,6 +938,11 @@ int run_vbuild_boundary(const Host &h, const Options &o)
         fprintf(stderr, "vtest: cannot make %s\n", suite.scratch);
         return 1;
     }
+    /* (vbuild takes the .. out of a path, as ninja does: the report and the
+       depfiles name the files without) */
+    suite.scratch = realpath(suite.scratch, nullptr);
+    if (!suite.scratch)
+        return 1;
     /* vbuild is built beside vtest (the target vbuild) */
     std::array<char, 4096> self = {};
     ssize_t length = readlink("/proc/self/exe", self.data(), self.size() - 1);
