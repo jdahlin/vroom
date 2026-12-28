@@ -545,7 +545,7 @@ static uint32_t complex_product(cc::Context *c, cc::AstQualifiedType et,
 {
     const uint32_t product =
         cc::node_binary_new(c, lex::LexTokenStar, et, l, r, loc);
-    cc::Value left, right;
+    cc::Value left{}, right{};
 
     if (!cc::type_is_float(c, et) ||
         (cc::eval(c, l, &left) && cc::eval(c, r, &right)))
