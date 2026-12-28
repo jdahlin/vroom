@@ -36,6 +36,52 @@ static bool x64_vector_or_memory(as::XOp *o, int bytes)
     return x64_is_plain_vector(o, bytes);
 }
 
+/* FMA: vf[n]m{add,sub}{132,213,231}{ps,pd,ss,sd}, whose name says the opcode: 66 0f38 9x, ax or bx
+   by the order of the operands; x is 8, two more for a subtraction, four for a negated product, one
+   for a scalar */
+static int x64_fused(as::Context *a, const char *mn, as::XOp *o, int nops)
+{
+    static constexpr auto orders =
+        std::to_array<uint8_t>({1, 3, 2, 2, 1, 3, 2, 3, 1});
+    if (strncmp(mn, "vf", 2) != 0)
+        return as::X64Next;
+    const char *rest = mn + 2;
+    auto opcode = std::to_array<uint8_t>({0x0f, 0x38, 0x98});
+
+    if (*rest == 'n')
+        rest++, opcode[2] += 4;
+    if (!strncmp(rest, "msub", 4))
+        opcode[2] += 2;
+    else if (strncmp(rest, "madd", 4) != 0)
+        return as::X64Next;
+    rest += 4;
+    if (strlen(rest) != 5 || (rest[3] != 'p' && rest[3] != 's') ||
+        (rest[4] != 's' && rest[4] != 'd'))
+        return as::X64Next;
+    size_t order = 0;
+    while (order < orders.size() && (rest[0] != '0' + orders[order] ||
+                                     rest[1] != '0' + orders[order + 1] ||
+                                     rest[2] != '0' + orders[order + 2]))
+        order += 3;
+    if (order == orders.size())
+        return as::X64Next;
+    opcode[2] = static_cast<uint8_t>(opcode[2] + 16 * (order / 3));
+    const bool is_scalar = rest[3] == 's';
+    if (is_scalar)
+        opcode[2]++;
+    int width = 16;
+    if (nops == 3 && !is_scalar && o[2].kind == as::XkReg && o[2].size == 32)
+        width = 32;
+    if (nops != 3 || !x64_vector_or_memory(&o[0], width) ||
+        !x64_is_plain_vector(&o[1], width) ||
+        !x64_is_plain_vector(&o[2], width))
+        return as::x64_operands_refused(a);
+    return as::x64_emit_form(a, F(.w = rest[4] == 'd', .opsz16 = 1,
+                                  .op = opcode.data(), .nop = 3,
+                                  .reg = o[2].reg, .rm = &o[0], .vex = 1,
+                                  .vvvv = o[1].reg, .vl = width == 32));
+}
+
 /* the registers of a VEX instruction are of one width, but for shifts by the
    count in an xmm register, insertions of an xmm register, and sources that
    widen into the destination; what works on the halves of a ymm register has
@@ -1640,6 +1686,12 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
                 return as::x64_operands_refused(a);
             f.imm = value;
             return as::x64_emit(a, &f);
+        }
+        {
+            const int fused = x64_fused(a, mn, o, nops);
+
+            if (fused != as::X64Next)
+                return fused;
         }
         /* vpblendvb ymm4, ymm3/m, ymm2, ymm1: 66 0f3a 4c /r is4 (vblendvps: 4a,
          * vblendvpd: 4b) */

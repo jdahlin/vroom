@@ -1,0 +1,66 @@
+; PASSES: canon,fused-chains
+; CHANGES: yes
+; EQUIV: @f 5 72 4613937818241073152 ; @f 0 8 4613937818241073152 ; @f 1 0 4613937818241073152
+; two ways back to the header, each with a sum of its own
+vir 1
+target x86_64-linux
+sig %s0 = (int, int, f64) -> f64
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:f64 = param 2.0
+  br b1(v2, 0)
+b1(v3:f64, v4:i64):
+  v5:i32 = icmp.sge v4, v1
+  brif v5, b5, b2
+b2:
+  v6:i64 = add v0, v4
+  v7:f64 = s2f v6
+  v8:i64 = add v4, 8 nsw
+  v9:i64 = and v4, 8
+  v10:i32 = icmp.eq v9, 0
+  brif v10, b3, b4
+b3:
+  v11:f64 = fma v7, v2, v3 contracted
+  br b1(v11, v8) finite
+b4:
+  v12:f64 = fma v7, v7, v3 contracted
+  br b1(v12, v8) finite
+b5:
+  ret v3
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int, int, f64) -> f64
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:f64 = param 2.0
+  br b1(v2, 0)
+b1(v3:f64, v4:i64):
+  v5:i32 = icmp.sge v4, v1
+  brif v5, b5, b2
+b2:
+  v6:i64 = add v0, v4
+  v7:f64 = s2f v6
+  v8:i64 = add v4, 8 nsw
+  v9:i64 = and v4, 8
+  v10:i32 = icmp.eq v9, 0
+  brif v10, b3, b4
+b3:
+  v11:f64 = fmul v7, v2
+  v12:f64 = fadd v3, v11
+  br b1(v12, v8) finite
+b4:
+  v13:f64 = fmul v7, v7
+  v14:f64 = fadd v3, v13
+  br b1(v14, v8) finite
+b5:
+  ret v3
+}
+; pass fused-chains @f: changed, 2 instructions

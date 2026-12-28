@@ -163,8 +163,10 @@ VPRIV int virbuild_atomic(CodegenContext *e, int op, int size, int rp, int rv,
                           int rexp);
 VPRIV int
 virbuild_spget(CodegenContext *e); /* the stack pointer in a temporary */
-VPRIV void virbuild_spset(CodegenContext *e,
-                          int r); /* the stack pointer = r (r freed) */
+VPRIV void virbuild_spset(CodegenContext *e, int r);
+VPRIV void virbuild_product_forget(
+    CodegenContext *e,
+    const CodegenValue &value); /* the stack pointer = r (r freed) */
 VPRIV CodegenValue
 virbuild_fbits(CodegenContext *e, CodegenValue v,
                int size); /* a float's bits in an integer register */

@@ -91,6 +91,15 @@ class X64Arguments
     X64ArgumentPosition at;
 };
 
+/* two operations on the lowest one of a number, or with a complement, that are one of BMI's */
+enum class BitIdiom : uint8_t {
+    None,
+    LowestOneCleared, /* x & (x - 1): blsr */
+    LowestOneAlone,   /* x & -x: blsi */
+    LowestOneMask,    /* x ^ (x - 1): blsmsk */
+    Complement        /* ~x & y: andn */
+};
+
 struct X64VirContext {
     CodegenContext *context{};
     vir::Function *function{};
@@ -133,8 +142,9 @@ struct X64VirContext {
     bool tail{}, ret32{}; /* sibling calls: virbuild_call_is_sibling's */
     bool avx{};      /* 32-byte moves (vmovups ymm) in block copies and fills */
     bool avx_vnni{}; /* vpdpbusd on ymm has a VEX encoding */
-    bool bmi{};      /* blsr */
-    bool bmi2{};     /* shlx, shrx, sarx: a count in any register */
+    bool bmi{};      /* tzcnt, blsr and its kin, andn */
+    bool lzcnt{};
+    bool bmi2{}; /* shlx, shrx, sarx: a count in any register */
     bool
         uses_ymm{}; /* 256- or 512-bit values: vzeroupper before calls and returns */
     int vector_size{}; /* the widest value's bytes, at least 16 */
@@ -155,8 +165,11 @@ struct X64VirContext {
     uint32_t memory_reference{}; /* the symbol, with memory_base Rip */
     /* the lshr by 8 made a movzbl of a high byte register (%ah, ...): its and moves it */
     uint32_t high_byte_value{};
-    /* the x - 1 not made, for the blsr of the `and` behind it; 0 none */
-    uint32_t lowest_one_value{};
+    /* the first of two operations, not made; its number is in bit_source, and the instruction behind it
+       is both */
+    BitIdiom bit_idiom{};
+    uint32_t bit_value{}; /* that first operation */
+    int bit_source{};
     uint32_t big_endian_value{};
     int big_endian_base{}, big_endian_index{};
     uint8_t big_endian_shift{}, big_endian_width{};
@@ -304,6 +317,9 @@ VPRIV bool x64_vir_fold_edits_check(X64VirContext *context12, uint32_t b,
 VPRIV const char *x64_vir_scalar_mnemonic(const vir::Insn &in);
 VPRIV bool x64_vir_vector_load_fold(X64VirContext *context14, uint32_t b,
                                     uint32_t v, int base, int index);
+/* d = a * b + c rounded once, scalars or lanes of 16 bytes (Op::Fma) */
+VPRIV void x64_vir_fma_emit(X64VirContext *context, const vir::Insn &in, int d,
+                            int a, int b, int c);
 VPRIV void x64_vir_fused_emit(X64VirContext *context, const vir::Insn *i, int d,
                               int a, int b, int c);
 VPRIV bool x64_vir_next_reads_memory(X64VirContext *context, uint32_t b,

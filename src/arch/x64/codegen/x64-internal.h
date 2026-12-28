@@ -135,9 +135,14 @@ enum {
     X64OpNamed,  /* ref's name as a label here */
     X64OpEhmark, /* .Lvcceh<label>: a call site's bounds or a landing pad, for the exception table (no effect) */
     X64OpBsf,
-    X64OpBsr,   /* r0 = index of the lowest / highest set bit of r1 */
+    X64OpBsr, /* r0 = index of the lowest / highest set bit of r1 */
+    X64OpTzcnt,
+    X64OpLzcnt, /* the zeros below / above r1's one bits, all its bits for 0 (sz 4, 8; BMI, LZCNT) */
     X64OpBlsr,  /* r0 = r1 without its lowest one bit (sz 4, 8; BMI) */
-    X64OpBswap, /* r0 = r0 byte-reversed (sz 4, 8) */
+    X64OpBlsi,  /* r0 = r1's lowest one bit alone (sz 4, 8; BMI) */
+    X64OpBlsmsk, /* r0 = r1's lowest one bit and all below it (sz 4, 8; BMI) */
+    X64OpAndn,   /* r0 = ~r1 & r2 (sz 4, 8; BMI) */
+    X64OpBswap,  /* r0 = r0 byte-reversed (sz 4, 8) */
     X64OpCrc32, /* SSE4.2: r0 = crc32c(r1, low sz bytes of r2) (sz 1, 2, 4, 8; r0 32-bit unless sz 8) */
     X64OpPopcnt, /* r0 = number of one bits of r1 (sz 4, 8; POPCNT) */
     X64OpExt,    /* r0 = r1's low sz bytes extended to 64 bits (cond 1: sign) */
@@ -342,6 +347,9 @@ VPRIV bool x64_vex_three_operands(const char *text);
 
 VPRIV void x64_label_name_append(common::Buffer *b, uint32_t s, uint32_t l);
 VPRIV void x64_register_name_append(common::Buffer *b, int r, int sz);
+/* the instruction of an opcode from X64OpBsf to X64OpBlsmsk and of X64OpPopcnt: one register to
+   another */
+VPRIV const char *x64_bits_mnemonic(int opcode);
 VPRIV int x64_memory_base_register(CodegenContext *e, const CodegenLvalue *l,
                                    uint32_t *ref);
 VPRIV bool x64_target_has_no_simd(CodegenContext *e);
