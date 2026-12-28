@@ -3,12 +3,17 @@
  * answer the type gives, a drop() of what has no destructor, and macros and
  * their rules that nothing uses.
  */
-#include "flow.h"
-#include "lints.h"
-#include "macros.h"
-#include "unit.h"
+module;
 
+#include <stdint.h>
 #include <utility>
+
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -201,3 +206,5 @@ void check_unused_macros(Unit &unit)
 }
 
 } // namespace rust
+
+} // extern "C++"

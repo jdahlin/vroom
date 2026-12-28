@@ -10,10 +10,21 @@
  * it knows (program.cpp's markers) and what the lowering calls.  An impl may
  * be for every type of such a trait, where core writes one per type.
  */
+module;
+
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <string_view>
 
-#include "unit.h"
+module rust;
+
+import :internal;
+
+extern "C++" {
 
 namespace rust
 {
@@ -2418,3 +2429,5 @@ List<const NewerSource> newer_sources(bool of_alloc)
 }
 
 } // namespace rust
+
+} // extern "C++"

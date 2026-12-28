@@ -7,11 +7,19 @@
  * value, one bit each.  What moves takes its parts along; a place has a value
  * if neither it nor what it is a part of has moved.
  */
-#include <stdio.h>
+module;
 
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
 
-#include "flow.h"
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -852,3 +860,5 @@ void check_moves(Program &program, const Flow &flow, const Type *closure)
 }
 
 } // namespace rust
+
+} // extern "C++"

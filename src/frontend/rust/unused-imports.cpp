@@ -3,10 +3,18 @@
  * by which nothing is found, and one of what is known without it.
  * Unit::resolve and find_macro mark the imports that they find names by.
  */
-#include <algorithm>
+module;
 
-#include "lints.h"
-#include "program.h"
+#include <algorithm>
+#include <stdint.h>
+#include <string_view>
+
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -264,3 +272,5 @@ void check_unused_imports(Unit &unit)
 }
 
 } // namespace rust
+
+} // extern "C++"

@@ -2,16 +2,24 @@
  * lower.cpp: a crate's functions in turn, how values are passed, and values
  * in memory (lower.h).
  */
-#include "flow.h"
-#include "lower.h"
-#include "regions.h"
-
-#include <stdio.h>
+module;
 
 #include <algorithm>
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string_view>
+#include "common/fail.h"
 
-#include "intrinsics.h"
-#include "lifetimes.h"
+module rust;
+
+import :internal;
+import :check;
+import :lower;
+
+extern "C++" {
 
 namespace rust
 {
@@ -1671,3 +1679,5 @@ void FunctionLowering::run_closure(const SignatureTypes &signature)
 }
 
 } // namespace rust
+
+} // extern "C++"

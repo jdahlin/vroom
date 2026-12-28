@@ -4,9 +4,18 @@
  * compiler/rustc_ast_pretty/src/pprust/state.rs, and lines that are broken as
  * in Derek C. Oppen, "Prettyprinting", TOPLAS 2(4), 1980 (pp.rs there).
  */
-#include <algorithm>
+module;
 
-#include "macros.h"
+#include <algorithm>
+#include <stddef.h>
+#include <stdint.h>
+#include <string_view>
+
+module rust;
+
+import :internal;
+
+extern "C++" {
 
 namespace rust
 {
@@ -366,3 +375,5 @@ void append_text(const Unit &unit, const Token *tokens, uint32_t count,
 }
 
 } // namespace rust
+
+} // extern "C++"

@@ -5,10 +5,6 @@
 #ifndef VCC_FRONTEND_RUST_INTRINSICS_H
 #define VCC_FRONTEND_RUST_INTRINSICS_H
 
-#include <stdint.h>
-
-#include <string_view>
-
 namespace rust
 {
 

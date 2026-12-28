@@ -243,7 +243,7 @@ CMake goes from 3.25 to 3.28 at least, for `FILE_SET CXX_MODULES`.
   - A constant of a shared header is `inline constexpr`, one of a file `static constexpr`.
   - MSVC 19.52 (`cl` under Wine, the flags of `cmake/flags.cmake`) compiles `vir`, `diag`, `obj` and what
     imports them.
-  - Next: the Rust front end; `common` and `port` last, for they have most
+  - Next: `common` and `port`, for they have most
     macros (about 100) and every file includes them.  `vtest --check layering` reads `import NAME;` and `.cppm` files.
   - Windows: nothing may come before `module;`, so a module unit has no forced `host/posix.h` (only `cl` allows one);
     `port`'s Windows headers include what they use (`common` may not include it: it has `<windows.h>`).
@@ -253,6 +253,10 @@ CMake goes from 3.25 to 3.28 at least, for `FILE_SET CXX_MODULES`.
   otherwise.
 - `cc`, the C front end, done: 69 files, `cc:internal`; about 2,400 uses of macros became functions.  The tables stay
   textual headers.  The precompiled header had hidden clang's warnings about its text; a partition does not.
+- `rust`, the Rust front end, done: 112 files, partitions `:internal` (syntax, macros, the parser), `:check` (types to
+  lifetimes) and `:lower`; the headers stay text.  14 files, every eighth, one core: 3.56 s of CPU before, 1.79 s now.
+  GCC 14 also fails on a class that one partition declares, another defines and a table's `std::to_array` copies: define
+  it where it is declared.  Two pairs of different types had one name (`Form`, `LiteralForm`), which the import showed.
 - `cplusplus`, the C++ front end, done: 386 files, sixteen partitions.  `:internal` is what the lexer and the parser
   share; each layer of `sema2/` is one (`:syntax`, `:model`, `:context`, `:rules_CLAUSE`, `:lower`, `:sema2`), a
   `.cppm` that includes the directory's headers.  Those headers include only their own partition's.

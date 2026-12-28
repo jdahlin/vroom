@@ -3,8 +3,16 @@
  * that it is in (feature explicit_tail_calls), so that the two functions have to
  * be called in the same way.
  */
-#include "checker.h"
-#include "intrinsics.h"
+module;
+
+#include <stdint.h>
+
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -118,3 +126,5 @@ void Checker::finish_become(const Expression &e)
 }
 
 } // namespace rust
+
+} // extern "C++"

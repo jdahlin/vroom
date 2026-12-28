@@ -3,11 +3,20 @@
  * VIR has no integer this wide.  A value is the address of memory nothing
  * else writes; what an operation makes is in memory of its own.
  */
+module;
+
+#include <algorithm>
 #include <array>
+#include <stdint.h>
 #include <utility>
 
-#include "intrinsics.h"
-#include "lower.h"
+module rust;
+
+import :internal;
+import :check;
+import :lower;
+
+extern "C++" {
 
 namespace rust
 {
@@ -274,3 +283,5 @@ Value FunctionLowering::count_bits(Intrinsic what, Type *t, Value x)
 }
 
 } // namespace rust
+
+} // extern "C++"

@@ -3,10 +3,17 @@
  * escapes read (reference.tokens.literal).  What is wrong in one is said at
  * its place, all of them in a string, as rustc's literal escaper has them.
  */
+module;
+
+#include <stddef.h>
+#include <stdint.h>
 #include <string_view>
 
-#include "escapes.h"
-#include "unit.h"
+module rust;
+
+import :internal;
+
+extern "C++" {
 
 namespace rust
 {
@@ -314,3 +321,5 @@ uint32_t unescaped(Unit &unit, std::string_view inside, Location at,
 }
 
 } // namespace rust
+
+} // extern "C++"

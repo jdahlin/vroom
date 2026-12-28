@@ -2,8 +2,6 @@
 #ifndef VCC_FRONTEND_RUST_MACRO_PROGRAM_H
 #define VCC_FRONTEND_RUST_MACRO_PROGRAM_H
 
-#include <string_view>
-
 #include "unit.h"
 
 namespace rust

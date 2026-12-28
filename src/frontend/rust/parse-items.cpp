@@ -2,15 +2,23 @@
  * parse-items.cpp: the parser's items, their attributes and generics
  * (reference.items, .attributes).
  */
+module;
+
+#include <algorithm>
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
-
-#include <array>
 #include <string_view>
+#include <utility>
 
-#include "frontend/pp/pp.h"
-#include "intrinsics.h"
-#include "parser.h"
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -4762,3 +4770,5 @@ void read_bodies(Unit &unit, OwnedArray<UnreadBody> &bodies)
 }
 
 } // namespace rust
+
+} // extern "C++"

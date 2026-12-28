@@ -1,12 +1,21 @@
 /*
  * parse-types.cpp: the parser's tokens, types, paths and patterns.
  */
-#include <stdio.h>
-#include <string.h>
+module;
 
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <string_view>
+#include <utility>
 
-#include "parser.h"
+module rust;
+
+import :internal;
+
+extern "C++" {
 
 namespace rust
 {
@@ -1237,3 +1246,5 @@ Pattern *Parser::pattern_alternative()
 }
 
 } // namespace rust
+
+} // extern "C++"

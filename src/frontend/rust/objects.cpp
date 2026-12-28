@@ -7,12 +7,22 @@
  * alignment, the functions a call can be sent to, those of the supertraits
  * first, and the tables for the supertraits.
  */
-#include <stdio.h>
+module;
 
+#include <algorithm>
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include "common/fail.h"
 
-#include "intrinsics.h"
-#include "lower.h"
+module rust;
+
+import :internal;
+import :check;
+import :lower;
+
+extern "C++" {
 
 namespace rust
 {
@@ -894,3 +904,5 @@ Value FunctionLowering::call_dispatched(Type *definition,
 }
 
 } // namespace rust
+
+} // extern "C++"

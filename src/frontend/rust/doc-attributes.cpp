@@ -1,11 +1,17 @@
 /*
  * doc-attributes.cpp: what #[doc(...)] may say, and on what.
  */
-#include "attribute-places.h"
-#include "lints.h"
-#include "parser.h"
+module;
 
 #include <array>
+#include <stdint.h>
+#include <string_view>
+
+module rust;
+
+import :internal;
+
+extern "C++" {
 
 namespace rust
 {
@@ -238,3 +244,5 @@ void Parser::check_docs(const List<DocUse> &docs, uint64_t where)
 }
 
 } // namespace rust
+
+} // extern "C++"

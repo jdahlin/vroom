@@ -4,12 +4,18 @@
  * can stop is a closure without parameters that nothing calls; a function
  * that returns one has it as its body.
  */
+module;
+
+#include <array>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
-#include <array>
+module rust;
 
-#include "parser.h"
+import :internal;
+
+extern "C++" {
 
 namespace rust
 {
@@ -250,3 +256,5 @@ Expression *Parser::for_await(Expression *loop, const Token &label)
 }
 
 } // namespace rust
+
+} // extern "C++"

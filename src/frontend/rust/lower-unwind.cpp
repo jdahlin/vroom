@@ -12,7 +12,20 @@
  * It is the unwinder's work to find the pads, and std's to raise a panic and
  * to read a function's table (its rust_eh_personality).
  */
-#include "lower.h"
+module;
+
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include "common/fail.h"
+
+module rust;
+
+import :internal;
+import :check;
+import :lower;
+
+extern "C++" {
 
 namespace rust
 {
@@ -235,3 +248,5 @@ Symbol CrateLowering::personality()
 }
 
 } // namespace rust
+
+} // extern "C++"

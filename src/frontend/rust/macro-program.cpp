@@ -12,9 +12,18 @@
  * bridge's input; it is answered by a byte, u32 a length and bytes: 0, a
  * request, whose answer is u32 a length and bytes; or 1, what the call became.
  */
-#include <array>
+module;
 
-#include "macro-program.h"
+#include <array>
+#include <stddef.h>
+#include <stdlib.h>
+#include <string_view>
+
+module rust;
+
+import :internal;
+
+extern "C++" {
 
 namespace rust
 {
@@ -165,3 +174,5 @@ std::string_view macro_program_source(Unit &unit)
 }
 
 } // namespace rust
+
+} // extern "C++"

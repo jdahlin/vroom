@@ -14,21 +14,19 @@
 #ifndef VCC_FRONTEND_RUST_LOWER_H
 #define VCC_FRONTEND_RUST_LOWER_H
 
-#include "checker.h"
 #include "object.h"
-#include "vir/module.h"
 
 namespace rust
 {
 
-using codegen::gen::Binary;
-using codegen::gen::Compare;
-using codegen::gen::FunctionBuilder;
-using codegen::gen::Label;
-using codegen::gen::Passing;
-using codegen::gen::Scalar;
-using codegen::gen::Signature;
-using codegen::gen::Value;
+using Binary = codegen::gen::Binary;
+using Compare = codegen::gen::Compare;
+using FunctionBuilder = codegen::gen::FunctionBuilder;
+using Label = codegen::gen::Label;
+using Passing = codegen::gen::Passing;
+using Scalar = codegen::gen::Scalar;
+using Signature = codegen::gen::Signature;
+using Value = codegen::gen::Value;
 
 enum class Form : uint8_t { Nothing, Scalar, Memory };
 

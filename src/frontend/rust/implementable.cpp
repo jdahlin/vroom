@@ -2,8 +2,16 @@
  * implementable.cpp: which item is behind each #[eii] (parse-implementable.cpp),
  * and whether it fits its declaration.
  */
-#include "checker.h"
-#include "regions.h"
+module;
+
+#include <stdint.h>
+
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -151,3 +159,5 @@ void Checker::check_implementables()
 }
 
 } // namespace rust
+
+} // extern "C++"

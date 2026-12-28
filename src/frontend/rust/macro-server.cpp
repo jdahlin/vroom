@@ -11,19 +11,23 @@
  * the MIT licence or the Apache License 2.0; no code of it is here.  The errors
  * of this front end have the wording of rustc's, which is theirs too.
  */
-#include "port/fd.h"
-#include "macro-server.h"
-
-#include <ctype.h>
-#include <stdio.h>
-#include <string.h>
+module;
 
 #include <algorithm>
 #include <array>
+#include <ctype.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <string_view>
 #include <utility>
 
-#include "common/bytes.h"
-#include "port/process.h"
+module rust;
+
+import :internal;
+
+extern "C++" {
 
 namespace rust
 {
@@ -82,12 +86,12 @@ enum class LiteralKind : uint8_t {
 };
 
 /* what a literal is written with around its text */
-struct LiteralForm {
+struct LiteralSpelling {
     std::string_view prefix;
     char quote = 0;
     bool is_raw = false;
 };
-static constexpr auto literal_forms = std::to_array<LiteralForm>({
+static constexpr auto literal_forms = std::to_array<LiteralSpelling>({
     {.prefix = "b", .quote = '\''},
     {.quote = '\''},
     {},
@@ -610,7 +614,7 @@ void Server::read_literal(Reader &asked)
 {
     const auto kind =
         std::min<size_t>(asked.byte(), static_cast<size_t>(LiteralKind::Wrong));
-    const LiteralForm &form = literal_forms[kind];
+    const LiteralSpelling &form = literal_forms[kind];
     uint8_t hashes = 0;
     if (form.is_raw)
         hashes = asked.byte();
@@ -1240,3 +1244,5 @@ void end_macros(Unit &unit)
 }
 
 } // namespace rust
+
+} // extern "C++"

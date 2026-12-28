@@ -2,9 +2,19 @@
  * parse-expressions.cpp: the parser's expressions, statements and the macros
  * the compiler has built in (reference.expressions, .statements).
  */
-#include <array>
+module;
 
-#include "parser.h"
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string_view>
+#include <utility>
+
+module rust;
+
+import :internal;
+
+extern "C++" {
 
 namespace rust
 {
@@ -12,9 +22,9 @@ namespace rust
 /* reference.expressions.precedence, the loosest first */
 namespace precedence
 {
-constexpr uint32_t Assign = 1, Range = 2, LogicalOr = 3, LogicalAnd = 4,
-                   Compare = 5, Or = 6, Xor = 7, And = 8, Shift = 9, Sum = 10,
-                   Product = 11, Cast = 12;
+static constexpr uint32_t Assign = 1, Range = 2, LogicalOr = 3, LogicalAnd = 4,
+                          Compare = 5, Or = 6, Xor = 7, And = 8, Shift = 9,
+                          Sum = 10, Product = 11, Cast = 12;
 } // namespace precedence
 
 struct BinaryRow {
@@ -1511,3 +1521,5 @@ void Parser::expression_statement(OwnedArray<Statement> &out, Expression *&tail)
 }
 
 } // namespace rust
+
+} // extern "C++"

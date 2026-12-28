@@ -46,6 +46,8 @@ set(cc_interface_SRC frontend/c/cc.cppm frontend/c/internal.cppm)
 set(codegen_interface_SRC codegen/codegen.cppm codegen/internal.cppm codegen/walk/walk.cppm codegen/vir/builder.cppm
   arch/x64/codegen/x64.cppm arch/a64/vir/a64_lowering.cppm arch/x64/vir/x64_lowering.cppm
   arch/wasm/vir/wasm_lowering.cppm)
+set(rust_interface_SRC frontend/rust/rust.cppm frontend/rust/internal.cppm frontend/rust/check.cppm
+  frontend/rust/lower.cppm)
 set(cplusplus_interface_SRC frontend/cplusplus/cplusplus.cppm frontend/cplusplus/internal.cppm
   frontend/cplusplus/sema2/syntax/syntax.cppm frontend/cplusplus/sema2/model.cppm frontend/cplusplus/sema2/context/context.cppm
   frontend/cplusplus/sema2/rules/basic/rules_basic.cppm

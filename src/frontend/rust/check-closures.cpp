@@ -4,7 +4,19 @@
  * .types.closure).  What it captures is a place: a variable, or a field or
  * what a pointer in it leads to (reference.types.closure.capture).
  */
-#include "checker.h"
+module;
+
+#include <algorithm>
+#include <stddef.h>
+#include <stdint.h>
+#include <utility>
+
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -1256,3 +1268,5 @@ void Checker::finish_closure_use(Expression *e)
 }
 
 } // namespace rust
+
+} // extern "C++"

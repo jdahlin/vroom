@@ -12,7 +12,6 @@
 #define VCC_FRONTEND_RUST_PARSER_H
 
 #include "macros.h"
-#include "port/stack-guard.h"
 
 namespace rust
 {

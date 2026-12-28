@@ -15,9 +15,21 @@
  * as any other; vir::coroutine_split() finds what it keeps, so its size is
  * known once it is made (Program::lay_out_coroutine).
  */
-#include <algorithm>
+module;
 
-#include "lower.h"
+#include <algorithm>
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include "common/fail.h"
+
+module rust;
+
+import :internal;
+import :check;
+import :lower;
+
+extern "C++" {
 
 namespace rust
 {
@@ -25,7 +37,7 @@ namespace rust
 namespace state
 {
 /* nothing of it has run; it has ended; it runs, or panicked */
-constexpr uint32_t New = 0, Ended = 1, Running = 2, Suspended = 3;
+static constexpr uint32_t New = 0, Ended = 1, Running = 2, Suspended = 3;
 } // namespace state
 
 void FunctionLowering::coroutine_signature(Signature &signature)
@@ -487,3 +499,5 @@ Value FunctionLowering::evaluate_await(Expression *e, Value into)
 }
 
 } // namespace rust
+
+} // extern "C++"

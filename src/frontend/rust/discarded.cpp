@@ -3,11 +3,16 @@
  * a `let _` drops, a pointer into a temporary, a map() that nobody iterates
  * over, and a `for` over an Option.
  */
+module;
+
 #include <array>
 
-#include "flow.h"
-#include "lints.h"
-#include "unit.h"
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -231,3 +236,5 @@ void report_pointers(Program &program, const Flow &flow)
 }
 
 } // namespace rust
+
+} // extern "C++"

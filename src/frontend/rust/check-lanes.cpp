@@ -2,10 +2,19 @@
  * check-lanes.cpp: what the intrinsics ask of the types they are made for,
  * which only an instance has.  Each error is rustc's E0511, where the call is.
  */
-#include <bit>
+module;
 
-#include "intrinsics.h"
-#include "lower.h"
+#include <algorithm>
+#include <bit>
+#include <stdint.h>
+
+module rust;
+
+import :internal;
+import :check;
+import :lower;
+
+extern "C++" {
 
 namespace rust
 {
@@ -232,3 +241,5 @@ bool FunctionLowering::atomic_fits(const Type &t)
 }
 
 } // namespace rust
+
+} // extern "C++"

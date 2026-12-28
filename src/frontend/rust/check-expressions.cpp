@@ -2,9 +2,20 @@
  * check-expressions.cpp: the types of expressions, and coercions
  * (reference.expressions, .coercions).
  */
-#include <array>
+module;
 
-#include "checker.h"
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string_view>
+#include <utility>
+
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -1724,3 +1735,5 @@ Type *Checker::check_kind(Expression *e, Type *expected)
 }
 
 } // namespace rust
+
+} // extern "C++"

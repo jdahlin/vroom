@@ -8,12 +8,20 @@
  * may be a Dst if Dst's machine, which is in several states at once, accepts
  * whatever Src's may read; where validity is assumed, something of it.
  */
-#include <utility>
+module;
 
 #include <algorithm>
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <utility>
 
-#include "checker.h"
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -568,3 +576,5 @@ Match Program::is_transmutable(const TraitRef &wanted)
 }
 
 } // namespace rust
+
+} // extern "C++"

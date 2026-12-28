@@ -44,7 +44,7 @@ vcc_objects(mod_gen SOURCES ${gen_SRC})
 vcc_objects(ld_files SOURCES ${LD_SRC})
 set(AS_OBJ as_files mod_as mod_obj obj_interface as_interface)
 set(PP_OBJ pp_files mod_cc cc_interface mod_diag diag_interface mod_pp pp_interface mod_codegen codegen_interface mod_codegen_importers mod_driver driver_interface mod_vir vir_interface
-  mod_gen vira mod_cplusplus cplusplus_interface mod_rust)
+  mod_gen vira mod_cplusplus cplusplus_interface mod_rust rust_interface)
 # the ELF linker with main() for vlink, and without it (ld_main) for vtest
 vcc_objects(ld_parts SOURCES ${LD_PARTS})
 vcc_objects(ld_main SOURCES ld/vlink-main.cpp FLAGS -DVLD_MAIN)

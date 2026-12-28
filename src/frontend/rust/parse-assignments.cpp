@@ -6,10 +6,18 @@
  *
  * v0 and v1 are names that no program can write.
  */
+module;
+
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 
-#include "parser.h"
+module rust;
+
+import :internal;
+
+extern "C++" {
 
 namespace rust
 {
@@ -179,3 +187,5 @@ Expression *Parser::assignment(Expression *e)
 }
 
 } // namespace rust
+
+} // extern "C++"
