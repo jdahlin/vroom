@@ -961,7 +961,7 @@ struct Builder {
                     if (job.added)
                         command.added = prefix;
                     SharedJob own;
-                    if (!job.own_includes.empty())
+                    if (job.own_includes)
                         shared_compile_key(words, cwd, sources_of(e), "",
                                            &command.own_key, &own);
                 }

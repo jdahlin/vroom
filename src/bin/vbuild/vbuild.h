@@ -261,8 +261,8 @@ struct SharedJob {
     std::string main_file, output, depfile, depfile_target;
     // the group's server reads `prefix`, which the command does not name
     bool added = false;
-    // added: the lines that include the command's own -include files
-    std::string own_includes;
+    // added: the command has an -include or -include-pch of its own
+    bool own_includes = false;
     // added: the macros of its -D options that are not in the key, by name
     std::map<std::string, std::string> defines;
 };

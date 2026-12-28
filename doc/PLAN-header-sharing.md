@@ -19,7 +19,9 @@ per file from there.  A cold Skia build (551 files) takes a quarter of the instr
    leaves is what the command alone has too, and the fork is where the command itself would be.
    With `--share-headers` such a group has a second server, with the headers vbuild chooses
    behind that file: those are held against the table, and a compile that misses there is tried on
-   the first server (`shared-own` in the report).
+   the first server (`shared-own` in the report).  The unit begins there with the lines that the
+   command's `-include-pch` and `-include` stand for, as the driver has them
+   (`BoundaryFiles::includes`).
    What does not carry over (`__DATE__`, `__COUNTER__`, a `#pragma` in effect, a file changed
    since) ends the server as below.  `vbuild_prefix = none` in a
    manifest excludes that edge even with explicit `-include`. `--no-share-headers` disables all
@@ -155,7 +157,7 @@ directories behind.
 
 ## Tests
 
-- `vtest vbuild-boundary`: 143 builds of `src/test/vbuild/boundary` and `cxx/run`; 102 are one
+- `vtest vbuild-boundary`: 144 builds of `src/test/vbuild/boundary` and `cxx/run`; 103 are one
   file each, `cases/NAME.txt`, mostly an order of headers and unit.  Each compile
   is run alone and by vbuild with full verification, including the grouped `cxx/run` cases; object, depfile and output must be equal, and each file states what
   it is to be (`shared`, `missed`, ...).  Nearly every rule above has a file that is a miss and

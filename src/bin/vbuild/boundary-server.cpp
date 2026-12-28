@@ -19,7 +19,7 @@
 //
 // A command that names an -include file of its own may be given more behind
 // it.  To the compiler both are files the unit may not include, and the unit
-// begins with an #include of the command's (SharedJob::own_includes): what
+// begins with the #include lines of the command's (own_include_lines): what
 // the command has is then what the unit reaches, as for any other file.  A
 // compile that misses there still has a server of the command's own file
 // (SharedGroup::own).
@@ -356,6 +356,17 @@ const char *name_or_none(const std::string &name)
     return name.c_str();
 }
 
+// The lines of the command's own -include files, and of the header that its
+// -include-pch was made from: all but the added file's, which is the last
+std::string own_include_lines(const std::string &all)
+{
+    size_t last =
+        all.size() < 2 ? std::string::npos : all.rfind('\n', all.size() - 2);
+    if (last == std::string::npos)
+        return std::string();
+    return all.substr(0, last + 1);
+}
+
 // A child, from the fork on: the job's output is its own, with what the
 // compile printed so far
 void become_job(Request &request, driver::BoundaryFiles *files)
@@ -392,6 +403,8 @@ void become_job(Request &request, driver::BoundaryFiles *files)
     files->output_file = name_or_none(server.names[1]);
     files->depfile = name_or_none(server.names[2]);
     files->depfile_target = name_or_none(server.names[3]);
+    if (server.added)
+        server.names[4] += own_include_lines(files->includes);
     files->definitions = name_or_none(server.names[4]);
 }
 
@@ -639,27 +652,18 @@ bool shared_compile_key(const std::vector<std::string> &argv,
 {
     *key = cwd;
     bool depends = false, debug = false, macros_alone = false;
-    std::string own;
-    for (size_t i = 0; i < argv.size(); i++) {
-        const std::string &word = argv[i];
+    bool includes = false;
+    for (const std::string &word : argv) {
         debug = debug || (word.rfind("-g", 0) == 0 && word != "-g0");
         macros_alone = macros_alone || word.rfind("-imacros", 0) == 0;
-        if (word != "-include")
-            continue;
-        // (CMake: -Xclang -include -Xclang FILE)
-        if (i + 1 < argv.size() && argv[i + 1] == "-Xclang")
-            i++;
-        if (i + 1 < argv.size())
-            own += "#include \"" + argv[++i] + "\"\n";
+        includes = includes || word == "-include" || word == "-include-pch";
     }
-    const bool includes = !own.empty();
     // (-g: the files an added one reads are in the line table's list;
     // -imacros is read before the -include files, not after)
     job->added = !prefix.empty() && !debug && !(includes && macros_alone);
     if (job->added && !includes)
         defines_from(argv, job);
-    if (job->added)
-        job->own_includes = own;
+    job->own_includes = job->added && includes;
     size_t mains = 0;
     std::string defined, value;
     std::array<char, 4096> target = {};
@@ -868,7 +872,7 @@ SharedResult SharedGroup::ask(const std::string &cwd, const SharedJob &job,
             return SharedResult::NoServer;
         std::string text;
         const std::string definitions =
-            definitions_between(defines, job.defines) + job.own_includes;
+            definitions_between(defines, job.defines);
         for (const std::string *name :
              {&job.main_file, &job.output, &job.depfile, &job.depfile_target,
               &definitions}) {
