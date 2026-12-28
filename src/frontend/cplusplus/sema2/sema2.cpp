@@ -181,11 +181,6 @@ void Analysis::lower(cc::Unit &unit, const char *main_path)
     Context &context = s.context;
     const SyntaxContext syntax(s.parser.tree, s.parser.tokens, s.parser);
     SyntaxScope views(syntax);
-    if (context.module_name() && context.microsoft_layout()) {
-        context.not_yet(context.translation_unit, "module.unit",
-                        "the code of a module unit on this target");
-        return;
-    }
     context.lowering_begins();
     settle_class_passing(context);
     BackEnd back_end(unit);

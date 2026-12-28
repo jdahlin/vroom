@@ -690,6 +690,7 @@ void Lowering::dynamic_initialization(const char *main_path)
         if (!dynamic_initializers[i].lowered)
             dynamic_initializer(i);
     order_of_initializers();
+    /* (a module unit's too, [impl.clang]: no importer calls its initializer) */
     if (context.microsoft_layout()) {
         initializer_tables();
         return;

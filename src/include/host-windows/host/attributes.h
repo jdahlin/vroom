@@ -1,5 +1,6 @@
 #ifndef VCC_HOST_ATTRIBUTES_H
 #define VCC_HOST_ATTRIBUTES_H
+#include "host/posix.h" /* (what a module unit, which has no forced include, sees of it) */
 /*
  * The compiler attributes of vcc's own declarations, for MSVC:
  * common/attributes.h is the interface, this is one of its two

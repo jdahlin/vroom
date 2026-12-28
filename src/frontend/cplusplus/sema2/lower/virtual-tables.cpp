@@ -71,7 +71,8 @@ Lowering::TableHome Lowering::found_table_home(Class c)
         if (how == Explicitly::Instantiated)
             return TableHome::Instantiated;
     }
-    if (c.has_module_tables()) {
+    /* (Microsoft's are defined where they are used, a module's as well) */
+    if (c.has_module_tables() && !context.microsoft_layout()) {
         if (context.is_other_units(c))
             return TableHome::Elsewhere;
         return TableHome::Here;

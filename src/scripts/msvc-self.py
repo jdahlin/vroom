@@ -17,6 +17,7 @@ happen in the VM.
 import argparse
 import concurrent.futures
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -53,13 +54,18 @@ LOW = {}  # source -> flags added for it alone (bisecting a miscompile: -O0, -fv
 
 def compile_command(vxx, source, out, extra):
     headers = system_includes(R)
-    cmd = [vxx, '--target=x86_64-pc-windows-msvc', '-resource-dir=/usr/lib/llvm-23/lib/clang/23', '-x', 'c++',
+    cmd = [vxx, '--target=x86_64-pc-windows-msvc', '-resource-dir=/usr/lib/llvm-23/lib/clang/23', '-x',
+           'c++-module' if source.endswith('.cppm') else 'c++',
            '-std=gnu++23', '-fno-exceptions', '-fno-rtti', LEVEL, '-I', 'include', '-I', 'include/host-vcc', '-I',
-           'include/host-windows', '-include', 'host/posix.h', '-I', f'{R}/build/linux/src/generated/include', '-I', '.',
+           'include/host-windows', '-I', f'{R}/build/linux/src/generated/include', '-I', '.',
            '-DVLEX_SCALAR=1', '-DVCC_INCDIR="/x"', '-DNOMINMAX', '-DWIN32_LEAN_AND_MEAN', '-D_CRT_SECURE_NO_WARNINGS',
            '-D_LIBCPP_VERBOSE_ABORT(...)=__builtin_abort()']  # (libc++'s own is in its library, which is not linked)
     for h in headers:
         cmd += ['-isystem', h]
+    # (nothing may come before a module unit's `module;`: its own #includes read host/posix.h)
+    with open(f'{SRC}/{source}', encoding='utf-8') as text:
+        if not re.search(r'^(export )?module\b', text.read(), re.M):
+            cmd += ['-include', 'host/posix.h']
     return cmd + extra + ['-c', source, '-o', out]
 
 
