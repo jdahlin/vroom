@@ -68,6 +68,18 @@ void ModuleRules::import(SyntaxElement written, SyntaxElement unit, Name module)
         context.ill_formed(named_at(written), "module.import",
                            "module '{}' not found", module);
         break;
+    case ImportOutcome::OwnInterface:
+        context.ill_formed(written, "module.import",
+                           "import of module '{}' appears within its own "
+                           "interface",
+                           module);
+        break;
+    case ImportOutcome::OwnModule:
+        context.ill_formed(written, "module.import",
+                           "import of module '{}' appears within its own "
+                           "implementation",
+                           module);
+        break;
     case ImportOutcome::NoFile:
         context.ill_formed(written, "module.import",
                            "module file '{}' not found", file);

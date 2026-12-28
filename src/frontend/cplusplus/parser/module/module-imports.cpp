@@ -94,11 +94,28 @@ ImportOutcome ModuleImports::enter(pp::Context &p, std::string_view wanted,
         return ImportOutcome::OtherStandard;
     /* (known before its text is read: it may not import itself) */
     auto unit = static_cast<ModuleUnitNumber>(units.size());
-    units.append({.name = keep_text(wanted)});
+    units.append({.name = keep_text(wanted), .importable = true});
     entered.append(unit);
     std::string_view text = importable_text(file->text);
     pp::module_text_enter(&p, path, text.data(), text.size());
     return ImportOutcome::Entered;
+}
+
+Optional<ImportOutcome> ModuleImports::refused(std::string_view wanted) const
+{
+    /* [module.import]/10: "A translation unit shall not have an interface
+       dependency on itself." */
+    if (units[own_module_unit].importable &&
+        unit_name(own_module_unit) == wanted)
+        return ImportOutcome::OwnInterface;
+    for (ModuleUnitNumber unit : entered)
+        if (unit_name(unit) == wanted)
+            return ImportOutcome::OwnInterface;
+    /* (a module-declaration imports its module, [module.unit]/8) */
+    if (following == Following::Import && !units[current()].importable &&
+        unit_name(current()) == wanted)
+        return ImportOutcome::OwnModule;
+    return none_value;
 }
 
 /* [module.import]/7: the module unit the declaration names, its text entered
@@ -106,6 +123,10 @@ ImportOutcome ModuleImports::enter(pp::Context &p, std::string_view wanted,
 ModuleImport ModuleImports::import(pp::Context &p, std::string_view wanted)
 {
     ModuleImport made{.importer = current()};
+    if (auto outcome = refused(wanted)) {
+        made.outcome = *outcome;
+        return made;
+    }
     for (ModuleUnitNumber i = 1; i < units.size(); i++)
         if (unit_name(i) == wanted) {
             made.outcome = ImportOutcome::Again;
@@ -166,7 +187,8 @@ void ModuleImports::declared(pp::Context &p, uint32_t semicolon)
         /* `module;`, `module : private;` */
         if (written.empty() || written.starts_with(':'))
             return;
-        units[current()].name = keep_text(written);
+        units[current()] = {.name = keep_text(written),
+                            .importable = exported || written.contains(':')};
         /* [module.unit]/8: "A module-declaration that contains neither an
            export-keyword nor a module-partition implicitly imports the
            primary module interface unit of the module as if by a

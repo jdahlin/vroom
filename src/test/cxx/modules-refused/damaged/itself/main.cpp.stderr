@@ -1,0 +1,5 @@
+In file included from main.cpp:3:
+cut.pcm:2:8: error: import of module 'cut' appears within its own interface [module.import]
+    2 | export __preprocessed_import cut; int a;
+      |        ^
+1 error generated.

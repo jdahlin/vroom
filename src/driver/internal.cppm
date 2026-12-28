@@ -152,6 +152,8 @@ struct Job {
        (-x c++-module, .cppm), --precompile, -fmodule-output[=FILE] */
     int module_unit, precompile, module_output;
     const char *module_output_file;
+    /* the input is a module file (.pcm): the unit's text is compiled from it */
+    bool module_file_input;
     bool
         module_scan; /* the modules it provides and needs, as P1689 (module-scan.cpp) */
     common::Buffer predefines, command_line_defines, include_text,
@@ -376,6 +378,8 @@ int module_scan_write(const Job *job, const Environment *env,
                             std::string_view text);
 /* cmdline.cpp: the suffixes clang takes for module units (.cppm, ...) */
 bool has_module_suffix(const char *path);
+/* and for module files (.pcm) */
+bool has_module_file_suffix(const char *path);
 size_t defines_delta(const char *prefix, size_t prefix_length,
                            const char *unit, size_t unit_length, char *out,
                            size_t cap);

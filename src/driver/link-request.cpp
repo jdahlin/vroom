@@ -181,7 +181,8 @@ bool link_is_source(const char *a)
     const char *dot = strrchr(a, '.');
     if (!dot)
         return false;
-    bool found = driver::has_module_suffix(a);
+    bool found =
+        driver::has_module_suffix(a) || driver::has_module_file_suffix(a);
     for (const char *extension : extensions)
         found = found || !strcmp(dot, extension);
     return found;

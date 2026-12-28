@@ -1976,12 +1976,19 @@ bool has_module_suffix(const char *path)
     return matching_suffix(path, module_sfx) != nullptr;
 }
 
+bool has_module_file_suffix(const char *path)
+{
+    static constexpr auto module_file_sfx =
+        std::to_array<const char *const>({".pcm"});
+    return matching_suffix(path, module_file_sfx) != nullptr;
+}
+
 namespace
 {
 
 bool has_cxx_suffix(const char *path)
 {
-    if (has_module_suffix(path))
+    if (has_module_suffix(path) || has_module_file_suffix(path))
         return true;
     static constexpr auto cxx_sfx =
         std::to_array<const char *const>({".cpp", ".cp", ".cc", ".cxx", ".c++",
@@ -1994,7 +2001,8 @@ bool input_is_source(const char *a)
     static constexpr auto sfx = std::to_array<const char *const>(
         {".c", ".h", ".i", ".S", ".s", ".sx", ".dts", ".cp", ".cpp", ".cc",
          ".cxx", ".c++", ".C", ".hpp", ".hh", ".hxx", ".ii", ".rs"});
-    return has_module_suffix(a) || matching_suffix(a, sfx) != nullptr;
+    return has_module_suffix(a) || has_module_file_suffix(a) ||
+           matching_suffix(a, sfx) != nullptr;
 }
 
 bool is_cxx_argument(const char *a)
@@ -2102,7 +2110,10 @@ bool parse_input_file(Job *job, const char *a)
     if (!job->language_given)
         job->rust = l > 3 && !strcmp(a + l - 3, ".rs");
     if (!job->language_given)
-        job->module_unit = static_cast<int>(has_module_suffix(a));
+        job->module_file_input = has_module_file_suffix(a);
+    if (!job->language_given)
+        job->module_unit =
+            static_cast<int>(has_module_suffix(a) || job->module_file_input);
     if (!job->language_given && has_cxx_suffix(a) && !(job->cxx > 0))
         job->cxx = -1;
     return true;

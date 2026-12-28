@@ -1,0 +1,12 @@
+rule precompile
+  command = v++ -std=c++23 --precompile $in -o $out
+  description = PRECOMPILE $out
+rule cxx
+  command = v++ $standard -O2 -c $in -o $out
+  description = CXX $out
+
+build half.pcm: precompile half.cppm
+build from-file.o: cxx half.pcm
+build from-source.o: cxx half.cppm
+  standard = -std=c++23
+build damaged.o: cxx damaged.pcm

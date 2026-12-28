@@ -171,7 +171,9 @@ CMake goes from 3.25 to 3.28 at least, for `FILE_SET CXX_MODULES`.
 2026-12-28, on `cxx/module-units`:
 
 - MO1: done.  Symbols as clang's (`vtest cxx-mangle-unit -k module`).
-- MO2: done, but for a module file as a compile's input (`-c M.pcm`).  A `.cppm` without a
+- MO2: done.  A module file is a compile's input too (`-c M.pcm`), analysed by the standard it was written with
+  (`vtest vbuild-modules`); damaged ones, a unit that imports itself and import cycles: `vtest cxx-modules-refused`.
+  A `.cppm` without a
   module-declaration is an error only where its module file is written.
 - MO3: done: `vtest cxx-modules` (programs) and `cxx-modules-refused` (what an import does not
   make visible: errors on the lines where clang has them).  A module and its importer may

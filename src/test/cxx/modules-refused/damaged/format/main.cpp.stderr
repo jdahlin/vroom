@@ -1,0 +1,4 @@
+main.cpp:3:1: error: file 'cut.pcm' is not a valid module file [module.import]
+    3 | import cut;
+      | ^
+1 error generated.

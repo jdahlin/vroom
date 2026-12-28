@@ -31,6 +31,8 @@ enum class ImportOutcome : uint8_t {
     NotModuleFile,
     OtherModule,   /* the file is another module's */
     OtherStandard, /* made with another -std= */
+    OwnInterface,  /* the unit depends on its own interface */
+    OwnModule,     /* an implementation unit names its module */
 };
 
 struct ModuleImport {
@@ -85,12 +87,16 @@ class ModuleImports
   private:
     struct Unit {
         uint32_t name; /* with its partition */
+        /* others can import it: an interface unit or a partition */
+        bool importable;
     };
     enum class Following : uint8_t { Nothing, Module, Import };
 
     std::string_view text_at(uint32_t at) const;
     uint32_t keep_text(std::string_view text);
     void declared(pp::Context &p, uint32_t semicolon);
+    /* whether `wanted` may not be imported here, and why */
+    Optional<ImportOutcome> refused(std::string_view wanted) const;
     ModuleImport import(pp::Context &p, std::string_view wanted);
     ImportOutcome enter(pp::Context &p, std::string_view wanted,
                         const char *path);

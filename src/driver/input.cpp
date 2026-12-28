@@ -58,6 +58,24 @@ static VNOINLINE VCOLD int input_stdin_read(int fd, int errfd, const char **src,
     return 0;
 }
 
+/* the unit in the module file (module-file.h) is the input, analysed by the
+   standard it was written with, whatever -std says ([impl.clang]) */
+static bool module_file_unpack(driver::Job *job)
+{
+    auto file = cplusplus::module_file_read({job->stdin_src, job->stdin_len});
+    if (!file) {
+        dprintf(job->errfd, "vcc: error: %s: not a module file of vcc's\n",
+                job->main_file);
+        return false;
+    }
+    job->stdin_src = file->text.data();
+    job->stdin_len = file->text.size();
+    job->cxx = file->options.edition;
+    job->pp_options.cxx = job->cxx;
+    job->strict_standard = static_cast<int>(!file->options.gnu);
+    return true;
+}
+
 /* 0 to go on; 1: the job ends (status and message set) */
 int input_read(driver::Job *job, const driver::Environment *env)
 {
@@ -78,7 +96,7 @@ int input_read(driver::Job *job, const driver::Environment *env)
         port::FileStat dst{};
 
         if (!port::path_stat(job->main_file, &dst) &&
-            !port::mode_is_regular(dst.st_mode) &&
+            (job->module_file_input || !port::mode_is_regular(dst.st_mode)) &&
             !port::mode_is_directory(dst.st_mode)) {
             int dfd = port::file_open_read(job->main_file);
 
@@ -93,6 +111,10 @@ int input_read(driver::Job *job, const driver::Environment *env)
                 return 1;
             }
             port::file_close(dfd);
+            if (job->module_file_input && !module_file_unpack(job)) {
+                job->status = 1;
+                return 1;
+            }
         }
     }
     return 0;

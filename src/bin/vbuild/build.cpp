@@ -220,7 +220,8 @@ static bool compile_mode(const std::vector<std::string> &w, size_t from)
 {
     for (size_t i = from; i < w.size(); i++) {
         if (w[i] == "-c" || w[i] == "-S" || w[i] == "-E" ||
-            w[i] == "-fsyntax-only" || w[i] == "-M" || w[i] == "-MM")
+            w[i] == "-fsyntax-only" || w[i] == "-M" || w[i] == "-MM" ||
+            w[i] == "--precompile")
             return true;
     }
     return false;

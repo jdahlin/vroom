@@ -456,7 +456,8 @@ static int job_compile_cplusplus(driver::Job *job, pp::Context *p,
     o.embed_directory_count = job->embed_count;
     {
         size_t l = strlen(main);
-        o.preprocessed_input = (l > 2 && !strcmp(main + l - 2, ".i")) ||
+        o.preprocessed_input = job->module_file_input ||
+                               (l > 2 && !strcmp(main + l - 2, ".i")) ||
                                (l > 3 && !strcmp(main + l - 3, ".ii"));
     }
     driver::CxxBoundary boundary = {
@@ -1096,6 +1097,11 @@ static bool job_resolve_mode_and_outputs(driver::Job *job,
     if (cplusplus::process_ends_after_job && job->module_unit &&
         (job->precompile || job->module_output))
         cplusplus::process_ends_after_job = false;
+    if (job->precompile && job->module_file_input) { /* (as clang) */
+        dprintf(job->errfd, "vcc: warning: %s: 'compiler' input unused\n",
+                job->main_file);
+        return false;
+    }
     if (job->precompile) {
         job->object_mode = 0;
         job->emit_assembly = 0;

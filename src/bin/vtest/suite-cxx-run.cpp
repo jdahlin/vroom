@@ -669,7 +669,8 @@ Suite cxx_modules_suite = {
 SuiteRegistration cxx_modules_registration(&cxx_modules_suite);
 
 /* src/test/cxx/modules-refused/NAME: what importing refuses: the .cppm files' module files are written, in the order
-   of their names, without a word, and main.cpp's diagnostics are main.cpp.stderr */
+   of their names, without a word, and main.cpp's diagnostics are main.cpp.stderr.  A `modules-flags` line of
+   main.cpp adds options, which may name a module file that is checked in (a damaged one) */
 void collect_cxx_modules_refused(const Host &h, const Options &o,
                                  Collected *out)
 {
@@ -714,6 +715,12 @@ void collect_cxx_modules_refused(const Host &h, const Options &o,
                     .expectation = text_format("%s/main.cpp.stderr", units),
                     .checks = check_exit_matches_errors});
         test.probe_argument(path);
+        size_t length = 0;
+        common::vector<char *> flags;
+        line_words(file_text(text_format("%s/main.cpp", units), &length),
+                   "modules-flags", &flags);
+        for (char *flag : flags)
+            test.probe_argument(flag);
         test.probe_argument("main.cpp");
     }
     collector_cases("cxx-modules-refused", collector, h, o, out);
