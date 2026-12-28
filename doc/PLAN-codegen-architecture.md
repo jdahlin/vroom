@@ -87,7 +87,7 @@ The targets are proposals, set from the table above; CA0's measurements may move
 
 | Step | What | Done when | Status |
 |---|---|---|---|
-| CA0 | Measure large programs | the numbers are a `vtest` suite with limits that only go down | open |
+| CA0 | Measure large programs | the numbers are a `vtest` suite with limits that only go down | suite done; `d8` comparison open |
 | CA1 | Conditions stay conditions | zero extensions that are only tested: under 100 (1,148) | open |
 | CA2 | Cold code | calls of `__libcpp_verbose_abort` at most 1.5 times clang's (10.8) | open |
 | CA3 | The allocator's costs | frame accesses and moves at most 1.5 times clang's (2.9 and 2.0) | open |
@@ -101,13 +101,28 @@ Over CA1 to CA3: at most 1.25 times clang's instructions in the four files (1.62
 
 ### CA0: measure large programs
 
-- A group of `vtest speed` that compiles files and does not run them: text size, instructions, frame
-  accesses, moves and calls, against clang's numbers kept in `suite-speed-references.h` (`--bless`).
-  The sources come from the V8 port's build tree; about ten files, chosen to cover the
-  parser, the garbage collector, the compiler tiers and the runtime.
-- The same for the compiler's own cost, in user instructions.  SQLite at `-O2` was 6,680 M on
-  8 December (3.50.4) and 20,674 M on 27 December (3.54.1): different versions, so the growth
-  has to be measured on one source before anyone acts on it.
+- **Done**: `vtest code-size` (`doc/TESTING.md`, "Code of large programs"), ten files of V8 at `-O2`.
+  On 29 December, v++ / clang:
+
+  | | instructions | moves | frame | branches | jumps | calls | zero ext. | only tested | aborts |
+  |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+  | v++ | 820,930 | 123,595 | 75,480 | 76,777 | 35,146 | 53,892 | 7,300 | 2,956 | 22,929 |
+  | clang | 441,765 | 53,683 | 19,614 | 50,088 | 19,677 | 23,212 | 2,894 | 6 | 2,846 |
+  | ratio | 1.86 | 2.30 | 3.85 | 1.53 | 1.79 | 2.32 | 2.52 | | 8.06 |
+
+  The ten are worse than the four files above (1.62): these counts are at `-O2`, those at `-O3`, and
+  `js-objects`, `elements`, `runtime-object` and `mark-compact` are at 2.0 and more.
+- **The compiler's own cost**, user instructions for one SQLite source (3.55.0), measured with the builds of the day:
+
+  | | 15 Dec | 17 Dec | 19 Dec | 21 Dec | 23 Dec | 29 Dec |
+  |---|---:|---:|---:|---:|---:|---:|
+  | `-O0`, billions | 4.4 | 4.3 | 4.2 | 4.2 | 4.2 | 4.2 |
+  | `-O2`, billions | 11.7 | 12.2 | 11.2 | 11.2 | 11.2 | **24.3** |
+  | text at `-O2`, KB | 1,502 | 1,504 | 1,504 | 1,504 | 1,504 | 1,578 |
+
+  The optimizer's cost more than doubled in the week the passes were added, all of it above `-O0`.  A quarter is
+  `canon`, which every pass that changes something is followed by; the rest is spread over analyses that each
+  pass makes again (CA5).
 - One comparison of `d8` built through the port by `v++` and by clang, on a script that stays
   in C++ (`--jitless`), with cycles, instructions and front-end stalls.
 
