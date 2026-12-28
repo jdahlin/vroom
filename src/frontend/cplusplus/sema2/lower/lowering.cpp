@@ -39,6 +39,8 @@ Optional<Scalar> Lowering::scalar_of(Type type) const
     if (type.as_pointer() || type.as_reference() || type.as_block_pointer() ||
         type.fundamental_type() == FundamentalType::StdNullptrT)
         return Scalar::Ptr;
+    if (type.is_externref())
+        return Scalar::Externref;
     /* [abi:member-pointers]: a pointer to data member is a ptrdiff_t (one
        to a member function is no scalar: held_in_memory()), an int in the
        Microsoft ABI */
@@ -101,6 +103,8 @@ Optional<Scalar> Lowering::scalar_of(Type type) const
 Value constant_value(Scalar scalar, int64_t value, FunctionBuilder &b)
 {
     vir::Type type = codegen::gen::scalar_type(scalar);
+    if (scalar == Scalar::Externref)
+        return codegen::gen::WasmLaneOperations(b).null_reference();
     if (codegen::gen::scalar_is_float(scalar))
         return b.floating(type, std::bit_cast<double>(value));
     return b.integer(type, value);
@@ -1785,8 +1789,8 @@ Lowering::BaseSubobject Lowering::base_subobject(Class c, Class base,
         vtt = *vtt_value;
     else
         vtt = b.symbol_address(vtt_symbol(c).reference());
-    uint32_t index = *VttLayout(c).sub_vtt(base, offset);
-    return {.vtt = b.offset(vtt, int64_t{8} * index),
+    uint32_t index = *VttLayout(c, word_bytes()).sub_vtt(base, offset);
+    return {.vtt = b.offset(vtt, int64_t{word_bytes()} * index),
             .most_derived = none_value};
 }
 
@@ -1946,7 +1950,7 @@ void Lowering::initialize_members(Class c, Value at,
 void Lowering::variable_bound(Expression e, FunctionBuilder &b)
 {
     Expression bound = e.operand();
-    Value count = expression(bound, b);
+    Value count = from_word(expression(bound, b), false, b);
     for (const VariableCount &held : variable_counts)
         if (held.bound == bound.index()) {
             b.store(held.count, count);
@@ -2365,7 +2369,8 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
            program's) */
         if (e.called().library_builtin() == BuiltinId::Alloca &&
             !e.called().symbol_attributes().asm_label)
-            return stack_space(e, expression(e.argument(0), b), b);
+            return stack_space(
+                e, from_word(expression(e.argument(0), b), false, b), b);
         if (!into)
             if (auto made = library_copy(e, b))
                 return *made;
@@ -2705,6 +2710,16 @@ void Lowering::variant_attributes(Symbol made, Optional<Function> f, Class c)
         give_visibility(made, visibilities.of_implicit_member(c));
 }
 
+/* an attribute's string; none: null */
+std::string_view Lowering::spelled(Optional<Name> name) const
+{
+    if (!name)
+        return {};
+    size_t length = 0;
+    const char *text = context.spelling(*name, &length);
+    return {text, length};
+}
+
 /* what code is made for `made`, and where: a coroutine's parts are as it is */
 void Lowering::code_attributes(const SymbolAttributes &asked, Symbol made)
 {
@@ -2761,6 +2776,11 @@ void Lowering::symbol_attributes(Declaration entity, Symbol made)
     if (asked.tls_model != ThreadModel::Unsaid)
         back_end.thread_model(made, asked.tls_model);
     code_attributes(asked, made);
+    if (context.is_wasm() &&
+        (asked.import_module || asked.import_name || asked.export_name))
+        back_end.wasm_names(made, spelled(asked.import_module),
+                            spelled(asked.import_name),
+                            spelled(asked.export_name));
     if (asked.always_inline)
         back_end.always_inline(made);
     if (entity.is_defined() && (asked.before_main || asked.after_main))
@@ -2859,7 +2879,51 @@ Symbol Lowering::function_symbol(Function f)
         inline_used.append(f);
     symbols[f.index()] = made;
     symbol_attributes(f, made);
+    if (!emitted)
+        note_signature(f, made);
     return made;
+}
+
+void Lowering::note_signature(Function f, Symbol made, bool variant)
+{
+    if (!vir::target_is_wasm(back_end.target()))
+        return;
+    Optional<Class> of = f.object_class();
+    bool destructor = f.name().is_destructor();
+    CallShape shape{.returns = f.return_type(),
+                    .member = of.has_value(),
+                    .returns_object = returns_object(f),
+                    .variadic = f.parameters().variadic()};
+    /* (f's own symbol is the base object one's; a variant is the complete
+       object's, told nothing more) */
+    if ((f.is_constructor() || destructor) && !variant)
+        shape.hidden = hidden_parameter(*of, destructor, false);
+    shape.declare(f.parameters());
+    AbiSignature abi;
+    abi_signature(shape, abi);
+    if (abi.described == Described::Whole) {
+        back_end.signature_note(made, abi.signature);
+        return;
+    }
+    /* ([impl.clang]: a class it takes or returns is not complete, so nothing
+       here calls it; the linker looks at the type of a called function only,
+       and the address is of the definition) */
+    codegen::gen::Signature none;
+    back_end.signature_note(made, none);
+}
+
+/* a complete or deleting destructor's: the object, which a complete one
+   returns */
+void Lowering::note_destructor_signature(Symbol made, bool deleting)
+{
+    if (!vir::target_is_wasm(back_end.target()))
+        return;
+    AbiSignature abi;
+    abi_signature(
+        {.member = true,
+         .returns_object = !deleting && structor_returns_object(true)},
+        abi);
+    back_end.signature_note(made, abi.signature);
 }
 
 /* [class.mfct]/1: a member function defined in its class is inline, emitted
@@ -3045,7 +3109,7 @@ Value Lowering::unextended(Expression e, FunctionBuilder &b)
     case ExpressionKind::Await:
         return expression(await(e, b), b);
     case ExpressionKind::VariableSize:
-        return object_bytes(e.where(), e.measured_type(), b);
+        return to_word(object_bytes(e.where(), e.measured_type(), b), b);
     case ExpressionKind::VariableBound:
         variable_bound(e, b);
         return Value{};
@@ -3372,7 +3436,7 @@ void Lowering::share_common(Expression conditional, FunctionBuilder &b)
     else if (points_to_member_function(operand->type()) &&
              held_in_memory(operand->type())) {
         /* (two words, kept in a slot for both uses) */
-        value = b.slot(16, 8);
+        value = b.slot(2 * word_bytes(), word_bytes());
         member_function_pointer(*operand, value, b);
     } else
         value = expression(*operand, b);
@@ -3669,10 +3733,13 @@ Value Lowering::pointer_binary(Expression e, Optional<Value> known_left,
     /* [ext:clang_vla]: a variably sized element's stride is known at run
        time */
     Value scale = object_bytes(e.where(), pointee, b);
+    if (!e.right().type().as_pointer())
+        right = from_word(
+            right, context.is_signed(e.right().type().representation()), b);
     if (e.right().type().as_pointer()) {
         Value bytes = b.difference(left, right);
         /* [expr.add]/5.1: both point into one array */
-        return b.exact_quotient(bytes, scale);
+        return to_word(b.exact_quotient(bytes, scale), b);
     }
     if (checks_bounds)
         check_bounds(e, right, b);
@@ -4221,8 +4288,10 @@ Value Lowering::assign(Expression e, FunctionBuilder &b)
         /* [class.copy.assign]/12: the subobjects, not the virtual table
            pointer: the left object's dynamic type stays */
         if (assigned.is_polymorphic()) {
-            if (size > 8)
-                b.copy(b.offset(left, 8), 8, b.offset(right, 8), 8, size - 8);
+            uint32_t word = word_bytes();
+            if (size > word)
+                b.copy(b.offset(left, word), word, b.offset(right, word), word,
+                       size - word);
             return left;
         }
         if (!assigned.is_empty()) {
@@ -4675,6 +4744,12 @@ Value Lowering::pointer_integer(Expression e, FunctionBuilder &b)
     Scalar wide = Scalar::U64;
     if (context.is_signed(integral.representation()))
         wide = Scalar::I64;
+    /* (an address of 32 bits: the integer's low ones) */
+    if (word_bytes() == 4) {
+        value = b.convert(value, *scalar, Scalar::U32);
+        scalar = Scalar::U32;
+        wide = Scalar::U64;
+    }
     return b.convert(b.convert(value, *scalar, wide), wide, Scalar::Ptr);
 }
 

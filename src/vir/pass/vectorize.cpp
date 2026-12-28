@@ -19,7 +19,9 @@
  *
  * A reduction of integers (Join) starts in each lane from what changes nothing and is joined at the
  * exit: a sum; one of 8 bytes of 4-byte elements, widened two lanes at a time; and, or, xor; the
- * smallest or largest.  A loop that only sums bytes, or how far two bytes are apart, does 16 a
+ * smallest or largest.  Sums and and, or, xor may have up to four terms a round (`r = r ^ i ^ a[i]`).
+ * A counter whose lanes are read is a vector of its own that each trip adds to, for two of them.
+ * A loop that only sums bytes, or how far two bytes are apart, does 16 a
  * round (psadbw; 8 through 2-byte lanes where there is none).
  *
  * What it builds, in front of the loop, which stays as it is and runs what is left:
@@ -122,9 +124,17 @@ enum class Join : uint8_t {
     Extremum /* the smallest or the largest */
 };
 
+/* a term that a round joins to a reduction: update = the value before <op> operand */
+struct Term {
+    uint32_t update = 0, operand = 0;
+};
+
 struct Reduction {
     uint32_t parameter = 0, update = 0, operand = 0, accumulator = 0,
              accumulator_next = 0;
+    /* Sum, Bits: the terms in front of the last (`r = r ^ i ^ a[i]`), in the order they run */
+    std::array<Term, 3> terms = {};
+    uint32_t term_count = 0;
     Join join = Join::Sum;
     vir::Op bits = vir::Op::Or; /* Bits: which */
     uint32_t picks = 0;         /* Extremum: x is taken when `x picks y` */
@@ -244,6 +254,13 @@ struct State {
     std::array<uint32_t, 4> stepv{};
     std::array<int64_t, 4> stepc{};
     uint32_t nstep{}; /* lanes 0, c, 2c, 3c (in VPH) */
+    /* a linear value whose lanes the body reads: VB's parameter for them, and its step */
+    struct Series {
+        uint32_t lanes = 0;
+        int64_t step = 0;
+    };
+    std::array<Series, 2> series{};
+    uint32_t series_count{};
     struct Check {
         uint32_t a, b;
     };
@@ -1058,6 +1075,18 @@ void classify_lanewise(const State *state, uint32_t q, bool allinv, bool lane,
     }
 }
 
+/* the term, but the last, that instruction q joins to a reduction; null: none */
+const Term *earlier_term(const State *state, uint32_t q)
+{
+    for (const Reduction &reduction :
+         common::vspan(state->reductions.data(), state->reduction_count))
+        for (const Term &term :
+             common::vspan(reduction.terms.data(), reduction.term_count))
+            if (term.update == q)
+                return &term;
+    return nullptr;
+}
+
 /* instruction q of the loop: its kind.  false: the loop is not vectorized */
 bool insn_classify(State *state, uint32_t q)
 {
@@ -1118,6 +1147,13 @@ bool insn_classify(State *state, uint32_t q)
             r.kind = Kind::Redupd;
             done = true;
         }
+    const Term *term = earlier_term(state, q);
+    if (term && !done) {
+        if (!info_is_lane(info_get(state, term->operand)))
+            return vectorize_reject(state, "a sum of what is not a lane");
+        r.kind = Kind::Redupd;
+        done = true;
+    }
     if (!done) {
         switch (in.op) {
         case vir::Op::Add:
@@ -1850,6 +1886,46 @@ uint32_t step_vector(State *state, int64_t c)
     return s;
 }
 
+/* `count` steps of `step`, on every lane, made in `block` */
+uint32_t series_advance(State *state, uint32_t block, uint32_t lanes,
+                        int64_t step, uint32_t count)
+{
+    const vir::Type type = vector_type(state, state->ity);
+    const auto by = static_cast<int64_t>(static_cast<uint64_t>(step) * count);
+
+    return insn_append(
+        state, block, vir::Op::Add, type, 0, lanes,
+        insn_append(state, block, vir::Op::Vsplat, type, 0,
+                    constant_integer(state, block, state->ity, by), 0, 0),
+        0);
+}
+
+/* the lanes of linear value v, a parameter of the vector body that each trip adds to; 0 when
+   there are as many as registers are worth.  (Else they are made each time from the first one's
+   register: a move, a shuffle and an addition) */
+uint32_t series_make(State *state, uint32_t v)
+{
+    const int64_t step = info_get(state, v)->step;
+    const vir::Type type = vector_type(state, state->ity);
+
+    if (state->series_count == state->series.size())
+        return 0;
+    const uint32_t first = scalar_make(state, v, Mode::T0);
+    if (!first)
+        return 0;
+    const uint32_t vph = state->vector_header_block;
+    /* (one after the other: arguments that each make an instruction have no order) */
+    const uint32_t equal =
+        insn_append(state, vph, vir::Op::Vsplat, type, 0, first, 0, 0);
+    const uint32_t steps = step_vector(state, step);
+    const uint32_t start =
+        insn_append(state, vph, vir::Op::Add, type, 0, equal, steps, 0);
+    const uint32_t lanes =
+        parameter_new(state, state->vector_body_block, type, start, 0, 0);
+    state->series[state->series_count++] = {.lanes = lanes, .step = step};
+    return lanes;
+}
+
 uint32_t address_make(State *state, uint32_t q, bool *rev);
 uint32_t vector_make(State *s, uint32_t v);
 
@@ -2375,9 +2451,15 @@ uint32_t vector_make(State *state, uint32_t v)
                         0, a, 0, 0);
         break;
     case Kind::Lin:
-        if (ty != state->ity || !(a = scalar_make(state, v, Mode::Body)))
+        if (ty != state->ity)
             return vectorize_reject_value(
                 state, "a linear value of another width than the lanes");
+        r = series_make(state, v);
+        if (r || state->why)
+            break;
+        a = scalar_make(state, v, Mode::Body);
+        if (!a)
+            return 0;
         a = insn_append(state, state->vector_body_block, vir::Op::Vsplat, vt, 0,
                         a, 0, 0);
         r = insn_append(state, state->vector_body_block, vir::Op::Add, vt, 0, a,
@@ -2983,6 +3065,55 @@ bool extremum_reduction_match(const State *state, uint32_t p, uint32_t nx,
     return true;
 }
 
+/* the operation whose terms go in any order and to any lane: a sum's are Add and Sub */
+vir::Op joining_operation(vir::Op op)
+{
+    if (op == vir::Op::Sub)
+        return vir::Op::Add;
+    if (op == vir::Op::Add || op == vir::Op::And || op == vir::Op::Or ||
+        op == vir::Op::Xor)
+        return op;
+    return vir::Op::Nop;
+}
+
+/* nx is p and two to four values on integer lanes, joined by one operation */
+bool terms_match(const State *state, uint32_t p, uint32_t nx,
+                 Reduction *reduction)
+{
+    const vir::Function *f = state->f;
+    const vir::Op operation = joining_operation(f->insns[nx].op);
+    std::array<Term, 4> found = {}; /* the last first */
+    uint32_t count = 0;
+
+    if (operation == vir::Op::Nop || f->insns[nx].type != state->ity)
+        return false;
+    for (uint32_t v = nx; v != p;) {
+        if (count == found.size() || v >= state->value_count ||
+            !defined_in_loop(state, v))
+            return false;
+        const vir::Insn &in = f->insns[v];
+        if (joining_operation(in.op) != operation)
+            return false;
+        uint32_t before = in.a, operand = in.b, budget = 64;
+        if (!update_depends_on_parameter(state, before, p, &budget)) {
+            if (in.op == vir::Op::Sub)
+                return false;
+            std::swap(before, operand);
+        }
+        found[count++] = {.update = v, .operand = operand};
+        v = before;
+    }
+    *reduction = Reduction{.parameter = p,
+                           .update = nx,
+                           .operand = found[0].operand,
+                           .term_count = count - 1};
+    for (uint32_t i = 1; i < count; i++)
+        reduction->terms[count - 1 - i] = found[i];
+    if (operation != vir::Op::Add)
+        reduction->join = Join::Bits, reduction->bits = operation;
+    return true;
+}
+
 /* nx is p and a value on integer lanes added, or their bits joined */
 bool integer_reduction_match(const State *state, uint32_t p, uint32_t nx,
                              Reduction *reduction)
@@ -2997,9 +3128,10 @@ bool integer_reduction_match(const State *state, uint32_t p, uint32_t nx,
     const bool adds = in.op == vir::Op::Add || in.op == vir::Op::Sub,
                joins = in.op == vir::Op::And || in.op == vir::Op::Or ||
                        in.op == vir::Op::Xor;
-    if ((!adds && !joins) ||
-        (in.a != p && (in.b != p || in.op == vir::Op::Sub)))
+    if (!adds && !joins)
         return false;
+    if (in.a != p && (in.b != p || in.op == vir::Op::Sub))
+        return terms_match(state, p, nx, reduction);
     uint32_t x = in.a;
     if (x == p)
         x = in.b;
@@ -3571,6 +3703,23 @@ uint32_t reduction_final(State *state, const Reduction &reduction,
     return insn_append(state, vx, vir::Op::Add, ty, 0, init, fin, 0);
 }
 
+/* the accumulator and the terms in front of the last; 0: one has no lanes */
+uint32_t terms_build(State *state, const Reduction &reduction)
+{
+    uint32_t joined = reduction.accumulator;
+
+    for (const Term &term :
+         common::vspan(reduction.terms.data(), reduction.term_count)) {
+        const uint32_t x = vector_make(state, term.operand);
+        if (!x)
+            return 0;
+        joined = insn_append(state, state->vector_body_block,
+                             state->insn(term.update).op, reduction.lanes, 0,
+                             joined, x, 0);
+    }
+    return joined;
+}
+
 /* a reduction's update on lanes: a float's lanes consumed in order, an integer's joined */
 bool reduction_update_build(State *state, uint32_t q, const vir::Insn &in)
 {
@@ -3635,8 +3784,11 @@ bool reduction_update_build(State *state, uint32_t q, const vir::Insn &in)
             reduction->accumulator_next = acc;
         } else if (reduction->join == Join::Bits ||
                    reduction->join == Join::Extremum) {
-            reduction->accumulator_next = reduction_join(
-                state, vb, *reduction, x, reduction->accumulator);
+            const uint32_t before = terms_build(state, *reduction);
+            if (!before)
+                return false;
+            reduction->accumulator_next =
+                reduction_join(state, vb, *reduction, x, before);
         } else {
             vir::Op op = in.op;
 
@@ -3647,9 +3799,11 @@ bool reduction_update_build(State *state, uint32_t q, const vir::Insn &in)
                 op = vir::Op::Sub;
             else if (counted)
                 op = vir::Op::Add;
+            const uint32_t before = terms_build(state, *reduction);
+            if (!before)
+                return false;
             reduction->accumulator_next =
-                insn_append(state, vb, op, reduction->lanes, 0,
-                            reduction->accumulator, x, 0);
+                insn_append(state, vb, op, reduction->lanes, 0, before, x, 0);
         }
     }
     return true;
@@ -3865,6 +4019,12 @@ uint32_t round_parameters_make(State *state, uint32_t round, uint32_t *from,
                                  info_get(state, state->pin[i].a)->step *
                                      elements));
         }
+    for (const auto &series :
+         common::vspan(state->series.data(), state->series_count)) {
+        from[n] = series.lanes;
+        to[n++] = series_advance(state, vb, series.lanes, series.step,
+                                 state->vf * round);
+    }
     for (Reduction &reduction :
          common::vspan(state->reductions.data(), state->reduction_count)) {
         from[n] = reduction.accumulator;
@@ -3975,6 +4135,11 @@ bool latch_build(State *state, uint32_t cnt, NewTerminator *terminator)
             0);
         parameter_operand_set(state, state->indb[i], 1, state->indn[i]);
     }
+    for (const auto &series :
+         common::vspan(state->series.data(), state->series_count))
+        parameter_operand_set(
+            state, series.lanes, 1,
+            series_advance(state, vb, series.lanes, series.step, state->trip));
     for (const auto &reduction :
          common::vspan(state->reductions.data(), state->reduction_count)) {
         parameter_operand_set(state, reduction.accumulator, 1,
@@ -4311,9 +4476,10 @@ bool loop_vectorize(State *state)
     std::array<NewTerminator, 5> term;
 
     state->nfold = state->ncarry = state->gather_count = state->access_count =
-        state->invariant_load_count = state->reduction_count = state->nind =
-            state->nstep = state->nchk = state->nwrap = state->npin =
-                state->none = state->offset_par = 0,
+        state->invariant_load_count = state->series_count =
+            state->reduction_count = state->nind = state->nstep = state->nchk =
+                state->nwrap = state->npin = state->none = state->offset_par =
+                    0,
     state->pos = 0;
     state->ind_read.fill(false);
     state->unrolled = false;
@@ -4375,6 +4541,10 @@ bool loop_vectorize(State *state)
         if (info_get(state, reduction.parameter)->use_count != uses ||
             info_get(state, reduction.update)->use_count != 0)
             return vectorize_reject(state, "a sum used inside the loop");
+        for (const Term &earlier :
+             common::vspan(reduction.terms.data(), reduction.term_count))
+            if (info_get(state, earlier.update)->use_count != 1)
+                return vectorize_reject(state, "a sum used inside the loop");
     }
     if (state->halves && !halves_check(state))
         return false;

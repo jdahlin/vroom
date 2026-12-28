@@ -120,6 +120,15 @@ CC_PRIVATE VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
     f = AST_TYPE(c, ft);
     while (AST_NODE(callee)->op == cc::AstNodeCast && !c->span[callee].e)
         callee = AST_NODE(callee)->a;
+    for (uint32_t i = f->n;
+         (f->flags & cc::AstTypeFlagVariadic) && i < args.size(); i++)
+        if (cc::type_is_externref(c, AST_NODE(args[i])->ty)) {
+            cc::report_error(c, AST_NODE(args[i])->loc,
+                             "cannot pass expression of type '%s' to variadic "
+                             "function",
+                             cc::tyname(c, AST_NODE(args[i])->ty));
+            return cc::node_error_new(c, loc);
+        }
     if (!(f->flags & cc::AstTypeFlagNoPrototype)) {
         if (args.size() < f->n ||
             (args.size() > f->n && !(f->flags & cc::AstTypeFlagVariadic))) {

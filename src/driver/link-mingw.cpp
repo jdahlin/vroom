@@ -93,6 +93,8 @@ int mingw_link_run(int argc, char **argv, const driver::Environment *env,
 
         if (!strcmp(a, "-o") && i + 1 < argc)
             out = argv[++i];
+        else if (!strncmp(a, "-o", 2) && a[2])
+            out = a + 2;
         else if (!strncmp(a, "--sysroot=", 10))
             sysroot = a + 10;
         else if (!strcmp(a, "--sysroot") && i + 1 < argc)

@@ -1,0 +1,48 @@
+vtest-expect exit=0
+1d6f34540:9 ffffffcfffffffff:fffffffffffffffb 
+1d6f34540:3 ffffffefffffffff:fffffffffffffffb 
+1d6f3453f:fffffffffffffffd fffffffff:fffffffffffffffb 
+584d9cfc0:0 5000000000:0 
+9cfbc1c0:0 0:0 
+0:0 ffffffffffffffff:fffffffffffffffb 
+0:0 fffffff000000000:0 
+1d6f34540:3 ffffffffffffffff:fffffffffffffffb 
+1d6f34540:3 fffffffff:fffffffffffffffb 
+fffffffe290cbac0:0 0:5 
+fffffffe290cbabf:ffffffffffffffff 0:4 
+1d6f34540:0 ffffffffffffffff:fffffffffffffffb 
+0:0 0:0 
+0:0 0:0 
+ffffffffffffffff:ffffffffffffffff ffffffffffffffff:ffffffffffffffff 
+0:0 0:0 
+0:0 0:0 
+ffffffffffffffff:ffffffffffffffff ffffffffffffffff:ffffffffffffffff 
+ffffffffffffffff:ffffffffffffffff ffffffffffffffff:ffffffffffffffff 
+3ade68a800:0 ffffffffffffffff:ffffffffffffff60 
+0:75bcd15 ffffffffffffffff:ffffffffffffffff 
+1d6f34540:3 ffffffffffffffff:fffffffffffffffe 
+fffffffe290cbac0:64 0:69 
+1d6f34540:3 ffffffefffffffff:fffffffffffffffb 
+584d9cfc0:9 ffffffcfffffffff:fffffffffffffff1 
+0:2c26ce7e0 ffffffffffffffff:ffffffe7ffffffff 
+0:2c26ce7e9 0:9 
+2492492492492492:4924924924924924 555555555:5555555555555555 
+0:3 0:1 
+1ffffffffffffff:ffffffffffffffff 200000000:0 
+ffffffffffffffff:fffffffffffffff8 8000000000:0 
+ffff:ffffffffffffffff 
+0:0 0:3 0:2 10000:5 
+4000000:0 ffffffffffffffff:ffffffffffffffff 7000000000:0 
+0:1 0:2 
+0:0 0:0 
+0:1 0:1 
+1d6f34540:0 ffffffffffffffff:fffffffffffffffb 
+fffffff000000000:0 1d6f34540:0 
+ffffffffffffffff:fffffffffffffffb 0:3 
+ffffffffffffffff:fffffffffffffffd 0:1 
+1.45752e+29 -5
+0 -5
+c9f2c9cd0:4675000000000000 ffffffffffffffff:fffffffffffffffe 
+1d6f34540:0 ffffffffffffffff:fffffffffffffffb 
+0:1 ffffffffffffffff:fffffffffffffffb 
+64 32 32

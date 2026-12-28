@@ -4,7 +4,7 @@
   "description": "Skia with its test program dm, from the GN build by v++, drawing on the CPU; the port runs dm's unit tests and drawings inside the install.  Takes the place of vcpkg's own port, which builds the libraries and no test",
   "homepage": "https://skia.org",
   "license": "BSD-3-Clause",
-  "supports": "linux & (x64 | arm64)",
+  "supports": "(linux & (x64 | arm64)) | (emscripten & wasm32)",
   "dependencies": [
     "freetype",
     "libjpeg-turbo",

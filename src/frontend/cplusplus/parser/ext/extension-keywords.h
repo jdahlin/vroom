@@ -79,6 +79,7 @@ inline constexpr auto extension_keywords = std::to_array<ExtensionKeywordSpellin
     {.keyword = ExtensionKeyword::Unaligned, .spelling = "_unaligned", .from = Extension::MicrosoftUnaligned},
     {.keyword = ExtensionKeyword::Uuidof, .spelling = "__uuidof", .from = Extension::MicrosoftUuidof},
     {.keyword = ExtensionKeyword::Uuidof, .spelling = "_uuidof", .from = Extension::MicrosoftUuidof},
+    {.keyword = ExtensionKeyword::Noreturn, .spelling = "_Noreturn", .from = Extension::ClangC11Keywords},
     {.keyword = ExtensionKeyword::CallingConvention, .spelling = "__cdecl", .from = Extension::MicrosoftCallingConvention},
     {.keyword = ExtensionKeyword::CallingConvention, .spelling = "_cdecl", .from = Extension::MicrosoftCallingConvention},
     {.keyword = ExtensionKeyword::CallingConvention, .spelling = "__stdcall", .from = Extension::MicrosoftCallingConvention},

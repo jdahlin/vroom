@@ -58,7 +58,7 @@ struct Preset {
 };
 constexpr const char *vcc_exclude =
     "^(arm64|generic|asan|tsan|musl|macos|msvc|gcc|apple-clang|packages)$";
-constexpr std::array<Preset, 18> presets = {{
+constexpr std::array<Preset, 19> presets = {{
     {.name = "vcc", .include = nullptr, .exclude = vcc_exclude, .jobs = 4},
     {.name = "windows",
      .include = nullptr,
@@ -76,6 +76,7 @@ constexpr std::array<Preset, 18> presets = {{
      .include = "^passes$",
      .exclude = vcc_exclude,
      .jobs = 4},
+    {.name = "wasm", .include = "^wasm$", .exclude = nullptr, .jobs = 4},
     {.name = "arm64", .include = "^arm64$", .exclude = nullptr, .jobs = 4},
     {.name = "generic", .include = "^generic$", .exclude = nullptr, .jobs = 4},
     {.name = "musl", .include = "^musl$", .exclude = nullptr, .jobs = 4},

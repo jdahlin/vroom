@@ -72,6 +72,8 @@ char *judge_objects(void *, const Instance &instance)
     if (char *needs = directive_text(source, "vcc-requires")) {
         if (strstr(needs, "cpu=") && !strstr(needs, "cpu=x86_64"))
             return nullptr; /* another CPU's test */
+        if (strstr(needs, "os=emscripten"))
+            return nullptr; /* WebAssembly's */
     }
     common::vector<char *> flags;
     flags_of(*c, source, &flags);

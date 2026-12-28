@@ -613,9 +613,9 @@ EvaluationResult Evaluator::initialize_variable(Variable variable,
             if (!whole || !end_full_expression(at + 1, init))
                 return Evaluated{};
             if (type.as_reference()) {
-                uint64_t bound = 0;
-                memcpy(&bound, memory.view(at).bytes, sizeof bound);
-                return constant_address(bound, init, none_value, {}, true);
+                return constant_address(
+                    memory.address_at(memory.view(at).bytes), init, none_value,
+                    {}, true);
             }
             Evaluated kept = kept_value(object, type, init, variable.index());
             /* /11, [dcl.constexpr]/10: "constant destruction" */

@@ -1,0 +1,33 @@
+; PASSES: canon,simplify
+; CHANGES: yes
+; a quiet NaN widened keeps its sign and its payload; a signalling one is the instruction's
+vir 1
+target x86_64-linux
+sig %f = (int, int) -> none
+func @f %f{
+b0:
+  v0:ptr = param 0.0
+  v5:ptr = param 1.0
+  v1:f32 = fconst bits:0xffc00001:f32
+  v2:f64 = fext v1
+  store.8 v0, v2
+  v3:f32 = fconst bits:0x7fa00001:f32
+  v4:f64 = fext v3
+  store.8 v5, v4
+  ret
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int, int) -> none
+
+func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  store.8 v0, bits:0xfff8000020000000:f64
+  v2:f64 = fext bits:0x7fa00001
+  store.8 v1, v2
+  ret
+}
+; pass simplify @f: changed, 2 instructions

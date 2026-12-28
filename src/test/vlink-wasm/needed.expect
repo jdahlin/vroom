@@ -1,0 +1,58 @@
+custom dylink.0
+custom name
+custom producers
+custom target_features
+data .data at 65536, 16 bytes
+export function __wasm_apply_data_relocs () -> ()
+export function __wasm_call_ctors () -> ()
+export function f () -> (i32)
+export function g () -> (i32)
+export function gp () -> (i32)
+export function h () -> (i32)
+export function own2 () -> (i32)
+export global __data_end = i32 65552
+export global __dso_handle = i32 65536
+export global __global_base = i32 65536
+export global __heap_base = i32 65552
+export global __heap_end = i32 131072
+export global __memory_base = i32 0
+export global __rodata_end = i32 0
+export global __rodata_start = i32 0
+export global __stack_high = i32 65536
+export global __stack_low = i32 0
+export global __stack_pointer = mutable i32 65536
+export global __table_base = i32 1
+export global __tls_base = i32 65536
+export global __wasm_first_page_end = i32 65536
+export global ft = i32 65544
+export global plain = i32 65548
+export global tab = i32 65536
+export memory memory
+export table __indirect_function_table
+feature +bulk-memory
+feature +bulk-memory-opt
+feature +call-indirect-overlong
+feature +exception-handling
+feature +multivalue
+feature +mutable-globals
+feature +nontrapping-fptoint
+feature +reference-types
+feature +sign-ext
+function __wasm_apply_data_relocs () -> ()
+function __wasm_call_ctors () -> ()
+function f () -> (i32)
+function g () -> (i32)
+function gp () -> (i32)
+function h () -> (i32)
+function own2 () -> (i32)
+function own_fn (i32) -> (i32)
+import function env.own_fn (i32) -> (i32)
+import global GOT.func.own_fn mutable i32
+import global GOT.mem.own_data mutable i32
+loaded memory 0 align 2 table 0 align 0
+loaded needs one32.so
+loaded path /lib
+memory 2..
+module name needed.wasm
+producer processed-by Ubuntu clang 23.1.8 (++20261215074230+8bd1f7f0e771-1~exp1~20261215074251.108)
+table funcref 1..1

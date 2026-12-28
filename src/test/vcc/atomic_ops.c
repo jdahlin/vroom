@@ -1,3 +1,4 @@
+/*% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32 */
 /* _Atomic objects: every operator on every kind of scalar, with the values
    pre/postfix and compound assignments yield (TODO.md tier 1, "_Atomic
    dropped").  One core under qemu: this checks the results; that the

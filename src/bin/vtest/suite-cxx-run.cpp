@@ -6,7 +6,7 @@
  *   cxx-run-vflags: F...   flags for the compile too (they were vcc's alone while clang compared)
  *   cxx-run-units: FILE... other sources of the program, in units/ (a FILE.c is C, compiled with the
  *                          common flags alone: the C front end's objects beside the program's)
- *   cxx-run-requires: cpu=NAME  collected on that CPU only; os!=NAME: not on that OS;
+ *   cxx-run-requires: cpu=NAME  collected on that CPU only; os=NAME: on that OS only; os!=NAME: not on that OS;
  *                     runner!=wine: not where Wine runs the images (a C library function its ucrtbase lacks);
  *                     comma-separated: all must hold;
  *                     feature=NAME: the host CPU has it (host-cpu.h)
@@ -36,6 +36,7 @@ void common_flags(const Host &h, const Options &o, bool hosted,
                   common::vector<char *> *flags, bool c = false)
 {
     flags->push_back(text_format("--target=%s", h.native_triple));
+    wasm_target_flags(h, flags);
     flags->push_back(text_dup("-nostdinc"));
     flags->push_back(text_dup("-I"));
     flags->push_back(text_format("%s/src/test/rt/include", h.source_root));
@@ -45,11 +46,13 @@ void common_flags(const Host &h, const Options &o, bool hosted,
         flags->push_back(text_dup("-isystem"));
         flags->push_back(text_dup(h.intrinsics_include));
     }
-    flags->push_back(text_dup("-fno-PIE"));
+    if (!h.wasm_bits)
+        flags->push_back(text_dup("-fno-PIE"));
     /* (an exception unwinds through the frame tables; Windows' longjmp and exceptions through .pdata, which are not optional) */
-    if (!hosted && strcmp(h.os, "windows"))
+    if (!hosted && strcmp(h.os, "windows") && !h.wasm_bits)
         flags->push_back(text_dup("-fno-asynchronous-unwind-tables"));
-    flags->push_back(text_dup("-fno-stack-protector"));
+    if (!h.wasm_bits)
+        flags->push_back(text_dup("-fno-stack-protector"));
     flags->push_back(text_dup("-x"));
     if (c) {
         flags->push_back(text_dup("c"));
@@ -143,6 +146,8 @@ void cxx_runtime_add(const Host &h, Case *c)
     char *target = text_format("--target=%s", h.native_triple);
     common::vector<const char *> argv;
     argv.push_back(target);
+    if (h.wasm_bits)
+        argv.push_back("-fwasm-exceptions");
     if (strcmp(
             h.os,
             "windows")) { /* (Windows: the SDK's headers, found through the registry) */
@@ -231,9 +236,9 @@ void run_declare(Test &test, const RunContext *ctx)
     test.xfail(*ctx->spec, h, o);
     /* at -O0 the object defines the symbols NAME.symbols lists (above -O0 an inlined function may be gone) */
     /* (clang's symbols are ELF's: a Windows object is COFF, and its names are not those of the Itanium-named symbol
-       files; a Mach-O object has other linkages and no groups) */
+       files; a Mach-O object has other linkages and no groups; vtest reads no wasm object yet) */
     if (!strcmp(o.level, "-O0") && !strstr(h.native_triple, "windows-msvc") &&
-        !expect_os) {
+        !expect_os && !h.wasm_bits) {
         auto stem = static_cast<int>(strrchr(path, '.') - path);
         char *symbols = text_format("%.*s.symbols", stem, path);
         if (expect_arch) {
@@ -329,6 +334,11 @@ void add_program(const Host &h, const Options &o, Collector &collector,
                 item++;
             if (!strncmp(item, "cpu=", 4) && strcmp(item + 4, h.cpu) != 0)
                 met = false;
+            /* os=NAME: a feature of that target alone */
+            if (!strncmp(item, "os=", 3) && strcmp(item + 3, h.os) != 0) {
+                met = false;
+                why = "a feature of another OS's target";
+            }
             /* os!=NAME: a feature that target has no form of */
             if (!strncmp(item, "os!=", 4) && !strcmp(item + 4, h.os)) {
                 met = false;
@@ -551,6 +561,9 @@ void collect_eh(const Host &h, const Options &o, Collected *out)
         char *path = text_format("%s/%s", dir, names[i]);
         size_t length = 0;
         char *source = file_text(path, &length);
+        DirectiveSpec spec;
+        if (!source_directives(h, o, collector, stem, path, source, &spec))
+            continue;
         const EhContext ctx = {.h = &h,
                                .o = &o,
                                .dir = dir,
@@ -634,12 +647,18 @@ void collect_cxx_abi(const Host &h, const Options &o, Collected *out)
             collector.drop(text_format("%s: arm64 Linux only", names[i]));
             continue;
         }
-        if (expect_arch) { /* `vcc-skip-arm64: WHY` in caller.cpp: the old arm64 runs left it out */
+        if (!strcmp(
+                h.cpu,
+                "aarch64")) { /* `vcc-skip-arm64: WHY` in caller.cpp: the old arm64 runs left it out */
             if (char *why = directive_text(caller_source, "vcc-skip-arm64")) {
                 collector.drop(text_format("%s: %s", names[i], why));
                 continue;
             }
         }
+        DirectiveSpec spec;
+        if (!source_directives(h, o, collector, names[i], caller, caller_source,
+                               &spec))
+            continue;
         const AbiContext ctx = {.h = &h,
                                 .o = &o,
                                 .dir = dir,

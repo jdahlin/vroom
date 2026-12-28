@@ -1002,6 +1002,10 @@ Checked DeclarationRules::array_element(SyntaxElement bracket, Type element)
     if (element.as_function_type())
         return context.ill_formed(bracket, "dcl.array",
                                   "an array of functions");
+    if (element.is_externref())
+        return context.ill_formed(bracket, "impl.clang",
+                                  "array has sizeless element type '{}'",
+                                  element);
     if (element.is_array_of_unknown_bound())
         return context.ill_formed(bracket, "dcl.array",
                                   "an array of arrays of unknown bound");
@@ -1193,6 +1197,11 @@ DeclarationRules::ptr_operator(syntax::PtrOperator written, Type operand,
                                    "a reference to a reference written "
                                    "around parentheses");
     }
+    if (operand.is_externref())
+        return context.ill_formed(written, "impl.clang",
+                                  "{} WebAssembly reference type is not "
+                                  "allowed",
+                                  formed);
     /* [dcl.fct]/6: "the function type to which a pointer to member
        refers" may have a cv-qualifier-seq or a ref-qualifier */
     Optional<Type> pointer;

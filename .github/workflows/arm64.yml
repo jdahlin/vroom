@@ -68,7 +68,7 @@ jobs:
         run: build/linux/src/vtest --tests --preset generic
       # (cxx-run-O0 is arm64.cxx-run's first level)
       - name: The rest of the test list on an arm64 host
-        run: build/linux/src/vtest --tests --preset vcc -LE '^passes$' -E '^cxx-run-O0$'
+        run: build/linux/src/vtest --tests --preset vcc -LE '^(passes|wasm)$' -E '^cxx-run-O0$'
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

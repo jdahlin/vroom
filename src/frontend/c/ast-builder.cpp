@@ -4,6 +4,7 @@
 #include "common/keep-extremum.h"
 #include <array>
 #include "cc-internal.h"
+#include "arch/wasm/features.h"
 #include "frontend/c/ast-builder.h"
 #include "common/span.h"
 #include "common/hash.h"
@@ -605,6 +606,25 @@ void ast_builder_symbol_section(cc::Unit *unit, uint32_t s, const char *name,
         ast_builder_attribute_string(c, name, length);
 }
 
+void ast_builder_symbol_wasm_names(cc::Unit *unit, uint32_t s,
+                                   std::string_view import_module,
+                                   std::string_view import_name,
+                                   std::string_view export_name)
+{
+    cc::Context *c = cc::context_of(unit);
+    Attrs *attributes = ast_builder_attributes(c, s);
+
+    if (import_module.data())
+        attributes->import_module = ast_builder_attribute_string(
+            c, import_module.data(), import_module.size());
+    if (import_name.data())
+        attributes->import_name = ast_builder_attribute_string(
+            c, import_name.data(), import_name.size());
+    if (export_name.data())
+        attributes->export_name = ast_builder_attribute_string(
+            c, export_name.data(), export_name.size());
+}
+
 void ast_builder_symbol_visibility(cc::Unit *unit, uint32_t s, const char *name,
                                    size_t length)
 {
@@ -657,16 +677,20 @@ int ast_builder_symbol_tls_model(const cc::Unit *unit, uint32_t s)
 }
 
 static uint32_t ast_builder_runtime_function(cc::Context *c, const char *name,
-                                             bool pointer_parameter)
+                                             bool pointer_parameter,
+                                             bool returns_pointer = false)
 {
     cc::AstQualifiedType p = cc::ast_builder_type_pointer(
         c, cc::ast_builder_type_basic(cc::AstTypeVoid));
+    cc::AstQualifiedType result = cc::ast_builder_type_basic(cc::AstTypeVoid);
     uint32_t count = 0;
 
     if (pointer_parameter)
         count = 1;
-    cc::AstQualifiedType t = cc::ast_builder_type_function(
-        c, cc::ast_builder_type_basic(cc::AstTypeVoid), &p, count, false);
+    if (returns_pointer)
+        result = p;
+    cc::AstQualifiedType t =
+        cc::ast_builder_type_function(c, result, &p, count, false);
     uint32_t s = cc::ast_builder_symbol(
         c, cc::AstSymbolFunction, name, strlen(name), t, cc::AstStorageExtern,
         cc::AstSymbolFlagReferenced | cc::AstSymbolFlagUsed, 0);
@@ -708,7 +732,7 @@ void ast_builder_exceptions_ready(cc::Unit *unit, bool cxx)
             ast_builder_runtime_function(c, c->eh_personality, false);
     } else if (cxx) {
         c->eh_begin_catch_sym =
-            ast_builder_runtime_function(c, "__cxa_begin_catch", true);
+            ast_builder_runtime_function(c, "__cxa_begin_catch", true, true);
         c->eh_terminate_sym =
             ast_builder_runtime_function(c, "_ZSt9terminatev", false);
         c->eh_personality = "__gxx_personality_v0";
@@ -1358,6 +1382,12 @@ bool ast_builder_has_byte_shuffle(cc::Unit *unit, uint32_t s)
 {
     return PP_IS_X86_64(unit->o->target) &&
            x86_feature_has(cc::x86_features_get(unit, s), X86_FEATURE_SSSE3);
+}
+
+bool ast_builder_has_wasm_feature(const cc::Unit *unit, uint32_t feature)
+{
+    return pp::target_is_wasm(unit->o->target) &&
+           (unit->o->wasm_features & feature) != 0;
 }
 
 uint32_t ast_builder_vector_bytes(cc::Unit *unit, uint32_t s)

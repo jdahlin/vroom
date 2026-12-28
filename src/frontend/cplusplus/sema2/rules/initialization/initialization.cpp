@@ -457,7 +457,9 @@ Analysed<Expression> InitializationRules::value_initialize(Type destination,
     if (type == Type::fundamental(FundamentalType::StdNullptrT))
         return new (context)
             LiteralExpression(at, type, 0, LiteralCategory::Pointer);
-    if (type.is_floating_point() || type.is_integral() || type.is_enumeration())
+    /* ([impl.clang]: the null reference, of WebAssembly's) */
+    if (type.is_floating_point() || type.is_integral() ||
+        type.is_enumeration() || type.is_externref())
         return new (context)
             LiteralExpression(at, type, 0, LiteralCategory::Initialized);
     /* [dcl.init]/6.1: "the object is initialized to the value obtained by

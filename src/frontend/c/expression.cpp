@@ -1,5 +1,6 @@
 /* vcc front end: expression semantic actions (operators, members) and primary and postfix parsing */
 #include <array>
+#include <string_view>
 #include "common/format.h"
 #include "common/attributes.h"
 #include "common/literal.h"
@@ -772,6 +773,9 @@ CC_PRIVATE uint32_t address_of_build(cc::Context *c, uint32_t n, uint32_t loc)
         cc::report_error(c, loc, "address of vector element requested");
     if (cc::node_bitfield(c, n))
         cc::report_error(c, loc, "address of bit-field requested");
+    if (cc::type_is_externref(c, t))
+        cc::report_error(c, loc,
+                         "cannot take address of WebAssembly reference");
     if (!(AST_NODE(n)->flags & cc::AstNodeFlagLvalue) &&
         AST_TYPE_KIND(c, t) != cc::AstTypeFunction &&
         AST_NODE(n)->op != cc::AstNodeCompoundLiteral) {
@@ -1097,10 +1101,30 @@ primary_implicit_call_report(cc::Context *c, uint32_t id, uint32_t loc)
     diag::record_emit(pp::diagnostics(c->p), d);
 }
 
+/* WebAssembly's __float128 is a long double here: __builtin_NAMEf128 is
+   __builtin_NAMEl */
+static uint32_t float128_builtin_name(cc::Context *c, uint32_t id)
+{
+    constexpr std::string_view prefix = "__builtin_";
+    constexpr std::string_view suffix = "f128";
+    const std::string_view name(cc::identifier_string(id),
+                                static_cast<size_t>(cc::identifier_length(id)));
+    std::array<char, 64> renamed{};
+
+    if (!CC_WASM(c) || !name.starts_with(prefix) || !name.ends_with(suffix) ||
+        name.size() >= renamed.size())
+        return id;
+    const size_t stem = name.size() - suffix.size();
+    memcpy(renamed.data(), name.data(), stem);
+    renamed[stem] = 'l';
+    return port::intern_cstr(renamed.data());
+}
+
 /* an identifier without a binding (already consumed): builtins, __func__, errors */
 static VNOINLINE uint32_t primary_unbound_parse(cc::Context *c, uint32_t id,
                                                 uint32_t loc)
 {
+    id = float128_builtin_name(c, id);
     {
         const cc::Builtin *b = cc::builtin_lookup(id);
 

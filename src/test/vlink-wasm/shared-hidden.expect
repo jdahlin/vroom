@@ -1,0 +1,22 @@
+custom dylink.0
+custom name
+custom producers
+custom target_features
+export function __wasm_call_ctors () -> ()
+feature +bulk-memory
+feature +bulk-memory-opt
+feature +call-indirect-overlong
+feature +exception-handling
+feature +multivalue
+feature +mutable-globals
+feature +nontrapping-fptoint
+feature +reference-types
+feature +sign-ext
+function __wasm_call_ctors () -> ()
+import global env.__memory_base i32
+import global env.__table_base i32
+import memory env.memory 0..
+import table env.__indirect_function_table funcref 0..
+loaded memory 0 align 0 table 0 align 0
+module name shared-hidden.wasm
+producer processed-by Ubuntu clang 23.1.8 (++20261215074230+8bd1f7f0e771-1~exp1~20261215074251.108)

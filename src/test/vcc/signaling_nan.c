@@ -1,3 +1,4 @@
+/*% skip when=os:emscripten+opt:0 why=the run time's __extendsftf2 keeps a signalling NaN; clang folds that one at every level */
 /* Preserve signaling/quiet NaN encodings and payloads in globals and values. */
 extern void abort(void);
 static volatile float sf = __builtin_nansf("0x123");

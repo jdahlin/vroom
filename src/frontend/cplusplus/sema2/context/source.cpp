@@ -364,6 +364,9 @@ SourceReader::attribute_token(const syntax::SyntaxAttribute &a)
 {
     AttributeToken made;
     made.length = unreserved_spelling(tokens, a.name.token(), made.identifier);
+    /* [ext:clang_c11_keywords] */
+    if (a.name.extension_keyword() == ExtensionKeyword::Noreturn)
+        made.length = made.identifier_set("noreturn");
     if (a.gnu || a.declspec)
         made.scope = AttributeNamespace::Gnu;
     if (!a.scope)
@@ -691,7 +694,7 @@ SourceReader::fundamental_layout(FundamentalType type) const
     if (is_bit_int(type)) {
         uint32_t size = std::bit_ceil((bit_int_width(type) + 7) / 8);
         uint32_t alignment = size;
-        if (size == 16 && is_x86_64())
+        if (size == 16 && (is_x86_64() || is_wasm()))
             alignment = 8;
         return ObjectLayout{.size = size, .alignment = alignment};
     }
@@ -724,6 +727,10 @@ SourceReader::fundamental_layout(FundamentalType type) const
         break;
     case FundamentalType::StdNullptrT:
         return pointer_layout();
+    /* (of its local alone: nothing can ask for it) */
+    case FundamentalType::Externref:
+        bytes = 8;
+        break;
     /* [impl.clang]: 24 bytes (psABI 3.5.7) and 32 (AAPCS64 B.3) */
     case FundamentalType::BuiltinVaListTag:
         return ObjectLayout{.size = 24, .alignment = 8};
@@ -735,7 +742,10 @@ SourceReader::fundamental_layout(FundamentalType type) const
     }
     if (!bytes)
         return none_value;
-    return ObjectLayout{.size = bytes, .alignment = bytes};
+    uint32_t alignment = bytes;
+    if (type == FundamentalType::LongDouble && target.long_double_alignment)
+        alignment = target.long_double_alignment;
+    return ObjectLayout{.size = bytes, .alignment = alignment};
 }
 
 unsigned SourceReader::long_double_fraction_bits() const
@@ -745,7 +755,7 @@ unsigned SourceReader::long_double_fraction_bits() const
 
 bool SourceReader::has_float128() const
 {
-    return tokens.files.behavior.long_double_fraction_bits == 63;
+    return tokens.files.behavior.long_double_fraction_bits == 63 || is_wasm();
 }
 
 bool SourceReader::vector_alignment_uncapped() const
@@ -756,6 +766,11 @@ bool SourceReader::vector_alignment_uncapped() const
 uint32_t SourceReader::bit_int_maximum() const
 {
     return tokens.files.behavior.bit_precise_maximum_width;
+}
+
+bool SourceReader::is_wasm() const
+{
+    return tokens.files.behavior.wasm;
 }
 
 bool SourceReader::is_x86_64() const
@@ -908,7 +923,7 @@ Optional<uint64_t> SourceReader::nan_payload(Expression argument) const
 
 FundamentalType SourceReader::size_type() const
 {
-    if (width(FundamentalType::UnsignedLongInt) < 64)
+    if (is_windows())
         return FundamentalType::UnsignedLongLongInt;
     return FundamentalType::UnsignedLongInt;
 }
@@ -923,7 +938,7 @@ FundamentalType SourceReader::uint64_type() const
 
 FundamentalType SourceReader::difference_type() const
 {
-    if (width(FundamentalType::LongInt) < 64)
+    if (is_windows())
         return FundamentalType::LongLongInt;
     return FundamentalType::LongInt;
 }

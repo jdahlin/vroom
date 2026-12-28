@@ -1,3 +1,4 @@
+/*% skip when=os:emscripten why=inline assembly of x86-64 and arm64 */
 /* What an asm operand may be beside an integer in a general register: a flag output on arm64, "X", a
  * matching constraint by name, an integer or a pointer in a vector register, a variable bound to one
  * (arm64: it was in v16 instead, and nothing said so), a symbol by arm64's "S". */

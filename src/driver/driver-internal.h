@@ -125,6 +125,7 @@ struct Job {
         resource_dir; /* -resource-dir=: Windows takes DIR/include in place of vcc's own headers */
     int no_builtin_includes; /* -nobuiltininc: Windows leaves out vcc's own headers (or DIR/include) */
     int verbose; /* -v: with no input, the version banner configure scripts read (cmdline.c) */
+    int print_targets;
     int version; /* --version: the same banner on stdout, whatever else is given */
     int linker_version; /* 1: -Wl,--version, 2: -Wl,--help: with no input, the
                            linker's banner or options */
@@ -137,6 +138,13 @@ struct Job {
         [4200]; /* the system directories under it, and for Windows -resource-dir's include (searchpath.cpp) */
     int unicode;      /* -municode (Windows: UNICODE) */
     int target_linux; /* aarch64 Linux */
+    int target_wasm; /* 32 or 64: wasm32-* / wasm64-* (doc/PLAN-wasm.md); 0 otherwise */
+    int target_wasm_os;     /* WasmOs*: the triple's OS */
+    uint32_t wasm_features; /* wasm::Feature bits: -mcpu= and the -m switches */
+    int wasm_threads;       /* -pthread: shared memory */
+    int wasm_exceptions;    /* -fwasm-exceptions */
+    int ignore_exceptions;  /* -fignore-exceptions */
+    int wasm_sjlj; /* -mllvm -wasm-enable-sjlj: setjmp/longjmp through wasm exceptions */
     int hosted, target_linux_gnu, no_standard_includes, asm_mode,
         undefine_predefined, raw_assembler,
         language_given; /* raw_asm -1: by the suffix; xlang: -x given */
@@ -155,6 +163,7 @@ struct Job {
         finite_loops, /* -ffinite-loops 1, -fno-finite-loops -1; 0: by the language */
         no_red_zone, /* -mno-red-zone: nothing below the stack pointer (x86-64) */
         default_visibility, /* -fvisibility=: STV_*; internal is hidden, as clang */
+        has_visibility,     /* -fvisibility= was given */
         inlines_hidden,     /* -f[no-]visibility-inlines-hidden */
         merge_constants; /* -f[no-]merge-all-constants (C++) */
     X86Features x64_features, x64_features_disabled, x64_features_raw,
@@ -241,6 +250,15 @@ VPRIV int depfile_write(const pp::Context *p, const char *cwd,
                         const char *depfile, const char *target, int nosys,
                         int phony, const char *first, const char *out,
                         int outfd, int errfd);
+/* a definition's visibility where no attribute gives it: clang's driver makes
+   it hidden for WebAssembly */
+static inline int symbol_visibility(const struct driver::Job *job)
+{
+    if (job->target_wasm && !job->has_visibility)
+        return obj::StvHidden;
+    return job->default_visibility;
+}
+
 /* exceptions on: C++ unless -fno-exceptions, C with -fexceptions (clang's defaults) */
 static inline int exceptions(const struct driver::Job *job)
 {
@@ -265,6 +283,11 @@ VPRIV void predef_build(driver::Job *job);
 /* target-a64.c, target-x64.c */
 VPRIV int target_lse_detect(const char *v, bool cpu);
 VPRIV int target_features_check(driver::Job *job, int argc, char **argv);
+/* target-wasm.cpp */
+enum { WasmOsNone, WasmOsEmscripten, WasmOsWasi };
+VPRIV bool target_wasm_set(driver::Job *job, const char *triple);
+VPRIV int target_wasm_features_check(driver::Job *job, int argc, char **argv);
+VPRIV void target_wasm_predef_append(driver::Job *job);
 /* input.c */
 VPRIV int input_read(driver::Job *job, const driver::Environment *env);
 /* explain.c */

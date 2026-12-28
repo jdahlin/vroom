@@ -1,3 +1,4 @@
+/*% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32 */
 /* A count of leading or trailing zeros that a loop repeats is computed in front of it, where its operand may be 0
    (the loop then runs no round): x86-64 had no code for such a count. */
 unsigned leading(unsigned v, const unsigned *p, int n)

@@ -1,3 +1,4 @@
+//% skip when=os:emscripten why=prints what only x86-64 has
 // The SSE4.2 crc32 builtins (a CRC32C of the low 1, 2, 4 or 8 bytes) print
 // what clang's do (bench/vcc-vir-x86.py); on arm64 the program prints nothing.
 #include <stdio.h>

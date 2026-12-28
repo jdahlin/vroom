@@ -297,10 +297,15 @@ VPRIV void em_switch_values_emit(CodegenContext *e)
         }
         size_t len = static_cast<size_t>(t->slots) * t->bytes,
                h = codegen_item_open(e, CodegenItemText);
-        common::vtext_string_append(
-            &e->out, CODEGEN_IS_WIN64(e->compile_context)
-                         ? "\t.section\t.rdata,\"dr\"\n"
-                         : "\t.section\t.rodata,\"a\",@progbits\n");
+        if (CODEGEN_IS_WASM(e->compile_context))
+            common::buffer_format_append(
+                &e->out, "\t.section\t.rodata..Lswitch.values.%u,\"\",@\n",
+                CODEGEN_REFERENCE_INDEX(ref));
+        else
+            common::vtext_string_append(
+                &e->out, CODEGEN_IS_WIN64(e->compile_context)
+                             ? "\t.section\t.rdata,\"dr\"\n"
+                             : "\t.section\t.rodata,\"a\",@progbits\n");
         common::buffer_format_append(&e->out, "\t.p2align\t%u\n", p2);
         codegen_item_close(e, h);
         if (codegen_context_is_direct(e)) {
@@ -318,6 +323,11 @@ VPRIV void em_switch_values_emit(CodegenContext *e)
                 common::vtext_unsigned_append(&e->out,
                                               switch_value_bytes(t)[i]);
                 common::vtext_char_append(&e->out, '\n');
+            }
+            if (CODEGEN_IS_WASM(e->compile_context)) {
+                common::vtext_string_append(&e->out, "\t.size\t");
+                codegen_reference_name_append(e->compile_context, &e->out, ref);
+                common::buffer_format_append(&e->out, ", %zu\n", len);
             }
         }
     }

@@ -40,7 +40,11 @@ void bits(unsigned long long v)
     stdc(s);
     stdc(u);
     stdc(v);
-    printf("%d %d %d\n", __builtin_clrsb((int)v), __builtin_clrsbl((long)v),
+    printf("%d %d %d\n", __builtin_clrsb((int)v),
+           /* (as of an 8-byte long, on every target) */
+           (long)v == (long long)v
+               ? __builtin_clrsbl((long)v) + (int)(64 - 8 * sizeof(long))
+               : __builtin_clrsbll((long long)v),
            __builtin_clrsbll((long long)v));
     printf("%x %x %x %llx %x\n", __builtin_bitreverse8(c),
            __builtin_bitreverse16(s), __builtin_bitreverse32(u),

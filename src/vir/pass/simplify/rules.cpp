@@ -183,6 +183,10 @@ uint32_t value_zero_extended_bytes(const State *state, uint32_t v)
     case vir::Op::Icmp:
     case vir::Op::Fcmp:
         return 1;
+    case vir::Op::P2i: /* (SPEC-vir 6.7) */
+        if (state->f->target == vir::Target::Wasm32)
+            return 4;
+        return sz;
     case vir::Op::Select:
     case vir::Op::Bparam:
     case vir::Op::Trunc:
@@ -413,14 +417,16 @@ static bool float_compare_narrow(State *state, uint32_t q)
 
 /* q, the magnitude or the negation of an extended float that nothing else reads, is the extension
    of the float's: a compare or a conversion back then does without the double.  The two
-   instructions trade places. */
+   instructions trade places.  Not on WebAssembly, whose f64.promote_f32 may give a NaN any
+   sign: made last, the sign the program asked for is lost. */
 static bool float_sign_narrow(State *state, uint32_t q)
 {
     vir::Insn &in = state->f->insns[q];
     vir::Insn &wide = state->f->insns[in.a];
 
-    if (in.type != vir::Type::F64 || wide.op != vir::Op::Fext ||
-        wide.type != vir::Type::F64 || state->use_counts[in.a] != 1)
+    if (vir::target_is_wasm(state->f->target) || in.type != vir::Type::F64 ||
+        wide.op != vir::Op::Fext || wide.type != vir::Type::F64 ||
+        state->use_counts[in.a] != 1)
         return false;
     debug_values_forget(state, in.a);
     wide = vir::Insn{.op = in.op, .type = vir::Type::F32, .a = wide.a};
@@ -532,9 +538,17 @@ void float_conversion_fold(State *state, const vir::Insn &in, uint32_t *r)
     if (in.op == vir::Op::Fext) {
         memcpy(&fl, &fb, 4);
         d = fl;
-        if (d != d)
-            return; /* (a NaN's payload: left to the instruction) */
-        memcpy(&bits, &d, 8);
+        if (d != d) {
+            /* a quiet NaN keeps its sign and its payload and raises nothing;
+               a signalling one is left to the instruction */
+            if (!(fb & 0x00400000u))
+                return;
+            bits = static_cast<uint64_t>(fb & 0x80000000u) << 32 |
+                   UINT64_C(0x7ff) << 52 |
+                   static_cast<uint64_t>(fb & 0x007fffffu) << 29;
+        } else {
+            memcpy(&bits, &d, 8);
+        }
         *r = constant_float(state, vir::Type::F64, bits);
     } else {
         memcpy(&d, &bits, 8);
@@ -627,6 +641,12 @@ bool ext_simplify(State *state, uint32_t q, uint32_t *r)
     if (k_value >= ts &&
         xs == ts) { /* (the whole value: a copy or a plain widening) */
         *r = x;
+        return false;
+    }
+    /* all of a wasm32 address is its low half */
+    if (!s && k_value == 4 && xi.op == vir::Op::Trunc &&
+        f->insns[xi.a].op == vir::Op::P2i && f->target == vir::Target::Wasm32) {
+        *r = xi.a;
         return false;
     }
     if (xs == ts) {
@@ -2204,7 +2224,11 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
 
         if (in.op == vir::Op::I2p)
             inverse = vir::Op::P2i;
-        if (f->insns[in.a].op == inverse)
+        /* (wasm32: an integer of more than 32 bits is not its pointer's
+           address) */
+        if (f->insns[in.a].op == inverse &&
+            (inverse == vir::Op::P2i || f->target != vir::Target::Wasm32 ||
+             value_zero_extended_bytes(state, f->insns[in.a].a) <= 4))
             *r = f->insns[in.a].a;
         break;
     }

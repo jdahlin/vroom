@@ -1,3 +1,4 @@
+//% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32
 /* cxx-run-flags: -std=c++20 */
 /* sema2: GNU __null, a null pointer constant of the
    pointer's width: long, or Windows's long long */

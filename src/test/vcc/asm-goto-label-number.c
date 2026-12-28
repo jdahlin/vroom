@@ -1,3 +1,4 @@
+/*% skip when=os:emscripten why=inline assembly of x86-64 and arm64 */
 /* The labels of an asm goto are numbered after the operands, and a "+" output is two: itself and,
  * behind the inputs, the input tied to it.  arm64 counted it once and went to the next label. */
 __attribute__((noinline)) static int numbered(int a, int b)

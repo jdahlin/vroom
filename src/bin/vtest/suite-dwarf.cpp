@@ -7,9 +7,12 @@
  *   - v++ -g -c is the object of assembling v++ -g -S's text (the line table from the text) with our
  *     assembler, in this process (the old harness had clang assemble it: vas-obj shows the two
  *     assemblers agree).
+ * For WebAssembly of both widths, the programs of wasm_corpus: the second and the third (the
+ * debug-info suite has llvm-dwarfdump verify that target's DWARF).
  *  */
 #include "collect.h"
 #include "collector.h"
+#include "common/leb128.h"
 #include "dwarf-corpus.h"
 #include <algorithm>
 #include <array>
@@ -61,6 +64,66 @@ bool files_equal(const char *a, const char *b)
     return same;
 }
 
+/* programs whose code a line-table row between two instructions once changed */
+constexpr auto wasm_corpus = std::to_array<const char *>({
+    "vcc/inline_constants.c",
+    "vcc/unroll_branches_leb128.c",
+    "cxx/abi.class-types-primary-virtual-base-destructors.cpp",
+    "cxx/abi.mangle-inline-namespace-constraint.cpp",
+    "cxx/builtin-assume-constant.cpp",
+});
+
+struct Bytes {
+    const uint8_t *data = nullptr;
+    size_t size = 0;
+};
+
+/* the code section of a WebAssembly object; none: no data */
+Bytes wasm_code(const char *path)
+{
+    constexpr size_t header_bytes = 8;
+    constexpr uint8_t code_section = 10;
+    size_t size = 0;
+    const char *file = file_text(path, &size);
+
+    if (!file || size < header_bytes)
+        return {};
+    const auto *at =
+        static_cast<const uint8_t *>(static_cast<const void *>(file));
+    const uint8_t *end = at + size;
+    at += header_bytes;
+    while (at < end) {
+        const uint8_t id = *at++;
+        uint64_t length = 0;
+        if (!common::leb128_unsigned_load(&at, end, &length) ||
+            length > static_cast<uint64_t>(end - at))
+            return {};
+        if (id == code_section)
+            return {.data = at, .size = static_cast<size_t>(length)};
+        at += length;
+    }
+    return {};
+}
+
+bool wasm_verify(const char *base, const char *, char **detail)
+{
+    const char *debug = text_format("%s.alt.obj", base);
+    const Bytes before = wasm_code(text_format("%s.obj", base));
+    const Bytes after = wasm_code(debug);
+
+    if (!before.data || !after.data || before.size != after.size ||
+        memcmp(before.data, after.data, before.size) != 0) {
+        *detail = text_dup("-g changes the code");
+        return false;
+    }
+    if (!files_equal(debug, text_format("%s.third.obj", base))) {
+        *detail = text_dup(
+            "v++ -g -c differs from the assembler's object of v++ -g -S");
+        return false;
+    }
+    return true;
+}
+
 bool dwarf_verify(const char *base, const char *name, char **detail)
 {
     const char *plain = text_format("%s.obj", base);
@@ -108,6 +171,10 @@ void collect_directory(const Host &h, const Options &o, Collector &collector,
 {
     char **names = nullptr;
     int n = directory_names(directory, suffix, &names);
+    const bool is_wasm = !strncmp(target, "wasm", 4);
+    bool (*verify)(const char *, const char *, char **) = dwarf_verify;
+    if (is_wasm)
+        verify = wasm_verify;
     for (int i = 0; i < n; i++) {
         char *path = text_format("%s/%s", directory, names[i]);
         const char *key = text_format("%s/%s/%s", target, label, names[i]);
@@ -115,6 +182,9 @@ void collect_directory(const Host &h, const Options &o, Collector &collector,
         bool wanted = o.full || o.coverage;
         for (size_t k = 0; k < dwarf_corpus.size() && !wanted; k++)
             wanted = !strcmp(dwarf_corpus[k], key);
+        for (const char *name : wasm_corpus)
+            wanted |=
+                is_wasm && !strcmp(name, text_format("%s/%s", label, names[i]));
         if (!wanted)
             continue;
         Test &test =
@@ -148,7 +218,7 @@ void collect_directory(const Host &h, const Options &o, Collector &collector,
                       include, "-c", "@ASSEMBLY@", "-o", "@THIRD_OBJECT@"},
              .expectation = "",
              .render_argument = key,
-             .verify = dwarf_verify});
+             .verify = verify});
     }
 }
 
@@ -168,6 +238,19 @@ void collect_dwarf(const Host &h, const Options &o, Collected *out)
                               text_format("%s/src/test/cxx/run", h.source_root),
                               ".cpp", level);
     }
+    /* (not of --coverage, whose rows are of ELF objects) */
+    for (const char *target :
+         {"wasm32-unknown-emscripten", "wasm64-unknown-emscripten"})
+        for (const char *level : {" -O0", " -O2"}) {
+            if (o.coverage)
+                break;
+            collect_directory(h, o, collector, target, "vcc",
+                              text_format("%s/src/test/vcc", h.source_root),
+                              ".c", level);
+            collect_directory(h, o, collector, target, "cxx",
+                              text_format("%s/src/test/cxx/run", h.source_root),
+                              ".cpp", level);
+        }
     collector_cases("dwarf", collector, h, o, out);
     coverage_file = o.coverage;
     if (const char *list =

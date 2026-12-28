@@ -233,6 +233,12 @@ class SourceReader
         std::array<char, 64> identifier{};
         size_t length = 0;
         AttributeNamespace scope = AttributeNamespace::None;
+        /* gives it the name `text`; its length */
+        size_t identifier_set(std::string_view text)
+        {
+            memcpy(identifier.data(), text.data(), text.size());
+            return text.size();
+        }
         bool names(std::string_view text) const
         {
             return text.size() == length &&
@@ -375,6 +381,7 @@ class SourceReader
        class as their types do */
     bool unnamed_bit_fields_align() const;
     bool is_x86_64() const;
+    bool is_wasm() const;
     /* [ext:clang_bit_int]: the target's widest _BitInt */
     uint32_t bit_int_maximum() const;
     bool is_windows() const;

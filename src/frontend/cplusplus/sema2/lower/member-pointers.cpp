@@ -31,21 +31,59 @@ using codegen::gen::Place;
 using codegen::gen::Scalar;
 using codegen::gen::Value;
 
-namespace
+uint32_t Lowering::word_bytes() const
 {
-
-/* the two words of a pointer to member function */
-constexpr int64_t adjustment_at = 8;
-
-Place word_at(Value address, bool is_volatile = false)
-{
-    return {.address = address,
-            .scalar = Scalar::I64,
-            .align = 8,
-            .is_volatile = is_volatile};
+    return static_cast<uint32_t>(context.pointer_layout().size);
 }
 
-} // namespace
+Scalar Lowering::word_scalar() const
+{
+    if (word_bytes() == 4)
+        return Scalar::I32;
+    return Scalar::I64;
+}
+
+Value Lowering::load_word(Value address, FunctionBuilder &b, bool is_volatile)
+{
+    Scalar scalar = word_scalar();
+    Value held = b.load({.address = address,
+                         .scalar = scalar,
+                         .align = word_bytes(),
+                         .is_volatile = is_volatile});
+    if (scalar == Scalar::I64)
+        return held;
+    return b.convert(held, scalar, Scalar::I64);
+}
+
+void Lowering::store_word(Value address, Value word, FunctionBuilder &b)
+{
+    Scalar scalar = word_scalar();
+    if (scalar != Scalar::I64)
+        word = b.convert(word, Scalar::I64, scalar);
+    b.store({.address = address, .scalar = scalar, .align = word_bytes()},
+            word);
+}
+
+Value Lowering::from_word(Value value, bool is_signed, FunctionBuilder &b)
+{
+    if (value.type != vir::Type::I32)
+        return value;
+    if (is_signed)
+        return b.convert(value, Scalar::I32, Scalar::I64);
+    return b.convert(value, Scalar::U32, Scalar::I64);
+}
+
+Value Lowering::to_word(Value value, FunctionBuilder &b) const
+{
+    if (word_bytes() == 8 || value.type != vir::Type::I64)
+        return value;
+    return b.convert(value, Scalar::I64, Scalar::I32);
+}
+
+Place Lowering::pointer_place(Value address) const
+{
+    return {.address = address, .scalar = Scalar::Ptr, .align = word_bytes()};
+}
 
 bool points_to_member_function(Type type)
 {
@@ -70,7 +108,7 @@ Scalar Lowering::data_member_scalar() const
 {
     if (context.microsoft_layout())
         return Scalar::I32;
-    return Scalar::I64;
+    return word_scalar();
 }
 
 int64_t Lowering::null_data_member(Type pointer) const
@@ -93,7 +131,7 @@ bool Lowering::has_adjustment(Type type) const
     if (!context.microsoft_layout())
         return true;
     auto layout = context.layout(type);
-    return layout && layout->size > adjustment_at;
+    return layout && layout->size > word_bytes();
 }
 
 Value Lowering::load_adjustment(Type type, Value at, bool is_volatile,
@@ -101,11 +139,14 @@ Value Lowering::load_adjustment(Type type, Value at, bool is_volatile,
 {
     if (!has_adjustment(type))
         return b.integer(vir::Type::I64, 0);
-    Place place = word_at(b.offset(at, adjustment_at), is_volatile);
+    Value place = b.offset(at, int64_t{word_bytes()});
     if (!context.microsoft_layout())
-        return b.load(place);
-    place.scalar = Scalar::I32;
-    return b.convert(b.load(place), Scalar::I32, Scalar::I64);
+        return load_word(place, b, is_volatile);
+    return b.convert(b.load({.address = place,
+                             .scalar = Scalar::I32,
+                             .align = 8,
+                             .is_volatile = is_volatile}),
+                     Scalar::I32, Scalar::I64);
 }
 
 void Lowering::store_adjustment(Type type, Value at, Value adjustment,
@@ -113,12 +154,13 @@ void Lowering::store_adjustment(Type type, Value at, Value adjustment,
 {
     if (!has_adjustment(type))
         return;
-    Place place = word_at(b.offset(at, adjustment_at));
-    if (context.microsoft_layout()) {
-        place.scalar = Scalar::I32;
-        adjustment = b.convert(adjustment, Scalar::I64, Scalar::I32);
+    Value place = b.offset(at, int64_t{word_bytes()});
+    if (!context.microsoft_layout()) {
+        store_word(place, adjustment, b);
+        return;
     }
-    b.store(place, adjustment);
+    b.store({.address = place, .scalar = Scalar::I32, .align = 8},
+            b.convert(adjustment, Scalar::I64, Scalar::I32));
 }
 
 /* the evaluator's constant `value` of a pointer to data member */
@@ -153,7 +195,7 @@ Lowering::MemberFunctionWords Lowering::member_function_words(Type pointer,
     }
     if (!f.is_virtual())
         return {.function = function_symbol(f), .adjustment = adjustment};
-    auto entry = static_cast<int64_t>(8 * f.vtable_slot());
+    auto entry = static_cast<int64_t>(word_bytes() * f.vtable_slot());
     if (marks_adjustment())
         return {.pointer = entry, .adjustment = adjustment + 1};
     return {.pointer = entry + 1, .adjustment = adjustment};
@@ -173,12 +215,14 @@ void Lowering::member_function_pointer(Expression e, Value at,
 {
     /* (an assignment's right operand, emitted before its object) */
     if (assignment && assignment->operand == e) {
-        b.copy(at, 8, assignment->right, 8, context.layout(e.type())->size);
+        b.copy(at, word_bytes(), assignment->right, word_bytes(),
+               context.layout(e.type())->size);
         return;
     }
     /* [ext:gnu_conditional_omitted]: the common operand, lowered */
     if (common && common->operand == e) {
-        b.copy(at, 8, common->value, 8, context.layout(e.type())->size);
+        b.copy(at, word_bytes(), common->value, word_bytes(),
+               context.layout(e.type())->size);
         return;
     }
     if (auto known = member_value(e)) {
@@ -203,9 +247,9 @@ void Lowering::member_function_pointer(Expression e, Value at,
         }
         bool is_volatile = e.operand().type().is_volatile();
         Value from = accessed_address(e.operand(), b);
-        Value function = b.load(word_at(from, is_volatile));
+        Value function = load_word(from, b, is_volatile);
         Value adjustment = load_adjustment(e.type(), from, is_volatile, b);
-        b.store(word_at(at), function);
+        store_word(at, function, b);
         store_adjustment(e.type(), at, adjustment, b);
         return;
     }
@@ -218,9 +262,9 @@ void Lowering::member_function_pointer(Expression e, Value at,
         /* (the Microsoft ABI: from a class whose pointers have another form) */
         if (Type from = e.operand().type();
             has_adjustment(from) != has_adjustment(e.type())) {
-            Value whole = b.slot(2 * adjustment_at, 8);
+            Value whole = b.slot(2 * word_bytes(), word_bytes());
             member_function_pointer(e.operand(), whole, b);
-            b.store(word_at(at), b.load(word_at(whole)));
+            store_word(at, load_word(whole, b), b);
             store_adjustment(
                 e.type(), at,
                 b.binary(Binary::Add, load_adjustment(from, whole, false, b),
@@ -269,13 +313,11 @@ void Lowering::store_member_function(Type type,
                                      const MemberFunctionWords &words, Value at,
                                      FunctionBuilder &b)
 {
-    if (words.function) {
-        Place function = word_at(at);
-        function.scalar = Scalar::Ptr;
-        b.store(function, b.symbol_address(words.function->reference()));
-    } else {
-        b.store(word_at(at), b.integer(vir::Type::I64, words.pointer));
-    }
+    if (words.function)
+        b.store(pointer_place(at),
+                b.symbol_address(words.function->reference()));
+    else
+        store_word(at, b.integer(vir::Type::I64, words.pointer), b);
     store_adjustment(type, at, b.integer(vir::Type::I64, words.adjustment), b);
 }
 
@@ -302,8 +344,7 @@ Value Lowering::converted_data_member(Expression e, FunctionBuilder &b)
     if (!change && null == null_made)
         return offset;
     Scalar scalar = data_member_scalar();
-    Place slot = word_at(b.slot(8, 8));
-    slot.scalar = scalar;
+    Place slot = {.address = b.slot(8, 8), .scalar = scalar, .align = 8};
     b.store(slot, constant_value(scalar, null_made, b));
     BlockLabel adjust = b.label();
     BlockLabel joined = b.label();
@@ -329,13 +370,13 @@ Value Lowering::member_pointer_test(Expression pointer, FunctionBuilder &b)
                          false);
     Value at = expression(pointer, b);
     Value zero = b.integer(vir::Type::I64, 0);
-    Value function = b.load(word_at(at));
+    Value function = load_word(at, b);
     /* (the first virtual function's entry is at offset zero: ARM's ptr is
        0 of it) */
     if (marks_adjustment()) {
-        Value virtual_ =
-            b.binary(Binary::And, b.load(word_at(b.offset(at, adjustment_at))),
-                     b.integer(vir::Type::I64, 1), false, false);
+        Value virtual_ = b.binary(
+            Binary::And, load_word(b.offset(at, int64_t{word_bytes()}), b),
+            b.integer(vir::Type::I64, 1), false, false);
         function = b.binary(Binary::Or, function, virtual_, false, false);
     }
     return b.compare(Compare::Ne, function, zero, false);
@@ -354,9 +395,9 @@ Value Lowering::member_pointers_compared(Expression e, FunctionBuilder &b)
     if (!points_to_member_function(e.left().type()))
         return b.compare(compare, left, right, false);
     Value zero = b.integer(vir::Type::I64, 0);
-    Value function = b.load(word_at(left));
+    Value function = load_word(left, b);
     Value same_function =
-        b.compare(Compare::Eq, function, b.load(word_at(right)), false);
+        b.compare(Compare::Eq, function, load_word(right, b), false);
     Value a = load_adjustment(e.left().type(), left, false, b);
     Value c = load_adjustment(e.right().type(), right, false, b);
     Value null = b.compare(Compare::Eq, function, zero, false);
@@ -397,15 +438,14 @@ Value Lowering::member_function_callee(Expression access, Value &object,
 {
     object = address(access.left(), b);
     Value pointer = expression(access.right(), b);
-    Place plain = word_at(pointer);
-    plain.scalar = Scalar::Ptr;
+    Place plain = pointer_place(pointer);
     if (context.microsoft_layout()) {
         Value called = b.load(plain);
         object = b.offset(
             object, load_adjustment(access.right().type(), pointer, false, b));
         return called;
     }
-    Value function = b.load(word_at(pointer));
+    Value function = load_word(pointer, b);
     Value adjustment =
         load_adjustment(access.right().type(), pointer, false, b);
     Value one = b.integer(vir::Type::I64, 1);
@@ -418,8 +458,7 @@ Value Lowering::member_function_callee(Expression access, Value &object,
         entry = b.binary(Binary::Sub, function, one, false, false);
     }
     object = b.offset(object, adjustment);
-    Place callee = word_at(b.slot(8, 8));
-    callee.scalar = Scalar::Ptr;
+    Place callee = pointer_place(b.slot(8, 8));
     b.store(callee, b.load(plain));
     BlockLabel virtual_ = b.label();
     BlockLabel joined = b.label();
@@ -428,10 +467,8 @@ Value Lowering::member_function_callee(Expression access, Value &object,
         b.compare(Compare::Ne, marked, b.integer(vir::Type::I64, 0), false),
         virtual_, joined);
     b.place(virtual_);
-    Place table = word_at(object);
-    table.scalar = Scalar::Ptr;
-    Place function_at = word_at(b.offset(b.load(table), entry));
-    function_at.scalar = Scalar::Ptr;
+    Place function_at =
+        pointer_place(b.offset(b.load(pointer_place(object)), entry));
     b.store(callee, b.load(function_at));
     b.branch(joined);
     b.place(joined);
@@ -492,10 +529,11 @@ void Lowering::zero_initialize(Type type, uint64_t size, Value at,
     OwnedArray<uint64_t> nulls;
     null_data_members(type, 0, nulls);
     for (uint64_t place : nulls) {
-        Place null = word_at(b.offset(at, static_cast<int64_t>(place)));
-        null.scalar = data_member_scalar();
-        null.align = scalar_bytes(null.scalar);
-        b.store(null, constant_value(null.scalar, -1, b));
+        Scalar scalar = data_member_scalar();
+        Place null = {.address = b.offset(at, static_cast<int64_t>(place)),
+                      .scalar = scalar,
+                      .align = scalar_bytes(scalar)};
+        b.store(null, constant_value(scalar, -1, b));
     }
 }
 
@@ -514,27 +552,37 @@ void Lowering::zero_contents(Symbol symbol, Type type)
     back_end.contents(symbol, data);
 }
 
-/* the constant of pointer to member type `type` at `offset` of a static
-   object's `data`, as the evaluator keeps it, made its representation */
-void Lowering::member_pointer_bytes(Type type, ObjectData &data,
+/* the evaluator's value of the pointer to member of `type` an object it
+   keeps holds at `bytes` (one of fewer bytes than its value: by number, as
+   an address) */
+uint64_t Lowering::kept_member_pointer(Type type, const uint8_t *bytes) const
+{
+    uint64_t size = std::min<uint64_t>(context.layout(type)->size, 8);
+    uint64_t held = 0;
+    memcpy(&held, bytes, size);
+    if (size < 8)
+        return context.constants.address_held(held);
+    return held;
+}
+
+/* the evaluator's constant `value` of pointer to member type `type` at
+   `offset` of a static object's `data`, in its representation */
+void Lowering::member_pointer_bytes(Type type, uint64_t value, ObjectData &data,
                                     uint32_t offset)
 {
-    const uint8_t *at = &data.bytes[offset];
     if (!points_to_member_function(type)) {
-        uint32_t size = scalar_bytes(data_member_scalar());
-        uint64_t member = 0;
-        memcpy(&member, at, size);
         data.store_integer(
-            offset, static_cast<uint64_t>(data_member_offset(type, member)),
-            size);
+            offset, static_cast<uint64_t>(data_member_offset(type, value)),
+            scalar_bytes(data_member_scalar()));
         return;
     }
-    uint64_t value = vbytes_load_u64(at);
     MemberFunctionWords made = member_function_words(type, value);
-    data.store_integer(offset, static_cast<uint64_t>(made.pointer));
+    data.store_integer(offset, static_cast<uint64_t>(made.pointer),
+                       word_bytes());
     if (has_adjustment(type))
-        data.store_integer(offset + adjustment_at,
-                           static_cast<uint64_t>(made.adjustment));
+        data.store_integer(offset + word_bytes(),
+                           static_cast<uint64_t>(made.adjustment),
+                           word_bytes());
     if (made.function)
         data.store_address(offset, *made.function);
 }

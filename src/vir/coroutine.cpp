@@ -1035,6 +1035,8 @@ bool CoroutineSplit::is_place(uint32_t v) const
 uint32_t CoroutineSplit::bytes_of(uint32_t v, uint32_t size) const
 {
     const vir::Insn *in = &f->insns[v];
+    if (in->type == vir::Type::Ptr && f->target == vir::Target::Wasm32)
+        return 4;
     if (in->type != vir::Type::I32 && in->type != vir::Type::I64)
         return size;
     while (in->op == vir::Op::Trunc)

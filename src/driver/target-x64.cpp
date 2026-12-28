@@ -179,6 +179,8 @@ static x64::Tuning tuning_find(int argc, char **argv, const char *cpu)
 /* 0 to go on; 1: the job ends (status and message set) */
 VPRIV int target_features_check(driver::Job *job, int argc, char **argv)
 {
+    if (job->target_wasm)
+        return driver::target_wasm_features_check(job, argc, argv);
     if (!job->target_x64) {
         /* arm64: x86 instruction-set switches (-mavx2, -mno-sse, ...) are
 		   errors, as clang's TargetSpecific options; -msse4/-msse4.2 are

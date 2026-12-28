@@ -1,0 +1,94 @@
+custom dylink.0
+custom name
+custom producers
+custom target_features
+data .data at [env.__memory_base], 152 bytes
+elements at [env.__table_base]
+export function _Z3usei (i32) -> (i32)
+export function _Z4picki (i32) -> (i32)
+export function _Z4wdefi (i32) -> (i32)
+export function _ZN1S1fEv (i32) -> (i32)
+export function _ZN1SC1Ei (i32 i32) -> (i32)
+export function _ZN1SC2Ei (i32 i32) -> (i32)
+export function _ZN1SD0Ev (i32) -> ()
+export function _ZN1SD1Ev (i32) -> (i32)
+export function _ZN1SD2Ev (i32) -> (i32)
+export function __wasm_apply_data_relocs () -> ()
+export function __wasm_call_ctors () -> ()
+export function get (i32) -> (i32)
+export function own_fn (i32) -> (i32)
+export function str () -> (i32)
+export global _ZTI1S = i32 124
+export global _ZTS1S = i32 14
+export global _ZTV1S = i32 48
+export global data = i32 96
+export global eptr = i32 144
+export global fp = i32 148
+export global global = i32 160
+export global own_data = i32 132
+export global ptr = i32 140
+export global s = i32 112
+export global table = i32 80
+feature +bulk-memory
+feature +bulk-memory-opt
+feature +call-indirect-overlong
+feature +exception-handling
+feature +multivalue
+feature +mutable-globals
+feature +nontrapping-fptoint
+feature +reference-types
+feature +sign-ext
+function S::S(int) (i32 i32) -> (i32)
+function S::f() (i32) -> (i32)
+function S::~S() (i32) -> ()
+function S::~S() (i32) -> (i32)
+function _GLOBAL__sub_I_pic_other.cpp () -> ()
+function __cxa_atexit (i32 i32 i32) -> (i32)
+function __cxx_global_array_dtor (i32) -> ()
+function __wasm_apply_data_relocs () -> ()
+function __wasm_call_ctors () -> ()
+function __wasm_init_memory () -> ()
+function ext_fn (i32) -> (i32)
+function get (i32) -> (i32)
+function operator delete(void*, unsigned long) (i32 i32) -> ()
+function own_fn (i32) -> (i32)
+function pick(int) (i32) -> (i32)
+function st(int) (i32) -> (i32)
+function str () -> (i32)
+function use(int) (i32) -> (i32)
+function wdef(int) (i32) -> (i32)
+function wdef(int) (i32) -> (i32)
+function weak_fn (i32) -> (i32)
+import function env._Z4wdefi (i32) -> (i32)
+import function env._ZdlPvm (i32 i32) -> ()
+import function env.__cxa_atexit (i32 i32 i32) -> (i32)
+import function env.ext_fn (i32) -> (i32)
+import function env.weak_fn (i32) -> (i32)
+import global GOT.func._Z4wdefi mutable i32
+import global GOT.func._ZN1S1fEv mutable i32
+import global GOT.func._ZN1SD0Ev mutable i32
+import global GOT.func._ZN1SD1Ev mutable i32
+import global GOT.func.ext_fn mutable i32
+import global GOT.func.own_fn mutable i32
+import global GOT.func.weak_fn mutable i32
+import global GOT.mem._ZTI1S mutable i32
+import global GOT.mem._ZTS1S mutable i32
+import global GOT.mem._ZTV1S mutable i32
+import global GOT.mem._ZTVN10__cxxabiv117__class_type_infoE mutable i32
+import global GOT.mem.__heap_base mutable i32
+import global GOT.mem.ext_data mutable i32
+import global GOT.mem.global mutable i32
+import global GOT.mem.own_data mutable i32
+import global GOT.mem.table mutable i32
+import global GOT.mem.weak_data mutable i32
+import global env.__memory_base i32
+import global env.__table_base i32
+import memory env.memory 1..
+import table env.__indirect_function_table funcref 2..
+loaded import env.weak_data flags 11
+loaded import env.weak_fn flags 11
+loaded memory 576 align 4 table 2 align 0
+module name shared.wasm
+producer processed-by Ubuntu clang 23.1.8 (++20261215074230+8bd1f7f0e771-1~exp1~20261215074251.108)
+start () -> ()
+table entries 2

@@ -1,0 +1,9 @@
+failed
+says pic-other64.o
+says operator delete(void*, unsigned long)
+says __heap_base
+says ext_data
+says __cxa_atexit
+says ext_fn
+says vtable for __cxxabiv1::__class_type_info
+says pic64.o

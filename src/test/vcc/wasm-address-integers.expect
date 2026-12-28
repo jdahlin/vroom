@@ -1,0 +1,4 @@
+vtest-expect exit=0
+10 12 13
+1 2 12
+called

@@ -46,6 +46,7 @@ enum class FundamentalType : uint16_t {
     Float128,
     BuiltinVaList,
     BuiltinVaListTag,
+    Externref,
     Count
 };
 
@@ -108,6 +109,9 @@ inline constexpr auto fundamental_types = std::to_array<FundamentalTypeDescripti
        (implementation_defined_behavior::va_list_is_array), so a va_list
        parameter is a pointer to it */
     {.type = FundamentalType::BuiltinVaListTag, .spelling = "__va_list_tag"},
+    /* [impl.clang] WebAssembly's reference to a value of the host's: a value
+       that no memory holds, with no size, address, pointer or reference */
+    {.type = FundamentalType::Externref, .spelling = "__externref_t"},
 });
 // clang-format on
 

@@ -1,3 +1,4 @@
+//% skip when=os:emscripten why=inline assembly of x86-64 and arm64
 //% flags -std=c++14
 /* Asm operands bound to registers the allocator may not hold (r11 the
    lowering's scratch, r12 a realigned frame's base; x17, x30). */

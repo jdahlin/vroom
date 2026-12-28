@@ -1,3 +1,4 @@
+//% skip when=os:emscripten why=WebAssembly has no _Float16 or __bf16 (clang refuses them)
 // std: c++20
 /* cxx-run-flags: -ffp-contract=off */
 /* [ext:clang_float16] vectors of _Float16 and __bf16: operators with

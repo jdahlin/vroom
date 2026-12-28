@@ -335,7 +335,8 @@ Value Lowering::atomic_assign(Expression e, Value &stored, FunctionBuilder &b)
         Scalar held = atomic_bits(static_cast<uint32_t>(access.size));
         Value old = b.atomic_add(bits_at(access, left), *delta);
         if (value_type.as_pointer())
-            old = b.offset(b.integer(vir::Type::Ptr, 0), old);
+            old = b.offset(b.integer(vir::Type::Ptr, 0),
+                           from_word(old, false, b));
         else
             old = b.convert(old, held, *scalar);
         Value kept = b.slot(access.size, access.align);

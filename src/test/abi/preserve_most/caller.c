@@ -1,3 +1,4 @@
+/*% skip when=os:emscripten why=inline assembly of x86-64 and arm64 */
 /* preserve_most and preserve_all definitions (preserve.h) built by one compiler and called by the
    other: the registers they keep, their results and their arguments */
 /* vcc-skip-win64: vcc refuses preserve_most and preserve_all for x86_64-w64-mingw32 (clang has

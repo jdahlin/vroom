@@ -33,6 +33,26 @@
 # same way, as the sysroot work/rust-src/rust-src-$RUST_REL/rust-src, with the
 # three crates that std uses (at the versions its Cargo.lock names) in vendor/
 # there.
+#
+# emscripten and node are the WebAssembly targets' test runtime
+# (doc/PLAN-wasm.md W3; `vtest SUITE --target wasm32|wasm64`), not suites:
+#   src/scripts/fetch-testsuites.sh emscripten node
+# node: the pinned release of nodejs.org (one that runs memory64), SHA-256
+# checked, as work/node (bin/node).  emscripten: the pinned emsdk release's
+# binaries (storage.googleapis.com, SHA-256 checked) as work/emscripten, then
+# the system libraries the tests link, built once with its embuilder for
+# wasm32 and wasm64 ($EMSCRIPTEN_LIBS: standalone start-up, libc, malloc,
+# wasm setjmp, compiler-rt builtins, libc++abi/libunwind/libc++ with wasm
+# exceptions, each also with -pthread); needs python3 and work/node.
+# Measured on x86-64: 294 MB to download, 1.5 GB unpacked (the wasm32
+# libraries come built, in every variant), about 2 minutes on 4 cores for
+# wasm64's; node is 233 MB.  What the
+# tests read of it afterwards is emscripten/cache/sysroot (include/ and
+# lib/wasm{32,64}-emscripten) and emscripten/src/struct_info_generated*.json;
+# bin/ (emscripten's own clang), lib/ and the rest of emscripten/ are only for
+# building the libraries; `emscripten-prune` (a third word, after the fetch)
+# removes them, as CI's image does.  Nothing is
+# done when work/emscripten/STAMP or work/node/STAMP names the same pins.
 set -eu
 cd "$(dirname "$0")/../.."
 
@@ -46,6 +66,131 @@ RUST_SHA256=474a0fd0c1da720eb9fa701c73ced702a7599eb265333a18c1b25feeb9566f8e
 RUST_CRATES='hashbrown 0.9.0 00d63df3d41950fb462ed38308eea019113ad1508da725bbedcd0fa5a85ef5f7
 libc 0.2.79 2448f6066e80e3bfc792e9c98bf705b4b0fc6e8ef5b43e5889aff0eaa9c58743
 cfg-if 0.1.10 4785bdd1c96b2a846b2bd7cc02e86b6b3dbf14e7e53446c4f54c92a361040822'
+
+# The release whose libc++abi and libunwind speak the protocol of the reference compiler's (clang 23)
+# -fwasm-exceptions code: _Unwind_CallPersonality, which 6.0.6 and later replace.
+EMSCRIPTEN_REL=6.0.5
+EMSCRIPTEN_HASH=dbd755b5da399329c2576f6e3dfa7f419f5d8409
+EMSCRIPTEN_SHA256_x86_64=2c5ba39623f3f3a68373a513530530775b6de31cb44be3e672d060137374d460
+EMSCRIPTEN_SHA256_aarch64=34c6c24d50c1c8e88e0a33749737234988be19010c9cddcb66dc5bd819b52189
+EMSCRIPTEN_LIBS='crt1 crtbegin-mt libstandalonewasm-memgrow-pure libstandalonewasm-mt-memgrow-pure libstubs libc libc-mt
+libdlmalloc libdlmalloc-mt libclang_rt.builtins-legacysjlj libclang_rt.builtins-legacysjlj-mt
+libc++abi-legacyexcept libc++abi-mt-legacyexcept libunwind-legacyexcept libunwind-mt-legacyexcept
+libc++-legacyexcept libc++-mt-legacyexcept libprintf_long_double libprintf_long_double-mt'
+NODE_REL=v26.15.1
+NODE_SHA256_x86_64=382e7f8a496c242fcfa2063d23d7904cb5b0629a6cb059e26548f047511e41ae
+NODE_SHA256_aarch64=47740c479c839dec174bfffccda8207540211c4d33031759fa168472f2fa6420
+
+# work/ of this checkout, or of the main one when this is a git worktree
+work_directory() {
+  w=work
+  if [ ! -d work ] && c=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null); then
+    [ -d "$(dirname "$c")/work" ] && w="$(dirname "$c")/work"
+  fi
+  mkdir -p "$w"
+  (cd "$w" && pwd)
+}
+
+# $1 the file, $2 its URL, $3 its SHA-256: downloaded unless it is there and right
+fetch_checked() {
+  if [ ! -f "$1" ] || ! echo "$3  $1" | sha256sum -c --status 2>/dev/null; then
+    curl -fsSL --retry 3 -o "$1.part" "$2"
+    echo "$3  $1.part" | sha256sum -c --status || { echo "$1: SHA-256 mismatch" >&2; rm -f "$1.part"; exit 1; }
+    mv "$1.part" "$1"
+  fi
+}
+
+fetch_node() {
+  w=$(work_directory)
+  case "$(uname -m)" in
+    x86_64) arch=x64 sha=$NODE_SHA256_x86_64;;
+    aarch64|arm64) arch=arm64 sha=$NODE_SHA256_aarch64;;
+    *) echo "node: no pinned build for $(uname -m)" >&2; exit 1;;
+  esac
+  n="node-$NODE_REL-linux-$arch"
+  if [ "$(cat "$w/node/STAMP" 2>/dev/null)" = "$n" ]; then
+    echo "node $NODE_REL: $w/node (present)"
+    return
+  fi
+  fetch_checked "$w/$n.tar.xz" "https://nodejs.org/dist/$NODE_REL/$n.tar.xz" "$sha"
+  rm -rf "$w/node.tmp" "$w/node" && mkdir "$w/node.tmp"
+  tar -xJf "$w/$n.tar.xz" -C "$w/node.tmp"
+  mv "$w/node.tmp/$n" "$w/node" && rmdir "$w/node.tmp" && rm -f "$w/$n.tar.xz"
+  echo "$n" >"$w/node/STAMP"
+  echo "node $NODE_REL: $w/node"
+}
+
+fetch_emscripten() {
+  fetch_node # (emscripten's tools run on it; first: the functions share their variables)
+  w=$(work_directory)
+  case "$(uname -m)" in
+    x86_64) file=wasm-binaries.tar.xz sha=$EMSCRIPTEN_SHA256_x86_64;;
+    aarch64|arm64) file=wasm-binaries-arm64.tar.xz sha=$EMSCRIPTEN_SHA256_aarch64;;
+    *) echo "emscripten: no pinned build for $(uname -m)" >&2; exit 1;;
+  esac
+  stamp="emscripten $EMSCRIPTEN_REL $EMSCRIPTEN_HASH $(echo $EMSCRIPTEN_LIBS)"
+  d="$w/emscripten"
+  if [ "$(cat "$d/STAMP" 2>/dev/null)" = "$stamp" ]; then
+    echo "emscripten $EMSCRIPTEN_REL: $d (present)"
+    return
+  fi
+  if [ ! -x "$d/emscripten/embuilder" ] || [ "$(tr -d '"\n' <"$d/emscripten/emscripten-version.txt" 2>/dev/null)" != "$EMSCRIPTEN_REL" ]; then
+    t="$w/emscripten-$EMSCRIPTEN_REL.tar.xz"
+    fetch_checked "$t" "https://storage.googleapis.com/webassembly/emscripten-releases-builds/linux/$EMSCRIPTEN_HASH/$file" "$sha"
+    rm -rf "$d.tmp" "$d" && mkdir "$d.tmp"
+    tar -xJf "$t" -C "$d.tmp"
+    mv "$d.tmp/install" "$d" && rmdir "$d.tmp" && rm -f "$t"
+  fi
+  # (written once, before the first build: emscripten empties its cache when its configuration changes)
+  printf "LLVM_ROOT = '%s'\nBINARYEN_ROOT = '%s'\nNODE_JS = '%s'\n" "$d/bin" "$d" "$w/node/bin/node" >"$d/emscripten.config"
+  # shellcheck disable=SC2086
+  EM_CONFIG="$d/emscripten.config" "$d/emscripten/embuilder" build $EMSCRIPTEN_LIBS
+  # shellcheck disable=SC2086
+  EM_CONFIG="$d/emscripten.config" "$d/emscripten/embuilder" build $EMSCRIPTEN_LIBS --wasm64
+  for bits in 32 64; do
+    for l in $EMSCRIPTEN_LIBS; do
+      case $l in crt*) f=$l.o;; *) f=$l.a;; esac
+      [ -f "$d/emscripten/cache/sysroot/lib/wasm$bits-emscripten/$f" ] || { echo "emscripten: $f was not built for wasm$bits" >&2; exit 1; }
+    done
+  done
+  echo "$stamp" >"$d/STAMP"
+  echo "emscripten $EMSCRIPTEN_REL: $d (sysroot $d/emscripten/cache/sysroot)"
+}
+
+# work/emscripten cut down to what the tests read (see the top of this file):
+# 1.5 GB to 73 MB.  The libraries cannot be built again from what is left.
+prune_emscripten() {
+  d="$(work_directory)/emscripten" s="$d/emscripten/cache/sysroot" k="$d.keep"
+  [ -f "$d/STAMP" ] || { echo "emscripten-prune: no $d/STAMP (fetch emscripten first)" >&2; exit 1; }
+  [ -d "$d/bin" ] || { echo "emscripten: $d (pruned already)"; return; }
+  rm -rf "$k" && mkdir -p "$k/src"
+  for bits in 32 64; do
+    mkdir -p "$k/lib/wasm$bits-emscripten"
+    for l in $EMSCRIPTEN_LIBS; do
+      case $l in crt*) f=$l.o;; *) f=$l.a;; esac
+      mv "$s/lib/wasm$bits-emscripten/$f" "$k/lib/wasm$bits-emscripten/"
+    done
+  done
+  mv "$s/include" "$k/include"
+  mv "$d"/emscripten/src/struct_info_generated*.json "$k/src/"
+  mv "$d/STAMP" "$k/"
+  rm -rf "$d" && mkdir -p "$s" "$d/emscripten/src"
+  mv "$k/lib" "$k/include" "$s/"
+  mv "$k"/src/* "$d/emscripten/src/" && rmdir "$k/src"
+  mv "$k/STAMP" "$d/" && rmdir "$k"
+  echo "emscripten: $d pruned to the sysroot's headers and libraries"
+}
+
+wasm_runtime=
+for a in "$@"; do
+  case $a in emscripten|node|emscripten-prune) wasm_runtime="$wasm_runtime $a";; *) wasm_runtime=; break;; esac
+done
+if [ -n "$wasm_runtime" ]; then
+  for a in $wasm_runtime; do
+    case $a in node) fetch_node;; emscripten) fetch_emscripten;; emscripten-prune) prune_emscripten;; esac
+  done
+  exit 0
+fi
 
 if [ "$*" = rust-src ]; then
   w=work

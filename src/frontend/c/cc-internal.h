@@ -139,6 +139,9 @@ CC_PRIVATE uint32_t builtin_stencil_row(const cc::Builtin *b);
 CC_PRIVATE const cc::Builtin *builtin_stencil_named(const char *name);
 CC_PRIVATE cc::AstQualifiedType builtin_type(cc::Context *c,
                                              const cc::Builtin *b);
+CC_PRIVATE uint32_t vector_wasm_operator(cc::Context *c, const char *name,
+                                         const uint32_t *values, uint32_t n,
+                                         cc::AstQualifiedType vt, uint32_t loc);
 CC_PRIVATE uint32_t vector_saturate(cc::Context *c, bool sub, uint32_t a,
                                     uint32_t b, uint32_t loc);
 CC_PRIVATE bool builtin_x86_sse2_build(cc::Context *c, const char *name,
@@ -178,6 +181,14 @@ CC_PRIVATE uint32_t builtin_x86_instruction_build(cc::Context *c,
                                                   cc::IdList *args,
                                                   cc::AstQualifiedType rt,
                                                   uint32_t loc);
+CC_PRIVATE bool builtin_is_noreturn(const cc::Context *c, const cc::Node *x);
+CC_PRIVATE uint32_t builtin_wasm_function_test_build(cc::Context *c,
+                                                     cc::IdList *args,
+                                                     cc::AstQualifiedType rt,
+                                                     uint32_t loc);
+CC_PRIVATE uint32_t builtin_wasm_build(cc::Context *c, const cc::Builtin *b,
+                                       cc::IdList *args,
+                                       cc::AstQualifiedType rt, uint32_t loc);
 CC_PRIVATE uint32_t builtin_x86_stencil_build(cc::Context *c,
                                               const cc::Builtin *b,
                                               cc::IdList *args,
@@ -454,6 +465,9 @@ type_function(cc::Context *c, cc::AstQualifiedType ret,
               int flags); /* flags: TF_*, | CC_FNABI_* << 8 */
 CC_PRIVATE cc::AstQualifiedType ty_fnabi(cc::Context *c, cc::AstQualifiedType t,
                                          int conv);
+/* WebAssembly's __externref_t */
+CC_PRIVATE cc::AstQualifiedType type_externref(cc::Context *c);
+CC_PRIVATE bool type_is_externref(cc::Context *c, cc::AstQualifiedType t);
 CC_PRIVATE cc::AstQualifiedType
 type_vector(cc::Context *c, cc::AstQualifiedType elem, uint32_t size);
 CC_PRIVATE cc::AstQualifiedType
@@ -888,11 +902,14 @@ static inline bool token_at_standard_attribute(cc::Context *c);
 CC_PRIVATE VNOINLINE void attribute_list_parse_slow(cc::Context *c, Attrs *a);
 static inline void attribute_list_parse(cc::Context *c, Attrs *a);
 static inline bool attribute_is_empty(const Attrs *a);
-/* the data model: LP64, but
+/* the data model: LP64, but ILP32 for wasm32 (long and pointers 4 bytes) and
    LLP64 for Windows x64 (long 4 bytes, pointers 8: size_t is unsigned long long) */
+#define CC_ILP32(c) ((c)->o->target == pp::PpWasm32)
 #define CC_LLP64(c) ((c)->o->target == pp::PpWin64)
-#define CC_LONG32(c) CC_LLP64(c) /* long is 4 bytes */
-#define CC_PTRSIZE(c) 8u
+#define CC_LONG32(c) (CC_ILP32(c) || CC_LLP64(c)) /* long is 4 bytes */
+#define CC_PTRSIZE(c) (CC_ILP32(c) ? 4u : 8u)
+/* WebAssembly, either width */
+#define CC_WASM(c) pp::target_is_wasm((c)->o->target)
 /* the 64-bit integer type: long, or long long where long is 32 bits */
 #define CC_I64(c, uns)                                                         \
     (CC_LONG32(c)                                                              \

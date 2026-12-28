@@ -5,6 +5,7 @@
 #
 #   docker build -f .github/ci/Dockerfile .                          base (arm64 or amd64)
 #   docker build -f .github/ci/Dockerfile --build-arg VARIANT=win64 .   + Wine, llvm-mingw (amd64)
+#   docker build -f .github/ci/Dockerfile --build-arg VARIANT=wasm .    + node, emscripten's sysroot (amd64)
 #
 # In the image setup-debian.sh finds /etc/vroom-ci-image and only does its
 # per-job part (exports, work/llvm-mingw link, toolfp).
@@ -13,9 +14,18 @@ ARG VARIANT=base
 COPY .github/ci/setup-debian.sh /opt/vroom-ci/.github/ci/setup-debian.sh
 COPY src/scripts/fetch-testsuites.sh /opt/vroom-ci/src/scripts/fetch-testsuites.sh
 RUN set -eu; \
-    if [ "$VARIANT" = base ]; then a=; else a=$VARIANT; fi; \
+    if [ "$VARIANT" = win64 ]; then a=win64; else a=; fi; \
     cd /opt/vroom-ci && sh .github/ci/setup-debian.sh $a; \
     rm -f work/llvm-mingw/*.tar.xz; \
+    # wasm: the WebAssembly targets' test runtime (doc/PLAN-wasm.md W3): node and
+    # emscripten's sysroot, then only what the tests read of it (the
+    # libraries of fetch-testsuites.sh's EMSCRIPTEN_LIBS, the headers, the
+    # table of struct offsets); emscripten's own clang and the other
+    # library variants, ~1.4 GB, go
+    if [ "$VARIANT" = wasm ]; then \
+        sh src/scripts/fetch-testsuites.sh emscripten node emscripten-prune; \
+        rm -rf work/node/include work/node/share work/node/lib work/node/*.md; \
+    fi; \
     # what no job runs, ~0.8 GB of the pull: qemu-user's other emulators
     # (the harnesses run qemu-aarch64 and qemu-x86_64), libclang-dev's static
     # libraries (vcc-rewrite links the shared libclang-cpp and libLLVM), and

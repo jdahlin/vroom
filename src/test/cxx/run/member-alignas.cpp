@@ -1,3 +1,4 @@
+//% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32
 /* [dcl.align]/1, [dcl.attr.grammar]/4: alignas before a member's
    decl-specifier-seq raises the member's alignment, so the class's: of a
    constant, a constexpr variable (libc++'s <any> storage union), a type, the

@@ -9,7 +9,9 @@
  * -fpatchable-function-entry nops on x86), as text or, in the direct object path, as an item
  * (obj.c).  Called by the backends' function finishers and by data.c.
  */
+#include "arch/wasm/features.h"
 #include "port/sync.h"
+#include <algorithm>
 #include <array>
 #include <bit>
 #include "common/literal.h"
@@ -197,6 +199,112 @@ static void section_retain(common::Buffer *b, size_t directive)
     b->p[at + 2] = 'R';
 }
 
+/*
+ * WebAssembly, as clang: every symbol in a section of its own, named after
+ * it (.text.f, .data.x, .rodata.x, .bss.x; the linker keeps or drops a
+ * section whole), with no flags but T for a thread-local's; no alignment
+ * for a function.
+ */
+VPRIV void codegen_wasm_section_append(cc::Unit *c, common::Buffer *b,
+                                       const char *defsec, uint32_t s,
+                                       const char *suffix)
+{
+    const char *name = defsec + 1, *end = nullptr;
+
+    if (!strncmp(defsec, "\t.section\t", 10))
+        name = defsec + 10;
+    end = name + strcspn(name, ",\n");
+    bool tls = !strncmp(name, ".tdata", 6) || !strncmp(name, ".tbss", 5);
+    /* (without threads a thread-local is plain data, as LLVM strips it:
+       wasm-ld takes thread-local storage only with the atomics feature) */
+    if (tls && !(c->o->wasm_features & ::wasm::FeatureAtomics)) {
+        if (name[2] == 'b')
+            name = ".bss";
+        else
+            name = ".data";
+        end = name + strlen(name);
+        tls = false;
+    }
+    const bool quoted = !suffix && codegen_symbol_name_is_quoted(c, s);
+    common::vtext_string_append(b, "\t.section\t");
+    if (quoted)
+        common::vtext_char_append(b, '"');
+    common::vtext_append(b, name, static_cast<size_t>(end - name));
+    common::vtext_char_append(b, '.');
+    if (suffix)
+        common::vtext_string_append(b, suffix);
+    else {
+        size_t at = b->n;
+
+        codegen_symbol_name_append(c, b, s);
+        if (quoted) { /* "name" to name": the quotes are the section's */
+            memmove(b->p + at, b->p + at + 1, b->n - at - 1);
+            b->n--;
+        }
+    }
+    if (tls)
+        common::vtext_string_append(b, ",\"T\",@\n");
+    else
+        common::vtext_string_append(b, ",\"\",@\n");
+}
+
+/* a symbol's directives up to its label, for WebAssembly */
+static void sym_header_wasm(CodegenContext *e, common::Buffer *b, uint32_t s,
+                            bool fn, const char *defsec, uint32_t align)
+{
+    cc::Unit *c = e->compile_context;
+    SymbolInfo y = SymbolInfo::of(c, s, false);
+    const Attrs *a = codegen_symbol_attributes(c, s);
+    bool global = y.storage != cc::AstStorageStatic && !y.local && y.name_id;
+
+    const size_t directive = b->n;
+
+    if (a->section) {
+        common::vtext_string_append(b, "\t.section\t");
+        common::vtext_string_append(b, c->strs[a->section - 1].s);
+        common::vtext_string_append(b, ",\"\",@\n");
+    } else {
+        codegen_wasm_section_append(c, b, defsec, s, nullptr);
+    }
+    /* [ext:gnu_attributes] used and retain: the linker keeps the section and
+       the symbol, as clang (Emscripten's EM_JS is such an array) */
+    if (a->used || (a->flags & CcAttributeFlagRetain)) {
+        section_retain(b, directive);
+        common::vtext_string_append(b, "\t.no_dead_strip\t");
+        codegen_symbol_name_append(c, b, s);
+        common::vtext_char_append(b, '\n');
+    }
+    if (global) {
+        int visibility = codegen_symbol_visibility(c, s);
+
+        if (visibility == obj::StvHidden) {
+            common::vtext_string_append(b, "\t.hidden\t");
+            codegen_symbol_name_append(c, b, s);
+            common::vtext_char_append(b, '\n');
+        }
+        if (y.flags & cc::AstSymbolFlagWeak)
+            common::vtext_string_append(b, "\t.weak\t");
+        else
+            common::vtext_string_append(b, "\t.globl\t");
+        codegen_symbol_name_append(c, b, s);
+        common::vtext_char_append(b, '\n');
+    }
+    if (!fn) {
+        common::vtext_string_append(b, "\t.p2align\t");
+        common::vtext_unsigned_append(
+            b, static_cast<uint64_t>(std::countr_zero(std::max(align, 1u))));
+        common::vtext_char_append(b, '\n');
+    }
+    common::vtext_string_append(b, "\t.type\t");
+    codegen_symbol_name_append(c, b, s);
+    if (fn)
+        common::vtext_string_append(b, ",@function\n");
+    else
+        common::vtext_string_append(b, ",@object\n");
+    codegen_symbol_name_append(c, b, s);
+    common::vtext_string_append(b, ":\n");
+}
+
 VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
                                         uint32_t s, bool fn, const char *defsec,
                                         uint32_t align)
@@ -205,6 +313,10 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
     SymbolInfo y = SymbolInfo::of(c, s, false);
     const Attrs *a = codegen_symbol_attributes(c, s);
     bool global = y.storage != cc::AstStorageStatic && !y.local && y.name_id;
+    if (CODEGEN_IS_WASM(c)) {
+        sym_header_wasm(e, b, s, fn, defsec, align);
+        return;
+    }
     /* [ext:gnu_attributes] aligned(N) of a function, less than the default
        too (an A64 instruction is 4 bytes) */
     if (fn && y.align) {
@@ -417,9 +529,65 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
 }
 
 /* a constructor's or destructor's pointer: .init_array[.prio] / .fini_array[.prio], as clang */
+/*
+ * WebAssembly has .init_array only (the linker calls its entries from
+ * __wasm_call_ctors).  A destructor, as clang's LowerGlobalDtors pass: a
+ * constructor that registers a call of it with __cxa_atexit.
+ */
+static void wasm_constructor_entry_append(cc::Unit *c, common::Buffer *b,
+                                          uint32_t s, bool fini)
+{
+    const Attrs *a = codegen_symbol_attributes(c, s);
+    const bool is_32 = c->o->target == pp::PpWasm32;
+    const char *type = "i64", *word = "\t.quad\t";
+    int alignment = 3;
+    if (is_32) {
+        type = "i32";
+        word = "\t.long\t";
+        alignment = 2;
+    }
+
+    if (fini) {
+        common::buffer_format_append(
+            b,
+            "\t.functype\t__cxa_atexit (%s, %s, %s) -> (i32)\n"
+            "\t.section\t.text..Lcall_dtors.%u,\"\",@\n"
+            "\t.type\t.Lcall_dtors.%u,@function\n.Lcall_dtors.%u:\n"
+            "\t.functype\t.Lcall_dtors.%u (%s) -> ()\n\tcall\t",
+            type, type, type, s, s, s, s, type);
+        codegen_symbol_name_append(c, b, s);
+        common::buffer_format_append(
+            b,
+            "\n\tend_function\n"
+            "\t.section\t.text..Lregister_call_dtors.%u,\"\",@\n"
+            "\t.type\t.Lregister_call_dtors.%u,@function\n"
+            ".Lregister_call_dtors.%u:\n"
+            "\t.functype\t.Lregister_call_dtors.%u () -> ()\n"
+            "\t%s.const\t.Lcall_dtors.%u\n\t%s.const\t0\n"
+            "\t%s.const\t__dso_handle\n\tcall\t__cxa_atexit\n\tdrop\n"
+            "\tend_function\n\t.hidden\t__dso_handle\n"
+            "\t.weak\t__dso_handle\n",
+            s, s, s, s, type, s, type, type);
+    }
+    common::vtext_string_append(b, "\t.section\t.init_array");
+    if (a && a->prio)
+        common::buffer_format_append(b, ".%d", a->prio);
+    common::buffer_format_append(b, ",\"\",@\n\t.p2align\t%d\n%s", alignment,
+                                 word);
+    if (fini)
+        common::buffer_format_append(b, ".Lregister_call_dtors.%u", s);
+    else
+        codegen_symbol_name_append(c, b, s);
+    common::vtext_char_append(b, '\n');
+}
+
 VPRIV void codegen_constructor_entry_append(cc::Unit *c, common::Buffer *b,
                                             uint32_t s, bool fini)
 {
+    if (CODEGEN_IS_WASM(c)) {
+        wasm_constructor_entry_append(c, b, s, fini);
+        return;
+    }
     const Attrs *a = codegen_symbol_attributes(c, s);
 
     if (CODEGEN_IS_DARWIN(c))
@@ -494,8 +662,8 @@ VPRIV void codegen_constructor_entry_append(cc::Unit *c, common::Buffer *b,
         common::buffer_format_append(b, ",\"aw\",%s\n", type);
     }
     common::vtext_string_append(b, "\t.p2align\t3\n");
-    common::vtext_string_append(b,
-                                CODEGEN_IS_X64(c) ? "\t.quad\t" : "\t.xword\t");
+    common::vtext_string_append(
+        b, CODEGEN_HAS_GNU_DIRECTIVES(c) ? "\t.quad\t" : "\t.xword\t");
     codegen_symbol_name_append(c, b, s);
     common::vtext_char_append(b, '\n');
 }

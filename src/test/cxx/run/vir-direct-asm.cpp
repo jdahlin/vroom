@@ -1,3 +1,4 @@
+//% skip when=os:emscripten why=its assembly is x86-64's or arm64's
 // The direct builder's asm statements: register, memory and immediate
 // operands, in-out and several outputs, small classes, narrow types and
 // x86-64's register letters.

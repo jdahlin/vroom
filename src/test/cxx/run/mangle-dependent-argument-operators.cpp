@@ -1,3 +1,4 @@
+//% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32
 /* [abi:mangle.template-arg] X <expression> E of a value-dependent
    template-argument (enable_if's condition in a default template argument
    or a return type), as Skia's and libc++'s templates write it:

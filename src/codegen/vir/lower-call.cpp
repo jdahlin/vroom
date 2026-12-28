@@ -121,6 +121,10 @@ VPRIV void virbuild_classify(CodegenContext *e, cc::AstQualifiedType t,
     uint64_t size = codegen_type_size(c, t);
     int k = KIND(c, t);
 
+    if (CODEGEN_IS_WASM(c)) {
+        wasm_abi_classify(c, t, a, unnamed);
+        return;
+    }
     /* (a vector of up to 8 bytes: its bytes in one INTEGER or SSE
        eightbyte.  One over 64 bytes is an argument in memory but a result
        in as many ymm or zmm registers as it fills, which VIR's groups do
@@ -548,8 +552,10 @@ VPRIV bool virbuild_small_vector_result(CodegenContext *e,
                                         uint32_t *es, uint32_t *stride)
 {
     cc::Unit *c = e->compile_context;
-    if (CODEGEN_IS_X64(c) || !codegen_type_is_vector(c, t) ||
-        codegen_type_is_bool_vector(c, t) || codegen_type_size(c, t) > 4)
+    /* (WebAssembly: such a vector is in memory, arch/wasm/codegen/abi.cpp) */
+    if (CODEGEN_IS_X64(c) || CODEGEN_IS_WASM(c) ||
+        !codegen_type_is_vector(c, t) || codegen_type_is_bool_vector(c, t) ||
+        codegen_type_size(c, t) > 4)
         return false;
     auto size = static_cast<uint32_t>(codegen_type_size(c, t));
     *n = T(c, t)->n;
@@ -611,7 +617,8 @@ VPRIV int virbuild_bool_vector_result(CodegenContext *e, cc::AstQualifiedType t,
                                       uint32_t *n)
 {
     cc::Unit *c = e->compile_context;
-    if (CODEGEN_IS_X64(c) || !codegen_type_is_bool_vector(c, t))
+    if (CODEGEN_IS_X64(c) || CODEGEN_IS_WASM(c) ||
+        !codegen_type_is_bool_vector(c, t))
         return 0;
     *n = T(c, t)->n;
     if (*n == 1) /* (as a record of one byte: in w0) */
@@ -809,6 +816,8 @@ static uint32_t virbuild_piece_class(const WalkArgument *a, unsigned piece)
     piece = std::min<unsigned int>(
         piece, 3); /* (pieces 4 to 7: piece 3's class, as VIR_GROUP_CLASS) */
 
+    if (a->is_externref)
+        return vir::VirClassExternref;
     if (a->classes[piece] == WalkArgumentInteger)
         return vir::VirClassInt;
     if (a->piece_bytes == 16)
@@ -836,13 +845,17 @@ static uint32_t virbuild_piece_class(const WalkArgument *a, unsigned piece)
 
 namespace
 {
+/* the flags of its group */
 static uint32_t virbuild_group_unnamed(const WalkArgument *a)
 {
+    uint32_t flags = 0;
+    if (a->is_simd)
+        flags = vir::GROUP_SIMD;
     if (a->is_unnamed)
-        return VIR_GROUP_UNNAMED;
+        return flags | VIR_GROUP_UNNAMED;
     if (a->is_x87)
         return vir::GROUP_X87;
-    return 0;
+    return flags;
 }
 
 /* SysV: a result classified in memory that comes back in registers: an x87
@@ -923,7 +936,7 @@ static uint32_t virbuild_call_group_pack(const WalkArgument *a, uint32_t *w,
        another record's is rounded up to its words, which go on the stack
        whole */
     uint64_t size = a->size;
-    if (a->is_record && !a->piece_bytes)
+    if (a->is_record && !a->piece_bytes && !a->is_single_element)
         size = (size + 7) & ~static_cast<uint64_t>(7);
     w[1] = VIR_GROUP_WORD1(size, virbuild_integer_log2(a->align));
     return pc;
@@ -945,6 +958,9 @@ static vir::Type virbuild_pass_class_type(uint32_t pc)
     }
     if (pc == vir::VirClassF64) {
         return vir::Type::F64;
+    }
+    if (pc == vir::VirClassExternref) {
+        return vir::Type::Externref;
     }
     return vir::Type::I64;
 }
@@ -1101,8 +1117,8 @@ static uint32_t virbuild_call_signature_make(CodegenContext *e,
             r.eightbyte_count = static_cast<uint8_t>(lanes);
             for (auto &piece_class : r.classes)
                 piece_class = WalkArgumentInteger;
-        } else if (!CODEGEN_IS_X64(c) && codegen_type_is_bool_vector(c, rt) &&
-                   T(c, rt)->n != 1) {
+        } else if (!CODEGEN_IS_X64(c) && !CODEGEN_IS_WASM(c) &&
+                   codegen_type_is_bool_vector(c, rt) && T(c, rt)->n != 1) {
             snprintf(context->failure_detail, sizeof context->failure_detail,
                      "a64 boolean vector result of %u lanes", T(c, rt)->n);
             virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
@@ -1618,6 +1634,12 @@ VPRIV CodegenValue virbuild_call(CodegenContext *e, uint32_t ref,
     }
     if (!rpc)
         return codegen_value_constant(0);
+    if (rpc == vir::VirClassExternref) {
+        const int q = virbuild_treg(e);
+        virbuild_register_write(e, q, v);
+        return VCC_LITERAL(CodegenValue, .kind = CodegenValueRegister,
+                           .register_number = (uint8_t)q);
+    }
     if (rpc != vir::VirClassInt) {
         int q = virbuild_ftreg(e);
 
@@ -1892,7 +1914,7 @@ VPRIV void virbuild_params(CodegenContext *e, WalkArgument *a, int n,
             virbuild_tfree(e, q);
             continue;
         }
-        if (pc == vir::VirClassInt) {
+        if (pc == vir::VirClassInt || pc == vir::VirClassExternref) {
             q = virbuild_treg(e);
         } else {
             q = virbuild_ftreg(e);
@@ -2001,6 +2023,9 @@ VPRIV void virbuild_ret(CodegenContext *e, CodegenValue *v,
                 virbuild_walker_value_get(e, v, vir::Type::I32), 0, 0);
             if (v->kind == CodegenValueRegister)
                 virbuild_tfree(e, v->register_number);
+        } else if (codegen_type_is_externref(c, t)) {
+            x = virbuild_walker_value_get(e, v, vir::Type::Externref);
+            virbuild_tfree(e, v->register_number);
         } else if (codegen_type_is_float(c, t)) {
             x = virbuild_walker_value_get(e, v, virbuild_float_type(e, t));
             if (v->kind == CodegenValueRegister) /* (its name is free) */

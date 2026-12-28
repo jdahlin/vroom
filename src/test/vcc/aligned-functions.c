@@ -1,3 +1,4 @@
+/*% skip when=os:emscripten why=a function's address is its index in the table: no alignment to see */
 /* aligned on a function, on a declaration before its definition or on the definition */
 int printf(const char *, ...);
 int declared(void) __attribute__((aligned(64)));

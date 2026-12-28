@@ -431,6 +431,43 @@ VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env)
         }
     }
 #ifdef VCC_RESDIR
+    /* WebAssembly, as emcc's clang: Emscripten's own additions to musl, which
+       emcc names on the command line and libc++ needs, libc++, clang's
+       resource headers, then the C library's */
+    else if (job->target_wasm && !job->no_standard_includes) {
+        auto *system = job->sysroot_directories;
+        const char *sysroot = "";
+
+        if (job->sysroot)
+            sysroot = job->sysroot;
+        if (*sysroot && job->target_wasm_os == driver::WasmOsEmscripten) {
+            snprintf(system[3], sizeof(system[3]), "%s/include/compat",
+                     sysroot);
+            ADD(system[3]);
+        }
+        if (*sysroot && job->cxx && !job->no_standard_cxx_includes) {
+            snprintf(system[0], sizeof(system[0]), "%s/include/c++/v1",
+                     sysroot);
+            ADD(system[0]);
+        }
+        ADD(VCC_RESDIR);
+        if (*sysroot) {
+            const char *os = "";
+            if (job->target_wasm_os == driver::WasmOsEmscripten)
+                os = "emscripten";
+            else if (job->target_wasm_os == driver::WasmOsWasi)
+                os = "wasi";
+            job->pp_options.xc0 = job->search_count;
+            if (*os) {
+                snprintf(system[1], sizeof(system[1]), "%s/include/wasm%d-%s",
+                         sysroot, job->target_wasm, os);
+                ADD(system[1]);
+            }
+            snprintf(system[2], sizeof(system[2]), "%s/include", sysroot);
+            ADD(system[2]);
+            job->pp_options.xc1 = job->search_count;
+        }
+    }
     /* hosted Linux, or a Linux target whose headers a --sysroot has: clang's resource headers, then glibc's
        (multiarch first) */
     else if ((job->hosted ||

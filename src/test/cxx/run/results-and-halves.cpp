@@ -1,3 +1,4 @@
+//% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long): its sums overflow an int
 /* Results in memory (leaf functions, calls, loops that need every register, recursion, alloca,
    the address read from the returned pointer), and vectors loaded, built and stored by halves. */
 /* cxx-run-requires: os!=windows */

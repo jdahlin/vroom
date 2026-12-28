@@ -1,3 +1,4 @@
+//% skip when=os:emscripten why=asserts that a long double is aligned to 16 bytes (Emscripten: 8)
 //% skip when=os:darwin why=long double is a double
 
 /* [ext:gnu_complex]: _Complex T and the mode attribute as glibc's

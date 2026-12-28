@@ -146,12 +146,12 @@ last unmarked one changed the function.
 | `unroll-branches-again`, `simplify-branches`* | `-O1` | the same again on what `simplify` made constant |
 | `join-blocks-inlined`, `slot-copies-simplified` | `-O1` | the block chains of inlined calls joined, then `slot-copies` again |
 | `aggregate-copy` | `-O2` | records copied no further than needed |
-| `vector-constants` | `-O1` | x86-64: a vector filled piece by piece from constants is loaded whole from read-only data |
+| `vector-constants` | `-O1` | x86-64, WebAssembly with simd128: a vector filled piece by piece from constants is loaded whole from read-only data |
 | `vector-elements`, `x86-vector-elements` | `-O2` | a vector built from the element stores that filled its slot; the 256- and 512-bit ones on x86-64 (`arch/x64/vir/vector-elements.cpp`; at `-O0` and `-O1` as `x86-vector-elements-below-o2`) |
 | `slot-address-loads` | `-O1` | a load through a choice of slot addresses, one of them perhaps a field outside the frame, is a choice of loaded values, so that the slots promote |
 | `slot-forwarding-joined`, `dead-stores-joined`*, `overwritten-stores-early`, `slot-copies-again` | `-O1` | the same passes again, on the joined blocks |
 | `merge-slot-stores`, `slot-copies-merged`* | `-O1` | a private slot filled in pieces and read whole is filled at once; then `slot-copies` on the vectors that fill it |
-| `lane-moves` | `-O1` | x86-64: a vector put together of the lanes of one or two others is a shuffle, not stores and a load that waits for them; one of the same scalar in every lane is its splat |
+| `lane-moves` | `-O1` | x86-64, WebAssembly with simd128: a vector put together of the lanes of one or two others is a shuffle, not stores and a load that waits for them; one of the same scalar in every lane is its splat |
 | `pair-loads` | `-O1` | a load of bytes stored in pieces, or inside a wider store, is made of the values stored |
 | `slot-halves` | `-O1` | 8 bytes that hold two floats get one width |
 | `inline-found` | `-O1` | a call whose callee the simplifier found (a virtual call of a new object, a function from a constant table) is inlined, and the pipeline starts again behind `canon`, at most 4 times |
@@ -169,13 +169,14 @@ last unmarked one changed the function.
 | `vectorize-rest`* | `-O2`, not `-Oz` | the bytes a vector loop of 16 a trip leaves, and all of a shorter row, four at a time |
 | `hoist-loop-constants` | `-O1` | constants that cost instructions made once in front of an innermost loop, or of a nest that has few |
 | `dead-params`, `join-blocks` | `-O1` | unused block parameters; blocks with one way in |
-| `lane-moves-late`, `simplify-moved`*, `dead-stores-moved` | `-O1` | `lane-moves` again (x86-64) and what it leaves |
+| `lane-moves-late`, `simplify-moved`*, `dead-stores-moved` | `-O1` | `lane-moves` again and what it leaves |
 | `vector-scalars` | `-O1` | a number that only goes between memory and vectors is a float |
 | `merge-stores`, `pair-stores` | `-O1` | constants, one value, or a vector's two lanes stored side by side are one store, two 64-bit ones where a loop stores a value from in front of it |
 | `overwritten-stores` | `-O1` | a store another store covers before any read |
 | `const-calls` | `-O1` | calls of `floor`, `ceil`, `trunc` and of functions declared `const` with the same arguments are one; of a constant, they are its value |
 | `factor-sums`, `simplify-factored`* | `-O1` | `a*x + b*x` |
 | `x86-operators`, `lane-moves-joined`* | `-O1` | x86-64's own operator rules (`arch/x64/vir/operators.cpp`), and `lane-moves` over the joins they make |
+| `wasm-operators` | `-O1` | WebAssembly's own operator rules (`arch/wasm/vir/operators.cpp`): `extmul`, `andnot`, a splat of bytes |
 | `lane-division` | `-O1` | x86-64: 16-bit lanes divided by a constant as a product (the lowering has no other way) |
 | `address-clone`, `row-offsets`, `address-offsets` | `-O1` | x86-64: accesses fold a shared address as their displacement, and the constant in front of or in an index |
 | `fused-chains` | `-O1` | x86-64 with FMA, on a CPU whose addition is faster than an fma (`fused_addend_waits`, `include/arch/x64/tuning.h`): a sum that a loop carries is a product and an addition again |
@@ -235,7 +236,7 @@ shrink-wrapping) and the clean-ups on records.  `-g` changes no code.
   constant strides become 128-bit vector loops in front of the scalar loop,
   which runs the rest (NEON on arm64, SSE2 on x86-64); inductions, integer
   sums (also of 4-byte elements in 8 bytes, of bytes, and of how far bytes are apart),
-  and, or, xor, the smallest and largest, counted comparisons (`n += a[i] < b`) and ordered floating-point
+  and, or, xor (each of up to four terms a round), the smallest and largest, counted comparisons (`n += a[i] < b`) and ordered floating-point
   reductions (no reassociation); shifts by a constant, `int` from `float` and the
   smaller or larger of two floats have lane forms.  A loop whose
   accesses it cannot prove separate stays scalar; so does a loop that is only

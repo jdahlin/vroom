@@ -1170,6 +1170,16 @@ done:
                 "signed _BitInt must have a bit size of at least 2");
             bitwidth = 2;
         }
+        /* (clang: WebAssembly's __BITINT_MAXWIDTH__ is 128) */
+        if (bitwidth > 128 && pp::target_is_wasm(c->o->target)) {
+            const char *sign = "signed";
+            if (sgn < 0)
+                sign = "unsigned";
+            cc::report_error(
+                c, ds->loc,
+                "%s _BitInt of bit sizes greater than 128 not supported", sign);
+            bitwidth = 128;
+        }
         ds->ty = cc::type_bitint(c, bitwidth, sgn < 0);
     } else if (base == cc::KW_void) {
         ds->ty = cc::type_basic(cc::AstTypeVoid);
@@ -1178,8 +1188,16 @@ done:
     } else if (base == cc::KW_float) {
         ds->ty = cc::type_basic(cc::AstTypeFloat);
     } else if (base == cc::KW___bf16) {
+        /* (clang: WebAssembly has neither __bf16 nor _Float16; __fp16, which
+           is only stored, it has) */
+        if (pp::target_is_wasm(c->o->target))
+            cc::report_error(c, ds->loc,
+                             "__bf16 is not supported on this target");
         ds->ty = cc::type_basic(cc::AstTypeBfloat16);
     } else if (base == cc::KW__Float16 || base == cc::KW___fp16) {
+        if (base == cc::KW__Float16 && pp::target_is_wasm(c->o->target))
+            cc::report_error(c, ds->loc,
+                             "_Float16 is not supported on this target");
         ds->ty = cc::type_basic(cc::AstTypeFloat16);
     } else if (base == cc::KW_double) {
         int selected_2 = 0;
@@ -1190,7 +1208,8 @@ done:
         }
         ds->ty = cc::type_basic(selected_2);
     } else if (base == cc::KW___float128) {
-        if (!CC_X86_64(c))
+        /* (WebAssembly's long double has the same format: taken for one) */
+        if (!CC_X86_64(c) && !CC_WASM(c))
             cc::report_error(c, ds->loc,
                              "__float128 is not supported on this target");
         ds->ty = cc::type_basic(CC_X86_64(c) ? cc::AstTypeFloat128

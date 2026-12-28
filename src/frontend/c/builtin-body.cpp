@@ -660,7 +660,8 @@ uint32_t lanes_body_build(cc::Context *c, const char *op, const uint32_t *args,
         if (reduce)
             w = snprintf(lane.data(), sizeof lane, " * (%s)__a%s", u, l);
         else if (!integer && !strcmp(op, "elementwise_fma") && n == 3 &&
-                 bytes < 16 && !CC_X86_64(c))
+                 bytes < 16 && !CC_X86_64(c) &&
+                 !pp::target_is_wasm(c->o->target))
             /* (arm64's instruction: the program needs no libm for it) */
             w = snprintf(lane.data(), sizeof lane,
                          "({ __typeof__(__a%s + 0) __r; __asm__(\"fmadd "
@@ -799,6 +800,10 @@ uint32_t thread_pointer_body_build(cc::Context *c, cc::AstQualifiedType result,
     else if (c->o->target == pp::PpLinuxAarch64 || c->o->target == pp::PpDarwin)
         text = "({ void *__r; __asm__(\"mrs %0, TPIDR_EL0\" : \"=r\"(__r)); "
                "__r; })";
+    if (pp::target_is_wasm(c->o->target))
+        text =
+            "({ __typeof__(sizeof 0) __r; __asm__(\"global.get __tls_base\\n\\t"
+            "local.set %0\" : \"=r\"(__r)); (void *)__r; })";
     if (!text) {
         cc::report_error(c, loc,
                          "cannot compile this __builtin_thread_pointer yet");
@@ -829,7 +834,7 @@ uint32_t flt_rounds_body_build(cc::Context *c, cc::AstQualifiedType result,
 }
 
 /* __builtin_readcyclecounter() as clang's llvm.readcyclecounter lowers it:
-   rdtsc on x86-64, the virtual counter on arm64 */
+   rdtsc on x86-64, the virtual counter on arm64, 0 on WebAssembly */
 uint32_t cycle_counter_body_build(cc::Context *c, cc::AstQualifiedType result,
                                   uint32_t loc)
 {
@@ -840,6 +845,8 @@ uint32_t cycle_counter_body_build(cc::Context *c, cc::AstQualifiedType result,
         text = "({ unsigned __l, __h; __asm__ __volatile__(\"rdtsc\" : "
                "\"=a\"(__l), \"=d\"(__h)); (unsigned long long)__h << 32 | "
                "__l; })";
+    else if (pp::target_is_wasm(c->o->target))
+        text = "(0ULL)";
     uint32_t e = cc::body_parse(c, text, loc);
     if (!AST_NODE_IS_ERROR(e))
         e = cc::conversion_apply(c, cc::node_rvalue(c, e), result);

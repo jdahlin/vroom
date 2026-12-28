@@ -334,7 +334,7 @@ Evaluated Evaluator::unknown_size(Expression call, Expression pointer,
         return violated(Violation::None, call);
     if (kind & 2)
         return value(0);
-    return value(~uint64_t{0});
+    return value(~uint64_t{0} >> (64 - context.pointer_layout().size * 8));
 }
 
 /* [impl.clang]: the value of a call of it; one with no answer is no constant

@@ -187,6 +187,12 @@
       "targets": [
         "vtest-passes"
       ]
+    },    {
+      "name": "tests-wasm",
+      "configurePreset": "vcc",
+      "targets": [
+        "vtest-wasm"
+      ]
     },
     {
       "name": "tests-asan",
@@ -358,6 +364,22 @@
         {
           "type": "build",
           "name": "tests-passes"
+        }
+      ]
+    },    {
+      "name": "wasm",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "vcc"
+        },
+        {
+          "type": "build",
+          "name": "vcc"
+        },
+        {
+          "type": "build",
+          "name": "tests-wasm"
         }
       ]
     },

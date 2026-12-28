@@ -1,3 +1,4 @@
+/*% skip when=os:emscripten why=inline assembly of x86-64 and arm64 */
 #if defined __leading_underscore || defined __APPLE__
 # define _ "_"
 #else

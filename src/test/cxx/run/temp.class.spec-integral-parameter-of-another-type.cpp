@@ -1,3 +1,4 @@
+//% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32
 // [temp.class.spec]: a partial specialization whose non-type parameter has
 // another integral type than the primary's.  Matching converts the use's
 // value as a converted constant expression would ([expr.const]/10: no

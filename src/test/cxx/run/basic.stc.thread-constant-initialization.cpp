@@ -1,3 +1,4 @@
+//% skip when=os:emscripten why=starts a thread, which a module built without -pthread cannot
 /* cxx-run-requires: os!=windows */
 // [basic.stc.thread], [dcl.stc]/3: thread_local variables of internal
 // linkage and of block scope (static implied), constant-initialized; a

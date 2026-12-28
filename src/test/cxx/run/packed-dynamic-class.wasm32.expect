@@ -1,0 +1,8 @@
+vtest-expect exit=0
+of_virtual 6 1
+dynamic 5 1
+derived 6 1
+virtually 10 1
+of_aligned 12 4
+member 6 1
+1 2 7 30 15 9

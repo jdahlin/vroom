@@ -90,6 +90,8 @@ ExpressionRules::postfix_operation(PostfixOperation written)
                lookup finds no declaration of */
             if (!looked_up->first() &&
                 (context.spells(call.callee(), "__int128_t") ||
+                 (context.is_wasm() &&
+                  context.spells(call.callee(), "__externref_t")) ||
                  context.spells(call.callee(), "__uint128_t")))
                 return type_conversion(written, call.callee(),
                                        call.arguments());
@@ -2313,6 +2315,11 @@ Analysed<Expression> ExpressionRules::ellipsis_argument(Location place,
                 type);
         return initialization.copy_initialize(type.unqualified(), argument);
     }
+    if (type.is_externref())
+        return context.ill_formed(place, "expr.call",
+                                  "cannot pass expression of type '{}' to "
+                                  "variadic function",
+                                  type);
     if (type.is_void())
         return context.ill_formed(place, "expr.call",
                                   "cannot pass expression of type 'void' to "

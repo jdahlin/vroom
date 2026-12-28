@@ -897,6 +897,8 @@ bool target_has_code(const char *triple)
                    strstr(system, "win32");
     bool darwin = strstr(system, "darwin") || strstr(system, "apple");
 
+    if (!strncmp(triple, "wasm32", 6) || !strncmp(triple, "wasm64", 6))
+        return true;
     for (const char *other : others)
         if (strstr(system, other))
             return false;
@@ -917,14 +919,17 @@ bool handle_target(Job *job, const char *, const char *triple)
         return false;
     }
     job->target_name = triple;
-    if (strstr(triple, "wasm")) {
+    job->target_wasm = 0;
+    if (strstr(triple, "wasm") && !driver::target_wasm_set(job, triple)) {
         dprintf(job->errfd, "vcc: error: unsupported target '%s'\n", triple);
         job->status = 1;
         return false;
     }
-    job->darwin = strstr(triple, "darwin") || strstr(triple, "apple");
-    job->target_x64 = !job->darwin && (strstr(triple, "x86_64") ||
-                                       target_architecture_is(triple, "amd64"));
+    job->darwin = !job->target_wasm &&
+                  (strstr(triple, "darwin") || strstr(triple, "apple"));
+    job->target_x64 =
+        !job->target_wasm && !job->darwin &&
+        (strstr(triple, "x86_64") || target_architecture_is(triple, "amd64"));
     job->target_without_code = !driver::target_has_code(triple);
     job->target_win64 = job->target_x64 &&
                         (strstr(triple, "mingw32") ||
@@ -1038,6 +1043,7 @@ bool handle_tls_model(Job *job, const char *a, const char *val)
 
 bool handle_visibility(Job *job, const char *a, const char *val)
 {
+    job->has_visibility = true;
     if (!strcmp(val, "default")) {
         job->default_visibility = obj::StvDefault;
     } else if (!strcmp(val, "hidden") || !strcmp(val, "internal")) {
@@ -1093,7 +1099,7 @@ constexpr auto option_defs = std::to_array<OptionDef>({
     opt_flag(OptionGroup::Modes, "-c", "Compile and assemble to an object.",
              &Job::object_mode, 1),
     opt_str(OptionGroup::Modes, "-o", "PATH", "Write output to PATH.",
-            ArgKind::Separate, &Job::output_file),
+            ArgKind::JoinedOrSeparate, &Job::output_file),
     opt_fn(OptionGroup::Modes, "-x", "LANG",
            "Treat subsequent input files as language LANG.",
            ArgKind::JoinedOrSeparate, handle_language_x),
@@ -1102,6 +1108,9 @@ constexpr auto option_defs = std::to_array<OptionDef>({
              &Job::verbose, 1),
     opt_flag(OptionGroup::Modes, "--version",
              "Print compiler version and target information.", &Job::version,
+             1),
+    opt_flag(OptionGroup::Modes, "-print-targets",
+             "Print the processors code is generated for.", &Job::print_targets,
              1),
     opt_flag(OptionGroup::Modes, "-Wl,--version", nullptr, &Job::linker_version,
              1, true),
@@ -1271,6 +1280,9 @@ constexpr auto option_defs = std::to_array<OptionDef>({
            "Enable exception handling.", ArgKind::Flag, handle_exceptions),
     opt_fn(OptionGroup::Language, "-fno-exceptions", nullptr,
            "Disable exception handling.", ArgKind::Flag, handle_exceptions),
+    opt_flag(OptionGroup::Language, "-fignore-exceptions",
+             "Accept try and throw, and generate no handlers.",
+             &Job::ignore_exceptions, 1),
     opt_flag(OptionGroup::Language, "-fasync-exceptions", nullptr,
              &Job::async_exceptions, 1),
     opt_flag(OptionGroup::Language, "-fno-async-exceptions", nullptr,
@@ -2381,18 +2393,27 @@ VPRIV int cmdline_check(driver::Job *job, int outfd)
         job->status = 0;
         return 1;
     }
+    if (job->print_targets) {
+        /* (clang's form, which emcc reads for wasm32) */
+        dprintf(outfd, "%s",
+                "\n  Registered Targets:\n"
+                "    aarch64 - AArch64 (little endian)\n"
+                "    wasm32  - WebAssembly 32-bit\n"
+                "    wasm64  - WebAssembly 64-bit\n"
+                "    x86-64  - 64-bit X86: EM64T and AMD64\n");
+        job->status = 0;
+        return 1;
+    }
     if (job->version || (!job->main_file && job->verbose)) {
         const char *selected = selected_triple(*job);
+        /* (the same text, as clang: Emscripten's CMake reads the one of -v) */
+        int to = job->errfd;
         if (job->version)
-            dprintf(outfd,
-                    "vcc clang version 23.1.6 (vcc 1.0)\nTarget: %s\nThread "
-                    "model: posix\n",
-                    selected);
-        else
-            dprintf(job->errfd,
-                    "vcc version 1.0 (clang %d compatible)\nTarget: %s\nThread "
-                    "model: posix\n",
-                    23, selected);
+            to = outfd;
+        dprintf(to,
+                "vcc clang version 23.1.6 (vcc 1.0)\nTarget: %s\nThread "
+                "model: posix\n",
+                selected);
         job->status = 0;
         return 1;
     }

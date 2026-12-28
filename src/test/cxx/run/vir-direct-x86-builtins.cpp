@@ -1,3 +1,4 @@
+//% skip when=os:emscripten why=prints what only x86-64 has
 // the direct VIR builder: x86-64's builtins that are lanes, stencils or one
 // instruction, at their edges (shift counts past the width, NaN, values out
 // of an int's range)

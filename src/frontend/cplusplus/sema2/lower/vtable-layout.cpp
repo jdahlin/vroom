@@ -38,7 +38,7 @@ static uint64_t virtual_offset(Class of, Class v)
  * and in a virtual base's own table the vcall offsets of its functions, in
  * the order they are added: nearest the address point first, so the entry
  * added i-th is 3 + i pointers before it (past the typeinfo pointer and
- * the offset to top).
+ * the offset to top), a pointer `word` bytes.
  */
 namespace
 {
@@ -47,8 +47,8 @@ class OffsetEntries
   public:
     /* `overriders`: the most derived class, whose final overriders the
        vcall offsets are for (none: only where each entry is matters) */
-    OffsetEntries(Class layout, Optional<Class> overriders)
-        : layout(layout), overriders(overriders)
+    OffsetEntries(Class layout, Optional<Class> overriders, uint32_t word)
+        : layout(layout), overriders(overriders), word(word)
     {
     }
     void add(const SubobjectPlace &base, bool is_virtual, int64_t location,
@@ -69,7 +69,7 @@ class OffsetEntries
   private:
     int64_t next_entry() const
     {
-        return -8 * (3 + static_cast<int64_t>(values.size()));
+        return -int64_t{word} * (3 + static_cast<int64_t>(values.size()));
     }
     void add_vbases(Class of, int64_t location);
     void add_vcalls(const SubobjectPlace &base, int64_t location,
@@ -77,6 +77,7 @@ class OffsetEntries
 
     Class layout;
     Optional<Class> overriders;
+    uint32_t word;
     OwnedArray<Class> visited;
 };
 } // namespace
@@ -149,9 +150,9 @@ void OffsetEntries::add_vcalls(const SubobjectPlace &base, int64_t location,
     }
 }
 
-int64_t vbase_entry(Class of, Class base)
+int64_t vbase_entry(Class of, Class base, uint32_t word)
 {
-    OffsetEntries entries(of, none_value);
+    OffsetEntries entries(of, none_value, word);
     entries.add({.of = of, .in = none_value, .within = 0}, false, 0, 0);
     for (const OffsetEntries::Vbase &each : entries.vbases)
         if (same(each.of, base))
@@ -161,9 +162,10 @@ int64_t vbase_entry(Class of, Class base)
 
 /* where the virtual table of the virtual base `base` holds the vcall
    offset of `member` */
-static int64_t vcall_entry(Class base, const VirtualMember &member)
+static int64_t vcall_entry(Class base, const VirtualMember &member,
+                           uint32_t word)
 {
-    OffsetEntries entries(base, none_value);
+    OffsetEntries entries(base, none_value, word);
     entries.add({.of = base, .in = none_value, .within = 0}, true, 0, 0);
     for (const OffsetEntries::Vcall &each : entries.vcalls) {
         if (each.member.destructor && member.destructor)
@@ -212,7 +214,7 @@ void VtableLayout::primary_and_secondary(const SubobjectPlace &base,
 {
     int64_t location = offset_of(base);
     auto start = static_cast<int64_t>(asked.at);
-    OffsetEntries entries(asked.within, asked.of);
+    OffsetEntries entries(asked.within, asked.of, asked.word);
     entries.add(base, is_virtual, location, start);
     for (int64_t value : std::views::reverse(entries.values))
         components.append(
@@ -335,7 +337,7 @@ void VtableLayout::functions(const SubobjectPlace &base)
                     if (Declaration(shared.base).index() ==
                         *result.found.virtual_base)
                         thunk.result_entry =
-                            vbase_entry(*result.from, shared.base);
+                            vbase_entry(*result.from, shared.base, asked.word);
         }
         /* [impl.clang]: a thunk for the result adjusts `this` too, as
            GCC's does, where it need not */
@@ -406,7 +408,7 @@ Thunk VtableLayout::this_adjustment(const VirtualMember &overridden,
         return thunk;
     }
     thunk.this_constant = -static_cast<int64_t>(from.within);
-    thunk.this_entry = vcall_entry(*from.in, overridden);
+    thunk.this_entry = vcall_entry(*from.in, overridden, asked.word);
     return thunk;
 }
 
@@ -448,7 +450,7 @@ void VtableLayout::virtual_base_tables(Class of)
    non-virtual bases that have virtual bases, the secondary virtual
    pointers, and in the VTT of the class itself those of its virtual
    bases */
-VttLayout::VttLayout(Class of) : whole(of)
+VttLayout::VttLayout(Class of, uint32_t word) : whole(of), word(word)
 {
     vtt(of, 0, false);
 }
@@ -461,8 +463,11 @@ void VttLayout::vtt(Class base, uint64_t offset, bool is_virtual)
     if (!own)
         subs.append({.of = base, .offset = offset, .index = entries.size()});
     uint32_t table = tables.size();
-    tables.append(
-        {.of = base, .within = whole, .at = offset, .is_virtual = is_virtual});
+    tables.append({.of = base,
+                   .within = whole,
+                   .word = word,
+                   .at = offset,
+                   .is_virtual = is_virtual});
     pointer(base, offset, table);
     for (BaseClass inner : base.bases())
         if (!inner.virtual_)

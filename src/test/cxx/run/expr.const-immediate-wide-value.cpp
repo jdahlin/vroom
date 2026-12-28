@@ -11,10 +11,12 @@ consteval __float128 quad()
     return 1.5;
 }
 #endif
+#ifdef __FLT16_MANT_DIG__
 consteval _Float16 half()
 {
     return 2.5;
 }
+#endif
 struct Members {
     long double a = third(0.75L);
     long double b[2] = {third(3), third(6) * 2};
@@ -44,6 +46,10 @@ int main()
     if (q != 1.5 || -quad() != -1.5)
         return 5;
 #endif
+#ifdef __FLT16_MANT_DIG__
     _Float16 h = half();
-    return h == 2.5 && h * half() == 6.25 && int(third(21)) == 7 ? 0 : 6;
+    if (h != 2.5 || h * half() != 6.25)
+        return 6;
+#endif
+    return int(third(21)) == 7 ? 0 : 7;
 }

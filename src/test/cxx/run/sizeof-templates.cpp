@@ -1,3 +1,4 @@
+//% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32
 /* [expr.sizeof] in templates: a dependent operand is evaluated in each
    instantiation; in a template argument, an array bound, a partial
    specialization's argument, alignas, a requires-expression and a default

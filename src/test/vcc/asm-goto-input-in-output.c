@@ -1,3 +1,4 @@
+/*% skip when=os:emscripten why=inline assembly of x86-64 and arm64 */
 /* An input of asm goto in the register of an output, tied ("0") or by the same register
  * variable or letter: the register held 0 on entry (found by vtest suite asm-random). */
 

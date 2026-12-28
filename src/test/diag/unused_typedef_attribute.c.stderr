@@ -1,0 +1,4 @@
+unused_typedef_attribute.c:4:15: warning: unused typedef 'plain' [-Wunused-local-typedef]
+    4 |         typedef char plain[1];
+      |                      ^
+1 warning generated.

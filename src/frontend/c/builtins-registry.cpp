@@ -8,6 +8,7 @@
 #include "frontend/c/target-builtins.h"
 #include "frontend/integer-builtins.h"
 #include "frontend/stdc-builtins.h"
+#include "frontend/wasm-builtins.h"
 #include "frontend/x86-instructions.h"
 #include "frontend/x86-stencil-names.h"
 
@@ -796,6 +797,12 @@ static constexpr auto builtin_rows_after_integer = std::to_array<cc::Builtin>(
       .id = cc::CcBuiltinReadCycleCounter,
       .flags = 0,
       .sig = "W"},
+     /* whether a function pointer's function has the type it points to: its
+        argument is checked in builtin_wasm_function_test_build */
+     {.name = "__builtin_wasm_test_function_pointer_signature",
+      .id = cc::CcBuiltinWasmFunctionTest,
+      .flags = 0,
+      .sig = "i."},
      {.name = "__builtin_flt_rounds",
       .id = cc::CcBuiltinFltRounds,
       .flags = 0,
@@ -1534,7 +1541,8 @@ using BuiltinTable = std::array<
     cc::Builtin,
     stencil_first + stencil_count + builtin_rows_after_stencils.size() +
         builtin_stdc_count() + builtin_rows_after_stdc.size() +
-        frontend::integer_builtins.size() + builtin_rows_after_integer.size()>;
+        frontend::integer_builtins.size() + frontend::wasm_builtins.size() +
+        builtin_rows_after_integer.size()>;
 
 static constexpr BuiltinTable builtin_table_make()
 {
@@ -1575,6 +1583,11 @@ static constexpr BuiltinTable builtin_table_make()
         table[n++] = {.name = row.name,
                       .id = row.id,
                       .flags = row.flags,
+                      .sig = row.signature};
+    for (const frontend::WasmBuiltin &row : frontend::wasm_builtins)
+        table[n++] = {.name = row.name,
+                      .id = cc::CcBuiltinWasm,
+                      .flags = 0,
                       .sig = row.signature};
     for (const cc::Builtin &row : builtin_rows_after_integer)
         table[n++] = row;
@@ -1664,6 +1677,8 @@ CC_PRIVATE cc::AstQualifiedType builtin_signature_type(cc::Context *c, char ch)
         return cc::type_basic(cc::AstTypeVoid);
     case 'b':
         return cc::type_basic(cc::AstTypeBool);
+    case 'a':
+        return cc::type_basic(cc::AstTypeSignedChar);
     case 'C':
         return cc::type_basic(cc::AstTypeUnsignedChar);
     case 'h':
@@ -1710,6 +1725,9 @@ CC_PRIVATE cc::AstQualifiedType builtin_signature_type(cc::Context *c, char ch)
         return cc::type_vector(c, cc::type_basic(cc::AstTypeUnsignedShort), 16);
     case 'D':
         return cc::type_basic(cc::AstTypeLongDouble);
+    case 'r': /* __externref_t */
+        return cc::type_externref(c);
+    case 'y': /* __fp16 in frontend/wasm-builtins.h */
     case 'x': /* _Float16 in the stencils' signatures */
         return cc::type_basic(cc::AstTypeFloat16);
     case 'g':
@@ -1761,7 +1779,7 @@ CC_PRIVATE cc::AstQualifiedType builtin_signature_next(cc::Context *c,
 CC_PRIVATE cc::AstQualifiedType builtin_signature_function_type(cc::Context *c,
                                                                 const char *sig)
 {
-    std::array<cc::AstQualifiedType, 16> par;
+    std::array<cc::AstQualifiedType, 18> par;
     uint32_t n = 0;
     int fl = 0;
 

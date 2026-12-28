@@ -29,7 +29,7 @@ namespace codegen
 {
 
 /* Object alignment can exceed the C type alignment. The x86-64 SysV ABI
- * gives arrays of at least 16 bytes 16-byte alignment, unless the declaration
+ * gives arrays of at least 16 bytes 16-byte alignment, clang for WebAssembly too, unless the declaration
  * explicitly requests an alignment (matching Clang's aligned attribute). */
 VPRIV uint32_t codegen_symbol_alignment(cc::Unit *c, uint32_t s)
 {
@@ -37,8 +37,9 @@ VPRIV uint32_t codegen_symbol_alignment(cc::Unit *c, uint32_t s)
     uint32_t a = codegen_type_alignment(c, y->ty);
 
     common::keep_max(a, y->align);
-    if (CODEGEN_IS_X64(c) && !y->align && codegen_type_is_array(c, y->ty) &&
-        codegen_type_size(c, y->ty) >= 16 && a < 16)
+    if ((CODEGEN_IS_X64(c) || CODEGEN_IS_WASM(c)) && !y->align &&
+        codegen_type_is_array(c, y->ty) && codegen_type_size(c, y->ty) >= 16 &&
+        a < 16)
         a = 16;
     return a;
 }
@@ -97,7 +98,7 @@ VPRIV bool codegen_target_supports_sve(cc::Unit *c)
 VPRIV bool codegen_target_supports_bitint(cc::Unit *c)
 {
     if (PP_IS_X86_64(c->o->target) || c->o->target == pp::PpLinuxAarch64 ||
-        c->o->target == pp::PpDarwin)
+        c->o->target == pp::PpDarwin || CODEGEN_IS_WASM(c))
         return true;
     for (uint32_t i = 1; i < codegen_symbol_count(c); i++) {
         const cc::Sym *s = &c->syms[i];

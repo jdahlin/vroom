@@ -1,0 +1,3 @@
+awaits-not-async.rs:12:24: error: the trait bound `u64: Future` is not satisfied [E0277]
+   12 |     fn count(&self) -> u64 {
+      |                        ^

@@ -136,6 +136,20 @@ vcc_test_properties(lex-tokens-release-colour PROPERTIES LABELS fast PASS_REGULA
   "0;34mstatic.*0;34mreturn.*0;33m// not a pointer")
 vcc_add_test(NAME driver-command-lines COMMAND ${OUT}/command-lines-test ${OUT}/command-lines)
 vcc_test_properties(driver-command-lines PROPERTIES LABELS "x86;fast")
+# ... WebAssembly's link step (driver/link-wasm.cpp): the line vlink gets, and node running what it made
+find_program(VCC_NODE node HINTS "${SRC}/../work/node/bin")
+foreach(width 32 64)
+  vcc_add_test(NAME driver-link-wasm${width} COMMAND ${OUT}/v++ -v -target wasm${width}-unknown-unknown -O2 -nostdlib -s
+    -Wl,--no-entry,--export-if-defined=__start_notes,--export-if-defined=__stop_notes ${SRC}/test/driver/link-wasm.c ${SRC}/test/driver/link-wasm-twice.c -o ${OUT}/link-wasm${width}.wasm)
+  vcc_test_properties(driver-link-wasm${width} PROPERTIES LABELS "x86;fast" FIXTURES_SETUP link-wasm${width}
+    PASS_REGULAR_EXPRESSION "wasm-ld -m wasm${width} --strip-all -L/lib --no-entry .*vcc-0.o [^ ]*vcc-1.o -o")
+  if(VCC_NODE)
+    vcc_add_test(NAME driver-link-wasm${width}-run COMMAND ${VCC_NODE} -e
+      "WebAssembly.instantiate(require('fs').readFileSync('${OUT}/link-wasm${width}.wasm')).then(m => { const e = m.instance.exports; console.log('answer', e.answer(), Number(e.__stop_notes.value) - Number(e.__start_notes.value)) })")
+    vcc_test_properties(driver-link-wasm${width}-run PROPERTIES LABELS "x86;fast" FIXTURES_REQUIRED link-wasm${width}
+      PASS_REGULAR_EXPRESSION "answer 42 4")
+  endif()
+endforeach()
 # a target v++ has no link step for: an error, not some other output
 foreach(target x86_64-pc-windows-msvc)
   vcc_add_test(NAME driver-no-link-${target} COMMAND ${OUT}/v++ --target=${target} ${SRC}/test/driver/link-linux.c -o ${OUT}/no-link)
@@ -549,6 +563,7 @@ if(vtest_dep)
   vtest_suite(sema2-growth "x86;vtest;fast" sema2-growth -d ${OUT}/vtest-out/sema2-growth)
   vtest_suite(cxx-include-guard "x86;vtest;fast" cxx-include-guard -d ${OUT}/vtest-out/cxx-include-guard)
   vtest_suite(vas-obj "x86;vtest;fast" vas-obj -d ${OUT}/vtest-out/vas-obj)
+  vtest_suite(vas-obj-wasm "x86;vtest;fast" vas-obj-wasm)
   vtest_suite(pic "x86;vtest;fast" pic -d ${OUT}/vtest-out/pic)
   vtest_suite(bflayout "x86;vtest;fast" bflayout -d ${OUT}/vtest-out/bflayout)
   vtest_suite(ldconst "x86;vtest;fast" ldconst -d ${OUT}/vtest-out/ldconst)
@@ -566,6 +581,7 @@ if(vtest_dep)
   endif()
   vtest_suite(vlink-bad "x86;vtest;fast" vlink-bad -d ${OUT}/vtest-out/vlink-bad)
   vtest_suite(vlink-pe-bad "x86;vtest;fast" vlink-pe-bad -d ${OUT}/vtest-out/vlink-pe-bad)
+  vtest_suite(vlink-wasm "x86;vtest;fast" vlink-wasm)
   vtest_suite(embed-search "x86;vtest;fast" embed-search -d ${OUT}/vtest-out/embed-search)
   vtest_suite(cfi "x86;vtest;fast" cfi -d ${OUT}/vtest-out/cfi)
   vtest_suite(dwarf "x86;vtest;fast" dwarf -d ${OUT}/vtest-out/dwarf)
@@ -627,6 +643,13 @@ if(vtest_dep)
     endif()
     vtest_suite(${suite} "vir;vtest;fast" ${suite} -d ${OUT}/vtest-out/${suite})
   endforeach()
+  # the wasm targets' test runtime (doc/PLAN-wasm.md W3): the emscripten sysroot, vtest's link line and the node
+  # launcher on objects clang compiled once (src/test/wasm-runtime); without work/emscripten and work/node
+  # (src/scripts/fetch-testsuites.sh emscripten node) its cases are dropped with that reason.
+  if(NOT MSVC)
+    vtest_suite(wasm-runtime "wasm;vtest;fast" wasm-runtime)
+    vcc_test_properties(wasm-runtime PROPERTIES SKIP_REGULAR_EXPRESSION "no case collected")
+  endif()
 endif()
 # register allocation (SPEC-vir.md 15): viralloc on each src/test/vir-alloc/*.vir, which holds the expected
 # output and the `; SWEEP` of register counts it checks (was src/scripts/vir-alloc.py's test mode)

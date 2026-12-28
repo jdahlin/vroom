@@ -1,3 +1,4 @@
+//% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32
 /* cxx-run-flags: -std=c++20 */
 // [lex.string]: string-literals of each encoding-prefix, their pieces
 // concatenated, as arguments, operands and the values of static pointers;

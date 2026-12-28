@@ -1,3 +1,4 @@
+//% skip when=os:emscripten why=WebAssembly has no _Float16 or __bf16 (clang refuses them)
 // std: c++20
 /* [ext:clang_fp_eval_method] where _Float16 and __bf16 arithmetic is rounded:
    a hash of many results, clang's (arm64's differs where _Float16 keeps no

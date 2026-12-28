@@ -45,9 +45,16 @@ void collect_tcc(const Host &h, const Options &o, Collected *out)
         free(source);
         if (!runs)
             continue;
+        char *expectation = text_format("%s/%s.vcc.expect", dir, stem);
+        if (expect_arch) { /* NAME.vcc.wasm64.expect */
+            char *own =
+                text_format("%s/%s.vcc.%s.expect", dir, stem, expect_arch);
+            if (file_exists(own))
+                expectation = own;
+        }
         Test &test =
             collector.test(stem).source(path).native({}, true).expectation(
-                text_format("%s/%s.vcc.expect", dir, stem));
+                expectation);
         if (!strncmp(stem, "76_dollars", 10))
             test.native_flag("-fdollars-in-identifiers");
         test.xfail(spec, h, o);

@@ -203,7 +203,7 @@ VPRIV int x64_treg(CodegenContext *e)
                          "x86-64: expression too complex (out of registers)");
 }
 
-VPRIV bool x64_target_has_no_simd(CodegenContext *e)
+VPRIV bool x64_target_has_feature(CodegenContext *e, unsigned feature)
 {
     uint32_t fn = 0;
     if (e->walk_state->inline_call) {
@@ -211,8 +211,18 @@ VPRIV bool x64_target_has_no_simd(CodegenContext *e)
     } else {
         fn = e->walk_state->function_symbol;
     }
-    return !x86_feature_has(cc::x86_features_get(e->compile_context, fn),
-                            X86_FEATURE_SSE2);
+    return x86_feature_has(cc::x86_features_get(e->compile_context, fn),
+                           feature);
+}
+
+VPRIV bool x64_target_has_no_simd(CodegenContext *e)
+{
+    return !x64_target_has_feature(e, X86_FEATURE_SSE2);
+}
+
+VPRIV bool x64_target_has_no_x87(CodegenContext *e)
+{
+    return !x64_target_has_feature(e, X86_FEATURE_X87);
 }
 
 VPRIV void x64_nofp(CodegenContext *e)

@@ -1,3 +1,4 @@
+//% skip when=os:emscripten why=WebAssembly has no _Float16 or __bf16 (clang refuses them)
 /* __bf16 and _Float16 constants through __builtin_bit_cast: evaluated,
    folded and lowered bit for bit as clang's (Highway's bfloat16_t) */
 extern "C" int printf(const char *, ...);

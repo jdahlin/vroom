@@ -157,7 +157,7 @@ Optional<Evaluator::HeldAddress> Evaluator::held_address(Expression e)
 {
     auto is_word = [&](Type type) {
         return (type.as_pointer() || type.is_integral()) &&
-               context.layout(type)->size == 8;
+               context.layout(type)->size == context.pointer_layout().size;
     };
     HeldAddress held{.pointer = e};
     bool as_integer = false;

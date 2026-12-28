@@ -14,6 +14,8 @@
  * function only.  Called per TU on the job's thread, which may itself be one of the shared pool's.
  * Environment: VCC_EMIT_REPEAT=N generates N times for profiling.
  */
+#include "arch/wasm/as/wasmas.h"
+#include "arch/wasm/features.h"
 #include "port/jump.h"
 #include "port/path.h"
 #include "port/clock.h"
@@ -38,6 +40,31 @@
 #include "port/cpu.h"
 namespace codegen
 {
+
+/* WebAssembly: what ends a unit, as clang: the features the code may use, in
+   the target_features section the linker checks objects against */
+static void wasm_unit_tail_append(cc::Unit *c, common::Buffer *tail)
+{
+    /* (of the target, not an option of the unit's) */
+    const bool is_wide = c->o->target == pp::PpWasm64;
+    uint32_t count = is_wide;
+
+    for (const auto &feature : ::wasm::feature_names)
+        if (c->o->wasm_features & feature.bit)
+            count++;
+    common::buffer_format_append(
+        tail,
+        "\t.section\t.custom_section.target_features,\"\",@\n\t.int8\t%u\n",
+        count);
+    for (const auto &feature : ::wasm::feature_names)
+        if (c->o->wasm_features & feature.bit)
+            common::buffer_format_append(
+                tail, "\t.int8\t43\n\t.int8\t%u\n\t.ascii\t\"%s\"\n",
+                static_cast<unsigned>(strlen(feature.name)), feature.name);
+    if (is_wide)
+        common::vtext_string_append(
+            tail, "\t.int8\t43\n\t.int8\t8\n\t.ascii\t\"memory64\"\n");
+}
 
 VPRIV void *codegen_memory_reserve(size_t n)
 {
@@ -842,6 +869,9 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
     unit.record_statistics = getenv("VCC_REC_STATS") != nullptr;
     unit.cleanups_disabled = getenv("VCC_NOOPT") != nullptr;
     unit.object_text = getenv("VCC_OBJ_TEXT") != nullptr;
+    /* WebAssembly: the lowering writes text, arch/wasm/as assembles it */
+    if (CODEGEN_IS_WASM(c))
+        unit.object_text = true;
     /* -g: the line table is the assembler's, from the printer's .loc */
     if (o->debug && !CODEGEN_IS_X64(c))
         unit.object_text = true;
@@ -962,6 +992,12 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
                   "0x0\n\t.long\t4\n\t.long\t16\n"
                   "\t.long\t5\n\t.asciz\t\"GNU\"\n\t.long\t3221225474\n\t."
                   "long\t4\n\t.long\t1\n\t.p2align\t3, 0x0\n\t.text\n");
+    else if (c->o->target == pp::PpWasm32)
+        common::vtext_string_append(&hdr,
+                                    "\t.globaltype\t__stack_pointer, i32\n");
+    else if (CODEGEN_IS_WASM(c))
+        common::vtext_string_append(&hdr,
+                                    "\t.globaltype\t__stack_pointer, i64\n");
     else
         common::vtext_string_append(&hdr, "\t.text\n");
     bool dbg = o->debug;
@@ -1144,7 +1180,9 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
             free(unit.debug_frames[i]);
         }
         free(unit.debug_frames);
-        if (CODEGEN_IS_WIN64(c))
+        if (CODEGEN_IS_WASM(c))
+            wasm_unit_tail_append(c, &tail);
+        else if (CODEGEN_IS_WIN64(c))
             win64_tail(c, &tail, unit.refptr,
                        std::atomic_load_explicit(&unit.stack_guard_refptr,
                                                  std::memory_order_relaxed));
@@ -1188,10 +1226,27 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
                     common::vtext_append(&all,
                                          static_cast<const char *>(entry.data),
                                          entry.length);
-                if (codegen_object_target_set(c, o->obj),
-                    as::dwarf_version_set(o->as, o->dbg_version),
-                    as::debug_directory_set(o->as, nullptr),
-                    as::run(o->as, o->obj, all.p, all.n, "<vcc>", &msg)) {
+                if (CODEGEN_IS_WASM(c)) {
+                    std::array<char, 256> error = {};
+                    ::wasm::AssembleOptions options;
+                    options.wasm32 = c->o->target == pp::PpWasm32;
+                    options.emscripten = c->o->emscripten != 0;
+                    options.mvp_call_indirect =
+                        !(c->o->wasm_features &
+                          (::wasm::FeatureReferenceTypes |
+                           ::wasm::FeatureCallIndirectOverlong));
+                    if (::wasm::assemble_with(
+                            all.p, all.n, options, o->wasm_object,
+                            o->wasm_object_size, error.data(), error.size())) {
+                        codegen_assembler_error_report(c, "assembler: %s",
+                                                       error.data());
+                        unit.errors++;
+                    }
+                } else if (codegen_object_target_set(c, o->obj),
+                           as::dwarf_version_set(o->as, o->dbg_version),
+                           as::debug_directory_set(o->as, nullptr),
+                           as::run(o->as, o->obj, all.p, all.n, "<vcc>",
+                                   &msg)) {
                     codegen_assembler_error_report(c, "assembler: %s", msg);
                     unit.errors++;
                 }

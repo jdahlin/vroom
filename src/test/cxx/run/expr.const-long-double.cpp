@@ -41,8 +41,8 @@ static_assert(minus_third == -third && __builtin_fabsl(minus_third) == third);
 static_assert(__builtin_copysignl(0.1L, -1) == -0.1L);
 static_assert((int)(-12.7L) == -12 && (int)(0.1L * 1000) == 100);
 #if __LDBL_MANT_DIG__ > 53
-static_assert((unsigned long)18446744073709551615.0L == ~0UL);
-static_assert((long double)~0UL == 18446744073709551615.0L);
+static_assert((unsigned long long)18446744073709551615.0L == ~0ULL);
+static_assert((long double)~0ULL == 18446744073709551615.0L);
 #endif
 
 int main()

@@ -8,6 +8,9 @@
 #include "../walk/proto.h"
 #include "codegen/gen.h"
 #include "builder.h"
+#include "arch/wasm/features.h"
+#include "arch/wasm/vector-operators.h"
+#include "../../arch/x64/codegen/x64-internal.h"
 namespace codegen
 {
 
@@ -51,6 +54,31 @@ VPRIV int virbuild_atomic(CodegenContext *e, int op, int size, int rp, int rv,
     if (size < 4) /* (the narrow value zero-extended, as the hardware's) */
         virbuild_ext(e, r, size, false);
     return r;
+}
+
+VPRIV int virbuild_atomic_bits(CodegenContext *e, int operation, int size,
+                               int rp, int rv)
+{
+    const cc::Unit *c = e->compile_context;
+    if (!CODEGEN_IS_WASM(c) || !(c->o->wasm_features & ::wasm::FeatureAtomics))
+        return -1;
+    ::wasm::AtomicBits bits = ::wasm::AtomicBits::And;
+    if (operation == lex::LexTokenPipe)
+        bits = ::wasm::AtomicBits::Or;
+    else if (operation == lex::LexTokenCaret)
+        bits = ::wasm::AtomicBits::Xor;
+    vir::Type type = vir::Type::I32;
+    if (size == 8)
+        type = vir::Type::I64;
+    const uint32_t address = virbuild_register_read(e, rp, vir::Type::Ptr);
+    const uint32_t value = virbuild_register_read(e, rv, type);
+    const uint32_t row =
+        ::wasm::atomic_bits_row(bits, static_cast<uint32_t>(size));
+    const int result = virbuild_treg(e);
+    virbuild_register_write(e, result,
+                            virbuild_insn_append(e, vir::Op::Wasmeffect, type,
+                                                 row, address, value, value));
+    return result;
 }
 
 VPRIV int virbuild_tlsaddr(CodegenContext *e, uint32_t ref, int model)
@@ -386,6 +414,20 @@ gen::Passing virbuild_va_passing(CodegenContext *e, cc::AstQualifiedType t)
         }
         return p;
     }
+    if (CODEGEN_IS_WASM(c)) {
+        WalkArgument a;
+
+        virbuild_classify(e, t, &a, true);
+        p.size = a.size;
+        p.align = std::max(a.align, 1U);
+        if (a.is_in_memory) {
+            p.kind = gen::Passing::Kind::Memory;
+        } else if (a.size) {
+            p.pieces = 1;
+            p.classes[0] = vir::VirClassInt;
+        }
+        return p;
+    }
     bool apple = CODEGEN_IS_DARWIN(c);
 
     if (!apple && codegen_type_is_bool_vector(c, t) &&
@@ -590,11 +632,26 @@ VPRIV void virbuild_trap(CodegenContext *e)
     virbuild_block_terminate(e, vir::Op::Trap, 0, 0, 0, 0);
 }
 
-/* FLT_ROUNDS from FPCR.RMode, as clang: (fpcr + (1 << 22)) >> 22 & 3 (arm64) */
-VPRIV CodegenValue virbuild_flt_rounds(CodegenContext *e)
+static CodegenValue integer_result(CodegenContext *e, uint32_t value)
 {
-    if (CODEGEN_IS_X64(e->compile_context))
-        virbuild_fail(e, VIRBUILD_FAILURE(emitter_error));
+    int r = virbuild_treg(e);
+    virbuild_register_write(e, r, value);
+    return VCC_LITERAL(CodegenValue, .kind = CodegenValueRegister,
+                       .register_number = (uint8_t)r);
+}
+
+/* FLT_ROUNDS from FPCR.RMode, as clang: (fpcr + (1 << 22)) >> 22 & 3 (arm64);
+   to nearest on WebAssembly, which has no other */
+VPRIV CodegenValue virbuild_flt_rounds(CodegenContext *e, uint32_t n)
+{
+    if (CODEGEN_IS_WASM(e->compile_context))
+        return codegen_value_constant(1);
+    if (CODEGEN_IS_X64(e->compile_context)) {
+        /* (as clang: -mgeneral-regs-only has no control word to read) */
+        if (x64_target_has_no_x87(e))
+            return codegen_value_constant(1);
+        return integer_result(e, virbuild_x86_rounding_mode(e, n));
+    }
     uint32_t x =
         virbuild_insn_append(e, vir::Op::Fpcontrol, vir::Type::I64, 0, 0, 0, 0);
     x = virbuild_insn_append(
@@ -607,10 +664,7 @@ VPRIV CodegenValue virbuild_flt_rounds(CodegenContext *e)
     x = virbuild_insn_append(e, vir::Op::And, vir::Type::I32, 0, x,
                              virbuild_constant_integer(e, vir::Type::I32, 3),
                              0);
-    int r = virbuild_treg(e);
-    virbuild_register_write(e, r, x);
-    return VCC_LITERAL(CodegenValue, .kind = CodegenValueRegister,
-                       .register_number = (uint8_t)r);
+    return integer_result(e, x);
 }
 
 VPRIV void virbuild_hint(CodegenContext *e, uint32_t word)

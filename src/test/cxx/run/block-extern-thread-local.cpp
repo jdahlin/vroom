@@ -1,3 +1,4 @@
+//% skip when=os:emscripten why=starts a thread, which a module built without -pthread cannot
 /* cxx-run-requires: os!=windows */
 // std: c++20
 /* [basic.link]/6: a block's extern declaration names the thread_local

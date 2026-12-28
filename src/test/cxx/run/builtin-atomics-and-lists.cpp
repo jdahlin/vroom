@@ -134,7 +134,7 @@ int main()
     integer<signed char>(100, 7);
     integer<unsigned short>(65000, 700);
     integer<int>(-9, 3);
-    integer<Word>(Word(1) << 40, 12345);
+    integer<Word>(Word(1) << (sizeof(Word) * 8 - 24), 12345);
     others();
     printf("%d\n", listed(4, 1, 2, 3, 4));
     Large large = {1, 2, 3};

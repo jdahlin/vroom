@@ -1,3 +1,4 @@
+//% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32
 /* [expr.const]/11, [temp.inst]/4, [class.prop]: a constexpr member function of a
    class template specialization named as a base is evaluated where a
    constant needs it, though its body waits for the end of the translation

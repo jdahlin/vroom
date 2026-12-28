@@ -1,3 +1,4 @@
+/*% skip when=os:emscripten why=its main has one parameter, which neither clang nor the C library calls */
 /* { dg-require-alias "" } */
 int a = 1;
 extern int b __attribute__ ((alias ("a")));

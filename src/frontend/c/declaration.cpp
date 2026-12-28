@@ -357,10 +357,12 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
         } else {
             c->syms[s].tdef = 0;
         }
-        if (at.depr) [[unlikely]] { /* only what a typedef's use needs */
+        if (at.depr || at.unused || at.used)
+            [[unlikely]] { /* only what a typedef's use needs */
             Attrs da = {};
 
             da.depr = at.depr, da.deprmsg = at.deprmsg;
+            da.unused = at.unused, da.used = at.used;
             cc::attribute_apply_symbol(c, &c->syms[s], &da);
         }
         cc::symbol_bind(c, s);

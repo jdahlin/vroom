@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include "port/fd.h"
+#include "arch/wasm/as/wasmas.h"
 #include "as/as.h"
 #include "common/cmdlib.h"
 #include "port/command-line-help.h"
@@ -183,6 +184,8 @@ int main(int argc, char **argv)
     as::Context *a = as::as_new();
     obj::ElfObj *o = obj::elf_new();
     int macho = 0;
+    bool wasm = false;
+    wasm::AssembleOptions wasm_options;
     for (int i = 1; i < argc; i++) {
         int option =
             common::cmdlib_match(vasm_options, argc - i, argv + i, &value);
@@ -204,8 +207,10 @@ int main(int argc, char **argv)
                  !value[1])
             as::dwarf_version_set(a, value[0] - '0');
         else if (option == OptTarget && !strncmp(value, "wasm", 4)) {
-            fprintf(stderr, "vasm: error: unsupported target '%s'\n", value);
-            return 1;
+            /* LLVM's wasm syntax to a wasm object (arch/wasm/as) */
+            wasm = true;
+            wasm_options.wasm32 = !strncmp(value, "wasm32", 6);
+            wasm_options.emscripten = strstr(value, "emscripten") != nullptr;
         } else if (option == OptTarget && !strncmp(value, "x86_64", 6)) {
             obj::elf_set_machine(o, obj::EmX8664);
             if (strstr(argv[i], "mingw") ||
@@ -220,15 +225,35 @@ int main(int argc, char **argv)
             in = argv[i];
     }
     if (!in) {
-        fprintf(stderr, "usage: vasm "
-                        "[--target=arm64-apple-macos|x86_64-linux-"
-                        "gnu|x86_64-w64-mingw32] [-g [-dwarf-debug-producer "
-                        "S]] [-gdwarf-N] [-o out.o] in.s\n");
+        fprintf(
+            stderr,
+            "usage: vasm "
+            "[--target=wasm32-...|wasm64-...|arm64-apple-macos|x86_64-linux-"
+            "gnu|x86_64-w64-mingw32] [-g [-dwarf-debug-producer "
+            "S]] [-gdwarf-N] [-o out.o] in.s\n");
         return 2;
     }
     size_t n{};
     const char *p = vasm_file_map(in, &n);
     const char *msg{};
+    if (wasm) {
+        uint8_t *object{};
+        size_t object_size{};
+        std::array<char, 512> error{};
+        if (wasm::assemble_with(p, n, wasm_options, &object, &object_size,
+                                error.data(), error.size())) {
+            fprintf(stderr, "%s: %s\n", in, error.data());
+            return 1;
+        }
+        FILE *f = fopen(out, "wb");
+        if (!f || fwrite(object, 1, object_size, f) != object_size ||
+            fclose(f)) {
+            perror(out);
+            return 1;
+        }
+        free(object);
+        return 0;
+    }
     if (macho) {
         /* Apple's dialect, as v++ -c for a Darwin target: back to ours, then the Mach-O writer */
         size_t dn{};

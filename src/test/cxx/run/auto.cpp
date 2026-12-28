@@ -1,3 +1,4 @@
+//% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32
 // auto in variable declarations: [dcl.spec.auto]/4 and /7,
 // [dcl.type.auto.deduct]/2 and /4 (deduction as from a call), with
 // cv-qualifiers, pointers, references, forwarding references, arrays and

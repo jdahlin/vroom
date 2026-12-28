@@ -1,3 +1,4 @@
+//% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32
 /* [ext.gnu] __null: a null pointer constant of type long, a literal that is no
    decl-specifier (libc++'s PTHREAD_MUTEX_INITIALIZER) */
 struct pair_of_pointers {

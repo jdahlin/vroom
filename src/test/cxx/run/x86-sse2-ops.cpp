@@ -1,3 +1,4 @@
+//% skip when=os:emscripten why=prints what only x86-64 has
 /* [ext:gnu_vector_size] more of <emmintrin.h> on x86-64: saturating adds
    and subtracts, shifts (by constants and by counts at and past the lane
    width), shuffles, byte shifts, conversions, lane access and streaming

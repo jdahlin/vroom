@@ -242,9 +242,8 @@ bool Evaluator::aggregate(ConstantAddress place, Class c, Expression init,
             Type type = element->member->type();
             uint64_t bytes = init.argument(1).value().low *
                              context.layout(type.as_pointer()->pointee())->size;
-            uint64_t begin = 0;
-            memcpy(&begin, view(first)->bytes, sizeof begin);
-            ConstantAddress end = ConstantAddress::from_value(begin);
+            ConstantAddress end = ConstantAddress::from_value(
+                memory.address_at(view(first)->bytes));
             if (bytes)
                 end = end.at_offset(static_cast<uint32_t>(end.offset() + bytes),
                                     true);
@@ -709,8 +708,8 @@ void Evaluator::set_virtual_tables(ConstantAddress place, Class c,
         uint64_t table =
             ConstantAddress::of_virtual_table(most_derived.index(), offset)
                 .value();
-        memcpy(in->bytes + place.offset(), &table, sizeof table);
-        memset(in->mask + place.offset(), 0xff, sizeof table);
+        memory.hold_address(in->bytes + place.offset(), table);
+        memset(in->mask + place.offset(), 0xff, memory.address_bytes());
     }
     for (BaseClass base : c.bases()) {
         auto by = static_cast<uint32_t>(base.offset);

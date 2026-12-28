@@ -694,6 +694,12 @@ static uint32_t parse_group(vir::ParseState *p, uint32_t *w1)
                 VIR_PARSE_ERROR(p, vir::parse_token_current(p),
                                 "expected ':' after pad");
             flags = vir::GROUP_SECOND_WORD;
+        } else if (vir::parse_token_is_identifier(t, "simd")) {
+            p->position++;
+            if (!vir::parse_punctuation_accept(p, ':'))
+                VIR_PARSE_ERROR(p, vir::parse_token_current(p),
+                                "expected ':' after simd");
+            flags = vir::GROUP_SIMD;
         }
         for (;;) {
             vir::ParseToken *pt = vir::parse_token_current(p);
@@ -710,6 +716,8 @@ static uint32_t parse_group(vir::ParseState *p, uint32_t *w1)
                 c = vir::VirClassV512;
             } else if (vir::parse_token_is_identifier(pt, "f64")) {
                 c = vir::VirClassF64;
+            } else if (vir::parse_token_is_identifier(pt, "externref")) {
+                c = vir::VirClassExternref;
             } else {
                 c = 0;
             }
@@ -1338,6 +1346,16 @@ static void parse_flags(vir::ParseState *p, vir::Insn *in)
                 p->position++;
                 continue;
             }
+        }
+        if (in->op == vir::Op::Wasmeffect &&
+            vir::parse_token_is_identifier(t, "row")) {
+            p->position++;
+            vir::ParseToken *at = vir::parse_token_current(p);
+            const uint64_t row = vir::parse_integer_expect(p, false, nullptr);
+            if (row > 0xff)
+                VIR_PARSE_ERROR(p, at, "no such row");
+            in->flags = static_cast<uint16_t>(row);
+            continue;
         }
         if (vir::parse_token_is_identifier(t, "tag")) {
             uint32_t v = 0;

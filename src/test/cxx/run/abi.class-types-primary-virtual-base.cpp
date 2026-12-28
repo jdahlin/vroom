@@ -1,3 +1,4 @@
+//% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32
 // [abi:class-types] I: a nearly empty virtual base is the primary base of
 // the class and shares its virtual table pointer: sizes, offsets, calls
 // through the virtual base and the vtables of classes derived from it.

@@ -65,8 +65,8 @@ __attribute__((noinline)) void ints(u *r, const u *p, u k)
     r[3] = ((p[3] ^ k) + (p[3] << 7)) & 0xff;
 }
 
-__attribute__((noinline)) void longs(unsigned long *r, const unsigned long *p,
-                                     unsigned long k, int i)
+__attribute__((noinline)) void longs(unsigned long long *r, const unsigned long long *p,
+                                     unsigned long long k, int i)
 {
     r[i - 1] = ((p[i - 1] + k) ^ p[i - 1]) - 5;
     r[i] = ((p[i] + k) ^ p[i]) - 7;
@@ -81,13 +81,13 @@ int main(void)
         double d[16];
         float f[16];
         u w[16];
-        unsigned long l[16];
+        unsigned long long l[16];
 
         for (int i = 0; i < 16; i++) {
             d[i] = i * 1.25 + 3;
             f[i] = (float)i * 0.5f + 2;
             w[i] = (u)i * 0x9e3779b9u;
-            l[i] = (unsigned long)i * 0x9e3779b97f4a7c15ul;
+            l[i] = (unsigned long long)i * 0x9e3779b97f4a7c15ul;
         }
         const int k = apart[n];
         printf("%a %a\n", sum(1, d + k, 0.75), quotients(2, d[k], d[1], d[2]));
@@ -100,7 +100,7 @@ int main(void)
         longs(l + k, l, 99, 1);
         longs(l, l + k, 11, 3);
         for (int i = 0; i < 16; i++)
-            printf("%a %a %x %lx\n", d[i], f[i], w[i], l[i]);
+            printf("%a %a %x %llx\n", d[i], f[i], w[i], l[i]);
     }
     return 0;
 }

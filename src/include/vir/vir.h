@@ -63,8 +63,10 @@ enum class Type : uint8_t {
               and, or, xor, select, block parameters, asm and proj results) */
     I64x4, /* 256 bits, x86-64 with AVX2: load, store, block parameters and the x86 operation */
     I64x8, /* 512 bits, x86-64 with AVX-512BW: as I64X4 */
+    Externref, /* WebAssembly's reference to a value of the host's: load and store of a whole slot, param, call,
+                  ret, block parameters, `wasm` */
 };
-inline constexpr uint32_t type_count = 14;
+inline constexpr uint32_t type_count = 15;
 /* a pair of types as one switch label */
 inline constexpr uint32_t type_pair(vir::Type a, vir::Type b)
 {
@@ -281,6 +283,10 @@ enum class Op : uint8_t {
         123, /* x86-64: the lanes of the vector at a that the bits of c name, b's in the others */
     X86MaskStore =
         124, /* x86-64: the lanes of b that the bits of c name, stored at a */
+    Wasm =
+        125, /* WebAssembly with simd128: the instruction c names (arch/wasm/vector-operators.h) */
+    Wasmeffect =
+        126, /* WebAssembly: ... that traps or has an effect, or has three operands; the flags name it */
     TargetFirst = 128, /* 128-255: target instructions introduced by lowering */
 };
 inline constexpr uint32_t op_count = 256;
@@ -308,6 +314,9 @@ inline constexpr uint32_t GROUP_X87 = 2;
 /* bit 2: the only piece is the second word of the object, whose first is
    padding (x86-64 System V: no class): where it is on the stack */
 inline constexpr uint32_t GROUP_SECOND_WORD = 4;
+/* bit 3: WebAssembly with simd128: the only piece is a vector, one v128 (a
+   v128 piece without this flag is two i64) */
+inline constexpr uint32_t GROUP_SIMD = 8;
 /* an x87 instruction's operation and its condition or width (bits 8-11) */
 inline constexpr vir::X87Op x87_code(uint32_t c)
 {
@@ -444,8 +453,20 @@ enum {
     VirFunctionFlagEh =
         128 /* has a personality routine (personality): may invoke, have landing pads, resume (8.8) */
 };
-enum class Target : uint32_t { None, X8664linux, A64Linux, A64Darwin };
-inline constexpr uint32_t target_count = 4;
+enum class Target : uint32_t {
+    None,
+    X8664linux,
+    A64Linux,
+    A64Darwin,
+    Wasm32,
+    Wasm64
+};
+inline constexpr uint32_t target_count = 6;
+/* WebAssembly: no registers (a value is a local), structured control flow */
+constexpr bool target_is_wasm(Target target)
+{
+    return target == Target::Wasm32 || target == Target::Wasm64;
+}
 
 #define VIR_BLOCK_NONE 0xffffffffu
 
@@ -768,7 +789,8 @@ enum {
        __m128, __m256, __m512) */
     VirClassV128,
     VirClassV256,
-    VirClassV512
+    VirClassV512,
+    VirClassExternref
 }; /* piece classes; 0 is an unused slot */
 #define VIR_GROUP_KIND(w0) ((w0) & 15)
 #define VIR_GROUP_PIECE_COUNT(w0) (((w0) >> 4) & 15)
@@ -837,6 +859,7 @@ enum { // NOLINT(readability-enum-initial-value)
     VirTypeMaskI16x8 = vir::type_bit(vir::Type::I16x8),
     VirTypeMaskI64x4 = vir::type_bit(vir::Type::I64x4),
     VirTypeMaskI64x8 = vir::type_bit(vir::Type::I64x8),
+    VirTypeMaskExternref = vir::type_bit(vir::Type::Externref),
     VirTypeMaskWide = vir::VirTypeMaskI64x4 | vir::VirTypeMaskI64x8,
     VirTypeMaskVi = vir::VirTypeMaskI32x4 | vir::VirTypeMaskI64x2,
     VirTypeMaskVf = vir::VirTypeMaskF32x4 | vir::VirTypeMaskF64x2,

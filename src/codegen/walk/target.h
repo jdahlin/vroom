@@ -6,8 +6,8 @@
 #define VCC_CODEGEN_WALK_TARGET_H
 namespace codegen
 {
-/* __builtin_flt_rounds: VIR's only (the direct emitters lower it themselves) */
-VPRIV CodegenValue virbuild_flt_rounds(CodegenContext *e);
+/* __builtin_flt_rounds, the call n */
+VPRIV CodegenValue virbuild_flt_rounds(CodegenContext *e, uint32_t n);
 /* arm64's hint and barrier builtins: the instruction word */
 VPRIV void virbuild_hint(CodegenContext *e, uint32_t word);
 
@@ -91,8 +91,12 @@ struct VirbuildWalkTarget {
     static constexpr auto op_variadic_start = &virbuild_variadic_start;
     static constexpr auto op_vector_operation = &virbuild_vector_operation;
     static constexpr auto op_vector_shuffle = &virbuild_vector_shuffle;
+    static constexpr auto op_vector_pick = &virbuild_vector_pick;
     static constexpr auto op_vector_choice = &virbuild_vector_choice;
     static constexpr auto op_vector_convert = &virbuild_vector_convert;
+    static constexpr auto op_wasm_builtin = &virbuild_wasm_builtin;
+    static constexpr auto op_atomic_bits = &virbuild_atomic_bits;
+    static constexpr auto op_wasm_function_test = &virbuild_wasm_function_test;
     static constexpr auto op_wbin = &virbuild_wbin;
     static constexpr auto op_wbitint = &virbuild_wbitint;
     static constexpr auto op_wcmp = &virbuild_wcmp;

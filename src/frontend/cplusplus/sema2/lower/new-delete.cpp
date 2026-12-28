@@ -25,11 +25,6 @@ static Place word_at(Value address)
     return {.address = address, .scalar = Scalar::I64, .align = 8};
 }
 
-static Place pointer_at(Value address)
-{
-    return {.address = address, .scalar = Scalar::Ptr, .align = 8};
-}
-
 static Value word(uint64_t value, FunctionBuilder &b)
 {
     return b.integer(vir::Type::I64, static_cast<int64_t>(value));
@@ -61,7 +56,7 @@ static Elements elements_of(Type type)
    the room; Microsoft's: the count, then the room */
 uint64_t Lowering::cookie_bytes(Type element) const
 {
-    uint64_t least = 8;
+    uint64_t least = word_bytes();
     if (back_end.target() == vir::Target::A64Darwin)
         least = 16;
     return std::max<uint64_t>(least, context.layout(element)->alignment);
@@ -74,7 +69,7 @@ Value Lowering::cookie_count(Value elements, uint64_t cookie,
         return b.offset(elements, 8 - static_cast<int64_t>(cookie));
     if (context.microsoft_layout())
         return b.offset(elements, -static_cast<int64_t>(cookie));
-    return b.offset(elements, int64_t{-8});
+    return b.offset(elements, -int64_t{word_bytes()});
 }
 
 Value Lowering::call_with(Function f, const OwnedArray<Value> &given,
@@ -97,6 +92,8 @@ Value Lowering::call_with(Function f, const OwnedArray<Value> &given,
         if (passed.aggregate)
             append_pieces(given[i], shape.parameters[i].type, passed, pieces,
                           b);
+        else if (codegen::gen::scalar_size(passed.scalar) == 4)
+            pieces.append(b.to_piece(to_word(given[i], b), passed.scalar));
         else
             pieces.append(b.to_piece(given[i], passed.scalar));
     }
@@ -203,7 +200,9 @@ Value Lowering::array_bytes(Value count, uint64_t element, uint64_t cookie,
     if (element == 1 && !cookie && !least)
         return count;
     Place size = word_at(b.slot(8, 8));
-    b.store(size, word(UINT64_MAX, b));
+    /* (size_t's greatest value) */
+    uint64_t greatest = UINT64_MAX >> (64 - 8 * word_bytes());
+    b.store(size, word(greatest, b));
     BlockLabel fits = b.label();
     BlockLabel done_ = b.label();
     /* ([expr.new]/9: a bound too small for the clauses is erroneous too) */
@@ -214,9 +213,9 @@ Value Lowering::array_bytes(Value count, uint64_t element, uint64_t cookie,
         b.place(holds);
     }
     /* ([ext:gnu_zero_length_array]: elements of no bytes fit any count) */
-    uint64_t most = UINT64_MAX;
+    uint64_t most = greatest;
     if (element)
-        most = (UINT64_MAX - cookie) / element;
+        most = (greatest - cookie) / element;
     b.branch_if(b.compare(Compare::Gt, count, word(most, b), false), done_,
                 fits);
     b.place(fits);
@@ -260,7 +259,7 @@ void Lowering::initialize_new_array(Expression e, Value first, Value count,
                  false, false);
     Value end = b.offset(first, bytes);
     Value cursor = b.slot(8, 8);
-    b.store(pointer_at(cursor), first);
+    b.store(pointer_place(cursor), first);
     uint32_t mark = live.size();
     if (!trivially_destructible(element)) {
         LiveObject made{.of = innermost,
@@ -282,7 +281,7 @@ void Lowering::initialize_new_array(Expression e, Value first, Value count,
         initializer->kind() == ExpressionKind::Aggregate) {
         uint32_t clauses = initializer->argument_count() - 1;
         for (uint32_t i = 0; i < clauses; i++) {
-            Value current = b.load(pointer_at(cursor));
+            Value current = b.load(pointer_place(cursor));
             uint32_t inner = live.size();
             Expression clause = initializer->argument(i);
             uint64_t step = size;
@@ -293,7 +292,7 @@ void Lowering::initialize_new_array(Expression e, Value first, Value count,
                 initialize(element, clause, current, false, b);
             }
             end_full_expression(inner, b);
-            b.store(pointer_at(cursor),
+            b.store(pointer_place(cursor),
                     b.offset(current, static_cast<int64_t>(step)));
         }
         initializer = initializer->argument(clauses);
@@ -303,7 +302,7 @@ void Lowering::initialize_new_array(Expression e, Value first, Value count,
     BlockLabel done_ = b.label();
     b.branch(test);
     b.place(test);
-    Value current = b.load(pointer_at(cursor));
+    Value current = b.load(pointer_place(cursor));
     b.branch_if(b.compare(Compare::Ne, current, end, false), body, done_);
     b.place(body);
     uint32_t inner = live.size();
@@ -312,7 +311,8 @@ void Lowering::initialize_new_array(Expression e, Value first, Value count,
     else
         default_initialize(element, current, b);
     end_full_expression(inner, b);
-    b.store(pointer_at(cursor), b.offset(current, static_cast<int64_t>(size)));
+    b.store(pointer_place(cursor),
+            b.offset(current, static_cast<int64_t>(size)));
     b.branch(test);
     b.place(done_);
     live.resize(mark);
@@ -331,7 +331,7 @@ Value Lowering::new_expression(Expression e, FunctionBuilder &b)
     Optional<Value> count;
     Value size = word(context.layout(allocated)->size, b);
     if (auto bound = e.element_count()) {
-        count = expression(*bound, b);
+        count = from_word(expression(*bound, b), false, b);
         uint64_t least = 0;
         if (auto listed = e.object_initializer();
             listed && listed->type().as_array() &&
@@ -363,7 +363,7 @@ Value Lowering::new_expression(Expression e, FunctionBuilder &b)
                            freed && form.placement_deallocation, b);
     if (failed)
         return storage;
-    Place result = pointer_at(b.slot(8, 8));
+    Place result = pointer_place(b.slot(8, 8));
     b.store(result, storage);
     /* [expr.new]/23: a null result of a non-throwing allocation function
        is the new-expression's */
@@ -399,7 +399,7 @@ Value Lowering::new_expression(Expression e, FunctionBuilder &b)
         if (back_end.target() == vir::Target::A64Darwin)
             b.store(word_at(b.offset(first, -static_cast<int64_t>(cookie))),
                     word(layout.size, b));
-        b.store(word_at(cookie_count(first, cookie, b)), *count);
+        store_word(cookie_count(first, cookie, b), *count, b);
         b.store(result, first);
     }
     auto initializer = e.object_initializer();
@@ -441,8 +441,9 @@ void Lowering::destroy_virtually(Class c, bool deleting, Value at,
     }
     uint32_t place =
         *c.virtual_destructor_slot() + static_cast<uint32_t>(deleting);
-    Value entry = b.offset(b.load(pointer_at(at)), int64_t{8} * place);
-    call_destructor(b.load(pointer_at(entry)), deleting, at,
+    Value entry =
+        b.offset(b.load(pointer_place(at)), int64_t{word_bytes()} * place);
+    call_destructor(b.load(pointer_place(entry)), deleting, at,
                     destruction_throws(c), b);
 }
 
@@ -460,9 +461,9 @@ Value Lowering::destroy_through_table(Class c, Flags<DeletingFlag> flags,
                    .hidden = CallShape::Hidden::Flags},
                   abi);
     Value object = slot_object(at, c, *slot, b);
-    Value entry =
-        b.offset(b.load(pointer_at(object)), int64_t{8} * slot->index);
-    Value callee = b.load(pointer_at(entry));
+    Value entry = b.offset(b.load(pointer_place(object)),
+                           int64_t{word_bytes()} * slot->index);
+    Value callee = b.load(pointer_place(entry));
     std::array<Value, 2> given = {
         b.to_piece(object, Scalar::Ptr),
         b.to_piece(b.integer(vir::Type::I32, flags.raw()), Scalar::I32)};
@@ -551,8 +552,8 @@ void Lowering::delete_expression(Expression e, FunctionBuilder &b)
     } else if (form.virtual_) {
         /* /11: the global function, on the most derived object: its place
            is read before the destructor changes the table */
-        Value table = b.load(pointer_at(object));
-        Value top = b.load(word_at(b.offset(table, int64_t{-16})));
+        Value table = b.load(pointer_place(object));
+        Value top = load_word(b.offset(table, -2 * int64_t{word_bytes()}), b);
         freed.storage = b.offset(object, top);
         guard_storage(freed);
         destroy_virtually(*c, false, object, b);
@@ -566,7 +567,7 @@ void Lowering::delete_expression(Expression e, FunctionBuilder &b)
         if (form.cookie) {
             uint64_t cookie = cookie_bytes(elements.of);
             freed.storage = b.offset(object, -static_cast<int64_t>(cookie));
-            Value count = b.load(word_at(cookie_count(object, cookie, b)));
+            Value count = load_word(cookie_count(object, cookie, b), b);
             Value bytes = b.binary(Binary::Mul, count, word(layout.size, b),
                                    false, false);
             freed.size =
@@ -574,7 +575,7 @@ void Lowering::delete_expression(Expression e, FunctionBuilder &b)
             if (c && c->has_nontrivial_destructor()) {
                 guard_storage(freed);
                 Value extent = b.slot(8, 8);
-                b.store(pointer_at(extent), b.offset(object, bytes));
+                b.store(pointer_place(extent), b.offset(object, bytes));
                 destroy_elements(*c, object, extent, b);
                 live.resize(mark);
             }

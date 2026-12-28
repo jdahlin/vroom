@@ -1,3 +1,4 @@
+//% skip when=os:emscripten why=needs fork: a WebAssembly module is one process
 // [except.spec]/5: an exception that reaches the outermost block of a function with a non-throwing
 // exception specification calls std::terminate: noexcept(constant-expression) true, a destructor's
 // implicit one ([except.spec]/8), a function-try-block's handler that rethrows in a noexcept

@@ -395,6 +395,12 @@ void attribute_elements(SyntaxRef node, bool gnu, AttributeTokens &s,
         visit(SyntaxAttribute{.other = e});
     }
 }
+/* whether a GNU specifier's part `attribute` is the keyword _Noreturn */
+inline bool is_noreturn_keyword(SyntaxElement attribute)
+{
+    return attribute.is(SyntaxKind::GnuAttribute) &&
+           attribute[0].extension_keyword() == ExtensionKeyword::Noreturn;
+}
 /* whether `specifier` is a __declspec ( ... ) */
 inline bool is_declspec(SyntaxElement specifier)
 {
@@ -429,7 +435,8 @@ template <class Visit> void each_attribute(SyntaxElement seq, Visit &visit)
     /* (the parser keeps [[gnu::name]] as a GNU specifier too: GNU's
        __attribute__ is the one that begins with the keyword) */
     bool gnu = seq.is(SyntaxKind::GnuAttributeSpecifier) &&
-               seq[0].extension_keyword() == ExtensionKeyword::Attribute;
+               (seq[0].extension_keyword() == ExtensionKeyword::Attribute ||
+                is_noreturn_keyword(seq[0]));
     AttributeTokens s{};
     if (is_declspec(seq)) {
         MarkDeclspec<Visit> declspec{visit};

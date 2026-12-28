@@ -29,6 +29,14 @@ void collect_bitint(const Host &h, const Options &o, Collected *out)
     char *fixtures = text_format("%s/src/test/bitint", h.source_root);
     char *counts = text_format("%s/counts.c", fixtures);
     Collector collector;
+    /* (clang's limit for WebAssembly, and vcc's) */
+    auto dropped = [&](const char *name, int width) {
+        if (!h.wasm_bits || width <= 128)
+            return false;
+        collector.drop(text_format(
+            "%s: _BitInt has 128 bits at most on WebAssembly", name));
+        return true;
+    };
     char **names = nullptr;
     int n = directory_names(generated, ".c", &names);
     for (int i = 0; i < n; i++) {
@@ -40,6 +48,8 @@ void collect_bitint(const Host &h, const Options &o, Collected *out)
         flags.push_back(text_dup("-std=c23"));
         if (!strncmp(stem, "ops-", 4)) {
             char *name = text_format("ops/%s", stem + 4);
+            if (dropped(name, atoi(stem + 4)))
+                continue;
             Test &test = collector.test(name).source(path).native({});
             for (char *f : flags)
                 test.native_flag(f);
@@ -57,6 +67,8 @@ void collect_bitint(const Host &h, const Options &o, Collected *out)
                 format[4] = ' ';
             char *name =
                 text_format("float/%s-%s", width, stem + 6 + strlen(width) + 1);
+            if (dropped(name, atoi(width)))
+                continue;
             const bool x86 = !strcmp(h.cpu, "x86_64");
             if (!x86 && !strcmp(format, "__float128")) {
                 collector.drop(
@@ -75,6 +87,8 @@ void collect_bitint(const Host &h, const Options &o, Collected *out)
             char *runtime = text_format("%s/float-runtime.c", fixtures);
             test.native_source(more, runtime);
         } else if (!strcmp(stem, "constants-caller")) {
+            if (dropped("constants", 256))
+                continue;
             Test &test = collector.test("constants").source(path).native({});
             for (char *f : flags)
                 test.native_flag(f);
@@ -90,6 +104,8 @@ void collect_bitint(const Host &h, const Options &o, Collected *out)
     char *extint_callee = text_format("%s/callee.c", extint);
     for (int width : {6, 14, 29, 58, 120, 310}) {
         char *name = text_format("extint/%d", width);
+        if (dropped(name, width))
+            continue;
         common::vector<char *> flags;
         flags.push_back(text_dup("-std=gnu17"));
         flags.push_back(text_dup("-Wno-deprecated-type"));
@@ -147,6 +163,8 @@ void collect_bitint(const Host &h, const Options &o, Collected *out)
                     signedness = "signed";
                 char *name =
                     text_format("abi/%d-%s-align%d", width, signedness, align);
+                if (dropped(name, width))
+                    continue;
                 common::vector<char *> flags;
                 flags.push_back(text_dup("-std=c23"));
                 flags.push_back(text_format("-DWIDTH=%d", width));

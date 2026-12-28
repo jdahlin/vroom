@@ -139,7 +139,12 @@ static inline lex::IdentifierCharacters identifier_characters(const pp::Opts *o)
             .universal_names = !o->no_universal_names};
 }
 
-enum { PpLinuxAarch64, PpDarwin, PpLinuxX8664, PpWin64 };
+enum { PpLinuxAarch64, PpDarwin, PpLinuxX8664, PpWin64, PpWasm32, PpWasm64 };
+/* WebAssembly, either width (wasm32 is ILP32, wasm64 LP64; doc/PLAN-wasm.md) */
+constexpr bool target_is_wasm(int target)
+{
+    return target == PpWasm32 || target == PpWasm64;
+}
 /* the x86-64 CPU, any OS: x86-64 Linux, or Windows x64 through MinGW-w64
    (PP_WIN64: x86_64-w64-mingw32, LLP64; PLAN-win64.md) */
 #define PP_IS_X86_64(t) ((t) == pp::PpLinuxX8664 || (t) == pp::PpWin64)

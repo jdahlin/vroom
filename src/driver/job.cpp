@@ -22,6 +22,8 @@
 #include "port/phase-times.h"
 #include <array>
 #include "port/fd.h"
+#include "arch/wasm/as/wasmas.h"
+#include "arch/wasm/features.h"
 #include "port/response-files.h"
 #include "common/attributes.h"
 #include "codegen/emit.h"
@@ -61,6 +63,36 @@ VPRIV const char *environment_get(const driver::Environment *env,
     return nullptr;
 }
 
+/* ... for WebAssembly: LLVM's syntax into a wasm object */
+static void job_assemble_wasm(driver::Job *job, const driver::Environment *env,
+                              const char *text, size_t length)
+{
+    constexpr uint32_t table_features =
+        wasm::FeatureReferenceTypes | wasm::FeatureCallIndirectOverlong;
+    const wasm::AssembleOptions options = {
+        .wasm32 = job->target_wasm == 32,
+        .emscripten = job->target_wasm_os == driver::WasmOsEmscripten,
+        .mvp_call_indirect = !(job->wasm_features & table_features),
+        .file_name = job->main_file,
+        .directory = env->cwd};
+    uint8_t *made = nullptr;
+    size_t size = 0;
+    std::array<char, 512> message{};
+
+    if (wasm::assemble_with(text, length, options, &made, &size, message.data(),
+                            message.size())) {
+        dprintf(job->errfd, "vcc: error: %s:%s\n", job->main_file,
+                message.data());
+        job->status = 1;
+        return;
+    }
+    job->status = driver::output_write(
+        env->cwd, job->output_file, env->outfd,
+        static_cast<const char *>(static_cast<const void *>(made)), size,
+        job->errfd);
+    free(made);
+}
+
 /* Assemble text in memory into the job's object file (shared by .s and .S). */
 static void job_assemble_buffer(driver::Job *job,
                                 const driver::Environment *env,
@@ -69,6 +101,10 @@ static void job_assemble_buffer(driver::Job *job,
     const char *msg = nullptr;
     std::array<char, 4096> cwd;
 
+    if (job->target_wasm) {
+        job_assemble_wasm(job, env, text, len);
+        return;
+    }
     as::include_directory_set(driver::assembler, env->cwd);
     as::dwarf_producer_set(driver::assembler, job->dwarf_producer);
     as::dwarf_version_set(driver::assembler, job->dwarf_version);
@@ -157,7 +193,7 @@ static void job_pp_options_prepare(driver::Job *job,
     job->pp_options.show_includes = job->show_includes;
     job->pp_options.comments = job->comments;
     job->pp_options.dump_defines = job->dump_defines;
-    job->target_linux = !job->darwin && !job->target_x64;
+    job->target_linux = !job->darwin && !job->target_x64 && !job->target_wasm;
     job->pp_options.fatal_continue = !job->emit_assembly && !job->object_mode &&
                                      !job->syntax_only && !job->layout_checks &&
                                      !job->token_hash;
@@ -323,7 +359,7 @@ static void job_defaults(driver::Job *job)
     /* Linux defaults as clang's: PIE, asynchronous unwind tables (CFI); Windows has neither (its
 	   unwind tables are SEH's, PLAN-win64.md WIN3), macOS the tables (compact unwind) */
     {
-        int hl = !job->darwin && !job->target_win64;
+        int hl = !job->darwin && !job->target_win64 && !job->target_wasm;
 
         /* Windows: SEH unless -fno-asynchronous-unwind-tables without -funwind-tables (clang) */
         job->no_seh =
@@ -513,6 +549,10 @@ static void warn_of_unchecked_bounds(const driver::Job *job, pp::Context *p)
                          "-fsanitize=array-bounds checks nothing %s", missing);
 }
 
+/* a wasm target's object, from the code generator (cc::Options::wasm_object) */
+static thread_local uint8_t *wasm_object;
+static thread_local size_t wasm_object_size;
+
 /* Build the code generator and front-end options from the parsed job. */
 static cc::Options job_build_cc_options(const driver::Job *job,
                                         const driver::Environment *env,
@@ -524,6 +564,10 @@ static cc::Options job_build_cc_options(const driver::Job *job,
         .target = job->pp_options.target,
         .microsoft_abi = job->target_msvc,
         .unsigned_char = job->pp_options.unsigned_char,
+        .emscripten = job->target_wasm_os == driver::WasmOsEmscripten,
+        .wasm_features = job->wasm_features,
+        .wasm_object = &wasm_object,
+        .wasm_object_size = &wasm_object_size,
         .ms_anon = job->ms_anonymous_structs || ms_extensions,
         .ms_extensions = ms_extensions,
         .strict_flex_arrays = job->strict_flex_arrays,
@@ -578,10 +622,16 @@ static cc::Options job_build_cc_options(const driver::Job *job,
         .debug = job->debug,
         .dbg_version = job->dwarf_version,
         .cfi = job->cfi > 0,
-        .eh = driver::exceptions(job) && !job->target_win64 && job->cfi > 0,
-        .ms_eh = driver::exceptions(job) && job->target_win64,
+        /* (WebAssembly: its own exceptions, -fwasm-exceptions; no unwind tables) */
+        .eh = driver::exceptions(job) && !job->ignore_exceptions &&
+              !job->target_win64 &&
+              (job->target_wasm ? job->wasm_exceptions != 0 : job->cfi > 0),
+        .ms_eh = driver::exceptions(job) && !job->ignore_exceptions &&
+                 job->target_win64,
         .rtti = !job->no_rtti,
         .no_exceptions = job->no_exceptions,
+        .ignore_exceptions = job->ignore_exceptions ||
+                             (job->target_wasm && !job->wasm_exceptions),
         /* [ext:microsoft_seh] the exception handler is registered by the SEH tables: exceptions keep them */
         .no_seh =
             job->no_seh && !(driver::exceptions(job) && job->target_win64),
@@ -592,7 +642,7 @@ static cc::Options job_build_cc_options(const driver::Job *job,
                : job->pic        ? 2
                : job->pie        ? 1
                                  : 0,
-        .default_visibility = job->default_visibility,
+        .default_visibility = driver::symbol_visibility(job),
         .inlines_hidden = job->inlines_hidden,
         .merge_constants = job->merge_constants,
         .pfe_m = job->patchable_entry_before,
@@ -709,7 +759,17 @@ static void job_compile(driver::Job *job, pp::Context *p,
         if (job->status && outrename)
             port::path_remove(outtmp.data());
     }
-    if (!job->status && job->emit_assembly == 2)
+    if (!job->status && job->emit_assembly == 2 && job->target_wasm) {
+        job->status = driver::output_write(
+            env->cwd, job->output_file, env->outfd,
+            static_cast<const char *>(static_cast<const void *>(wasm_object)),
+            wasm_object_size, job->errfd);
+    }
+    if (job->target_wasm) {
+        free(wasm_object);
+        wasm_object = nullptr;
+        wasm_object_size = 0;
+    } else if (!job->status && job->emit_assembly == 2)
         job->status = driver::object_write(env->cwd, job->output_file,
                                            env->outfd, job->errfd, job->darwin);
     if (!job->status && job->depfile &&

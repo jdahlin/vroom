@@ -1,0 +1,2 @@
+f ("p":pointer(const(unsigned short:DW_ATE_unsigned:2))) -> long:DW_ATE_signed:8
+main () -> int:DW_ATE_signed:4

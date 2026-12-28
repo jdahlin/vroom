@@ -17,13 +17,40 @@ if(VCPKG AND NOT MSVC)
   # PKG_INSTALL(triplet): the vcpkg install of one port in one triplet, into the build tree
   function(package_install name port triplet)
     vcc_add_test(NAME packages.${name}.${triplet} COMMAND ${CMAKE_COMMAND} -E env VCPKG_ROOT=${vcpkg_root} VCC_BUILD=${OUT}
-      ${VCPKG} install ${port} --classic --triplet=${triplet} --overlay-triplets=${PKG}/triplets
+      ${emscripten_environment} ${VCPKG} install ${port} --classic --triplet=${triplet} --overlay-triplets=${PKG}/triplets
       --overlay-ports=${PKG}/ports --x-install-root=${PKG_BUILD}/installed
       --x-buildtrees-root=${PKG_BUILD}/buildtrees --x-packages-root=${PKG_BUILD}/packages
       --downloads-root=${vcpkg_root}/downloads)
     vcc_test_properties(packages.${name}.${triplet} PROPERTIES LABELS "packages" TIMEOUT 1800
       RESOURCE_LOCK vcpkg-install)
   endfunction()
+
+  # emcc for the *-emscripten-vcc triplets: work/emscripten (src/scripts/fetch-testsuites.sh emscripten, not pruned) with
+  # v++ and vlink where it looks for clang and wasm-ld, and a cache of its own: the system libraries there are v++'s
+  set(emscripten_environment "")
+  find_program(EMCC emcc HINTS "${SRC}/../work/emscripten/emscripten" "${SRC}/../../../../work/emscripten/emscripten" NO_DEFAULT_PATH)
+  if(EMCC)
+    get_filename_component(emscripten_root "${EMCC}" DIRECTORY)
+    get_filename_component(emscripten_install "${emscripten_root}" DIRECTORY)
+    get_filename_component(emscripten_work "${emscripten_install}" DIRECTORY)
+    set(tools "${PKG_BUILD}/emscripten/bin")
+    file(MAKE_DIRECTORY "${tools}")
+    file(GLOB llvm_tools "${emscripten_install}/bin/llvm-*" "${emscripten_install}/bin/clang-scan-deps")
+    foreach(tool IN LISTS llvm_tools)
+      get_filename_component(tool_name "${tool}" NAME)
+      file(CREATE_LINK "${tool}" "${tools}/${tool_name}" SYMBOLIC)
+    endforeach()
+    file(CREATE_LINK "${OUT}/v++" "${tools}/clang" SYMBOLIC)
+    file(CREATE_LINK "${OUT}/v++" "${tools}/clang++" SYMBOLIC)
+    file(CREATE_LINK "${OUT}/vlink" "${tools}/wasm-ld" SYMBOLIC)
+    file(CONFIGURE OUTPUT "${PKG_BUILD}/emscripten/config" CONTENT "LLVM_ROOT = '${tools}'
+BINARYEN_ROOT = '${emscripten_install}'
+NODE_JS = '${emscripten_work}/node/bin/node'
+CACHE = '${PKG_BUILD}/emscripten/cache'
+")
+    set(emscripten_environment "EM_CONFIG=${PKG_BUILD}/emscripten/config" "EMSCRIPTEN_ROOT=${emscripten_root}"
+      "PATH=${emscripten_work}/node/bin:$ENV{PATH}")
+  endif()
 
   # the installs: the libraries first (the programs of the next ports link them), then the
   # projects; nlohmann-json-tests, openttd, postgresql, skia, v8, webkit-jsc, webkit-wpe, chromium, boost-tests and libreoffice test inside their install (the port runs the project's
@@ -33,6 +60,7 @@ if(VCPKG AND NOT MSVC)
   foreach(port ${libraries} stockfish nlohmann-json-tests openttd postgresql skia v8 webkit-jsc webkit-wpe chromium boost-tests libreoffice)
     package_install(${port} ${port} ${pkg_arch}-linux-vcc)
   endforeach()
+  package_install(sqlite3-tests sqlite3-tests ${pkg_arch}-linux-vcc)
   # Daniel Lemire's libraries (SIMD kernels chosen at run time), each built with its tests, which run in the install
   foreach(library ada croaring ewahboolarray fast-float fastbase64 fastmod fastpfor simdcomp
       simdcompressionandintersection simdjson simdutf streamvbyte xor-singleheader)
@@ -75,6 +103,48 @@ if(VCPKG AND NOT MSVC)
   package_smoke(zlib zlib-smoke.c "zlib .* ok" libz.a)
   package_smoke(liblzma lzma-smoke.c "lzma ok" liblzma.a)
   package_smoke(libpng png-smoke.c "png .* ok" libpng16.a libz.a)
+
+  # WebAssembly: the libraries and their smoke programs, SQLite's fuzzcheck, run by node
+  if(EMCC)
+    foreach(t wasm32-emscripten-vcc wasm64-emscripten-vcc)
+      foreach(port ${libraries} sqlite3-tests)
+        package_install(${port} ${port} ${t})
+      endforeach()
+      vcc_test_properties(packages.libpng.${t} PROPERTIES DEPENDS packages.zlib.${t})
+    endforeach()
+    # FATE's tests that need no samples (packages/ports/ffmpeg-tests), with simd128 and threads
+    package_install(ffmpeg-tests ffmpeg-tests wasm32-emscripten-vcc)
+    # CPython and 21 of its test files (it has no wasm64)
+    package_install(cpython-tests cpython-tests wasm32-emscripten-vcc)
+    # (Skia's build has no wasm64; dm with simd128 and threads)
+    package_install(skia skia wasm32-emscripten-vcc)
+    vcc_test_properties(packages.skia.wasm32-emscripten-vcc PROPERTIES DEPENDS packages.libpng.wasm32-emscripten-vcc)
+    # emscripten_smoke(NAME SOURCE PASS_RE LIBRARY...): as package_smoke, linked by emcc
+    function(emscripten_smoke name source pass_re)
+      foreach(width 32 64)
+        set(t wasm${width}-emscripten-vcc)
+        set(inst ${PKG_BUILD}/installed/${t})
+        set(libs "")
+        foreach(l ${ARGN})
+          list(APPEND libs ${inst}/lib/${l})
+        endforeach()
+        vcc_add_test(NAME packages.${name}.smoke.${t} COMMAND ${CMAKE_COMMAND} -E env ${emscripten_environment} ${EMCC}
+          -m${width} -O2 -fwasm-exceptions -sSUPPORT_LONGJMP=wasm -sALLOW_MEMORY_GROWTH -Wno-version-check
+          ${PKG}/tests/${source} -I${inst}/include ${libs} -o ${PKG_BUILD}/${name}-smoke-${t}.js)
+        vcc_add_test(NAME packages.${name}.smoke-run.${t} COMMAND ${emscripten_work}/node/bin/node
+          ${PKG_BUILD}/${name}-smoke-${t}.js)
+        # (emcc's cache is one: a program builds the system libraries it is the first to need)
+        vcc_test_properties(packages.${name}.smoke.${t} PROPERTIES LABELS "packages" FIXTURES_SETUP ${name}-smoke-${t}
+          DEPENDS "packages.${name}.${t}" RESOURCE_LOCK vcpkg-install)
+        vcc_test_properties(packages.${name}.smoke-run.${t} PROPERTIES LABELS "packages"
+          FIXTURES_REQUIRED ${name}-smoke-${t} PASS_REGULAR_EXPRESSION "${pass_re}")
+      endforeach()
+    endfunction()
+    emscripten_smoke(sqlite3 sqlite3-smoke.c "sum=30 ok" libsqlite3.a)
+    emscripten_smoke(zlib zlib-smoke.c "zlib .* ok" libz.a)
+    emscripten_smoke(liblzma lzma-smoke.c "lzma ok" liblzma.a)
+    emscripten_smoke(libpng png-smoke.c "png .* ok" libpng16.a libz.a)
+  endif()
 
   # stockfish: `bench` searches a fixed set of positions; the node count is the one clang's build gives
   vcc_add_test(NAME packages.stockfish.bench COMMAND ${CMAKE_COMMAND}

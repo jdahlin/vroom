@@ -8,6 +8,7 @@
 #include "builder.h"
 #include "../../arch/x64/codegen/x64-internal.h"
 #include "common/span.h"
+#include "codegen/lane-operations.h"
 namespace codegen
 {
 
@@ -1635,6 +1636,191 @@ static bool virbuild_vector_lanes(CodegenContext *e, int op,
                                    unary, at);
 }
 
+/* what build(FunctionBuilder &) makes without a new block, in the current
+   block (as virbuild_block_insn_append) */
+static void virbuild_with_builder(CodegenContext *e, auto build)
+{
+    vir::Function *f = &e->vir_builder->f;
+    const uint32_t last = f->block_count - 1;
+    const uint32_t count = f->blocks[last].insn_count;
+    const uint32_t start = f->insn_count;
+    gen::FunctionBuilder builder(f, e->msabi);
+
+    vir::location_add(f,
+                      codegen::debug_location_encode(e, e->current_location));
+    build(builder);
+    if (vir::is_failed() || f->block_count - 1 != last)
+        virbuild_fail(e, VIRBUILD_FAILURE(build_failed));
+    f->blocks[last].insn_count = count;
+    vir::Block &block = f->blocks[e->vir_builder->current_block];
+    if (block.first == VIRBUILD_BLOCK_NONE)
+        block.first = start;
+    block.insn_count = f->insn_count - block.first;
+}
+
+/* the scalar whose lanes WebAssembly's instructions work on; false: a type
+   they do not have */
+static bool virbuild_wasm_lane(const CodegenContext *e, cc::AstQualifiedType t,
+                               gen::Scalar *lane)
+{
+    cc::Unit *c = e->compile_context;
+    const uint64_t size = codegen_type_size(c, t);
+
+    if (!virbuild_has_wasm_simd(e) || size > 8 || !std::has_single_bit(size))
+        return false;
+    if (codegen_type_is_float(c, t)) {
+        *lane = gen::Scalar::F64;
+        if (size == 4)
+            *lane = gen::Scalar::F32;
+        return size >= 4;
+    }
+    static constexpr std::array<std::array<gen::Scalar, 2>, 4> integers = {
+        {{gen::Scalar::U8, gen::Scalar::I8},
+         {gen::Scalar::U16, gen::Scalar::I16},
+         {gen::Scalar::U32, gen::Scalar::I32},
+         {gen::Scalar::U64, gen::Scalar::I64}}};
+    *lane = integers[static_cast<size_t>(std::countr_zero(size))]
+                    [static_cast<size_t>(virbuild_walk_type_is_signed(c, t))];
+    return true;
+}
+
+/* the vector whose address is in a register */
+static gen::LaneOperand virbuild_wasm_vector(CodegenContext *e, int r)
+{
+    return {.address = {virbuild_register_read(e, r, vir::Type::Ptr),
+                        vir::Type::Ptr}};
+}
+
+static gen::LaneOperand virbuild_wasm_result(CodegenContext *e,
+                                             const CodegenLvalue *d)
+{
+    CodegenLvalue whole = *d;
+    const int r = virbuild_laddr(e, &whole);
+    gen::LaneOperand out = virbuild_wasm_vector(e, r);
+    virbuild_tfree(e, r);
+    out.align = 16;
+    return out;
+}
+
+static bool virbuild_wasm_vector_operation(CodegenContext *e, int op,
+                                           cc::AstQualifiedType vt,
+                                           bool a_vector, bool b_vector, int ra,
+                                           int rb, const CodegenLvalue *d,
+                                           bool unary)
+{
+    cc::Unit *c = e->compile_context;
+    const cc::AstQualifiedType element = T(c, vt)->base;
+    gen::Scalar lane{};
+
+    if (codegen_type_is_bool_vector(c, vt) ||
+        !virbuild_wasm_lane(e, element, &lane))
+        return false;
+    const uint64_t count = codegen_type_size(c, vt) / gen::scalar_size(lane);
+    const bool shift =
+        op == lex::LexTokenLessLess || op == lex::LexTokenGreaterGreater;
+    vir::Type type = vir::Type::I32;
+    if (gen::scalar_is_float(lane))
+        type = virbuild_float_type(e, element);
+    else if (gen::scalar_size(lane) == 8)
+        type = vir::Type::I64;
+    /* (a shift's count is an i32) */
+    auto every = [&](int r, vir::Type as) {
+        return gen::LaneOperand{
+            .every = {virbuild_register_read(e, r, as), as}};
+    };
+    gen::LaneOperand x;
+    gen::LaneOperand y;
+    if (a_vector)
+        x = virbuild_wasm_vector(e, ra);
+    else
+        x = every(ra, type);
+    if (!unary && b_vector)
+        y = virbuild_wasm_vector(e, rb);
+    else if (!unary && shift)
+        y = every(rb, vir::Type::I32);
+    else if (!unary)
+        y = every(rb, type);
+    const gen::LaneOperand out = virbuild_wasm_result(e, d);
+    struct BinaryRow {
+        int token;
+        gen::Binary operation;
+    };
+    static constexpr std::array<BinaryRow, 9> binaries = {
+        {{.token = lex::LexTokenPlus, .operation = gen::Binary::Add},
+         {.token = lex::LexTokenMinus, .operation = gen::Binary::Sub},
+         {.token = lex::LexTokenStar, .operation = gen::Binary::Mul},
+         {.token = lex::LexTokenSlash, .operation = gen::Binary::Div},
+         {.token = lex::LexTokenAmpersand, .operation = gen::Binary::And},
+         {.token = lex::LexTokenPipe, .operation = gen::Binary::Or},
+         {.token = lex::LexTokenCaret, .operation = gen::Binary::Xor},
+         {.token = lex::LexTokenLessLess, .operation = gen::Binary::Shl},
+         {.token = lex::LexTokenGreaterGreater,
+          .operation = gen::Binary::Shr}}};
+    struct CompareRow {
+        int token;
+        gen::Compare operation;
+    };
+    static constexpr std::array<CompareRow, 6> compares = {
+        {{.token = lex::LexTokenEqualEqual, .operation = gen::Compare::Eq},
+         {.token = lex::LexTokenExclamationEqual,
+          .operation = gen::Compare::Ne},
+         {.token = lex::LexTokenLess, .operation = gen::Compare::Lt},
+         {.token = lex::LexTokenLessEqual, .operation = gen::Compare::Le},
+         {.token = lex::LexTokenGreater, .operation = gen::Compare::Gt},
+         {.token = lex::LexTokenGreaterEqual, .operation = gen::Compare::Ge}}};
+    bool made = false;
+
+    virbuild_with_builder(e, [&](gen::FunctionBuilder &builder) {
+        gen::WasmLaneOperations lanes(builder);
+        if (unary && op == lex::LexTokenMinus) {
+            made = lanes.negate(out, lane, count, x);
+        } else if (unary && op == lex::LexTokenTilde) {
+            made = lanes.complement(out, lane, count, x);
+        } else if (unary && op == lex::LexTokenExclamation) {
+            if (gen::scalar_is_float(lane))
+                y.every = builder.floating(type, 0);
+            else
+                y.every = builder.integer(type, 0);
+            made = lanes.compare(out, gen::Compare::Eq, lane, count, x, y);
+        } else if (!unary) {
+            for (const BinaryRow &row : binaries)
+                if (row.token == op)
+                    made = lanes.binary(out, row.operation, lane, count, x, y);
+            for (const CompareRow &row : compares)
+                if (row.token == op)
+                    made = lanes.compare(out, row.operation, lane, count, x, y);
+        }
+    });
+    return made;
+}
+
+static bool virbuild_wasm_vector_convert(CodegenContext *e, int ra,
+                                         cc::AstQualifiedType from,
+                                         cc::AstQualifiedType to,
+                                         const CodegenLvalue *d)
+{
+    cc::Unit *c = e->compile_context;
+    gen::Scalar source{};
+    gen::Scalar target{};
+
+    if (codegen_type_is_bool_vector(c, from) ||
+        codegen_type_is_bool_vector(c, to) ||
+        !virbuild_wasm_lane(e, T(c, from)->base, &source) ||
+        !virbuild_wasm_lane(e, T(c, to)->base, &target))
+        return false;
+    const gen::LaneOperand x = virbuild_wasm_vector(e, ra);
+    const gen::LaneOperand out = virbuild_wasm_result(e, d);
+    const uint64_t count = codegen_type_size(c, to) / gen::scalar_size(target);
+    if (count != codegen_type_size(c, from) / gen::scalar_size(source))
+        return false;
+    bool made = false;
+    virbuild_with_builder(e, [&](gen::FunctionBuilder &builder) {
+        made = gen::WasmLaneOperations(builder).convert(out, target, count, x,
+                                                        source);
+    });
+    return made;
+}
+
 /* __builtin_convertvector between signed dwords and floats: one instruction
    on the whole vector (16 bytes; 32 and 64 where the function may hold them) */
 VPRIV bool virbuild_vector_convert(CodegenContext *e, int ra,
@@ -1644,6 +1830,8 @@ VPRIV bool virbuild_vector_convert(CodegenContext *e, int ra,
 {
     cc::Unit *c = e->compile_context;
 
+    if (CODEGEN_IS_WASM(c))
+        return virbuild_wasm_vector_convert(e, ra, from, to, d);
     if (!CODEGEN_IS_X64(c) || x64_target_has_no_simd(e) ||
         codegen_type_is_bool_vector(c, from) ||
         codegen_type_is_bool_vector(c, to))
@@ -2152,6 +2340,9 @@ VPRIV bool virbuild_vector_operation(CodegenContext *e, int op,
                                      const CodegenLvalue *d, bool unary)
 {
     cc::Unit *c = e->compile_context;
+    if (CODEGEN_IS_WASM(c))
+        return virbuild_wasm_vector_operation(e, op, vt, a_vector, b_vector, ra,
+                                              rb, d, unary);
     if (!CODEGEN_IS_X64(c))
         return false;
     unsigned bytes = static_cast<unsigned>(codegen_type_size(c, vt)),
@@ -2197,6 +2388,21 @@ VPRIV bool virbuild_vector_choice(CodegenContext *e, bool larger,
     const uint64_t bytes = codegen_type_size(c, vt);
     const cc::AstQualifiedType element = T(c, vt)->base;
     const uint64_t lane = codegen_type_size(c, element);
+    gen::Scalar wasm_lane{};
+    if (virbuild_wasm_lane(e, element, &wasm_lane)) {
+        const gen::LaneOperand x = virbuild_wasm_vector(e, ra);
+        const gen::LaneOperand y = virbuild_wasm_vector(e, rb);
+        const gen::LaneOperand out = virbuild_wasm_result(e, d);
+        bool made = false;
+        virbuild_with_builder(e, [&](gen::FunctionBuilder &builder) {
+            gen::WasmLaneOperations lanes(builder);
+            if (larger)
+                made = lanes.greatest(out, wasm_lane, bytes / lane, x, y);
+            else
+                made = lanes.least(out, wasm_lane, bytes / lane, x, y);
+        });
+        return made;
+    }
     if (bytes < 16 || bytes % 16 || lane > 8 ||
         virbuild_wide_type(e, 32) == vir::Type::Void)
         return false;
@@ -2222,6 +2428,24 @@ VPRIV bool virbuild_vector_choice(CodegenContext *e, bool larger,
                                static_cast<int>(at));
     }
     return true;
+}
+
+VPRIV bool virbuild_vector_pick(CodegenContext *e, const int32_t *from,
+                                uint32_t count, uint32_t lane_bytes, int ra,
+                                int rb, uint64_t operand_bytes,
+                                const CodegenLvalue *d)
+{
+    if (!virbuild_has_wasm_simd(e))
+        return false;
+    const gen::LaneOperand x = virbuild_wasm_vector(e, ra);
+    const gen::LaneOperand y = virbuild_wasm_vector(e, rb);
+    const gen::LaneOperand out = virbuild_wasm_result(e, d);
+    bool made = false;
+    virbuild_with_builder(e, [&](gen::FunctionBuilder &builder) {
+        made = gen::WasmLaneOperations(builder).shuffle(
+            out, lane_bytes, count, from, x, y, operand_bytes);
+    });
+    return made;
 }
 
 VPRIV bool virbuild_vector_shuffle(CodegenContext *e, const int *bytes, int ra,
@@ -2633,6 +2857,145 @@ static CodegenValue virbuild_x86_stencil(CodegenContext *e, uint32_t n)
     if (!result_size)
         return codegen_value_constant(0);
     return virbuild_walk_lvalue_reload(e, &block, x->ty);
+}
+
+/* FLT_ROUNDS on x86-64: the x87 control word's RC (nearest, down, up, zero) as
+   1, 3, 2, 0, as clang reads it.  Its fnstcw is the call n's code, as the
+   builtins that are clang's code: an asm with the address in rdi */
+VPRIV uint32_t virbuild_x86_rounding_mode(CodegenContext *e, uint32_t n)
+{
+    CodegenLvalue word = {.kind = CodegenLvalueFrame,
+                          .align = 2,
+                          .offset = virbuild_walk_slot_temporary(e, 2, 2)};
+    int address = virbuild_laddr(e, &word);
+    uint32_t pointer = virbuild_register_read(e, address, vir::Type::Ptr);
+    virbuild_tfree(e, address);
+    const std::array<uint32_t, 5> words = {
+        0, 1, vir_asm_descriptor(0, Rdi, codegen::A64AsmOperandRegister), 0, 0};
+    const std::array<uint32_t, 2> values = {1, pointer};
+    virbuild_insn_append(
+        e, vir::Op::Asm, vir::Type::Void, 0, VIR_ASM_STENCIL | n,
+        virbuild_asm_operands_append(e, words.data(), values.data()), 0);
+    auto constant = [&](uint32_t value) {
+        return virbuild_constant_integer(e, vir::Type::I32, value);
+    };
+    auto binary = [&](vir::Op op, uint32_t a, uint32_t b) {
+        return virbuild_insn_append(e, op, vir::Type::I32, 0, a, b, 0);
+    };
+    uint32_t x = virbuild_insn_append(e, vir::Op::Load, vir::Type::I32,
+                                      virbuild_memory_flags_make(2, 2, false),
+                                      pointer, 0, 0);
+    /* (twice RC: two bits a mode in 0x2d) */
+    x = binary(vir::Op::And, binary(vir::Op::Lshr, x, constant(9)),
+               constant(6));
+    return binary(vir::Op::And, binary(vir::Op::Lshr, constant(0x2d), x),
+                  constant(3));
+}
+
+/* __builtin_wasm_test_function_pointer_signature: an asm whose code is the call
+   n's, which the lowering writes (arch/wasm/vir/inline-assembly.cpp) */
+VPRIV CodegenValue virbuild_wasm_function_test(CodegenContext *e, uint32_t n)
+{
+    cc::Unit *c = e->compile_context;
+    CodegenValue pointer = virbuild_walk_value_emit(e, c->lists[N(n)->b]);
+    const uint32_t descriptor =
+        vir_asm_descriptor(0, 0, codegen::A64AsmOperandRegister);
+    const std::array<uint32_t, 6> words = {1, 1, descriptor, descriptor, 0, 0};
+    const std::array<uint32_t, 2> values = {
+        1, virbuild_walker_value_get(e, &pointer, vir::Type::Ptr)};
+
+    if (pointer.kind == CodegenValueRegister)
+        virbuild_tfree(e, pointer.register_number);
+    const uint32_t made = virbuild_insn_append(
+        e, vir::Op::Asm, vir::Type::I32, 0, VIR_ASM_STENCIL | n,
+        virbuild_asm_operands_append(e, words.data(), values.data()), 0);
+    const int result = virbuild_treg(e);
+    virbuild_register_write(e, result, made);
+    return VCC_LITERAL(CodegenValue, .kind = CodegenValueRegister,
+                       .register_number = (uint8_t)result);
+}
+
+/* one of clang's __builtin_wasm_ functions (WasmLaneOperations::builtin): a
+   vector operand is the address of one, and so is a vector result */
+VPRIV CodegenValue virbuild_wasm_builtin(CodegenContext *e, uint32_t n)
+{
+    cc::Unit *c = e->compile_context;
+    const cc::Node *x = N(n);
+    const uint32_t *arg = &c->lists[x->b];
+    const uint32_t count = x->c - 1;
+    const frontend::WasmBuiltin &row =
+        frontend::wasm_builtins[static_cast<size_t>(
+            c->ipool[N(arg[count])->a])];
+    std::array<gen::Value, 3> values{};
+    std::array<uint8_t, 16> bytes{};
+    uint32_t operands = 0;
+    uint32_t choices = 0;
+
+    if (row.feature && !(c->o->wasm_features & row.feature))
+        codegen_fatal_report(e, x->loc, "'%s' needs target feature %s",
+                             row.name, ::wasm::feature_name(row.feature));
+    if (row.form == frontend::WasmBuiltinForm::Half)
+        codegen_fatal_report(e, x->loc,
+                             "'%s': vcc has no half-precision instructions",
+                             row.name);
+    for (uint32_t k = 0; k < count; k++) {
+        const cc::AstQualifiedType type = N(arg[k])->ty;
+        cc::Value constant{};
+
+        if (frontend::wasm_builtin_takes_constant(row, k)) {
+            if (!cc::eval(c, arg[k], &constant) ||
+                constant.kind != cc::CcValueInteger ||
+                (row.form == frontend::WasmBuiltinForm::Throw &&
+                 static_cast<uint64_t>(constant.i) >=
+                     frontend::wasm_throw_instructions.size()))
+                codegen_fatal_report(
+                    e, x->loc, "argument to '%s' must be a constant integer",
+                    row.name);
+            bytes[choices++] = static_cast<uint8_t>(constant.i & 31);
+            continue;
+        }
+        CodegenValue v = virbuild_walk_value_emit(e, arg[k]);
+        vir::Type as = vir::Type::I32;
+        if (codegen_type_is_vector(c, type)) {
+            const int r = virbuild_walk_value_to_register(e, &v);
+            as = vir::Type::I64x2;
+            values[operands++] = {virbuild_vector_load(e, as, 8, r, 0), as};
+            virbuild_tfree(e, r);
+            continue;
+        }
+        if (codegen_type_is_float(c, type))
+            as = virbuild_float_type(e, type);
+        else if (codegen_type_is_pointer(c, type))
+            as = vir::Type::Ptr;
+        else if (codegen_type_is_externref(c, type))
+            as = vir::Type::Externref;
+        else if (codegen_type_size(c, type) == 8)
+            as = vir::Type::I64;
+        values[operands++] = {virbuild_walker_value_get(e, &v, as), as};
+        if (v.kind == CodegenValueRegister)
+            virbuild_tfree(e, v.register_number);
+    }
+    gen::Value made;
+    virbuild_with_builder(e, [&](gen::FunctionBuilder &builder) {
+        made = gen::WasmLaneOperations(builder).builtin(row, values.data(),
+                                                        operands, bytes);
+    });
+    if (codegen_type_is_vector(c, x->ty)) {
+        CodegenLvalue d = {.kind = CodegenLvalueFrame,
+                           .align = 16,
+                           .offset = virbuild_walk_slot_temporary(e, 16, 16)};
+        virbuild_vector_store(e, made.id, made.type, &d);
+        return VCC_LITERAL(CodegenValue, .kind = CodegenValueRegister,
+                           .register_number = (uint8_t)virbuild_laddr(e, &d));
+    }
+    int result = 0;
+    if (codegen_type_is_float(c, x->ty))
+        result = virbuild_ftreg(e);
+    else
+        result = virbuild_treg(e);
+    virbuild_register_write(e, result, made.id);
+    return VCC_LITERAL(CodegenValue, .kind = CodegenValueRegister,
+                       .register_number = (uint8_t)result);
 }
 
 /* a builtin that is one instruction on vector values: its result in a

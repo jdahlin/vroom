@@ -1,3 +1,4 @@
+//% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32
 /* vtest-expect exit=0
    [dcl.array]/1: an array's bound is any std::size_t value there can be
    an object of; the types, their sizes and what is deduced from them */

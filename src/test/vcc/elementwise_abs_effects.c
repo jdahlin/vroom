@@ -1,3 +1,4 @@
+/*% skip when=os:emscripten why=_Float16 and __bf16 are not supported on WebAssembly, in clang and in vcc */
 /* vcc-flags: -O1 */
 static int count;
 static volatile int vi = -9;

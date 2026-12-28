@@ -308,6 +308,11 @@ by its effect, whoever found it and however sure it is.
 
 - [ ] **`slp` leaves a region with more than 512 loads and stores alone** (`src/vir/pass/slp.cpp`, `ACCESSES_MAX`): it could
   take the first 512.  Validated by a `.vir` case of 600.
+- [ ] **`a*b + c` is never one fma in C++**: v++ at `-O2 -march=haswell` gives `vmulsd` and `vaddsd`, clang++ `vfmadd`, so what
+  fused operations gain is C's alone (C: `virbuild_float_product`, `src/codegen/vir/lower-value.cpp`).  Validated by
+  `asm-shape/x64-fused.c`'s functions as C++.
+- [ ] **In C a product is not fused with a sum when a conditional stands between them**: `a*b + (k ? c : d)`, and
+  `a*b + (c > 0 && a > 0)`; clang fuses both, and v++ `(k ? c : d) + a*b`.  Validated by those in an asm-shape case.
 - [ ] **`slp` makes no lanes of fused multiply-adds whose signs differ** (`src/vir/pass/slp.cpp`): `a*b + c` in one lane and
   `a*b - c` in the other, as in a complex product.  oourafft at `-O2 -march=znver5` takes 4.47 G cycles, 4.04 when the products
   are not contracted (clang: 4.62).  Validated by a `.vir` case and that program.
@@ -1976,6 +1981,18 @@ in `src/test/cxx/run` (or the suite named) that compiles and passes.
 - The x86-64 assembler encodes AVX instructions whose register operands differ
   in size (`vaddpd %xmm1, %xmm2, %ymm3`, `vmovddup %xmm1, %ymm2`) instead of
   refusing them (`src/test/vas-obj`).
+
+## WebAssembly (2026-12-27)
+
+- `_Noreturn` on what is no function (`int _Noreturn n;`, a data member, a parameter, a typedef) is accepted in C++; clang:
+  "'_Noreturn' can only appear on functions".  Validated by a case of `vtest diag`.
+- Debug information has a function's locals at `-O0` only, all in the function's scope; from `-O1` on a local has no location, as
+  WebAssembly's locals are not described (`DW_OP_WASM_location` in a location list).  Validated by `vtest debug-info`.
+- `vlink --no-gc-sections` drops the functions of a duplicate COMDAT, which wasm-ld keeps in the module.  Validated by a
+  case of `vlink-wasm`.
+- `vlink --build-id` is accepted and writes no `build_id` section; wasm-ld writes one.  Validated by a case of `vlink-wasm`.
+- An unknown `-m` option (`-mfoo`) is accepted silently, on arm64 too; clang: "unknown argument".  Validated by
+  `driver-command-lines`.
 
 ## Rust in CI (2026-12-27)
 

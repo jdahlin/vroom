@@ -1,3 +1,4 @@
+/*% skip when=arch:wasm32 why=an address past the 4 GiB there are (wasm-ld aborts on it) */
 /* A symbol's address with an addend past 32 bits where the only free register
  * is the one it is made in (a stack argument), and one made while an asm
  * operand is already in the lowering's scratch register. */

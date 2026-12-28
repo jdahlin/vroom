@@ -1,0 +1,14 @@
+{
+  "name": "sqlite3-tests",
+  "version": "3.55.0",
+  "description": "SQLite's fuzzcheck over the databases of its test suite: running it is the build's last step",
+  "homepage": "https://sqlite.org",
+  "license": "blessing",
+  "supports": "linux | emscripten",
+  "dependencies": [
+    {
+      "name": "vcpkg-cmake",
+      "host": true
+    }
+  ]
+}

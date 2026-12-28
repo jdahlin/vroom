@@ -1,0 +1,5 @@
+vtest-expect exit=0
+global 0 8
+global 0 8
+22 0 2
+33 1 2

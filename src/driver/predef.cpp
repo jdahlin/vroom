@@ -18,6 +18,7 @@
 #include "predef-data.h"
 #include "predef-data-x86.h"
 #include "predef-data-win64.h"
+#include "predef-data-wasm.h"
 #include "x86-predefines.h"
 #include "predef-data-msvc.h"
 #include "predef-data-cxx.h"
@@ -117,6 +118,7 @@ static VNOINLINE VCOLD void predef_c23_append(common::Buffer *pre, int darwin,
         /* Darwin's 64-bit types are long long */
         const char *l = nullptr;
         if ((darwin && strstr(entry[0], "64")) ||
+            (darwin == 2 && !strcmp(entry[0], "UINTMAX")) ||
             (llp64 && !strcmp(entry[1], "l"))) {
             l = "ll";
         } else {
@@ -135,7 +137,17 @@ VPRIV void predef_build(driver::Job *job)
 {
     std::string_view base = driver::predef_aarch64_linux;
 
-    if (job->darwin) {
+    if (job->target_wasm == 32) {
+        job->pp_options.dd_order = driver::predef_order_wasm32.data();
+        job->pp_options.ndd_order =
+            static_cast<int>(driver::predef_order_wasm32.size());
+        base = driver::predef_wasm32;
+    } else if (job->target_wasm) {
+        job->pp_options.dd_order = driver::predef_order_wasm64.data();
+        job->pp_options.ndd_order =
+            static_cast<int>(driver::predef_order_wasm64.size());
+        base = driver::predef_wasm64;
+    } else if (job->darwin) {
         job->pp_options.dd_order = driver::predef_order_darwin.data();
         job->pp_options.ndd_order =
             static_cast<int>(driver::predef_order_darwin.size());
@@ -172,7 +184,11 @@ VPRIV void predef_build(driver::Job *job)
         /* C++: the C base plus clang++'s difference for the target and standard (gen-cxxpredef.py);
 		   the C base is clang's gnu17, so __STDC_VERSION__ is replaced, not appended */
         int t = 0;
-        if (job->darwin) {
+        if (job->target_wasm == 32) {
+            t = pp::PpWasm32;
+        } else if (job->target_wasm) {
+            t = pp::PpWasm64;
+        } else if (job->darwin) {
             t = pp::PpDarwin;
         } else if (job->target_msvc) {
             t = driver::MsvcPredefTarget;
@@ -239,8 +255,12 @@ VPRIV void predef_build(driver::Job *job)
                     ? "#define __STRICT_ANSI__ 1\n#undef WIN32\n#undef "
                       "WIN64\n#undef WINNT\n"
                     : "#define __STRICT_ANSI__ 1\n#undef linux\n#undef unix\n");
+        /* (wasm's row: __UINT64_FMTB__ and the others of "ll", as Darwin's) */
+        int long_long = job->darwin;
+        if (job->target_wasm)
+            long_long = 2;
         if (job->standard == 23)
-            driver::predef_c23_append(&job->predefines, job->darwin,
+            driver::predef_c23_append(&job->predefines, long_long,
                                       job->target_win64);
     } else if (!job->undefine_predefined && !job->asm_mode) {
         common::buffer_string_append(
@@ -264,7 +284,14 @@ VPRIV void predef_build(driver::Job *job)
                                          "#undef __cpp_aligned_new\n");
     }
     job->pp_options.ms_pragma = job->cxx && job->target_msvc;
-    if (job->darwin) {
+    /* (after C++'s rows: a wasm OS changes some of them) */
+    if (job->target_wasm && !job->undefine_predefined)
+        driver::target_wasm_predef_append(job);
+    if (job->target_wasm == 32) {
+        job->pp_options.target = pp::PpWasm32;
+    } else if (job->target_wasm) {
+        job->pp_options.target = pp::PpWasm64;
+    } else if (job->darwin) {
         job->pp_options.target = pp::PpDarwin;
     } else if (job->target_win64) {
         job->pp_options.target = pp::PpWin64;
@@ -337,7 +364,7 @@ VPRIV void predef_build(driver::Job *job)
         driver::predef_flags_append(
             &job->predefines, job->darwin, job->target_linux,
             job->unsigned_char,
-            job->target_x64
+            job->target_x64 || job->target_wasm
                 ? job->math_flags & ~(job->target_win64 ? 32 | 8 : 32)
                 : job->math_flags); /* no __ARM_FP_FAST on x86, no _REENTRANT on Windows */
     if (job->darwin && job->macos_minimum_version &&
@@ -360,7 +387,8 @@ VPRIV void predef_build(driver::Job *job)
                  vv, vv);
         common::buffer_string_append(&job->predefines, b.data());
     }
-    if (job->target_x64 && !job->target_win64 && job->short_wchar &&
+    if (((job->target_x64 && !job->target_win64) || job->target_wasm) &&
+        job->short_wchar &&
         !job->undefine_predefined) /* (Windows' wchar_t is 2 bytes already) */
         common::buffer_string_append(
             &job->predefines,

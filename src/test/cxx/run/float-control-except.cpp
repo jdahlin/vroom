@@ -1,3 +1,4 @@
+//% skip when=os:emscripten why=WebAssembly has no floating-point environment
 // [impl.clang] float_control(except, on): the code reads the floating-point environment, so that
 // what a call may have changed is computed again; it says nothing of a constant's value.
 #pragma float_control(except, on)

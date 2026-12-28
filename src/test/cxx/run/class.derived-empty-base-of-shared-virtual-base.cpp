@@ -1,3 +1,4 @@
+//% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32
 /* cxx-run-flags: -std=c++20 */
 /* cxx-run-requires: os!=windows */
 // [intro.object]/9: two empty subobjects of one type are at different addresses, also where one is in a virtual base that

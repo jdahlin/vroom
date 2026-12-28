@@ -30,7 +30,7 @@ if(MSVC)
   set(CPLUSPLUS_FLAGS "")
 else()
 set(pthread_flag -pthread)
-set(cxx_dialect -std=gnu++23 -fno-exceptions)
+set(cxx_dialect -std=gnu++23 -fno-exceptions -fno-rtti)
 # The sources are C that also compiles as C++; keep C++ from warning on its idioms
 set(dialect_warn -Wno-missing-field-initializers -Wno-missing-braces)
 if(vcc_clang)

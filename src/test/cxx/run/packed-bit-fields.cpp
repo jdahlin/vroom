@@ -1,3 +1,4 @@
+//% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32
 /* [ext:gnu_attributes] packed bit-fields: at the next bit whatever the
    type's alignment, the class aligned to one byte (libc++'s basic_string
    __long: struct _LIBCPP_PACKED { size_type __is_long_ : 1; ... }) */

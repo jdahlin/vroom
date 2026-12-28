@@ -1,3 +1,4 @@
+/*% skip when=os:emscripten why=_Float16 and __bf16 are not supported on WebAssembly, in clang and in vcc */
 /* A conditional of half type (_Float16, __bf16): its value is the half's
    bits, kept through the conditional's 2-byte slot (VIR: "a float store of
    this size" before). */

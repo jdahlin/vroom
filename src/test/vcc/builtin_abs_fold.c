@@ -1,3 +1,4 @@
+/*% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32 */
 /* __builtin_abs, labs and llabs of a constant are constant expressions
  * (clang): the C front end folds them through the shared fold table's
  * operation (frontend/builtin-fold.h), as the C++ front end does. */

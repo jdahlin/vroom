@@ -1,7 +1,8 @@
 /* __builtin_flt_rounds (FLT_ROUNDS) reads the current rounding mode, it is
  * not the constant 1: each FPCR.RMode gives C's value (CPython's floatobject.c).
  * x86-64's is the x87 control word's; a function that used it was left out
- * of the object without an error.  wasm's is not checked here. */
+ * of the object without an error.  WebAssembly has one
+ * mode, to nearest. */
 #include <float.h>
 #include <stdio.h>
 
@@ -37,5 +38,9 @@ int main(void)
 	return 0;
 }
 #else
-int main(void) { return 0; }
+int main(void)
+{
+	printf("default: %d %d\n", FLT_ROUNDS, __builtin_flt_rounds());
+	return 0;
+}
 #endif

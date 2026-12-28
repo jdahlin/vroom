@@ -1,3 +1,4 @@
+//% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32
 /* [expr.sizeof]/1: the operand is an expression, an unevaluated operand
    ([expr.prop]); /2: a reference's is its referenced type's; /3: no
    lvalue-to-rvalue, array-to-pointer or function-to-pointer conversion;

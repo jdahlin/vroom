@@ -30,17 +30,6 @@ namespace cplusplus
 
 static bool compile_write(int fd, const OwnedBuffer &b);
 
-/* no -fno-builtin or -fno-builtin-NAME */
-static bool named_builtin(const cc::Options *o, const char *name)
-{
-    std::array<uint64_t, cc::CcDisabledBuiltinWords> own = {};
-    cc::builtin_disable(own.data(), name);
-    bool enabled = !o->no_builtin;
-    for (size_t i = 0; i < own.size(); i++)
-        enabled = enabled && !(own[i] & o->disabled_builtins[i]);
-    return enabled;
-}
-
 /* the implementation's choices for the target the driver compiles for */
 static ImplementationDefinedBehavior
 compile_behavior(const CplusplusCompileOptions *o, const cc::Options *co)
@@ -75,8 +64,8 @@ compile_behavior(const CplusplusCompileOptions *o, const cc::Options *co)
        double, as clang's target info has them */
     b.plain_char_is_signed = !co->unsigned_char;
     b.exceptions = !co->no_exceptions;
-    b.builtin_memcpy = named_builtin(co, "memcpy");
-    b.builtin_alloca = o->gnu && named_builtin(co, "alloca");
+    b.builtin_memcpy = cc::builtin_is_enabled(co, "memcpy", 6);
+    b.builtin_alloca = o->gnu && cc::builtin_is_enabled(co, "alloca", 6);
     if (co->target == pp::PpDarwin) {
         b.wchar_t_is_signed = true;
         b.long_double_fraction_bits = 52;
@@ -91,6 +80,21 @@ compile_behavior(const CplusplusCompileOptions *o, const cc::Options *co)
         b.va_list_is_array = true;
         b.claims_musttail = true;
         b.bit_precise_maximum_width = 8388608;
+    }
+    if (co->target == pp::PpWasm32 || co->target == pp::PpWasm64) {
+        /* emscripten: wchar_t is int, long double binary128, va_list a
+           pointer; wasm32 is ILP32 */
+        b.wasm = true;
+        b.wchar_t_is_signed = true;
+        b.long_double_fraction_bits = 112;
+        if (co->emscripten)
+            b.long_double_alignment = 8;
+        b.vector_alignment_uncapped = true;
+        b.va_list_is_pointer = true;
+        if (co->target == pp::PpWasm32) {
+            b.long_width = 32;
+            b.pointer_width = 32;
+        }
     }
     if (co->target == pp::PpWin64) {
         /* Windows x64 is LLP64; MinGW uses x87 long double, unlike MSVC. */
@@ -946,7 +950,8 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
                    const cc::Options *co)
 {
     if (co->target != pp::PpLinuxAarch64 && co->target != pp::PpDarwin &&
-        co->target != pp::PpLinuxX8664 && co->target != pp::PpWin64) {
+        co->target != pp::PpLinuxX8664 && co->target != pp::PpWin64 &&
+        co->target != pp::PpWasm32 && co->target != pp::PpWasm64) {
         dprintf(o->errfd, "vcc: error: C++ is not compiled for this target "
                           "yet\n");
         return 1;

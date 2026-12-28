@@ -27,40 +27,36 @@ using codegen::gen::Place;
 using codegen::gen::Scalar;
 using codegen::gen::Value;
 
-static Place pointer_at(Value address)
-{
-    return {.address = address, .scalar = Scalar::Ptr, .align = 8};
-}
-
 Place Lowering::frame_place(CoroutineField field, FunctionBuilder &b)
 {
     int64_t at = suspending.fields;
+    int64_t word = word_bytes();
     Scalar scalar = Scalar::Ptr;
     switch (field) {
     case CoroutineField::Resume:
         at = 0;
         break;
     case CoroutineField::Destroy:
-        at = 8;
+        at = word;
         break;
     case CoroutineField::Arguments:
         break;
     case CoroutineField::Size:
-        at += 8;
-        scalar = Scalar::I64;
+        at += word;
+        scalar = word_scalar();
         break;
     case CoroutineField::Index:
-        at += 16;
+        at += 2 * word;
         scalar = Scalar::I32;
         break;
     case CoroutineField::Destroying:
-        at += 20;
+        at += 2 * word + 4;
         scalar = Scalar::I32;
         break;
     }
     return {.address = b.offset(suspending.frame, at),
             .scalar = scalar,
-            .align = codegen::gen::scalar_size(scalar)};
+            .align = std::min(codegen::gen::scalar_size(scalar), word_bytes())};
 }
 
 void Lowering::call_coroutine(Symbol function, Value frame, FunctionBuilder &b)
@@ -86,7 +82,9 @@ Value Lowering::coroutine_value(Expression e, FunctionBuilder &b)
     case CoroutineValue::Kind::Frame:
         return suspending.frame;
     case CoroutineValue::Kind::Size:
-        return b.integer(vir::Type::I64, static_cast<int64_t>(suspending.size));
+        return to_word(
+            b.integer(vir::Type::I64, static_cast<int64_t>(suspending.size)),
+            b);
     case CoroutineValue::Kind::This:
         return *this_value;
     case CoroutineValue::Kind::ReturnObject:
@@ -96,7 +94,7 @@ Value Lowering::coroutine_value(Expression e, FunctionBuilder &b)
         uint32_t number = 0;
         for (Parameter parameter : lowered->definition_parameters())
             if (number++ == which.number && parameter.type.as_reference())
-                return b.load(pointer_at(at));
+                return b.load(pointer_place(at));
         return at;
     }
     }
@@ -109,7 +107,7 @@ bool Lowering::coroutine_body(Function f, CoroutineLowering &out)
 {
     const Context::CoroutineParts &parts = context.coroutine_parts(f);
     ObjectLayout promise = *context.layout(Type::of_class(parts.promise));
-    out.promise = std::max(promise.alignment, uint32_t{16});
+    out.promise = std::max(promise.alignment, 2 * word_bytes());
     out.fields =
         static_cast<uint32_t>((out.promise + promise.size + 7) & ~7ULL);
     OwnedBuffer name;
@@ -132,7 +130,7 @@ bool Lowering::coroutine_body(Function f, CoroutineLowering &out)
     signature.parameter(Scalar::Ptr);
     vir::Function built{};
     FunctionBuilder b = body_builder(built, signature);
-    b.frame_in(out.fields + 24);
+    b.frame_in(out.fields + 2 * word_bytes() + 8);
     suspending.frame = b.parameter(0, Scalar::Ptr);
     suspending.final = b.label();
     suspending.leave = b.label();
@@ -196,12 +194,12 @@ void Lowering::coroutine_begin(Function f, FunctionBuilder &b)
     live[guard_storage(freed)].unwinding_only = false;
     int64_t at = 0;
     if (f.object_class())
-        this_value = b.load(pointer_at(b.offset(arguments, at)));
+        this_value = b.load(pointer_place(b.offset(arguments, at)));
     for (Parameter parameter : f.definition_parameters()) {
         (void)parameter;
-        at += 8;
+        at += word_bytes();
         coroutine_parameters.append(
-            b.load(pointer_at(b.offset(arguments, at))));
+            b.load(pointer_place(b.offset(arguments, at))));
     }
     Scope::Members variable = f.parameter_scope()->begin();
     uint32_t number = 0;
@@ -213,7 +211,7 @@ void Lowering::coroutine_begin(Function f, FunctionBuilder &b)
         }
         uint32_t i = number++;
         Type type = parameter.type;
-        ObjectLayout layout{.size = 8, .alignment = 8};
+        ObjectLayout layout{.size = word_bytes(), .alignment = word_bytes()};
         if (!type.as_reference())
             layout = *context.layout(type);
         if (named)
@@ -296,7 +294,7 @@ void Lowering::coroutine_try(Function f, FunctionBuilder &b)
     end_scope(outer, b);
     if (reached) {
         b.place(handler);
-        Value exception = b.load(pointer_at(*exception_slot));
+        Value exception = b.load(pointer_place(*exception_slot));
         LiveObject handled{
             .of = none_value, .at = {}, .kind = LiveObject::Kind::Handled};
         if (context.microsoft_layout()) {
@@ -432,7 +430,7 @@ Expression Lowering::await(Expression e, FunctionBuilder &b, bool final)
                do not use up the stack */
             Value next = expression(e.argument(4), b);
             end_full_expression(mark, b);
-            Value code = b.load(pointer_at(next));
+            Value code = b.load(pointer_place(next));
             codegen::gen::Signature signature;
             signature.parameter(Scalar::Ptr);
             b.unwind_to({});
@@ -476,11 +474,14 @@ void Lowering::coroutine_start(FunctionBuilder &b)
         b.place(allocated);
     }
     suspending.frame = frame;
-    Value arguments = b.slot(8 + 8 * uint64_t{coroutine_parameters.size()}, 8);
+    Value arguments =
+        b.slot(word_bytes() * (1 + uint64_t{coroutine_parameters.size()}),
+               word_bytes());
     if (this_value)
-        b.store(pointer_at(arguments), *this_value);
+        b.store(pointer_place(arguments), *this_value);
     for (uint32_t i = 0; i < coroutine_parameters.size(); i++)
-        b.store(pointer_at(b.offset(arguments, 8 + 8 * int64_t{i})),
+        b.store(pointer_place(b.offset(arguments, int64_t{word_bytes()} *
+                                                      (1 + int64_t{i}))),
                 coroutine_parameters[i]);
     b.store(frame_place(CoroutineField::Resume, b),
             b.symbol_address(suspending.resume.reference()));
@@ -488,7 +489,9 @@ void Lowering::coroutine_start(FunctionBuilder &b)
             b.symbol_address(suspending.destroy.reference()));
     b.store(frame_place(CoroutineField::Arguments, b), arguments);
     b.store(frame_place(CoroutineField::Size, b),
-            b.integer(vir::Type::I64, static_cast<int64_t>(suspending.size)));
+            to_word(b.integer(vir::Type::I64,
+                              static_cast<int64_t>(suspending.size)),
+                    b));
     b.store(frame_place(CoroutineField::Index, b),
             b.integer(vir::Type::I32, 0));
     b.store(frame_place(CoroutineField::Destroying, b),

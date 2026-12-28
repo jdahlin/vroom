@@ -219,6 +219,11 @@ struct SymbolAttributes {
     Optional<Name> asm_label;
     /* section("name"): the section it is placed in */
     Optional<Name> section;
+    /* [ext:clang_wasm_names] import_module("m"), import_name("n"),
+       export_name("n"): a function's names outside the module */
+    Optional<Name> import_module;
+    Optional<Name> import_name;
+    Optional<Name> export_name;
     /* alias("symbol"): its symbol is another name of that one */
     Optional<Name> alias_of;
     /* target("features"): the instructions a function's code may use */
@@ -366,6 +371,12 @@ struct SymbolAttributes {
             asm_label = other.asm_label;
         if (other.section)
             section = other.section;
+        if (other.import_module)
+            import_module = other.import_module;
+        if (other.import_name)
+            import_name = other.import_name;
+        if (other.export_name)
+            export_name = other.export_name;
         if (other.alias_of)
             alias_of = other.alias_of;
         if (other.target)

@@ -134,6 +134,27 @@ class Lowering
     bool held_in_memory(Type type) const;
 
   private:
+    /* the target's word: the bytes of a pointer, and of size_t and
+       ptrdiff_t (8, or wasm32's 4), and the scalar a ptrdiff_t is */
+    uint32_t word_bytes() const;
+    codegen::gen::Scalar word_scalar() const;
+    /* the ptrdiff_t or size_t at `address`, as the 64 bits code computes
+       with */
+    codegen::gen::Value load_word(codegen::gen::Value address,
+                                  codegen::gen::FunctionBuilder &b,
+                                  bool is_volatile = false);
+    /* ... given the low bits of `word` */
+    void store_word(codegen::gen::Value address, codegen::gen::Value word,
+                    codegen::gen::FunctionBuilder &b);
+    /* `value` of size_t or ptrdiff_t as 64 bits; 64 bits as a size_t or
+       ptrdiff_t (each itself where those are 64 bits) */
+    static codegen::gen::Value from_word(codegen::gen::Value value,
+                                         bool is_signed,
+                                         codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value to_word(codegen::gen::Value value,
+                                codegen::gen::FunctionBuilder &b) const;
+    /* where a pointer is, at `address` */
+    codegen::gen::Place pointer_place(codegen::gen::Value address) const;
     /* [abi:member-pointers] (member-pointers.cpp) */
     struct MemberFunctionWords {
         /* ptr: a function's address, or this value */
@@ -180,7 +201,9 @@ class Lowering
     void zero_initialize(Type type, uint64_t size, codegen::gen::Value at,
                          codegen::gen::FunctionBuilder &b);
     void zero_contents(Symbol symbol, Type type);
-    void member_pointer_bytes(Type type, ObjectData &data, uint32_t offset);
+    void member_pointer_bytes(Type type, uint64_t value, ObjectData &data,
+                              uint32_t offset);
+    uint64_t kept_member_pointer(Type type, const uint8_t *bytes) const;
     /* [ext:gnu_asm_statements] (inline-assembly.cpp) */
     friend class AssemblyLowering;
     /* [ext:gnu_vector_size] (vectors.cpp) */
@@ -188,6 +211,7 @@ class Lowering
     friend class TwoWordBuiltin;
     friend class ComplexLowering;
     friend class X86Builtins;
+    friend class WasmBuiltins;
     /* the function whose code is made */
     Optional<Symbol> building;
     /* ... whose parameters' types are those its declaration writes, not
@@ -241,9 +265,16 @@ class Lowering
        registers are part of */
     codegen::gen::PassingRules passing_rules() const
     {
-        return {.target = back_end.target(),
-                .microsoft = back_end.windows(),
-                .vector_bytes = vectors.bytes};
+        codegen::gen::PassingRules rules = {.target = back_end.target(),
+                                            .microsoft = back_end.windows(),
+                                            .vector_bytes = vectors.bytes};
+        if (context.is_wasm()) {
+            rules.binary128_align =
+                context.fundamental_layout(FundamentalType::LongDouble)
+                    ->alignment;
+            rules.wasm_simd = vectors.is_wasm;
+        }
+        return rules;
     }
     bool passed_as(Type type, bool result, Passed &out) const;
     /* [abi:calls]: what a function takes, by the language: its result, the
@@ -967,6 +998,11 @@ class Lowering
                              Optional<BaseSubobject> base = none_value);
     static bool unit_local(Declaration entity, const SymbolName &name);
     Symbol function_symbol(Function f);
+    /* WebAssembly: `made` is `f`'s symbol (a destructor's variant: the
+       complete or deleting one), not defined here: its type, for where its
+       address alone is used (BackEnd::signature_note) */
+    void note_signature(Function f, Symbol made, bool variant = false);
+    void note_destructor_signature(Symbol made, bool deleting);
     /* another symbol `name` for a variant of `f` (or, none, of an
        implicitly-defined member), linked as `f` is; `emitted`: its body is
        this unit's to make */
@@ -985,6 +1021,7 @@ class Lowering
     /* [ext:gnu_attributes]: what is asked of a function's or variable's
        symbol, by its template too; done to the symbol made for it */
     SymbolAttributes asked_of(Declaration entity) const;
+    std::string_view spelled(Optional<Name> name) const;
     void code_attributes(const SymbolAttributes &asked, Symbol made);
     void symbol_attributes(Declaration entity, Symbol made);
     /* [temp.explicit]/2: an explicit instantiation definition's

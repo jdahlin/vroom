@@ -38,7 +38,7 @@ struct PrintState {
 };
 
 static std::array<const char *const, vir::target_count> target_names = {
-    "none", "x86_64-linux", "arm64-linux", "arm64-darwin"};
+    "none", "x86_64-linux", "arm64-linux", "arm64-darwin", "wasm32", "wasm64"};
 
 const char *target_name(vir::Target t)
 {
@@ -179,6 +179,8 @@ void print_group(common::Buffer *b, uint32_t w0, uint32_t w1)
             common::buffer_string_append(b, "empty");
         if (VIR_GROUP_FLAGS(w0) & vir::GROUP_SECOND_WORD)
             common::buffer_string_append(b, "pad:");
+        if (VIR_GROUP_FLAGS(w0) & vir::GROUP_SIMD)
+            common::buffer_string_append(b, "simd:");
         for (uint32_t i = 0; i < VIR_GROUP_PIECE_COUNT(w0); i++) {
             uint32_t c = VIR_GROUP_CLASS(w0, i);
 
@@ -201,6 +203,8 @@ void print_group(common::Buffer *b, uint32_t w0, uint32_t w1)
                 selected_2 = "v512";
             } else if (c == vir::VirClassF64) {
                 selected_2 = "f64";
+            } else if (c == vir::VirClassExternref) {
+                selected_2 = "externref";
             } else {
                 selected_2 = "?";
             }
@@ -464,6 +468,9 @@ static void print_flags_append(vir::PrintState *p, const vir::Insn *in)
             vir::print_append_format(p, " tag %u", in->b);
         if (op == vir::Op::Store && in->c)
             vir::print_append_format(p, " tag %u", in->c);
+        break;
+    case vir::Op::Wasmeffect:
+        vir::print_append_format(p, " row %u", fl);
         break;
     case vir::Op::Memcpy:
     case vir::Op::Memset:

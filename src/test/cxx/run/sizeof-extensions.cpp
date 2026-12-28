@@ -1,3 +1,4 @@
+//% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32
 /* clang's and GCC's extensions of [expr.sizeof] and [expr.alignof]:
    [ext:gnu_alignof_expression] alignof and __alignof__ of an expression is
    the alignment of its type ([expr.alignof]/1 takes a type-id);

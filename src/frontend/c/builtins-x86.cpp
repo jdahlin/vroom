@@ -3,6 +3,7 @@
 #include "cc-internal.h"
 #include "frontend/c/ast-builder.h"
 #include "frontend/c/cpu-supports.h"
+#include "frontend/wasm-builtins.h"
 #include "frontend/x86-instructions.h"
 #include "common/span.h"
 
@@ -103,6 +104,76 @@ CC_PRIVATE uint32_t builtin_x86_instruction_build(cc::Context *c,
     cc::id_list_append(args, cc::node_integer_new(
                                  c, row, cc::type_basic(cc::AstTypeInt), loc));
     return cc::builtin_node_new(c, cc::CcBuiltinX86Instruction, rt, loc, args);
+}
+
+/* a builtin of frontend/wasm-builtins.h: likewise */
+CC_PRIVATE uint32_t builtin_wasm_build(cc::Context *c, const cc::Builtin *b,
+                                       cc::IdList *args,
+                                       cc::AstQualifiedType rt, uint32_t loc)
+{
+    const frontend::WasmBuiltin *row = frontend::wasm_builtin_named(b->name);
+
+    if (!pp::target_is_wasm(c->o->target)) {
+        cc::report_error(c, loc, "builtin '%s' requires a WebAssembly target",
+                         b->name);
+        return cc::node_error_new(c, loc);
+    }
+    cc::id_list_append(
+        args, cc::node_integer_new(c, row - frontend::wasm_builtins.data(),
+                                   cc::type_basic(cc::AstTypeInt), loc));
+    return cc::builtin_node_new(c, cc::CcBuiltinWasm, rt, loc, args);
+}
+
+/* __builtin_wasm_test_function_pointer_signature(F), with clang's checks */
+CC_PRIVATE uint32_t builtin_wasm_function_test_build(cc::Context *c,
+                                                     cc::IdList *args,
+                                                     cc::AstQualifiedType rt,
+                                                     uint32_t loc)
+{
+    if (!pp::target_is_wasm(c->o->target)) {
+        cc::report_error(c, loc, "builtin '%s' requires a WebAssembly target",
+                         "__builtin_wasm_test_function_pointer_signature");
+        return cc::node_error_new(c, loc);
+    }
+    if (!(c->o->wasm_features & ::wasm::FeatureGc)) {
+        cc::report_error(
+            c, loc,
+            "'__builtin_wasm_test_function_pointer_signature' needs target "
+            "feature gc");
+        return cc::node_error_new(c, loc);
+    }
+    if (args->size() != 1) {
+        const char *amount = "many";
+        if (args->empty())
+            amount = "few";
+        cc::report_error(c, loc,
+                         "too %s arguments to function call, expected 1, "
+                         "have %u",
+                         amount, static_cast<unsigned>(args->size()));
+        return cc::node_error_new(c, loc);
+    }
+    const cc::AstQualifiedType type = AST_NODE((*args)[0])->ty;
+    if (AST_TYPE_KIND(c, type) != cc::AstTypePointer ||
+        AST_TYPE_KIND(c, AST_TYPE(c, type)->base) != cc::AstTypeFunction) {
+        cc::report_error(c, loc,
+                         "used type '%s' where function pointer is required",
+                         cc::tyname(c, type));
+        return cc::node_error_new(c, loc);
+    }
+    return cc::builtin_node_new(c, cc::CcBuiltinWasmFunctionTest, rt, loc,
+                                args);
+}
+
+/* a builtin's node nothing after which is reached */
+CC_PRIVATE bool builtin_is_noreturn(const cc::Context *c, const cc::Node *x)
+{
+    if (x->aux == cc::CcBuiltinWasm) {
+        const uint32_t row = c->lists[x->b + x->c - 1];
+        return frontend::wasm_builtins[static_cast<size_t>(
+                                           c->ipool[AST_NODE(row)->a])]
+                   .form == frontend::WasmBuiltinForm::Throw;
+    }
+    return x->aux == cc::CcBuiltinUnreachable || x->aux == cc::CcBuiltinTrap;
 }
 
 /* __builtin_cpu_supports, __builtin_cpu_is and __builtin_cpu_init: as
@@ -253,6 +324,10 @@ CC_PRIVATE uint32_t lane_generic_build(cc::Context *c, const char *name,
     char kind = 'f';
     if (cc::type_is_integer(c, element))
         kind = 'i';
+    if (kind == 'i' && !strcmp(name, "__builtin_elementwise_popcount"))
+        if (const uint32_t made =
+                cc::vector_wasm_operator(c, " popcnt_", args.data(), 1, t, loc))
+            return made;
     std::array<char, 80> shaped;
     snprintf(shaped.data(), sizeof shaped, "%s/%u%c%u/%u", name, width, kind,
              static_cast<unsigned>(cc::type_size(c, element)), n);

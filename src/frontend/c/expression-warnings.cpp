@@ -543,6 +543,22 @@ CC_PRIVATE void expression_overflow_warn(cc::Context *c, int op, uint32_t n,
     }
 }
 
+/* the right side of the `=` at LOC is the argument of a macro written there:
+   a name is between the two (`x = SAME(x)`) */
+static bool macro_argument_is_assigned(cc::Context *c, uint32_t loc,
+                                       uint32_t right)
+{
+    for (uint32_t at = loc; at < right; at++) {
+        const int character = pp::location_char(c->p, at);
+
+        if (character == '_' || (character >= '0' && character <= '9') ||
+            (character >= 'A' && character <= 'Z') ||
+            (character >= 'a' && character <= 'z'))
+            return true;
+    }
+    return false;
+}
+
 /* -Wself-assign: x = x (parentheses and implicit conversions aside), not volatile */
 CC_PRIVATE void expression_self_assign_warn(cc::Context *c, uint32_t l,
                                             uint32_t r, uint32_t loc)
@@ -565,7 +581,8 @@ CC_PRIVATE void expression_self_assign_warn(cc::Context *c, uint32_t l,
                 static_cast<uint32_t>(cc::identifier_length(nm))) ||
             !pp::location_spells(
                 c->p, AST_NODE(r)->loc, cc::identifier_string(nm),
-                static_cast<uint32_t>(cc::identifier_length(nm))))
+                static_cast<uint32_t>(cc::identifier_length(nm))) ||
+            macro_argument_is_assigned(c, loc, AST_NODE(r)->loc))
             return; /* (clang: not from a macro) */
     }
     {

@@ -1,3 +1,4 @@
+//% skip when=os:emscripten why=inline assembly of x86-64 and arm64
 //% flags -std=c++14
 /* An input of asm goto in the register of an output (the C test's functions), and an asm goto
    with more register outputs than 16 inputs' worth: each is an input and its slot's address. */

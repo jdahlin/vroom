@@ -25,9 +25,9 @@ Optional<Evaluator::DynamicType> Evaluator::dynamic_type(Expression at,
         in = memory.kept(static_cast<uint32_t>(known.value));
     }
     uint64_t bits = 0;
-    if (in && object.offset() + sizeof bits <= in->size &&
+    if (in && object.offset() + memory.address_bytes() <= in->size &&
         in->mask[object.offset()])
-        memcpy(&bits, in->bytes + object.offset(), sizeof bits);
+        bits = memory.address_at(in->bytes + object.offset());
     ConstantAddress table = ConstantAddress::from_value(bits);
     if (table.base() != Base::VirtualTable) {
         (void)violated(Violation::OutsideLifetime, at);
@@ -315,9 +315,7 @@ bool Evaluator::bind_parameter(Expression call, Function f, Type type,
         return false;
     /* (a call of a nonnull function) */
     if (f.is_nonnull() && type.as_pointer()) {
-        uint64_t given = 0;
-        memcpy(&given, view(made.address())->bytes, sizeof given);
-        if (!given)
+        if (!memory.address_at(view(made.address())->bytes))
             return static_cast<bool>(
                 stated(call, "null passed to a callee that requires a "
                              "non-null argument"));

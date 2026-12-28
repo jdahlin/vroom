@@ -155,10 +155,16 @@ class BackEnd final : public codegen::gen::LaneTables
         uint32_t integer_bytes = 16;
         /* pshufb is there */
         bool byte_shuffle = false;
+        /* WebAssembly with simd128 */
+        bool is_wasm = false;
     };
     VectorRegisters vector_registers(Symbol function);
     uint32_t constant_words(const uint32_t *words, uint32_t count) override;
     bool has_x86_feature(Symbol function, const char *name);
+    /* what the translation unit lacks to call this builtin; none: nothing */
+    Optional<const char *>
+    wasm_feature_missing(const frontend::WasmBuiltin &row) const;
+    bool has_wasm_atomics() const;
     /* what __builtin_cpu_supports or _is of `name` reads: a bit, or a
        value, of word `word` of the run-time library's table ("": none) */
     struct CpuQuery {
@@ -215,8 +221,9 @@ class BackEnd final : public codegen::gen::LaneTables
     bool rtti() const;
     /* [except]: exceptions unwind through this unit's functions */
     bool exceptions() const;
-    /* -fno-exceptions: nothing throws into a try block of this unit */
-    bool no_exceptions() const;
+    /* -fno-exceptions, -fignore-exceptions, WebAssembly without
+       -fwasm-exceptions: nothing throws into a try block of this unit */
+    bool exceptions_are_ignored() const;
     /* -fmerge-all-constants: a constant object of automatic storage duration
        need not have an address of its own */
     bool merges_constants() const;
@@ -313,6 +320,9 @@ class BackEnd final : public codegen::gen::LaneTables
     void imported(Symbol symbol);
     void visibility(Symbol symbol, const char *name);
     void section(Symbol symbol, const char *name, size_t length);
+    /* WebAssembly's names of a function outside the module; null: unsaid */
+    void wasm_names(Symbol function, std::string_view import_module,
+                    std::string_view import_name, std::string_view export_name);
     /* `symbol` is another name of the one named `name` */
     void alias(Symbol symbol, const char *name, size_t length);
     void target_features(Symbol function, const char *features, size_t length);
@@ -322,6 +332,9 @@ class BackEnd final : public codegen::gen::LaneTables
     /* [ext:gnu_attributes]: the function's calls and definition keep
        `convention`'s registers */
     void preserve(Symbol function, CallingConvention convention);
+    /* WebAssembly, where a function's symbol has its type: the signature of
+       a function the unit names and does not define (elsewhere: nothing) */
+    void signature_note(Symbol function, codegen::gen::Signature &signature);
     /* `member` is kept or dropped with the COMDAT group of `name`'s (ELF) */
     void in_group(Symbol member, const char *name, size_t length);
     /* COMDAT groups may hold a function of this unit alone and its entry in

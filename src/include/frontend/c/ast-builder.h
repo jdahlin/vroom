@@ -300,6 +300,8 @@ bool ast_builder_has_popcount(cc::Unit *unit, uint32_t s);
 /* the bytes of function s's widest vector register (x86-64: AVX, AVX-512) */
 uint32_t ast_builder_vector_bytes(cc::Unit *unit, uint32_t s);
 uint32_t ast_builder_integer_vector_bytes(cc::Unit *unit, uint32_t s);
+/* whether the target is WebAssembly with `feature` (arch/wasm/features.h) */
+bool ast_builder_has_wasm_feature(const cc::Unit *unit, uint32_t feature);
 /* whether function s may pick a register's bytes by a table (x86-64: pshufb, SSSE3) */
 bool ast_builder_has_byte_shuffle(cc::Unit *unit, uint32_t s);
 /* __builtin_cpu_supports(name), or _is: the runtime table's name (empty: a
@@ -322,6 +324,12 @@ void ast_builder_symbol_comdat(cc::Unit *unit, uint32_t s, const char *name,
                                size_t length);
 void ast_builder_symbol_section(cc::Unit *unit, uint32_t s, const char *name,
                                 size_t length);
+/* WebAssembly's import_module, import_name and export_name of a function: a
+   null one is not said */
+void ast_builder_symbol_wasm_names(cc::Unit *unit, uint32_t s,
+                                   std::string_view import_module,
+                                   std::string_view import_name,
+                                   std::string_view export_name);
 /* GNU C's __attribute__((target(features))) on a function (x86-64): the
    instructions its code may use */
 void ast_builder_symbol_target(cc::Unit *unit, uint32_t s, const char *features,

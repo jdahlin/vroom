@@ -1,3 +1,4 @@
+/*% skip when=arch:wasm64 why=declares write with an int for its size_t */
 extern int write (int fd, void *buf, int len);
 
 static void __attribute__ ((constructor))

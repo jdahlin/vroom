@@ -81,7 +81,10 @@ static bool is_system(std::string_view name)
 {
     std::string_view canonical = system_canonical(name);
     return names_equal(canonical, "linux") ||
-           names_equal(canonical, "windows") || names_equal(canonical, "macos");
+           names_equal(canonical, "windows") ||
+           names_equal(canonical, "macos") ||
+           names_equal(canonical, "emscripten") ||
+           names_equal(canonical, "wasi") || names_equal(canonical, "wasip");
 }
 
 struct TargetParts {

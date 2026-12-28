@@ -26,6 +26,19 @@ function(ci_test job name guard)
   endif()
 endfunction()
 
+# The WebAssembly targets (doc/PLAN-wasm.md): v++'s objects linked against emscripten's sysroot and run by
+# node, both from the image's wasm variant (work/emscripten, work/node).  Without them a step is skipped, but
+# in CI, where it fails: an image without them must not be green.  vlink links.
+# A suite is added here when it is green.
+set(WASM_TOOLS [=[if [ ! -d work/emscripten ] || [ ! -x work/node/bin/node ]; then echo "no work/emscripten or work/node"; [ -z "$GITHUB_ACTIONS" ] || exit 1; exit 77; fi;]=])
+ci_test(wasm runtime "" "${WASM_TOOLS} \"$BUILD/vtest\" wasm-runtime")
+foreach(level 0 2)
+  foreach(cpu wasm32 wasm64)
+    ci_test(wasm c-${cpu}-O${level} "" "${WASM_TOOLS} for S in vcc gcc tcc inline alias abi cxx-abi eh atomic bitint; do \"$BUILD/vtest\" \"$S\" -j \"$J\" -O ${level} --target ${cpu} || exit 1; done")
+    ci_test(wasm cxx-${cpu}-O${level} "" "${WASM_TOOLS} \"$BUILD/vtest\" cxx-run -j \"$J\" -O ${level} --target ${cpu}")
+  endforeach()
+endforeach()
+
 ci_test(arm64 runtime-exceptions "" [=[python3 src/scripts/test-vcc-ctests.py RuntimeExceptions]=])
 ci_test(arm64 builtin-consistency "" [=["$BUILD/vtest" builtin-consistency]=])
 ci_test(arm64 builtin-bodies "" [=["$BUILD/vtest" builtins -k body/]=])

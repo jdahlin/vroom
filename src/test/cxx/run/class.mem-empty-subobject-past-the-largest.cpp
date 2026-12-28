@@ -1,3 +1,4 @@
+//% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32
 /* cxx-run-flags: -std=c++20 */
 /* cxx-run-requires: os!=windows */
 // [abi:class-types], [impl.clang]: past the size of the largest empty class, only the empty subobjects of an empty base or of
