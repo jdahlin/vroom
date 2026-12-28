@@ -72,7 +72,7 @@ struct Group {
     vir::Type type = vir::Type::Void; /* of the vector */
     uint32_t count = 0;               /* lanes */
     Lanes lanes = {};
-    std::array<uint32_t, 2> operands = {NONE, NONE}; /* groups */
+    std::array<uint32_t, 3> operands = {NONE, NONE, NONE}; /* groups */
     uint32_t part = 0; /* the first group of what hangs together */
     uint32_t value = 0;
     uint8_t state = 0;
@@ -131,11 +131,12 @@ bool is_unary(vir::Op op)
     return op == vir::Op::Fneg || op == vir::Op::Fabs || op == vir::Op::Fsqrt;
 }
 
+/* a and b may change places (an fma's: its factors) */
 bool commutes(vir::Op op)
 {
-    return op == vir::Op::Fadd || op == vir::Op::Fmul || op == vir::Op::Add ||
-           op == vir::Op::Mul || op == vir::Op::And || op == vir::Op::Or ||
-           op == vir::Op::Xor;
+    return op == vir::Op::Fadd || op == vir::Op::Fmul || op == vir::Op::Fma ||
+           op == vir::Op::Add || op == vir::Op::Mul || op == vir::Op::And ||
+           op == vir::Op::Or || op == vir::Op::Xor;
 }
 
 /* whether op is done lane by lane on vectors of `lane` */
@@ -145,6 +146,7 @@ bool has_lanes(vir::Op op, vir::Type lane)
     case vir::Op::Fadd:
     case vir::Op::Fsub:
     case vir::Op::Fmul:
+    case vir::Op::Fma:
     case vir::Op::Fdiv:
     case vir::Op::Fneg:
     case vir::Op::Fabs:
@@ -440,6 +442,8 @@ uint32_t Slp::score(uint32_t x, uint32_t y, uint32_t depth) const
     if (commutes(p.op) || commutes(q.op))
         operands = std::max(operands, score(p.a, q.b, depth - 1) +
                                           score(p.b, q.a, depth - 1));
+    if (p.op == vir::Op::Fma)
+        operands += score(p.c, q.c, depth - 1);
     return sum + operands;
 }
 
@@ -589,6 +593,15 @@ uint32_t Slp::build(const Lanes &lanes, uint32_t count, uint32_t depth)
     groups[g].operands[1] = y;
     if (y == NONE)
         return NONE;
+    if (made.op == vir::Op::Fma) {
+        Lanes addends = {};
+        for (uint32_t i = 0; i < count; i++)
+            addends[i] = f->insns[lanes[i]].c;
+        const uint32_t z = build(addends, count, depth + 1);
+        groups[g].operands[2] = z;
+        if (z == NONE)
+            return NONE;
+    }
     return g;
 }
 
@@ -1185,7 +1198,7 @@ void Slp::group_make(vir::Editor *ed, Group *g)
     }
     if (g->kind == GroupKind::Operation) {
         const uint32_t a = groups[g->operands[0]].value;
-        uint32_t b = 0;
+        uint32_t b = 0, c = 0;
         uint16_t flags = 0;
         if (is_float(low.type))
             flags = low.flags;
@@ -1193,6 +1206,8 @@ void Slp::group_make(vir::Editor *ed, Group *g)
             b = low.b;
         else if (g->operands[1] != NONE)
             b = groups[g->operands[1]].value;
+        if (g->operands[2] != NONE)
+            c = groups[g->operands[2]].value;
         if (g->negated) {
             std::array<uint32_t, 4> signs = {};
             const uint32_t size = 4 / g->count;
@@ -1205,7 +1220,7 @@ void Slp::group_make(vir::Editor *ed, Group *g)
             b = make.as(make.insn(vir::Op::Xor, vir::Type::I64x2, bits, mask),
                         g->type);
         }
-        g->value = make.insn(g->op, g->type, a, b, 0, flags);
+        g->value = make.insn(g->op, g->type, a, b, c, flags);
     } else {
         /* (as aligned as the lowest; a vector's access has no alias tag) */
         const uint16_t flags =

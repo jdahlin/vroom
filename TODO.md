@@ -308,9 +308,9 @@ by its effect, whoever found it and however sure it is.
 
 - [ ] **`slp` leaves a region with more than 512 loads and stores alone** (`src/vir/pass/slp.cpp`, `ACCESSES_MAX`): it could
   take the first 512.  Validated by a `.vir` case of 600.
-- [ ] **`slp` makes no lanes of fused multiply-adds** (`src/vir/pass/slp.cpp`): under `-mfma` a sum of products is an `fma`
-  before the pass runs, so it finds less than without the option.  Lanes must keep the `contracted` flag, which `fused-chains`
-  reads.  Validated by a `.vir` case and matmul_f64_4x4 with `-mfma`.
+- [ ] **`slp` makes no lanes of fused multiply-adds whose signs differ** (`src/vir/pass/slp.cpp`): `a*b + c` in one lane and
+  `a*b - c` in the other, as in a complex product.  oourafft at `-O2 -march=znver5` takes 4.47 G cycles, 4.04 when the products
+  are not contracted (clang: 4.62).  Validated by a `.vir` case and that program.
 - [ ] **`slp` does not know `restrict`**: `p[0] = r[0] * s; p[1] = r[1] * s;` through restrict pointers stays scalar, since the
   second load may read what the first store wrote; clang makes lanes.  Validated by an asm-shape case.
 - [ ] **n-body is 2 to 3 % slower since `slp`** (llvm-test-suite, 1.07 to 1.10 of clang's cycles at `-O2`), and nobody has measured
