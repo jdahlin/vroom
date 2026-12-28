@@ -32,6 +32,7 @@
 #include "../declaration/static-assert.h"
 #include "../declaration/using-declaration.h"
 #include "../declaration/variables.h"
+#include "../basic/available.h"
 
 namespace cplusplus::sema2
 {
@@ -115,6 +116,7 @@ void MemberRules::member_specification(syntax::MemberSpecification written,
             context.lose_member(defined);
             continue;
         }
+        DeprecatedUses uses(context);
         MemberDeclaration(e).visit(Overloaded{
             [&](MemberDeclaration d) {
                 /* (the parser's error: the class is analysed without it) */
@@ -456,6 +458,8 @@ void MemberRules::data_member_declarator(
         member_declared->add_symbol_attributes(context, asked);
     } else if (member_declared && asked.asks(SymbolRequest::Unavailable)) {
         member_declared->add_symbol_attributes(context, asked);
+    } else if (member_declared) {
+        member_declared->add_advice(context, asked.advice);
     }
     if (member_declared && overlapping)
         member_declared->mark_overlapping(context);

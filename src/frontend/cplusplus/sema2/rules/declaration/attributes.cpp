@@ -104,7 +104,7 @@ constexpr auto rules = std::to_array<AttributeRule>({
     rule("carries_dependency", AttributeMeaning::Hint, standard,
          function | subject_bit(AttributeSubject::Parameter),
          "parameters, Objective-C methods, and functions", "dcl.attr.depend"),
-    rule("deprecated", AttributeMeaning::Hint, standard | vendor,
+    rule("deprecated", AttributeMeaning::Deprecated, standard | vendor,
          declared_entities | subject_bit(AttributeSubject::Namespace),
          "variables, functions, classes, enums, and namespaces",
          "dcl.attr.deprecated", true),
@@ -891,6 +891,20 @@ void discard_advice(Context &context, const syntax::SyntaxAttribute &a,
             context.string_name(syntax::attribute_only_argument(a.arguments));
 }
 
+/* [dcl.attr.deprecated]/1: "deprecated" with or without "a string-literal";
+   ([ext:gnu_attributes] clang's second one is the replacement) */
+void deprecated_advice(Context &context, const syntax::SyntaxAttribute &a,
+                       UseAdvice &advice)
+{
+    advice.deprecated = true;
+    if (!a.arguments)
+        return;
+    ScratchFrame<SyntaxElement> items(context.scratch);
+    syntax::attribute_argument_items(a.arguments, &items);
+    if (!items.empty())
+        advice.deprecated_message = context.string_name(items[0]);
+}
+
 /* an attribute with an effect, taken by the declaration */
 Checked effect(Context &context, const syntax::SyntaxAttribute &a,
                const AttributeRule &r, AttributeEffects &effects)
@@ -1556,6 +1570,11 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
     case AttributeMeaning::Discard:
         if (taken)
             discard_advice(context, a, token, effects->symbol.advice);
+        return done;
+    case AttributeMeaning::Deprecated:
+        context.deprecated_place.deprecated = true;
+        if (taken)
+            deprecated_advice(context, a, effects->symbol.advice);
         return done;
     case AttributeMeaning::Purity:
         if (taken)

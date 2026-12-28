@@ -34,6 +34,7 @@
 #include "../../context/specializations.h"
 #include "../declaration/placeholder-deduction.h"
 #include "../class/conversion-functions.h"
+#include "../basic/available.h"
 
 namespace cplusplus::sema2
 {
@@ -1242,6 +1243,10 @@ Analysed<Type> TemplateArgumentRules::template_id_type(
             return context.not_yet(written, "temp.alias",
                                    "an alias template's argument of a "
                                    "typedef-name of another alignment");
+        if (Checked usable =
+                available(context, context.location(written), *pattern);
+            !usable)
+            return usable.failure();
         AliasAlignment named;
         auto aliased = TemplateRules(context).aliased_type(
             of, analysed.span(), context.location(written), named);
@@ -1299,6 +1304,9 @@ Analysed<Type> TemplateArgumentRules::template_id_type(
         of, analysed.span(), context.location(written));
     if (!made)
         return made.failure();
+    if (Checked usable = available(context, context.location(written), *made);
+        !usable)
+        return usable.failure();
     Specializations(context).left_out(Type::of_class(*made), left_out);
     return Type::of_class(*made);
 }

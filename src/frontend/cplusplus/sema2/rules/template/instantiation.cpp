@@ -3574,6 +3574,7 @@ Checked TemplateRules::instantiate_data_member(Substitution &substitution,
     context.member_accessed(declared, member.member_access(),
                             member.access_written());
     context.data_member_accessed(made, member.member_access());
+    declared.add_advice(context, member.symbol_attributes().advice);
     context.instantiated_from(declared, member);
     if (member.symbol_attributes().no_unique_address)
         declared.mark_overlapping(context);
@@ -3803,6 +3804,7 @@ Checked TemplateRules::instantiate_member_alias(Substitution &substitution,
                                   "a member typedef's type invalid with "
                                   "the template's arguments");
     Declaration declared = context.declare_type_alias(at, member.name(), *type);
+    declared.add_advice(context, member.symbol_attributes().advice);
     context.member_accessed(declared, member.member_access(),
                             member.access_written());
     if (Checked aligned =

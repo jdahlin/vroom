@@ -1375,6 +1375,22 @@ class Context : public Diagnostics
     /* [impl.clang]: where the function being analysed discards a value, warned
        of at its end (StatementRules::unused_values) */
     OwnedArray<Location> unused_values;
+    /* [dcl.attr.deprecated]/4: the uses of deprecated entities in the
+       declaration being analysed, warned of at its end unless it is
+       deprecated itself (DeprecatedUses) */
+    struct DeprecatedUse {
+        DeclarationIndex used;
+        Location at;
+    };
+    OwnedArray<DeprecatedUse> deprecated_uses;
+    struct DeprecatedPlace {
+        /* the uses wait, at this depth of instantiation */
+        bool waits = false;
+        uint32_t depth = 0;
+        /* what is declared has the attribute */
+        bool deprecated = false;
+    };
+    DeprecatedPlace deprecated_place;
     /* [impl.clang]: the calls of std::move and its like, which became their
        arguments (ExpressionRules::library_identity) */
     struct LibraryIdentity {

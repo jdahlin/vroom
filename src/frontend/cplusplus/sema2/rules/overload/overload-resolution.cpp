@@ -15,6 +15,7 @@
 #include "../expression/decltype-operand.h"
 #include "../template/templates.h"
 #include "../declaration/placeholder-deduction.h"
+#include "../basic/available.h"
 #include <ranges>
 
 namespace cplusplus::sema2

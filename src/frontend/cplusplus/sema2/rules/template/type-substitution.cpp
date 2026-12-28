@@ -20,6 +20,7 @@
 #include "../expression/decltype-type.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
+#include "../basic/available.h"
 
 namespace cplusplus::sema2
 {
@@ -682,6 +683,8 @@ Substituted<Type> Substitution::member_type(Type written)
         if (!checked)
             return checked.failure();
     }
+    if (Checked usable = available(context, point, *first); !usable)
+        return usable.failure();
     /* [dcl.type.elab]: "enum" names an enumeration, a class-key a class of
        its kind, neither a typedef-name */
     if (parts->keyword != ElaboratedKeyword::None && first->as_type_alias() &&

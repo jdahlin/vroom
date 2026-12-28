@@ -8,6 +8,7 @@
 #include "statements.h"
 #include "../declaration/declarations.h"
 #include "../expression/literal-type.h"
+#include "../basic/available.h"
 
 namespace cplusplus::sema2
 {
@@ -32,6 +33,7 @@ StatementRules::declaration_statement(syntax::SimpleDeclaration written)
     /* [ext:clang_vla] a typedef-name's bounds, which the variables' are
        not: evaluated where it is declared */
     BoundsCollector bounds(context);
+    DeprecatedUses uses(context);
     if (Checked declared = declarations.simple_declaration(written);
         !declared) {
         /* (the names of one ill-formed too: the statements after it are

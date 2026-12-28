@@ -39,6 +39,7 @@
 #include "members.h"
 #include "special-members.h"
 #include "virtual-functions.h"
+#include "../basic/available.h"
 
 namespace cplusplus::sema2
 {
@@ -1475,6 +1476,10 @@ static Analysed<Type> base_class(Context &context,
     if (!found)
         return context.ill_formed(parts.identifier, "class.derived",
                                   "expected class name");
+    if (Checked usable =
+            available(context, context.location(parts.identifier), *found);
+        !usable)
+        return usable.failure();
     if (auto named = found->as_class())
         return Type::of_class(*named);
     if (found->as_template_parameter() == TemplateParameterKind::Type)

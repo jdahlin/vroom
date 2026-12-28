@@ -25,6 +25,7 @@
 #include "../class/member-lookup.h"
 #include "../initialization/initialization.h"
 #include "../../model/class.h"
+#include "../basic/available.h"
 
 namespace cplusplus::sema2
 {

@@ -1556,6 +1556,8 @@ SymbolAttributes Declaration::symbol_attributes() const
         asked = home->classes[detail.class_record()].attributes;
     else if (kind() == DeclarationKind::Enumeration)
         asked = home->enumerations[detail.enumeration_record()].attributes;
+    else if (kind() == DeclarationKind::Enumerator)
+        asked = home->enumerators[detail.enumerator_record()].attributes;
     else if (kind() == DeclarationKind::Namespace)
         asked = home->namespaces[detail.namespace_record()].attributes;
     else if (kind() == DeclarationKind::Template)
@@ -1595,6 +1597,8 @@ UseAdvice Declaration::use_advice() const
             made = c->specialization();
         else if (auto f = from->as_function())
             made = f->specialization();
+        else if (auto v = from->as_variable())
+            made = v->specialization();
         Optional<Declaration> pattern;
         if (made)
             pattern = made->of().pattern();

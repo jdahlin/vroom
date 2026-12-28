@@ -28,6 +28,7 @@
 #include "port/stack-guard.h"
 #include "../../context/specializations.h"
 #include "../declaration/placeholder-deduction.h"
+#include "../basic/available.h"
 
 namespace cplusplus::sema2
 {
@@ -366,6 +367,10 @@ Analysed<Expression> ExpressionRules::variable_template_id(
         *of, given.span(), context.location(written));
     if (!variable)
         return variable.failure();
+    if (Checked usable =
+            available(context, context.location(written), *variable);
+        !usable)
+        return usable.failure();
     return new (context) VariableName(written, *variable);
 }
 
@@ -541,6 +546,10 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
        (*this).name, named in the object's class ([class.access.base]/5,
        [class.protected]/1) */
     if (auto data_member = found.first()->as_data_member()) {
+        if (Checked usable =
+                available(context, context.location(identifier), *data_member);
+            !usable)
+            return usable.failure();
         /* (an init-capture, the member of a closure type) */
         if (auto of = data_member->scope().owner()->as_class();
             of && of->is_closure())
@@ -635,8 +644,13 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
     }
     /* [expr.prim.id.unqual]/2: an enumerator's name is a prvalue (none of
        the lvalue entities) */
-    if (auto enumerator = found.first()->as_enumerator())
+    if (auto enumerator = found.first()->as_enumerator()) {
+        if (Checked usable =
+                available(context, context.location(identifier), *enumerator);
+            !usable)
+            return usable.failure();
         return new (context) EnumeratorName(identifier, *enumerator);
+    }
     /* a function's name, the only declaration found ([over.over]: the
        address of an overload set is chosen by its target) */
     auto function = found.first()->as_function();

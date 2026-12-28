@@ -31,6 +31,7 @@
 #include "../class/classes.h"
 #include "../class/friends.h"
 #include "enumerations.h"
+#include "../basic/available.h"
 
 #include <array>
 
@@ -1290,7 +1291,7 @@ Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier,
                                     !c->members().encloses(context.scope()))
         if (auto of = Specializations(context).template_of(*c))
             return template_as_type(identifier, *of, deduces);
-    if (found->as_class())
+    if (found->as_class() || found->as_type_alias() || found->as_enumeration())
         if (Checked usable =
                 available(context, context.location(identifier), *found);
             !usable)
@@ -1565,6 +1566,11 @@ Analysed<Type> DeclarationRules::type_named_in(
     if (!found->as_template() && found->scope().is_template_parameters())
         return context.not_yet(identifier, "temp.dep.type",
                                "a type of a template");
+    if (found->as_class() || found->as_type_alias() || found->as_enumeration())
+        if (Checked usable =
+                available(context, context.location(identifier), *found);
+            !usable)
+            return usable.failure();
     return found_type(identifier, *found, alias, in_context.deduces);
 }
 

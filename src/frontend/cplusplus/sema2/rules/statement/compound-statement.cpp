@@ -9,6 +9,7 @@
 #include "../expression/constant-expression.h"
 #include "../template/implied-checks.h"
 #include "statements.h"
+#include "../basic/available.h"
 
 namespace cplusplus::sema2
 {
@@ -44,6 +45,7 @@ StatementRules::compound_statement(syntax::CompoundStatement written,
         return context.not_yet(kept, "stmt.block",
                                "statements the parser kept as tokens");
     }
+    DeprecatedUses at_once(context, false);
     BlockScope block(context);
     context.restrict_entry(entry);
     ScratchFrame<sema2::Statement> statements(context.scratch);

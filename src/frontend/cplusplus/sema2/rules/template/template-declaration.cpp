@@ -262,8 +262,10 @@ void TemplateDeclarationRules::alias_template(
         return;
     AliasAlignment alias;
     context.alias_named = none_value;
-    auto aliased =
-        rules.alias_type(written, {.alias = alias, .deferred = place.deferred});
+    UseAdvice advice;
+    auto aliased = rules.alias_type(
+        written,
+        {.alias = alias, .advice = advice, .deferred = place.deferred});
     if (!aliased)
         return;
     Optional<DeclarationIndex> through = context.alias_named;
@@ -297,8 +299,11 @@ void TemplateDeclarationRules::alias_template(
     Declaration pattern = context.declare_type_alias(
         context.location(written.identifier()),
         context.name(written.identifier()), *aliased);
+    SymbolAttributes asked;
+    asked.advice = advice;
+    if (!alias)
+        pattern.add_symbol_attributes(context, asked);
     if (alias) {
-        SymbolAttributes asked;
         asked.alias_alignment = alias.bytes;
         pattern.add_symbol_attributes(context, asked);
         rules.carry_alias(*aliased, alias);

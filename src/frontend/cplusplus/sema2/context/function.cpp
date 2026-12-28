@@ -43,6 +43,13 @@ void Declaration::add_symbol_attributes(Context &context,
         mark_internal(context);
 }
 
+void Declaration::add_advice(Context &context, const UseAdvice &added) const
+{
+    SymbolAttributes asked;
+    asked.advice = added;
+    add_symbol_attributes(context, asked);
+}
+
 void Declaration::add_pragma_visibility(Context &context, Location at) const
 {
     SymbolAttributes asked;

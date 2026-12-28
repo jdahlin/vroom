@@ -8,6 +8,7 @@
 #include "special-members.h"
 
 #include "../template/templates.h"
+#include "../basic/available.h"
 
 #include <ranges>
 
@@ -923,6 +924,11 @@ Checked AccessRules::destructor_access(At at, Class c, Destroyed what)
     if (!context.within.unevaluated && !c.destructor())
         if (Checked checked = virtual_bases_accessible(c); !checked)
             return checked;
+    if (auto destructor = c.destructor())
+        if (Checked usable =
+                available(context, context.location(at), *destructor);
+            !usable)
+            return usable;
     if (!c.has_restricted_destructor())
         return done;
     if (destruction(c).subobject_deleted) {

@@ -156,7 +156,12 @@ Optional<Unused> unused_in(Expression e)
         if (is_comparison_call(e))
             return Unused{.value = e, .at = e.where()};
         auto function = callee(e);
-        bool named = function && function->use_advice().any();
+        bool named = false;
+        if (function) {
+            const UseAdvice advice = function->use_advice();
+            named =
+                advised(advice) || advice.purity != UseAdvice::Purity::Unsaid;
+        }
         if (!named && !(e.is_prvalue() && advised(type_advice(e.type()))))
             return none_value;
         return Unused{.value = e, .at = beginning(e)};

@@ -80,8 +80,4 @@ class EnableIfRules
     Context &context;
 };
 
-/* [ext:gnu_attributes] unavailable: a use of `used`, a function, variable
-   or data member, is ill-formed, but in another unavailable declaration */
-Checked available(Context &context, Location at, Declaration used);
-
 } // namespace cplusplus::sema2

@@ -286,6 +286,7 @@ Checked VariableTemplateRules::variable_template(
             pattern->add_symbol_attributes(
                 context,
                 {.requests = static_cast<uint16_t>(SymbolRequest::Imported)});
+        pattern->add_advice(context, meaning.effects.symbol.advice);
         declared->set_pattern(context, *pattern);
         if (pattern->has_internal_linkage())
             declared->mark_internal(context);

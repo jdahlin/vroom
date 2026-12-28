@@ -233,10 +233,15 @@ struct UseAdvice {
     /* warn_unused: a class whose temporary object, made for nothing, is
        warned of though its constructor may do something */
     bool object = false;
+    /* [dcl.attr.deprecated]/1: "names and entities whose use is still allowed,
+       but is discouraged for some reason" */
+    bool deprecated = false;
+    Optional<Name> deprecated_message;
 
     bool any() const
     {
-        return object || discard != Discard::Unsaid || purity != Purity::Unsaid;
+        return object || deprecated || discard != Discard::Unsaid ||
+               purity != Purity::Unsaid;
     }
     void merge(const UseAdvice &other)
     {
@@ -246,6 +251,10 @@ struct UseAdvice {
         }
         purity = std::max(purity, other.purity);
         object = object || other.object;
+        if (other.deprecated) {
+            deprecated = true;
+            deprecated_message = other.deprecated_message;
+        }
     }
     friend bool operator==(const UseAdvice &, const UseAdvice &)
     {
@@ -602,6 +611,7 @@ class Declaration : public Handle<DeclarationIndex>
        visibility gives there, unless a declaration asked for one, it is
        defined already, or it is a class's member that is no type */
     void add_pragma_visibility(Context &context, Location at) const;
+    void add_advice(Context &context, const UseAdvice &added) const;
     void add_symbol_attributes(Context &context,
                                const SymbolAttributes &added) const;
     /* [class.access]/1: a class member's access (a member of no class:

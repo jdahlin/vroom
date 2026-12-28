@@ -3535,6 +3535,9 @@ void Context::set_symbol_attributes(Declaration entity,
     else if (entity.kind() == DeclarationKind::Enumeration)
         storage.enumerations[detail.enumeration_record()].attributes =
             storage.symbol_attributes.append(asked);
+    else if (entity.kind() == DeclarationKind::Enumerator)
+        storage.enumerators[detail.enumerator_record()].attributes =
+            storage.symbol_attributes.append(asked);
     else if (entity.kind() == DeclarationKind::Namespace)
         storage.namespaces[detail.namespace_record()].attributes =
             storage.symbol_attributes.append(asked);

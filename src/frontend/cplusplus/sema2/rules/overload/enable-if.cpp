@@ -8,6 +8,7 @@
 #include "../expression/source-location.h"
 #include "../template/templates.h"
 #include "../template/unexpanded-packs.h"
+#include "../basic/available.h"
 
 namespace cplusplus::sema2
 {
@@ -497,38 +498,6 @@ Checked EnableIfRules::addressable(Location at, Function f)
         f.name());
     context.note(f.where(), "'{}' declared here", f.name());
     return failed;
-}
-
-Checked available(Context &context, Location at, Declaration used)
-{
-    if (!used.asks(SymbolRequest::Unavailable) || context.within.unavailable)
-        return done;
-    if (auto in = context.enclosing_function();
-        in && in->asks(SymbolRequest::Unavailable))
-        return done;
-    for (Optional<Scope> s = context.scope(); s; s = s->enclosing())
-        if (auto owner = s->owner(); owner && owner->as_class() &&
-                                     owner->asks(SymbolRequest::Unavailable))
-            return done;
-    /* (whether it makes a substitution fail) */
-    if (context.is_trapping())
-        return context.not_yet(at, "ext:gnu_attributes",
-                               "an unavailable declaration in a substitution");
-    /* (clang names a constructor by its class) */
-    Name name = used.name();
-    if (auto f = used.as_function(); f && f->is_constructor())
-        name = Declaration(*f->object_class()).name();
-    Optional<Name> message = used.unavailable_message();
-    Optional<Failed> failed;
-    if (message)
-        failed = context.ill_formed(at, "ext:gnu_attributes",
-                                    "'{}' is unavailable: {}", name, *message);
-    else
-        failed = context.ill_formed(at, "ext:gnu_attributes",
-                                    "'{}' is unavailable", name);
-    context.note(used.where(),
-                 "'{}' has been explicitly marked unavailable here", name);
-    return *failed;
 }
 
 /* clang's compareEnableIfAttrs: one with conditions before one without;

@@ -829,10 +829,26 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
     out.append(decl);
 }
 
+/* [impl.clang]: the owner of `d` as it is named before `d`: an inline
+   namespace is left out where the name alone finds the same declarations in
+   the namespace around it */
+static Optional<Declaration> named_owner(Declaration d)
+{
+    auto owner = d.scope().owner();
+    Name name = d.name();
+    while (owner && !(name == Name(0))) {
+        auto space = owner->as_namespace();
+        if (!space || !space->is_inline() || owner->scope().find(name))
+            break;
+        owner = owner->scope().owner();
+    }
+    return owner;
+}
+
 void Diagnostics::append_qualified_name(DiagnosticText &out,
                                         Declaration d) const
 {
-    if (auto owner = d.scope().owner()) {
+    if (auto owner = named_owner(d)) {
         if (owner->as_namespace() || owner->as_class()) {
             append_qualified_name(out, *owner);
             out.append("::");

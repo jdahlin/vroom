@@ -31,6 +31,7 @@
 #include "../template/template-declaration.h"
 #include "../template/unexpanded-packs.h"
 #include "using-declaration.h"
+#include "../basic/available.h"
 
 namespace cplusplus::sema2
 {
@@ -67,6 +68,7 @@ void DeclarationRules::declaration(syntax::Declaration written)
     Optional<Declaration> last = context.scope().last();
     PackNames own(context);
     SymbolPragmaRules(context).before(written);
+    DeprecatedUses uses(context);
     analyse_declaration(written);
     (void)ConstantExpressionRules(context).check_invocations(
         context.enclosing_function());

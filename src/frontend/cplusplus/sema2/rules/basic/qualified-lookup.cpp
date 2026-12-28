@@ -23,6 +23,7 @@
 #include "../declaration/declarations.h"
 #include "../template/template-arguments.h"
 #include "../template/templates.h"
+#include "available.h"
 
 namespace cplusplus::sema2
 {
@@ -802,6 +803,10 @@ QualifierNames::region_component(const Component &c, Declaration found,
     }
     if (!next)
         return not_a_region(context, c.id, found);
+    if (!declarator)
+        if (Checked usable = available(context, context.location(c.id), found);
+            !usable)
+            return usable;
     /* [temp.inst]/2: a class template's specialization, a member class of
        one, or a typedef-name of either, whose members are looked up */
     if (Optional<Declaration> owner = next->owner();

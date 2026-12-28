@@ -47,6 +47,8 @@ enum class AttributeMeaning : uint8_t {
     /* [dcl.attr.nodiscard], warn_unused_result; pure and const (UseAdvice) */
     Discard,
     Purity,
+    /* [dcl.attr.deprecated] */
+    Deprecated,
     NamesLock,
     /* clang's trivial_abi, of a class */
     TrivialAbi,

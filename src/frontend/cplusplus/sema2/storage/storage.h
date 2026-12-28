@@ -1149,6 +1149,7 @@ struct Storage {
         /* of a template's definition: its initializer */
         Optional<ExpressionIndex> initializer;
         Optional<DeclarationIndex> instantiated_from;
+        Optional<SymbolAttributesIndex> attributes;
     };
     struct TemplateRecord {
         DeclarationKind templated{};

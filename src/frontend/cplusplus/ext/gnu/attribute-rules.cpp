@@ -43,6 +43,7 @@ static constexpr auto with_effect = std::to_array<std::string_view>({
     "consumable",
     "consumable_auto_cast_state",
     "consumable_set_state_on_read",
+    "deprecated",
     "destructor",
     "diagnose_if",
     "disable_tail_calls",
@@ -162,11 +163,24 @@ static constexpr auto with_effect = std::to_array<std::string_view>({
 });
 /* ... that change nothing the standard syntax's rules do not already say */
 static constexpr auto without_effect = std::to_array<std::string_view>({
-    "alloc_align", "alloc_size",        "cdecl",           "const",
-    "deprecated",  "dllexport",         "dllimport",       "fastcall",
-    "nodebug",     "nonnull",           "noreturn",        "pascal",
-    "pure",        "regparm",           "returns_nonnull", "stdcall",
-    "thiscall",    "transparent_union", "unused",
+    "alloc_align",
+    "alloc_size",
+    "cdecl",
+    "const",
+    "dllexport",
+    "dllimport",
+    "fastcall",
+    "nodebug",
+    "nonnull",
+    "noreturn",
+    "pascal",
+    "pure",
+    "regparm",
+    "returns_nonnull",
+    "stdcall",
+    "thiscall",
+    "transparent_union",
+    "unused",
 });
 static_assert(std::ranges::is_sorted(with_effect) &&
               std::ranges::is_sorted(without_effect));
