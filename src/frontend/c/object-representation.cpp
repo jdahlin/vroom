@@ -56,7 +56,7 @@ CC_PRIVATE uint32_t bit_cast_build(cc::Context *c, uint32_t loc)
             static_cast<unsigned long long>(cc::type_size(c, to)));
         return cc::node_error_new(c, loc);
     }
-    return cc::cast_insert(c, a, AST_QUALIFIED_TYPE_UNQUALIFIED(to),
+    return cc::cast_insert(c, a, cc::ast_type_unqualified(to),
                            cc::AstCastBitCast);
 }
 
@@ -64,8 +64,7 @@ CC_PRIVATE uint32_t bit_cast_build(cc::Context *c, uint32_t loc)
 static bool bit_cast_type_is_eligible(cc::Context *c, cc::AstQualifiedType t,
                                       unsigned depth)
 {
-    if (depth > 128 ||
-        (AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AstQualifierVolatile))
+    if (depth > 128 || (cc::ast_type_qualifiers(t) & cc::AstQualifierVolatile))
         return false;
     int k = AST_TYPE_KIND(c, t);
     if (k == cc::AstTypePointer || k == cc::AstTypeUnion ||
@@ -94,16 +93,15 @@ static uint32_t bit_cast_index_base(cc::Context *c, const cc::Node *index)
             bool same =
                 cc::type_is_pointer(c, from) && cc::type_is_pointer(c, x->ty) &&
                 cc::type_is_compatible(
-                    c, AST_QUALIFIED_TYPE_UNQUALIFIED(AST_TYPE(c, from)->base),
-                    AST_QUALIFIED_TYPE_UNQUALIFIED(AST_TYPE(c, x->ty)->base));
+                    c, cc::ast_type_unqualified(AST_TYPE(c, from)->base),
+                    cc::ast_type_unqualified(AST_TYPE(c, x->ty)->base));
             bool lane =
                 index->c && cc::type_is_vector(c, index->c) &&
                 AST_NODE(x->a)->op == cc::AstNodeAddress &&
                 cc::type_is_vector(c, AST_NODE(AST_NODE(x->a)->a)->ty) &&
                 cc::type_is_compatible(
-                    c,
-                    AST_QUALIFIED_TYPE_UNQUALIFIED(AST_TYPE(c, index->c)->base),
-                    AST_QUALIFIED_TYPE_UNQUALIFIED(AST_TYPE(c, x->ty)->base));
+                    c, cc::ast_type_unqualified(AST_TYPE(c, index->c)->base),
+                    cc::ast_type_unqualified(AST_TYPE(c, x->ty)->base));
             if (!same && !lane)
                 break;
             n = x->a;
@@ -230,7 +228,7 @@ static bool bit_cast_grammar_check(cc::Context *c, uint32_t n, unsigned depth,
         if (!sym->body || (sym->flags & cc::AstSymbolFlagInvalid))
             return false;
         if (!(sym->flags & cc::AstSymbolFlagConstexpr) &&
-            (strict || (AST_QUALIFIED_TYPE_QUALIFIERS(sym->ty) &
+            (strict || (cc::ast_type_qualifiers(sym->ty) &
                         (cc::AstQualifierConst | cc::AstQualifierVolatile)) !=
                            cc::AstQualifierConst))
             return false;
@@ -495,7 +493,7 @@ static bool bit_cast_read(cc::BitCastState *state, cc::Context *c, uint32_t n,
     if (x && x->op == cc::AstNodeVariable) {
         const cc::Sym *s = &c->syms[x->a];
         if (((s->flags & cc::AstSymbolFlagConstexpr) == 0 &&
-             (AST_QUALIFIED_TYPE_QUALIFIERS(s->ty) &
+             (cc::ast_type_qualifiers(s->ty) &
               (cc::AstQualifierConst | cc::AstQualifierVolatile)) !=
                  cc::AstQualifierConst) ||
             !s->body || (s->flags & cc::AstSymbolFlagInvalid))
@@ -945,8 +943,7 @@ static bool bit_cast_value_convert(cc::Context *c, cc::Value *v,
                                    cc::AstQualifiedType from,
                                    cc::AstQualifiedType to)
 {
-    if (AST_QUALIFIED_TYPE_UNQUALIFIED(from) ==
-        AST_QUALIFIED_TYPE_UNQUALIFIED(to))
+    if (cc::ast_type_unqualified(from) == cc::ast_type_unqualified(to))
         return true;
     if (cc::type_is_integer(c, to)) {
         I128 i = 0;

@@ -9,7 +9,6 @@
  */
 #ifndef VCC_CODEGEN_VIR_FAILURE_H
 #define VCC_CODEGEN_VIR_FAILURE_H
-#include "common/indexed-table.h"
 namespace codegen
 {
 

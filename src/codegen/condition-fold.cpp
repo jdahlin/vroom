@@ -9,7 +9,16 @@
  * (walk/expression.c) and by arm64's direct emitter (arch/a64/codegen/); it reads the unit's
  * floating-point facts (E->ffacts) but changes nothing.
  */
-#include "codegen-internal.h"
+module;
+
+#include <stdint.h>
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -17,14 +26,13 @@ namespace codegen
 /* e >> 0, e << 0: e */
 static uint32_t codegen_expression_shift_zero_strip(cc::Unit *c, uint32_t n)
 {
-    while (
-        ast_node(c, n)->op == cc::AstNodeBinary &&
-        (ast_node(c, n)->aux == lex::LexTokenLessLess ||
-         ast_node(c, n)->aux == lex::LexTokenGreaterGreater) &&
-        ast_node(c, ast_node(c, n)->b)->op == cc::AstNodeNumber &&
-        c->ipool[ast_node(c, ast_node(c, n)->b)->a] == 0 &&
-        AST_QUALIFIED_TYPE_UNQUALIFIED(ast_node(c, n)->ty) ==
-            AST_QUALIFIED_TYPE_UNQUALIFIED(ast_node(c, ast_node(c, n)->a)->ty))
+    while (ast_node(c, n)->op == cc::AstNodeBinary &&
+           (ast_node(c, n)->aux == lex::LexTokenLessLess ||
+            ast_node(c, n)->aux == lex::LexTokenGreaterGreater) &&
+           ast_node(c, ast_node(c, n)->b)->op == cc::AstNodeNumber &&
+           c->ipool[ast_node(c, ast_node(c, n)->b)->a] == 0 &&
+           cc::ast_type_unqualified(ast_node(c, n)->ty) ==
+               cc::ast_type_unqualified(ast_node(c, ast_node(c, n)->a)->ty))
         n = ast_node(c, n)->a;
     return n;
 }
@@ -38,10 +46,8 @@ static bool codegen_expression_is_same_pure(cc::Unit *c, uint32_t a, uint32_t b)
     b = codegen_expression_shift_zero_strip(c, b);
     x = ast_node(c, a), y = ast_node(c, b);
     if (x->op != y->op ||
-        AST_QUALIFIED_TYPE_UNQUALIFIED(x->ty) !=
-            AST_QUALIFIED_TYPE_UNQUALIFIED(y->ty) ||
-        (AST_QUALIFIED_TYPE_QUALIFIERS(x->ty) |
-         AST_QUALIFIED_TYPE_QUALIFIERS(y->ty)) &
+        cc::ast_type_unqualified(x->ty) != cc::ast_type_unqualified(y->ty) ||
+        (cc::ast_type_qualifiers(x->ty) | cc::ast_type_qualifiers(y->ty)) &
             cc::AstQualifierVolatile ||
         !(codegen_type_is_integer(c, x->ty) ||
           codegen_type_is_pointer(c, x->ty)))
@@ -49,7 +55,7 @@ static bool codegen_expression_is_same_pure(cc::Unit *c, uint32_t a, uint32_t b)
     switch (x->op) {
     case cc::AstNodeVariable:
         return x->a == y->a && c->syms[x->a].kind == cc::AstSymbolVariable &&
-               !(AST_QUALIFIED_TYPE_QUALIFIERS(c->syms[x->a].ty) &
+               !(cc::ast_type_qualifiers(c->syms[x->a].ty) &
                  cc::AstQualifierVolatile);
     case cc::AstNodeNumber:
         return c->ipool[x->a] == c->ipool[y->a];
@@ -128,7 +134,7 @@ static bool codegen_expression_range(cc::Unit *c, uint32_t n, uint32_t s,
     cc::Value cv{};
 
     if (!codegen_type_range(c, x->ty, &tlo, &thi) ||
-        (AST_QUALIFIED_TYPE_QUALIFIERS(x->ty) & cc::AstQualifierVolatile))
+        (cc::ast_type_qualifiers(x->ty) & cc::AstQualifierVolatile))
         return false;
     if (x->op != cc::AstNodeVariable && cc::eval(c, n, &cv) &&
         cv.kind == cc::CcValueInteger) {
@@ -251,7 +257,7 @@ static bool codegen_comparison_variable_range(cc::Unit *c, uint32_t n, bool t,
         ast_node(c, x->a)->op != cc::AstNodeVariable ||
         ast_node(c, x->b)->op != cc::AstNodeNumber ||
         !codegen_type_range(c, ast_node(c, x->a)->ty, lo, hi) ||
-        (AST_QUALIFIED_TYPE_QUALIFIERS(ast_node(c, x->a)->ty) &
+        (cc::ast_type_qualifiers(ast_node(c, x->a)->ty) &
          cc::AstQualifierVolatile) ||
         c->syms[ast_node(c, x->a)->a].kind != cc::AstSymbolVariable)
         return false;
@@ -306,7 +312,7 @@ static bool codegen_float_local_has_fact(CodegenContext *e, uint32_t n,
 
     if (x->op == cc::AstNodeVariable &&
         codegen_symbol_is_local_variable(c, x->a) &&
-        !(AST_QUALIFIED_TYPE_QUALIFIERS(x->ty) & cc::AstQualifierVolatile)) {
+        !(cc::ast_type_qualifiers(x->ty) & cc::AstQualifierVolatile)) {
         uint8_t g = e->unit->float_facts[x->a];
 
         return (g & (CodegenFloatFactSeen | CodegenFloatFactBad)) ==
@@ -318,7 +324,7 @@ static bool codegen_float_local_has_fact(CodegenContext *e, uint32_t n,
            (cv.ld ? !(cv.q << 1) : cv.f == 0);
 }
 
-VPRIV int codegen_condition_fold(CodegenContext *e, uint32_t n)
+int codegen_condition_fold(CodegenContext *e, uint32_t n)
 {
     cc::Unit *c = e->compile_context;
     const cc::Node *x = ast_node(c, n);
@@ -387,3 +393,5 @@ VPRIV int codegen_condition_fold(CodegenContext *e, uint32_t n)
     return -1;
 }
 } // namespace codegen
+
+} // extern "C++"

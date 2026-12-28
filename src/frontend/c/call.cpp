@@ -244,7 +244,7 @@ CC_PRIVATE VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
                     ? cc::type_pointer(c, AST_TYPE(c, AST_NODE(a)->ty)->base)
                 : k == cc::AstTypeFunction
                     ? 0
-                    : AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(a)->ty);
+                    : cc::ast_type_unqualified(AST_NODE(a)->ty);
         }
         if (!(f->flags & cc::AstTypeFlagNoPrototype) && i < f->n) {
             c->cv_fn = AST_NODE(callee)->op == cc::AstNodeVariable &&
@@ -256,7 +256,7 @@ CC_PRIVATE VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
             c->cv_callee = cc::node_range(c, callee).b;
             a = cc::conversion_apply_as(
                 c, cc::conversion_decay(c, a),
-                AST_QUALIFIED_TYPE_UNQUALIFIED(c->types.params[f->aux + i]),
+                cc::ast_type_unqualified(c->types.params[f->aux + i]),
                 cc::CcConversionContextArgument,
                 loc); /* (clang: the parameter type without its top-level qualifiers) */
             c->cv_fn = 0;
@@ -441,15 +441,14 @@ CC_PRIVATE VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
             !(y->attrs && c->attr[y->attrs].asmname)) {
             uint32_t made = cc::library_forward_build(
                 c, name, length,
-                AST_QUALIFIED_TYPE_UNQUALIFIED(AST_TYPE(c, ft)->base),
-                args.data(), args.size(), loc);
+                cc::ast_type_unqualified(AST_TYPE(c, ft)->base), args.data(),
+                args.size(), loc);
             if (made)
                 return made;
         }
     }
     n = cc::node_new(c, cc::AstNodeCall,
-                     AST_QUALIFIED_TYPE_UNQUALIFIED(AST_TYPE(c, ft)->base),
-                     loc);
+                     cc::ast_type_unqualified(AST_TYPE(c, ft)->base), loc);
     AST_NODE(n)->a = fn;
     AST_NODE(n)->b = cc::id_list_freeze(c, &args);
     AST_NODE(n)->c = args.size();

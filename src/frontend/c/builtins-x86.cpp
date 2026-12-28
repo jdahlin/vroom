@@ -311,10 +311,9 @@ CC_PRIVATE uint32_t lane_generic_build(cc::Context *c, const char *name,
         uint32_t a = cc::conversion_decay(c, value);
         cc::id_list_append(
             &args, cc::conversion_apply(
-                       c, a, AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(a)->ty)));
+                       c, a, cc::ast_type_unqualified(AST_NODE(a)->ty)));
     }
-    cc::AstQualifiedType t =
-        AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(args[0])->ty);
+    cc::AstQualifiedType t = cc::ast_type_unqualified(AST_NODE(args[0])->ty);
     cc::AstQualifiedType element = t;
     unsigned width = 0;
     if (cc::type_is_vector(c, t)) {

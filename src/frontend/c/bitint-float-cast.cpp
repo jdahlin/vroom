@@ -96,8 +96,7 @@ static uint32_t bitint_cast_finish(cc::BitintCastBuilder *b, uint32_t result,
 CC_PRIVATE uint32_t bitint_float_cast_build(cc::Context *c, uint32_t input,
                                             cc::AstQualifiedType to)
 {
-    cc::AstQualifiedType from = AST_QUALIFIED_TYPE_UNQUALIFIED(
-                             AST_NODE(input)->ty),
+    cc::AstQualifiedType from = cc::ast_type_unqualified(AST_NODE(input)->ty),
                          fp = cc::type_is_float(c, to) ? to : from;
     bool into = cc::type_is_float(c, to),
          x87 = AST_TYPE_KIND(c, fp) == cc::AstTypeLongDouble && CC_X86_64(c) &&

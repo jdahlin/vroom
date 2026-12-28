@@ -994,7 +994,7 @@ static void w_refs(cc::Context *c, const void *rec,
             w_tag(c, static_cast<uint32_t>(v));
             break;
         case cc::KType:
-            w_ty(c, AST_QUALIFIED_TYPE_INDEX((uint32_t)v), false);
+            w_ty(c, cc::ast_type_index(static_cast<uint32_t>(v)), false);
             break;
         case cc::KTidx:
             w_ty(c, static_cast<uint32_t>(v), false);
@@ -1065,8 +1065,7 @@ static void w_drain(cc::Context *c)
             if (s.body && s.kind == cc::AstSymbolVariable)
                 r->fail |= 1u << cc::FBody;
             if (s.psyms) {
-                const cc::Ctype *t =
-                    &c->types.ty[AST_QUALIFIED_TYPE_INDEX(s.ty)];
+                const cc::Ctype *t = &c->types.ty[cc::ast_type_index(s.ty)];
 
                 if (t->kind != cc::AstTypeFunction)
                     r->fail |= 1u << cc::FUnmapped;
@@ -1099,7 +1098,7 @@ static void w_drain(cc::Context *c)
                 r->fail |= 1u << cc::FUnmapped;
             if (w.t.kind == cc::AstTypeFunction)
                 for (uint32_t i = 0; i < w.t.n; i++)
-                    w_ty(c, AST_QUALIFIED_TYPE_INDEX(r->wp[w.po + i]), false);
+                    w_ty(c, cc::ast_type_index(r->wp[w.po + i]), false);
             break;
         }
         case cc::WAttr: {
@@ -1195,19 +1194,19 @@ replay_type_function(cc::Context *c, cc::AstQualifiedType ret,
     Drop o = {.op = cc::OpFunc, .a = 0, .po = r->opar.size(), .t = {.kind = 0}};
 
     if (known != common::no_index)
-        return AST_QUALIFIED_TYPE(known, 0);
+        return cc::ast_qualified_type(known, 0);
     c->dr_on = 0;
     q = cc::type_function(c, ret, par, n, flags);
     c->dr_on = 1;
-    r->function_types.insert(hash, AST_QUALIFIED_TYPE_INDEX(q));
-    o.a = AST_QUALIFIED_TYPE_INDEX(q);
+    r->function_types.insert(hash, cc::ast_type_index(q));
+    o.a = cc::ast_type_index(q);
     o.t.kind = cc::AstTypeFunction, o.t.flags = static_cast<uint8_t>(flags),
     o.t.ext = static_cast<uint16_t>(flags >> 8), o.t.base = ret, o.t.n = n;
     if (n) /* par may be NULL (implicit, unprototyped): memcpy(_, NULL, 0) is UB */
         memcpy(r->opar.extend(n), par, n * sizeof(cc::AstQualifiedType));
     r->ops.push_back(o);
-    if (AST_QUALIFIED_TYPE_INDEX(q) < r->y0)
-        w_ty(c, AST_QUALIFIED_TYPE_INDEX(q), true);
+    if (cc::ast_type_index(q) < r->y0)
+        w_ty(c, cc::ast_type_index(q), true);
     return q;
 }
 
@@ -1427,8 +1426,8 @@ static uint64_t tr(Trx *x, int k, uint64_t v64)
         x->bad = true;
         return 0;
     case cc::KType:
-        return AST_QUALIFIED_TYPE(tr_ty(x, AST_QUALIFIED_TYPE_INDEX(v)),
-                                  AST_QUALIFIED_TYPE_QUALIFIERS(v));
+        return cc::ast_qualified_type(tr_ty(x, cc::ast_type_index(v)),
+                                      cc::ast_type_qualifiers(v));
     case cc::KTidx:
         return tr_ty(x, v);
     case cc::KNode:
@@ -1578,7 +1577,7 @@ static uint64_t opt_sig(const cc::Options *o)
                    static_cast<uint64_t>(!!o->ms_extensions) << 32;
     for (auto disabled_builtin : o->disabled_builtins)
         sig = common::hash_combine(sig, disabled_builtin);
-    if (PP_IS_X86_64(o->target)) {
+    if (pp::target_is_x86_64(o->target)) {
         auto sets = std::to_array<const X86Features *>(
             {&o->x86_features, &o->x86_disabled, &o->x86_raw,
              &o->x86_override_on, &o->x86_override_off});
@@ -1669,7 +1668,7 @@ static inline VALWAYS_INLINE bool rel_one(const Drent *e, Relset *rl,
     case cc::KType:
     case cc::KTidx: {
         if (k == cc::KType) {
-            ix = AST_QUALIFIED_TYPE_INDEX(v);
+            ix = cc::ast_type_index(v);
         } else {
             ix = v;
         }
@@ -1928,12 +1927,14 @@ static void rel_apply(const Trx *x, char *base, int a)
             v = r->slot[q->wk][q->arg];
             break;
         case cc::RoTyown:
-            v = AST_QUALIFIED_TYPE(r->tymap[q->arg],
-                                   AST_QUALIFIED_TYPE_QUALIFIERS((uint32_t)v));
+            v = cc::ast_qualified_type(
+                r->tymap[q->arg],
+                cc::ast_type_qualifiers(static_cast<uint32_t>(v)));
             break;
         case cc::RoTyw:
-            v = AST_QUALIFIED_TYPE(r->slot[cc::WTy][q->arg] - 1,
-                                   AST_QUALIFIED_TYPE_QUALIFIERS((uint32_t)v));
+            v = cc::ast_qualified_type(
+                r->slot[cc::WTy][q->arg] - 1,
+                cc::ast_type_qualifiers(static_cast<uint32_t>(v)));
             break;
         case cc::RoTiown:
             v = r->tymap[q->arg];
@@ -2267,11 +2268,12 @@ static void rec_close(cc::Context *c, uint64_t endpos)
         uint64_t v_ = rd((rec), f_);                                           \
         if (f_.kind == cc::KType || f_.kind == cc::KTidx) {                    \
             uint32_t ix_ = f_.kind == cc::KType                                \
-                               ? AST_QUALIFIED_TYPE_INDEX((uint32_t)v_)        \
+                               ? cc::ast_type_index(static_cast<uint32_t>(v_)) \
                                : (uint32_t)v_;                                 \
             if (ix_ >= r->nty_bi)                                              \
                 v_ = f_.kind == cc::KType                                      \
-                         ? AST_QUALIFIED_TYPE_QUALIFIERS((uint32_t)v_) |       \
+                         ? static_cast<uint64_t>(cc::ast_type_qualifiers(      \
+                               static_cast<uint32_t>(v_))) |                   \
                                1ull << 40                                      \
                          : 1ull << 40;                                         \
         } else {                                                               \
@@ -2287,12 +2289,14 @@ static void rec_close(cc::Context *c, uint64_t endpos)
             if (k_ == cc::KLoc || k_ == cc::KShadow)                           \
                 continue;                                                      \
             if (k_ == cc::KType || k_ == cc::KTidx) {                          \
-                uint32_t ix_ = k_ == cc::KType                                 \
-                                   ? AST_QUALIFIED_TYPE_INDEX((uint32_t)v_)    \
-                                   : (uint32_t)v_;                             \
+                uint32_t ix_ =                                                 \
+                    k_ == cc::KType                                            \
+                        ? cc::ast_type_index(static_cast<uint32_t>(v_))        \
+                        : (uint32_t)v_;                                        \
                 if (ix_ >= r->nty_bi)                                          \
                     v_ = k_ == cc::KType                                       \
-                             ? AST_QUALIFIED_TYPE_QUALIFIERS((uint32_t)v_) |   \
+                             ? static_cast<uint64_t>(cc::ast_type_qualifiers(  \
+                                   static_cast<uint32_t>(v_))) |               \
                                    1ull << 40                                  \
                              : 1ull << 40;                                     \
             } else if (k_ != cc::KImm) {                                       \
@@ -2510,7 +2514,7 @@ static void rec_close(cc::Context *c, uint64_t endpos)
         const cc::Sym *s = &c->syms[e->s0 + i];
 
         if (s->psyms) {
-            const cc::Ctype *t = &c->types.ty[AST_QUALIFIED_TYPE_INDEX(s->ty)];
+            const cc::Ctype *t = &c->types.ty[cc::ast_type_index(s->ty)];
 
             if (t->kind != cc::AstTypeFunction)
                 x.bad = true;
@@ -2536,7 +2540,7 @@ static void rec_close(cc::Context *c, uint64_t endpos)
         const cc::Sym *s = &c->syms[item.a];
 
         if (s->psyms && s->psyms - 1 >= e->l0) {
-            const cc::Ctype *t = &c->types.ty[AST_QUALIFIED_TYPE_INDEX(s->ty)];
+            const cc::Ctype *t = &c->types.ty[cc::ast_type_index(s->ty)];
 
             if (t->kind != cc::AstTypeFunction)
                 x.bad = true;
@@ -2809,7 +2813,7 @@ static bool refs_rest(Un *u, const void *a, const void *b,
             continue;
         v = rd(a, entry);
         if (k == cc::KType
-                ? AST_QUALIFIED_TYPE_INDEX((uint32_t)v) < u->e->nty_bi
+                ? cc::ast_type_index(static_cast<uint32_t>(v)) < u->e->nty_bi
             : k == cc::KTidx ? v < u->e->nty_bi
                              : !v)
             continue;
@@ -2866,7 +2870,7 @@ static bool tag_known(Un *u, const Wtag *w, uint32_t b, bool *ok)
     for (uint32_t i = 0; i < w->t.nfield && w->t.f; i++) {
         cc::AstQualifiedType a = e->wf[w->fo + i].ty;
 
-        if (AST_QUALIFIED_TYPE_INDEX(a) >= e->nty_bi &&
+        if (cc::ast_type_index(a) >= e->nty_bi &&
             !pair(u, cc::KType, a, bt->f[i].ty))
             return true;
     }
@@ -2886,7 +2890,7 @@ static bool tag_known(Un *u, const Wtag *w, uint32_t b, bool *ok)
             if (sp == UINT32_MAX || !slot_set(u, cc::WSym, sp, bl[i]))
                 return true;
             a = e->ws[sp].s.ty; /* (the rest of an enumerator: values, or 0) */
-            if (AST_QUALIFIED_TYPE_INDEX(a) >= e->nty_bi &&
+            if (cc::ast_type_index(a) >= e->nty_bi &&
                 !pair(u, cc::KType, a, u->c->syms[bl[i]].ty))
                 return true;
         }
@@ -2924,10 +2928,9 @@ static bool pair(Un *u, int k, uint64_t a64, uint64_t b64)
             return false;
         return found || (a < e->ntag_bi && a == b);
     case cc::KType:
-        if (AST_QUALIFIED_TYPE_QUALIFIERS(a) !=
-            AST_QUALIFIED_TYPE_QUALIFIERS(b))
+        if (cc::ast_type_qualifiers(a) != cc::ast_type_qualifiers(b))
             return false;
-        a = AST_QUALIFIED_TYPE_INDEX(a), b = AST_QUALIFIED_TYPE_INDEX(b);
+        a = cc::ast_type_index(a), b = cc::ast_type_index(b);
         [[fallthrough]];
     case cc::KTidx:
         if (a < e->nty_bi || b < e->nty_bi)
@@ -3277,8 +3280,9 @@ static void apply(cc::Context *c, const Drent *e, uint32_t base_b)
             for (uint32_t k = 0; k < o->t.n; k++)
                 r->tpar[k] = static_cast<cc::AstQualifiedType>(
                     tr(&x, cc::KType, e->opar[o->po + k]));
-            b = AST_QUALIFIED_TYPE_INDEX(cc::type_function(
-                c, (cc::AstQualifiedType)tr(&x, cc::KType, o->t.base),
+            b = cc::ast_type_index(cc::type_function(
+                c,
+                static_cast<cc::AstQualifiedType>(tr(&x, cc::KType, o->t.base)),
                 r->tpar.data(), o->t.n, o->t.flags | o->t.ext << 8));
         } else {
             cc::Ctype t = o->t;

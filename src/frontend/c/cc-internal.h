@@ -62,8 +62,8 @@ struct BasicTypeLayout {
     uint8_t size, align;
 };
 
-#define AST_TYPE(c, t) (&(c)->types.ty[AST_QUALIFIED_TYPE_INDEX(t)])
-#define AST_TYPE_KIND(c, t) ((c)->types.ty[AST_QUALIFIED_TYPE_INDEX(t)].kind)
+#define AST_TYPE(c, t) (&(c)->types.ty[cc::ast_type_index(t)])
+#define AST_TYPE_KIND(c, t) ((c)->types.ty[cc::ast_type_index(t)].kind)
 
 /* ---------------- tokens ---------------- */
 
@@ -921,7 +921,7 @@ static inline bool attribute_is_empty(const Attrs *a);
     (CC_LLP64(c) ? ((uns) ? cc::AstTypeUnsignedLongLong : cc::AstTypeLongLong) \
                  : ((uns) ? cc::AstTypeUnsignedLong : cc::AstTypeLong))
 /* the x86-64 CPU (x86-64 Linux or Windows x64): builtins, target attributes, x87 long double */
-#define CC_X86_64(c) PP_IS_X86_64((c)->o->target)
+#define CC_X86_64(c) pp::target_is_x86_64((c)->o->target)
 /* Windows x64 (MinGW-w64): the OS and its ABI defaults (ms_abi, MS bit-fields, va_list char *) */
 #define CC_WIN64(c) ((c)->o->target == pp::PpWin64)
 CC_PRIVATE void attribute_merge(Attrs *to, const Attrs *from);
@@ -1094,7 +1094,7 @@ static inline bool type_kind_is_float(int k)
 static inline bool type_is_float128(cc::Context *c, cc::AstQualifiedType t)
 {
     return (AST_TYPE_KIND(c, t) == cc::AstTypeLongDouble &&
-            c->types.ty[AST_QUALIFIED_TYPE_INDEX(t)].size == 16) ||
+            c->types.ty[cc::ast_type_index(t)].size == 16) ||
            AST_TYPE_KIND(c, t) == cc::AstTypeFloat128;
 }
 /* Fraction bits for long double: binary64 on Darwin and MSVC, x87 on
@@ -1102,7 +1102,7 @@ static inline bool type_is_float128(cc::Context *c, cc::AstQualifiedType t)
 static inline int float_precision_bits(cc::Context *c, cc::AstQualifiedType t)
 {
     if (AST_TYPE_KIND(c, t) == cc::AstTypeLongDouble &&
-        c->types.ty[AST_QUALIFIED_TYPE_INDEX(t)].size == 8)
+        c->types.ty[cc::ast_type_index(t)].size == 8)
         return 52;
     return CC_X86_64(c) && AST_TYPE_KIND(c, t) == cc::AstTypeLongDouble
                ? VSOFTFLOAT_X87_80
@@ -1316,7 +1316,7 @@ static inline cc::AstQualifiedType type_unatomic(cc::Context *c,
     const cc::Ctype *x = AST_TYPE(c, t);
 
     if (x->flags & cc::AstTypeFlagAtomic) {
-        return AST_QUALIFIED_TYPE(x->n, AST_QUALIFIED_TYPE_QUALIFIERS(t));
+        return cc::ast_qualified_type(x->n, cc::ast_type_qualifiers(t));
     }
     return t;
 }
@@ -1328,9 +1328,9 @@ static inline uint32_t conversion_apply(cc::Context *c, uint32_t n,
         (AST_TYPE(c, AST_NODE(n)->ty)->flags & cc::AstTypeFlagAtomic) &&
         cc::atomic_wide_type_is_wide(c, AST_NODE(n)->ty))
         n = cc::atomic_wide_load_build(c, n);
-    to = AST_QUALIFIED_TYPE_UNQUALIFIED(to);
-    if (AST_QUALIFIED_TYPE_INDEX(cc::canon(c, AST_NODE(n)->ty)) ==
-            AST_QUALIFIED_TYPE_INDEX(cc::canon(c, to)) &&
+    to = cc::ast_type_unqualified(to);
+    if (cc::ast_type_index(cc::canon(c, AST_NODE(n)->ty)) ==
+            cc::ast_type_index(cc::canon(c, to)) &&
         !cc::node_bitfield(c, n))
         return n;
     return cc::conversion_apply_slow(c, n, to);
@@ -1387,14 +1387,13 @@ static inline uint32_t typedef_sugar_declared(cc::Context *c, uint32_t td,
 {
     int k = 0;
 
-    if (!td || AST_QUALIFIED_TYPE_UNQUALIFIED(t) ==
-                   AST_QUALIFIED_TYPE_UNQUALIFIED(dsty))
+    if (!td || cc::ast_type_unqualified(t) == cc::ast_type_unqualified(dsty))
         return td;
     k = AST_TYPE_KIND(c, t);
     if ((k == cc::AstTypeFunction || k == cc::AstTypeArray ||
          k == cc::AstTypePointer) &&
-        AST_QUALIFIED_TYPE_UNQUALIFIED(AST_TYPE(c, t)->base) ==
-            AST_QUALIFIED_TYPE_UNQUALIFIED(dsty))
+        cc::ast_type_unqualified(AST_TYPE(c, t)->base) ==
+            cc::ast_type_unqualified(dsty))
         return td;
     return 0;
 }

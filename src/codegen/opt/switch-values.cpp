@@ -9,11 +9,21 @@
  * discards the queue (em_switch_values_reset) so regeneration does not duplicate tables.  Used through
  * adapters in walk/switch-values.c and arm64.
  */
+module;
+
 #include <array>
-#include "common/bytes.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
 #include "common/literal.h"
-#include "../codegen-internal.h"
-#include "common/span.h"
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -104,8 +114,7 @@ static bool sv_terminal(Svproof *p, uint32_t n, unsigned depth)
             if (s->kind != cc::AstSymbolVariable || !s->depth ||
                 s->sc == cc::AstStorageStatic ||
                 s->sc == cc::AstStorageExtern ||
-                (AST_QUALIFIED_TYPE_QUALIFIERS(ty) &
-                 cc::AstQualifierVolatile) ||
+                (cc::ast_type_qualifiers(ty) & cc::AstQualifierVolatile) ||
                 codegen_symbol_attributes(c, lhs->a)->cleanup)
                 return false;
             destination = a->a;
@@ -117,11 +126,11 @@ static bool sv_terminal(Svproof *p, uint32_t n, unsigned depth)
         }
         if (!sv_integer(c, ty))
             return false;
-        if (p->mode_set && (p->is_return != ret ||
-                            AST_QUALIFIED_TYPE_UNQUALIFIED(p->ty) !=
-                                AST_QUALIFIED_TYPE_UNQUALIFIED(ty) ||
-                            (!ret && ast_node(c, p->destination)->a !=
-                                         ast_node(c, destination)->a)))
+        if (p->mode_set &&
+            (p->is_return != ret ||
+             cc::ast_type_unqualified(p->ty) != cc::ast_type_unqualified(ty) ||
+             (!ret &&
+              ast_node(c, p->destination)->a != ast_node(c, destination)->a)))
             return false;
         uint64_t value = 0;
         if (!sv_constant(p, expr, &value))
@@ -154,8 +163,7 @@ static bool sv_terminal(Svproof *p, uint32_t n, unsigned depth)
     return true;
 }
 
-VPRIV bool em_switch_values_plan(cc::Unit *c, uint32_t n,
-                                 EmSwitchValuesRecipe *r)
+bool em_switch_values_plan(cc::Unit *c, uint32_t n, EmSwitchValuesRecipe *r)
 {
     if (n > 0x0fffffffu || ast_node(c, n)->op != cc::AstNodeSwitch)
         return false;
@@ -248,8 +256,8 @@ static inline unsigned char *switch_value_bytes(EmSwitchValuesData *p)
     return reinterpret_cast<unsigned char *>(p + 1);
 }
 
-VPRIV bool em_switch_values_queue(CodegenContext *e, uint32_t n,
-                                  const EmSwitchValuesRecipe *r)
+bool em_switch_values_queue(CodegenContext *e, uint32_t n,
+                            const EmSwitchValuesRecipe *r)
 {
     size_t len = static_cast<size_t>(r->slots) * r->element_bytes;
     auto *t = static_cast<EmSwitchValuesData *>(
@@ -270,7 +278,7 @@ VPRIV bool em_switch_values_queue(CodegenContext *e, uint32_t n,
     return true;
 }
 
-VPRIV void em_switch_values_reset(CodegenContext *e)
+void em_switch_values_reset(CodegenContext *e)
 {
     while (e->switch_values) {
         EmSwitchValuesData *t = e->switch_values;
@@ -281,7 +289,7 @@ VPRIV void em_switch_values_reset(CodegenContext *e)
 
 /* Called after function size/CFI/end_function, inside its existing chunk.
  * Retries discard the per-function queue before regeneration. */
-VPRIV void em_switch_values_emit(CodegenContext *e)
+void em_switch_values_emit(CodegenContext *e)
 {
     for (EmSwitchValuesData *t = e->switch_values; t; t = t->next) {
         uint32_t ref = reference_make(CodegenReferenceTable, t->node);
@@ -334,3 +342,5 @@ VPRIV void em_switch_values_emit(CodegenContext *e)
     em_switch_values_reset(e);
 }
 } // namespace codegen
+
+} // extern "C++"

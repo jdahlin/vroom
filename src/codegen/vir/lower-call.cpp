@@ -1,20 +1,31 @@
 /* The walker's lowering interface for calls, parameters and returns, and the start and end of a function. */
-#include "common/int128.h"
+module;
+
 #include <algorithm>
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "common/fail.h"
 #include "common/literal.h"
-#include "../walk/walk.h"
-#include "../walk/proto.h"
-#include "builder.h"
-#include "lowering-driver.h"
-#include "common/span.h"
+
+module codegen;
+
+import :internal;
+import :walk;
+import :builder;
+
+extern "C++" {
+
 namespace codegen
 {
 
 /* ---------------- calls ---------------- */
 
-VPRIV void x64_abi_classify_named(CodegenContext *e, cc::AstQualifiedType t,
-                                  WalkArgument *a);
+void x64_abi_classify_named(CodegenContext *e, cc::AstQualifiedType t,
+                            WalkArgument *a);
 
 /* The largest alignment VIR passes: 64 for a record in memory, else 16. */
 namespace
@@ -108,14 +119,14 @@ void virbuild_sysv_wide_classify(CodegenContext *e, cc::AstQualifiedType t,
    clang: va_arg reads it from the overflow area) */
 bool virbuild_wide_record_in_memory(CodegenContext *e, cc::AstQualifiedType t)
 {
-    WalkArgument full;
+    WalkArgument full{};
     virbuild_sysv_wide_classify(e, t, &full, false);
     return full.is_in_memory && !full.is_sse_up;
 }
 } // namespace
 
-VPRIV void virbuild_classify(CodegenContext *e, cc::AstQualifiedType t,
-                             WalkArgument *a, bool unnamed)
+void virbuild_classify(CodegenContext *e, cc::AstQualifiedType t,
+                       WalkArgument *a, bool unnamed)
 {
     cc::Unit *c = e->compile_context;
     uint64_t size = codegen_type_size(c, t);
@@ -230,7 +241,7 @@ VPRIV void virbuild_classify(CodegenContext *e, cc::AstQualifiedType t,
         /* (a record of one __m256 or __m512, or of vectors filling one, in
            a ymm or zmm register: one piece of its size) */
         if (a->is_wide_record && !unnamed) {
-            WalkArgument full;
+            WalkArgument full{};
             virbuild_sysv_wide_classify(e, t, &full, false);
             if (!full.is_in_memory && full.is_sse_up &&
                 (size == 32 || size == 64)) {
@@ -555,9 +566,8 @@ VPRIV void virbuild_classify(CodegenContext *e, cc::AstQualifiedType t,
 /* AAPCS64 (clang): a vector result of up to 4 bytes is in v0 the way LLVM
    legalizes it, each of its n lanes (es bytes) widened to stride = 8 / n
    bytes of d0; a single lane is in s0 as it is (arch/a64/codegen/abi.cpp) */
-VPRIV bool virbuild_small_vector_result(CodegenContext *e,
-                                        cc::AstQualifiedType t, uint32_t *n,
-                                        uint32_t *es, uint32_t *stride)
+bool virbuild_small_vector_result(CodegenContext *e, cc::AstQualifiedType t,
+                                  uint32_t *n, uint32_t *es, uint32_t *stride)
 {
     cc::Unit *c = e->compile_context;
     /* (WebAssembly: such a vector is in memory, arch/wasm/codegen/abi.cpp) */
@@ -578,8 +588,8 @@ VPRIV bool virbuild_small_vector_result(CodegenContext *e,
 
 /* the value of such a result at [raddr]: an f64 of its widened lanes, or
    an f32 of its one lane's bits */
-VPRIV uint32_t virbuild_small_vector_result_pack(CodegenContext *e, int raddr,
-                                                 cc::AstQualifiedType t)
+uint32_t virbuild_small_vector_result_pack(CodegenContext *e, int raddr,
+                                           cc::AstQualifiedType t)
 {
     uint32_t n = 0, es = 0, stride = 0;
     virbuild_small_vector_result(e, t, &n, &es, &stride);
@@ -621,8 +631,8 @@ VPRIV uint32_t virbuild_small_vector_result_pack(CodegenContext *e, int raddr,
    8 / n bytes (kind 1); one of 3, 5, 6 or 7 lanes in x0 up, a lane each
    (kind 2); one of 16 lanes in q0, a byte each (kind 4); one of more than 8
    lanes otherwise its packed bytes through x8 (kind 3) */
-VPRIV int virbuild_bool_vector_result(CodegenContext *e, cc::AstQualifiedType t,
-                                      uint32_t *n)
+int virbuild_bool_vector_result(CodegenContext *e, cc::AstQualifiedType t,
+                                uint32_t *n)
 {
     cc::Unit *c = e->compile_context;
     if (target_is_x64(c) || target_is_wasm(c) ||
@@ -643,7 +653,7 @@ VPRIV int virbuild_bool_vector_result(CodegenContext *e, cc::AstQualifiedType t,
 }
 
 /* lane i (0 or 1) of the packed object at [raddr], as an i64 */
-VPRIV uint32_t virbuild_bool_lane_load(CodegenContext *e, int raddr, uint32_t i)
+uint32_t virbuild_bool_lane_load(CodegenContext *e, int raddr, uint32_t i)
 {
     int q = virbuild_treg(e);
     CodegenLvalue at = {.kind = CodegenLvalueRegister,
@@ -663,8 +673,8 @@ VPRIV uint32_t virbuild_bool_lane_load(CodegenContext *e, int raddr, uint32_t i)
 }
 
 /* a d0 result of n lanes, from the packed object at [raddr] */
-VPRIV uint32_t virbuild_bool_vector_result_pack(CodegenContext *e, int raddr,
-                                                uint32_t n)
+uint32_t virbuild_bool_vector_result_pack(CodegenContext *e, int raddr,
+                                          uint32_t n)
 {
     uint32_t acc = virbuild_constant_integer(e, vir::Type::I64, 0);
     for (uint32_t i = 0; i < n; i++) {
@@ -681,7 +691,7 @@ VPRIV uint32_t virbuild_bool_vector_result_pack(CodegenContext *e, int raddr,
 }
 
 /* a q0 result of 16 lanes, a byte each, from the packed object at [raddr] */
-VPRIV uint32_t virbuild_bool_vector_result_pack16(CodegenContext *e, int raddr)
+uint32_t virbuild_bool_vector_result_pack16(CodegenContext *e, int raddr)
 {
     CodegenLvalue at = {.kind = CodegenLvalueFrame,
                         .align = 16,
@@ -771,7 +781,7 @@ void virbuild_small_vector_result_store(CodegenContext *e, uint32_t v,
 
 /* where piece j of a is, from its start: an eightbyte, or a member of a
    homogeneous floating-point aggregate */
-VPRIV int64_t virbuild_piece_offset(const WalkArgument *a, int j)
+int64_t virbuild_piece_offset(const WalkArgument *a, int j)
 {
     if (a->piece_bytes)
         return static_cast<int64_t>(a->piece_bytes) * j;
@@ -781,8 +791,7 @@ VPRIV int64_t virbuild_piece_offset(const WalkArgument *a, int j)
 /* a half member of a homogeneous aggregate (AAPCS64 C.2-C.4: an h register,
    VIR's f32 piece with the half's bits in its low 16): loaded from and
    stored to its 2 bytes through a general register */
-VPRIV uint32_t virbuild_half_piece_load(CodegenContext *e,
-                                        const CodegenLvalue *at)
+uint32_t virbuild_half_piece_load(CodegenContext *e, const CodegenLvalue *at)
 {
     int q = virbuild_treg(e);
     virbuild_load(e, q, at, 2, false);
@@ -792,8 +801,8 @@ VPRIV uint32_t virbuild_half_piece_load(CodegenContext *e,
                                 0);
 }
 
-VPRIV void virbuild_half_piece_store(CodegenContext *e, uint32_t v,
-                                     const CodegenLvalue *at)
+void virbuild_half_piece_store(CodegenContext *e, uint32_t v,
+                               const CodegenLvalue *at)
 {
     int q = virbuild_treg(e);
     virbuild_register_write(
@@ -1027,8 +1036,8 @@ static uint32_t virbuild_call_vector_load(CodegenContext *e, int64_t off,
 
 namespace
 {
-constexpr unsigned VIRBUILD_LANE_ARGUMENTS_MAX = 300;
-constexpr uint16_t VIRBUILD_NOT_A_LANE = 0xffff;
+static constexpr unsigned VIRBUILD_LANE_ARGUMENTS_MAX = 300;
+static constexpr uint16_t VIRBUILD_NOT_A_LANE = 0xffff;
 
 /* AAPCS64 and Apple's (clang, as LLVM legalizes <64 x i1> and <128 x i1>):
    a boolean vector argument of 64 or 128 lanes is that many arguments, each
@@ -1091,7 +1100,7 @@ static uint32_t virbuild_call_signature_make(CodegenContext *e,
         vir::signature_header(static_cast<uint32_t>(n), variadic);
     if (target_is_x64(c) && e->msabi)
         context->f.extra[o] |= vir::SIGNATURE_MS;
-    WalkArgument r;
+    WalkArgument r{};
     bool none = ast_type_kind(c, rt) == cc::AstTypeVoid;
     if (!none) {
         virbuild_classify(e, rt, &r, false);
@@ -1165,14 +1174,13 @@ static uint32_t virbuild_call_signature_make(CodegenContext *e,
 /* SysV wide arithmetic helpers use at most two arguments: each is either
  * one floating value, an x87 one's address or two integer words. The
  * operands are already in SSA. */
-VPRIV CodegenValue virbuild_wide_helper_call(CodegenContext *e, int helper,
-                                             cc::AstQualifiedType result_type,
-                                             cc::AstQualifiedType operand_type,
-                                             unsigned nargs,
-                                             const uint32_t *values)
+CodegenValue virbuild_wide_helper_call(CodegenContext *e, int helper,
+                                       cc::AstQualifiedType result_type,
+                                       cc::AstQualifiedType operand_type,
+                                       unsigned nargs, const uint32_t *values)
 {
     std::array<WalkArgument, 2> args;
-    WalkArgument result;
+    WalkArgument result{};
     virbuild_classify(e, operand_type, args.data(), false);
     args[1] = args[0];
     virbuild_classify(e, result_type, &result, false);
@@ -1242,10 +1250,10 @@ static uint32_t virbuild_call_slot_pointer(CodegenContext *e, int64_t offset)
    k of type types[k] is the one value values[k] of its class's type (a
    binary128 one an i64x2, a half one an f32); the call's value, of the
    result's class's type */
-VPRIV uint32_t virbuild_helper_call(CodegenContext *e, int helper,
-                                    cc::AstQualifiedType rt,
-                                    const cc::AstQualifiedType *types,
-                                    const uint32_t *values, int n)
+uint32_t virbuild_helper_call(CodegenContext *e, int helper,
+                              cc::AstQualifiedType rt,
+                              const cc::AstQualifiedType *types,
+                              const uint32_t *values, int n)
 {
     std::array<WalkArgument, 2> args;
     uint32_t rpc = 0;
@@ -1264,7 +1272,7 @@ VPRIV uint32_t virbuild_helper_call(CodegenContext *e, int helper,
     uint32_t count = 0;
     /* Windows x64: a binary128 argument by reference to a copy, a binary128 result through a
        hidden pointer to a 16-byte object (as compiler-rt's helpers for MinGW) */
-    WalkArgument result;
+    WalkArgument result{};
     CodegenLvalue result_object = {.kind = CodegenLvalueFrame, .align = 16};
     virbuild_classify(e, rt, &result, false);
     /* (System V: an x87 argument is already its object's address, an x87
@@ -1306,10 +1314,9 @@ VPRIV uint32_t virbuild_helper_call(CodegenContext *e, int helper,
     return call;
 }
 
-VPRIV CodegenValue virbuild_call(CodegenContext *e, uint32_t ref,
-                                 CodegenValue *fn, const WalkArgument *a, int n,
-                                 bool variadic, const WalkArgument *r,
-                                 cc::AstQualifiedType rt)
+CodegenValue virbuild_call(CodegenContext *e, uint32_t ref, CodegenValue *fn,
+                           const WalkArgument *a, int n, bool variadic,
+                           const WalkArgument *r, cc::AstQualifiedType rt)
 {
     VirbuildContext *context = e->vir_builder;
     cc::Unit *c = e->compile_context;
@@ -1317,7 +1324,7 @@ VPRIV CodegenValue virbuild_call(CodegenContext *e, uint32_t ref,
 
     /* (a boolean vector result through x8: into the result's slot) */
     uint32_t result_lanes = 0;
-    WalkArgument indirect;
+    WalkArgument indirect{};
     if (r && !r->is_in_memory &&
         codegen::virbuild_bool_vector_result(e, rt, &result_lanes) == 3) {
         indirect = *r;
@@ -1326,7 +1333,7 @@ VPRIV CodegenValue virbuild_call(CodegenContext *e, uint32_t ref,
         indirect.destination = 0;
         r = &indirect;
     }
-    WalkArgument x87;
+    WalkArgument x87{};
     if (r && virbuild_result_in_registers(r)) {
         x87 = *r;
         virbuild_register_result(&x87);
@@ -1687,14 +1694,14 @@ VPRIV CodegenValue virbuild_call(CodegenContext *e, uint32_t ref,
 }
 
 /* Memory parameters are copied into their ordinary local home at entry. */
-VPRIV bool virbuild_byref(CodegenContext *e, uint32_t s)
+bool virbuild_byref(CodegenContext *e, uint32_t s)
 {
     (void)e, (void)s;
     return false;
 }
 
-VPRIV void virbuild_params(CodegenContext *e, WalkArgument *a, int n,
-                           const WalkArgument *r, bool variadic)
+void virbuild_params(CodegenContext *e, WalkArgument *a, int n,
+                     const WalkArgument *r, bool variadic)
 {
     VirbuildContext *context = e->vir_builder;
     cc::Unit *c = e->compile_context;
@@ -2024,8 +2031,8 @@ VPRIV void virbuild_params(CodegenContext *e, WalkArgument *a, int n,
     }
 }
 
-VPRIV void virbuild_ret(CodegenContext *e, CodegenValue *v,
-                        cc::AstQualifiedType t, uint32_t lbl)
+void virbuild_ret(CodegenContext *e, CodegenValue *v, cc::AstQualifiedType t,
+                  uint32_t lbl)
 {
     VirbuildContext *context = e->vir_builder;
     cc::Unit *c = e->compile_context;
@@ -2094,7 +2101,7 @@ VPRIV void virbuild_ret(CodegenContext *e, CodegenValue *v,
 
 /* ---------------- the function ---------------- */
 
-VPRIV void virbuild_begin(CodegenContext *e, uint32_t s)
+void virbuild_begin(CodegenContext *e, uint32_t s)
 {
     VirbuildContext *context = virbuild_context_get(e);
 
@@ -2130,7 +2137,7 @@ VPRIV void virbuild_begin(CodegenContext *e, uint32_t s)
     e->debug_rows.clear();
 }
 
-VPRIV void virbuild_finish(CodegenContext *e, uint32_t s)
+void virbuild_finish(CodegenContext *e, uint32_t s)
 {
     VirbuildContext *context = e->vir_builder;
 
@@ -2184,7 +2191,7 @@ VPRIV void virbuild_finish(CodegenContext *e, uint32_t s)
                              : virbuild_failure(VirbuildFailureBuildFailed));
 }
 
-VPRIV void virbuild_ecx_free(CodegenContext *e)
+void virbuild_ecx_free(CodegenContext *e)
 {
     VirbuildContext *context = e->vir_builder;
 
@@ -2217,3 +2224,5 @@ VPRIV void virbuild_ecx_free(CodegenContext *e)
     e->vir_builder = nullptr;
 }
 } // namespace codegen
+
+} // extern "C++"

@@ -10,14 +10,23 @@
  * abbreviations, 7.5.4 attributes, 7.5.6 forms, 2.5 expressions, 2.6 location descriptions and
  * lists, 2.17 address ranges.  The names (dwarf::DW_*) are the specification's, in common/dwarf.h.
  */
-#include "common/leb128.h"
-#include "common/indexed-table.h"
+module;
+
 #include <algorithm>
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include "common/fail.h"
 #include "common/literal.h"
-#include "codegen-internal.h"
-#include "common/dwarf.h"
-#include "common/span.h"
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -157,8 +166,7 @@ static void debug_function_end_append(const cc::Unit *c, common::Buffer *b,
 }
 
 /* DWARF5 2.17: the address a DW_AT_low_pc or a range starts at */
-VPRIV void function_begin_append(const cc::Unit *c, common::Buffer *b,
-                                 uint32_t s)
+void function_begin_append(const cc::Unit *c, common::Buffer *b, uint32_t s)
 {
     const char *begin = ".Lfb";
 
@@ -528,7 +536,7 @@ static uint32_t debug_type_label(DebugWriter *w, cc::AstQualifiedType t,
     /* the labels by type, and by typedef name */
     uint32_t *slot = &w->type_labels[t];
 
-    if (!tdef && !AST_QUALIFIED_TYPE_QUALIFIERS(t) &&
+    if (!tdef && !cc::ast_type_qualifiers(t) &&
         ast_type(c, t)->kind == cc::AstTypeVoid &&
         !(ast_type(c, t)->flags & cc::AstTypeFlagAtomic))
         return 0;
@@ -722,7 +730,7 @@ static void debug_member_note(DebugWriter *w, uint32_t s,
                               cc::AstQualifiedType debug_class)
 {
     w->members.push_back(
-        VCC_LITERAL(DebugMember, AST_QUALIFIED_TYPE_INDEX(debug_class), s));
+        VCC_LITERAL(DebugMember, cc::ast_type_index(debug_class), s));
     debug_type_label(w, debug_class, 0);
 }
 
@@ -800,8 +808,7 @@ static void debug_structure_or_union_type_write(DebugWriter *w,
     }
     /* (members are sorted by class: this one's start where the search
        says) */
-    uint32_t of = AST_QUALIFIED_TYPE_INDEX(t), low = 0,
-             high = w->members.size();
+    uint32_t of = cc::ast_type_index(t), low = 0, high = w->members.size();
 
     while (low < high) {
         uint32_t middle = low + (high - low) / 2;
@@ -891,7 +898,7 @@ static void debug_vector_type_write(DebugWriter *w, cc::AstQualifiedType t)
     if (y->ext)
         lanes = y->ext;
     if (ast_type(w->c, y->base)->kind == cc::AstTypeBool) {
-        lane = AST_QUALIFIED_TYPE(cc::AstTypeChar, 0);
+        lane = cc::ast_qualified_type(cc::AstTypeChar, 0);
         lanes = y->size;
     }
     debug_die_number(&d, dwarf::DW_AT_GNU_vector, dwarf::DW_FORM_flag, 1);
@@ -953,7 +960,7 @@ static void debug_type_write(DebugWriter *w, cc::AstQualifiedType t,
 {
     cc::Unit *c = w->c;
     const cc::Ctype *y = ast_type(c, t);
-    int q = AST_QUALIFIED_TYPE_QUALIFIERS(t);
+    int q = cc::ast_type_qualifiers(t);
 
     if (w->types[w->writing].reference) {
         int kind = dwarf::DW_TAG_reference_type;
@@ -978,10 +985,10 @@ static void debug_type_write(DebugWriter *w, cc::AstQualifiedType t,
             0);
     } else if (q & cc::AstQualifierRestrict) {
         debug_type_modifier_write(w, dwarf::DW_TAG_restrict_type,
-                                  AST_QUALIFIED_TYPE_UNQUALIFIED(t), 0, 0);
+                                  cc::ast_type_unqualified(t), 0, 0);
     } else if (y->flags & cc::AstTypeFlagAtomic) {
         debug_type_modifier_write(w, dwarf::DW_TAG_atomic_type,
-                                  AST_QUALIFIED_TYPE(y->n, 0), 0, 0);
+                                  cc::ast_qualified_type(y->n, 0), 0, 0);
     } else if (y->kind == cc::AstTypePointer) {
         debug_type_modifier_write(w, dwarf::DW_TAG_pointer_type, y->base, 0,
                                   y->size);
@@ -1068,7 +1075,7 @@ static void debug_types_write(DebugWriter *w)
         uint32_t depth = 0;
 
         /* (a class's entry is in its namespaces, its label on the entry) */
-        if (!t.reference && !t.tdef && !AST_QUALIFIED_TYPE_QUALIFIERS(t.type) &&
+        if (!t.reference && !t.tdef && !cc::ast_type_qualifiers(t.type) &&
             !(y->flags & cc::AstTypeFlagAtomic) &&
             (y->kind == cc::AstTypeStruct || y->kind == cc::AstTypeUnion ||
              y->kind == cc::AstTypeEnum))
@@ -1738,10 +1745,11 @@ static void debug_subprogram_write(DebugWriter *w, uint32_t function,
 
 /* DWARF5 7.5.1.1: the unit header (unit_length, version, unit_type, address_size,
    debug_abbrev_offset), then the DW_TAG_compile_unit entry (3.1.1) */
-VPRIV void codegen_debug_compile_unit_append(
-    cc::Unit *c, common::Buffer *tail, const CodegenChunk *chunks,
-    uint32_t chunk_count, CodegenDebugFrame *const *frames,
-    codegen::DebugInlineTree *const *inlines)
+void codegen_debug_compile_unit_append(cc::Unit *c, common::Buffer *tail,
+                                       const CodegenChunk *chunks,
+                                       uint32_t chunk_count,
+                                       CodegenDebugFrame *const *frames,
+                                       codegen::DebugInlineTree *const *inlines)
 {
     const cc::Options *o = c->o;
     /* one compile unit over .text: producer, C11, name, its line table, dir, pc range;
@@ -1888,12 +1896,12 @@ VPRIV void codegen_debug_compile_unit_append(
         common::out_of_memory();
     writer.version = v;
     writer.type_labels = static_cast<uint32_t *>(
-        calloc(static_cast<size_t>(AST_QUALIFIED_TYPE(c->types.nty, 0)),
+        calloc(static_cast<size_t>(cc::ast_qualified_type(c->types.nty, 0)),
                sizeof(uint32_t)));
     writer.typedef_labels = static_cast<uint32_t *>(
         calloc(codegen_symbol_count(c), sizeof(uint32_t)));
     writer.reference_labels = static_cast<uint32_t *>(
-        calloc(2 * static_cast<size_t>(AST_QUALIFIED_TYPE(c->types.nty, 0)),
+        calloc(2 * static_cast<size_t>(cc::ast_qualified_type(c->types.nty, 0)),
                sizeof(uint32_t)));
     if (!writer.type_labels || !writer.typedef_labels ||
         !writer.reference_labels)
@@ -2007,3 +2015,5 @@ VPRIV void codegen_debug_compile_unit_append(
         debug_section_flags(c), debug_section_start(c, ".Lsection_line:\n"));
 }
 } // namespace codegen
+
+} // extern "C++"

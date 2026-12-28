@@ -1,6 +1,5 @@
 /* vcc code generator, arm64: registers, condition codes and the instruction records
- * the code generator builds (included by codegen/codegen-internal.h before the emitter state) */
-#include "arch/a64/a64.h"
+ * the code generator builds (included by codegen/internal.cppm before the emitter state) */
 
 /* ---------------- instruction records ---------------- */
 

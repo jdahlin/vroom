@@ -62,7 +62,7 @@ sources or this linker's.
   driver and both front ends is `pp::Opts::target` (`PpLinuxAarch64`,
   `PpDarwin`, `PpLinuxX8664`, `PpWin64`; `include/frontend/pp/pp.h:124`).
 - A target implements one function, `{x64,a64}_vir_function_lower`
-  (`codegen/codegen-internal.h:1685`), chosen in
+  (`codegen/internal.cppm:1685`), chosen in
   `codegen/vir/build-attempt.cpp:510`.  **The target, not shared code, calls
   the register allocator**, so a wasm lowering can leave it out.  The output
   is a per-function chunk of assembly text or binary items; with

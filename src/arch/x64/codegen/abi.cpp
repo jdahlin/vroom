@@ -1,10 +1,21 @@
 /* vcc code generator, x86-64: the System V ABI: classification, calls,
- * parameters, results, varargs (x64-internal.h).  The walker's entry points
+ * parameters, results, varargs (x64.cppm).  The walker's entry points
  * dispatch to abi-win64.c when e->msabi says the convention is Microsoft's. */
+module;
+
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 #include "common/literal.h"
-#include "x64-internal.h"
-#include "common/span.h"
+
+module codegen;
+
+import :internal;
+import :x64;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -303,10 +314,10 @@ static uint32_t x64_abi_bool_lane_count(cc::Unit *c, cc::AstQualifiedType t)
     return 0;
 }
 
-VPRIV void x64_abi_classify_named(CodegenContext *e, cc::AstQualifiedType t,
-                                  WalkArgument *a);
-VPRIV void x64_abi_classify_named(CodegenContext *e, cc::AstQualifiedType t,
-                                  WalkArgument *a)
+void x64_abi_classify_named(CodegenContext *e, cc::AstQualifiedType t,
+                            WalkArgument *a);
+void x64_abi_classify_named(CodegenContext *e, cc::AstQualifiedType t,
+                            WalkArgument *a)
 {
     cc::Unit *c = e->compile_context;
     uint64_t size = codegen_type_size(c, t);
@@ -436,7 +447,7 @@ VPRIV void x64_abi_classify_named(CodegenContext *e, cc::AstQualifiedType t,
 
 /* ---------------- calls ---------------- */
 
-VPRIV CodegenLvalue x64_fr(int64_t off)
+CodegenLvalue x64_fr(int64_t off)
 {
     return VCC_LITERAL(CodegenLvalue, .kind = CodegenLvalueFrame, .align = 8,
                        .offset = off);
@@ -499,9 +510,9 @@ static void x64_abi_bool_vector_check(CodegenContext *e, uint64_t size,
 /* a wide vector's registers depend on the features: a direct call's caller
    and callee must agree (as clang).  VIR's records in one ymm or zmm piece
    (piece_bytes) are wide records here. */
-VPRIV void x64_abi_features_check(CodegenContext *e, uint32_t ref,
-                                  const WalkArgument *a, int n, bool variadic,
-                                  cc::AstQualifiedType rt)
+void x64_abi_features_check(CodegenContext *e, uint32_t ref,
+                            const WalkArgument *a, int n, bool variadic,
+                            cc::AstQualifiedType rt)
 {
     cc::Unit *c = e->compile_context;
     if (reference_kind(ref) == CodegenReferenceSymbol) {
@@ -545,3 +556,5 @@ VPRIV void x64_abi_features_check(CodegenContext *e, uint32_t ref,
 
 /* ---------------- varargs ---------------- */
 } // namespace codegen
+
+} // extern "C++"

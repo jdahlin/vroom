@@ -76,9 +76,8 @@ def compile_all(vxx, sources, directory, jobs, extra=()):
         flags += LOW.get(source, [])
         flags += [f'-fprebuilt-module-path={directory}']
         if source.endswith('.cppm'):
-            # (DIR/NAME.cppm is the module NAME, another file of DIR its partition: sources.cmake)
-            module, unit = os.path.basename(os.path.dirname(source)), os.path.basename(source)[:-5]
-            name = unit if unit == module else f'{module}-{unit}'
+            with open(f'{SRC}/{source}') as unit:
+                name = re.search(r'^(?:export )?module ([\w.:]+);', unit.read(), re.M)[1].replace(':', '-')
             flags += [f'-fmodule-output={directory}/{name}.pcm']
         p = subprocess.run(compile_command(vxx, source, out, flags), cwd=SRC, capture_output=True, text=True)
         return source, p.returncode, p.stderr

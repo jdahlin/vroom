@@ -2,7 +2,7 @@
  * chunk-commit.c: the object-item stream: write a chunk's items while generating, and replay them into the
  * assembler and ElfObj to make the object (cc_options.emit == 2, `-c`).
  *
- * During generation a chunk is not text but a sequence of items (codegen-internal.h "object backend": CODEGEN_ITEM_TEXT,
+ * During generation a chunk is not text but a sequence of items (internal.cppm "object backend": CODEGEN_ITEM_TEXT,
  * CODEGEN_ITEM_CODE, CODEGEN_ITEM_X64, CODEGEN_ITEM_DATA, CODEGEN_ITEM_LABEL, CODEGEN_ITEM_BYTES, CODEGEN_ITEM_SYMBOL_HEADER, CODEGEN_ITEM_FUNCTION_END, CODEGEN_ITEM_OBJECT_SIZE), each a kind, a length
  * and a payload padded to 8 bytes: codegen_item_open/codegen_item_room_need/codegen_item_close build one in the function's text buffer
  * (`direct(e)` says whether this is the object path; otherwise those calls do nothing).  Replay
@@ -11,18 +11,28 @@
  * text path; src/scripts/vcc-asdiff.py checks that.  A failure is reported through elf_error and returns -1,
  * which fails the TU.  Replay is single-threaded per TU.
  */
-#include "common/bytes.h"
-#include "codegen-internal.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
-VPRIV int codegen_commit_fail(CodegenCommitContext *context, const char *msg)
+int codegen_commit_fail(CodegenCommitContext *context, const char *msg)
 {
     obj::elf_error(context->object, "%s", msg);
     return -1;
 }
 
-VPRIV size_t codegen_item_open(CodegenContext *e, uint32_t kind)
+size_t codegen_item_open(CodegenContext *e, uint32_t kind)
 {
     common::Buffer *b = &e->out;
     size_t h = 0;
@@ -37,7 +47,7 @@ VPRIV size_t codegen_item_open(CodegenContext *e, uint32_t kind)
     return h;
 }
 
-VPRIV void codegen_item_close(CodegenContext *e, size_t h)
+void codegen_item_close(CodegenContext *e, size_t h)
 {
     common::Buffer *b = &e->out;
 
@@ -50,7 +60,7 @@ VPRIV void codegen_item_close(CodegenContext *e, size_t h)
         b->p[b->n++] = 0;
 }
 
-VPRIV void *codegen_item_room_need(CodegenContext *e, size_t n)
+void *codegen_item_room_need(CodegenContext *e, size_t n)
 {
     void *p = nullptr;
 
@@ -61,8 +71,7 @@ VPRIV void *codegen_item_room_need(CodegenContext *e, size_t n)
 }
 
 /* the assembler's symbol for a reference (named as the printer names it) */
-VPRIV uint32_t codegen_commit_symbol_find(CodegenCommitContext *context,
-                                          uint32_t ref)
+uint32_t codegen_commit_symbol_find(CodegenCommitContext *context, uint32_t ref)
 {
     uint32_t *slot = nullptr, i = reference_index(ref), y = 0;
 
@@ -288,8 +297,7 @@ static int codegen_commit_function_end(CodegenCommitContext *context,
 }
 
 /* replay one chunk's items */
-VPRIV int codegen_commit_chunk(CodegenCommitContext *context, const char *p,
-                               size_t n)
+int codegen_commit_chunk(CodegenCommitContext *context, const char *p, size_t n)
 {
     const char *e = p + n;
 
@@ -356,3 +364,5 @@ VPRIV int codegen_commit_chunk(CodegenCommitContext *context, const char *p,
     return 0;
 }
 } // namespace codegen
+
+} // extern "C++"

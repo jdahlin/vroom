@@ -108,8 +108,8 @@ static void conversion_error_report(cc::Context *c, uint32_t n,
     /* clang: "; dereference with *" when *n has the target type (a fix-it; vcc: simple operands only) */
     bool dr = bit != 4 && cc::type_is_pointer(c, ft) &&
               cc::type_is_compatible(
-                  c, AST_QUALIFIED_TYPE_UNQUALIFIED(AST_TYPE(c, ft)->base),
-                  AST_QUALIFIED_TYPE_UNQUALIFIED(to));
+                  c, cc::ast_type_unqualified(AST_TYPE(c, ft)->base),
+                  cc::ast_type_unqualified(to));
     /* a simple or parenthesized operand takes '*', another '*(' ... ')' */
     bool wrap = dr && !(op == cc::AstNodeVariable || op == cc::AstNodeMember ||
                         op == cc::AstNodeCall || op == cc::AstNodeIndex ||
@@ -118,8 +118,8 @@ static void conversion_error_report(cc::Context *c, uint32_t n,
     /* "; take the address with &" when &n has the target type (an lvalue; vcc: simple operands) */
     bool ad = !dr && bit != 4 && cc::type_is_pointer(c, to) &&
               cc::type_is_compatible(
-                  c, AST_QUALIFIED_TYPE_UNQUALIFIED(ft),
-                  AST_QUALIFIED_TYPE_UNQUALIFIED(AST_TYPE(c, to)->base)) &&
+                  c, cc::ast_type_unqualified(ft),
+                  cc::ast_type_unqualified(AST_TYPE(c, to)->base)) &&
               (op == cc::AstNodeVariable || op == cc::AstNodeMember ||
                op == cc::AstNodeIndex) &&
               (AST_NODE(n)->flags & cc::AstNodeFlagLvalue) &&
@@ -159,8 +159,8 @@ static void conversion_error_report(cc::Context *c, uint32_t n,
         if (!cc::type_is_pointer(c, to) &&
             AST_NODE(m)->op == cc::AstNodeAddress &&
             cc::type_is_compatible(
-                c, AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(AST_NODE(m)->a)->ty),
-                AST_QUALIFIED_TYPE_UNQUALIFIED(to)))
+                c, cc::ast_type_unqualified(AST_NODE(AST_NODE(m)->a)->ty),
+                cc::ast_type_unqualified(to)))
             h = "; remove &",
             fx[0] = VCC_LITERAL(diag::Fixit, cc::node_range_bare(c, m).b,
                                 cc::node_range_bare(c, m).b + 1, "",
@@ -233,8 +233,7 @@ static bool conversion_pointer_target_is_ok_nested(cc::Context *c,
 {
     int ka = 0, kb = 0;
 
-    a = AST_QUALIFIED_TYPE_UNQUALIFIED(a),
-    b = AST_QUALIFIED_TYPE_UNQUALIFIED(b);
+    a = cc::ast_type_unqualified(a), b = cc::ast_type_unqualified(b);
     ka = AST_TYPE_KIND(c, a), kb = AST_TYPE_KIND(c, b);
     if (cc::type_is_compatible(c, a, b) ||
         (top && (ka == cc::AstTypeVoid || kb == cc::AstTypeVoid)))
@@ -274,11 +273,11 @@ static bool conversion_nested_qualifiers_differ(cc::Context *c,
 
     while (cc::type_is_pointer(c, a) && cc::type_is_pointer(c, b)) {
         a = AST_TYPE(c, a)->base, b = AST_TYPE(c, b)->base;
-        d |= (AST_QUALIFIED_TYPE_QUALIFIERS(a) & cc::AstQualifierMask) !=
-             (AST_QUALIFIED_TYPE_QUALIFIERS(b) & cc::AstQualifierMask);
+        d |= (cc::ast_type_qualifiers(a) & cc::AstQualifierMask) !=
+             (cc::ast_type_qualifiers(b) & cc::AstQualifierMask);
     }
-    return d && cc::type_is_compatible(c, AST_QUALIFIED_TYPE_UNQUALIFIED(a),
-                                       AST_QUALIFIED_TYPE_UNQUALIFIED(b));
+    return d && cc::type_is_compatible(c, cc::ast_type_unqualified(a),
+                                       cc::ast_type_unqualified(b));
 }
 
 /* a warning about the implicit conversion of n to to, in clang's words for the context */
@@ -382,8 +381,8 @@ CC_PRIVATE uint32_t conversion_check(cc::Context *c, uint32_t n,
         if (cc::type_is_pointer(c, to) && cc::type_is_pointer(c, from) &&
             !cc::type_is_function(c, AST_TYPE(c, to)->base) &&
             !cc::type_is_function(c, AST_TYPE(c, from)->base) &&
-            (AST_QUALIFIED_TYPE_QUALIFIERS(AST_TYPE(c, from)->base) &
-             ~AST_QUALIFIED_TYPE_QUALIFIERS(AST_TYPE(c, to)->base) &
+            (cc::ast_type_qualifiers(AST_TYPE(c, from)->base) &
+             ~cc::ast_type_qualifiers(AST_TYPE(c, to)->base) &
              cc::AstQualifierMask))
             cc::conversion_qualifiers_discarded_report(c, n, to, false);
         else if (cc::type_is_pointer(c, to) && cc::type_is_pointer(c, from) &&
@@ -394,8 +393,8 @@ CC_PRIVATE uint32_t conversion_check(cc::Context *c, uint32_t n,
                  cc::type_is_integer(c, AST_TYPE(c, to)->base) &&
                  cc::type_is_integer(c, AST_TYPE(c, from)->base) &&
                  !cc::type_is_compatible(
-                     c, AST_QUALIFIED_TYPE_UNQUALIFIED(AST_TYPE(c, to)->base),
-                     AST_QUALIFIED_TYPE_UNQUALIFIED(AST_TYPE(c, from)->base))) {
+                     c, cc::ast_type_unqualified(AST_TYPE(c, to)->base),
+                     cc::ast_type_unqualified(AST_TYPE(c, from)->base))) {
             static constexpr const char *const g[] = {"pointer-sign", nullptr};
 
             conv_warn(c, n, to, "pointer-sign", g,

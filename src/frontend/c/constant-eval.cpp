@@ -425,10 +425,10 @@ static bool constexpr_subobject(cc::Context *c, uint32_t n,
 			   initializer (clk_main[0], ca[1].index), not an ICE (int e[ci[0]] is a
 			   folded VLA), not for a constexpr definition (cc_constexpr_initializer_is_ok) */
             cc::AstQualifiedType t = s->ty;
-            unsigned q = AST_QUALIFIED_TYPE_QUALIFIERS(t);
+            int q = cc::ast_type_qualifiers(t);
 
             while (cc::type_is_array(c, t))
-                t = AST_TYPE(c, t)->base, q |= AST_QUALIFIED_TYPE_QUALIFIERS(t);
+                t = AST_TYPE(c, t)->base, q |= cc::ast_type_qualifiers(t);
             if (!static_fold ||
                 (q & (cc::AstQualifierConst | cc::AstQualifierVolatile)) !=
                     cc::AstQualifierConst)
@@ -753,7 +753,7 @@ static bool constexpr_type_is_variably_modified(cc::Context *c,
    not through pointers: pointer-to-volatile is a valid constexpr null pointer. */
 CC_PRIVATE bool constexpr_type_is_valid(cc::Context *c, cc::AstQualifiedType t)
 {
-    if ((AST_QUALIFIED_TYPE_QUALIFIERS(t) &
+    if ((cc::ast_type_qualifiers(t) &
          (cc::AstQualifierVolatile | cc::AstQualifierRestrict)) ||
         (AST_TYPE(c, t)->flags & cc::AstTypeFlagAtomic) ||
         cc::constexpr_type_is_variably_modified(c, t))
@@ -1057,7 +1057,7 @@ CC_PRIVATE bool constant_eval(cc::Context *c, uint32_t n, cc::Value *v)
         const cc::Sym *s = &c->syms[x->a];
 
         if (s->kind == cc::AstSymbolVariable &&
-            (AST_QUALIFIED_TYPE_QUALIFIERS(s->ty) &
+            (cc::ast_type_qualifiers(s->ty) &
              (cc::AstQualifierConst | cc::AstQualifierVolatile)) ==
                 cc::AstQualifierConst &&
             (cc::type_is_integer(c, s->ty) ||
@@ -1555,7 +1555,7 @@ CC_PRIVATE bool expression_is_null_pointer_constant(cc::Context *c, uint32_t n)
         cc::AstQualifiedType pt = AST_TYPE(c, x->ty)->base;
 
         if (AST_TYPE_KIND(c, pt) != cc::AstTypeVoid ||
-            AST_QUALIFIED_TYPE_QUALIFIERS(pt))
+            cc::ast_type_qualifiers(pt))
             return false;
         if (x->aux == cc::AstCastPointerToPointer)
             return cc::expression_is_null_pointer_constant(c, x->a);

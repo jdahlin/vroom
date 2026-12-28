@@ -35,11 +35,21 @@
  *
  * What the rewrites leave unused goes through vir::dead_values_remove.
  */
+module;
+
+#include <algorithm>
 #include <array>
-#include "lowering-internal.h"
-#include "vir/edit.h"
-#include "vir/pass.h"
-#include "../../../codegen/vir/pass-table.h"
+#include <stddef.h>
+#include <stdint.h>
+
+module codegen;
+
+import :internal;
+import :x64_lowering;
+import :builder;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -230,16 +240,16 @@ struct LaneOrder {
     bool is_unsigned = false;
 };
 
-constexpr auto LANE_GREATER =
+static constexpr auto LANE_GREATER =
     std::to_array<const char *>({"pcmpgtb", "pcmpgtw", "pcmpgtd"});
-constexpr auto LANE_EQUAL =
+static constexpr auto LANE_EQUAL =
     std::to_array<const char *>({"pcmpeqb", "pcmpeqw", "pcmpeqd"});
 /* [unsigned][log2 of the lane's size] */
-constexpr std::array<std::array<const char *, 3>, 2> LANE_MIN = {
+static constexpr std::array<std::array<const char *, 3>, 2> LANE_MIN = {
     {{"pminsb", "pminsw", "pminsd"}, {"pminub", "pminuw", "pminud"}}};
-constexpr std::array<std::array<const char *, 3>, 2> LANE_MAX = {
+static constexpr std::array<std::array<const char *, 3>, 2> LANE_MAX = {
     {{"pmaxsb", "pmaxsw", "pmaxsd"}, {"pmaxub", "pmaxuw", "pmaxud"}}};
-constexpr std::array<uint64_t, 3> LANE_SIGNS = {
+static constexpr std::array<uint64_t, 3> LANE_SIGNS = {
     0x8080808080808080, 0x8000800080008000, 0x8000000080000000};
 
 /* v fills its lanes with the 64 bits *k */
@@ -1451,8 +1461,8 @@ static bool operators_combine(vir::Function *f, bool sse41, uint64_t *changes)
 }
 
 /* the pass (pass-table.cpp's x86-operators row); whether it changed f */
-VPRIV bool x64_vir_operators_combine(cc::Unit *c, vir::Function *f, bool sse41,
-                                     uint64_t *changes)
+bool x64_vir_operators_combine(cc::Unit *c, vir::Function *f, bool sse41,
+                               uint64_t *changes)
 {
     const uint32_t constants = constants_broadcast(f);
     const bool combined = operators_combine(f, sse41, changes);
@@ -1464,3 +1474,5 @@ VPRIV bool x64_vir_operators_combine(cc::Unit *c, vir::Function *f, bool sse41,
     return combined || constants || lanes || halves || symbols;
 }
 } // namespace codegen
+
+} // extern "C++"

@@ -18,21 +18,33 @@
  * layout stays a64_function_finish's.  Edge moves of a branch that is not a `br`
  * go into a small block after the branch's own (a label, the moves, a jump).
  */
+module;
 
-#include "port/jump.h"
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <type_traits>
 #include "common/attributes.h"
 #include "common/literal.h"
-#include "lowering-internal.h"
-#include "../../../codegen/walk/walk.h"
-#include "common/span.h"
-#include "port/cpu.h"
+#include "port/stack-guard.h"
+
+module codegen;
+
+import :internal;
+import :a64_lowering;
+import :walk;
+
+extern "C++" {
+
 namespace codegen
 {
 
 thread_local A64VirThreadState a64_vir_thread_state_instance;
 
-/* The callbacks of the shared driver (codegen/vir/lowering-driver.h) */
+/* The callbacks of the shared driver (codegen/vir/builder.cppm) */
 
 static void vl_target_block_begin(void *ctx, uint32_t b)
 {
@@ -244,7 +256,7 @@ int a64_vir_dwarf_register(uint8_t r)
 }
 } // namespace
 
-VPRIV void a64_vir_function_body_lower(A64VirContext *context)
+void a64_vir_function_body_lower(A64VirContext *context)
 {
     virbuild_lower_body(&context->drv);
 }
@@ -326,8 +338,7 @@ static bool a64_vir_vectors_cross_call(vir::Function *f)
 }
 
 /* lower V->f (allocated in V->ao) for function s; false: why in *why, nothing emitted */
-VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
-                                  const char **why)
+bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
 {
     VirbuildContext *context = e->vir_builder;
     vir::Function *f = &context->f;
@@ -615,3 +626,5 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
     return true;
 }
 } // namespace codegen
+
+} // extern "C++"

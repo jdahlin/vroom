@@ -1,13 +1,23 @@
 /* vcc code generator: printer: records -> assembly text */
-#include "common/indexed-table.h"
+module;
+
 #include <array>
-#include "../../../codegen/codegen-internal.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
 /* ---------------- printer: records -> assembly text ---------------- */
 
-VPRIV void a64_print_label(common::Buffer *b, uint32_t fid, uint32_t l)
+void a64_print_label(common::Buffer *b, uint32_t fid, uint32_t l)
 {
     common::vtext_string_append(b, ".LBB");
     common::vtext_hex_digits_append(b, fid);
@@ -291,8 +301,8 @@ static bool a64_print_text_is_register(const char *p, size_t n)
     return r < 32;
 }
 
-VPRIV void a64_record_print(cc::Unit *c, common::Buffer *b, const A64Record *i,
-                            uint32_t fid, const char *raw)
+void a64_record_print(cc::Unit *c, common::Buffer *b, const A64Record *i,
+                      uint32_t fid, const char *raw)
 {
     switch (i->opcode) {
     case A64OpLabel:
@@ -757,3 +767,5 @@ VPRIV void a64_record_print(cc::Unit *c, common::Buffer *b, const A64Record *i,
     }
 }
 } // namespace codegen
+
+} // extern "C++"

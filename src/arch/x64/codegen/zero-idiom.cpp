@@ -6,14 +6,22 @@
  * whose counter a lea steps ran at 2.0 cycles a round for 1.36, by where it lay (Stanford/IntMM).
  * What clang and gcc always do, so there is no option to turn it off.
  */
-#include "common/literal.h"
-#include "x64-internal.h"
+module;
 
-#include <utility>
+#include <algorithm>
+#include <stdint.h>
+
+module codegen;
+
+import :internal;
+import :x64;
+
+extern "C++" {
+
 namespace codegen
 {
 
-constexpr auto X_ZERO_SCAN = 24;
+static constexpr auto X_ZERO_SCAN = 24;
 
 /* the flags are dead after record k: the next record to touch them writes them, with no read
  * before it, within X_ZERO_SCAN records; a label and a loop's alignment are passed (the path that
@@ -70,7 +78,7 @@ static void step_in_place(Record *i)
     }
 }
 
-VPRIV void x64_zero_idioms(CodegenContext *e)
+void x64_zero_idioms(CodegenContext *e)
 {
     X64LoweringContext *x = e->x64_context;
 
@@ -94,3 +102,5 @@ VPRIV void x64_zero_idioms(CodegenContext *e)
     }
 }
 } // namespace codegen
+
+} // extern "C++"

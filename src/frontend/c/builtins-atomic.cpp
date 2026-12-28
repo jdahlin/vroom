@@ -202,12 +202,13 @@ CC_PRIVATE uint32_t builtin_atomic_apply(cc::Context *c, const cc::Builtin *b,
 
         cc::id_list_init(c, &a);
         cc::id_list_append(
-            &a, cc::cast_insert(
-                    c, args[0],
-                    cc::type_pointer(c, (bt | (AST_QUALIFIED_TYPE_QUALIFIERS(
-                                                   AST_TYPE(c, pt)->base) &
-                                               cc::AstQualifierVolatile))),
-                    cc::AstCastNop));
+            &a,
+            cc::cast_insert(
+                c, args[0],
+                cc::type_pointer(
+                    c, (bt | (cc::ast_type_qualifiers(AST_TYPE(c, pt)->base) &
+                              cc::AstQualifierVolatile))),
+                cc::AstCastNop));
         I128 selected_2 = 0;
         if (id == cc::CcBuiltinAtomicClear) {
             selected_2 = 0;
@@ -224,7 +225,7 @@ CC_PRIVATE uint32_t builtin_atomic_apply(cc::Context *c, const cc::Builtin *b,
         r = cc::builtin_node_new(c, cc::CcBuiltinAtomicExchangeN, bt, loc, &a);
         return cc::conversion_apply(c, r, cc::type_basic(cc::AstTypeBool));
     }
-    t = AST_QUALIFIED_TYPE_UNQUALIFIED(AST_TYPE(c, pt)->base);
+    t = cc::ast_type_unqualified(AST_TYPE(c, pt)->base);
     tp = cc::type_pointer(c, t);
     if (!(AST_TYPE(c, t)->size == 1 || AST_TYPE(c, t)->size == 2 ||
           AST_TYPE(c, t)->size == 4 || AST_TYPE(c, t)->size == 8 ||

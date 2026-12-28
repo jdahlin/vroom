@@ -177,7 +177,7 @@ static void initializer_list_put(cc::Context *c, cc::InitializerList *s,
 
     if (cc::type_is_array(c, ft) && AST_NODE(m)->op != cc::AstNodeString) {
         cc::InitializerList *t =
-            cc::initializer_list_new(c, AST_QUALIFIED_TYPE_UNQUALIFIED(ft));
+            cc::initializer_list_new(c, cc::ast_type_unqualified(ft));
 
         cc::initializer_list_expand(c, t, m);
         cc::initializer_list_set(c, s, k, 0, t);
@@ -251,8 +251,7 @@ static void initializer_list_expand(cc::Context *c, cc::InitializerList *s,
                 continue;
             m = cc::node_new(
                 c, cc::AstNodeMember,
-                cc::type_qualify(c, f->ty, AST_QUALIFIED_TYPE_QUALIFIERS(bt)),
-                loc);
+                cc::type_qualify(c, f->ty, cc::ast_type_qualifiers(bt)), loc);
             AST_NODE(m)->a = v, AST_NODE(m)->b = AST_TYPE(c, bt)->aux,
             AST_NODE(m)->c = k;
             AST_NODE(m)->flags = static_cast<uint8_t>(
@@ -306,7 +305,7 @@ initializer_list_child(cc::Context *c, cc::InitializerList *l, uint64_t i)
         old = cc::node_new(
             c, cc::AstNodeMember,
             cc::type_qualify(c, c->types.tags[AST_TYPE(c, bt)->aux].f[i].ty,
-                             AST_QUALIFIED_TYPE_QUALIFIERS(bt)),
+                             cc::ast_type_qualifiers(bt)),
             AST_NODE(v)->loc);
         AST_NODE(old)->a = v, AST_NODE(old)->b = AST_TYPE(c, bt)->aux,
         AST_NODE(old)->c = static_cast<uint32_t>(i);
@@ -936,8 +935,8 @@ static uint32_t initializer_braced_scalar_parse(cc::Context *c,
     cc::token_expect(c, lex::LexTokenLeftBrace, "'{'");
     if (cc::token_is(c, lex::LexTokenRightBrace)) {
         cc::next(c);
-        return cc::node_new(c, cc::AstNodeZero,
-                            AST_QUALIFIED_TYPE_UNQUALIFIED(ty), loc);
+        return cc::node_new(c, cc::AstNodeZero, cc::ast_type_unqualified(ty),
+                            loc);
     }
     c->ibr++;
     if (cc::token_is(c, lex::LexTokenLeftBrace))
@@ -978,7 +977,7 @@ static bool initializer_array_copy_has_effects(cc::Context *c, uint32_t n,
         return true;
     const cc::Node *x = AST_NODE(n);
     if (load && (x->flags & cc::AstNodeFlagLvalue) &&
-        (AST_QUALIFIED_TYPE_QUALIFIERS(x->ty) & cc::AstQualifierVolatile))
+        (cc::ast_type_qualifiers(x->ty) & cc::AstQualifierVolatile))
         return true;
     switch (x->op) {
     case cc::AstNodeInitializer:
@@ -1058,10 +1057,10 @@ CC_PRIVATE uint32_t initializer_parse(cc::Context *c, cc::AstQualifiedType *ty,
             cc::token_expect(c, lex::LexTokenRightBrace, "'}'"), c->ibr--;
             cc::initializer_string_fit_check(c, t, s);
             if (AST_TYPE(c, t)->flags & cc::AstTypeFlagIncomplete)
-                *ty = AST_QUALIFIED_TYPE(
-                    AST_QUALIFIED_TYPE_INDEX(cc::type_array(
+                *ty = cc::ast_qualified_type(
+                    cc::ast_type_index(cc::type_array(
                         c, AST_TYPE(c, t)->base, c->strs[AST_NODE(s)->a].n, 0)),
-                    AST_QUALIFIED_TYPE_QUALIFIERS(t));
+                    cc::ast_type_qualifiers(t));
             return s;
         }
         if (cc::type_is_initializer_aggregate(c, t)) {
@@ -1078,7 +1077,7 @@ CC_PRIVATE uint32_t initializer_parse(cc::Context *c, cc::AstQualifiedType *ty,
                 cc::token_skip_balanced(c);
                 return cc::node_new(c, cc::AstNodeZero, t, loc);
             }
-            l = cc::initializer_list_new(c, AST_QUALIFIED_TYPE_UNQUALIFIED(t));
+            l = cc::initializer_list_new(c, cc::ast_type_unqualified(t));
             uint32_t ob = cc::tok(c)->loc;
 
             cc::initializer_empty_extension_check(c);
@@ -1086,8 +1085,8 @@ CC_PRIVATE uint32_t initializer_parse(cc::Context *c, cc::AstQualifiedType *ty,
             cc::initializer_list_fill(c, l, 0, true, 0, st);
             cc::token_expect_match(c, lex::LexTokenRightBrace, ob), c->ibr--;
             n = cc::initializer_list_finish(c, l, loc);
-            *ty = AST_QUALIFIED_TYPE(AST_QUALIFIED_TYPE_INDEX(AST_NODE(n)->ty),
-                                     AST_QUALIFIED_TYPE_QUALIFIERS(t));
+            *ty = cc::ast_qualified_type(cc::ast_type_index(AST_NODE(n)->ty),
+                                         cc::ast_type_qualifiers(t));
             return n;
         }
         return cc::initializer_braced_scalar_parse(c, t, st);
@@ -1128,9 +1127,9 @@ CC_PRIVATE uint32_t initializer_parse(cc::Context *c, cc::AstQualifiedType *ty,
                     "literal of type '%s' is a GNU extension",
                     cc::tyname(c, t), cc::tyname(c, AST_NODE(v)->ty));
                 if (AST_TYPE(c, t)->flags & cc::AstTypeFlagIncomplete)
-                    *ty = AST_QUALIFIED_TYPE(
-                        AST_QUALIFIED_TYPE_INDEX(AST_NODE(v)->ty),
-                        AST_QUALIFIED_TYPE_QUALIFIERS(t));
+                    *ty = cc::ast_qualified_type(
+                        cc::ast_type_index(AST_NODE(v)->ty),
+                        cc::ast_type_qualifiers(t));
                 return v;
             }
             if (!cc::initializer_string_initializes(c, t, v)) {
@@ -1147,10 +1146,10 @@ CC_PRIVATE uint32_t initializer_parse(cc::Context *c, cc::AstQualifiedType *ty,
             }
             cc::initializer_string_fit_check(c, t, v);
             if (AST_TYPE(c, t)->flags & cc::AstTypeFlagIncomplete)
-                *ty = AST_QUALIFIED_TYPE(
-                    AST_QUALIFIED_TYPE_INDEX(cc::type_array(
+                *ty = cc::ast_qualified_type(
+                    cc::ast_type_index(cc::type_array(
                         c, AST_TYPE(c, t)->base, c->strs[AST_NODE(v)->a].n, 0)),
-                    AST_QUALIFIED_TYPE_QUALIFIERS(t));
+                    cc::ast_type_qualifiers(t));
             return v;
         }
         if (cc::type_is_record(c, t) && !cc::type_is_complex(c, t)) {

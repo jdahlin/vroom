@@ -111,7 +111,7 @@ static bool uninitialized_condition_may_be_constant(cc::Context *c, uint32_t n)
     case cc::AstNodeLabelAddress:
         return true;
     case cc::AstNodeVariable:
-        return (AST_QUALIFIED_TYPE_QUALIFIERS(c->syms[x->a].ty) &
+        return (cc::ast_type_qualifiers(c->syms[x->a].ty) &
                 cc::AstQualifierConst) ||
                AST_TYPE_KIND(c, x->ty) == cc::AstTypeArray ||
                AST_TYPE_KIND(c, x->ty) == cc::AstTypeFunction;
@@ -425,8 +425,7 @@ static void uninitialized_expression(cc::UninitializedWalk *w, uint32_t e,
                 AST_NODE(AST_NODE(AST_NODE(a)->a)->a)->op ==
                     cc::AstNodeVariable &&
                 AST_TYPE_KIND(c, AST_NODE(a)->ty) == cc::AstTypePointer &&
-                (AST_QUALIFIED_TYPE_QUALIFIERS(
-                     AST_TYPE(c, AST_NODE(a)->ty)->base) &
+                (cc::ast_type_qualifiers(AST_TYPE(c, AST_NODE(a)->ty)->base) &
                  cc::AstQualifierConst))
                 continue;
             cc::uninitialized_expression(w, a, st, false);

@@ -9,9 +9,9 @@ CC_PRIVATE uint32_t lowering_zero(cc::Context *c, cc::AstQualifiedType t,
                                   uint32_t loc)
 {
     if (cc::type_is_float(c, t)) {
-        return cc::node_float_new(c, 0, AST_QUALIFIED_TYPE_UNQUALIFIED(t), loc);
+        return cc::node_float_new(c, 0, cc::ast_type_unqualified(t), loc);
     }
-    return cc::node_integer_new(c, 0, AST_QUALIFIED_TYPE_UNQUALIFIED(t), loc);
+    return cc::node_integer_new(c, 0, cc::ast_type_unqualified(t), loc);
 }
 
 /* evaluating n twice is the same as once (and cheap) */
@@ -32,14 +32,12 @@ CC_PRIVATE bool lowering_is_pure(cc::Context *c, uint32_t n, int d)
                (v.kind == cc::CcValueInteger || v.kind == cc::CcValueFloat);
     }
     case cc::AstNodeVariable:
-        return !(AST_QUALIFIED_TYPE_QUALIFIERS(x->ty) &
-                 cc::AstQualifierVolatile);
+        return !(cc::ast_type_qualifiers(x->ty) & cc::AstQualifierVolatile);
     case cc::AstNodeMember:
     case cc::AstNodeCast:
     case cc::AstNodeUnary:
     case cc::AstNodeDereference:
-        return !(AST_QUALIFIED_TYPE_QUALIFIERS(x->ty) &
-                 cc::AstQualifierVolatile) &&
+        return !(cc::ast_type_qualifiers(x->ty) & cc::AstQualifierVolatile) &&
                cc::lowering_is_pure(c, x->a, d + 1);
     case cc::AstNodeBinary:
     case cc::AstNodeIndex:
@@ -93,7 +91,7 @@ CC_PRIVATE uint32_t lowering_once(cc::Context *c, uint32_t n, uint32_t *pre)
 
 CC_PRIVATE uint32_t lowering_save(cc::Context *c, uint32_t n, uint32_t *pre)
 {
-    cc::AstQualifiedType t = AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(n)->ty);
+    cc::AstQualifiedType t = cc::ast_type_unqualified(AST_NODE(n)->ty);
     uint32_t s = 0, v = 0;
 
     s = cc::symbol_new(c, cc::AstSymbolVariable, 0, t, AST_NODE(n)->loc);

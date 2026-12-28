@@ -1,7 +1,7 @@
 /*
  * expression.c: the walker's expressions: types and values, constant folding, lvalues, bit-fields,
  * conversions, operators, VLAs, calls, builtins, and conditions that branch instead of producing a
- * value.  The one place that decides what a C expression means for every CPU (walk.h).
+ * value.  The one place that decides what a C expression means for every CPU (walk.cppm).
  *
  * Every function is a template, walk_f_t<Target>, instantiated for x86-64's direct lowering (walk_f) and
  * for the VIR builder (virbuild_walk_f).  So nothing in this file may call a CPU
@@ -11,25 +11,30 @@
  * the walker has allocated and must free (walk_value_free); getting this ownership wrong leaks a register.  Folding agrees with the hardware through codegen_integer_truncate and
  * the opt/ recipes, and is gated by -O1 (cc_options.opt) where clang does it only with optimisation.
  */
-#include "common/nonzero-or.h"
-#include "common/indexed-table.h"
-#include "common/int128.h"
+module;
+
+#include <math.h>
 #include <algorithm>
 #include <array>
-#include <string_view>
-#include "common/keep-extremum.h"
 #include <bit>
-
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <string_view>
+#include <utility>
 #include "common/attributes.h"
 #include "common/literal.h"
-#include "walk.h"
+
+module codegen;
+
+import :internal;
+import :walk;
+
+extern "C++" {
 #include "templates.h"
-#include "port/stack-guard.h"
-#include "common/softfloat.h"
-#include "common/span.h"
-#include "port/cpu.h"
-#include <math.h>
-#include "codegen/lane-operations.h"
+
 namespace codegen
 {
 
@@ -408,14 +413,13 @@ static bool walk_array_element_of_t(CodegenContext *e, uint32_t n, uint32_t *s,
     if (!codegen_expression_is_constant_index(c, n) ||
         !codegen_type_is_integer(c, x->ty) ||
         walk_type_is_wide_t<Target>(c, x->ty) ||
-        (AST_QUALIFIED_TYPE_QUALIFIERS(x->ty) & cc::AstQualifierVolatile))
+        (cc::ast_type_qualifiers(x->ty) & cc::AstQualifierVolatile))
         return false;
     a = ast_node(c, ast_node(c, x->a)->a)->a, at = ast_type(c, c->syms[a].ty);
     if (!codegen_symbol_is_local_variable(c, a) ||
         c->syms[a].sc == cc::AstStorageStatic ||
         (e->unit->symbol_flags[a] & CodegenSymbolArrayEscapes) ||
-        (AST_QUALIFIED_TYPE_QUALIFIERS(c->syms[a].ty) &
-         cc::AstQualifierVolatile) ||
+        (cc::ast_type_qualifiers(c->syms[a].ty) & cc::AstQualifierVolatile) ||
         codegen_symbol_attributes(c, a)->cleanup ||
         at->kind != cc::AstTypeArray ||
         (at->flags & (cc::AstTypeFlagVla | cc::AstTypeFlagIncomplete)) ||
@@ -1254,7 +1258,7 @@ static uint32_t walk_alias_class(CodegenContext *e, const CodegenLvalue *l,
 
     if (!e->unit->options->optimize.strict_aliasing || l->may_alias ||
         c->may_alias_count || c->from_ast_builder || e->volatile_untag_depth ||
-        (AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AstQualifierVolatile))
+        (cc::ast_type_qualifiers(t) & cc::AstQualifierVolatile))
         return 0; /* (VIR's verifier, M2: a volatile access has no tag) */
     return walk_type_alias_class(c, t);
 }
@@ -1310,8 +1314,7 @@ static void walk_lvalue_store_register_t(CodegenContext *e,
                                          const CodegenLvalue *l,
                                          cc::AstQualifiedType t, int r)
 {
-    int vol =
-        (AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AstQualifierVolatile) != 0;
+    int vol = (cc::ast_type_qualifiers(t) & cc::AstQualifierVolatile) != 0;
 
     e->volatile_untag_depth += vol;
     if (l->is_bitfield)
@@ -1388,8 +1391,8 @@ static CodegenValue walk_lvalue_load_t(CodegenContext *e,
                                        cc::AstQualifiedType t)
 {
     cc::Unit *c = e->compile_context;
-    int r = 0, vol = (AST_QUALIFIED_TYPE_QUALIFIERS(t) &
-                      cc::AstQualifierVolatile) != 0;
+    int r = 0,
+        vol = (cc::ast_type_qualifiers(t) & cc::AstQualifierVolatile) != 0;
 
     /* GNU void lvalues evaluate their address, but have no value to load,
 	   including when qualified volatile. */
@@ -1499,8 +1502,7 @@ void walk_lvalue_store_t(CodegenContext *e, const CodegenLvalue *l,
                          cc::AstQualifiedType t, CodegenValue *v)
 {
     int r = walk_value_to_register_t<Target>(e, v),
-        vol =
-            (AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AstQualifierVolatile) != 0;
+        vol = (cc::ast_type_qualifiers(t) & cc::AstQualifierVolatile) != 0;
 
     e->volatile_untag_depth += vol;
     {
@@ -1578,7 +1580,7 @@ bool walk_volatile_object(cc::Unit *c, uint32_t n)
         const cc::Node *x = ast_node(c, n);
 
         if (x->flags & cc::AstNodeFlagLvalue)
-            return (AST_QUALIFIED_TYPE_QUALIFIERS(x->ty) &
+            return (cc::ast_type_qualifiers(x->ty) &
                     cc::AstQualifierVolatile) &&
                    !walk_value_is_computed(c, x->ty);
         switch (x->op) {
@@ -1620,7 +1622,7 @@ template <class Target>
 static CodegenValue walk_record_value_t(CodegenContext *e, uint32_t n)
 {
     cc::Unit *c = e->compile_context;
-    cc::AstQualifiedType t = AST_QUALIFIED_TYPE_UNQUALIFIED(ast_node(c, n)->ty);
+    cc::AstQualifiedType t = cc::ast_type_unqualified(ast_node(c, n)->ty);
     CodegenValue v = walk_value_emit_t<Target>(e, n);
 
     if (!codegen_type_is_record(c, t) || !walk_volatile_object(c, n))
@@ -1745,10 +1747,9 @@ static CodegenValue walk_cast_emit_t(CodegenContext *e, uint32_t n)
             } else {
                 int rs = Target::op_laddr(e, &src),
                     rd = Target::op_laddr(e, &d);
-                WalkVolatileCopy source(e,
-                                        AST_QUALIFIED_TYPE_QUALIFIERS(from) &
-                                            cc::AstQualifierVolatile,
-                                        false);
+                WalkVolatileCopy source(
+                    e, cc::ast_type_qualifiers(from) & cc::AstQualifierVolatile,
+                    false);
                 Target::op_copy(e, rd, rs, codegen_type_size(c, from));
                 Target::op_tfree(e, rs);
                 Target::op_tfree(e, rd);
@@ -2908,11 +2909,11 @@ CodegenValue walk_lvalue_reload_t(CodegenContext *e, const CodegenLvalue *l,
 
     if (l->is_bitfield) {
         e->volatile_untag_depth +=
-            (AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AstQualifierVolatile) != 0;
+            (cc::ast_type_qualifiers(t) & cc::AstQualifierVolatile) != 0;
         CodegenValue v = walk_bitfield_load_t<Target>(e, l, t);
 
         e->volatile_untag_depth -=
-            (AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AstQualifierVolatile) != 0;
+            (cc::ast_type_qualifiers(t) & cc::AstQualifierVolatile) != 0;
         return v;
     }
     if (walk_type_is_in_memory_t<Target>(e, t)) {
@@ -2923,14 +2924,14 @@ CodegenValue walk_lvalue_reload_t(CodegenContext *e, const CodegenLvalue *l,
             t2.register_number = static_cast<uint8_t>(Target::op_treg(e));
             Target::op_mov(e, t2.register_number, l->register_number);
         }
-        if ((AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AstQualifierVolatile) &&
+        if ((cc::ast_type_qualifiers(t) & cc::AstQualifierVolatile) &&
             walk_value_is_computed(e->compile_context, t))
             return walk_volatile_value_load_t<Target>(e, &t2, t);
         return walk_value_from_register_t<Target>(Target::op_laddr(e, &t2));
     }
     r = walk_register_temporary_new_t<Target>(e, t);
     e->volatile_untag_depth +=
-        (AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AstQualifierVolatile) != 0;
+        (cc::ast_type_qualifiers(t) & cc::AstQualifierVolatile) != 0;
     {
         codegen::WalkAliasAccess alias(e, l, t);
 
@@ -2939,7 +2940,7 @@ CodegenValue walk_lvalue_reload_t(CodegenContext *e, const CodegenLvalue *l,
                         walk_type_is_signed_t<Target>(e->compile_context, t));
     }
     e->volatile_untag_depth -=
-        (AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AstQualifierVolatile) != 0;
+        (cc::ast_type_qualifiers(t) & cc::AstQualifierVolatile) != 0;
     return walk_value_from_register_t<Target>(r);
 }
 
@@ -2951,7 +2952,7 @@ CodegenValue walk_lvalue_store_memory_t(CodegenContext *e, CodegenLvalue *l,
 {
     int rs = walk_value_to_register_t<Target>(e, &v);
     const bool is_volatile =
-        (AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AstQualifierVolatile) != 0;
+        (cc::ast_type_qualifiers(t) & cc::AstQualifierVolatile) != 0;
 
     if (l->is_bitfield) {
         e->volatile_untag_depth += is_volatile;
@@ -2976,7 +2977,7 @@ CodegenValue walk_lvalue_store_memory_t(CodegenContext *e, CodegenLvalue *l,
         int size = walk_atomic_record_size_t<Target>(e, t);
         uint64_t payload = codegen_type_size(
             e->compile_context,
-            AST_QUALIFIED_TYPE(ast_type(e->compile_context, t)->n, 0));
+            cc::ast_qualified_type(ast_type(e->compile_context, t)->n, 0));
         CodegenLvalue tmp = {
             .kind = CodegenLvalueFrame,
             .align = static_cast<uint32_t>(size),
@@ -3439,7 +3440,7 @@ static CodegenValue walk_increment_emit_kept_t(CodegenContext *e, uint32_t n,
             .offset = walk_slot_temporary_t<Target>(
                 e, codegen_type_size(c, t), codegen_type_alignment(c, t))};
 
-        cc::AstQualifiedType kept_type = AST_QUALIFIED_TYPE_UNQUALIFIED(t);
+        cc::AstQualifiedType kept_type = cc::ast_type_unqualified(t);
         old = walk_lvalue_store_memory_t<Target>(
             e, &cp, kept_type, walk_lvalue_reload_t<Target>(e, &l, t));
         nv = walk_increment_value_t<Target>(
@@ -4225,7 +4226,7 @@ static bool walk_const_object_find_t(CodegenContext *e, uint32_t n,
         if (y->kind != cc::AstSymbolVariable ||
             codegen_symbol_is_local_variable(c, s) || !y->body ||
             ast_node(c, y->body)->op != cc::AstNodeInitializer ||
-            (AST_QUALIFIED_TYPE_QUALIFIERS(et) &
+            (cc::ast_type_qualifiers(et) &
              (cc::AstQualifierConst | cc::AstQualifierVolatile)) !=
                 cc::AstQualifierConst ||
             (y->flags & cc::AstSymbolFlagWeak))
@@ -4316,7 +4317,7 @@ static bool walk_const_object_read_t(CodegenContext *e, uint32_t n,
         !(codegen_type_is_integer(c, x->ty) ||
           codegen_type_is_pointer(c, x->ty)) ||
         codegen_type_is_bitint(c, x->ty) ||
-        (AST_QUALIFIED_TYPE_QUALIFIERS(x->ty) & cc::AstQualifierVolatile) ||
+        (cc::ast_type_qualifiers(x->ty) & cc::AstQualifierVolatile) ||
         !walk_const_object_find_t<Target>(e, n, &init, &ty))
         return false;
     if (!init) { /* zero-initialized */
@@ -4447,8 +4448,8 @@ static CodegenValue walk_atomic_emit_t(CodegenContext *e, uint32_t n)
                   ? 2
                   : 1,
         nargs = static_cast<int>(x->c);
-    cc::AstQualifiedType t = AST_QUALIFIED_TYPE_UNQUALIFIED(
-        ast_type(c, ast_node(c, arg[0])->ty)->base);
+    cc::AstQualifiedType t =
+        cc::ast_type_unqualified(ast_type(c, ast_node(c, arg[0])->ty)->base);
     int sz = static_cast<int>(codegen_type_size(c, t)), rp = 0, r1 = -1,
         r2 = -1, r = -1;
     bool sg = codegen_type_is_integer(c, t) && !codegen_type_is_pointer(c, t) &&
@@ -6313,7 +6314,7 @@ static bool walk_global_constant_value_t(CodegenContext *e, uint32_t s,
     y = &c->syms[s];
     return y->kind == cc::AstSymbolVariable &&
            !codegen_symbol_is_local_variable(c, s) &&
-           (AST_QUALIFIED_TYPE_QUALIFIERS(y->ty) &
+           (cc::ast_type_qualifiers(y->ty) &
             (cc::AstQualifierConst | cc::AstQualifierVolatile)) ==
                cc::AstQualifierConst &&
            (codegen_type_is_integer(c, y->ty) ||
@@ -6741,7 +6742,7 @@ static bool walk_integer_value_evaluate_t(CodegenContext *e, uint32_t n,
         if (x->aux == cc::AstCastFloatToInteger &&
             ast_node(c, x->a)->op == cc::AstNodeVariable) {
             const cc::Sym *y = &c->syms[ast_node(c, x->a)->a];
-            if ((AST_QUALIFIED_TYPE_QUALIFIERS(y->ty) &
+            if ((cc::ast_type_qualifiers(y->ty) &
                  (cc::AstQualifierConst | cc::AstQualifierVolatile)) !=
                     cc::AstQualifierConst ||
                 (y->flags & cc::AstSymbolFlagWeak) || !y->body ||
@@ -7156,85 +7157,86 @@ template void walk_vla_sizes_evaluate_t<VirbuildWalkTarget>(
 template CodegenLvalue walk_lvalue_emit_t<VirbuildWalkTarget>(CodegenContext *e,
                                                               uint32_t n);
 
-VPRIV void virbuild_walk_array_elements_clear(CodegenContext *e, uint32_t s)
+void virbuild_walk_array_elements_clear(CodegenContext *e, uint32_t s)
 {
     walk_array_elements_clear_t<VirbuildWalkTarget>(e, s);
 }
 
-VPRIV int64_t virbuild_walk_local_slot(CodegenContext *e, uint32_t s)
+int64_t virbuild_walk_local_slot(CodegenContext *e, uint32_t s)
 {
     return walk_local_slot_t<VirbuildWalkTarget>(e, s);
 }
 
-VPRIV CodegenLvalue virbuild_walk_lvalue_emit(CodegenContext *e, uint32_t n)
+CodegenLvalue virbuild_walk_lvalue_emit(CodegenContext *e, uint32_t n)
 {
     return walk_lvalue_emit_t<VirbuildWalkTarget>(e, n);
 }
 
-VPRIV CodegenValue virbuild_walk_lvalue_reload(CodegenContext *e,
-                                               const CodegenLvalue *l,
-                                               cc::AstQualifiedType t)
+CodegenValue virbuild_walk_lvalue_reload(CodegenContext *e,
+                                         const CodegenLvalue *l,
+                                         cc::AstQualifiedType t)
 {
     return walk_lvalue_reload_t<VirbuildWalkTarget>(e, l, t);
 }
 
-VPRIV void virbuild_walk_lvalue_store_register(CodegenContext *e,
-                                               const CodegenLvalue *l,
-                                               cc::AstQualifiedType t, int r)
+void virbuild_walk_lvalue_store_register(CodegenContext *e,
+                                         const CodegenLvalue *l,
+                                         cc::AstQualifiedType t, int r)
 {
     walk_lvalue_store_register_t<VirbuildWalkTarget>(e, l, t, r);
 }
 
-VPRIV bool virbuild_walk_type_is_in_memory(CodegenContext *e,
-                                           cc::AstQualifiedType t)
+bool virbuild_walk_type_is_in_memory(CodegenContext *e, cc::AstQualifiedType t)
 {
     return walk_type_is_in_memory_t<VirbuildWalkTarget>(e, t);
 }
 
-VPRIV bool virbuild_walk_parameter_constant_get(CodegenContext *e, uint32_t s,
-                                                CodegenValue *v)
+bool virbuild_walk_parameter_constant_get(CodegenContext *e, uint32_t s,
+                                          CodegenValue *v)
 {
     return walk_parameter_constant_get_t<VirbuildWalkTarget>(e, s, v);
 }
 
-VPRIV bool virbuild_walk_type_is_signed(cc::Unit *c, cc::AstQualifiedType t)
+bool virbuild_walk_type_is_signed(cc::Unit *c, cc::AstQualifiedType t)
 {
     return walk_type_is_signed_t<VirbuildWalkTarget>(c, t);
 }
 
-VPRIV int virbuild_walk_type_size(cc::Unit *c, cc::AstQualifiedType t)
+int virbuild_walk_type_size(cc::Unit *c, cc::AstQualifiedType t)
 {
     return walk_type_size_t<VirbuildWalkTarget>(c, t);
 }
 
-VPRIV CodegenValue virbuild_walk_value_emit(CodegenContext *e, uint32_t n)
+CodegenValue virbuild_walk_value_emit(CodegenContext *e, uint32_t n)
 {
     return walk_value_emit_t<VirbuildWalkTarget>(e, n);
 }
 
-VPRIV int virbuild_walk_value_to_register(CodegenContext *e, CodegenValue *v)
+int virbuild_walk_value_to_register(CodegenContext *e, CodegenValue *v)
 {
     return walk_value_to_register_t<VirbuildWalkTarget>(e, v);
 }
 
-VPRIV bool walk_type_is_signed(cc::Unit *c, cc::AstQualifiedType t)
+bool walk_type_is_signed(cc::Unit *c, cc::AstQualifiedType t)
 {
     return walk_type_is_signed_t<VirbuildWalkTarget>(c, t);
 }
 
-VPRIV bool walk_type_is_wide(cc::Unit *c, cc::AstQualifiedType t)
+bool walk_type_is_wide(cc::Unit *c, cc::AstQualifiedType t)
 {
     return walk_type_is_wide_t<VirbuildWalkTarget>(c, t);
 }
 
-VPRIV bool walk_type_is_in_memory(CodegenContext *e, cc::AstQualifiedType t)
+bool walk_type_is_in_memory(CodegenContext *e, cc::AstQualifiedType t)
 {
     return walk_type_is_in_memory_t<VirbuildWalkTarget>(e, t);
 }
 
-VPRIV void walk_array_elements_clear(CodegenContext *e, uint32_t s)
+void walk_array_elements_clear(CodegenContext *e, uint32_t s)
 {
     walk_array_elements_clear_t<VirbuildWalkTarget>(e, s);
 }
 
 } // namespace codegen
+
+} // extern "C++"

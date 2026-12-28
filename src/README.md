@@ -95,7 +95,7 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   - `c/`: parser + sema (GNU C11, clang's layout and constant rules).  Objective-C would go
     next to it.
 - `codegen/`: code generator (AST, walker, VIR, machine records): the shared part, state
-  and types (`codegen-internal.h`), the work queue and threads (`unit-emit.cpp`), data
+  and types (`internal.cppm`), the work queue and threads (`unit-emit.cpp`), data
   objects, the prepass; the arm64 part is `arch/a64/codegen/`.
 - `as/`: GNU as syntax (`as.cpp`: statements, directives, macros,
   conditionals, expressions; internal header `internal.cppm`; one module with
@@ -150,15 +150,15 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   application and range-extension thunks (`ld/*.cpp`, parts of the
   linker's module);
   `codegen/`: instruction records and register names (`instruction.h`, `a64-internal.h`,
-  included by `codegen/codegen-internal.h`), the calling conventions (`abi.cpp`:
+  included by `codegen/internal.cppm`), the calling conventions (`abi.cpp`:
   AAPCS64 and Apple's), inline asm, the record optimizer (`opt.cpp`), the
   printer (`print.cpp`) and the encoder of records (`obj.cpp`).  It is compiled
   in the `codegen` module (`codegen_SRC`).
-- `codegen/walk/` and `codegen/rec/`: the shared AST walker (`walk.h`: folding,
+- `codegen/walk/` and `codegen/rec/`: the shared AST walker (`walk.cppm`: folding,
   frame slots, labels, the call sequence; it calls a CPU only through
   `LO()`) and the machine records with their per-CPU op table (`record.h`),
    `arch/x64/codegen/`: x86-64's lowering
-  (`x64-internal.h`, `lower.cpp`), two-address pass and AT&T printer (`print.cpp`;
+  (`x64.cppm`, `lower.cpp`), two-address pass and AT&T printer (`print.cpp`;
   also the Windows frame and its `.seh_*`), calls by System V's rules
   (`abi.cpp`) and Microsoft's (`abi-win64.cpp`, chosen per call by `e->msabi`).
   Both CPUs go through the walker and VIR.
@@ -224,7 +224,7 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   every format, internal names `__vccrt_*`, no libc or libm.  Rules that
   keep it buildable by vcc are in `runtime-internal.h`.
 - `frontend/pp/`, `frontend/c/` and `codegen/` (with `arch/<cpu>/codegen/`) are directories of
-  files by topic, one internal header each (`cc-internal.h`, `codegen-internal.h`) with the types, macros
+  files by topic, one internal header each (`cc-internal.h`, `internal.cppm`) with the types, macros
   and prototypes the files share; a shared function is `VPRIV` (extern).  Every file
   compiles alone (no unity build: it made the C++ front end one 35 s TU), and each
   module's internal header is precompiled.

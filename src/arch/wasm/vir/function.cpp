@@ -7,18 +7,32 @@
  * calls alloca, it takes its frame below __stack_pointer at entry and puts
  * the pointer back at each return.
  */
-#include "lowering-internal.h"
-#include "../../../codegen/walk/walk.h"
-#include "common/bytes.h"
-#include "port/buffer-regions.h"
+module;
+
 #include "port/jump.h"
+#include <algorithm>
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <string_view>
+#include "common/attributes.h"
+
+module codegen;
+
+import :internal;
+import :wasm_lowering;
+import :walk;
+
+extern "C++" {
 
 namespace codegen
 {
 namespace wasm
 {
 
-VPRIV VNORETURN VCOLD void fail(Lowering *lowering, const char *what)
+VNORETURN VCOLD void fail(Lowering *lowering, const char *what)
 {
     CodegenContext *e = lowering->context;
 
@@ -71,7 +85,7 @@ static void block_arguments_move(Lowering *lowering, const vir::Insn *in)
     }
 }
 
-VPRIV void stack_pointer_reset(Lowering *lowering)
+void stack_pointer_reset(Lowering *lowering)
 {
     uint32_t from = lowering->frame_local;
 
@@ -90,7 +104,7 @@ static void canary_guard_push(Lowering *lowering)
     common::buffer_format_append(lowering->out, "\t%s.load\t0\n", type);
 }
 
-VPRIV void epilogue(Lowering *lowering)
+void epilogue(Lowering *lowering)
 {
     if (!lowering->has_frame)
         return;
@@ -307,7 +321,7 @@ static void exception_table_append(Lowering *lowering, common::Buffer *b)
         id, id, id, id);
 }
 
-VPRIV void terminator_lower(Lowering *lowering, uint32_t value)
+void terminator_lower(Lowering *lowering, uint32_t value)
 {
     const vir::Function *f = lowering->function;
     const vir::Insn *in = &f->insns[value];
@@ -771,7 +785,7 @@ static void debug_row_add(Lowering *lowering, uint32_t location)
     e->debug_rows.push_back(next);
 }
 
-VPRIV uint32_t debug_row_enter(Lowering *lowering, uint32_t value)
+uint32_t debug_row_enter(Lowering *lowering, uint32_t value)
 {
     const vir::Function *f = lowering->function;
     const uint32_t outer = lowering->debug_location;
@@ -786,14 +800,14 @@ VPRIV uint32_t debug_row_enter(Lowering *lowering, uint32_t value)
     return outer;
 }
 
-VPRIV void debug_row_leave(Lowering *lowering, uint32_t outer)
+void debug_row_leave(Lowering *lowering, uint32_t outer)
 {
     if (outer != UINT32_MAX)
         debug_row_add(lowering, outer);
 }
 
 /* the code of one block */
-VPRIV void block_lower(Lowering *lowering, uint32_t b)
+void block_lower(Lowering *lowering, uint32_t b)
 {
     vir::Function *f = lowering->function;
     const vir::Block *block = &f->blocks[b];
@@ -870,8 +884,7 @@ static void main_wrapper_append(cc::Unit *c, common::Buffer *b, uint32_t s)
         address);
 }
 
-VPRIV bool wasm_vir_function_lower(CodegenContext *e, uint32_t s,
-                                   const char **why)
+bool wasm_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
 {
     VirbuildContext *builder = e->vir_builder;
     cc::Unit *c = e->compile_context;
@@ -998,3 +1011,5 @@ VPRIV bool wasm_vir_function_lower(CodegenContext *e, uint32_t s,
 }
 
 } // namespace codegen
+
+} // extern "C++"

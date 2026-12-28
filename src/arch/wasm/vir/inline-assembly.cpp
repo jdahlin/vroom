@@ -2,11 +2,19 @@
    local, whose index the template's %N is; an immediate is its number and a
    memory operand the local that has its address.  The statement leaves the
    operand stack as it found it, but for what its own text does.  The
-   descriptors are those of codegen/vir/builder.h: an input tied to an output
+   descriptors are those of codegen/vir/builder.cppm: an input tied to an output
    has its register, so here its local. */
-#include "lowering-internal.h"
+module;
 
-#include "port/intern.h"
+#include <stdint.h>
+#include <string.h>
+
+module codegen;
+
+import :internal;
+import :wasm_lowering;
+
+extern "C++" {
 
 namespace codegen::wasm
 {
@@ -162,7 +170,7 @@ void function_test_lower(Lowering *lowering, uint32_t value, uint32_t node,
 
 } // namespace
 
-VPRIV void assembly_lower(Lowering *lowering, uint32_t value)
+void assembly_lower(Lowering *lowering, uint32_t value)
 {
     const vir::Function *f = lowering->function;
     const vir::Insn *in = &f->insns[value];
@@ -259,3 +267,5 @@ VPRIV void assembly_lower(Lowering *lowering, uint32_t value)
 }
 
 } // namespace codegen::wasm
+
+} // extern "C++"

@@ -33,7 +33,7 @@ static unsigned escape_digit_value(unsigned char h)
 }
 
 /* the largest value one code unit of an encoding holds */
-VPRIV uint32_t largest_code_unit(const ImplementationDefinedBehavior &b,
+uint32_t largest_code_unit(const ImplementationDefinedBehavior &b,
                                  EncodingPrefix prefix)
 {
     switch (prefix) {

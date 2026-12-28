@@ -4,11 +4,20 @@
  * em_double_unary(e, n) returns the inner operand node, or 0.  Only at -O1 and up.  Used by the
  * shared walker and arm64's expression code, which then generate the operand alone.
  */
-#include "../codegen-internal.h"
+module;
+
+#include <stdint.h>
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
-VPRIV uint32_t em_double_unary(CodegenContext *e, uint32_t n)
+uint32_t em_double_unary(CodegenContext *e, uint32_t n)
 {
     cc::Unit *c = e->compile_context;
     const cc::Node *x = ast_node(c, n), *inner = nullptr, *operand = nullptr;
@@ -22,10 +31,10 @@ VPRIV uint32_t em_double_unary(CodegenContext *e, uint32_t n)
     if (inner->op != cc::AstNodeUnary || inner->aux != x->aux)
         return 0;
     operand = ast_node(c, inner->a);
-    if (AST_QUALIFIED_TYPE_UNQUALIFIED(x->ty) !=
-            AST_QUALIFIED_TYPE_UNQUALIFIED(inner->ty) ||
-        AST_QUALIFIED_TYPE_UNQUALIFIED(x->ty) !=
-            AST_QUALIFIED_TYPE_UNQUALIFIED(operand->ty) ||
+    if (cc::ast_type_unqualified(x->ty) !=
+            cc::ast_type_unqualified(inner->ty) ||
+        cc::ast_type_unqualified(x->ty) !=
+            cc::ast_type_unqualified(operand->ty) ||
         !codegen_type_is_integer(c, x->ty) || codegen_type_is_bitint(c, x->ty))
         return 0;
     size = codegen_type_size(c, x->ty);
@@ -35,3 +44,5 @@ VPRIV uint32_t em_double_unary(CodegenContext *e, uint32_t n)
     return 0;
 }
 } // namespace codegen
+
+} // extern "C++"

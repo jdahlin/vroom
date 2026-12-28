@@ -57,7 +57,7 @@ struct UnusedValueState {
 
 static bool vol(cc::Context *c, uint32_t e)
 {
-    return (AST_QUALIFIED_TYPE_QUALIFIERS(AST_NODE(e)->ty) &
+    return (cc::ast_type_qualifiers(AST_NODE(e)->ty) &
             cc::AstQualifierVolatile) != 0;
 }
 
@@ -248,8 +248,8 @@ CC_PRIVATE void unused_set_only_check(cc::Context *c, uint32_t e)
         return;
     if (AST_NODE(v)->op != cc::AstNodeVariable ||
         (AST_NODE(v)->flags & cc::AstNodeFlagParenthesized) ||
-        (comp && (AST_QUALIFIED_TYPE_QUALIFIERS(AST_NODE(v)->ty) &
-                  cc::AstQualifierVolatile)))
+        (comp &&
+         (cc::ast_type_qualifiers(AST_NODE(v)->ty) & cc::AstQualifierVolatile)))
         return;
     if (c->syms[AST_NODE(v)->a].nref && c->syms[AST_NODE(v)->a].nref != 0xffff)
         c->syms[AST_NODE(v)->a].nref--;

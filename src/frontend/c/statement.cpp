@@ -323,7 +323,7 @@ static bool asm_type_is_read_only(cc::Context *c, cc::AstQualifiedType t)
     cc::AstQualifiedType element = t;
     while (cc::type_is_array(c, element))
         element = AST_TYPE(c, element)->base;
-    if (AST_QUALIFIED_TYPE_QUALIFIERS(element) & cc::AstQualifierConst)
+    if (cc::ast_type_qualifiers(element) & cc::AstQualifierConst)
         return true;
     /* (clang looks into a member that is a class, not an array of them) */
     if (!cc::type_is_record(c, t) || !cc::type_complete(c, t))
@@ -652,9 +652,9 @@ static void asm_statement_check(cc::Context *c, const AstAsmStatement *a,
                 return;
             }
         const cc::AstQualifiedType to =
-            AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(output)->ty);
+            cc::ast_type_unqualified(AST_NODE(output)->ty);
         const cc::AstQualifiedType from =
-            AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(e)->ty);
+            cc::ast_type_unqualified(AST_NODE(e)->ty);
         /* (a typedef's alignment makes no other type) */
         if (to == from || cc::type_is_compatible(c, to, from))
             continue;
@@ -1093,7 +1093,7 @@ CC_PRIVATE uint32_t compound_statement_parse(cc::Context *c,
             AST_NODE(ls)->a) {
             uint32_t e = cc::conversion_decay(c, AST_NODE(ls)->a);
 
-            *last = AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(e)->ty);
+            *last = cc::ast_type_unqualified(AST_NODE(e)->ty);
         }
     }
     for (uint32_t i = locals.size(); i-- > 0;) {

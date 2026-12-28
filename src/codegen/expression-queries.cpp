@@ -7,11 +7,20 @@
  * must stay indirect.  Both functions are used by the walker, arm64's call lowering and the
  * prepass; they read the AST only.
  */
-#include "codegen-internal.h"
+module;
+
+#include <stdint.h>
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
-VPRIV bool codegen_type_is_pointer_to_vla(cc::Unit *c, cc::AstQualifiedType ptr)
+bool codegen_type_is_pointer_to_vla(cc::Unit *c, cc::AstQualifiedType ptr)
 {
     const cc::Ctype *b = ast_type(c, ast_type(c, ptr)->base);
 
@@ -19,8 +28,7 @@ VPRIV bool codegen_type_is_pointer_to_vla(cc::Unit *c, cc::AstQualifiedType ptr)
 }
 
 /* the callee sym of a direct call, or 0 */
-VPRIV uint32_t codegen_call_direct_callee(cc::Unit *c, uint32_t fn,
-                                          uint32_t *ref)
+uint32_t codegen_call_direct_callee(cc::Unit *c, uint32_t fn, uint32_t *ref)
 {
     const cc::Node *f = ast_node(c, fn);
 
@@ -48,3 +56,5 @@ VPRIV uint32_t codegen_call_direct_callee(cc::Unit *c, uint32_t fn,
     return codegen_symbol_canonical(c, f->a);
 }
 } // namespace codegen
+
+} // extern "C++"

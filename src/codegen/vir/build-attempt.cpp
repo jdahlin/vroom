@@ -1,6 +1,6 @@
 /*
  * A function through VIR: the VIR walker builds it
- * (codegen/vir/builder.h) and a lowering emits it; what VIR cannot compile is an error
+ * (codegen/vir/builder.cppm) and a lowering emits it; what VIR cannot compile is an error
  * (virbuild_function_compile).
  *
  * The developer's aids, cc_options.vir_aid (doc/OPTIMIZATION.md):
@@ -16,19 +16,26 @@
  *   -fvir-passes=ITEMS     time, leave out or check the builder's passes by name
  *                          (pass-table.c); its lines are printed with -fvir-stats's
  */
+module;
+
 #include "port/jump.h"
-#include "port/sync.h"
+#include <algorithm>
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include "common/literal.h"
-#include "common/scoped-cleanup.h"
-#include "../walk/walk.h"
-#include "../walk/proto.h"
-#include "builder.h"
-#include "pass-table.h"
-#include "lowering-driver.h"
-#include "port/performance-counters.h"
-#include "common/span.h"
-#include "codegen/gen.h"
+
+module codegen;
+
+import :internal;
+import :walk;
+import :builder;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -86,7 +93,7 @@ static void virbuild_failure_note(CodegenContext *e, uint32_t s,
  * VIR; failed: errors, one reason each.  Reasons are listed most frequent
  * first.
  */
-VPRIV void virbuild_statistics_print(CodegenUnit *unit)
+void virbuild_statistics_print(CodegenUnit *unit)
 {
     uint64_t fell = 0;
     std::array<int, VirbuildFailureCount> ord;
@@ -182,8 +189,8 @@ constexpr uint32_t INLINE_SITE_FACTOR = 4;
 constexpr uint32_t INLINE_COST_MEASURED_MAX = 1000;
 constexpr uint32_t INLINE_CALLER_MAX = 40000;
 /* ... for always_inline calls */
-constexpr uint32_t INLINE_CALLER_ALWAYS_MAX = 1000000;
-constexpr uint32_t INLINE_ROUNDS = 64;
+static constexpr uint32_t INLINE_CALLER_ALWAYS_MAX = 1000000;
+static constexpr uint32_t INLINE_ROUNDS = 64;
 
 static bool virbuild_inline_always(void *context, uint32_t s)
 {
@@ -443,7 +450,7 @@ static bool virbuild_calls_inline(CodegenContext *e, uint32_t s, uint32_t *made)
 }
 
 /* the row of the pass table by this name */
-VPRIV uint32_t virbuild_pass_row(const char *name)
+uint32_t virbuild_pass_row(const char *name)
 {
     uint32_t n = 0, row = 0;
     const VirbuildPass *t = virbuild_pass_list(&n);
@@ -468,7 +475,7 @@ static uint32_t virbuild_optimized_cost(CodegenContext *e, uint32_t s)
     return vir::inline_optimized_cost(&e->vir_builder->f);
 }
 
-VPRIV void virbuild_inline_cost_measure(CodegenContext *e, uint32_t s)
+void virbuild_inline_cost_measure(CodegenContext *e, uint32_t s)
 {
     cc::Unit *c = e->compile_context;
     if (!c->prebuilt_functions->find(s) ||
@@ -504,7 +511,7 @@ static void virbuild_function_reduce(CodegenContext *e, uint32_t s)
         c->prebuilt_functions->stack_object_note(s);
 }
 
-VPRIV void virbuild_functions_reduce(CodegenContext *e)
+void virbuild_functions_reduce(CodegenContext *e)
 {
     const codegen::gen::PrebuiltFunctions &functions =
         *e->compile_context->prebuilt_functions;
@@ -577,7 +584,7 @@ static void virbuild_references_note(CodegenContext *e)
 
 /* the calls whose callee a load of a virtual table turned out to be are inlined like the ones
    that named it from the start */
-VPRIV bool virbuild_pass_inline_found(CodegenContext *e)
+bool virbuild_pass_inline_found(CodegenContext *e)
 {
     const bool found = e->callee_found;
 
@@ -658,7 +665,7 @@ static bool virbuild_function_lower(CodegenContext *e, uint32_t s,
     return ok;
 }
 
-VPRIV bool virbuild_function_try(CodegenContext *e, uint32_t s)
+bool virbuild_function_try(CodegenContext *e, uint32_t s)
 {
     int m = virbuild_mode_get(e->unit->options);
     char nm[128] = "";
@@ -814,9 +821,9 @@ VPRIV bool virbuild_function_try(CodegenContext *e, uint32_t s)
 /* The allocation of f checked, on both targets and at every level: a wrong one must
  * not become a wrong program.  False: the failures are in the builder's
  * failure_detail, the first one, and all on stderr. */
-VPRIV bool virbuild_allocation_check(CodegenContext *e, vir::Function *f,
-                                     const vir::TargetRegisters *registers,
-                                     bool returns_twice)
+bool virbuild_allocation_check(CodegenContext *e, vir::Function *f,
+                               const vir::TargetRegisters *registers,
+                               bool returns_twice)
 {
     VirbuildContext *context = e->vir_builder;
 
@@ -854,7 +861,7 @@ static bool virbuild_failure_is_internal(const char *why)
 }
 
 /* a function through VIR; what VIR cannot compile is an error naming the function and the reason */
-VPRIV void virbuild_function_compile(CodegenContext *e, uint32_t s)
+void virbuild_function_compile(CodegenContext *e, uint32_t s)
 {
     e->vir_local_variable_max = 0;
     if (virbuild_function_try(e, s))
@@ -904,3 +911,5 @@ VPRIV void virbuild_function_compile(CodegenContext *e, uint32_t s)
         id->s, why, separator, detail);
 }
 } // namespace codegen
+
+} // extern "C++"

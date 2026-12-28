@@ -4,17 +4,26 @@
  * (virbuild_debug_locals_place); the frame's rewrite of the records fixes the register they are
  * offsets from.  debug-unit.cpp writes them.
  */
-#include "common/literal.h"
-#include "codegen-internal.h"
+module;
+
 #include <algorithm>
-#include "common/span.h"
-#include "codegen/gen.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include "common/literal.h"
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
-VPRIV void codegen_debug_local_add(CodegenContext *e, uint32_t s,
-                                   int64_t offset, bool is_placed,
-                                   bool is_indirect)
+void codegen_debug_local_add(CodegenContext *e, uint32_t s, int64_t offset,
+                             bool is_placed, bool is_indirect)
 {
     /* (C++'s this has no name in its symbol, only for -g; at -O1 and up for the VIR builder's
        debug values, PLAN-debuginfo D5b) */
@@ -93,9 +102,9 @@ static void debug_ranges_join(const CodegenContext *e, CodegenDebugFrame *f)
     free(record);
 }
 
-VPRIV void codegen_debug_frame_store(CodegenContext *e, uint32_t function,
-                                     int frame_register, int64_t delta,
-                                     int incoming_register)
+void codegen_debug_frame_store(CodegenContext *e, uint32_t function,
+                               int frame_register, int64_t delta,
+                               int incoming_register)
 {
     CodegenDebugFrame **slot = nullptr;
     CodegenDebugFrame *f = nullptr;
@@ -158,12 +167,12 @@ VPRIV void codegen_debug_frame_store(CodegenContext *e, uint32_t function,
     *slot = f;
 }
 
-VPRIV void debug_range_add(CodegenContext *e, const codegen::DebugRange &r)
+void debug_range_add(CodegenContext *e, const codegen::DebugRange &r)
 {
     e->debug_ranges.push_back(r);
 }
 
-VPRIV void codegen_debug_context_free(CodegenContext *e)
+void codegen_debug_context_free(CodegenContext *e)
 {
     e->debug_rows.release();
     e->debug_locals.release();
@@ -327,7 +336,7 @@ static void debug_prebuilt_replay(CodegenContext *e, const uint32_t *events,
     }
 }
 
-VPRIV void debug_prebuilt_locals(CodegenContext *e, uint32_t function)
+void debug_prebuilt_locals(CodegenContext *e, uint32_t function)
 {
     cc::Unit *c = e->compile_context;
     SymbolInfo y = SymbolInfo::of(c, function, false);
@@ -355,7 +364,7 @@ VPRIV void debug_prebuilt_locals(CodegenContext *e, uint32_t function)
     e->is_reachable = reachable;
 }
 
-VPRIV void codegen_debug_function_begin(CodegenContext *e)
+void codegen_debug_function_begin(CodegenContext *e)
 {
     e->debug_locals.clear();
     e->debug_scopes.clear();
@@ -366,8 +375,8 @@ VPRIV void codegen_debug_function_begin(CodegenContext *e)
     e->debug_inline_locations.clear();
 }
 
-VPRIV uint32_t debug_inline_enter(CodegenContext *e, uint32_t function,
-                                  uint32_t call_location)
+uint32_t debug_inline_enter(CodegenContext *e, uint32_t function,
+                            uint32_t call_location)
 {
     uint32_t outer = e->debug_inline_current;
 
@@ -380,12 +389,12 @@ VPRIV uint32_t debug_inline_enter(CodegenContext *e, uint32_t function,
     return outer;
 }
 
-VPRIV void debug_inline_leave(CodegenContext *e, uint32_t outer)
+void debug_inline_leave(CodegenContext *e, uint32_t outer)
 {
     e->debug_inline_current = outer;
 }
 
-VPRIV uint32_t debug_location_encode(CodegenContext *e, uint32_t location)
+uint32_t debug_location_encode(CodegenContext *e, uint32_t location)
 {
     uint32_t n = e->debug_inline_locations.size();
 
@@ -402,8 +411,7 @@ VPRIV uint32_t debug_location_encode(CodegenContext *e, uint32_t location)
     return debug_inline_location | n;
 }
 
-VPRIV uint32_t debug_location_decode(const CodegenContext *e,
-                                     uint32_t *location)
+uint32_t debug_location_decode(const CodegenContext *e, uint32_t *location)
 {
     uint32_t k = *location & ~debug_inline_location;
 
@@ -415,7 +423,7 @@ VPRIV uint32_t debug_location_decode(const CodegenContext *e,
 }
 
 /* a new block scope, current, inside the current one */
-VPRIV void codegen_debug_scope_open(CodegenContext *e)
+void codegen_debug_scope_open(CodegenContext *e)
 {
     uint32_t outer = e->debug_scope_current;
 
@@ -425,7 +433,7 @@ VPRIV void codegen_debug_scope_open(CodegenContext *e)
 }
 
 /* a statement's location, noted in the current block */
-VPRIV void codegen_debug_position_add(CodegenContext *e, uint32_t location)
+void codegen_debug_position_add(CodegenContext *e, uint32_t location)
 {
     if (!e->debug_scope_current)
         return;
@@ -433,8 +441,8 @@ VPRIV void codegen_debug_position_add(CodegenContext *e, uint32_t location)
         VCC_LITERAL(CodegenDebugPosition, e->debug_scope_current, location));
 }
 
-VPRIV uint32_t codegen_debug_statement_enter(CodegenContext *e, uint32_t n,
-                                             uint32_t function)
+uint32_t codegen_debug_statement_enter(CodegenContext *e, uint32_t n,
+                                       uint32_t function)
 {
     cc::Unit *c = e->compile_context;
     uint32_t outer = e->debug_scope_current;
@@ -453,7 +461,7 @@ VPRIV uint32_t codegen_debug_statement_enter(CodegenContext *e, uint32_t n,
     return outer;
 }
 
-VPRIV void codegen_debug_statement_leave(CodegenContext *e, uint32_t scope)
+void codegen_debug_statement_leave(CodegenContext *e, uint32_t scope)
 {
     /* (-O1 and up: the blocks left end their variables' values, PLAN-debuginfo D5d) */
     if (e->unit->options->opt)
@@ -463,8 +471,8 @@ VPRIV void codegen_debug_statement_leave(CodegenContext *e, uint32_t scope)
     e->debug_scope_current = scope;
 }
 
-VPRIV void codegen_debug_row_append(CodegenContext *e, common::Buffer *b,
-                                    uint32_t function, uint32_t row)
+void codegen_debug_row_append(CodegenContext *e, common::Buffer *b,
+                              uint32_t function, uint32_t row)
 {
     const struct CodegenDebugRow *r = &e->debug_rows[row];
     const char *end = "";
@@ -635,7 +643,7 @@ static void debug_inlines_store(CodegenContext *e, uint32_t function)
     *slot = t;
 }
 
-VPRIV void codegen_debug_scopes_store(CodegenContext *e, uint32_t function)
+void codegen_debug_scopes_store(CodegenContext *e, uint32_t function)
 {
     if (e->unit->debug_inline_trees)
         codegen::debug_inlines_store(e, function);
@@ -700,3 +708,5 @@ VPRIV void codegen_debug_scopes_store(CodegenContext *e, uint32_t function)
     f->scope_count = n;
 }
 } // namespace codegen
+
+} // extern "C++"

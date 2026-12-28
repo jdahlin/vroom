@@ -14,10 +14,16 @@
  * built as VIR, where anything but the address of a plain load counts as a write.  Nodes of functions
  * never emitted count too: that only errs towards "written".
  */
-#include "codegen-internal.h"
-#include "codegen/gen.h"
-#include "common/span.h"
-#include "vir/vir.h"
+module;
+
+#include <stdint.h>
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -154,7 +160,7 @@ bool is_constant(cc::Unit *c, uint32_t s)
 } // namespace
 
 /* per symbol, whether its loads are its initial value; null: none is (or no memory) */
-VPRIV uint8_t *codegen_unwritten_statics(cc::Unit *c)
+uint8_t *codegen_unwritten_statics(cc::Unit *c)
 {
     const uint32_t count = codegen_symbol_count(c);
     uint32_t candidates = 0;
@@ -199,3 +205,5 @@ VPRIV uint8_t *codegen_unwritten_statics(cc::Unit *c)
 }
 
 } // namespace codegen
+
+} // extern "C++"

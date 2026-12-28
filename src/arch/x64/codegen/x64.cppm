@@ -13,11 +13,19 @@
  * or X_.  Windows x64 and the Microsoft convention (PLAN-win64.md): abi-win64.c,
  * the frame in print.c.
  */
-#ifndef VCC_X64_INTERNAL_H
-#define VCC_X64_INTERNAL_H
+module;
+
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
 #include "common/attributes.h"
-#include "../../../codegen/walk/walk.h"
+
+module codegen:x64;
+
+import :internal;
+import :walk;
+
+extern "C++" {
 namespace codegen
 {
 
@@ -63,7 +71,7 @@ constexpr bool x64_register_is_xmm(int r)
 }
 
 /* the n of xmm n (ymm n, zmm n) */
-static inline int x64_vector_index(int r)
+inline int x64_vector_index(int r)
 {
     if (x64_register_is_high_vector(r))
         return r - X64_VECTOR_HIGH + 16;
@@ -296,48 +304,48 @@ struct X64LoweringContext {
 inline constexpr char X_ASMFRAME = '\001';
 
 /* the integer argument registers, in order */
-static inline int x64_argument_register(int i)
+inline int x64_argument_register(int i)
 {
     static constexpr uint8_t r[6] = {Rdi, Rsi, Rdx, Rcx, R8, R9};
     return r[i];
 }
-VPRIV X64LoweringContext *x64_context_get(CodegenContext *e);
-VPRIV Record *x64_record_emit_three_registers(CodegenContext *e, int op, int sz,
+X64LoweringContext *x64_context_get(CodegenContext *e);
+Record *x64_record_emit_three_registers(CodegenContext *e, int op, int sz,
                                               int r0, int r1, int r2);
-VPRIV void x64_record_emit_memory(CodegenContext *e, int op, int sz, int r,
+void x64_record_emit_memory(CodegenContext *e, int op, int sz, int r,
                                   const CodegenLvalue *l, bool sgn);
-VPRIV void x64_mov(CodegenContext *e, int rd, int rs);
-VPRIV void x64_record_emit_move_immediate(CodegenContext *e, int r, int64_t v);
-VPRIV uint64_t x64_registers_written(CodegenContext *e);
-VPRIV void x64_callee_save_use(
+void x64_mov(CodegenContext *e, int rd, int rs);
+void x64_record_emit_move_immediate(CodegenContext *e, int r, int64_t v);
+uint64_t x64_registers_written(CodegenContext *e);
+void x64_callee_save_use(
     CodegenContext *e,
     int r); /* a callee-saved register used: the prologue saves it */
-VPRIV int x64_asm_register_find(
+int x64_asm_register_find(
     const char
         *s); /* asm.c: a register name (with or without %), -1 for none */
-VPRIV Record *x64_record_emit(CodegenContext *e, int op);
-VPRIV void x64_two_address_convert(CodegenContext *e);
+Record *x64_record_emit(CodegenContext *e, int op);
+void x64_two_address_convert(CodegenContext *e);
 
-VPRIV uint32_t x64_tail_ref(const CodegenContext *e);
-VPRIV bool x64_framefree_candidate(CodegenContext *e);
-VPRIV bool x64_framefree_record(CodegenContext *e, const Record *i);
-VPRIV bool x64_copy_forward_at(CodegenContext *e, uint32_t k);
-VPRIV bool x64_last_u32(const CodegenContext *e, int r);
-VPRIV void x64_dead(CodegenContext *e);
-VPRIV void x64_zero_idioms(CodegenContext *e);
-VPRIV void x64_loops_align(CodegenContext *e);
+uint32_t x64_tail_ref(const CodegenContext *e);
+bool x64_framefree_candidate(CodegenContext *e);
+bool x64_framefree_record(CodegenContext *e, const Record *i);
+bool x64_copy_forward_at(CodegenContext *e, uint32_t k);
+bool x64_last_u32(const CodegenContext *e, int r);
+void x64_dead(CodegenContext *e);
+void x64_zero_idioms(CodegenContext *e);
+void x64_loops_align(CodegenContext *e);
 /* the record is x64_loop_alignment: text, but no instruction */
-VPRIV bool x64_record_is_loop_alignment(const CodegenContext *e,
+bool x64_record_is_loop_alignment(const CodegenContext *e,
                                         const Record *i);
-VPRIV void
+void
 x64_dead_budget(CodegenContext *e,
                 uint32_t budget); /* internal bounded-fallback contracts */
 /* effects.c: logical records before or after two-address expansion. */
-VPRIV const uint8_t *x64_flow_table();
+const uint8_t *x64_flow_table();
 /* Prepared for shared copy/liveness passes; also exercised by contract tests. */
-VPRIV VUNUSED RecordEffects x64_record_effects(const CodegenContext *e,
+VUNUSED RecordEffects x64_record_effects(const CodegenContext *e,
                                                const Record *i);
-VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s);
+void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s);
 /* an X64OpSetcc's shift field: its register is zero already, so nothing extends the byte
    (x64_two_address_convert) */
 inline constexpr int X64SetccZeroed = 1;
@@ -346,20 +354,20 @@ inline constexpr int X64RawUser = 1;
 /* a loop's head at 16 bytes, as clang: where a short loop falls across fetch lines decides its speed */
 inline constexpr char x64_loop_alignment[] =
     "\t.p2align\t4\n"; // NOLINT(modernize-avoid-c-arrays): text
-VPRIV void x64_vex_rewrite(common::Buffer *b, size_t from);
-VPRIV bool x64_vex_three_operands(const char *text);
+void x64_vex_rewrite(common::Buffer *b, size_t from);
+bool x64_vex_three_operands(const char *text);
 /* fp.c: long double loaded to st(0), st(0) stored and popped */
 
-VPRIV void x64_label_name_append(common::Buffer *b, uint32_t s, uint32_t l);
-VPRIV void x64_register_name_append(common::Buffer *b, int r, int sz);
+void x64_label_name_append(common::Buffer *b, uint32_t s, uint32_t l);
+void x64_register_name_append(common::Buffer *b, int r, int sz);
 /* the instruction of an opcode from X64OpBsf to X64OpBlsmsk and of X64OpPopcnt: one register to
    another */
-VPRIV const char *x64_bits_mnemonic(int opcode);
-VPRIV int x64_memory_base_register(CodegenContext *e, const CodegenLvalue *l,
+const char *x64_bits_mnemonic(int opcode);
+int x64_memory_base_register(CodegenContext *e, const CodegenLvalue *l,
                                    uint32_t *ref);
-VPRIV bool x64_target_has_no_simd(CodegenContext *e);
-VPRIV bool x64_target_has_feature(CodegenContext *e, unsigned feature);
-VPRIV bool x64_target_has_no_x87(CodegenContext *e);
+bool x64_target_has_no_simd(CodegenContext *e);
+bool x64_target_has_feature(CodegenContext *e, unsigned feature);
+bool x64_target_has_no_x87(CodegenContext *e);
 /* VIR's x86 operation (Op::X86): the code naming an instruction */
 enum {
     X64X86Table = 1 << 12,     /* bits 0-11: a row of the builtin table */
@@ -367,7 +375,7 @@ enum {
     X64X86Unary = 1 << 14,
     X64X86Shift = 1 << 15 /* op $count, d */
 };
-VPRIV const char *x64_x86_code_mnemonic(uint32_t code);
+const char *x64_x86_code_mnemonic(uint32_t code);
 /* how a 16-byte integer vector operation is done in SSE2 (the direct emitter's
    plan): the instruction's code, the operands swapped, the result inverted,
    both signs flipped first (unsigned order), a 32-bit multiply (no pmulld) */
@@ -375,36 +383,36 @@ struct X64VectorPlan {
     uint32_t code;
     bool swap, invert, bias, dwords;
 };
-VPRIV bool x64_vector_plan_get(CodegenContext *e, int op,
+bool x64_vector_plan_get(CodegenContext *e, int op,
                                cc::AstQualifiedType vt, bool a_vector,
                                bool b_vector, bool unary, X64VectorPlan *out);
-VPRIV bool x64_x86_constant_argument(CodegenContext *e, uint32_t n,
+bool x64_x86_constant_argument(CodegenContext *e, uint32_t n,
                                      cc::Value *out);
-VPRIV bool x64_x86_operation_code(CodegenContext *e, int op,
+bool x64_x86_operation_code(CodegenContext *e, int op,
                                   cc::AstQualifiedType vt, uint32_t *code,
                                   bool *swapped);
-VPRIV bool x64_x86_shift_code(CodegenContext *e, int op,
+bool x64_x86_shift_code(CodegenContext *e, int op,
                               cc::AstQualifiedType vt, int64_t count,
                               uint32_t *code);
-VPRIV bool x64_x86_shuffle_code(CodegenContext *e, const int *bytes,
+bool x64_x86_shuffle_code(CodegenContext *e, const int *bytes,
                                 X64X86Shuffle *out);
-VPRIV bool x64_x86_code_exists_on_zmm(uint32_t code);
-VPRIV const char *x64_prefetch_name(int kind); /* (WALK_LOWER(prefetch)) */
-VPRIV bool x64_float_builtin_code(CodegenContext *e, uint32_t n,
+bool x64_x86_code_exists_on_zmm(uint32_t code);
+const char *x64_prefetch_name(int kind); /* (WALK_LOWER(prefetch)) */
+bool x64_float_builtin_code(CodegenContext *e, uint32_t n,
                                   codegen::X86Operator *out);
-VPRIV bool x64_x86_halved_code(CodegenContext *e, uint32_t n, uint32_t *code,
+bool x64_x86_halved_code(CodegenContext *e, uint32_t n, uint32_t *code,
                                bool *count);
 /* an AVX2 builtin that crosses the halves: 1 movmskps256, 2 permvarsi256
    and permvarsf256, 3 extract128i256, 0 otherwise */
-VPRIV bool x64_gather_builtin_code(CodegenContext *e, uint32_t n,
+bool x64_gather_builtin_code(CodegenContext *e, uint32_t n,
                                    X86Operator *out);
-VPRIV bool x64_load_code(cc::Unit *c, uint32_t n, uint32_t fn);
-VPRIV bool x64_mask_memory_code(cc::Unit *c, uint32_t n, uint32_t fn,
+bool x64_load_code(cc::Unit *c, uint32_t n, uint32_t fn);
+bool x64_mask_memory_code(cc::Unit *c, uint32_t n, uint32_t fn,
                                 X86Operator *out);
-VPRIV bool x64_mixed_builtin_code(CodegenContext *e, uint32_t n,
+bool x64_mixed_builtin_code(CodegenContext *e, uint32_t n,
                                   X86Operator *out);
-VPRIV int x64_x86_crossing_builtin(CodegenContext *e, uint32_t n);
-VPRIV bool x64_x86_operator_code(const char *mnemonic, uint32_t *code);
+int x64_x86_crossing_builtin(CodegenContext *e, uint32_t n);
+bool x64_x86_operator_code(const char *mnemonic, uint32_t *code);
 /* an X64OpLd's shift (otherwise unused): its register is read once, by the record that
    reads it next, and not after (set by the VIR lowering) */
 inline constexpr uint8_t X64LoadDiesAtReader = 1;
@@ -425,9 +433,9 @@ inline bool x64_indexed_load_is_folded(const Record *r)
 }
 
 /* load k folded into its only reader, as X64OpAlum or X64OpCmpm (copies.cpp) */
-VPRIV bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k);
+bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k);
 /* load k folded into the call or the tail call through what it loads */
-VPRIV bool x64_load_call_fold_at(CodegenContext *e, uint32_t k);
+bool x64_load_call_fold_at(CodegenContext *e, uint32_t k);
 /* bits' index in the function's constant pool, added if new; the pool's size when full */
 inline uint32_t x64_float_pool_index(X64LoweringContext *x, int64_t bits)
 {
@@ -441,30 +449,30 @@ inline uint32_t x64_float_pool_index(X64LoweringContext *x, int64_t bits)
     return x->float_pool_count++;
 }
 /* the locals of `frame` bytes fit System V's red zone and nothing moves rsp (frame.cpp) */
-VPRIV bool x64_frame_in_red_zone(CodegenContext *e, int64_t frame);
-VPRIV bool x64_x86_builtin_code(CodegenContext *e, uint32_t n, uint32_t *code,
+bool x64_frame_in_red_zone(CodegenContext *e, int64_t frame);
+bool x64_x86_builtin_code(CodegenContext *e, uint32_t n, uint32_t *code,
                                 unsigned *operands);
-VPRIV bool x64_vector_shuffle_exists(CodegenContext *e, const int *bytes);
-VPRIV const char *x64_x86_stencil_name(unsigned row);
+bool x64_vector_shuffle_exists(CodegenContext *e, const int *bytes);
+const char *x64_x86_stencil_name(unsigned row);
 /* builtins that are clang's code (simd.cpp): an operand in the block, the
    code as text, the checks */
-VPRIV bool x64_x86_stencil_operand(CodegenContext *e, uint32_t n, unsigned i);
-VPRIV void x64_x86_stencil_append(CodegenContext *e, common::Buffer *rb,
+bool x64_x86_stencil_operand(CodegenContext *e, uint32_t n, unsigned i);
+void x64_x86_stencil_append(CodegenContext *e, common::Buffer *rb,
                                   uint32_t n);
-VPRIV void x64_x86_stencil_check(CodegenContext *e, uint32_t n);
-VPRIV bool x64_vector_operation_exists(CodegenContext *e, int op,
+void x64_x86_stencil_check(CodegenContext *e, uint32_t n);
+bool x64_vector_operation_exists(CodegenContext *e, int op,
                                        cc::AstQualifiedType vt, bool a_vector,
                                        bool b_vector, bool unary);
-VPRIV void x64_nofp(CodegenContext *e);
-VPRIV void x64_x87(CodegenContext *e, int xf, const CodegenLvalue *l, int sz);
+void x64_nofp(CodegenContext *e);
+void x64_x87(CodegenContext *e, int xf, const CodegenLvalue *l, int sz);
 /* an x87 record (fp.c) */ /* fatal under -mgeneral-regs-only / -mno-sse */
 /* abi-win64.c: the Microsoft x64 convention */
-VPRIV int x64w_argreg(int i);
+int x64w_argreg(int i);
 
 /* eh.cpp: C++ exceptions' landing pads and table */
-VPRIV uint32_t x64_eh_call_site_new(WalkState *state);
-VPRIV bool x64_eh_wanted(CodegenContext *e);
-VPRIV void x64_lsda_append(CodegenContext *e, common::Buffer *b, uint32_t s);
+uint32_t x64_eh_call_site_new(WalkState *state);
+bool x64_eh_wanted(CodegenContext *e);
+void x64_lsda_append(CodegenContext *e, common::Buffer *b, uint32_t s);
 
 /* the registers' names by size (print.cpp and the VIR lowering print them) */
 inline constexpr const char *const x64_register_names_64[] = {
@@ -509,36 +517,36 @@ struct X64AsmOperand {
 
 /* asm statement a's template with operands op (nplus "+" outputs) into rb: labels[k]
    is label k's, serial the statement's number (%=) */
-VPRIV void x64_asm_template_append(CodegenContext *e, common::Buffer *rb,
+void x64_asm_template_append(CodegenContext *e, common::Buffer *rb,
                                    const AstAsmStatement *a, uint32_t loc,
                                    const X64AsmOperand *op, uint32_t nplus,
                                    const uint32_t *labels, uint32_t serial);
 /* does constant v fit x86 immediate constraint letter ch */
-VPRIV bool x64_asm_immediate_check(int ch, I128 v);
+bool x64_asm_immediate_check(int ch, I128 v);
 /* the register a clobber or register variable names, -1 none */
-VPRIV int x64_asm_register_lookup(const char *s);
+int x64_asm_register_lookup(const char *s);
 /* a flag output's value in register r: set<condition>, then zero-extended */
-VPRIV void x64_asm_flag_output_append(common::Buffer *rb, const char *condition,
+void x64_asm_flag_output_append(common::Buffer *rb, const char *condition,
                                       int r);
 /* the lowering functions of x86-64 that VIR's lowering (arch/x64/vir/) calls */
-VPRIV CodegenLvalue x64_fr(int64_t off); /* frame slot off */
-VPRIV int x64_treg(CodegenContext *e);   /* a free temporary */
-VPRIV                                    /* rd = rs (64 bits) */
-    VPRIV void
+CodegenLvalue x64_fr(int64_t off); /* frame slot off */
+int x64_treg(CodegenContext *e);   /* a free temporary */
+                                   /* rd = rs (64 bits) */
+    void
     x64_debugtrap(
         CodegenContext *e,
         uint32_t
             immediate); /* __builtin_debugtrap, __builtin_arm_trap: execution may resume */
-VPRIV void x64_dbgrow(CodegenContext *e,
+void x64_dbgrow(CodegenContext *e,
                       uint32_t loc); /* -g: line row at the next instruction */
-VPRIV void x64_label(CodegenContext *e, uint32_t l);
-VPRIV void x64_jump(CodegenContext *e, uint32_t l);
-VPRIV void x64_named(
+void x64_label(CodegenContext *e, uint32_t l);
+void x64_jump(CodegenContext *e, uint32_t l);
+void x64_named(
     CodegenContext *e,
     uint32_t
         ref); /* a label with a symbol name here (ref: CODEGEN_REFERENCE_LABEL, an address taken) */
-VPRIV void x64_begin(CodegenContext *e, uint32_t s);
-VPRIV void x64_finish(CodegenContext *e, uint32_t s, uint32_t result);
+void x64_begin(CodegenContext *e, uint32_t s);
+void x64_finish(CodegenContext *e, uint32_t s, uint32_t result);
 
 /* X64OpSti's 32-bit immediate, kept in the bytes a store's memory operand leaves free */
 inline void x64_store_immediate_set(Record *r, int32_t v)
@@ -551,7 +559,7 @@ inline void x64_store_immediate_set(Record *r, int32_t v)
 }
 /* X64OpStxi's immediate, in the bytes an indexed store with no value register leaves free: r2, r0 and the
    condition (24 bits, signed) */
-constexpr int64_t X64_INDEXED_IMMEDIATE_MAX = (1 << 23) - 1;
+inline constexpr int64_t X64_INDEXED_IMMEDIATE_MAX = (1 << 23) - 1;
 inline void x64_indexed_store_immediate_set(Record *r, int64_t v)
 {
     auto u = static_cast<uint32_t>(v);
@@ -595,4 +603,5 @@ inline int32_t x64_store_immediate(const Record *r)
 }
 
 } // namespace codegen
-#endif
+
+} // extern "C++"

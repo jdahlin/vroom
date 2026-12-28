@@ -113,9 +113,9 @@ CC_PRIVATE uint32_t builtin_os_log_build(cc::Context *c, int id, uint32_t loc)
             loc);
         uint32_t dst = cc::dereference_build(
             c,
-            cc::cast_insert(
-                c, at, cc::type_pointer(c, AST_QUALIFIED_TYPE_UNQUALIFIED(t)),
-                cc::AstCastNop),
+            cc::cast_insert(c, at,
+                            cc::type_pointer(c, cc::ast_type_unqualified(t)),
+                            cc::AstCastNop),
             loc);
         cc::lowering_statement_append(
             c, &body, cc::assignment_build(c, 0, dst, v, loc), loc);

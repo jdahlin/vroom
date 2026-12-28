@@ -1,15 +1,26 @@
-/* The lowering driver (lowering-driver.h): the block loop, the allocator's edits, the edge blocks and the layout, for both targets. */
+/* The lowering driver (builder.cppm): the block loop, the allocator's edits, the edge blocks and the layout, for both targets. */
+module;
+
 #include <algorithm>
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
 #include <utility>
-#include "lowering-driver.h"
-#include "common/span.h"
+
+module codegen;
+
+import :internal;
+import :builder;
+
+extern "C++" {
+
 namespace codegen
 {
 
 /* callee k (a symbol's address) returns twice */
-VPRIV bool virbuild_call_returns_twice(CodegenContext *e,
-                                       const vir::Insn *callee)
+bool virbuild_call_returns_twice(CodegenContext *e, const vir::Insn *callee)
 {
     cc::Unit *c = e->compile_context;
     uint32_t s = 0;
@@ -119,14 +130,14 @@ void virbuild_skipped_mark(const VirbuildLowering *d, uint32_t i)
 }
 } // namespace
 
-VPRIV void virbuild_lower_edge_block(const VirbuildLowering *d, uint32_t label,
-                                     uint32_t g)
+void virbuild_lower_edge_block(const VirbuildLowering *d, uint32_t label,
+                               uint32_t g)
 {
     d->target->label(d->ctx, label);
     d->target->edge_moves(d->ctx, g);
 }
 
-VPRIV void virbuild_lower_block(const VirbuildLowering *d, uint32_t b)
+void virbuild_lower_block(const VirbuildLowering *d, uint32_t b)
 {
     const VirbuildLoweringTarget *t = d->target;
     void *ctx = d->ctx;
@@ -282,8 +293,7 @@ static bool virbuild_block_only_returns(const vir::Function *f,
            f->insns[k.first + k.insn_count - 1].op == vir::Op::Ret;
 }
 
-VPRIV uint32_t virbuild_save_point_order(const VirbuildLowering *d,
-                                         uint32_t save)
+uint32_t virbuild_save_point_order(const VirbuildLowering *d, uint32_t save)
 {
     vir::Function *f = d->f;
     uint32_t n = f->block_count, before = 0, behind = 0;
@@ -316,7 +326,7 @@ VPRIV uint32_t virbuild_save_point_order(const VirbuildLowering *d,
     return save;
 }
 
-VPRIV void virbuild_lower_body(const VirbuildLowering *d)
+void virbuild_lower_body(const VirbuildLowering *d)
 {
     const VirbuildLoweringTarget *t = d->target;
     vir::Function *f = d->f;
@@ -485,8 +495,8 @@ static const char *virbuild_tail_call_scan(CodegenContext *e,
     return nullptr;
 }
 
-VPRIV const char *virbuild_tail_call_reason(CodegenContext *e,
-                                            const vir::Function *f, uint8_t *d)
+const char *virbuild_tail_call_reason(CodegenContext *e, const vir::Function *f,
+                                      uint8_t *d)
 {
     auto *points = static_cast<uint64_t *>(
         calloc(static_cast<size_t>(f->insn_count) + 1, sizeof(uint64_t)));
@@ -599,9 +609,8 @@ static bool virbuild_call_results_returned(const vir::Function *f, uint32_t b,
 
 /* the call at i, in b, is a sibling call: what the ret after it returns is its result (or
  * nothing), also through brs to blocks of only what passes the result on */
-VPRIV bool virbuild_call_is_sibling(CodegenContext *e, const vir::Function *f,
-                                    bool ret32, bool tail, uint32_t b,
-                                    uint32_t i)
+bool virbuild_call_is_sibling(CodegenContext *e, const vir::Function *f,
+                              bool ret32, bool tail, uint32_t b, uint32_t i)
 {
     const vir::Block *k = &f->blocks[b];
     const vir::Insn *r = nullptr, *t = &f->insns[f->insns[i].a];
@@ -651,3 +660,5 @@ VPRIV bool virbuild_call_is_sibling(CodegenContext *e, const vir::Function *f,
                 virbuild_pass_through_value(f, ret32, res));
 }
 } // namespace codegen
+
+} // extern "C++"

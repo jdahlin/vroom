@@ -10,9 +10,18 @@
  * the main file 1.  Users: arm64's and x86-64's direct emitters, and VIR's lowering driver
  * (codegen/vir/lowering-driver.cpp) at each block and each run of f->loc (x86-64 through x64_dbgrow).
  */
-#include "port/sync.h"
+module;
+
+#include <stdint.h>
+#include <string.h>
 #include "common/literal.h"
-#include "codegen-internal.h"
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -45,9 +54,8 @@ static uint32_t codegen_debug_file_find(CodegenContext *e, const char *name,
     return f;
 }
 
-VPRIV bool codegen_debug_location_get(CodegenContext *e, uint32_t loc,
-                                      uint32_t *file, uint32_t *line,
-                                      uint32_t *col)
+bool codegen_debug_location_get(CodegenContext *e, uint32_t loc, uint32_t *file,
+                                uint32_t *line, uint32_t *col)
 {
     const char *name = nullptr;
     uint32_t len = 0;
@@ -69,7 +77,7 @@ VPRIV bool codegen_debug_location_get(CodegenContext *e, uint32_t loc,
     return true;
 }
 
-VPRIV void codegen_debug_row_add(CodegenContext *e, uint32_t loc)
+void codegen_debug_row_add(CodegenContext *e, uint32_t loc)
 {
     uint32_t file = 0, line = 0, col = 0;
     uint32_t inline_call = codegen::debug_location_decode(e, &loc);
@@ -85,15 +93,15 @@ VPRIV void codegen_debug_row_add(CodegenContext *e, uint32_t loc)
                                         file, line, col, inline_call, 0));
 }
 
-VPRIV void codegen_debug_rows_remap(CodegenContext *e, uint32_t *j, uint32_t k,
-                                    uint32_t n)
+void codegen_debug_rows_remap(CodegenContext *e, uint32_t *j, uint32_t k,
+                              uint32_t n)
 {
     /* compaction: record k (kept or dropped) is followed by new index n; rows at it move there */
     while (*j < e->debug_rows.size() && e->debug_rows[*j].record_index <= k)
         e->debug_rows[(*j)++].record_index = n;
 }
 
-VPRIV void debug_mark_add(CodegenContext *e, uint32_t record_index, uint32_t id)
+void debug_mark_add(CodegenContext *e, uint32_t record_index, uint32_t id)
 {
     e->debug_rows.push_back(CodegenDebugRow{.record_index = record_index,
                                             .file = 0,
@@ -103,7 +111,7 @@ VPRIV void debug_mark_add(CodegenContext *e, uint32_t record_index, uint32_t id)
                                             .mark = id + 1});
 }
 
-VPRIV bool debug_row_is_printed(const CodegenContext *e, uint32_t r)
+bool debug_row_is_printed(const CodegenContext *e, uint32_t r)
 {
     if (e->debug_rows[r].mark)
         return false;
@@ -116,8 +124,8 @@ VPRIV bool debug_row_is_printed(const CodegenContext *e, uint32_t r)
     return true;
 }
 
-VPRIV void debug_rows_append(CodegenContext *e, common::Buffer *b,
-                             uint32_t function, uint32_t *row, uint32_t k)
+void debug_rows_append(CodegenContext *e, common::Buffer *b, uint32_t function,
+                       uint32_t *row, uint32_t k)
 {
     for (; *row < e->debug_rows.size() &&
            (k == UINT32_MAX || e->debug_rows[*row].record_index == k);
@@ -129,7 +137,7 @@ VPRIV void debug_rows_append(CodegenContext *e, common::Buffer *b,
             codegen_debug_row_append(e, b, function, *row);
 }
 
-VPRIV void debug_rows_record_delete(CodegenContext *e, uint32_t k)
+void debug_rows_record_delete(CodegenContext *e, uint32_t k)
 {
     /* rows at k keep it (they now start the record that took its place), later rows follow */
     for (uint32_t j = e->debug_rows.size(); j-- > 0;) {
@@ -139,3 +147,5 @@ VPRIV void debug_rows_record_delete(CodegenContext *e, uint32_t k)
     }
 }
 } // namespace codegen
+
+} // extern "C++"

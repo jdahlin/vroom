@@ -155,12 +155,12 @@ static bool library_signature_type(cc::Context *c, const char **p,
             while (*s >= '0' && *s <= '9')
                 s++; /* address space */
         } else if (*s == 'C' || *s == 'D' || *s == 'R') {
-            t = AST_QUALIFIED_TYPE(AST_QUALIFIED_TYPE_INDEX(t),
-                                   AST_QUALIFIED_TYPE_QUALIFIERS(t) |
-                                       (*s == 'C' ? cc::AstQualifierConst
-                                        : *s == 'D'
-                                            ? cc::AstQualifierVolatile
-                                            : cc::AstQualifierRestrict));
+            t = cc::ast_qualified_type(cc::ast_type_index(t),
+                                       cc::ast_type_qualifiers(t) |
+                                           (*s == 'C' ? cc::AstQualifierConst
+                                            : *s == 'D'
+                                                ? cc::AstQualifierVolatile
+                                                : cc::AstQualifierRestrict));
             s++;
         } else if (*s == '&') {
             return false;

@@ -1,12 +1,99 @@
-#ifndef VCC_CODEGEN_INTERNAL_H
-#define VCC_CODEGEN_INTERNAL_H
+module;
+
+// (the standard library headers that the ones below include: [using.headers]/3)
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <bit>
+#include <concepts>
+#include <cstddef>
+#include <cstdint>
+#include <errno.h>
+#include <initializer_list>
+#include <limits.h>
+#include <limits>
+#include <optional>
+#include <setjmp.h>
+#include <stdarg.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <string_view>
+#include <time.h>
+#include <type_traits>
+#include <utility>
+
+module codegen:internal;
+
+extern "C++" {
+// (what the files share of vcc's: an importer of the partition sees the names, not the macros)
+#include "vir/all.h"
+#include "common/attributes.h"
+#include "codegen/x86-stencil.h"
+#include "port/sync.h"
+#include "common/span.h"
+#include "frontend/c/unit.h"
+#include "frontend/c/constant-operations.h"
+#include "codegen/emit.h"
+#include "as/as.h"
+#include "obj/obj.h"
+#include "port/job-regions.h"
+#include "common/text-buffer.h"
+#include "common/vector.h"
+#include "port/intern.h"
+#include "common/indexed-table.h"
+#include "common/fail.h"
+#include "common/literal.h"
+#include "common/keep-extremum.h"
+#include "common/hash-table.h"
+#include "common/scratch.h"
+#include "port/jump.h"
+#include "arch/wasm/features.h"
+#include "arch/a64/a64.h"
+#include "common/softfloat.h"
+#include "common/bytes.h"
+#include "common/format.h"
+#include "common/startup.h"
+#include "port/cpu.h"
+#include "port/buffer-regions.h"
+#include "arch/wasm/vector-operators.h"
+#include "port/reserve.h"
+#include "common/leb128.h"
+#include "common/dwarf.h"
+#include "arch/x64/x86-builtins.h"
+#include "frontend/x86-instructions.h"
+#include "frontend/x86-stencil-names.h"
+#include "common/scoped-cleanup.h"
+#include "frontend/c/ast-builder.h"
+#include "common/hash.h"
+#include "codegen/initializer-section.h"
+#include "port/clock.h"
+#include "arch/wasm/as/wasmas.h"
+#include "port/path.h"
+#include "port/phase-times.h"
+#include "port/memory.h"
+#include "port/fd.h"
+#include "common/buffer.h"
+#include "port/task.h"
+#include "port/performance-counters.h"
+#include "common/int128.h"
+#include "codegen/lane-operations.h"
+#include "codegen/pass-order.h"
+#include "common/checked-arithmetic.h"
+#include "common/nonzero-or.h"
+#include "port/stack-guard.h"
+#include "codegen/gen.h"
+
 /*
- * codegen-internal.h: the code generator's shared header: the emitter's types (the unit-wide `emitter`, the
+ * internal.cppm: the code generator's shared header: the emitter's types (the unit-wide `emitter`, the
  * per-function `ecx`, values, bindings, the item stream of the object backend), the helpers every
  * backend uses (types, symbols, references, constant folding, the optimizer helpers of opt/), and the
  * prototypes of the files in codegen/.  arm64's a64impl.h is included at its end.
  *
- * Every file of the code generator compiles alone; a shared function is VPRIV (extern).
+ * Every file of the code generator compiles alone; a shared function is (extern).
  * A function here is called from many threads, one ecx each: the emitter's unit-wide tables are
  * shared and either immutable after the prepass, atomic, or under a named mutex (emu, cmu, dmu);
  * everything else of a function lives in its ecx.  The comment below is the design of the direct
@@ -52,35 +139,10 @@
  * record buffer, text buffer and binding tables (mmap'd, indexed by 32-bit
  * sym/label/node numbers); chunks are stitched in a fixed order at the end.
  */
-#include "common/attributes.h"
-#include "codegen/x86-stencil.h"
-#include "port/sync.h"
-#include <stdarg.h>
-#include <algorithm>
-#include <atomic>
-#include <stddef.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <time.h>
-#include "common/span.h"
 
-#include "frontend/c/unit.h"
-#include "frontend/c/constant-operations.h"
-#include "codegen/emit.h"
-#include "vir/vir.h"
-#include "as/as.h"
-#include "obj/obj.h"
-#include "port/job-regions.h"
-#include "common/text-buffer.h"
-#include "common/vector.h"
 
 #include "identifier-equal.h"
 
-/* functions one file defines and another calls (external: each file compiles alone) */
-#ifndef VPRIV
-#define VPRIV
-#endif
 
 /* Exact allocation/cell analysis shared by machine-record optimizers. */
 #include "rec/slots.h"
@@ -131,7 +193,7 @@ inline bool target_is_darwin(const cc::Unit *c)
  * x86-64 Linux and Windows x64 */
 inline bool target_is_x64(const cc::Unit *c)
 {
-    return PP_IS_X86_64(c->o->target);
+    return pp::target_is_x86_64(c->o->target);
 }
 /* Windows x64 (MinGW-w64, PLAN-win64.md): the OS branches (COFF, SEH unwind directives, the
  * Microsoft calling convention, LLP64) */
@@ -669,7 +731,7 @@ struct CodegenEhChain {
     bool overflow;
 };
 /* types[i] of a chain: the filter of the chain's filter[] */
-constexpr uint32_t CODEGEN_EH_FILTER = 0xfffffffeu;
+inline constexpr uint32_t CODEGEN_EH_FILTER = 0xfffffffeu;
 struct CodegenEhLsda {
     uint32_t ttype_entries[eh_types_max], ttype_count;
     CodegenEhChain chains[eh_chains_max];
@@ -812,9 +874,9 @@ struct CodegenContext {
         round_log_item_start; /* ... and where the current item's starts */
     jmp_buf bail_jump;
     struct WalkState
-        *walk_state; /* X86: the walker's state (codegen/walk/walk.h) */
+        *walk_state; /* X86: the walker's state (codegen/walk/walk.cppm) */
     struct X64LoweringContext
-        *x64_context; /* X86: arch/x64/codegen/ state (x64-internal.h) */
+        *x64_context; /* X86: arch/x64/codegen/ state (x64.cppm) */
     struct VirbuildContext
         *vir_builder; /* the VIR builder's state (codegen/vir/) */
     bool
@@ -937,11 +999,11 @@ constexpr uint32_t fixed_reference(int k)
 
 /* a shuffle as VIR operations: `steps` shifts of each operand, then one
    instruction on the two (or, one operand, on the first) */
-VPRIV bool x64_x86_shift_immediate_code(uint32_t code, uint32_t count,
+bool x64_x86_shift_immediate_code(uint32_t code, uint32_t count,
                                         uint32_t *out);
-VPRIV bool x64_x86_operator_is(uint32_t code, const char *is);
-VPRIV uint32_t x64_x86_operator_code(const char *mnemonic);
-VPRIV bool x64_x86_operator_of_floats(uint32_t code);
+bool x64_x86_operator_is(uint32_t code, const char *is);
+uint32_t x64_x86_operator_code(const char *mnemonic);
+bool x64_x86_operator_of_floats(uint32_t code);
 using X64X86Shuffle = codegen::X86Shuffle;
 
 /* ---------------- object backend: records -> machine code ---------------- */
@@ -1097,7 +1159,7 @@ inline void codegen_copied_vector_set(CodegenContext *e, cc::AstQualifiedType t,
 }
 
 /* a member or an element `bytes` into the object at l: aligned as far as that offset keeps l's alignment */
-static inline void codegen_lvalue_advance(CodegenLvalue *l, uint64_t bytes)
+inline void codegen_lvalue_advance(CodegenLvalue *l, uint64_t bytes)
 {
     l->offset += static_cast<int64_t>(bytes);
     if (bytes)
@@ -1135,103 +1197,103 @@ struct EmSwitchValuesRecipe {
     uint8_t selector_bits, element_bytes;
     bool is_return;
 };
-VPRIV bool em_switch_values_plan(cc::Unit *c, uint32_t n,
+bool em_switch_values_plan(cc::Unit *c, uint32_t n,
                                  EmSwitchValuesRecipe *r);
-VPRIV bool em_switch_values_queue(CodegenContext *e, uint32_t n,
+bool em_switch_values_queue(CodegenContext *e, uint32_t n,
                                   const EmSwitchValuesRecipe *r);
-VPRIV void em_switch_values_reset(CodegenContext *e);
-VPRIV void em_switch_values_emit(CodegenContext *e);
+void em_switch_values_reset(CodegenContext *e);
+void em_switch_values_emit(CodegenContext *e);
 /* tu.c */
-VPRIV void *codegen_memory_reserve(size_t n);
+void *codegen_memory_reserve(size_t n);
 /* unit-emit.cpp: a definition emitted whether or not anything refers to it */
-VPRIV bool codegen_symbol_is_root(cc::Unit *c, uint32_t s);
+bool codegen_symbol_is_root(cc::Unit *c, uint32_t s);
 /* psabi-warnings.cpp: -Wpsabi; the number that -Werror made errors */
-VPRIV int codegen_psabi_warn(cc::Unit *c);
+int codegen_psabi_warn(cc::Unit *c);
 /* type.c */
 
-static inline cc::AstQualifiedType codegen_type_primitive(int k);
+inline cc::AstQualifiedType codegen_type_primitive(int k);
 /* the integer a register and an address are computed in: size_t, but on
    wasm32, whose addresses are 64-bit values in VIR (arch/wasm/vir) */
-static inline cc::AstQualifiedType codegen_word_type(const cc::Unit *c)
+inline cc::AstQualifiedType codegen_word_type(const cc::Unit *c)
 {
     return c->o->target == pp::PpWasm32
                ? codegen_type_primitive(cc::AstTypeUnsignedLongLong)
                : c->t_size;
 }
-static inline bool codegen_kind_is_integer(int k);
-static inline bool codegen_type_is_integer(codegen::TypeView c,
+inline bool codegen_kind_is_integer(int k);
+inline bool codegen_type_is_integer(codegen::TypeView c,
                                            cc::AstQualifiedType t);
-static inline bool codegen_type_is_pointer(codegen::TypeView c,
+inline bool codegen_type_is_pointer(codegen::TypeView c,
                                            cc::AstQualifiedType t);
-static inline bool codegen_type_is_float(codegen::TypeView c,
+inline bool codegen_type_is_float(codegen::TypeView c,
                                          cc::AstQualifiedType t);
-static inline bool codegen_type_is_record(codegen::TypeView c,
+inline bool codegen_type_is_record(codegen::TypeView c,
                                           cc::AstQualifiedType t);
 /* a C++ class returned and passed by address whatever its size */
-static inline bool codegen_type_is_in_memory(codegen::TypeView c,
+inline bool codegen_type_is_in_memory(codegen::TypeView c,
                                              cc::AstQualifiedType t)
 {
     return codegen_type_is_record(c, t) &&
            (c->types.tags[ast_type(c, t)->aux].flags &
             cc::AstRecordFlagCallsInMemory);
 }
-static inline bool codegen_type_is_array(codegen::TypeView c,
+inline bool codegen_type_is_array(codegen::TypeView c,
                                          cc::AstQualifiedType t);
-static inline bool codegen_type_is_function(codegen::TypeView c,
+inline bool codegen_type_is_function(codegen::TypeView c,
                                             cc::AstQualifiedType t);
-static inline bool codegen_type_is_void(codegen::TypeView c,
+inline bool codegen_type_is_void(codegen::TypeView c,
                                         cc::AstQualifiedType t);
-static inline bool codegen_type_is_vector(codegen::TypeView c,
+inline bool codegen_type_is_vector(codegen::TypeView c,
                                           cc::AstQualifiedType t);
-static inline bool codegen_type_is_record_like(codegen::TypeView c,
+inline bool codegen_type_is_record_like(codegen::TypeView c,
                                                cc::AstQualifiedType t);
-static inline bool codegen_type_is_aggregate(codegen::TypeView c,
+inline bool codegen_type_is_aggregate(codegen::TypeView c,
                                              cc::AstQualifiedType t);
-static inline uint64_t codegen_type_size(codegen::TypeView c,
+inline uint64_t codegen_type_size(codegen::TypeView c,
                                          cc::AstQualifiedType t);
-static inline uint32_t codegen_type_alignment(codegen::TypeView c,
+inline uint32_t codegen_type_alignment(codegen::TypeView c,
                                               cc::AstQualifiedType t);
-static inline bool codegen_type_is_signed(cc::Unit *c, cc::AstQualifiedType t);
-static inline bool codegen_type_is_long_double(codegen::TypeView c,
+inline bool codegen_type_is_signed(cc::Unit *c, cc::AstQualifiedType t);
+inline bool codegen_type_is_long_double(codegen::TypeView c,
                                                cc::AstQualifiedType t);
-static inline bool codegen_type_is_wide(codegen::TypeView c,
+inline bool codegen_type_is_wide(codegen::TypeView c,
                                         cc::AstQualifiedType t);
 /* the width and signedness of an integer, pointer or _BitInt type (not
    bool's conversion) */
-VPRIV common::IntegerType integer_type(cc::Unit *c, cc::AstQualifiedType t);
-VPRIV I128 codegen_integer_truncate(cc::Unit *c, I128 v,
+common::IntegerType integer_type(cc::Unit *c, cc::AstQualifiedType t);
+I128 codegen_integer_truncate(cc::Unit *c, I128 v,
                                     cc::AstQualifiedType t);
 /* opt/divpow2.c */
-VPRIV bool em_divpow2(cc::Unit *c, cc::AstQualifiedType ty, int *op, I128 *rhs);
+bool em_divpow2(cc::Unit *c, cc::AstQualifiedType ty, int *op, I128 *rhs);
 /* opt/sdivpow2.c: bias negative dividends to preserve truncation toward zero. */
 struct EmSdivpow2Recipe {
     uint8_t bits, shift;
     bool negative, remainder;
 };
-VPRIV bool em_sdivpow2(cc::Unit *c, cc::AstQualifiedType ty, int op, I128 rhs,
+bool em_sdivpow2(cc::Unit *c, cc::AstQualifiedType ty, int op, I128 rhs,
                        EmSdivpow2Recipe *r);
 /* opt/mulconst.c: shift for x + (x << shift), or zero to retain multiply. */
-VPRIV unsigned em_mulconst(unsigned bits, I128 rhs);
+unsigned em_mulconst(unsigned bits, I128 rhs);
 
 /* opt/mulshift.c and opt/xor-not.c: machine recipes, no operand evaluation. */
-VPRIV bool em_bound_constant(cc::Unit *c, uint32_t n, I128 *value);
-VPRIV int em_cmpbounds(CodegenContext *e, uint32_t n, uint32_t *operand);
-VPRIV int em_repeated_integer(CodegenContext *e, uint32_t n);
-VPRIV bool em_sibling_values(CodegenContext *e, uint32_t n);
-VPRIV bool em_decl_reuse_values(CodegenContext *e, uint32_t decl,
+bool em_bound_constant(cc::Unit *c, uint32_t n, I128 *value);
+int em_cmpbounds(CodegenContext *e, uint32_t n, uint32_t *operand);
+int em_repeated_integer(CodegenContext *e, uint32_t n);
+bool em_sibling_values(CodegenContext *e, uint32_t n);
+bool em_decl_reuse_values(CodegenContext *e, uint32_t decl,
                                 uint32_t consumer, const uint32_t *killed,
                                 uint32_t nkilled, uint32_t *from, uint32_t *to);
-VPRIV bool em_block_value_reuse(CodegenContext *e, const cc::Node *block,
+bool em_block_value_reuse(CodegenContext *e, const cc::Node *block,
                                 uint32_t first, uint32_t i, uint32_t *from,
                                 uint32_t *to);
-VPRIV uint32_t em_double_unary(CodegenContext *e, uint32_t n);
+uint32_t em_double_unary(CodegenContext *e, uint32_t n);
 
-VPRIV bool em_mulshift(cc::Unit *c, cc::AstQualifiedType ty, int *op,
+bool em_mulshift(cc::Unit *c, cc::AstQualifiedType ty, int *op,
                        I128 *rhs);
-VPRIV bool em_xor_not(cc::Unit *c, cc::AstQualifiedType ty, int op, I128 rhs);
+bool em_xor_not(cc::Unit *c, cc::AstQualifiedType ty, int op, I128 rhs);
 /* opt/identity.c */
 enum { EmIdNone, EmIdLeft, EmIdZero, EmIdOnes, EmIdTrue };
-VPRIV int em_bin_identity(cc::Unit *c, cc::AstQualifiedType ty, int op,
+int em_bin_identity(cc::Unit *c, cc::AstQualifiedType ty, int op,
                           I128 rhs);
 /* opt/switch.c: inclusive ranges in controlling-type order. Preparation only
  * for tree dispatch (>=8 cases); no allocation or target state in the policy.
@@ -1241,9 +1303,9 @@ struct EmSwitchCase {
     uint32_t target;
 };
 enum { EmSwitchLinear, EmSwitchTree, EmSwitchTable };
-VPRIV int em_switch_strategy(uint32_t n, I128 lo, I128 hi, bool ranges,
+int em_switch_strategy(uint32_t n, I128 lo, I128 hi, bool ranges,
                              bool tables);
-VPRIV bool em_switch_prepare(EmSwitchCase *cases, uint32_t n, unsigned bits,
+bool em_switch_prepare(EmSwitchCase *cases, uint32_t n, unsigned bits,
                              bool sg);
 /* One bounded membership test for a run of stacked case labels. The original
  * body remains intact; node names its final case label, not a new destination. */
@@ -1253,42 +1315,42 @@ struct EmSwitchBitsetRecipe {
     uint32_t node;
     uint8_t span, bits;
 };
-VPRIV bool em_switch_bitset_plan(cc::Unit *c, uint32_t body, uint32_t nlabels,
+bool em_switch_bitset_plan(cc::Unit *c, uint32_t body, uint32_t nlabels,
                                  unsigned bits, bool sg,
                                  EmSwitchBitsetRecipe *out);
 /* opt/unusedinit.c: bounded recipes for never-referenced integer declarations. */
 enum { EmUnusedKeep, EmUnusedOmit, EmUnusedEval };
-VPRIV bool em_unused_local(CodegenContext *e, uint32_t s, uint32_t fn);
-VPRIV unsigned em_unused_init(CodegenContext *e, const cc::Node *decl,
+bool em_unused_local(CodegenContext *e, uint32_t s, uint32_t fn);
+unsigned em_unused_init(CodegenContext *e, const cc::Node *decl,
                               uint32_t fn, unsigned budget);
 /* opt/locals.c: eligibility and bounded selection from the existing prepass. */
 /* opt/tail.c: exact direct forwarding wrappers; target capability/ABI checks follow. */
 /* musttail.cpp: what keeps every target from guaranteeing the tail call at the call node call, and
    the error saying what keeps this one from it */
-VPRIV void codegen_musttail_check(CodegenContext *e, uint32_t call,
+void codegen_musttail_check(CodegenContext *e, uint32_t call,
                                   uint32_t function);
-VPRIV VNORETURN void codegen_musttail_refuse(CodegenContext *e,
+VNORETURN void codegen_musttail_refuse(CodegenContext *e,
                                              const char *why);
-VPRIV bool codegen_prepass_lvalue_is_outside_frame(cc::Unit *c, uint32_t n);
-VPRIV bool em_tail_caller_ok(CodegenContext *e, uint32_t fn);
-VPRIV bool em_tail_target_ok(CodegenContext *e, uint32_t s);
-VPRIV bool em_tail_returns_twice(CodegenContext *e, uint32_t s);
-VPRIV void em_tail_sites_find(CodegenContext *e, uint32_t fn);
-VPRIV bool em_tail_site(const CodegenContext *e, uint32_t call);
-VPRIV uint32_t em_argument_borrowed(cc::Unit *c, uint64_t serial, uint32_t fn,
+bool codegen_prepass_lvalue_is_outside_frame(cc::Unit *c, uint32_t n);
+bool em_tail_caller_ok(CodegenContext *e, uint32_t fn);
+bool em_tail_target_ok(CodegenContext *e, uint32_t s);
+bool em_tail_returns_twice(CodegenContext *e, uint32_t s);
+void em_tail_sites_find(CodegenContext *e, uint32_t fn);
+bool em_tail_site(const CodegenContext *e, uint32_t call);
+uint32_t em_argument_borrowed(cc::Unit *c, uint64_t serial, uint32_t fn,
                                     uint32_t i, uint32_t arg);
-VPRIV uint32_t a64_tail_ref(const CodegenContext *e);
-VPRIV bool em_local_eligible(CodegenContext *e, uint32_t s);
+uint32_t a64_tail_ref(const CodegenContext *e);
+bool em_local_eligible(CodegenContext *e, uint32_t s);
 /* rec/fallthrough.c: opaque records; no shared struct layout is assumed. */
 struct RecordLayout {
     size_t stride, op_offset, label_offset;
     uint8_t jump_op, label_op;
 };
-VPRIV uint32_t record_fallthrough_drop(
+uint32_t record_fallthrough_drop(
     void *records, uint32_t count, const RecordLayout *layout,
     void (*remap)(void *, uint32_t, uint32_t), void *ctx);
 /* rec/unreachable.c: unknown opcodes and opaque records are entry barriers. */
-VPRIV uint32_t
+uint32_t
 record_unreachable_remove(void *records, uint32_t count, size_t stride,
                           size_t op_offset, const uint8_t *flow, size_t nflow,
                           void (*remap)(void *, uint32_t, uint32_t), void *ctx);
@@ -1314,19 +1376,19 @@ struct RecordCopyScan {
                     bool apply);
     void *ctx;
 };
-VPRIV bool record_copy_forward(const RecordCopyScan *s, uint32_t k,
+bool record_copy_forward(const RecordCopyScan *s, uint32_t k,
                                uint32_t end, uint8_t t, uint8_t v);
 /* logical-immediate.c */
 extern const char a64_condition_names[][8];
-VPRIV bool a64_logical_immediate_is_encodable(uint64_t v, int x);
-static inline void a64_register_name_append(common::Buffer *b, int r, int x);
+bool a64_logical_immediate_is_encodable(uint64_t v, int x);
+inline void a64_register_name_append(common::Buffer *b, int r, int x);
 /* tu.c */
-VPRIV VFORMAT(3, 4) void codegen_diagnostic_report(CodegenContext *e,
+VFORMAT(3, 4) void codegen_diagnostic_report(CodegenContext *e,
                                                    uint32_t loc,
                                                    const char *fmt, ...);
-VPRIV VFORMAT(3, 4) void codegen_error_report(CodegenContext *e, uint32_t loc,
+VFORMAT(3, 4) void codegen_error_report(CodegenContext *e, uint32_t loc,
                                               const char *fmt, ...);
-VPRIV VFORMAT(3, 4) VNORETURN
+VFORMAT(3, 4) VNORETURN
     void codegen_fatal_report(CodegenContext *e, uint32_t loc, const char *fmt,
                               ...);
 /* type.c */
@@ -1387,7 +1449,7 @@ struct SymbolInfo {
  * A C99 inline definition or GNU extern inline: not emitted (another TU
  * has the definition).
  */
-static inline bool codegen_symbol_is_inline_only(const SymbolInfo &y)
+inline bool codegen_symbol_is_inline_only(const SymbolInfo &y)
 {
     if (y.kind != cc::AstSymbolFunction ||
         !(y.flags & cc::AstSymbolFlagDefined) || !y.has_body)
@@ -1421,26 +1483,26 @@ inline bool symbol_defined_here(const SymbolInfo &y)
         return false;
     return !codegen_symbol_is_inline_only(y);
 }
-VPRIV uint32_t codegen_symbol_canonical(const cc::Unit *c, uint32_t s);
+uint32_t codegen_symbol_canonical(const cc::Unit *c, uint32_t s);
 /* cc::AstBodyFlag* of C function s: 0 without a body, and for C++, whose functions have no tree */
-VPRIV uint8_t codegen_body_flags(const cc::Unit *c, uint32_t s);
+uint8_t codegen_body_flags(const cc::Unit *c, uint32_t s);
 /* how many symbols the unit has: the size of every per-symbol array of the
    back end.  The one place that reads the C context's count, so a unit's
    own symbol table replaces it in one step */
-static inline uint32_t codegen_symbol_count(const cc::Unit *c)
+inline uint32_t codegen_symbol_count(const cc::Unit *c)
 {
     if (c->usyms)
         return c->nusym;
     return c->nsym;
 }
 /* ... and how many labels, the size of every per-label array */
-static inline uint32_t codegen_label_count(const cc::Unit *c)
+inline uint32_t codegen_label_count(const cc::Unit *c)
 {
     return c->nlabel;
 }
-VPRIV const Attrs *codegen_symbol_attributes(const cc::Unit *c, uint32_t s);
+const Attrs *codegen_symbol_attributes(const cc::Unit *c, uint32_t s);
 /* the scope symbol's handlers: (type symbol or 0, label) pairs; NULL when s is not a catch scope */
-static inline const uint32_t *codegen_catch_scope(cc::Unit *c, uint32_t s,
+inline const uint32_t *codegen_catch_scope(cc::Unit *c, uint32_t s,
                                                   uint32_t *count)
 {
     const Attrs *a = codegen_symbol_attributes(c, s);
@@ -1451,19 +1513,19 @@ static inline const uint32_t *codegen_catch_scope(cc::Unit *c, uint32_t s,
     return c->lists + a->catch_list + 1; /* [0] is the exception variable */
 }
 
-VPRIV uint32_t
+uint32_t
 codegen_eh_ttype_index(CodegenContext *e, CodegenEhLsda *l,
                        uint32_t symbol); /* 1-based; catch (...): symbol 0 */
-VPRIV void codegen_eh_chain_node(
+void codegen_eh_chain_node(
     CodegenEhChain *k, cc::Unit *c,
     uint32_t
         symbol); /* the node (a cleanup variable or a catch scope) added, innermost first */
-VPRIV uint32_t codegen_eh_action_record(
+uint32_t codegen_eh_action_record(
     CodegenContext *e, CodegenEhLsda *l,
     const CodegenEhChain *k); /* a call site's action field */
 /* arm64, -fstack-protector*: the guard stored into e->canary_slot, and checked (func.cpp) */
-VPRIV void a64_canary_store_emit(CodegenContext *e);
-VPRIV void a64_canary_check_emit(CodegenContext *e);
+void a64_canary_store_emit(CodegenContext *e);
+void a64_canary_check_emit(CodegenContext *e);
 } // namespace codegen
 namespace vir
 {
@@ -1473,20 +1535,20 @@ struct TargetRegisters;
 } // namespace vir
 namespace codegen
 {
-VPRIV uint32_t codegen_eh_vir_action_record(
+uint32_t codegen_eh_vir_action_record(
     CodegenContext *e, CodegenEhLsda *l, const struct vir::Function *f,
     uint32_t b); /* the action of a VIR landing pad's clauses */
-VPRIV void codegen_lsda_header_append(common::Buffer *b, const CodegenEhLsda *l,
+void codegen_lsda_header_append(common::Buffer *b, const CodegenEhLsda *l,
                                       uint32_t id,
                                       bool darwin); /* up to the call sites */
-VPRIV void
+void
 codegen_lsda_tables_append(common::Buffer *b, cc::Unit *c,
                            const CodegenEhLsda *l,
                            uint32_t id); /* after them: actions, types */
 
 /* memcpy/memmove/memset declared by a header (symbol s, na arguments): clang's builtin at -O1 and up (not
  * under -ffreestanding/-fno-builtin[-NAME]).  CC_LIBRARY_KIND_MEMCPY.., or 0 */
-static inline int codegen_memory_function_kind(CodegenContext *e, uint32_t s,
+inline int codegen_memory_function_kind(CodegenContext *e, uint32_t s,
                                                int na)
 {
     cc::Unit *c = e->compile_context;
@@ -1509,175 +1571,175 @@ static inline int codegen_memory_function_kind(CodegenContext *e, uint32_t s,
 /* -g: ".Lfunc_begin<s>" (x86-64) or ".Lfb<s>", a local label at function s's
  * first byte: the debug information's addresses relocate against it, not against
  * the function's symbol, which a weak or COMDAT definition may take elsewhere */
-VPRIV void function_begin_append(const cc::Unit *c, common::Buffer *b,
+void function_begin_append(const cc::Unit *c, common::Buffer *b,
                                  uint32_t s);
-VPRIV void codegen_symbol_name_append(cc::Unit *c, common::Buffer *b,
+void codegen_symbol_name_append(cc::Unit *c, common::Buffer *b,
                                       uint32_t s, const char *prefix = "");
-VPRIV bool codegen_symbol_name_is_quoted(cc::Unit *c, uint32_t s);
-VPRIV void codegen_reference_name_append(cc::Unit *c, common::Buffer *b,
+bool codegen_symbol_name_is_quoted(cc::Unit *c, uint32_t s);
+void codegen_reference_name_append(cc::Unit *c, common::Buffer *b,
                                          uint32_t r);
-VPRIV void codegen_reference_offset_append(cc::Unit *c, common::Buffer *b,
+void codegen_reference_offset_append(cc::Unit *c, common::Buffer *b,
                                            uint32_t r, int64_t off);
 /* darwin.c */
-VPRIV void a64_darwin_text_translate(common::Buffer *o, const char *t,
+void a64_darwin_text_translate(common::Buffer *o, const char *t,
                                      size_t tn);
 /* print.c */
-VPRIV void a64_print_label(common::Buffer *b, uint32_t fid, uint32_t l);
-VPRIV void a64_record_print(cc::Unit *c, common::Buffer *b, const A64Record *i,
+void a64_print_label(common::Buffer *b, uint32_t fid, uint32_t l);
+void a64_record_print(cc::Unit *c, common::Buffer *b, const A64Record *i,
                             uint32_t fid, const char *raw);
 /* obj.c */
-static inline bool codegen_context_is_direct(const CodegenContext *e);
-VPRIV size_t codegen_item_open(CodegenContext *e, uint32_t kind);
-VPRIV void codegen_item_close(CodegenContext *e, size_t h);
-VPRIV void *codegen_item_room_need(CodegenContext *e, size_t n);
-VPRIV int a64_function_commit(CodegenCommitContext *context,
+inline bool codegen_context_is_direct(const CodegenContext *e);
+size_t codegen_item_open(CodegenContext *e, uint32_t kind);
+void codegen_item_close(CodegenContext *e, size_t h);
+void *codegen_item_room_need(CodegenContext *e, size_t n);
+int a64_function_commit(CodegenCommitContext *context,
                               const CodegenCodeHeader *h);
-VPRIV int codegen_commit_fail(CodegenCommitContext *context, const char *msg);
-VPRIV uint32_t codegen_commit_symbol_find(CodegenCommitContext *context,
+int codegen_commit_fail(CodegenCommitContext *context, const char *msg);
+uint32_t codegen_commit_symbol_find(CodegenCommitContext *context,
                                           uint32_t ref);
-VPRIV bool x64_record_object_prepare(CodegenContext *e, const Record *i,
+bool x64_record_object_prepare(CodegenContext *e, const Record *i,
                                      Record *out);
-VPRIV int x64_function_commit(CodegenCommitContext *context, const char *p,
+int x64_function_commit(CodegenCommitContext *context, const char *p,
                               size_t n);
-VPRIV int codegen_commit_chunk(CodegenCommitContext *context, const char *p,
+int codegen_commit_chunk(CodegenCommitContext *context, const char *p,
                                size_t n);
 /* label.c */
-static inline A64Record *a64_record_emit(CodegenContext *e, int op);
-static inline void a64_record_emit_three_registers(CodegenContext *e, int op,
+inline A64Record *a64_record_emit(CodegenContext *e, int op);
+inline void a64_record_emit_three_registers(CodegenContext *e, int op,
                                                    int x, int rd, int rn,
                                                    int rm);
-static inline void a64_record_emit_three_registers_shifted(
+inline void a64_record_emit_three_registers_shifted(
     CodegenContext *e, int op, int x, int rd, int rn, int rm, int kind, int sh);
-static inline void a64_record_emit_four_registers(CodegenContext *e, int op,
+inline void a64_record_emit_four_registers(CodegenContext *e, int op,
                                                   int x, int rd, int rn, int rm,
                                                   int ra);
-static inline void a64_record_emit_immediate(CodegenContext *e, int op, int x,
+inline void a64_record_emit_immediate(CodegenContext *e, int op, int x,
                                              int rd, int rn, int64_t imm);
-static inline void a64_record_emit_bitfield(CodegenContext *e, int op, int x,
+inline void a64_record_emit_bitfield(CodegenContext *e, int op, int x,
                                             int rd, int rn, int immr, int imms);
-static inline void a64_record_emit_move_immediate(CodegenContext *e, int x,
+inline void a64_record_emit_move_immediate(CodegenContext *e, int x,
                                                   int rd, int64_t v);
-static inline void a64_record_emit_move(CodegenContext *e, int x, int rd,
+inline void a64_record_emit_move(CodegenContext *e, int x, int rd,
                                         int rn);
-static inline void a64_record_emit_condition_set(CodegenContext *e, int rd,
+inline void a64_record_emit_condition_set(CodegenContext *e, int rd,
                                                  int cond);
-static inline int a64_record_condition_set_last(CodegenContext *e,
+inline int a64_record_condition_set_last(CodegenContext *e,
                                                 const CodegenValue *v);
-static inline void a64_record_emit_memory(CodegenContext *e, int op, int sz,
+inline void a64_record_emit_memory(CodegenContext *e, int op, int sz,
                                           int ext, int rd, int base,
                                           int64_t off);
-static inline void a64_record_emit_symbol(CodegenContext *e, int op, int sz,
+inline void a64_record_emit_symbol(CodegenContext *e, int op, int sz,
                                           int ext, int rd, int rn, uint32_t ref,
                                           int64_t off);
-VPRIV uint32_t a64_label_new(CodegenContext *e);
-VPRIV void a64_label_edge_add(CodegenContext *e, uint32_t l);
-VPRIV void deflabel(CodegenContext *e, uint32_t l);
-VPRIV void deflabel_loop(CodegenContext *e, uint32_t l, bool forced);
-VPRIV void a64_label_define_forced(CodegenContext *e, uint32_t l);
+uint32_t a64_label_new(CodegenContext *e);
+void a64_label_edge_add(CodegenContext *e, uint32_t l);
+void deflabel(CodegenContext *e, uint32_t l);
+void deflabel_loop(CodegenContext *e, uint32_t l, bool forced);
+void a64_label_define_forced(CodegenContext *e, uint32_t l);
 /* builtin.c: atomics, LSE or ldaxr/stlxr loops */
-VPRIV void a64_jump_emit(CodegenContext *e, uint32_t l);
-VPRIV void a64_branch_condition_emit(CodegenContext *e, int cond, uint32_t l);
-VPRIV void a64_branch_compare_zero_emit(CodegenContext *e, bool nz, int x,
+void a64_jump_emit(CodegenContext *e, uint32_t l);
+void a64_branch_condition_emit(CodegenContext *e, int cond, uint32_t l);
+void a64_branch_compare_zero_emit(CodegenContext *e, bool nz, int x,
                                         int r, uint32_t l);
-VPRIV void a64_branch_test_bit_emit(CodegenContext *e, bool nz, int r, int bit,
+void a64_branch_test_bit_emit(CodegenContext *e, bool nz, int r, int bit,
                                     uint32_t l);
-VPRIV uint32_t a64_record_word_count(const A64Record *i);
-VPRIV int64_t a64_frame_slot_allocate(CodegenContext *e, uint64_t size,
+uint32_t a64_record_word_count(const A64Record *i);
+int64_t a64_frame_slot_allocate(CodegenContext *e, uint64_t size,
                                       uint32_t align);
-VPRIV void a64_record_slot_tag(CodegenContext *e, A64Record *i, int64_t off,
+void a64_record_slot_tag(CodegenContext *e, A64Record *i, int64_t off,
                                int64_t len);
-static inline CodegenValue codegen_value_constant(I128 i);
-static inline CodegenValue codegen_value_register(int r);
-static inline CodegenValue codegen_value_none();
-VPRIV void a64_reference_address_emit(CodegenContext *e, int rd, uint32_t ref,
+inline CodegenValue codegen_value_constant(I128 i);
+inline CodegenValue codegen_value_register(int r);
+inline CodegenValue codegen_value_none();
+void a64_reference_address_emit(CodegenContext *e, int rd, uint32_t ref,
                                       int64_t off);
-VPRIV int a64_lvalue_base_register(CodegenContext *e, const CodegenLvalue *l,
+int a64_lvalue_base_register(CodegenContext *e, const CodegenLvalue *l,
                                    int64_t *off, int size);
-VPRIV int a64_size_log2(uint64_t n);
-VPRIV void a64_lvalue_load(CodegenContext *e, int rd, const CodegenLvalue *l,
+int a64_size_log2(uint64_t n);
+void a64_lvalue_load(CodegenContext *e, int rd, const CodegenLvalue *l,
                            int n, int ext);
-VPRIV void a64_lvalue_store(CodegenContext *e, int rs, const CodegenLvalue *l,
+void a64_lvalue_store(CodegenContext *e, int rs, const CodegenLvalue *l,
                             int64_t extra, int n);
 /* abi.c */
-VPRIV int a64_abi_hfa_classify(cc::Unit *c, cc::AstQualifiedType t, int *n);
-VPRIV int a64_abi_hfa_float_classify(cc::Unit *c, cc::AstQualifiedType t,
+int a64_abi_hfa_classify(cc::Unit *c, cc::AstQualifiedType t, int *n);
+int a64_abi_hfa_float_classify(cc::Unit *c, cc::AstQualifiedType t,
                                      int *n);
-VPRIV uint32_t a64_abi_type_alignment(cc::Unit *c, cc::AstQualifiedType t);
-VPRIV void a64_function_finish(
+uint32_t a64_abi_type_alignment(cc::Unit *c, cc::AstQualifiedType t);
+void a64_function_finish(
     CodegenContext *e,
     uint32_t
         s); /* arch/a64/codegen/func.cpp: optimise, lay out and print the records */
-VPRIV bool codegen_symbol_needs_got(cc::Unit *c, uint32_t ref);
-VPRIV int codegen_symbol_visibility(
+bool codegen_symbol_needs_got(cc::Unit *c, uint32_t ref);
+int codegen_symbol_visibility(
     cc::Unit *c, uint32_t s); /* STV_*: attribute, pragma, -fvisibility= */
 enum { Win64Imp = 1, Win64Refptr };
-VPRIV int sym_win64_indirect(
+int sym_win64_indirect(
     cc::Unit *c,
     uint32_t ref); /* Windows: __imp_NAME, .refptr.NAME or direct (0) */
 /* bind.c */
-static inline void codegen_log_append(CodegenContext *e, uint32_t tag,
+inline void codegen_log_append(CodegenContext *e, uint32_t tag,
                                       uint32_t v);
-VPRIV void codegen_reference_note(CodegenContext *e, uint32_t ref);
-VPRIV void codegen_reference_claim(CodegenContext *e, uint32_t ref);
+void codegen_reference_note(CodegenContext *e, uint32_t ref);
+void codegen_reference_claim(CodegenContext *e, uint32_t ref);
 /* the symbols emitted with function s (its static locals and their guards) */
-VPRIV void codegen_claim_owned(CodegenUnit *unit, uint32_t s);
-VPRIV int regvar_reg(cc::Unit *c, uint32_t s);
+void codegen_claim_owned(CodegenUnit *unit, uint32_t s);
+int regvar_reg(cc::Unit *c, uint32_t s);
 /* const, or an array of const: in read-only data */
-VPRIV bool codegen_type_is_all_const(const cc::Unit *c, cc::AstQualifiedType t);
-VPRIV uint32_t codegen_symbol_alignment(cc::Unit *c, uint32_t s);
-VPRIV bool codegen_symbol_is_local_variable(cc::Unit *c, uint32_t s);
+bool codegen_type_is_all_const(const cc::Unit *c, cc::AstQualifiedType t);
+uint32_t codegen_symbol_alignment(cc::Unit *c, uint32_t s);
+bool codegen_symbol_is_local_variable(cc::Unit *c, uint32_t s);
 /* lval.c */
-VPRIV bool codegen_type_is_pointer_to_vla(cc::Unit *c,
+bool codegen_type_is_pointer_to_vla(cc::Unit *c,
                                           cc::AstQualifiedType ptr);
-VPRIV void opt_function(CodegenContext *e);
+void opt_function(CodegenContext *e);
 /* arch/a64/codegen/unreachable.cpp */
-VPRIV void a64_unreachable_remove(CodegenContext *e);
+void a64_unreachable_remove(CodegenContext *e);
 enum { OpfAll = 1, OpfCall = 2, OpfFrame = 4 };
-VPRIV uint64_t a64_registers_used(CodegenContext *e, unsigned *fl);
-VPRIV bool a64_function_is_frameless(CodegenContext *e, uint32_t n);
+uint64_t a64_registers_used(CodegenContext *e, unsigned *fl);
+bool a64_function_is_frameless(CodegenContext *e, uint32_t n);
 /* Pure control proofs: bounded shared walk, no committed target instructions. */
-VPRIV bool em_const_strcmp(cc::Unit *c, uint32_t n, I128 *value);
-VPRIV int em_const_truth(CodegenContext *e, uint32_t n,
+bool em_const_strcmp(cc::Unit *c, uint32_t n, I128 *value);
+int em_const_truth(CodegenContext *e, uint32_t n,
                          int (*constant_p)(CodegenContext *, uint32_t));
 /* fp.c */
-static inline void a64_record_emit_word(CodegenContext *e, uint32_t w);
-static inline uint32_t a64_word_fmov_to_vector(int d, int vr, int r);
-static inline uint32_t a64_word_fmov_from_vector(int d, int r, int vr);
-static inline uint32_t a64_word_fmov_high_to_vector(int vr, int r);
-static inline uint32_t a64_word_fmov_high_from_vector(int r, int vr);
-VPRIV void vr_store(CodegenContext *e, int sz, int vr, int base, int64_t off);
-VPRIV I128 ld_of_d(double x);
+inline void a64_record_emit_word(CodegenContext *e, uint32_t w);
+inline uint32_t a64_word_fmov_to_vector(int d, int vr, int r);
+inline uint32_t a64_word_fmov_from_vector(int d, int r, int vr);
+inline uint32_t a64_word_fmov_high_to_vector(int vr, int r);
+inline uint32_t a64_word_fmov_high_from_vector(int r, int vr);
+void vr_store(CodegenContext *e, int sz, int vr, int base, int64_t off);
+I128 ld_of_d(double x);
 /* call.c */
-VPRIV void codegen_function_prepass_request(CodegenContext *e, uint32_t s);
-VPRIV bool codegen_inline_object_size(CodegenContext *e, uint32_t fn,
+void codegen_function_prepass_request(CodegenContext *e, uint32_t s);
+bool codegen_inline_object_size(CodegenContext *e, uint32_t fn,
                                       uint32_t call, uint32_t pointer,
                                       uint32_t mode, I128 *size);
-VPRIV uint32_t codegen_call_direct_callee(cc::Unit *c, uint32_t fn,
+uint32_t codegen_call_direct_callee(cc::Unit *c, uint32_t fn,
                                           uint32_t *ref);
 /* builtin.c */
-VPRIV uint32_t codegen_expression_casts_strip(cc::Unit *c, uint32_t n);
-VPRIV bool codegen_expression_has_side_effects(cc::Unit *c, uint32_t n);
+uint32_t codegen_expression_casts_strip(cc::Unit *c, uint32_t n);
+bool codegen_expression_has_side_effects(cc::Unit *c, uint32_t n);
 /* expr.c */
 /* cond.c */
-VPRIV int codegen_condition_fold(CodegenContext *e, uint32_t n);
+int codegen_condition_fold(CodegenContext *e, uint32_t n);
 /* known-bits.c */
-VPRIV bool codegen_constraint_immediate_fits(int ch, I128 v);
-VPRIV void codegen_expression_known_bits(CodegenContext *e, uint32_t n,
+bool codegen_constraint_immediate_fits(int ch, I128 v);
+void codegen_expression_known_bits(CodegenContext *e, uint32_t n,
                                          uint64_t *k, uint64_t *v);
 /* stmt.c */
 /* arch/a64/codegen/eh.cpp: exceptions in the direct emitter */
-VPRIV void a64_eh_call_end(CodegenContext *e, uint32_t site);
-VPRIV bool a64_eh_wanted(const CodegenContext *e);
-VPRIV void a64_lsda_append(CodegenContext *e, common::Buffer *b, uint32_t s);
-VPRIV uint32_t
+void a64_eh_call_end(CodegenContext *e, uint32_t site);
+bool a64_eh_wanted(const CodegenContext *e);
+void a64_lsda_append(CodegenContext *e, common::Buffer *b, uint32_t s);
+uint32_t
 a64_eh_pad_node(CodegenContext *e, uint32_t label,
                 uint32_t action); /* VIR: the node of a landing pad's label */
-VPRIV uint32_t a64_eh_call_site_begin(CodegenContext *e, uint32_t node);
+uint32_t a64_eh_call_site_begin(CodegenContext *e, uint32_t node);
 /* codegen/vir/lower-memory.cpp: the locals moved to the VIR slots' offsets */
-VPRIV void virbuild_debug_locals_place(CodegenContext *e,
+void virbuild_debug_locals_place(CodegenContext *e,
                                        const int64_t *offsets);
 /* codegen/vir/lower-memory.cpp: the VIR slots' frame offsets, slots with disjoint lifetimes sharing one */
-VPRIV uint32_t virbuild_slot_count(const CodegenContext *e);
+uint32_t virbuild_slot_count(const CodegenContext *e);
 void virbuild_slots_place(CodegenContext *e, vir::Function *f, int64_t *offsets,
                           int64_t (*allocate)(CodegenContext *e, uint64_t size,
                                               uint32_t align));
@@ -1687,71 +1749,71 @@ void virbuild_slots_place(CodegenContext *e, vir::Function *f, int64_t *offsets,
 /* the function's blocks: forgotten when it starts; statement n entered (a
    block that is not the body opens one), returning what leave restores */
 /* the context's -g buffers */
-VPRIV void codegen_debug_context_free(CodegenContext *e);
-VPRIV void codegen_debug_function_begin(CodegenContext *e);
-VPRIV void debug_prebuilt_locals(CodegenContext *e, uint32_t function);
-VPRIV void codegen_debug_scope_open(CodegenContext *e);
-VPRIV void codegen_debug_position_add(CodegenContext *e, uint32_t location);
-VPRIV uint32_t codegen_debug_statement_enter(CodegenContext *e, uint32_t n,
+void codegen_debug_context_free(CodegenContext *e);
+void codegen_debug_function_begin(CodegenContext *e);
+void debug_prebuilt_locals(CodegenContext *e, uint32_t function);
+void codegen_debug_scope_open(CodegenContext *e);
+void codegen_debug_position_add(CodegenContext *e, uint32_t location);
+uint32_t codegen_debug_statement_enter(CodegenContext *e, uint32_t n,
                                              uint32_t function);
-VPRIV void codegen_debug_statement_leave(CodegenContext *e, uint32_t scope);
+void codegen_debug_statement_leave(CodegenContext *e, uint32_t scope);
 /* line row `row` of function as .loc, with its label where blocks need one;
    and after the whole function: the rows each block spans */
-VPRIV void codegen_debug_row_append(CodegenContext *e, common::Buffer *b,
+void codegen_debug_row_append(CodegenContext *e, common::Buffer *b,
                                     uint32_t function, uint32_t row);
-VPRIV void codegen_debug_scopes_store(CodegenContext *e, uint32_t function);
+void codegen_debug_scopes_store(CodegenContext *e, uint32_t function);
 /* -g: entering an inlined call of function at call_location; returns the
    call it is in, for debug_inline_leave */
-VPRIV uint32_t debug_inline_enter(CodegenContext *e, uint32_t function,
+uint32_t debug_inline_enter(CodegenContext *e, uint32_t function,
                                   uint32_t call_location);
-VPRIV void debug_inline_leave(CodegenContext *e, uint32_t outer);
+void debug_inline_leave(CodegenContext *e, uint32_t outer);
 /* the location id an instruction made now carries (the inlined call too) */
-VPRIV uint32_t debug_location_encode(CodegenContext *e, uint32_t location);
+uint32_t debug_location_encode(CodegenContext *e, uint32_t location);
 /* a location id's source location; the inlined call it is in, 0 none */
-VPRIV uint32_t debug_location_decode(const CodegenContext *e,
+uint32_t debug_location_decode(const CodegenContext *e,
                                      uint32_t *location);
-VPRIV void codegen_debug_local_add(CodegenContext *e, uint32_t s,
+void codegen_debug_local_add(CodegenContext *e, uint32_t s,
                                    int64_t offset, bool is_placed,
                                    bool is_indirect);
-VPRIV void codegen_debug_frame_store(CodegenContext *e, uint32_t function,
+void codegen_debug_frame_store(CodegenContext *e, uint32_t function,
                                      int frame_register, int64_t delta,
                                      int incoming_register);
 /* D5d: the VIR builder's variables of the locals block `scope` declares have no value from
    here on (the walker leaves the block) */
-VPRIV void debug_scope_values_end(CodegenContext *e, uint32_t scope);
+void debug_scope_values_end(CodegenContext *e, uint32_t scope);
 /* D5d: local `local` (an index of e->debug_locals) was declared here: from here on it is in its
    slot, unless it is a VIR builder's variable */
-VPRIV void debug_local_declared(CodegenContext *e, uint32_t local);
+void debug_local_declared(CodegenContext *e, uint32_t local);
 /* D5d: local s, declared here, is the constant value and is stored nowhere */
-VPRIV void debug_local_constant(CodegenContext *e, uint32_t s, int64_t value,
+void debug_local_constant(CodegenContext *e, uint32_t s, int64_t value,
                                 bool wide);
 /* D5d: a range for the frame (codegen_debug_frame_store takes them) */
-VPRIV void debug_range_add(CodegenContext *e, const codegen::DebugRange &r);
+void debug_range_add(CodegenContext *e, const codegen::DebugRange &r);
 /* debug-unit.cpp: -g's compile unit, after the code */
-VPRIV void codegen_debug_compile_unit_append(
+void codegen_debug_compile_unit_append(
     cc::Unit *c, common::Buffer *tail, const CodegenChunk *chunks,
     uint32_t chunk_count, CodegenDebugFrame *const *frames,
     codegen::DebugInlineTree *const *inlines);
-VPRIV void codegen_string_quote_append(common::Buffer *b, const char *s);
-VPRIV bool codegen_debug_location_get(CodegenContext *e, uint32_t loc,
+void codegen_string_quote_append(common::Buffer *b, const char *s);
+bool codegen_debug_location_get(CodegenContext *e, uint32_t loc,
                                       uint32_t *file, uint32_t *line,
                                       uint32_t *col);
-VPRIV void codegen_debug_row_add(
+void codegen_debug_row_add(
     CodegenContext *e,
     uint32_t loc); /* -g: a line-table row at the next record */
-VPRIV void codegen_debug_rows_remap(CodegenContext *e, uint32_t *j, uint32_t k,
+void codegen_debug_rows_remap(CodegenContext *e, uint32_t *j, uint32_t k,
                                     uint32_t n);
 /* D5d: a mark (a label, no line) with id `id` at record record_index */
-VPRIV void debug_mark_add(CodegenContext *e, uint32_t record_index,
+void debug_mark_add(CodegenContext *e, uint32_t record_index,
                           uint32_t id);
 /* whether the printer writes row r: a line row, the last line row at its record */
-VPRIV bool debug_row_is_printed(const CodegenContext *e, uint32_t r);
+bool debug_row_is_printed(const CodegenContext *e, uint32_t r);
 /* the rows at record k from *row on (k UINT32_MAX: all that are left), as the printer
    writes them before that record */
-VPRIV void debug_rows_append(CodegenContext *e, common::Buffer *b,
+void debug_rows_append(CodegenContext *e, common::Buffer *b,
                              uint32_t function, uint32_t *row, uint32_t k);
 /* record k was deleted and the later ones moved down by one: the rows after it follow */
-VPRIV void debug_rows_record_delete(CodegenContext *e, uint32_t k);
+void debug_rows_record_delete(CodegenContext *e, uint32_t k);
 /* asm.c */
 enum {
     A64AsmOperandRegister,
@@ -1773,151 +1835,151 @@ struct A64AsmOperand {
     cc::AstQualifiedType type;
     uint32_t name;
 };
-VPRIV void a64_asm_template_append(CodegenContext *e, common::Buffer *rb,
+void a64_asm_template_append(CodegenContext *e, common::Buffer *rb,
                                    const AstAsmStatement *a, uint32_t loc,
                                    const A64AsmOperand *op,
                                    const uint32_t *labels);
 /* func.c */
-VPRIV void codegen_chunk_add(CodegenContext *e, uint64_t key, size_t start);
-VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
+void codegen_chunk_add(CodegenContext *e, uint64_t key, size_t start);
+void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
                                         uint32_t s, bool fn, const char *defsec,
                                         uint32_t align);
-VPRIV void codegen_constructor_entry_append(cc::Unit *c, common::Buffer *b,
+void codegen_constructor_entry_append(cc::Unit *c, common::Buffer *b,
                                             uint32_t s, bool fini);
 /* arch/a64/codegen/darwin.cpp */
-VPRIV void a64_darwin_start_table_append(cc::Unit *c, common::Buffer *b,
+void a64_darwin_start_table_append(cc::Unit *c, common::Buffer *b,
                                          const CodegenUnit &unit);
 /* data.c */
-VPRIV void codegen_data_object_emit(CodegenContext *e, uint32_t s);
-VPRIV void codegen_string_literal_emit(CodegenContext *e, uint32_t i);
-VPRIV bool codegen_constant_integers_read(CodegenContext *e, uint32_t s,
+void codegen_data_object_emit(CodegenContext *e, uint32_t s);
+void codegen_string_literal_emit(CodegenContext *e, uint32_t i);
+bool codegen_constant_integers_read(CodegenContext *e, uint32_t s,
                                           uint64_t first, uint64_t count,
                                           uint64_t element_size, uint64_t *out);
 /* the walker's ecx_free per lowering (codegen/walk/statement.cpp) */
-VPRIV void
+void
 virbuild_ecx_free(CodegenContext *e); /* codegen/vir/lower-call.cpp */
-VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t s,
+bool x64_vir_function_lower(CodegenContext *e, uint32_t s,
                                   const char **why);
 /* codegen/function-output.cpp: the section of symbol s (or of the name
    suffix), as defsec's with the name appended */
-VPRIV void codegen_wasm_section_append(cc::Unit *c, common::Buffer *b,
+void codegen_wasm_section_append(cc::Unit *c, common::Buffer *b,
                                        const char *defsec, uint32_t s,
                                        const char *suffix);
 /* arch/wasm/vir/calls.cpp: the .functype line of function symbol
    `reference`, nothing for another reference */
-VPRIV void wasm_function_type_append(cc::Unit *c, common::Buffer *b,
+void wasm_function_type_append(cc::Unit *c, common::Buffer *b,
                                      uint32_t reference);
 /* arch/wasm/codegen/abi.cpp: a function type as one letter per parameter
    (i i32, l i64, f f32, d f64, v v128) and the result's, 0 for none; the
    letters one parameter of type t takes in it */
-VPRIV void wasm_abi_parameter_letters(cc::Unit *c, cc::AstQualifiedType t,
+void wasm_abi_parameter_letters(cc::Unit *c, cc::AstQualifiedType t,
                                       common::vector<char> *letters);
 struct WalkArgument;
 /* how the WebAssembly C ABI passes t */
-VPRIV void wasm_abi_classify(cc::Unit *c, cc::AstQualifiedType t,
+void wasm_abi_classify(cc::Unit *c, cc::AstQualifiedType t,
                              WalkArgument *a, bool unnamed);
 /* the function type of the C type `type`, in those letters */
-VPRIV void wasm_abi_function_signature(cc::Unit *c, cc::AstQualifiedType type,
+void wasm_abi_function_signature(cc::Unit *c, cc::AstQualifiedType type,
                                        common::vector<char> *parameters,
                                        char *result);
 /* arch/wasm/vir/function.cpp: the built VIR as the assembler's text */
-VPRIV bool wasm_vir_function_lower(CodegenContext *e, uint32_t s,
+bool wasm_vir_function_lower(CodegenContext *e, uint32_t s,
                                    const char **why);
-VPRIV bool a64_vir_function_lower(
+bool a64_vir_function_lower(
     CodegenContext *e, uint32_t s,
     const char **why); /* codegen/vir/a64.c: the built VIR as arm64 records */
 /* data, not a function: a declaration without extern would
    be a tentative definition in every file that includes this header */
 
-VPRIV void virbuild_statistics_print(
+void virbuild_statistics_print(
     CodegenUnit
         *unit); /* -fvir-stats: one line of totals, one per reason (stderr) */
-VPRIV void virbuild_function_compile(CodegenContext *e, uint32_t s);
+void virbuild_function_compile(CodegenContext *e, uint32_t s);
 /* the size of s once it is optimized, where that decides whether its calls are
    inlined, into c->prebuilt_functions */
-VPRIV void virbuild_inline_cost_measure(CodegenContext *e, uint32_t s);
+void virbuild_inline_cost_measure(CodegenContext *e, uint32_t s);
 /* PrebuiltFunctions::reduce_note's: each function optimized, callees first */
-VPRIV void virbuild_functions_reduce(CodegenContext *e);
-VPRIV bool virbuild_allocation_check(CodegenContext *e, vir::Function *f,
+void virbuild_functions_reduce(CodegenContext *e);
+bool virbuild_allocation_check(CodegenContext *e, vir::Function *f,
                                      const vir::TargetRegisters *registers,
                                      bool returns_twice);
-VPRIV bool virbuild_function_try(
+bool virbuild_function_try(
     CodegenContext *e,
     uint32_t
         s); /* codegen/vir/: s through VIR (-O2: cc_options.optimize.vir); false: emit it as before */
-VPRIV void virbuild_pass_switch_read(
+void virbuild_pass_switch_read(
     VirbuildPassSwitch *w, const char *items,
     const char *
         dump_after); /* -fvir-passes=ITEMS, -fvir-dump-after=PASS[@F] (NULL: none) */
-VPRIV void virbuild_walk_context_free(CodegenContext *e);
-VPRIV void x64_context_free(CodegenContext *e);
+void virbuild_walk_context_free(CodegenContext *e);
+void x64_context_free(CodegenContext *e);
 /* prepass.c */
-VPRIV bool codegen_expression_is_constant_index(cc::Unit *c, uint32_t n);
-VPRIV uint32_t codegen_expression_constant_index(cc::Unit *c, uint32_t n);
-VPRIV bool codegen_target_supports_sve(cc::Unit *c);
-VPRIV bool codegen_target_supports_bitint(cc::Unit *c);
-VPRIV void codegen_function_walk_ensure(CodegenUnit *unit, cc::Unit *c,
+bool codegen_expression_is_constant_index(cc::Unit *c, uint32_t n);
+uint32_t codegen_expression_constant_index(cc::Unit *c, uint32_t n);
+bool codegen_target_supports_sve(cc::Unit *c);
+bool codegen_target_supports_bitint(cc::Unit *c);
+void codegen_function_walk_ensure(CodegenUnit *unit, cc::Unit *c,
                                         uint32_t s);
-VPRIV uint8_t *codegen_function_once_flags(cc::Unit *c);
+uint8_t *codegen_function_once_flags(cc::Unit *c);
 /* unwritten-statics.cpp */
-VPRIV uint8_t *codegen_unwritten_statics(cc::Unit *c);
+uint8_t *codegen_unwritten_statics(cc::Unit *c);
 /* under VIR: a static function with one call */
 inline constexpr uint32_t walk_inline_once_max = 4000;
 /* under VIR: AST nodes of a callee with what it inlines (codegen_inline_size) */
 inline constexpr uint32_t walk_inline_vir_max = 150;
 inline constexpr uint32_t walk_inline_constant_factor = 4;
-VPRIV void codegen_inline_sizes_init(
+void codegen_inline_sizes_init(
     CodegenUnit *unit, cc::Unit *c,
     void *
         edge_space); /* before the workers: VIR's inlining sizes, on first use */
-VPRIV void codegen_inline_sizes_free(CodegenUnit *unit);
-VPRIV uint32_t
+void codegen_inline_sizes_free(CodegenUnit *unit);
+uint32_t
 codegen_inline_size(CodegenUnit *unit, cc::Unit *c,
                     uint32_t s); /* s's AST nodes with the callees it inlines */
-VPRIV uint32_t codegen_recursion_group(
+uint32_t codegen_recursion_group(
     CodegenUnit *unit, cc::Unit *c,
     uint32_t s); /* equal for the functions of one recursion group */
-VPRIV bool codegen_inline_has_constant_argument(const CodegenUnit *unit,
+bool codegen_inline_has_constant_argument(const CodegenUnit *unit,
                                                 cc::Unit *c, uint32_t callee,
                                                 uint32_t call);
-VPRIV bool virbuild_asm_is_crc32q(cc::Unit *c, const AstAsmStatement *a);
-VPRIV bool codegen_statement_is_tiny(cc::Unit *c, uint32_t n, bool vir);
-VPRIV const vir::MathFunction *codegen_math_function(const CodegenUnit *unit,
+bool virbuild_asm_is_crc32q(cc::Unit *c, const AstAsmStatement *a);
+bool codegen_statement_is_tiny(cc::Unit *c, uint32_t n, bool vir);
+const vir::MathFunction *codegen_math_function(const CodegenUnit *unit,
                                                      const cc::Unit *c,
                                                      uint32_t index);
-VPRIV bool codegen_inline_is_candidate(CodegenUnit *unit, cc::Unit *c,
+bool codegen_inline_is_candidate(CodegenUnit *unit, cc::Unit *c,
                                        uint32_t s);
 /* bytes of a callee's own locals: a larger frame stays a call */
 inline constexpr uint64_t inline_frame_max = 16384;
-VPRIV bool inline_frame_too_large(CodegenUnit *unit, cc::Unit *c, uint32_t s);
+bool inline_frame_too_large(CodegenUnit *unit, cc::Unit *c, uint32_t s);
 /* VIR could inline a call to s (size aside) */ /* per function: 1 when its one reference in the TU is a direct call */
 /* tu.c */
-VPRIV void codegen_work_enqueue(CodegenUnit *unit, uint32_t item);
+void codegen_work_enqueue(CodegenUnit *unit, uint32_t item);
 
 /* ---------------- types (the few predicates the emitter needs) ---------------- */
 
-static inline cc::AstQualifiedType codegen_type_primitive(int k)
+inline cc::AstQualifiedType codegen_type_primitive(int k)
 {
-    return AST_QUALIFIED_TYPE(k, 0);
+    return cc::ast_qualified_type(k, 0);
 }
-static inline bool codegen_kind_is_integer(int k)
+inline bool codegen_kind_is_integer(int k)
 {
     return (k >= cc::AstTypeBool && k <= cc::AstTypeUint128) ||
            k == cc::AstTypeBitint || k == cc::AstTypeUnsignedBitint ||
            k == cc::AstTypeEnum;
 }
-static inline bool codegen_type_is_bitint_big(codegen::TypeView c,
+inline bool codegen_type_is_bitint_big(codegen::TypeView c,
                                               cc::AstQualifiedType t)
 {
     int k = ast_type_kind(c, t);
     return k == cc::AstTypeBitint || k == cc::AstTypeUnsignedBitint;
 }
-static inline bool codegen_type_is_integer(codegen::TypeView c,
+inline bool codegen_type_is_integer(codegen::TypeView c,
                                            cc::AstQualifiedType t)
 {
     return codegen_kind_is_integer(ast_type_kind(c, t));
 }
-static inline bool codegen_type_is_bitint(codegen::TypeView c,
+inline bool codegen_type_is_bitint(codegen::TypeView c,
                                           cc::AstQualifiedType t)
 {
     return ((ast_type_kind(c, t) >= cc::AstTypeChar &&
@@ -1926,90 +1988,90 @@ static inline bool codegen_type_is_bitint(codegen::TypeView c,
            !(ast_type(c, t)->flags & cc::AstTypeFlagAtomic) &&
            ast_type(c, t)->n;
 }
-static inline bool codegen_type_is_pointer(codegen::TypeView c,
+inline bool codegen_type_is_pointer(codegen::TypeView c,
                                            cc::AstQualifiedType t)
 {
     return ast_type_kind(c, t) == cc::AstTypePointer;
 }
-static inline bool codegen_type_is_float(codegen::TypeView c,
+inline bool codegen_type_is_float(codegen::TypeView c,
                                          cc::AstQualifiedType t)
 {
     int k = ast_type_kind(c, t);
     return k >= cc::AstTypeBfloat16 && k <= cc::AstTypeFloat128;
 }
-static inline bool codegen_type_is_record(codegen::TypeView c,
+inline bool codegen_type_is_record(codegen::TypeView c,
                                           cc::AstQualifiedType t)
 {
     int k = ast_type_kind(c, t);
     return k == cc::AstTypeStruct || k == cc::AstTypeUnion;
 }
-static inline bool codegen_type_is_array(codegen::TypeView c,
+inline bool codegen_type_is_array(codegen::TypeView c,
                                          cc::AstQualifiedType t)
 {
     return ast_type_kind(c, t) == cc::AstTypeArray;
 }
-static inline bool codegen_type_is_function(codegen::TypeView c,
+inline bool codegen_type_is_function(codegen::TypeView c,
                                             cc::AstQualifiedType t)
 {
     return ast_type_kind(c, t) == cc::AstTypeFunction;
 }
-static inline bool codegen_type_is_void(codegen::TypeView c,
+inline bool codegen_type_is_void(codegen::TypeView c,
                                         cc::AstQualifiedType t)
 {
     return ast_type_kind(c, t) == cc::AstTypeVoid;
 }
-static inline bool codegen_type_is_vector(codegen::TypeView c,
+inline bool codegen_type_is_vector(codegen::TypeView c,
                                           cc::AstQualifiedType t)
 {
     return ast_type_kind(c, t) == cc::AstTypeVector;
 }
-static inline bool codegen_type_is_bool_vector(codegen::TypeView c,
+inline bool codegen_type_is_bool_vector(codegen::TypeView c,
                                                cc::AstQualifiedType t)
 {
     return codegen_type_is_vector(c, t) &&
            ast_type_kind(c, ast_type(c, t)->base) == cc::AstTypeBool;
 }
 /* passed and returned like a record (vcc's own convention for vectors) */
-static inline bool codegen_type_is_record_like(codegen::TypeView c,
+inline bool codegen_type_is_record_like(codegen::TypeView c,
                                                cc::AstQualifiedType t)
 {
     return codegen_type_is_record(c, t) || codegen_type_is_vector(c, t) ||
            codegen_type_is_bitint_big(c, t);
 }
 /* an SVE sizeless value: address-valued, in a frame slot of the largest vector length (a predicate's is 32 bytes) */
-static inline bool codegen_type_is_sve(codegen::TypeView c,
+inline bool codegen_type_is_sve(codegen::TypeView c,
                                        cc::AstQualifiedType t)
 {
     return ast_type_kind(c, t) == cc::AstTypeSveBuiltin &&
            ast_type(c, t)->size != 8;
 }
 /* WebAssembly's __externref_t: a value no memory holds, sizeless as SVE's */
-static inline bool codegen_type_is_externref(codegen::TypeView c,
+inline bool codegen_type_is_externref(codegen::TypeView c,
                                              cc::AstQualifiedType t)
 {
     return ast_type_kind(c, t) == cc::AstTypeSveBuiltin &&
            ast_type(c, t)->size == 8;
 }
-static inline bool codegen_type_is_sve_predicate(codegen::TypeView c,
+inline bool codegen_type_is_sve_predicate(codegen::TypeView c,
                                                  cc::AstQualifiedType t)
 {
     return codegen_type_is_sve(c, t) && ast_type(c, t)->size == 32;
 }
-static inline bool codegen_type_is_aggregate(codegen::TypeView c,
+inline bool codegen_type_is_aggregate(codegen::TypeView c,
                                              cc::AstQualifiedType t)
 {
     return codegen_type_is_record(c, t) || codegen_type_is_array(c, t) ||
            codegen_type_is_vector(c, t) || codegen_type_is_sve(c, t) ||
            codegen_type_is_bitint_big(c, t);
 }
-static inline uint64_t codegen_type_size(codegen::TypeView c,
+inline uint64_t codegen_type_size(codegen::TypeView c,
                                          cc::AstQualifiedType t)
 {
     return ast_type(c, t)->size;
 }
 
 /* a VLA somewhere in t's pointer/array chain (int a[n], int (*p)[n][4]) */
-static inline bool codegen_type_is_variably_modified(codegen::TypeView c,
+inline bool codegen_type_is_variably_modified(codegen::TypeView c,
                                                      cc::AstQualifiedType t)
 {
     for (;;) {
@@ -2022,53 +2084,53 @@ static inline bool codegen_type_is_variably_modified(codegen::TypeView c,
         t = a->base;
     }
 }
-static inline uint32_t codegen_type_alignment(codegen::TypeView c,
+inline uint32_t codegen_type_alignment(codegen::TypeView c,
                                               cc::AstQualifiedType t)
 {
     return ast_type(c, t)->align;
 }
-static inline bool codegen_type_is_signed(cc::Unit *c, cc::AstQualifiedType t)
+inline bool codegen_type_is_signed(cc::Unit *c, cc::AstQualifiedType t)
 {
     return cc::cc_is_signed(c, t);
 }
 /* long double: binary128, kept as its bits in a register pair (arithmetic: the __*tf* helpers) */
-static inline bool codegen_type_is_long_double(codegen::TypeView c,
+inline bool codegen_type_is_long_double(codegen::TypeView c,
                                                cc::AstQualifiedType t)
 {
     return codegen_type_is_float(c, t) && codegen_type_size(c, t) == 16;
 }
-static inline bool codegen_type_is_wide(codegen::TypeView c,
+inline bool codegen_type_is_wide(codegen::TypeView c,
                                         cc::AstQualifiedType t)
 {
     return (codegen_type_is_integer(c, t) || codegen_type_is_float(c, t)) &&
            codegen_type_size(c, t) == 16;
 }
 
-static inline bool codegen_context_is_direct(const CodegenContext *e)
+inline bool codegen_context_is_direct(const CodegenContext *e)
 {
     return e->unit->options->emit == 2 && !e->unit->object_text;
 }
 
 /* ---------------- values ---------------- */
 
-static inline CodegenValue codegen_value_constant(I128 i)
+inline CodegenValue codegen_value_constant(I128 i)
 {
     CodegenValue v = {.kind = CodegenValueConstant, .integer = i};
     return v;
 }
-static inline CodegenValue codegen_value_register(int r)
+inline CodegenValue codegen_value_register(int r)
 {
     CodegenValue v = {.kind = CodegenValueRegister,
                       .register_number = static_cast<uint8_t>(r)};
     return v;
 }
-static inline CodegenValue codegen_value_none()
+inline CodegenValue codegen_value_none()
 {
     CodegenValue v = {.kind = CodegenValueNone};
     return v;
 }
 
-static inline void codegen_log_append(CodegenContext *e, uint32_t tag,
+inline void codegen_log_append(CodegenContext *e, uint32_t tag,
                                       uint32_t v)
 {
     if (e->round_log_count + 2 > log_capacity) [[unlikely]] {
@@ -2080,5 +2142,5 @@ static inline void codegen_log_append(CodegenContext *e, uint32_t tag,
 
 } // namespace codegen
 #include "../arch/a64/codegen/a64-internal.h"
-#include "common/fail.h"
-#endif
+
+} // extern "C++"

@@ -290,7 +290,7 @@ CC_PRIVATE uint32_t builtin_body_apply(cc::Context *c, const cc::BodyBinding *k,
             return cc::node_error_new(c, loc);
     t = result;
     if (k->type == cc::BodyTArgument)
-        t = AST_QUALIFIED_TYPE_UNQUALIFIED(
+        t = cc::ast_type_unqualified(
             AST_NODE(cc::conversion_decay(c, args[0]))->ty);
     for (uint32_t i = 0; i < n; i++) {
         uint32_t a = cc::conversion_decay(c, args[i]);
@@ -841,7 +841,7 @@ uint32_t cycle_counter_body_build(cc::Context *c, cc::AstQualifiedType result,
     const char *text =
         "({ unsigned long long __r; __asm__ __volatile__(\"mrs %0, "
         "CNTVCT_EL0\" : \"=r\"(__r)); __r; })";
-    if (PP_IS_X86_64(c->o->target))
+    if (pp::target_is_x86_64(c->o->target))
         text = "({ unsigned __l, __h; __asm__ __volatile__(\"rdtsc\" : "
                "\"=a\"(__l), \"=d\"(__h)); (unsigned long long)__h << 32 | "
                "__l; })";

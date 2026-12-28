@@ -1,13 +1,21 @@
 /* arm64 lowering of VIR: addresses, loads and stores. */
+module;
 
+#include <stdint.h>
 #include "common/literal.h"
-#include "lowering-internal.h"
+
+module codegen;
+
+import :internal;
+import :a64_lowering;
+
+extern "C++" {
+
 namespace codegen
 {
 
 /* load or store at operand 0's address: lv for the symbol or frame cases, else base register */
-VPRIV CodegenLvalue a64_vir_address_get(A64VirContext *context, uint32_t w,
-                                        int t)
+CodegenLvalue a64_vir_address_get(A64VirContext *context, uint32_t w, int t)
 {
     CodegenLvalue l = {.kind = 0};
     uint32_t v = context->operand_values[0];
@@ -76,8 +84,8 @@ static bool a64_vir_float_memory_access(A64VirContext *context, bool load,
     return true;
 }
 
-VPRIV void a64_vir_load_lower(A64VirContext *context, uint32_t i,
-                              const vir::Insn *in, uint8_t res)
+void a64_vir_load_lower(A64VirContext *context, uint32_t i, const vir::Insn *in,
+                        uint8_t res)
 {
     CodegenContext *e = context->context;
     int w = vir::insn_width_log2(in->flags),
@@ -179,7 +187,7 @@ VPRIV void a64_vir_load_lower(A64VirContext *context, uint32_t i,
                                        a64_vir_vector_register(res), RX16));
 }
 
-VPRIV void a64_vir_store_lower(A64VirContext *context, const vir::Insn *in)
+void a64_vir_store_lower(A64VirContext *context, const vir::Insn *in)
 {
     CodegenContext *e = context->context;
     int w = vir::insn_width_log2(in->flags);
@@ -295,8 +303,7 @@ static int a64_vir_memory_block_address_get(A64VirContext *context, uint32_t k,
     return a64_vir_operand_general_register(context, k, t);
 }
 
-VPRIV void a64_vir_memory_block_lower(A64VirContext *context,
-                                      const vir::Insn *in)
+void a64_vir_memory_block_lower(A64VirContext *context, const vir::Insn *in)
 {
     CodegenContext *e = context->context;
     auto n = static_cast<uint64_t>(
@@ -350,3 +357,5 @@ VPRIV void a64_vir_memory_block_lower(A64VirContext *context,
     }
 }
 } // namespace codegen
+
+} // extern "C++"

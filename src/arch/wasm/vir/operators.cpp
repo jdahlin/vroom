@@ -17,16 +17,20 @@
  *
  * What the rewrites leave unused goes through vir::dead_values_remove.
  */
+module;
+
 #include <array>
-#include <cstdint>
+#include <stddef.h>
+#include <stdint.h>
 #include <string_view>
 
-#include "arch/wasm/vector-operators.h"
-#include "lowering-internal.h"
-#include "vir/alias.h"
-#include "vir/edit.h"
-#include "vir/pass.h"
-#include "../../../codegen/vir/pass-table.h"
+module codegen;
+
+import :internal;
+import :wasm_lowering;
+import :builder;
+
+extern "C++" {
 
 namespace codegen
 {
@@ -357,7 +361,7 @@ uint32_t same_value(const vir::Function *f, uint32_t q)
 } // namespace
 
 /* the pass (pass-table.cpp's wasm-operators row); whether it changed f */
-VPRIV bool wasm_vir_operators_combine(vir::Function *f, uint64_t *changes)
+bool wasm_vir_operators_combine(vir::Function *f, uint64_t *changes)
 {
     uint64_t changed = 0;
     bool replaces = false;
@@ -393,3 +397,5 @@ VPRIV bool wasm_vir_operators_combine(vir::Function *f, uint64_t *changes)
     return true;
 }
 } // namespace codegen
+
+} // extern "C++"

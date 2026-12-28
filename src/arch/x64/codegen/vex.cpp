@@ -3,11 +3,19 @@
  * keeps bits 128 and up of its destination, which after 256- or 512-bit code
  * costs a dependency on them (a loop mixing the two ran three times slower).
  * The rewrite is of the printed text; the user's inline asm is not touched. */
+module;
+
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
-#include "common/fail.h"
-#include "common/scoped-cleanup.h"
-#include "x64-internal.h"
+
+module codegen;
+
+import :internal;
+import :x64;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -41,7 +49,7 @@ static int x64_vex_form(const char *name, size_t length)
 
 /* whether the VEX form of an instruction, given as `name` or `name $immediate,`, takes a first
    source apart from its destination */
-VPRIV bool x64_vex_three_operands(const char *text)
+bool x64_vex_three_operands(const char *text)
 {
     return x64_vex_form(text, strcspn(text, " \t")) == X64VexThree;
 }
@@ -123,7 +131,7 @@ static void x64_vex_line(common::Buffer *b, const char *line, const char *end)
 }
 
 /* the assembly b holds from `from`, in VEX forms */
-VPRIV void x64_vex_rewrite(common::Buffer *b, size_t from)
+void x64_vex_rewrite(common::Buffer *b, size_t from)
 {
     size_t length = b->n - from;
 
@@ -150,3 +158,5 @@ VPRIV void x64_vex_rewrite(common::Buffer *b, size_t from)
     }
 }
 } // namespace codegen
+
+} // extern "C++"

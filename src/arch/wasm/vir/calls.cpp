@@ -9,19 +9,28 @@
  * in that area, each at its alignment (a memory group as its copy's
  * address), and passes the buffer's address last.
  */
-#include "lowering-internal.h"
+module;
 
+#include <algorithm>
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 #include <string_view>
-#include "common/bytes.h"
-#include "port/buffer-regions.h"
-#include "codegen/gen.h"
+
+module codegen;
+
+import :internal;
+import :wasm_lowering;
+
+extern "C++" {
 
 namespace codegen
 {
 namespace wasm
 {
 
-VPRIV char type_letter(const Lowering *lowering, vir::Type type)
+char type_letter(const Lowering *lowering, vir::Type type)
 {
     switch (type) {
     case vir::Type::I32:
@@ -46,7 +55,7 @@ VPRIV char type_letter(const Lowering *lowering, vir::Type type)
     return 0;
 }
 
-VPRIV const char *letter_name(char letter)
+const char *letter_name(char letter)
 {
     switch (letter) {
     case 'i':
@@ -89,8 +98,8 @@ static char piece_letter_of(const uint32_t *group, uint32_t piece)
     return 0;
 }
 
-VPRIV char group_piece_letter(const Lowering *lowering, const uint32_t *group,
-                              uint32_t piece)
+char group_piece_letter(const Lowering *lowering, const uint32_t *group,
+                        uint32_t piece)
 {
     if (char letter = piece_letter_of(group, piece))
         return letter;
@@ -151,14 +160,14 @@ static bool signature_letters(const uint32_t *words, bool is_32,
     return true;
 }
 
-VPRIV void signature_of_vir(Lowering *lowering, const uint32_t *words,
-                            Signature *signature)
+void signature_of_vir(Lowering *lowering, const uint32_t *words,
+                      Signature *signature)
 {
     if (!signature_letters(words, lowering->is_32, signature))
         fail(lowering, "a piece wider than 128 bits");
 }
 
-VPRIV bool result_is_by_address(const uint32_t *words)
+bool result_is_by_address(const uint32_t *words)
 {
     const uint32_t *result = words + 1;
 
@@ -170,7 +179,7 @@ VPRIV bool result_is_by_address(const uint32_t *words)
             !(vir::group_flags(result[0]) & vir::GROUP_SIMD));
 }
 
-VPRIV void signature_append(common::Buffer *out, const Signature &signature)
+void signature_append(common::Buffer *out, const Signature &signature)
 {
     common::vtext_char_append(out, '(');
     for (uint32_t i = 0; i < signature.parameters.size(); i++) {
@@ -184,7 +193,7 @@ VPRIV void signature_append(common::Buffer *out, const Signature &signature)
     common::vtext_char_append(out, ')');
 }
 
-VPRIV bool signatures_equal(const Signature &a, const Signature &b)
+bool signatures_equal(const Signature &a, const Signature &b)
 {
     if (a.result != b.result || a.parameters.size() != b.parameters.size())
         return false;
@@ -196,8 +205,7 @@ VPRIV bool signatures_equal(const Signature &a, const Signature &b)
 
 /* a function's names outside the module, where it has attributes for them:
    import_module, import_name, export_name */
-VPRIV void outside_names_append(cc::Unit *c, common::Buffer *b,
-                                uint32_t reference)
+void outside_names_append(cc::Unit *c, common::Buffer *b, uint32_t reference)
 {
     if (reference_kind(reference) != CodegenReferenceSymbol)
         return;
@@ -223,8 +231,8 @@ VPRIV void outside_names_append(cc::Unit *c, common::Buffer *b,
 }
 
 /* the .functype line of a function the body names, once */
-VPRIV void function_declare(Lowering *lowering, uint32_t reference,
-                            const Signature &signature)
+void function_declare(Lowering *lowering, uint32_t reference,
+                      const Signature &signature)
 {
     for (uint32_t known : lowering->declared)
         if (known == reference)
@@ -244,8 +252,8 @@ VPRIV void function_declare(Lowering *lowering, uint32_t reference,
         lowering->declarations.push_back(text.p[i]);
 }
 
-VPRIV void library_call(Lowering *lowering, const char *name,
-                        const char *parameters, char result)
+void library_call(Lowering *lowering, const char *name, const char *parameters,
+                  char result)
 {
     bool known = false;
 
@@ -352,8 +360,8 @@ static bool symbol_signature(Lowering *lowering, uint32_t reference,
 
 /* the .functype line of function `reference`, where data names it: an
    undefined function is an import, which has a type */
-VPRIV void wasm_function_type_append(cc::Unit *c, common::Buffer *b,
-                                     uint32_t reference)
+void wasm_function_type_append(cc::Unit *c, common::Buffer *b,
+                               uint32_t reference)
 {
     wasm::Signature signature;
 
@@ -381,7 +389,7 @@ namespace wasm
 {
 
 /* a function's address in the body: declared with the unit's type for it */
-VPRIV void function_reference_declare(Lowering *lowering, uint32_t reference)
+void function_reference_declare(Lowering *lowering, uint32_t reference)
 {
     Signature signature;
 
@@ -438,7 +446,7 @@ static uint64_t unnamed_place(const Lowering *lowering, const uint32_t *group,
     return at;
 }
 
-VPRIV uint64_t call_outgoing_bytes(Lowering *lowering, const vir::Insn *call)
+uint64_t call_outgoing_bytes(Lowering *lowering, const vir::Insn *call)
 {
     const vir::Function *f = lowering->function;
     const uint32_t *words = &f->extra[call->b];
@@ -572,7 +580,7 @@ static void copy_to_frame(Lowering *lowering, uint64_t offset, uint32_t source,
  */
 
 /* 1: `call` is of setjmp; 2: of longjmp; 0: of another function */
-VPRIV int call_jump_kind(Lowering *lowering, const vir::Insn *call)
+int call_jump_kind(Lowering *lowering, const vir::Insn *call)
 {
     cc::Unit *c = lowering->unit;
     const vir::Insn *callee = &lowering->function->insns[call->a];
@@ -602,7 +610,7 @@ static void jump_feature_check(Lowering *lowering)
 
 /* the block a setjmp's second return skips: up to the next setjmp of the
    block being lowered */
-VPRIV void setjmp_region_open(Lowering *lowering)
+void setjmp_region_open(Lowering *lowering)
 {
     line(lowering, "block");
     line_unsigned(lowering, "local.get", lowering->resume_local);
@@ -681,8 +689,8 @@ static void longjmp_lower(Lowering *lowering, uint32_t value)
 
 /* a line in front of the function, once: the directive, the name and the
    rest of the line */
-VPRIV void declaration_add(Lowering *lowering, const char *directive,
-                           const char *name, std::string_view rest)
+void declaration_add(Lowering *lowering, const char *directive,
+                     const char *name, std::string_view rest)
 {
     for (const char *have : lowering->library_declared)
         if (!strcmp(have, name))
@@ -696,7 +704,7 @@ VPRIV void declaration_add(Lowering *lowering, const char *directive,
 }
 
 /* an exception's tag, whose value is an address */
-VPRIV void tag_declare(Lowering *lowering, const char *tag)
+void tag_declare(Lowering *lowering, const char *tag)
 {
     const char *type = " i64";
     if (lowering->is_32)
@@ -706,7 +714,7 @@ VPRIV void tag_declare(Lowering *lowering, const char *tag)
 
 /* what follows the body's try: a longjmp to one of this activation's
    setjmps runs the function again from that call, another's goes on */
-VPRIV void setjmp_catch_lower(Lowering *lowering)
+void setjmp_catch_lower(Lowering *lowering)
 {
     const char *type = address_type(lowering);
     const char letter = address_letter(lowering);
@@ -888,7 +896,7 @@ static const char *math_instruction(const Lowering *lowering,
     return nullptr;
 }
 
-VPRIV void call_lower(Lowering *lowering, uint32_t value)
+void call_lower(Lowering *lowering, uint32_t value)
 {
     vir::Function *f = lowering->function;
     const vir::Insn *call = &f->insns[value];
@@ -1161,7 +1169,7 @@ VPRIV void call_lower(Lowering *lowering, uint32_t value)
 
 /* va_arg: the address of the next unnamed argument of the group at extra[b],
    and the list past it */
-VPRIV void variadic_argument_lower(Lowering *lowering, uint32_t value)
+void variadic_argument_lower(Lowering *lowering, uint32_t value)
 {
     const vir::Function *f = lowering->function;
     const vir::Insn *in = &f->insns[value];
@@ -1212,3 +1220,5 @@ VPRIV void variadic_argument_lower(Lowering *lowering, uint32_t value)
 
 } // namespace wasm
 } // namespace codegen
+
+} // extern "C++"

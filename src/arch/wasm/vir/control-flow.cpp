@@ -15,7 +15,18 @@
  * `block`; a branch forward leaves blocks, a branch back stores the target's
  * number in a local and continues the loop, whose `br_table` goes there.
  */
-#include "lowering-internal.h"
+module;
+
+#include <algorithm>
+#include <array>
+#include <stdint.h>
+
+module codegen;
+
+import :internal;
+import :wasm_lowering;
+
+extern "C++" {
 
 namespace codegen::wasm
 {
@@ -52,7 +63,7 @@ static uint32_t last_target(const vir::Function *f, uint32_t block)
 /* The branches to a block that only returns are returns: a predecessor's
    `br` with the result in a local is no shorter.  Not when the frame has to be
    put back first. */
-VPRIV void returns_spread(vir::Function *f)
+void returns_spread(vir::Function *f)
 {
     if (f->slot_count)
         return;
@@ -279,7 +290,7 @@ static void blocks_place(Lowering *lowering)
     }
 }
 
-VPRIV void control_flow_analyse(Lowering *lowering)
+void control_flow_analyse(Lowering *lowering)
 {
     vir::Function *f = lowering->function;
     Structure *s = &lowering->structure;
@@ -372,7 +383,7 @@ static bool runs_into(const Lowering *lowering, uint32_t block, uint32_t child)
     return last_target(f, block) == child;
 }
 
-VPRIV void control_flow_lower(Lowering *lowering)
+void control_flow_lower(Lowering *lowering)
 {
     Structure *s = &lowering->structure;
     enum class Step : uint8_t { Code, EndBlock, EndLoop };
@@ -463,13 +474,13 @@ static uint32_t depth_of(const Lowering *lowering, uint32_t target)
 
 /* the dispatch to the block whose number is in block_local (a ladder's
    outermost label) */
-VPRIV void dispatch_jump(Lowering *lowering)
+void dispatch_jump(Lowering *lowering)
 {
     line_unsigned(lowering, "br",
                   lowering->structure.labels - 1 + lowering->nesting);
 }
 
-VPRIV void jump(Lowering *lowering, uint32_t target)
+void jump(Lowering *lowering, uint32_t target)
 {
     if (falls_through(lowering, target))
         return;
@@ -498,7 +509,7 @@ static void jump_if(Lowering *lowering, uint32_t target)
     line(lowering, "end_if");
 }
 
-VPRIV void branch_lower(Lowering *lowering, const vir::Insn *in)
+void branch_lower(Lowering *lowering, const vir::Insn *in)
 {
     condition_push(lowering, in->a);
     if (falls_through(lowering, in->b)) {
@@ -632,7 +643,7 @@ struct SwitchLowering {
     }
 };
 
-VPRIV void switch_lower(Lowering *lowering, const vir::Insn *in)
+void switch_lower(Lowering *lowering, const vir::Insn *in)
 {
     const vir::Function *f = lowering->function;
     const bool is_wide = f->insns[in->a].type == vir::Type::I64;
@@ -646,3 +657,5 @@ VPRIV void switch_lower(Lowering *lowering, const vir::Insn *in)
 }
 
 } // namespace codegen::wasm
+
+} // extern "C++"

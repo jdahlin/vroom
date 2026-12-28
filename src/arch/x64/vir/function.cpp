@@ -4,13 +4,24 @@
  * allocated when the remaining GP scratch suffices for this function's edges.
  * Keep vector instructions in opaque records until the record vocabulary has SIMD ops.
  */
+module;
 
-#include "port/jump.h"
 #include <algorithm>
-#include "common/keep-extremum.h"
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include "common/literal.h"
-#include "lowering-internal.h"
-#include "common/span.h"
+
+module codegen;
+
+import :internal;
+import :x64_lowering;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -21,7 +32,7 @@ static bool x64_vir_is_before_save_point(const X64VirContext *context,
            !vir::block_dominates(context->function, context->save_point, b);
 }
 
-/* The callbacks of the shared driver (codegen/vir/lowering-driver.h) */
+/* The callbacks of the shared driver (codegen/vir/builder.cppm) */
 
 static void vx_target_block_begin(void *ctx, uint32_t b)
 {
@@ -383,8 +394,7 @@ void result_pointer_return(CodegenContext *e, uint32_t store, int pointer)
 }
 } // namespace
 
-VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
-                                  const char **why)
+bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
 {
     VirbuildContext *context = e->vir_builder;
     vir::Function *f = &context->f;
@@ -907,3 +917,5 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
     return true;
 }
 } // namespace codegen
+
+} // extern "C++"

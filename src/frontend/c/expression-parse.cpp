@@ -209,11 +209,10 @@ static VNOINLINE uint32_t unary_operator_parse(cc::Context *c)
                              "arithmetic on a pointer to sizeless type '%s'",
                              cc::tyname(c, AST_TYPE(c, AST_NODE(n)->ty)->base));
         {
-            uint32_t r =
-                cc::node_new(c, op,
-                             AST_QUALIFIED_TYPE_UNQUALIFIED(
-                                 cc::type_unatomic(c, AST_NODE(n)->ty)),
-                             loc);
+            uint32_t r = cc::node_new(
+                c, op,
+                cc::ast_type_unqualified(cc::type_unatomic(c, AST_NODE(n)->ty)),
+                loc);
 
             AST_NODE(r)->a = n;
             return r;
@@ -298,8 +297,7 @@ static VNOINLINE uint32_t unary_operator_parse(cc::Context *c)
             return n;
         if (cc::type_is_bool_vector(c, AST_NODE(n)->ty)) {
             r = cc::node_new(c, cc::AstNodeUnary,
-                             AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(n)->ty),
-                             loc);
+                             cc::ast_type_unqualified(AST_NODE(n)->ty), loc);
             AST_NODE(r)->aux = lex::LexTokenTilde,
             AST_NODE(r)->a = cc::node_rvalue(c, n);
             return r;
@@ -431,9 +429,8 @@ static VNOINLINE uint32_t unary_operator_parse(cc::Context *c)
                              im ? "__imag" : "__real");
         if (im) /* of a real value: 0 (the operand still evaluated) */
             return cc::node_new_operands(
-                c, cc::AstNodeComma,
-                AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(n)->ty), loc, n,
-                cc::lowering_zero(c, AST_NODE(n)->ty, loc));
+                c, cc::AstNodeComma, cc::ast_type_unqualified(AST_NODE(n)->ty),
+                loc, n, cc::lowering_zero(c, AST_NODE(n)->ty, loc));
         return n;
     }
     default:
@@ -494,7 +491,7 @@ static uint32_t explicit_cast_build(cc::Context *c, uint32_t n,
         return n;
     n = cc::conversion_decay(c, n);
     if (cc::type_is_void(c, to))
-        return cc::cast_insert(c, n, AST_QUALIFIED_TYPE_UNQUALIFIED(to),
+        return cc::cast_insert(c, n, cc::ast_type_unqualified(to),
                                cc::AstCastVoid);
     if (AST_TYPE_KIND(c, to) == cc::AstTypeUnion &&
         !cc::type_is_compatible(c, to, AST_NODE(n)->ty)) {
@@ -505,7 +502,7 @@ static uint32_t explicit_cast_build(cc::Context *c, uint32_t n,
                        "cast to union type from type '%s' not present in union",
                        cc::tyname(c, AST_NODE(n)->ty));
         }
-        return cc::cast_insert(c, n, AST_QUALIFIED_TYPE_UNQUALIFIED(to),
+        return cc::cast_insert(c, n, cc::ast_type_unqualified(to),
                                cc::AstCastUnion);
     }
     if (cc::type_is_bool_vector(c, to) &&
@@ -518,12 +515,12 @@ static uint32_t explicit_cast_build(cc::Context *c, uint32_t n,
         cc::report_error(
             c, loc, "invalid conversion between vector type '%s' and type '%s'",
             cc::tyname(c, to), cc::tyname(c, AST_NODE(n)->ty));
-        return cc::cast_insert(c, n, AST_QUALIFIED_TYPE_UNQUALIFIED(to),
+        return cc::cast_insert(c, n, cc::ast_type_unqualified(to),
                                cc::AstCastNop);
     }
     if (cc::type_is_vector(c, to) && cc::type_is_vector(c, AST_NODE(n)->ty) &&
         AST_TYPE(c, to)->size == AST_TYPE(c, AST_NODE(n)->ty)->size)
-        return cc::cast_insert(c, n, AST_QUALIFIED_TYPE_UNQUALIFIED(to),
+        return cc::cast_insert(c, n, cc::ast_type_unqualified(to),
                                cc::AstCastNop);
     if (cc::type_is_vector(c, to) != cc::type_is_vector(c, AST_NODE(n)->ty) &&
         (cc::type_is_vector(c, to) || cc::type_is_scalar(c, to))) {
@@ -547,10 +544,10 @@ static uint32_t explicit_cast_build(cc::Context *c, uint32_t n,
                              cc::type_is_integer(c, st) ? "integer" : "scalar",
                              cc::tyname(c, st));
             return cc::cast_insert(
-                c, from, AST_QUALIFIED_TYPE_UNQUALIFIED(to),
+                c, from, cc::ast_type_unqualified(to),
                 cc::AstCastNop); /* the cast's type: no follow-on errors (no code is generated) */
         }
-        return cc::cast_insert(c, from, AST_QUALIFIED_TYPE_UNQUALIFIED(to),
+        return cc::cast_insert(c, from, cc::ast_type_unqualified(to),
                                cc::type_is_vector(c, to)
                                    ? cc::AstCastUnion
                                    : cc::AstCastVectorBits);
@@ -569,7 +566,7 @@ static uint32_t explicit_cast_build(cc::Context *c, uint32_t n,
             return n;
         }
         r3 = cc::conversion_apply(c, cc::node_rvalue(c, n),
-                                  AST_QUALIFIED_TYPE_UNQUALIFIED(to));
+                                  cc::ast_type_unqualified(to));
         return r3;
     }
     if (!cc::type_is_scalar(c, to) &&
@@ -583,7 +580,7 @@ static uint32_t explicit_cast_build(cc::Context *c, uint32_t n,
     if (cc::type_is_integer(c, AST_NODE(n)->ty))
         n = cc::node_rvalue(c, n);
     k = cc::conversion_cast_kind(c, AST_NODE(n)->ty,
-                                 AST_QUALIFIED_TYPE_UNQUALIFIED(to), n);
+                                 cc::ast_type_unqualified(to), n);
     if (k < 0 && cc::type_is_scalar(c, to) &&
         !cc::type_is_scalar(c, AST_NODE(n)->ty)) {
         diag::Span r2 = cc::node_range(c, n);
@@ -592,7 +589,7 @@ static uint32_t explicit_cast_build(cc::Context *c, uint32_t n,
             c, "error", r2.b, &r2, 1, nullptr, 0,
             "operand of type '%s' where arithmetic or pointer type is required",
             cc::tyname(c, AST_NODE(n)->ty));
-        n = cc::node_integer_new(c, 0, AST_QUALIFIED_TYPE_UNQUALIFIED(to), loc);
+        n = cc::node_integer_new(c, 0, cc::ast_type_unqualified(to), loc);
         AST_NODE(n)->flags |= cc::AstNodeFlagError;
         return n;
     }
@@ -603,7 +600,7 @@ static uint32_t explicit_cast_build(cc::Context *c, uint32_t n,
     if (k == cc::AstCastNullPointer)
         k = cc::
             AstCastIntegerToPointer; /* keep (void *)0 recognisable as a cast */
-    r = cc::cast_insert(c, n, AST_QUALIFIED_TYPE_UNQUALIFIED(to), k);
+    r = cc::cast_insert(c, n, cc::ast_type_unqualified(to), k);
     AST_NODE(r)->loc = loc;
     return r;
 }
@@ -1082,10 +1079,10 @@ static VNOINLINE uint32_t comma_rest_parse(cc::Context *c, uint32_t l)
         cc::unused_value_check(c, l, true);
         cc::unused_set_only_check(
             c, l); /* (a discarded value: clang's IgnoredValueConversions) */
-        l = cc::node_new_operands(c, cc::AstNodeComma,
-                                  AST_QUALIFIED_TYPE_UNQUALIFIED(
-                                      AST_NODE(cc::conversion_decay(c, r))->ty),
-                                  loc, l, cc::conversion_decay(c, r));
+        l = cc::node_new_operands(
+            c, cc::AstNodeComma,
+            cc::ast_type_unqualified(AST_NODE(cc::conversion_decay(c, r))->ty),
+            loc, l, cc::conversion_decay(c, r));
     }
     return l;
 }

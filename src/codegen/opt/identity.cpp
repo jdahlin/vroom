@@ -8,13 +8,19 @@
  * a 32-bit type is the identity.  Shift counts are judged by value 0 only, since their type is not
  * the left operand's.
  */
-#include "../codegen-internal.h"
+module;
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
 /* A recipe only: callers retain effects and normalize the retained value to ty. */
-VPRIV int em_bin_identity(cc::Unit *c, cc::AstQualifiedType ty, int op,
-                          I128 rhs)
+int em_bin_identity(cc::Unit *c, cc::AstQualifiedType ty, int op, I128 rhs)
 {
     if (!codegen_type_is_integer(c, ty) || codegen_type_is_bitint(c, ty) ||
         !codegen_type_size(c, ty) || codegen_type_size(c, ty) > 8)
@@ -80,3 +86,5 @@ VPRIV int em_bin_identity(cc::Unit *c, cc::AstQualifiedType ty, int op,
     }
 }
 } // namespace codegen
+
+} // extern "C++"

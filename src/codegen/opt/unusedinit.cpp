@@ -8,7 +8,16 @@
  * and builtins are deliberately not accepted).  Brace and string initializers belong to the
  * initializer walker and are kept.  Called by the shared walker, and arm64's statement code.
  */
-#include "../codegen-internal.h"
+module;
+
+#include <stdint.h>
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -16,7 +25,7 @@ static bool em_unused_int(cc::Unit *c, cc::AstQualifiedType t)
 {
     return codegen_type_is_integer(c, t) && !codegen_type_is_bitint(c, t) &&
            !codegen_type_is_wide(c, t) && codegen_type_size(c, t) - 1 < 8 &&
-           !(AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AstQualifierVolatile) &&
+           !(cc::ast_type_qualifiers(t) & cc::AstQualifierVolatile) &&
            !(ast_type(c, t)->flags & cc::AstTypeFlagAtomic);
 }
 
@@ -82,7 +91,7 @@ static bool em_unused_pure(cc::Unit *c, uint32_t n, unsigned *left)
     }
 }
 
-VPRIV bool em_unused_local(CodegenContext *e, uint32_t s, uint32_t fn)
+bool em_unused_local(CodegenContext *e, uint32_t s, uint32_t fn)
 {
     cc::Unit *c = e->compile_context;
     const cc::Sym *y = nullptr;
@@ -109,8 +118,8 @@ VPRIV bool em_unused_local(CodegenContext *e, uint32_t s, uint32_t fn)
            !a->used && !a->asmname;
 }
 
-VPRIV unsigned em_unused_init(CodegenContext *e, const cc::Node *decl,
-                              uint32_t fn, unsigned budget)
+unsigned em_unused_init(CodegenContext *e, const cc::Node *decl, uint32_t fn,
+                        unsigned budget)
 {
     cc::Unit *c = e->compile_context;
 
@@ -134,3 +143,5 @@ VPRIV unsigned em_unused_init(CodegenContext *e, const cc::Node *decl,
     return EmUnusedEval;
 }
 } // namespace codegen
+
+} // extern "C++"

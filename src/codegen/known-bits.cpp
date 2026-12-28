@@ -7,7 +7,16 @@
  * only user is arm64's inline-asm operand selection (arch/a64/codegen/asm.cpp), which also calls
  * codegen_constraint_immediate_fits; codegen_constraint_immediate_fits is the arm64 meaning of the letters (a64_logical_immediate_is_encodable for the logical-immediate ones).
  */
-#include "codegen-internal.h"
+module;
+
+#include <stdint.h>
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -30,7 +39,7 @@ static bool a64_one_move(uint64_t v, uint32_t width)
     return a64_logical_immediate_is_encodable(v, width == 64);
 }
 
-VPRIV bool codegen_constraint_immediate_fits(int ch, I128 v)
+bool codegen_constraint_immediate_fits(int ch, I128 v)
 {
     switch (ch) {
     case 'I':
@@ -57,8 +66,8 @@ VPRIV bool codegen_constraint_immediate_fits(int ch, I128 v)
     }
 }
 
-VPRIV void codegen_expression_known_bits(CodegenContext *e, uint32_t n,
-                                         uint64_t *k, uint64_t *v)
+void codegen_expression_known_bits(CodegenContext *e, uint32_t n, uint64_t *k,
+                                   uint64_t *v)
 {
     cc::Unit *c = e->compile_context;
     const cc::Node *x = ast_node(c, n);
@@ -253,3 +262,5 @@ VPRIV void codegen_expression_known_bits(CodegenContext *e, uint32_t n,
     *k &= wm, *v &= *k;
 }
 } // namespace codegen
+
+} // extern "C++"

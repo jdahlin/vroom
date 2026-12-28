@@ -14,30 +14,29 @@
  * function only.  Called per TU on the job's thread, which may itself be one of the shared pool's.
  * Environment: VCC_EMIT_REPEAT=N generates N times for profiling.
  */
-#include "arch/wasm/as/wasmas.h"
-#include "arch/wasm/features.h"
+module;
+
 #include "port/jump.h"
-#include "port/path.h"
-#include "port/clock.h"
-#include "port/phase-times.h"
-#include "port/memory.h"
-#include "common/attributes.h"
-#include "port/fd.h"
-#include "port/sync.h"
 #include <algorithm>
-#include "common/keep-extremum.h"
 #include <array>
 #include <atomic>
+#include <stdarg.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "common/attributes.h"
 #include "common/literal.h"
-#include "codegen-internal.h"
-#include "common/buffer.h"
-#include "common/scoped-cleanup.h"
-#include "port/buffer-regions.h"
-#include "port/task.h"
-#include "port/reserve.h"
-#include "common/span.h"
-#include "port/cpu.h"
-#include "codegen/gen.h"
+#include "port/job-regions.h"
+#include "port/sync.h"
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -66,14 +65,14 @@ static void wasm_unit_tail_append(cc::Unit *c, common::Buffer *tail)
             tail, "\t.int8\t43\n\t.int8\t8\n\t.ascii\t\"memory64\"\n");
 }
 
-VPRIV void *codegen_memory_reserve(size_t n)
+void *codegen_memory_reserve(size_t n)
 {
     return port::vreserve(n, "vcc: mmap");
 }
 
 VFORMAT(3, 4)
-VPRIV void codegen_diagnostic_report(CodegenContext *e, uint32_t loc,
-                                     const char *fmt, ...)
+void codegen_diagnostic_report(CodegenContext *e, uint32_t loc, const char *fmt,
+                               ...)
 {
     diag::report_site_pc = port::return_address();
     va_list ap;
@@ -86,8 +85,7 @@ VPRIV void codegen_diagnostic_report(CodegenContext *e, uint32_t loc,
 }
 
 VFORMAT(3, 4)
-VPRIV void codegen_error_report(CodegenContext *e, uint32_t loc,
-                                const char *fmt, ...)
+void codegen_error_report(CodegenContext *e, uint32_t loc, const char *fmt, ...)
 {
     diag::report_site_pc = port::return_address();
     va_list ap;
@@ -105,8 +103,8 @@ VPRIV void codegen_error_report(CodegenContext *e, uint32_t loc,
 }
 
 VFORMAT(3, 4)
-VNORETURN VPRIV void codegen_fatal_report(CodegenContext *e, uint32_t loc,
-                                          const char *fmt, ...)
+VNORETURN void codegen_fatal_report(CodegenContext *e, uint32_t loc,
+                                    const char *fmt, ...)
 {
     diag::report_site_pc = port::return_address();
     va_list ap;
@@ -127,7 +125,7 @@ VNORETURN VPRIV void codegen_fatal_report(CodegenContext *e, uint32_t loc,
 
 /* ---------------- the work queue and threads ---------------- */
 
-VPRIV void codegen_work_enqueue(CodegenUnit *unit, uint32_t item)
+void codegen_work_enqueue(CodegenUnit *unit, uint32_t item)
 {
     VLOCK(unit->queue_mutex);
     unit->queue[unit->queue_tail++] = item;
@@ -136,7 +134,7 @@ VPRIV void codegen_work_enqueue(CodegenUnit *unit, uint32_t item)
 
 /* the regions of a ctx[i] (codegen_context_init takes a set, ecx_free gives it back) */
 /* a quoted assembler string */
-VPRIV void codegen_string_quote_append(common::Buffer *b, const char *s)
+void codegen_string_quote_append(common::Buffer *b, const char *s)
 {
     common::vtext_char_append(b, '"');
     for (; *s; s++) {
@@ -497,7 +495,7 @@ static void function_chunks_order(CodegenUnit *unit, cc::Unit *c)
     free(seen);
 }
 
-VPRIV bool codegen_symbol_is_root(cc::Unit *c, uint32_t s)
+bool codegen_symbol_is_root(cc::Unit *c, uint32_t s)
 {
     SymbolInfo y = SymbolInfo::of(c, s, false);
     const Attrs *a = y.attributes;
@@ -1412,3 +1410,5 @@ int codegen_unit_emit(cc::Unit *c, const cc::Options *o)
 {
     return codegen::codegen_unit_emit(c, o);
 }
+
+} // extern "C++"

@@ -1,14 +1,22 @@
 /* arm64 lowering of VIR: failing out, registers and constants, the allocator's moves, spills and reloads, labels and the edges of branches. */
+module;
 
 #include "port/jump.h"
 #include <array>
+#include <stdint.h>
 #include "common/attributes.h"
-#include "common/literal.h"
-#include "lowering-internal.h"
+
+module codegen;
+
+import :internal;
+import :a64_lowering;
+
+extern "C++" {
+
 namespace codegen
 {
 
-VPRIV VNORETURN VCOLD void a64_vir_fail(A64VirContext *context, const char *why)
+VNORETURN VCOLD void a64_vir_fail(A64VirContext *context, const char *why)
 {
     context->context->vir_failure_reason =
         why; /* (in ecx: L is not volatile across the jump) */
@@ -67,8 +75,7 @@ static void a64_vir_float_constant_materialize(A64VirContext *context,
 }
 
 /* operand k as a general register: its register, else the constant or its slot in t */
-VPRIV int a64_vir_operand_general_register(A64VirContext *context, uint32_t k,
-                                           int t)
+int a64_vir_operand_general_register(A64VirContext *context, uint32_t k, int t)
 {
     uint8_t r = context->operand_registers[k];
     uint32_t v = context->operand_values[k];
@@ -93,7 +100,7 @@ VPRIV int a64_vir_operand_general_register(A64VirContext *context, uint32_t k,
                  virbuild_failure(VirbuildFailureOperandWithoutLocation));
 }
 
-VPRIV int a64_vir_operand_float_register(A64VirContext *context, uint32_t k)
+int a64_vir_operand_float_register(A64VirContext *context, uint32_t k)
 {
     if (context->operand_registers[k] == vir::VirRegisterNone)
         a64_vir_fail(context, virbuild_failure(
@@ -122,8 +129,7 @@ static void a64_vir_register_move(A64VirContext *context, uint8_t dst,
                              a64_vir_general_register(src));
 }
 
-VPRIV void a64_vir_register_copy(A64VirContext *context, uint8_t dst,
-                                 uint8_t src)
+void a64_vir_register_copy(A64VirContext *context, uint8_t dst, uint8_t src)
 {
     a64_vir_register_move(context, dst, src);
 }
@@ -159,8 +165,8 @@ static void a64_vir_register_reload(A64VirContext *context, uint8_t dst,
     }
 }
 
-VPRIV void a64_vir_register_spill(A64VirContext *context, uint8_t src,
-                                  uint32_t s, int t)
+void a64_vir_register_spill(A64VirContext *context, uint8_t src, uint32_t s,
+                            int t)
 {
     int sz = a64_vir_slot_size_log2(context, s);
 
@@ -188,8 +194,8 @@ static void a64_vir_register_rematerialize(A64VirContext *context, uint8_t dst,
         a64_vir_constant_materialize(context, v, a64_vir_general_register(dst));
 }
 
-VPRIV void a64_vir_register_load(A64VirContext *context, uint8_t dst,
-                                 uint32_t v, int t)
+void a64_vir_register_load(A64VirContext *context, uint8_t dst, uint32_t v,
+                           int t)
 {
     if (a64_vir_value_is_constant(context->function, v))
         a64_vir_register_rematerialize(context, dst, v, t);
@@ -211,7 +217,7 @@ VPRIV void a64_vir_register_load(A64VirContext *context, uint8_t dst,
     } while (0)
 
 /* one allocator edit, before the instruction it is positioned at */
-VPRIV void vl_edit(A64VirContext *context, const vir::Edit *x)
+void vl_edit(A64VirContext *context, const vir::Edit *x)
 {
     const vir::AllocOut *o = context->allocation;
 
@@ -241,7 +247,7 @@ VPRIV void vl_edit(A64VirContext *context, const vir::Edit *x)
 }
 
 /* edge g's sequenced parallel move */
-VPRIV void a64_vir_edge_moves_emit(A64VirContext *context, uint32_t g)
+void a64_vir_edge_moves_emit(A64VirContext *context, uint32_t g)
 {
     const vir::AllocOut *o = context->allocation;
     const vir::AllocEdge *ed = &o->edge[g];
@@ -363,7 +369,7 @@ VPRIV void a64_vir_edge_moves_emit(A64VirContext *context, uint32_t g)
 /* Block t's label for the code being emitted.  With a save point (shrink-wrapping), code
  * behind the prologue that goes to a block in front of it (a return: a64_vir_blocks_order saw to that)
  * gets a second copy of the block, with the epilogue (a64_vir_thread_state_instance.lbf, emitted last by a64_vir_function_body_lower). */
-VPRIV uint32_t a64_vir_block_label(A64VirContext *context, uint32_t t)
+uint32_t a64_vir_block_label(A64VirContext *context, uint32_t t)
 {
     if (context->save_point != vir::BLOCK_NONE &&
         !context->is_before_save_point &&
@@ -377,7 +383,7 @@ VPRIV uint32_t a64_vir_block_label(A64VirContext *context, uint32_t t)
 }
 
 /* a block every branch goes past (a64_vir_block_chase): not emitted */
-VPRIV bool a64_vir_block_is_skipped(A64VirContext *context, uint32_t b)
+bool a64_vir_block_is_skipped(A64VirContext *context, uint32_t b)
 {
     return b && a64_vir_block_chase(context, b) != b;
 }
@@ -397,7 +403,7 @@ static uint32_t a64_vir_block_next(A64VirContext *context,
 }
 
 /* the block the code being emitted falls through to (none: UINT32_MAX) */
-VPRIV uint32_t a64_vir_block_fallthrough(A64VirContext *context)
+uint32_t a64_vir_block_fallthrough(A64VirContext *context)
 {
     return context->fallok ? a64_vir_block_next(context, context->at)
                            : UINT32_MAX;
@@ -405,8 +411,8 @@ VPRIV uint32_t a64_vir_block_fallthrough(A64VirContext *context)
 
 /* the label a branch from block b to its successor k (block to) takes: the block's, or a
  * new one whose moves follow the block */
-VPRIV uint32_t a64_vir_successor_label(A64VirContext *context, uint32_t b,
-                                       uint32_t k, uint32_t to)
+uint32_t a64_vir_successor_label(A64VirContext *context, uint32_t b, uint32_t k,
+                                 uint32_t to)
 {
     const vir::AllocOut *o = context->allocation;
     uint32_t g = o->edge_indices[o->slot_offsets[b] + k];
@@ -423,8 +429,8 @@ VPRIV uint32_t a64_vir_successor_label(A64VirContext *context, uint32_t b,
     return context->edge_branches[context->edge_branch_count++].l;
 }
 
-VPRIV bool a64_vir_edge_is_plain(A64VirContext *context, uint32_t b,
-                                 uint32_t k) /* the edge has no moves */
+bool a64_vir_edge_is_plain(A64VirContext *context, uint32_t b,
+                           uint32_t k) /* the edge has no moves */
 {
     uint32_t g = context->allocation
                      ->edge_indices[context->allocation->slot_offsets[b] + k];
@@ -432,3 +438,5 @@ VPRIV bool a64_vir_edge_is_plain(A64VirContext *context, uint32_t b,
     return g == vir::BLOCK_NONE || !context->allocation->edge[g].count;
 }
 } // namespace codegen
+
+} // extern "C++"

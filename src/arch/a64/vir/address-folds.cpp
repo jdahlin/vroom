@@ -1,7 +1,16 @@
 /* arm64 lowering of VIR: folding an address or an index chain into the instruction that uses it. */
+module;
 
+#include <stdint.h>
 #include "common/literal.h"
-#include "lowering-internal.h"
+
+module codegen;
+
+import :internal;
+import :a64_lowering;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -10,7 +19,7 @@ namespace codegen
  * there unless an edit before it writes it).  Or an add, whose sum an i2p makes the
  * address: nothing reads provenance here, and the i2p itself has no code and no use
  * (function.cpp: its users read its operand). */
-VPRIV bool a64_vir_pointer_fold(A64VirContext *context, uint32_t b, uint32_t i)
+bool a64_vir_pointer_fold(A64VirContext *context, uint32_t b, uint32_t i)
 {
     const vir::Function *f = context->function;
     const uint32_t end = f->blocks[b].first + f->blocks[b].insn_count;
@@ -63,8 +72,8 @@ enum { A64VirChainMem = 1, A64VirChainExt, A64VirChainLsl, A64VirChainMaddl };
  *   A64_VIR_CHAIN_MADDL a + ext.4s/4u x * K (a ptradd or add): smaddl/umaddl with K in a register.
  * The skipped instructions write no register, so x and a are still where they were when no
  * allocator edit comes in between.  x->first: the chain's first instruction, x->xv: x. */
-VPRIV bool a64_vir_chain_info_get(const A64VirContext *context, uint32_t b,
-                                  uint32_t c, A64VirChain *x)
+bool a64_vir_chain_info_get(const A64VirContext *context, uint32_t b,
+                            uint32_t c, A64VirChain *x)
 {
     const vir::Function *f = context->function;
     const vir::Block *k = &f->blocks[b];
@@ -228,8 +237,8 @@ static void a64_vir_chain_consumer_act(A64VirContext *context, uint32_t c,
  * is handled (nothing to emit, or the consumer's folded form).  Decided at the chain's first
  * instruction, where the index's register is known: between it and the consumer only remats and
  * reloads into other registers (a constant operand, the base), none before the load or store */
-VPRIV bool a64_vir_chain_fold(A64VirContext *context, uint32_t b, uint32_t i,
-                              uint8_t res)
+bool a64_vir_chain_fold(A64VirContext *context, uint32_t b, uint32_t i,
+                        uint8_t res)
 {
     const vir::Function *f = context->function;
     A64VirChain x;
@@ -282,3 +291,5 @@ VPRIV bool a64_vir_chain_fold(A64VirContext *context, uint32_t b, uint32_t i,
     return false;
 }
 } // namespace codegen
+
+} // extern "C++"

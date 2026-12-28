@@ -7,15 +7,21 @@
  * 128 bits so that extreme 64-bit case values cannot overflow.  No allocation and no AST walk.
  * Called by the shared walker (walk/statement.c) and by arm64's statement lowering.
  */
+module;
+
 #include <algorithm>
-#include "common/keep-extremum.h"
-#include "../codegen-internal.h"
-#include "common/span.h"
+#include <stdint.h>
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
-VPRIV int em_switch_strategy(uint32_t n, I128 lo, I128 hi, bool ranges,
-                             bool tables)
+int em_switch_strategy(uint32_t n, I128 lo, I128 hi, bool ranges, bool tables)
 {
     /* Compare in unsigned 128 bits: even extreme signed/unsigned 64-bit
 	 * endpoints cannot overflow. A table remains bounded to 65536 entries. */
@@ -38,8 +44,7 @@ static I128 em_switch_normalize(I128 v, unsigned bits, bool sg)
     return static_cast<I128>(u);
 }
 
-VPRIV bool em_switch_prepare(EmSwitchCase *cases, uint32_t n, unsigned bits,
-                             bool sg)
+bool em_switch_prepare(EmSwitchCase *cases, uint32_t n, unsigned bits, bool sg)
 {
     for (auto &entry : common::vspan(cases, n)) {
         entry.lo = em_switch_normalize(entry.lo, bits, sg);
@@ -57,9 +62,8 @@ VPRIV bool em_switch_prepare(EmSwitchCase *cases, uint32_t n, unsigned bits,
     return true;
 }
 
-VPRIV bool em_switch_bitset_plan(cc::Unit *c, uint32_t body, uint32_t nlabels,
-                                 unsigned bits, bool sg,
-                                 EmSwitchBitsetRecipe *out)
+bool em_switch_bitset_plan(cc::Unit *c, uint32_t body, uint32_t nlabels,
+                           unsigned bits, bool sg, EmSwitchBitsetRecipe *out)
 {
     const cc::Node *b = &c->nodes[body];
     EmSwitchBitsetRecipe r = {.lo = 0};
@@ -147,3 +151,5 @@ VPRIV bool em_switch_bitset_plan(cc::Unit *c, uint32_t body, uint32_t nlabels,
     return true;
 }
 } // namespace codegen
+
+} // extern "C++"

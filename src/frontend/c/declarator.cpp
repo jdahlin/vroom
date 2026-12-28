@@ -29,8 +29,8 @@ declarator_vector_attribute_apply(cc::Context *c, cc::AstQualifiedType t,
                   (cc::AstTypeFlagVla | cc::AstTypeFlagIncomplete)))
                 outer.size = cc::type_size(c, outer.base) * outer.n;
         }
-        return AST_QUALIFIED_TYPE(cc::type_intern(c, &outer),
-                                  AST_QUALIFIED_TYPE_QUALIFIERS(t));
+        return cc::ast_qualified_type(cc::type_intern(c, &outer),
+                                      cc::ast_type_qualifiers(t));
     }
     if (cc::type_is_bitint(c, t)) {
         cc::report_error(
@@ -47,8 +47,8 @@ declarator_vector_attribute_apply(cc::Context *c, cc::AstQualifiedType t,
     }
     /* (the element's qualifiers are not the vector's: clang assigns to a vector of const short, and libc++'s
 	   __simd_vector<const char16_t, N> is one) */
-    return AST_QUALIFIED_TYPE(
-        AST_QUALIFIED_TYPE_INDEX(cc::type_vector(c, t, size)), 0);
+    return cc::ast_qualified_type(
+        cc::ast_type_index(cc::type_vector(c, t, size)), 0);
 }
 
 /* false when the list did not end in its ')' (the declaration is invalid, clang) */
@@ -209,16 +209,15 @@ static bool declarator_parameter_list_parse(cc::Context *c,
                     AST_TYPE(c, t)->n &&
                     cc::expression_has_side_effects(c, AST_TYPE(c, t)->n))
                     vsize = AST_TYPE(c, t)->n;
-                t = AST_QUALIFIED_TYPE(
-                    AST_QUALIFIED_TYPE_INDEX(
-                        cc::type_pointer(c, AST_TYPE(c, t)->base)),
-                    q);
+                t = cc::ast_qualified_type(cc::ast_type_index(cc::type_pointer(
+                                               c, AST_TYPE(c, t)->base)),
+                                           q);
             } else if (pk == cc::AstTypeFunction) {
                 t = cc::type_pointer(c, t);
             } else if (pk == cc::AstTypeVoid) [[unlikely]] {
                 if (!d.name && ptys.empty() &&
                     !cc::token_is(c, lex::LexTokenComma) &&
-                    !AST_QUALIFIED_TYPE_QUALIFIERS(t))
+                    !cc::ast_type_qualifiers(t))
                     break; /* "(void void)" after its error, "(void;": still no parameters */
                 /* "(int a, void)", "(void x)": clang's errors (where the name would be);
 				   the parameter is invalid */
@@ -669,11 +668,11 @@ CC_PRIVATE cc::AstQualifiedType declarator_apply(cc::Context *c,
                                .size = CC_PTRSIZE(c),
                                .base = t};
 
-                t = AST_QUALIFIED_TYPE(cc::type_intern(c, &b),
-                                       o->q & cc::AstQualifierMask);
+                t = cc::ast_qualified_type(cc::type_intern(c, &b),
+                                           o->q & cc::AstQualifierMask);
             } else {
-                t = AST_QUALIFIED_TYPE(
-                    AST_QUALIFIED_TYPE_INDEX(cc::type_pointer(c, t)),
+                t = cc::ast_qualified_type(
+                    cc::ast_type_index(cc::type_pointer(c, t)),
                     o->q & cc::AstQualifierMask);
             }
             if (o->q & cc::CcDeclaratorQualifierAtomic) /* AST_TYPE *_Atomic */
@@ -726,7 +725,7 @@ CC_PRIVATE cc::AstQualifiedType declarator_apply(cc::Context *c,
                 cc::report_error(
                     c, cc::tok(c)->loc, "function cannot return %s type",
                     cc::type_is_array(c, t) ? "array" : "function");
-            t = cc::type_function(c, AST_QUALIFIED_TYPE_UNQUALIFIED(t),
+            t = cc::type_function(c, cc::ast_type_unqualified(t),
                                   &c->lists[o->a], o->b, o->fl);
             break;
         }
@@ -763,8 +762,8 @@ CC_PRIVATE cc::AstQualifiedType type_name_parse(cc::Context *c)
         if (vs)
             t = cc::declarator_vector_attribute_apply(c, t, vs, d.loc);
     }
-    if (ds.tdef && AST_QUALIFIED_TYPE_UNQUALIFIED(t) ==
-                       AST_QUALIFIED_TYPE_UNQUALIFIED(ds.ty)) {
+    if (ds.tdef &&
+        cc::ast_type_unqualified(t) == cc::ast_type_unqualified(ds.ty)) {
         c->tn_tdef = ds.tdef;
     } else {
         c->tn_tdef = 0;

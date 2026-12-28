@@ -1,7 +1,7 @@
 /*
  * cplusplus-internal.h: what the files of the C++ front end share.
  *
- * Each file compiles alone; a helper one file defines for another is VPRIV (extern).
+ * Each file compiles alone; a helper one file defines for another is (extern).
  */
 #ifndef VCC_CPLUSPLUS_INTERNAL_H
 #define VCC_CPLUSPLUS_INTERNAL_H
@@ -83,7 +83,7 @@ struct Lexer::PpNumberAnalysis {
     bool error = false;
 };
 
-VPRIV bool is_valid_ud_suffix(const ImplementationDefinedBehavior &b,
+bool is_valid_ud_suffix(const ImplementationDefinedBehavior &b,
                               const char *s, size_t n);
 
 /* ---- [lex.ccon], [lex.string] ----------------------------------------- */
@@ -98,7 +98,7 @@ struct Lexer::CChar {
     bool error = false;
 };
 
-VPRIV uint32_t largest_code_unit(const ImplementationDefinedBehavior &b,
+uint32_t largest_code_unit(const ImplementationDefinedBehavior &b,
                                  EncodingPrefix prefix);
 
 /* ---- [lex.charset] ----------------------------------------------------- */
@@ -107,11 +107,11 @@ struct CodePointRange {
     uint32_t first, last;
 };
 
-VPRIV bool code_point_in(const CodePointRange *ranges, size_t count,
+bool code_point_in(const CodePointRange *ranges, size_t count,
                          uint32_t code_point);
 /* UTF-8, the encoding this implementation reads physical source files in
    ([lex.phases]/1.1): the length of the sequence at bytes (0: not UTF-8) */
-VPRIV uint32_t decode_utf8(const unsigned char *bytes, uint32_t available,
+uint32_t decode_utf8(const unsigned char *bytes, uint32_t available,
                            uint32_t *code_point);
 
 /* ---- [lex.name] -------------------------------------------------------- */
@@ -138,35 +138,35 @@ constexpr bool is_white_space_character(unsigned char c)
 using lex::code_point_of_unicode_name;
 /* the length of the universal-character-name at s[i] of n characters, and its
    code point; 0: none, or of no character */
-VPRIV size_t universal_character_name(const char *s, size_t n, size_t i,
+size_t universal_character_name(const char *s, size_t n, size_t i,
                                       uint32_t *c);
-VPRIV size_t format_code_point(uint32_t code_point, char out[12]);
+size_t format_code_point(uint32_t code_point, char out[12]);
 /* clang's extension: white space other than [lex.charset]/1's (U+00A0 ...) */
-VPRIV bool is_unicode_white_space(uint32_t code_point);
+bool is_unicode_white_space(uint32_t code_point);
 /* [ext:gnu_asm_labels] the general register a local register variable's
    asm label names (ext/gnu/register-names.cpp): its number, or one of
    these */
 constexpr int gnu_register_unknown = -1;
 constexpr int gnu_register_other = -2;
 constexpr int gnu_register_foreign = -3;
-VPRIV int gnu_register_variable_number(bool x64, const char *name,
+int gnu_register_variable_number(bool x64, const char *name,
                                        size_t length);
 
 /* ---- [lex.operators] --------------------------------------------------- */
 
-VPRIV const char *preprocessing_op_or_punc_clang_name(PreprocessingOpOrPunc op);
+const char *preprocessing_op_or_punc_clang_name(PreprocessingOpOrPunc op);
 
 /* ---- [lex.key] --------------------------------------------------------- */
 
 /* the keyword table index of a spelling in this edition and mode, or -1 */
-VPRIV int lookup_keyword(const ImplementationDefinedBehavior &behavior,
+int lookup_keyword(const ImplementationDefinedBehavior &behavior,
                          const char *spelling, size_t length);
-VPRIV const char *keyword_clang_name(int keyword);
+const char *keyword_clang_name(int keyword);
 /* the keyword table: its size, and an entry's spelling */
-VPRIV int keyword_table_size();
-VPRIV int keyword_of_spelling(const char *spelling);
+int keyword_table_size();
+int keyword_of_spelling(const char *spelling);
 /* [lex.key]/2: and, or, ...: the operator they stand for */
-VPRIV bool keyword_is_alternative_representation(int keyword,
+bool keyword_is_alternative_representation(int keyword,
                                                  PreprocessingOpOrPunc *op);
 
 /* ---- [cpp] ------------------------------------------------------------ */
@@ -196,35 +196,35 @@ inline bool is_string_literal(const PreprocessingToken &t)
 }
 
 /* whether a token is the identifier word */
-VPRIV bool spelled_as(const SourceFiles &files, const PreprocessingToken &t,
+bool spelled_as(const SourceFiles &files, const PreprocessingToken &t,
                       const char *word);
 /* a spelling's identifier, the hash the table keys on */
-VPRIV uint32_t hash_spelling(const char *s, size_t n);
+uint32_t hash_spelling(const char *s, size_t n);
 
 /* [cpp.cond]/6: __has_cpp_attribute's value of an attribute-token (0: none) */
-VPRIV int64_t cpp_attribute_value(const ImplementationDefinedBehavior &b,
+int64_t cpp_attribute_value(const ImplementationDefinedBehavior &b,
                                   const char *scope, size_t scope_length,
                                   const char *name, size_t name_length);
 /* [ext.clang]: clang's __has_feature (extension false) and __has_extension */
-VPRIV bool has_feature(const ImplementationDefinedBehavior &b, const char *name,
+bool has_feature(const ImplementationDefinedBehavior &b, const char *name,
                        size_t length, bool extension);
 /* ... whether clang has the GNU attribute, also where __has_attribute's
    answer is no because vcc lacks it on the target */
-VPRIV bool gnu_attribute_known_to_clang(const ImplementationDefinedBehavior &b,
+bool gnu_attribute_known_to_clang(const ImplementationDefinedBehavior &b,
                                         const char *name, size_t length);
-VPRIV int64_t has_gnu_attribute(const ImplementationDefinedBehavior &b,
+int64_t has_gnu_attribute(const ImplementationDefinedBehavior &b,
                                 const char *name, size_t length);
-VPRIV int64_t clang_cpp_attribute_value(const ImplementationDefinedBehavior &b,
+int64_t clang_cpp_attribute_value(const ImplementationDefinedBehavior &b,
                                         const char *operand, size_t length,
                                         bool c_attribute);
-VPRIV int64_t clang_declspec_attribute_value(
+int64_t clang_declspec_attribute_value(
     const ImplementationDefinedBehavior &b, const char *name, size_t length);
-VPRIV int64_t has_builtin(const ImplementationDefinedBehavior &b,
+int64_t has_builtin(const ImplementationDefinedBehavior &b,
                           const char *name, size_t length);
 /* whether clang has a builtin (function, type trait or keyword) of this
    name, by clang's own __has_builtin answers (this front end's not
    counted) */
-VPRIV bool clang_has_builtin(const ImplementationDefinedBehavior &b,
+bool clang_has_builtin(const ImplementationDefinedBehavior &b,
                              const char *name, size_t length);
 
 /* ---- parse ------------------------------------------------------------- */
@@ -232,15 +232,15 @@ VPRIV bool clang_has_builtin(const ImplementationDefinedBehavior &b,
 /* whether the attribute of this spelling (with or without its __) has a
    meaning, and whether that is more than the standard syntax's rules give
    (ext/gnu/attribute-rules.cpp) */
-VPRIV bool gnu_attribute_has_rule(const char *name, size_t length);
-VPRIV bool gnu_attribute_rule_has_effect(const char *name, size_t length);
+bool gnu_attribute_has_rule(const char *name, size_t length);
+bool gnu_attribute_rule_has_effect(const char *name, size_t length);
 /* [ext.gnu] the attribute-specifier-seq at n is GCC's __attribute__ alone */
-VPRIV bool only_gnu_attributes(const SyntaxTree &tree, NodeIndex n);
+bool only_gnu_attributes(const SyntaxTree &tree, NodeIndex n);
 /* ... has one of GCC's */
-VPRIV bool has_gnu_attribute(const SyntaxTree &tree, NodeIndex n);
+bool has_gnu_attribute(const SyntaxTree &tree, NodeIndex n);
 
 /* [dcl.type.simple]: the simple-type-specifiers that are one keyword */
-VPRIV bool is_simple_type_keyword(StandardKeyword k);
+bool is_simple_type_keyword(StandardKeyword k);
 
 /* what is between the '(' just consumed and its ')' outside other
    brackets: how many ';' (an init-statement ends with one), and whether a
@@ -250,7 +250,7 @@ struct ParenthesizedParts {
     unsigned semicolons = 0;
     bool range_colon = false;
 };
-VPRIV ParenthesizedParts scan_parenthesized(Parser &p);
+ParenthesizedParts scan_parenthesized(Parser &p);
 
 /* RAII: a declarative region of kind in declared_names for as long as the
    object lives; the region that was current is current again after it */

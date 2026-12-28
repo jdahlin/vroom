@@ -102,18 +102,17 @@ static void instrument_returns(cc::Context *c, uint32_t fn, uint32_t st)
             if (!pre) {
                 uint32_t s = cc::symbol_new(
                     c, cc::AstSymbolVariable, 0,
-                    AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(e)->ty), x->loc);
+                    cc::ast_type_unqualified(AST_NODE(e)->ty), x->loc);
 
                 c->syms[s].sc = cc::AstStorageAuto;
-                t = cc::node_new(
-                    c, cc::AstNodeVariable,
-                    AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(e)->ty), x->loc);
+                t = cc::node_new(c, cc::AstNodeVariable,
+                                 cc::ast_type_unqualified(AST_NODE(e)->ty),
+                                 x->loc);
                 AST_NODE(t)->a = s;
                 AST_NODE(t)->flags = cc::AstNodeFlagLvalue;
                 pre = cc::node_new_operands(
                     c, cc::AstNodeAssign,
-                    AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(e)->ty), x->loc, t,
-                    e);
+                    cc::ast_type_unqualified(AST_NODE(e)->ty), x->loc, t, e);
             }
             AST_NODE(st)->a = cc::node_new_operands(
                 c, cc::AstNodeComma, AST_NODE(t)->ty, x->loc, pre,

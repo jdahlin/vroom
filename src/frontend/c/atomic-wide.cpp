@@ -83,7 +83,7 @@ static uint32_t atomic_wide_value_save(cc::Context *c, cc::IdList *body,
                                        uint32_t n, uint32_t loc)
 {
     cc::AstQualifiedType t =
-        AST_QUALIFIED_TYPE_UNQUALIFIED(cc::type_unatomic(c, AST_NODE(n)->ty));
+        cc::ast_type_unqualified(cc::type_unatomic(c, AST_NODE(n)->ty));
     uint32_t s = cc::symbol_new(c, cc::AstSymbolVariable, 0, t, loc);
     c->syms[s].sc = cc::AstStorageAuto;
     uint32_t v = cc::node_new(c, cc::AstNodeVariable, t, loc);
@@ -100,7 +100,7 @@ static uint32_t atomic_wide_buffer_new(cc::Context *c, cc::IdList *body,
                                        cc::AstQualifiedType t, uint32_t loc)
 {
     cc::AstQualifiedType plain =
-        AST_QUALIFIED_TYPE_UNQUALIFIED(cc::type_unatomic(c, t));
+        cc::ast_type_unqualified(cc::type_unatomic(c, t));
     cc::AstQualifiedType storage =
         cc::type_array(c, cc::type_basic(cc::AstTypeUint128),
                        (cc::type_size(c, t) + 15) / 16, 0);
@@ -159,8 +159,8 @@ CC_PRIVATE uint32_t atomic_wide_load_build(cc::Context *c, uint32_t n)
 {
     uint32_t loc = AST_NODE(n)->loc;
     cc::AstQualifiedType t = AST_NODE(n)->ty,
-                         plain = AST_QUALIFIED_TYPE_UNQUALIFIED(
-                             cc::type_unatomic(c, t));
+                         plain =
+                             cc::ast_type_unqualified(cc::type_unatomic(c, t));
     cc::IdList body, args;
     cc::id_list_init(c, &body);
     cc::id_list_init(c, &args);
@@ -187,8 +187,8 @@ CC_PRIVATE uint32_t atomic_wide_assignment_build(cc::Context *c, uint32_t lhs,
                                                  bool post, uint32_t loc)
 {
     cc::AstQualifiedType t = AST_NODE(lhs)->ty,
-                         plain = AST_QUALIFIED_TYPE_UNQUALIFIED(
-                             cc::type_unatomic(c, t));
+                         plain =
+                             cc::ast_type_unqualified(cc::type_unatomic(c, t));
     bool incdec = !rhs;
     cc::IdList body, args;
     cc::id_list_init(c, &body);
@@ -315,7 +315,7 @@ CC_PRIVATE uint32_t atomic_wide_builtin_build(cc::Context *c, int id,
                 c, &body, cc::type_basic(cc::AstTypeBool), cas, loc);
         cc::atomic_wide_statement_append(c, &body, cas, loc);
         return cc::atomic_wide_statement_expression_finish(
-            c, &body, AST_QUALIFIED_TYPE_UNQUALIFIED(cc::type_unatomic(c, t)),
+            c, &body, cc::ast_type_unqualified(cc::type_unatomic(c, t)),
             cc::node_rvalue(c, expected), loc);
     }
     if (id >= cc::CcBuiltinAtomicFetchAdd &&
@@ -383,7 +383,7 @@ CC_PRIVATE uint32_t atomic_wide_builtin_build(cc::Context *c, int id,
                                                        loc, update, 0, 0),
                                      0));
         return cc::atomic_wide_statement_expression_finish(
-            c, &body, AST_QUALIFIED_TYPE_UNQUALIFIED(cc::type_unatomic(c, t)),
+            c, &body, cc::ast_type_unqualified(cc::type_unatomic(c, t)),
             cc::node_rvalue(c, post ? old : desired), loc);
     }
     uint32_t tmp = 0, result = 0, expected = 0, expected_lvalue = 0;
@@ -433,7 +433,7 @@ CC_PRIVATE uint32_t atomic_wide_builtin_build(cc::Context *c, int id,
         expected_lvalue = cc::dereference_build(
             c,
             cc::cast_insert(c, a[1],
-                            cc::type_pointer(c, AST_QUALIFIED_TYPE_UNQUALIFIED(
+                            cc::type_pointer(c, cc::ast_type_unqualified(
                                                     cc::type_unatomic(c, t))),
                             cc::AstCastNop),
             loc);
@@ -475,7 +475,7 @@ CC_PRIVATE uint32_t atomic_wide_builtin_build(cc::Context *c, int id,
             c, &body, AST_NODE(call)->ty, call, loc);
     cc::atomic_wide_statement_append(c, &body, call, loc);
     return cc::atomic_wide_statement_expression_finish(
-        c, &body, AST_QUALIFIED_TYPE_UNQUALIFIED(cc::type_unatomic(c, t)),
+        c, &body, cc::ast_type_unqualified(cc::type_unatomic(c, t)),
         cc::node_rvalue(c, result), loc);
 }
 

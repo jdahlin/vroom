@@ -4,7 +4,9 @@
 #ifndef VCC_VIR_MODULE_H
 #define VCC_VIR_MODULE_H
 
-#ifdef __clang__
+#if defined(VCC_VIR_ALL_H)
+/* (read already) */
+#elif defined(__clang__)
 import vir;
 #else
 #include "vir/all.h"

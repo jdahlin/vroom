@@ -1,15 +1,15 @@
 /*
  * The walker's two targets: what a walker
- * template calls through its `Target` parameter: the VIR builder.  Included by walk.h.
+ * template calls through its `Target` parameter: the VIR builder.  Included by walk.cppm.
  */
 #ifndef VCC_CODEGEN_WALK_TARGET_H
 #define VCC_CODEGEN_WALK_TARGET_H
 namespace codegen
 {
 /* __builtin_flt_rounds, the call n */
-VPRIV CodegenValue virbuild_flt_rounds(CodegenContext *e, uint32_t n);
+CodegenValue virbuild_flt_rounds(CodegenContext *e, uint32_t n);
 /* arm64's hint and barrier builtins: the instruction word */
-VPRIV void virbuild_hint(CodegenContext *e, uint32_t word);
+void virbuild_hint(CodegenContext *e, uint32_t word);
 
 struct VirbuildWalkTarget {
     static constexpr auto op_un = &virbuild_un;

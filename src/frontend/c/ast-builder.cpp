@@ -189,7 +189,7 @@ cc::AstQualifiedType ast_builder_type_ext_vector(cc::Unit *unit,
         if (CC_X86_64(c))
             v.align = static_cast<uint32_t>(size);
     }
-    return AST_QUALIFIED_TYPE(cc::type_intern(c, &v), 0);
+    return cc::ast_qualified_type(cc::type_intern(c, &v), 0);
 }
 
 cc::AstQualifiedType ast_builder_type_vector(cc::Unit *unit,
@@ -245,7 +245,7 @@ cc::AstQualifiedType ast_builder_type_va_list(cc::Unit *unit)
 cc::AstQualifiedType ast_builder_type_va_list_tag(cc::Unit *unit)
 {
     cc::Context *c = cc::context_of(unit);
-    return AST_QUALIFIED_TYPE(c->types.tags[c->valist_tag].ty, 0);
+    return cc::ast_qualified_type(c->types.tags[c->valist_tag].ty, 0);
 }
 
 uint64_t ast_builder_type_size(cc::Unit *unit, cc::AstQualifiedType t)
@@ -262,7 +262,7 @@ cc::AstQualifiedType ast_builder_type_record(cc::Unit *unit, const char *name,
         cc::tag_new(c, is_union ? cc::AstTypeUnion : cc::AstTypeStruct,
                     ast_builder_identifier(c, name, length), 0);
 
-    return AST_QUALIFIED_TYPE(c->types.tags[ti].ty, 0);
+    return cc::ast_qualified_type(c->types.tags[ti].ty, 0);
 }
 
 void ast_builder_type_record_complete(
@@ -529,7 +529,7 @@ cc::AstQualifiedType ast_builder_type_debug_enum(
     cc::Context *c = cc::context_of(unit);
     uint32_t ti = cc::tag_new(c, cc::AstTypeEnum, 0, 0);
     cc::Tag *r = &c->types.tags[ti];
-    cc::AstQualifiedType t = AST_QUALIFIED_TYPE(r->ty, 0);
+    cc::AstQualifiedType t = cc::ast_qualified_type(r->ty, 0);
 
     AST_TYPE(c, t)->base = underlying;
     AST_TYPE(c, t)->size = AST_TYPE(c, underlying)->size;
@@ -1160,7 +1160,7 @@ CC_PRIVATE uint32_t library_call_build(cc::Context *c, const char *name,
 
     AST_NODE(fn)->a = s;
     cc::AstQualifiedType result =
-        AST_QUALIFIED_TYPE_UNQUALIFIED(AST_TYPE(c, ft)->base);
+        cc::ast_type_unqualified(AST_TYPE(c, ft)->base);
     uint32_t call = cc::node_new(c, cc::AstNodeCall, result, loc);
 
     AST_NODE(call)->a = cc::conversion_decay(c, fn);
@@ -1382,7 +1382,7 @@ bool ast_builder_exceptions_enabled(cc::Unit *unit)
 
 bool ast_builder_has_byte_shuffle(cc::Unit *unit, uint32_t s)
 {
-    return PP_IS_X86_64(unit->o->target) &&
+    return pp::target_is_x86_64(unit->o->target) &&
            x86_feature_has(cc::x86_features_get(unit, s), X86_FEATURE_SSSE3);
 }
 
@@ -1394,7 +1394,7 @@ bool ast_builder_has_wasm_feature(const cc::Unit *unit, uint32_t feature)
 
 uint32_t ast_builder_vector_bytes(cc::Unit *unit, uint32_t s)
 {
-    if (!PP_IS_X86_64(unit->o->target))
+    if (!pp::target_is_x86_64(unit->o->target))
         return 16;
     X86Features features = cc::x86_features_get(unit, s);
     if (x86_feature_has(features, X86_FEATURE_AVX512F))
@@ -1406,7 +1406,7 @@ uint32_t ast_builder_vector_bytes(cc::Unit *unit, uint32_t s)
 
 uint32_t ast_builder_integer_vector_bytes(cc::Unit *unit, uint32_t s)
 {
-    if (!PP_IS_X86_64(unit->o->target))
+    if (!pp::target_is_x86_64(unit->o->target))
         return 16;
     X86Features features = cc::x86_features_get(unit, s);
     if (x86_feature_has(features, X86_FEATURE_AVX512BW))

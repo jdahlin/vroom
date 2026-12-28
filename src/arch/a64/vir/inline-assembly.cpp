@@ -1,16 +1,27 @@
 /* arm64 lowering of VIR: inline assembly (SPEC-vir.md 8.6, 15.10).  The
    builder fixed every register operand (codegen/vir/lower-asm.cpp, the
-   descriptors in builder.h); the allocator put the values there. */
+   descriptors in builder.cppm); the allocator put the values there. */
+module;
 
+#include <algorithm>
 #include <array>
-#include <utility>
-#include "lowering-internal.h"
-#include "port/cpu.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include "port/stack-guard.h"
+
+module codegen;
+
+import :internal;
+import :a64_lowering;
+
+extern "C++" {
+
 namespace codegen
 {
 
 /* an SVE operand's load or store (descriptor d) as text */
-VPRIV void a64_vir_sve_access(common::Buffer *rb, const char *op, uint32_t d)
+void a64_vir_sve_access(common::Buffer *rb, const char *op, uint32_t d)
 {
     common::vtext_string_append(rb, op);
     common::vtext_char_append(rb, '\t');
@@ -29,7 +40,7 @@ VPRIV void a64_vir_sve_access(common::Buffer *rb, const char *op, uint32_t d)
 
 /* a 16-byte register operand's pair (descriptor d: its first register in
    bits 27 and up) loaded or stored at its address */
-VPRIV void a64_vir_pair_access(common::Buffer *rb, const char *op, uint32_t d)
+void a64_vir_pair_access(common::Buffer *rb, const char *op, uint32_t d)
 {
     common::vtext_string_append(rb, op);
     common::vtext_char_append(rb, '\t');
@@ -88,8 +99,8 @@ static void a64_vir_flag_outputs(cc::Unit *c, common::Buffer *rb,
 
 /* an asm or asmgoto (block b's terminator: its labels the successors', the
    fallthrough a branch, as an invoke's normal edge) */
-VPRIV void a64_vir_asm_lower(A64VirContext *context, uint32_t b,
-                             const vir::Insn *in, uint8_t res)
+void a64_vir_asm_lower(A64VirContext *context, uint32_t b, const vir::Insn *in,
+                       uint8_t res)
 {
     CodegenContext *e = context->context;
     const vir::Function *f = context->function;
@@ -333,3 +344,5 @@ VPRIV void a64_vir_asm_lower(A64VirContext *context, uint32_t b,
     }
 }
 } // namespace codegen
+
+} // extern "C++"

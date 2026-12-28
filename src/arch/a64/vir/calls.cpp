@@ -1,10 +1,17 @@
 /* arm64 lowering of VIR: calls, sibling calls and parameters. */
+module;
 
 #include <algorithm>
+#include <stdint.h>
+#include "port/stack-guard.h"
 
-#include "common/attributes.h"
-#include "lowering-internal.h"
-#include "port/cpu.h"
+module codegen;
+
+import :internal;
+import :a64_lowering;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -33,8 +40,8 @@ int a64_vir_float_size_log2(vir::Type ty)
 }
 } // namespace
 
-VPRIV void a64_vir_call_lower(A64VirContext *context, uint32_t b, uint32_t i,
-                              const vir::Insn *in)
+void a64_vir_call_lower(A64VirContext *context, uint32_t b, uint32_t i,
+                        const vir::Insn *in)
 {
     CodegenContext *e = context->context;
     const vir::Function *f = context->function;
@@ -209,8 +216,8 @@ VPRIV void a64_vir_call_lower(A64VirContext *context, uint32_t b, uint32_t i,
     }
 }
 
-VPRIV void a64_vir_parameter_lower(A64VirContext *context, const vir::Insn *in,
-                                   uint8_t res)
+void a64_vir_parameter_lower(A64VirContext *context, const vir::Insn *in,
+                             uint8_t res)
 {
     CodegenContext *e = context->context;
     const vir::Function *f = context->function;
@@ -248,3 +255,5 @@ VPRIV void a64_vir_parameter_lower(A64VirContext *context, const vir::Insn *in,
     }
 }
 } // namespace codegen
+
+} // extern "C++"

@@ -105,7 +105,7 @@ bool type_specifiers_or_constexpr(Parser &p, TokenIndex first, TokenIndex end,
 }
 } // namespace
 
-VPRIV ParenthesizedParts scan_parenthesized(Parser &p)
+ParenthesizedParts scan_parenthesized(Parser &p)
 {
     ParenthesizedParts parts;
     unsigned depth = 0, conditionals = 0;

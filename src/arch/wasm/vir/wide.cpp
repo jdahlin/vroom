@@ -11,7 +11,17 @@
  * them comes back in memory whose address is the first parameter, which is
  * what clang does with __int128 and binary128.
  */
-#include "lowering-internal.h"
+module;
+
+#include <array>
+#include <stdint.h>
+
+module codegen;
+
+import :internal;
+import :wasm_lowering;
+
+extern "C++" {
 
 namespace codegen::wasm
 {
@@ -506,26 +516,26 @@ void constant(Lowering *lowering, uint32_t value)
 }
 } // namespace
 
-VPRIV bool vector_is_wide(const Lowering *lowering, vir::Type type)
+bool vector_is_wide(const Lowering *lowering, vir::Type type)
 {
     return vir::type_is_vector(type) && !type_letter(lowering, type);
 }
 
-VPRIV bool type_is_wide(const Lowering *lowering, vir::Type type)
+bool type_is_wide(const Lowering *lowering, vir::Type type)
 {
     return type == vir::Type::Multi || vector_is_wide(lowering, type);
 }
 
 /* (a result of inline assembly may be a v128) */
-VPRIV uint32_t wide_piece_offset(const Lowering *lowering, const vir::Insn *in,
-                                 uint32_t piece)
+uint32_t wide_piece_offset(const Lowering *lowering, const vir::Insn *in,
+                           uint32_t piece)
 {
     if (lowering->has_simd && in->op == vir::Op::Asm)
         return 16 * piece;
     return 8 * piece;
 }
 
-VPRIV uint32_t type_wide_bytes(vir::Type type)
+uint32_t type_wide_bytes(vir::Type type)
 {
     switch (type) {
     case vir::Type::I64x4:
@@ -537,7 +547,7 @@ VPRIV uint32_t type_wide_bytes(vir::Type type)
     }
 }
 
-VPRIV void wide_address_push(Lowering *lowering, uint32_t value)
+void wide_address_push(Lowering *lowering, uint32_t value)
 {
     base_push(lowering);
     address_constant(lowering, static_cast<int64_t>(place(lowering, value)));
@@ -546,7 +556,7 @@ VPRIV void wide_address_push(Lowering *lowering, uint32_t value)
 }
 
 /* word `word` of the wide value, an i64 */
-VPRIV void wide_word_push(Lowering *lowering, uint32_t value, uint32_t word)
+void wide_word_push(Lowering *lowering, uint32_t value, uint32_t word)
 {
     if (type_letter(lowering, type_of(lowering, value)) == 'v') {
         value_push(lowering, value);
@@ -559,7 +569,7 @@ VPRIV void wide_word_push(Lowering *lowering, uint32_t value, uint32_t word)
 
 /* the i64 on the stack to word `word`: through the scratch local, the
    address goes below it */
-VPRIV void wide_word_pop(Lowering *lowering, uint32_t value, uint32_t word)
+void wide_word_pop(Lowering *lowering, uint32_t value, uint32_t word)
 {
     line_unsigned(lowering, "local.set", lowering->scratch_local);
     base_push(lowering);
@@ -567,8 +577,8 @@ VPRIV void wide_word_pop(Lowering *lowering, uint32_t value, uint32_t word)
     access(lowering, "i64.store", place(lowering, value) + uint64_t{word} * 8);
 }
 
-VPRIV void wide_piece_pop(Lowering *lowering, uint32_t value, uint32_t piece,
-                          char letter)
+void wide_piece_pop(Lowering *lowering, uint32_t value, uint32_t piece,
+                    char letter)
 {
     const uint32_t at =
         wide_piece_offset(lowering, &lowering->function->insns[value], piece);
@@ -592,8 +602,8 @@ VPRIV void wide_piece_pop(Lowering *lowering, uint32_t value, uint32_t piece,
 }
 
 /* the wide value to the address in local `address` plus offset */
-VPRIV void wide_store_to(Lowering *lowering, uint32_t value,
-                         uint32_t address_local, uint64_t offset)
+void wide_store_to(Lowering *lowering, uint32_t value, uint32_t address_local,
+                   uint64_t offset)
 {
     if (type_letter(lowering, type_of(lowering, value)) == 'v') {
         line_unsigned(lowering, "local.get", address_local);
@@ -611,7 +621,7 @@ VPRIV void wide_store_to(Lowering *lowering, uint32_t value,
     }
 }
 
-VPRIV void wide_copy(Lowering *lowering, uint32_t to, uint32_t from)
+void wide_copy(Lowering *lowering, uint32_t to, uint32_t from)
 {
     const uint32_t words =
         type_wide_bytes(lowering->function->insns[to].type) / 8;
@@ -624,7 +634,7 @@ VPRIV void wide_copy(Lowering *lowering, uint32_t to, uint32_t from)
 }
 
 /* an instruction whose result or operand is a vector; false: it is none */
-VPRIV bool wide_instruction_lower(Lowering *lowering, uint32_t value)
+bool wide_instruction_lower(Lowering *lowering, uint32_t value)
 {
     const vir::Function *f = lowering->function;
     const vir::Insn *in = &f->insns[value];
@@ -783,3 +793,5 @@ VPRIV bool wide_instruction_lower(Lowering *lowering, uint32_t value)
 }
 
 } // namespace codegen::wasm
+
+} // extern "C++"

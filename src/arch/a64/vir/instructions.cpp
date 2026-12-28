@@ -1,9 +1,19 @@
 /* arm64 lowering of VIR: one instruction. */
+module;
 
-#include "common/indexed-table.h"
 #include <array>
+#include <stdint.h>
+#include <stdio.h>
+#include <utility>
 #include "common/literal.h"
-#include "lowering-internal.h"
+
+module codegen;
+
+import :internal;
+import :a64_lowering;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -182,8 +192,8 @@ static void a64_vir_indirect_branch_lower(A64VirContext *context, uint32_t b,
     }
 }
 
-VPRIV void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
-                              uint8_t res)
+void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
+                        uint8_t res)
 {
     CodegenContext *e = context->context;
     vir::Function *f = context->function;
@@ -1095,3 +1105,5 @@ VPRIV void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
     }
 }
 } // namespace codegen
+
+} // extern "C++"

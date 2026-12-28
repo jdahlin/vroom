@@ -1,9 +1,14 @@
 /* vcc code generator: AAPCS64 classification, spilling around calls */
-#include <algorithm>
-#include "common/keep-extremum.h"
+module;
 
-#include "../../../codegen/codegen-internal.h"
-#include "common/span.h"
+#include <stdint.h>
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -91,7 +96,7 @@ static int a64_abi_hfa_scan(cc::Unit *c, cc::AstQualifiedType t, int *base,
     return 0;
 }
 
-VPRIV int a64_abi_hfa_classify(cc::Unit *c, cc::AstQualifiedType t, int *n)
+int a64_abi_hfa_classify(cc::Unit *c, cc::AstQualifiedType t, int *n)
 {
     int base = 0;
     uint64_t m = 0;
@@ -108,8 +113,7 @@ VPRIV int a64_abi_hfa_classify(cc::Unit *c, cc::AstQualifiedType t, int *n)
 
 /* a homogeneous aggregate of float or double members (no vectors, no
    half or quad precision): the member size (4 or 8), else 0 */
-VPRIV int a64_abi_hfa_float_classify(cc::Unit *c, cc::AstQualifiedType t,
-                                     int *n)
+int a64_abi_hfa_float_classify(cc::Unit *c, cc::AstQualifiedType t, int *n)
 {
     int base = 0;
     uint64_t m = 0;
@@ -124,7 +128,7 @@ VPRIV int a64_abi_hfa_float_classify(cc::Unit *c, cc::AstQualifiedType t,
 /* the alignment AAPCS64 passes t by: clang's unadjusted alignment (a
  * record's fields without its own aligned(), a scalar's without a typedef's);
  * Apple's ABI takes the type's alignment */
-VPRIV uint32_t a64_abi_type_alignment(cc::Unit *c, cc::AstQualifiedType t)
+uint32_t a64_abi_type_alignment(cc::Unit *c, cc::AstQualifiedType t)
 {
     const cc::Ctype *ct = ast_type(c, t);
 
@@ -136,3 +140,5 @@ VPRIV uint32_t a64_abi_type_alignment(cc::Unit *c, cc::AstQualifiedType t)
 }
 
 } // namespace codegen
+
+} // extern "C++"

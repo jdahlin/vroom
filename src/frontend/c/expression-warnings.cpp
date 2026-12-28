@@ -569,8 +569,7 @@ CC_PRIVATE void expression_self_assign_warn(cc::Context *c, uint32_t l,
     if (AST_NODE(l)->op != cc::AstNodeVariable ||
         AST_NODE(r)->op != cc::AstNodeVariable ||
         AST_NODE(l)->a != AST_NODE(r)->a ||
-        (AST_QUALIFIED_TYPE_QUALIFIERS(AST_NODE(l)->ty) &
-         cc::AstQualifierVolatile) ||
+        (cc::ast_type_qualifiers(AST_NODE(l)->ty) & cc::AstQualifierVolatile) ||
         c->syms[AST_NODE(l)->a].kind != cc::AstSymbolVariable)
         return;
     {

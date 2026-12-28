@@ -1,15 +1,21 @@
 /* x86-64 lowering of VIR: the SysV argument registers and the fixed operands of calls, parameters, switches and block copies.
  * ms: the Microsoft convention (Windows x64; PLAN-win64.md WIN2): argument g in its position's register (rcx rdx r8 r9 or
  * xmm0-xmm3), else at 16 + 8g above the frame base (the caller's 32 bytes of shadow space below it). */
+module;
 
-#include <algorithm>
 #include <bit>
 #include <utility>
-#include "common/bytes.h"
+#include <stdint.h>
+#include "common/fail.h"
 #include "common/literal.h"
-#include "common/keep-extremum.h"
 
-#include "lowering-internal.h"
+module codegen;
+
+import :internal;
+import :x64_lowering;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -107,8 +113,7 @@ X64Argument X64Arguments::next()
     return out;
 }
 
-VPRIV void x64_vir_parameters_place(VirbuildContext *builder,
-                                    X64VirContext *context)
+void x64_vir_parameters_place(VirbuildContext *builder, X64VirContext *context)
 {
     const vir::Function *f = context->function;
     builder->lowering_parameters.resize_for_overwrite(
@@ -123,8 +128,7 @@ VPRIV void x64_vir_parameters_place(VirbuildContext *builder,
     }
 }
 
-VPRIV X64Argument x64_vir_parameter(const X64VirContext *context,
-                                    const vir::Insn *i)
+X64Argument x64_vir_parameter(const X64VirContext *context, const vir::Insn *i)
 {
     const vir::Function *f = context->function;
     if (i->a == vir::GROUP_RESULT) {
@@ -161,7 +165,7 @@ static uint8_t x64_vir_return_register(uint32_t group, uint32_t piece)
 
 /* the registers, as bits of the save masks, that hold the result: of
    preserve_most and preserve_all, which give back every other one */
-VPRIV uint32_t x64_vir_result_registers(const vir::Function *f)
+uint32_t x64_vir_result_registers(const vir::Function *f)
 {
     uint32_t group = f->extra[f->signature + 1];
     if (vir::group_kind(group) != vir::VirGroupReg)
@@ -181,9 +185,8 @@ VPRIV uint32_t x64_vir_result_registers(const vir::Function *f)
    256- or 512-bit value in one of them would come back with its upper half
    undefined.  A function with such values and a call is not offered them (a
    128-bit one still is; the call's clobbers are below) */
-VPRIV void x64_vir_ms_wide_registers_restrict(const vir::Function *f,
-                                              int vector_size, bool ms,
-                                              vir::TargetRegisters *regs)
+void x64_vir_ms_wide_registers_restrict(const vir::Function *f, int vector_size,
+                                        bool ms, vir::TargetRegisters *regs)
 {
     if (vector_size <= 16)
         return;
@@ -216,7 +219,7 @@ static void unwound_registers_clobber(vir::RegisterConstraint *x, bool windows)
    additions of integers, which are lea and have a destination of their own.) */
 /* in adds an index to a local array's address, which an access has as its operand's base
    (slot_index_fold) */
-VPRIV bool x64_vir_indexes_slot(const vir::Function *f, const vir::Insn &in)
+bool x64_vir_indexes_slot(const vir::Function *f, const vir::Insn &in)
 {
     int64_t k = 0;
 
@@ -228,9 +231,8 @@ VPRIV bool x64_vir_indexes_slot(const vir::Function *f, const vir::Insn &in)
 /* in is arithmetic on a scalar float and a constant, or a compare with one, that can read the
    constant from memory: its second operand, and of a compare the one that ucomiss reads there.
    Not 0.0, which is made with one instruction and no load */
-VPRIV bool x64_vir_reads_float_constant(const X64VirContext *target,
-                                        const vir::Function *f,
-                                        const vir::Insn &in)
+bool x64_vir_reads_float_constant(const X64VirContext *target,
+                                  const vir::Function *f, const vir::Insn &in)
 {
     constexpr uint32_t GREATER = 4, GREATER_EQUAL = 5; /* (fcmp's conditions) */
 
@@ -294,7 +296,7 @@ static bool vir_is_loaded_once(const X64VirContext *context,
 
 /* a value loaded right in front of the one operation that reads it is its second operand where the
    two commute: that one may stay in memory, and the first one's register is the result's */
-VPRIV void x64_vir_loaded_operands_exchange(const X64VirContext *context,
+void x64_vir_loaded_operands_exchange(const X64VirContext *context,
                                             vir::Function *f)
 {
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
@@ -310,7 +312,7 @@ VPRIV void x64_vir_loaded_operands_exchange(const X64VirContext *context,
     }
 }
 
-VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
+void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
                                        vir::RegisterConstraint *x, void *ctx)
 {
     const vir::Insn *i = &f->insns[v];
@@ -601,8 +603,7 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
 
 namespace x64
 {
-VPRIV bool vir_call_has_stack_arguments(const vir::Function *f,
-                                        const vir::Insn &call)
+bool vir_call_has_stack_arguments(const vir::Function *f, const vir::Insn &call)
 {
     X64Arguments arguments(f, call.b, vir::signature_is_ms(f->extra[call.b]));
     bool stacked = false;
@@ -612,8 +613,7 @@ VPRIV bool vir_call_has_stack_arguments(const vir::Function *f,
     return stacked;
 }
 
-VPRIV uint32_t vir_stack_argument_alignment(const vir::Function *f,
-                                            uint32_t sig)
+uint32_t vir_stack_argument_alignment(const vir::Function *f, uint32_t sig)
 {
     X64Arguments arguments(f, sig, false);
     while (arguments.more())
@@ -623,7 +623,7 @@ VPRIV uint32_t vir_stack_argument_alignment(const vir::Function *f,
 
 /* rdi..r9 past the named ones, then xmm0-xmm7 past them when al says vector registers
    were used (as x64_params) */
-VPRIV void vir_variadic_save_area_store(X64VirContext *context)
+void vir_variadic_save_area_store(X64VirContext *context)
 {
     CodegenContext *e = context->context;
     X64LoweringContext *x64_lowering_context = e->x64_context;
@@ -669,7 +669,7 @@ VPRIV void vir_variadic_save_area_store(X64VirContext *context)
 }
 
 /* the va_list at ap: gp_offset, fp_offset, overflow_arg_area, reg_save_area (as x64_va_start) */
-VPRIV void vir_va_start_lower(X64VirContext *context, int ap)
+void vir_va_start_lower(X64VirContext *context, int ap)
 {
     CodegenContext *e = context->context;
     X64LoweringContext *x64_lowering_context = e->x64_context;
@@ -699,3 +699,5 @@ VPRIV void vir_va_start_lower(X64VirContext *context, int ap)
 }
 } // namespace x64
 } // namespace codegen
+
+} // extern "C++"

@@ -80,12 +80,25 @@ enum {
 };
 
 using AstQualifiedType = uint32_t; /* (type index << 3) | Q_* */
-#define AST_QUALIFIED_TYPE(i, q)                                               \
-    (((cc::AstQualifiedType)(i) << 3) | (cc::AstQualifiedType)(q))
-#define AST_QUALIFIED_TYPE_INDEX(t) ((t) >> 3)
-#define AST_QUALIFIED_TYPE_QUALIFIERS(t) ((t) & cc::AstQualifierMask)
-#define AST_QUALIFIED_TYPE_UNQUALIFIED(t)                                      \
-    ((t) & ~(cc::AstQualifiedType)cc::AstQualifierMask)
+template <class Index, class Qualifiers>
+constexpr AstQualifiedType ast_qualified_type(Index index,
+                                              Qualifiers qualifiers)
+{
+    return static_cast<AstQualifiedType>(index) << 3 |
+           static_cast<AstQualifiedType>(qualifiers);
+}
+constexpr uint32_t ast_type_index(AstQualifiedType t)
+{
+    return t >> 3;
+}
+constexpr int ast_type_qualifiers(AstQualifiedType t)
+{
+    return static_cast<int>(t & AstQualifierMask);
+}
+constexpr AstQualifiedType ast_type_unqualified(AstQualifiedType t)
+{
+    return t & ~static_cast<AstQualifiedType>(AstQualifierMask);
+}
 
 enum {
     AstTypeFlagVariadic = 1,     /* function */
@@ -362,7 +375,7 @@ struct Sym {
  * (ast_builder_unit_symbols_build): the unit symbol table, one
  * entry per symbol of the unit, same numbering as c->syms.  The back end
  * reads a C++ unit's symbols here and never in c->syms, which stays the C
- * front end's.  The fields are what SymbolInfo (codegen-internal.h) reports.
+ * front end's.  The fields are what SymbolInfo (internal.cppm) reports.
  */
 struct UnitSymbol {
     uint32_t name, loc, flags, body, tdef, attrs, align;

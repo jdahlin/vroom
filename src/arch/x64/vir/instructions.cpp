@@ -1,12 +1,24 @@
 /* x86-64 lowering of VIR: one instruction. */
-#include "common/bytes.h"
-#include "common/literal.h"
-#include "common/indexed-table.h"
+module;
+
+#include <algorithm>
 #include <array>
 #include <bit>
-
-#include "lowering-internal.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <utility>
 #include "common/fail.h"
+#include "common/literal.h"
+
+module codegen;
+
+import :internal;
+import :x64_lowering;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -294,7 +306,7 @@ static uint32_t x64_vir_eh_pad_mark(X64VirContext *context, uint32_t b,
 }
 
 /* the pad's mark, before any edit of the block: the unwinder enters here, rax the exception, rdx the selector */
-VPRIV void x64_vir_landing_pad_enter(X64VirContext *context, uint32_t b)
+void x64_vir_landing_pad_enter(X64VirContext *context, uint32_t b)
 {
     x64_record_emit(context->context, X64OpEhmark)->label =
         x64_vir_eh_pad_mark(context, b, x64_vir_eh_pad_node(context, b));
@@ -1044,8 +1056,8 @@ static bool slot_index_fold(X64VirContext *context, uint32_t b, uint32_t v,
     return true;
 }
 
-VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
-                              const uint8_t *p, uint32_t n, uint8_t res)
+void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
+                        const uint8_t *p, uint32_t n, uint8_t res)
 {
     CodegenContext *e = context->context;
     const vir::Insn *i = &context->function->insns[v];
@@ -4060,3 +4072,5 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
     }
 }
 } // namespace codegen
+
+} // extern "C++"

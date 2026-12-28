@@ -1,13 +1,24 @@
 /* vcc code generator, x86-64: inline asm in AT&T syntax (for -S) */
+module;
+
 #include <array>
-#include "common/literal.h"
-#include "x64-internal.h"
-#include "common/span.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+module codegen;
+
+import :internal;
+import :x64;
+
+extern "C++" {
+
 namespace codegen
 {
 
 /* the register a clobber or register variable names (with or without %), -1 for none */
-VPRIV int x64_asm_register_find(const char *s)
+int x64_asm_register_find(const char *s)
 {
     if (*s == '%')
         s++;
@@ -198,7 +209,7 @@ static bool x64_asm_immediate_fits(int ch, I128 v)
 }
 
 /* a callee-saved register the asm uses: saved by the prologue */
-VPRIV void x64_callee_save_use(CodegenContext *e, int r)
+void x64_callee_save_use(CodegenContext *e, int r)
 {
     X64LoweringContext *context = e->x64_context;
 
@@ -216,10 +227,10 @@ VPRIV void x64_callee_save_use(CodegenContext *e, int r)
     }
 }
 
-VPRIV void x64_asm_template_append(CodegenContext *e, common::Buffer *rb,
-                                   const AstAsmStatement *a, uint32_t loc,
-                                   const X64AsmOperand *op, uint32_t nplus,
-                                   const uint32_t *labels, uint32_t serial)
+void x64_asm_template_append(CodegenContext *e, common::Buffer *rb,
+                             const AstAsmStatement *a, uint32_t loc,
+                             const X64AsmOperand *op, uint32_t nplus,
+                             const uint32_t *labels, uint32_t serial)
 {
     cc::Unit *c = e->compile_context;
     const char *tp = c->strs[a->tmpl - 1].s;
@@ -435,18 +446,18 @@ VPRIV void x64_asm_template_append(CodegenContext *e, common::Buffer *rb,
     }
 }
 
-VPRIV bool x64_asm_immediate_check(int ch, I128 v)
+bool x64_asm_immediate_check(int ch, I128 v)
 {
     return x64_asm_immediate_fits(ch, v);
 }
 
-VPRIV int x64_asm_register_lookup(const char *s)
+int x64_asm_register_lookup(const char *s)
 {
     return x64_asm_register_find(s);
 }
 
-VPRIV void x64_asm_flag_output_append(common::Buffer *rb, const char *condition,
-                                      int r)
+void x64_asm_flag_output_append(common::Buffer *rb, const char *condition,
+                                int r)
 {
     common::vtext_string_append(rb, "\n\tset");
     common::vtext_string_append(rb, condition);
@@ -458,3 +469,5 @@ VPRIV void x64_asm_flag_output_append(common::Buffer *rb, const char *condition,
     x64_asm_register_append(rb, r, 4, false);
 }
 } // namespace codegen
+
+} // extern "C++"

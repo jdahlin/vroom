@@ -40,7 +40,7 @@ static inline void pointer_void_arithmetic_check(cc::Context *c,
 static bool vector_scalar_is_ok(cc::Context *c, uint32_t s,
                                 cc::AstQualifiedType et)
 {
-    cc::AstQualifiedType st = AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(s)->ty);
+    cc::AstQualifiedType st = cc::ast_type_unqualified(AST_NODE(s)->ty);
     if (AST_TYPE_KIND(c, et) == cc::AstTypeBool)
         return cc::type_is_integer(c, st);
     cc::Value v{};
@@ -50,7 +50,7 @@ static bool vector_scalar_is_ok(cc::Context *c, uint32_t s,
     if (AST_NODE(s)->op == cc::AstNodeCast &&
         AST_NODE(s)->aux == cc::AstCastInteger && !c->span[s].e &&
         cc::type_is_integer(c, AST_NODE(AST_NODE(s)->a)->ty))
-        st = AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(AST_NODE(s)->a)->ty);
+        st = cc::ast_type_unqualified(AST_NODE(AST_NODE(s)->a)->ty);
     if (AST_TYPE_KIND(c, st) == cc::AstTypeEnum)
         st = AST_TYPE(c, st)->base;
     memset(&v, 0, sizeof v);
@@ -99,12 +99,11 @@ static bool vector_scalar_check(cc::Context *c, uint32_t s,
         !cc::type_is_arithmetic(c, AST_NODE(s)->ty) ||
         cc::vector_scalar_is_ok(c, s, AST_TYPE(c, vt)->base))
         return true;
-    cc::report_error(
-        c, loc,
-        "cannot convert between scalar type '%s' and vector type "
-        "'%s' as implicit conversion would cause truncation",
-        cc::tyname(c, AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(s)->ty)),
-        cc::tyname(c, vt));
+    cc::report_error(c, loc,
+                     "cannot convert between scalar type '%s' and vector type "
+                     "'%s' as implicit conversion would cause truncation",
+                     cc::tyname(c, cc::ast_type_unqualified(AST_NODE(s)->ty)),
+                     cc::tyname(c, vt));
     return false;
 }
 
@@ -135,7 +134,7 @@ static void swizzle_range_error(cc::Context *c, uint32_t loc,
 static uint32_t vector_swizzle_build(cc::Context *c, uint32_t n, uint32_t id,
                                      uint32_t loc)
 {
-    cc::AstQualifiedType vt = AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(n)->ty),
+    cc::AstQualifiedType vt = cc::ast_type_unqualified(AST_NODE(n)->ty),
                          et = AST_TYPE(c, vt)->base;
     int ne = AST_TYPE(c, vt)->ext;
     int k = 0;
@@ -205,13 +204,12 @@ static uint32_t vector_swizzle_build(cc::Context *c, uint32_t n, uint32_t id,
         if (ix[0] < 0)
             return cc::node_integer_new(c, 0, et, loc);
         if (AST_NODE(n)->flags & cc::AstNodeFlagLvalue)
-            b = cc::cast_insert(
-                c, cc::address_of_build(c, n, loc),
-                cc::type_pointer(
-                    c, AST_QUALIFIED_TYPE(
-                           AST_QUALIFIED_TYPE_INDEX(et),
-                           AST_QUALIFIED_TYPE_QUALIFIERS(AST_NODE(n)->ty))),
-                cc::AstCastPointerToPointer);
+            b = cc::cast_insert(c, cc::address_of_build(c, n, loc),
+                                cc::type_pointer(c, cc::ast_qualified_type(
+                                                        cc::ast_type_index(et),
+                                                        cc::ast_type_qualifiers(
+                                                            AST_NODE(n)->ty))),
+                                cc::AstCastPointerToPointer);
         else
             b = cc::cast_insert(c, cc::node_rvalue(c, n),
                                 cc::type_pointer(c, et),
@@ -235,7 +233,7 @@ static uint32_t vector_swizzle_build(cc::Context *c, uint32_t n, uint32_t id,
             p <<= 1;
         rv = *AST_TYPE(c, cc::type_vector(c, et, (uint32_t)p));
         rv.ext = static_cast<uint16_t>(k);
-        rt = AST_QUALIFIED_TYPE(cc::type_intern(c, &rv), 0);
+        rt = cc::ast_qualified_type(cc::type_intern(c, &rv), 0);
         cc::id_list_init(c, &args);
         cc::id_list_append(&args, a);
         cc::id_list_append(&args, a);
@@ -272,7 +270,7 @@ CC_PRIVATE uint32_t binary_build(cc::Context *c, int op, uint32_t l, uint32_t r,
     if (cc::type_is_vector(c, lt) || cc::type_is_vector(c, rt)) {
         /* lane-wise: two vectors of one size, or a vector and a scalar (each lane against it);
 		 * comparisons give the signed integer vector of the same lanes (-1 / 0) */
-        cc::AstQualifiedType vt = AST_QUALIFIED_TYPE_UNQUALIFIED(
+        cc::AstQualifiedType vt = cc::ast_type_unqualified(
                                  cc::type_is_vector(c, lt) ? lt : rt),
                              et = AST_TYPE(c, vt)->base;
         bool both = cc::type_is_vector(c, lt) && cc::type_is_vector(c, rt);
@@ -303,7 +301,7 @@ CC_PRIVATE uint32_t binary_build(cc::Context *c, int op, uint32_t l, uint32_t r,
             l = cc::conversion_apply(c, l, vt);
             cc::AstQualifiedType selected = 0;
             if (both && shift) {
-                selected = AST_QUALIFIED_TYPE_UNQUALIFIED(rt);
+                selected = cc::ast_type_unqualified(rt);
             } else {
                 selected = vt;
             }
@@ -383,7 +381,7 @@ CC_PRIVATE uint32_t assignment_build(cc::Context *c, int op, uint32_t l,
                                      uint32_t r, uint32_t loc)
 {
     cc::AstQualifiedType lt =
-        AST_QUALIFIED_TYPE_UNQUALIFIED(cc::type_unatomic(c, AST_NODE(l)->ty));
+        cc::ast_type_unqualified(cc::type_unatomic(c, AST_NODE(l)->ty));
     uint32_t n = 0;
 
     if (!cc::node_require_lvalue(c, l, loc)) [[unlikely]]
@@ -438,13 +436,13 @@ CC_PRIVATE uint32_t assignment_build(cc::Context *c, int op, uint32_t l,
             else if (!cc::type_is_vector(c, rt) &&
                      op != lex::LexTokenLessLess &&
                      op != lex::LexTokenGreaterGreater)
-                cc::vector_scalar_check(
-                    c, r, AST_QUALIFIED_TYPE_UNQUALIFIED(lt), loc);
+                cc::vector_scalar_check(c, r, cc::ast_type_unqualified(lt),
+                                        loc);
             r = cc::conversion_apply(c, r,
                                      cc::type_is_vector(c, rt)
-                                         ? AST_QUALIFIED_TYPE_UNQUALIFIED(lt)
+                                         ? cc::ast_type_unqualified(lt)
                                          : AST_TYPE(c, lt)->base);
-            pt = AST_QUALIFIED_TYPE_UNQUALIFIED(lt);
+            pt = cc::ast_type_unqualified(lt);
         } else if (op == lex::LexTokenLessLess ||
                    op == lex::LexTokenGreaterGreater) {
             /* computation type is the promoted lhs */
@@ -521,8 +519,7 @@ CC_PRIVATE uint32_t conditional_build(cc::Context *c, uint32_t cond, uint32_t a,
     } else if (cc::type_is_pointer(c, at) && cc::type_is_pointer(c, bt)) {
         cc::AstQualifiedType pa = AST_TYPE(c, at)->base,
                              pb = AST_TYPE(c, bt)->base;
-        int q = AST_QUALIFIED_TYPE_QUALIFIERS(pa) |
-                AST_QUALIFIED_TYPE_QUALIFIERS(pb);
+        int q = cc::ast_type_qualifiers(pa) | cc::ast_type_qualifiers(pb);
 
         if (cc::expression_is_null_pointer_constant(c, rb) &&
             !cc::expression_is_null_pointer_constant(c, ra))
@@ -531,16 +528,15 @@ CC_PRIVATE uint32_t conditional_build(cc::Context *c, uint32_t cond, uint32_t a,
                  !cc::expression_is_null_pointer_constant(c, rb))
             t = bt;
         else if (cc::type_is_void(c, pa) || cc::type_is_void(c, pb))
-            t = cc::type_pointer(c, AST_QUALIFIED_TYPE(cc::AstTypeVoid, q));
+            t = cc::type_pointer(c, cc::ast_qualified_type(cc::AstTypeVoid, q));
         else if (cc::type_is_compatible(c, pa, pb))
             t = cc::type_pointer(
-                c, AST_QUALIFIED_TYPE(
-                       AST_QUALIFIED_TYPE_INDEX(cc::type_composite(c, pa, pb)),
-                       q));
+                c, cc::ast_qualified_type(
+                       cc::ast_type_index(cc::type_composite(c, pa, pb)), q));
         else
             t = cc::type_pointer(
-                c, AST_QUALIFIED_TYPE(cc::AstTypeVoid,
-                                      q)); /* clang: warning, void * */
+                c, cc::ast_qualified_type(cc::AstTypeVoid,
+                                          q)); /* clang: warning, void * */
         ra = cc::conversion_apply(c, ra, t),
         rb = cc::conversion_apply(c, rb, t);
     } else if ((cc::type_is_pointer(c, at) && cc::type_is_integer(c, bt)) ||
@@ -578,7 +574,7 @@ CC_PRIVATE uint32_t conditional_build(cc::Context *c, uint32_t cond, uint32_t a,
     } else if ((cc::type_is_record(c, at) || cc::type_is_vector(c, at) ||
                 AST_TYPE_KIND(c, at) == cc::AstTypeSveBuiltin) &&
                cc::type_is_compatible(c, at, bt)) {
-        t = AST_QUALIFIED_TYPE_UNQUALIFIED(at);
+        t = cc::ast_type_unqualified(at);
     } else {
         cc::report_error(
             c, loc, "incompatible operand types in conditional expression");
@@ -669,7 +665,7 @@ static VNOINLINE uint32_t member_build_slow(cc::Context *c, uint32_t base,
         const cc::Field *f = &c->types.tags[ti].f[path[static_cast<size_t>(i)]];
         uint32_t m = cc::node_new(
             c, cc::AstNodeMember,
-            cc::type_qualify(c, f->ty, AST_QUALIFIED_TYPE_QUALIFIERS(bt)), loc);
+            cc::type_qualify(c, f->ty, cc::ast_type_qualifiers(bt)), loc);
 
         if (f->invalid) [[unlikely]]
             return cc::node_error_new(c, loc);
@@ -715,8 +711,7 @@ CC_PRIVATE uint32_t member(cc::Context *c, uint32_t base, uint32_t name,
                                               &c->attr[f->depr], f->loc);
                 m = cc::node_new(
                     c, cc::AstNodeMember,
-                    cc::type_qualify(c, f->ty,
-                                     AST_QUALIFIED_TYPE_QUALIFIERS(bt)),
+                    cc::type_qualify(c, f->ty, cc::ast_type_qualifiers(bt)),
                     loc);
 
                 AST_NODE(m)->a = base;
@@ -839,7 +834,7 @@ static uint32_t generic_selection_parse(cc::Context *c, uint32_t loc)
     c->unevaluated++;
     ctl = cc::conversion_decay(c, cc::assignment_parse(c));
     c->unevaluated--;
-    ct = AST_QUALIFIED_TYPE_UNQUALIFIED(
+    ct = cc::ast_type_unqualified(
         AST_NODE(ctl)->ty); /* lvalue conversion: no qualifiers, no promotion */
     while (cc::token_accept(c, lex::LexTokenComma)) {
         uint32_t e = 0;
@@ -867,9 +862,8 @@ static uint32_t generic_selection_parse(cc::Context *c, uint32_t loc)
                 e = cc::assignment_parse(c);
             }
             if (!chosen &&
-                cc::type_is_compatible(c, AST_QUALIFIED_TYPE_UNQUALIFIED(t),
-                                       ct) &&
-                AST_QUALIFIED_TYPE_QUALIFIERS(t) == 0) {
+                cc::type_is_compatible(c, cc::ast_type_unqualified(t), ct) &&
+                cc::ast_type_qualifiers(t) == 0) {
                 chosen = e;
                 chosen_builtin = named;
             }
@@ -924,12 +918,12 @@ static uint32_t function_name_build(cc::Context *c, uint32_t loc)
     buf[len] = 0;
     c->strs[si] =
         VCC_LITERAL(Cstr, buf, (uint32_t)len + 1, 1, lex::LexTokenString);
-    n = cc::node_new(c, cc::AstNodeString,
-                     cc::type_array(c,
-                                    AST_QUALIFIED_TYPE(cc::AstTypeChar,
-                                                       cc::AstQualifierConst),
-                                    static_cast<uint64_t>(len) + 1, 0),
-                     loc);
+    n = cc::node_new(
+        c, cc::AstNodeString,
+        cc::type_array(
+            c, cc::ast_qualified_type(cc::AstTypeChar, cc::AstQualifierConst),
+            static_cast<uint64_t>(len) + 1, 0),
+        loc);
     AST_NODE(n)->a = si;
     AST_NODE(n)->flags = cc::AstNodeFlagLvalue;
     return n;
@@ -1402,10 +1396,10 @@ CC_PRIVATE uint32_t primary_postfix_parse(cc::Context *c, uint32_t begin)
 static int overload_rank(cc::Context *c, uint32_t n, cc::AstQualifiedType p)
 {
     cc::AstQualifiedType a =
-        AST_QUALIFIED_TYPE_UNQUALIFIED(cc::canon(c, AST_NODE(n)->ty));
+        cc::ast_type_unqualified(cc::canon(c, AST_NODE(n)->ty));
     int ak = 0, pk = 0;
 
-    p = AST_QUALIFIED_TYPE_UNQUALIFIED(cc::canon(c, p));
+    p = cc::ast_type_unqualified(cc::canon(c, p));
     if (cc::type_is_array(c, a))
         a = cc::type_pointer(c, AST_TYPE(c, a)->base);
     else if (cc::type_is_function(c, a))
@@ -1417,24 +1411,22 @@ static int overload_rank(cc::Context *c, uint32_t n, cc::AstQualifiedType p)
         cc::AstQualifiedType ea = AST_TYPE(c, a)->base,
                              ep = AST_TYPE(c, p)->base;
 
-        if (cc::type_is_compatible(c, AST_QUALIFIED_TYPE_UNQUALIFIED(ea),
-                                   AST_QUALIFIED_TYPE_UNQUALIFIED(ep))) {
-            if ((AST_QUALIFIED_TYPE_QUALIFIERS(ep) &
-                 AST_QUALIFIED_TYPE_QUALIFIERS(ea)) ==
-                AST_QUALIFIED_TYPE_QUALIFIERS(ea)) {
+        if (cc::type_is_compatible(c, cc::ast_type_unqualified(ea),
+                                   cc::ast_type_unqualified(ep))) {
+            if ((cc::ast_type_qualifiers(ep) & cc::ast_type_qualifiers(ea)) ==
+                cc::ast_type_qualifiers(ea)) {
                 return 1;
             }
             return 4;
         }
         if ((cc::type_is_void(c, ea) || cc::type_is_void(c, ep)) &&
-            (AST_QUALIFIED_TYPE_QUALIFIERS(ep) &
-             AST_QUALIFIED_TYPE_QUALIFIERS(ea)) ==
-                AST_QUALIFIED_TYPE_QUALIFIERS(ea))
+            (cc::ast_type_qualifiers(ep) & cc::ast_type_qualifiers(ea)) ==
+                cc::ast_type_qualifiers(ea))
             return 3;
         return 4;
     }
     if (cc::type_is_arithmetic(c, a) && cc::type_is_arithmetic(c, p)) {
-        if (AST_QUALIFIED_TYPE_UNQUALIFIED(cc::type_promote(c, a)) == p ||
+        if (cc::ast_type_unqualified(cc::type_promote(c, a)) == p ||
             (ak == cc::AstTypeFloat && pk == cc::AstTypeDouble))
             return 2;
         return 3;
@@ -1578,10 +1570,9 @@ CC_PRIVATE VNOINLINE uint32_t postfix_operators_parse(cc::Context *c,
             if (cc::type_is_vector(c, AST_NODE(n)->ty) &&
                 (AST_NODE(n)->flags & cc::AstNodeFlagLvalue)) {
                 /* v[i]: lane i of the vector object */
-                cc::AstQualifiedType et = AST_QUALIFIED_TYPE(
-                    AST_QUALIFIED_TYPE_INDEX(
-                        AST_TYPE(c, AST_NODE(n)->ty)->base),
-                    AST_QUALIFIED_TYPE_QUALIFIERS(AST_NODE(n)->ty));
+                cc::AstQualifiedType et = cc::ast_qualified_type(
+                    cc::ast_type_index(AST_TYPE(c, AST_NODE(n)->ty)->base),
+                    cc::ast_type_qualifiers(AST_NODE(n)->ty));
 
                 n = cc::cast_insert(c, cc::address_of_build(c, n, loc),
                                     cc::type_pointer(c, et),
@@ -1763,10 +1754,10 @@ CC_PRIVATE VNOINLINE uint32_t postfix_operators_parse(cc::Context *c,
                     cc::AstTypeSveBuiltin)
                 cc::pointer_void_arithmetic_check(c, AST_NODE(n)->ty, loc,
                                                   false);
-            r = cc::node_new(c, op,
-                             AST_QUALIFIED_TYPE_UNQUALIFIED(
-                                 cc::type_unatomic(c, AST_NODE(n)->ty)),
-                             loc);
+            r = cc::node_new(
+                c, op,
+                cc::ast_type_unqualified(cc::type_unatomic(c, AST_NODE(n)->ty)),
+                loc);
             AST_NODE(r)->a = n;
             n = r;
             continue;

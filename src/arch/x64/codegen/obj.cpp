@@ -1,15 +1,27 @@
 /* x86 records -> structured assembler operands. Encoding, relocations and
  * branch relaxation belong to the existing assembler, shared with -S input. */
-#include "common/indexed-table.h"
+module;
+
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include "common/fail.h"
 #include "common/literal.h"
-#include "x64-internal.h"
 #include "../as/operand.h" /* layering: as's own */
+
+module codegen;
+
+import :internal;
+import :x64;
+
+extern "C++" {
+
 namespace codegen
 {
 
-VPRIV bool x64_record_object_prepare(CodegenContext *e, const Record *i,
-                                     Record *out)
+bool x64_record_object_prepare(CodegenContext *e, const Record *i, Record *out)
 {
     /* a ymm or zmm load, store or copy: through the assembler's text */
     if ((i->opcode == X64OpLd || i->opcode == X64OpSt ||
@@ -212,8 +224,7 @@ static int x64_encode_instruction(CodegenCommitContext *context,
     return as::x64_insn(context->assembler, mn, o, n);
 }
 
-VPRIV int x64_function_commit(CodegenCommitContext *context, const char *p,
-                              size_t n)
+int x64_function_commit(CodegenCommitContext *context, const char *p, size_t n)
 {
     uint32_t fid = *reinterpret_cast<const uint32_t *>(p);
     const auto *in = reinterpret_cast<const Record *>(p + 8);
@@ -633,3 +644,5 @@ VPRIV int x64_function_commit(CodegenCommitContext *context, const char *p,
     return 0;
 }
 } // namespace codegen
+
+} // extern "C++"

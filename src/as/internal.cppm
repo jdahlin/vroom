@@ -1,5 +1,5 @@
 /* as-internal.h: what the files of the assembler module (as/ and arch/<cpu>/as/) share: as_context,
- * its record types, the character-class and hash helpers, and the prototypes of the VPRIV functions
+ * its record types, the character-class and hash helpers, and the prototypes of the functions
  * one file defines and another calls.  Nothing outside the module includes it (the public interface
  * is include/as/as.h).
  *

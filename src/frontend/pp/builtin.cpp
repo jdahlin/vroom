@@ -329,7 +329,7 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
         if (answer >= 0)
             return answer;
     }
-    if (PP_IS_X86_64(p->options->target) ||
+    if (pp::target_is_x86_64(p->options->target) ||
         pp::target_is_wasm(
             p->options
                 ->target)) { /* its own table (gen-x86data.sh, gen-win64data.sh, gen-wasmdata.sh) */
@@ -383,7 +383,8 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
     /* The frontend also knows target builtins absent from the reference tables. */
     if (b == pp::PpBuiltinHasBuiltin && pp::builtin_known) {
         const int target = p->options->target;
-        if ((!strncmp(name, "__builtin_ia32_", 15) && !PP_IS_X86_64(target)) ||
+        if ((!strncmp(name, "__builtin_ia32_", 15) &&
+             !pp::target_is_x86_64(target)) ||
             (!strncmp(name, "__builtin_arm_", 14) &&
              target != pp::PpLinuxAarch64 && target != pp::PpDarwin) ||
             (!strncmp(name, "__builtin_wasm_", 15) &&

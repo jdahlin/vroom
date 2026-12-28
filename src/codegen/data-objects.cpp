@@ -12,17 +12,23 @@
  * statics it points to get emitted too.  Errors (an object too large, a non-constant initializer)
  * longjmp to e->bail and drop this object only.
  */
-#include "common/bytes.h"
+module;
+
 #include "port/jump.h"
 #include <algorithm>
-#include "common/keep-extremum.h"
 #include <array>
 #include <bit>
-#include "common/attributes.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 #include "common/literal.h"
-#include "codegen-internal.h"
-#include "common/softfloat.h"
-#include "common/span.h"
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -577,9 +583,9 @@ static void codegen_data_directives_append(CodegenContext *e, common::Buffer *b,
     }
 }
 
-VPRIV bool codegen_type_is_all_const(const cc::Unit *c, cc::AstQualifiedType t)
+bool codegen_type_is_all_const(const cc::Unit *c, cc::AstQualifiedType t)
 {
-    if (AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AstQualifierConst)
+    if (cc::ast_type_qualifiers(t) & cc::AstQualifierConst)
         return true;
     if (codegen_type_is_array(c, t))
         return codegen_type_is_all_const(c, ast_type(c, t)->base);
@@ -592,9 +598,9 @@ VPRIV bool codegen_type_is_all_const(const cc::Unit *c, cc::AstQualifiedType t)
    element_size bytes, initialized by integer constants (C: an initializer list; C++: the
    object's bytes without a relocation there).  Reads the AST only: no diagnostic, no reference
    noted, none of the emitter's state (VIR's passes ask through vir::SimplifyHost). */
-VPRIV bool codegen_constant_integers_read(CodegenContext *e, uint32_t s,
-                                          uint64_t first, uint64_t count,
-                                          uint64_t element_size, uint64_t *out)
+bool codegen_constant_integers_read(CodegenContext *e, uint32_t s,
+                                    uint64_t first, uint64_t count,
+                                    uint64_t element_size, uint64_t *out)
 {
     cc::Unit *c = e->compile_context;
     SymbolInfo y = SymbolInfo::of(c, s, false);
@@ -606,8 +612,8 @@ VPRIV bool codegen_constant_integers_read(CodegenContext *e, uint32_t s,
         (ast_type(c, y.type)->flags & cc::AstTypeFlagIncomplete))
         return false;
     cc::AstQualifiedType element = ast_type(c, y.type)->base;
-    unsigned qualifiers = AST_QUALIFIED_TYPE_QUALIFIERS(element) |
-                          AST_QUALIFIED_TYPE_QUALIFIERS(y.type);
+    const int qualifiers =
+        cc::ast_type_qualifiers(element) | cc::ast_type_qualifiers(y.type);
 
     if (!(qualifiers & cc::AstQualifierConst) ||
         (qualifiers & cc::AstQualifierVolatile) ||
@@ -674,7 +680,7 @@ VPRIV bool codegen_constant_integers_read(CodegenContext *e, uint32_t s,
     return true;
 }
 
-VPRIV void codegen_data_object_emit(CodegenContext *e, uint32_t s)
+void codegen_data_object_emit(CodegenContext *e, uint32_t s)
 {
     cc::Unit *c = e->compile_context;
     SymbolInfo y = SymbolInfo::of(c, s, false);
@@ -1023,7 +1029,7 @@ VPRIV void codegen_data_object_emit(CodegenContext *e, uint32_t s)
 static_assert(cc::ast_reference_string(5) ==
               reference_make(CodegenReferenceString, 5));
 
-VPRIV void codegen_string_literal_emit(CodegenContext *e, uint32_t i)
+void codegen_string_literal_emit(CodegenContext *e, uint32_t i)
 {
     cc::Unit *c = e->compile_context;
     const Cstr *s = &c->strs[i];
@@ -1159,3 +1165,5 @@ VPRIV void codegen_string_literal_emit(CodegenContext *e, uint32_t i)
     codegen_chunk_add(e, (static_cast<uint64_t>(1) << 62) | i, start);
 }
 } // namespace codegen
+
+} // extern "C++"

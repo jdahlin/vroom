@@ -1,13 +1,25 @@
 /* x86-64 lowering of VIR: register names and sizes, constants, the allocator's edits, edge copies, labels and jumps. */
+module;
 
+#include <algorithm>
 #include <array>
-#include "lowering-internal.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
 #include "common/fail.h"
-#include "vir/byte-shuffle.h"
+
+module codegen;
+
+import :internal;
+import :x64_lowering;
+
+extern "C++" {
+
 namespace codegen
 {
 
-VPRIV int x64_vir_register_number(uint8_t r)
+int x64_vir_register_number(uint8_t r)
 {
     return r == vir::VirRegisterScratch0   ? R11
            : r == vir::VirRegisterScratch1 ? Xmm15
@@ -17,7 +29,7 @@ VPRIV int x64_vir_register_number(uint8_t r)
                                        : vir::register_number(r);
 }
 
-VPRIV int x64_vir_type_size(vir::Type t)
+int x64_vir_type_size(vir::Type t)
 {
     if (vir::type_is_vector(t)) {
         return 16;
@@ -28,12 +40,12 @@ VPRIV int x64_vir_type_size(vir::Type t)
     return 8;
 }
 
-VPRIV int64_t x64_vir_constant_bits(const vir::Insn *i)
+int64_t x64_vir_constant_bits(const vir::Insn *i)
 {
     return static_cast<int64_t>(static_cast<uint64_t>(i->c) << 32 | i->b);
 }
 
-VPRIV void x64_vir_text_append(X64VirContext *context, const char *s)
+void x64_vir_text_append(X64VirContext *context, const char *s)
 {
     Record *r = x64_record_emit(context->context, X64OpRaw);
     r->offset = static_cast<int32_t>(context->context->raw.n);
@@ -46,9 +58,8 @@ VPRIV void x64_vir_text_append(X64VirContext *context, const char *s)
  * Mapping brackets emitted sites (including
  * layout duplicates), not just the allocator's static edit list. Raw records
  * deliberately stop folds: compare probes to a similarly mapped control. */
-VPRIV void vx_mark(X64VirContext *context, bool begin, unsigned bit, uint32_t b,
-                   uint32_t pos, uint32_t v, uint32_t dst, uint32_t src,
-                   uint32_t to)
+void vx_mark(X64VirContext *context, bool begin, unsigned bit, uint32_t b,
+             uint32_t pos, uint32_t v, uint32_t dst, uint32_t src, uint32_t to)
 {
     if (!context->map)
         return;
@@ -92,13 +103,13 @@ VPRIV void vx_mark(X64VirContext *context, bool begin, unsigned bit, uint32_t b,
                      : 0));
     x64_vir_text_append(context, text.data());
 }
-VPRIV void vx_probe(X64VirContext *context, unsigned bit)
+void vx_probe(X64VirContext *context, unsigned bit)
 {
     if (context->probe & (1u << bit))
         x64_vir_text_append(context, "\tnop\n");
 }
-VPRIV void x64_vir_simd_emit(X64VirContext *context, const char *op, int d,
-                             int a, int b)
+void x64_vir_simd_emit(X64VirContext *context, const char *op, int d, int a,
+                       int b)
 {
     char s[160];
 
@@ -128,8 +139,8 @@ VPRIV void x64_vir_simd_emit(X64VirContext *context, const char *op, int d,
 }
 
 /* d = a op the 16 bytes at memory */
-VPRIV void x64_vir_simd_memory_emit(X64VirContext *context, const char *op,
-                                    int d, int a, const char *memory)
+void x64_vir_simd_memory_emit(X64VirContext *context, const char *op, int d,
+                              int a, const char *memory)
 {
     std::array<char, 160> text = {};
     if (context->avx && d != a && x64_vex_three_operands(op)) {
@@ -146,8 +157,8 @@ VPRIV void x64_vir_simd_memory_emit(X64VirContext *context, const char *op,
 
 /* VIR's x86 operation: two-address, so d takes a first; a unary one reads b
    = a from there */
-VPRIV void x64_vir_x86_emit(X64VirContext *context, uint32_t code, int d, int a,
-                            int b, const char *memory)
+void x64_vir_x86_emit(X64VirContext *context, uint32_t code, int d, int a,
+                      int b, const char *memory)
 {
     const char *mnemonic = x64_x86_code_mnemonic(code);
     char op[64];
@@ -182,9 +193,8 @@ VPRIV void x64_vir_x86_emit(X64VirContext *context, uint32_t code, int d, int a,
     x64_vir_simd_emit(context, op, d, a, source);
 }
 
-VPRIV void x64_vir_x86_wide_emit(X64VirContext *context, uint32_t code, int d,
-                                 int a, int b, vir::Type type,
-                                 const char *memory)
+void x64_vir_x86_wide_emit(X64VirContext *context, uint32_t code, int d, int a,
+                           int b, vir::Type type, const char *memory)
 {
     const char *mnemonic = x64_x86_code_mnemonic(code);
     std::array<char, 128> text;
@@ -299,13 +309,13 @@ static void x64_vir_addend_add(X64VirContext *context, int d, int64_t addend)
     }
 }
 
-VPRIV bool x64_vir_is_constant_splat(const vir::Function *f, const vir::Insn *i)
+bool x64_vir_is_constant_splat(const vir::Function *f, const vir::Insn *i)
 {
     return i->op == vir::Op::Vsplat && (f->insns[i->a].op == vir::Op::Iconst ||
                                         f->insns[i->a].op == vir::Op::Fconst);
 }
 
-VPRIV bool x64_vir_is_constant_float(const vir::Function *f,
+bool x64_vir_is_constant_float(const vir::Function *f,
                                      const vir::Insn &in)
 {
     return in.op == vir::Op::Bitcast &&
@@ -371,8 +381,7 @@ constant_vector_fold(X64VirContext *context, uint32_t b, uint32_t v,
 }
 
 /* constant splat v as the memory operand of its reader (x64_vir_splat_fold) */
-VPRIV bool x64_vir_constant_splat_fold(X64VirContext *context, uint32_t b,
-                                       uint32_t v)
+bool x64_vir_constant_splat_fold(X64VirContext *context, uint32_t b, uint32_t v)
 {
     X64LoweringContext *x64 = context->context->x64_context;
     const uint64_t pattern =
@@ -398,8 +407,8 @@ VPRIV bool x64_vir_constant_splat_fold(X64VirContext *context, uint32_t b,
 
 /* The digits of the form name its operands in the order destination, second, memory: 231 adds to
    d, 213 multiplies d and adds what may be in memory, 132 multiplies d by that. */
-VPRIV void x64_vir_fma_emit(X64VirContext *context, const vir::Insn &in, int d,
-                            int a, int b, int c)
+void x64_vir_fma_emit(X64VirContext *context, const vir::Insn &in, int d, int a,
+                      int b, int c)
 {
     const bool is_product_negated = in.flags & vir::VirInsnFlagNegp;
     const char *operation = "add";
@@ -453,8 +462,8 @@ VPRIV void x64_vir_fma_emit(X64VirContext *context, const vir::Insn &in, int d,
 
 /* d = b * c + a, fused: the form that writes the register d is, and reads the operand that is in
    memory last (231: d += x * y; 213: d = d * x + y; 132: d = d * y + x) */
-VPRIV void x64_vir_fused_emit(X64VirContext *context, const vir::Insn *i, int d,
-                              int a, int b, int c)
+void x64_vir_fused_emit(X64VirContext *context, const vir::Insn *i, int d,
+                        int a, int b, int c)
 {
     std::array<char, 128> text = {};
     const char *memory = nullptr;
@@ -531,8 +540,8 @@ static uint32_t splat_place(X64LoweringContext *x64, uint64_t pattern,
 
 /* d = a with the sign of each lane turned (or cleared), by a mask in the constant pool; false: it
    has no room, or -O0, whose constants are made where they are read */
-VPRIV bool x64_vir_sign_lower(X64VirContext *context, const vir::Insn *i, int d,
-                              int a)
+bool x64_vir_sign_lower(X64VirContext *context, const vir::Insn *i, int d,
+                        int a)
 {
     const bool negates = i->op == vir::Op::Fneg;
     uint64_t signs = 0x8000000080000000;
@@ -557,8 +566,8 @@ VPRIV bool x64_vir_sign_lower(X64VirContext *context, const vir::Insn *i, int d,
     return true;
 }
 
-VPRIV void x64_vir_constant_splat_lower(X64VirContext *context,
-                                        const vir::Insn *i, int d)
+void x64_vir_constant_splat_lower(X64VirContext *context, const vir::Insn *i,
+                                  int d)
 {
     std::array<char, 160> text = {};
     const uint64_t pattern = splat_pattern(context->function, i);
@@ -668,8 +677,8 @@ static void vector_move(X64VirContext *context, int from, int to)
 
 /* d = the vector whose low half is low and whose high one is high (vjoin).  The half's register is
    named at its own width: what lies above it is not part of the value */
-VPRIV void x64_vir_join_lower(X64VirContext *context, const vir::Insn *i, int d,
-                              int low, int high)
+void x64_vir_join_lower(X64VirContext *context, const vir::Insn *i, int d,
+                        int low, int high)
 {
     std::array<char, 96> text = {};
 
@@ -687,8 +696,8 @@ VPRIV void x64_vir_join_lower(X64VirContext *context, const vir::Insn *i, int d,
 }
 
 /* d = the low or the high half of a (vhalf) */
-VPRIV void x64_vir_half_lower(X64VirContext *context, const vir::Insn *i, int d,
-                              int a)
+void x64_vir_half_lower(X64VirContext *context, const vir::Insn *i, int d,
+                        int a)
 {
     std::array<char, 96> text = {};
     const bool of_zmm = i->type == vir::Type::I64x4;
@@ -734,7 +743,7 @@ static bool is_of_floats(const vir::Function *f, uint32_t v)
 }
 
 /* shuffle `in` is made over its first operand */
-VPRIV bool x64_vir_shuffle_in_place(const vir::Function *f, const vir::Insn &in)
+bool x64_vir_shuffle_in_place(const vir::Function *f, const vir::Insn &in)
 {
     const vir::ByteShuffleForm form = shuffle_form(f, in);
 
@@ -745,8 +754,8 @@ VPRIV bool x64_vir_shuffle_in_place(const vir::Function *f, const vir::Insn &in)
            form.kind != vir::ByteShuffleKind::Halves;
 }
 
-VPRIV void x64_vir_shuffle_lower(X64VirContext *context, const vir::Insn *i,
-                                 int d, int a, int b)
+void x64_vir_shuffle_lower(X64VirContext *context, const vir::Insn *i, int d,
+                           int a, int b)
 {
     /* (xmm14 and xmm15 are the lowering's own: neither holds a value) */
     constexpr int LEFT = 14, RIGHT = 15;
@@ -826,8 +835,8 @@ VPRIV void x64_vir_shuffle_lower(X64VirContext *context, const vir::Insn *i,
     }
 }
 
-VPRIV void x64_vir_constant_vector_lower(X64VirContext *context, uint32_t b,
-                                         uint32_t v, const vir::Insn *i, int d)
+void x64_vir_constant_vector_lower(X64VirContext *context, uint32_t b,
+                                   uint32_t v, const vir::Insn *i, int d)
 {
     X64LoweringContext *x64 = context->context->x64_context;
     X64LoweringContext::VectorConstant constant = {
@@ -866,7 +875,7 @@ VPRIV void x64_vir_constant_vector_lower(X64VirContext *context, uint32_t b,
     x64_vir_text_append(context, text.data());
 }
 
-VPRIV void x64_vir_float_materialize(X64VirContext *context, int d, int size,
+void x64_vir_float_materialize(X64VirContext *context, int d, int size,
                                      int64_t bits)
 {
     X64LoweringContext *x64 = context->context->x64_context;
@@ -891,7 +900,7 @@ VPRIV void x64_vir_float_materialize(X64VirContext *context, int d, int size,
                                     X64RegisterNone);
 }
 
-VPRIV void x64_vir_constant_materialize(X64VirContext *context, uint8_t dst,
+void x64_vir_constant_materialize(X64VirContext *context, uint8_t dst,
                                         uint32_t v)
 {
     const vir::Insn *i = &context->function->insns[v];
@@ -968,8 +977,8 @@ VPRIV void x64_vir_constant_materialize(X64VirContext *context, uint8_t dst,
     }
 }
 
-VPRIV void x64_vir_slot_access(X64VirContext *context, bool load, uint8_t reg,
-                               uint32_t s)
+void x64_vir_slot_access(X64VirContext *context, bool load, uint8_t reg,
+                         uint32_t s)
 {
     CodegenLvalue a = {.kind = CodegenLvalueFrame, .offset = context->spill[s]};
     x64_record_emit_memory(context->context, load ? X64OpLd : X64OpSt,
@@ -993,7 +1002,7 @@ static void reload_dies(X64VirContext *context)
 
 /* a register copy at the width of value v: x64_mov copies 16 bytes of an xmm
    register, and a wide value has 32 or 64 */
-VPRIV void x64_vir_value_move(X64VirContext *context, int d, int s, uint32_t v)
+void x64_vir_value_move(X64VirContext *context, int d, int s, uint32_t v)
 {
     int size =
         static_cast<int>(vir::type_size(context->function->insns[v].type));
@@ -1032,7 +1041,7 @@ static void x64_vir_exchange(X64VirContext *context, uint8_t tmp, uint8_t d,
     x64_vir_value_move(context, y, t, value);
 }
 
-VPRIV void vx_edit(X64VirContext *context, const vir::Edit *x)
+void vx_edit(X64VirContext *context, const vir::Edit *x)
 {
     if (x->kind == vir::VirEditSwap)
         return; /* the emitters see it by the result's register */
@@ -1073,7 +1082,7 @@ VPRIV void vx_edit(X64VirContext *context, const vir::Edit *x)
     vx_mark(context, false, bit, 0, 0, 0, 0, 0, 0);
 }
 
-VPRIV void x64_vir_edge_emit(X64VirContext *context, uint32_t b, uint32_t k)
+void x64_vir_edge_emit(X64VirContext *context, uint32_t b, uint32_t k)
 {
     uint32_t g = context->allocation
                      ->edge_indices[context->allocation->slot_offsets[b] + k];
@@ -1083,7 +1092,7 @@ VPRIV void x64_vir_edge_emit(X64VirContext *context, uint32_t b, uint32_t k)
 }
 
 /* edge g's moves */
-VPRIV void vx_edge_moves(X64VirContext *context, uint32_t g)
+void vx_edge_moves(X64VirContext *context, uint32_t g)
 {
     const vir::AllocEdge *ed = &context->allocation->edge[g];
     for (uint32_t j = 0; j < ed->count; j++) {
@@ -1141,7 +1150,7 @@ VPRIV void vx_edge_moves(X64VirContext *context, uint32_t g)
 
 /* t's label for the code being lowered: behind the save point a return in front of it is a copy,
    with the epilogue */
-VPRIV uint32_t x64_vir_block_label(X64VirContext *context, uint32_t t)
+uint32_t x64_vir_block_label(X64VirContext *context, uint32_t t)
 {
     if (context->save_point == vir::BLOCK_NONE ||
         context->is_before_save_point ||
@@ -1153,8 +1162,8 @@ VPRIV uint32_t x64_vir_block_label(X64VirContext *context, uint32_t t)
 }
 
 /* Put edge copies out of line. Branches without copies name their real block. */
-VPRIV uint32_t x64_vir_edge_target(X64VirContext *context, uint32_t b,
-                                   uint32_t k, uint32_t target)
+uint32_t x64_vir_edge_target(X64VirContext *context, uint32_t b, uint32_t k,
+                             uint32_t target)
 {
     uint32_t g = context->allocation
                      ->edge_indices[context->allocation->slot_offsets[b] + k];
@@ -1165,7 +1174,7 @@ VPRIV uint32_t x64_vir_edge_target(X64VirContext *context, uint32_t b,
     return context->edge_labels[g];
 }
 
-VPRIV uint32_t x64_vir_block_next(const X64VirContext *context)
+uint32_t x64_vir_block_next(const X64VirContext *context)
 {
     if (!context->may_fall_through)
         return vir::BLOCK_NONE;
@@ -1185,8 +1194,7 @@ VPRIV uint32_t x64_vir_block_next(const X64VirContext *context)
     return context->order[p];
 }
 
-VPRIV void x64_vir_goto_emit(X64VirContext *context, uint32_t b,
-                             uint32_t target)
+void x64_vir_goto_emit(X64VirContext *context, uint32_t b, uint32_t target)
 {
     uint32_t t = context->chase[target], next = x64_vir_block_next(context);
 
@@ -1207,3 +1215,5 @@ VPRIV void x64_vir_goto_emit(X64VirContext *context, uint32_t b,
         x64_jump(context->context, x64_vir_block_label(context, t));
 }
 } // namespace codegen
+
+} // extern "C++"

@@ -8,17 +8,26 @@
  * `next` chain of a block-scope declaration to the file-scope symbol, so all references to one
  * object share one entry.  sym_name/codegen_reference_name_append write the assembler name (quoted when needed) and
  * codegen_fixed_function_names is the table of library functions the emitter may call by itself (memcpy, __udivti3,
- * soft-float helpers ...), numbered by the FN_* enum in codegen-internal.h: the two must stay in the same
+ * soft-float helpers ...), numbered by the FN_* enum in internal.cppm: the two must stay in the same
  * order.
  */
+module;
+
 #include <array>
-#include "arch/wasm/features.h"
-#include "codegen-internal.h"
-#include "codegen/gen.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
-VPRIV common::IntegerType integer_type(cc::Unit *c, cc::AstQualifiedType t)
+common::IntegerType integer_type(cc::Unit *c, cc::AstQualifiedType t)
 {
     int k = ast_type_kind(c, t);
 
@@ -40,7 +49,7 @@ uint32_t codegen_label_reference(uint32_t l)
     return reference_make(CodegenReferenceLabel, l);
 }
 
-VPRIV I128 codegen_integer_truncate(cc::Unit *c, I128 v, cc::AstQualifiedType t)
+I128 codegen_integer_truncate(cc::Unit *c, I128 v, cc::AstQualifiedType t)
 {
     if (ast_type_kind(c, t) == cc::AstTypeBool)
         return v != 0;
@@ -139,7 +148,7 @@ static const auto codegen_fixed_function_names =
         "__clear_cache",
     });
 
-VPRIV uint32_t codegen_symbol_canonical(const cc::Unit *c, uint32_t s)
+uint32_t codegen_symbol_canonical(const cc::Unit *c, uint32_t s)
 {
     if (c->usyms)
         return c->usyms[s].canonical;
@@ -148,7 +157,7 @@ VPRIV uint32_t codegen_symbol_canonical(const cc::Unit *c, uint32_t s)
     return s;
 }
 
-VPRIV uint8_t codegen_body_flags(const cc::Unit *c, uint32_t s)
+uint8_t codegen_body_flags(const cc::Unit *c, uint32_t s)
 {
     const cc::Sym *y = &c->syms[codegen_symbol_canonical(c, s)];
 
@@ -157,7 +166,7 @@ VPRIV uint8_t codegen_body_flags(const cc::Unit *c, uint32_t s)
     return ast_node(c, y->body)->flags;
 }
 
-VPRIV const Attrs *codegen_symbol_attributes(const cc::Unit *c, uint32_t s)
+const Attrs *codegen_symbol_attributes(const cc::Unit *c, uint32_t s)
 {
     static const Attrs none = {};
 
@@ -223,8 +232,8 @@ SymbolInfo SymbolInfo::of(const cc::Unit *c, uint32_t s, bool canonical)
     return info;
 }
 
-VPRIV void codegen_symbol_name_append(cc::Unit *c, common::Buffer *b,
-                                      uint32_t s, const char *prefix)
+void codegen_symbol_name_append(cc::Unit *c, common::Buffer *b, uint32_t s,
+                                const char *prefix)
 {
     SymbolInfo y = SymbolInfo::of(c, s);
     s = y.index;
@@ -317,7 +326,7 @@ VPRIV void codegen_symbol_name_append(cc::Unit *c, common::Buffer *b,
 }
 
 /* x86 assembly: non-ASCII and Microsoft-mangled names need quotes (asm labels are explicit). */
-VPRIV bool codegen_symbol_name_is_quoted(cc::Unit *c, uint32_t s)
+bool codegen_symbol_name_is_quoted(cc::Unit *c, uint32_t s)
 {
     SymbolInfo y = SymbolInfo::of(c, s);
     if (!y.name || y.attributes->asmname)
@@ -331,8 +340,7 @@ VPRIV bool codegen_symbol_name_is_quoted(cc::Unit *c, uint32_t s)
     return false;
 }
 
-VPRIV void codegen_reference_name_append(cc::Unit *c, common::Buffer *b,
-                                         uint32_t r)
+void codegen_reference_name_append(cc::Unit *c, common::Buffer *b, uint32_t r)
 {
     uint32_t i = reference_index(r);
 
@@ -369,8 +377,8 @@ VPRIV void codegen_reference_name_append(cc::Unit *c, common::Buffer *b,
     }
 }
 
-VPRIV void codegen_reference_offset_append(cc::Unit *c, common::Buffer *b,
-                                           uint32_t r, int64_t off)
+void codegen_reference_offset_append(cc::Unit *c, common::Buffer *b, uint32_t r,
+                                     int64_t off)
 {
     codegen_reference_name_append(c, b, r);
     if (off > 0) {
@@ -391,3 +399,5 @@ const char *gen::runtime_name(uint32_t reference)
     return codegen_fixed_function_names[i - first];
 }
 } // namespace codegen
+
+} // extern "C++"

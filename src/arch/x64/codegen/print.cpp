@@ -1,14 +1,23 @@
-/* vcc code generator, x86-64: two-address form and the AT&T printer (x64-internal.h) */
-#include "common/bytes.h"
-#include "common/leb128.h"
-#include "common/dwarf.h"
-#include "common/indexed-table.h"
+/* vcc code generator, x86-64: two-address form and the AT&T printer (x64.cppm) */
+module;
+
 #include <array>
+#include <atomic>
 #include <bit>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
 #include <string_view>
+#include "common/fail.h"
 #include "common/literal.h"
-#include "x64-internal.h"
-#include "common/span.h"
+
+module codegen;
+
+import :internal;
+import :x64;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -79,7 +88,7 @@ static bool x64_setcc_zero_first(const CodegenContext *e, Record *o, uint32_t n,
     return true;
 }
 
-VPRIV void x64_two_address_convert(CodegenContext *e)
+void x64_two_address_convert(CodegenContext *e)
 {
     bool copies = e->unit->options->opt >= 1 && !e->unit->cleanups_disabled;
     /* (as clang's instruction selection folds a load into its reader, at every level) */
@@ -173,12 +182,12 @@ VPRIV void x64_two_address_convert(CodegenContext *e)
 
 /* ---------------- printing ---------------- */
 
-/* x64_register_names_*: x64-internal.h */
+/* x64_register_names_*: x64.cppm */
 static const auto x64_condition_names = std::to_array<const char *const>(
     {"o", "no", "b", "ae", "e", "ne", "be", "a", "s", "ns", "p", "np", "l",
      "ge", "le", "g"});
 
-VPRIV void x64_register_name_append(common::Buffer *b, int r, int sz)
+void x64_register_name_append(common::Buffer *b, int r, int sz)
 {
     if (x64_register_is_xmm(r)) {
         if (sz == 64)
@@ -219,7 +228,7 @@ static char x64_size_suffix(int sz)
     return 'b';
 }
 
-VPRIV void x64_label_name_append(common::Buffer *b, uint32_t s, uint32_t l)
+void x64_label_name_append(common::Buffer *b, uint32_t s, uint32_t l)
 {
     common::vtext_append(b, ".LBB", sizeof ".LBB" - 1);
     common::vtext_unsigned_append(b, s);
@@ -283,7 +292,7 @@ static void x64_memory_operand_append(CodegenContext *e, common::Buffer *b,
     common::vtext_char_append(b, ')');
 }
 
-VPRIV const char *x64_bits_mnemonic(int opcode)
+const char *x64_bits_mnemonic(int opcode)
 {
     switch (opcode) {
     case X64OpBsf:
@@ -440,7 +449,7 @@ static uint64_t x64w_textregs(const char *p, size_t n)
 
 /* the registers the body's records write; a call writes what its callee's convention does not
    preserve */
-VPRIV uint64_t x64_registers_written(CodegenContext *e)
+uint64_t x64_registers_written(CodegenContext *e)
 {
     X64LoweringContext *context = e->x64_context;
     uint64_t written = 0;
@@ -992,7 +1001,7 @@ static bool x64_frame_is_made_later(CodegenContext *e)
     return later;
 }
 
-VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
+void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
 {
     cc::Unit *c = e->compile_context;
     X64LoweringContext *context = e->x64_context;
@@ -2439,3 +2448,5 @@ VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
     codegen_item_close(e, objitem);
 }
 } // namespace codegen
+
+} // extern "C++"

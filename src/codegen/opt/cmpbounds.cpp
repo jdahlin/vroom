@@ -9,7 +9,16 @@
  * so enumerators and casts of them fold but nothing with a call or a volatile read is traversed.
  * Called by the shared walker (walk/expression.c), arm64's emitter.
  */
-#include "../codegen-internal.h"
+module;
+
+#include <stdint.h>
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -55,7 +64,7 @@ static bool em_bound_pure(cc::Unit *c, uint32_t n, unsigned *budget)
     }
 }
 
-VPRIV bool em_bound_constant(cc::Unit *c, uint32_t n, I128 *value)
+bool em_bound_constant(cc::Unit *c, uint32_t n, I128 *value)
 {
     const cc::Node *x = ast_node(c, n);
     unsigned budget = 16;
@@ -79,7 +88,7 @@ VPRIV bool em_bound_constant(cc::Unit *c, uint32_t n, I128 *value)
     return true;
 }
 
-VPRIV int em_cmpbounds(CodegenContext *e, uint32_t n, uint32_t *operand)
+int em_cmpbounds(CodegenContext *e, uint32_t n, uint32_t *operand)
 {
     cc::Unit *c = e->compile_context;
     const cc::Node *x = ast_node(c, n), *a = nullptr, *b = nullptr;
@@ -96,8 +105,7 @@ VPRIV int em_cmpbounds(CodegenContext *e, uint32_t n, uint32_t *operand)
         return -1;
     a = ast_node(c, x->a);
     b = ast_node(c, x->b);
-    if (AST_QUALIFIED_TYPE_UNQUALIFIED(a->ty) !=
-            AST_QUALIFIED_TYPE_UNQUALIFIED(b->ty) ||
+    if (cc::ast_type_unqualified(a->ty) != cc::ast_type_unqualified(b->ty) ||
         !codegen_type_is_integer(c, a->ty) || codegen_type_is_bitint(c, a->ty))
         return -1;
     sz = codegen_type_size(c, a->ty);
@@ -136,3 +144,5 @@ VPRIV int em_cmpbounds(CodegenContext *e, uint32_t n, uint32_t *operand)
     return -1;
 }
 } // namespace codegen
+
+} // extern "C++"

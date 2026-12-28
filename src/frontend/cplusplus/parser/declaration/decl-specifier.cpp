@@ -544,7 +544,7 @@ struct TypeSpecifierCount {
 };
 } // namespace
 
-VPRIV bool is_simple_type_keyword(StandardKeyword k)
+bool is_simple_type_keyword(StandardKeyword k)
 {
     switch (k) {
     case StandardKeyword::Char:

@@ -4,12 +4,21 @@
  * to destroy); here and in the targets' call lowering, a case with no guarantee is an error, never
  * an ordinary call.  A function with such a call is not inlined (prepass.cpp).
  */
+module;
+
+#include <stdint.h>
 #include "common/attributes.h"
-#include "codegen-internal.h"
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
-VPRIV VNORETURN void codegen_musttail_refuse(CodegenContext *e, const char *why)
+VNORETURN void codegen_musttail_refuse(CodegenContext *e, const char *why)
 {
     codegen_fatal_report(
         e, e->current_location,
@@ -64,8 +73,7 @@ static void codegen_musttail_preserved_check(CodegenContext *e, uint32_t call,
             (c->syms[p].flags & cc::AstSymbolFlagAddressTaken) ||
             (e->unit->symbol_flags[p] &
              (CodegenSymbolWritten | CodegenSymbolConstantWritten)) ||
-            (AST_QUALIFIED_TYPE_QUALIFIERS(c->syms[p].ty) &
-             cc::AstQualifierVolatile))
+            (cc::ast_type_qualifiers(c->syms[p].ty) & cc::AstQualifierVolatile))
             codegen_musttail_refuse(
                 e, "preserve_most: an argument that is not the caller's own "
                    "parameter passed on unchanged");
@@ -73,8 +81,7 @@ static void codegen_musttail_preserved_check(CodegenContext *e, uint32_t call,
 }
 
 /* the call node call in function (the caller's symbol) */
-VPRIV void codegen_musttail_check(CodegenContext *e, uint32_t call,
-                                  uint32_t function)
+void codegen_musttail_check(CodegenContext *e, uint32_t call, uint32_t function)
 {
     cc::Unit *c = e->compile_context;
     uint32_t callee = ast_node(c, call)->a;
@@ -93,3 +100,5 @@ VPRIV void codegen_musttail_check(CodegenContext *e, uint32_t call,
         codegen_musttail_preserved_check(e, call, function, callee);
 }
 } // namespace codegen
+
+} // extern "C++"

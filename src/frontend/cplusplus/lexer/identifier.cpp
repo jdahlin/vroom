@@ -126,7 +126,7 @@ static constexpr struct Homoglyph {
 };
 
 /* the code point as clang names it in a diagnostic: <U+XXXX> */
-VPRIV size_t format_code_point(uint32_t code_point, char out[12])
+size_t format_code_point(uint32_t code_point, char out[12])
 {
     return static_cast<size_t>(snprintf(out, 12, "%04X", code_point));
 }

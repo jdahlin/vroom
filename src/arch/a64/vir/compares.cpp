@@ -1,9 +1,19 @@
 /* arm64 lowering of VIR: compares, their conditions and the branches that read them (cmp, ccmp, cbz, tbz, folds into a branch). */
+module;
+
 #include <array>
 #include <bit>
-
+#include <stddef.h>
+#include <stdint.h>
 #include "common/literal.h"
-#include "lowering-internal.h"
+
+module codegen;
+
+import :internal;
+import :a64_lowering;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -19,7 +29,7 @@ const int8_t a64_vir_float_condition_codes[8] = {
 const uint8_t a64_vir_condition_swapped[10] = {
     0, 1, 4, 5, 2, 3, 8, 9, 6, 7}; /* icmp codes, operands swapped */
 
-VPRIV int a64_vir_integer_compare_lower(
+int a64_vir_integer_compare_lower(
     A64VirContext *context,
     const vir::Insn *
         in) /* the flags for an icmp; its code (swapped if the operands were) */
@@ -50,8 +60,7 @@ VPRIV int a64_vir_integer_compare_lower(
     return in->flags & 15;
 }
 
-VPRIV void a64_vir_float_compare_lower(A64VirContext *context,
-                                       const vir::Insn *in)
+void a64_vir_float_compare_lower(A64VirContext *context, const vir::Insn *in)
 {
     int d = context->function->insns[in->a].type == vir::Type::F64;
 
@@ -70,8 +79,7 @@ VPRIV void a64_vir_float_compare_lower(A64VirContext *context,
  * value read once, nothing in between (the builder's virbuild_conditions_merge lays `a && b` out so).
  * One cmp, then a ccmp per further compare: no register holds a truth value.
  */
-VPRIV bool a64_vir_compare_chain_lower(A64VirContext *context, uint32_t b,
-                                       uint32_t i)
+bool a64_vir_compare_chain_lower(A64VirContext *context, uint32_t b, uint32_t i)
 {
     const vir::Function *f = context->function;
     uint32_t end = f->blocks[b].first + f->blocks[b].insn_count, v = i,
@@ -105,8 +113,8 @@ VPRIV bool a64_vir_compare_chain_lower(A64VirContext *context, uint32_t b,
 
 /* a further compare of a chain: flags = its compare when the condition so far allows it (and: holds,
  * or: fails), else flags that make the joined condition false (and) or true (or) */
-VPRIV void a64_vir_compare_chained_lower(A64VirContext *context,
-                                         const vir::Insn *in, bool isor)
+void a64_vir_compare_chained_lower(A64VirContext *context, const vir::Insn *in,
+                                   bool isor)
 {
     static std::array<const uint8_t, 16> sat = {
         4, 0, 2, 0, 8, 0, 1, 0,
@@ -171,8 +179,7 @@ VPRIV void a64_vir_compare_chained_lower(A64VirContext *context,
 }
 
 /* the flags of a condition value (operand 0): the fused compare's, else `cmp w, #0` and NE */
-VPRIV int a64_vir_condition_flags_get(A64VirContext *context,
-                                      const vir::Insn *in)
+int a64_vir_condition_flags_get(A64VirContext *context, const vir::Insn *in)
 {
     if (context->flag_condition >= 0 && context->flag_value == in->a) {
         int c = context->flag_condition;
@@ -188,8 +195,8 @@ VPRIV int a64_vir_condition_flags_get(A64VirContext *context,
     return A64ConditionNe;
 }
 
-VPRIV A64VirCondition a64_vir_branch_condition_get(A64VirContext *context,
-                                                   const vir::Insn *in)
+A64VirCondition a64_vir_branch_condition_get(A64VirContext *context,
+                                             const vir::Insn *in)
 {
     if (context->flag_condition >= 0 && context->flag_value == in->a) {
         A64VirCondition c = {.code = context->flag_condition,
@@ -206,8 +213,8 @@ VPRIV A64VirCondition a64_vir_branch_condition_get(A64VirContext *context,
                        a64_vir_value_is_64_bit(context->function, in->a), -1);
 }
 
-VPRIV void a64_vir_branch_conditional_emit(CodegenContext *e, A64VirCondition c,
-                                           bool inv, uint32_t l)
+void a64_vir_branch_conditional_emit(CodegenContext *e, A64VirCondition c,
+                                     bool inv, uint32_t l)
 {
     int cc = 0;
     if (inv) {
@@ -228,8 +235,8 @@ VPRIV void a64_vir_branch_conditional_emit(CodegenContext *e, A64VirCondition c,
 
 /* register r (VIR's) is still there at instruction upto: no edit after the current
  * instruction and up to upto writes it (x16, the edits' scratch: no edit at all) */
-VPRIV bool a64_vir_register_is_kept(const A64VirContext *context, uint8_t r,
-                                    uint32_t upto)
+bool a64_vir_register_is_kept(const A64VirContext *context, uint8_t r,
+                              uint32_t upto)
 {
     for (uint32_t x = context->edit_next;
          x < context->edit_end && context->allocation->edit[x].pos <= upto; x++)
@@ -256,8 +263,7 @@ static bool a64_vir_value_is_used_by_next(const A64VirContext *context,
  * operand's register for one bit, else tst and b.ne/b.eq (as LLVM).  Lowered at the
  * chain's first instruction i; the others up to the brif leave nothing.
  */
-VPRIV bool a64_vir_test_branch_fold(A64VirContext *context, uint32_t b,
-                                    uint32_t i)
+bool a64_vir_test_branch_fold(A64VirContext *context, uint32_t b, uint32_t i)
 {
     const vir::Function *f = context->function;
     const vir::Insn *in = &f->insns[i];
@@ -320,3 +326,5 @@ VPRIV bool a64_vir_test_branch_fold(A64VirContext *context, uint32_t b,
     return true;
 }
 } // namespace codegen
+
+} // extern "C++"

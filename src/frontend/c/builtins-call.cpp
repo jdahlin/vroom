@@ -40,7 +40,7 @@ static cc::AstQualifiedType type_unqualified_array(cc::Context *c,
 {
     const cc::Ctype *x = nullptr;
 
-    t = AST_QUALIFIED_TYPE_UNQUALIFIED(t);
+    t = cc::ast_type_unqualified(t);
     if (!cc::type_is_array(c, t))
         return t;
     x = AST_TYPE(c, t);
@@ -272,8 +272,8 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
             return cc::node_error_new(c, loc);
         }
         uint32_t a = cc::conversion_decay(c, operands[0]);
-        return cc::conversion_apply(
-            c, a, AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(a)->ty));
+        return cc::conversion_apply(c, a,
+                                    cc::ast_type_unqualified(AST_NODE(a)->ty));
     }
     case cc::CcBuiltinNontemporalStore:
     case cc::CcBuiltinNontemporalLoad: {
@@ -301,7 +301,7 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
             return cc::node_rvalue(c, object);
         uint32_t value =
             cc::conversion_apply(c, cc::conversion_decay(c, operands[0]),
-                                 AST_QUALIFIED_TYPE_UNQUALIFIED(t));
+                                 cc::ast_type_unqualified(t));
         return cc::conversion_apply(
             c,
             cc::node_new_operands(c, cc::AstNodeAssign, t, loc, object, value),
@@ -442,8 +442,8 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
             }
         }
         cc::AstQualifiedType t = AST_NODE(args[0])->ty;
-        if (AST_QUALIFIED_TYPE_INDEX(cc::canon(c, t)) !=
-            AST_QUALIFIED_TYPE_INDEX(cc::canon(c, AST_NODE(args[1])->ty))) {
+        if (cc::ast_type_index(cc::canon(c, t)) !=
+            cc::ast_type_index(cc::canon(c, AST_NODE(args[1])->ty))) {
             cc::report_error(
                 c, loc, "arguments are of different types ('%s' vs '%s')",
                 cc::tyname(c, t), cc::tyname(c, AST_NODE(args[1])->ty));

@@ -9,13 +9,21 @@
  * choice is deterministic.  The caller owns the candidate array.  Used by arm64's function
  * generator, x86-64's locals pass and VIR's memory lowering.
  */
-#include "../codegen-internal.h"
-#include "common/span.h"
+module;
+
+#include <stdint.h>
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
 /* Target-independent reasons a local must retain an addressable memory object. */
-VPRIV bool em_local_eligible(CodegenContext *e, uint32_t s)
+bool em_local_eligible(CodegenContext *e, uint32_t s)
 {
     cc::Unit *c = e->compile_context;
     const cc::Sym *y = &c->syms[s];
@@ -26,9 +34,11 @@ VPRIV bool em_local_eligible(CodegenContext *e, uint32_t s)
            y->sc != cc::AstStorageStatic && y->sc != cc::AstStorageExtern &&
            !e->unit->local_needs_memory[s] &&
            !(y->flags & cc::AstSymbolFlagAddressTaken) &&
-           !(AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AstQualifierVolatile) &&
+           !(cc::ast_type_qualifiers(t) & cc::AstQualifierVolatile) &&
            !(ast_type(c, t)->flags &
              (cc::AstTypeFlagVla | cc::AstTypeFlagAtomic)) &&
            !a->cleanup && !(y->sc == cc::AstStorageRegister && a->asmname);
 }
 } // namespace codegen
+
+} // extern "C++"

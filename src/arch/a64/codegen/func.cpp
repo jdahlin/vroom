@@ -1,12 +1,21 @@
 /* vcc code generator: functions: prologue, epilogue, finishing */
-#include <algorithm>
-#include "common/bytes.h"
-#include "common/keep-extremum.h"
+module;
+
 #include <array>
-#include "common/literal.h"
-#include "../../../codegen/codegen-internal.h"
-#include "common/span.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include "common/fail.h"
+#include "common/literal.h"
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -508,7 +517,7 @@ static void a64_tail_expand(CodegenContext *e, const int *cs, int ncs,
     e->record_count = n - w;
 }
 
-VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
+void a64_function_finish(CodegenContext *e, uint32_t s)
 {
     cc::Unit *c = e->compile_context;
     common::Buffer *b = &e->out;
@@ -1048,7 +1057,7 @@ static void a64_canary_guard_load(CodegenContext *e)
 }
 
 /* the guard into the canary's slot (e->canary_slot) */
-VPRIV void a64_canary_store_emit(CodegenContext *e)
+void a64_canary_store_emit(CodegenContext *e)
 {
     a64_canary_guard_load(e);
     a64_canary_slot_access(e, A64OpSt, RX16);
@@ -1056,7 +1065,7 @@ VPRIV void a64_canary_store_emit(CodegenContext *e)
 
 /* before a return or a sibling call: the slot against the guard (x16, x17), __stack_chk_fail
    on a difference */
-VPRIV void a64_canary_check_emit(CodegenContext *e)
+void a64_canary_check_emit(CodegenContext *e)
 {
     uint32_t ok = a64_label_new(e);
 
@@ -1070,3 +1079,5 @@ VPRIV void a64_canary_check_emit(CodegenContext *e)
     a64_label_define_forced(e, ok);
 }
 } // namespace codegen
+
+} // extern "C++"

@@ -1,5 +1,5 @@
 /*
- * The VIR builder's pass table and -fvir-passes (pass-table.h).
+ * The VIR builder's pass table and -fvir-passes (builder.cppm).
  *
  * -fvir-passes=ITEM[,ITEM...], read once per TU (a test aid, not an optimization option):
  *   -NAME          leave pass NAME out (a required one: error)
@@ -23,19 +23,28 @@
  * A row with a `vir` entry runs that pass of the registry (vir/pass.h) on V->f.
  * An unknown pass or item fails the job with the list of passes.
  */
-#include "common/attributes.h"
-#include "port/sync.h"
+module;
+
 #include <algorithm>
-#include "common/keep-extremum.h"
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "common/attributes.h"
+#include "common/fail.h"
 #include "common/literal.h"
-#include "../walk/walk.h"
-#include "../walk/proto.h"
-#include "builder.h"
-#include "simplify.h"
-#include "pass-table.h"
-#include "codegen/pass-order.h"
-#include "port/performance-counters.h"
+#include "port/sync.h"
+
+module codegen;
+
+import :internal;
+import :walk;
+import :builder;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -1136,7 +1145,7 @@ static_assert(sizeof virbuild_passes / sizeof *virbuild_passes <
                   VirbuildRowSet::ROWS,
               "VirbuildRowSet keeps a bit per row");
 
-VPRIV const VirbuildPass *virbuild_pass_list(uint32_t *n)
+const VirbuildPass *virbuild_pass_list(uint32_t *n)
 {
     *n = VIRBUILD_PASS_COUNT;
     return virbuild_passes;
@@ -1240,8 +1249,8 @@ static void virbuild_dump_after_read(VirbuildPassSwitch *w, const char *s)
     w->dump_after = i + 1;
 }
 
-VPRIV void virbuild_pass_switch_read(VirbuildPassSwitch *w, const char *s,
-                                     const char *dump_after)
+void virbuild_pass_switch_read(VirbuildPassSwitch *w, const char *s,
+                               const char *dump_after)
 {
     VirbuildRowSet req = {}, only = {}, plus = {}, off = {};
     char msg[200];
@@ -1437,7 +1446,7 @@ static bool virbuild_pass_call(CodegenContext *e, const VirbuildPass *p)
 }
 
 /* one row: its pass, to a fixed point if it says so; whether it changed anything */
-VPRIV bool virbuild_pass_step(CodegenContext *e, const VirbuildPass *p)
+bool virbuild_pass_step(CodegenContext *e, const VirbuildPass *p)
 {
     bool changed = virbuild_pass_call(e, p);
 
@@ -1447,7 +1456,7 @@ VPRIV bool virbuild_pass_step(CodegenContext *e, const VirbuildPass *p)
     return changed;
 }
 
-/* per TU (keyed by its emitter, so codegen-internal.h gains no field): counters per row, plus @build and @lower */
+/* per TU (keyed by its emitter, so internal.cppm gains no field): counters per row, plus @build and @lower */
 struct VirbuildPassCount {
     uint64_t runs, changed, instructions, checked, changes;
 };
@@ -1498,8 +1507,7 @@ static void vir_count_changes(CodegenUnit *unit, uint32_t row, uint64_t changes)
 }
 
 /* row @build or @lower ran `instructions`, of which the timing of the passes inside it is taken off */
-VPRIV void virbuild_pass_note(CodegenUnit *unit, uint32_t row,
-                              uint64_t instructions)
+void virbuild_pass_note(CodegenUnit *unit, uint32_t row, uint64_t instructions)
 {
     uint64_t o = virbuild_pass_overhead + virbuild_pass_read_cost;
 
@@ -1594,7 +1602,7 @@ static void virbuild_asm_template(void *context, uint32_t id, vir::Unit *u,
 
 /* -fvir-dump-after=all: a slot keeps its number from one dump to the next, in the upper bits of its flags
    (the passes drop slots, which renumbers the others); the new ones are numbered here */
-constexpr uint32_t DUMP_SLOT_SHIFT = 8;
+static constexpr uint32_t DUMP_SLOT_SHIFT = 8;
 
 static void virbuild_dump_slots_number(vir::Function *f, common::Buffer *line)
 {
@@ -1619,7 +1627,7 @@ static bool virbuild_reference_is_constant(void *context, uint32_t reference)
                                    reference);
 }
 
-VPRIV void virbuild_dump_slots_unnumber(CodegenContext *e)
+void virbuild_dump_slots_unnumber(CodegenContext *e)
 {
     vir::Function *f = &e->vir_builder->f;
 
@@ -1628,7 +1636,7 @@ VPRIV void virbuild_dump_slots_unnumber(CodegenContext *e)
 }
 
 /* -fvir-dump-after: the function after row i, as a unit of its own, on stderr */
-VPRIV void virbuild_function_dump_after(CodegenContext *e, uint32_t i)
+void virbuild_function_dump_after(CodegenContext *e, uint32_t i)
 {
     const VirbuildPassSwitch *w = &e->unit->vir_pass_switch;
     std::array<char, 130> nm;
@@ -1682,7 +1690,7 @@ VPRIV void virbuild_function_dump_after(CodegenContext *e, uint32_t i)
 }
 
 /* row i with what the switch asks for around it: timing, the check after it */
-VPRIV bool virbuild_pass_step_instrumented(CodegenContext *e, uint32_t i)
+bool virbuild_pass_step_instrumented(CodegenContext *e, uint32_t i)
 {
     const VirbuildPass *p = &virbuild_passes[i];
     const VirbuildPassSwitch *w = &e->unit->vir_pass_switch;
@@ -1745,7 +1753,7 @@ VPRIV bool virbuild_pass_step_instrumented(CodegenContext *e, uint32_t i)
 }
 
 /* -fvir-passes=time or verify with -fvir-stats: the TU's lines (virbuild_statistics_print), then its counters go */
-VPRIV void virbuild_pass_stats_print(CodegenUnit *unit)
+void virbuild_pass_stats_print(CodegenUnit *unit)
 {
     const VirbuildPassSwitch *w = &unit->vir_pass_switch;
     VirbuildPassTu *t = nullptr;
@@ -1792,3 +1800,5 @@ VPRIV void virbuild_pass_stats_print(CodegenUnit *unit)
     port::mutex_unlock(&virbuild_pass_count_mutex);
 }
 } // namespace codegen
+
+} // extern "C++"

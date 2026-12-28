@@ -1769,7 +1769,7 @@ Value FunctionBuilder::thread_address(uint32_t symbol, int model)
         return emit<vir::Op::Tlsaddr>(0, vir::SymbolRef{symbol}, m);
     }
     /* x86-64: the walker's references to a symbol's TLS forms
-       (CodegenReferenceTls*, codegen-internal.h), the kind in the top bits,
+       (CodegenReferenceTls*, internal.cppm), the kind in the top bits,
        as virbuild_tlsaddr makes them */
     auto reference = [](uint32_t kind, uint32_t s) {
         return (kind << 28) | (s & 0x0fffffffU);

@@ -3,7 +3,19 @@
  * Effects are decoded only along candidate scans. A copy must reach an
  * explicit overwrite in the same block; no allocation or liveness is needed.
  */
-#include "x64-internal.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+#include "common/fail.h"
+
+module codegen;
+
+import :internal;
+import :x64;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -122,7 +134,7 @@ static bool x64_copy_inspect(void *ctx, uint32_t j, uint64_t *read,
 
 /* Called from the existing two-address walk. No extra whole-function walk
  * or compaction is needed; the caller omits a successfully forwarded copy. */
-VPRIV bool x64_copy_forward_at(CodegenContext *e, uint32_t k)
+bool x64_copy_forward_at(CodegenContext *e, uint32_t k)
 {
     X64LoweringContext *x = e->x64_context;
     const Record *i = &x->records[k];
@@ -155,7 +167,7 @@ namespace
 {
 /* how far a load is looked past for its reader, and the reader for the next write
    of the loaded register (-O0's loads sit a few records before their reader) */
-constexpr uint32_t load_operand_window = 16;
+static constexpr uint32_t load_operand_window = 16;
 
 /* Which operand of record r reads register `from` (1 or 2), when r is an operation that x86
    can give a memory operand of the same width: add (lea without a scale), sub, and, or, xor
@@ -240,7 +252,7 @@ bool load_operand_dead_after(CodegenContext *e, uint32_t j, uint64_t dead,
  * load the VIR lowering marked, as below.  The arguments' moves stand between: none may write
  * memory or an address register.  A mark of the exception table is no instruction.  Not where the
  * calls go through a thunk (-mretpoline-external-thunk). */
-VPRIV bool x64_load_call_fold_at(CodegenContext *e, uint32_t k)
+bool x64_load_call_fold_at(CodegenContext *e, uint32_t k)
 {
     X64LoweringContext *x = e->x64_context;
     const Record load = x->records[k];
@@ -306,7 +318,7 @@ VPRIV bool x64_load_call_fold_at(CodegenContext *e, uint32_t k)
  * registers, a frame slot's reader comes before any other read, and the register must be dead
  * after the reader.  A lea becomes an add, which writes the flags: those must be written again
  * first too. */
-VPRIV bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k)
+bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k)
 {
     X64LoweringContext *x = e->x64_context;
     const Record *load = &x->records[k];
@@ -513,3 +525,5 @@ VPRIV bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k)
     return false;
 }
 } // namespace codegen
+
+} // extern "C++"

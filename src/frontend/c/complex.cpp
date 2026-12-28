@@ -17,9 +17,9 @@ CC_PRIVATE cc::AstQualifiedType type_complex(cc::Context *c,
 {
     int k = 0;
 
-    et = AST_QUALIFIED_TYPE_UNQUALIFIED(cc::canon(c, et));
+    et = cc::ast_type_unqualified(cc::canon(c, et));
     if (AST_TYPE_KIND(c, et) == cc::AstTypeEnum)
-        et = AST_QUALIFIED_TYPE_UNQUALIFIED(AST_TYPE(c, et)->base);
+        et = cc::ast_type_unqualified(AST_TYPE(c, et)->base);
     k = AST_TYPE_KIND(c, et);
     if (!c->cplx[k]) {
         uint32_t ti = cc::tag_new(c, cc::AstTypeStruct, 0, 0);
@@ -35,14 +35,14 @@ CC_PRIVATE cc::AstQualifiedType type_complex(cc::Context *c,
         cc::layout_record(c, r, nullptr, nullptr);
         c->cplx[k] = r->ty;
     }
-    return AST_QUALIFIED_TYPE(c->cplx[k], 0);
+    return cc::ast_qualified_type(c->cplx[k], 0);
 }
 
 CC_PRIVATE uint32_t complex_node_new(cc::Context *c, cc::AstQualifiedType t,
                                      uint32_t re, uint32_t im, uint32_t loc)
 {
-    return cc::node_new_operands(
-        c, cc::AstNodeComplex, AST_QUALIFIED_TYPE_UNQUALIFIED(t), loc, re, im);
+    return cc::node_new_operands(c, cc::AstNodeComplex,
+                                 cc::ast_type_unqualified(t), loc, re, im);
 }
 
 /* part k (0 real, 1 imaginary) of complex n */
@@ -59,7 +59,7 @@ CC_PRIVATE uint32_t complex_part(cc::Context *c, uint32_t n, int k)
     }
     m = cc::node_new(c, cc::AstNodeMember,
                      cc::type_qualify(c, cc::complex_element_type(c, t),
-                                      AST_QUALIFIED_TYPE_QUALIFIERS(t)),
+                                      cc::ast_type_qualifiers(t)),
                      AST_NODE(n)->loc);
     AST_NODE(m)->a = n;
     AST_NODE(m)->b = AST_TYPE(c, t)->aux;
@@ -114,7 +114,7 @@ static void complex_parts_for(cc::Context *c, uint32_t n, uint32_t *re,
                               bool in_place)
 {
     if (once && AST_NODE(n)->op == cc::AstNodeVariable &&
-        (in_place || !(AST_QUALIFIED_TYPE_QUALIFIERS(AST_NODE(n)->ty) &
+        (in_place || !(cc::ast_type_qualifiers(AST_NODE(n)->ty) &
                        cc::AstQualifierVolatile))) {
         *pre = 0;
         *re = cc::complex_part(c, n, 0);
@@ -134,8 +134,8 @@ CC_PRIVATE uint32_t complex_convert(cc::Context *c, uint32_t n,
     if (cc::type_is_complex(c, AST_NODE(n)->ty)) {
         uint32_t re = 0, im = 0, pre = 0;
 
-        if (AST_QUALIFIED_TYPE_INDEX(cc::canon(c, AST_NODE(n)->ty)) ==
-            AST_QUALIFIED_TYPE_INDEX(cc::canon(c, t)))
+        if (cc::ast_type_index(cc::canon(c, AST_NODE(n)->ty)) ==
+            cc::ast_type_index(cc::canon(c, t)))
             return n;
         if (AST_NODE(n)->op == cc::AstNodeComplex) {
             re = AST_NODE(n)->a, im = AST_NODE(n)->b;
@@ -577,8 +577,8 @@ CC_PRIVATE uint32_t complex_binary(cc::Context *c, int op, uint32_t l,
         return cc::node_integer_new(c, 0, cc::type_basic(cc::AstTypeInt), loc);
     }
     et = cc::type_arithmetic_conversion(
-        c, cc::type_promote(c, AST_QUALIFIED_TYPE_UNQUALIFIED(le)),
-        cc::type_promote(c, AST_QUALIFIED_TYPE_UNQUALIFIED(re_)));
+        c, cc::type_promote(c, cc::ast_type_unqualified(le)),
+        cc::type_promote(c, cc::ast_type_unqualified(re_)));
     ct = cc::type_complex(c, et);
     /* + and - read each part once: a variable's parts straight from it, as clang (a volatile
        one is then one access a part, not a copy of the pair read back: mandel's accum += z) */
@@ -706,7 +706,7 @@ CC_PRIVATE uint32_t complex_unary(cc::Context *c, int op, uint32_t n,
                                   uint32_t loc)
 {
     uint32_t re = 0, im = 0, pre = 0;
-    cc::AstQualifiedType t = AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(n)->ty);
+    cc::AstQualifiedType t = cc::ast_type_unqualified(AST_NODE(n)->ty);
 
     if (op == lex::LexTokenPlus)
         return n;
@@ -724,7 +724,7 @@ CC_PRIVATE uint32_t complex_unary(cc::Context *c, int op, uint32_t n,
 static uint32_t complex_atomic_increment(cc::Context *c, uint32_t n, int op,
                                          uint32_t loc)
 {
-    cc::AstQualifiedType t = AST_QUALIFIED_TYPE_UNQUALIFIED(
+    cc::AstQualifiedType t = cc::ast_type_unqualified(
                              cc::type_unatomic(c, AST_NODE(n)->ty)),
                          et = cc::complex_element_type(c, t);
     bool inc = op == cc::AstNodePreIncrement || op == cc::AstNodePostIncrement,
@@ -827,7 +827,7 @@ CC_PRIVATE uint32_t complex_increment(cc::Context *c, uint32_t n, int op,
     bool inc = op == cc::AstNodePreIncrement || op == cc::AstNodePostIncrement;
     bool post =
         op == cc::AstNodePostIncrement || op == cc::AstNodePostDecrement;
-    cc::AstQualifiedType t = AST_QUALIFIED_TYPE_UNQUALIFIED(
+    cc::AstQualifiedType t = cc::ast_type_unqualified(
                              cc::type_unatomic(c, AST_NODE(n)->ty)),
                          et = cc::complex_element_type(c, t);
     uint32_t pre = 0, save = 0, tmp = 0, value = 0, put = 0;

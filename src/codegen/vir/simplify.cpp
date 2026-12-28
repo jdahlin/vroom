@@ -1,13 +1,18 @@
 /* What the simplifier on VIR (vir/pass/simplify.cpp) asks the compiler: vir::SimplifyHost. */
-#include "common/literal.h"
-#include "../walk/walk.h"
-#include "../walk/proto.h"
-#include "builder.h"
-#include "simplify.h"
-#include "lowering-driver.h"
-#include "common/span.h"
+module;
+
 #include <bit>
-#include "common/checked-arithmetic.h"
+#include <stdint.h>
+#include <string.h>
+
+module codegen;
+
+import :internal;
+import :walk;
+import :builder;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -30,9 +35,9 @@ static bool virbuild_symbol_is_library(const CodegenUnit *unit,
 
 /* the function that math-calls computes for a call of symbol index, NULL if none.  The name means
    the library's also where the unit defines it, as clang, but for sqrt */
-VPRIV const vir::MathFunction *codegen_math_function(const CodegenUnit *unit,
-                                                     const cc::Unit *c,
-                                                     uint32_t index)
+const vir::MathFunction *codegen_math_function(const CodegenUnit *unit,
+                                               const cc::Unit *c,
+                                               uint32_t index)
 {
     const SymbolInfo y = SymbolInfo::of(c, index, false);
     if (!y.name_id)
@@ -260,7 +265,7 @@ static uint16_t virbuild_call_purity(const CodegenContext *e,
     return 0;
 }
 
-VPRIV void virbuild_calls_note_purity(CodegenContext *e)
+void virbuild_calls_note_purity(CodegenContext *e)
 {
     vir::Function *f = &e->vir_builder->f;
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
@@ -281,7 +286,7 @@ static bool virbuild_host_returns_twice(const void *host,
 /* the bytes of the scalar global a symaddr names (0: not a scalar variable: an array or record
    may be declared with a size its definition does not have) */
 /* vir::PassContext::symbol_size */
-VPRIV uint64_t virbuild_symbol_size(const void *data, uint32_t ref)
+uint64_t virbuild_symbol_size(const void *data, uint32_t ref)
 {
     const auto *c = static_cast<const cc::Unit *>(data);
 
@@ -374,7 +379,7 @@ static uint32_t virbuild_host_library_symbol(const void *host,
     return vir::NO_LIBRARY_SYMBOL;
 }
 
-VPRIV bool virbuild_is_constant_object(const cc::Unit *c, uint32_t reference)
+bool virbuild_is_constant_object(const cc::Unit *c, uint32_t reference)
 {
     if (reference_kind(reference) != CodegenReferenceSymbol)
         return false;
@@ -429,7 +434,7 @@ static bool virbuild_initial_value(CodegenContext *e, const SymbolInfo &y,
 }
 
 /* the simplifier may ask for the bytes that reference has all through the program's run */
-VPRIV bool virbuild_has_known_data(const CodegenContext *e, uint32_t reference)
+bool virbuild_has_known_data(const CodegenContext *e, uint32_t reference)
 {
     const uint8_t *unwritten = e->unit->unwritten_statics;
 
@@ -475,7 +480,7 @@ static bool virbuild_host_constant_data(const void *host, uint32_t reference,
     return true;
 }
 
-VPRIV vir::SimplifyHost virbuild_simplify_host(CodegenContext *e)
+vir::SimplifyHost virbuild_simplify_host(CodegenContext *e)
 {
     return vir::SimplifyHost{
         .host = e,
@@ -491,3 +496,5 @@ VPRIV vir::SimplifyHost virbuild_simplify_host(CodegenContext *e)
         .library_symbol = virbuild_host_library_symbol};
 }
 } // namespace codegen
+
+} // extern "C++"

@@ -4,17 +4,31 @@
  * expression.cpp, another value from its local), the operation runs on the
  * operand stack, the result goes to the value's local.
  */
-#include "lowering-internal.h"
+module;
 
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 #include <string_view>
+#include <utility>
+
+module codegen;
+
+import :internal;
+import :wasm_lowering;
+
+extern "C++" {
 
 namespace codegen::wasm
 {
 
 /* the code ends `bytes` earlier; a line-table row of what was there is now
    the row of what comes instead */
-VPRIV void code_shorten(Lowering *lowering, size_t bytes)
+void code_shorten(Lowering *lowering, size_t bytes)
 {
     common::Buffer *out = lowering->out;
     common::vector<CodegenDebugRow> &rows = lowering->context->debug_rows;
@@ -25,7 +39,7 @@ VPRIV void code_shorten(Lowering *lowering, size_t bytes)
 }
 
 /* takes `text` off the end of the code, if it ends so */
-VPRIV bool code_drop(Lowering *lowering, std::string_view text)
+bool code_drop(Lowering *lowering, std::string_view text)
 {
     common::Buffer *out = lowering->out;
 
@@ -39,7 +53,7 @@ VPRIV bool code_drop(Lowering *lowering, std::string_view text)
     return true;
 }
 
-VPRIV void line(Lowering *lowering, const char *text)
+void line(Lowering *lowering, const char *text)
 {
     common::Buffer *out = lowering->out;
 
@@ -50,7 +64,7 @@ VPRIV void line(Lowering *lowering, const char *text)
     common::vtext_char_append(out, '\n');
 }
 
-VPRIV void line_unsigned(Lowering *lowering, const char *text, uint64_t n)
+void line_unsigned(Lowering *lowering, const char *text, uint64_t n)
 {
     common::Buffer *out = lowering->out;
 
@@ -73,7 +87,7 @@ static void typed(Lowering *lowering, char letter, const char *operation)
     line(lowering, text.data());
 }
 
-VPRIV void integer_constant(Lowering *lowering, char letter, int64_t value)
+void integer_constant(Lowering *lowering, char letter, int64_t value)
 {
     common::Buffer *out = lowering->out;
 
@@ -86,14 +100,14 @@ VPRIV void integer_constant(Lowering *lowering, char letter, int64_t value)
     common::vtext_char_append(out, '\n');
 }
 
-VPRIV const char *address_type(const Lowering *lowering)
+const char *address_type(const Lowering *lowering)
 {
     if (lowering->is_32)
         return "i32";
     return "i64";
 }
 
-VPRIV void address_add(Lowering *lowering)
+void address_add(Lowering *lowering)
 {
     if (lowering->is_32)
         line(lowering, "i32.add");
@@ -112,26 +126,26 @@ static void integer_convert(Lowering *lowering, char letter, bool is_signed)
         line(lowering, "i64.extend_i32_u");
 }
 
-VPRIV void address_constant(Lowering *lowering, int64_t value)
+void address_constant(Lowering *lowering, int64_t value)
 {
     integer_constant(lowering, address_letter(lowering), value);
 }
 
 /* An address is a 64-bit value in VIR; wasm32 narrows it where WebAssembly
    takes an address and widens what WebAssembly gives as one. */
-VPRIV void address_narrow(Lowering *lowering)
+void address_narrow(Lowering *lowering)
 {
     if (lowering->is_32)
         line(lowering, "i32.wrap_i64");
 }
 
-VPRIV void address_widen(Lowering *lowering)
+void address_widen(Lowering *lowering)
 {
     if (lowering->is_32)
         line(lowering, "i64.extend_i32_u");
 }
 
-VPRIV void address_push(Lowering *lowering, uint32_t value)
+void address_push(Lowering *lowering, uint32_t value)
 {
     if (lowering->is_32)
         low_push(lowering, value);
@@ -139,13 +153,13 @@ VPRIV void address_push(Lowering *lowering, uint32_t value)
         value_push(lowering, value);
 }
 
-VPRIV uint32_t local_new(Lowering *lowering, char letter)
+uint32_t local_new(Lowering *lowering, char letter)
 {
     lowering->local_types.push_back(letter);
     return lowering->parameter_count + lowering->local_types.size() - 1;
 }
 
-VPRIV bool reference_is_function(const Lowering *lowering, uint32_t reference)
+bool reference_is_function(const Lowering *lowering, uint32_t reference)
 {
     switch (reference_kind(reference)) {
     case CodegenReferenceSymbol:
@@ -167,7 +181,7 @@ static bool has_threads(const Lowering *lowering)
 
 /* one of the linker's globals: __tls_base, set by each thread, or a constant
    (the size and alignment of a thread's variables, the bases above) */
-VPRIV void thread_global_declare(Lowering *lowering, const char *name)
+void thread_global_declare(Lowering *lowering, const char *name)
 {
     const bool is_base = !strcmp(name, "__tls_base");
     const char *type = "";
@@ -247,7 +261,7 @@ static void symbol_end(Lowering *lowering, Reach reach, int64_t offset = 0)
         address_add(lowering);
 }
 
-VPRIV void thread_local_push(Lowering *lowering, uint32_t reference)
+void thread_local_push(Lowering *lowering, uint32_t reference)
 {
     const bool is_got = is_position_independent(lowering) &&
                         codegen_symbol_needs_got(lowering->unit, reference);
@@ -267,7 +281,7 @@ VPRIV void thread_local_push(Lowering *lowering, uint32_t reference)
 }
 
 /* (one of another module's) */
-VPRIV void library_thread_local_push(Lowering *lowering, const char *name)
+void library_thread_local_push(Lowering *lowering, const char *name)
 {
     Reach reach = Reach::Constant;
 
@@ -283,7 +297,7 @@ VPRIV void library_thread_local_push(Lowering *lowering, const char *name)
 }
 
 /* the address of data the library defines */
-VPRIV void library_data_push(Lowering *lowering, const char *name)
+void library_data_push(Lowering *lowering, const char *name)
 {
     Reach reach = Reach::Constant;
 
@@ -295,7 +309,7 @@ VPRIV void library_data_push(Lowering *lowering, const char *name)
 }
 
 /* the address of the unit's own data with this label and number */
-VPRIV void label_push(Lowering *lowering, const char *label, uint32_t number)
+void label_push(Lowering *lowering, const char *label, uint32_t number)
 {
     Reach reach = Reach::Constant;
 
@@ -343,7 +357,7 @@ static void float_constant(Lowering *lowering, bool is_double, uint64_t bits)
         common::buffer_format_append(out, "\t%s.const\t%a\n", type, value);
 }
 
-VPRIV void local_get(Lowering *lowering, uint32_t value)
+void local_get(Lowering *lowering, uint32_t value)
 {
     std::array<char, 32> set{};
     const uint32_t local = lowering->locals[value];
@@ -358,7 +372,7 @@ VPRIV void local_get(Lowering *lowering, uint32_t value)
         line_unsigned(lowering, "local.tee", local);
 }
 
-VPRIV void local_set(Lowering *lowering, uint32_t value)
+void local_set(Lowering *lowering, uint32_t value)
 {
     if (lowering->locals[value] == UINT32_MAX)
         fail(lowering, "a result without a local");
@@ -373,7 +387,7 @@ static bool is_short_pointer(const Lowering *lowering, uint32_t value)
            lowering->function->insns[value].type == vir::Type::Ptr;
 }
 
-VPRIV void value_push(Lowering *lowering, uint32_t value)
+void value_push(Lowering *lowering, uint32_t value)
 {
     const vir::Function *f = lowering->function;
     const vir::Insn *in = &f->insns[value];
@@ -465,7 +479,7 @@ VPRIV void value_push(Lowering *lowering, uint32_t value)
     }
 }
 
-VPRIV void value_pop(Lowering *lowering, uint32_t value)
+void value_pop(Lowering *lowering, uint32_t value)
 {
     if (is_short_pointer(lowering, value))
         address_narrow(lowering);
@@ -486,7 +500,7 @@ static char letter_of(const Lowering *lowering, uint32_t value)
 }
 
 /* value as an i32 that is nonzero when it is */
-VPRIV void condition_push(Lowering *lowering, uint32_t value)
+void condition_push(Lowering *lowering, uint32_t value)
 {
     value_push(lowering, value);
     if (letter_of(lowering, value) == 'l') {
@@ -529,8 +543,7 @@ static void unary(Lowering *lowering, const vir::Insn *in,
 }
 
 /* the value on the stack, of type letter, extended from its low `bytes` */
-VPRIV void extend(Lowering *lowering, char letter, uint32_t bytes,
-                  bool is_signed)
+void extend(Lowering *lowering, char letter, uint32_t bytes, bool is_signed)
 {
     const uint32_t width = 1u << letter_log2(letter);
 
@@ -601,7 +614,7 @@ static uint32_t reference_local(Lowering *lowering, uint32_t address)
     return local;
 }
 
-VPRIV void load_lower(Lowering *lowering, const vir::Insn *in, char letter)
+void load_lower(Lowering *lowering, const vir::Insn *in, char letter)
 {
     static constexpr std::array<const char *, 4> narrow_signed = {
         "load8_s", "load16_s", "load32_s", "load"};
@@ -755,8 +768,7 @@ static void bitcast_lower(Lowering *lowering, const vir::Insn *in)
 /* the float on the stack to an integer: saturating where the target has it,
    else guarded, as clang's, for the instruction traps on a NaN or a value
    out of range (which have no defined result, SPEC-vir.md 7.3) */
-VPRIV void float_truncate(Lowering *lowering, char from, char to,
-                          bool is_signed)
+void float_truncate(Lowering *lowering, char from, char to, bool is_signed)
 {
     common::Buffer *out = lowering->out;
     const char *source = letter_name(from), *result = letter_name(to),
@@ -979,7 +991,7 @@ static void copy_line(Lowering *lowering, const char *operation,
 
 /* An address that a copy reads `count` times: from the local it is in or
    made one's */
-VPRIV CopyAddress copy_address(Lowering *lowering, uint32_t value)
+CopyAddress copy_address(Lowering *lowering, uint32_t value)
 {
     const vir::Insn *in = &lowering->function->insns[value];
 
@@ -1002,15 +1014,15 @@ static uint64_t copy_address_push(Lowering *lowering, const CopyAddress &from)
     return from.offset;
 }
 
-VPRIV bool copy_is_small(const Lowering *lowering, uint64_t size)
+bool copy_is_small(const Lowering *lowering, uint64_t size)
 {
     return copy_pieces(lowering, size).count != 0;
 }
 
 /* a small copy by loads and stores, as clang's: every load before the first
    store, so the two may overlap */
-VPRIV void copy_small(Lowering *lowering, const CopyAddress &to,
-                      const CopyAddress &from, uint64_t size)
+void copy_small(Lowering *lowering, const CopyAddress &to,
+                const CopyAddress &from, uint64_t size)
 {
     const CopyPieces pieces = copy_pieces(lowering, size);
     std::array<uint64_t, 8> places = {};
@@ -1268,7 +1280,7 @@ static uint32_t parameter_number(Lowering *lowering, const vir::Insn *in)
     return lowering->group_parameters[in->a] + in->b;
 }
 
-VPRIV void parameter_push(Lowering *lowering, const vir::Insn *in, char want)
+void parameter_push(Lowering *lowering, const vir::Insn *in, char want)
 {
     const uint32_t parameter = parameter_number(lowering, in);
     const char have = lowering->signature.parameters[parameter];
@@ -1304,7 +1316,7 @@ static void parameter_lower(Lowering *lowering, uint32_t value)
     }
 }
 
-VPRIV void instruction_lower(Lowering *lowering, uint32_t value)
+void instruction_lower(Lowering *lowering, uint32_t value)
 {
     const vir::Insn *in = &lowering->function->insns[value];
 
@@ -1630,3 +1642,5 @@ static void computation_lower(Lowering *lowering, uint32_t value)
 }
 
 } // namespace codegen::wasm
+
+} // extern "C++"

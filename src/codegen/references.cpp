@@ -9,18 +9,28 @@
  * A referenced function whose body was never parsed is an internal error.  Nothing is noted when
  * the code is unreachable (e->reach false) or a dry run (e->dry).
  */
-#include "codegen-internal.h"
+module;
+
+#include <atomic>
+#include <stdint.h>
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
-VPRIV void codegen_reference_note(CodegenContext *e, uint32_t ref)
+void codegen_reference_note(CodegenContext *e, uint32_t ref)
 {
     if (!e->is_reachable || e->dry_run_depth)
         return;
     codegen_reference_claim(e, ref);
 }
 
-VPRIV void codegen_reference_claim(CodegenContext *e, uint32_t ref)
+void codegen_reference_claim(CodegenContext *e, uint32_t ref)
 {
     CodegenUnit *unit = e->unit;
     cc::Unit *c = e->compile_context;
@@ -91,7 +101,7 @@ VPRIV void codegen_reference_claim(CodegenContext *e, uint32_t ref)
     }
 }
 
-VPRIV void codegen_claim_owned(CodegenUnit *unit, uint32_t s)
+void codegen_claim_owned(CodegenUnit *unit, uint32_t s)
 {
     for (uint32_t o = unit->owned_head[s]; o && o != UINT32_MAX;
          o = unit->owned_next[o])
@@ -99,9 +109,11 @@ VPRIV void codegen_claim_owned(CodegenUnit *unit, uint32_t s)
             codegen_work_enqueue(unit, o);
 }
 
-VPRIV void codegen_function_prepass_request(CodegenContext *e, uint32_t s)
+void codegen_function_prepass_request(CodegenContext *e, uint32_t s)
 {
     codegen_log_append(e, CodegenLogWalk, s);
     codegen_function_walk_ensure(e->unit, e->compile_context, s);
 }
 } // namespace codegen
+
+} // extern "C++"

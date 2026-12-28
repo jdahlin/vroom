@@ -1,12 +1,21 @@
 /* arm64 lowering of VIR: the switch instruction. */
+module;
 
+#include <stdint.h>
 #include "common/literal.h"
-#include "lowering-internal.h"
+
+module codegen;
+
+import :internal;
+import :a64_lowering;
+
+extern "C++" {
+
 namespace codegen
 {
 
-VPRIV void a64_vir_switch_lower(A64VirContext *context, uint32_t b,
-                                const vir::Insn *in)
+void a64_vir_switch_lower(A64VirContext *context, uint32_t b,
+                          const vir::Insn *in)
 {
     CodegenContext *e = context->context;
     const vir::Function *f = context->function;
@@ -117,3 +126,5 @@ VPRIV void a64_vir_switch_lower(A64VirContext *context, uint32_t b,
     a64_jump_emit(e, dl);
 }
 } // namespace codegen
+
+} // extern "C++"

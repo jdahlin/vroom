@@ -1,28 +1,36 @@
 /* The walker's lowering interface for inline assembly with operands (arm64
    and x86-64): an asm instruction whose operands the builder fixes to
-   registers (SPEC-vir.md 8.6, 15.10; the descriptors in builder.h) */
-#include <algorithm>
-#include "common/keep-extremum.h"
+   registers (SPEC-vir.md 8.6, 15.10; the descriptors in builder.cppm) */
+module;
+
 #include <array>
 #include <bit>
 #include <optional>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include "common/literal.h"
-#include "../walk/walk.h"
-#include "../walk/proto.h"
-#include "../../arch/x64/codegen/x64-internal.h"
-#include "builder.h"
-#include "common/softfloat.h"
-#include "port/cpu.h"
-#include "codegen/gen.h"
+#include "port/stack-guard.h"
+
+module codegen;
+
+import :internal;
+import :walk;
+import :x64;
+import :builder;
+
+extern "C++" {
+
 namespace codegen
 {
 
 /* the operands as VIR holds them (SPEC-vir.md 8.6): the counts, the outputs' descriptors,
    each input's descriptor and value, the clobbers.  words has the descriptors, values the
    inputs' count and values */
-VPRIV uint32_t virbuild_asm_operands_append(CodegenContext *e,
-                                            const uint32_t *words,
-                                            const uint32_t *values)
+uint32_t virbuild_asm_operands_append(CodegenContext *e, const uint32_t *words,
+                                      const uint32_t *values)
 {
     uint32_t outputs = words[0], inputs = words[1];
     uint32_t o = virbuild_extra_append(e, words, 2 + outputs);
@@ -988,7 +996,7 @@ bool asm_address_fits(bool x64, const char *cs)
  * asm goto: the block ends in an asmgoto whose targets are a block per label
  * that only jumps to it (8.6: a target has the asmgoto's block as its only
  * predecessor), then the fallthrough block; values has room for the
- * successors after the input values (builder.h)
+ * successors after the input values (builder.cppm)
  */
 /* the register outputs of an asm goto, from their slots into their lvalues
    (in the block being built) */
@@ -1216,7 +1224,7 @@ uint64_t asm_constant_bits(Scalar s)
 
 /* asm statement a with operands as a VIR asm (arm64, x86-64), true; false
    when it is not one this handles (the function then falls back) */
-VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
+bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
 {
     cc::Unit *c = e->compile_context;
     const AstAsmStatement *a = &c->asms[index];
@@ -1853,7 +1861,7 @@ VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
             plan[i].bits = plan[plan[i].reg].bits;
             plan[i].reg = plan[plan[i].reg].reg;
         }
-    /* the operand list (builder.h) */
+    /* the operand list (builder.cppm) */
     uint32_t nreg = 0, nin = 0;
     for (uint32_t i = 0; i < a->nout; i++) {
         if (plan[i].kind == A64AsmOperandVectorRegister) {
@@ -2015,15 +2023,15 @@ VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
 }
 
 /* the fixed register of output k of asm instruction in */
-VPRIV uint8_t vir_asm_output_register(const vir::Function *f,
-                                      const vir::Insn *in, uint32_t k)
+uint8_t vir_asm_output_register(const vir::Function *f, const vir::Insn *in,
+                                uint32_t k)
 {
     return vir_asm_descriptor_register(f->extra[in->b + 2 + k]);
 }
 
 /* the asm's fixed operands and clobbers (the lowerings' fixed-register hooks) */
-VPRIV void vir_asm_fixed_get(const vir::Function *f, const vir::Insn *in,
-                             vir::RegisterConstraint *x)
+void vir_asm_fixed_get(const vir::Function *f, const vir::Insn *in,
+                       vir::RegisterConstraint *x)
 {
     uint32_t no = f->extra[in->b], ni = f->extra[in->b + 1];
     uint32_t clobbers = in->b + 2 + no + 2 * ni;
@@ -2043,3 +2051,5 @@ VPRIV void vir_asm_fixed_get(const vir::Function *f, const vir::Insn *in,
         x->result = vir_asm_output_register(f, in, 0);
 }
 } // namespace codegen
+
+} // extern "C++"

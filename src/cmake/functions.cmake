@@ -18,10 +18,11 @@ function(vcc_objects name)
 endfunction()
 
 # GCC 14 fails internally on glibc's inline functions of _FORTIFY_SOURCE, a default of some distributions, when a
-# module gives them
+# module gives them; and it takes a structure that one partition declares and another defines for incomplete, unless it
+# reads whole modules at once (GCC 15 does not)
 function(vcc_cxx_module_flags group)
   if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-    target_compile_options(${group} PRIVATE -U_FORTIFY_SOURCE)
+    target_compile_options(${group} PRIVATE -U_FORTIFY_SOURCE -fno-module-lazy)
   endif()
 endfunction()
 

@@ -333,8 +333,8 @@ CC_PRIVATE void enum_body_parse(cc::Context *c, uint32_t ti, Attrs *after,
             cc::report_error(
                 c, baseloc,
                 "atomic enumeration underlying type is not supported");
-            fixed = AST_QUALIFIED_TYPE(AST_TYPE(c, fixed)->n,
-                                       AST_QUALIFIED_TYPE_QUALIFIERS(fixed));
+            fixed = cc::ast_qualified_type(AST_TYPE(c, fixed)->n,
+                                           cc::ast_type_qualifiers(fixed));
         }
         if (!cc::type_is_integer(c, fixed) ||
             AST_TYPE_KIND(c, fixed) == cc::AstTypeEnum ||
@@ -344,12 +344,12 @@ CC_PRIVATE void enum_body_parse(cc::Context *c, uint32_t ti, Attrs *after,
                              cc::tyname(c, fixed));
             fixed = cc::type_basic(cc::AstTypeInt);
         }
-        if (AST_QUALIFIED_TYPE_QUALIFIERS(fixed))
+        if (cc::ast_type_qualifiers(fixed))
             cc::report_warning(
                 c, "ignored-qualifiers", true, nullptr, baseloc, nullptr, 0,
                 nullptr, 0,
                 "qualifiers in enumeration underlying type are ignored");
-        fixed = AST_QUALIFIED_TYPE_UNQUALIFIED(fixed);
+        fixed = cc::ast_type_unqualified(fixed);
         if ((r->flags & cc::AstRecordFlagEnumDeclared) &&
             !(r->flags & cc::AstRecordFlagEnumFixed)) {
             cc::report_error(c, loc,
@@ -493,7 +493,7 @@ CC_PRIVATE void enum_body_parse(cc::Context *c, uint32_t ti, Attrs *after,
         }
         s = cc::symbol_new(
             c, cc::AstSymbolEnumerator, name,
-            fixed ? AST_QUALIFIED_TYPE(c->types.tags[ti].ty, 0)
+            fixed ? cc::ast_qualified_type(c->types.tags[ti].ty, 0)
             : v >= INT32_MIN && v <= INT32_MAX ? cc::type_basic(cc::AstTypeInt)
             : v >= 0 && v <= UINT32_MAX ? cc::type_basic(cc::AstTypeUnsignedInt)
             : v >= INT64_MIN && v <= INT64_MAX
@@ -516,7 +516,7 @@ CC_PRIVATE void enum_body_parse(cc::Context *c, uint32_t ti, Attrs *after,
         cc::Ctype *et = &c->types.ty[c->types.tags[ti].ty];
 
         if (fixed) {
-            best = AST_QUALIFIED_TYPE_UNQUALIFIED(fixed);
+            best = cc::ast_type_unqualified(fixed);
         } else if (after->packed) {
             if (mn < 0) {
                 if (mn >= INT8_MIN && mx <= INT8_MAX) {
@@ -567,7 +567,7 @@ CC_PRIVATE void enum_body_parse(cc::Context *c, uint32_t ti, Attrs *after,
             cc::Sym *y = &c->syms[entry];
 
             if (fixed || mn < INT32_MIN || mx > INT32_MAX)
-                y->ty = AST_QUALIFIED_TYPE(c->types.tags[ti].ty, 0);
+                y->ty = cc::ast_qualified_type(c->types.tags[ti].ty, 0);
             else
                 y->ty = cc::type_basic(cc::AstTypeInt);
         }

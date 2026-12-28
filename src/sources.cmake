@@ -42,7 +42,10 @@ set(as_interface_SRC as/as.cppm as/internal.cppm arch/x64/as/x64.cppm)
 set(ld_interface_SRC ld/ld.cppm ld/internal.cppm)
 set(pp_interface_SRC frontend/pp/pp.cppm frontend/pp/internal.cppm)
 set(driver_interface_SRC driver/driver.cppm driver/internal.cppm)
-set(interface_SRC ${driver_interface_SRC} ${diag_interface_SRC} ${pp_interface_SRC} ${obj_interface_SRC} ${as_interface_SRC} ${ld_interface_SRC} ${vir_interface_SRC})
+set(codegen_interface_SRC codegen/codegen.cppm codegen/internal.cppm codegen/walk/walk.cppm codegen/vir/builder.cppm
+  arch/x64/codegen/x64.cppm arch/a64/vir/a64_lowering.cppm arch/x64/vir/x64_lowering.cppm
+  arch/wasm/vir/wasm_lowering.cppm)
+set(interface_SRC ${codegen_interface_SRC} ${driver_interface_SRC} ${diag_interface_SRC} ${pp_interface_SRC} ${obj_interface_SRC} ${as_interface_SRC} ${ld_interface_SRC} ${vir_interface_SRC})
 vcc_glob(vir_pass vir/pass/*.cpp)
 set(vir_SRC vir/opcode-table.cpp vir/vir.cpp vir/print.cpp vir/parse.cpp vir/verify.cpp
   vir/slot-colouring.cpp vir/coroutine.cpp vir/facts.cpp vir/layout.cpp vir/loops.cpp vir/compact.cpp vir/dead-values.cpp vir/alias.cpp vir/edit.cpp vir/inline.cpp vir/known-bits.cpp vir/byte-shuffle.cpp vir/interpret.cpp vir/pass-list.cpp ${vir_pass})
@@ -70,11 +73,8 @@ foreach(g IN LISTS codegen_globs)
 endforeach()
 vcc_glob(gen_SRC codegen/gen/*.cpp)
 # what includes codegen/gen.h, which imports vir: object groups of their own (functions.cmake, vcc_cxx_module)
-set(codegen_importers_SRC arch/wasm/codegen/lane-operations.cpp arch/wasm/vir/calls.cpp
-  arch/x64/codegen/lane-operations.cpp arch/x64/codegen/lane-shuffles.cpp codegen/built-unit.cpp codegen/debug-frame.cpp
-  codegen/prepass.cpp codegen/symbol-name.cpp codegen/unit-emit.cpp codegen/vir/build-attempt.cpp
-  codegen/vir/lower-asm.cpp codegen/vir/lower-control.cpp codegen/vir/lower-soft-float.cpp codegen/vir/lower-value.cpp
-  codegen/walk/expression.cpp)
+set(codegen_importers_SRC arch/wasm/codegen/lane-operations.cpp arch/x64/codegen/lane-operations.cpp
+  arch/x64/codegen/lane-shuffles.cpp)
 set(cplusplus_SRC "")
 foreach(g frontend/cplusplus/*/*.cpp frontend/cplusplus/parser/*/*.cpp
           frontend/cplusplus/sema2/*/*.cpp frontend/cplusplus/sema2/*/*/*.cpp

@@ -5,7 +5,17 @@
  * callbacks retain their existing policy, including A64 dry generation with
  * rollback; this helper never commits target instructions.
  */
-#include "../codegen-internal.h"
+module;
+
+#include <stdint.h>
+#include <string.h>
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -22,15 +32,14 @@ static uint32_t em_control_decay(cc::Unit *c, uint32_t n)
             (ast_node(c, n)->aux == cc::AstCastPointerToPointer &&
              codegen_type_is_pointer(c, ast_node(c, n)->ty) &&
              codegen_type_is_pointer(c, ast_node(c, ast_node(c, n)->a)->ty) &&
-             AST_QUALIFIED_TYPE_UNQUALIFIED(
-                 ast_type(c, ast_node(c, n)->ty)->base) ==
-                 AST_QUALIFIED_TYPE_UNQUALIFIED(
+             cc::ast_type_unqualified(ast_type(c, ast_node(c, n)->ty)->base) ==
+                 cc::ast_type_unqualified(
                      ast_type(c, ast_node(c, ast_node(c, n)->a)->ty)->base))))
         n = ast_node(c, n)->a;
     return n;
 }
 
-VPRIV bool em_const_strcmp(cc::Unit *c, uint32_t n, I128 *value)
+bool em_const_strcmp(cc::Unit *c, uint32_t n, I128 *value)
 {
     const cc::Node *x = ast_node(c, n);
     uint32_t fn = 0, a = 0, b = 0;
@@ -126,8 +135,8 @@ static bool em_control_int(CodegenContext *e, uint32_t n,
     }
 }
 
-VPRIV int em_const_truth(CodegenContext *e, uint32_t n,
-                         int (*constant_p)(CodegenContext *, uint32_t))
+int em_const_truth(CodegenContext *e, uint32_t n,
+                   int (*constant_p)(CodegenContext *, uint32_t))
 {
     unsigned left = 64;
     I128 value = 0;
@@ -138,3 +147,5 @@ VPRIV int em_const_truth(CodegenContext *e, uint32_t n,
     return -1;
 }
 } // namespace codegen
+
+} // extern "C++"

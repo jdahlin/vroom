@@ -14,7 +14,7 @@
 namespace cplusplus
 {
 
-VPRIV bool code_point_in(const CodePointRange *ranges, size_t count,
+bool code_point_in(const CodePointRange *ranges, size_t count,
                          uint32_t code_point)
 {
     size_t lo = 0, hi = count;
@@ -32,7 +32,7 @@ VPRIV bool code_point_in(const CodePointRange *ranges, size_t count,
 
 /* the well-formed UTF-8 sequences of Unicode Table 3-7: no overlong forms,
    no surrogates, nothing above U+10FFFF */
-VPRIV uint32_t decode_utf8(const unsigned char *bytes, uint32_t available,
+uint32_t decode_utf8(const unsigned char *bytes, uint32_t available,
                            uint32_t *code_point)
 {
     unsigned char b = bytes[0];
@@ -196,7 +196,7 @@ uint32_t Lexer::scan_universal_character_name(uint32_t at, uint32_t *code_point,
  * implementation, take it as white space after a warning, an extension
  * ([intro.compliance]/8) that changes only ill-formed programs.
  */
-VPRIV bool is_unicode_white_space(uint32_t code_point)
+bool is_unicode_white_space(uint32_t code_point)
 {
     static constexpr CodePointRange white_space[] = {
         {.first = 0x0085, .last = 0x0085}, {.first = 0x00A0, .last = 0x00A0},

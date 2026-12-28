@@ -132,7 +132,7 @@ static VCOLD void static_assert_sizeof_layouts(cc::Context *c, diag::Span r)
                             port::intern_hash(n, static_cast<size_t>(q - n)))))
             continue;
         if (tagged && (s = cc::tag_lookup(c, id)))
-            ty = AST_QUALIFIED_TYPE(c->types.tags[c->syms[s].val].ty, 0);
+            ty = cc::ast_qualified_type(c->types.tags[c->syms[s].val].ty, 0);
         else if (!tagged && (s = cc::symbol_lookup(c, id)) &&
                  c->syms[s].kind == cc::AstSymbolTypedef)
             ty = c->syms[s].ty;

@@ -179,20 +179,20 @@ static std::string_view attribute_name(const char *name, size_t length)
     return s;
 }
 
-VPRIV bool gnu_attribute_rule_has_effect(const char *name, size_t length)
+bool gnu_attribute_rule_has_effect(const char *name, size_t length)
 {
     return std::ranges::binary_search(with_effect,
                                       attribute_name(name, length));
 }
 
-VPRIV bool gnu_attribute_has_rule(const char *name, size_t length)
+bool gnu_attribute_has_rule(const char *name, size_t length)
 {
     return gnu_attribute_rule_has_effect(name, length) ||
            std::ranges::binary_search(without_effect,
                                       attribute_name(name, length));
 }
 
-VPRIV bool has_gnu_attribute(const SyntaxTree &tree, NodeIndex n)
+bool has_gnu_attribute(const SyntaxTree &tree, NodeIndex n)
 {
     if (tree[n].kind == SyntaxKind::GnuAttributeSpecifier)
         return true;
@@ -207,7 +207,7 @@ VPRIV bool has_gnu_attribute(const SyntaxTree &tree, NodeIndex n)
     return false;
 }
 
-VPRIV bool only_gnu_attributes(const SyntaxTree &tree, NodeIndex n)
+bool only_gnu_attributes(const SyntaxTree &tree, NodeIndex n)
 {
     if (tree[n].kind == SyntaxKind::GnuAttributeSpecifier)
         return true;

@@ -84,7 +84,7 @@ CC_PRIVATE void layout_check(cc::Context *c)
             uint32_t s = cc::symbol_lookup(c, r->typedef_name);
 
             if (!s || c->syms[s].kind != cc::AstSymbolTypedef ||
-                AST_QUALIFIED_TYPE_INDEX(c->syms[s].ty) != r->ty)
+                cc::ast_type_index(c->syms[s].ty) != r->ty)
                 continue;
             snprintf(rn.data(), sizeof(rn), "%.*s",
                      CC_IDENTIFIER(r->typedef_name));

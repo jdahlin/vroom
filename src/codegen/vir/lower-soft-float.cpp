@@ -6,14 +6,24 @@
  * the halves (_Float16, __bf16), an i32 with the bits in its low 16 (the rest
  * zero), whose arithmetic is float's: converted, computed, rounded back, as
  * clang does without FEAT_FP16. */
-#include <array>
-#include "common/literal.h"
-#include "common/softfloat.h"
-#include "../walk/walk.h"
-#include "../walk/proto.h"
-#include "builder.h"
+module;
+
 #include <math.h>
-#include "codegen/gen.h"
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include <utility>
+#include "common/literal.h"
+
+module codegen;
+
+import :internal;
+import :walk;
+import :builder;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -734,9 +744,9 @@ uint32_t runtime_reference(Runtime h)
 
 /* binary128 <-> __int128: __fixtfti, __fixunstfti, __floattitf,
    __floatuntitf, the integer as its two words */
-VPRIV CodegenValue virbuild_quad_wide_convert(CodegenContext *e, CodegenValue v,
-                                              cc::AstQualifiedType from,
-                                              cc::AstQualifiedType to)
+CodegenValue virbuild_quad_wide_convert(CodegenContext *e, CodegenValue v,
+                                        cc::AstQualifiedType from,
+                                        cc::AstQualifiedType to)
 {
     cc::Unit *c = e->compile_context;
     int fk = ast_type_kind(c, from), tk = ast_type_kind(c, to);
@@ -762,22 +772,21 @@ VPRIV CodegenValue virbuild_quad_wide_convert(CodegenContext *e, CodegenValue v,
     return quad_object(e, x);
 }
 
-VPRIV bool virbuild_type_is_soft_float(CodegenContext *e,
-                                       cc::AstQualifiedType t)
+bool virbuild_type_is_soft_float(CodegenContext *e, cc::AstQualifiedType t)
 {
     return soft_kind_of(e, t) != SoftNone;
 }
 
-VPRIV CodegenValue virbuild_soft_fconst(CodegenContext *e, uint64_t bits)
+CodegenValue virbuild_soft_fconst(CodegenContext *e, uint64_t bits)
 {
     return float_name(
         e, virbuild_constant_integer(e, vir::Type::I32,
                                      static_cast<int64_t>(bits & 0xffff)));
 }
 
-VPRIV CodegenValue virbuild_soft_fbin(CodegenContext *e, int op,
-                                      cc::AstQualifiedType t, CodegenValue a,
-                                      CodegenValue b)
+CodegenValue virbuild_soft_fbin(CodegenContext *e, int op,
+                                cc::AstQualifiedType t, CodegenValue a,
+                                CodegenValue b)
 {
     SoftKind s = soft_kind_of(e, t);
     int k = 0;
@@ -809,8 +818,8 @@ VPRIV CodegenValue virbuild_soft_fbin(CodegenContext *e, int op,
     return float_name(e, half_round(e, s, v, vir::Type::F32));
 }
 
-VPRIV CodegenValue virbuild_soft_fneg(CodegenContext *e, cc::AstQualifiedType t,
-                                      CodegenValue a, bool absolute)
+CodegenValue virbuild_soft_fneg(CodegenContext *e, cc::AstQualifiedType t,
+                                CodegenValue a, bool absolute)
 {
     SoftKind s = soft_kind_of(e, t);
 
@@ -831,8 +840,8 @@ VPRIV CodegenValue virbuild_soft_fneg(CodegenContext *e, cc::AstQualifiedType t,
     return float_name(e, x);
 }
 
-VPRIV CodegenValue virbuild_soft_fsqrt(CodegenContext *e,
-                                       cc::AstQualifiedType t, CodegenValue a)
+CodegenValue virbuild_soft_fsqrt(CodegenContext *e, cc::AstQualifiedType t,
+                                 CodegenValue a)
 {
     SoftKind s = soft_kind_of(e, t);
 
@@ -847,9 +856,9 @@ VPRIV CodegenValue virbuild_soft_fsqrt(CodegenContext *e,
     return float_name(e, half_round(e, s, x, vir::Type::F32));
 }
 
-VPRIV CodegenValue virbuild_soft_fcmp(CodegenContext *e, int op,
-                                      cc::AstQualifiedType t, CodegenValue a,
-                                      CodegenValue b)
+CodegenValue virbuild_soft_fcmp(CodegenContext *e, int op,
+                                cc::AstQualifiedType t, CodegenValue a,
+                                CodegenValue b)
 {
     SoftKind s = soft_kind_of(e, t);
     if (s == SoftX87)
@@ -867,9 +876,9 @@ VPRIV CodegenValue virbuild_soft_fcmp(CodegenContext *e, int op,
 }
 
 /* a conversion with a binary128 or half side (to may be _Bool) */
-VPRIV CodegenValue virbuild_soft_cvt(CodegenContext *e, CodegenValue v,
-                                     cc::AstQualifiedType from,
-                                     cc::AstQualifiedType to)
+CodegenValue virbuild_soft_cvt(CodegenContext *e, CodegenValue v,
+                               cc::AstQualifiedType from,
+                               cc::AstQualifiedType to)
 {
     cc::Unit *c = e->compile_context;
     SoftKind fs = soft_kind_of(e, from), ts = soft_kind_of(e, to);
@@ -1099,3 +1108,5 @@ VPRIV CodegenValue virbuild_soft_cvt(CodegenContext *e, CodegenValue v,
     }
 }
 } // namespace codegen
+
+} // extern "C++"

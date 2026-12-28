@@ -154,7 +154,7 @@ static uint32_t tag_lookup_or_new(cc::Context *c, int kind, uint32_t name,
         if (name) {
             uint32_t ns = cc::symbol_new(
                 c, cc::CcSymbolNamespaceTag, name,
-                AST_QUALIFIED_TYPE(c->types.tags[ti].ty, 0), loc);
+                cc::ast_qualified_type(c->types.tags[ti].ty, 0), loc);
 
             c->syms[ns].val = ti;
             cc::symbol_bind(c, ns);
@@ -257,8 +257,8 @@ declaration_specifiers_typeof_evaluated(cc::Context *c, cc::AstQualifiedType ty,
     if (!changed && base == t.base)
         return ty;
     t.base = base;
-    return AST_QUALIFIED_TYPE(cc::type_intern(c, &t),
-                              AST_QUALIFIED_TYPE_QUALIFIERS(ty));
+    return cc::ast_qualified_type(cc::type_intern(c, &t),
+                                  cc::ast_type_qualifiers(ty));
 }
 
 static cc::AstQualifiedType declaration_specifiers_typeof_parse(cc::Context *c,
@@ -287,7 +287,7 @@ static cc::AstQualifiedType declaration_specifiers_typeof_parse(cc::Context *c,
     }
     cc::token_expect_match(c, lex::LexTokenRightParen, open);
     if (unqual) {
-        return AST_QUALIFIED_TYPE_UNQUALIFIED(t);
+        return cc::ast_type_unqualified(t);
     }
     return t;
 }
@@ -384,8 +384,8 @@ declaration_specifiers_tag_ends_line(cc::Context *c,
         c->in_tyname)
         return false;
     cc::declaration_specifiers_tag_semicolon_recover(
-        c,
-        AST_TYPE_KIND(c, AST_QUALIFIED_TYPE(c->types.tags[ds->tagdecl].ty, 0)));
+        c, AST_TYPE_KIND(
+               c, cc::ast_qualified_type(c->types.tags[ds->tagdecl].ty, 0)));
     return true;
 }
 
@@ -393,8 +393,8 @@ static VNOINLINE VCOLD void
 declaration_specifiers_tag_width_report(cc::Context *c,
                                         cc::DeclarationSpecifiers *ds, int kw)
 {
-    int k =
-        AST_TYPE_KIND(c, AST_QUALIFIED_TYPE(c->types.tags[ds->tagdecl].ty, 0));
+    int k = AST_TYPE_KIND(
+        c, cc::ast_qualified_type(c->types.tags[ds->tagdecl].ty, 0));
     const char *tn = nullptr;
     if (k == cc::AstTypeEnum) {
         tn = "enum";
@@ -596,11 +596,13 @@ static VNOINLINE VCOLD void declaration_specifiers_clash_report(
         cc::report_error(
             c, t->loc,
             "cannot combine with previous '%s' declaration specifier",
-            AST_TYPE_KIND(c, AST_QUALIFIED_TYPE(c->types.tags[ds->tagdecl].ty,
-                                                0)) == cc::AstTypeEnum
+            AST_TYPE_KIND(
+                c, cc::ast_qualified_type(c->types.tags[ds->tagdecl].ty, 0)) ==
+                    cc::AstTypeEnum
                 ? "enum"
-            : AST_TYPE_KIND(c, AST_QUALIFIED_TYPE(c->types.tags[ds->tagdecl].ty,
-                                                  0)) == cc::AstTypeUnion
+            : AST_TYPE_KIND(c, cc::ast_qualified_type(
+                                   c->types.tags[ds->tagdecl].ty, 0)) ==
+                    cc::AstTypeUnion
                 ? "union"
                 : "struct");
     cc::next(c);
@@ -813,7 +815,7 @@ again:
                         "_Atomic cannot be applied to atomic type '%s'",
                         cc::tyname(c, operand));
                     ds->invalid = true;
-                } else if (AST_QUALIFIED_TYPE_QUALIFIERS(operand)) {
+                } else if (cc::ast_type_qualifiers(operand)) {
                     cc::report_error(
                         c, aloc,
                         "_Atomic cannot be applied to qualified type '%s'",
@@ -1115,7 +1117,7 @@ again:
             if (kind == cc::AstTypeEnum)
                 c->types.tags[ti].flags |= cc::AstRecordFlagEnumDeclared;
             ds->tagdecl = ti;
-            named = AST_QUALIFIED_TYPE(c->types.tags[ti].ty, 0);
+            named = cc::ast_qualified_type(c->types.tags[ti].ty, 0);
             have_named = true;
             any = true;
             continue;

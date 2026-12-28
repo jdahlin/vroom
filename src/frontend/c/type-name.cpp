@@ -73,7 +73,7 @@ CC_PRIVATE void type_spell(cc::Context *c, cc::AstQualifiedType t,
     if (x->kind == cc::AstTypeArray && c->valist_tag &&
         AST_TYPE(c, c->t_valist)->canon == x->canon) {
         /* x86-64's __va_list_tag[1] is spelled by its typedef, the struct as itself */
-        cc::type_qualifiers_spell(&b, AST_QUALIFIED_TYPE_QUALIFIERS(t));
+        cc::type_qualifiers_spell(&b, cc::ast_type_qualifiers(t));
         common::buffer_string_append(&b, "__builtin_va_list");
         if (inner[0]) {
             common::buffer_string_append(&b, " ");
@@ -84,7 +84,7 @@ CC_PRIVATE void type_spell(cc::Context *c, cc::AstQualifiedType t,
     }
     switch (x->kind) {
     case cc::AstTypeSveBuiltin:
-        cc::type_qualifiers_spell(&b, AST_QUALIFIED_TYPE_QUALIFIERS(t));
+        cc::type_qualifiers_spell(&b, cc::ast_type_qualifiers(t));
         common::buffer_append(
             &b, cc::identifier_string(x->aux),
             static_cast<size_t>(cc::identifier_length(x->aux)));
@@ -109,9 +109,9 @@ CC_PRIVATE void type_spell(cc::Context *c, cc::AstQualifiedType t,
         else
             common::buffer_string_append(
                 &in, x->flags & cc::AstTypeFlagBlock ? "^" : "*");
-        if (AST_QUALIFIED_TYPE_QUALIFIERS(
+        if (cc::ast_type_qualifiers(
                 t)) { /* clang: "int *const", "int *const *", "int *const p" */
-            cc::type_qualifiers_spell(&in, AST_QUALIFIED_TYPE_QUALIFIERS(t));
+            cc::type_qualifiers_spell(&in, cc::ast_type_qualifiers(t));
             if (!inner[0] && in.n && in.p[in.n - 1] == ' ')
                 in.p[--in.n] = 0;
         }
@@ -134,12 +134,11 @@ CC_PRIVATE void type_spell(cc::Context *c, cc::AstQualifiedType t,
                 static_cast<unsigned long long>(cc::type_array_length(c, t)));
             common::buffer_string_append(&in, n.data());
         }
-        cc::type_spell(
-            c,
-            AST_QUALIFIED_TYPE(AST_QUALIFIED_TYPE_INDEX(x->base),
-                               AST_QUALIFIED_TYPE_QUALIFIERS(x->base) |
-                                   AST_QUALIFIED_TYPE_QUALIFIERS(t)),
-            in.p, out, ok);
+        cc::type_spell(c,
+                       cc::ast_qualified_type(cc::ast_type_index(x->base),
+                                              cc::ast_type_qualifiers(x->base) |
+                                                  cc::ast_type_qualifiers(t)),
+                       in.p, out, ok);
         return;
     }
     case cc::AstTypeFunction: {
@@ -181,11 +180,10 @@ CC_PRIVATE void type_spell(cc::Context *c, cc::AstQualifiedType t,
         /* clang keeps the typedef name (vcc: the first typedef of this vector type) */
         for (uint32_t i = 1; i < c->nsym && !td; i++)
             if (c->syms[i].kind == cc::AstSymbolTypedef && c->syms[i].name &&
-                AST_QUALIFIED_TYPE_INDEX(c->syms[i].ty) ==
-                    AST_QUALIFIED_TYPE_INDEX(t) &&
-                !AST_QUALIFIED_TYPE_QUALIFIERS(c->syms[i].ty))
+                cc::ast_type_index(c->syms[i].ty) == cc::ast_type_index(t) &&
+                !cc::ast_type_qualifiers(c->syms[i].ty))
                 td = i;
-        cc::type_qualifiers_spell(&b, AST_QUALIFIED_TYPE_QUALIFIERS(t));
+        cc::type_qualifiers_spell(&b, cc::ast_type_qualifiers(t));
         if (td) {
             common::buffer_append(
                 &b, cc::identifier_string(c->syms[td].name),
@@ -222,7 +220,7 @@ CC_PRIVATE void type_spell(cc::Context *c, cc::AstQualifiedType t,
     default:
         break;
     }
-    cc::type_qualifiers_spell(&b, AST_QUALIFIED_TYPE_QUALIFIERS(t));
+    cc::type_qualifiers_spell(&b, cc::ast_type_qualifiers(t));
     switch (x->kind) {
     case cc::AstTypeVoid:
         common::buffer_string_append(&b, "void");

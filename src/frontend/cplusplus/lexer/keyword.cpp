@@ -136,7 +136,7 @@ KeywordStatus keyword_status_of(const ImplementationDefinedBehavior &b,
 
 } // namespace
 
-VPRIV int lookup_keyword(const ImplementationDefinedBehavior &behavior,
+int lookup_keyword(const ImplementationDefinedBehavior &behavior,
                          const char *spelling, size_t length)
 {
     int index = keyword_spelled(spelling, length);
@@ -162,22 +162,22 @@ VPRIV int lookup_keyword(const ImplementationDefinedBehavior &behavior,
 
 /* the entry of the keyword table spelled so, whatever the edition and
    extensions (the parser's table of what each entry is: parser::parser) */
-VPRIV int keyword_of_spelling(const char *spelling)
+int keyword_of_spelling(const char *spelling)
 {
     return keyword_spelled(spelling, strlen(spelling));
 }
 
-VPRIV const char *keyword_clang_name(int keyword)
+const char *keyword_clang_name(int keyword)
 {
     return description_of(keyword).clang_name;
 }
 
-VPRIV int keyword_table_size()
+int keyword_table_size()
 {
     return keyword_count;
 }
 
-VPRIV bool keyword_is_alternative_representation(int keyword,
+bool keyword_is_alternative_representation(int keyword,
                                                  PreprocessingOpOrPunc *op)
 {
     if (!description_of(keyword).flags.has(KeywordFlag::OperatorName))

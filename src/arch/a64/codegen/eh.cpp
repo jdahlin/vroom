@@ -11,9 +11,19 @@
  * The labels are external (CODEGEN_LABEL_EXTERNAL): the record passes keep them, and a pad is
  * entered from outside the function's branches.
  */
+module;
+
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
 #include "common/literal.h"
-#include "../../../codegen/codegen-internal.h"
-#include "common/span.h"
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -27,8 +37,7 @@ static uint32_t a64_eh_label_place(CodegenContext *e)
 }
 
 /* VIR's lowering: the node standing for the landing pad at label (made on first use) */
-VPRIV uint32_t a64_eh_pad_node(CodegenContext *e, uint32_t label,
-                               uint32_t action)
+uint32_t a64_eh_pad_node(CodegenContext *e, uint32_t label, uint32_t action)
 {
     for (uint32_t k = 1; k <= e->eh_node_count; k++)
         if (e->eh_nodes[k].pad == label)
@@ -43,7 +52,7 @@ VPRIV uint32_t a64_eh_pad_node(CodegenContext *e, uint32_t label,
 }
 
 /* VIR's lowering: in front of an invoke's bl/blr, unwinding to node's pad */
-VPRIV uint32_t a64_eh_call_site_begin(CodegenContext *e, uint32_t node)
+uint32_t a64_eh_call_site_begin(CodegenContext *e, uint32_t node)
 {
     if (e->eh_site_count >= e->label_capacity / 2)
         codegen_fatal_report(e, 0, "too many calls for the exception table");
@@ -56,7 +65,7 @@ VPRIV uint32_t a64_eh_call_site_begin(CodegenContext *e, uint32_t node)
 }
 
 /* after it */
-VPRIV void a64_eh_call_end(CodegenContext *e, uint32_t site)
+void a64_eh_call_end(CodegenContext *e, uint32_t site)
 {
     if (site)
         e->eh_sites[site - 1].cs_end = a64_eh_label_place(e);
@@ -74,7 +83,7 @@ static uint8_t *a64_eh_labels_present(const CodegenContext *e)
 }
 
 /* the function has a table: some call has a pad (func.cpp's .cfi_personality, .cfi_lsda) */
-VPRIV bool a64_eh_wanted(const CodegenContext *e)
+bool a64_eh_wanted(const CodegenContext *e)
 {
     bool any = false;
 
@@ -101,7 +110,7 @@ VPRIV bool a64_eh_wanted(const CodegenContext *e)
    Each call-site record is cs_start and cs_len (from the function's start), cs_lp (the
    landing pad, 0: none) and cs_action (1 + the action record's offset, 0: a cleanup only);
    the layout and names: codegen/eh-table.cpp */
-VPRIV void a64_lsda_append(CodegenContext *e, common::Buffer *b, uint32_t s)
+void a64_lsda_append(CodegenContext *e, common::Buffer *b, uint32_t s)
 {
     cc::Unit *c = e->compile_context;
     uint8_t *seen = a64_eh_labels_present(e);
@@ -208,3 +217,5 @@ VPRIV void a64_lsda_append(CodegenContext *e, common::Buffer *b, uint32_t s)
     free(seen), free(cs_action), free(landing_pads);
 }
 } // namespace codegen
+
+} // extern "C++"

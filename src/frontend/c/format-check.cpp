@@ -101,7 +101,7 @@ static int format_check_class(cc::Context *c, cc::AstQualifiedType t)
     }
     case cc::AstTypePointer: {
         cc::AstQualifiedType p = AST_TYPE(c, t)->base;
-        int pk = AST_TYPE_KIND(c, p), q = AST_QUALIFIED_TYPE_QUALIFIERS(p);
+        int pk = AST_TYPE_KIND(c, p), q = cc::ast_type_qualifiers(p);
 
         if (AST_TYPE(c, t)->flags & cc::AstTypeFlagBlock)
             return -1;
@@ -461,8 +461,8 @@ static uint32_t typedef_sugar_expression_walk(cc::Context *c, uint32_t n,
     case cc::AstNodeBinary: {
         uint32_t l = cc::typedef_sugar_expression_walk(c, x->a, depth + 1);
 
-        if (l && AST_QUALIFIED_TYPE_UNQUALIFIED(cc::canon(c, c->syms[l].ty)) ==
-                     AST_QUALIFIED_TYPE_UNQUALIFIED(cc::canon(c, x->ty)))
+        if (l && cc::ast_type_unqualified(cc::canon(c, c->syms[l].ty)) ==
+                     cc::ast_type_unqualified(cc::canon(c, x->ty)))
             return l;
         return cc::typedef_sugar_expression_walk(c, x->b, depth + 1);
     }
@@ -489,9 +489,8 @@ CC_PRIVATE uint32_t typedef_sugar_expression(cc::Context *c, uint32_t n)
 {
     uint32_t td = cc::typedef_sugar_expression_walk(c, n, 0);
 
-    if (td &&
-        AST_QUALIFIED_TYPE_UNQUALIFIED(cc::canon(c, c->syms[td].ty)) ==
-            AST_QUALIFIED_TYPE_UNQUALIFIED(cc::canon(c, AST_NODE(n)->ty))) {
+    if (td && cc::ast_type_unqualified(cc::canon(c, c->syms[td].ty)) ==
+                  cc::ast_type_unqualified(cc::canon(c, AST_NODE(n)->ty))) {
         return td;
     }
     return 0;
@@ -548,7 +547,7 @@ CC_PRIVATE uint32_t format_check_attribute(cc::Context *c, uint32_t fs)
         if (AST_TYPE_KIND(c, pt) != cc::AstTypePointer ||
             AST_TYPE_KIND(c, cc::canon(c, AST_TYPE(c, pt)->base)) !=
                 cc::AstTypeChar ||
-            !(AST_QUALIFIED_TYPE_QUALIFIERS(AST_TYPE(c, pt)->base) &
+            !(cc::ast_type_qualifiers(AST_TYPE(c, pt)->base) &
               cc::AstQualifierConst))
             return 0;
         /* before it: pointers (char *, char **, FILE *), snprintf's size */
@@ -634,11 +633,11 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
         bool cst = false;
         if (cc::type_is_array(c, t)) {
             cst = static_cast<bool>(
-                (AST_QUALIFIED_TYPE_QUALIFIERS(AST_TYPE(c, t)->base) &
+                (cc::ast_type_qualifiers(AST_TYPE(c, t)->base) &
                  cc::AstQualifierConst));
         } else {
             cst = static_cast<bool>(
-                (AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AstQualifierConst));
+                (cc::ast_type_qualifiers(t) & cc::AstQualifierConst));
         }
         uint32_t v =
             AST_NODE(s)->op == cc::AstNodeVariable ? AST_NODE(s)->a : 0;
@@ -669,11 +668,11 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
         bool cst = false;
         if (cc::type_is_array(c, t)) {
             cst = static_cast<bool>(
-                (AST_QUALIFIED_TYPE_QUALIFIERS(AST_TYPE(c, t)->base) &
+                (cc::ast_type_qualifiers(AST_TYPE(c, t)->base) &
                  cc::AstQualifierConst));
         } else {
             cst = cc::type_is_pointer(c, t) &&
-                  (AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AstQualifierConst);
+                  (cc::ast_type_qualifiers(t) & cc::AstQualifierConst);
         }
         uint32_t b = v->body;
 

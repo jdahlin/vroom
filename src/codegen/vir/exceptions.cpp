@@ -1,6 +1,6 @@
 /*
  * Exceptions in the VIR builder (SPEC-vir.md 8.8, doc/PLAN-vir-eh.md E5).  In a function where the
- * walker keeps an exception table (walk.h eh_fn: cleanup variables, -fexceptions), a call made while
+ * walker keeps an exception table (walk.cppm eh_fn: cleanup variables, -fexceptions), a call made while
  * cleanups are live ends its block with an invoke: the normal block continues the walk, the unwind
  * edge goes to the landing pad of the walker's cleanup node live there (walk_eh_call_node), made on
  * first use.  At the end of the body, virbuild_eh_pads builds those pads as x86-64's direct emitter
@@ -12,16 +12,25 @@
  * variable's frame offset may be another object's (X2): each node keeps the slot its variable had
  * when the node's first call was built, and a pad's cleanup finds that one.
  */
+module;
+
 #include <array>
-#include "../walk/walk.h"
-#include "../walk/proto.h"
-#include "builder.h"
-#include "common/vector.h"
+#include <stdint.h>
+#include <string.h>
+
+module codegen;
+
+import :internal;
+import :walk;
+import :builder;
+
+extern "C++" {
+
 namespace codegen
 {
 
 /* at the start of a function's build: nothing kept from the last one */
-VPRIV void virbuild_eh_function_begin(CodegenContext *e)
+void virbuild_eh_function_begin(CodegenContext *e)
 {
     VirbuildContext *context =
         virbuild_context_get(e); /* (made on a thread's first function) */
@@ -82,7 +91,7 @@ static void virbuild_eh_node_slots_note(CodegenContext *e, uint32_t node)
 }
 
 /* the block a call made now unwinds to (VIRBUILD_BLOCK_NONE: it is a plain call) */
-VPRIV uint32_t virbuild_eh_unwind_block(CodegenContext *e)
+uint32_t virbuild_eh_unwind_block(CodegenContext *e)
 {
     VirbuildContext *context = e->vir_builder;
     uint32_t node = virbuild_walk_eh_call_node(e);
@@ -186,7 +195,7 @@ static void virbuild_eh_runtime_call(CodegenContext *e, uint32_t fn,
 }
 
 /* the landing pads, at the end of the body (in front of the return label, which the body jumps to) */
-VPRIV void virbuild_eh_pads(CodegenContext *e)
+void virbuild_eh_pads(CodegenContext *e)
 {
     VirbuildContext *context = e->vir_builder;
     WalkState *state = e->walk_state;
@@ -352,3 +361,5 @@ VPRIV void virbuild_eh_pads(CodegenContext *e)
     state->eh_in_pads = 0;
 }
 } // namespace codegen
+
+} // extern "C++"

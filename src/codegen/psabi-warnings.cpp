@@ -14,9 +14,19 @@
  * C++'s lowered AST has no source locations: the lowering notes them
  * (ast-builder.h), a site without one is silent, and the report is C++'s.
  */
+module;
+
 #include <array>
-#include "codegen-internal.h"
-#include "frontend/c/ast-builder.h"
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -377,7 +387,7 @@ static bool codegen_psabi_has_wide_vector(cc::Unit *c)
 }
 
 /* the number of warnings that -Werror made errors */
-VPRIV int codegen_psabi_warn(cc::Unit *c)
+int codegen_psabi_warn(cc::Unit *c)
 {
     /* a TU without a vector over 16 bytes has nothing to warn about */
     if (!target_is_x64(c) || target_is_win64(c) ||
@@ -417,3 +427,5 @@ VPRIV int codegen_psabi_warn(cc::Unit *c)
     return psabi.errors;
 }
 } // namespace codegen
+
+} // extern "C++"

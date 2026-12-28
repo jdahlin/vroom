@@ -240,7 +240,7 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
             cc::layout_record(c, r, nullptr, nullptr);
             r->flags |= cc::AstRecordFlagComplete;
             c->valist_tag = ti;
-            vl = cc::type_array(c, AST_QUALIFIED_TYPE(r->ty, 0), 1, 0);
+            vl = cc::type_array(c, cc::ast_qualified_type(r->ty, 0), 1, 0);
         } else {
             /* struct __va_list { void *__stack, *__gr_top, *__vr_top; int __gr_offs, __vr_offs; } */
             uint32_t ti =
@@ -261,7 +261,7 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
             cc::layout_record(c, r, nullptr, nullptr);
             r->flags |= cc::AstRecordFlagComplete;
             c->valist_tag = ti;
-            vl = AST_QUALIFIED_TYPE(r->ty, 0);
+            vl = cc::ast_qualified_type(r->ty, 0);
         }
         c->t_valist = vl;
         s = cc::symbol_new(
@@ -332,7 +332,7 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
 
                 s = cc::symbol_new(
                     c, cc::AstSymbolTypedef, name,
-                    AST_QUALIFIED_TYPE(cc::type_intern(c, &t), 0), 0);
+                    cc::ast_qualified_type(cc::type_intern(c, &t), 0), 0);
                 cc::symbol_bind(c, s);
             }
         }

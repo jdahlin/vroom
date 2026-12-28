@@ -7,9 +7,18 @@
  * i64x2 converted to double) is the scalar one on each lane.  Without the
  * feature, and wider than 16 bytes, a vector is in the frame (wide.cpp).
  */
-#include "lowering-internal.h"
+module;
 
-#include "arch/wasm/vector-operators.h"
+#include <array>
+#include <stdint.h>
+#include <string.h>
+
+module codegen;
+
+import :internal;
+import :wasm_lowering;
+
+extern "C++" {
 
 namespace codegen::wasm
 {
@@ -500,7 +509,7 @@ bool vector_push(Lowering *lowering, const vir::Insn *in)
 }
 } // namespace
 
-VPRIV bool simd_push(Lowering *lowering, const vir::Insn *in)
+bool simd_push(Lowering *lowering, const vir::Insn *in)
 {
     if (in->op == vir::Op::Wasm || in->op == vir::Op::Wasmeffect) {
         operator_push(lowering, in);
@@ -531,7 +540,7 @@ VPRIV bool simd_push(Lowering *lowering, const vir::Insn *in)
 }
 
 /* whether the lowering of the vector operation `in` reads each operand once */
-VPRIV bool simd_reads_once(const Lowering *lowering, const vir::Insn *in)
+bool simd_reads_once(const Lowering *lowering, const vir::Insn *in)
 {
     if (in->op == vir::Op::Wasm)
         return in->a != in->b ||
@@ -589,3 +598,5 @@ VPRIV bool simd_reads_once(const Lowering *lowering, const vir::Insn *in)
 }
 
 } // namespace codegen::wasm
+
+} // extern "C++"

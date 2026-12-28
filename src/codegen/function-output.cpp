@@ -9,18 +9,27 @@
  * -fpatchable-function-entry nops on x86), as text or, in the direct object path, as an item
  * (obj.c).  Called by the backends' function finishers and by data.c.
  */
-#include "arch/wasm/features.h"
-#include "port/sync.h"
+module;
+
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include "common/fail.h"
 #include "common/literal.h"
-#include "codegen/initializer-section.h"
-#include "codegen-internal.h"
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
-VPRIV void codegen_chunk_add(CodegenContext *e, uint64_t key, size_t start)
+void codegen_chunk_add(CodegenContext *e, uint64_t key, size_t start)
 {
     CodegenUnit *unit = e->unit;
 
@@ -205,9 +214,9 @@ static void section_retain(common::Buffer *b, size_t directive)
  * section whole), with no flags but T for a thread-local's; no alignment
  * for a function.
  */
-VPRIV void codegen_wasm_section_append(cc::Unit *c, common::Buffer *b,
-                                       const char *defsec, uint32_t s,
-                                       const char *suffix)
+void codegen_wasm_section_append(cc::Unit *c, common::Buffer *b,
+                                 const char *defsec, uint32_t s,
+                                 const char *suffix)
 {
     const char *name = defsec + 1, *end = nullptr;
 
@@ -305,9 +314,9 @@ static void sym_header_wasm(CodegenContext *e, common::Buffer *b, uint32_t s,
     common::vtext_string_append(b, ":\n");
 }
 
-VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
-                                        uint32_t s, bool fn, const char *defsec,
-                                        uint32_t align)
+void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
+                                  uint32_t s, bool fn, const char *defsec,
+                                  uint32_t align)
 {
     cc::Unit *c = e->compile_context;
     SymbolInfo y = SymbolInfo::of(c, s, false);
@@ -349,8 +358,7 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
         if (fn)
             flags = "ax";
         else if (!bss &&
-                 (AST_QUALIFIED_TYPE_QUALIFIERS(y.type) &
-                  cc::AstQualifierConst) &&
+                 (cc::ast_type_qualifiers(y.type) & cc::AstQualifierConst) &&
                  !strncmp(sn, ".rodata", 7))
             flags = "a";
         const char *type = "@progbits";
@@ -581,8 +589,8 @@ static void wasm_constructor_entry_append(cc::Unit *c, common::Buffer *b,
     common::vtext_char_append(b, '\n');
 }
 
-VPRIV void codegen_constructor_entry_append(cc::Unit *c, common::Buffer *b,
-                                            uint32_t s, bool fini)
+void codegen_constructor_entry_append(cc::Unit *c, common::Buffer *b,
+                                      uint32_t s, bool fini)
 {
     if (target_is_wasm(c)) {
         wasm_constructor_entry_append(c, b, s, fini);
@@ -668,3 +676,5 @@ VPRIV void codegen_constructor_entry_append(cc::Unit *c, common::Buffer *b,
     common::vtext_char_append(b, '\n');
 }
 } // namespace codegen
+
+} // extern "C++"

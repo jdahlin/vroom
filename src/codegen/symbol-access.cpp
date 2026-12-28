@@ -7,7 +7,17 @@
  * change it against clang's output.  Called by the arm64 and x86-64 lowerings (x86-64's VIR path included).
  * On Windows the answer is sym_win64_indirect's: there is no GOT, but a pointer read first.
  */
-#include "codegen-internal.h"
+module;
+
+#include <stdint.h>
+#include <string.h>
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -17,7 +27,7 @@ namespace codegen
  * with a body, a defined or tentative variable), as clang: a declaration keeps STV_DEFAULT.
  * -fvisibility= is ELF's alone here (Darwin's .private_extern and COFF are not done).
  */
-VPRIV int codegen_symbol_visibility(cc::Unit *c, uint32_t s)
+int codegen_symbol_visibility(cc::Unit *c, uint32_t s)
 {
     SymbolInfo y = SymbolInfo::of(c, s, false);
     const Attrs *a = codegen_symbol_attributes(c, s);
@@ -41,7 +51,7 @@ VPRIV int codegen_symbol_visibility(cc::Unit *c, uint32_t s)
     return c->o->default_visibility;
 }
 
-VPRIV bool codegen_symbol_needs_got(cc::Unit *c, uint32_t ref)
+bool codegen_symbol_needs_got(cc::Unit *c, uint32_t ref)
 {
     if (reference_kind(ref) == CodegenReferenceName)
         return target_is_darwin(c);
@@ -93,7 +103,7 @@ VPRIV bool codegen_symbol_needs_got(cc::Unit *c, uint32_t ref)
  * turns out to live in a DLL: an extern variable not defined here and not hidden, a weak undefined
  * function or variable; 0: directly, RIP-relative (definitions, functions).
  */
-VPRIV int sym_win64_indirect(cc::Unit *c, uint32_t ref)
+int sym_win64_indirect(cc::Unit *c, uint32_t ref)
 {
     uint32_t s = 0;
     SymbolInfo y{};
@@ -127,3 +137,5 @@ VPRIV int sym_win64_indirect(cc::Unit *c, uint32_t ref)
     return Win64Refptr;
 }
 } // namespace codegen
+
+} // extern "C++"

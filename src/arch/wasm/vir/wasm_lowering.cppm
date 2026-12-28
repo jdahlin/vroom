@@ -7,20 +7,19 @@
  * argument area first (copies of arguments passed by address, a variadic
  * call's buffer), the slots above it.
  */
-#ifndef VCC_WASM_VIR_LOWERING_INTERNAL_H
-#define VCC_WASM_VIR_LOWERING_INTERNAL_H
+module;
 
+#include <stddef.h>
+#include <stdint.h>
 #include <string_view>
-#include <array>
-
-#include "arch/wasm/features.h"
 #include "common/attributes.h"
-#include "common/span.h"
-#include "common/vector.h"
-#include "../../../codegen/codegen-internal.h"
-#include "../../../codegen/vir/builder.h"
-#include "../../../codegen/vir/lowering-driver.h"
 
+module codegen:wasm_lowering;
+
+import :internal;
+import :builder;
+
+extern "C++" {
 namespace codegen::wasm
 {
 
@@ -134,73 +133,73 @@ struct Lowering {
     uint32_t debug_location = UINT32_MAX; /* -g: the last row's */
 };
 
-VPRIV VNORETURN VCOLD void fail(Lowering *lowering, const char *what);
+VNORETURN VCOLD void fail(Lowering *lowering, const char *what);
 
 /* peephole.cpp */
 /* whether `text`, an instruction, is written in some shorter way, together
    with the last ones */
-VPRIV bool line_combine(Lowering *lowering, std::string_view text);
+bool line_combine(Lowering *lowering, std::string_view text);
 /* the i32 on the stack is only asked whether it is zero */
-VPRIV void condition_shorten(Lowering *lowering);
-VPRIV std::string_view last_line(const Lowering *lowering);
+void condition_shorten(Lowering *lowering);
+std::string_view last_line(const Lowering *lowering);
 
 /* expression.cpp */
-VPRIV uint8_t value_fit(const Lowering *lowering, uint32_t value);
+uint8_t value_fit(const Lowering *lowering, uint32_t value);
 /* which values' locals are an i32 (short_fit) */
-VPRIV void short_values_find(Lowering *lowering);
+void short_values_find(Lowering *lowering);
 
 /* control-flow.cpp */
-VPRIV void returns_spread(vir::Function *f);
+void returns_spread(vir::Function *f);
 
 /* locals.cpp */
 /* the line `text` of `local`, about to be written */
-VPRIV void local_line_record(Lowering *lowering, const char *text,
+void local_line_record(Lowering *lowering, const char *text,
                              uint64_t local);
 /* once the body is written: local_numbers, and local_types as they are then */
-VPRIV void locals_number(Lowering *lowering);
+void locals_number(Lowering *lowering);
 /* the body with the locals so numbered */
-VPRIV void body_append(const Lowering *lowering, common::Buffer *out);
+void body_append(const Lowering *lowering, common::Buffer *out);
 
 /* calls.cpp */
-VPRIV char type_letter(const Lowering *lowering, vir::Type type);
-VPRIV const char *letter_name(char letter);
-VPRIV void signature_of_vir(Lowering *lowering, const uint32_t *words,
+char type_letter(const Lowering *lowering, vir::Type type);
+const char *letter_name(char letter);
+void signature_of_vir(Lowering *lowering, const uint32_t *words,
                             Signature *signature);
-VPRIV void signature_append(common::Buffer *out, const Signature &signature);
-VPRIV bool signatures_equal(const Signature &a, const Signature &b);
+void signature_append(common::Buffer *out, const Signature &signature);
+bool signatures_equal(const Signature &a, const Signature &b);
 /* a parameter or result piece of a register group: its letter; W for a
    piece of two i64 */
-VPRIV char group_piece_letter(const Lowering *lowering, const uint32_t *group,
+char group_piece_letter(const Lowering *lowering, const uint32_t *group,
                               uint32_t piece);
 
 /* instructions.cpp */
 /* -g: what comes next computes `value`; the location before it, for
    debug_row_leave once that is done */
-VPRIV uint32_t debug_row_enter(Lowering *lowering, uint32_t value);
-VPRIV void debug_row_leave(Lowering *lowering, uint32_t outer);
-VPRIV void instruction_lower(Lowering *lowering, uint32_t value);
-VPRIV void value_push(Lowering *lowering, uint32_t value);
-VPRIV void value_pop(Lowering *lowering, uint32_t value);
-VPRIV void line(Lowering *lowering, const char *text);
-VPRIV void code_shorten(Lowering *lowering, size_t bytes);
-VPRIV bool code_drop(Lowering *lowering, std::string_view text);
+uint32_t debug_row_enter(Lowering *lowering, uint32_t value);
+void debug_row_leave(Lowering *lowering, uint32_t outer);
+void instruction_lower(Lowering *lowering, uint32_t value);
+void value_push(Lowering *lowering, uint32_t value);
+void value_pop(Lowering *lowering, uint32_t value);
+void line(Lowering *lowering, const char *text);
+void code_shorten(Lowering *lowering, size_t bytes);
+bool code_drop(Lowering *lowering, std::string_view text);
 /* an address of a small copy: the value it is, or a local, and bytes on */
 struct CopyAddress {
     uint32_t value = 0;
     uint32_t local = UINT32_MAX;
     uint64_t offset = 0;
 };
-VPRIV CopyAddress copy_address(Lowering *lowering, uint32_t value);
-VPRIV bool copy_is_small(const Lowering *lowering, uint64_t size);
-VPRIV void copy_small(Lowering *lowering, const CopyAddress &to,
+CopyAddress copy_address(Lowering *lowering, uint32_t value);
+bool copy_is_small(const Lowering *lowering, uint64_t size);
+void copy_small(Lowering *lowering, const CopyAddress &to,
                       const CopyAddress &from, uint64_t size);
-VPRIV void line_unsigned(Lowering *lowering, const char *text, uint64_t n);
-VPRIV void integer_constant(Lowering *lowering, char letter, int64_t value);
-VPRIV void address_constant(Lowering *lowering, int64_t value);
-VPRIV void address_narrow(Lowering *lowering);
-VPRIV void address_widen(Lowering *lowering);
-VPRIV void address_push(Lowering *lowering, uint32_t value);
-VPRIV const char *address_type(const Lowering *lowering);
+void line_unsigned(Lowering *lowering, const char *text, uint64_t n);
+void integer_constant(Lowering *lowering, char letter, int64_t value);
+void address_constant(Lowering *lowering, int64_t value);
+void address_narrow(Lowering *lowering);
+void address_widen(Lowering *lowering);
+void address_push(Lowering *lowering, uint32_t value);
+const char *address_type(const Lowering *lowering);
 /* an address's type letter and size in memory */
 inline char address_letter(bool is_32)
 {
@@ -219,7 +218,7 @@ inline uint32_t address_bytes(const Lowering *lowering)
     return 8;
 }
 /* the sum of the two addresses on the stack */
-VPRIV void address_add(Lowering *lowering);
+void address_add(Lowering *lowering);
 /* log2 of the size of a value of type `letter` in memory */
 inline uint32_t letter_log2(char letter)
 {
@@ -236,99 +235,99 @@ inline const char *sign_suffix(bool is_signed)
         return "s";
     return "u";
 }
-VPRIV uint32_t local_new(Lowering *lowering, char letter);
-VPRIV bool reference_is_function(const Lowering *lowering, uint32_t reference);
+uint32_t local_new(Lowering *lowering, char letter);
+bool reference_is_function(const Lowering *lowering, uint32_t reference);
 
-VPRIV void call_lower(Lowering *lowering, uint32_t value);
-VPRIV uint64_t call_outgoing_bytes(Lowering *lowering, const vir::Insn *call);
-VPRIV void variadic_argument_lower(Lowering *lowering, uint32_t value);
-VPRIV void function_reference_declare(Lowering *lowering, uint32_t reference);
-VPRIV void condition_push(Lowering *lowering, uint32_t value);
-VPRIV void function_declare(Lowering *lowering, uint32_t reference,
+void call_lower(Lowering *lowering, uint32_t value);
+uint64_t call_outgoing_bytes(Lowering *lowering, const vir::Insn *call);
+void variadic_argument_lower(Lowering *lowering, uint32_t value);
+void function_reference_declare(Lowering *lowering, uint32_t reference);
+void condition_push(Lowering *lowering, uint32_t value);
+void function_declare(Lowering *lowering, uint32_t reference,
                             const Signature &signature);
 /* a call of the runtime library's `name`, its arguments on the stack:
    parameters is a letter each, result one or 0 */
-VPRIV int call_jump_kind(Lowering *lowering, const vir::Insn *call);
-VPRIV void setjmp_region_open(Lowering *lowering);
-VPRIV void setjmp_catch_lower(Lowering *lowering);
-VPRIV void library_data_push(Lowering *lowering, const char *name);
-VPRIV void label_push(Lowering *lowering, const char *label, uint32_t number);
-VPRIV void library_thread_local_push(Lowering *lowering, const char *name);
-VPRIV void thread_local_push(Lowering *lowering, uint32_t reference);
-VPRIV void declaration_add(Lowering *lowering, const char *directive,
+int call_jump_kind(Lowering *lowering, const vir::Insn *call);
+void setjmp_region_open(Lowering *lowering);
+void setjmp_catch_lower(Lowering *lowering);
+void library_data_push(Lowering *lowering, const char *name);
+void label_push(Lowering *lowering, const char *label, uint32_t number);
+void library_thread_local_push(Lowering *lowering, const char *name);
+void thread_local_push(Lowering *lowering, uint32_t reference);
+void declaration_add(Lowering *lowering, const char *directive,
                            const char *name, std::string_view rest);
-VPRIV void outside_names_append(cc::Unit *c, common::Buffer *b,
+void outside_names_append(cc::Unit *c, common::Buffer *b,
                                 uint32_t reference);
-VPRIV void thread_global_declare(Lowering *lowering, const char *name);
-VPRIV void tag_declare(Lowering *lowering, const char *tag);
-VPRIV void library_call(Lowering *lowering, const char *name,
+void thread_global_declare(Lowering *lowering, const char *name);
+void tag_declare(Lowering *lowering, const char *tag);
+void library_call(Lowering *lowering, const char *name,
                         const char *parameters, char result);
 
 /* inline-assembly.cpp */
-VPRIV void assembly_lower(Lowering *lowering, uint32_t value);
+void assembly_lower(Lowering *lowering, uint32_t value);
 
 /* wide.cpp */
 /* the scalar on the stack to part `piece` of a multi value */
-VPRIV void wide_piece_pop(Lowering *lowering, uint32_t value, uint32_t piece,
+void wide_piece_pop(Lowering *lowering, uint32_t value, uint32_t piece,
                           char letter);
 /* whether values of the type are in the frame, not in a local */
-VPRIV bool type_is_wide(const Lowering *lowering, vir::Type type);
+bool type_is_wide(const Lowering *lowering, vir::Type type);
 /* ... and it is a vector */
-VPRIV bool vector_is_wide(const Lowering *lowering, vir::Type type);
+bool vector_is_wide(const Lowering *lowering, vir::Type type);
 /* where part `piece` of the multi value `in` is, from its first byte */
-VPRIV uint32_t wide_piece_offset(const Lowering *lowering, const vir::Insn *in,
+uint32_t wide_piece_offset(const Lowering *lowering, const vir::Insn *in,
                                  uint32_t piece);
-VPRIV uint32_t type_wide_bytes(vir::Type type);
-VPRIV void wide_address_push(Lowering *lowering, uint32_t value);
-VPRIV void wide_word_push(Lowering *lowering, uint32_t value, uint32_t word);
-VPRIV void wide_word_pop(Lowering *lowering, uint32_t value, uint32_t word);
-VPRIV void wide_store_to(Lowering *lowering, uint32_t value,
+uint32_t type_wide_bytes(vir::Type type);
+void wide_address_push(Lowering *lowering, uint32_t value);
+void wide_word_push(Lowering *lowering, uint32_t value, uint32_t word);
+void wide_word_pop(Lowering *lowering, uint32_t value, uint32_t word);
+void wide_store_to(Lowering *lowering, uint32_t value,
                          uint32_t address_local, uint64_t offset);
-VPRIV void wide_copy(Lowering *lowering, uint32_t to, uint32_t from);
+void wide_copy(Lowering *lowering, uint32_t to, uint32_t from);
 /* instructions.cpp: the float on the stack to an integer */
-VPRIV void float_truncate(Lowering *lowering, char from, char to,
+void float_truncate(Lowering *lowering, char from, char to,
                           bool is_signed);
-VPRIV bool wide_instruction_lower(Lowering *lowering, uint32_t value);
+bool wide_instruction_lower(Lowering *lowering, uint32_t value);
 /* simd.cpp: a vector operation of simd128, its result on the stack; false:
    it is none */
-VPRIV bool simd_push(Lowering *lowering, const vir::Insn *in);
-VPRIV bool simd_reads_once(const Lowering *lowering, const vir::Insn *in);
+bool simd_push(Lowering *lowering, const vir::Insn *in);
+bool simd_reads_once(const Lowering *lowering, const vir::Insn *in);
 /* whether a signature's result, a register group, comes back in memory the
    caller names in a first parameter */
-VPRIV bool result_is_by_address(const uint32_t *words);
+bool result_is_by_address(const uint32_t *words);
 
 /* the function's parameter as a value of type `want` */
-VPRIV void parameter_push(Lowering *lowering, const vir::Insn *in, char want);
+void parameter_push(Lowering *lowering, const vir::Insn *in, char want);
 /* expression.cpp */
-VPRIV bool is_parameter(const Lowering *lowering, const vir::Insn *in);
-VPRIV void expressions_find(Lowering *lowering);
+bool is_parameter(const Lowering *lowering, const vir::Insn *in);
+void expressions_find(Lowering *lowering);
 /* an integer's low half, or an address of wasm32, as an i32 */
-VPRIV void low_push(Lowering *lowering, uint32_t value);
-VPRIV bool low_compute(Lowering *lowering, const vir::Insn *in);
-VPRIV uint32_t access_address_push(Lowering *lowering, uint32_t value);
-VPRIV void extend(Lowering *lowering, char letter, uint32_t bytes,
+void low_push(Lowering *lowering, uint32_t value);
+bool low_compute(Lowering *lowering, const vir::Insn *in);
+uint32_t access_address_push(Lowering *lowering, uint32_t value);
+void extend(Lowering *lowering, char letter, uint32_t bytes,
                   bool is_signed);
 /* the load as a value of type `letter`, its own or an i64's low half */
-VPRIV void load_lower(Lowering *lowering, const vir::Insn *in, char letter);
+void load_lower(Lowering *lowering, const vir::Insn *in, char letter);
 /* the value's local as it is: an address of wasm32 is an i32 there */
-VPRIV void local_get(Lowering *lowering, uint32_t value);
-VPRIV void local_set(Lowering *lowering, uint32_t value);
+void local_get(Lowering *lowering, uint32_t value);
+void local_set(Lowering *lowering, uint32_t value);
 /* control-flow.cpp */
-VPRIV void control_flow_analyse(Lowering *lowering);
-VPRIV void control_flow_lower(Lowering *lowering);
+void control_flow_analyse(Lowering *lowering);
+void control_flow_lower(Lowering *lowering);
 /* the end of the block being lowered: to `target` */
-VPRIV void jump(Lowering *lowering, uint32_t target);
-VPRIV void dispatch_jump(Lowering *lowering);
-VPRIV void branch_lower(Lowering *lowering, const vir::Insn *in);
-VPRIV void switch_lower(Lowering *lowering, const vir::Insn *in);
+void jump(Lowering *lowering, uint32_t target);
+void dispatch_jump(Lowering *lowering);
+void branch_lower(Lowering *lowering, const vir::Insn *in);
+void switch_lower(Lowering *lowering, const vir::Insn *in);
 
 /* function.cpp */
-VPRIV void block_lower(Lowering *lowering, uint32_t b);
+void block_lower(Lowering *lowering, uint32_t b);
 /* the stack pointer as the activation had it, after a catch */
-VPRIV void stack_pointer_reset(Lowering *lowering);
-VPRIV void terminator_lower(Lowering *lowering, uint32_t value);
-VPRIV void epilogue(Lowering *lowering);
+void stack_pointer_reset(Lowering *lowering);
+void terminator_lower(Lowering *lowering, uint32_t value);
+void epilogue(Lowering *lowering);
 
 } // namespace codegen::wasm
 
-#endif
+} // extern "C++"

@@ -73,9 +73,8 @@ CC_PRIVATE int reach_condition_constant(cc::ReachState *f, uint32_t n)
         const cc::Sym *y = &c->syms[AST_NODE(n)->a];
 
         if (y->kind == cc::AstSymbolVariable &&
-            (AST_QUALIFIED_TYPE_QUALIFIERS(y->ty) & cc::AstQualifierConst) &&
-            !(AST_QUALIFIED_TYPE_QUALIFIERS(y->ty) &
-              cc::AstQualifierVolatile) &&
+            (cc::ast_type_qualifiers(y->ty) & cc::AstQualifierConst) &&
+            !(cc::ast_type_qualifiers(y->ty) & cc::AstQualifierVolatile) &&
             y->body && cc::type_is_integer(c, y->ty) &&
             cc::eval(c, y->body, &cv) && cv.kind == cc::CcValueInteger)
             return cv.i != 0;

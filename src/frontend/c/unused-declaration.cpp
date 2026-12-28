@@ -153,12 +153,11 @@ CC_PRIVATE void unused_statics_report(cc::Context *c)
 
             if (!fn) {
                 while (AST_TYPE_KIND(c, t) == cc::AstTypeArray)
-                    t = AST_QUALIFIED_TYPE(
-                        AST_QUALIFIED_TYPE_INDEX(AST_TYPE(c, t)->base),
-                        AST_QUALIFIED_TYPE_QUALIFIERS(AST_TYPE(c, t)->base) |
-                            AST_QUALIFIED_TYPE_QUALIFIERS(t));
-                k = (AST_QUALIFIED_TYPE_QUALIFIERS(t) &
-                     cc::AstQualifierConst) != 0;
+                    t = cc::ast_qualified_type(
+                        cc::ast_type_index(AST_TYPE(c, t)->base),
+                        cc::ast_type_qualifiers(AST_TYPE(c, t)->base) |
+                            cc::ast_type_qualifiers(t));
+                k = (cc::ast_type_qualifiers(t) & cc::AstQualifierConst) != 0;
             }
             if (ref) { /* named only where it is not evaluated (sizeof, typeof) */
                 static constexpr const char *const gu[] = {

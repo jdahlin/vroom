@@ -243,7 +243,7 @@ CMake goes from 3.25 to 3.28 at least, for `FILE_SET CXX_MODULES`.
   - A constant of a shared header is `inline constexpr`, one of a file `static constexpr`.
   - MSVC 19.52 (`cl` under Wine, the flags of `cmake/flags.cmake`) compiles `vir`, `diag`, `obj` and what
     imports them.
-  - Next: `codegen`, the C front end, the C++ front end; `common` and `port` last, for they have most
+  - Next: the C front end, the C++ front end; `common` and `port` last, for they have most
     macros (about 100) and every file includes them.  `vtest --check layering` reads `import NAME;` and `.cppm` files.
   - Windows: nothing may come before `module;`, so a module unit has no forced `host/posix.h` (only `cl` allows one);
     `port`'s Windows headers include what they use (`common` may not include it: it has `<windows.h>`).
@@ -251,6 +251,10 @@ CMake goes from 3.25 to 3.28 at least, for `FILE_SET CXX_MODULES`.
 - `pp` done: 27 files, `pp:internal`; what were its macros are functions and a range
   (a partition exports none).  An inline function of a partition may read an `extern thread_local` only if that is `constinit`: GCC 14 crashes on it
   otherwise.
+- `codegen` done: 131 files of three architectures, seven partitions (`:internal`, `:walk`, `:builder`, `:x64`,
+  `:a64_lowering`, `:x64_lowering`, `:wasm_lowering`).  About 1,900 uses of macros became functions and constants first.
+  `gen.h` reads `vir` in the partition, once.  GCC 14 takes a structure that one partition declares and another
+  defines for incomplete: `-fno-module-lazy` (GCC 15 has no such fault).
 - `driver` done: 23 files, `driver:internal`; the generated tables stay textual headers of the one file that reads each.
 - `ld` done: 63 files, `ld:internal`; `dso.h`, `dyn.h` and `dyn-api.h`, which only the internal header read, are in it.
   A template in a shared header does not destructure a `std::pair` (`cl` looks for `std::get` where it is instantiated).

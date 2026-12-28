@@ -1,15 +1,24 @@
 /* vcc code generator: record-level clean-ups once a function is generated */
-#include "common/indexed-table.h"
+module;
+
 #include <algorithm>
-#include "common/keep-extremum.h"
 #include <array>
+#include <atomic>
 #include <bit>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include "common/attributes.h"
-#include "common/startup.h"
 #include "common/literal.h"
-#include "../../../codegen/codegen-internal.h"
-#include "common/span.h"
-#include "common/fail.h"
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -38,7 +47,7 @@ using RecordRegisterMask = uint64_t;
 #define TEMPS ((RB(16) - RB(9)) | (RB(29) - RB(19))) /* x9-x15, x19-x28 */
 #define COPYOK ((RB(16) - 1) | (RB(29) - RB(19)))    /* x0-x15, x19-x28 */
 #define CALLW ((RB(19) - 1) | RB(30))                /* x0-x18, lr */
-constexpr auto DELETED = 0xff;
+static constexpr auto DELETED = 0xff;
 
 /* operand roles */
 enum {
@@ -777,7 +786,7 @@ static void slots(CodegenContext *e)
  * label that inline asm or a label address may reach (CODEGEN_LABEL_EXTERNAL) start
  * with nothing known.
  */
-constexpr auto XU = 64;
+static constexpr auto XU = 64;
 struct Xf {
     uint8_t z[64];
 }; /* z[r], then s[r] at z[32 + r] */
@@ -1357,7 +1366,7 @@ static bool a64_word_registers(uint32_t w, RecordRegisterMask *m)
     return true;
 }
 
-VPRIV uint64_t a64_registers_used(CodegenContext *e, unsigned *fl)
+uint64_t a64_registers_used(CodegenContext *e, unsigned *fl)
 {
     const A64Record *in = e->records;
     RecordRegisterMask u = 0;
@@ -1405,7 +1414,7 @@ VPRIV uint64_t a64_registers_used(CodegenContext *e, unsigned *fl)
  * would be written before it is saved, lr and the frame pointer are the caller's).  Their
  * returns and sibling calls are marked (A64_OP_TAIL.sh).
  */
-VPRIV bool a64_function_is_frameless(CodegenContext *e, uint32_t n)
+bool a64_function_is_frameless(CodegenContext *e, uint32_t n)
 {
     const A64Record *in = e->records;
 
@@ -2135,8 +2144,8 @@ struct Fbyte {
     int64_t off;
     int sh, sgn;
 }; /* sgn: ldrsb's cond */
-constexpr auto FB_MAX = 8;
-constexpr auto FB_CHAIN = 24;
+static constexpr auto FB_MAX = 8;
+static constexpr auto FB_CHAIN = 24;
 
 static bool fbytes(CodegenContext *e, uint32_t j, int r, int s, int sz,
                    Fbyte *b, int *nb, uint32_t *ch, int *nch)
@@ -2536,7 +2545,7 @@ static thread_local A64Record *rp_buf;
 static thread_local uint32_t rp_cap, rp_n;
 
 /* the records before a pass (only with VCC_REC_STATS) */
-VPRIV void rp_snap(CodegenContext *e)
+void rp_snap(CodegenContext *e)
 {
     if (e->record_count > rp_cap) {
         free(rp_buf);
@@ -2557,7 +2566,7 @@ VPRIV void rp_snap(CodegenContext *e)
  * inserted (the count grew) is added.  rp_count without a snapshot of the pass (A64_RECORD_PASS_FUNCTION)
  * counts the run only: callers pass rp_n = nin first.
  */
-VPRIV void rp_count(CodegenContext *e, int pass)
+void rp_count(CodegenContext *e, int pass)
 {
     std::atomic<uint64_t> *c = e->unit->record_pass_counts[pass];
     uint64_t ch = 0, rm = 0, ad = 0;
@@ -2585,7 +2594,7 @@ VPRIV void rp_count(CodegenContext *e, int pass)
 }
 
 /* one line per pass: "vcc rec-pass: path=vir pass=copies_1 runs=N changed=N removed=N added=N" */
-VPRIV void rp_print(CodegenUnit *unit)
+void rp_print(CodegenUnit *unit)
 {
     for (int p = 0; p < A64RecordPassCount; p++) {
         unsigned long long r = unit->record_pass_counts[p][0],
@@ -2601,7 +2610,7 @@ VPRIV void rp_print(CodegenUnit *unit)
     }
 }
 
-VPRIV void opt_function(CodegenContext *e)
+void opt_function(CodegenContext *e)
 {
     A64Record *in = e->records;
     uint32_t n = 0;
@@ -2649,3 +2658,5 @@ VPRIV void opt_function(CodegenContext *e)
     e->record_count = n;
 }
 } // namespace codegen
+
+} // extern "C++"

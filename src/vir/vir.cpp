@@ -117,7 +117,7 @@ static inline bool constant_matches(const vir::Insn *x, vir::Op op,
 }
 
 /* the constant's value, or 0 when f has none */
-VPRIV uint32_t constant_find(const vir::Context *x, const vir::Function *f,
+uint32_t constant_find(const vir::Context *x, const vir::Function *f,
                              vir::Op op, vir::Type ty, uint32_t a, uint32_t b,
                              uint32_t c)
 {
@@ -131,13 +131,13 @@ VPRIV uint32_t constant_find(const vir::Context *x, const vir::Function *f,
 }
 
 /* the value `v` from now on that of the constant k (constant_find found none) */
-VPRIV void constant_enter(vir::Context *x, const vir::Insn &k, uint32_t v)
+void constant_enter(vir::Context *x, const vir::Insn &k, uint32_t v)
 {
     x->constants.insert(vir::constant_hash(k.op, k.type, k.a, k.b, k.c), v);
 }
 
 /* the table of the constants [1, nconst) of f (after canon, a load, or the verifier) */
-VPRIV void constant_table_rebuild(vir::Function *f)
+void constant_table_rebuild(vir::Function *f)
 {
     vir::Context *x = vir::context_get();
 
@@ -525,7 +525,7 @@ vir::OperandIterator operand_iterator_lists(vir::Function *f, vir::Insn *in,
 /* ---------------- control-flow graph ---------------- */
 
 /* index of the last real instruction of block b: what is in its range that is not a constant created inside it */
-VPRIV uint32_t block_terminator(const vir::Function *f, uint32_t b)
+uint32_t block_terminator(const vir::Function *f, uint32_t b)
 {
     const vir::Block *k = &f->blocks[b];
 
@@ -536,7 +536,7 @@ VPRIV uint32_t block_terminator(const vir::Function *f, uint32_t b)
 }
 
 /* successor lists of every block (CSR: succ[off[b] .. off[b+1])); false if a target is out of range or a range is */
-VPRIV bool successors_build(vir::Function *f, uint32_t *off, uint32_t *succ)
+bool successors_build(vir::Function *f, uint32_t *off, uint32_t *succ)
 {
     uint32_t e = 0;
 
@@ -817,7 +817,7 @@ void uses_count(const vir::Function *f, uint8_t *cnt)
 /* The analyses of `which` marked valid in f are computed again and compared.  Debug runs only: it
  * copies what it compares (malloc), puts f back as it found it, and returns the name of the first
  * stale analysis or NULL. */
-VPRIV const char *analyses_stale(vir::Function *f, uint32_t which)
+const char *analyses_stale(vir::Function *f, uint32_t which)
 {
     vir::Context *x = vir::context_get();
     uint32_t was = f->valid, checked = was & which, nextra = f->extra_count,
@@ -902,7 +902,7 @@ bool canon(vir::Function *f, bool reverse_postorder)
    replaced is given (vir::Editor::finish's map, every chain followed to its end), so that
    the renaming and the renumbering are one sweep */
 /* the first debug value at or after instruction q (they are sorted by before) */
-VPRIV uint32_t debug_value_first(const vir::Function *f, uint32_t q)
+uint32_t debug_value_first(const vir::Function *f, uint32_t q)
 {
     uint32_t lo = 0, hi = f->debug_value_count;
 
@@ -1229,7 +1229,7 @@ void unit_init(vir::Unit *u)
     memset(static_cast<void *>(u), 0, sizeof(*u));
 }
 
-VPRIV const char *unit_string_copy(vir::Unit *u, const char *s, size_t n)
+const char *unit_string_copy(vir::Unit *u, const char *s, size_t n)
 {
     char *p = static_cast<char *>(u->memory.allocate(n + 1));
 

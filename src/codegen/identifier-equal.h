@@ -4,24 +4,19 @@
  * Interning keeps the first 16 bytes of every name as padded words (port/intern.h), so codegen_identifier_is_equal
  * compares at most two words.  The literal's length must be a compile-time constant at the call site
  * and at most 16: use it through codegen_identifier_is, not with a runtime length.  Header only,
- * included by codegen-internal.h.
+ * included by internal.cppm.
  */
 #ifndef VCC_CODEGEN_IDENTIFIER_EQUAL_H
 #define VCC_CODEGEN_IDENTIFIER_EQUAL_H
 
-#include <stdbool.h>
-#include <stddef.h>
-#include <stdint.h>
-#include <string.h>
-#include "port/intern.h"
 namespace codegen
 {
 
 /* Interning already stores the first 16 bytes as padded words. Compare short
  * literal identifiers without rescanning their spelling or interning again.
  * The literal length is compile-time constant at every call site. */
-static inline bool codegen_identifier_is_equal(uint32_t id, const char *literal,
-                                               size_t len)
+inline bool codegen_identifier_is_equal(uint32_t id, const char *literal,
+                                        size_t len)
 {
     uint64_t a = 0, b = 0;
     const port::Vident *v = nullptr;
@@ -49,14 +44,14 @@ inline bool codegen_identifier_is(uint32_t id, const char (&literal)[N])
 }
 
 /* the C library's _setjmp, and Microsoft's _setjmpex, which <setjmpex.h> makes setjmp */
-static inline bool codegen_name_is_underscore_setjmp(uint32_t id)
+inline bool codegen_name_is_underscore_setjmp(uint32_t id)
 {
     return codegen_identifier_is(id, "_setjmp") ||
            codegen_identifier_is(id, "_setjmpex");
 }
 
 /* a function of this name returns twice: the headers do not all declare it returns_twice */
-static inline bool codegen_name_returns_twice(uint32_t id)
+inline bool codegen_name_returns_twice(uint32_t id)
 {
     return codegen_name_is_underscore_setjmp(id) ||
            codegen_identifier_is(id, "setjmp") ||

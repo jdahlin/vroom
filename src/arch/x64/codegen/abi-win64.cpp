@@ -15,24 +15,34 @@
  * The callee-saved set (rbx rbp rdi rsi r12-r15 xmm6-xmm15) is print.c's: its prologue saves those
  * the body writes.
  */
+module;
+
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
 #include "common/literal.h"
-#include "x64-internal.h"
-#include "common/span.h"
+
+module codegen;
+
+import :internal;
+import :x64;
+
+extern "C++" {
+
 namespace codegen
 {
 
 static std::array<const uint8_t, 4> x64w_gpr = {Rcx, Rdx, R8, R9};
 
-VPRIV int x64w_argreg(int i)
+int x64w_argreg(int i)
 {
     return x64w_gpr[static_cast<size_t>(i)];
 }
 
 /* the classes: n 1 one 8-byte word in a register (cls WALK_ARGUMENT_INTEGER or WALK_ARGUMENT_SSE); up: returned in xmm0
    (16 bytes), passed by reference; is_in_memory: by reference both ways; n 0 and not is_in_memory: nothing */
-VPRIV void x64w_classify(CodegenContext *e, cc::AstQualifiedType t,
-                         WalkArgument *a, bool unnamed)
+void x64w_classify(CodegenContext *e, cc::AstQualifiedType t, WalkArgument *a,
+                   bool unnamed)
 {
     cc::Unit *c = e->compile_context;
     uint64_t size = codegen_type_size(c, t);
@@ -111,3 +121,5 @@ VPRIV void x64w_classify(CodegenContext *e, cc::AstQualifiedType t,
         x64_nofp(e);
 }
 } // namespace codegen
+
+} // extern "C++"

@@ -4,10 +4,19 @@
  * every element by vsplat or a broadcast, a 256-bit one from 16-, 32- and 64-bit stores by vsplat and
  * pblendd.  A row of x86-64 alone, after vector-elements.
  */
-#include "lowering-internal.h"
-#include "vir/alias.h"
-#include "vir/vector-elements.h"
-#include "../../../codegen/vir/pass-table.h"
+module;
+
+#include <array>
+#include <stdint.h>
+
+module codegen;
+
+import :internal;
+import :x64_lowering;
+import :builder;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -21,7 +30,7 @@ using vir::vector_elements::same;
 
 /* X64X86Immediate's bit: the x86 operation takes an immediate,
    in bits 16-23 of its code */
-constexpr uint32_t X86_IMMEDIATE = X64X86Immediate;
+static constexpr uint32_t X86_IMMEDIATE = X64X86Immediate;
 
 /* the x86-64 operation `name`'s code */
 uint32_t x86_code(const char *name)
@@ -205,10 +214,12 @@ uint32_t wide_vector(const Builder &builder, const Elements *elements,
 } // namespace
 
 /* the x86-vector-elements row: the loads replaced */
-VPRIV uint32_t x64_vir_vector_elements_build(vir::Function *f)
+uint32_t x64_vir_vector_elements_build(vir::Function *f)
 {
     return vir::vector_elements::blocks_build(
         f, vir::vector_elements::Target{
                .build = wide_vector, .min_bytes = 17, .max_bytes = 64});
 }
 } // namespace codegen
+
+} // extern "C++"

@@ -27,7 +27,7 @@ CC_PRIVATE void function_object_size_locals(cc::Context *c, uint32_t sym0,
               (cc::AstSymbolFlagGlobal | cc::AstSymbolFlagParameter |
                cc::AstSymbolFlagAddressTaken | cc::AstSymbolFlagInvalid)) &&
             s->sc != cc::AstStorageStatic && !s->asmname &&
-            !(AST_QUALIFIED_TYPE_QUALIFIERS(s->ty) & cc::AstQualifierVolatile))
+            !(cc::ast_type_qualifiers(s->ty) & cc::AstQualifierVolatile))
             s->flags |= cc::AstSymbolFlagObjectSizeInitializer;
     }
     for (uint32_t n = node0; n < c->nnode; n++) {
@@ -56,7 +56,7 @@ static bool function_local_is_constant(cc::Context *c, uint32_t n,
         return false;
     --*budget;
     cc::Node x = *AST_NODE(n);
-    if ((AST_QUALIFIED_TYPE_QUALIFIERS(x.ty) & cc::AstQualifierVolatile) ||
+    if ((cc::ast_type_qualifiers(x.ty) & cc::AstQualifierVolatile) ||
         (AST_TYPE(c, x.ty)->flags & cc::AstTypeFlagAtomic))
         return false;
     switch (x.op) {
@@ -181,8 +181,7 @@ CC_PRIVATE void function_body_fold(cc::Context *c, uint32_t sym0,
               (cc::AstSymbolFlagGlobal | cc::AstSymbolFlagParameter |
                cc::AstSymbolFlagAddressTaken | cc::AstSymbolFlagInvalid)) &&
             s->sc != cc::AstStorageStatic && !s->asmname &&
-            !(AST_QUALIFIED_TYPE_QUALIFIERS(s->ty) &
-              cc::AstQualifierVolatile) &&
+            !(cc::ast_type_qualifiers(s->ty) & cc::AstQualifierVolatile) &&
             !(AST_TYPE(c, s->ty)->flags & cc::AstTypeFlagAtomic))
             stable[i] = 1;
     }

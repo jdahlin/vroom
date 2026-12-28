@@ -18,7 +18,7 @@ namespace cplusplus
    of the target, gnu_register_foreign for the other target's general
    register (clang's "unknown register name"), gnu_register_unknown for
    any other name */
-VPRIV int gnu_register_variable_number(bool x64, const char *name,
+int gnu_register_variable_number(bool x64, const char *name,
                                        size_t length)
 {
     auto is = [&](const char *spelled) {

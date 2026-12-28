@@ -18,14 +18,17 @@
  * with the other backends (note_ref, codegen_function_prepass_request, codegen_chunk_add, codegen_symbol_header_append,
  * codegen_symbol_is_local_variable, ...) are in codegen/ (references.c, function-output.c, ...).
  */
-#ifndef VCC_CODEGEN_WALK_H
-#define VCC_CODEGEN_WALK_H
-#include <algorithm>
-#include "common/literal.h"
-#include "common/keep-extremum.h"
+module;
 
-#include "../codegen-internal.h"
-#include "../rec/record.h"
+#include <algorithm>
+#include <stdint.h>
+#include "common/literal.h"
+
+module codegen:walk;
+
+import :internal;
+
+extern "C++" {
 namespace codegen
 {
 
@@ -231,7 +234,7 @@ struct WalkState {
 /* Frame storage given back (a statement's temporaries, an inline copy's
    locals, a block's locals at the block's end): ranges [offset, offset +
    size) below the frame base, merged with their neighbours. */
-static inline void walk_slot_free_give(WalkState *state, int64_t offset,
+inline void walk_slot_free_give(WalkState *state, int64_t offset,
                                        uint64_t size)
 {
     if (!size)
@@ -261,7 +264,7 @@ static inline void walk_slot_free_give(WalkState *state, int64_t offset,
 
 /* size bytes aligned to align from the free ranges: the smallest range they
    fit in, its rest given back; false when none fits */
-static inline bool walk_slot_free_take(WalkState *state, uint64_t size,
+inline bool walk_slot_free_take(WalkState *state, uint64_t size,
                                        uint32_t align, int64_t *offset)
 {
     uint32_t best = UINT32_MAX;
@@ -305,7 +308,7 @@ static inline bool walk_slot_free_take(WalkState *state, uint64_t size,
    WALK_LOWER(params), WALK_LOWER(variadic_start) or WALK_LOWER(variadic_next) is for (e->msabi; PLAN-win64.md WIN2): fty a function
    type or a pointer to one, 0 the target's own (library helpers).  Set right before each: the
    evaluation of an argument may make other calls in between.  (em_: one copy for both walkers) */
-static inline void em_abi(CodegenContext *e, cc::AstQualifiedType fty)
+inline void em_abi(CodegenContext *e, cc::AstQualifiedType fty)
 {
     e->msabi = target_is_x64(e->compile_context) &&
                (fty ? cc::func_abi(e->compile_context, fty) == cc::CcFnabiMs
@@ -356,12 +359,10 @@ enum {
     WalkSlotFunction
 }; /* WALK_SLOT_FUNCTION: lives for the whole function */
 } // namespace codegen
-#endif
 
 /* the prototypes: again for every instantiation of the walker (proto.h has no guard) */
 #include "proto.h"
-#ifndef VCC_CODEGEN_WALK_LOWERING_DECLARED
-#define VCC_CODEGEN_WALK_LOWERING_DECLARED
 #include "lowering.h"
-#endif
 #include "target.h"
+
+} // extern "C++"

@@ -7,11 +7,20 @@
  * dropping or reordering an expression is safe, never to find dead code from a `false`.  Used by the
  * shared walker, the prepass and the arm64 and x86-64 emitters.
  */
-#include "codegen-internal.h"
+module;
+
+#include <stdint.h>
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
-VPRIV uint32_t codegen_expression_casts_strip(cc::Unit *c, uint32_t n)
+uint32_t codegen_expression_casts_strip(cc::Unit *c, uint32_t n)
 {
     while (ast_node(c, n)->op == cc::AstNodeCast)
         n = ast_node(c, n)->a;
@@ -19,14 +28,14 @@ VPRIV uint32_t codegen_expression_casts_strip(cc::Unit *c, uint32_t n)
 }
 
 /* clang's Expr::HasSideEffects (with possible effects): calls, writes, volatile reads */
-VPRIV bool codegen_expression_has_side_effects(cc::Unit *c, uint32_t n)
+bool codegen_expression_has_side_effects(cc::Unit *c, uint32_t n)
 {
     const cc::Node *x = nullptr;
 
     if (!n)
         return false;
     x = ast_node(c, n);
-    if (((AST_QUALIFIED_TYPE_QUALIFIERS(x->ty) & cc::AstQualifierVolatile) ||
+    if (((cc::ast_type_qualifiers(x->ty) & cc::AstQualifierVolatile) ||
          (ast_type(c, x->ty)->flags & cc::AstTypeFlagAtomic)) &&
         (x->op == cc::AstNodeVariable || x->op == cc::AstNodeDereference ||
          x->op == cc::AstNodeMember || x->op == cc::AstNodeIndex))
@@ -119,3 +128,5 @@ VPRIV bool codegen_expression_has_side_effects(cc::Unit *c, uint32_t n)
     }
 }
 } // namespace codegen
+
+} // extern "C++"

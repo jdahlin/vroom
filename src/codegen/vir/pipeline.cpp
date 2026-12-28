@@ -1,11 +1,17 @@
 /* The builder's pipeline: the pass table run in order (pass-table.c), and the end of the walk. */
-#include "../walk/walk.h"
-#include "../walk/proto.h"
-#include "builder.h"
-#include "pass-table.h"
-#include "simplify.h"
-#include "common/span.h"
+module;
+
 #include <algorithm>
+#include <stdint.h>
+
+module codegen;
+
+import :internal;
+import :walk;
+import :builder;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -55,7 +61,7 @@ static void virbuild_empty_blocks_thread(CodegenContext *e)
 
 /* what the walk left, made a VIR function: its signature, the blocks no
    one filled, the address-taken labels, the joins */
-VPRIV bool virbuild_function_finish(CodegenContext *e)
+bool virbuild_function_finish(CodegenContext *e)
 {
     VirbuildContext *context = e->vir_builder;
     cc::Unit *c = e->compile_context;
@@ -141,8 +147,8 @@ static bool virbuild_pass_is_of_target(const CodegenContext *e,
 
 /* the rows of the table (pass-table.c) from first_row up to end_row in order; with -fvir-passes given, through the instrumented
    step (timing, leaving out, checking); false: the function cannot go through VIR (V->why) */
-VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
-                                  uint32_t end_row)
+bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
+                            uint32_t end_row)
 {
     const VirbuildPassSwitch *w = &e->unit->vir_pass_switch;
     uint32_t n = 0;
@@ -227,3 +233,5 @@ VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
     return true;
 }
 } // namespace codegen
+
+} // extern "C++"

@@ -77,15 +77,15 @@ CC_PRIVATE VNOINLINE uint32_t conversion_decay_slow(cc::Context *c, uint32_t n,
             cc::atomic_wide_type_is_wide(c, t))
             return cc::atomic_wide_load_build(c, n);
         return cc::cast_insert(
-            c, n, AST_QUALIFIED_TYPE_UNQUALIFIED(cc::type_unatomic(c, t)),
+            c, n, cc::ast_type_unqualified(cc::type_unatomic(c, t)),
             cc::AstCastNop);
     }
     if (k == cc::AstTypeArray)
         return cc::cast_insert(c, n, cc::type_pointer(c, AST_TYPE(c, t)->base),
                                cc::AstCastArrayDecay);
-    return cc::cast_insert(
-        c, n, cc::type_pointer(c, AST_QUALIFIED_TYPE_UNQUALIFIED(t)),
-        cc::AstCastFunctionDecay);
+    return cc::cast_insert(c, n,
+                           cc::type_pointer(c, cc::ast_type_unqualified(t)),
+                           cc::AstCastFunctionDecay);
 }
 
 CC_PRIVATE const cc::Field *node_bitfield(cc::Context *c, uint32_t n)
@@ -120,7 +120,7 @@ static const cc::Field *conversion_promotion_bitfield(cc::Context *c,
 /* the type of n as an rvalue after integer promotion (bit-fields included) */
 CC_PRIVATE cc::AstQualifiedType node_promoted_type(cc::Context *c, uint32_t n)
 {
-    cc::AstQualifiedType t = AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(n)->ty);
+    cc::AstQualifiedType t = cc::ast_type_unqualified(AST_NODE(n)->ty);
     const cc::Field *f = cc::conversion_promotion_bitfield(c, n);
 
     if (f && cc::type_is_integer(c, t) &&
@@ -133,7 +133,7 @@ CC_PRIVATE cc::AstQualifiedType node_promoted_type(cc::Context *c, uint32_t n)
             }
             return cc::type_basic(cc::AstTypeUnsignedInt);
         }
-        return AST_QUALIFIED_TYPE(AST_TYPE(c, t)->canon, 0);
+        return cc::ast_qualified_type(AST_TYPE(c, t)->canon, 0);
     }
     if (cc::type_is_integer(c, t))
         return cc::type_promote(c, t);
@@ -312,7 +312,7 @@ CC_PRIVATE VNOINLINE uint32_t conversion_apply_slow(cc::Context *c, uint32_t n,
         /* clang: a scalar converts to an ext_vector_type by splatting */
         return cc::cast_insert(
             c, cc::conversion_apply(c, n, AST_TYPE(c, to)->base),
-            AST_QUALIFIED_TYPE_UNQUALIFIED(to), cc::AstCastSplat);
+            cc::ast_type_unqualified(to), cc::AstCastSplat);
     if (k < 0) {
         if (AST_TYPE_KIND(c, to) == cc::AstTypeUnion &&
             cc::conversion_is_union_target(c, to, n))
@@ -328,7 +328,7 @@ static VNOINLINE uint32_t node_rvalue_promote(cc::Context *c, uint32_t n)
     {
         cc::AstQualifiedType p = cc::node_promoted_type(c, n);
 
-        if (p != AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(n)->ty) ||
+        if (p != cc::ast_type_unqualified(AST_NODE(n)->ty) ||
             cc::node_bitfield(c, n))
             return cc::cast_insert(
                 c, n, p,
@@ -350,7 +350,7 @@ CC_PRIVATE uint32_t node_rvalue(cc::Context *c, uint32_t n)
     x = AST_NODE(n), t = AST_TYPE(c, x->ty);
     /* int and wider, not a bit-field: already promoted */
     if (t->kind >= cc::AstTypeInt && t->kind <= cc::AstTypeUint128 &&
-        t->canon == AST_QUALIFIED_TYPE_INDEX(x->ty) &&
+        t->canon == cc::ast_type_index(x->ty) &&
         !cc::conversion_promotion_bitfield(c, n))
         return n;
     if (!cc::type_kind_is_integer(t->kind) && t->kind != cc::AstTypeEnum)
@@ -378,8 +378,7 @@ CC_PRIVATE bool node_require_lvalue(cc::Context *c, uint32_t n, uint32_t loc)
                    "expression is not assignable");
         return false;
     }
-    if (AST_QUALIFIED_TYPE_QUALIFIERS(AST_NODE(n)->ty) &
-        cc::AstQualifierConst) {
+    if (cc::ast_type_qualifiers(AST_NODE(n)->ty) & cc::AstQualifierConst) {
         r = cc::node_range(c, n);
         if (AST_NODE(n)->op == cc::AstNodeVariable) {
             const cc::Sym *v = &c->syms[AST_NODE(n)->a];

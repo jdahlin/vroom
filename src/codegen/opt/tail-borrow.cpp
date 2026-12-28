@@ -10,10 +10,17 @@
  * A "derived" expression has the parameter's address or one inside its object; a "rooted" lvalue
  * is an object (part) that a derived expression points to.
  */
+module;
+
 #include <array>
-#include "../codegen-internal.h"
-#include "common/hash-table.h"
-#include "common/span.h"
+#include <stdint.h>
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -551,8 +558,8 @@ bool em_parameter_borrows_proof(cc::Unit *c, uint32_t fn, uint32_t i, int depth,
 
 /* call argument i of a direct call to fn: an address it holds only during the call.  Returns
    the node that takes the address (an address-of or a decay), else 0 */
-VPRIV uint32_t em_argument_borrowed(cc::Unit *c, uint64_t serial, uint32_t fn,
-                                    uint32_t i, uint32_t arg)
+uint32_t em_argument_borrowed(cc::Unit *c, uint64_t serial, uint32_t fn,
+                              uint32_t i, uint32_t arg)
 {
     uint32_t n = arg;
 
@@ -576,3 +583,5 @@ VPRIV uint32_t em_argument_borrowed(cc::Unit *c, uint64_t serial, uint32_t fn,
     return n;
 }
 } // namespace codegen
+
+} // extern "C++"

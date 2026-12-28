@@ -277,7 +277,7 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
             cc::attribute_mode_kind(c, d->at.mode, cc::type_is_signed(c, t));
 
         if (k)
-            t = AST_QUALIFIED_TYPE(k, AST_QUALIFIED_TYPE_QUALIFIERS(t));
+            t = cc::ast_qualified_type(k, cc::ast_type_qualifiers(t));
     }
     if (at.vecsize)
         t = cc::declarator_vector_attribute_apply(c, t, at.vecsize, d->loc);
@@ -326,7 +326,7 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
                 if (CC_X86_64(c))
                     v.align = static_cast<uint32_t>(p);
             }
-            t = AST_QUALIFIED_TYPE(
+            t = cc::ast_qualified_type(
                 cc::type_intern(c, &v),
                 0); /* (the element's qualifiers are not the vector's, as clang) */
         }
@@ -336,23 +336,23 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
             t = cc::type_aligned(c, t, at.aligned);
         if (at.transparent && AST_TYPE_KIND(c, t) == cc::AstTypeUnion) {
             CC_REPLAY_TAG_WRITE_LOG(c, AST_TYPE(c, t)->aux);
-            c->types.ty[AST_QUALIFIED_TYPE_INDEX(t)].flags |=
+            c->types.ty[cc::ast_type_index(t)].flags |=
                 cc::AstTypeFlagTransparent;
         }
         prev = cc::symbol_lookup(c, d->name);
         if (prev && c->syms[prev].depth == c->depth &&
             c->syms[prev].kind == cc::AstSymbolTypedef) {
             if (!cc::type_is_compatible(c, c->syms[prev].ty, t) ||
-                AST_QUALIFIED_TYPE_QUALIFIERS(c->syms[prev].ty) !=
-                    AST_QUALIFIED_TYPE_QUALIFIERS(t))
+                cc::ast_type_qualifiers(c->syms[prev].ty) !=
+                    cc::ast_type_qualifiers(t))
                 cc::report_error(c, d->loc,
                                  "typedef redefinition with different types");
             return prev;
         }
         s = cc::symbol_new(c, cc::AstSymbolTypedef, d->name, t, d->loc);
         c->syms[s].sc = cc::AstStorageTypedef;
-        if (ds->tdef && AST_QUALIFIED_TYPE_UNQUALIFIED(t) ==
-                            AST_QUALIFIED_TYPE_UNQUALIFIED(ds->ty)) {
+        if (ds->tdef &&
+            cc::ast_type_unqualified(t) == cc::ast_type_unqualified(ds->ty)) {
             c->syms[s].tdef = ds->tdef;
         } else {
             c->syms[s].tdef = 0;
@@ -509,10 +509,10 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
         } else {
             cc::AstQualifiedType merged = 0;
             if (inherit_type) {
-                merged = AST_QUALIFIED_TYPE(
-                    AST_QUALIFIED_TYPE_INDEX(cc::type_composite(c, y->ty, t)),
-                    AST_QUALIFIED_TYPE_QUALIFIERS(y->ty) |
-                        AST_QUALIFIED_TYPE_QUALIFIERS(t));
+                merged = cc::ast_qualified_type(
+                    cc::ast_type_index(cc::type_composite(c, y->ty, t)),
+                    cc::ast_type_qualifiers(y->ty) |
+                        cc::ast_type_qualifiers(t));
             } else {
                 merged = t;
             }
@@ -837,10 +837,9 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
             cc::token_expect(c, lex::LexTokenEqual,
                              "'=' (__auto_type requires an initializer)");
             v = cc::conversion_decay(c, cc::assignment_parse(c));
-            t = AST_QUALIFIED_TYPE(
-                AST_QUALIFIED_TYPE_INDEX(
-                    AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(v)->ty)),
-                AST_QUALIFIED_TYPE_QUALIFIERS(ds.ty) |
+            t = cc::ast_qualified_type(
+                cc::ast_type_index(cc::ast_type_unqualified(AST_NODE(v)->ty)),
+                cc::ast_type_qualifiers(ds.ty) |
                     (ds.constexpr_ ? cc::AstQualifierConst : 0));
             {
                 cc::DeclarationSpecifiers d2 = ds;
@@ -997,8 +996,8 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
                 cc::type_is_array(c, y->ty) &&
                 !(AST_TYPE(c, y->ty)->flags &
                   (cc::AstTypeFlagIncomplete | cc::AstTypeFlagVla))) {
-                it = AST_QUALIFIED_TYPE(AST_QUALIFIED_TYPE_INDEX(y->ty),
-                                        AST_QUALIFIED_TYPE_QUALIFIERS(t));
+                it = cc::ast_qualified_type(cc::ast_type_index(y->ty),
+                                            cc::ast_type_qualifiers(t));
             } else {
                 it = t;
             }
@@ -1080,11 +1079,10 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
                 c->cv_what = sw, c->cv_loc = sl;
             }
             y = &c->syms[s];
-            if (AST_QUALIFIED_TYPE_INDEX(it) != AST_QUALIFIED_TYPE_INDEX(t)) {
+            if (cc::ast_type_index(it) != cc::ast_type_index(t)) {
                 /* array size from the initializer */
-                y->ty =
-                    AST_QUALIFIED_TYPE(AST_QUALIFIED_TYPE_INDEX(it),
-                                       AST_QUALIFIED_TYPE_QUALIFIERS(y->ty));
+                y->ty = cc::ast_qualified_type(cc::ast_type_index(it),
+                                               cc::ast_type_qualifiers(y->ty));
             }
             if (cc::type_is_record(c, it) && !cc::type_complete(c, it))
                 [[unlikely]] {

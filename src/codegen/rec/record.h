@@ -10,7 +10,6 @@
  */
 #ifndef VCC_CODEGEN_RECORD_H
 #define VCC_CODEGEN_RECORD_H
-#include <stdint.h>
 
 struct Record {
     uint8_t opcode, size; /* the CPU's opcode; width or access size in bytes */

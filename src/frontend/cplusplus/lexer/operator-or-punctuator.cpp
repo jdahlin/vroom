@@ -88,7 +88,7 @@ PreprocessingOpOrPunc preprocessing_op_or_punc_primary(PreprocessingOpOrPunc op)
     return op_or_punc_descriptions[std::to_underlying(op)].primary;
 }
 
-VPRIV const char *preprocessing_op_or_punc_clang_name(PreprocessingOpOrPunc op)
+const char *preprocessing_op_or_punc_clang_name(PreprocessingOpOrPunc op)
 {
     return op_or_punc_descriptions[std::to_underlying(op)].clang_name;
 }

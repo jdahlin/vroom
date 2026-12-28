@@ -13,24 +13,30 @@
  * group never inlined into itself), and the result does not depend on thread order.  The facts must stay conservative: a variable wrongly called
  * unwritten becomes a constant in the generated code.
  */
-#include "port/clock.h"
-#include "port/sync.h"
-#include "common/literal.h"
-#include "codegen-internal.h"
-#include "common/scoped-cleanup.h"
-#include "common/span.h"
-#include <math.h>
+module;
 
-#include <algorithm>
-#include "common/keep-extremum.h"
-#include "codegen/gen.h"
+#include <math.h>
+#include <atomic>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include "common/literal.h"
+#include "port/sync.h"
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
 /* Object alignment can exceed the C type alignment. The x86-64 SysV ABI
  * gives arrays of at least 16 bytes 16-byte alignment, clang for WebAssembly too, unless the declaration
  * explicitly requests an alignment (matching Clang's aligned attribute). */
-VPRIV uint32_t codegen_symbol_alignment(cc::Unit *c, uint32_t s)
+uint32_t codegen_symbol_alignment(cc::Unit *c, uint32_t s)
 {
     const cc::Sym *y = &c->syms[s];
     uint32_t a = codegen_type_alignment(c, y->ty);
@@ -48,7 +54,7 @@ VPRIV uint32_t codegen_symbol_alignment(cc::Unit *c, uint32_t s)
 /* SVE values live in frame slots and go through Z and P registers only inside
    inline asm (include/arm_sve.h).  What is not lowered: a sizeless argument or
    result (the vector PCS) and operators on sizeless vectors. */
-VPRIV bool codegen_target_supports_sve(cc::Unit *c)
+bool codegen_target_supports_sve(cc::Unit *c)
 {
     uint32_t loc = 0;
     const char *what = "an SVE argument or result";
@@ -96,10 +102,11 @@ VPRIV bool codegen_target_supports_sve(cc::Unit *c)
 
 /* Linux x86 and arm64 and macOS arm64 lower bit-precise values. Keep the other targets
    explicit until their runtime precision and calling conventions are checked. */
-VPRIV bool codegen_target_supports_bitint(cc::Unit *c)
+bool codegen_target_supports_bitint(cc::Unit *c)
 {
-    if (PP_IS_X86_64(c->o->target) || c->o->target == pp::PpLinuxAarch64 ||
-        c->o->target == pp::PpDarwin || target_is_wasm(c))
+    if (pp::target_is_x86_64(c->o->target) ||
+        c->o->target == pp::PpLinuxAarch64 || c->o->target == pp::PpDarwin ||
+        target_is_wasm(c))
         return true;
     for (uint32_t i = 1; i < codegen_symbol_count(c); i++) {
         const cc::Sym *s = &c->syms[i];
@@ -165,7 +172,7 @@ static void codegen_prepass_local_note(CodegenPrepassState *state, uint32_t s)
 }
 
 /* a[CONST], a a variable */
-VPRIV bool codegen_expression_is_constant_index(cc::Unit *c, uint32_t n)
+bool codegen_expression_is_constant_index(cc::Unit *c, uint32_t n)
 {
     const cc::Node *x = ast_node(c, n);
 
@@ -187,7 +194,7 @@ VPRIV bool codegen_expression_is_constant_index(cc::Unit *c, uint32_t n)
 }
 
 /* the index of a[CONST] (codegen_expression_is_constant_index) */
-VPRIV uint32_t codegen_expression_constant_index(cc::Unit *c, uint32_t n)
+uint32_t codegen_expression_constant_index(cc::Unit *c, uint32_t n)
 {
     uint32_t b = 0;
 
@@ -378,7 +385,7 @@ static void codegen_prepass_assignment_note(CodegenPrepassState *state,
  * Every node counts, unevaluated ones and those of functions never emitted too,
  * so a count only errs high (no inlining).
  */
-VPRIV uint8_t *codegen_function_once_flags(cc::Unit *c)
+uint8_t *codegen_function_once_flags(cc::Unit *c)
 {
     auto *r = static_cast<uint8_t *>(
         calloc(static_cast<size_t>(codegen_symbol_count(c)) + 64,
@@ -449,9 +456,8 @@ VPRIV uint8_t *codegen_function_once_flags(cc::Unit *c)
 }
 
 /* Shared with the walker: literal control arguments can specialize a copy. */
-VPRIV bool codegen_inline_has_constant_argument(const CodegenUnit *unit,
-                                                cc::Unit *c, uint32_t callee,
-                                                uint32_t call)
+bool codegen_inline_has_constant_argument(const CodegenUnit *unit, cc::Unit *c,
+                                          uint32_t callee, uint32_t call)
 {
     if (!call)
         return false;
@@ -479,7 +485,7 @@ VPRIV bool codegen_inline_has_constant_argument(const CodegenUnit *unit,
    BuildAdaptor: a 128 KiB buffer).  clang inlines such a callee when its cost
    allows; gcc bounds the frame's growth (large-stack-frame); vcc keeps the
    call. */
-VPRIV bool inline_frame_too_large(CodegenUnit *unit, cc::Unit *c, uint32_t s)
+bool inline_frame_too_large(CodegenUnit *unit, cc::Unit *c, uint32_t s)
 {
     uint64_t bytes = 0;
 
@@ -502,8 +508,7 @@ VPRIV bool inline_frame_too_large(CodegenUnit *unit, cc::Unit *c, uint32_t s)
 }
 
 /* VIR could inline a call to s, its size aside (walk_call_can_inline's other rules, conservatively) */
-VPRIV bool codegen_inline_is_candidate(CodegenUnit *unit, cc::Unit *c,
-                                       uint32_t s)
+bool codegen_inline_is_candidate(CodegenUnit *unit, cc::Unit *c, uint32_t s)
 {
     const cc::Sym *y = &c->syms[s];
     const cc::Ctype *ft = nullptr;
@@ -555,8 +560,7 @@ static bool codegen_inline_search_walks(cc::Unit *c, uint32_t s)
            codegen_symbol_canonical(c, s) == s;
 }
 
-VPRIV void codegen_inline_sizes_init(CodegenUnit *unit, cc::Unit *c,
-                                     void *edge_space)
+void codegen_inline_sizes_init(CodegenUnit *unit, cc::Unit *c, void *edge_space)
 {
     size_t n = static_cast<size_t>(codegen_symbol_count(c)) + 64;
 
@@ -576,7 +580,7 @@ VPRIV void codegen_inline_sizes_init(CodegenUnit *unit, cc::Unit *c,
     port::mutex_init(&unit->inline_size_mutex);
 }
 
-VPRIV void codegen_inline_sizes_free(CodegenUnit *unit)
+void codegen_inline_sizes_free(CodegenUnit *unit)
 {
     if (!unit->inline_sizes)
         return;
@@ -737,14 +741,13 @@ static void codegen_inline_sizes_ensure(CodegenUnit *unit, cc::Unit *c,
     unit->inline_search.running = false;
 }
 
-VPRIV uint32_t codegen_inline_size(CodegenUnit *unit, cc::Unit *c, uint32_t s)
+uint32_t codegen_inline_size(CodegenUnit *unit, cc::Unit *c, uint32_t s)
 {
     codegen_inline_sizes_ensure(unit, c, s);
     return unit->inline_sizes[s];
 }
 
-VPRIV uint32_t codegen_recursion_group(CodegenUnit *unit, cc::Unit *c,
-                                       uint32_t s)
+uint32_t codegen_recursion_group(CodegenUnit *unit, cc::Unit *c, uint32_t s)
 {
     codegen_inline_sizes_ensure(unit, c, s);
     return unit->recursion_groups[s];
@@ -785,8 +788,7 @@ static void codegen_walk_fail_named(const CodegenUnit *unit, cc::Unit *c,
         common::out_of_memory();
 }
 
-VPRIV void codegen_function_walk_ensure(CodegenUnit *unit, cc::Unit *c,
-                                        uint32_t s)
+void codegen_function_walk_ensure(CodegenUnit *unit, cc::Unit *c, uint32_t s)
 {
     uint8_t st =
         std::atomic_load_explicit(&unit->walked[s], std::memory_order_acquire);
@@ -908,7 +910,7 @@ static bool codegen_initializer_has_label_address(cc::Unit *c, uint32_t n)
 /* walks every node; returns whether it contains a label (or case) */
 /* the object the lvalue (or array) n designates is not in this function's frame: static
    storage, or reached through a pointer, whose making is noted where it happens */
-VPRIV bool codegen_prepass_lvalue_is_outside_frame(cc::Unit *c, uint32_t n)
+bool codegen_prepass_lvalue_is_outside_frame(cc::Unit *c, uint32_t n)
 {
     for (;;) {
         const cc::Node *x = ast_node(c, n);
@@ -1338,9 +1340,8 @@ static int codegen_prepass_node_walk(CodegenPrepassState *state, uint32_t n)
 /* Inlining preserves a never-written pointer parameter's incoming object
    bound. No AST substitution: emission can run concurrently for other callers.
    Only direct parameters and effect-free actual arguments are covered here. */
-VPRIV bool codegen_inline_object_size(CodegenContext *e, uint32_t fn,
-                                      uint32_t call, uint32_t pointer,
-                                      uint32_t mode, I128 *size)
+bool codegen_inline_object_size(CodegenContext *e, uint32_t fn, uint32_t call,
+                                uint32_t pointer, uint32_t mode, I128 *size)
 {
     cc::Unit *c = e->compile_context;
     if (!fn || !call)
@@ -1354,8 +1355,7 @@ VPRIV bool codegen_inline_object_size(CodegenContext *e, uint32_t fn,
         (c->syms[p].flags & cc::AstSymbolFlagAddressTaken) ||
         (e->unit->symbol_flags[p] &
          (CodegenSymbolWritten | CodegenSymbolConstantWritten)) ||
-        (AST_QUALIFIED_TYPE_QUALIFIERS(c->syms[p].ty) &
-         cc::AstQualifierVolatile))
+        (cc::ast_type_qualifiers(c->syms[p].ty) & cc::AstQualifierVolatile))
         return false;
     const cc::Node *body = ast_node(c, c->syms[fn].body),
                    *x = ast_node(c, call);
@@ -1377,7 +1377,7 @@ VPRIV bool codegen_inline_object_size(CodegenContext *e, uint32_t fn,
 /* Is the statement `n` small enough to inline a plain static function with it as its body: no
    inline asm (with `vir`, VIR's builder turns crc32q's template into an operation: that one is
    fine) and no local over-aligned past 16 bytes. */
-VPRIV bool codegen_statement_is_tiny(cc::Unit *c, uint32_t n, bool vir)
+bool codegen_statement_is_tiny(cc::Unit *c, uint32_t n, bool vir)
 {
     const cc::Node *x = nullptr;
 
@@ -1413,3 +1413,5 @@ VPRIV bool codegen_statement_is_tiny(cc::Unit *c, uint32_t n, bool vir)
     }
 }
 } // namespace codegen
+
+} // extern "C++"

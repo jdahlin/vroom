@@ -30,8 +30,8 @@ CC_PRIVATE void musttail_attribute_note(cc::Context *c, const Attrs *a)
 static bool musttail_types_similar(cc::Context *c, cc::AstQualifiedType a,
                                    cc::AstQualifiedType b)
 {
-    a = AST_QUALIFIED_TYPE_UNQUALIFIED(a);
-    b = AST_QUALIFIED_TYPE_UNQUALIFIED(b);
+    a = cc::ast_type_unqualified(a);
+    b = cc::ast_type_unqualified(b);
     if (a == b)
         return true;
     if (AST_TYPE_KIND(c, a) == cc::AstTypePointer &&

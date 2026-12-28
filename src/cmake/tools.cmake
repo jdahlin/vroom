@@ -93,6 +93,7 @@ vcc_cxx_module(as USERS mod_as)
 vcc_cxx_module(pp USERS mod_pp)
 vcc_cxx_module(driver USERS mod_driver)
 vcc_cxx_module(ld USERS ld_parts ld_main)
+vcc_cxx_module(codegen USERS mod_codegen)
 vcc_cxx_module(vir USERS virtest_files viralloc_main mod_gen mod_codegen_importers mod_cplusplus_importers
   mod_rust)
 if(TARGET vtest_vir)

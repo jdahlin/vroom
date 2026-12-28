@@ -145,7 +145,7 @@ static int condition_value(cc::Context *c, uint32_t n)
         const cc::Sym *y = &c->syms[x->a];
 
         if (y->kind == cc::AstSymbolVariable &&
-            (AST_QUALIFIED_TYPE_QUALIFIERS(y->ty) & cc::AstQualifierConst) &&
+            (cc::ast_type_qualifiers(y->ty) & cc::AstQualifierConst) &&
             y->body && cc::type_is_integer(c, y->ty) &&
             cc::eval(c, y->body, &v) && v.kind == cc::CcValueInteger)
             return v.i != 0;

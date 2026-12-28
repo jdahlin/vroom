@@ -16,10 +16,19 @@
  *   whose address is one more parameter, the last: what is a value above is
  *   there at its alignment, what is by address is its address.
  */
+module;
+
 #include <algorithm>
-#include "../../../codegen/codegen-internal.h"
-#include "../../../codegen/walk/walk.h"
-#include "arch/wasm/features.h"
+#include <stdint.h>
+#include <string.h>
+
+module codegen;
+
+import :internal;
+import :walk;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -90,8 +99,8 @@ bool wasm_abi_single_element(cc::Unit *c, cc::AstQualifiedType t,
 }
 } // namespace
 
-VPRIV void wasm_abi_classify(cc::Unit *c, cc::AstQualifiedType t,
-                             WalkArgument *a, bool unnamed)
+void wasm_abi_classify(cc::Unit *c, cc::AstQualifiedType t, WalkArgument *a,
+                       bool unnamed)
 {
     uint64_t size = codegen_type_size(c, t);
 
@@ -199,8 +208,8 @@ char wasm_abi_address_letter(const cc::Unit *c)
 }
 } // namespace
 
-VPRIV void wasm_abi_parameter_letters(cc::Unit *c, cc::AstQualifiedType t,
-                                      common::vector<char> *letters)
+void wasm_abi_parameter_letters(cc::Unit *c, cc::AstQualifiedType t,
+                                common::vector<char> *letters)
 {
     WalkArgument a{};
 
@@ -218,9 +227,8 @@ VPRIV void wasm_abi_parameter_letters(cc::Unit *c, cc::AstQualifiedType t,
     }
 }
 
-VPRIV void wasm_abi_function_signature(cc::Unit *c, cc::AstQualifiedType type,
-                                       common::vector<char> *parameters,
-                                       char *result)
+void wasm_abi_function_signature(cc::Unit *c, cc::AstQualifiedType type,
+                                 common::vector<char> *parameters, char *result)
 {
     const cc::Ctype *function = ast_type(c, type);
     const char address = wasm_abi_address_letter(c);
@@ -245,3 +253,5 @@ VPRIV void wasm_abi_function_signature(cc::Unit *c, cc::AstQualifiedType type,
 }
 
 } // namespace codegen
+
+} // extern "C++"

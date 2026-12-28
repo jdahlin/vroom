@@ -144,11 +144,11 @@ static bool builtin_object_size_lvalue_bound(cc::Context *c, uint32_t n,
             return false;
         b->offset += index.i * cc::pointer_element_size(c, AST_NODE(x->a)->ty);
         if (cc::type_is_record(c, x->ty) && b->storage &&
-            (AST_QUALIFIED_TYPE_UNQUALIFIED(b->storage) ==
-                 AST_QUALIFIED_TYPE_UNQUALIFIED(x->ty) ||
+            (cc::ast_type_unqualified(b->storage) ==
+                 cc::ast_type_unqualified(x->ty) ||
              (cc::type_is_array(c, b->storage) &&
-              AST_QUALIFIED_TYPE_UNQUALIFIED(AST_TYPE(c, b->storage)->base) ==
-                  AST_QUALIFIED_TYPE_UNQUALIFIED(x->ty))))
+              cc::ast_type_unqualified(AST_TYPE(c, b->storage)->base) ==
+                  cc::ast_type_unqualified(x->ty))))
             b->sub = b->offset + cc::type_size(c, x->ty);
         if (b->storage && cc::type_is_array(c, b->storage))
             b->storage = AST_TYPE(c, b->storage)->base;
@@ -218,8 +218,8 @@ CC_PRIVATE bool builtin_object_size_pointer_bound(cc::Context *c, uint32_t n,
             cc::AstQualifiedType p = c->types.params[ft->aux + i];
             if (ai && i == 0 ? (!cc::type_is_pointer(c, p) ||
                                 !cc::type_is_void(c, AST_TYPE(c, p)->base))
-                             : AST_QUALIFIED_TYPE_UNQUALIFIED(p) !=
-                                   AST_QUALIFIED_TYPE_UNQUALIFIED(c->t_size))
+                             : cc::ast_type_unqualified(p) !=
+                                   cc::ast_type_unqualified(c->t_size))
                 return false;
         }
         if (!cc::constant_eval(c, c->lists[x->b + ai], &index) ||
@@ -249,12 +249,12 @@ CC_PRIVATE bool builtin_object_size_pointer_bound(cc::Context *c, uint32_t n,
         if (cc::type_is_pointer(c, x->ty) &&
             cc::type_is_record(c, AST_TYPE(c, x->ty)->base)) {
             cc::AstQualifiedType base = AST_TYPE(c, x->ty)->base;
-            if (!b->storage || (AST_QUALIFIED_TYPE_UNQUALIFIED(b->storage) !=
-                                    AST_QUALIFIED_TYPE_UNQUALIFIED(base) &&
-                                !(cc::type_is_array(c, b->storage) &&
-                                  AST_QUALIFIED_TYPE_UNQUALIFIED(
-                                      AST_TYPE(c, b->storage)->base) ==
-                                      AST_QUALIFIED_TYPE_UNQUALIFIED(base)))) {
+            if (!b->storage ||
+                (cc::ast_type_unqualified(b->storage) !=
+                     cc::ast_type_unqualified(base) &&
+                 !(cc::type_is_array(c, b->storage) &&
+                   cc::ast_type_unqualified(AST_TYPE(c, b->storage)->base) ==
+                       cc::ast_type_unqualified(base)))) {
                 b->sub = b->whole;
                 b->storage = 0;
             }

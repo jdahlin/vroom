@@ -10,7 +10,6 @@
 #ifndef VCC_CODEGEN_WALK_SWITCH_VALUES_H
 #define VCC_CODEGEN_WALK_SWITCH_VALUES_H
 
-#include "common/literal.h"
 namespace codegen
 {
 

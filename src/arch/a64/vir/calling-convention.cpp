@@ -1,12 +1,19 @@
 /* arm64 lowering of VIR: the ABI (AAPCS64, Apple's), the fixed operands of calls, parameters and returns, and the registers offered to the allocator. */
+module;
 
-#include "common/bytes.h"
-#include "common/indexed-table.h"
 #include <array>
+#include <stdint.h>
+#include <utility>
 #include "common/literal.h"
-#include "lowering-internal.h"
-#include "common/span.h"
-#include "port/cpu.h"
+#include "port/stack-guard.h"
+
+module codegen;
+
+import :internal;
+import :a64_lowering;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -26,7 +33,7 @@ namespace a64
 {
 /* as the direct emitter (arch/a64/codegen/func.cpp): x(ngrn)-x7 in a 64-byte area, v(nsrn)-v7
    16 bytes each in a 128-byte one (none under -mgeneral-regs-only, as clang: __vr_offs 0) */
-VPRIV void vir_variadic_save_areas_store(A64VirContext *context)
+void vir_variadic_save_areas_store(A64VirContext *context)
 {
     CodegenContext *e = context->context;
     vir::Function *f = context->function;
@@ -56,8 +63,7 @@ VPRIV void vir_variadic_save_areas_store(A64VirContext *context)
 
 /* the va_list at base+offset (t a scratch register): __stack, __gr_top, __vr_top,
    __gr_offs, __vr_offs, as va_start_ in arch/a64/codegen/builtin.cpp */
-VPRIV void vir_va_list_initialise(CodegenContext *e, int base, int64_t offset,
-                                  int t)
+void vir_va_list_initialise(CodegenContext *e, int base, int64_t offset, int t)
 {
     a64_record_emit_immediate(e, A64OpAddi, 1, t, RFp,
                               16 + e->named_stack_bytes);
@@ -78,7 +84,7 @@ VPRIV void vir_va_list_initialise(CodegenContext *e, int base, int64_t offset,
 
 /* the operand words of a call of signature w: the result's address first when
    the result is in memory, then each group's words */
-VPRIV uint32_t vir_signature_word_count(const uint32_t *w)
+uint32_t vir_signature_word_count(const uint32_t *w)
 {
     uint32_t n = vir::group_kind(w[1]) == vir::VirGroupSret;
 
@@ -88,7 +94,7 @@ VPRIV uint32_t vir_signature_word_count(const uint32_t *w)
 }
 
 /* the operand word of parameter in (group in->a, piece in->b) of f */
-VPRIV uint32_t vir_parameter_word(const vir::Function *f, const vir::Insn *in)
+uint32_t vir_parameter_word(const vir::Function *f, const vir::Insn *in)
 {
     const uint32_t *w = &f->extra[f->signature];
     uint32_t word = vir::group_kind(w[1]) == vir::VirGroupSret;
@@ -109,10 +115,10 @@ VPRIV uint32_t vir_parameter_word(const vir::Function *f, const vir::Insn *in)
  * Apple) or all on the stack once they do not fit, a record in memory as its
  * copy's address.  Returns the word count, *stk the bytes of stack arguments.
  */
-VPRIV uint32_t a64_vir_arguments_assign(bool darwin, const uint32_t *w,
-                                        common::VspanRange<A64VirArgument> out,
-                                        int32_t *stk, uint32_t *named_general,
-                                        uint32_t *named_float)
+uint32_t a64_vir_arguments_assign(bool darwin, const uint32_t *w,
+                                  common::VspanRange<A64VirArgument> out,
+                                  int32_t *stk, uint32_t *named_general,
+                                  uint32_t *named_float)
 {
     uint32_t ng = vir::signature_group_count(w[0]), ngr = 0, nfr = 0, nw = 0;
     int32_t s = 0;
@@ -271,7 +277,7 @@ static uint8_t a64_vir_return_register(vir::Type ty)
     return vir::register_make(0, 0);
 }
 
-VPRIV uint32_t a64_vir_result_registers(const vir::Function *f)
+uint32_t a64_vir_result_registers(const vir::Function *f)
 {
     uint32_t mask = 0;
 
@@ -293,7 +299,8 @@ VPRIV uint32_t a64_vir_result_registers(const vir::Function *f)
     return mask;
 }
 
-constexpr auto A64_VIR_CALLER_SAVED_INTEGER = (1ull << 16) - 1; /* x0-x15 */
+static constexpr auto A64_VIR_CALLER_SAVED_INTEGER =
+    (1ull << 16) - 1; /* x0-x15 */
 
 #define A64_VIR_ALLOCATABLE_INTEGER                                            \
     (A64_VIR_CALLER_SAVED_INTEGER |                                            \
@@ -305,8 +312,7 @@ constexpr auto A64_VIR_CALLER_SAVED_INTEGER = (1ull << 16) - 1; /* x0-x15 */
 #define A64_VIR_CALLEE_SAVED_FLOAT_LOW                                         \
     0xff00ull /* v8-v15: a call keeps their low 64 bits */
 
-VPRIV bool a64_vir_insn_is_big_memory(const vir::Function *f,
-                                      const vir::Insn *in)
+bool a64_vir_insn_is_big_memory(const vir::Function *f, const vir::Insn *in)
 {
     uint64_t n = 0;
     if (a64_vir_value_is_constant(f, in->c)) {
@@ -553,8 +559,7 @@ static constexpr auto a64_vir_operand_fixes =
          {std::to_underlying(vir::Op::Axadd), 1},
          {std::to_underlying(vir::Op::Acas), 1}});
 
-VPRIV void a64_vir_registers_describe(vir::TargetRegisters *r, bool darwin,
-                                      bool fcs)
+void a64_vir_registers_describe(vir::TargetRegisters *r, bool darwin, bool fcs)
 {
     *r = VCC_LITERAL(vir::TargetRegisters, 0);
     r->alloc[0] = A64_VIR_ALLOCATABLE_INTEGER;
@@ -575,3 +580,5 @@ VPRIV void a64_vir_registers_describe(vir::TargetRegisters *r, bool darwin,
     r->operand_fixes = a64_vir_operand_fixes.data();
 }
 } // namespace codegen
+
+} // extern "C++"

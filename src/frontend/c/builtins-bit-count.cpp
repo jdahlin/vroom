@@ -107,7 +107,7 @@ CC_PRIVATE uint32_t builtin_bit_count_bitint(cc::Context *c, int id, uint32_t x,
     cc::id_list_init(c, &loop);
     cc::id_list_init(c, &found);
     uint32_t value = cc::lowering_local_new(
-        c, &body, AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(x)->ty), x, loc);
+        c, &body, cc::ast_type_unqualified(AST_NODE(x)->ty), x, loc);
     uint32_t fb = 0;
     if (fallback) {
         fb = cc::lowering_local_new(c, &body, cc::type_basic(cc::AstTypeInt),
@@ -249,7 +249,7 @@ CC_PRIVATE uint32_t builtin_bit_count_generic(cc::Context *c, int id,
         return cc::node_integer_new(c, 0, cc::type_basic(cc::AstTypeInt), loc);
     }
     x = cc::conversion_decay(c, args[0]);
-    xt = AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(x)->ty);
+    xt = cc::ast_type_unqualified(AST_NODE(x)->ty);
     if (!cc::type_is_integer(c, xt) || cc::type_is_signed(c, xt)) {
         cc::report_error(c, AST_NODE(x)->loc,
                          "1st argument must be a scalar unsigned integer type");
@@ -275,7 +275,7 @@ CC_PRIVATE uint32_t builtin_bit_count_generic(cc::Context *c, int id,
 CC_PRIVATE uint32_t builtin_bit_count_lower(cc::Context *c, int id, uint32_t x,
                                             uint32_t fb, uint32_t loc)
 {
-    cc::AstQualifiedType xt = AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(x)->ty);
+    cc::AstQualifiedType xt = cc::ast_type_unqualified(AST_NODE(x)->ty);
     unsigned bits = AST_TYPE_KIND(c, xt) == cc::AstTypeBool
                         ? 1
                         : cc::type_integer_bits(c, xt),
@@ -380,8 +380,7 @@ CC_PRIVATE uint32_t builtin_rotate_build(cc::Context *c, const cc::Builtin *b,
     }
     args[0] = cc::conversion_decay(c, args[0]);
     args[1] = cc::conversion_decay(c, args[1]);
-    cc::AstQualifiedType t = AST_QUALIFIED_TYPE_UNQUALIFIED(
-                             AST_NODE(args[0])->ty),
+    cc::AstQualifiedType t = cc::ast_type_unqualified(AST_NODE(args[0])->ty),
                          ct = AST_NODE(args[1])->ty;
     if (!cc::type_is_integer(c, t) || cc::type_is_signed(c, t)) {
         cc::report_error(c, AST_NODE(args[0])->loc,
