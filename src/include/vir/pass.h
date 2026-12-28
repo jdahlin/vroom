@@ -55,7 +55,9 @@ enum class LibraryFunction : uint8_t {
     Ceil,
     Ceilf,
     Trunc,
-    Truncf
+    Truncf,
+    Pow,
+    Powf
 };
 /* a function of the C library that math-calls computes: its arguments and result have one type */
 struct MathFunction {

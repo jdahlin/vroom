@@ -96,6 +96,10 @@ static const char *virbuild_library_callee(CodegenContext *e,
         return "calloc";
     if (CODEGEN_IDENTIFIER_IS(y.name_id, "free"))
         return "free";
+    if (CODEGEN_IDENTIFIER_IS(y.name_id, "pow"))
+        return "pow";
+    if (CODEGEN_IDENTIFIER_IS(y.name_id, "powf"))
+        return "powf";
     return nullptr;
 }
 
@@ -165,6 +169,10 @@ static vir::LibraryFunction virbuild_host_library_function(const void *host,
         return vir::LibraryFunction::Calloc;
     if (name && !strcmp(name, "free"))
         return vir::LibraryFunction::Free;
+    if (name && !strcmp(name, "pow"))
+        return vir::LibraryFunction::Pow;
+    if (name && !strcmp(name, "powf"))
+        return vir::LibraryFunction::Powf;
     if (name) {
         const vir::MathFunction *m =
             vir::math_function_find(name, strlen(name));

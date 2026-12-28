@@ -11,6 +11,12 @@
  * flag here, for hoist-loop-values.  One with a constant argument is the constant.  A call
  * is another's result where the other's block dominates its own; one that nothing reads goes.
  *
+ *     v3:f64 = call @pow(v1, 2.0)              v3:f64 = fmul v1, v1
+ *
+ * pow and powf are no such functions, for errno, but with the exponent 2, 1 or 0, or of 1, they are
+ * a product, their argument or 1 (C11 F.10.4.4: also of a NaN).  An overflow in the product sets no
+ * errno, as in clang.
+ *
  * Not in a function that reads the floating-point environment: a rounded number raises `inexact`
  * in some libraries.  As LLVM's EarlyCSE and constant folding of llvm.floor.
  */
@@ -73,6 +79,8 @@ struct Calls {
     bool is_const(uint32_t q) const;
     bool is_equal(const vir::Insn &x, const vir::Insn &y) const;
     bool constant_make(uint32_t q) const;
+    bool is_power(uint32_t q) const;
+    bool power_simplify(uint32_t q);
     bool call_simplify(uint32_t q, uint32_t b);
 };
 
@@ -128,6 +136,53 @@ bool Calls::constant_make(uint32_t q) const
           .type = in.type,
           .b = static_cast<uint32_t>(bits),
           .c = static_cast<uint32_t>(bits >> 32)};
+    return true;
+}
+
+/* q calls pow or powf */
+bool Calls::is_power(uint32_t q) const
+{
+    const vir::Insn &in = f->insns[q];
+    const vir::LibraryFunction function = library_function_called(f, ctx, in);
+    vir::Type type = vir::Type::F64;
+
+    if (function == vir::LibraryFunction::Powf)
+        type = vir::Type::F32;
+    else if (function != vir::LibraryFunction::Pow)
+        return false;
+    return in.type == type && f->extra[in.c] == 2 &&
+           f->insns[f->extra[in.c + 1]].type == type &&
+           f->insns[f->extra[in.c + 2]].type == type;
+}
+
+/* a power that needs no call: made in place; whether it was */
+bool Calls::power_simplify(uint32_t q)
+{
+    vir::Insn &in = f->insns[q];
+    const uint32_t x = same[f->extra[in.c + 1]], y = same[f->extra[in.c + 2]];
+    double base = 0, exponent = 0;
+    const bool is_of_one = vir::float_constant(f, x, &base) && base == 1;
+
+    if (!is_of_one && !vir::float_constant(f, y, &exponent))
+        return false;
+    if (is_of_one || exponent == 0) {
+        auto bits = std::bit_cast<uint64_t>(1.0);
+        if (in.type == vir::Type::F32)
+            bits = std::bit_cast<uint32_t>(1.0f);
+        in = {.op = vir::Op::Fconst,
+              .type = in.type,
+              .b = static_cast<uint32_t>(bits),
+              .c = static_cast<uint32_t>(bits >> 32)};
+        return true;
+    }
+    if (exponent == 1) {
+        same[q] = x;
+        in = {.op = vir::Op::Nop, .type = vir::Type::Void};
+        return true;
+    }
+    if (exponent != 2)
+        return false;
+    in = {.op = vir::Op::Fmul, .type = in.type, .a = x, .b = x};
     return true;
 }
 
@@ -231,7 +286,8 @@ bool const_calls_run(vir::Function *f, vir::PassContext *ctx)
         return false;
     Calls calls = {.f = f, .ctx = ctx, .same = f->scratch};
     uint32_t first = f->constant_count;
-    while (first < f->insn_count && !calls.is_const(first))
+    while (first < f->insn_count && !calls.is_const(first) &&
+           !calls.is_power(first))
         first++;
     if (first == f->insn_count || !vir::cfg_build(f) ||
         !vir::dominators_build(f))
@@ -249,7 +305,8 @@ bool const_calls_run(vir::Function *f, vir::PassContext *ctx)
         const vir::Block &k = f->blocks[b];
 
         for (uint32_t v = k.first; v < k.first + k.insn_count; v++)
-            if (calls.is_const(v) && calls.call_simplify(v, b))
+            if ((calls.is_const(v) && calls.call_simplify(v, b)) ||
+                (calls.is_power(v) && calls.power_simplify(v)))
                 changed++;
     }
     if (!changed)
