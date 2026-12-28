@@ -12,16 +12,20 @@
  * Darwin this also finds SDKSettings.json, which clang lists first among the dependencies.  Windows
  * (MinGW-w64) takes its system directories from --sysroot, as clang's MinGW toolchain does.
  */
+module;
+
 #include <array>
-
+#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include "common/attributes.h"
-#include "port/fd.h"
-#include "driver-internal.h"
-#include "common/span.h"
 
-#include "port/msvc-toolchain.h"
-#include "port/path.h"
-#include "port/process.h"
+module driver;
+
+import :internal;
+
+extern "C++" {
 
 namespace driver
 {
@@ -148,8 +152,8 @@ static VNOINLINE int searchpath_environment_split(const char *v,
 
 /* each list holds at most argc entries, all of them plus the defaults: one
    per-thread allocation, grown to the longest command line seen */
-VPRIV void searchpath_alloc(driver::Job *job, int argc,
-                            const driver::Environment *env)
+void searchpath_alloc(driver::Job *job, int argc,
+                      const driver::Environment *env)
 {
     static thread_local const char **dirv;
     static thread_local size_t dircap;
@@ -213,7 +217,7 @@ static VNOINLINE void searchpath_add(driver::Job *job, const char *d)
     job->search_directories[job->search_count++] = d;
 }
 
-VPRIV const char *darwin_sdk(const char *named, const driver::Environment *env)
+const char *darwin_sdk(const char *named, const driver::Environment *env)
 {
     if (named && *named)
         return named;
@@ -290,7 +294,7 @@ static const char *own_headers_part(const char *part, char (&out)[4200])
     return out;
 }
 
-VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env)
+void searchpath_build(driver::Job *job, const driver::Environment *env)
 {
     /* search path: -iquote, -I, -isystem, -idirafter; duplicates dropped (searchpath_add) */
     for (const auto *quote_directory :
@@ -525,3 +529,5 @@ VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env)
 }
 
 } // namespace driver
+
+} // extern "C++"

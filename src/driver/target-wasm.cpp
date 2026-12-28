@@ -5,17 +5,25 @@
  * clang's driver and WebAssembly.cpp read them, and the predefined macros
  * they add to the tables of ppdata-wasm.inc.
  */
-#include "arch/wasm/features.h"
-#include "driver-internal.h"
-#include "port/fd.h"
+module;
+
 #include <array>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
 #include <string_view>
+
+module driver;
+
+import :internal;
+
+extern "C++" {
 
 namespace driver
 {
 
 /* the triple's width and OS; false when it is not a wasm triple */
-VPRIV bool target_wasm_set(driver::Job *job, const char *triple)
+bool target_wasm_set(driver::Job *job, const char *triple)
 {
     if (strncmp(triple, "wasm32", 6) && strncmp(triple, "wasm64", 6))
         return false;
@@ -83,7 +91,7 @@ static bool wasm_options_agree(driver::Job *job, int argc, char **argv)
 }
 
 /* 0 to go on; 1: the job ends (status and message set) */
-VPRIV int target_wasm_features_check(driver::Job *job, int argc, char **argv)
+int target_wasm_features_check(driver::Job *job, int argc, char **argv)
 {
     uint32_t features = wasm::features_generic;
 
@@ -180,7 +188,7 @@ VPRIV int target_wasm_features_check(driver::Job *job, int argc, char **argv)
 }
 
 /* what the features and modes add to the base table (which is -mcpu=generic's) */
-VPRIV void target_wasm_predef_append(driver::Job *job)
+void target_wasm_predef_append(driver::Job *job)
 {
     std::array<char, 128> line{};
 
@@ -223,3 +231,5 @@ VPRIV void target_wasm_predef_append(driver::Job *job)
 }
 
 } // namespace driver
+
+} // extern "C++"

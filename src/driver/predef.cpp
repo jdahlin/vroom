@@ -11,10 +11,14 @@
  * it byte for byte.  The Darwin system and framework directory lists live here because they come out
  * of the same generated data.
  */
-#include "common/indexed-table.h"
+module;
+
 #include <array>
+#include <stddef.h>
+#include <stdio.h>
+#include <string.h>
+#include <string_view>
 #include "common/attributes.h"
-#include "driver-internal.h"
 #include "predef-data.h"
 #include "predef-data-x86.h"
 #include "predef-data-win64.h"
@@ -22,13 +26,18 @@
 #include "x86-predefines.h"
 #include "predef-data-msvc.h"
 #include "predef-data-cxx.h"
-#include <string_view>
+
+module driver;
+
+import :internal;
+
+extern "C++" {
 
 namespace driver
 {
 
 /* -D NAME[=VALUE] as a line of the predefines */
-VPRIV void define_append(common::Buffer *b, const char *d)
+void define_append(common::Buffer *b, const char *d)
 {
     const char *eq = strchr(d, '=');
 
@@ -133,7 +142,7 @@ static VNOINLINE VCOLD void predef_c23_append(common::Buffer *pre, int darwin,
 }
 
 /* the -dD order and the predefine text of the job */
-VPRIV void predef_build(driver::Job *job)
+void predef_build(driver::Job *job)
 {
     std::string_view base = driver::predef_aarch64_linux;
 
@@ -484,3 +493,5 @@ VPRIV void predef_build(driver::Job *job)
 }
 
 } // namespace driver
+
+} // extern "C++"

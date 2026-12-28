@@ -8,11 +8,20 @@
  * the job's error fd) on a read error or input of 2 GB or more; assembler input from stdin is a usage
  * error (status 2).
  */
-#include "common/attributes.h"
+module;
+
 #include <algorithm>
-#include "common/vector.h"
-#include "port/fd.h"
-#include "driver-internal.h"
+#include <errno.h>
+#include <stddef.h>
+#include <stdio.h>
+#include <string.h>
+#include "common/attributes.h"
+
+module driver;
+
+import :internal;
+
+extern "C++" {
 
 namespace driver
 {
@@ -50,7 +59,7 @@ static VNOINLINE VCOLD int input_stdin_read(int fd, int errfd, const char **src,
 }
 
 /* 0 to go on; 1: the job ends (status and message set) */
-VPRIV int input_read(driver::Job *job, const driver::Environment *env)
+int input_read(driver::Job *job, const driver::Environment *env)
 {
     if (!strcmp(job->main_file, "-") && job->raw_assembler == 1) {
         dprintf(job->errfd,
@@ -90,3 +99,5 @@ VPRIV int input_read(driver::Job *job, const driver::Environment *env)
 }
 
 } // namespace driver
+
+} // extern "C++"

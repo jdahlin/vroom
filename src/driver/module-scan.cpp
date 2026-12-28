@@ -7,11 +7,18 @@
  *
  * so that CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS can name v++.
  */
-#include "driver-internal.h"
-#include "frontend/cplusplus/module-file.h"
+module;
 
 #include <array>
+#include <stddef.h>
+#include <stdio.h>
 #include <string_view>
+
+module driver;
+
+import :internal;
+
+extern "C++" {
 
 namespace driver
 {
@@ -59,8 +66,8 @@ static void require(common::Buffer &required, std::string_view name)
     append(required, "\n");
 }
 
-VPRIV int module_scan_write(const Job *job, const Environment *env,
-                            std::string_view text)
+int module_scan_write(const Job *job, const Environment *env,
+                      std::string_view text)
 {
     common::Buffer module = {};   /* the unit's own, with its partition */
     common::Buffer required = {}; /* a name a line */
@@ -155,3 +162,5 @@ int module_scan_command(int argc, char **argv)
 }
 
 } // namespace driver
+
+} // extern "C++"

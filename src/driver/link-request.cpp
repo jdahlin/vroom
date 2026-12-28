@@ -2,9 +2,17 @@
  * link-request.cpp: does a command line ask for a program, and for which target: what the link steps
  * (link-linux.cpp, link-mingw.cpp) and v++ decide by, before the options are parsed.
  */
-#include "driver-internal.h"
+module;
 
 #include <array>
+#include <stddef.h>
+#include <string.h>
+
+module driver;
+
+import :internal;
+
+extern "C++" {
 
 namespace driver
 {
@@ -235,3 +243,5 @@ bool link_requested(int argc, char **argv, const char **triple)
 }
 
 } // namespace driver
+
+} // extern "C++"

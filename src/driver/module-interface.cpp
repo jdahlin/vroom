@@ -8,12 +8,18 @@
  * reads again.  The text is as -E prints it, with its line markers, so that
  * diagnostics and debug information name the files it came from.
  */
-#include "port/fd.h"
-#include "port/path.h"
-#include "driver-internal.h"
-#include "frontend/cplusplus/module-file.h"
+module;
 
 #include <array>
+#include <stddef.h>
+#include <stdio.h>
+#include <string.h>
+
+module driver;
+
+import :internal;
+
+extern "C++" {
 
 namespace driver
 {
@@ -41,7 +47,7 @@ static const char *module_file_name(const Job *job, char *made, size_t cap)
 }
 
 /* the unit is preprocessed once more, as text: the compile read its tokens */
-VPRIV int module_file_write(const Job *job, const Environment *env)
+int module_file_write(const Job *job, const Environment *env)
 {
     std::array<char, 4096> made;
     const char *name = module_file_name(job, made.data(), made.size());
@@ -84,3 +90,5 @@ VPRIV int module_file_write(const Job *job, const Environment *env)
 }
 
 } // namespace driver
+
+} // extern "C++"

@@ -16,9 +16,20 @@
  * The -fvir-* options (cc_vir_aids) are the developer's aids, taken here too: they select
  * nothing a user needs.
  */
+module;
+
 #include <array>
-#include "common/literal.h"
-#include "driver-internal.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include "frontend/c/cc.h"
+
+module driver;
+
+import :internal;
+
+extern "C++" {
 
 namespace driver
 {
@@ -48,7 +59,7 @@ static const struct {
 };
 
 /* the level of -O<s>: clang's reading (-O is -O1, a number above 3 is 3) */
-VPRIV int optimization_level(const char *s)
+int optimization_level(const char *s)
 {
     if (!*s || !strcmp(s, "1") || !strcmp(s, "g"))
         return 1;
@@ -71,7 +82,7 @@ static int optimization_find(const char *name)
 }
 
 /* a is an option of this file: it is recorded in job (a bad value: job->bad_value_option); false: not one */
-VPRIV bool optimization_option(driver::Job *job, const char *a)
+bool optimization_option(driver::Job *job, const char *a)
 {
     cc::VirAids *v = &job->vir_aid;
     const char *name = nullptr;
@@ -152,7 +163,7 @@ VPRIV bool optimization_option(driver::Job *job, const char *a)
     return true;
 }
 
-VPRIV cc::Optimizations optimization_resolve(const struct driver::Job *job)
+cc::Optimizations optimization_resolve(const struct driver::Job *job)
 {
     std::array<bool, cc::CcOptimizationCount> on;
     for (int i = 0; i < cc::CcOptimizationCount; i++) {
@@ -184,3 +195,5 @@ VPRIV cc::Optimizations optimization_resolve(const struct driver::Job *job)
 }
 
 } // namespace driver
+
+} // extern "C++"

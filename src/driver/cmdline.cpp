@@ -6,20 +6,23 @@
  * table (option_defs).  Exact-match options are indexed into a static hash
  * table for O(1) lookup, avoiding long strcmp chains.
  */
+module;
+
+#include <host/posix.h>
 #include <array>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <string_view>
-#include <unistd.h>
-#include "common/hash-table.h"
 #include "common/attributes.h"
-#include "common/cmdlib.h"
-#include "frontend/cplusplus/compile.h"
-#include "frontend/rust/compile.h"
-#include "driver/options-help.h"
-#include "driver-internal.h"
-#include "ld/usage.h"
-#include "port/fd.h"
+
+module driver;
+
+import :internal;
+
+extern "C++" {
 
 namespace driver
 {
@@ -1095,7 +1098,7 @@ bool handle_debug_flag(Job *job, const char *a, const char *)
  * and storage/handler all in one place.
  * ------------------------------------------------------------------------- */
 
-constexpr auto option_defs = std::to_array<OptionDef>({
+static constexpr auto option_defs = std::to_array<OptionDef>({
     /* Compilation modes and output */
     opt_flag(OptionGroup::Modes, "-E", "Run only the preprocessor.",
              &Job::preprocess_explicit, 1),
@@ -1832,7 +1835,7 @@ constexpr common::FixedHashIndex<512> make_exact_index()
     return index;
 }
 
-constexpr auto exact_index = make_exact_index();
+static constexpr auto exact_index = make_exact_index();
 
 const OptionDef *exact_option_find(const char *arg)
 {
@@ -1966,7 +1969,7 @@ const char *matching_suffix(const char *path,
 
 } // namespace
 
-VPRIV bool has_module_suffix(const char *path)
+bool has_module_suffix(const char *path)
 {
     static constexpr auto module_sfx =
         std::to_array<const char *const>({".cppm", ".ccm", ".cxxm", ".c++m"});
@@ -2128,7 +2131,7 @@ struct GroupInfo {
     bool hidden;
 };
 
-constexpr auto option_groups = std::to_array<GroupInfo>({
+static constexpr auto option_groups = std::to_array<GroupInfo>({
     {.group = OptionGroup::Modes,
      .title = "Compilation modes and output",
      .hidden = false},
@@ -2231,7 +2234,7 @@ struct HelpTable {
     }
 };
 
-constexpr HelpTable help_entries{};
+static constexpr HelpTable help_entries{};
 
 } // namespace
 
@@ -2281,7 +2284,7 @@ void compiler_options_print(bool show_hidden, FILE *out)
 }
 
 /* the target --version and -v name */
-VPRIV const char *selected_triple(const driver::Job &job)
+const char *selected_triple(const driver::Job &job)
 {
     if (job.target_name)
         return job.target_name;
@@ -2292,7 +2295,7 @@ VPRIV const char *selected_triple(const driver::Job &job)
     return "aarch64-unknown-linux-gnu";
 }
 
-VPRIV bool option_value_follows(const char *a)
+bool option_value_follows(const char *a)
 {
     for (const auto &opt : option_defs)
         if ((opt.arg == ArgKind::Separate ||
@@ -2304,7 +2307,7 @@ VPRIV bool option_value_follows(const char *a)
 }
 
 /* 0 to continue; 1 to end the job (job->status is set). */
-VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
+VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
 {
     /* Unwrap -Xclang X into X (CMake PCH passes -Xclang -include -Xclang F),
        and -Xpreprocessor X. */
@@ -2440,7 +2443,7 @@ static void resource_dir_print(driver::Job *job, int outfd)
 }
 
 /* Check for invalid option values or missing input.  0 to continue; 1 to end. */
-VPRIV int cmdline_check(driver::Job *job, int outfd)
+int cmdline_check(driver::Job *job, int outfd)
 {
     if (job->bad_value_option) {
         const char *eq = strchr(job->bad_value_option, '=');
@@ -2496,3 +2499,5 @@ VPRIV int cmdline_check(driver::Job *job, int outfd)
 }
 
 } // namespace driver
+
+} // extern "C++"

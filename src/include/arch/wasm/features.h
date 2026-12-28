@@ -18,7 +18,8 @@
 namespace wasm
 {
 
-/* the features, a bit each */ constexpr uint32_t FeatureAtomics = 1u << 0;
+/* the features, a bit each */
+inline constexpr uint32_t FeatureAtomics = 1u << 0;
 inline constexpr uint32_t FeatureBulkMemory = 1u << 1;
 inline constexpr uint32_t FeatureBulkMemoryOpt = 1u << 2;
 inline constexpr uint32_t FeatureCallIndirectOverlong = 1u << 3;

@@ -16,22 +16,24 @@
  *
  *   VXX_TIME=1   report the preprocessing time on the error fd
  */
-#include "port/file.h"
-#include "port/path.h"
-#include "port/clock.h"
-#include "port/phase-times.h"
+module;
+
 #include <array>
-#include "port/fd.h"
-#include "arch/wasm/as/wasmas.h"
-#include "arch/wasm/features.h"
-#include "port/response-files.h"
+#include <atomic>
+#include <errno.h>
+#include <setjmp.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include "common/attributes.h"
-#include "codegen/emit.h"
-#include "driver-internal.h"
-#include "frontend/cplusplus/compile.h"
-#include "frontend/cplusplus/owned.h"
-#include "frontend/pp/dircache.h"
-#include "frontend/rust/compile.h"
+
+module driver;
+
+import :internal;
+
+extern "C++" {
 
 namespace driver
 {
@@ -50,8 +52,7 @@ static const char *debug_directory(const driver::Job *job,
 }
 
 /* a variable of the job's environment: the job's own */
-VPRIV const char *environment_get(const driver::Environment *env,
-                                  const char *name)
+const char *environment_get(const driver::Environment *env, const char *name)
 {
     size_t l = strlen(name);
 
@@ -1309,3 +1310,5 @@ static VNOINLINE int job_run_one(int argc, char **argv,
 }
 
 } // namespace driver
+
+} // extern "C++"

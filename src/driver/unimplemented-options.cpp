@@ -4,13 +4,19 @@
  * (-Wunused-command-line-argument).  An option that changes nothing one can see (a tuning, a linker's name) is not
  * here, nor is one that vcc does not know.  An option that gets implemented leaves this file and README.md's table.
  */
+module;
+
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
 #include <string_view>
 
-#include "driver-internal.h"
-#include "port/fd.h"
-#include "diag/diag.h"
-#include "frontend/pp/pp.h"
+module driver;
+
+import :internal;
+
+extern "C++" {
 
 namespace driver
 {
@@ -26,11 +32,11 @@ struct UnimplementedOption {
     Applies applies = Applies::Everywhere;
 };
 
-constexpr const char *no_coverage = "no coverage is recorded";
-constexpr const char *no_profile = "no profile is recorded";
-constexpr const char *profile_unused = "the profile is not used";
+static constexpr const char *no_coverage = "no coverage is recorded";
+static constexpr const char *no_profile = "no profile is recorded";
+static constexpr const char *profile_unused = "the profile is not used";
 
-constexpr auto options = std::to_array<UnimplementedOption>({
+static constexpr auto options = std::to_array<UnimplementedOption>({
     {.spelling = "-flto",
      .off = "-fno-lto",
      .instead = "nothing is optimized at link time"},
@@ -107,7 +113,7 @@ constexpr auto options = std::to_array<UnimplementedOption>({
 static_assert(options.size() <= max_unimplemented_options);
 
 /* -fsanitize='s names.  array-bounds is not here: it is implemented in part (warn_of_unchecked_bounds) */
-constexpr auto sanitizers = std::to_array<std::string_view>({
+static constexpr auto sanitizers = std::to_array<std::string_view>({
     "undefined",
     "address",
     "kernel-address",
@@ -187,7 +193,7 @@ void report(pp::Context *p, const char *option, const char *instead)
 
 } // namespace
 
-VPRIV void unimplemented_option_note(Job *job, const char *argument)
+void unimplemented_option_note(Job *job, const char *argument)
 {
     std::string_view a = argument;
     if (a.starts_with("-fsanitize=")) {
@@ -208,12 +214,12 @@ VPRIV void unimplemented_option_note(Job *job, const char *argument)
     }
 }
 
-VPRIV bool sanitizes_undefined(const Job *job)
+bool sanitizes_undefined(const Job *job)
 {
     return (job->unimplemented_sanitizers & 1) != 0;
 }
 
-VPRIV void unimplemented_options_report(const Job *job, pp::Context *p)
+void unimplemented_options_report(const Job *job, pp::Context *p)
 {
     if (job->rust || job->syntax_only_given || job->unused_arguments_quiet)
         return;
@@ -241,9 +247,8 @@ VPRIV void unimplemented_options_report(const Job *job, pp::Context *p)
 
 /* the same for an option of the link step, which has no diagnostics engine: what the command line makes of the
    group, the last one given wins.  false: it is an error */
-VPRIV bool unimplemented_link_option_report(int argc, char **argv, int errfd,
-                                            const char *option,
-                                            const char *instead)
+bool unimplemented_link_option_report(int argc, char **argv, int errfd,
+                                      const char *option, const char *instead)
 {
     bool on = true, all_errors = false;
     int error = -1; /* of the group itself; -1: as all_errors */
@@ -282,3 +287,5 @@ VPRIV bool unimplemented_link_option_report(int argc, char **argv, int errfd,
 }
 
 } // namespace driver
+
+} // extern "C++"

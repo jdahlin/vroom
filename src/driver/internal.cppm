@@ -3,22 +3,42 @@
  * parsed command line (struct driver_job), its text buffer, the output and
  * object state, and the functions that cross a file.
  */
-#ifndef DRIVER_INTERNAL_H
-#define DRIVER_INTERNAL_H
-#include <errno.h>
-#include <setjmp.h>
+module;
+
+// (the standard library headers that the ones below include: [using.headers]/3)
+#include <algorithm>
 #include <array>
 #include <atomic>
+#include <bit>
+#include <concepts>
+#include <cstddef>
+#include <cstdint>
+#include <ctype.h>
+#include <errno.h>
+#include <initializer_list>
+#include <limits.h>
+#include <limits>
+#include <setjmp.h>
+#include <stdarg.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <string_view>
 #include <time.h>
+#include <type_traits>
+#include <utility>
 
+module driver:internal;
+
+extern "C++" {
+// (what the files share of vcc's: an importer of the partition sees the names, not the macros)
 #include "port/intern.h"
 #include "common/fail.h"
 #include "frontend/pp/pp.h"
 #include "frontend/c/cc.h"
-#include "driver/driver.h"
 #include "as/as.h"
 #include "obj/obj.h"
 #include "port/job-regions.h"
@@ -27,11 +47,42 @@
 #include "common/scoped-cleanup.h"
 #include "arch/x64/tuning.h"
 #include "arch/x64/x86features.h"
-
-/* functions one file defines and another calls (external: each file compiles alone) */
-#ifndef VPRIV
-#define VPRIV
-#endif
+#include "frontend/cplusplus/prefix-fact.h"
+#include "common/hash-table.h"
+#include "common/attributes.h"
+#include "common/cmdlib.h"
+#include "frontend/cplusplus/compile.h"
+#include "frontend/rust/compile.h"
+#include "driver/options-help.h"
+#include "ld/usage.h"
+#include "port/fd.h"
+#include "port/path.h"
+#include "port/file.h"
+#include "common/vector.h"
+#include "port/clock.h"
+#include "port/phase-times.h"
+#include "arch/wasm/as/wasmas.h"
+#include "arch/wasm/features.h"
+#include "port/response-files.h"
+#include "codegen/emit.h"
+#include "frontend/cplusplus/owned.h"
+#include "frontend/pp/dircache.h"
+#include "common/block-arena.h"
+#include "port/process.h"
+#include "port/resources.h"
+#include "common/span.h"
+#include "frontend/cplusplus/module-file.h"
+#include "common/literal.h"
+#include "common/bytes.h"
+#include "port/memory.h"
+#include "port/sync.h"
+#include "port/reserve.h"
+#include "common/indexed-table.h"
+#include "port/msvc-toolchain.h"
+#include "port/x86native.h"
+#include "common/hash.h"
+#include "diag/diag.h"
+#include "driver/driver.h"
 
 namespace driver
 {
@@ -48,7 +99,7 @@ struct InputWords {
     int count, inputs;
 };
 
-constexpr size_t max_unimplemented_options = 32;
+inline constexpr size_t max_unimplemented_options = 32;
 
 /* One job's parsed command line and the state its pieces share: what driver_job_run_one held as
    locals before it was cut by job (Q-drv-02). */
@@ -236,30 +287,30 @@ extern thread_local obj::ElfObj *object;
 extern thread_local uint8_t *object_buffer;
 
 /* predef.cpp */
-VPRIV void define_append(common::Buffer *b, const char *d);
+void define_append(common::Buffer *b, const char *d);
 /* output.c */
-VPRIV const char *path_resolve(const char *cwd, const char *path, char *buf,
+const char *path_resolve(const char *cwd, const char *path, char *buf,
                                size_t cap);
-VPRIV bool output_temporary_name(char *t, size_t cap, const char *f);
+bool output_temporary_name(char *t, size_t cap, const char *f);
 extern thread_local bool direct_output;
-VPRIV int output_file_write(const char *cwd, const char *path, const char *s,
+int output_file_write(const char *cwd, const char *path, const char *s,
                             size_t n, int errfd);
-VPRIV int output_write(const char *cwd, const char *out, int outfd,
+int output_write(const char *cwd, const char *out, int outfd,
                        const char *s, size_t n, int errfd);
-VPRIV unsigned long long clock_nanoseconds();
-VPRIV void object_state_acquire();
-VPRIV void object_state_release();
-VPRIV int object_write(const char *cwd, const char *out, int outfd, int errfd,
+unsigned long long clock_nanoseconds();
+void object_state_acquire();
+void object_state_release();
+int object_write(const char *cwd, const char *out, int outfd, int errfd,
                        int macho);
-VPRIV const char *object_name(const char *main_file, char *buf, size_t cap);
+const char *object_name(const char *main_file, char *buf, size_t cap);
 /* depfile.c */
-VPRIV int depfile_write(const pp::Context *p, const char *cwd,
+int depfile_write(const pp::Context *p, const char *cwd,
                         const char *depfile, const char *target, int nosys,
                         int phony, const char *first, const char *out,
                         int outfd, int errfd);
 /* a definition's visibility where no attribute gives it: clang's driver makes
    it hidden for WebAssembly */
-static inline int symbol_visibility(const struct driver::Job *job)
+inline int symbol_visibility(const struct driver::Job *job)
 {
     if (job->target_wasm && !job->has_visibility)
         return obj::StvHidden;
@@ -267,76 +318,77 @@ static inline int symbol_visibility(const struct driver::Job *job)
 }
 
 /* exceptions on: C++ unless -fno-exceptions, C with -fexceptions (clang's defaults) */
-static inline int exceptions(const struct driver::Job *job)
+inline int exceptions(const struct driver::Job *job)
 {
     if (job->cxx)
         return !job->no_exceptions;
     return job->c_exceptions;
 }
 
-VPRIV void depfile_names(driver::Job *job);
+void depfile_names(driver::Job *job);
 /* tokcmp.c */
-VPRIV void tokens_hash_run(driver::Job *job, pp::Context *p,
+void tokens_hash_run(driver::Job *job, pp::Context *p,
                            const driver::Environment *env);
 /* searchpath.c */
-VPRIV void searchpath_alloc(driver::Job *job, int argc,
+void searchpath_alloc(driver::Job *job, int argc,
                             const driver::Environment *env);
-VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env);
+void searchpath_build(driver::Job *job, const driver::Environment *env);
 /* the macOS SDK: NAMED (-isysroot, --sysroot), else SDKROOT, else the installed
    one of the command line tools or of Xcode */
-VPRIV const char *darwin_sdk(const char *named, const driver::Environment *env);
+const char *darwin_sdk(const char *named, const driver::Environment *env);
 /* predef.c */
-VPRIV void predef_build(driver::Job *job);
+void predef_build(driver::Job *job);
 /* target-a64.c, target-x64.c */
-VPRIV int target_lse_detect(const char *v, bool cpu);
-VPRIV int target_features_check(driver::Job *job, int argc, char **argv);
+int target_lse_detect(const char *v, bool cpu);
+int target_features_check(driver::Job *job, int argc, char **argv);
 /* target-wasm.cpp */
 enum { WasmOsNone, WasmOsEmscripten, WasmOsWasi };
-VPRIV bool target_wasm_set(driver::Job *job, const char *triple);
-VPRIV int target_wasm_features_check(driver::Job *job, int argc, char **argv);
-VPRIV void target_wasm_predef_append(driver::Job *job);
+bool target_wasm_set(driver::Job *job, const char *triple);
+int target_wasm_features_check(driver::Job *job, int argc, char **argv);
+void target_wasm_predef_append(driver::Job *job);
 /* input.c */
-VPRIV int input_read(driver::Job *job, const driver::Environment *env);
+int input_read(driver::Job *job, const driver::Environment *env);
 /* explain.c */
-VPRIV int explain_run(int argc, char **argv, const driver::Environment *env);
+int explain_run(int argc, char **argv, const driver::Environment *env);
 /* cmdline.cpp: 0 to continue, 1 to end the job (job->status is set) */
-VPRIV int cmdline_parse(driver::Job *job, int argc, char **argv);
+int cmdline_parse(driver::Job *job, int argc, char **argv);
 /* the target as written, or the default one's triple */
-VPRIV const char *selected_triple(const driver::Job &job);
-VPRIV int cmdline_check(driver::Job *job, int outfd);
+const char *selected_triple(const driver::Job &job);
+int cmdline_check(driver::Job *job, int outfd);
 /* whether option a, written so, has its value in the next argument
    (-isystem DIR, not -isystemDIR) */
-VPRIV bool option_value_follows(const char *a);
+bool option_value_follows(const char *a);
 /* optimization.c */
-VPRIV int optimization_level(const char *s);
-VPRIV void unimplemented_option_note(driver::Job *job, const char *argument);
-VPRIV void unimplemented_options_report(const driver::Job *job, pp::Context *p);
-VPRIV bool unimplemented_link_option_report(int argc, char **argv, int errfd,
+int optimization_level(const char *s);
+void unimplemented_option_note(driver::Job *job, const char *argument);
+void unimplemented_options_report(const driver::Job *job, pp::Context *p);
+bool unimplemented_link_option_report(int argc, char **argv, int errfd,
                                             const char *option,
                                             const char *instead);
 /* -fsanitize=undefined is given, and reported as unimplemented */
-VPRIV bool sanitizes_undefined(const driver::Job *job);
-VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,
+bool sanitizes_undefined(const driver::Job *job);
+int pch_write(const Job *job, const pp::Context *p, const char *cwd,
                     const char *output, int argc, char **argv);
-VPRIV int pch_use(Job *job);
-VPRIV int module_file_write(const Job *job, const Environment *env);
+int pch_use(Job *job);
+int module_file_write(const Job *job, const Environment *env);
 /* module-scan.cpp: `text` is the unit's -E output */
-VPRIV int module_scan_write(const Job *job, const Environment *env,
+int module_scan_write(const Job *job, const Environment *env,
                             std::string_view text);
 /* cmdline.cpp: the suffixes clang takes for module units (.cppm, ...) */
-VPRIV bool has_module_suffix(const char *path);
-VPRIV size_t defines_delta(const char *prefix, size_t prefix_length,
+bool has_module_suffix(const char *path);
+size_t defines_delta(const char *prefix, size_t prefix_length,
                            const char *unit, size_t unit_length, char *out,
                            size_t cap);
-VPRIV void pch_own_defines(const Job *job, common::Buffer *lines);
-VPRIV void pch_implicit(Job *job);
-VPRIV bool optimization_option(driver::Job *job, const char *a);
-VPRIV cc::Optimizations optimization_resolve(const struct driver::Job *job);
+void pch_own_defines(const Job *job, common::Buffer *lines);
+void pch_implicit(Job *job);
+bool optimization_option(driver::Job *job, const char *a);
+cc::Optimizations optimization_resolve(const struct driver::Job *job);
 /* warning-groups.c */
-VPRIV int warning_groups_check(driver::Job *job);
+int warning_groups_check(driver::Job *job);
 /* job.c */
-VPRIV const char *environment_get(const driver::Environment *env,
+const char *environment_get(const driver::Environment *env,
                                   const char *name);
 
 } // namespace driver
-#endif
+
+} // extern "C++"

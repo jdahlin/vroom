@@ -243,7 +243,7 @@ CMake goes from 3.25 to 3.28 at least, for `FILE_SET CXX_MODULES`.
   - A constant of a shared header is `inline constexpr`, one of a file `static constexpr`.
   - MSVC 19.52 (`cl` under Wine, the flags of `cmake/flags.cmake`) compiles `vir`, `diag`, `obj` and what
     imports them.
-  - Next: `as`, `pp`, `driver`, `ld`, `codegen`, the C front end; `common` and `port` last, for they have most
+  - Next: `codegen`, the C front end, the C++ front end; `common` and `port` last, for they have most
     macros (about 100) and every file includes them.  `vtest --check layering` reads `import NAME;` and `.cppm` files.
   - Windows: nothing may come before `module;`, so a module unit has no forced `host/posix.h` (only `cl` allows one);
     `port`'s Windows headers include what they use (`common` may not include it: it has `<windows.h>`).
@@ -251,9 +251,12 @@ CMake goes from 3.25 to 3.28 at least, for `FILE_SET CXX_MODULES`.
 - `pp` done: 27 files, `pp:internal`; what were its macros are functions and a range
   (a partition exports none).  An inline function of a partition may read an `extern thread_local` only if that is `constinit`: GCC 14 crashes on it
   otherwise.
+- `driver` done: 23 files, `driver:internal`; the generated tables stay textual headers of the one file that reads each.
 - `ld` done: 63 files, `ld:internal`; `dso.h`, `dyn.h` and `dyn-api.h`, which only the internal header read, are in it.
   A template in a shared header does not destructure a `std::pair` (`cl` looks for `std::get` where it is instantiated).
 - The Microsoft ABI: a module unit's code is generated since MO9.  As with clang, a module's names have no suffix (`cl`
   appends `::<!NAME>`), so a name of module linkage clashes with another unit's of that name (the test `templates` does
   not link there, with clang either); each unit registers its own initialization in `.CRT$XCU` and no importer calls it.
-  Six of the seven tests of `cxx-modules`, linked by `link.exe`, run under Wine.
+  Six of the seven tests of `cxx-modules`, linked by `link.exe`, run under Wine.  All of v++ (958 objects, before
+  `driver` was a module) compiles for it, links with `link.exe` and gives the same objects as v++ on Linux for 23 files
+  of those tests.

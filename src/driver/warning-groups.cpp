@@ -9,17 +9,25 @@
  * frame-larger-than, larger-than and format take a value (`-Wfoo=5` is unknown).  The job ends with
  * status 1 and clang's message on its error fd.
  */
+module;
+
 #include <array>
-#include "driver-internal.h"
+#include <stddef.h>
+#include <stdio.h>
+#include <string.h>
 #include "warning-group-names.h"
-#include "common/span.h"
-#include "port/fd.h"
+
+module driver;
+
+import :internal;
+
+extern "C++" {
 
 namespace driver
 {
 
 /* 0 to go on; 1: the job ends (status and message set) */
-VPRIV int warning_groups_check(driver::Job *job)
+int warning_groups_check(driver::Job *job)
 {
     if (job->warning_argument_count) {
         /* clang: a -W option naming no warning group is -Wunknown-warning-option, which kbuild's
@@ -74,3 +82,5 @@ VPRIV int warning_groups_check(driver::Job *job)
 }
 
 } // namespace driver
+
+} // extern "C++"
