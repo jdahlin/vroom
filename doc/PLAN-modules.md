@@ -179,7 +179,18 @@ CMake goes from 3.25 to 3.28 at least, for `FILE_SET CXX_MODULES`.
   end, so MO3 lands after it.
 - MO4: interface and internal partitions done (the test `partitions`), the private fragment
   parsed and analysed.
-- MO5: the scan is done, `v++ -format=p1689 -- COMPILER ARGUMENTS` (`driver/module-scan.cpp`):
-  the same bytes as `clang-scan-deps`'s on the test modules, and a CMake project with a
-  `FILE_SET CXX_MODULES` builds with v++ alone and Ninja.  `dyndep` in `vbuild` is written,
-  not run yet.  Left: a real project with modules.
+- MO5: done, but for a real project with modules from `packages/`.  The scan is
+  `v++ -format=p1689 -- COMPILER ARGUMENTS` (`driver/module-scan.cpp`): the same bytes as
+  `clang-scan-deps`'s on the test modules.  A CMake project with a `FILE_SET CXX_MODULES`
+  builds with v++ alone, by Ninja and by `vbuild` (`dyndep`): clean, after an edit of an
+  implementation and of an interface, with an interface that does not compile, and after the
+  imports changed.  Left: a test of `dyndep` that needs no CMake.
+- MO6: needed.  A module with `<algorithm>`, `<map>`, `<string>` and `<vector>` in its global
+  module fragment and an importer that calls one function of it (user-mode instructions):
+
+  | | `#include` of the four | `import` |
+  |---|---:|---:|
+  | v++ | 1.05 G | 1.17 G |
+  | clang 23 | 1.65 G | 0.12 G |
+
+  An import analyses all of the module's text again, so it costs what the headers do.

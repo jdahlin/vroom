@@ -181,6 +181,18 @@ struct State {
 // Reads FILE (and its include/subninja files) into state; false with *err.
 bool load_manifest(State &state, const std::string &file, std::string *err);
 
+// What a dyndep file (ninja's, version 1) says of one edge: outputs and inputs
+// only known once its sources were scanned.
+struct DynamicDependency {
+    Edge *edge = nullptr;
+    std::vector<Node *> inputs;
+};
+
+// Reads the dyndep file: its outputs are added to their edges; the inputs, in
+// *found, are for the caller, who knows what is built already.
+bool load_dyndep(State &state, const std::string &file,
+                 std::vector<DynamicDependency> *found, std::string *err);
+
 std::string canonicalize_path(const std::string &path);
 
 // Per output: the last command's hash and time and peak memory, and the
@@ -252,6 +264,7 @@ struct Finished {
     std::string why; // missed: the reason, for the report
     // the CPU time of a child whose result was not taken (not in cpu_ms)
     int64_t tried_cpu_ms = 0;
+    int64_t started_ns = 0; // the time files changed then have
 };
 
 struct SharedJob {

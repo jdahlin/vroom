@@ -29,6 +29,7 @@
 #include <queue>
 #include <sstream>
 #include <thread>
+#include <unordered_set>
 
 #include <spawn.h>
 #include <sys/resource.h>
@@ -718,6 +719,9 @@ struct Runner {
         Finished r{edge, -1, std::string(), 0, 0, 0, SharedResult::Alone};
         JobSlot slot;
         int64_t t0 = now_ms();
+        struct timespec started;
+        clock_gettime(CLOCK_REALTIME_COARSE, &started);
+        r.started_ns = int64_t(started.tv_sec) * 1000000000 + started.tv_nsec;
         if (group) {
             std::vector<std::string> words;
             std::string cwd, key;
@@ -1144,6 +1148,10 @@ struct Builder {
             }
             oldest = std::min(oldest, t);
         }
+        // restat: a command that leaves its output alone was run all the same
+        auto ran = log.entries.find(e->outputs[0]->path);
+        if (ran != log.entries.end() && !e->get("restat").empty())
+            oldest = std::max(oldest, ran->second.mtime);
         size_t checked = e->explicit_ins + e->implicit_ins;
         for (size_t k = 0; k < checked; k++) {
             Node *i = e->inputs[k];
@@ -1202,8 +1210,109 @@ struct Builder {
         return true;
     }
 
-    void on_done(Edge *e, std::vector<Edge *> &ready)
+    // The dyndep files wanted edges name, each with those edges.
+    std::unordered_map<Node *, std::vector<Edge *>> dyndeps;
+
+    void find_dyndeps(size_t from)
     {
+        for (size_t k = from; k < wanted.size(); k++) {
+            std::string file = wanted[k]->get("dyndep");
+            if (!file.empty())
+                dyndeps[state.node(canonicalize_path(file))].push_back(
+                    wanted[k]);
+        }
+    }
+
+    // How many of the edge's inputs are still to be built.
+    static int inputs_awaited(const Edge *e)
+    {
+        int awaited = 0;
+        for (Node *i : e->inputs) {
+            if (i->in_edge && i->in_edge->wanted && !i->in_edge->done)
+                awaited++;
+        }
+        return awaited;
+    }
+
+    // The dyndep file n is up to date: what it says of its edges, which all
+    // wait for it, and of what those now need.
+    bool load_dynamic(Node *n, std::vector<Edge *> &ready)
+    {
+        auto named = dyndeps.find(n);
+        if (named == dyndeps.end())
+            return true;
+        std::vector<Edge *> waiting_for = std::move(named->second);
+        dyndeps.erase(named);
+        std::vector<DynamicDependency> found;
+        if (!load_dyndep(state, n->path, &found, &err))
+            return false;
+        size_t from = wanted.size();
+        for (DynamicDependency &one : found) {
+            Edge *e = one.edge;
+            size_t at = e->explicit_ins + e->implicit_ins;
+            e->inputs.insert(e->inputs.begin() + ptrdiff_t(at),
+                             one.inputs.begin(), one.inputs.end());
+            e->implicit_ins += one.inputs.size();
+            for (Node *i : one.inputs)
+                i->out_edges.push_back(e);
+        }
+        for (Edge *e : waiting_for) {
+            for (Node *i : e->inputs) {
+                std::vector<Node *> stack = e->outputs;
+                if (!want(i, stack))
+                    return false;
+            }
+        }
+        // (cycles among edges that were wanted before)
+        for (Edge *e : waiting_for) {
+            if (!acyclic(e))
+                return false;
+        }
+        find_dyndeps(from);
+        for (Edge *e : waiting_for)
+            e->pending = inputs_awaited(e);
+        for (size_t k = from; k < wanted.size(); k++) {
+            wanted[k]->pending = inputs_awaited(wanted[k]);
+            if (wanted[k]->pending == 0)
+                ready.push_back(wanted[k]);
+        }
+        return true;
+    }
+
+    // Whether no input of e, directly or not, is made by e.
+    bool acyclic(Edge *e)
+    {
+        std::vector<Edge *> todo{e};
+        std::unordered_set<Edge *> met;
+        while (!todo.empty()) {
+            Edge *at = todo.back();
+            todo.pop_back();
+            for (Node *i : at->inputs) {
+                Edge *made_by = i->in_edge;
+                if (!made_by || made_by->done)
+                    continue;
+                if (made_by == e) {
+                    err = "dependency cycle: " + i->path + " -> " +
+                          at->outputs[0]->path;
+                    return false;
+                }
+                if (met.insert(made_by).second)
+                    todo.push_back(made_by);
+            }
+        }
+        return true;
+    }
+
+    // Edge e is up to date; false with err set when a dyndep file it made is
+    // wrong.
+    bool on_done(Edge *e, std::vector<Edge *> &ready)
+    {
+        if (!opts.dry_run) {
+            for (size_t k = 0; k < e->outputs.size(); k++) {
+                if (!load_dynamic(e->outputs[k], ready))
+                    return false;
+            }
+        }
         e->done = true;
         for (Node *o : e->outputs) {
             for (Edge *d : o->out_edges) {
@@ -1213,6 +1322,7 @@ struct Builder {
                     ready.push_back(d);
             }
         }
+        return true;
     }
 
     void record(const Finished &f)
@@ -1230,6 +1340,8 @@ struct Builder {
         for (Node *o : e->outputs) {
             o->mtime = -1;
             entry.mtime = node_mtime(o);
+            if (!e->get("restat").empty())
+                entry.mtime = std::max(entry.mtime, f.started_ns);
             log.entries[o->path] = entry;
         }
         if (report)
@@ -1238,6 +1350,13 @@ struct Builder {
                          (long long)f.duration_ms, (long long)f.cpu_ms,
                          (long long)f.peak_rss_kb, f.why.c_str(),
                          shared_result_name(f.shared));
+    }
+
+    bool give_up()
+    {
+        std::fprintf(stderr, "vbuild: error: %s\n", err.c_str());
+        failures++;
+        return true;
     }
 
     int run(const std::vector<Node *> &targets)
@@ -1254,16 +1373,25 @@ struct Builder {
                 return 1;
             }
         }
+        std::vector<Edge *> ready;
+        find_dyndeps(0);
+        // the dyndep files no edge makes
+        for (size_t k = 0; k < wanted.size(); k++) {
+            std::string file = wanted[k]->get("dyndep");
+            if (file.empty())
+                continue;
+            Node *n = state.node(canonicalize_path(file));
+            if (!n->in_edge && !load_dynamic(n, ready)) {
+                std::fprintf(stderr, "vbuild: error: %s\n", err.c_str());
+                return 1;
+            }
+        }
+        ready.clear();
         compute_priorities();
         if (!opts.dry_run && !opts.no_share_headers)
             find_groups();
-        std::vector<Edge *> ready;
         for (Edge *e : wanted) {
-            e->pending = 0;
-            for (Node *i : e->inputs) {
-                if (i->in_edge && i->in_edge->wanted)
-                    e->pending++;
-            }
+            e->pending = inputs_awaited(e);
             if (e->pending == 0)
                 ready.push_back(e);
         }
@@ -1295,20 +1423,20 @@ struct Builder {
                 Edge *e = ready.back();
                 ready.pop_back();
                 if (e->is_phony()) {
-                    on_done(e, ready);
+                    if (!on_done(e, ready))
+                        stop = give_up();
                     continue;
                 }
                 bool dirty = false;
                 if (!is_dirty(e, &dirty)) {
-                    std::fprintf(stderr, "vbuild: error: %s\n", err.c_str());
-                    stop = true;
-                    failures++;
+                    stop = give_up();
                     break;
                 }
                 if (!dirty) {
                     finished++;
                     clean++;
-                    on_done(e, ready);
+                    if (!on_done(e, ready))
+                        stop = give_up();
                     continue;
                 }
                 if (opts.explain)
@@ -1340,7 +1468,8 @@ struct Builder {
                 if (opts.dry_run) {
                     e->ran = true;
                     finished++;
-                    on_done(e, ready);
+                    if (!on_done(e, ready))
+                        stop = give_up();
                     continue;
                 }
                 for (Node *o : e->outputs)
@@ -1413,7 +1542,8 @@ struct Builder {
             std::fflush(stdout);
             e->ran = true;
             record(f);
-            on_done(e, ready);
+            if (!on_done(e, ready))
+                stop = give_up();
         }
         // the servers end; what each group's used, a row of its own
         for (const std::unique_ptr<SharedGroup> &g : groups) {
