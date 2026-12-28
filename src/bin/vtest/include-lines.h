@@ -1,18 +1,23 @@
 /*
- * The #include lines of a source file, as text: what vtest --check layering scans.
+ * The #include and import lines of a source file, as text: what vtest --check layering scans.
  */
 #ifndef VCC_BIN_VTEST_INCLUDE_LINES_H
 #define VCC_BIN_VTEST_INCLUDE_LINES_H
 
 #include <stddef.h>
 #include <string.h>
+#include <string_view>
 #include "source-check.h"
 
 namespace vtest_check
 {
 
+/* an `import NAME;` in place of an #include */
+inline constexpr char import_mark = 'i';
+
 /* the text after the opening quote or angle bracket of an `#include` that starts a line
-   (leading space allowed), to the end of the line */
+   (leading space allowed), to the end of the line; or, `open` being import_mark, from the
+   name on of an `import` or `export import` of a module, not of the module's own partition */
 struct Include {
     const char *path = nullptr;
     const char *line_end = nullptr;
@@ -33,6 +38,27 @@ inline bool include_of(const char *line, const char *end, Include *out)
     out->open = *p;
     out->path = p + 1;
     out->line_end = end;
+    return true;
+}
+
+inline bool import_of(const char *line, const char *end, Include *out)
+{
+    const char *p = line;
+    for (std::string_view word : {"export", "import"}) {
+        auto length = static_cast<size_t>(end - p);
+        if (!std::string_view(p, length).starts_with(word)) {
+            if (word == "import")
+                return false;
+            continue;
+        }
+        const char *after = p + word.size();
+        p = skip_space(after, end);
+        if (p == after)
+            return false;
+    }
+    if (p >= end || !is_word(*p))
+        return false;
+    *out = {.path = p, .line_end = end, .open = import_mark};
     return true;
 }
 
@@ -66,7 +92,7 @@ struct IncludeLines {
             p = stop + 1;
             if (!newline)
                 p = end;
-            if (include_of(line, stop, inc))
+            if (include_of(line, stop, inc) || import_of(line, stop, inc))
                 return true;
         }
         return false;

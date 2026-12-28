@@ -8,6 +8,7 @@
  *   above      an #include of a module that this one may not use
  *   internal   an #include of another module's own header, one outside src/include/; the
  *              C++ front end's modules share theirs
+ *   import     `import NAME;` counts as an #include of the module's interface unit, NAME.cppm
  *   io         I/O in common/: a stdio stream or a header of the system's I/O (port/ does it)
  *
  * An include that is wrong and is to be taken out (doc/PLAN-layering.md) says so on its line,
@@ -325,7 +326,7 @@ constexpr auto outside = std::to_array<const char *>(
     {"src/cmake/", "src/headers/", "src/runtime/", "src/scripts/", "src/test/",
      "src/third_party/", "src/tools/"});
 constexpr auto suffixes =
-    std::to_array<const char *>({".cpp", ".h", ".inc", ".c"});
+    std::to_array<const char *>({".cpp", ".cppm", ".h", ".inc", ".c"});
 
 /* the streams of <stdio.h>, and its functions that use one unnamed; the header itself is
    allowed, for snprintf */
@@ -413,6 +414,22 @@ struct Paths {
                                   path_less);
     }
 
+    /* the interface unit of the module `import` names, below src/ (null: none) */
+    const char *interface_of(const Include &import) const
+    {
+        ptrdiff_t length = path_length(import, ";");
+        if (length <= 0)
+            return nullptr;
+        char *file = vtest_suite::text_format(
+            "/%.*s.cppm", static_cast<int>(length), import.path);
+        const char *found = nullptr;
+        for (const char *path : sorted)
+            if (ends_with(path, file) && !starts_with(path, "src/test/"))
+                found = path;
+        free(file);
+        return found;
+    }
+
     /* the file, malloc'ed: beside the including one, then in src/include/ and the host's
        directories there.  One in none of them is the build's (it generates tables at the path
        they would have in src/include/) or the system's: the path in src/include/ then, and no
@@ -486,7 +503,7 @@ struct Scan {
         }
         if (in_cplusplus(from) && in_cplusplus(to))
             return;
-        if (!starts_with(target, "src/include/"))
+        if (!starts_with(target, "src/include/") && !ends_with(target, ".cppm"))
             add("internal", f.path, target,
                 vtest_suite::text_format(
                     "%s:%d: %s is %s's own (a header others use is in "
@@ -585,8 +602,14 @@ struct Scan {
         Include inc;
         IncludeLines lines(f);
         while (lines.next(&inc)) {
-            char *target = paths.resolve(f.path, inc);
             size_t before = found.size();
+            if (inc.open == import_mark) {
+                if (const char *unit = paths.interface_of(inc))
+                    include(f, from, unit, lines.number);
+                excuse(c, f, inc, lines.number, before);
+                continue;
+            }
+            char *target = paths.resolve(f.path, inc);
             if (target)
                 include(f, from, target, lines.number);
             else if (from == Module::Common)
