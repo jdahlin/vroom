@@ -60,7 +60,7 @@ compile server may come back on `vbuild`.
 - A module uses only the modules below it, and all I/O is in `port/`, none in `common/`
   (`vtest --check layering`; the table is in `doc/PLAN-layering.md`).
 - Every file compiles alone.  A component is a C++ module (`DIR/NAME.cppm`) whose files share partitions
-  (`DIR/internal.cppm`); `common` and `port` are not yet (`doc/PLAN-modules.md`).
+  (`DIR/internal.cppm`); `common` and `port` stay headers (`doc/PLAN-modules.md`).
 - C++ parsing and analysis are separate: a parser file never includes `sema2/`
   (`vtest --check layering`).  sema2's directories include only the layers below
   them (`doc/PLAN-sema2.md`, "Layers").

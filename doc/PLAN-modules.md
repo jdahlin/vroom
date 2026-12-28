@@ -243,8 +243,11 @@ CMake goes from 3.25 to 3.28 at least, for `FILE_SET CXX_MODULES`.
   - A constant of a shared header is `inline constexpr`, one of a file `static constexpr`.
   - MSVC 19.52 (`cl` under Wine, the flags of `cmake/flags.cmake`) compiles `vir`, `diag`, `obj` and what
     imports them.
-  - Next: `common` and `port`, for they have most
-    macros (about 100) and every file includes them.  `vtest --check layering` reads `import NAME;` and `.cppm` files.
+  - `common` and `port` stay headers (measured 2026-12-28).  All of both cost a file 0.03 s, on top of 0.12 s for the
+    system headers they read; most `.cpp` files want their macros (`literal.h`, `fail.h`, `attributes.h`), which no
+    module exports; and neither has an internal header to hide.  Against it: `suite-host-dispatch`, `task-test`,
+    `lextest` and the fuzzers compile their files one by one with flags of their own, and would each need module files.
+  - `vtest --check layering` reads `import NAME;` and `.cppm` files.
   - Windows: nothing may come before `module;`, so a module unit has no forced `host/posix.h` (only `cl` allows one);
     `port`'s Windows headers include what they use (`common` may not include it: it has `<windows.h>`).
 - `as` done: `as:internal`, and `as:x64` for what the x86-64 instruction families share (`x64as.h` before).
