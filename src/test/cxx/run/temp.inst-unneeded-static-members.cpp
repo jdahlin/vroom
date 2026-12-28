@@ -1,9 +1,9 @@
 /* [temp.inst]/4: "the initialization (and any associated side effects) of a
    static data member does not occur unless the static data member is itself
    used in a way that requires the definition of the static data member to
-   exist": which initializers run, printed from them.  Those that run do so in the order of the declarations; the standard leaves
-   that of the instantiated ones open ([basic.start.dynamic]/1), and clang's
-   is another. */
+   exist": which initializers run, printed from them.  The standard
+   leaves the order of the instantiated ones open ([basic.start.dynamic]/1):
+   here, one that another uses comes before it; clang's order is another. */
 #include <stdio.h>
 
 static int next(const char *which)

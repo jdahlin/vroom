@@ -29,21 +29,22 @@ It is **not released yet**. On x86-64 Linux it builds large real programs, Chrom
 
 ## Status
 
-As of 2026-12-27. Checked by compiling for each target with `main`, and against that day's [CI run](https://github.com/jdahlin/vroom/actions/runs/52112273960), where every job passed.
+As of 2026-12-27. Checked by compiling for each target with `main`, and against that day's [CI run](https://github.com/jdahlin/vroom/actions/runs/52112273960), where every job passed. Linux arm64 is from the [CI run](https://github.com/jdahlin/vroom/actions/runs/52175697247) of [#1760](https://github.com/jdahlin/vroom/pull/1760).
 
 ### Platforms
 
 | Target | C | C++ | Exceptions in C++ | `v++` links | Tested in CI |
 | --- | :---: | :---: | :---: | :---: | --- |
 | **Linux x86-64** | ✅ | ✅ | ✅ | ✅ | all suites, plus ASan and TSan |
-| **Linux arm64** | ✅ | ✅ | ✅ | ❌ | C and C++ programs, run natively |
-| **macOS arm64** | ✅ | ✅ | ✅ | ✅ | C, C++ and Rust programs, run natively, and `v++` building itself |
+| **Linux arm64** | ✅ | ✅ | ✅ | ✅ | all suites, run natively; ASan, TSan and the optimizer's equivalence tests run on x86-64 only |
+| **macOS arm64** | ✅ | ✅ | ✅ | ✅ | C and C++ programs, run natively, and `v++` building itself |
 | **Windows x86-64**, MSVC ABI | ✅ | ✅ | ✅ | ❌ | v++ compiles its own sources; the result builds 157 C++ programs, and all pass |
 | **Windows x86-64**, MinGW | ✅ | ❌ | ❌ | ✅ | no |
 
 Where `v++` does not link, compile with `-c` and use the platform's linker.
 
 - **MSVC ABI:** the Windows SDK's `<windows.h>` compiles. Microsoft's own `<vector>`, `<string>`, `<memory>` and `<type_traits>` do not yet; CI uses libc++'s headers.
+- **Linux arm64:** `v++` links programs, but not shared libraries (`-shared`) yet.
 - **macOS:** `v++` links against the installed SDK with vroom's own linker: libraries, frameworks, static archives and `-rpath`. It makes programs, dynamic libraries (`-dynamiclib`) and bundles (`-bundle`), with `-g` for lldb and `dsymutil`. It builds itself, and the result builds identical objects. Not yet: `-r`, and `-dead_strip` removes nothing.
 - **Not supported:** macOS on Intel, Windows on arm64, RISC-V and WebAssembly.
 
@@ -67,14 +68,64 @@ Written for C++20, the default. ✅ compiles and runs, ❌ is refused with an er
 - **Older editions:** C++98 to C++17 are accepted, but where their rules differ from C++20's, only some of the differences are followed.
 - **Standard library:** `v++` uses the system's. Of 81 headers tried with libstdc++ 15 and libc++ 23, every one that clang compiles works in C++17, C++20 and C++23. In C++26 mode, `<ranges>` and headers that include it fail.
 
-### Other languages
+### C standards
 
-| Language | State |
-| --- | --- |
-| **C** | C89 to C23, with most GNU extensions |
-| **Rust** | Experimental. Small programs compile and run on Linux and macOS with a small built-in library. The real `core`, `alloc` and `std` need their sources and `--sysroot`. |
+C89 to C23, with most GNU extensions.
 
-What `v++` does not handle is meant to be a compile error that says why. Known exceptions, where it gives wrong code or ignores something silently, are in [TODO.md](TODO.md).
+Code that `v++` does not handle is meant to be a compile error that says why. Known exceptions, where it gives wrong code or ignores something silently, are in [TODO.md](TODO.md).
+
+### Common options
+
+Many options are accepted so that build systems keep working, without doing anything yet. ✅ has the effect it has in clang, 🟡 in part, ❌ is accepted and does nothing.
+
+| Options | | What happens |
+| --- | :---: | --- |
+| **Debugging** | | |
+| `-g`, `-gdwarf-4`, `-gdwarf-5` | ✅ | gdb shows lines, variables, types and backtraces |
+| `-g1`, `-gline-tables-only` | 🟡 | the same full debug info as `-g` |
+| `-gsplit-dwarf`, `-gz` | ❌ | no `.dwo` file; nothing is compressed |
+| **Sanitizers and hardening** | | |
+| `-fsanitize=address`, `thread`, `memory`, `leak` | ❌ | no checks |
+| `-fsanitize=undefined` | ❌ | no checks; only `array-bounds` works, in C++ and with `-fsanitize-trap=array-bounds` |
+| `-fstack-protector`, `-strong`, `-all` | ✅ | an overflowed buffer stops the program |
+| `-ftrivial-auto-var-init=zero` | ✅ | `=pattern` does nothing |
+| `-fcf-protection` | 🟡 | `branch` only, x86-64 |
+| `-fstack-clash-protection`, `-ftrapv`, `-mbranch-protection=` | ❌ | |
+| **Optimization** | | |
+| `-O0` to `-O3`, `-Oz` | ✅ | `-O3` is `-O2` |
+| `-Os` | 🟡 | same size as `-O2` in the samples tried |
+| `-march=`, `-mavx2` and similar | ✅ | `-mtune=` changed nothing in the samples tried |
+| `-ffast-math` | 🟡 | defines the macros; no faster code in the samples tried |
+| `-Ofast` | 🟡 | the same as `-O3`, without `-ffast-math` |
+| `-flto`, `-flto=thin` | ❌ | writes ordinary objects |
+| `-fprofile-generate`, `-fprofile-use=` | ❌ | no profile is written or read |
+| `-fwrapv`, `-fno-strict-aliasing`, `-fno-builtin` | ✅ | |
+| **Instrumentation** | | |
+| `--coverage`, `-fprofile-instr-generate`, `-pg` | ❌ | no data files |
+| `-finstrument-functions` | ✅ | |
+| `-ftime-trace`, `-save-temps`, `-emit-llvm` | ❌ | no such files; there is no LLVM IR to write |
+| **Language** | | |
+| `-std=` | ✅ | C89 to C23, C++98 to C++26; see above for what is missing |
+| `-fno-exceptions`, `-fno-rtti` | ✅ | |
+| `-fopenmp` | ❌ | pragmas are ignored and `_OPENMP` is not defined, so programs run on one thread |
+| `-fmodules` | ❌ | |
+| **Warnings** | | |
+| `-Wall`, `-Wextra`, `-Weverything` in C | 🟡 | many of clang's warnings, but not `-Wformat` or `-Wsign-compare` |
+| the same in C++ | ❌ | a few warnings that are on by default, and no more with these options |
+| `-Werror`, `-Werror=NAME`, `-w` | ✅ | for the warnings there are |
+| **Objects and linking** | | |
+| `-fPIC`, `-fPIE`, `-shared`, `-static`, `-no-pie` | ✅ | no `-shared` on arm64 Linux |
+| `-static-pie` | ❌ | makes an ordinary dynamic program |
+| `-fvisibility=`, `-ffunction-sections` with `-Wl,--gc-sections` | ✅ | |
+| `-fuse-ld=` | ❌ | always vroom's own linker |
+| `-fcommon`, `-falign-functions=` | ❌ | |
+| **Builds** | | |
+| `-MD`, `-MMD`, `-MP`, `-MF`, `@file` | ✅ | |
+| `-include-pch` | ✅ | with headers precompiled by `v++` |
+| `-MJ`, `-print-file-name=`, `-dumpmachine` | ❌ | the last two fail with an error |
+
+- **Unknown options:** most misspelled or unknown `-f` and `-W` options are accepted silently, where clang reports them. An unknown `-m` option is an error on x86-64.
+- **How this was checked:** 2026-12-28 on x86-64 Linux, by running small programs or comparing the generated code with and without the option, not by looking at which options the driver knows. arm64 was checked for a few code generation options only, and macOS and Windows not at all.
 
 ### Programs it builds
 
@@ -100,11 +151,10 @@ The arm64 Linux kernel compiled and booted Debian in November 2026. That has not
 
 Open pull requests, not in `main`:
 
-- **Faster code:** closing the gap to clang at `-O1` ([#1736](https://github.com/jdahlin/vroom/pull/1736)), and AVX-512 and VNNI instructions ([#1738](https://github.com/jdahlin/vroom/pull/1738), [#1739](https://github.com/jdahlin/vroom/pull/1739))
-- **Faster compiles:** less repeated analysis in the optimizer ([#1735](https://github.com/jdahlin/vroom/pull/1735)). Sharing analysed headers between C++ files is being worked on too, with no pull request yet.
-- **More programs:** 13 of Daniel Lemire's libraries, simdjson and simdutf among them ([#1739](https://github.com/jdahlin/vroom/pull/1739)), and Boost's own tests, most of which still fail ([#1715](https://github.com/jdahlin/vroom/pull/1715), draft)
-- **Rust:** procedural macros, lints and error recovery ([#1733](https://github.com/jdahlin/vroom/pull/1733), [#1737](https://github.com/jdahlin/vroom/pull/1737))
-- **WebAssembly:** a plan so far, no code ([#1732](https://github.com/jdahlin/vroom/pull/1732), draft)
+- **Faster code:** closing the gap to clang at `-O2` on llvm-test-suite ([#1757](https://github.com/jdahlin/vroom/pull/1757)), straight-line code in vectors ([#1761](https://github.com/jdahlin/vroom/pull/1761)), and fused multiply-adds in C and BMI's bit instructions on x86-64 ([#1758](https://github.com/jdahlin/vroom/pull/1758))
+- **Faster compiles:** `vbuild --share-headers` analyses the headers that C++ files have in common once ([#1759](https://github.com/jdahlin/vroom/pull/1759))
+- **Fixes:** the order in which templates' static members are initialized ([#1763](https://github.com/jdahlin/vroom/pull/1763))
+- **WebAssembly:** wasm32 and wasm64 as targets, for C and C++ ([#1732](https://github.com/jdahlin/vroom/pull/1732))
 
 [TODO.md](TODO.md) has the known defects, and [doc/PLAN-release.md](doc/PLAN-release.md) what 1.0 needs.
 
@@ -168,7 +218,7 @@ All code goes through VIR, vroom's own intermediate representation in SSA form. 
 
 - **Levels:** `-O3` does the same as `-O2`. `-Os` is close to `-O2`, and `-Oz` also turns the loop vectorizer off.
 - **Missing:** link-time and profile-guided optimization, and automatic vectorizing to 256 or 512 bits. AVX2 and AVX-512 work through intrinsics.
-- **Accepted but without effect:** `-flto` and `-fsanitize=address`.
+- **Accepted but without effect:** see [Common options](#common-options).
 
 [doc/OPTIMIZATION.md](doc/OPTIMIZATION.md) lists every pass and its option.
 
@@ -181,7 +231,7 @@ You need CMake 3.25 or later, Ninja, Python 3 and a C++23 compiler; clang 23 is 
 export PATH="$PWD/build/linux/src:$PATH"   # build/src on macOS
 ```
 
-On x86-64 Linux and arm64 macOS, compile and run a program:
+On Linux (x86-64 and arm64) and arm64 macOS, compile and run a program:
 
 ```sh
 echo 'int main(void) { return 0; }' > foo.c
@@ -189,7 +239,7 @@ v++ -O2 foo.c -o foo
 ./foo
 ```
 
-On the other platforms compile with `-c` and link with the system's linker. `v++ --help` lists the options, and `v++ --explain ID` explains many of the diagnostics. For benchmarks use the `release` preset, which makes a faster compiler. [doc/BUILDING.md](doc/BUILDING.md) has the other presets and options.
+On arm64 Linux `v++` links programs but no shared libraries (`-shared`) yet. On the other platforms compile with `-c` and link with the system's linker. `v++ --help` lists the options, and `v++ --explain ID` explains many of the diagnostics. For benchmarks use the `release` preset, which makes a faster compiler. [doc/BUILDING.md](doc/BUILDING.md) has the other presets and options.
 
 ### Building on Windows
 
@@ -237,7 +287,22 @@ build/linux/src/vtest --tests --preset x86       # what one CI job runs
 
 A new test is a `vcc_test(...)` line in [src/tests.cmake](src/tests.cmake); programs a test compiles and runs go through vtest (one build process, one run process, see [contributor notes](AGENTS.md)).
 
-Run the arm64 CI suite locally with `(cd src && cmake --workflow --preset arm64)`. For sanitizer builds, use `cmake --build --preset vcc-asan` or `vcc-tsan`. The [contributor notes](AGENTS.md) cover file-by-file builds, fuzzing and the kernel parity tests.
+### arm64 Linux
+
+On an arm64 Linux host the commands are the same. On an Apple Silicon Mac, [vm.sh](src/scripts/env/linux/vm.sh) runs them in a Debian 13 virtual machine at native speed (QEMU on the Hypervisor framework; it needs only `brew install qemu`):
+
+```sh
+VM=src/scripts/env/linux/vm.sh
+$VM up                                                               # the first time also makes the machine
+$VM 'cd src && cmake --preset vcc && cmake --build --preset vcc'     # copies the checkout, then builds
+$VM src/scripts/fetch-testsuites.sh llvm gcc                         # once: suites some tests read
+$VM 'for p in arm64 generic vcc; do build/linux/src/vtest --tests --preset $p -LE "^passes$" -j 8 || exit 1; done'
+$VM down
+```
+
+That is what the arm64 CI job runs. The VIR pass equivalence tests (`--preset passes`) run on x86-64 in CI; here use `-j 1` for them, as together they need more than the machine's 12 GB. Apple's CPUs have no SVE, so the two SVE programs run in CI only.
+
+For sanitizer builds, use `cmake --build --preset vcc-asan` or `vcc-tsan`. The [contributor notes](AGENTS.md) cover file-by-file builds, fuzzing and the kernel parity tests.
 
 ## Continuous integration
 
@@ -246,7 +311,7 @@ Every pull request runs [`premerge`](.github/workflows/premerge.yml), one reusab
 | Workflow | Runner | What it checks |
 | --- | --- | --- |
 | [x86](.github/workflows/x86.yml) | ubuntu-24.04 | generic and x86-64 suites, VIR verifier, pass equivalence, ASan, TSan, format and lint |
-| [arm64](.github/workflows/arm64.yml) | ubuntu-24.04-arm | the arm64 Linux suites, natively |
+| [arm64](.github/workflows/arm64.yml) | ubuntu-24.04-arm | the arm64 suites, then the generic and full test lists, natively on arm64 Linux |
 | [macos](.github/workflows/macos.yml) | macOS | the arm64 macOS suites, natively, and vcc built by itself |
 | [musl](.github/workflows/musl.yml) | ubuntu-24.04 | a musl host |
 | [windows](.github/workflows/windows.yml) | windows-2025 | vcc built with MSVC, its tests |
@@ -260,7 +325,7 @@ Jobs run in the image built by [ci-image](.github/workflows/ci-image.yml) from [
 | Path | What |
 |---|---|
 | [src/](src/) | the toolchain, laid out after PostgreSQL's tree |
-| `src/frontend/` | the language side: `lex/`, `pp/`, `cplusplus/` (C++), `c/` (C), `rust/` (Rust) |
+| `src/frontend/` | the language side: `lex/`, `pp/`, `cplusplus/` (C++), `c/` (C) |
 | `src/codegen/`, `src/vir/` | code generation from the AST, and VIR, the SSA IR every level goes through |
 | `src/as/`, `src/obj/`, `src/ld/` | assembler, in-memory object, linker |
 | `src/diag/` | the diagnostics engine |

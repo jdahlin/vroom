@@ -621,10 +621,11 @@ Analysed<Variable> TemplateRules::variable_specialization(
         Checked defined = done;
         if (variable.type().is_array_of_unknown_bound())
             defined = define_specialization(variable);
-        else if (!context.within.unevaluated)
+        else if (evaluated_here())
             defined = initialized_late(variable, at);
         if (!defined)
             return defined.failure();
+        odr_use(variable, at);
         return variable;
     }
     if (Checked checked = constraints_hold(of, kept, at); !checked)
@@ -640,6 +641,8 @@ Analysed<Variable> TemplateRules::variable_specialization(
                      "'{}' requested here",
                      of.name());
     }
+    if (made)
+        odr_use(*made, at);
     return made;
 }
 
@@ -755,9 +758,10 @@ Analysed<Variable> TemplateRules::instantiate_variable(
         if (!pattern.initializer())
             return made;
     }
-    /* (what an unevaluated operand names needs no definition: a constant
+    /* (what an unevaluated operand names needs no definition, nor what a
+       template or a default argument does until it is used: a constant
        evaluation that reads it asks for the initializer) */
-    if (context.within.unevaluated && !converted && pattern.initializer() &&
+    if (!evaluated_here() && !converted && pattern.initializer() &&
         !pattern.type().as_array()) {
         published.instantiation(made, Instantiation::Used);
         return made;

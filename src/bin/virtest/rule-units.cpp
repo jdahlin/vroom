@@ -329,6 +329,14 @@ constexpr auto shapes = std::to_array<Shape>({
                "lshr $x, 24|ashr $x, 24|select v7, 1, 0|select v7, 1, 256",
                EXTENSIONS},
      .rewritten = {33, 41}},
+    /* the sign copies of both operands are the result's */
+    {.name = "ext-of-bitwise",
+     .body = "v7:$T = ext.$0 $x;v8:$T = ext.$1 $y;v9:$T = $2;"
+             "v10:$T = ext.$3 v9;$r v10",
+     .pools = {"1s|2s|1u", "1s|2s|1u",
+               "or v7, 1|or v7, 200|and v7, v8|xor v8, v7|add v7, v8",
+               "1s|2s|1u"},
+     .rewritten = {41, 41}},
     {.name = "trunc-high-half",
      .body = "v7:i64 = and $a, $0;v8:i64 = $1;v9:i32 = trunc v8;$r32 v9",
      .pools = {"-4294967296|-4294967295|-9223372036854775808|255",

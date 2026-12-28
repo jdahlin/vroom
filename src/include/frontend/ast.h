@@ -137,6 +137,8 @@ struct Attrs { /* the attributes of one declaration */
     uint8_t
         enable_if; /* how many enable_if(...) attributes: clang prefers the overload with more (glibc's fortify) */
     uint16_t prio; /* constructor(N)/destructor(N), 0: none (65535) */
+    uint32_t
+        start_order; /* constructors with one run in its order, 0: none (ast_builder_symbol_start_order) */
     uint8_t tlsmodel; /* tls_model(): VCC_TLS_*, 0: none */
     uint32_t
         debug_name; /* string index: C++'s source identifier, for -g (0: none) */

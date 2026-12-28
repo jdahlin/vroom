@@ -355,6 +355,10 @@ class TemplateRules
        instantiated when it is used so as to require it (odr-used, a
        constant's, or for the bound of its type) */
     Checked variable_named(Variable named, Location at);
+    void odr_use(Variable named, Location at);
+    bool evaluated_here();
+    void define_later(Variable used);
+    void use_of_default(Variable used, Location at);
     /* [except.spec]/13, [temp.inst]/15: the exception specification of
        `used` is needed: a specialization's is instantiated, once */
     Checked exception_needed(Function used);
@@ -744,6 +748,9 @@ class TemplateRules
     Checked substituted_alias(Declaration made, Type type,
                               AliasAlignment alias);
 
+    /* [dcl.fct]/11: a function type may return `returns` */
+    Checked returnable(Location at, Type returns);
+
   private:
     /* [temp.deduct.type]/9: the arguments of the specialization `pattern`
        against `actual`, a trailing `T...` taking the rest as its pack */
@@ -841,7 +848,6 @@ class TemplateRules
                                      ClosureIndex closures);
     Checked instantiate_member_alias(Substitution &substitution,
                                      Declaration member);
-    Checked returnable(Location at, Type returns);
     Checked instantiate_member_function(Substitution &substitution, Class made,
                                         Declaration member);
     Checked instantiate_member_template(Substitution &substitution, Class made,

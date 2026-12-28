@@ -390,6 +390,23 @@ static void function_chunks_order(CodegenUnit *unit, cc::Unit *c)
         if (is_function(unit->chunks[i]) &&
             (unit->chunks[i].key >> 1) < symbols)
             first[unit->chunks[i].key >> 1] = i + 1;
+    /* the constructors with an order of their own take each other's places: an entry of .init_array is
+       written with its function */
+    common::Owned<common::vector<uint32_t>> places, constructors;
+    for (uint32_t i = 0; i < n; i++) {
+        auto s = static_cast<uint32_t>(unit->chunks[i].key >> 1);
+        if (is_function(unit->chunks[i]) && s < symbols && first[s] == i + 1 &&
+            codegen_symbol_attributes(c, s)->start_order)
+            places.push_back(s);
+    }
+    for (uint32_t s : places)
+        constructors.push_back(s);
+    std::sort(constructors.begin(), constructors.end(),
+              [&](uint32_t x, uint32_t y) {
+                  return codegen_symbol_attributes(c, x)->start_order <
+                         codegen_symbol_attributes(c, y)->start_order;
+              });
+    uint32_t next_place = 0;
     uint32_t out = 0;
     auto place = [&](uint32_t s) {
         seen[s] = 1;
@@ -408,6 +425,8 @@ static void function_chunks_order(CodegenUnit *unit, cc::Unit *c)
                     placed[out++] = unit->chunks[i];
                 continue;
             }
+            if (next_place < places.size() && root == places[next_place])
+                root = constructors[next_place++];
             if (seen[root] || (!pass && !codegen_symbol_is_root(c, root)))
                 continue;
             place(root);

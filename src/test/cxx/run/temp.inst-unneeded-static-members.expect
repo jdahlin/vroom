@@ -5,14 +5,14 @@ explicitly instantiated
 of a specialization
 nested in a specialization
 used
+named by the next one
 next one
 object
 constant
 outside its class
 nested
-in a called member
 template argument
+in a called member
 in a virtual function
-named by the next one
-18
+19
 destroyed

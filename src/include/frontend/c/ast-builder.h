@@ -251,6 +251,9 @@ void ast_builder_symbol_retype(cc::Unit *unit, uint32_t s,
 void ast_builder_symbol_constructor(cc::Unit *unit, uint32_t s);
 /* ... or after main returns (.fini_array): __attribute__((destructor)) */
 void ast_builder_symbol_destructor(cc::Unit *unit, uint32_t s);
+/* the functions so marked are run in the order of `place`, from 1 on (else a
+   constructor in the order of the symbols) */
+void ast_builder_symbol_start_order(cc::Unit *unit, uint32_t s, uint32_t place);
 /* the priority of a constructor or destructor (0: the default; a smaller
    number runs first, a destructor's last) */
 void ast_builder_symbol_priority(cc::Unit *unit, uint32_t s, uint32_t priority);

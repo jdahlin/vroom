@@ -204,11 +204,13 @@ uint32_t value_zero_extended_bytes(const State *state, uint32_t v)
     }
 }
 
-/* bytes v is sign-extended from */
-uint32_t value_sign_extended_bytes(const State *state, uint32_t v)
+/* bytes v is sign-extended from, looking through `depth` operations */
+uint32_t value_sign_extended_bytes(const State *state, uint32_t v,
+                                   uint32_t depth = 4)
 {
     const vir::Insn *in = &state->f->insns[v];
     uint32_t sz = vir::type_size(in->type), z = 0;
+    int64_t k = 0;
 
     if ((in->op == vir::Op::Load || in->op == vir::Op::Ext) &&
         (in->flags & vir::VirInsnFlagMs)) {
@@ -216,9 +218,24 @@ uint32_t value_sign_extended_bytes(const State *state, uint32_t v)
             return 1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
         return sz;
     }
+    if (value_integer_constant(state, v, &k)) {
+        if (k == static_cast<int8_t>(k))
+            return 1;
+        if (k == static_cast<int16_t>(k))
+            return 2;
+        if (k == static_cast<int32_t>(k))
+            return 4;
+        return sz;
+    }
     z = value_zero_extended_bytes(state, v);
     if (z < sz)
         return 2 * z; /* (zero-extended from z bytes: a signed 2z-byte value) */
+    /* (copies of the sign in both operands are copies of the result's) */
+    if (depth && !vir::type_is_vector(in->type) &&
+        (in->op == vir::Op::And || in->op == vir::Op::Or ||
+         in->op == vir::Op::Xor))
+        return std::max(value_sign_extended_bytes(state, in->a, depth - 1),
+                        value_sign_extended_bytes(state, in->b, depth - 1));
     return sz;
 }
 

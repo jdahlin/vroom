@@ -332,7 +332,8 @@ char *judge_named_runs(Context *c)
 }
 
 /* terminal progress: dots, one symbol per outcome (a failure ends the line, its block follows), -v one line per case, a
-   mode that is not built is refused. The verbose run overrides hang-1's timeout marker. */
+   mode that is not built is refused. The verbose run overrides hang-1's timeout marker, for every case: with a limit only
+   a hang reaches on a loaded machine. */
 char *judge_progress(Context *c)
 {
     char *self = own_executable();
@@ -346,7 +347,7 @@ char *judge_progress(Context *c)
                       "'%s/progress-dots.txt' 2>&1",
                       c->host->source_root, self, base, base, base));
     shell(text_format("cd '%s' && '%s' probe-outcomes -d "
-                      "'%s/progress-build' -v --case-timeout 1500 "
+                      "'%s/progress-build' -v --case-timeout 5000 "
                       "--order canonical --record '%s/progress-b' > "
                       "'%s/progress-verbose.txt' 2>&1",
                       c->host->source_root, self, base, base, base));
@@ -362,7 +363,7 @@ char *judge_progress(Context *c)
     if (!verbose || !strstr(verbose, "PASS        pass-1") ||
         !strstr(verbose, "CRASH       crash-segv") ||
         !strstr(verbose, "TIMEOUT     hang-1") ||
-        !strstr(verbose, "ran past 1500 ms"))
+        !strstr(verbose, "ran past 5000 ms"))
         return text_format("-v output: %s", text_or_empty(verbose));
     RunSummary a, b;
     if (!run_record_read(text_format("%s/progress-a", base), &a) ||
@@ -1081,16 +1082,19 @@ int run_suite(const Host &h, const Options &o)
     collector.test("in-process-crash").uses({workspace});
     collector.test("build-crash").uses({workspace});
     collector.test("matrix-equal").uses({workspace});
-    /* the machine state and --program are the ELF loader's (TODO.md
-       T-darwin-vtest-program) */
+    /* the machine state and --program are the in-process ELF loader's (vtest.cpp's image_load:
+       x86-64 Linux only; TODO.md T-darwin-vtest-program) */
     const bool has_elf_loader = strcmp(h.os, "darwin") != 0;
-    if (has_elf_loader) {
+    if (has_elf_loader && !strcmp(h.cpu, "x86_64")) {
         collector.test("machine-state").uses({workspace});
         collector.test("program-modes").uses({workspace});
+    } else {
+        collector.drop("machine-state: no in-process loader for this host");
+        collector.drop("program-modes: no in-process loader for this host");
+    }
+    if (has_elf_loader) {
         collector.test("require-process").uses({workspace});
     } else {
-        collector.drop("machine-state: the ELF loader's");
-        collector.drop("program-modes: the ELF loader's");
         collector.drop("require-process: the ELF loader's");
     }
     collector.test("named-runs").uses({workspace});

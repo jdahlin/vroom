@@ -1521,7 +1521,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         return;
     }
     if (i->op == vir::Op::Ptradd &&
-        x64_vir_memory_address_fold(context, b, v, a, c)) {
+        x64_vir_memory_address_fold(context, b, v, a, row_index)) {
         context->memory_value = v;
         context->memory_base = a;
         context->memory_offset = 0;
