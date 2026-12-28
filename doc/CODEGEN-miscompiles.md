@@ -2668,3 +2668,14 @@ Template:
   load without it.  30 record shapes were compared with clang's `.functype` once, at both widths.
 - **Class**: two front ends with one ABI written twice.
 - **Structure**: one set of passing rules for C and C++; `cxx-run-units` with a C unit for each kind of record until then.
+
+### 2026-12-28 WebAssembly: memcpy is called as a function without a result
+- **Symptom**: a C++ program that says `__builtin_memcpy_inline` stopped at an `unreachable`.  wasm32 and wasm64, `-O0`; at
+  the other levels a copy of a constant size was no call.
+- **Reduced**: `test/cxx/run/gnu-builtin-library-functions.cpp`; found by `cxx-run --target wasm32 -O 0`.
+- **Root cause**: the builtin's type has no result, the call is `memcpy`'s, and WebAssembly's linker puts a trap where a
+  call and its function differ in type.
+- **Why nothing caught it**: on a machine with registers a result nobody reads is no difference.
+- **Fix and test**: `call_lower` gives such a call `memcpy`'s result and drops it.  The test traps without it.
+- **Class**: a builtin lowered to a library function of another type.
+- **Structure**: the type of each library function the lowering may call, beside its name, for every target.

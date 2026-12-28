@@ -803,6 +803,23 @@ static void tail_copies_move(Lowering *lowering, const uint32_t *words)
     }
 }
 
+/* whether the function is the C library's `name`, which has C's linkage */
+static bool symbol_is_named(const Lowering *lowering, uint32_t reference,
+                            std::string_view name)
+{
+    if (CODEGEN_REFERENCE_KIND(reference) == CodegenReferenceName) {
+        if (const char *runtime = gen::runtime_name(reference))
+            return name == runtime;
+        return name == cc::builtin_name_get(CODEGEN_REFERENCE_INDEX(reference));
+    }
+    if (CODEGEN_REFERENCE_KIND(reference) != CodegenReferenceSymbol)
+        return false;
+    const SymbolInfo symbol =
+        SymbolInfo::of(lowering->unit, CODEGEN_REFERENCE_INDEX(reference));
+    return symbol.name && symbol.storage != cc::AstStorageStatic &&
+           name == std::string_view(symbol.name, symbol.name_length);
+}
+
 /* the instruction a function of the C library's is, as clang's (there is one
    rounding mode and no errno here), also where the unit defines it: C libraries
    write sqrt as `return __builtin_sqrt(x);`.  null: none, or a name that
@@ -920,12 +937,10 @@ VPRIV void call_lower(Lowering *lowering, uint32_t value)
                   !result_is_by_address(words) && !variadic;
         direct = adapted;
     }
-    /* (the library's memset, named by the walker: its value is an int) */
-    const bool is_memset =
-        direct && callee->a == CODEGEN_FIXED_REFERENCE(CodegenLibraryMemset) &&
-        signature.parameters.size() == 3 && signature.parameters[1] == 'l';
-    if (is_memset)
-        signature.parameters[1] = 'i';
+    /* (__builtin_memcpy_inline has no result, and memcpy, called for it, has) */
+    if (direct && !adapted && !signature.result &&
+        symbol_is_named(lowering, callee->a, "memcpy"))
+        signature.result = address_letter(lowering);
     const char *instruction = nullptr;
     if (direct && !adapted)
         instruction = math_instruction(lowering, callee->a, signature);

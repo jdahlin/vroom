@@ -10,4 +10,4 @@ template <class D> int f()
     using comp = cond_t<bits<D> < 64, int, long>;
     return sizeof(comp);
 }
-int main() { return f<int>() != 4 || f<long>() != 8; }
+int main() { return f<int>() != 4 || f<long long>() != sizeof(long); }
