@@ -697,14 +697,12 @@ if(MSVC) # the tests that link programs find the MSVC libraries (and headers) on
   set_property(GLOBAL APPEND PROPERTY vcc_tests_environment "LIB=${msvc_lib}" "INCLUDE=${msvc_include}")
 endif()
 
-# generated-code speed against clang (needs work/testsuites/llvm-test-suite and perf; not in CI): the instructions
-# of the standard benchmark set, at each level, under the limits in the suite's PROGRAMS, a ratchet
+# generated-code speed against clang (needs work/testsuites and perf; not in CI): the instructions of the standard
+# benchmark set, at each level, under the limits in the suite's PROGRAMS, a ratchet
 if(vtest_dep)
-  foreach(level 0 1 2)
-    vtest_suite(llvm-test-suite-O${level} "vtest;speed" llvm-test-suite -O ${level} -d ${OUT}/vtest-out/llvm-test-suite-O${level})
-    # opt-in: the suite needs work/testsuites and perf, so ordinary presets leave it out
-    vcc_test_properties(llvm-test-suite-O${level} PROPERTIES DISABLED TRUE)
-  endforeach()
+  vtest_suite(speed "vtest;speed" speed -O all -d ${OUT}/vtest-out/speed)
+  # opt-in: the suite needs work/testsuites and perf, so ordinary presets leave it out
+  vcc_test_properties(speed PROPERTIES DISABLED TRUE)
 endif()
 # virprove (off unless VCC_ALIVE2): wrong and right changes as in a dump, each file with the verdict it must get
 if(VCC_ALIVE2)

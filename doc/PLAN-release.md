@@ -51,7 +51,7 @@ applies to.  Each gate must have a script with a clear green/red result
 | G2 | Corpus | The Linux kernel boots Debian to `running`; PostgreSQL `meson test`, SQLite (the TCL tests) and vcc self-built (stage 2 = stage 3; needs vcc's C++ front end since vcc builds as C++ only, 2026-11-27) green; the Debian selection builds and passes its own tests with `CC=vcc` |
 | G3 | Drop-in | autoconf, meson and cmake configure with `CC=vcc` for the whole corpus without project patches. Unknown flags give a warning. Flag table against gcc and clang (a vtest suite, to be written; `vcc-driver.py` is gone) |
 | G4 | Platforms | G1-G3 run on every target: macOS arm64, Linux arm64, mac->Linux arm64, Linux x86-64, macOS x86-64, Windows x64 (x86_64-pc-windows-msvc; x86_64-w64-mingw32; the CI jobs of both are off today). ABI tests (`vtest abi`, `vtest cxx-abi`) clang/vcc × caller/callee on every target |
-| G5 | Code quality | Run time of optimized code against clang on a fixed benchmark suite, without losing `-O0` compile speed (the suite to be defined; the bound set for SQLite's `speedtest1` is 1.05 times clang -O2) |
+| G5 | Code quality | Run time of optimized code against clang on a fixed benchmark suite, without losing `-O0` compile speed (`vtest speed`, [TESTING.md](TESTING.md); its bound is to be defined; the bound set for SQLite's `speedtest1` is 1.05 times clang -O2) |
 | G6 | Diagnostics | `vtest diag` without regressions against clang, and a suite of its own with cases where vcc is provably better than clang (spans through macros, fix-its, explanations) |
 | G7 | Speed | `src/scripts/` publishes compile time per TU and for whole projects: vcc against tcc and clang -O0 (vcc -O0) and against clang -O1 (vcc -O1), cold in its own process. The numbers are in the README |
 | G8 | ~~vccd as default~~ | Dropped: there is no compile server (removed before 1.0). Was: TODO.md tier 2 empty. Autostart, version check between shim and server, fallback to a plain process if vccd is missing or crashes. `vccd-test.py` + `vtest stress --vccd` run for hours; works in CI and containers |
@@ -81,7 +81,7 @@ same files can run in parallel.
 
 - **Full C23:** `_BitInt` with arbitrary width, `#embed`, `constexpr`: the whole
   standard or clang's level?
-- **-O1:** which benchmark suite, and which X in G5?
+- **-O1:** which X in G5 (the suite is `vtest speed`)?
 - **The Debian selection:** which packages and how many?  A fixed list or top N
   by popcon among pure C packages?
 - **"Better than clang":** who judges that?  A curated suite or an A/B test
@@ -103,7 +103,7 @@ Windows and the sanitizer builds were not run for this table.
 | G2 | V8, all 2,079 C++ files by vcc, through `packages/` (2026-12-23) | the kernel (arm64 and x86-64 booted Debian in November 2026), SQLite and a self-build have no recorded result on this commit; no Debian selection |
 | G3 | the driver takes clang's command line | the flag table as a suite |
 | G4 | premerge covers x86-64 and arm64 Linux, a musl host, arm64 macOS (not required) and a build with MSVC on Windows | G1-G3 on every target |
-| G5 | OPTIMIZATION.md: every level goes through VIR | the metric and the bound |
+| G5 | OPTIMIZATION.md: every level goes through VIR | the bound |
 | G6 | `vtest diag`: 823 pass | the suite of cases where vcc is better than clang |
 | G7 | nothing published | the measurements, against tcc and clang |
 | G9 | - | packages, tarballs, the licence review of generated tables |
