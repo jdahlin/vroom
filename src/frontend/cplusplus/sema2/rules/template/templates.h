@@ -744,6 +744,9 @@ class TemplateRules
     Checked substituted_alias(Declaration made, Type type,
                               AliasAlignment alias);
 
+    /* [dcl.fct]/11: a function type may return `returns` */
+    Checked returnable(Location at, Type returns);
+
   private:
     /* [temp.deduct.type]/9: the arguments of the specialization `pattern`
        against `actual`, a trailing `T...` taking the rest as its pack */
@@ -841,7 +844,6 @@ class TemplateRules
                                      ClosureIndex closures);
     Checked instantiate_member_alias(Substitution &substitution,
                                      Declaration member);
-    Checked returnable(Location at, Type returns);
     Checked instantiate_member_function(Substitution &substitution, Class made,
                                         Declaration member);
     Checked instantiate_member_template(Substitution &substitution, Class made,

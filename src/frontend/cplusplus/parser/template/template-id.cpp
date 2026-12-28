@@ -431,8 +431,14 @@ NodeIndex Parser::template_argument()
                 "not ':'",
                 "expr.prim.id.qual", position + 1);
     }
+    const auto at_end = [this] {
+        return at(PreprocessingOpOrPunc::Comma) ||
+               at(PreprocessingOpOrPunc::Ellipsis) || at_closing_angle();
+    };
     /* decltype(e)::T::x, a value or a type by what e is: an id-expression,
-       which analysis takes for the type it names (member_type_named) */
+       which analysis takes for the type it names (member_type_named), and so
+       decltype(e)::x(), a call or a function type (decltype(e)::x() const is
+       only a type) */
     if (at(StandardKeyword::Decltype) &&
         at(PreprocessingOpOrPunc::ColonColon, group_end(1))) {
         TentativeParse attempt(*this);
@@ -440,10 +446,19 @@ NodeIndex Parser::template_argument()
            typename: C<decltype(f<T>())::size()> is given a value */
         const bool dependent = names_dependent(2, group_end(1));
         NodeIndex n = constant_expression();
-        if (!failed() && n &&
-            (dependent ||
-             (tree[n].kind == SyntaxKind::QualifiedId &&
-              tokens[position - 1].kind == TokenKind::Identifier))) {
+        bool either = false;
+        if (!failed() && n && tree[n].kind == SyntaxKind::QualifiedId) {
+            either = tokens[position - 1].kind == TokenKind::Identifier;
+        } else if (!failed() && n &&
+                   tree[n].kind == SyntaxKind::PostfixExpression &&
+                   tree[n].child_count == 3) {
+            const SyntaxChild called = tree.children(n)[0];
+            either = !called.is_token() &&
+                     tree[called.node()].kind == SyntaxKind::QualifiedId &&
+                     is_operator(tokens[position - 2],
+                                 PreprocessingOpOrPunc::LeftParenthesis);
+        }
+        if (!failed() && n && (dependent || either) && at_end()) {
             attempt.commit();
             return n;
         }
@@ -452,9 +467,7 @@ NodeIndex Parser::template_argument()
     {
         TentativeParse attempt(*this);
         NodeIndex n = type_id();
-        if (!failed() &&
-            (at(PreprocessingOpOrPunc::Comma) ||
-             at(PreprocessingOpOrPunc::Ellipsis) || at_closing_angle())) {
+        if (!failed() && at_end()) {
             attempt.commit();
             return n;
         }
