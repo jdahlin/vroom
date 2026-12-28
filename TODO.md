@@ -1773,6 +1773,9 @@ listed operations "only", which 7.5.1c and the opcode table contradict.
 
 - A volatile record past 256 bytes is copied by `rep movsb` on x86-64, a byte at a time to a device; clang and gcc
   use wider accesses.  Validate: `volatile` in `src/test/asm-shape/volatile-record-large.c`.
+- **[P]** `_Float16` complex products: clang and GCC compute the products and the sum in `float` and round once, vcc
+  rounds each operation, with `-ffp-contract=off` too (`-march=x86-64-v3`).  Validate: the products of random
+  `_Complex _Float16` equal clang's.
 - `(*s)++` on a volatile `_Complex` stores only the real part, the one it changes; clang stores both.  Validate:
   `src/test/volatile/wide-values.c`.
 - `return ++s->f` on a volatile `_Bool` bit-field reads its unit twice before the store, as clang 23 does at `-O0` to
