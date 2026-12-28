@@ -169,11 +169,15 @@ VPRIV void sections_garbage_collect(ld::Context *ctx, const char *entry)
     }
     for (uint32_t g = 0; g < symbol_count; g++) {
         ld::GlobalSymbol *s = &ctx->symbols.globals[g];
-        s->reference_dropped = !referenced[g] &&
-                               s->state == ld::LdSymbolStateUndefined &&
-                               ld::global_symbol_is_referenced(ctx, g) &&
-                               (ld::key_load(&s->first_occurrence) >> 32) <
-                                   ctx->inputs.objects.size();
+        /* (one whose section goes, here or by the script, is undefined) */
+        if (s->state == ld::LdSymbolStateObject)
+            s->reference_dropped = !referenced[g];
+        else
+            s->reference_dropped = !referenced[g] &&
+                                   s->state == ld::LdSymbolStateUndefined &&
+                                   ld::global_symbol_is_referenced(ctx, g) &&
+                                   (ld::key_load(&s->first_occurrence) >> 32) <
+                                       ctx->inputs.objects.size();
     }
 #undef LD_SECTION_GARBAGE_MARK
     free(referenced);

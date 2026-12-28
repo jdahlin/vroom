@@ -659,6 +659,28 @@ void BackEnd::run_at(Symbol function, bool first, bool last, uint32_t priority)
         cc::ast_builder_symbol_priority(&unit, function.reference(), priority);
 }
 
+void BackEnd::run_in_order(const OwnedArray<Symbol> &functions)
+{
+    uint32_t place = 0;
+    for (Symbol function : functions)
+        cc::ast_builder_symbol_start_order(&unit, function.reference(),
+                                           ++place);
+}
+
+OwnedArray<Symbol> BackEnd::names_in(Symbol function)
+{
+    OwnedArray<Symbol> names;
+    const vir::Function *body =
+        codegen::codegen_prebuilt_functions(&unit, target())
+            ->find(function.reference());
+    if (!body)
+        return names;
+    for (uint32_t i = 0; i < body->insn_count; i++)
+        if (body->insns[i].op == vir::Op::Symaddr)
+            names.append(Symbol(body->insns[i].a));
+    return names;
+}
+
 Symbol BackEnd::declared_object(const char *name, size_t length,
                                 codegen::gen::Scalar scalar)
 {

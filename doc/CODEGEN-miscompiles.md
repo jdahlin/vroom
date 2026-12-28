@@ -62,10 +62,59 @@ Template:
 | Each instruction form names the class and width of its operands, and one matcher asks for them | 2026-12-26 (registers by their number) | EVEX has it; the other x86-64 families check by hand |
 | Whether a value is its bytes or the address of them is part of its type, not something each reader has to ask | 2026-12-26 (tied asm input) | open |
 | What a record reads as an operand and what it only keeps of its result are two answers of its description | 2026-12-27 (reload in front of a sum) | open |
+| A pass that redirects a register asks the record afterwards whether it still reads the old one | 2026-12-28 (index that is the value) | `x64_copy_rewrite` does; the other passes over records open |
+| That an instruction reads the value is asked once, in front of every rule for how it may read it | 2026-12-27 (load in front of an fma) | open: each rule asks |
 | A multi-result instruction's outputs are live from the instruction, in the liveness model | 2026-12-15 | see PLAN-invariants.md |
 | A checker that does not share the checked code's view | 2026-12-15 | see PLAN-invariants.md |
 
 ## Entries
+
+### 2026-12-28 x86-64: `p[i] = i` stores at a register nobody set
+- **Symptom**: a crash, or stores at wrong addresses.  `-O1` and up: a loop with an `unsigned` index that is also the value stored.
+- **Reduced**: `vcc/store-index-as-value.c`; found by random loops for the vectorizer, one program of 1500, in a loop it left alone.
+- **Root cause**: a copy of a register is taken away when all its readers can read the original.  Which fields of a record are such
+  readers is one table (`x64_copy_fields`), with the index of a load or store in field 3; the loop that rewrites them stopped at
+  field 2.  A store that reads the copy twice had its value rewritten, which counted as done, and its index left.
+- **Why nothing caught it**: a load or store that reads the copy as its index alone is refused, so the copy stays: only slower.  It
+  takes a value that is also its own index.  `-fvir-check` checks the allocation, which was right; this pass runs behind it.
+- **Fix and test**: the commit that adds this entry; the test crashes without it.
+- **Class**: a table and the loop over it with a bound of its own.
+- **Structure**: after a rewrite the record's effects are asked again: reading the old register still is an internal error.
+
+### 2026-12-27 x86-64: a vector load in front of an fma that does not read it is lost
+- **Symptom**: the value loaded was 0, and the fma computed with the memory in place of a factor.  `-O2` and `-O3`, vectors of 256
+  and 512 bits of floats, with a load, an unrelated `_mm256_fmadd_ps` right behind it, and then the load's one use.
+- **Reduced**: `vcc/avx-load-in-front-of-fma.c`; found by a review of #1758, which had the same mistake for scalars.
+- **Root cause**: `x64_vir_next_reads_memory` says whether the next instruction, the value's one reader, can have it in memory.  That the
+  next instruction is the reader was never established: the value has one use, somewhere.  The other rules of the function
+  find out as they look at which operand it is; an fma can read any of its three from memory, so its rule looked at none.
+- **Why nothing caught it**: intrinsic programs load right in front of the use, so the fma was the reader.  `vcc/avx-load-fold.c`
+  tests that loads are folded, no case has a load that must not be.  `vir-equiv` does not run x86 operations.
+- **Fix and test**: the commit that adds this entry; the test's floats, at both widths, fail without it.  The other folds of
+  `folds.cpp` were read for the same: each names the operand.
+- **Class**: a comment ("its one reader") taken for a check.
+- **Structure**: whether the next instruction reads the value is one question in front of the rules for its form.
+
+### 2026-12-27 Static members of templates initialized before what they use, or never (C++)
+- **Symptom**: a template's static data member or variable read another's zeros when the program started, where that one was
+  reached through a chain, a function or a nested class; one named only in `if (false)`, in an inline or static function that
+  nothing calls, or (from `-O1`) in a comparison of addresses that folds was never initialized, its effects lost.
+- **Reduced**: `test/cxx/run/basic.start.dynamic-templates-after-what-they-use.cpp`,
+  `test/cxx/run/temp.inst-static-member-named-where-nothing-runs.cpp`; found while building Qt, whose resources and metatypes
+  register themselves so.
+- **Root cause**: an initializer's place in `.init_array` was that of its function's symbol, made when the lowering first met
+  the variable, so what an initializer uses came after it.  And a variable was made only where emitted code names it, though
+  its instantiation has effects of its own.
+- **Why nothing caught it**: the standard gives these no order ([basic.start.dynamic]/1), so the tests avoided asking; clang
+  instantiates what an initializer uses before it, and programs rely on that.  The tests of unused functions have no variable
+  with effects in them.
+- **Fix and test**: `order_of_initializers()` walks what each initializer's code names, by the functions it calls too, and
+  `Attrs::start_order` places the entries; `kept_instantiations()` makes the odr-used variables
+  (`TemplateRules::odr_use()`) whose initialization or destruction has effects.  Both tests failed without it;
+  `basic.def.odr-template-variables-initialized.cpp` holds which variables those are.  What an initializer reaches by a
+  virtual call alone is not seen.
+- **Class**: an order that follows from when something was first met.
+- **Structure**: the order of initialization is computed from the dependencies, once every body exists, not left by the lowering.
 
 ### 2026-12-27 C, x86-64: a function that uses `FLT_ROUNDS` is missing from the object
 - **Symptom**: `v++ -c` exits with 0 and writes an object without the function, at every level; CPython's link

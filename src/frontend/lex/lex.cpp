@@ -30,6 +30,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <string_view>
 #include <time.h>
 
 #include "port/intern.h"
@@ -1349,6 +1350,45 @@ static void lex_statistics_dump()
         NEXT();                                                                \
     } while (0)
 
+/* [lex.header]/2: whether the // or slash-star at `p` is in the <...> of an
+   #include or a __has_include, and begins no comment ([impl.clang]).  The
+   tokens before it are [first, end) */
+static VNOINLINE bool in_header_name(const char *s, size_t p,
+                                     const lex::Token *first,
+                                     const lex::Token *end)
+{
+    if (end == first)
+        return false;
+    for (size_t c = end[-1].off + end[-1].len; c < p; c++)
+        if (s[c] == '\n' || s[c] == '\r')
+            return false;
+    const lex::Token *t = end - 1;
+    for (; t->kind != lex::LexTokenLess; t--)
+        if (t == first || t->kind == lex::LexTokenGreater ||
+            (t->flags & lex::LexTokenFlagLineStart))
+            return false;
+    if (t - first < 2)
+        return false;
+    const lex::Token *word = t - 1;
+    const bool tested = word->kind == lex::LexTokenLeftParen;
+    if (tested)
+        word--;
+    if (word->kind != lex::LexTokenIdentifier)
+        return false;
+    const std::string_view name(s + word->off, word->len);
+    if (tested) {
+        if (name != "__has_include" && name != "__has_include_next" &&
+            name != "__has_embed")
+            return false;
+    } else if (word == first || word[-1].kind != lex::LexTokenHash ||
+               (name != "include" && name != "include_next" &&
+                name != "import" && name != "embed" &&
+                name != "__include_macros")) {
+        return false;
+    }
+    return s[p + strcspn(s + p, ">\r\n")] == '>';
+}
+
 static uint32_t tokenize_mode(const char *s, size_t n, lex::Token *out,
                               void *lex_scratch, bool digraphs)
 {
@@ -1862,6 +1902,9 @@ l_percent:
     PUNCT(1, lex::LexTokenPercent, p + 1);
 l_slash:
     a = lex::character_next(s, p);
+    if ((s[a] == '*' || s[a] == '/') && lex::in_header_name(s, p, out, t))
+        [[unlikely]]
+        PUNCT(1, lex::LexTokenSlash, p + 1);
     if (s[a] == '*') {
         /* block comment: stops at its end, at backslashes (a splice in the end?) and at NULs */
         for (q = a + 1;; q++) {

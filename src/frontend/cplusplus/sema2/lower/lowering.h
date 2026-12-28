@@ -455,6 +455,7 @@ class Lowering
                             Optional<Function> constructor,
                             codegen::gen::FunctionBuilder &b);
     bool initialized_without_effects(Variable v);
+    bool initialized_with_effects(Variable v);
     /* those not made unless used, whose warnings were given */
     IndexSet<DeclarationIndex> warned_static_storage;
     bool constant_object(Variable v);
@@ -1089,6 +1090,9 @@ class Lowering
                           ObjectLinkage linkage);
     void initialize_dynamically(Variable v);
     void dynamic_initializer(uint32_t index);
+    struct DynamicInitializer;
+    bool runs_by_itself(const DynamicInitializer &d);
+    void order_of_initializers();
     void dynamic_initialization(const char *main_path);
     void check_inlined_features(Function f, Location at);
     void refuse(Location at, const char *subclause, const char *what);
@@ -1287,7 +1291,9 @@ class Lowering
         /* one for each thread, by its wrapper instead */
         bool thread = false;
         bool lowered = false;
-        /* its __cxx_global_var_init, once lowered */
+        /* its __cxx_global_var_init, once lowered ... */
+        Optional<Symbol> code;
+        /* ... when the unit's own start calls it */
         Optional<Symbol> function;
     };
     /* [ext:gnu_attributes]: a __cxx_global_var_init run by priority */
