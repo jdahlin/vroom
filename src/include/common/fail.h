@@ -92,8 +92,13 @@ inline void *allocated(void *p)
 }
 VNORETURN VCOLD void vbug(const char *file, int line, const char *message);
 /* (not __FILE__: the directories are the build's, and a header that names its
-   path is another to each file that spells it otherwise) */
+   path is another to each file that spells it otherwise.  MSVC has no such
+   macro) */
+#ifdef __FILE_NAME__
 #define VBUG(message) common::vbug(__FILE_NAME__, __LINE__, (message))
+#else
+#define VBUG(message) common::vbug(__FILE__, __LINE__, (message))
+#endif
 #define VCHECK(condition)                                                      \
     do {                                                                       \
         if (!(condition)) [[unlikely]]                                         \
