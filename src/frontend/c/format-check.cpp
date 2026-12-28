@@ -1,10 +1,23 @@
 /* vcc front end: -Wformat, printf format strings against their arguments (clang's CheckFormatHandler) */
+module;
+
 #include <array>
+#include <ctype.h>
+#include <stdarg.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include "common/attributes.h"
 #include "common/literal.h"
-#include "cc-internal.h"
 #include "fmttab.h"
-#include <ctype.h>
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -485,7 +498,7 @@ static uint32_t typedef_sugar_expression_walk(cc::Context *c, uint32_t n,
     }
 }
 
-CC_PRIVATE uint32_t typedef_sugar_expression(cc::Context *c, uint32_t n)
+uint32_t typedef_sugar_expression(cc::Context *c, uint32_t n)
 {
     uint32_t td = cc::typedef_sugar_expression_walk(c, n, 0);
 
@@ -499,7 +512,7 @@ CC_PRIVATE uint32_t typedef_sugar_expression(cc::Context *c, uint32_t n)
 
 /* format(printf, i, j) of fs: its attribute, or what clang gives a library builtin of the printf
    family declared with the builtin's type (not with -ffreestanding / -fno-builtin) */
-CC_PRIVATE uint32_t format_check_attribute(cc::Context *c, uint32_t fs)
+uint32_t format_check_attribute(cc::Context *c, uint32_t fs)
 {
     static const struct {
         const char *n;
@@ -569,9 +582,9 @@ CC_PRIVATE uint32_t format_check_attribute(cc::Context *c, uint32_t fs)
     return 0;
 }
 
-CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
-                             const cc::AstQualifiedType *aty,
-                             const uint32_t *atd, uint32_t nargs)
+void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
+                  const cc::AstQualifiedType *aty, const uint32_t *atd,
+                  uint32_t nargs)
 {
     uint32_t fa = cc::format_check_attribute(c, fs), fi = 0, first = 0,
              ndata = 0, n = 0;
@@ -1213,3 +1226,5 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
 }
 
 } // namespace cc
+
+} // extern "C++"

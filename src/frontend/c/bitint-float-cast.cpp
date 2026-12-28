@@ -1,7 +1,15 @@
 /* Wide integer/floating runtime casts. Build target-independent integer
  * operations, retaining guard/sticky bits until one destination rounding.
  * No floating intermediate or runtime helper can discard high integer limbs. */
-#include "cc-internal.h"
+module;
+
+#include <stdint.h>
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -94,8 +102,8 @@ static uint32_t bitint_cast_finish(cc::BitintCastBuilder *b, uint32_t result,
     return n;
 }
 
-CC_PRIVATE uint32_t bitint_float_cast_build(cc::Context *c, uint32_t input,
-                                            cc::AstQualifiedType to)
+uint32_t bitint_float_cast_build(cc::Context *c, uint32_t input,
+                                 cc::AstQualifiedType to)
 {
     cc::AstQualifiedType from = cc::ast_type_unqualified(
                              cc::node_at(c, input)->ty),
@@ -406,3 +414,5 @@ CC_PRIVATE uint32_t bitint_float_cast_build(cc::Context *c, uint32_t input,
 }
 
 } // namespace cc
+
+} // extern "C++"

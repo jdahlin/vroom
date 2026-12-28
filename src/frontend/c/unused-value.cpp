@@ -1,5 +1,13 @@
 /* vcc front end: -Wunused-value, -Wunused-result and -Wunused-comparison on a dropped value */
-#include "cc-internal.h"
+module;
+
+#include <stdint.h>
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -9,7 +17,7 @@ namespace cc
  * warn_unused_result/nodiscard function; a statement expression: its last
  * expression statement (last: the whole value is dropped), else the others
  */
-CC_PRIVATE void unused_result_check(cc::Context *c, uint32_t e, bool last)
+void unused_result_check(cc::Context *c, uint32_t e, bool last)
 {
     if (cc::node_at(c, e)->op == cc::AstNodeStatementExpression) {
         uint32_t b = cc::node_at(c, e)->a, n = cc::node_at(c, b)->c;
@@ -193,7 +201,7 @@ static bool unused_value_walk(cc::Context *c, uint32_t e,
 }
 
 /* -Wunused-comparison: e, a dropped comparison (not parenthesized, not from a macro); true if it is one */
-CC_PRIVATE bool unused_comparison_check(cc::Context *c, uint32_t e)
+bool unused_comparison_check(cc::Context *c, uint32_t e)
 {
     if (cc::node_at(c, e)->op != cc::AstNodeBinary ||
         !lex::token_is_comparison(cc::node_at(c, e)->aux) ||
@@ -234,7 +242,7 @@ CC_PRIVATE bool unused_comparison_check(cc::Context *c, uint32_t e)
 }
 
 /* clang's MaybeDecrementCount: a discarded full expression that only assigns a local variable */
-CC_PRIVATE void unused_set_only_check(cc::Context *c, uint32_t e)
+void unused_set_only_check(cc::Context *c, uint32_t e)
 {
     const cc::Node *x = cc::node_at(c, e);
     uint32_t v = 0;
@@ -260,7 +268,7 @@ CC_PRIVATE void unused_set_only_check(cc::Context *c, uint32_t e)
 }
 
 /* -Wunused-value: e's value is dropped (a statement; comma: the left operand of a comma) */
-CC_PRIVATE void unused_value_check(cc::Context *c, uint32_t e, bool comma)
+void unused_value_check(cc::Context *c, uint32_t e, bool comma)
 {
     static constexpr const char *const g[] = {"unused", "all", "most", nullptr};
     cc::UnusedValueState w{};
@@ -295,3 +303,5 @@ CC_PRIVATE void unused_value_check(cc::Context *c, uint32_t e, bool comma)
 }
 
 } // namespace cc
+
+} // extern "C++"

@@ -1,9 +1,14 @@
 /* vcc front end: record layout (clang's ItaniumRecordLayoutBuilder, AArch64) */
-#include <algorithm>
-#include "common/bytes.h"
-#include "common/keep-extremum.h"
+module;
+
 #include <bit>
-#include "cc-internal.h"
+#include <stdint.h>
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -227,8 +232,8 @@ static void layout_field_place(cc::Context *c, cc::RecordLayout *l,
 }
 
 /* fa[i]/fp[i]: per-field aligned() and packed attributes */
-CC_PRIVATE void layout_record(cc::Context *c, cc::Tag *r, const uint32_t *fa,
-                              const uint8_t *fp)
+void layout_record(cc::Context *c, cc::Tag *r, const uint32_t *fa,
+                   const uint8_t *fp)
 {
     /* clang's RecordDecl::isMsStruct: ms_struct, #pragma ms_struct on or -mms-bitfields (Windows'
 	   default), unless gcc_struct */
@@ -267,3 +272,5 @@ CC_PRIVATE void layout_record(cc::Context *c, cc::Tag *r, const uint32_t *fa,
 }
 
 } // namespace cc
+
+} // extern "C++"

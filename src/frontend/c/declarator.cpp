@@ -1,7 +1,17 @@
 /* vcc front end: declarators */
+module;
+
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 #include "common/literal.h"
-#include "frontend/vector-layout.h"
-#include "cc-internal.h"
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -13,9 +23,10 @@ enum {
 /* ---------------- declarators ---------------- */
 
 /* GNU vector_size modifies the scalar leaf, retaining declarator layers. */
-CC_PRIVATE cc::AstQualifiedType
-declarator_vector_attribute_apply(cc::Context *c, cc::AstQualifiedType t,
-                                  uint32_t size, uint32_t loc)
+cc::AstQualifiedType declarator_vector_attribute_apply(cc::Context *c,
+                                                       cc::AstQualifiedType t,
+                                                       uint32_t size,
+                                                       uint32_t loc)
 {
     int kind = cc::type_kind(c, t);
     if (kind == cc::AstTypePointer || kind == cc::AstTypeArray ||
@@ -59,7 +70,7 @@ static bool declarator_parameter_list_parse(cc::Context *c,
     cc::IdList ptys, psyms;
     int fl = 0;
     uint32_t
-        open = c->prevloc,
+        open = c->previous.loc,
         voidat =
             0; /* the '('; a 'void' that is not alone (clang: after the list) */
 
@@ -318,7 +329,7 @@ static void declarator_array_suffix_parse(cc::Context *c,
     int q = 0;
 
     op->kind = 1;
-    op->loc = c->prevloc;
+    op->loc = c->previous.loc;
     op->fl = 0;
     for (;;) {
         int kw = cc::token_keyword(cc::tok(c));
@@ -454,9 +465,8 @@ declarator_operations_grow(cc::Context *c, cc::DeclaratorOperation *old,
     return p;
 }
 
-CC_PRIVATE void declarator_parse(cc::Context *c, cc::Declarator *d,
-                                 bool abstract_ok, uint32_t *first,
-                                 uint32_t *nops)
+void declarator_parse(cc::Context *c, cc::Declarator *d, bool abstract_ok,
+                      uint32_t *first, uint32_t *nops)
 {
     cc::DeclaratorOperation ptrbuf[16], sufbuf[8], *ptrs = ptrbuf,
                                                    *sufs = sufbuf;
@@ -539,7 +549,7 @@ CC_PRIVATE void declarator_parse(cc::Context *c, cc::Declarator *d,
             d->psyms = sufs[ns].a + sufs[ns].b;
             d->npsyms = sufs[ns].np;
             d->kr = sufs[ns].kr, d->has_func = true;
-            d->plb = plb0, d->ple = c->prevloc;
+            d->plb = plb0, d->ple = c->previous.loc;
             ns++;
         } else {
             cc::declarator_parse(c, &id, abstract_ok, &ifirst, &inops);
@@ -601,7 +611,7 @@ CC_PRIVATE void declarator_parse(cc::Context *c, cc::Declarator *d,
                 d->npsyms = sufs[ns].np;
                 d->kr = sufs[ns].kr;
                 d->has_func = true;
-                d->plb = plb, d->ple = c->prevloc;
+                d->plb = plb, d->ple = c->previous.loc;
             }
             ns++;
         } else {
@@ -651,9 +661,8 @@ static bool array_is_too_large(cc::Context *c, cc::AstQualifiedType element,
     return bytes >> 61 != 0;
 }
 
-CC_PRIVATE cc::AstQualifiedType declarator_apply(cc::Context *c,
-                                                 cc::AstQualifiedType t,
-                                                 uint32_t first, uint32_t nops)
+cc::AstQualifiedType declarator_apply(cc::Context *c, cc::AstQualifiedType t,
+                                      uint32_t first, uint32_t nops)
 {
     for (uint32_t i = 0; i < nops; i++) {
         const cc::DeclaratorOperation *o = &c->dops[first + i];
@@ -736,7 +745,7 @@ CC_PRIVATE cc::AstQualifiedType declarator_apply(cc::Context *c,
     return t;
 }
 
-CC_PRIVATE cc::AstQualifiedType type_name_parse(cc::Context *c)
+cc::AstQualifiedType type_name_parse(cc::Context *c)
 {
     cc::DeclarationSpecifiers ds{};
     cc::Declarator d{};
@@ -775,3 +784,5 @@ CC_PRIVATE cc::AstQualifiedType type_name_parse(cc::Context *c)
 }
 
 } // namespace cc
+
+} // extern "C++"

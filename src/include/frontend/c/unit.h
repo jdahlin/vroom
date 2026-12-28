@@ -4,7 +4,7 @@
  * A translation unit as code generation is given it, by the C front end or by one that
  * builds its AST through frontend/c/ast-builder.h: the AST, what goes with it, and the
  * questions the C front end answers about its nodes.  The parser's own state is
- * frontend/c/context.h, which only the C front end includes.
+ * frontend/c/internal.cppm, which only the C front end includes.
  */
 #include <setjmp.h>
 #include "frontend/ast.h"

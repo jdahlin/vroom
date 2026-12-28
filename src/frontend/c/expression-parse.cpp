@@ -1,11 +1,16 @@
 /* vcc front end: expression parsers: unary, cast, binary, conditional, assignment, comma, sizeof */
-#include <algorithm>
-#include <array>
-#include "common/keep-extremum.h"
+module;
 
+#include <array>
+#include <stdint.h>
 #include "common/attributes.h"
 #include "common/literal.h"
-#include "cc-internal.h"
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -140,7 +145,8 @@ static uint32_t sizeof_operand_parse(cc::Context *c, cc::AstQualifiedType *ty,
             if (r)
                 *r = VCC_LITERAL(
                     diag::Span, ploc,
-                    c->prevloc); /* resolved by cc_sizeof_type_build if needed */
+                    c->previous
+                        .loc); /* resolved by cc_sizeof_type_build if needed */
             return UINT32_MAX;
         }
         c->unevaluated++;
@@ -616,9 +622,8 @@ static uint32_t explicit_cast_build(cc::Context *c, uint32_t n,
 /* Evaluate and capture only bounds introduced by this type-name. Typedef
    bounds already have their saved value from the declaration. A synthetic
    one-dimensional char array lets the existing VLA cache retain each bound. */
-CC_PRIVATE uint32_t vla_bounds_capture(cc::Context *c, cc::AstQualifiedType ty,
-                                       uint32_t first, uint32_t value,
-                                       uint32_t loc)
+uint32_t vla_bounds_capture(cc::Context *c, cc::AstQualifiedType ty,
+                            uint32_t first, uint32_t value, uint32_t loc)
 {
     uint32_t effects = 0;
 
@@ -745,7 +750,7 @@ static bool cast_is_parenthesized_type_typo(cc::Context *c)
     return true;
 }
 
-CC_PRIVATE uint32_t cast_expression_parse(cc::Context *c)
+uint32_t cast_expression_parse(cc::Context *c)
 {
     uint32_t b = cc::tok(c)->loc, n = 0;
 
@@ -981,7 +986,7 @@ static VNOINLINE uint32_t conditional_rest_parse(cc::Context *c, uint32_t cnd)
     }
 }
 
-CC_PRIVATE uint32_t conditional_parse(cc::Context *c)
+uint32_t conditional_parse(cc::Context *c)
 {
     uint32_t cnd = cc::binary_parse(c, 1);
 
@@ -1048,7 +1053,7 @@ static VNOINLINE uint32_t assignment_rest_parse(cc::Context *c, uint32_t l,
     if (cc::node_is_error(c, l) || cc::node_is_error(c, r))
         return cc::node_error_new(c, loc);
     if (op < 0 && !mac &&
-        !(c->prevflags &
+        !(c->previous.flags &
           pp::PpTokenFlagFromMacro)) /* (the right side's last token) */
         cc::expression_self_assign_warn(c, l, r, loc);
     int selected = 0;
@@ -1063,7 +1068,7 @@ static VNOINLINE uint32_t assignment_rest_parse(cc::Context *c, uint32_t l,
     return r;
 }
 
-CC_PRIVATE uint32_t assignment_parse(cc::Context *c)
+uint32_t assignment_parse(cc::Context *c)
 {
     uint32_t l = cc::conditional_parse(c);
     int op = cc::assignment_operator(cc::tok(c)->kind);
@@ -1097,7 +1102,7 @@ static VNOINLINE uint32_t comma_rest_parse(cc::Context *c, uint32_t l)
     return l;
 }
 
-CC_PRIVATE uint32_t expr(cc::Context *c)
+uint32_t expr(cc::Context *c)
 {
     uint32_t l = cc::assignment_parse(c);
 
@@ -1107,7 +1112,7 @@ CC_PRIVATE uint32_t expr(cc::Context *c)
 }
 
 /* a constant expression as an int (array sizes, widths, enum values, cases) */
-CC_PRIVATE bool constant_expression_parse(cc::Context *c, I128 *v, uint32_t *np)
+bool constant_expression_parse(cc::Context *c, I128 *v, uint32_t *np)
 {
     uint32_t n = 0;
 
@@ -1141,3 +1146,5 @@ CC_PRIVATE bool constant_expression_parse(cc::Context *c, I128 *v, uint32_t *np)
 }
 
 } // namespace cc
+
+} // extern "C++"

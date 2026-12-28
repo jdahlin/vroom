@@ -1,18 +1,29 @@
 /* vcc front end: statements (asm statements and switch checks included) */
+module;
+
+#include "port/jump.h"
 #include <algorithm>
 #include <array>
+#include <setjmp.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
 #include "common/attributes.h"
 #include "common/literal.h"
-#include "cc-internal.h"
-#include "frontend/assembly-constraint.h"
-#include <ctype.h>
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
 
 /* ---------------- statements ---------------- */
 
-CC_PRIVATE uint32_t label_reference(cc::Context *c, uint32_t name, uint32_t loc)
+uint32_t label_reference(cc::Context *c, uint32_t name, uint32_t loc)
 {
     uint32_t l = cc::scope_get(c->ldir, name);
 
@@ -27,8 +38,8 @@ CC_PRIVATE uint32_t label_reference(cc::Context *c, uint32_t name, uint32_t loc)
     return l;
 }
 
-CC_PRIVATE uint32_t statement_new(cc::Context *c, int op, uint32_t loc,
-                                  uint32_t a, uint32_t b, uint32_t cc_)
+uint32_t statement_new(cc::Context *c, int op, uint32_t loc, uint32_t a,
+                       uint32_t b, uint32_t cc_)
 {
     uint32_t n = cc::node_new(c, op, cc::type_basic(cc::AstTypeVoid), loc);
 
@@ -255,7 +266,7 @@ static uint32_t asm_word_parse(cc::Context *c, const char *what, bool *invalid)
 
 /* the register string `word` names, spelled as the target does: a number is
    an index in GCC's list, and a "%" may precede a name */
-CC_PRIVATE uint32_t asm_register_word(cc::Context *c, uint32_t word)
+uint32_t asm_register_word(cc::Context *c, uint32_t word)
 {
     const char *spelled = c->strs[word - 1].s;
     std::array<char, 8> numbered = {0};
@@ -272,7 +283,7 @@ CC_PRIVATE uint32_t asm_register_word(cc::Context *c, uint32_t word)
     return c->nstr;
 }
 
-CC_PRIVATE bool asm_register_name_is_known(cc::Context *c, const char *s)
+bool asm_register_name_is_known(cc::Context *c, const char *s)
 {
     return frontend::assembly_register_is_known(cc::target_is_x86_64(c), s);
 }
@@ -713,7 +724,7 @@ static void asm_clobber_conflict_check(cc::Context *c, const AstAsmStatement *a,
     }
 }
 
-CC_PRIVATE uint32_t asm_statement_parse(cc::Context *c, bool toplevel)
+uint32_t asm_statement_parse(cc::Context *c, bool toplevel)
 {
     uint32_t loc = cc::tok(c)->loc, ai = c->nasm++, n = 0;
     AstAsmStatement *a = &c->asms[ai];
@@ -868,7 +879,7 @@ CC_PRIVATE uint32_t asm_statement_parse(cc::Context *c, bool toplevel)
     return n;
 }
 
-CC_PRIVATE bool token_at_asm(cc::Context *c)
+bool token_at_asm(cc::Context *c)
 {
     int kw = cc::token_keyword(cc::tok(c));
 
@@ -1028,8 +1039,7 @@ static void compound_statement_item_parse(cc::Context *c, uint32_t loc,
     }
 }
 
-CC_PRIVATE uint32_t compound_statement_parse(cc::Context *c,
-                                             cc::AstQualifiedType *last)
+uint32_t compound_statement_parse(cc::Context *c, cc::AstQualifiedType *last)
 {
     uint32_t loc = cc::tok(c)->loc, n = 0, sedone = 0;
     uint8_t fp_state = c->fp_state;
@@ -1344,7 +1354,7 @@ static uint32_t labeled_statement_parse(cc::Context *c, bool sed)
     return n;
 }
 
-CC_PRIVATE uint32_t statement_parse(cc::Context *c)
+uint32_t statement_parse(cc::Context *c)
 {
     pp::Ptok *t = cc::tok(c);
     uint32_t loc = t->loc;
@@ -1395,7 +1405,7 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
             } else {
                 k = -1;
             }
-            uint32_t rp = c->prevloc, tb = cc::tok(c)->loc, eb = 0, n = 0;
+            uint32_t rp = c->previous.loc, tb = cc::tok(c)->loc, eb = 0, n = 0;
 
             c->cnd++;
             c->dead += k == 0;
@@ -1789,3 +1799,5 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
 }
 
 } // namespace cc
+
+} // extern "C++"

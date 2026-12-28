@@ -1,11 +1,18 @@
 /* vcc front end: declarations, cc_declaration_bind(), K&R parameters and the declaration list */
+module;
+
 #include <algorithm>
-#include "common/keep-extremum.h"
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 #include "common/attributes.h"
-#include "cc-internal.h"
-#include "frontend/assembly-constraint.h"
-#include "frontend/c/ast-builder.h"
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -28,7 +35,7 @@ static void declaration_vla_initializer_skip(cc::Context *c)
 
 /* ---------------- declarations ---------------- */
 
-CC_PRIVATE uint32_t attribute_new(cc::Context *c, const Attrs *a)
+uint32_t attribute_new(cc::Context *c, const Attrs *a)
 {
     uint32_t i = c->nattr++;
 
@@ -50,9 +57,9 @@ static void msvc_inline_comdat(cc::Context *c, cc::Sym *y,
 }
 
 /* clang's -Wdeprecated-declarations for a use at loc of name, a: the record */
-CC_PRIVATE VNOINLINE VCOLD void
-deprecated_use_report(cc::Context *c, uint32_t loc, uint32_t name,
-                      const Attrs *a, uint32_t dloc)
+VNOINLINE VCOLD void deprecated_use_report(cc::Context *c, uint32_t loc,
+                                           uint32_t name, const Attrs *a,
+                                           uint32_t dloc)
 {
     if (a->unavail)
         [[unlikely]] { /* clang: an error, also inside an unavailable function */
@@ -92,14 +99,13 @@ deprecated_use_report(cc::Context *c, uint32_t loc, uint32_t name,
 }
 
 /* a deprecated tag: its record */
-CC_PRIVATE void tag_deprecate(cc::Context *c, uint32_t ti, const Attrs *a)
+void tag_deprecate(cc::Context *c, uint32_t ti, const Attrs *a)
 {
     if (a->depr && !c->types.tags[ti].depr)
         c->types.tags[ti].depr = cc::attribute_new(c, a);
 }
 
-CC_PRIVATE void attribute_apply_symbol(cc::Context *c, cc::Sym *s,
-                                       const Attrs *a)
+void attribute_apply_symbol(cc::Context *c, cc::Sym *s, const Attrs *a)
 {
     if (cc::attribute_is_empty(a))
         return; /* (no record: sym_attrs() in emit.c reads attrs 0 as none) */
@@ -230,7 +236,7 @@ static void debug_owner_note(cc::Context *c, uint32_t s, uint32_t fn)
 }
 
 /* the file-scope entity name refers to, if any */
-CC_PRIVATE uint32_t symbol_file_scope_find(cc::Context *c, uint32_t name)
+uint32_t symbol_file_scope_find(cc::Context *c, uint32_t name)
 {
     for (uint32_t s = cc::symbol_lookup(c, name); s; s = c->syms[s].shadow)
         if (c->syms[s].depth == 0)
@@ -251,10 +257,8 @@ uint32_t symbol_global_find(cc::Unit *unit, const char *s)
     return 0;
 }
 
-CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
-                                     const cc::DeclarationSpecifiers *ds,
-                                     cc::Declarator *d, cc::AstQualifiedType t,
-                                     bool file)
+uint32_t declaration_bind(cc::Context *c, const cc::DeclarationSpecifiers *ds,
+                          cc::Declarator *d, cc::AstQualifiedType t, bool file)
 {
     Attrs at = d->at;
     uint32_t s = 0, prev = 0;
@@ -692,8 +696,7 @@ static void declaration_semicolon_expect(cc::Context *c, bool file)
         cc::recovery_skip_statement(c, false);
 }
 
-CC_PRIVATE void psabi_site_note(cc::Context *c, int kind, uint32_t key,
-                                uint32_t loc)
+void psabi_site_note(cc::Context *c, int kind, uint32_t key, uint32_t loc)
 {
     auto *r = static_cast<cc::PsabiSite *>(
         cc::heap_allocate(c, sizeof(cc::PsabiSite)));
@@ -720,7 +723,7 @@ static void wide_return_note(cc::Context *c, uint32_t s,
     cc::psabi_site_note(c, cc::AstBuilderPsabiResult, s, loc);
 }
 
-CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
+void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
 {
     cc::DeclarationSpecifiers ds{};
     uint32_t dbeg = cc::tok(c)->loc;
@@ -1232,7 +1235,7 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
         }
         if (c->syms[s].kind ==
             cc::AstSymbolVariable) /* the declaration's range, for notes */
-            c->syms[s].plb = dbeg, c->syms[s].ple = c->prevloc;
+            c->syms[s].plb = dbeg, c->syms[s].ple = c->previous.loc;
         if (cc::declaration_comma_typo(c))
             return;
         if (cc::token_accept(c, lex::LexTokenComma))
@@ -1243,3 +1246,5 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
 }
 
 } // namespace cc
+
+} // extern "C++"

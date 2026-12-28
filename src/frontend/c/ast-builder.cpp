@@ -1,15 +1,20 @@
 /* ast-builder.cpp: the AST of a translation unit built by another front end
    (include/frontend/c/ast-builder.h), through C's own constructors */
-#include <algorithm>
-#include "common/keep-extremum.h"
+module;
+
 #include <array>
-#include "cc-internal.h"
-#include "arch/wasm/features.h"
-#include "frontend/c/ast-builder.h"
-#include "common/span.h"
-#include "common/hash.h"
-#include "common/hash-table.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include <string_view>
+#include "common/literal.h"
 #include "port/sync.h"
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -1134,9 +1139,9 @@ int ast_builder_x86_header_params(const char *name, size_t length)
     return cc::x86_header_body_params(name, length);
 }
 
-CC_PRIVATE uint32_t library_call_build(cc::Context *c, const char *name,
-                                       common::VspanRange<const uint32_t> args,
-                                       uint32_t loc)
+uint32_t library_call_build(cc::Context *c, const char *name,
+                            common::VspanRange<const uint32_t> args,
+                            uint32_t loc)
 {
     const cc::Builtin *b = cc::builtin_table_get();
 
@@ -1420,3 +1425,5 @@ uint32_t ast_builder_integer_vector_bytes(cc::Unit *unit, uint32_t s)
 }
 
 } // namespace cc
+
+} // extern "C++"

@@ -1,10 +1,20 @@
 /* vcc front end: diagnostics in clang's format, the report entries and their flags */
+module;
+
 #include <array>
+#include <setjmp.h>
+#include <stdarg.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 #include "common/attributes.h"
-#include "cc-internal.h"
-#include "common/span.h"
-#include "port/cpu.h"
 #include "common/fail.h"
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -13,7 +23,7 @@ namespace cc
 
 /* Clang's implicit limit permits 19 errors plus the fatal record; an explicit
  * -ferror-limit=AST_NODE permits AST_NODE errors before the fatal (0 means unlimited). */
-CC_PRIVATE void report_error_limit(cc::Context *c)
+void report_error_limit(cc::Context *c)
 {
     int lim = pp::option_error_limit(c->p);
 
@@ -36,8 +46,8 @@ CC_PRIVATE void report_error_limit(cc::Context *c)
     }
 }
 
-CC_PRIVATE void diag(cc::Context *c, uint32_t loc, const char *what,
-                     const char *fmt, va_list ap)
+void diag(cc::Context *c, uint32_t loc, const char *what, const char *fmt,
+          va_list ap)
 {
     c->ndiag++;
     int level = 0;
@@ -68,7 +78,7 @@ static void report_unknown_tokens(cc::Context *c)
 }
 
 VFORMAT(3, 4)
-CC_PRIVATE void report_error(cc::Context *c, uint32_t loc, const char *fmt, ...)
+void report_error(cc::Context *c, uint32_t loc, const char *fmt, ...)
 {
     diag::report_site_pc = port::return_address();
     va_list ap;
@@ -82,8 +92,7 @@ CC_PRIVATE void report_error(cc::Context *c, uint32_t loc, const char *fmt, ...)
 }
 
 VFORMAT(3, 4)
-VNORETURN CC_PRIVATE void report_fatal(cc::Context *c, uint32_t loc,
-                                       const char *fmt, ...)
+VNORETURN void report_fatal(cc::Context *c, uint32_t loc, const char *fmt, ...)
 {
     diag::report_site_pc = port::return_address();
     va_list ap;
@@ -116,7 +125,7 @@ static void report_macro_notes_take(cc::Context *c, diag::Record *d)
 }
 
 /* the spelling of punctuator kind k ("" for others) */
-CC_PRIVATE const char *punctuator_spelling(int k)
+const char *punctuator_spelling(int k)
 {
     static const auto s = std::to_array<const char *const>({
         "[",   "]", "(",  ")",  "{",   "}",  ".",  "...", "&",  "&&",
@@ -153,9 +162,8 @@ static diag::Record *rec(cc::Context *c, int level, uint32_t loc,
 
 /* a diagnostic with ranges and fix-its (clang's rendering, pp.c) */
 VFORMAT(8, 9)
-CC_PRIVATE void report(cc::Context *c, const char *what, uint32_t loc,
-                       const diag::Span *r, int nr, const diag::Fixit *fx,
-                       int nfx, const char *fmt, ...)
+void report(cc::Context *c, const char *what, uint32_t loc, const diag::Span *r,
+            int nr, const diag::Fixit *fx, int nfx, const char *fmt, ...)
 {
     diag::report_site_pc = port::return_address();
     int lv = 0;
@@ -179,7 +187,7 @@ CC_PRIVATE void report(cc::Context *c, const char *what, uint32_t loc,
 }
 
 VFORMAT(3, 4)
-CC_PRIVATE void report_note(cc::Context *c, uint32_t loc, const char *fmt, ...)
+void report_note(cc::Context *c, uint32_t loc, const char *fmt, ...)
 {
     diag::report_site_pc = port::return_address();
     va_list ap;
@@ -192,7 +200,7 @@ CC_PRIVATE void report_note(cc::Context *c, uint32_t loc, const char *fmt, ...)
 }
 
 /* clang's note on an incomplete struct, union or enum: where it was declared */
-CC_PRIVATE void report_forward_note(cc::Context *c, cc::AstQualifiedType t)
+void report_forward_note(cc::Context *c, cc::AstQualifiedType t)
 {
     int k = cc::type_kind(c, t);
 
@@ -211,7 +219,7 @@ const char *const warning_group_self_assign[] = {"all", "most", nullptr};
 
 /* a warning clang gives through DiagRuntimeBehavior: inside a function it waits for the
    end of the body (clang's PossiblyUnreachableDiags), elsewhere it goes out now */
-CC_PRIVATE void report_runtime(cc::Context *c, diag::Record *d)
+void report_runtime(cc::Context *c, diag::Record *d)
 {
     if (!c->fn) {
         diag::record_emit(pp::diagnostics(c->p), d);
@@ -221,7 +229,7 @@ CC_PRIVATE void report_runtime(cc::Context *c, diag::Record *d)
 }
 
 /* the function's body is done */
-CC_PRIVATE void report_runtime_flush(cc::Context *c)
+void report_runtime_flush(cc::Context *c)
 {
     for (auto *entry : c->rtq)
         diag::record_emit(pp::diagnostics(c->p), entry);
@@ -230,7 +238,6 @@ CC_PRIVATE void report_runtime_flush(cc::Context *c)
 
 /* a warning of clang's flag (on: on by default); false if it is off */
 VFORMAT(10, 11)
-CC_PRIVATE
 bool report_warning(cc::Context *c, const char *flag, bool on,
                     const char *const *groups, uint32_t loc,
                     const diag::Span *r, int nr, const diag::Fixit *fx, int nfx,
@@ -256,7 +263,6 @@ bool report_warning(cc::Context *c, const char *flag, bool on,
 
 /* A default error that participates in named -W controls and pragmas. */
 VFORMAT(7, 8)
-CC_PRIVATE
 void report_flag_error(cc::Context *c, const char *flag,
                        const char *const *groups, uint32_t loc,
                        const diag::Span *r, int nr, const char *fmt, ...)
@@ -284,11 +290,9 @@ void report_flag_error(cc::Context *c, const char *flag,
 
 /* a warning record of clang's flag to fill in (labels, help) and diag::record_emit; NULL if off */
 VFORMAT(6, 7)
-CC_PRIVATE diag::Record *report_warning_begin(cc::Context *c, const char *flag,
-                                              bool on,
-                                              const char *const *groups,
-                                              uint32_t loc, const char *fmt,
-                                              ...)
+diag::Record *report_warning_begin(cc::Context *c, const char *flag, bool on,
+                                   const char *const *groups, uint32_t loc,
+                                   const char *fmt, ...)
 {
     int lv = diag::warning_level(pp::diagnostics(c->p), flag, on, groups, loc);
     diag::Record *d = nullptr;
@@ -327,8 +331,8 @@ static const auto extension_flags = std::to_array<const char *const>(
 static const auto extension_groups = std::to_array<const char *const>(
     {"pedantic", "gnu", "pointer-arith", "gnu-statement-expression", nullptr});
 
-CC_PRIVATE bool extension_enabled_slow(cc::Context *c, const char *flag,
-                                       const char *const *groups)
+bool extension_enabled_slow(cc::Context *c, const char *flag,
+                            const char *const *groups)
 {
     uint32_t i = 0;
 
@@ -385,9 +389,9 @@ CC_PRIVATE bool extension_enabled_slow(cc::Context *c, const char *flag,
     return true;
 }
 
-CC_PRIVATE void report_extension(cc::Context *c, const char *flag,
-                                 const char *const *groups, uint32_t loc,
-                                 const char *fmt, ...)
+void report_extension(cc::Context *c, const char *flag,
+                      const char *const *groups, uint32_t loc, const char *fmt,
+                      ...)
 {
     int lv = 0;
     diag::Record *d = nullptr;
@@ -414,7 +418,6 @@ CC_PRIVATE void report_extension(cc::Context *c, const char *flag,
 
 /* a warning for the end of the function body (clang's DiagRuntimeBehavior); ms: the macro note's spelling */
 VFORMAT(9, 10)
-CC_PRIVATE
 void report_runtime_defer(cc::Context *c, const char *flag,
                           const char *const *groups, uint32_t loc,
                           const diag::Span *r, int nr, const char *ms,
@@ -444,3 +447,5 @@ void report_runtime_defer(cc::Context *c, const char *flag,
 }
 
 } // namespace cc
+
+} // extern "C++"

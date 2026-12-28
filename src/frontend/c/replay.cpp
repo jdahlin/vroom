@@ -28,19 +28,26 @@
  * with what the replay would have written (stderr: "drcheck:").
  * VCC_DR_MAX_MB caps the entries' memory (default 512).
  */
+module;
+
 #include <array>
-#include "common/hash.h"
-#include "common/attributes.h"
-#include "common/literal.h"
-#include "port/sync.h"
 #include <atomic>
 #include <stddef.h>
-
-#include "cc-internal.h"
-#include "common/span.h"
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "common/attributes.h"
 #include "common/fail.h"
-#include "common/hash-table.h"
-#include "common/vector.h"
+#include "common/literal.h"
+#include "frontend/lex/keywords.h"
+#include "port/sync.h"
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -85,7 +92,8 @@ enum {
     KBad,    /* not supported */
 };
 
-constexpr auto LK_IMM = 0xff; /* (list element marks: a value, explicitly) */
+static constexpr auto LK_IMM =
+    0xff; /* (list element marks: a value, explicitly) */
 #define LK_DEAD                                                                \
     0xfe /* a list nothing in the state refers to (declarator scratch): copied as is */
 
@@ -468,7 +476,7 @@ struct Xrec {
     } u;
 }; /* a write: W position,
 											   changed fields */
-constexpr auto XF_F = 1u << 31; /* tag.f changed */
+static constexpr auto XF_F = 1u << 31; /* tag.f changed */
 
 /*
  * Own records are kept in A's indices; apply copies them and fixes only the
@@ -572,8 +580,8 @@ struct Drent {
     size_t bytes;
 };
 
-constexpr auto DR_NB = 65536;
-constexpr auto DR_VARIANTS = 8;
+static constexpr auto DR_NB = 65536;
+static constexpr auto DR_VARIANTS = 8;
 static std::array<std::atomic<Drent *>, DR_NB> dr_tab;
 static std::atomic<uint64_t> dr_mem, dr_max;
 static int dr_mode =
@@ -583,10 +591,10 @@ static uint32_t dr_gain =
     10; /* VCC_DR_GAIN: publish if the estimated saving is at least gain/10 of the cost */
 /* (estimated instructions: parsing a token; per W record, own record and try of a replay, recording included;
    fitted so that gain 10 is best on PG and the kernel) */
-constexpr auto DR_TOKCOST = 270;
-constexpr auto DR_WCOST = 1200;
-constexpr auto DR_OWNCOST = 320;
-constexpr auto DR_FIXCOST = 24000;
+static constexpr auto DR_TOKCOST = 270;
+static constexpr auto DR_WCOST = 1200;
+static constexpr auto DR_OWNCOST = 320;
+static constexpr auto DR_FIXCOST = 24000;
 
 static uint64_t region_hash(const void *he, unsigned ctr, uint32_t pack,
                             uint64_t sig)
@@ -635,9 +643,9 @@ enum {
     SFull,
     SnCount
 };
-constexpr auto NEVER_N = 65536;
-constexpr auto NEVER_AFTER = 2;
-constexpr auto DR_SEEN = 2;
+static constexpr auto NEVER_N = 65536;
+static constexpr auto NEVER_AFTER = 2;
+static constexpr auto DR_SEEN = 2;
 static struct Never {
     std::atomic<uint64_t> key;
     std::atomic<uint32_t> n, seen;
@@ -841,7 +849,7 @@ static inline char *replay_content_bytes(Tcont *p)
     return reinterpret_cast<char *>(p + 1);
 }
 
-constexpr auto TC_NB = 65536;
+static constexpr auto TC_NB = 65536;
 static std::array<std::atomic<Tcont *>, TC_NB> tc_tab;
 static port::Mutex tc_mu = PORT_MUTEX_INIT;
 static std::atomic<uint64_t> tc_bytes, tc_n;
@@ -1118,8 +1126,8 @@ static bool dr_pays(uint64_t tok, uint64_t lzt, uint64_t nw, uint64_t own);
 static uint64_t w_count(const struct Drrec *r);
 
 /* a name lookup (ns 0: ordinary, 1: tag) gave s */
-CC_PRIVATE VNOINLINE void replay_symbol_read(cc::Context *c, int ns,
-                                             uint32_t id, uint32_t s)
+VNOINLINE void replay_symbol_read(cc::Context *c, int ns, uint32_t id,
+                                  uint32_t s)
 {
     Drrec *r = c->dr;
 
@@ -1161,8 +1169,7 @@ CC_PRIVATE VNOINLINE void replay_symbol_read(cc::Context *c, int ns,
  * the region interns: its type log.  cc_type_pointer's
  * cache ignores pointer types from before the region (ptr_lo).
  */
-CC_PRIVATE VNOINLINE uint32_t replay_type_intern(cc::Context *c,
-                                                 const cc::Ctype *t)
+VNOINLINE uint32_t replay_type_intern(cc::Context *c, const cc::Ctype *t)
 {
     Drrec *r = c->dr;
     uint32_t hash = cc::type_hash(t);
@@ -1181,7 +1188,7 @@ CC_PRIVATE VNOINLINE uint32_t replay_type_intern(cc::Context *c,
     return i;
 }
 
-CC_PRIVATE VNOINLINE cc::AstQualifiedType
+VNOINLINE cc::AstQualifiedType
 replay_type_function(cc::Context *c, cc::AstQualifiedType ret,
                      const cc::AstQualifiedType *par, uint32_t n, int flags)
 {
@@ -1210,13 +1217,13 @@ replay_type_function(cc::Context *c, cc::AstQualifiedType ret,
     return q;
 }
 
-CC_PRIVATE VNOINLINE void replay_type_new_log(cc::Context *c, uint32_t idx)
+VNOINLINE void replay_type_new_log(cc::Context *c, uint32_t idx)
 {
     c->dr->ops.push_back(
         VCC_LITERAL(Drop, cc::OpNew, idx, 0, c->types.ty[idx]));
 }
 
-CC_PRIVATE VNOINLINE void replay_pragma_log(cc::Context *c, int kind)
+VNOINLINE void replay_pragma_log(cc::Context *c, int kind)
 {
     Drrec *r = c->dr;
 
@@ -1226,7 +1233,7 @@ CC_PRIVATE VNOINLINE void replay_pragma_log(cc::Context *c, int kind)
 }
 
 /* CC_REPLAY_TAG_WRITE_LOG: tag ti is written by the code being parsed */
-CC_PRIVATE VNOINLINE void replay_tag_write_log(cc::Context *c, uint32_t ti)
+VNOINLINE void replay_tag_write_log(cc::Context *c, uint32_t ti)
 {
     Drrec *r = c->dr;
 
@@ -2211,7 +2218,7 @@ static void rec_close(cc::Context *c, uint64_t endpos)
     e->f0 = r->f0, e->f1 = c->nfpool, e->r0 = r->st0, e->r1 = c->nstr,
     e->a0 = r->a0, e->a1 = c->nattr;
     e->ntok = tok;
-    e->prevloc = c->prevloc, e->prevflags = c->prevflags;
+    e->prevloc = c->previous.loc, e->prevflags = c->previous.flags;
     e->rd = static_cast<Drread *>(
         xdup(r->rds.data(), r->rds.size() * sizeof(Drread))),
     e->nrd = r->rds.size();
@@ -3457,8 +3464,8 @@ static void apply(cc::Context *c, const Drent *e, uint32_t base_b)
         c->lzf[c->nlzf++] = lz_tr(e, &function, x.ds, x.dl, lb, c->nlzt);
     if (e->nlz)
         cc::lazy_body_replayed(common::vspan(e->lz, e->nlz));
-    c->prevloc = static_cast<uint32_t>(tr(&x, cc::KLoc, e->prevloc));
-    c->prevflags = e->prevflags;
+    c->previous.loc = static_cast<uint32_t>(tr(&x, cc::KLoc, e->prevloc));
+    c->previous.flags = e->prevflags;
 }
 
 /* ---------------- VCC_DRCHECK: replay against parse ---------------- */
@@ -3473,7 +3480,7 @@ static void chk_report(cc::Context *c, const char *what, uint32_t i, int field,
 
     if (std::atomic_fetch_add(&st_chkbad, 1) > 100000)
         return;
-    pp::location_describe(c->p, c->prevloc, &nm, &nl, &line, &col);
+    pp::location_describe(c->p, c->previous.loc, &nm, &nl, &line, &col);
     fprintf(stderr,
             "drcheck: %.*s:%u: %s %u field %d: replay %#llx, parse %#llx\n",
             static_cast<int>(nl), nm, line, what, i, field,
@@ -3738,7 +3745,7 @@ static void drcheck(cc::Context *c)
 /* ---------------- boundaries ---------------- */
 
 /* at a file-scope declaration boundary, before the declaration cache: a recording whose region ends here */
-CC_PRIVATE void replay_region_close(cc::Context *c)
+void replay_region_close(cc::Context *c)
 {
     Drrec *r = c->dr;
     uint64_t pos = 0, b = 0;
@@ -3777,7 +3784,7 @@ CC_PRIVATE void replay_region_close(cc::Context *c)
 }
 
 /* after the declaration cache: replay a region starting at tk[0], or record it; true if replayed */
-CC_PRIVATE bool replay_boundary(cc::Context *c)
+bool replay_boundary(cc::Context *c)
 {
     Drrec *r = c->dr;
     uint64_t pos = 0, b = 0;
@@ -3996,7 +4003,7 @@ static void dr_env()
     dr_max.store(megabytes << 20);
 }
 
-CC_PRIVATE void replay_region_begin(cc::Context *c)
+void replay_region_begin(cc::Context *c)
 {
     static port::Once once = PORT_ONCE_INIT;
 
@@ -4010,7 +4017,7 @@ CC_PRIVATE void replay_region_begin(cc::Context *c)
     c->dr->ntag_bi = c->types.ntag;
 }
 
-CC_PRIVATE void replay_region_end(cc::Context *c)
+void replay_region_end(cc::Context *c)
 {
     Drrec *r = c->dr;
 
@@ -4107,3 +4114,5 @@ void replay_statistics(char *buf, size_t n)
 }
 
 } // namespace cc
+
+} // extern "C++"

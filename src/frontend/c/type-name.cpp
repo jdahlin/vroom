@@ -1,13 +1,22 @@
 /* vcc front end: types spelled as clang does in diagnostics, and as C for the layout checks */
+module;
+
 #include <array>
-#include "cc-internal.h"
-#include "common/buffer.h"
-#include "common/fail.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
 
-CC_PRIVATE const char *type_integer_name(int k)
+const char *type_integer_name(int k)
 {
     switch (k) {
     case cc::AstTypeBool:
@@ -61,8 +70,8 @@ static void type_qualifiers_spell(common::Buffer *b, int q)
 }
 
 /* out = spelling of t around the declarator text inner */
-CC_PRIVATE void type_spell(cc::Context *c, cc::AstQualifiedType t,
-                           const char *inner, common::Buffer *out, bool *ok)
+void type_spell(cc::Context *c, cc::AstQualifiedType t, const char *inner,
+                common::Buffer *out, bool *ok)
 {
     const cc::Ctype *x = cc::type_at(c, t);
     SPELLING(b);
@@ -329,7 +338,7 @@ static common::Buffer *type_name_buffer(cc::Context *c)
 }
 
 /* t as clang spells it in diagnostics (buffers in rotation: tybuf) */
-CC_PRIVATE const char *tyname(cc::Context *c, cc::AstQualifiedType t)
+const char *tyname(cc::Context *c, cc::AstQualifiedType t)
 {
     bool ok = true;
     common::Buffer *o = cc::type_name_buffer(c);
@@ -345,3 +354,5 @@ const char *type_diagnostic_name(cc::Unit *unit, cc::AstQualifiedType t)
 }
 
 } // namespace cc
+
+} // extern "C++"

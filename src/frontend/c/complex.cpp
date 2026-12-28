@@ -1,19 +1,28 @@
 /* vcc front end: _Complex arithmetic */
+module;
+
 #include <array>
-#include "cc-internal.h"
-#include "common/span.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include "common/softfloat.h"
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
 
-CC_PRIVATE cc::AstQualifiedType complex_element_type(cc::Context *c,
-                                                     cc::AstQualifiedType t)
+cc::AstQualifiedType complex_element_type(cc::Context *c,
+                                          cc::AstQualifiedType t)
 {
     return c->types.tags[cc::type_at(c, t)->aux].f[0].ty;
 }
 
-CC_PRIVATE cc::AstQualifiedType type_complex(cc::Context *c,
-                                             cc::AstQualifiedType et)
+cc::AstQualifiedType type_complex(cc::Context *c, cc::AstQualifiedType et)
 {
     int k = 0;
 
@@ -38,15 +47,15 @@ CC_PRIVATE cc::AstQualifiedType type_complex(cc::Context *c,
     return cc::ast_qualified_type(c->cplx[k], 0);
 }
 
-CC_PRIVATE uint32_t complex_node_new(cc::Context *c, cc::AstQualifiedType t,
-                                     uint32_t re, uint32_t im, uint32_t loc)
+uint32_t complex_node_new(cc::Context *c, cc::AstQualifiedType t, uint32_t re,
+                          uint32_t im, uint32_t loc)
 {
     return cc::node_new_operands(c, cc::AstNodeComplex,
                                  cc::ast_type_unqualified(t), loc, re, im);
 }
 
 /* part k (0 real, 1 imaginary) of complex n */
-CC_PRIVATE uint32_t complex_part(cc::Context *c, uint32_t n, int k)
+uint32_t complex_part(cc::Context *c, uint32_t n, int k)
 {
     cc::AstQualifiedType t = cc::node_at(c, n)->ty;
     uint32_t m = 0;
@@ -126,8 +135,7 @@ static void complex_parts_for(cc::Context *c, uint32_t n, uint32_t *re,
 }
 
 /* an arithmetic or complex rvalue as complex type t */
-CC_PRIVATE uint32_t complex_convert(cc::Context *c, uint32_t n,
-                                    cc::AstQualifiedType t)
+uint32_t complex_convert(cc::Context *c, uint32_t n, cc::AstQualifiedType t)
 {
     cc::AstQualifiedType et = cc::complex_element_type(c, t);
     uint32_t loc = cc::node_at(c, n)->loc;
@@ -155,7 +163,7 @@ CC_PRIVATE uint32_t complex_convert(cc::Context *c, uint32_t n,
 }
 
 /* complex n != 0 */
-CC_PRIVATE uint32_t complex_to_bool(cc::Context *c, uint32_t n)
+uint32_t complex_to_bool(cc::Context *c, uint32_t n)
 {
     uint32_t re = 0, im = 0, pre = 0, loc = cc::node_at(c, n)->loc;
     cc::AstQualifiedType et =
@@ -560,8 +568,8 @@ static uint32_t complex_product(cc::Context *c, cc::AstQualifiedType et,
 }
 
 /* l op r with a complex operand: + - * / == != on the parts */
-CC_PRIVATE uint32_t complex_binary(cc::Context *c, int op, uint32_t l,
-                                   uint32_t r, uint32_t loc, bool in_place)
+uint32_t complex_binary(cc::Context *c, int op, uint32_t l, uint32_t r,
+                        uint32_t loc, bool in_place)
 {
     cc::AstQualifiedType lt = cc::node_at(c, l)->ty, rt = cc::node_at(c, r)->ty;
     bool lc = cc::type_is_complex(c, lt), rc = cc::type_is_complex(c, rt);
@@ -704,8 +712,7 @@ CC_PRIVATE uint32_t complex_binary(cc::Context *c, int op, uint32_t l,
 }
 
 /* -x, ~x (conjugate), +x of a complex x */
-CC_PRIVATE uint32_t complex_unary(cc::Context *c, int op, uint32_t n,
-                                  uint32_t loc)
+uint32_t complex_unary(cc::Context *c, int op, uint32_t n, uint32_t loc)
 {
     uint32_t re = 0, im = 0, pre = 0;
     cc::AstQualifiedType t = cc::ast_type_unqualified(cc::node_at(c, n)->ty);
@@ -825,8 +832,7 @@ static uint32_t complex_atomic_increment(cc::Context *c, uint32_t n, int op,
 
 /* Increment/decrement only the real component, retaining the original
  * imaginary representation and evaluating the operand's location once. */
-CC_PRIVATE uint32_t complex_increment(cc::Context *c, uint32_t n, int op,
-                                      uint32_t loc)
+uint32_t complex_increment(cc::Context *c, uint32_t n, int op, uint32_t loc)
 {
     bool inc = op == cc::AstNodePreIncrement || op == cc::AstNodePostIncrement;
     bool post =
@@ -911,3 +917,5 @@ CC_PRIVATE uint32_t complex_increment(cc::Context *c, uint32_t n, int op,
 }
 
 } // namespace cc
+
+} // extern "C++"

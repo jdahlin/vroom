@@ -1,14 +1,24 @@
 /* vcc front end: warnings of the expression parsers: division and shift, tautological compares, integer overflow, self-assignment */
+module;
+
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 #include "common/attributes.h"
-#include "cc-internal.h"
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
 
 /* -Wdivision-by-zero, -Wshift-count-*: l op r with a constant r */
-CC_PRIVATE void expression_runtime_warn(cc::Context *c, int op, uint32_t l,
-                                        uint32_t r, uint32_t loc)
+void expression_runtime_warn(cc::Context *c, int op, uint32_t l, uint32_t r,
+                             uint32_t loc)
 {
     cc::Value cv{};
     diag::Span rr{};
@@ -117,7 +127,7 @@ expression_logical_constant_warn(cc::Context *c, int op, uint32_t l, uint32_t r,
 
 /* clang's isSameComparisonOperand: the same variable, member chain or subscript once
    parentheses and implicit conversions are gone (an explicit cast is another operand) */
-CC_PRIVATE uint32_t node_without_implicit(cc::Context *c, uint32_t n)
+uint32_t node_without_implicit(cc::Context *c, uint32_t n)
 {
     while (cc::node_at(c, n)->op == cc::AstNodeCast && !c->span[n].e)
         n = cc::node_at(c, n)->a;
@@ -127,8 +137,8 @@ CC_PRIVATE uint32_t node_without_implicit(cc::Context *c, uint32_t n)
 /* the same object on both sides (clang's diagnoseTautologicalComparison:
    the same variable, member chain or constant-index element; implicit conversions and parentheses
    aside; nothing from a macro) */
-CC_PRIVATE bool expression_is_same_reference(cc::Context *c, uint32_t a,
-                                             uint32_t b, int depth)
+bool expression_is_same_reference(cc::Context *c, uint32_t a, uint32_t b,
+                                  int depth)
 {
     while (cc::node_at(c, a)->op == cc::AstNodeCast && !c->span[a].e &&
            cc::node_at(c, a)->a)
@@ -185,10 +195,9 @@ CC_PRIVATE bool expression_is_same_reference(cc::Context *c, uint32_t a,
 }
 
 /* clang's -Wtautological-compare for x == x and friends (not floating: NaN) */
-CC_PRIVATE VCOLD VNOINLINE void expression_self_compare_warn(cc::Context *c,
-                                                             int op, uint32_t l,
-                                                             uint32_t r,
-                                                             uint32_t loc)
+VCOLD VNOINLINE void expression_self_compare_warn(cc::Context *c, int op,
+                                                  uint32_t l, uint32_t r,
+                                                  uint32_t loc)
 {
     bool t = op == lex::LexTokenEqualEqual || op == lex::LexTokenLessEqual ||
              op == lex::LexTokenGreaterEqual;
@@ -261,8 +270,8 @@ static void expression_operand_name(cc::Context *c, uint32_t n, char *b,
 }
 
 /* clang's -Wtautological-pointer-compare: an array, a function or &object against null */
-CC_PRIVATE VCOLD VNOINLINE void
-expression_null_compare_warn(cc::Context *c, int op, uint32_t x, uint32_t nul)
+VCOLD VNOINLINE void expression_null_compare_warn(cc::Context *c, int op,
+                                                  uint32_t x, uint32_t nul)
 {
     uint32_t n = cc::node_without_implicit(c, x), at = 0;
     const cc::Node *y = cc::node_at(c, n);
@@ -354,8 +363,8 @@ expression_null_compare_warn(cc::Context *c, int op, uint32_t x, uint32_t nul)
 
 /* clang's -Wtautological-constant-out-of-range-compare: a constant the other operand's own type
    (implicit conversions stripped) cannot hold, compared in the comparison's type */
-CC_PRIVATE VCOLD VNOINLINE void
-expression_range_compare_warn(cc::Context *c, uint32_t n, int nk, uint32_t loc)
+VCOLD VNOINLINE void expression_range_compare_warn(cc::Context *c, uint32_t n,
+                                                   int nk, uint32_t loc)
 {
     const cc::Node *x = cc::node_at(c, n);
     int op = x->aux;
@@ -448,9 +457,8 @@ expression_range_compare_warn(cc::Context *c, uint32_t n, int nk, uint32_t loc)
     cc::report_runtime(c, d);
 }
 
-CC_PRIVATE void expression_logical_constant_check(cc::Context *c, int op,
-                                                  uint32_t l, uint32_t r,
-                                                  uint32_t loc)
+void expression_logical_constant_check(cc::Context *c, int op, uint32_t l,
+                                       uint32_t r, uint32_t loc)
 {
     cc::Value v{};
 
@@ -476,9 +484,8 @@ CC_PRIVATE void expression_logical_constant_check(cc::Context *c, int op,
 
 /* -Winteger-overflow: n, a signed integer +, -, * or unary - of constants,
    whose exact value does not fit its type.  Once per expression (AST_NODE_FLAG_OVERFLOW_REPORTED). */
-CC_PRIVATE void expression_overflow_warn(cc::Context *c, int op, uint32_t n,
-                                         uint32_t loc, uint32_t sub0,
-                                         uint32_t sub1)
+void expression_overflow_warn(cc::Context *c, int op, uint32_t n, uint32_t loc,
+                              uint32_t sub0, uint32_t sub1)
 {
     cc::Value a{}, b{};
     I128 v = 0;
@@ -564,8 +571,8 @@ static bool macro_argument_is_assigned(cc::Context *c, uint32_t loc,
 }
 
 /* -Wself-assign: x = x (parentheses and implicit conversions aside), not volatile */
-CC_PRIVATE void expression_self_assign_warn(cc::Context *c, uint32_t l,
-                                            uint32_t r, uint32_t loc)
+void expression_self_assign_warn(cc::Context *c, uint32_t l, uint32_t r,
+                                 uint32_t loc)
 {
     while (cc::node_at(c, r)->op == cc::AstNodeCast && !c->span[r].e &&
            cc::node_at(c, r)->a)
@@ -605,3 +612,5 @@ CC_PRIVATE void expression_self_assign_warn(cc::Context *c, uint32_t l,
 }
 
 } // namespace cc
+
+} // extern "C++"

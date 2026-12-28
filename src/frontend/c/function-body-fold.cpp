@@ -1,5 +1,15 @@
 /* vcc front end: constants and object sizes folded in a function body */
-#include "cc-internal.h"
+module;
+
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -9,8 +19,7 @@ namespace cc
    initializer has the initializer's bound. Labels/cases can bypass an
    initializer; assembly can write operands without an AST_NODE_ASSIGN node. Leave
    those functions unknown until a full control-flow analysis handles them. */
-CC_PRIVATE void function_object_size_locals(cc::Context *c, uint32_t sym0,
-                                            uint32_t node0)
+void function_object_size_locals(cc::Context *c, uint32_t sym0, uint32_t node0)
 {
     for (uint32_t n = node0; n < c->nnode; n++) {
         int op = cc::node_at(c, n)->op;
@@ -150,8 +159,7 @@ static bool function_local_is_constant(cc::Context *c, uint32_t n,
     }
 }
 
-CC_PRIVATE void function_body_fold(cc::Context *c, uint32_t sym0,
-                                   uint32_t node0)
+void function_body_fold(cc::Context *c, uint32_t sym0, uint32_t node0)
 {
     if (!c->o->opt)
         return;
@@ -234,3 +242,5 @@ CC_PRIVATE void function_body_fold(cc::Context *c, uint32_t sym0,
 }
 
 } // namespace cc
+
+} // extern "C++"

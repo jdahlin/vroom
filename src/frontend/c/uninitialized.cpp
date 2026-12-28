@@ -1,10 +1,19 @@
 /* vcc front end: -Wuninitialized and -Wsometimes-uninitialized, a dataflow over the statement tree */
+module;
+
 #include <array>
 #include <bit>
-#include "common/hash-table.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
 #include "common/literal.h"
-#include "cc-internal.h"
-#include "common/span.h"
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -1284,8 +1293,7 @@ static const char *uninitialized_zero_initializer_text(cc::Context *c,
     return " = 0";
 }
 
-CC_PRIVATE void uninitialized_check(cc::Context *c, uint32_t body,
-                                    uint32_t first_label)
+void uninitialized_check(cc::Context *c, uint32_t body, uint32_t first_label)
 {
     cc::UninitializedWalk ww, *w = &ww;
     cc::UninitializedState st = {.u = 0, .i = 0, .live = true}, small[16];
@@ -1419,3 +1427,5 @@ CC_PRIVATE void uninitialized_check(cc::Context *c, uint32_t body,
 }
 
 } // namespace cc
+
+} // extern "C++"

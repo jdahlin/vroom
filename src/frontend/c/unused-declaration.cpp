@@ -1,6 +1,14 @@
 /* vcc front end: warnings for variables, statics and typedefs that were never used */
+module;
+
+#include <stdint.h>
 #include "common/literal.h"
-#include "cc-internal.h"
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -21,7 +29,7 @@ static uint32_t report_hard_error_count(cc::Context *c)
 
 /* -Wunused-variable: a block-scope variable never named (clang's
    ActOnPopScope, in declaration order) */
-CC_PRIVATE void unused_variables_report(cc::Context *c, uint32_t m)
+void unused_variables_report(cc::Context *c, uint32_t m)
 {
     static constexpr const char *const g[] = {"unused", "all", "most", nullptr};
 
@@ -86,7 +94,7 @@ CC_PRIVATE void unused_variables_report(cc::Context *c, uint32_t m)
 
 /* -Wunused-variable, -Wunused-const-variable: a static file-scope variable
    of the main file never named, at its definition (clang's end of TU) */
-CC_PRIVATE void unused_statics_report(cc::Context *c)
+void unused_statics_report(cc::Context *c)
 {
     static constexpr const char *const g[] = {"unused", "all", "most", nullptr};
     static constexpr const char *const gc[] = {"unused-variable", "unused",
@@ -189,7 +197,7 @@ CC_PRIVATE void unused_statics_report(cc::Context *c)
 }
 
 /* -Wunused-local-typedef: a block-scope typedef never named (clang: at the end of the TU) */
-CC_PRIVATE void unused_typedefs_report(cc::Context *c)
+void unused_typedefs_report(cc::Context *c)
 {
     static constexpr const char *const g[] = {"unused-local-typedefs", "unused",
                                               "all", "most", nullptr};
@@ -229,3 +237,5 @@ CC_PRIVATE void unused_typedefs_report(cc::Context *c)
 }
 
 } // namespace cc
+
+} // extern "C++"

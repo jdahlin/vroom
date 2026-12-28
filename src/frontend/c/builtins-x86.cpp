@@ -1,19 +1,23 @@
 /* vcc front end: x86 SSE and pcmpstr builtins in ordinary vector lanes; see builtin-table.c for where a builtin's other facts live */
+module;
+
 #include <array>
-#include "cc-internal.h"
-#include "frontend/c/ast-builder.h"
-#include "frontend/c/cpu-supports.h"
-#include "frontend/wasm-builtins.h"
-#include "frontend/x86-instructions.h"
-#include "common/span.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
 
-CC_PRIVATE uint32_t builtin_x86_addcarry_build(cc::Context *c,
-                                               const cc::Builtin *b,
-                                               const cc::IdList *args,
-                                               uint32_t loc)
+uint32_t builtin_x86_addcarry_build(cc::Context *c, const cc::Builtin *b,
+                                    const cc::IdList *args, uint32_t loc)
 {
     std::array<uint32_t, 4> saved;
     uint32_t pre = 0;
@@ -73,11 +77,9 @@ CC_PRIVATE uint32_t builtin_x86_addcarry_build(cc::Context *c,
 
 /* a builtin of frontend/x86-instructions.h: the node keeps its arguments and
    its row; code generation checks the feature and emits the instruction */
-CC_PRIVATE uint32_t builtin_x86_instruction_build(cc::Context *c,
-                                                  const cc::Builtin *b,
-                                                  cc::IdList *args,
-                                                  cc::AstQualifiedType rt,
-                                                  uint32_t loc)
+uint32_t builtin_x86_instruction_build(cc::Context *c, const cc::Builtin *b,
+                                       cc::IdList *args,
+                                       cc::AstQualifiedType rt, uint32_t loc)
 {
     unsigned row = 0;
     auto count = static_cast<unsigned>(frontend::x86_instructions.size());
@@ -107,9 +109,9 @@ CC_PRIVATE uint32_t builtin_x86_instruction_build(cc::Context *c,
 }
 
 /* a builtin of frontend/wasm-builtins.h: likewise */
-CC_PRIVATE uint32_t builtin_wasm_build(cc::Context *c, const cc::Builtin *b,
-                                       cc::IdList *args,
-                                       cc::AstQualifiedType rt, uint32_t loc)
+uint32_t builtin_wasm_build(cc::Context *c, const cc::Builtin *b,
+                            cc::IdList *args, cc::AstQualifiedType rt,
+                            uint32_t loc)
 {
     const frontend::WasmBuiltin *row = frontend::wasm_builtin_named(b->name);
 
@@ -125,10 +127,8 @@ CC_PRIVATE uint32_t builtin_wasm_build(cc::Context *c, const cc::Builtin *b,
 }
 
 /* __builtin_wasm_test_function_pointer_signature(F), with clang's checks */
-CC_PRIVATE uint32_t builtin_wasm_function_test_build(cc::Context *c,
-                                                     cc::IdList *args,
-                                                     cc::AstQualifiedType rt,
-                                                     uint32_t loc)
+uint32_t builtin_wasm_function_test_build(cc::Context *c, cc::IdList *args,
+                                          cc::AstQualifiedType rt, uint32_t loc)
 {
     if (!pp::target_is_wasm(c->o->target)) {
         cc::report_error(c, loc, "builtin '%s' requires a WebAssembly target",
@@ -165,7 +165,7 @@ CC_PRIVATE uint32_t builtin_wasm_function_test_build(cc::Context *c,
 }
 
 /* a builtin's node nothing after which is reached */
-CC_PRIVATE bool builtin_is_noreturn(const cc::Context *c, const cc::Node *x)
+bool builtin_is_noreturn(const cc::Context *c, const cc::Node *x)
 {
     if (x->aux == cc::CcBuiltinWasm) {
         const uint32_t row = c->lists[x->b + x->c - 1];
@@ -202,8 +202,8 @@ static uint32_t x86_cpu_symbol(cc::Context *c, const char *name,
     return n;
 }
 
-CC_PRIVATE uint32_t builtin_x86_cpu_build(cc::Context *c, const cc::Builtin *b,
-                                          cc::IdList *args, uint32_t loc)
+uint32_t builtin_x86_cpu_build(cc::Context *c, const cc::Builtin *b,
+                               cc::IdList *args, uint32_t loc)
 {
     cc::AstQualifiedType word = cc::type_basic(cc::AstTypeUnsignedInt);
     cc::AstQualifiedType i = cc::type_basic(cc::AstTypeInt);
@@ -267,11 +267,9 @@ CC_PRIVATE uint32_t builtin_x86_cpu_build(cc::Context *c, const cc::Builtin *b,
 
 /* a builtin of frontend/x86-stencil-names.h: as above, its code the
    stencil of its row */
-CC_PRIVATE uint32_t builtin_x86_stencil_build(cc::Context *c,
-                                              const cc::Builtin *b,
-                                              cc::IdList *args,
-                                              cc::AstQualifiedType rt,
-                                              uint32_t loc)
+uint32_t builtin_x86_stencil_build(cc::Context *c, const cc::Builtin *b,
+                                   cc::IdList *args, cc::AstQualifiedType rt,
+                                   uint32_t loc)
 {
     if (!cc::target_is_x86_64(c)) {
         cc::report_error(c, loc, "builtin '%s' requires an x86-64 target",
@@ -296,9 +294,8 @@ CC_PRIVATE uint32_t builtin_x86_stencil_build(cc::Context *c,
    (tools/gen-x86stencils.py, GENERIC), whose row is that of the first
    operand's shape, else a scalar operation per lane; the result is of the
    first operand's type, a reduction's of its element's */
-CC_PRIVATE uint32_t lane_generic_build(cc::Context *c, const char *name,
-                                       const uint32_t *values, uint32_t n,
-                                       uint32_t loc)
+uint32_t lane_generic_build(cc::Context *c, const char *name,
+                            const uint32_t *values, uint32_t n, uint32_t loc)
 {
     cc::IdList args;
     cc::id_list_init(c, &args);
@@ -388,11 +385,9 @@ CC_PRIVATE uint32_t lane_generic_build(cc::Context *c, const char *name,
 
 /* The builtin converts its constant control to char, as Clang does. The final hidden
  * argument identifies the result projection and explicit-length variant. */
-CC_PRIVATE uint32_t builtin_x86_pcmpstr_build(cc::Context *c,
-                                              const cc::Builtin *b,
-                                              cc::IdList *args,
-                                              cc::AstQualifiedType rt,
-                                              uint32_t loc)
+uint32_t builtin_x86_pcmpstr_build(cc::Context *c, const cc::Builtin *b,
+                                   cc::IdList *args, cc::AstQualifiedType rt,
+                                   uint32_t loc)
 {
     bool explicit_length = strstr(b->name, "pcmpestr") != nullptr;
     unsigned count = 0;
@@ -438,10 +433,9 @@ CC_PRIVATE uint32_t builtin_x86_pcmpstr_build(cc::Context *c,
         rt, loc);
 }
 
-CC_PRIVATE uint32_t builtin_x86_simd_build(cc::Context *c, const cc::Builtin *b,
-                                           cc::IdList *args,
-                                           cc::AstQualifiedType rt,
-                                           uint32_t loc)
+uint32_t builtin_x86_simd_build(cc::Context *c, const cc::Builtin *b,
+                                cc::IdList *args, cc::AstQualifiedType rt,
+                                uint32_t loc)
 {
     const char *name = b->name + sizeof("__builtin_ia32_") - 1;
     {
@@ -561,3 +555,5 @@ CC_PRIVATE uint32_t builtin_x86_simd_build(cc::Context *c, const cc::Builtin *b,
 }
 
 } // namespace cc
+
+} // extern "C++"

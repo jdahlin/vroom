@@ -1,7 +1,17 @@
 /* vcc front end: #pragma weak and #pragma redefine_extname, pending names and aliases */
+module;
+
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 #include "common/literal.h"
-#include "cc-internal.h"
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -128,8 +138,8 @@ static void pragma_extname_apply(cc::Context *c, cc::Sym *y, uint32_t name)
 
 /* s .. e: the text after "weak" or "redefine_extname"; base: the directive's
    text, at loc + 1 */
-CC_PRIVATE void pragma_weak_parse(cc::Context *c, const char *s, const char *e,
-                                  const char *base, uint32_t loc, bool renames)
+void pragma_weak_parse(cc::Context *c, const char *s, const char *e,
+                       const char *base, uint32_t loc, bool renames)
 {
     uint32_t name = 0, target = 0, nl = 0, k = 0;
     const char *kind = "weak";
@@ -211,7 +221,7 @@ CC_PRIVATE void pragma_weak_parse(cc::Context *c, const char *s, const char *e,
 }
 
 /* s was just declared: the pragmas waiting for it */
-CC_PRIVATE void pragma_weak_declared(cc::Context *c, uint32_t s)
+void pragma_weak_declared(cc::Context *c, uint32_t s)
 {
     cc::Sym *y = &c->syms[s];
 
@@ -242,7 +252,7 @@ CC_PRIVATE void pragma_weak_declared(cc::Context *c, uint32_t s)
 }
 
 /* the end of the TU: never declared, or an alias of nothing */
-CC_PRIVATE void pragma_weak_finish(cc::Context *c)
+void pragma_weak_finish(cc::Context *c)
 {
     int st = diag::warning_state(pp::diagnostics(c->p), "", true, nullptr);
 
@@ -283,3 +293,5 @@ CC_PRIVATE void pragma_weak_finish(cc::Context *c)
 }
 
 } // namespace cc
+
+} // extern "C++"

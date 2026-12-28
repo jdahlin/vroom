@@ -1,13 +1,17 @@
 /* vcc front end: declaration specifiers, tags and typeof */
-#include "common/int128.h"
-#include <algorithm>
-#include "common/keep-extremum.h"
-#include <bit>
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 #include "common/attributes.h"
 #include "common/literal.h"
-#include <ctype.h>
 
-#include "cc-internal.h"
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -24,8 +28,9 @@ static bool token_kind_is_qualifier(int k)
 /* an identifier where a type name must be: clang's "unknown type name" (with typo
    correction among the typedefs and the type keywords), then on as if it were the
    correction (or int); a keyword is parsed as written so (allow_sc: storage classes) */
-CC_PRIVATE void declaration_specifiers_unknown_type_report(
-    cc::Context *c, cc::DeclarationSpecifiers *ds, bool allow_sc)
+void declaration_specifiers_unknown_type_report(cc::Context *c,
+                                                cc::DeclarationSpecifiers *ds,
+                                                bool allow_sc)
 {
     bool ud = c->undecl_ty;
     uint32_t kw = 0, loc = cc::tok(c)->loc, s = 0;
@@ -55,7 +60,7 @@ CC_PRIVATE void declaration_specifiers_unknown_type_report(
     ds->invalid = !s;
 }
 
-CC_PRIVATE bool token_is_type_start(cc::Context *c, const pp::Ptok *t)
+bool token_is_type_start(cc::Context *c, const pp::Ptok *t)
 {
     if (t->kind != lex::LexTokenIdentifier)
         return false;
@@ -65,7 +70,7 @@ CC_PRIVATE bool token_is_type_start(cc::Context *c, const pp::Ptok *t)
     return cc::symbol_is_typedef_identifier(c, t->id);
 }
 
-CC_PRIVATE bool token_is_declaration_start(cc::Context *c, const pp::Ptok *t)
+bool token_is_declaration_start(cc::Context *c, const pp::Ptok *t)
 {
     if (t->kind != lex::LexTokenIdentifier)
         return false;
@@ -75,8 +80,7 @@ CC_PRIVATE bool token_is_declaration_start(cc::Context *c, const pp::Ptok *t)
     return cc::symbol_is_typedef_identifier(c, t->id);
 }
 
-CC_PRIVATE uint32_t tag_new(cc::Context *c, int kind, uint32_t name,
-                            uint32_t loc)
+uint32_t tag_new(cc::Context *c, int kind, uint32_t name, uint32_t loc)
 {
     uint32_t ti = c->types.ntag++, t = 0;
     cc::Tag *r = &c->types.tags[ti];
@@ -537,10 +541,10 @@ static VNOINLINE VCOLD void
 declaration_specifiers_tag_semicolon_recover(cc::Context *c, int kind)
 {
     uint32_t e = 0;
-    if (c->prevflags & pp::PpTokenFlagFromMacro) {
+    if (c->previous.flags & pp::PpTokenFlagFromMacro) {
         e = cc::tok(c)->loc;
     } else {
-        e = pp::token_end_find(c->p, c->prevloc);
+        e = pp::token_end_find(c->p, c->previous.loc);
     }
     diag::Fixit fx = {
         .b = e,
@@ -559,7 +563,7 @@ declaration_specifiers_tag_semicolon_recover(cc::Context *c, int kind)
         selected = "struct";
     }
     cc::report(c, "error", e, nullptr, 0, &fx,
-               !(c->prevflags & pp::PpTokenFlagFromMacro),
+               !(c->previous.flags & pp::PpTokenFlagFromMacro),
                "expected ';' after %s", selected);
     cc::token_peek(c, 0);
     if (c->ntk >= 4)
@@ -680,9 +684,8 @@ declaration_specifiers_implicit_int_error(cc::Context *c)
             "not support implicit int [-Wimplicit-int]");
 }
 
-CC_PRIVATE bool declaration_specifiers_parse(cc::Context *c,
-                                             cc::DeclarationSpecifiers *ds,
-                                             bool allow_sc)
+bool declaration_specifiers_parse(cc::Context *c, cc::DeclarationSpecifiers *ds,
+                                  bool allow_sc)
 {
     int nlong = 0, sgn = 0, base = 0, q = 0;
     unsigned bitwidth = 0;
@@ -1270,3 +1273,5 @@ done:
 }
 
 } // namespace cc
+
+} // extern "C++"

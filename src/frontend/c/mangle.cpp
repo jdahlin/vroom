@@ -1,8 +1,17 @@
 /* vcc front end: overloadable: Itanium mangling as clang does it for C */
+module;
+
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 #include "common/literal.h"
-#include "cc-internal.h"
-#include "frontend/itanium/writer.h"
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -208,7 +217,7 @@ static uint32_t mangle_overload(cc::Context *c, uint32_t s)
 }
 
 /* give an overloadable function its mangled name (unless it has an asm label) */
-CC_PRIVATE void mangle_overload_name_set(cc::Context *c, uint32_t s)
+void mangle_overload_name_set(cc::Context *c, uint32_t s)
 {
     cc::Sym *y = &c->syms[s];
     Attrs a{};
@@ -222,3 +231,5 @@ CC_PRIVATE void mangle_overload_name_set(cc::Context *c, uint32_t s)
 }
 
 } // namespace cc
+
+} // extern "C++"

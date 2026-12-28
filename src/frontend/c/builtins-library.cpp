@@ -1,15 +1,24 @@
 /* vcc front end: builtins that are a library call in disguise (strncmp, narrowed and fast math, fabs/copysign); see builtin-table.c for where a builtin's other facts live */
+module;
+
 #include <array>
-#include "cc-internal.h"
-#include "frontend/c/ast-builder.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
 
 /* A zero bound reads neither string, but all argument expressions still run. */
-CC_PRIVATE uint32_t builtin_strncmp_zero_fold(cc::Context *c,
-                                              const cc::IdList *args,
-                                              uint32_t loc)
+uint32_t builtin_strncmp_zero_fold(cc::Context *c, const cc::IdList *args,
+                                   uint32_t loc)
 {
     cc::Value cv{};
 
@@ -25,9 +34,8 @@ CC_PRIVATE uint32_t builtin_strncmp_zero_fold(cc::Context *c,
 
 /* Rounding a value promoted from float has an exact float result. Unlike
  * transcendental functions, narrowing these operations cannot double-round. */
-CC_PRIVATE uint32_t builtin_narrow_math_build(cc::Context *c, const char *name,
-                                              size_t len, uint32_t arg,
-                                              uint32_t loc)
+uint32_t builtin_narrow_math_build(cc::Context *c, const char *name, size_t len,
+                                   uint32_t arg, uint32_t loc)
 {
     if (!c->o->opt || cc::node_at(c, arg)->op != cc::AstNodeCast ||
         cc::node_at(c, arg)->aux != cc::AstCastFloatToFloat ||
@@ -70,9 +78,9 @@ CC_PRIVATE uint32_t builtin_narrow_math_build(cc::Context *c, const char *name,
 
 /* fabs/copysign are representation operations: integer masks preserve both
  * signaling NaNs and signed zero. Anonymous locals evaluate each operand once. */
-CC_PRIVATE uint32_t builtin_fp_sign_build(cc::Context *c, const char *name,
-                                          size_t len, cc::AstQualifiedType ft,
-                                          const cc::IdList *args, uint32_t loc)
+uint32_t builtin_fp_sign_build(cc::Context *c, const char *name, size_t len,
+                               cc::AstQualifiedType ft, const cc::IdList *args,
+                               uint32_t loc)
 {
     bool copy = (len == 8 && !memcmp(name, "copysign", 8)) ||
                 (len == 9 && (!memcmp(name, "copysignf", 9) ||
@@ -195,10 +203,9 @@ CC_PRIVATE uint32_t builtin_fp_sign_build(cc::Context *c, const char *name,
 /* Full fast-math permits roots and short multiplication chains without
  * errno or strict rounding/exception preservation. Library identity is checked
  * by the caller; builtin spelling is an explicit request for these semantics. */
-CC_PRIVATE uint32_t builtin_fast_math_build(cc::Context *c, const char *name,
-                                            size_t len, cc::AstQualifiedType ft,
-                                            const cc::IdList *args,
-                                            uint32_t loc)
+uint32_t builtin_fast_math_build(cc::Context *c, const char *name, size_t len,
+                                 cc::AstQualifiedType ft,
+                                 const cc::IdList *args, uint32_t loc)
 {
     if (!c->o->fast_math ||
         (!cc::target_is_x86_64(c) && c->o->target != pp::PpLinuxAarch64))
@@ -293,13 +300,13 @@ CC_PRIVATE uint32_t builtin_fast_math_build(cc::Context *c, const char *name,
     return result;
 }
 
-CC_PRIVATE bool is_microsoft_alloca(const cc::Context *c, uint32_t id)
+bool is_microsoft_alloca(const cc::Context *c, uint32_t id)
 {
     return c->o->ms_extensions && cc::identifier_length(id) == 7 &&
            !memcmp(cc::identifier_string(id), "_alloca", 7);
 }
 
-CC_PRIVATE bool has_type_of_alloca(cc::Context *c, cc::AstQualifiedType t)
+bool has_type_of_alloca(cc::Context *c, cc::AstQualifiedType t)
 {
     const cc::Builtin *b =
         cc::builtin_lookup(port::intern_cstr("__builtin_alloca"));
@@ -310,11 +317,9 @@ CC_PRIVATE bool has_type_of_alloca(cc::Context *c, cc::AstQualifiedType t)
 /* a library function (name[0..length), its arguments converted, returning
    `result`) written as the builtin the front end already computes or as
    another library call, as clang does; 0 if it is not one */
-CC_PRIVATE uint32_t library_forward_build(cc::Context *c, const char *name,
-                                          size_t length,
-                                          cc::AstQualifiedType result,
-                                          const uint32_t *args, uint32_t n,
-                                          uint32_t loc)
+uint32_t library_forward_build(cc::Context *c, const char *name, size_t length,
+                               cc::AstQualifiedType result,
+                               const uint32_t *args, uint32_t n, uint32_t loc)
 {
     /* the arguments' kinds: p pointer, z integer, x _Complex;
        literal: only where every pointer argument is a string literal */
@@ -436,3 +441,5 @@ CC_PRIVATE uint32_t library_forward_build(cc::Context *c, const char *name,
 }
 
 } // namespace cc
+
+} // extern "C++"

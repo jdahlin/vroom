@@ -1,8 +1,20 @@
 /* vcc front end: the errors and warnings of implicit conversions, in clang's words */
+module;
+
+#include <math.h>
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include "common/literal.h"
-#include "cc-internal.h"
-#include "common/span.h"
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -10,8 +22,8 @@ namespace cc
 static void conversion_parameter_note(cc::Context *c);
 
 /* clang's message for a value of type from that cannot become to */
-CC_PRIVATE void conversion_invalid_report(cc::Context *c, uint32_t n,
-                                          cc::AstQualifiedType to)
+void conversion_invalid_report(cc::Context *c, uint32_t n,
+                               cc::AstQualifiedType to)
 {
     diag::Span r = cc::node_range(c, n);
     const char *f = cc::tyname(c, cc::node_at(c, n)->ty),
@@ -345,8 +357,7 @@ static void conversion_qualifiers_discarded_report(cc::Context *c, uint32_t n,
 }
 
 /* clang's implicit-conversion errors (int-conversion, incompatible pointer types) */
-CC_PRIVATE uint32_t conversion_check(cc::Context *c, uint32_t n,
-                                     cc::AstQualifiedType to)
+uint32_t conversion_check(cc::Context *c, uint32_t n, cc::AstQualifiedType to)
 {
     cc::AstQualifiedType from = cc::node_at(c, n)->ty;
 
@@ -604,8 +615,8 @@ static bool conversion_object_size_is_unknown(cc::Context *c, uint32_t n,
     }
 }
 
-CC_PRIVATE void conversion_constant_check(cc::Context *c, uint32_t n,
-                                          cc::AstQualifiedType to)
+void conversion_constant_check(cc::Context *c, uint32_t n,
+                               cc::AstQualifiedType to)
 {
     cc::AstQualifiedType from = cc::node_at(c, n)->ty;
     cc::Value cv{};
@@ -768,9 +779,8 @@ CC_PRIVATE void conversion_constant_check(cc::Context *c, uint32_t n,
 
 /* -Wbitfield-constant-conversion: constant v stored in bit-field f; at the
    operator op (an assignment), or at v (0: an initializer) */
-CC_PRIVATE void conversion_bitfield_constant_check(cc::Context *c,
-                                                   const cc::Field *f,
-                                                   uint32_t v, uint32_t op)
+void conversion_bitfield_constant_check(cc::Context *c, const cc::Field *f,
+                                        uint32_t v, uint32_t op)
 {
     static constexpr const char *const g[] = {"bitfield-constant-conversion",
                                               "constant-conversion",
@@ -839,7 +849,7 @@ CC_PRIVATE void conversion_bitfield_constant_check(cc::Context *c,
 }
 
 /* clang spells the array type of this warning without the space: 'int[4]' */
-CC_PRIVATE const char *type_array_name(cc::Context *c, cc::AstQualifiedType t)
+const char *type_array_name(cc::Context *c, cc::AstQualifiedType t)
 {
     const char *s = cc::tyname(c, t), *sp = strstr(s, " [");
     char *o = nullptr;
@@ -854,12 +864,12 @@ CC_PRIVATE const char *type_array_name(cc::Context *c, cc::AstQualifiedType t)
 
 /* clang's DiagRuntimeBehavior: nothing in unevaluated operands and constant expressions, and in a
    function nothing in code its CFG finds unreachable (at file scope a dead ?: branch still warns) */
-CC_PRIVATE bool report_runtime_is_quiet(const cc::Context *c)
+bool report_runtime_is_quiet(const cc::Context *c)
 {
     return c->unevaluated || c->cexpr || (c->dead && c->fn);
 }
 
-CC_PRIVATE void format_i128(char *b, size_t n, I128 v)
+void format_i128(char *b, size_t n, I128 v)
 {
     char t[48];
     int k = 0;
@@ -889,8 +899,7 @@ CC_PRIVATE void format_i128(char *b, size_t n, I128 v)
 }
 
 /* plain 'char' in a range help: its sign is the target's, so the warning may be one target's only */
-CC_PRIVATE const char *conversion_char_signedness(cc::Context *c,
-                                                  cc::AstQualifiedType t)
+const char *conversion_char_signedness(cc::Context *c, cc::AstQualifiedType t)
 {
     if (cc::type_kind(c, t) != cc::AstTypeChar)
         return "";
@@ -903,3 +912,5 @@ CC_PRIVATE const char *conversion_char_signedness(cc::Context *c,
 }
 
 } // namespace cc
+
+} // extern "C++"

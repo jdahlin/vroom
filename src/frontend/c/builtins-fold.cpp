@@ -1,9 +1,15 @@
 /* vcc front end: constant folding of builtins (cc_builtin_classify_type, cc_builtin_fold); see builtin-table.c for where a builtin's other facts live */
-#include "cc-internal.h"
-#include "frontend/builtin-fold.h"
-#include <algorithm>
-#include "common/keep-extremum.h"
+module;
+
 #include <limits>
+#include <stdint.h>
+#include <string.h>
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -94,7 +100,7 @@ static int builtin_integer_operation(unsigned id)
  * call that folds is a constant bound, as in clang (which folds a bound
  * that is not an integer constant expression and says it is an extension).
  */
-CC_PRIVATE bool builtin_is_pure(unsigned id)
+bool builtin_is_pure(unsigned id)
 {
     if (cc::builtin_integer_operation(id) != VfoldNone)
         return true;
@@ -125,7 +131,7 @@ CC_PRIVATE bool builtin_is_pure(unsigned id)
     }
 }
 
-CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
+bool builtin_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
 {
     const uint32_t *arg = &c->lists[x->b];
     cc::Value a{};
@@ -458,3 +464,5 @@ CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
 }
 
 } // namespace cc
+
+} // extern "C++"

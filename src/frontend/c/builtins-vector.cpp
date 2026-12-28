@@ -1,11 +1,19 @@
 /* vcc front end: shuffle, convertvector, lane builtins and elementwise abs; see builtin-table.c for where a builtin's other facts live */
-#include "common/nonzero-or.h"
-#include <bit>
-#include <array>
-#include "cc-internal.h"
-#include "common/span.h"
-#include "frontend/wasm-builtins.h"
+module;
+
 #include <math.h>
+#include <array>
+#include <bit>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -120,8 +128,7 @@ static uint32_t builtin_vector_mask_shuffle(cc::Context *c, uint32_t a,
  * __builtin_convertvector(v, T): each lane converted to T's lane type.
  * Both lowered lane by lane in arch/<cpu>/codegen.
  */
-CC_PRIVATE uint32_t builtin_vector_build(cc::Context *c, bool shuffle,
-                                         uint32_t loc)
+uint32_t builtin_vector_build(cc::Context *c, bool shuffle, uint32_t loc)
 {
     cc::IdList args;
     uint32_t a = 0, b = 0;
@@ -216,9 +223,8 @@ CC_PRIVATE uint32_t builtin_vector_build(cc::Context *c, bool shuffle,
 
 /* SSE operations expressed in ordinary vector lanes, preserving argument
  * evaluation and the instruction's second-operand choice for NaNs and ties. */
-CC_PRIVATE uint32_t builtin_vector_lane(cc::Context *c, uint32_t v,
-                                        cc::AstQualifiedType et, unsigned i,
-                                        uint32_t loc)
+uint32_t builtin_vector_lane(cc::Context *c, uint32_t v,
+                             cc::AstQualifiedType et, unsigned i, uint32_t loc)
 {
     uint32_t p =
         cc::cast_insert(c, cc::node_rvalue(c, v), cc::type_pointer(c, et),
@@ -307,7 +313,7 @@ static uint32_t builtin_elementwise_abs_lane(cc::Context *c, uint32_t a,
  * check includes volatile/atomic reads and respects short-circuiting, while
  * leaving genuinely constant arguments free of synthetic comma expressions
  * (which would make a C23 constexpr initializer nonconstant). */
-CC_PRIVATE bool builtin_has_effects(cc::Context *c, uint32_t n, bool load)
+bool builtin_has_effects(cc::Context *c, uint32_t n, bool load)
 {
     if (!n)
         return false;
@@ -399,7 +405,7 @@ CC_PRIVATE bool builtin_has_effects(cc::Context *c, uint32_t n, bool load)
     }
 }
 
-CC_PRIVATE uint32_t vector_abs(cc::Context *c, uint32_t arg, uint32_t loc)
+uint32_t vector_abs(cc::Context *c, uint32_t arg, uint32_t loc)
 {
     cc::AstQualifiedType t = cc::ast_type_unqualified(cc::node_at(c, arg)->ty),
                          et = cc::type_is_vector(c, t) ? cc::type_at(c, t)->base
@@ -476,9 +482,8 @@ CC_PRIVATE uint32_t vector_abs(cc::Context *c, uint32_t arg, uint32_t loc)
     return cc::lowering_sequence(c, pre, result);
 }
 
-CC_PRIVATE uint32_t builtin_elementwise_abs_build(cc::Context *c,
-                                                  const cc::Builtin *b,
-                                                  uint32_t loc)
+uint32_t builtin_elementwise_abs_build(cc::Context *c, const cc::Builtin *b,
+                                       uint32_t loc)
 {
     cc::IdList args;
     cc::builtin_arguments_parse(c, &args);
@@ -532,8 +537,8 @@ static uint32_t vector_x86_operator(cc::Context *c, const X86LaneOperation &of,
  * b ^ ((a ^ b) & (a < b)) with the comparison's -1 / 0 lanes as the mask;
  * both operands are evaluated once (floating-point lanes, whose NaN rules
  * minnum has, and scalars are not done). */
-CC_PRIVATE uint32_t vector_minmax(cc::Context *c, bool max, uint32_t a,
-                                  uint32_t b, uint32_t loc)
+uint32_t vector_minmax(cc::Context *c, bool max, uint32_t a, uint32_t b,
+                       uint32_t loc)
 {
     {
         /* scalars of one integer type: in their own type, unpromoted */
@@ -606,8 +611,7 @@ CC_PRIVATE uint32_t vector_minmax(cc::Context *c, bool max, uint32_t a,
 
 /* __builtin_reduce_{add,max,min,and,or,xor}(v): horizontal reduction across
  * the lanes of an integer vector, op = 0..5. */
-CC_PRIVATE uint32_t vector_reduce(cc::Context *c, int op, uint32_t arg,
-                                  uint32_t loc)
+uint32_t vector_reduce(cc::Context *c, int op, uint32_t arg, uint32_t loc)
 {
     arg = cc::node_rvalue(c, arg);
     cc::AstQualifiedType vt = cc::ast_type_unqualified(cc::node_at(c, arg)->ty);
@@ -674,9 +678,8 @@ CC_PRIVATE uint32_t vector_reduce(cc::Context *c, int op, uint32_t arg,
     return cc::lowering_sequence(c, seq, cc::node_rvalue(c, acc));
 }
 
-CC_PRIVATE uint32_t builtin_elementwise_minmax_build(cc::Context *c,
-                                                     const cc::Builtin *b,
-                                                     uint32_t loc)
+uint32_t builtin_elementwise_minmax_build(cc::Context *c, const cc::Builtin *b,
+                                          uint32_t loc)
 {
     cc::IdList args;
     cc::builtin_arguments_parse(c, &args);
@@ -708,9 +711,9 @@ CC_PRIVATE uint32_t builtin_elementwise_minmax_build(cc::Context *c,
 
 /* WebAssembly's instruction for lanes of 8 or 16 bits of the 16-byte vectors
    `values`: the row of wasm_builtins that begins with `name`; 0: none */
-CC_PRIVATE uint32_t vector_wasm_operator(cc::Context *c, const char *name,
-                                         const uint32_t *values, uint32_t n,
-                                         cc::AstQualifiedType vt, uint32_t loc)
+uint32_t vector_wasm_operator(cc::Context *c, const char *name,
+                              const uint32_t *values, uint32_t n,
+                              cc::AstQualifiedType vt, uint32_t loc)
 {
     if (!pp::target_is_wasm(c->o->target) ||
         !(c->o->wasm_features & ::wasm::FeatureSimd128) ||
@@ -930,8 +933,8 @@ static uint32_t scalar_elementwise(cc::Context *c, int what, uint32_t a,
  * type: the result clamped to the element's range, by vector operations
  * only.  Unsigned: a + b | (r < a), a - b & (a >= b); signed: the lanes
  * whose sign overflowed take INT_MAX or INT_MIN by a's sign. */
-CC_PRIVATE uint32_t vector_saturate(cc::Context *c, bool sub, uint32_t a,
-                                    uint32_t b, uint32_t loc)
+uint32_t vector_saturate(cc::Context *c, bool sub, uint32_t a, uint32_t b,
+                         uint32_t loc)
 {
     {
         /* scalars of one integer type: in their own type, unpromoted */
@@ -1073,10 +1076,9 @@ static bool x86_constant(cc::Context *c, uint32_t n, const char *name,
 /* the SSE2 builtins that are shuffles, shifts and conversions: ordinary
  * vector operations (a shuffle, a shift by a splat, a converted vector), so
  * that code generation picks the instructions; true when name is one */
-CC_PRIVATE bool builtin_x86_sse2_build(cc::Context *c, const char *name,
-                                       cc::IdList *args,
-                                       cc::AstQualifiedType rt, uint32_t loc,
-                                       uint32_t *out)
+bool builtin_x86_sse2_build(cc::Context *c, const char *name, cc::IdList *args,
+                            cc::AstQualifiedType rt, uint32_t loc,
+                            uint32_t *out)
 {
     cc::AstQualifiedType bytes =
         cc::type_vector(c, cc::type_basic(cc::AstTypeChar), 16);
@@ -1358,3 +1360,5 @@ CC_PRIVATE bool builtin_x86_sse2_build(cc::Context *c, const char *name,
 }
 
 } // namespace cc
+
+} // extern "C++"

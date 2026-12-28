@@ -1,6 +1,14 @@
 /* vcc front end: popcount, clz and ctz (the generic forms) lowered to ordinary code; see builtin-table.c for where a builtin's other facts live */
+module;
+
 #include <bit>
-#include "cc-internal.h"
+#include <stdint.h>
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -36,9 +44,8 @@ static uint32_t builtin_bit_count_fixed(cc::Context *c, int id, uint32_t x,
 
 /* A compact limb loop keeps the AST independent of the integer precision.
  * Explicit declarations preserve operand snapshots across loop iterations. */
-CC_PRIVATE uint32_t lowering_local_new(cc::Context *c, cc::IdList *body,
-                                       cc::AstQualifiedType t, uint32_t init,
-                                       uint32_t loc)
+uint32_t lowering_local_new(cc::Context *c, cc::IdList *body,
+                            cc::AstQualifiedType t, uint32_t init, uint32_t loc)
 {
     uint32_t sym = cc::symbol_new(c, cc::AstSymbolVariable, 0, t, loc);
     c->syms[sym].sc = cc::AstStorageAuto;
@@ -52,16 +59,16 @@ CC_PRIVATE uint32_t lowering_local_new(cc::Context *c, cc::IdList *body,
     return var;
 }
 
-CC_PRIVATE void lowering_statement_append(cc::Context *c, cc::IdList *body,
-                                          uint32_t n, uint32_t loc)
+void lowering_statement_append(cc::Context *c, cc::IdList *body, uint32_t n,
+                               uint32_t loc)
 {
     cc::id_list_append(
         body, cc::statement_new(c, cc::AstNodeExpression, loc, n, 0, 0));
 }
 
-CC_PRIVATE uint32_t builtin_bit_count_bitint(cc::Context *c, int id, uint32_t x,
-                                             uint32_t fallback, unsigned bits,
-                                             uint32_t loc)
+uint32_t builtin_bit_count_bitint(cc::Context *c, int id, uint32_t x,
+                                  uint32_t fallback, unsigned bits,
+                                  uint32_t loc)
 {
     cc::Value cv{};
     unsigned limbs = (bits + 63) / 64;
@@ -228,8 +235,7 @@ CC_PRIVATE uint32_t builtin_bit_count_bitint(cc::Context *c, int id, uint32_t x,
 /* Generic bit counts use the operand's precision, without integer promotion.
  * Save effectful operands before selecting a half or the zero fallback; both
  * arguments to a builtin call are evaluated even when the fallback is unused. */
-CC_PRIVATE uint32_t builtin_bit_count_generic(cc::Context *c, int id,
-                                              uint32_t loc)
+uint32_t builtin_bit_count_generic(cc::Context *c, int id, uint32_t loc)
 {
     cc::IdList args;
     uint32_t x = 0, fb = 0;
@@ -273,8 +279,8 @@ CC_PRIVATE uint32_t builtin_bit_count_generic(cc::Context *c, int id,
 
 /* the generic bit count of x (an unsigned integer, decayed), fb its value for 0 (0: none; an int), from
    nodes: C's builtin call above, C++'s */
-CC_PRIVATE uint32_t builtin_bit_count_lower(cc::Context *c, int id, uint32_t x,
-                                            uint32_t fb, uint32_t loc)
+uint32_t builtin_bit_count_lower(cc::Context *c, int id, uint32_t x,
+                                 uint32_t fb, uint32_t loc)
 {
     cc::AstQualifiedType xt = cc::ast_type_unqualified(cc::node_at(c, x)->ty);
     unsigned bits = cc::type_kind(c, xt) == cc::AstTypeBool
@@ -368,8 +374,8 @@ CC_PRIVATE uint32_t builtin_bit_count_lower(cc::Context *c, int id, uint32_t x,
 /* Generic rotations preserve the first operand's type and evaluate each
  * operand once. Normalize the count before narrowing it: the caller may pass
  * a 64/128-bit count even when rotating a small integer. */
-CC_PRIVATE uint32_t builtin_rotate_build(cc::Context *c, const cc::Builtin *b,
-                                         uint32_t loc)
+uint32_t builtin_rotate_build(cc::Context *c, const cc::Builtin *b,
+                              uint32_t loc)
 {
     cc::IdList args;
     uint32_t prex = 0, precount = 0, pren = 0;
@@ -449,3 +455,5 @@ CC_PRIVATE uint32_t builtin_rotate_build(cc::Context *c, const cc::Builtin *b,
 }
 
 } // namespace cc
+
+} // extern "C++"

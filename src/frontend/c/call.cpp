@@ -1,7 +1,18 @@
 /* vcc front end: function calls: argument checks, overload choice at the call, rewrites of library calls */
+module;
+
+#include <math.h>
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 #include "common/attributes.h"
-#include "cc-internal.h"
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -19,7 +30,7 @@ static void call_nonnull_check(cc::Context *c, uint32_t fs,
         all = 0;
     }
     uint32_t call_end =
-        c->prevloc; /* ')': where clang points for a plain nonnull */
+        c->previous.loc; /* ')': where clang points for a plain nonnull */
     const cc::Ctype *f = cc::type_at(c, ft);
 
     if (!all && !y->psyms)
@@ -62,7 +73,7 @@ static void call_nonnull_check(cc::Context *c, uint32_t fs,
     }
 }
 
-CC_PRIVATE VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
+VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
 {
     uint32_t callee = 0;
     cc::IdList args{};
@@ -161,14 +172,14 @@ CC_PRIVATE VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
                 p1 = 0;
             if (args.size() < f->n) {
                 if (p1)
-                    cc::report(c, "error", c->prevloc, &cr, 1, nullptr, 0,
+                    cc::report(c, "error", c->previous.loc, &cr, 1, nullptr, 0,
                                "too few arguments to function call, single "
                                "argument '%.*s' was not specified",
                                cc::identifier_length(c->syms[p1].name),
                                cc::identifier_string(c->syms[p1].name));
                 else
                     cc::report(
-                        c, "error", c->prevloc, &cr, 1, nullptr, 0,
+                        c, "error", c->previous.loc, &cr, 1, nullptr, 0,
                         "too few arguments to function call, %sexpected %u, "
                         "have %u",
                         v, f->n, args.size());
@@ -467,3 +478,5 @@ CC_PRIVATE VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
 }
 
 } // namespace cc
+
+} // extern "C++"

@@ -1,8 +1,17 @@
 /* vcc front end: the record layout self-check (-fdump-record-layouts) that clang verifies */
+module;
+
 #include <array>
-#include "cc-internal.h"
-#include "common/span.h"
-#include "port/file.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -25,10 +34,6 @@ static bool x86_header_builtin(cc::Context *c, uint32_t name)
             return true;
     return false;
 }
-} // namespace cc
-#include "common/buffer.h"
-namespace cc
-{
 
 /* ---------------- layout checks (clang verifies them) ---------------- */
 
@@ -59,7 +64,7 @@ static void layout_check_fields(cc::Context *c, common::Buffer *o,
     }
 }
 
-CC_PRIVATE void layout_check(cc::Context *c)
+void layout_check(cc::Context *c)
 {
     common::Buffer o = {};
     std::array<char, 512> rn;
@@ -185,3 +190,5 @@ CC_PRIVATE void layout_check(cc::Context *c)
 }
 
 } // namespace cc
+
+} // extern "C++"

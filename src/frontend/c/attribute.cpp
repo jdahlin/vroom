@@ -1,19 +1,27 @@
 /* vcc front end: attribute tables, parsing, merging, typo correction and asm labels */
-#include "common/indexed-table.h"
-#include "common/int128.h"
+module;
+
 #include <algorithm>
-#include "common/keep-extremum.h"
+#include <array>
 #include <atomic>
 #include <bit>
-#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <string_view>
 #include "common/attributes.h"
-#include "cc-internal.h"
 #include "attrnames.h"
 #include "attrnames-x86.h"
 #include "attrnames-win64.h"
 #include "attrnames-wasm.h"
-#include <string_view>
-#include "frontend/c/ast-builder.h"
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -174,7 +182,7 @@ static constexpr auto attribute_names =
 
 static std::array<uint32_t *, CC_DIRECTORY_COUNT> attribute_directory;
 
-CC_PRIVATE void attribute_table_init()
+void attribute_table_init()
 {
     static bool done;
 
@@ -220,7 +228,7 @@ static int attribute_lookup(uint32_t id)
     return 0;
 }
 
-CC_PRIVATE uint32_t token_skip_balanced(cc::Context *c)
+uint32_t token_skip_balanced(cc::Context *c)
 {
     int depth = 0;
     uint32_t last = 0;
@@ -245,7 +253,7 @@ CC_PRIVATE uint32_t token_skip_balanced(cc::Context *c)
 
 /* a string literal argument; attr: the attribute's name (0: none).  On an error the
    argument is skipped up to its ')', so the caller's cc_token_expect() does not report again */
-CC_PRIVATE uint32_t attribute_string_parse(cc::Context *c, uint32_t attr)
+uint32_t attribute_string_parse(cc::Context *c, uint32_t attr)
 {
     uint32_t n = 0;
 
@@ -274,7 +282,7 @@ CC_PRIVATE uint32_t attribute_string_parse(cc::Context *c, uint32_t attr)
     return cc::node_at(c, n)->a + 1;
 }
 
-CC_PRIVATE int attribute_mode_kind(cc::Context *c, uint32_t id, bool sgn)
+int attribute_mode_kind(cc::Context *c, uint32_t id, bool sgn)
 {
     int l = 0;
     const char *s = cc::identifier_name(id, &l);
@@ -514,7 +522,7 @@ static const char *attribute_name_correction(cc::Context *c, int scope,
 }
 
 /* GNU __attribute__((...)) and C23 [[...]] (gnu::name is the GNU attribute) */
-VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
+VNOINLINE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
 {
     for (;;) {
         bool std = cc::token_at_standard_attribute(c);
@@ -1215,7 +1223,7 @@ static_assert(offsetof(Attrs, packed) % sizeof(uint32_t) == 0 &&
                   offsetof(Attrs, unavail) == offsetof(Attrs, pure) + 1,
               "attrs layout");
 
-CC_PRIVATE void attribute_merge(Attrs *to, const Attrs *from)
+void attribute_merge(Attrs *to, const Attrs *from)
 {
     if (cc::attribute_is_empty(from))
         return;
@@ -1296,7 +1304,7 @@ CC_PRIVATE void attribute_merge(Attrs *to, const Attrs *from)
 
 /* GNU asm("label") after a declarator: the location of the label's string,
    0 none */
-CC_PRIVATE uint32_t asm_label_parse(cc::Context *c, Attrs *a)
+uint32_t asm_label_parse(cc::Context *c, Attrs *a)
 {
     int kw = cc::token_keyword(cc::tok(c));
 
@@ -1323,3 +1331,5 @@ CC_PRIVATE uint32_t asm_label_parse(cc::Context *c, Attrs *a)
 }
 
 } // namespace cc
+
+} // extern "C++"

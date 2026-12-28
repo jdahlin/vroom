@@ -1,6 +1,15 @@
 /* vcc front end: can a function body fall off its end (clang's CheckFallThrough, -Wreturn-type, -Winvalid-noreturn) */
-#include "cc-internal.h"
-#include "common/span.h"
+module;
+
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -13,7 +22,7 @@ namespace cc
  */
 
 /* a condition: 1 constant true, 0 constant false, -1 not constant */
-CC_PRIVATE int reach_condition_constant(cc::ReachState *f, uint32_t n)
+int reach_condition_constant(cc::ReachState *f, uint32_t n)
 {
     cc::Value cv{};
 
@@ -86,7 +95,7 @@ CC_PRIVATE int reach_condition_constant(cc::ReachState *f, uint32_t n)
 }
 
 /* an expression statement that never completes: a call of a noreturn function */
-CC_PRIVATE bool reach_is_noreturn(cc::ReachState *f, uint32_t e)
+bool reach_is_noreturn(cc::ReachState *f, uint32_t e)
 {
     cc::Context *c = f->c;
 
@@ -159,7 +168,7 @@ static void reach_label_mark(cc::ReachState *f, uint32_t l)
 }
 
 /* the switch body's own case labels (not a nested switch's): one matches v / a default */
-CC_PRIVATE bool reach_case_matches(cc::ReachState *f, uint32_t n, I128 v)
+bool reach_case_matches(cc::ReachState *f, uint32_t n, I128 v)
 {
     cc::Context *c = f->c;
     const cc::Node *x = nullptr;
@@ -192,7 +201,7 @@ CC_PRIVATE bool reach_case_matches(cc::ReachState *f, uint32_t n, I128 v)
     }
 }
 
-CC_PRIVATE bool reach_has_default(cc::ReachState *f, uint32_t n)
+bool reach_has_default(cc::ReachState *f, uint32_t n)
 {
     cc::Context *c = f->c;
     const cc::Node *x = nullptr;
@@ -390,8 +399,7 @@ static bool reach_statement(cc::ReachState *f, uint32_t n, bool in)
  * After a function body: 0 the end is not reached, 1 it may be (clang's
  * MaybeFallThrough: also returns or noreturn calls), 2 it always is.
  */
-CC_PRIVATE int reach_body_falls_off(cc::Context *c, uint32_t body,
-                                    uint32_t first_label)
+int reach_body_falls_off(cc::Context *c, uint32_t body, uint32_t first_label)
 {
     cc::ReachState f = {.c = c};
     uint8_t small[256];
@@ -423,3 +431,5 @@ CC_PRIVATE int reach_body_falls_off(cc::Context *c, uint32_t body,
 }
 
 } // namespace cc
+
+} // extern "C++"

@@ -1,9 +1,20 @@
 /* vcc front end: -Wreturn-type, can control reach the end of a body, and the path that explains it */
+module;
+
 #include <algorithm>
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include "common/attributes.h"
-#include "cc-internal.h"
-#include "common/span.h"
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -230,7 +241,7 @@ static bool switch_has_default(cc::Context *c, uint32_t n)
 }
 
 /* clang's CFG: a switch on an enum whose cases name every enumerator has no edge past it */
-CC_PRIVATE bool switch_is_enum_covered(cc::Context *c, const cc::Node *sw)
+bool switch_is_enum_covered(cc::Context *c, const cc::Node *sw)
 {
     const cc::Node *x = cc::node_at(c, sw->a);
     const cc::Tag *g = nullptr;
@@ -722,9 +733,8 @@ static void return_path_report(cc::Context *c, uint32_t body,
 /* clang's -Wreturn-type at the body's closing brace (flow.c decides: k 1 "in all control
    paths", 2 no return reached); with returns on some paths, one path that has none is
    shown as numbered steps */
-CC_PRIVATE VNOINLINE void return_type_check(cc::Context *c, uint32_t s,
-                                            uint32_t body, uint32_t rbrace,
-                                            uint32_t lab0, int k)
+VNOINLINE void return_type_check(cc::Context *c, uint32_t s, uint32_t body,
+                                 uint32_t rbrace, uint32_t lab0, int k)
 {
     const cc::Sym *y = &c->syms[s];
     uint8_t small[64];
@@ -769,3 +779,5 @@ CC_PRIVATE VNOINLINE void return_type_check(cc::Context *c, uint32_t s,
 }
 
 } // namespace cc
+
+} // extern "C++"

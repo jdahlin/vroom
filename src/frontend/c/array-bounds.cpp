@@ -1,11 +1,18 @@
 /* vcc front end: -Warray-bounds and its text art */
-#include <algorithm>
-#include "common/keep-extremum.h"
+module;
+
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
 #include "common/attributes.h"
-#include "cc-internal.h"
-#include "common/span.h"
-#include "common/buffer.h"
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -174,7 +181,7 @@ array_bounds_art_draw(cc::Context *c, diag::Record *d, const char *nm, int nml,
 }
 
 /* -Warray-bounds: a[CONST] outside a's array type (addr: &a[n] may point one past the end) */
-CC_PRIVATE void array_bounds_warn(cc::Context *c, uint32_t n, bool addr)
+void array_bounds_warn(cc::Context *c, uint32_t n, bool addr)
 {
     const cc::Node *x = cc::node_at(c, n);
     uint32_t a = 0, s = 0;
@@ -290,3 +297,5 @@ CC_PRIVATE void array_bounds_warn(cc::Context *c, uint32_t n, bool addr)
 }
 
 } // namespace cc
+
+} // extern "C++"

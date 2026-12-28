@@ -1,10 +1,16 @@
 /* vcc front end: initializers */
-#include <algorithm>
-#include "common/keep-extremum.h"
+module;
+
 #include <array>
-#include "common/literal.h"
-#include "cc-internal.h"
-#include "common/span.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -1046,8 +1052,7 @@ static bool initializer_array_copy_has_effects(cc::Context *c, uint32_t n,
     }
 }
 
-CC_PRIVATE uint32_t initializer_parse(cc::Context *c, cc::AstQualifiedType *ty,
-                                      bool st)
+uint32_t initializer_parse(cc::Context *c, cc::AstQualifiedType *ty, bool st)
 {
     uint32_t loc = cc::tok(c)->loc;
     cc::AstQualifiedType t = *ty;
@@ -1180,7 +1185,7 @@ CC_PRIVATE uint32_t initializer_parse(cc::Context *c, cc::AstQualifiedType *ty,
 }
 
 /* clang's location for a diagnostic about expression n (getExprLoc: a call's callee) */
-CC_PRIVATE uint32_t expression_location(cc::Context *c, uint32_t n)
+uint32_t expression_location(cc::Context *c, uint32_t n)
 {
     while (cc::node_at(c, n)->op == cc::AstNodeCast && cc::node_at(c, n)->a &&
            !c->span[n].e)
@@ -1196,9 +1201,8 @@ CC_PRIVATE uint32_t expression_location(cc::Context *c, uint32_t n)
  * comes from the front end, also for an object never emitted (clang Sema).
  * *bad: the first element that is not a constant.
  */
-CC_PRIVATE bool initializer_static_is_ok(cc::Context *c,
-                                         cc::AstQualifiedType ty, uint32_t init,
-                                         uint32_t *bad)
+bool initializer_static_is_ok(cc::Context *c, cc::AstQualifiedType ty,
+                              uint32_t init, uint32_t *bad)
 {
     const cc::Node *x = nullptr;
     cc::Value cv{};
@@ -1291,3 +1295,5 @@ CC_PRIVATE bool initializer_static_is_ok(cc::Context *c,
 }
 
 } // namespace cc
+
+} // extern "C++"

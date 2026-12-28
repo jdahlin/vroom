@@ -1,12 +1,19 @@
 /* vcc front end: helpers that lowering of complex, wide atomics and _BitInt casts build AST with */
+module;
+
 #include <array>
-#include "cc-internal.h"
+#include <stdint.h>
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
 
-CC_PRIVATE uint32_t lowering_zero(cc::Context *c, cc::AstQualifiedType t,
-                                  uint32_t loc)
+uint32_t lowering_zero(cc::Context *c, cc::AstQualifiedType t, uint32_t loc)
 {
     if (cc::type_is_float(c, t)) {
         return cc::node_float_new(c, 0, cc::ast_type_unqualified(t), loc);
@@ -15,7 +22,7 @@ CC_PRIVATE uint32_t lowering_zero(cc::Context *c, cc::AstQualifiedType t,
 }
 
 /* evaluating n twice is the same as once (and cheap) */
-CC_PRIVATE bool lowering_is_pure(cc::Context *c, uint32_t n, int d)
+bool lowering_is_pure(cc::Context *c, uint32_t n, int d)
 {
     const cc::Node *x = cc::node_at(c, n);
 
@@ -53,7 +60,7 @@ CC_PRIVATE bool lowering_is_pure(cc::Context *c, uint32_t n, int d)
 }
 
 /* n, or a temporary holding it (*pre: the assignment to run first) */
-CC_PRIVATE uint32_t lowering_once(cc::Context *c, uint32_t n, uint32_t *pre)
+uint32_t lowering_once(cc::Context *c, uint32_t n, uint32_t *pre)
 {
     *pre = 0;
     /* A constant conditional must not acquire an automatic temporary merely
@@ -89,7 +96,7 @@ CC_PRIVATE uint32_t lowering_once(cc::Context *c, uint32_t n, uint32_t *pre)
     return cc::lowering_save(c, n, pre);
 }
 
-CC_PRIVATE uint32_t lowering_save(cc::Context *c, uint32_t n, uint32_t *pre)
+uint32_t lowering_save(cc::Context *c, uint32_t n, uint32_t *pre)
 {
     cc::AstQualifiedType t = cc::ast_type_unqualified(cc::node_at(c, n)->ty);
     uint32_t s = 0, v = 0;
@@ -104,7 +111,7 @@ CC_PRIVATE uint32_t lowering_save(cc::Context *c, uint32_t n, uint32_t *pre)
     return v;
 }
 
-CC_PRIVATE uint32_t lowering_sequence(cc::Context *c, uint32_t pre, uint32_t n)
+uint32_t lowering_sequence(cc::Context *c, uint32_t pre, uint32_t n)
 {
     if (pre) {
         return cc::node_new_operands(c, cc::AstNodeComma, cc::node_at(c, n)->ty,
@@ -114,8 +121,7 @@ CC_PRIVATE uint32_t lowering_sequence(cc::Context *c, uint32_t pre, uint32_t n)
 }
 
 /* a condition: complex values test both parts */
-CC_PRIVATE uint32_t condition_scalar(cc::Context *c, uint32_t n,
-                                     const char *what)
+uint32_t condition_scalar(cc::Context *c, uint32_t n, const char *what)
 {
     if (cc::type_is_complex(c, cc::node_at(c, n)->ty))
         return cc::complex_to_bool(c, n);
@@ -123,7 +129,7 @@ CC_PRIVATE uint32_t condition_scalar(cc::Context *c, uint32_t n,
     return n;
 }
 
-CC_PRIVATE uint32_t neg(cc::Context *c, uint32_t n)
+uint32_t neg(cc::Context *c, uint32_t n)
 {
     uint32_t r = cc::node_new(c, cc::AstNodeUnary, cc::node_at(c, n)->ty,
                               cc::node_at(c, n)->loc);
@@ -134,8 +140,8 @@ CC_PRIVATE uint32_t neg(cc::Context *c, uint32_t n)
 }
 
 /* "invalid operands to binary expression ('L' and 'R')", ranges on both */
-CC_PRIVATE void operands_invalid_report(cc::Context *c, int op, uint32_t l,
-                                        uint32_t r, uint32_t loc)
+void operands_invalid_report(cc::Context *c, int op, uint32_t l, uint32_t r,
+                             uint32_t loc)
 {
     std::array<diag::Span, 2> s = {cc::node_range(c, l), cc::node_range(c, r)};
 
@@ -150,3 +156,5 @@ CC_PRIVATE void operands_invalid_report(cc::Context *c, int op, uint32_t l,
 }
 
 } // namespace cc
+
+} // extern "C++"

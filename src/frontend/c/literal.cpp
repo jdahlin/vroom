@@ -1,12 +1,23 @@
 /* vcc front end: literals: numbers, characters, strings */
-#include "common/format.h"
-#include "port/cpu.h"
+module;
+
+#include <math.h>
 #include <array>
 #include <bit>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
 #include "common/attributes.h"
 #include "common/literal.h"
-#include "cc-internal.h"
-#include "common/span.h"
+#include "frontend/lex/keywords.h"
+#include "port/stack-guard.h"
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -329,7 +340,7 @@ static uint32_t literal_number_parse_text(cc::Context *c, const pp::Ptok *t,
 }
 
 /* the common case: a clean decimal or hex integer with an optional u/l suffix */
-CC_PRIVATE uint32_t literal_number_parse(cc::Context *c, const pp::Ptok *t)
+uint32_t literal_number_parse(cc::Context *c, const pp::Ptok *t)
 {
     const unsigned char *s = reinterpret_cast<const unsigned char *>(t->s),
                         *e = s + t->len;
@@ -584,13 +595,13 @@ static size_t literal_utf8_encode(uint32_t cp, char *o)
     return 4;
 }
 
-CC_PRIVATE bool token_kind_is_string(int k)
+bool token_kind_is_string(int k)
 {
     return k >= lex::LexTokenString && k <= lex::LexTokenUtf32String;
 }
 
 /* adjacent string literals -> one AST_NODE_STRING of type char[AST_NODE] (or wide) */
-CC_PRIVATE uint32_t literal_string_parse(cc::Context *c)
+uint32_t literal_string_parse(cc::Context *c)
 {
     uint32_t loc = cc::tok(c)->loc;
     int kind = lex::LexTokenString;
@@ -624,8 +635,9 @@ CC_PRIVATE uint32_t literal_string_parse(cc::Context *c)
 
 /* the string literal of these pieces, concatenated (the last prefix the kind of every piece): a
    STRING node, an lvalue of its array type; a raw piece (R"delim(...)delim") is taken as written */
-CC_PRIVATE uint32_t literal_string_build(
-    cc::Context *c, common::VspanRange<const pp::Ptok> tokens, uint32_t loc)
+uint32_t literal_string_build(cc::Context *c,
+                              common::VspanRange<const pp::Ptok> tokens,
+                              uint32_t loc)
 {
     int kind = lex::LexTokenString;
     size_t n = 0;
@@ -824,8 +836,8 @@ CC_PRIVATE uint32_t literal_string_build(
 }
 
 /* a character literal's value and type (*ty), from its token (C's, C++'s) */
-CC_PRIVATE I128 literal_character_value(cc::Context *c, const pp::Ptok *t,
-                                        cc::AstQualifiedType *out_ty)
+I128 literal_character_value(cc::Context *c, const pp::Ptok *t,
+                             cc::AstQualifiedType *out_ty)
 {
     char *tmp = VALLOCA(char, t->len + 1);
     size_t sl = 0;
@@ -940,7 +952,7 @@ CC_PRIVATE I128 literal_character_value(cc::Context *c, const pp::Ptok *t,
     return v;
 }
 
-CC_PRIVATE uint32_t literal_character_build(cc::Context *c)
+uint32_t literal_character_build(cc::Context *c)
 {
     pp::Ptok *t = cc::tok(c);
     cc::AstQualifiedType ty = 0;
@@ -952,3 +964,5 @@ CC_PRIVATE uint32_t literal_character_build(cc::Context *c)
 }
 
 } // namespace cc
+
+} // extern "C++"

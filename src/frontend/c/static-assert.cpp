@@ -1,13 +1,19 @@
 /* vcc front end: _Static_assert and the notes of a failed one */
-#include <algorithm>
-#include "common/bytes.h"
-#include "common/keep-extremum.h"
+module;
+
 #include <array>
 #include <ctype.h>
-
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
 #include "common/attributes.h"
-#include "cc-internal.h"
-#include "port/cpu.h"
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -249,7 +255,7 @@ static_assert_failure_report(cc::Context *c, uint32_t e, const char *msg)
     cc::static_assert_sizeof_layouts(c, r);
 }
 
-CC_PRIVATE void static_assert_parse(cc::Context *c)
+void static_assert_parse(cc::Context *c)
 {
     uint32_t loc = cc::tok(c)->loc, n = 0, e = 0, open = 0;
     I128 v = 0;
@@ -294,3 +300,5 @@ CC_PRIVATE void static_assert_parse(cc::Context *c)
 }
 
 } // namespace cc
+
+} // extern "C++"

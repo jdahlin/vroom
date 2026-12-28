@@ -1,6 +1,16 @@
 /* vcc front end: floating-point builtin call construction. */
+module;
+
 #include <array>
-#include "cc-internal.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -8,8 +18,7 @@ namespace cc
 /* __builtin_fpclassify(nan, infinite, normal, subnormal, zero, x)'s
    tree of conditionals on its arguments v[0..6) (also the C++ front end's,
    through ast_builder_builtin_call) */
-CC_PRIVATE uint32_t fpclassify_build(cc::Context *c, const uint32_t *v,
-                                     uint32_t loc)
+uint32_t fpclassify_build(cc::Context *c, const uint32_t *v, uint32_t loc)
 {
     uint32_t saved[6], pre[6];
 
@@ -49,9 +58,8 @@ CC_PRIVATE uint32_t fpclassify_build(cc::Context *c, const uint32_t *v,
 
 /* __builtin_isfpclass(x, mask) of its two arguments (the C++ front end's
    calls too, ast-builder.cpp) */
-CC_PRIVATE uint32_t builtin_isfpclass_build(cc::Context *c,
-                                            const cc::Builtin *b,
-                                            const uint32_t *argv, uint32_t loc)
+uint32_t builtin_isfpclass_build(cc::Context *c, const cc::Builtin *b,
+                                 const uint32_t *argv, uint32_t loc)
 {
     I128 mask = 0;
     uint32_t pre = 0;
@@ -117,9 +125,8 @@ CC_PRIVATE uint32_t builtin_isfpclass_build(cc::Context *c,
     return cc::lowering_sequence(c, pre, n);
 }
 
-CC_PRIVATE uint32_t builtin_math_call_build(cc::Context *c,
-                                            const cc::Builtin *b, uint32_t loc,
-                                            bool *handled)
+uint32_t builtin_math_call_build(cc::Context *c, const cc::Builtin *b,
+                                 uint32_t loc, bool *handled)
 {
     cc::IdList args;
     *handled = false;
@@ -158,8 +165,8 @@ CC_PRIVATE uint32_t builtin_math_call_build(cc::Context *c,
 
 /* abs, labs and llabs (name[0..length)) of an argument of their own type,
    computed here, as clang: x < 0 ? 0 - x : x; 0 for any other call */
-CC_PRIVATE uint32_t builtin_abs_build(cc::Context *c, const char *name,
-                                      size_t length, uint32_t arg, uint32_t loc)
+uint32_t builtin_abs_build(cc::Context *c, const char *name, size_t length,
+                           uint32_t arg, uint32_t loc)
 {
     static const struct {
         const char *name;
@@ -188,3 +195,5 @@ CC_PRIVATE uint32_t builtin_abs_build(cc::Context *c, const char *name,
 }
 
 } // namespace cc
+
+} // extern "C++"

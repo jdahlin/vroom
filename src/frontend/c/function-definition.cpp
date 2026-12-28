@@ -1,11 +1,20 @@
 /* vcc front end: a function definition, from its declarator to the checks of its body */
-#include "cc-internal.h"
+module;
+
+#include <stdint.h>
+#include <string.h>
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
 
-CC_PRIVATE void function_definition_parse(cc::Context *c, uint32_t s,
-                                          const cc::Declarator *d)
+void function_definition_parse(cc::Context *c, uint32_t s,
+                               const cc::Declarator *d)
 {
     uint8_t fp_state = 0;
     bool clean = false;
@@ -85,7 +94,7 @@ CC_PRIVATE void function_definition_parse(cc::Context *c, uint32_t s,
     cc::report_runtime_flush(
         c); /* (clang: only if reachable; vcc: not under a constant-false condition) */
     {
-        uint32_t rb = c->prevloc; /* the closing brace */
+        uint32_t rb = c->previous.loc; /* the closing brace */
         const cc::Sym *y = &c->syms[s];
         bool nr = y->flags & cc::AstSymbolFlagNoreturn;
         cc::AstQualifiedType rt = cc::type_at(c, y->ty)->base;
@@ -157,3 +166,5 @@ CC_PRIVATE void function_definition_parse(cc::Context *c, uint32_t s,
 }
 
 } // namespace cc
+
+} // extern "C++"

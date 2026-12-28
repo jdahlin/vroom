@@ -1,7 +1,14 @@
 /* vcc front end: __builtin_os_log_format and _buffer_size (Apple's os/trace_base.h); see builtin-table.c for where a builtin's other facts live */
-#include "cc-internal.h"
-#include "frontend/c/os-log.h"
-#include "common/span.h"
+module;
+
+#include <stdint.h>
+#include <string.h>
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -19,7 +26,7 @@ static uint32_t builtin_os_log_argument(cc::Context *c, uint32_t a)
     return a;
 }
 
-CC_PRIVATE uint32_t builtin_os_log_build(cc::Context *c, int id, uint32_t loc)
+uint32_t builtin_os_log_build(cc::Context *c, int id, uint32_t loc)
 {
     cc::IdList args;
     cc::builtin_arguments_parse(c, &args);
@@ -138,3 +145,5 @@ CC_PRIVATE uint32_t builtin_os_log_build(cc::Context *c, int id, uint32_t loc)
 }
 
 } // namespace cc
+
+} // extern "C++"

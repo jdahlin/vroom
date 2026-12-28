@@ -1,6 +1,14 @@
 /* vcc front end: -finstrument-functions and -pg calls inserted into a body */
+module;
+
 #include <array>
-#include "cc-internal.h"
+#include <stdint.h>
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -128,8 +136,7 @@ static void instrument_returns(cc::Context *c, uint32_t fn, uint32_t st)
     }
 }
 
-CC_PRIVATE uint32_t instrument_functions(cc::Context *c, uint32_t fn,
-                                         uint32_t body)
+uint32_t instrument_functions(cc::Context *c, uint32_t fn, uint32_t body)
 {
     cc::IdList items;
     uint32_t loc = cc::node_at(c, body)->loc;
@@ -153,3 +160,5 @@ CC_PRIVATE uint32_t instrument_functions(cc::Context *c, uint32_t fn,
 }
 
 } // namespace cc
+
+} // extern "C++"

@@ -14,9 +14,21 @@
  * cc_lowering_once), so a call on constants folds as the body's expression does.  The type name
  * `__T` in a body is the type the binding fixes (the builtin's result type, or the type of the first
  * argument), so one body serves the typed variants (addc, addcl, addcll ...) and the generic ones. */
+module;
+
 #include <array>
-#include "cc-internal.h"
-#include "common/span.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "common/fail.h"
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -104,8 +116,8 @@ static const auto body_bindings = std::to_array<const cc::BodyBinding>({
      .a64_native = false},
 });
 
-CC_PRIVATE const cc::BodyBinding *builtin_body_find(const cc::Context *c,
-                                                    const cc::Builtin *b)
+const cc::BodyBinding *builtin_body_find(const cc::Context *c,
+                                         const cc::Builtin *b)
 {
     if (!b->body)
         return nullptr;
@@ -122,7 +134,7 @@ CC_PRIVATE const cc::BodyBinding *builtin_body_find(const cc::Context *c,
     return nullptr;
 }
 
-CC_PRIVATE unsigned builtin_body_arity(const cc::BodyBinding *k)
+unsigned builtin_body_arity(const cc::BodyBinding *k)
 {
     return static_cast<unsigned>(strlen(k->params));
 }
@@ -189,8 +201,8 @@ static uint32_t body_parse(cc::Context *c, const char *text, uint32_t loc)
 {
     std::array<pp::Ptok, 4> saved;
     int ntk = c->ntk;
-    uint32_t prevloc = c->prevloc, first = 0, n = 0;
-    uint8_t prevflags = c->prevflags;
+    uint32_t prevloc = c->previous.loc, first = 0, n = 0;
+    uint8_t prevflags = c->previous.flags;
     bool lz_on = c->lz_on, lz_hc = c->lz_hc;
     uint32_t lzc = c->lzc, lze = c->lze;
     pp::Lazy lzz = c->lzz;
@@ -229,8 +241,8 @@ static uint32_t body_parse(cc::Context *c, const char *text, uint32_t loc)
     c->lzz = lzz;
     memcpy(c->tk, saved.data(), sizeof saved);
     c->ntk = ntk;
-    c->prevloc = prevloc;
-    c->prevflags = prevflags;
+    c->previous.loc = prevloc;
+    c->previous.flags = prevflags;
     return n;
 }
 
@@ -247,9 +259,9 @@ static const char *body_ordinal(uint32_t i)
    (clang: incompatible pointer types are an error, a discarded qualifier a
    warning).  Also the carry-out of addc/subc where a code generator lowers
    them itself. */
-CC_PRIVATE uint32_t builtin_pointer_argument(cc::Context *c, uint32_t a,
-                                             cc::AstQualifiedType pointee,
-                                             uint32_t index, uint32_t loc)
+uint32_t builtin_pointer_argument(cc::Context *c, uint32_t a,
+                                  cc::AstQualifiedType pointee, uint32_t index,
+                                  uint32_t loc)
 {
     a = cc::conversion_decay(c, a);
     c->cv_fn = 0;
@@ -268,10 +280,9 @@ static bool body_is_constant(cc::Context *c, uint32_t n)
     return x->op == cc::AstNodeCast && x->a && cc::body_is_constant(c, x->a);
 }
 
-CC_PRIVATE uint32_t builtin_body_apply(cc::Context *c, const cc::BodyBinding *k,
-                                       const cc::Builtin *b,
-                                       const uint32_t *args, uint32_t n,
-                                       uint32_t loc)
+uint32_t builtin_body_apply(cc::Context *c, const cc::BodyBinding *k,
+                            const cc::Builtin *b, const uint32_t *args,
+                            uint32_t n, uint32_t loc)
 {
     cc::AstQualifiedType result = cc::builtin_signature_type(c, b->sig[0]),
                          t = 0;
@@ -853,3 +864,5 @@ uint32_t cycle_counter_body_build(cc::Context *c, cc::AstQualifiedType result,
     return e;
 }
 } // namespace cc
+
+} // extern "C++"

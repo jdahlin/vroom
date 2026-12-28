@@ -1,9 +1,16 @@
 /* vcc front end: the __builtin_object_size analysis; see builtin-table.c for where a builtin's other facts live */
-#include <algorithm>
-#include "common/keep-extremum.h"
+module;
 
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 #include "common/literal.h"
-#include "cc-internal.h"
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -163,9 +170,9 @@ static bool builtin_object_size_lvalue_bound(cc::Context *c, uint32_t n,
     }
 }
 
-CC_PRIVATE bool builtin_object_size_pointer_bound(cc::Context *c, uint32_t n,
-                                                  cc::ObjectBound *b,
-                                                  unsigned depth, unsigned mode)
+bool builtin_object_size_pointer_bound(cc::Context *c, uint32_t n,
+                                       cc::ObjectBound *b, unsigned depth,
+                                       unsigned mode)
 {
     if (!n || depth > 64)
         return false;
@@ -308,3 +315,5 @@ bool builtin_object_size(cc::Unit *unit, uint32_t pointer, unsigned mode,
 }
 
 } // namespace cc
+
+} // extern "C++"

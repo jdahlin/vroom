@@ -1,9 +1,23 @@
 /* vcc front end: the per-TU tables and the entry points (cc_translation_unit_init, cc_translation_unit_run, cc_translation_unit_free), the translation unit */
-#include "port/sync.h"
-#include <array>
-#include <atomic>
+module;
 
-#include "cc-internal.h"
+#include "port/jump.h"
+#include <array>
+#include <setjmp.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include "common/asan.h"
+#include "common/fail.h"
+#include "port/job-regions.h"
+#include "port/sync.h"
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -33,12 +47,12 @@ static void heap_poison_ahead(cc::Context *c, char *end)
 #endif
 }
 
-CC_PRIVATE void *heap_allocate(cc::Context *c, size_t n)
+void *heap_allocate(cc::Context *c, size_t n)
 {
     char *r = nullptr;
     n = (n + 15) & ~static_cast<size_t>(15);
     if (c->hp + n > c->hend) [[unlikely]]
-        cc::report_fatal(c, c->prevloc,
+        cc::report_fatal(c, c->previous.loc,
                          "translation unit too large (front-end heap full)");
     r = c->hp;
     c->hp += n;
@@ -62,8 +76,7 @@ void *HeapTableAllocator::allocate_zeroed(size_t bytes) const
 
 /* ---------------- driver ---------------- */
 
-CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
-                                      const cc::Options *o)
+void translation_unit_init(cc::Context *c, pp::Context *p, const cc::Options *o)
 {
     memset(static_cast<void *>(c), 0, sizeof(*c));
     c->ptr_lo = 1;
@@ -340,7 +353,7 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
 }
 
 /* the tables back to the thread, zeroed up to what the TU used (+ one element) */
-CC_PRIVATE void translation_unit_free(cc::Context *c)
+void translation_unit_free(cc::Context *c)
 {
 #define CC_TRANSLATION_UNIT_USED_BYTES(n, a) (((size_t)(n) + 2) * sizeof(*(a)))
     port::job_region_release(&cc::regions[0], CC_TRANSLATION_UNIT_USED_BYTES(
@@ -424,8 +437,7 @@ void tables_ready()
 
 /* a translation unit's tables for a front end that builds the AST itself
    (frontend/c/ast-builder.cpp): no tokens, no parse */
-CC_PRIVATE cc::Context *translation_unit_open(pp::Context *p,
-                                              const cc::Options *o)
+cc::Context *translation_unit_open(pp::Context *p, const cc::Options *o)
 {
     auto *c = static_cast<cc::Context *>(malloc(sizeof(cc::Context)));
 
@@ -437,7 +449,7 @@ CC_PRIVATE cc::Context *translation_unit_open(pp::Context *p,
     return c;
 }
 
-CC_PRIVATE void translation_unit_close(cc::Context *c)
+void translation_unit_close(cc::Context *c)
 {
     cc::translation_unit_free(c);
     free(c->tyb);
@@ -525,7 +537,7 @@ int translation_unit_run(pp::Context *p, const cc::Options *o,
 
 /* ---------------- translation unit ---------------- */
 
-CC_PRIVATE void translation_unit_parse(cc::Context *c)
+void translation_unit_parse(cc::Context *c)
 {
     cc::RecoveryPoint r{};
 
@@ -575,3 +587,5 @@ CC_PRIVATE void translation_unit_parse(cc::Context *c)
 }
 
 } // namespace cc
+
+} // extern "C++"

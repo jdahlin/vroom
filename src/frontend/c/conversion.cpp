@@ -1,8 +1,15 @@
 /* vcc front end: implicit conversions: casts, decay, promotion, rvalues and lvalue checks */
+module;
+
+#include <stdint.h>
 #include "common/attributes.h"
 #include "common/literal.h"
-#include "cc-internal.h"
-#include "common/span.h"
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -34,8 +41,8 @@ static VNOINLINE uint32_t conversion_float_to_integer_fold(
     return UINT32_MAX;
 }
 
-CC_PRIVATE uint32_t cast_insert(cc::Context *c, uint32_t n,
-                                cc::AstQualifiedType to, int kind)
+uint32_t cast_insert(cc::Context *c, uint32_t n, cc::AstQualifiedType to,
+                     int kind)
 {
     uint32_t r = 0;
 
@@ -68,9 +75,8 @@ CC_PRIVATE uint32_t cast_insert(cc::Context *c, uint32_t n,
     return r;
 }
 
-CC_PRIVATE VNOINLINE uint32_t conversion_decay_slow(cc::Context *c, uint32_t n,
-                                                    cc::AstQualifiedType t,
-                                                    int k)
+VNOINLINE uint32_t conversion_decay_slow(cc::Context *c, uint32_t n,
+                                         cc::AstQualifiedType t, int k)
 {
     if (cc::type_at(c, t)->flags & cc::AstTypeFlagAtomic) {
         if ((cc::node_at(c, n)->flags & cc::AstNodeFlagLvalue) &&
@@ -89,7 +95,7 @@ CC_PRIVATE VNOINLINE uint32_t conversion_decay_slow(cc::Context *c, uint32_t n,
                            cc::AstCastFunctionDecay);
 }
 
-CC_PRIVATE const cc::Field *node_bitfield(cc::Context *c, uint32_t n)
+const cc::Field *node_bitfield(cc::Context *c, uint32_t n)
 {
     const cc::Node *x = cc::node_at(c, n);
 
@@ -119,7 +125,7 @@ static const cc::Field *conversion_promotion_bitfield(cc::Context *c,
 }
 
 /* the type of n as an rvalue after integer promotion (bit-fields included) */
-CC_PRIVATE cc::AstQualifiedType node_promoted_type(cc::Context *c, uint32_t n)
+cc::AstQualifiedType node_promoted_type(cc::Context *c, uint32_t n)
 {
     cc::AstQualifiedType t = cc::ast_type_unqualified(cc::node_at(c, n)->ty);
     const cc::Field *f = cc::conversion_promotion_bitfield(c, n);
@@ -141,8 +147,8 @@ CC_PRIVATE cc::AstQualifiedType node_promoted_type(cc::Context *c, uint32_t n)
     return t;
 }
 
-CC_PRIVATE int conversion_cast_kind(cc::Context *c, cc::AstQualifiedType from,
-                                    cc::AstQualifiedType to, uint32_t n)
+int conversion_cast_kind(cc::Context *c, cc::AstQualifiedType from,
+                         cc::AstQualifiedType to, uint32_t n)
 {
     int fk = cc::type_kind(c, from), tk = cc::type_kind(c, to);
 
@@ -202,8 +208,8 @@ CC_PRIVATE int conversion_cast_kind(cc::Context *c, cc::AstQualifiedType from,
 }
 
 /* is union type u a valid target for n (transparent unions, GNU casts to union) */
-CC_PRIVATE bool conversion_is_union_target(cc::Context *c,
-                                           cc::AstQualifiedType u, uint32_t n)
+bool conversion_is_union_target(cc::Context *c, cc::AstQualifiedType u,
+                                uint32_t n)
 {
     const cc::Tag *r = &c->types.tags[cc::type_at(c, u)->aux];
     cc::AstQualifiedType from = cc::node_at(c, n)->ty;
@@ -222,7 +228,7 @@ CC_PRIVATE bool conversion_is_union_target(cc::Context *c,
 }
 
 /* an expression that changes something (for sizes evaluated only for their effects) */
-CC_PRIVATE bool expression_has_side_effects(cc::Context *c, uint32_t n)
+bool expression_has_side_effects(cc::Context *c, uint32_t n)
 {
     const cc::Node *x = nullptr;
 
@@ -271,9 +277,8 @@ CC_PRIVATE bool expression_has_side_effects(cc::Context *c, uint32_t n)
 }
 
 /* convert for an initialization, argument, return or assignment at loc */
-CC_PRIVATE uint32_t conversion_apply_as(cc::Context *c, uint32_t n,
-                                        cc::AstQualifiedType to, int what,
-                                        uint32_t loc)
+uint32_t conversion_apply_as(cc::Context *c, uint32_t n,
+                             cc::AstQualifiedType to, int what, uint32_t loc)
 {
     uint8_t sw = c->cv_what;
     uint32_t sl = c->cv_loc;
@@ -292,8 +297,8 @@ CC_PRIVATE uint32_t conversion_apply_as(cc::Context *c, uint32_t n,
     return n;
 }
 
-CC_PRIVATE VNOINLINE uint32_t conversion_apply_slow(cc::Context *c, uint32_t n,
-                                                    cc::AstQualifiedType to)
+VNOINLINE uint32_t conversion_apply_slow(cc::Context *c, uint32_t n,
+                                         cc::AstQualifiedType to)
 {
     cc::AstQualifiedType from = cc::node_at(c, n)->ty;
     int k = 0;
@@ -343,7 +348,7 @@ static VNOINLINE uint32_t node_rvalue_promote(cc::Context *c, uint32_t n)
 }
 
 /* value of n as an rvalue of its promoted type */
-CC_PRIVATE uint32_t node_rvalue(cc::Context *c, uint32_t n)
+uint32_t node_rvalue(cc::Context *c, uint32_t n)
 {
     const cc::Node *x = nullptr;
     const cc::Ctype *t = nullptr;
@@ -360,8 +365,7 @@ CC_PRIVATE uint32_t node_rvalue(cc::Context *c, uint32_t n)
     return cc::node_rvalue_promote(c, n);
 }
 
-CC_PRIVATE void node_require_scalar(cc::Context *c, uint32_t n,
-                                    const char *what)
+void node_require_scalar(cc::Context *c, uint32_t n, const char *what)
 {
     if (!cc::type_is_scalar(c, cc::node_at(c, n)->ty))
         cc::report_error(c, cc::node_at(c, n)->loc,
@@ -369,7 +373,7 @@ CC_PRIVATE void node_require_scalar(cc::Context *c, uint32_t n,
 }
 
 /* n is assigned (or incremented) by the operator at loc */
-CC_PRIVATE bool node_require_lvalue(cc::Context *c, uint32_t n, uint32_t loc)
+bool node_require_lvalue(cc::Context *c, uint32_t n, uint32_t loc)
 {
     diag::Span
         r{}; /* the operand's range, for the diagnostics only (pp_token_end_find is not free) */
@@ -410,3 +414,5 @@ CC_PRIVATE bool node_require_lvalue(cc::Context *c, uint32_t n, uint32_t loc)
 }
 
 } // namespace cc
+
+} // extern "C++"

@@ -1,10 +1,18 @@
 /* __builtin_bit_cast: object representations, without numeric conversions.
  * Constant reads use bounded 128-bit windows. Padding remains unknown rather
  * than becoming a fabricated zero; no buffer proportional to an object size. */
+module;
+
 #include <array>
-#include "cc-internal.h"
-#include "common/hash-table.h"
-#include "common/span.h"
+#include <stdint.h>
+#include <string.h>
+#include "common/softfloat.h"
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -20,7 +28,7 @@ static U128 bit_cast_mask(unsigned n)
     return 0;
 }
 
-CC_PRIVATE uint32_t bit_cast_build(cc::Context *c, uint32_t loc)
+uint32_t bit_cast_build(cc::Context *c, uint32_t loc)
 {
     cc::token_expect(c, lex::LexTokenLeftParen, "'('");
     cc::AstQualifiedType to = cc::type_name_parse(c);
@@ -1279,19 +1287,19 @@ static bool bit_cast_vector_constant_read(cc::BitCastState *state,
            cc::bit_cast_check(state, c, n, x->ty, 0, 0, false);
 }
 
-CC_PRIVATE bool bit_cast_value(cc::Context *c, uint32_t n, cc::Value *v)
+bool bit_cast_value(cc::Context *c, uint32_t n, cc::Value *v)
 {
     cc::BitCastState state;
     bool ok = cc::bit_cast_value_read(&state, c, n, v);
     return ok;
 }
-CC_PRIVATE bool bit_cast_is_constant(cc::Context *c, uint32_t n)
+bool bit_cast_is_constant(cc::Context *c, uint32_t n)
 {
     cc::BitCastState state;
     bool ok = cc::bit_cast_constant_read(&state, c, n);
     return ok;
 }
-CC_PRIVATE bool bit_cast_vector_is_constant(cc::Context *c, uint32_t n)
+bool bit_cast_vector_is_constant(cc::Context *c, uint32_t n)
 {
     cc::BitCastState state;
     bool ok = cc::bit_cast_vector_constant_read(&state, c, n);
@@ -1308,3 +1316,5 @@ bool bit_cast_object_read(cc::Unit *unit, uint32_t n, uint64_t off,
 }
 
 } // namespace cc
+
+} // extern "C++"

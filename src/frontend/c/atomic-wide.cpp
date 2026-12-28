@@ -1,13 +1,22 @@
 /* Linux libatomic fallback for objects wider than the native atomic access.
  * The runtime ABI takes a byte count and pointers, independently of the C
  * value's register/aggregate ABI. Hidden buffers include atomic tail padding. */
+module;
+
 #include <array>
-#include "cc-internal.h"
+#include <stddef.h>
+#include <stdint.h>
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
 
-CC_PRIVATE bool atomic_wide_type_is_wide(cc::Context *c, cc::AstQualifiedType t)
+bool atomic_wide_type_is_wide(cc::Context *c, cc::AstQualifiedType t)
 {
     uint64_t n = cc::type_size(c, t);
     return (c->o->target == pp::PpLinuxAarch64 || cc::target_is_x86_64(c) ||
@@ -46,9 +55,8 @@ static uint32_t atomic_wide_call_new(cc::Context *c, const char *name,
     return call;
 }
 
-CC_PRIVATE uint32_t atomic_wide_lock_free_runtime_build(cc::Context *c,
-                                                        cc::IdList *args,
-                                                        uint32_t loc)
+uint32_t atomic_wide_lock_free_runtime_build(cc::Context *c, cc::IdList *args,
+                                             uint32_t loc)
 {
     return cc::atomic_wide_call_new(c, "__atomic_is_lock_free",
                                     cc::type_basic(cc::AstTypeBool), args, loc);
@@ -155,7 +163,7 @@ static uint32_t atomic_wide_memory_build(cc::Context *c, int id,
     return cc::atomic_wide_call_new(c, name, result, &call, loc);
 }
 
-CC_PRIVATE uint32_t atomic_wide_load_build(cc::Context *c, uint32_t n)
+uint32_t atomic_wide_load_build(cc::Context *c, uint32_t n)
 {
     uint32_t loc = cc::node_at(c, n)->loc;
     cc::AstQualifiedType t = cc::node_at(c, n)->ty,
@@ -182,9 +190,9 @@ CC_PRIVATE uint32_t atomic_wide_load_build(cc::Context *c, uint32_t n)
 /* op==0: assignment; rhs==0: ++/-- (post selects the old snapshot).
  * Otherwise a compound assignment. The RHS and object address are saved
  * outside the loop, while a failed CAS refreshes the entire expected value. */
-CC_PRIVATE uint32_t atomic_wide_assignment_build(cc::Context *c, uint32_t lhs,
-                                                 uint32_t rhs, int op,
-                                                 bool post, uint32_t loc)
+uint32_t atomic_wide_assignment_build(cc::Context *c, uint32_t lhs,
+                                      uint32_t rhs, int op, bool post,
+                                      uint32_t loc)
 {
     cc::AstQualifiedType t = cc::node_at(c, lhs)->ty,
                          plain =
@@ -275,10 +283,9 @@ CC_PRIVATE uint32_t atomic_wide_assignment_build(cc::Context *c, uint32_t lhs,
 }
 
 /* Wider generic and _n load/store/exchange/CAS builtins. */
-CC_PRIVATE uint32_t atomic_wide_builtin_build(cc::Context *c, int id,
-                                              cc::AstQualifiedType t,
-                                              const cc::IdList *input,
-                                              uint32_t loc)
+uint32_t atomic_wide_builtin_build(cc::Context *c, int id,
+                                   cc::AstQualifiedType t,
+                                   const cc::IdList *input, uint32_t loc)
 {
     cc::IdList body, args;
     cc::id_list_init(c, &body);
@@ -480,3 +487,5 @@ CC_PRIVATE uint32_t atomic_wide_builtin_build(cc::Context *c, int id,
 }
 
 } // namespace cc
+
+} // extern "C++"

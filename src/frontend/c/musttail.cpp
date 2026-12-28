@@ -3,15 +3,24 @@
  * returned must be a tail call.  The rules are clang's (SemaStmt's checkMustTailAttr); code
  * generation guarantees the jump or gives an error (codegen/musttail.cpp).
  */
+module;
+
 #include <array>
-#include "cc-internal.h"
-#include "frontend/c/ast-builder.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
 
 /* after the attribute list a, in a statement: musttail applies to the return statement that follows */
-CC_PRIVATE void musttail_attribute_note(cc::Context *c, const Attrs *a)
+void musttail_attribute_note(cc::Context *c, const Attrs *a)
 {
     if (!a->musttail)
         return;
@@ -117,8 +126,8 @@ static bool musttail_cleanup_in_scope(cc::Context *c, uint32_t *loc)
 }
 
 /* the operand e of a return statement with musttail at attribute_loc: checked, and its call marked */
-CC_PRIVATE void musttail_return_check(cc::Context *c, uint32_t e, uint32_t loc,
-                                      uint32_t attribute_loc)
+void musttail_return_check(cc::Context *c, uint32_t e, uint32_t loc,
+                           uint32_t attribute_loc)
 {
     uint32_t cleanup_loc = 0;
 
@@ -224,3 +233,5 @@ CC_PRIVATE void musttail_return_check(cc::Context *c, uint32_t e, uint32_t loc,
 }
 
 } // namespace cc
+
+} // extern "C++"

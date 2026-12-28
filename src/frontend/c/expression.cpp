@@ -1,13 +1,20 @@
 /* vcc front end: expression semantic actions (operators, members) and primary and postfix parsing */
+module;
+
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
 #include <string_view>
-#include "common/format.h"
 #include "common/attributes.h"
 #include "common/literal.h"
-#include <ctype.h>
 
-#include "cc-internal.h"
-#include "port/cpu.h"
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -127,7 +134,8 @@ static void swizzle_range_error(cc::Context *c, uint32_t loc,
     diag::Span r = {
         .b = loc,
         .e = pp::token_end_find(
-            c->p, c->prevloc)}; /* (loc: the '.', the name just consumed) */
+            c->p,
+            c->previous.loc)}; /* (loc: the '.', the name just consumed) */
 
     cc::report(c, "error", loc, &r, 1, nullptr, 0,
                "vector component access exceeds type '%s'", cc::tyname(c, vt));
@@ -250,8 +258,8 @@ static uint32_t vector_swizzle_build(cc::Context *c, uint32_t n, uint32_t id,
     }
 }
 
-CC_PRIVATE uint32_t binary_build(cc::Context *c, int op, uint32_t l, uint32_t r,
-                                 uint32_t loc)
+uint32_t binary_build(cc::Context *c, int op, uint32_t l, uint32_t r,
+                      uint32_t loc)
 {
     cc::AstQualifiedType lt = 0, rt = 0;
 
@@ -380,8 +388,8 @@ CC_PRIVATE uint32_t binary_build(cc::Context *c, int op, uint32_t l, uint32_t r,
     return cc::node_error_new(c, loc);
 }
 
-CC_PRIVATE uint32_t assignment_build(cc::Context *c, int op, uint32_t l,
-                                     uint32_t r, uint32_t loc)
+uint32_t assignment_build(cc::Context *c, int op, uint32_t l, uint32_t r,
+                          uint32_t loc)
 {
     cc::AstQualifiedType lt =
         cc::ast_type_unqualified(cc::type_unatomic(c, cc::node_at(c, l)->ty));
@@ -467,8 +475,8 @@ CC_PRIVATE uint32_t assignment_build(cc::Context *c, int op, uint32_t l,
 }
 
 /* the type of a ?: with these (decayed) arms */
-CC_PRIVATE uint32_t conditional_build(cc::Context *c, uint32_t cond, uint32_t a,
-                                      uint32_t b, uint32_t loc)
+uint32_t conditional_build(cc::Context *c, uint32_t cond, uint32_t a,
+                           uint32_t b, uint32_t loc)
 {
     uint32_t ra = 0, rb = 0, n = 0;
     cc::AstQualifiedType at = 0, bt = 0, t = 0;
@@ -598,8 +606,8 @@ CC_PRIVATE uint32_t conditional_build(cc::Context *c, uint32_t cond, uint32_t a,
 
 /* ---------------- expressions: members ---------------- */
 
-CC_PRIVATE int member_find(cc::Context *c, uint32_t ti, uint32_t name,
-                           uint32_t *path, int depth)
+int member_find(cc::Context *c, uint32_t ti, uint32_t name, uint32_t *path,
+                int depth)
 {
     const cc::Tag *r = &c->types.tags[ti];
 
@@ -636,7 +644,7 @@ static VNOINLINE uint32_t member_build_slow(cc::Context *c, uint32_t base,
     if (!cc::type_is_record(c, bt)) {
         std::array<diag::Span, 2> r = {
             cc::node_range(c, base),
-            {.b = loc, .e = pp::token_end_find(c->p, c->prevloc)}};
+            {.b = loc, .e = pp::token_end_find(c->p, c->previous.loc)}};
 
         cc::report(
             c, "error", loc, r.data(), 2, nullptr, 0,
@@ -662,7 +670,7 @@ static VNOINLINE uint32_t member_build_slow(cc::Context *c, uint32_t base,
     if (d < 0) {
         diag::Span r = cc::node_range(c, base);
 
-        cc::report(c, "error", c->prevloc, &r, 1, nullptr, 0,
+        cc::report(c, "error", c->previous.loc, &r, 1, nullptr, 0,
                    "no member named '%.*s' in '%s'",
                    cc::identifier_length(name), cc::identifier_string(name),
                    cc::tyname(c, bt));
@@ -686,8 +694,8 @@ static VNOINLINE uint32_t member_build_slow(cc::Context *c, uint32_t base,
         base = m;
         bt = cc::node_at(c, m)->ty;
         if (f->depr && i == d - 1) [[unlikely]]
-            cc::deprecated_use_report(c, c->prevloc, f->name, &c->attr[f->depr],
-                                      f->loc);
+            cc::deprecated_use_report(c, c->previous.loc, f->name,
+                                      &c->attr[f->depr], f->loc);
         if (cc::type_is_record(c, bt))
             ti = cc::type_at(c, bt)->aux;
     }
@@ -695,8 +703,7 @@ static VNOINLINE uint32_t member_build_slow(cc::Context *c, uint32_t base,
 }
 
 /* base.name: a direct member found before any anonymous one is the common case */
-CC_PRIVATE uint32_t member(cc::Context *c, uint32_t base, uint32_t name,
-                           uint32_t loc)
+uint32_t member(cc::Context *c, uint32_t base, uint32_t name, uint32_t loc)
 {
     cc::AstQualifiedType bt = cc::node_at(c, base)->ty;
     const cc::Ctype *t = cc::type_at(c, bt);
@@ -714,7 +721,7 @@ CC_PRIVATE uint32_t member(cc::Context *c, uint32_t base, uint32_t name,
                 if (f->invalid) [[unlikely]]
                     return cc::node_error_new(c, loc);
                 if (f->depr) [[unlikely]]
-                    cc::deprecated_use_report(c, c->prevloc, f->name,
+                    cc::deprecated_use_report(c, c->previous.loc, f->name,
                                               &c->attr[f->depr], f->loc);
                 m = cc::node_new(
                     c, cc::AstNodeMember,
@@ -736,7 +743,7 @@ CC_PRIVATE uint32_t member(cc::Context *c, uint32_t base, uint32_t name,
     return cc::member_build_slow(c, base, name, loc);
 }
 
-CC_PRIVATE uint32_t dereference_build(cc::Context *c, uint32_t p, uint32_t loc)
+uint32_t dereference_build(cc::Context *c, uint32_t p, uint32_t loc)
 {
     uint32_t n = 0;
     cc::AstQualifiedType t = 0;
@@ -766,7 +773,7 @@ static void symbol_mark_address_taken(cc::Context *c, uint32_t n)
         c->syms[cc::node_at(c, n)->a].flags |= cc::AstSymbolFlagAddressTaken;
 }
 
-CC_PRIVATE uint32_t address_of_build(cc::Context *c, uint32_t n, uint32_t loc)
+uint32_t address_of_build(cc::Context *c, uint32_t n, uint32_t loc)
 {
     uint32_t r = 0;
     cc::AstQualifiedType t = cc::node_at(c, n)->ty;
@@ -1286,7 +1293,7 @@ static VNOINLINE uint32_t statement_expression_parse(cc::Context *c,
 }
 
 /* ( expression ) or a GNU statement expression; '(' (at loc) is consumed */
-CC_PRIVATE uint32_t parenthesized_parse(cc::Context *c, uint32_t loc)
+uint32_t parenthesized_parse(cc::Context *c, uint32_t loc)
 {
     uint32_t n = 0;
 
@@ -1297,7 +1304,7 @@ CC_PRIVATE uint32_t parenthesized_parse(cc::Context *c, uint32_t loc)
 
         if (c->in_body) [[unlikely]] {
             /* (a builtin's body is vcc's own text: no extension to report) */
-        } else if (!(c->prevflags & pp::PpTokenFlagFromMacro))
+        } else if (!(c->previous.flags & pp::PpTokenFlagFromMacro))
             cc::report_extension(c, "gnu-statement-expression",
                                  cc::warning_group_gnu, cc::tok(c)->loc,
                                  "use of GNU statement expression extension");
@@ -1394,7 +1401,7 @@ static uint32_t primary_parse(cc::Context *c)
     }
 }
 
-CC_PRIVATE uint32_t primary_postfix_parse(cc::Context *c, uint32_t begin)
+uint32_t primary_postfix_parse(cc::Context *c, uint32_t begin)
 {
     uint32_t n = cc::primary_parse(c);
 
@@ -1456,9 +1463,8 @@ static int overload_rank(cc::Context *c, uint32_t n, cc::AstQualifiedType p)
 }
 
 /* the member of fn's overload set that a call with args selects */
-CC_PRIVATE VNOINLINE uint32_t overload_pick(cc::Context *c, uint32_t head,
-                                            const cc::IdList *args,
-                                            uint32_t loc)
+VNOINLINE uint32_t overload_pick(cc::Context *c, uint32_t head,
+                                 const cc::IdList *args, uint32_t loc)
 {
     uint32_t best = 0, nbest = 0;
     std::array<int, 64> br;
@@ -1552,8 +1558,7 @@ static VNOINLINE VCOLD uint32_t postfix_error_parse(cc::Context *c, uint32_t n)
     }
 }
 
-CC_PRIVATE VNOINLINE uint32_t postfix_operators_parse(cc::Context *c,
-                                                      uint32_t n)
+VNOINLINE uint32_t postfix_operators_parse(cc::Context *c, uint32_t n)
 {
     uint32_t b0 = 0;
     if (c->span[n].e) {
@@ -1791,3 +1796,5 @@ CC_PRIVATE VNOINLINE uint32_t postfix_operators_parse(cc::Context *c,
 }
 
 } // namespace cc
+
+} // extern "C++"

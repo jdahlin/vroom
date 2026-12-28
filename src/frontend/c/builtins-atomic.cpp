@@ -1,10 +1,15 @@
 /* vcc front end: __atomic_*, __c11_atomic_* and __sync_* calls; see builtin-table.c for where a builtin's other facts live */
-#include <algorithm>
-#include "common/keep-extremum.h"
+module;
 
-#include "common/indexed-table.h"
-#include "cc-internal.h"
-#include "common/span.h"
+#include <algorithm>
+#include <stdint.h>
+#include <string.h>
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -44,7 +49,7 @@ static int atomic_arguments(int id)
 }
 
 /* whether b is one of the calls cc_builtin_atomic_build makes */
-CC_PRIVATE bool builtin_is_atomic(const cc::Builtin *b)
+bool builtin_is_atomic(const cc::Builtin *b)
 {
     int id = b->id;
     return (id >= cc::CcBuiltinAtomicLoadN &&
@@ -58,8 +63,7 @@ CC_PRIVATE bool builtin_is_atomic(const cc::Builtin *b)
 
 /* the arguments of a call of b as written, and what it returns: 0 void, 1
    bool, 2 the type pointed to by the first argument, 3 int, 4 unsigned */
-CC_PRIVATE void builtin_atomic_shape(const cc::Builtin *b, int *written,
-                                     int *result)
+void builtin_atomic_shape(const cc::Builtin *b, int *written, int *result)
 {
     int id = b->id;
     *written = atomic_arguments(id);
@@ -95,8 +99,8 @@ CC_PRIVATE void builtin_atomic_shape(const cc::Builtin *b, int *written,
     }
 }
 
-CC_PRIVATE uint32_t builtin_atomic_build(cc::Context *c, const cc::Builtin *b,
-                                         uint32_t loc)
+uint32_t builtin_atomic_build(cc::Context *c, const cc::Builtin *b,
+                              uint32_t loc)
 {
     cc::IdList args;
 
@@ -118,9 +122,8 @@ CC_PRIVATE uint32_t builtin_atomic_build(cc::Context *c, const cc::Builtin *b,
 
 /* the call of b with the arguments parsed (or built by another front end):
    their conversions and the node */
-CC_PRIVATE uint32_t builtin_atomic_apply(cc::Context *c, const cc::Builtin *b,
-                                         cc::IdList *argument_list,
-                                         uint32_t loc)
+uint32_t builtin_atomic_apply(cc::Context *c, const cc::Builtin *b,
+                              cc::IdList *argument_list, uint32_t loc)
 {
     int id = b->id, want = atomic_arguments(id);
     cc::IdList &args = *argument_list;
@@ -353,9 +356,8 @@ CC_PRIVATE uint32_t builtin_atomic_apply(cc::Context *c, const cc::Builtin *b,
 /* The always query is a constant expression; its pointer is unevaluated.
  * Only widths emitted as native atomic operations are guaranteed lock-free.
  * In particular, Linux 16-byte accesses currently use libatomic. */
-CC_PRIVATE uint32_t builtin_atomic_lock_free_build(cc::Context *c,
-                                                   const cc::Builtin *b,
-                                                   uint32_t loc)
+uint32_t builtin_atomic_lock_free_build(cc::Context *c, const cc::Builtin *b,
+                                        uint32_t loc)
 {
     cc::IdList args;
     cc::builtin_arguments_parse(c, &args);
@@ -363,10 +365,8 @@ CC_PRIVATE uint32_t builtin_atomic_lock_free_build(cc::Context *c,
 }
 
 /* the query with its arguments parsed (or built by another front end) */
-CC_PRIVATE uint32_t builtin_atomic_lock_free_apply(cc::Context *c,
-                                                   const cc::Builtin *b,
-                                                   cc::IdList *argument_list,
-                                                   uint32_t loc)
+uint32_t builtin_atomic_lock_free_apply(cc::Context *c, const cc::Builtin *b,
+                                        cc::IdList *argument_list, uint32_t loc)
 {
     cc::IdList &args = *argument_list;
     unsigned want = 2;
@@ -452,3 +452,5 @@ CC_PRIVATE uint32_t builtin_atomic_lock_free_apply(cc::Context *c,
 }
 
 } // namespace cc
+
+} // extern "C++"

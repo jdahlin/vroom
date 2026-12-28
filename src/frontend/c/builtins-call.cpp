@@ -1,12 +1,20 @@
 /* vcc front end: typing of a builtin call, cc_builtin_call_build's one switch by id; see builtin-table.c for where a builtin's other facts live */
+module;
+
 #include <array>
-#include "cc-internal.h"
-#include "common/span.h"
+#include <stdint.h>
+#include <string.h>
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
 
-CC_PRIVATE uint32_t builtin_arguments_parse(cc::Context *c, cc::IdList *args)
+uint32_t builtin_arguments_parse(cc::Context *c, cc::IdList *args)
 {
     uint32_t open = cc::tok(c)->loc;
 
@@ -57,9 +65,8 @@ static cc::AstQualifiedType type_unqualified_array(cc::Context *c,
     }
 }
 
-CC_PRIVATE uint32_t builtin_node_new(cc::Context *c, int id,
-                                     cc::AstQualifiedType ty, uint32_t loc,
-                                     const cc::IdList *args)
+uint32_t builtin_node_new(cc::Context *c, int id, cc::AstQualifiedType ty,
+                          uint32_t loc, const cc::IdList *args)
 {
     if (id == cc::CcBuiltinArmRsr && args->size() == 1)
         return cc::arm_rsr_body_build(c, (*args)[0], ty, loc);
@@ -115,7 +122,7 @@ CC_PRIVATE uint32_t builtin_node_new(cc::Context *c, int id,
     return n;
 }
 
-CC_PRIVATE uint32_t builtin_offsetof_build(cc::Context *c, uint32_t loc)
+uint32_t builtin_offsetof_build(cc::Context *c, uint32_t loc)
 {
     cc::AstQualifiedType t = 0;
     uint32_t res = 0;
@@ -202,11 +209,10 @@ CC_PRIVATE uint32_t builtin_offsetof_build(cc::Context *c, uint32_t loc)
 }
 
 /* a call to the library function builtin b names (its type ft) */
-CC_PRIVATE uint32_t builtin_library_call_build(cc::Context *c,
-                                               const cc::Builtin *b,
-                                               cc::AstQualifiedType ft,
-                                               cc::AstQualifiedType rt,
-                                               cc::IdList *args, uint32_t loc)
+uint32_t builtin_library_call_build(cc::Context *c, const cc::Builtin *b,
+                                    cc::AstQualifiedType ft,
+                                    cc::AstQualifiedType rt, cc::IdList *args,
+                                    uint32_t loc)
 {
     uint32_t s = cc::symbol_new(c, cc::AstSymbolBuiltin, 0, ft, loc), fn = 0,
              n = 0;
@@ -224,8 +230,7 @@ CC_PRIVATE uint32_t builtin_library_call_build(cc::Context *c,
     return n;
 }
 
-CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
-                                       uint32_t loc)
+uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b, uint32_t loc)
 {
     cc::IdList args;
     const char *signature = b->sig;
@@ -638,7 +643,7 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
             }
             if (!cc::type_is_float(c, cc::node_at(c, args[0])->ty)) {
                 cc::report_error(
-                    c, c->prevloc,
+                    c, c->previous.loc,
                     "floating point classification requires argument of "
                     "floating point type (passed in '%s')",
                     cc::tyname(c, cc::node_at(c, args[0])->ty));
@@ -692,3 +697,5 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
 }
 
 } // namespace cc
+
+} // extern "C++"

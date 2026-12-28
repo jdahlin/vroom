@@ -1,11 +1,19 @@
 /* Wide constant values are constructed only while parsing. Published AST words
  * are immutable, including while emitters concurrently evaluate initializers. */
+module;
+
 #include <bit>
-#include "common/format.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
 #include "common/literal.h"
-#include "cc-internal.h"
-#include "common/bigint.h"
-#include "common/span.h"
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -15,7 +23,7 @@ static bool bitint_value_is_valid(cc::Context *c, const cc::Value *v)
     return v->kind == cc::CcValueBitint && v->nbig && v->big <= c->nlist &&
            v->nbig <= c->nlist - v->big;
 }
-CC_PRIVATE bool bitint_value_is_nonzero(cc::Context *c, const cc::Value *v)
+bool bitint_value_is_nonzero(cc::Context *c, const cc::Value *v)
 {
     return cc::bitint_value_is_valid(c, v) &&
            common::vbi_nz(c->lists + v->big, v->nbig);
@@ -27,17 +35,16 @@ static uint32_t bitint_words_store(cc::Context *c, const uint32_t *a, size_t n)
     c->nlist += static_cast<uint32_t>(n);
     return at;
 }
-CC_PRIVATE uint32_t bitint_node_new_words(cc::Context *c, const uint32_t *a,
-                                          cc::AstQualifiedType t, uint32_t loc)
+uint32_t bitint_node_new_words(cc::Context *c, const uint32_t *a,
+                               cc::AstQualifiedType t, uint32_t loc)
 {
     uint32_t n = cc::node_new(c, cc::AstNodeBitintNumber, t, loc);
     cc::node_at(c, n)->b = static_cast<uint32_t>(cc::type_size(c, t) / 4);
     cc::node_at(c, n)->a = cc::bitint_words_store(c, a, cc::node_at(c, n)->b);
     return n;
 }
-CC_PRIVATE uint32_t bitint_node_new_integer(cc::Context *c, I128 value,
-                                            cc::AstQualifiedType t,
-                                            uint32_t loc)
+uint32_t bitint_node_new_integer(cc::Context *c, I128 value,
+                                 cc::AstQualifiedType t, uint32_t loc)
 {
     auto n = static_cast<size_t>(cc::type_size(c, t) / 4);
     auto *a = static_cast<uint32_t *>(calloc(n, 4));
@@ -58,9 +65,8 @@ CC_PRIVATE uint32_t bitint_node_new_integer(cc::Context *c, I128 value,
     free(a);
     return out;
 }
-CC_PRIVATE uint32_t bitint_literal_parse(cc::Context *c, const char *s,
-                                         size_t len, unsigned base, bool unsign,
-                                         uint32_t loc)
+uint32_t bitint_literal_parse(cc::Context *c, const char *s, size_t len,
+                              unsigned base, bool unsign, uint32_t loc)
 {
     common::vector<uint32_t> a;
     a.resize(static_cast<uint32_t>(len / 8 + 4));
@@ -276,9 +282,9 @@ static bool bitint_from_float(uint32_t *out, size_t n, unsigned bits, bool sign,
 }
 
 /* Exactness constraints are checked before implicit constexpr conversion. */
-CC_PRIVATE bool bitint_conversion_is_exact(cc::Context *c, const cc::Value *v,
-                                           cc::AstQualifiedType from,
-                                           cc::AstQualifiedType to)
+bool bitint_conversion_is_exact(cc::Context *c, const cc::Value *v,
+                                cc::AstQualifiedType from,
+                                cc::AstQualifiedType to)
 {
     if (!cc::bitint_value_is_valid(c, v))
         return false;
@@ -353,8 +359,8 @@ CC_PRIVATE bool bitint_conversion_is_exact(cc::Context *c, const cc::Value *v,
     free(a);
     return exact;
 }
-CC_PRIVATE char *bitint_value_format(cc::Context *c, const cc::Value *v,
-                                     cc::AstQualifiedType from)
+char *bitint_value_format(cc::Context *c, const cc::Value *v,
+                          cc::AstQualifiedType from)
 {
     if (!cc::bitint_value_is_valid(c, v))
         return nullptr;
@@ -394,7 +400,7 @@ CC_PRIVATE char *bitint_value_format(cc::Context *c, const cc::Value *v,
 
 /* Read-only cases: these may run in parallel data emitters. Arithmetic that
  * needs new words is folded by cc_bitint_node_fold during parser construction. */
-CC_PRIVATE bool bitint_read_eval(cc::Context *c, uint32_t n, cc::Value *v)
+bool bitint_read_eval(cc::Context *c, uint32_t n, cc::Value *v)
 {
     const cc::Node *x = cc::node_at(c, n);
     cc::Value a{}, b{};
@@ -487,7 +493,7 @@ CC_PRIVATE bool bitint_read_eval(cc::Context *c, uint32_t n, cc::Value *v)
     }
     return false;
 }
-CC_PRIVATE uint32_t bitint_node_fold(cc::Context *c, uint32_t node_index)
+uint32_t bitint_node_fold(cc::Context *c, uint32_t node_index)
 {
     const cc::Node *x = cc::node_at(c, node_index);
     cc::AstQualifiedType to = x->ty;
@@ -688,3 +694,5 @@ CC_PRIVATE uint32_t bitint_node_fold(cc::Context *c, uint32_t node_index)
 }
 
 } // namespace cc
+
+} // extern "C++"

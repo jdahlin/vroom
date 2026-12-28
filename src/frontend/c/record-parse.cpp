@@ -1,17 +1,25 @@
 /* vcc front end: struct, union and enum bodies */
+module;
+
+#include "port/jump.h"
 #include <algorithm>
-#include "common/keep-extremum.h"
 #include <array>
+#include <setjmp.h>
+#include <stdint.h>
+#include <string.h>
 #include "common/attributes.h"
 #include "common/literal.h"
-#include "cc-internal.h"
-#include "common/span.h"
-#include "common/fail.h"
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
 
-thread_local cc::RecordScratch record_scratch_thread;
+constinit thread_local cc::RecordScratch record_scratch_thread;
 
 static void record_scratch_grow(cc::RecordScratch *x, uint32_t need)
 {
@@ -24,7 +32,7 @@ static void record_scratch_grow(cc::RecordScratch *x, uint32_t need)
    were there), else an error and the rest of the member skipped */
 static VNOINLINE VCOLD void record_member_semicolon_expect(cc::Context *c)
 {
-    uint32_t e = pp::token_end_find(c->p, c->prevloc);
+    uint32_t e = pp::token_end_find(c->p, c->previous.loc);
     diag::Fixit fx = {
         .b = e,
         .e = e,
@@ -44,7 +52,7 @@ static VNOINLINE VCOLD void record_member_semicolon_expect(cc::Context *c)
         cc::recovery_skip_semicolon(c);
 }
 
-VNOINLINE CC_PRIVATE void record_body_parse(cc::Context *c, uint32_t ti)
+VNOINLINE void record_body_parse(cc::Context *c, uint32_t ti)
 {
     cc::RecordScratch *x = &cc::record_scratch_thread;
     uint32_t base = x->n, nf = 0;
@@ -82,7 +90,7 @@ VNOINLINE CC_PRIVATE void record_body_parse(cc::Context *c, uint32_t ti)
             c->in_extension++;
         }
         if (cc::token_is(c, lex::LexTokenEof)) {
-            cc::report_error(c, pp::token_end_find(c->p, c->prevloc),
+            cc::report_error(c, pp::token_end_find(c->p, c->previous.loc),
                              "expected '}'");
             longjmp(c->bail, 1);
         }
@@ -324,8 +332,7 @@ VNOINLINE CC_PRIVATE void record_body_parse(cc::Context *c, uint32_t ti)
     x->n = base;
 }
 
-CC_PRIVATE void enum_body_parse(cc::Context *c, uint32_t ti, Attrs *after,
-                                uint32_t loc)
+void enum_body_parse(cc::Context *c, uint32_t ti, Attrs *after, uint32_t loc)
 {
     I128 v = -1, mn = 0, mx = 0;
     bool any = false;
@@ -336,7 +343,7 @@ CC_PRIVATE void enum_body_parse(cc::Context *c, uint32_t ti, Attrs *after,
     cc::id_list_init(c, &cs);
     if (cc::token_accept(c, lex::LexTokenColon)) {
         cc::DeclarationSpecifiers ds{};
-        uint32_t baseloc = cc::tok(c)->loc, colon = c->prevloc;
+        uint32_t baseloc = cc::tok(c)->loc, colon = c->previous.loc;
         cc::Tag *r = &c->types.tags[ti];
         cc::AstQualifiedType old = c->types.ty[r->ty].base;
 
@@ -593,3 +600,5 @@ CC_PRIVATE void enum_body_parse(cc::Context *c, uint32_t ti, Attrs *after,
 }
 
 } // namespace cc
+
+} // extern "C++"

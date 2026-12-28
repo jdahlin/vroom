@@ -1,13 +1,21 @@
 /* vcc front end: constant evaluation (integer constant expressions and foldable ones, as clang) */
-#include <algorithm>
-#include "common/keep-extremum.h"
+module;
+
 #include <array>
 #include <bit>
-#include "frontend/c/constant-operations.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include "common/literal.h"
-#include "cc-internal.h"
-#include "frontend/builtin-fold.h"
-#include "common/span.h"
+#include "common/softfloat.h"
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -30,8 +38,7 @@ static common::IntegerType constant_integer_type(cc::Context *c,
             .is_signed = cc::type_is_signed(c, t)};
 }
 
-CC_PRIVATE I128 constant_truncate(cc::Context *c, I128 v,
-                                  cc::AstQualifiedType t)
+I128 constant_truncate(cc::Context *c, I128 v, cc::AstQualifiedType t)
 {
     int k = cc::type_kind(c, t);
 
@@ -46,8 +53,7 @@ CC_PRIVATE I128 constant_truncate(cc::Context *c, I128 v,
 }
 
 /* the size pointer arithmetic on `ptr` steps by: 1 for void and function pointers (GNU) */
-CC_PRIVATE uint64_t pointer_element_size(cc::Context *c,
-                                         cc::AstQualifiedType ptr)
+uint64_t pointer_element_size(cc::Context *c, cc::AstQualifiedType ptr)
 {
     cc::AstQualifiedType b = cc::type_at(c, ptr)->base;
     int k = cc::type_kind(c, b);
@@ -59,7 +65,7 @@ CC_PRIVATE uint64_t pointer_element_size(cc::Context *c,
 
 static bool constant_eval_address(cc::Context *c, uint32_t n, cc::Value *v);
 
-CC_PRIVATE const cc::Field *node_member_field(cc::Context *c, const cc::Node *x)
+const cc::Field *node_member_field(cc::Context *c, const cc::Node *x)
 {
     return &c->types.tags[x->b].f[x->c];
 }
@@ -296,7 +302,7 @@ static bool value_is_weak(const cc::Context *c, const cc::Value *v)
            (c->syms[v->sym].flags & cc::AstSymbolFlagWeak);
 }
 
-CC_PRIVATE int count_leading_zeros_128(U128 x, unsigned bits)
+int count_leading_zeros_128(U128 x, unsigned bits)
 {
     int n = 0;
 
@@ -633,7 +639,7 @@ static bool constexpr_value(cc::Context *c, uint32_t n, cc::Value *v)
 
 /* Constant-initializer grammar. Ordinary const variables can be folded as an
    extension elsewhere, but cannot make a constexpr definition valid. */
-CC_PRIVATE bool constexpr_initializer_is_ok(cc::Context *c, uint32_t n)
+bool constexpr_initializer_is_ok(cc::Context *c, uint32_t n)
 {
     const cc::Node *x = nullptr;
     cc::Value v{};
@@ -754,7 +760,7 @@ static bool constexpr_type_is_variably_modified(cc::Context *c,
 
 /* Constraints apply recursively to array elements and aggregate members, but
    not through pointers: pointer-to-volatile is a valid constexpr null pointer. */
-CC_PRIVATE bool constexpr_type_is_valid(cc::Context *c, cc::AstQualifiedType t)
+bool constexpr_type_is_valid(cc::Context *c, cc::AstQualifiedType t)
 {
     if ((cc::ast_type_qualifiers(t) &
          (cc::AstQualifierVolatile | cc::AstQualifierRestrict)) ||
@@ -775,8 +781,8 @@ CC_PRIVATE bool constexpr_type_is_valid(cc::Context *c, cc::AstQualifiedType t)
 
 /* Called before the implicit initialization conversion, so an explicit cast
    remains a deliberate rounding/truncation in the source expression. */
-CC_PRIVATE void constexpr_conversion_check(cc::Context *c, uint32_t n,
-                                           cc::AstQualifiedType to)
+void constexpr_conversion_check(cc::Context *c, uint32_t n,
+                                cc::AstQualifiedType to)
 {
     cc::AstQualifiedType from = cc::node_at(c, n)->ty;
     cc::Value a{}, b{};
@@ -1010,7 +1016,7 @@ static bool library_call_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
     }
 }
 
-CC_PRIVATE bool constant_eval(cc::Context *c, uint32_t n, cc::Value *v)
+bool constant_eval(cc::Context *c, uint32_t n, cc::Value *v)
 {
     const cc::Node *x = cc::node_at(c, n);
     cc::Value a{}, b{};
@@ -1543,7 +1549,7 @@ CC_PRIVATE bool constant_eval(cc::Context *c, uint32_t n, cc::Value *v)
 }
 
 /* is n a null pointer constant (C11 6.3.2.3p3, clang: ICE or (void *)ICE) */
-CC_PRIVATE bool expression_is_null_pointer_constant(cc::Context *c, uint32_t n)
+bool expression_is_null_pointer_constant(cc::Context *c, uint32_t n)
 {
     const cc::Node *x = cc::node_at(c, n);
     cc::Value v{};
@@ -1569,7 +1575,7 @@ CC_PRIVATE bool expression_is_null_pointer_constant(cc::Context *c, uint32_t n)
 }
 
 /* int value of a constant expression (array sizes, widths, cases, enums) */
-CC_PRIVATE bool constant_integer(cc::Context *c, uint32_t n, I128 *out)
+bool constant_integer(cc::Context *c, uint32_t n, I128 *out)
 {
     cc::Value v{};
 
@@ -1580,3 +1586,5 @@ CC_PRIVATE bool constant_integer(cc::Context *c, uint32_t n, I128 *out)
 }
 
 } // namespace cc
+
+} // extern "C++"
