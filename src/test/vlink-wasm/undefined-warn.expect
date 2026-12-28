@@ -1,9 +1,31 @@
-sha256 e47d2f2ce71db2df8d7bce28b6b2ad8e5a89ec74eee172b943dbc6e6db04c5e3 833
-wasm-ld: warning: a32.o: undefined symbol: counter
-wasm-ld: warning: a32.o: undefined symbol: counter
-wasm-ld: warning: a32.o: undefined symbol: counter
-wasm-ld: warning: a32.o: undefined symbol: msg
-wasm-ld: warning: a32.o: undefined symbol: add
-wasm-ld: warning: a32.o: undefined symbol: counter
-wasm-ld: warning: a32.o: undefined symbol: msg
-wasm-ld: warning: a32.o: undefined symbol: add
+custom name
+custom producers
+custom target_features
+data .data at 65536, 16 bytes
+export function _start () -> ()
+export function run (i32) -> (i32)
+export memory memory
+feature +bulk-memory
+feature +bulk-memory-opt
+feature +call-indirect-overlong
+feature +multivalue
+feature +mutable-globals
+feature +nontrapping-fptoint
+feature +reference-types
+feature +sign-ext
+function __wasm_call_ctors () -> ()
+function _start () -> ()
+function init () -> ()
+function init_early () -> ()
+function run (i32) -> (i32)
+function undefined_stub () -> (i32)
+function undefined_stub (i32 i32) -> (i32)
+function weak_default () -> (i32)
+memory 2..
+module name undefined-warn.wasm
+producer processed-by Ubuntu clang 23.1.8 (++20261215074230+8bd1f7f0e771-1~exp1~20261215074251.108)
+table funcref 1..1
+says a32.o
+says counter
+says msg
+says add

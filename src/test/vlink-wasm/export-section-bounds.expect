@@ -1,1 +1,18 @@
-sha256 20c8e8a5a8f49c8a69fb0bd398ee8c187f805a1d2947870a12065ffc14eca7ea 394
+custom name
+custom producers
+custom target_features
+data notes at 65536, 9 bytes
+export global __start_notes = i32 65536
+export global __stop_notes = i32 65545
+export memory memory
+feature +bulk-memory
+feature +bulk-memory-opt
+feature +call-indirect-overlong
+feature +multivalue
+feature +mutable-globals
+feature +nontrapping-fptoint
+feature +reference-types
+feature +sign-ext
+memory 2..
+module name export-section-bounds.wasm
+producer processed-by Ubuntu clang 23.1.8 (++20261215074230+8bd1f7f0e771-1~exp1~20261215074251.108)

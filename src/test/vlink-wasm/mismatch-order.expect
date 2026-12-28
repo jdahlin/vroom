@@ -1,4 +1,30 @@
-sha256 7c9f23046204cf64972244a3076d1ad937c1312fedc0b91e54d36cd370e7f265 521
-wasm-ld: warning: function signature mismatch: wide
->>> defined as (i32, i32) -> i32 in mismatch32.o
->>> defined as (i64) -> i32 in mismatch-other32.o
+custom name
+custom producers
+custom target_features
+elements at 1
+export function _start () -> ()
+export function other () -> (i32)
+export memory memory
+feature +bulk-memory
+feature +bulk-memory-opt
+feature +call-indirect-overlong
+feature +multivalue
+feature +mutable-globals
+feature +nontrapping-fptoint
+feature +reference-types
+feature +sign-ext
+function _start () -> ()
+function narrow (i32) -> (i32)
+function other () -> (i32)
+function outside (i32) -> (i32)
+import function env.outside (i32) -> (i32)
+memory 1..
+module name mismatch-order.wasm
+producer processed-by Ubuntu clang 23.1.8 (++20261215074230+8bd1f7f0e771-1~exp1~20261215074251.108)
+table entries 1
+table funcref 2..2
+says wide
+says mismatch32.o
+says (i32, i32) -> i32
+says mismatch-other32.o
+says (i64) -> i32

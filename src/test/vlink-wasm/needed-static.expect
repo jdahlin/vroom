@@ -1,2 +1,2 @@
 failed
-wasm-ld: error: attempted static link of dynamic object one32.so
+says one32.so

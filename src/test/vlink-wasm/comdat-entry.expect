@@ -1,1 +1,19 @@
-sha256 ac24a5a81ffdcc159997f03005a05dfd4bb14bfca6d7e5f6288d3c9cf29d9d30 436
+custom name
+custom producers
+custom target_features
+export function _start () -> ()
+export memory memory
+feature +bulk-memory
+feature +bulk-memory-opt
+feature +call-indirect-overlong
+feature +multivalue
+feature +mutable-globals
+feature +nontrapping-fptoint
+feature +reference-types
+feature +sign-ext
+function _start () -> ()
+function from_c(int) (i32) -> (i32)
+memory 2..
+module name comdat-entry.wasm
+producer processed-by Ubuntu clang 23.1.8 (++20261215074230+8bd1f7f0e771-1~exp1~20261215074251.108)
+table funcref 1..1

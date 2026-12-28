@@ -1,13 +1,9 @@
 failed
-wasm-ld: error: pic-other32.o: undefined symbol: operator delete(void*, unsigned long)
-wasm-ld: error: pic-other32.o: undefined symbol: __heap_base
-wasm-ld: error: pic-other32.o: undefined symbol: ext_data
-wasm-ld: error: pic-other32.o: undefined symbol: __cxa_atexit
-wasm-ld: error: pic-other32.o: undefined symbol: ext_fn
-wasm-ld: error: pic-other32.o: undefined symbol: ext_data
-wasm-ld: error: pic-other32.o: undefined symbol: vtable for __cxxabiv1::__class_type_info
-wasm-ld: error: pic32.o: undefined symbol: ext_fn
-wasm-ld: error: pic32.o: undefined symbol: ext_data
-wasm-ld: error: pic32.o: undefined symbol: ext_fn
-wasm-ld: error: pic32.o: undefined symbol: ext_data
-wasm-ld: error: pic32.o: undefined symbol: ext_fn
+says pic-other32.o
+says operator delete(void*, unsigned long)
+says __heap_base
+says ext_data
+says __cxa_atexit
+says ext_fn
+says vtable for __cxxabiv1::__class_type_info
+says pic32.o

@@ -1,1 +1,31 @@
-sha256 9d5561cac940bad8dbc2df4ded9c17c335d58ca0896098263334b963e6d656b7 699
+custom name
+export function __wasm_call_ctors () -> ()
+export function catcher (i32) -> (i32)
+export function catcher2 (i32) -> (i32)
+export function throw2 () -> ()
+export function throw_ext (i64) -> ()
+export function thrower (i32) -> ()
+export global __data_end = i32 65536
+export global __dso_handle = i32 65536
+export global __global_base = i32 65536
+export global __heap_base = i32 65536
+export global __heap_end = i32 65536
+export global __memory_base = i32 0
+export global __rodata_end = i32 0
+export global __rodata_start = i32 0
+export global __stack_high = i32 65536
+export global __stack_low = i32 0
+export global __table_base = i32 1
+export global __tls_base = i32 65536
+export global __wasm_first_page_end = i32 65536
+export memory memory
+export tag my_tag (i32) -> ()
+function __wasm_call_ctors () -> ()
+function catcher (i32) -> (i32)
+function catcher2 (i32) -> (i32)
+function throw2 () -> ()
+function throw_ext (i64) -> ()
+function thrower (i32) -> ()
+import tag env.ext_tag (i64) -> ()
+memory 1..
+module name tags-two.wasm

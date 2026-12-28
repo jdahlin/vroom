@@ -1,6 +1,4 @@
 failed
-wasm-ld: error: pic32.o: undefined symbol: ext_fn
-wasm-ld: error: pic32.o: undefined symbol: ext_data
-wasm-ld: error: pic32.o: undefined symbol: ext_fn
-wasm-ld: error: pic32.o: undefined symbol: ext_data
-wasm-ld: error: pic32.o: undefined symbol: ext_fn
+says pic32.o
+says ext_fn
+says ext_data

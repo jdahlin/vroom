@@ -1,18 +1,15 @@
 failed
-wasm-ld: error: pic-tls32.o: undefined symbol: et
-wasm-ld: error: pic-tls32.o: undefined symbol: operator new(unsigned long)
-wasm-ld: error: pic-tls32.o: undefined symbol: g()
-wasm-ld: error: pic-tls32.o: undefined symbol: __cpp_exception
-wasm-ld: error: pic-tls32.o: undefined symbol: __wasm_lpad_context
-wasm-ld: error: pic-tls32.o: undefined symbol: _Unwind_CallPersonality
-wasm-ld: error: pic-tls32.o: undefined symbol: __cxa_begin_catch
-wasm-ld: error: pic-tls32.o: undefined symbol: __cxa_end_catch
-wasm-ld: error: pic-tls32.o: undefined symbol: __cxa_begin_catch
-wasm-ld: error: pic-tls32.o: undefined symbol: __cxa_end_catch
-wasm-ld: error: pic-tls32.o: undefined symbol: __cxa_allocate_exception
-wasm-ld: error: pic-tls32.o: undefined symbol: S::~S()
-wasm-ld: error: pic-tls32.o: undefined symbol: __cxa_throw
-wasm-ld: error: pic-tls32.o: undefined symbol: typeinfo for int
-wasm-ld: error: pic-tls32.o: undefined symbol: vtable for __cxxabiv1::__class_type_info
-wasm-ld: error: pic-tls32.o: undefined symbol: S::~S()
-wasm-ld: error: pic-tls32.o: undefined symbol: S::~S()
+says pic-tls32.o
+says et
+says operator new(unsigned long)
+says g()
+says __cpp_exception
+says __wasm_lpad_context
+says _Unwind_CallPersonality
+says __cxa_begin_catch
+says __cxa_end_catch
+says __cxa_allocate_exception
+says S::~S()
+says __cxa_throw
+says typeinfo for int
+says vtable for __cxxabiv1::__class_type_info

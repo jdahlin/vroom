@@ -1,2 +1,3 @@
 failed
-wasm-ld: error: Target feature 'call-indirect-overlong' used by a32.o is not allowed.
+says a32.o
+says call-indirect-overlong

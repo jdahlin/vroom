@@ -1,2 +1,2 @@
 failed
-wasm-ld: error: 'atomics' feature must be used in order to use shared memory
+says atomics

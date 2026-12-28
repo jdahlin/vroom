@@ -1,36 +1,11 @@
 failed
-wasm-ld: error: duplicate symbol: add
->>> defined in b32.o
->>> defined in b32.o
-
-wasm-ld: error: duplicate symbol: weak_default
->>> defined in b32.o
->>> defined in b32.o
-
-wasm-ld: error: duplicate symbol: msg
->>> defined in b32.o
->>> defined in b32.o
-
-wasm-ld: error: duplicate symbol: msg2
->>> defined in b32.o
->>> defined in b32.o
-
-wasm-ld: error: duplicate symbol: unused_function
->>> defined in b32.o
->>> defined in b32.o
-
-wasm-ld: error: duplicate symbol: counter
->>> defined in b32.o
->>> defined in b32.o
-
-wasm-ld: error: duplicate symbol: big
->>> defined in b32.o
->>> defined in b32.o
-
-wasm-ld: error: duplicate symbol: pcounter
->>> defined in b32.o
->>> defined in b32.o
-
-wasm-ld: error: duplicate symbol: padd
->>> defined in b32.o
->>> defined in b32.o
+says add
+says b32.o
+says weak_default
+says msg
+says msg2
+says unused_function
+says counter
+says big
+says pcounter
+says padd

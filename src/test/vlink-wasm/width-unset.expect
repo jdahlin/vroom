@@ -1,2 +1,4 @@
 failed
-wasm-ld: error: a64.o: must specify -mwasm64 to process wasm64 object files
+says a64.o
+says -mwasm64
+says wasm64

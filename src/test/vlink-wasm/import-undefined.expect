@@ -1,5 +1,3 @@
 failed
-wasm-ld: error: a32.o: undefined symbol: counter
-wasm-ld: error: a32.o: undefined symbol: counter
-wasm-ld: error: a32.o: undefined symbol: counter
-wasm-ld: error: a32.o: undefined symbol: counter
+says a32.o
+says counter

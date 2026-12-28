@@ -1,16 +1,7 @@
 failed
-wasm-ld: error: pic-use-static32.o: relocation R_WASM_MEMORY_ADDR_LEB cannot be used against symbol `own_data`; recompile with -fPIC
-wasm-ld: error: pic-use-static32.o: undefined symbol: own_data
-wasm-ld: error: pic-use-static32.o: undefined symbol: own_fn
-wasm-ld: error: pic-use-static32.o: relocation R_WASM_TABLE_INDEX_SLEB cannot be used against symbol `missing`; recompile with -fPIC
-wasm-ld: error: pic-use-static32.o: relocation R_WASM_MEMORY_ADDR_LEB cannot be used against symbol `nowhere`; recompile with -fPIC
-wasm-ld: error: pic-use-static32.o: undefined symbol: nowhere
-wasm-ld: error: pic-use-static32.o: relocation R_WASM_MEMORY_ADDR_SLEB cannot be used against symbol `own_data`; recompile with -fPIC
-wasm-ld: error: pic-use-static32.o: undefined symbol: own_data
-wasm-ld: error: pic-use-static32.o: relocation R_WASM_TABLE_INDEX_SLEB cannot be used against symbol `own_fn`; recompile with -fPIC
-wasm-ld: error: pic-use-static32.o: undefined symbol: own_fn
-wasm-ld: error: pic-use-static32.o: relocation R_WASM_MEMORY_ADDR_SLEB cannot be used against symbol `tab`; recompile with -fPIC
-wasm-ld: error: pic-use-static32.o: undefined symbol: own_data
-wasm-ld: error: pic-use-static32.o: undefined symbol: own_data
-wasm-ld: error: pic-use-static32.o: undefined symbol: own_fn
-wasm-ld: error: pic-use-static32.o: undefined symbol: nowhere
+says pic-use-static32.o
+says own_data
+says own_fn
+says missing
+says nowhere
+says tab

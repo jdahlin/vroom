@@ -1,1 +1,28 @@
-sha256 cc53e0b66c69091ebc7f77096d5e2be980c9302794bfe6eca58578627dadf07b 846
+custom name
+custom producers
+custom target_features
+data .data at 65552, 20 bytes
+data .rodata at 65536, 6 bytes
+export function _start () -> ()
+export function run (i32) -> (i32)
+export memory memory
+feature +bulk-memory
+feature +bulk-memory-opt
+feature +call-indirect-overlong
+feature +multivalue
+feature +mutable-globals
+feature +nontrapping-fptoint
+feature +reference-types
+feature +sign-ext
+function __wasm_call_ctors () -> ()
+function _start () -> ()
+function add (i32 i32) -> (i32)
+function init () -> ()
+function init_early () -> ()
+function msg () -> (i32)
+function run (i32) -> (i32)
+function weak_default () -> (i32)
+memory 16..32
+module name memory-limits.wasm
+producer processed-by Ubuntu clang 23.1.8 (++20261215074230+8bd1f7f0e771-1~exp1~20261215074251.108)
+table funcref 1..1

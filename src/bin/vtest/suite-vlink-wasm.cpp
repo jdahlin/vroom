@@ -1,17 +1,20 @@
 /*
- * The vlink-wasm suite: vlink's WebAssembly links against wasm-ld's (src/test/vlink-wasm).
+ * The vlink-wasm suite: vlink's WebAssembly links (src/test/vlink-wasm; doc/SPEC-wasm-linker.md).
  * cases.txt has one link a line, `NAME: ARGUMENTS`, over the objects and archives of the
  * directory (clang's, from the sources in its src/); the link runs in this process
  * (ld::ld_main as wasm-ld, in that directory) with `-o NAME.wasm` in a scratch directory.
- * NAME.expect is what wasm-ld 24 gave: the module's SHA-256 and size, or `failed` and its
- * messages.  Every bad-* file is a corrupt object or archive: its link must fail with an
- * error and no crash, so the suite is one for the ASan build too.
+ * NAME.expect is what a loader sees of the module wasm-ld 24 made (wasm-module.h), or `failed`;
+ * then a line `says TEXT` for each thing a message has to hold: a symbol, a file, an option.
+ * How a message is worded and the order of what is in a module are the linker's own.
+ * --bless writes what a module is, and leaves the `says` lines.  Every bad-* file is a corrupt
+ * object or archive: its link must fail with an error and no crash, so the suite is one for
+ * the ASan build too.
  */
 #include "check.h"
 #include "collect.h"
 #include "collector.h"
-#include "common/digest.h"
 #include "ld/ld.h"
+#include "wasm-module.h"
 #include "port/fd.h"
 #include "port/tree.h"
 #include <algorithm>
@@ -37,6 +40,7 @@ struct LinkCase {
 struct Context {
     char *directory = nullptr; /* src/test/vlink-wasm */
     char *scratch = nullptr;
+    bool bless = false;
     common::vector<LinkCase> cases;
 };
 
@@ -80,6 +84,50 @@ int link_run(const Context &c, common::vector<char *> *argv, char **messages)
     return status;
 }
 
+/* `text`'s next line at *cursor that is not a function's name, null at the end */
+char *next_fact(const char **cursor)
+{
+    while (**cursor) {
+        const char *line = *cursor, *end = strchr(line, '\n');
+        if (!end)
+            end = line + strlen(line);
+        *cursor = end;
+        if (*end)
+            *cursor = end + 1;
+        if (strncmp(line, "function ", 9) != 0)
+            return text_format("%.*s", static_cast<int>(end - line), line);
+    }
+    return nullptr;
+}
+
+/* the same facts, and every function expected is there: those that the linker makes itself have
+   names of its own choice */
+bool same_but_functions(const char *expected, const char *got)
+{
+    const char *a = expected, *b = got;
+    for (;;) {
+        const char *one = next_fact(&a), *other = next_fact(&b);
+        if (!one || !other) {
+            if (one != other)
+                return false;
+            break;
+        }
+        if (strcmp(one, other) != 0)
+            return false;
+    }
+    for (const char *line = expected; line && *line;) {
+        const char *end = strchr(line, '\n');
+        if (!end)
+            return false;
+        char *whole =
+            text_format("%.*s", static_cast<int>(end + 1 - line), line);
+        if (!strncmp(line, "function ", 9) && !strstr(got, whole))
+            return false;
+        line = end + 1;
+    }
+    return true;
+}
+
 char *judge(void *context, const Instance &instance)
 {
     const Context &c = *static_cast<Context *>(context);
@@ -116,36 +164,52 @@ char *judge(void *context, const Instance &instance)
             return text_format("failed without an error: %s", messages);
         return nullptr;
     }
-    char *got = nullptr;
-    if (status) {
-        got = text_format("failed\n%s", messages);
-    } else {
+    char *got = text_dup("failed\n");
+    if (!status) {
         size_t length = 0;
         char *bytes = file_text(output, &length);
         if (!bytes)
             return text_dup("the link wrote no module");
-        std::array<uint8_t, 32> digest = {};
-        common::digest_sha256(bytes, length, digest.data());
-        got = text_dup("sha256 ");
-        for (uint8_t b : digest)
-            got = text_format("%s%02x", got, b);
-        got = text_format("%s %zu\n%s", got, length, messages);
+        got = wasm_module_describe(
+            static_cast<uint8_t *>(static_cast<void *>(bytes)), length);
         free(bytes);
         unlink(output);
     }
     size_t expect_length = 0;
-    char *expect = file_text(text_format("%s/%s.expect", c.directory, k->name),
-                             &expect_length);
+    char *path = text_format("%s/%s.expect", c.directory, k->name);
+    char *expect = file_text(path, &expect_length);
+    char *facts = text_dup(""), *says = text_dup("");
+    for (char *rest = expect, *line = nullptr; (line = strsep(&rest, "\n"));) {
+        if (!strncmp(line, "says ", 5)) {
+            says = text_format("%s%s\n", says, line);
+            if (!strstr(messages, line + 5))
+                return text_format("no message holds `%s`:\n%s", line + 5,
+                                   messages);
+        } else if (*line) {
+            facts = text_format("%s%s\n", facts, line);
+        }
+    }
+    if (c.bless) {
+        FILE *f = fopen(path, "w");
+        if (!f)
+            return error("the .expect file cannot be written");
+        fprintf(f, "%s%s", got, says);
+        fclose(f);
+        return nullptr;
+    }
     if (!expect)
         return error("no .expect file");
-    if (strcmp(got, expect) != 0)
-        return text_format("expected:\n%sgot:\n%s", expect, got);
+    if (*messages && !*says)
+        return text_format("a message where none is expected: %s", messages);
+    if (strcmp(got, facts) != 0 && !same_but_functions(facts, got))
+        return text_format("expected:\n%sgot:\n%s%s", facts, got, messages);
     return nullptr;
 }
 
 int run_suite(const Host &h, const Options &o)
 {
     Context context;
+    context.bless = o.bless;
     context.directory = text_format("%s/src/test/vlink-wasm", h.source_root);
     context.scratch = scratch_make(h.source_root);
     if (!context.scratch) {
@@ -187,7 +251,7 @@ int run_suite(const Host &h, const Options &o)
 Suite vlink_wasm_suite = {
     .name = "vlink-wasm",
     .covers = "src/platform/wasm src/test/vlink-wasm",
-    .about = "WebAssembly links = wasm-ld's (SHA-256 checked in), corrupt "
+    .about = "WebAssembly links give what a loader sees of wasm-ld's, corrupt "
              "inputs fail cleanly (src/test/vlink-wasm)",
     .run = run_suite};
 SuiteRegistration vlink_wasm_registration(&vlink_wasm_suite);

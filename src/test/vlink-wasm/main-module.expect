@@ -1,1 +1,83 @@
-sha256 0255c89c1c871e5757351561ffdd26c67f463a1cd470bb30cbb3b0295d09993c 2994
+custom dylink.0
+custom name
+custom producers
+custom target_features
+data .data at 65584, 104 bytes
+data .rodata at 65536, 48 bytes
+elements at 1
+export function _Z3usei (i32) -> (i32)
+export function _Z4picki (i32) -> (i32)
+export function _Z4wdefi (i32) -> (i32)
+export function _ZN1S1fEv (i32) -> (i32)
+export function _ZN1SC1Ei (i32 i32) -> (i32)
+export function _ZN1SC2Ei (i32 i32) -> (i32)
+export function _ZN1SD0Ev (i32) -> ()
+export function _ZN1SD1Ev (i32) -> (i32)
+export function _ZN1SD2Ev (i32) -> (i32)
+export function __wasm_apply_data_relocs () -> ()
+export function get (i32) -> (i32)
+export function own_fn (i32) -> (i32)
+export function str () -> (i32)
+export global _ZTI1S = i32 65660
+export global _ZTS1S = i32 65550
+export global _ZTV1S = i32 65584
+export global __stack_pointer = mutable i32 65536
+export global data = i32 65632
+export global eptr = i32 65680
+export global fp = i32 65684
+export global global = i32 65696
+export global own_data = i32 65668
+export global ptr = i32 65676
+export global s = i32 65648
+export global table = i32 65616
+export memory memory
+feature +bulk-memory
+feature +bulk-memory-opt
+feature +call-indirect-overlong
+feature +exception-handling
+feature +multivalue
+feature +mutable-globals
+feature +nontrapping-fptoint
+feature +reference-types
+feature +sign-ext
+function S::S(int) (.command_export) (i32 i32) -> (i32)
+function S::S(int) (.command_export) (i32 i32) -> (i32)
+function S::S(int) (i32 i32) -> (i32)
+function S::f() (.command_export) (i32) -> (i32)
+function S::f() (i32) -> (i32)
+function S::~S() (.command_export) (i32) -> ()
+function S::~S() (.command_export) (i32) -> (i32)
+function S::~S() (.command_export) (i32) -> (i32)
+function S::~S() (i32) -> ()
+function S::~S() (i32) -> (i32)
+function _GLOBAL__sub_I_pic_other.cpp () -> ()
+function __cxa_atexit (i32 i32 i32) -> (i32)
+function __cxx_global_array_dtor (i32) -> ()
+function __wasm_apply_data_relocs () -> ()
+function __wasm_call_ctors () -> ()
+function ext_fn (i32) -> (i32)
+function get (i32) -> (i32)
+function operator delete(void*, unsigned long) (i32 i32) -> ()
+function own_fn (i32) -> (i32)
+function pick(int) (.command_export) (i32) -> (i32)
+function pick(int) (i32) -> (i32)
+function st(int) (i32) -> (i32)
+function str () -> (i32)
+function use(int) (.command_export) (i32) -> (i32)
+function use(int) (i32) -> (i32)
+function wdef(int) (.command_export) (i32) -> (i32)
+function wdef(int) (i32) -> (i32)
+import function env._ZdlPvm (i32 i32) -> ()
+import function env.__cxa_atexit (i32 i32 i32) -> (i32)
+import function env.ext_fn (i32) -> (i32)
+import global GOT.func.ext_fn mutable i32
+import global GOT.mem._ZTVN10__cxxabiv117__class_type_infoE mutable i32
+import global GOT.mem.ext_data mutable i32
+import global GOT.mem.weak_data mutable i32
+loaded import env.weak_data flags 11
+loaded memory 0 align 4 table 7 align 0
+memory 2..
+module name main-module.wasm
+producer processed-by Ubuntu clang 23.1.8 (++20261215074230+8bd1f7f0e771-1~exp1~20261215074251.108)
+table entries 7
+table funcref 8..8

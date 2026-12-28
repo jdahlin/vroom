@@ -1,2 +1,2 @@
 failed
-wasm-ld: error: unable to find library -lnope
+says -lnope

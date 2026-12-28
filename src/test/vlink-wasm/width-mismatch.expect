@@ -1,2 +1,3 @@
 failed
-wasm-ld: error: a64.o: wasm32 object file can't be linked in wasm64 mode
+says a64.o
+says wasm64

@@ -51,7 +51,9 @@ written: `Writer.cpp`, `SyntheticSections.cpp`, `Relocations.cpp`,
 `InputChunks.cpp`, `OutputSections.cpp`, `Symbols.cpp`, `SymbolTable.cpp`,
 `Driver.cpp` and `Options.td`.  No file was copied and the code is not a line by
 line translation, but it is not independent of lld either, and nothing in the
-tree says so by a notice yet.  What follows from that is the owner's decision.
+tree says so by a notice yet.  The owner has decided
+that it is written again (2026-12-28): from `SPEC-wasm-linker.md` and the tests, without lld's
+sources or this linker's.
 
 ## Measured starting point (2026-12-27)
 
@@ -263,7 +265,7 @@ unchanged (the C and C++ suites at `-O0`..`-O3`, `ctest --preset vcc`).
 |---|---|---|
 | W0 | **Target identity and front ends, wasm64.** The triples, `PpWasm32/64`, `vir::Target`, predefines and `__has_*` for C and C++ from clang 23, the C type table and `va_list`, `ImplementationDefinedBehavior`, the `codegen/` predicate audit | `v++ -dM -E` = clang's for both triples, C and C++; `-fsyntax-only` layout claims checked by clang for wasm64; `-c` fails with "no code generator for wasm yet" |
 | W1 | **Assembler and object writer.** `arch/wasm/as/`, `platform/wasm/wasm.cpp` restored; `vasm --target=wasm32|wasm64` | `vtest vas-obj-wasm`: `src/test/vas-obj/wasm32-*.s`, `wasm64-*.s` objects = clang's (hashes checked in); a source clang refuses is refused |
-| W2 | **Linker.** `platform/wasm/wasm-linker*.cpp` in `vlink` (`-m wasm32|wasm64`, wasm-ld's command line) | `vtest vlink-wasm`: clang's objects linked, the module's SHA-256 or the messages against wasm-ld 24's recorded answers; its `bad-*` corrupt objects and archives fail cleanly, under ASan too |
+| W2 | **Linker.** `platform/wasm/wasm-linker*.cpp` in `vlink` (`-m wasm32|wasm64`, wasm-ld's command line) | `vtest vlink-wasm`: clang's objects linked, what a loader sees of the module against wasm-ld 24's recorded answers; its `bad-*` corrupt objects and archives fail cleanly, under ASan too |
 | W3 | **vtest target and runtime.** `--target wasm32|wasm64`, the sysroot fetch, the node launcher, shard running; clang-built objects stand in for vcc's | A clang-compiled hello and one test of each suite link with `vlink` and run under node at both widths; standalone-mode question answered |
 | W4 | **Lowering, straight-line and structured, wasm64, `-O0`.** Values and locals, integer and float operators, loads and stores, the frame, direct and indirect calls with clang's ABI, reducible control flow, data objects | `vtest suite vcc --target wasm64 -O 0`: every test passes or carries a marker with a reason |
 | W5 | **All of C's control flow and types, wasm64.** Irreducible flow, `br_table`, varargs, bit-fields, VLAs and `alloca`, `__int128` and `long double` through calls | `gcc`, `tcc`, `inline`, `alias`, `bitint`, `abi` suites, wasm64, `-O0` |

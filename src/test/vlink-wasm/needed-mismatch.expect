@@ -1,4 +1,6 @@
 failed
-wasm-ld: error: function signature mismatch: bad
->>> defined as (f64, i32) -> i32 in pic-mismatch32.o
->>> defined as (i32) -> i32 in one32.so
+says bad
+says pic-mismatch32.o
+says (f64, i32) -> i32
+says one32.so
+says (i32) -> i32

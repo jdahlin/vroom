@@ -1,2 +1,3 @@
 failed
-wasm-ld: error: -shared and -pie may not be used together
+says -shared
+says -pie
