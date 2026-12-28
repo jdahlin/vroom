@@ -47,6 +47,9 @@ static Checked is_base(Context &context, Location at, Class of, Class base)
     if (Declaration(of) == Declaration(base))
         return context.ill_formed(at, "namespace.udecl",
                                   "using declaration refers to its own class");
+    /* (the base may be what its instantiation left out, which was reported) */
+    if (!of.derives_from(base) && of.has_lost_members())
+        return Failed{Failure::Diagnosed};
     if (!of.derives_from(base))
         return context.ill_formed(at, "namespace.udecl",
                                   "using declaration refers into '{}', which "

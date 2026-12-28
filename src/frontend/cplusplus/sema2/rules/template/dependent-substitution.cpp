@@ -443,8 +443,9 @@ Substitution::dependent(Expression pattern,
         /* [expr.type.conv]/2: T(e) of a class type direct-initializes */
         if (written == WrittenCast::Functional && to->as_class()) {
             InitializationRules initialization(
-                context,
-                {.kind = InitializedEntity::Kind::Variable, .place = at});
+                context, {.kind = InitializedEntity::Kind::Temporary,
+                          .place = at,
+                          .cast = cast_spelling(WrittenCast::Functional)});
             ScratchFrame<Expression> given(context.scratch);
             given.append(operands[0]);
             auto made = initialization.of_type(

@@ -683,7 +683,8 @@ bool SourceReader::written_type_before(Location id, DiagnosticText &out)
             open -= static_cast<uint32_t>(opens);
         else if (opens || tokens.spells(before, ",") ||
                  tokens.spells(before, ";") || tokens.spells(before, "{") ||
-                 tokens.spells(before, "}") || tokens.spells(before, ":"))
+                 tokens.spells(before, "}") || tokens.spells(before, ":") ||
+                 tokens.spells(before, "]"))
             break;
         first = before;
     }
@@ -698,6 +699,9 @@ bool SourceReader::written_type_from(Location first, DiagnosticText &out,
                                      bool braced)
 {
     TokenIndex t = first.token;
+    /* (a named cast begins with its keyword) */
+    if (tokens.spells(t, "static_cast"))
+        return false;
     bool allocated = tokens.spells(t, "new");
     if (allocated)
         t++;

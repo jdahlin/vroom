@@ -366,9 +366,16 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
         if (*entity.cast && arguments.size() == 1)
             return context.ill_formed(at, "expr.static.cast",
                                       "no matching conversion for {} from "
-                                      "'{}' to '{}'",
-                                      entity.cast, arguments[0].type(), type);
-        return Failed{Failure::Diagnosed};
+                                      "'{}' to {}",
+                                      entity.cast, arguments[0].type(),
+                                      WrittenType(context, c).text());
+        /* (an aggregate once its constructors are lost: quietly) */
+        if (!c.specialization() || c.is_aggregate() || arguments.empty())
+            return Failed{Failure::Diagnosed};
+        return context.ill_formed(at, "over.match.viable",
+                                  "no matching constructor for "
+                                  "initialization of {}",
+                                  WrittenType(context, c).text());
     }
     if (Checked checked = object_made(at, c, elided); !checked)
         return checked.failure();

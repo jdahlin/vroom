@@ -2186,8 +2186,9 @@ Checked TemplateRules::complete(Class c)
     if (c.explicitly() == Explicitly::InstantiatedElsewhere)
         for (Declaration member : c.members())
             published.instantiated_elsewhere(member);
-    /* (what asked for it, a constraint, says for what) */
-    if (c.has_lost_members() && !needed_at && context.errors() != errors)
+    /* ([impl.clang]: what asked for it says no more; a later use finds the
+       class complete without what it lost) */
+    if (c.has_lost_members())
         return Failed{Failure::Diagnosed};
     return done;
 }
@@ -2450,17 +2451,17 @@ Checked TemplateRules::instantiate_base(Substitution &substitution, Class made,
             continue;
         }
         Optional<Location> asked = needed_at;
-        bool made_before = base->is_defined();
         Checked complete_base = complete(type, where);
         needed_at = asked;
-        if (!complete_base) {
-            failed.add(complete_base.failure());
+        /* ([impl.clang]: a class whose instantiation fails is no base of the
+           one that asked, whose members are instantiated all the same) */
+        if (!complete_base && !context.is_trapping() &&
+            complete_base.failure().why == Failure::Diagnosed) {
+            context.lose_member(made);
             continue;
         }
-        /* ([impl.clang]: a class whose static_assert fails as it is
-           instantiated is no base of the one that asked) */
-        if (!made_before && base->has_lost_members()) {
-            context.lose_member(made);
+        if (!complete_base) {
+            failed.add(complete_base.failure());
             continue;
         }
         if (is_undefined_specialization(*base)) {
@@ -2483,6 +2484,9 @@ Checked TemplateRules::instantiate_base(Substitution &substitution, Class made,
             continue;
         }
         bases.append(*base);
+        /* ([impl.clang]: nor is one derived from such a class valid) */
+        if (base->has_lost_members())
+            context.lose_member(made);
     }
     if (failed)
         return failed.failed();
@@ -2769,6 +2773,7 @@ Checked TemplateRules::instantiate_members(Substitution &substitution,
     /* (each member is instantiated, after a failure too: one not made
        is refused by name, and its class may lack it) */
     Failures failed;
+    bool lost_base = made.has_lost_members();
     Optional<Location> previous;
     for (Declaration member : pattern.members()) {
         /* (an inherited constructor: made from the specialization's own
@@ -2799,7 +2804,7 @@ Checked TemplateRules::instantiate_members(Substitution &substitution,
         if (!checked) {
             /* ([impl.clang]: a member function whose type is invalid is
                no member, and its class is complete without it) */
-            if (member.as_function() && !context.is_trapping() &&
+            if ((member.as_function() || lost_base) && !context.is_trapping() &&
                 checked.failure().why == Failure::Diagnosed) {
                 if (needed_at)
                     note_class_requested(made);

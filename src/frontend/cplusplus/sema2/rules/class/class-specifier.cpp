@@ -1317,7 +1317,8 @@ Checked BaseClassRules::add_base_class(Class derived,
     uint32_t errors = context.errors();
     Checked made = TemplateRules(context).complete(*base);
     if (context.errors() != errors ||
-        (!made && made.failure().why == Failure::Diagnosed))
+        (!made && made.failure().why == Failure::Diagnosed &&
+         !base->has_lost_members()))
         context.note(context.location(named_at),
                      "in instantiation of template class '{}' requested here",
                      Type::of_class(*base));

@@ -924,7 +924,8 @@ Analysed<Expression> ExpressionRules::type_conversion(SyntaxElement at,
         ScratchFrame<Expression> values(context.scratch);
         if (Checked analysed = call_arguments(arguments, &values); !analysed)
             return analysed.failure();
-        return made_dependent(context.location(at), DependentForm::Construct, 0,
+        return made_dependent(context.location(at), DependentForm::Construct,
+                              static_cast<uint8_t>(DependentConstruct::Cast),
                               values.span(), *to);
     }
     /* /2: "the expression is a prvalue of the specified type whose result
@@ -952,9 +953,10 @@ Analysed<Expression> ExpressionRules::type_conversion(SyntaxElement at,
             dependent = dependent || value.is_type_dependent() ||
                         of_current_instantiation(value.type());
         if (dependent)
-            return made_dependent(context.location(at),
-                                  DependentForm::Construct, 0, values.span(),
-                                  *to);
+            return made_dependent(
+                context.location(at), DependentForm::Construct,
+                static_cast<uint8_t>(DependentConstruct::Cast), values.span(),
+                *to);
         Failed failed = context.ill_formed(at, "expr.type.conv",
                                            "'{}' is an incomplete type", *to);
         context.note(c->where(), "forward declaration of '{}'",
@@ -967,7 +969,8 @@ Analysed<Expression> ExpressionRules::type_conversion(SyntaxElement at,
                                  Declaration(*c).is_pattern() &&
                                  InitializationRules::awaits_initializer(*c) &&
                                  c->default_constructor_is_implicit())
-        return made_dependent(context.location(at), DependentForm::Construct, 0,
+        return made_dependent(context.location(at), DependentForm::Construct,
+                              static_cast<uint8_t>(DependentConstruct::Cast),
                               CheckedSpan<const Expression>(), *to);
     ScratchFrame<Expression> values(context.scratch);
     if (Checked analysed = call_arguments(arguments, &values); !analysed)
@@ -980,9 +983,10 @@ Analysed<Expression> ExpressionRules::type_conversion(SyntaxElement at,
     if (!to->as_class() && !to->as_deduced_class() && values.size() > 1)
         for (Expression value : values)
             if (value.is_type_dependent())
-                return made_dependent(context.location(at),
-                                      DependentForm::Construct, 0,
-                                      values.span(), *to);
+                return made_dependent(
+                    context.location(at), DependentForm::Construct,
+                    static_cast<uint8_t>(DependentConstruct::Cast),
+                    values.span(), *to);
     if (to->as_class() || to->as_deduced_class() || values.size() != 1 ||
         values[0].kind() == ExpressionKind::BracedList) {
         InitializationRules initialization(
