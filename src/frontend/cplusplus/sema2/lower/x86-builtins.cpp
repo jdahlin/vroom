@@ -870,13 +870,14 @@ bool X86Builtins::shuffled(X86Operation operation, Expression e,
         VectorLowering::Operands with_zero = from;
         with_zero[1].at = b.slot(16, 16);
         b.fill(with_zero[1].at, 16, 0, 16);
-        auto by = static_cast<int64_t>(control & 0xff);
+        auto by = static_cast<int64_t>(std::min<uint64_t>(control & 0xff, 16));
         for (int64_t i = 0; i < 16; i++) {
             int64_t lane = i + by;
             if (left)
                 lane = i - by;
+            /* (any zero byte will do: this one makes the result 16 bytes in a row of the two) */
             if (lane < 0 || lane > 15)
-                lane = 16;
+                lane = 16 + (lane & 15);
             lanes.append(lane);
         }
         return vectors.shuffle(e, out, with_zero, lanes);

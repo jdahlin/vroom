@@ -29,6 +29,8 @@
  *     lanes): one pack of both and a vpermq, not four and a vinsertf128;
  *   - an f64 copied to both halves where only the low one is read: itself (movq);
  *   - a broadcast of a constant: a constant vector; of a float's bits: of the float;
+ *   - x ^ x, and zeros shifted: zeros; the high half of x and then zeros, or zeros and then the low
+ *     half (shufps with a vector of zeros): x shifted by 8 bytes (_mm_srli_si128);
  *   - x + 2^31, 64 bits (half of a fixed-point number): x - -2^31, whose constant is an immediate;
  *     x - 2^31 the same way.
  *
@@ -836,6 +838,33 @@ bool is_zero_vector(const vir::Function *f, uint32_t v)
            !lane.b && !lane.c;
 }
 
+/* one half of x and one of zeros (shufps $78): x shifted by 8 bytes */
+bool half_shift(Operators &operators, uint32_t q)
+{
+    vir::Function *f = operators.f;
+    vir::Insn &in = f->insns[q];
+    constexpr uint32_t swapped =
+        0x4e; /* the high half of a, the low one of b */
+    uint32_t code = 0;
+
+    if (!(in.c & X64X86Immediate) || (in.c >> 16 & 0xff) != swapped ||
+        vir::type_size(in.type) != 16 ||
+        !x64_x86_operator_is(in.c & (X64X86Immediate - 1), "shufps"))
+        return false;
+    uint32_t kept = in.a;
+    const char *shift = "psrldq";
+    if (is_zero_vector(f, in.a)) {
+        kept = in.b;
+        shift = "pslldq";
+    } else if (!is_zero_vector(f, in.b)) {
+        return false;
+    }
+    x64_operator_by_count(shift, 8, &code);
+    in.a = in.b = kept;
+    in.c = code;
+    return true;
+}
+
 /* every bit of vector v is set: a constant, or zeros compared for being equal */
 bool is_all_ones(const vir::Function *f, uint32_t v)
 {
@@ -1119,12 +1148,31 @@ static uint32_t low_lanes_last(vir::Function *f)
     return pairs;
 }
 
-/* a broadcast's result when what it copies is a constant: 8 bytes of it */
+/* in is zeros whatever it reads: x ^ x, or that shifted */
+static bool zeros_made(const vir::Function *f, const vir::Insn &in)
+{
+    const vir::Insn *made = &in;
+    while ((made->op == vir::Op::X86 && (made->c & X64X86Shift)) ||
+           (made->op == vir::Op::Bitcast && made != &in))
+        made = &f->insns[made->a];
+    if (made->op == vir::Op::Vsplat)
+        return made != &in && !f->insns[made->a].b && !f->insns[made->a].c &&
+               (f->insns[made->a].op == vir::Op::Iconst ||
+                f->insns[made->a].op == vir::Op::Fconst);
+    return made->op == vir::Op::X86 && made->a == made->b &&
+           x64_x86_operator_is(made->c, "pxor");
+}
+
+/* a broadcast's result when what it copies is a constant, or zeros: 8 bytes of it */
 static bool broadcast_known(const vir::Function *f, const vir::Insn &in,
                             uint64_t *lanes)
 {
     const vir::Insn &from = f->insns[in.a];
 
+    if (vir::type_size(in.type) == 16 && zeros_made(f, in)) {
+        *lanes = 0;
+        return true;
+    }
     if (in.op != vir::Op::X86 ||
         (from.op != vir::Op::Iconst && from.op != vir::Op::Fconst) ||
         vir::type_size(from.type) > 8)
@@ -1334,7 +1382,7 @@ static bool operators_combine(vir::Function *f, bool sse41, uint64_t *changes)
                    (minmax_combine(operators, q) ||
                     add_reassociate(operators, q) ||
                     all_ones_and(operators, q) || zeros_joined(operators, q) ||
-                    shift_immediate(operators, q) ||
+                    shift_immediate(operators, q) || half_shift(operators, q) ||
                     shift_by_zero(operators, q) ||
                     low_lane_reenter(operators, q) ||
                     lanes_again(operators, q) || float_broadcast(operators, q)))

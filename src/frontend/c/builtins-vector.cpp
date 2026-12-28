@@ -1132,12 +1132,12 @@ CC_PRIVATE bool builtin_x86_sse2_build(cc::Context *c, const char *name,
             } else {
                 from = i + n;
             }
-            /* index 0..15: the zero vector (first operand), 16..31: the data */
-            if (from >= 0 && from < 16) {
-                idx[static_cast<size_t>(i)] = 16 + static_cast<int>(from);
-            } else {
-                idx[static_cast<size_t>(i)] = 0;
-            }
+            /* index 0..15: the zero vector (first operand), 16..31: the data.  Any zero byte will do:
+               this one makes the result 16 bytes in a row of the two, which has instructions */
+            auto byte = static_cast<int>(from & 15);
+            if (from >= 0 && from < 16)
+                byte += 16;
+            idx[static_cast<size_t>(i)] = byte;
         }
         uint32_t pre = 0;
         uint32_t v =
