@@ -318,7 +318,8 @@ bool joined_find(PairFinder &finder, uint32_t b, uint32_t v, PairCompare *pair)
             constant = in.b;
             second = in.c;
         }
-        if (!vir::alias::integer_constant(f, constant, &known) || known != any)
+        if (!vir::alias::integer_constant(f, constant, &known) ||
+            known != int64_t{any})
             return false;
     } else if (in.op != vir::Op::And && in.op != vir::Op::Or) {
         return false;
