@@ -2136,6 +2136,9 @@ Class Context::declare_hidden_class(Scope target, Location at, Name name,
 void Context::reveal(Declaration hidden)
 {
     DeclarationIndex made = hidden.index();
+    /* (befriended in one unit, declared in another: it is that one's too) */
+    if (storage.module_units.several)
+        share_global(made);
     if (storage.watch)
         (*storage.watch).revealed(made.hashed());
     Storage::DeclarationRecord &record = storage.declarations[made];
