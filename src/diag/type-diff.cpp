@@ -2,12 +2,8 @@
 module;
 
 #include <ctype.h>
-#include <errno.h>
-#include <stdio.h>
-#include <stdlib.h>
+#include <stddef.h>
 #include <string.h>
-#include "common/buffer.h"
-#include "diag/diag.h"
 
 module diag;
 

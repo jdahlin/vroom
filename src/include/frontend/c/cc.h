@@ -510,7 +510,7 @@ enum {
     CcTlsInitialExec,
     CcTlsLocalExec
 };
-static inline int tls_model_parse(const char *m)
+inline int tls_model_parse(const char *m)
 {
     if (!strcmp(m, "global-dynamic")) {
         return cc::CcTlsGlobalDynamic;

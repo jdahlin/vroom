@@ -18,7 +18,7 @@
 namespace common
 {
 
-static inline size_t format_unsigned(char *buf, uint64_t v)
+inline size_t format_unsigned(char *buf, uint64_t v)
 {
     char t[20];
     size_t i = sizeof t, n = 0;
@@ -32,7 +32,7 @@ static inline size_t format_unsigned(char *buf, uint64_t v)
     return n;
 }
 
-static inline size_t format_hex(char *buf, uint64_t v)
+inline size_t format_hex(char *buf, uint64_t v)
 {
     size_t n = 0;
     if (v) {

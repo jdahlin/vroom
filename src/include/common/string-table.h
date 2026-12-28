@@ -38,7 +38,7 @@ struct StringRef {
 };
 
 /* the 8 bytes that end at end, the last one the most significant */
-static inline uint64_t string_tail_word(const char *end)
+inline uint64_t string_tail_word(const char *end)
 {
     return vbytes_load_u64(end - 8);
 }
@@ -48,7 +48,7 @@ struct StringTailEntry {
     StringRef string;
 };
 
-static inline uint64_t string_tail_key(const StringRef &string)
+inline uint64_t string_tail_key(const StringRef &string)
 {
     if (string.n >= 8)
         return string_tail_word(string.s + string.n);
@@ -60,8 +60,8 @@ static inline uint64_t string_tail_key(const StringRef &string)
 
 /* whether a sorts before b: by the reversed bytes, descending, so that a
    suffix comes after the longer string it ends */
-static inline bool string_tail_before(const StringTailEntry &a,
-                                      const StringTailEntry &b)
+inline bool string_tail_before(const StringTailEntry &a,
+                               const StringTailEntry &b)
 {
     if (a.key != b.key)
         return a.key > b.key;
@@ -85,8 +85,8 @@ static inline bool string_tail_before(const StringTailEntry &a,
 constexpr uint32_t string_table_radix_from = 256;
 
 /* sorts entries by key, descending; *spare is as long, for the passes */
-static inline void string_tail_radix_sort(vector<StringTailEntry> *entries,
-                                          vector<StringTailEntry> *spare)
+inline void string_tail_radix_sort(vector<StringTailEntry> *entries,
+                                   vector<StringTailEntry> *spare)
 {
     const uint32_t n = entries->size();
     for (int shift = 0; shift < 64; shift += 8) {
@@ -106,7 +106,7 @@ static inline void string_tail_radix_sort(vector<StringTailEntry> *entries,
     }
 }
 
-static inline void string_table_sort(StringRef *v, uint32_t n)
+inline void string_table_sort(StringRef *v, uint32_t n)
 {
     Owned<vector<StringTailEntry>> entries, spare;
     entries.resize_for_overwrite(n);
@@ -129,8 +129,8 @@ static inline void string_table_sort(StringRef *v, uint32_t n)
         v[i] = entries[i].string;
 }
 
-static inline uint32_t string_table_layout(common::StringRef *v, uint32_t n,
-                                           uint32_t start)
+inline uint32_t string_table_layout(common::StringRef *v, uint32_t n,
+                                    uint32_t start)
 {
     uint32_t size = start, prevoff = 0, prevn = 0;
     const char *prev = nullptr;
@@ -149,8 +149,8 @@ static inline uint32_t string_table_layout(common::StringRef *v, uint32_t n,
     return size;
 }
 
-static inline void string_table_fill(uint8_t *t, const common::StringRef *v,
-                                     uint32_t n, uint32_t bias)
+inline void string_table_fill(uint8_t *t, const common::StringRef *v,
+                              uint32_t n, uint32_t bias)
 {
     for (const auto &ref : common::vspan(v, n)) {
         memcpy(t + *ref.out - bias, ref.s, ref.n);

@@ -1,12 +1,7 @@
 /* Display width of source text in terminal columns. */
 module;
 
-#include <errno.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include "common/buffer.h"
-#include "diag/diag.h"
+#include <stdint.h>
 
 module diag;
 

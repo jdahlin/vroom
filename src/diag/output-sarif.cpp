@@ -2,14 +2,10 @@
 module;
 
 #include <array>
-#include <errno.h>
-#include <stdio.h>
+#include <stddef.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#include "port/path.h"
-#include "port/fd.h"
-#include "common/buffer.h"
-#include "diag/diag.h"
 
 module diag;
 

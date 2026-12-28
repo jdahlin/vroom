@@ -4,7 +4,7 @@
  * A64 instruction encoder.
  *
  * Two layers:
- *  - static inline encoders for the common instruction classes, for the
+ *  - inline encoders for the common instruction classes, for the
  *    emitter (pure functions, no state, no allocation);
  *  - a64_asm(): the assembler's entry point, a mnemonic table over parsed
  *    operands (A64Op), producing one instruction word and at most one

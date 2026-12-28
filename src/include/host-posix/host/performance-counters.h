@@ -19,7 +19,7 @@ namespace port
 namespace port
 {
 
-static inline port::Perf performance_now()
+inline port::Perf performance_now()
 {
     std::array<uint64_t, 2> c{};
 
@@ -78,7 +78,7 @@ static void performance_linux_key_init()
         &port::performance_linux_key, port::performance_linux_close);
 }
 
-static inline port::Perf performance_now()
+inline port::Perf performance_now()
 {
     static __thread port::PerformanceLinuxGroup g = {.leader = -2,
                                                      .cycles = -1};
@@ -121,7 +121,7 @@ static inline port::Perf performance_now()
 }
 
 #else
-static inline port::Perf performance_now()
+inline port::Perf performance_now()
 {
     return port::Perf{0, 0};
 }

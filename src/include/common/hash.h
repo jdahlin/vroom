@@ -25,7 +25,7 @@ namespace common
 
 /* the tail from whole loads (no byte-wise read past the end); every bit mixed, so `& mask`
    is a bucket */
-static inline uint32_t hash_bytes(const char *s, size_t n)
+inline uint32_t hash_bytes(const char *s, size_t n)
 {
     uint64_t h = 0x9e3779b97f4a7c15ull ^ n, w = 0;
     const char *e = s + n;
@@ -87,8 +87,8 @@ constexpr uint64_t hash_fnv1a_byte(uint64_t seed, uint8_t byte)
 {
     return (seed ^ byte) * 1099511628211ull;
 }
-static inline uint64_t hash_fnv1a(const void *bytes, size_t n,
-                                  uint64_t seed = fnv1a_seed)
+inline uint64_t hash_fnv1a(const void *bytes, size_t n,
+                           uint64_t seed = fnv1a_seed)
 {
     const auto *p = static_cast<const uint8_t *>(bytes);
     for (size_t i = 0; i < n; i++)
@@ -125,7 +125,7 @@ constexpr uint32_t hash_spelling(const char *s, size_t n)
 }
 
 /* vhash_bytes, never 0 (0 marks an empty entry in the tables that store it) */
-static inline uint32_t hash_string(const char *s, uint32_t n)
+inline uint32_t hash_string(const char *s, uint32_t n)
 {
     return common::hash_bytes(s, n) | 1;
 }

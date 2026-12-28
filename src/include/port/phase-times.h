@@ -36,7 +36,7 @@ extern std::atomic<unsigned long long> compile_nanoseconds, emit_nanoseconds,
 extern thread_local PhaseCounters phase_counters;
 
 /* adds what this thread did since START to PHASE */
-static inline void phase_add(Phase phase, Perf start)
+inline void phase_add(Phase phase, Perf start)
 {
     Perf spent = performance_subtract(performance_now(), start);
 

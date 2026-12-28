@@ -125,7 +125,7 @@ const char *builtin_library_signature(const char *name, int *clang_enc);
 uint32_t symbol_global_find(cc::Unit *unit, const char *s);
 
 /* A declaration's target state overrides the translation-unit default. */
-static inline X86Features x86_features_get(const cc::Unit *c, uint32_t fn)
+inline X86Features x86_features_get(const cc::Unit *c, uint32_t fn)
 {
     if (fn && c->syms[fn].attrs && c->attr[c->syms[fn].attrs].x86_target)
         return c->attr[c->syms[fn].attrs].x86_features;
@@ -141,7 +141,7 @@ static inline X86Features x86_features_get(const cc::Unit *c, uint32_t fn)
  * CC_FNABI_MS (Microsoft x64) or CC_FNABI_SYSV: the target's own unless ms_abi/sysv_abi said
  * otherwise (PLAN-win64.md WIN2).  Other targets: CC_FNABI_DEFAULT.
  */
-static inline int func_abi(const cc::Unit *c, cc::AstQualifiedType t)
+inline int func_abi(const cc::Unit *c, cc::AstQualifiedType t)
 {
     const cc::Ctype *f = &c->types.ty[AST_QUALIFIED_TYPE_INDEX(t)];
 
@@ -159,7 +159,7 @@ static inline int func_abi(const cc::Unit *c, cc::AstQualifiedType t)
 
 /* x86-64: a va_list operand of type t (the va_start/va_copy/va_end argument, or va_arg's) is the
    Microsoft one (a char *: Windows' __builtin_va_list, or __builtin_ms_va_list), not System V's */
-static inline bool valist_is_ms(const cc::Unit *c, cc::AstQualifiedType t)
+inline bool valist_is_ms(const cc::Unit *c, cc::AstQualifiedType t)
 {
     const cc::Ctype *p = &c->types.ty[AST_QUALIFIED_TYPE_INDEX(t)];
 

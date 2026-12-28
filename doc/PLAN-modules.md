@@ -229,3 +229,16 @@ CMake goes from 3.25 to 3.28 at least, for `FILE_SET CXX_MODULES`.
   | after an edit in `vir.h` | 1,016 G, 118 s | 982 G, 115 s |
 
   No gain in build time to speak of; the reason for MO9 is what a module hides.
+- MO9: `diag` is done, the pattern for the others:
+  - `DIR/NAME.cppm` exports the public header, which stays for what is not converted; `DIR/internal.cppm`, the
+    partition `NAME:internal`, replaces `NAME-internal.h`, and `VPRIV` goes.
+  - The partition includes vcc's headers that the files share in its purview, in `extern "C++"`: an importer sees their
+    names.  Macros do not come along: a file includes what defines those it uses.
+  - The standard library's headers go in global module fragments only ([using.headers]/3; GCC 14 refuses `<atomic>`
+    elsewhere): in each file those it uses, in the partition those that vcc's headers include.
+  - Functions in shared headers are `inline`, not `static inline`, which a module may not expose.
+  - GCC 14 fails internally on glibc's `_FORTIFY_SOURCE` functions out of a module: off for these files.
+  - Cost of `diag`'s 15 files, clang 23, one core: 15.3 G instructions with the precompiled header, 20.1 G as a module
+    (29.8 G with the shared headers included by each file); after an edit of one file 0.5 G and 0.6 G.
+  - Next: `obj`, `as`, `pp`, `driver`, `ld`, `codegen`, the C front end; `common` and `port` last, for they have most
+    macros (about 100) and every file includes them.  `vtest --check layering` does not read `import` yet.

@@ -105,7 +105,7 @@ enum {
 };
 
 /* <, <=, >, >=, == or != */
-static inline bool token_is_comparison(int op)
+inline bool token_is_comparison(int op)
 {
     return op == lex::LexTokenLess || op == lex::LexTokenLessEqual ||
            op == lex::LexTokenGreater || op == lex::LexTokenGreaterEqual ||

@@ -3,16 +3,14 @@ module;
 
 #include <array>
 #include <errno.h>
+#include <setjmp.h>
+#include <stdarg.h>
+#include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "common/attributes.h"
-#include "port/path.h"
-#include "port/fd.h"
-#include "port/cpu.h"
-#include "port/file.h"
-#include "common/buffer.h"
-#include "diag/diag.h"
 
 module diag;
 

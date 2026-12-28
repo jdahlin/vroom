@@ -4,16 +4,41 @@
  */
 module;
 
+// (the standard library headers that the ones below include: [using.headers]/3)
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <bit>
+#include <concepts>
+#include <ctype.h>
 #include <errno.h>
+#include <limits.h>
+#include <setjmp.h>
+#include <stdarg.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "common/buffer.h"
-#include "diag/diag.h"
+#include <string_view>
+#include <time.h>
+#include <type_traits>
 
 module diag:internal;
 
 extern "C++" {
+// (what the files share of vcc's: an importer of the partition sees the names, not the macros)
+#include "common/attributes.h"
+#include "common/buffer.h"
+#include "common/literal.h"
+#include "common/vector.h"
+#include "port/cpu.h"
+#include "port/fd.h"
+#include "port/file.h"
+#include "port/module.h"
+#include "port/path.h"
+#include "diag/diag.h"
 
 namespace diag
 {

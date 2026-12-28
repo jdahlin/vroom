@@ -3,12 +3,11 @@ module;
 
 #include <algorithm>
 #include <array>
-#include <errno.h>
+#include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "common/buffer.h"
-#include "diag/diag.h"
 
 module diag;
 

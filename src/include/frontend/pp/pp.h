@@ -127,13 +127,13 @@ enum CxxDialect : unsigned {
 };
 
 /* digit separators (1'000): C23 and C++14 on (98 is C++98) */
-static inline bool digit_separators(const pp::Opts *o)
+inline bool digit_separators(const pp::Opts *o)
 {
     return o->c23 || (o->cxx >= 14 && o->cxx < 98);
 }
 
 /* what an identifier has in the dialect of `o` */
-static inline lex::IdentifierCharacters identifier_characters(const pp::Opts *o)
+inline lex::IdentifierCharacters identifier_characters(const pp::Opts *o)
 {
     return {.mathematical = o->c23 || o->cxx != 0,
             .universal_names = !o->no_universal_names};

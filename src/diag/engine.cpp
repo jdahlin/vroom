@@ -1,13 +1,8 @@
 /* The engine of a unit, opened, and what it asks of the source map. */
 module;
 
-#include <errno.h>
-#include <stdio.h>
+#include <stdint.h>
 #include <stdlib.h>
-#include <string.h>
-#include "port/fd.h"
-#include "common/buffer.h"
-#include "diag/diag.h"
 
 module diag;
 

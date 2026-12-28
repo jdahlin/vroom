@@ -1,12 +1,9 @@
 /* The standalone HTML page of a TU's diagnostics. */
 module;
 
-#include <errno.h>
-#include <stdio.h>
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
-#include "common/buffer.h"
-#include "diag/diag.h"
 
 module diag;
 

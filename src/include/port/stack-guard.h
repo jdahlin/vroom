@@ -13,7 +13,7 @@ namespace port
 extern thread_local uintptr_t stack_guard_limit;
 void stack_guard_init();
 
-static inline int stack_guard_low()
+inline int stack_guard_low()
 {
     /* the frame, not a local's address: under Fil-C a local whose address
        is taken lives in the collected heap */

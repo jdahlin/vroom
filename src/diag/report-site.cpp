@@ -1,15 +1,9 @@
 /* The VCC_TRACK_DIAG debug aid: where in vcc each diagnostic was reported. */
 module;
 
-#include <errno.h>
+#include <stddef.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
-#include "port/path.h"
-#include "port/module.h"
-#include "port/fd.h"
-#include "common/buffer.h"
-#include "diag/diag.h"
 
 module diag;
 
