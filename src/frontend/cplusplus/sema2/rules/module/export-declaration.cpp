@@ -154,14 +154,19 @@ void ModuleRules::exported_names(Optional<Declaration> last)
                                shown_name(declared));
 }
 
-/* a declaration being analysed is a namespace's (a template's is analysed in
+/* the region a declaration being analysed is in (a template's is analysed in
    its parameters' region) */
-static bool at_namespace_scope(const Context &context)
+static Scope declaring_region(const Context &context)
 {
     Scope around = context.scope();
     while (around.is_template_parameters())
         around = *around.enclosing();
-    return around.kind() == ScopeKind::Namespace;
+    return around;
+}
+
+static bool at_namespace_scope(const Context &context)
+{
+    return declaring_region(context).kind() == ScopeKind::Namespace;
 }
 
 /* [module.interface]/5: of an exported using-declaration, "all entities to
@@ -251,9 +256,12 @@ Checked redeclared_in_module(Context &context, SyntaxElement id,
     return done;
 }
 
+/* ([impl.clang]: a namespace-definition that is exported may define the
+   members of its classes) */
 void member_not_exported(Context &context, SyntaxElement id)
 {
-    if (context.exports() && at_namespace_scope(context))
+    if (at_namespace_scope(context) &&
+        context.exports_directly(declaring_region(context)))
         context.ill_formed(id, "module.interface",
                            "cannot export '{}' as it is not at namespace "
                            "scope",

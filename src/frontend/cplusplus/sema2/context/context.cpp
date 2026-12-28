@@ -1588,6 +1588,7 @@ void Context::follow_module_units()
 {
     storage.module_units.several = true;
     storage.module_units.filters = true;
+    units = storage.module_units;
 }
 
 void Context::enter_module(ModuleUnitPart part, Name module)

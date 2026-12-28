@@ -33,3 +33,12 @@ export using ::PlainClass;
 export using ::PlainAlias;
 export using ::PlainEnumeration;
 namespace N { export using N::kept_there; }
+
+// an exported namespace-definition may define members of its classes
+export namespace defined {
+struct Outside { int one(); static int two; struct Three; template <class T> T four(T); };
+int Outside::one() { return 1; }
+int Outside::two = 2;
+struct Outside::Three { int value = 3; };
+template <class T> T Outside::four(T t) { return t + 4; }
+}

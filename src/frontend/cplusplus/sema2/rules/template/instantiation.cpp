@@ -475,7 +475,10 @@ Checked TemplateRules::define_at(Function used, Location at)
     /* (reported once, with the use that instantiated it) */
     Instantiation before = used.instantiation();
     uint32_t errors = context.errors();
+    bool waited = context.body_waits(used);
     Checked defined = define(used);
+    if (waited)
+        return defined;
     /* (a body goes on after some errors) */
     bool diagnosed = context.errors() != errors;
     if (!defined)

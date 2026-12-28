@@ -22,5 +22,7 @@ int main() {
     PlainClass &same_class = held;
     PlainEnumeration none{};
     if (plain_variable + plain_function() + same_class.held + none != 12) return 9;
+    defined::Outside o;
+    if (o.one() + o.two + defined::Outside::Three{}.value + o.four(0) != 10) return 10;
     return 0;
 }

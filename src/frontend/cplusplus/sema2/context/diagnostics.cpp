@@ -136,9 +136,13 @@ Checked Diagnostics::extension_error(Location at, const char *group,
 
 /* [impl.clang]: no warning in a system header, whatever its severity, but
    for those clang's DiagnosticSemaKinds.td marks ShowInSystemHeader:
-   diagnose_if's here */
+   diagnose_if's here; and none of an imported unit's text, whose own compile
+   gave it, but for a specialization made here */
 bool Diagnostics::shows_warning(Location at, const char *group) const
 {
+    if (units && !instantiating &&
+        (*units).text_at(number(at)).unit != own_module_unit)
+        return false;
     return !in_system_header(at) || !strcmp(group, "user-defined-warnings");
 }
 

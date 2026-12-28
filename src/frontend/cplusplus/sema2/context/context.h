@@ -1247,9 +1247,6 @@ class Context : public Diagnostics
     };
     OwnedArray<ComparisonDeclaredBefore> comparisons_declared_before;
     Optional<DeclarationIndex> comparing;
-    /* ... or a substitution of one is under way: the declarations met are
-       the specialization's, no longer the template's */
-    bool instantiating = false;
     /* a class has asked for trivial_abi: what follows from it for another
        is looked for only then */
     bool has_trivial_abi = false;
@@ -2302,6 +2299,12 @@ class Context : public Diagnostics
     /* /5: an exported using-declaration of what the scope has already, which
        makes no declaration: `known` is exported here */
     void export_again(Declaration known);
+    /* what is declared in `region` is so by an export-declaration there, not
+       by one around a namespace-definition */
+    bool exports_directly(Scope region) const
+    {
+        return exporting && exported_in == region;
+    }
 
     /* [dcl.fct.def.general]: the function whose body is being analysed */
     Optional<Type> enclosing_return_type() const
@@ -3041,6 +3044,8 @@ class Context : public Diagnostics
     bool module_initializer = false;
     bool attached = false;
     bool exporting = false;
+    /* the region the export-declaration is in */
+    Optional<Scope> exported_in;
     ModuleUnitPart unit_part = ModuleUnitPart::Global;
     Optional<Name> named_module;
     bool module_lost = false;
@@ -3077,12 +3082,14 @@ class ExportedDeclarations
   public:
     /* (`allowed`: the export-declaration may be where it is) */
     ExportedDeclarations(Context &context, bool allowed)
-        : exporting(context.exporting, allowed)
+        : exporting(context.exporting, allowed),
+          exported_in(context.exported_in, context.current)
     {
     }
 
   private:
     Restore<bool> exporting;
+    Restore<Optional<Scope>> exported_in;
 };
 
 /* [module.import]/7: while it lives, the declarations analysed are those of
