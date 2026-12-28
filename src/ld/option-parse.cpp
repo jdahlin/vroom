@@ -198,7 +198,7 @@ VPRIV bool arguments_parse(ld::Context *ctx, int argc, char **argv)
             continue;
         }
         if (LD_ARGUMENT_IS("--emit-relocs") || LD_ARGUMENT_IS("-q")) {
-            ld::error_report(ctx, "--emit-relocs is not supported");
+            ctx->options.emit_relocations = true;
             continue;
         }
         if ((v = LD_ARGUMENT_VALUE("-m")) ||

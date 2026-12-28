@@ -113,7 +113,8 @@ struct Options {
         no_apply_dynamic_relocations, no_undefined;
     bool noinhibit_exec; /* --noinhibit-exec: an undefined symbol only warns */
     bool discard_locals, discard_all, strip_debug, pic_veneers, nmagic;
-    bool stubs; /* define unresolved symbols as -O0 stubs */
+    bool emit_relocations; /* --emit-relocs */
+    bool stubs;            /* define unresolved symbols as -O0 stubs */
     bool relax;
     uint64_t max_page_size;
     ld::Vector<ld::InputArgument> inputs;
@@ -637,6 +638,18 @@ struct Relocatable {
 };
 
 /* the output image, the ids of the synthetic input sections and the .got */
+/* --emit-relocs: a .rela section of the output, and an input section's part of it (emitted-relocations.cpp) */
+struct EmittedRelocations {
+    uint32_t output_section;
+    uint32_t name_offset;
+    uint64_t count, offset;
+};
+struct EmittedJob {
+    uint32_t input_section;
+    uint32_t emitted; /* index into Output::emitted */
+    uint64_t first;   /* its first record there */
+};
+
 struct Output {
     uint8_t *image; /* the output file */
     /* image is the shared mapping of image_temporary (output_image_map), renamed to
@@ -648,6 +661,8 @@ struct Output {
     uint8_t *shstrtab;               /* .shstrtab's contents */
     uint64_t relative_count;         /* RELATIVE relocations */
     ld::Vector<uint32_t> write_jobs; /* input sections to write */
+    ld::Vector<ld::EmittedRelocations> emitted;
+    ld::Vector<ld::EmittedJob> emitted_jobs;
 
     /* synthetic input sections: LD_NONE until created (ld_context_init) */
     uint32_t rela_dyn_section, build_id_section, comment_section, got_section;
@@ -1037,6 +1052,13 @@ VPRIV uint32_t output_section_segment_flags(ld::OutputSection *os);
 VPRIV void segment_section_add(ld::Context *ctx, int ph, uint32_t oi);
 VPRIV int segment_create(ld::Context *ctx, uint32_t type, uint32_t flags);
 VPRIV void file_offsets_assign(ld::Context *ctx);
+/* emitted-relocations.cpp */
+VPRIV void emitted_relocations_collect(ld::Context *ctx);
+VPRIV uint64_t emitted_relocations_place(ld::Context *ctx, uint64_t offset);
+VPRIV void emitted_relocations_headers_write(ld::Context *ctx,
+                                             ld::ElfSectionHeader *d);
+VPRIV void section_symbols_write(ld::Context *ctx);
+VPRIV void emitted_relocations_write(void *arg, size_t j);
 /* symbol-table-locals.c */
 VPRIV void local_symbols_count(void *arg, size_t i);
 VPRIV uint16_t symbol_section_index_of_input_section(ld::Context *ctx,

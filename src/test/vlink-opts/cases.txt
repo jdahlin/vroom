@@ -124,3 +124,6 @@ dyn-hidden-reference-library-then-archive|dyn|-pie dyn/start.o dyn/hiddenref.o d
 dyn-hidden-reference-archive-last|dyn|-pie dyn/start.o dyn/lib.so dyn/hiddenref.o dyn/libdef.a
 dyn-archive-library-twice|dyn|-pie --gc-sections dyn/start.o dyn/libref.so dyn/weakref.o dyn/libarref.a dyn/libref.so
 dyn-as-needed-library-twice|dyn|-pie dyn/start.o --as-needed dyn/lib.so --no-as-needed dyn/lib.so
+emit-relocs|rela|--emit-relocs er1.o er2.o
+q|rela|-q --gc-sections er1.o er2.o
+emit-relocs-a64|rela|--emit-relocs a.o x.o
