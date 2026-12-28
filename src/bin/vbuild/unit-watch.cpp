@@ -96,6 +96,8 @@ class UnitWatch final : public cplusplus::PrefixWatch
     void unit_begins(const cplusplus::PrefixText &of, uint64_t count,
                      uint32_t first) override
     {
+        // (asked until now of a unit that has everything)
+        lacking.clear();
         if (!declared.empty())
             // (the last token of all is the end of the added file)
             declared.back().end = std::max(declared.back().end, first - 2);
@@ -319,6 +321,13 @@ class UnitWatch final : public cplusplus::PrefixWatch
         return place(a) < place(b);
     }
 
+    // (a specialization of a template the unit has may be of an argument that
+    // it does not have)
+    bool is_defined(PrefixEntity class_, PrefixEntity from) override
+    {
+        return is_reached(defined_at(from)) && !is_lacking(class_.number);
+    }
+
     bool is_reached(uint32_t token) override
     {
         return place(token).first != UINT64_MAX;
@@ -492,6 +501,38 @@ class UnitWatch final : public cplusplus::PrefixWatch
         // (checking makes no answer)
         for (const Question &asked : *behind)
             check(asked, limit);
+    }
+
+    // Something behind the answer is not the unit's: check, that only looks
+    bool is_lacking(uint64_t number)
+    {
+        auto [known, first] = lacking.try_emplace(number, false);
+        if (!first)
+            return known->second;
+        auto behind = answers.find(number);
+        if (!behind)
+            return false;
+        const Place end = {UINT64_MAX, no_token};
+        for (const Question &q : *behind) {
+            if (q.candidate.number != UINT64_MAX && !holds(q.candidate, end))
+                continue;
+            bool lacks = false;
+            if (q.kind == Question::Uses)
+                lacks = !holds(q.of, end);
+            else if (q.kind == Question::Defined)
+                lacks = !is_before(defined_at(q.from), end);
+            else if (q.kind == Question::Text)
+                lacks = !is_before(q.of.token, end);
+            if (!lacks &&
+                (q.kind == Question::Uses || q.kind == Question::Defined ||
+                 q.kind == Question::Answer))
+                lacks = is_lacking(q.of.number);
+            if (lacks) {
+                lacking.insert_or_assign(number, true);
+                return true;
+            }
+        }
+        return false;
     }
 
     // An entity several files declare (a typedef of <stdarg.h> and of
@@ -671,6 +712,7 @@ class UnitWatch final : public cplusplus::PrefixWatch
     // used it
     ListsByKey<uint64_t, Question> answers;
     common::unordered_map<uint64_t, Limit> checked;
+    common::unordered_map<uint64_t, bool> lacking; // is_lacking's answers
     Questions settled; // the unit's questions, by key
     // the lookups whose answer the unit has; and those it adds to
     common::unordered_set<uint32_t> found_by_unit, found_since;

@@ -218,6 +218,9 @@ void TemplateRules::define_constructed_members(uint32_t &next)
     /* (a body defined may make more) */
     while (next < context.constructed_count()) {
         ConstructedClass made = context.constructed(next++);
+        /* (the unit makes no object of a class it does not have) */
+        if (context.is_beyond_unit(made.class_))
+            continue;
         /* [class.dtor]/16: its virtual destructor calls it */
         if (auto freed = made.class_.deallocation(); freed && freed->function)
             (void)use(*freed->function, made.at);

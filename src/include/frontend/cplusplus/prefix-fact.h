@@ -162,5 +162,8 @@ struct PrefixWatch {
     virtual bool precedes(uint32_t a, uint32_t b) = 0;
     /* the unit includes the file of the token, or is it */
     virtual bool is_reached(uint32_t token) = 0;
+    /* the unit has the class, defined; `from`: as for uses_defined.  Nothing
+       is made to depend on the answer: for a walk over every class there is */
+    virtual bool is_defined(PrefixEntity class_, PrefixEntity from) = 0;
 };
 } // namespace cplusplus

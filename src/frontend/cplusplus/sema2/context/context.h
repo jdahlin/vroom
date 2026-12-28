@@ -1064,6 +1064,12 @@ class Context : public Diagnostics
     {
         return storage.watch && !(*storage.watch).is_reached(at.token_number());
     }
+    bool is_beyond_unit(Class c) const
+    {
+        return storage.watch &&
+               !(*storage.watch)
+                    .is_defined(c.watched(), c.made_from().watched());
+    }
     bool early_definitions = false;
     OwnedArray<EarlyLookup> early_lookups;
     /* (storage.watch) a function, or a function template, that a lookup

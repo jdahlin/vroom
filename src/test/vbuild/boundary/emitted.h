@@ -4,3 +4,5 @@
 #include "emitted-part.h"
 #include "added-a.h"
 #include "emitted-alias.h"
+#include "emitted-holder.h"
+#include "emitted-constructed.h"
