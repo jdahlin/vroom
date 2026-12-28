@@ -505,7 +505,8 @@ extern uint8_t keyword_class[cc::KwEnd];
  * GNU ones (bool -> _Bool...), so only -std=c23/gnu23 TUs see them (cc_translation_unit_run sets it) */
 extern thread_local const uint16_t *keyword_map;
 extern uint16_t keyword_map_gnu[cc::KwEnd], keyword_map_c23[cc::KwEnd],
-    keyword_map_iso[cc::KwEnd];
+    keyword_map_iso[cc::KwEnd], keyword_map_gnu89[cc::KwEnd],
+    keyword_map_c89[cc::KwEnd];
 CC_PRIVATE void keyword_table_init();
 static inline int token_keyword(const pp::Ptok *t);
 CC_PRIVATE VNOINLINE void token_fetch_directive(cc::Context *c, pp::Ptok *t);
