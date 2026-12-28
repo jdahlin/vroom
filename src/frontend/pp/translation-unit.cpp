@@ -634,6 +634,19 @@ const char *prefix_path_misread(const pp::Context *p)
     return p->prefix->path_misread;
 }
 
+void prefix_diagnostics_read(const pp::Context *p, uint32_t loc)
+{
+    const pp::FileEntry *e = pp::location_file_entry(p, loc);
+
+    if (!p->prefix || !e || !e->prefix_file)
+        return;
+    pp::PrefixFile &file = p->prefix->files[e->prefix_file - 1];
+    file.reads_diagnostics = 1;
+    /* (shown already, and compared without) */
+    if (file.order && file.shown_within.diagnostics != file.within.diagnostics)
+        p->prefix->path_misread = file.path;
+}
+
 static size_t prefix_directory_length(const char *path)
 {
     const char *last = port::path_last_separator(path);
@@ -683,6 +696,35 @@ static bool prefix_path_matters(pp::PrefixFile &file, const char *path)
            directories[0].st_ino != directories[1].st_ino;
 }
 
+/* what is in effect in the unit where a file, read with `from` around it and
+   `unit` in the unit, had `there`: as it had it, but for what is another in
+   the unit.  One that the file changed too is told apart from any record's */
+static uint64_t prefix_effect_shown(uint64_t there, uint64_t from,
+                                    uint64_t unit)
+{
+    if (unit == from)
+        return there;
+    if (there == from)
+        return unit;
+    return common::hash_combine(there, unit);
+}
+
+static pp::PrefixWithin prefix_within_shown(const pp::PrefixFile &from,
+                                            pp::PrefixWithin there)
+{
+    const pp::PrefixWithin &unit = from.shown_within;
+
+    if (there.c_linkage == from.within.c_linkage)
+        there.c_linkage = unit.c_linkage;
+    there.in_effect = pp::prefix_effect_shown(
+        there.in_effect, from.within.in_effect, unit.in_effect);
+    there.visibility = pp::prefix_effect_shown(
+        there.visibility, from.within.visibility, unit.visibility);
+    there.diagnostics = pp::prefix_effect_shown(
+        there.diagnostics, from.within.diagnostics, unit.diagnostics);
+    return there;
+}
+
 /* the path of what record `from` included, as a unit that has that file by
    the path it is shown by spells it: another when it was found beside it */
 static const char *prefix_link_path(pp::Context *p, const pp::PrefixFile &from,
@@ -718,7 +760,7 @@ static pp::PrefixWithin prefix_within(const pp::Context *p, uint8_t sys,
     const pp::PrefixState *s = p->prefix;
     const diag::Engine &d = p->diagnostics;
     pp::PrefixWithin within = s->around.within(s->around.context);
-    uint64_t hash = common::hash_combine(within.in_effect, sys != 0);
+    uint64_t hash = 0;
 
     for (uint32_t i = 0; i <= d.pragma_stack_depth; i++) {
         uint32_t state = d.pragma_state;
@@ -733,7 +775,8 @@ static pp::PrefixWithin prefix_within(const pp::Context *p, uint8_t sys,
                 common::hash_fnv1a(node.name.data(), strlen(node.name.data())));
         }
     }
-    within.in_effect = hash;
+    within.diagnostics = hash;
+    within.in_effect = common::hash_combine(within.in_effect, sys != 0);
     within.search_directory = sdir;
     return within;
 }
@@ -744,11 +787,19 @@ static bool prefix_within_differs(const pp::Context *p,
                                   const pp::PrefixFile &file,
                                   const pp::PrefixWithin &within)
 {
-    return within.in_effect != file.within.in_effect ||
-           (file.has_linkage && within.c_linkage != file.within.c_linkage) ||
-           (file.asks_next &&
-            within.search_directory != file.within.search_directory) ||
-           (file.pops && p->pushed_macro_count);
+    if ((file.asks_next &&
+         within.search_directory != file.within.search_directory) ||
+        (file.pops && p->pushed_macro_count))
+        return true;
+    /* (a system header's own diagnostics are hidden) */
+    if ((!file.within_system || file.reads_diagnostics) &&
+        within.diagnostics != file.within.diagnostics)
+        return true;
+    return !file.only_macros && (within.in_effect != file.within.in_effect ||
+                                 (file.declares.linkage &&
+                                  within.c_linkage != file.within.c_linkage) ||
+                                 (file.declares.visibility &&
+                                  within.visibility != file.within.visibility));
 }
 
 /* A unit that reads a file of the -include files where it includes it does
@@ -1055,11 +1106,9 @@ static uint32_t prefix_show_included(pp::Context *p, uint32_t reader,
     pp::prefix_reads_hold(p, reader, step);
     pp::prefix_effects_apply(p, reader, step);
     /* (what was in effect there is so in the unit: it was for `reader`, but
-       for the language linkage, when that is nothing to `reader`) */
-    pp::PrefixWithin within = link.within;
+       for what is nothing to `reader`) */
     const pp::PrefixFile &from = p->prefix->files[reader];
-    if (within.c_linkage == from.within.c_linkage)
-        within.c_linkage = from.shown_c_linkage;
+    const pp::PrefixWithin within = pp::prefix_within_shown(from, link.within);
     uint32_t record = pp::prefix_record_for(p, link.item, within, link.entered);
     const char *path = pp::prefix_link_path(p, from, link);
     if (record != pp::prefix_no_record)
@@ -1069,9 +1118,51 @@ static uint32_t prefix_show_included(pp::Context *p, uint32_t reader,
     return step + 1;
 }
 
+/* every macro record i read is to the unit what it was to the record */
+static bool prefix_reads_same(const pp::Context *p, uint32_t i)
+{
+    const pp::PrefixState *s = p->prefix;
+
+    for (uint32_t r = s->read_start[i]; r < s->read_start[i + 1]; r++)
+        if (!pp::prefix_read_same(p, s->reads[r]))
+            return false;
+    return true;
+}
+
+/* the unit reads the file of record i, which makes no token, as it would
+   without the prefix: what the file defines goes by what is defined by now
+   (libstdc++'s bits/version.h, read by each header for its own macros) */
+static void prefix_read_again(pp::Context *p, uint32_t i)
+{
+    const pp::PrefixFile file = p->prefix->files[i];
+    const int depth = p->context_depth;
+
+    p->prefix->files[i].showing = 1;
+    pp::file_enter(p, file.file, file.shown_path,
+                   file.shown_within.search_directory);
+    if (p->context_depth > depth) {
+        pp::Ptok t{};
+        const uint32_t included_from =
+            p->files[p->contexts[depth].file_index].included_from;
+        p->contexts[depth].barrier = 1;
+        pp::token_raw_next(p, &t);
+        if (t.kind != lex::LexTokenEof)
+            p->prefix->path_misread = file.path;
+        pp::context_pop_to(p, depth);
+        if (p->diagnostics.pragma_transition_count)
+            diag::pragma_file_end(&p->diagnostics, included_from);
+    }
+    p->prefix->files[i].showing = 0;
+}
+
 /* what the file did at record i: what it read, included and defined */
 static void prefix_record_run(pp::Context *p, uint32_t i)
 {
+    if (p->prefix->files[i].unguarded && p->prefix->files[i].only_macros &&
+        !p->prefix->files[i].asks_next && !pp::prefix_reads_same(p, i)) {
+        pp::prefix_read_again(p, i);
+        return;
+    }
     p->prefix->files[i].showing = 1;
     uint32_t step =
         pp::prefix_show_included(p, i, p->prefix->files[i].includes);
@@ -1129,7 +1220,7 @@ static void prefix_show(pp::Context *p, uint32_t i, const char *path,
     else
         pp::prefix_file_mark(p, i, false);
     file->order = ++s->shown_count;
-    file->shown_c_linkage = within.c_linkage;
+    file->shown_within = within;
     file->shown_path = path;
     if (skipped && p->options->deps)
         pp::dependency_add(p, path, file->system);
@@ -1159,15 +1250,29 @@ VPRIV void prefix_reached(pp::Context *p, const lex::File *f, const char *path,
     uint32_t found = pp::prefix_file_find(s, f);
     if (!found)
         return;
+    const pp::PrefixWithin within = pp::prefix_within(p, sys, sdir);
     if (skipped) {
-        const pp::PrefixWithin within = pp::prefix_within(p, sys, sdir);
         uint32_t record = pp::prefix_record_for(p, found - 1, within, false);
         if (record != pp::prefix_no_record)
             pp::prefix_show(p, record, path, within);
         return;
     }
     for (uint32_t k = s->files[found - 1].first; k; k = s->files[k - 1].next)
-        pp::prefix_show(p, k - 1, path, {}, false);
+        pp::prefix_show(p, k - 1, path, within, false);
+}
+
+/* the tokens made since the last #include line or end of a file are record
+   `file`'s own (0: none's), with `made` in all */
+static void prefix_declares(pp::PrefixState *s, uint32_t file, uint32_t made)
+{
+    if (file && made != s->tokens_seen) {
+        const pp::PrefixDeclares some =
+            s->around.declares(s->around.context, s->tokens_seen);
+        pp::PrefixDeclares &all = s->files[file - 1].declares;
+        all.linkage = all.linkage || some.linkage;
+        all.visibility = all.visibility || some.visibility;
+    }
+    s->tokens_seen = made;
 }
 
 /* an #include of `to` in the file of `from` is run */
@@ -1180,6 +1285,8 @@ VPRIV void prefix_included(pp::Context *p, const pp::PpContext *from,
     if (s->hiding)
         return;
     s->included_within = pp::prefix_within(p, sys, sdir);
+    pp::prefix_declares(s, p->files[from->file_index].prefix_file,
+                        s->included_within.tokens);
     s->included_system = sys;
     uint32_t found = pp::prefix_file_find(s, to);
     if (!found) {
@@ -1242,6 +1349,7 @@ VPRIV void prefix_entered(pp::Context *p, const pp::PpContext *c)
         again.includes = 0;
         again.macros = 0;
         again.include_count = 0;
+        again.declares = {};
         again.path =
             pp::string_copy(p, c->spelled_path, strlen(c->spelled_path));
         again.next = 0;
@@ -1279,10 +1387,12 @@ VPRIV void prefix_left(pp::Context *p, const pp::PpContext *c)
     const pp::PrefixWithin now = pp::prefix_within(p, file.within_system, 0);
     if (now.in_effect != file.within.in_effect ||
         now.c_linkage != file.within.c_linkage ||
+        now.visibility != file.within.visibility ||
+        now.diagnostics != file.within.diagnostics ||
         p->pushed_macro_count != file.pushed)
         s->unbalanced = true;
-    file.has_linkage =
-        s->around.has_linkage(s->around.context, file.within.tokens);
+    file.only_macros = now.tokens == file.within.tokens;
+    pp::prefix_declares(s, record, now.tokens);
 }
 
 VPRIV void prefix_asks_next(pp::Context *p)

@@ -181,16 +181,22 @@ void prefix_track(Context *p);
 struct PrefixWithin {
     uint64_t in_effect; /* equal numbers: the same */
     uint32_t tokens;    /* made so far */
-    bool c_linkage;     /* apart: it is nothing to many files */
+    /* apart, as they are nothing to many files: */
+    bool c_linkage;
+    uint64_t visibility;      /* #pragma GCC visibility */
+    uint64_t diagnostics = 0; /* the preprocessor's: #pragma diagnostic */
     /* the preprocessor's: where the file was found, from which its
        #include_next goes on */
     int32_t search_directory = 0;
 };
+/* which of them the declarations of a file go by */
+struct PrefixDeclares {
+    bool linkage, visibility;
+};
 struct PrefixAround {
     PrefixWithin (*within)(void *context);
-    /* the tokens made since `tokens` declare something that has a language
-       linkage */
-    bool (*has_linkage)(void *context, uint32_t tokens);
+    /* ... of the tokens made since `tokens` */
+    PrefixDeclares (*declares)(void *context, uint32_t tokens);
     void *context;
 };
 /* from prefix_track on */
@@ -212,6 +218,9 @@ void prefix_declared_in_scope(const Context *p, uint32_t loc);
    then: prefix_path_misread, null when it is so of each */
 void prefix_path_read(const Context *p, uint32_t loc);
 const char *prefix_path_misread(const Context *p);
+/* a diagnostic at `loc`, in a system header, goes by the #pragma diagnostic
+   around the file: it hides the others whatever they say */
+void prefix_diagnostics_read(const Context *p, uint32_t loc);
 /* the first use of a hidden macro, "" if none */
 const char *prefix_hidden_macro(Context *p);
 /* a macro that a shown file read otherwise than a unit reading the shown

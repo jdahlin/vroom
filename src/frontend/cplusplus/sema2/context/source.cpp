@@ -48,6 +48,7 @@ DiagnosticSeverity SourceReader::severity(const DiagnosticNature &d,
 {
     if (!severities)
         return DiagnosticSeverity::Warning;
+    tokens.files.prefix_diagnostics_read(tokens.location(at.token));
     return severities->severity_at_token(d, at.token.index());
 }
 
