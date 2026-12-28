@@ -140,21 +140,26 @@ bool ByteLoads::find(uint32_t q, uint32_t block_first, JoinedLoad *out) const
            !written_between(*out);
 }
 
-/* the number, from its load */
+/* the number, from its load v; one with its bytes the other way round is swapped in 32 bits when
+   it has no more */
 uint32_t number_make(vir::Editor *ed, const JoinedLoad &load, vir::Type type,
                      uint32_t v, uint32_t at)
 {
     if (!load.swapped)
         return v;
-    const uint32_t swapped =
-        ed->insert({.op = vir::Op::Bswap, .type = type, .a = v}, at);
-    const uint32_t above = vir::type_size(type) - load.bytes;
-    if (!above)
-        return swapped;
-    const uint32_t count =
-        ed->insert({.op = vir::Op::Iconst, .type = type, .b = 8 * above}, at);
+    const vir::Type loaded = ed->f->insns[v].type;
+    uint32_t number =
+        ed->insert({.op = vir::Op::Bswap, .type = loaded, .a = v}, at);
+    if (load.bytes == 2) {
+        const uint32_t count =
+            ed->insert({.op = vir::Op::Iconst, .type = loaded, .b = 16}, at);
+        number = ed->insert(
+            {.op = vir::Op::Lshr, .type = loaded, .a = number, .b = count}, at);
+    }
+    if (loaded == type)
+        return number;
     return ed->insert(
-        {.op = vir::Op::Lshr, .type = type, .a = swapped, .b = count}, at);
+        {.op = vir::Op::Ext, .type = type, .flags = 2, .a = number}, at);
 }
 
 } // namespace
@@ -216,9 +221,12 @@ bool byte_loads_run(vir::Function *f, vir::PassContext *ctx)
                 continue;
             }
             const vir::Insn low = f->insns[load.lowest];
+            vir::Type loaded = type;
+            if (load.swapped && load.bytes <= 4)
+                loaded = vir::Type::I32;
             const uint32_t v = ed.insert(
                 {.op = vir::Op::Load,
-                 .type = type,
+                 .type = loaded,
                  .flags = static_cast<uint16_t>(
                      static_cast<uint32_t>(std::countr_zero(load.bytes)) |
                      (low.flags & 15u << 4)),

@@ -260,6 +260,7 @@ VPRIV bool x64_vir_reads_float_constant(const X64VirContext *target,
 static bool x64_vir_operands_commute(const vir::Insn &in)
 {
     switch (in.op) {
+    case vir::Op::Addc:
     case vir::Op::Mul:
     case vir::Op::And:
     case vir::Op::Or:
@@ -496,7 +497,8 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
          i->op == vir::Op::Ptradd || i->op == vir::Op::Psub ||
          i->op == vir::Op::And || i->op == vir::Op::Or ||
          i->op == vir::Op::Xor || i->op == vir::Op::Mul ||
-         i->op == vir::Op::Icmp) &&
+         i->op == vir::Op::Icmp || i->op == vir::Op::Addc ||
+         i->op == vir::Op::Subb) &&
         x64_vir_value_immediate(f, i->b, &k)) {
         x->operand_count = 2;
         x->mem |= 2;
@@ -524,6 +526,8 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         x->flags |= vir::VirConstraintFlagCommutative;
     switch (i->op) {
     case vir::Op::Crc32c64:
+    case vir::Op::Addc:
+    case vir::Op::Subb:
     case vir::Op::Sub:
     case vir::Op::Psub:
     case vir::Op::And:
@@ -564,8 +568,10 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         break;
     case vir::Op::Add:
         /* (an operand in memory: `addl (%rdi), %edx`, where lea wants it in a register) */
-        if (target && (vir_is_loaded_once(target, f, i->a) ||
-                       vir_is_loaded_once(target, f, i->b)))
+        /* (nor can it be an lea whose carry is asked for) */
+        if ((target && (vir_is_loaded_once(target, f, i->a) ||
+                        vir_is_loaded_once(target, f, i->b))) ||
+            (v + 1 < f->insn_count && f->insns[v + 1].op == vir::Op::Carry))
             x->flags |=
                 vir::VirConstraintFlagTied | vir::VirConstraintFlagCommutative;
         break;

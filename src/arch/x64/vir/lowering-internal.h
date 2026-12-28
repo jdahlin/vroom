@@ -119,6 +119,8 @@ struct X64VirContext {
     /* the icmp that asks for the carry or borrow of the add or sub in front of it, emitted as
        the record carry_record with its flags (x64_vir_carry_follows); 0 none */
     uint32_t carry_value{}, carry_record{};
+    /* the bit that the flags hold as their carry, behind the setb of it, the record */
+    uint32_t carry_bit{}, carry_bit_record{};
     /* the fcmp (oeq or une) whose result FSETCC record fsetcc_record makes, in block
        fsetcc_block: a branch on it is two jumps on the flags (0 none) */
     uint32_t fsetcc_value{}, fsetcc_record{}, fsetcc_block{};
@@ -170,11 +172,6 @@ struct X64VirContext {
     BitIdiom bit_idiom{};
     uint32_t bit_value{}; /* that first operation */
     int bit_source{};
-    uint32_t big_endian_value{};
-    int big_endian_base{}, big_endian_index{};
-    uint8_t big_endian_shift{}, big_endian_width{};
-    bool big_endian_is_indexed{};
-    int64_t big_endian_offset{};
     uint32_t compare_memory_value{};
     uint32_t
         rmw_value{}; /* the op that updates the memory the load before it read, with
@@ -340,11 +337,6 @@ VPRIV bool x64_vir_memory_address_fold(X64VirContext *context16, uint32_t b,
                                        uint32_t v, int base, int index);
 VPRIV bool x64_vir_memory_cast_fold(X64VirContext *context17, uint32_t b,
                                     uint32_t v);
-VPRIV unsigned x64_vir_word_read_match(X64VirContext *context18, uint32_t b,
-                                       uint32_t v, uint32_t *end);
-VPRIV unsigned x64_vir_big_endian_address_match(X64VirContext *context19,
-                                                uint32_t b, uint32_t v,
-                                                uint32_t *end);
 VPRIV bool x64_vir_address_memory_fold(X64VirContext *context20, uint32_t b,
                                        uint32_t v);
 VPRIV bool x64_vir_value_upper_half_is_clear(const vir::Function *f,
@@ -387,6 +379,9 @@ VPRIV bool vir_offset_sum_fits(X64VirContext *context30, uint32_t index,
 VPRIV void x64_vir_copies_bypass(vir::Function *f);
 VPRIV bool vir_shift_is_narrow(X64VirContext *context31, uint32_t b, uint32_t v,
                                int64_t *k);
+VPRIV void vir_setcc_take_back(X64VirContext *context, uint32_t value);
+VPRIV bool vir_half_is_swapped(const X64VirContext *context, uint32_t b,
+                               uint32_t v);
 VPRIV bool vir_extension_is_shifted(const X64VirContext *context, uint32_t b,
                                     uint32_t v);
 /* folds.cpp: the store index when load v, the op after it and a store form a read-modify-write, else 0 */

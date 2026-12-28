@@ -1201,7 +1201,8 @@ uint64_t nan_as_one(vir::Type t, uint64_t bits)
     return bits;
 }
 
-/* the operations whose NaN has no sign and payload of its own (7.4.2); fmin and fmax return an operand */
+/* the operations whose NaN has no sign and payload of its own (7.4.2); fmin and fmax return
+   an operand, fext keeps its operand's sign */
 bool makes_nan(vir::Op op)
 {
     switch (op) {
@@ -1211,7 +1212,6 @@ bool makes_nan(vir::Op op)
     case vir::Op::Fdiv:
     case vir::Op::Fsqrt:
     case vir::Op::Fma:
-    case vir::Op::Fext:
     case vir::Op::Ftrunc:
         return true;
     default:
@@ -1713,6 +1713,25 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
         pool_[r.lo].lo = static_cast<uint64_t>(product);
         pool_[r.lo + 1] = {};
         pool_[r.lo + 1].lo = static_cast<uint64_t>(product >> 64);
+        break;
+    }
+    case vir::Op::Addc:
+        r.lo = truncate(a.lo + b.lo + (c.lo & 1), in->type);
+        break;
+    case vir::Op::Subb:
+        r.lo = truncate(a.lo - b.lo - (c.lo & 1), in->type);
+        break;
+    case vir::Op::Carry: {
+        const vir::Insn &sum = f_->insns[in->a];
+        const uint64_t x = truncate(values_[sum.a].lo, sum.type),
+                       y = truncate(values_[sum.b].lo, sum.type);
+        uint64_t bit = 0;
+        if (sum.op == vir::Op::Addc || sum.op == vir::Op::Subb)
+            bit = values_[sum.c].lo & 1;
+        if (sum.op == vir::Op::Sub || sum.op == vir::Op::Subb)
+            r.lo = x < y || (bit && x == y);
+        else
+            r.lo = a.lo < x || (bit && a.lo == x);
         break;
     }
     case vir::Op::Proj:

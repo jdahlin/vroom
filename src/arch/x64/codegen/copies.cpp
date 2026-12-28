@@ -45,6 +45,7 @@ static unsigned x64_copy_fields(const Record *i)
     case X64OpRoli:
     case X64OpNeg:
     case X64OpNot:
+    case X64OpBt:
     case X64OpCmpi:
     case X64OpTest:
     case X64OpBsf:
@@ -170,8 +171,10 @@ unsigned load_operand_reader(const Record *r, uint8_t from, unsigned size,
             return 0;
         break;
     case X64OpSub:
+    case X64OpSbb:
         commutative = false;
         break;
+    case X64OpAdc:
     case X64OpAdd:
     case X64OpAnd:
     case X64OpOr:
@@ -470,11 +473,15 @@ VPRIV bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k)
             x64_memory_immediate_set(reader, static_cast<int32_t>(constant));
             return true;
         }
-        if (!load_operand_reader(reader, r, load->size, &other))
+        const unsigned field =
+            load_operand_reader(reader, r, load->size, &other);
+        if (!field)
             return false;
         bool lea = reader->opcode == X64OpLeascale;
-        /* (a lea's result elsewhere than its other operand needs a mov: no gain) */
-        if (lea && reader->registers[0] != other)
+        /* (a result elsewhere than the other operand needs a mov: no gain for a lea, or where the
+           result is made in this load's register; the other operand may be a load too) */
+        if (reader->registers[0] != other &&
+            (lea || (field == 1 && reader->registers[0] == r)))
             return false;
         if (reader->registers[0] != r &&
             !load_operand_dead_after(e, j, bit, lea, dies))

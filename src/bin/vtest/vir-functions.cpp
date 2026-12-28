@@ -1131,6 +1131,72 @@ struct Writer {
         result_store(sum, types[type].size);
         values->add(type, sum);
     }
+    /* two numbers of a few words added or subtracted, with the carries as C has them; sometimes a compare asks
+       something else, or a sum is read once more */
+    void words_added(Values *values)
+    {
+        const size_t type = random.below(2);
+        const char *name = types[type].name, *operation = "add", *join = "or";
+        const size_t count = 1 + random.below(4);
+        const bool subtracts = chance(40);
+        size_t wrong = count;
+        int carry = 0;
+        if (subtracts)
+            operation = "sub";
+        if (chance(30))
+            join = "add";
+        if (chance(20))
+            wrong = random.below(count);
+        for (size_t i = 0; i < count; i++) {
+            const Operand x = operand(type, *values),
+                          y = operand(type, *values);
+            const int sum = next_value++;
+            fprintf(out, "  v%d:%s = %s %s, %s\n", sum, name, operation,
+                    x.data(), y.data());
+            const char *test = "ult";
+            if (i == wrong)
+                test = "ule";
+            const int first = next_value++;
+            if (subtracts)
+                fprintf(out, "  v%d:i32 = icmp.%s %s, %s\n", first, test,
+                        x.data(), y.data());
+            else
+                fprintf(out, "  v%d:i32 = icmp.%s v%d, %s\n", first, test, sum,
+                        x.data());
+            int total = sum;
+            if (!carry) {
+                carry = first;
+            } else {
+                int bit = carry;
+                if (type != I32) {
+                    bit = next_value++;
+                    fprintf(out, "  v%d:%s = ext.4u v%d\n", bit, name, carry);
+                }
+                total = next_value++;
+                fprintf(out, "  v%d:%s = %s v%d, v%d\n", total, name, operation,
+                        sum, bit);
+                if (i + 1 < count || chance(50)) {
+                    const int second = next_value;
+                    next_value += 2;
+                    if (subtracts)
+                        fprintf(out, "  v%d:i32 = icmp.ult v%d, v%d\n", second,
+                                sum, bit);
+                    else
+                        fprintf(out, "  v%d:i32 = icmp.ult v%d, v%d\n", second,
+                                total, sum);
+                    carry = second + 1;
+                    fprintf(out, "  v%d:i32 = %s v%d, v%d\n", carry, join,
+                            first, second);
+                }
+                if (chance(10))
+                    values->add(type, sum);
+            }
+            result_store(total, types[type].size);
+            values->add(type, total);
+        }
+        result_store(carry, 4);
+        values->add(I32, carry);
+    }
     /* a number computed from two in memory at offset, or one of them and a constant: its value */
     int side_of_compare(const char *operation, size_t offset,
                         const char *constant)
@@ -1458,7 +1524,10 @@ struct Writer {
             } else if (what < 73) {
                 copy(*values);
             } else if (what < 75) {
-                bytes_joined(values);
+                if (chance(50))
+                    bytes_joined(values);
+                else
+                    words_added(values);
             } else if (what < 86 && depth < 4) {
                 branch(depth, values);
             } else if (what < 89 && depth < 4) {

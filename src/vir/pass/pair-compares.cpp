@@ -216,12 +216,14 @@ struct PairFinder {
     }
 };
 
-/* the address v again, next to its load, which has room for the sum */
+/* the address v again, next to its load, which has room for the sum; a symbol's own is one that
+   hoist-loop-constants made in front of the loop */
 uint32_t address_make(const HalfBuilder &make, uint32_t v)
 {
     const vir::Insn in = make.ed->f->insns[v];
 
-    if (in.op != vir::Op::Ptradd)
+    if (in.op != vir::Op::Ptradd ||
+        make.ed->f->insns[in.a].op == vir::Op::Symaddr)
         return v;
     return make.insn(in.op, in.type, address_make(make, in.a), in.b, in.c,
                      in.flags);

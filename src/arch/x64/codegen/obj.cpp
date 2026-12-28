@@ -404,7 +404,10 @@ VPRIV int x64_function_commit(CodegenCommitContext *context, const char *p,
         case X64OpAdc:
         case X64OpSbb:
             op = integer_op[i->opcode];
-            x64_encode_register(&o[0], i->registers[2], sz);
+            if (i->registers[2] == X64RegisterNone)
+                x64_encode_immediate(&o[0], i->immediate);
+            else
+                x64_encode_register(&o[0], i->registers[2], sz);
             break;
         case X64OpAddi:
         case X64OpSubi:

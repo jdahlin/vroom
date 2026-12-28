@@ -136,6 +136,9 @@ VPRIV bool x64_vir_value_is_supported(const vir::Function *f, uint32_t v)
     case vir::Op::Smulhi:
     case vir::Op::Umulhi:
     case vir::Op::Umulwide:
+    case vir::Op::Addc:
+    case vir::Op::Subb:
+    case vir::Op::Carry:
         return true;
     case vir::Op::U2f:
         return f->insns[i->a].type == vir::Type::I32 ||
@@ -695,65 +698,12 @@ VPRIV bool x64_vir_memory_cast_fold(X64VirContext *context, uint32_t b,
            x64_vir_memory_next_fold(context, b, v + 1);
 }
 
-/* Exact consecutive big-endian byte assembly, with no observable access or
- * allocator edit interleaved. Never widen beyond the bytes actually read. */
-VPRIV unsigned x64_vir_word_read_match(X64VirContext *context, uint32_t b,
-                                       uint32_t v, uint32_t *end)
-{
-    unsigned width =
-        vir::big_endian_read_match(context->function, context->uses, v,
-                                   context->function->blocks[b].first +
-                                       context->function->blocks[b].insn_count,
-                                   end);
-    if (!width)
-        return 0;
-    for (uint32_t k = v; k < *end; k++)
-        if (context->allocation->slot[k] != VIR_BLOCK_NONE ||
-            !x64_vir_fold_edits_check(context, b, k + 1, X64RegisterNone))
-            return 0;
-    return width;
-}
-
-/* An address private to one exact byte-assembly expression. */
-VPRIV unsigned x64_vir_big_endian_address_match(X64VirContext *context,
-                                                uint32_t b, uint32_t v,
-                                                uint32_t *end)
-{
-    const vir::Function *f = context->function;
-    const vir::Insn *i = &f->insns[v];
-    uint32_t ptr = v, load = v + 1;
-    if (context->allocation->slot[v] != VIR_BLOCK_NONE)
-        return 0;
-    if (i->op == vir::Op::Add && i->type == vir::Type::I64) {
-        if (context->uses[v] != 1 ||
-            v + 2 >= f->blocks[b].first + f->blocks[b].insn_count ||
-            f->insns[v + 1].op != vir::Op::I2p || f->insns[v + 1].a != v ||
-            context->allocation->slot[v + 1] != VIR_BLOCK_NONE ||
-            !x64_vir_fold_edits_check(context, b, v + 1, X64RegisterNone))
-            return 0;
-        ptr = v + 1;
-        load = v + 2;
-    } else if (i->op != vir::Op::Ptradd)
-        return 0;
-    if (load >= f->blocks[b].first + f->blocks[b].insn_count ||
-        f->insns[load].a != ptr ||
-        !x64_vir_fold_edits_check(context, b, load, X64RegisterNone))
-        return 0;
-    unsigned width = x64_vir_word_read_match(context, b, load, end);
-    if (width && context->uses[ptr] == width) {
-        return width;
-    }
-    return 0;
-}
-
 VPRIV bool x64_vir_address_memory_fold(X64VirContext *context, uint32_t b,
                                        uint32_t v)
 {
-    uint32_t end = 0;
     return (context->function->insns[v].op == vir::Op::Ptradd &&
             x64_vir_memory_next_fold(context, b, v)) ||
-           x64_vir_memory_cast_fold(context, b, v) ||
-           x64_vir_big_endian_address_match(context, b, v, &end);
+           x64_vir_memory_cast_fold(context, b, v);
 }
 
 namespace x64
@@ -899,6 +849,9 @@ static bool vir_upper_half_is_clear(const vir::Function *f, uint32_t v,
     case vir::Op::Urem:
     case vir::Op::Smulhi:
     case vir::Op::Umulhi:
+    case vir::Op::Addc:
+    case vir::Op::Subb:
+    case vir::Op::Carry:
     case vir::Op::Popcnt:
     case vir::Op::Bswap:
     case vir::Op::Rotl:
@@ -1040,6 +993,27 @@ VPRIV bool vir_shift_is_narrow(X64VirContext *context, uint32_t b, uint32_t v,
            f->insns[v + 1].op == vir::Op::And && f->insns[v + 1].a == v &&
            x64_vir_value_immediate(f, f->insns[v + 1].b, &m) && m >= 0 &&
            m < INT64_C(1) << (32 - *k);
+}
+
+/* v, the bswap.i32 of a number of 16 bits, is read by the next instruction alone, which shifts the
+   two bytes down: rorw swaps them in place */
+VPRIV bool vir_half_is_swapped(const X64VirContext *context, uint32_t b,
+                               uint32_t v)
+{
+    const vir::Function *f = context->function;
+    const vir::Insn &in = f->insns[v];
+    int64_t k = 0;
+
+    if (in.op != vir::Op::Bswap || in.type != vir::Type::I32 ||
+        v + 1 >= f->blocks[b].first + f->blocks[b].insn_count)
+        return false;
+    const vir::Insn &shift = f->insns[v + 1], &half = f->insns[in.a];
+    return context->uses[v] == 1 &&
+           context->allocation->slot[v] == VIR_BLOCK_NONE &&
+           shift.op == vir::Op::Lshr && shift.a == v &&
+           x64_vir_value_immediate(f, shift.b, &k) && k == 16 &&
+           half.op == vir::Op::Load && !(half.flags & vir::VirInsnFlagMs) &&
+           VIR_INSN_FLAG_WIDTH_LOG2(half.flags) == 1;
 }
 
 /* v, the low 32 bits of a value with zeros above, is read by the next instruction alone, which
@@ -1547,6 +1521,19 @@ static bool setcc_is_read(const X64VirContext *context)
     return false;
 }
 
+/* the setcc of value, the last one made, goes: what reads value reads the flags */
+VPRIV void x64::vir_setcc_take_back(X64VirContext *context, uint32_t value)
+{
+    X64LoweringContext *x = context->context->x64_context;
+    const uint32_t setcc = context->setcc_record;
+
+    memmove(&x->records[setcc], &x->records[setcc + 1],
+            (x->record_count - setcc - 1) * sizeof(Record));
+    x->record_count--;
+    codegen::debug_rows_record_delete(context->context, setcc);
+    virbuild_value_unwritten(&context->drv, value);
+}
+
 VPRIV uint8_t x64_vir_condition_lower(X64VirContext *context, uint32_t b,
                                       uint32_t v, uint32_t value, int reg)
 {
@@ -1580,13 +1567,7 @@ VPRIV uint8_t x64_vir_condition_lower(X64VirContext *context, uint32_t b,
         if (context->uses[value] == reads &&
             context->allocation->slot[value] == VIR_BLOCK_NONE &&
             (reads == 1 || !setcc_is_read(context))) {
-            memmove(&e->x64_context->records[context->setcc_record],
-                    &e->x64_context->records[context->setcc_record + 1],
-                    (e->x64_context->record_count - context->setcc_record - 1) *
-                        sizeof(Record));
-            e->x64_context->record_count--;
-            codegen::debug_rows_record_delete(e, context->setcc_record);
-            virbuild_value_unwritten(&context->drv, value);
+            x64::vir_setcc_take_back(context, value);
         }
     } else {
         int size = x64_vir_type_size(context->function->insns[value].type);
