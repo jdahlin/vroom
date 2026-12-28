@@ -1,6 +1,6 @@
 clang: reject
 vcc: reject
 verdict: other-lines
-error: vcc does not analyse the attribute 'alias' yet [dcl.attr.grammar]
+error: alias must point to a defined variable or function [ext:gnu_attributes]
 reference lines: 7 14 19 25 30
-our lines: 7 14 19 25 30 43
+our lines: 7 14 19 26 30
