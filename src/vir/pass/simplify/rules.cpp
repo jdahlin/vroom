@@ -16,10 +16,31 @@
 namespace vir::simplify
 {
 
+/* a conversion that has no use left does not use its operand either: the
+   folds of a value that is used once would else wait for the next pass
+   (the ext of `trunc (ext x)`, each int variable's).  It stays, as it may be
+   found again as a value: a use takes the operand's back */
+void conversion_release(State *state, uint32_t v)
+{
+    while (!state->is_constant(v) && !state->use_counts[v] &&
+           !state->released[v] &&
+           (state->f->insns[v].op == vir::Op::Ext ||
+            state->f->insns[v].op == vir::Op::Trunc)) {
+        state->released[v] = 1;
+        v = state->resolve(state->f->insns[v].a);
+        use_count_decrement(state, v);
+    }
+}
+
 void use_count_increment(State *state, uint32_t v)
 {
-    if (!state->is_constant(v))
+    while (!state->is_constant(v)) {
         state->use_counts[v]++;
+        if (!state->released[v])
+            break;
+        state->released[v] = 0;
+        v = state->resolve(state->f->insns[v].a);
+    }
 }
 
 void use_count_decrement(State *state, uint32_t v)
@@ -88,6 +109,7 @@ uint32_t constant_make(State *state, vir::Op op, vir::Type ty, uint32_t a,
     f->insn_count = v + 1;
     state->block_of[v] = NONE, state->forward[v] = v, state->next[v] = 0;
     state->use_counts[v] = 0, state->positions[v] = 0;
+    state->released[v] = 0;
     state->inserted_before[v] = 0;
     state->new_constants[state->new_constant_count++] = v;
     return v;

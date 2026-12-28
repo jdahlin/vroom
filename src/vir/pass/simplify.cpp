@@ -47,6 +47,7 @@ struct Arrays {
         *dominator_first_child{}, *dominator_next_sibling{},
         *block_end_positions{}, *loop_innermost{}, *loop_start{}, *loop_end{},
         *loop_parent{};                      /* per block */
+    uint8_t *released{};                     /* per value */
     uint8_t *loop_is_merged{}, *reordered{}; /* per block */
     uint8_t *escaped{};                      /* per slot */
     uint8_t *slot_text_state{};              /* per slot */
@@ -75,6 +76,7 @@ void arrays_init()
     a->next = reserve<uint32_t>(values);
     a->inserted_before = reserve<uint32_t>(values);
     a->use_counts = reserve<uint32_t>(values);
+    a->released = reserve<uint8_t>(values);
     a->pointer_copies = reserve<uint32_t>(values);
     a->positions = reserve<uint32_t>(values);
     a->writers = reserve<uint32_t>(values);
@@ -128,6 +130,7 @@ void state_init(State *state, vir::Function *f, const vir::PassContext *ctx)
     state->next = a->next;
     state->inserted_before = a->inserted_before,
     state->use_counts = a->use_counts;
+    state->released = a->released;
     state->positions = a->positions, state->writers = a->writers,
     state->stack = a->stack;
     state->table_log = a->table_log, state->value_entries = a->value_entries;
@@ -151,7 +154,7 @@ void state_init(State *state, vir::Function *f, const vir::PassContext *ctx)
     for (uint32_t v = 0; v < n; v++) {
         state->block_of[v] = NONE, state->forward[v] = v, state->next[v] = 0;
         state->inserted_before[v] = 0, state->use_counts[v] = 0,
-        state->positions[v] = 0;
+        state->released[v] = 0, state->positions[v] = 0;
         a->pointer_copies[v] = 0;
     }
     for (uint32_t b = 0; b < f->block_count; b++) {
@@ -336,6 +339,7 @@ void address_offsets_fold(State *state)
             f->insn_count = n + 1;
             state->block_of[n] = b, state->forward[n] = n,
             state->use_counts[n] = 0;
+            state->released[n] = 0;
             state->positions[n] = 0, state->inserted_before[n] = 0;
             state->next[n] = q;
             if (pq)
@@ -395,7 +399,8 @@ void dead_remove(State *state, bool conversions_only)
         for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));) {
             uint32_t x = state->resolve(*o);
 
-            use_count_decrement(state, x);
+            if (!state->released[q])
+                use_count_decrement(state, x);
             if (x < state->value_count && !state->is_constant(x) &&
                 !state->use_counts[x] && f->insns[x].op != vir::Op::Bparam)
                 stack[ns++] = x;

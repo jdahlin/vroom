@@ -962,9 +962,12 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
         unit.once = codegen_function_once_flags(c);
     }
     if (c->prebuilt_functions && o->opt >= 1) {
+        codegen::virbuild_expansions_measure(&ctx[0]);
         CodegenMeasures measures = {.contexts = ctx, .next = 0};
         port::task_parallel_for(static_cast<size_t>(nthr), nthr,
                                 codegen_measure_slot_run, &measures, 0);
+        if (!c->prebuilt_functions->reduces())
+            codegen::virbuild_measures_nest(&ctx[0]);
     }
     port::task_parallel_for(static_cast<size_t>(nthr), nthr,
                             codegen_drain_slot_run, ctx, 0);

@@ -2371,6 +2371,8 @@ void PrebuiltFunctions::add(uint32_t s, const vir::Function *f,
     by_symbol[s] = unit.functions.size();
     returns_twice.push_back(0);
     optimized_costs.push_back(UINT32_MAX);
+    expanded_costs.push_back(0);
+    nested_costs.push_back(0);
     inline_costs.push_back(vir::inline_cost(&unit.functions.back()));
 }
 

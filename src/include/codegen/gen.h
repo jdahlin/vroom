@@ -837,6 +837,31 @@ class PrebuiltFunctions
             return 0;
         return inline_costs[by_symbol[s] - 1];
     }
+    /* the cost of s's function with that of all that is inlined into it in
+       turn; 0 until it is set, by one thread before any reads it */
+    uint32_t expanded_cost(uint32_t s) const
+    {
+        if (s >= by_symbol.size() || !by_symbol[s])
+            return 0;
+        return expanded_costs[by_symbol[s] - 1];
+    }
+    void expanded_cost_set(uint32_t s, uint32_t cost)
+    {
+        expanded_costs[by_symbol[s] - 1] = cost;
+    }
+    /* what the large callees that are inlined into s's function after all
+       cost once they are optimized, those of its small callees too
+       (virbuild_measures_nest) */
+    uint32_t nested_cost(uint32_t s) const
+    {
+        if (s >= by_symbol.size() || !by_symbol[s])
+            return 0;
+        return nested_costs[by_symbol[s] - 1];
+    }
+    void nested_cost_set(uint32_t s, uint32_t cost)
+    {
+        nested_costs[by_symbol[s] - 1] = cost;
+    }
     /* s's function's cost once it is optimized: UINT32_MAX until it is
        set, by the one thread that measures it, before any reads it */
     uint32_t optimized_cost(uint32_t s) const
@@ -936,6 +961,10 @@ class PrebuiltFunctions
         inline_costs; /* by function: vir::inline_cost */
     common::Owned<common::vector<uint32_t>>
         optimized_costs; /* by function: optimized_cost */
+    common::Owned<common::vector<uint32_t>>
+        expanded_costs; /* by function: expanded_cost */
+    common::Owned<common::vector<uint32_t>>
+        nested_costs; /* by function: nested_cost */
     common::Owned<common::vector<uint8_t>>
         returns_twice; /* by function: returns_twice_state */
     /* the functions that name labels: symbol, count, dispatches, then the

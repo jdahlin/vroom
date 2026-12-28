@@ -1770,6 +1770,8 @@ VPRIV void virbuild_function_compile(CodegenContext *e, uint32_t s);
 VPRIV void virbuild_inline_cost_measure(CodegenContext *e, uint32_t s);
 /* PrebuiltFunctions::reduce_note's: each function optimized, callees first */
 VPRIV void virbuild_functions_reduce(CodegenContext *e);
+VPRIV void virbuild_expansions_measure(CodegenContext *e);
+VPRIV void virbuild_measures_nest(CodegenContext *e);
 VPRIV bool virbuild_allocation_check(CodegenContext *e, vir::Function *f,
                                      const vir::TargetRegisters *registers,
                                      bool returns_twice);
