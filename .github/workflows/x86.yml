@@ -64,7 +64,7 @@ jobs:
     runs-on: ubuntu-24.04
     # (gdb traces the programs of `vtest debug-values`)
     container:
-      image: ghcr.io/${{ github.repository_owner }}/vroom-ci:${{ inputs.image }}-amd64
+      image: ghcr.io/${{ github.repository_owner }}/vroom-ci:${{ inputs.image }}-${{ matrix.image || 'amd64' }}
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -79,15 +79,15 @@ jobs:
           - { name: debian13-clang23-vir-checks, preset: checks }
           - { name: debian13-clang23-vir-passes, preset: passes }
           # the WebAssembly targets: v++'s objects linked against emscripten's
-          # sysroot and run by node, both in the image (doc/PLAN-wasm.md)
-          - { name: debian13-clang23-wasm,       preset: wasm }
+          # sysroot and run by node, both in this job's image (doc/PLAN-wasm.md)
+          - { name: debian13-clang23-wasm,       preset: wasm, image: amd64-wasm }
     steps:
       - uses: actions/checkout@v7
       - run: |
           echo "cores $(nproc), $(awk '/MemAvailable/ {printf "%d MB", $2/1024}' /proc/meminfo) available"
           grep -m1 'model name' /proc/cpuinfo
           grep -m1 '^flags' /proc/cpuinfo | tr ' ' '\n' | grep -E '^(avx512[a-z_0-9]*|avx2|waitpkg|mwaitx|rdrand|rdseed|rtm|hle|sha_ni|vaes|gfni|amx[a-z_0-9]*)$' | sort | tr '\n' ' '; echo
-      - run: .github/ci/setup-debian.sh
+      - run: .github/ci/setup-debian.sh ${{ matrix.preset == 'wasm' && 'wasm' || '' }}
         id: setup
       - uses: actions/download-artifact@v8
         with:

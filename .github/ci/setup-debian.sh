@@ -52,8 +52,8 @@ if [ -n "${GITHUB_ENV:-}" ]; then
 fi
 
 # the WebAssembly targets' test runtime (`vtest SUITE --target wasm32|wasm64`,
-# doc/PLAN-wasm.md W3): the image has node and emscripten's sysroot in
-# /opt/vroom-ci/work; without the image a job that needs them runs
+# doc/PLAN-wasm.md W3): the image's wasm variant has node and emscripten's
+# sysroot in /opt/vroom-ci/work; without the image a job that needs them runs
 # `src/scripts/fetch-testsuites.sh emscripten node` itself (python3, curl, xz)
 if [ -n "$prebuilt" ] && [ -d /opt/vroom-ci/work/emscripten ]; then
 	top=$(cd "$(dirname "$0")/../.." && pwd)
