@@ -21,8 +21,7 @@
 #include <stdint.h>
 
 #include "common/vector.h"
-
-import vir;
+#include "vir/module.h"
 
 namespace cc
 {

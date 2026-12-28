@@ -10,8 +10,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <utility>
-
-import vir;
+#include "vir/module.h"
 
 namespace vtest_suite
 {

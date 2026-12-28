@@ -16,8 +16,7 @@
 
 #include "checker.h"
 #include "object.h"
-
-import vir;
+#include "vir/module.h"
 
 namespace rust
 {

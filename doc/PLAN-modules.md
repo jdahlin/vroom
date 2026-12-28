@@ -208,24 +208,24 @@ CMake goes from 3.25 to 3.28 at least, for `FILE_SET CXX_MODULES`.
 
   Not shared: files compiled with `-g`, and files with an `#include` before the imports.
   With Ninja nothing is shared, so part 2 (the analysed form in the module file) is needed there.
-- MO7: started.  `vir` is a module (`vcc_cxx_module` in `cmake/functions.cmake`); `virtest`, `viralloc` and
-  `codegen/gen` import it.  Its macros are constants and functions of namespace `vir`, but for the
-  opcode table's own `VIR_OPCODE_ROW`.  Built with clang 23, GCC 14 and v++; not yet tried: MSVC,
-  macOS, musl.  618 objects of `cxx-run` programs are those of the compiler before.
-  The files that import do not go through ccache, which does not hash module files: a changed
-  interface was a hit.  Left: the other users of `vir` (`codegen/vir`, `arch/*/vir`, `sema2/lower`), which get it
-  through precompiled headers.
+- MO7: done, but for MSVC, macOS and musl, which CI tries.  `vir` is a module (`vcc_cxx_module` in
+  `cmake/functions.cmake`), imported by `virtest`, `viralloc`, `vtest`'s suites of vir, `codegen/gen.h` and so by
+  `sema2/lower` and the Rust front end.  Its macros are constants and functions of namespace `vir`, but for the
+  opcode table's own `VIR_OPCODE_ROW`.  Built with clang 23 and GCC 14.  What was learnt:
+  - An `#include` of the same header after the import is an error in clang and GCC; before it, fine.  GCC
+    refuses also what the module's own includes define.  A header that others may follow
+    therefore has `vir/module.h`: the import for clang and v++, the headers for GCC and MSVC.
+  - CMake does not scan precompiled headers, so none has an import: the code generator's
+    internal headers go on including vir.  An import in one would also not be seen by the
+    files compiled with it (clang 23).
+  - ccache does not hash module files, and a changed interface was a hit: importers name the file in
+    `CCACHE_EXTRAFILES`.
+- MO8: go on.  `v++`, `vtest`, `virtest` and `viralloc`, one core, no ccache, clang 23 (user-mode instructions):
 
-  Compiling the ten files of those three users with clang, user-mode instructions:
-
-  | | with `#include` | with `import` |
+  | | before | `vir` a module |
   |---|---:|---:|
-  | the files | 26.3 G | 24.2 G |
-  | the interface unit | | 2.0 G |
-  | scanning | | 2.7 G |
-  | together | 26.3 G | 28.9 G |
+  | from scratch | 4,081 G, 485 s | 4,107 G, 489 s |
+  | after an edit in `vir/alias.cpp` | 4.3 G | 4.4 G |
+  | after an edit in `vir.h` | 1,016 G, 118 s | 982 G, 115 s |
 
-  A file that has only `vir` from the import gains up to 38 % (`edit-test.cpp`), one that includes
-  `codegen/gen.h`, which includes `vir`, nothing.  So far MO8's answer for the time of a build is no
-  gain; what modules give is that a file names what it uses (four files relied on
-  headers that `vir`'s included).
+  No gain in build time to speak of; the reason for MO9 is what a module hides.
