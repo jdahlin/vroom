@@ -105,7 +105,9 @@ struct Toolchain {
        gives its order too */
     common::Owned<common::vector<SystemDirectory>> headers;
     common::Owned<common::vector<std::string_view>> library_directories;
-    std::string_view startup_directory;  /* crt1.o and its like */
+    std::string_view startup_directory; /* crt1.o and its like */
+    /* WebAssembly's, where they have names of their own; else empty */
+    std::string_view command_start, reactor_start;
     std::string_view compiler_directory; /* crtbegin.o, libgcc */
     std::string_view compiler_runtime;   /* a library in place of libgcc */
     std::string_view dynamic_linker;     /* its path when the program runs */

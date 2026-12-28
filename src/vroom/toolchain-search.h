@@ -153,7 +153,7 @@ void msvc_runtime(const LinkOptions &link, RuntimeList &list);
 void mingw_runtime(const Toolchain &toolchain, const LinkOptions &link,
                    CxxLibrary library, RuntimeList &list);
 void wasm_runtime(const Toolchain &toolchain, const LinkOptions &link,
-                  RuntimeList &list);
+                  RuntimeInputs &inputs, RuntimeList &list);
 
 } // namespace vroom
 #endif

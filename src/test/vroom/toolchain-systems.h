@@ -100,6 +100,24 @@ inline constexpr System windows = {
     .libraries = "/VS/VC/Tools/MSVC/14.44.35207/lib/x64 /VS/VC/Tools/MSVC/14.44.35207/atlmfc/lib/x64 /Kits/Lib/10.0.26100.0/ucrt/x64 /Kits/Lib/10.0.26100.0/um/x64 ",
     .dynamic_linker = ""};
 
+inline constexpr System emscripten = {
+    .target = "wasm32-unknown-emscripten",
+    .sysroot = "",
+    .files = "/include/stdio.h /include/c++/v1/vector /include/wasm32-emscripten/a.h /lib/wasm32-emscripten/crt1.o /lib/wasm32-emscripten/libc.a /lib/wasm32-emscripten/libc++.a /vroom/include/stddef.h /vroom/lib/wasm32-unknown-emscripten/libclang_rt.builtins.a ",
+    .cxx_headers = "S:/include/c++/v1 S:/vroom/include S:/include/wasm32-emscripten S:/include ",
+    .c_headers = "S:/vroom/include S:/include/wasm32-emscripten S:/include ",
+    .libraries = "/lib/wasm32-emscripten ",
+    .dynamic_linker = ""};
+
+inline constexpr System wasi = {
+    .target = "wasm32-wasip1",
+    .sysroot = "",
+    .files = "/include/wasm32-wasip1/stdio.h /include/wasm32-wasip1/c++/v1/vector /lib/wasm32-wasip1/crt1.o /lib/wasm32-wasip1/crt1-command.o /lib/wasm32-wasip1/crt1-reactor.o /lib/wasm32-wasip1/libc.a /lib/wasm32-wasip1/libc++.a /vroom/include/stddef.h /vroom/lib/wasm32-unknown-wasip1/libclang_rt.builtins.a ",
+    .cxx_headers = "S:/include/wasm32-wasip1/c++/v1 S:/vroom/include S:/include/wasm32-wasip1 S:/include ",
+    .c_headers = "S:/vroom/include S:/include/wasm32-wasip1 S:/include ",
+    .libraries = "/lib/wasm32-wasip1 ",
+    .dynamic_linker = ""};
+
 inline constexpr auto expectations = std::to_array<Expected>({
     Expected{.system = &debian,
              .command = "clang++ x.cc",
@@ -238,6 +256,33 @@ inline constexpr auto expectations = std::to_array<Expected>({
              .link = "OBJECT -llibcmt -loldnames "},
     Expected{.system = &windows,
              .command = "clang++ x.cc -nostdlib",
-             .link = "OBJECT "}});
+             .link = "OBJECT "},
+    Expected{.system = &emscripten,
+             .command = "clang++ x.cc",
+             .link = "/lib/wasm32-emscripten/crt1.o OBJECT -lc++ -lc++abi -lc /vroom/lib/wasm32-unknown-emscripten/libclang_rt.builtins.a "},
+    Expected{.system = &emscripten,
+             .command = "clang x.c",
+             .link = "/lib/wasm32-emscripten/crt1.o OBJECT -lc /vroom/lib/wasm32-unknown-emscripten/libclang_rt.builtins.a "},
+    Expected{.system = &emscripten,
+             .command = "clang++ x.cc -pthread",
+             .link = "/lib/wasm32-emscripten/crt1.o OBJECT -lc++ -lc++abi -lpthread -lc /vroom/lib/wasm32-unknown-emscripten/libclang_rt.builtins.a "},
+    Expected{.system = &emscripten,
+             .command = "clang++ x.cc -nostdlib++",
+             .link = "/lib/wasm32-emscripten/crt1.o OBJECT -lc /vroom/lib/wasm32-unknown-emscripten/libclang_rt.builtins.a "},
+    Expected{.system = &emscripten,
+             .command = "clang++ x.cc -nodefaultlibs",
+             .link = "/lib/wasm32-emscripten/crt1.o OBJECT "},
+    Expected{.system = &emscripten,
+             .command = "clang++ x.cc -nostartfiles",
+             .link = "OBJECT -lc++ -lc++abi -lc /vroom/lib/wasm32-unknown-emscripten/libclang_rt.builtins.a "},
+    Expected{.system = &wasi,
+             .command = "clang++ x.cc",
+             .link = "/lib/wasm32-wasip1/crt1-command.o OBJECT -lc++ -lc++abi -lc /vroom/lib/wasm32-unknown-wasip1/libclang_rt.builtins.a "},
+    Expected{.system = &wasi,
+             .command = "clang x.c",
+             .link = "/lib/wasm32-wasip1/crt1-command.o OBJECT -lc /vroom/lib/wasm32-unknown-wasip1/libclang_rt.builtins.a "},
+    Expected{.system = &wasi,
+             .command = "clang++ x.cc -shared",
+             .link = "--entry=_initialize /lib/wasm32-wasip1/crt1-reactor.o OBJECT -lc++ -lc++abi -lc /vroom/lib/wasm32-unknown-wasip1/libclang_rt.builtins.a "}});
 
 #endif

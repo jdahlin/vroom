@@ -451,6 +451,28 @@ void finds_visual_studio()
           "INCLUDE and LIB are used as they are");
 }
 
+void finds_older_wasm_sysroots()
+{
+    const Machine wasi("/sdk/include/wasm32-wasi/stdio.h "
+                       "/sdk/lib/wasm32-wasi/crt1.o");
+    vroom::Session session({.system = wasi.source()});
+    const Prepared old =
+        prepare(session, "clang x.c --sysroot=/sdk", "wasm32-wasip1");
+    check(old.status == vroom::Status::Ok &&
+              old.value.toolchain->startup_directory ==
+                  "/sdk/lib/wasm32-wasi" &&
+              old.value.toolchain->command_start.empty(),
+          "a WASI SDK of before the version numbers");
+    const Machine emscripten("/include/compat/a.h /include/stdio.h");
+    vroom::Session other({.system = emscripten.source()});
+    const Prepared compat =
+        prepare(other, "clang -c x.c", "wasm32-unknown-emscripten");
+    check(compat.value.toolchain->headers.size() == 2 &&
+              compat.value.toolchain->headers[0].directory.path ==
+                  "/include/compat",
+          "Emscripten's own headers are first");
+}
+
 /* ---- this machine ---- */
 
 const char *verdict_name(vroom::Verdict verdict)
@@ -528,5 +550,6 @@ int main(int argc, char **argv)
     knows_c_libraries();
     finds_an_sdk();
     finds_visual_studio();
+    finds_older_wasm_sysroots();
     return failures != 0;
 }

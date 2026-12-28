@@ -107,12 +107,13 @@ Result<Toolchain> toolchain_find(const ToolchainRequest &request, Files &files)
             msvc_find(request, search, found);
             break;
         }
-        [[fallthrough]];
-    case System::Wasi:
-    case System::Emscripten:
         result.status =
             unimplemented(result.diagnostics, "finding this system's parts");
         return result;
+    case System::Wasi:
+    case System::Emscripten:
+        wasm_find(request, search, found);
+        break;
     case System::None:
         search.compiler_headers(request.resource_directory);
         break;
@@ -266,6 +267,8 @@ Result<RuntimeInputs> toolchain_runtime(const Toolchain &toolchain,
         break;
     case System::Wasi:
     case System::Emscripten:
+        wasm_runtime(toolchain, link, result.value, list);
+        break;
     case System::None:
         break;
     }
