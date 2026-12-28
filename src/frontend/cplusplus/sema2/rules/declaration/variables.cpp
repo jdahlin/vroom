@@ -484,6 +484,8 @@ Analysed<Variable> VariableRules::variable_defined(
             !checked)
             return checked.failure();
         context.deduced_when_instantiated(*declared, *deduced.later);
+        if (InitializationRules::is_direct(initializer))
+            context.initialize_directly(*declared);
         context.initialize_variable(*declared, *deduced.initial);
         return declared;
     }
@@ -1173,7 +1175,8 @@ static Analysed<Expression> initial_value(InitializationRules &initialization,
     if (analysed && analysed->is_type_dependent())
         return *analysed;
     if (analysed)
-        return initialization.copy_initialize(type, *analysed);
+        return initialization.initialize_deduced(
+            type, *analysed, InitializationRules::is_direct(initializer));
     return initialization.initialize(type, initializer);
 }
 

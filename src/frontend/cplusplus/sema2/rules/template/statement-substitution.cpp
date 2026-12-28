@@ -251,7 +251,8 @@ Analysed<Substitution::Deduced> Substitution::deduced(Variable pattern)
                                "instantiated");
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Variable, .place = at});
-    auto converted = initialization.copy_initialize(found->completed, *value);
+    auto converted = initialization.initialize_deduced(
+        found->completed, *value, pattern.is_directly_initialized());
     if (!converted)
         return converted.failure();
     return Deduced{.type = declared_const(pattern, found->completed),

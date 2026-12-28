@@ -347,6 +347,13 @@ bool Parser::unparsed_may_declare(uint32_t name) const
         const SyntaxNode &s = tree[node];
         if (s.kind != SyntaxKind::Unparsed)
             continue;
+        /* (a member function's body, put off to its class's end, declares
+           nothing outside it) */
+        if (is_operator(tokens[s.first_token],
+                        PreprocessingOpOrPunc::LeftBrace) ||
+            is_operator(tokens[s.first_token], PreprocessingOpOrPunc::Colon) ||
+            keyword_of(tokens[s.first_token]) == StandardKeyword::Try)
+            continue;
         for (TokenIndex t = s.first_token; t < s.end_token; t++) {
             const Token &k = tokens[t];
             if (k.kind == TokenKind::Identifier && tokens.identifier(t) == name)

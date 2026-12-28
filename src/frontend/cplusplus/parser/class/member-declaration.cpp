@@ -339,6 +339,9 @@ NodeIndex Parser::class_body(uint32_t name, ScopeIndex region,
 void Parser::defer(DeferredKind kind, NodeIndex node, TokenIndex first,
                    bool has_parameters, ScopeIndex parameters)
 {
+    const size_t heads = deferred_heads.size();
+    for (ScopeIndex head : names.template_parameters_in_effect)
+        deferred_heads.append(head);
     deferred.append({.kind = kind,
                      .implicit_typename = parameters_implicit_typename,
                      .member_declarator = member_declarator_context,
@@ -353,7 +356,9 @@ void Parser::defer(DeferredKind kind, NodeIndex node, TokenIndex first,
                      .enclosing_braces = enclosing_braces,
                      .complete_contexts = names.complete_contexts,
                      .declarations = names.declaration_count(names.current()),
-                     .template_scope = template_scope});
+                     .template_scope = template_scope,
+                     .heads = heads,
+                     .head_count = deferred_heads.size() - heads});
 }
 
 /* a member's initializer in the first pass over its class, or left for
@@ -450,6 +455,7 @@ bool Parser::class_body_once(uint32_t name, ScopeIndex region,
     const bool outermost = !deferring;
     const size_t messages = diagnostics.messages.size();
     const size_t queued = deferred.size();
+    const size_t queued_heads = deferred_heads.size();
     if (!outermost) {
         member_specification();
         names.set_complete(region, names.snapshot(region));
@@ -480,7 +486,14 @@ bool Parser::class_body_once(uint32_t name, ScopeIndex region,
         /* (a copy: a class local to the body queues parts of its own) */
         const Deferred d = deferred[i];
         FlagSet reading(collecting_members, false);
+        /* ([temp.local]/8: those of a template defined in the class by a
+           qualified name ended with it) */
+        const size_t around = names.template_parameters_in_effect.size();
+        for (size_t head = around; head < d.head_count; head++)
+            names.push_template_parameters(deferred_heads[d.heads + head]);
         good = parse_deferred(d) && diagnostics.messages.size() == messages;
+        while (names.template_parameters_in_effect.size() > around)
+            names.pop_template_parameters();
     }
     good = good && tree.count(SyntaxKind::Unparsed) == unparsed;
     position = close;
@@ -490,6 +503,7 @@ bool Parser::class_body_once(uint32_t name, ScopeIndex region,
     names.complete_contexts = contexts;
     template_scope = templates;
     deferred.resize(queued);
+    deferred_heads.resize(queued_heads);
     if (good)
         once.commit();
     return good;

@@ -843,13 +843,14 @@ Checked LambdaRules::explicit_capture(const syntax::CaptureParts &parts,
 }
 
 Analysed<LambdaRules::Captured> LambdaRules::initialized(Location at, Type type,
-                                                         Expression value)
+                                                         Expression value,
+                                                         bool directly)
 {
     if (Checked complete = TemplateRules(context).complete(type); !complete)
         return complete.failure();
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Variable, .place = at});
-    auto initial = initialization.copy_initialize(type, value);
+    auto initial = initialization.initialize_deduced(type, value, directly);
     if (!initial)
         return initial.failure();
     return Captured{.type = type, .value = *initial};
@@ -898,8 +899,9 @@ Checked LambdaRules::init_capture(const syntax::CaptureParts &parts,
     if (!deduced)
         return deduced.failure();
     Captured held{.type = deduced->completed, .value = *initial};
+    bool directly = InitializationRules::is_direct(parts.initializer);
     if (!lambda.in_template) {
-        auto value = initialized(at, held.type, held.value);
+        auto value = initialized(at, held.type, held.value, directly);
         if (!value)
             return value.failure();
         held = *value;
@@ -907,6 +909,7 @@ Checked LambdaRules::init_capture(const syntax::CaptureParts &parts,
     auto added = add(at, name, held,
                      CaptureKind{.by_copy = !parts.reference,
                                  .declared = true,
+                                 .directly = directly,
                                  .pack = pack,
                                  .expansion = pack},
                      lambda);

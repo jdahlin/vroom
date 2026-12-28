@@ -72,7 +72,8 @@ class LambdaRules
     Analysed<Captured> by_reference(Location at, Expression value,
                                     bool in_template);
     /* an init-capture's */
-    Analysed<Captured> initialized(Location at, Type type, Expression value);
+    Analysed<Captured> initialized(Location at, Type type, Expression value,
+                                   bool directly);
     /* the type `entity` is declared of */
     static Type declared_type(Declaration entity);
     /* [temp.inst]: the lambda-expression of the closure type `from`, of a

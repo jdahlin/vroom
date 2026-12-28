@@ -1871,6 +1871,23 @@ InitializationRules::convert_argument(Type parameter, Expression argument,
     return converted;
 }
 
+bool InitializationRules::is_direct(SyntaxElement initializer)
+{
+    return initializer && !initializer.is_token() &&
+           !EqualInitializer::accepts(initializer.kind());
+}
+
+Analysed<Expression> InitializationRules::initialize_deduced(Type deduced,
+                                                             Expression value,
+                                                             bool directly)
+{
+    if (!directly || !deduced.as_class())
+        return copy_initialize(deduced, value);
+    ScratchFrame<Expression> values(context.scratch);
+    values.append(value);
+    return direct_initialize(deduced, value.where(), values);
+}
+
 /* [expr.const]/11: "A constant expression is either a glvalue core
    constant expression that refers to an entity that is a permitted result
    of a constant expression ..., or a prvalue core constant expression";

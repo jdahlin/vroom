@@ -1812,6 +1812,11 @@ bool Variable::is_initializer_refused() const
     return record().initializer_refused;
 }
 
+bool Variable::is_directly_initialized() const
+{
+    return record().directly_initialized;
+}
+
 ConstantState Variable::constant_state() const
 {
     return record().constant;

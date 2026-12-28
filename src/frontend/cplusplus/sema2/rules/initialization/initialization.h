@@ -176,6 +176,11 @@ class InitializationRules
     converted_constant(Type destination, Expression value, const char *what);
     Analysed<Expression> copy_initialize(Type destination,
                                          Expression initializer);
+    /* an object of the type deduced from `value`: [dcl.init]/16, whether the
+       initializer is written x(value) or x{value} */
+    Analysed<Expression> initialize_deduced(Type deduced, Expression value,
+                                            bool directly);
+    static bool is_direct(SyntaxElement initializer);
     /* [ext:clang_atomic] */
     Analysed<Expression> atomic_initialize(Type destination,
                                            Expression initializer);

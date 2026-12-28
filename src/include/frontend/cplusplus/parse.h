@@ -2050,9 +2050,13 @@ class Parser
         /* the scope's declarations when the part was skipped */
         size_t declarations = 0;
         Optional<ScopeIndex> template_scope;
+        /* the template heads around it, in deferred_heads
+           (DeclaredNames::template_parameters_in_effect) */
+        size_t heads = 0, head_count = 0;
     };
     bool deferring = false;
     OwnedArray<Deferred> deferred;
+    OwnedArray<ScopeIndex> deferred_heads;
     void defer(DeferredKind kind, NodeIndex node, TokenIndex first,
                bool has_parameters = false, ScopeIndex parameters = {});
     bool parse_deferred(const Deferred &d);

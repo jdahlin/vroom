@@ -299,6 +299,8 @@ Checked VariableTemplateRules::variable_template(
             return checked.failure();
     if (deduced_later) {
         context.deduced_when_instantiated(*pattern, *deduced_later);
+        if (InitializationRules::is_direct(initializer))
+            context.initialize_directly(*pattern);
         context.initialize_variable(*pattern, *deducing_from);
         return done;
     }
@@ -307,7 +309,8 @@ Checked VariableTemplateRules::variable_template(
         {.kind = InitializedEntity::Kind::Variable, .written = meaning.id});
     Analysed<Expression> value = Failed{Failure::Diagnosed};
     if (deducing_from)
-        value = initialization.copy_initialize(type, *deducing_from);
+        value = initialization.initialize_deduced(
+            type, *deducing_from, InitializationRules::is_direct(initializer));
     else
         value = initialization.initialize(type, initializer);
     if (!value)
@@ -539,7 +542,8 @@ Checked VariableTemplateRules::explicit_variable(
         {.kind = InitializedEntity::Kind::Variable, .written = meaning.id});
     Analysed<Expression> value = Failed{Failure::Diagnosed};
     if (deducing_from)
-        value = initialization.copy_initialize(type, *deducing_from);
+        value = initialization.initialize_deduced(
+            type, *deducing_from, InitializationRules::is_direct(initializer));
     else
         value = initialization.initialize(type, initializer);
     if (!value)

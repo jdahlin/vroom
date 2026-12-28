@@ -2323,6 +2323,14 @@ void Context::refuse_constant(Variable variable)
         .constant = ConstantState::Refused;
 }
 
+void Context::initialize_directly(Variable variable)
+{
+    storage
+        .variables[storage.declarations[variable.index()]
+                       .detail.variable_record()]
+        .directly_initialized = true;
+}
+
 void Context::refuse_initializer(Variable variable)
 {
     storage

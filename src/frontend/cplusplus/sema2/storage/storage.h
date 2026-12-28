@@ -306,7 +306,7 @@ struct CaptureRecord {
     Optional<DeclarationIndex> entity;
     DeclarationIndex member;
     ExpressionIndex initializer;
-    bool by_copy = false, object = false, declared = false;
+    bool by_copy = false, object = false, declared = false, directly = false;
     bool pack = false, expansion = false;
     Optional<CaptureIndex> next, from;
 };
@@ -1375,6 +1375,8 @@ struct Storage {
         bool completed_array = false;
         /* Variable::keeps_temporaries */
         bool keeps_temporaries = false;
+        /* Variable::is_directly_initialized */
+        bool directly_initialized = false;
         /* Variable::is_initializer_refused */
         bool initializer_refused = false;
         /* [temp.inst]/3: such a member's definition, instantiated */
