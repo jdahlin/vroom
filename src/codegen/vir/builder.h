@@ -409,6 +409,8 @@ VPRIV void virbuild_vector_half(CodegenContext *e, int ra, int at,
                                 const CodegenLvalue *d);
 /* AVX2: 256-bit values are VIR's i64x4 */
 VPRIV vir::Type virbuild_wide_type(CodegenContext *e, uint64_t bytes);
+/* the target is WebAssembly with simd128 */
+VPRIV bool virbuild_has_wasm_simd(const CodegenContext *e);
 VPRIV void virbuild_wide_unpack(CodegenContext *e, CodegenValue v,
                                 uint32_t words[2]);
 VPRIV CodegenValue virbuild_quad_wide_convert(CodegenContext *e, CodegenValue v,

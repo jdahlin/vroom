@@ -71,6 +71,19 @@ class LaneOperations
                           const LaneOperand &x, const LaneOperand &y) = 0;
     virtual bool magnitude(const LaneOperand &out, Scalar s, uint64_t count,
                            const LaneOperand &x) = 0;
+    /* x + y or x - y, each lane's result the nearest its type has */
+    virtual bool saturated(const LaneOperand & /*out*/, bool /*subtract*/,
+                           Scalar /*s*/, uint64_t /*count*/,
+                           const LaneOperand & /*x*/, const LaneOperand & /*y*/)
+    {
+        return false;
+    }
+    /* the bits set in each lane */
+    virtual bool population(const LaneOperand & /*out*/, Scalar /*s*/,
+                            uint64_t /*count*/, const LaneOperand & /*x*/)
+    {
+        return false;
+    }
     /* size bytes of x, a vector's */
     virtual bool copy(const LaneOperand &out, const LaneOperand &x,
                       uint64_t size) = 0;
@@ -291,6 +304,11 @@ class WasmLaneOperations final : public LaneOperations
                   const LaneOperand &x, const LaneOperand &y) override;
     bool magnitude(const LaneOperand &out, Scalar s, uint64_t count,
                    const LaneOperand &x) override;
+    bool saturated(const LaneOperand &out, bool subtract, Scalar s,
+                   uint64_t count, const LaneOperand &x,
+                   const LaneOperand &y) override;
+    bool population(const LaneOperand &out, Scalar s, uint64_t count,
+                    const LaneOperand &x) override;
     bool copy(const LaneOperand &out, const LaneOperand &x,
               uint64_t size) override;
     bool convert(const LaneOperand &out, Scalar to, uint64_t count,

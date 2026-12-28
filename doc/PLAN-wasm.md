@@ -443,10 +443,19 @@ one pointer, and has the scope placement instead.
   with `v++`).  Left: `atomic.rmw` instructions in place of a
   compare-exchange loop.
 - 2026-12-27, **W12: the builtins work.**  Clang's `__builtin_wasm_*` in C
-  and C++, `-msimd128`, and `<wasm_simd128.h>` through emcc.  Left: C's
-  vector operators go lane by lane, the vectorizer is off for wasm, and no
-  CI entry passes `-msimd128`.  Of the other builtins
-  `__builtin_wasm_rethrow` is missing.
+  and C++, `-msimd128`, and `<wasm_simd128.h>` through emcc.  The
+  vectorizer uses them.  Of the other builtins `__builtin_wasm_rethrow` is
+  missing.
+- 2026-12-28, **W12: the vector operators are instructions**, in C as in
+  C++: `WasmLaneOperations` for both walkers, whole-register copies,
+  `lane-moves` and `vector-constants` for WebAssembly too, and a pass of its
+  own, `wasm-operators` (`arch/wasm/vir/operators.cpp`).  The 246 functions
+  of `<wasm_simd128.h>`, each alone at `-O2`: 719 instructions in C and 715
+  in C++, where clang 23 has 680 and we had 5,523 and 6,210; their results
+  are clang's at `-O0` to `-O3`.  `vcc/wasm-vector-operators.c` (and as C++)
+  passes `-msimd128` in CI.  Left: loads that widen or fill
+  (`i16x8.load8x8_s`, `v128.load32_zero`) are two or more instructions, and
+  `v++` calls `memset` where C++ says `__builtin_memset`.
 - 2026-12-27, **W10: done**: the job `debian13-clang23-wasm` of `x86.yml`,
   preset `wasm`.
 - 2026-12-27, **W15: started.**  emcc 6.0.5 with `v++` as its clang and

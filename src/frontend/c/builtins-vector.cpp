@@ -4,6 +4,7 @@
 #include <array>
 #include "cc-internal.h"
 #include "common/span.h"
+#include "frontend/wasm-builtins.h"
 #include <math.h>
 
 namespace cc
@@ -661,6 +662,43 @@ CC_PRIVATE uint32_t builtin_elementwise_minmax_build(cc::Context *c,
 
 /* ---- vector helpers of the builtins below, in the AST's vector operations */
 
+/* WebAssembly's instruction for lanes of 8 or 16 bits of the 16-byte vectors
+   `values`: the row of wasm_builtins that begins with `name`; 0: none */
+CC_PRIVATE uint32_t vector_wasm_operator(cc::Context *c, const char *name,
+                                         const uint32_t *values, uint32_t n,
+                                         cc::AstQualifiedType vt, uint32_t loc)
+{
+    if (!pp::target_is_wasm(c->o->target) ||
+        !(c->o->wasm_features & ::wasm::FeatureSimd128) ||
+        cc::type_size(c, vt) != 16)
+        return 0;
+    const cc::AstQualifiedType element = AST_TYPE(c, vt)->base;
+    const char *shape = "i8x16";
+    if (cc::type_size(c, element) == 2)
+        shape = "i16x8";
+    else if (cc::type_size(c, element) != 1)
+        return 0;
+    const char *sign = "u_";
+    if (n == 1)
+        sign = "";
+    else if (cc::type_is_signed(c, element))
+        sign = "s_";
+    std::array<char, 32> row{};
+    snprintf(row.data(), row.size(), "%s%s%s", name, sign, shape);
+    const frontend::WasmBuiltin *found =
+        frontend::wasm_builtin_named(row.data());
+    if (!found)
+        return 0;
+    cc::IdList args;
+    cc::id_list_init(c, &args);
+    for (const uint32_t value : common::vspan(values, n))
+        cc::id_list_append(&args, value);
+    cc::id_list_append(
+        &args, cc::node_integer_new(c, found - frontend::wasm_builtins.data(),
+                                    cc::type_basic(cc::AstTypeInt), loc));
+    return cc::builtin_node_new(c, cc::CcBuiltinWasm, vt, loc, &args);
+}
+
 /* value held in an automatic temporary: *pre assigns it, the result reads it */
 static uint32_t vector_hold(cc::Context *c, uint32_t value,
                             cc::AstQualifiedType t, uint32_t *pre, uint32_t loc)
@@ -889,6 +927,13 @@ CC_PRIVATE uint32_t vector_saturate(cc::Context *c, bool sub, uint32_t a,
     }
     cc::AstQualifiedType et = AST_TYPE(c, vt)->base;
     int bits = static_cast<int>(cc::type_size(c, et)) * 8;
+    const char *wasm = " add_sat_";
+    if (sub)
+        wasm = " sub_sat_";
+    const std::array<uint32_t, 2> operands = {a, b};
+    if (const uint32_t made = cc::vector_wasm_operator(
+            c, wasm, operands.data(), operands.size(), vt, loc))
+        return made;
     uint32_t pre = 0;
     uint32_t x = cc::vector_hold(c, a, vt, &pre, loc);
     uint32_t y = cc::vector_hold(c, b, vt, &pre, loc);

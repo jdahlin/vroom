@@ -1,6 +1,7 @@
 /*
  * lane-moves: a vector made of the lanes of one or two others is one shuffle of them
- * (`vshuffle`), not a store of each lane and a load of the whole.  x86-64's.
+ * (`vshuffle`), not a store of each lane and a load of the whole.  x86-64's and
+ * WebAssembly's.
  *
  *     store.8 $s, v                     v1:i64x2 = vshuffle v, v, 32, 32, 0, 1, ..., 13
  *     v0:i64 = load.2u $s
@@ -16,7 +17,7 @@
  * address goes nowhere (vir/alias.h: slots_escaping), which byte of which vector it is, or zero.
  * Shifts, masks, conversions and copies through other slots move them.  A vector loaded from a
  * slot, or put together by inserts, whose 16 bytes are all known and of at most two vectors is
- * made by a shuffle when x86-64 has an instruction or two for it (vir/byte-shuffle.h), and is
+ * made by a shuffle when x86-64 has an instruction or two for it (vir/byte-shuffle.h; WebAssembly's does any), and is
  * that vector itself when no byte has moved.
  *
  * Bytes loaded through a pointer are followed too, until something may write memory: a vector of
@@ -33,7 +34,8 @@
  * A vector stored and read back with a scalar stored over one lane in between has that inserted.
  *
  * Four floats that are no bytes of a vector, inserted one after the other, are joined two by two
- * and then as halves (unpcklps twice, movlhps): the SSE2 insert of one float is four instructions.
+ * and then as halves (unpcklps twice, movlhps): the SSE2 insert of one float is four instructions (WebAssembly's
+ * is one: they stay).
  *
  * One scalar inserted in every lane (_mm_set1_epi32 is a list of four) is its vsplat.
  */
@@ -97,6 +99,7 @@ struct Follower {
     SlotBytes *slots = nullptr; /* of the function's */
     vir::Block block = {};      /* as it was before the edit */
     uint32_t round = 0;
+    bool shuffles_any_bytes = false; /* PassContext's */
     std::array<MemoryBase, 8> bases = {};
     uint32_t base_count = 0, base_number = 0;
 
@@ -401,6 +404,7 @@ struct Shuffle {
     MemoryBase memory = {}; /* with `load`: what vectors[0] is loaded through */
     int64_t offset = 0;
     bool load = false;
+    bool any_bytes = false; /* the target has every shuffle */
 
     /* the 16 bytes behind a pointer, each once */
     bool read_memory(const Follower &follower, const Origins &bytes)
@@ -445,7 +449,7 @@ struct Shuffle {
     }
     bool is_possible() const
     {
-        return is_identity() ||
+        return is_identity() || any_bytes ||
                byte_shuffle_classify(from).kind != ByteShuffleKind::None;
     }
     bool is_identity() const
@@ -689,6 +693,31 @@ uint32_t floats_join(vir::Editor *ed, const std::array<uint32_t, 4> &lanes,
     return make.vector_pair(low, high, vir::Type::F32x4);
 }
 
+vir::Type vector_of(vir::Type half)
+{
+    if (half == vir::Type::F64)
+        return vir::Type::F64x2;
+    return vir::Type::I64x2;
+}
+
+/* the first byte of 8 that instruction i puts together out of one half of a
+   vector; none: value FROM_UNKNOWN */
+Origin half_gathered(const vir::Function *f, uint32_t i, const Origins &bytes)
+{
+    const vir::Insn &in = f->insns[i];
+    const Origin first = bytes[0];
+    if ((in.op != vir::Op::Or && in.op != vir::Op::Load) ||
+        (in.type != vir::Type::I64 && in.type != vir::Type::F64) ||
+        (in.flags & vir::VirInsnFlagVol && in.op == vir::Op::Load) ||
+        first.value >= FROM_MEMORY || first.at % 8 ||
+        !Follower::is_whole_vector(f->insns[first.value].type))
+        return {.value = FROM_UNKNOWN};
+    for (uint32_t k = 1; k < 8; k++)
+        if (bytes[k].value != first.value || bytes[k].at != first.at + k)
+            return {.value = FROM_UNKNOWN};
+    return first;
+}
+
 /* follows block b's instructions; with ed, writes the block again with its gathered vectors
    shuffled; how many there are */
 uint32_t block_moves(Follower *follower, const vir::Block &block,
@@ -710,7 +739,7 @@ uint32_t block_moves(Follower *follower, const vir::Block &block,
         Origins bytes;
 
         if (copy) {
-            Shuffle shuffle;
+            Shuffle shuffle{.any_bytes = follower->shuffles_any_bytes};
             const bool one = from.size == 16 && from.offset <= 48;
             if (one)
                 bytes = follower->loaded(in, from);
@@ -749,7 +778,7 @@ uint32_t block_moves(Follower *follower, const vir::Block &block,
                                           i));
             bytes = Follower::itself(i);
         } else if (gathers(*follower, i, followed)) {
-            Shuffle shuffle;
+            Shuffle shuffle{.any_bytes = follower->shuffles_any_bytes};
             /* (one with a byte that is not known is its own source) */
             if (is_memory(bytes[0].value))
                 made = shuffle.read_memory(*follower, bytes) &&
@@ -759,7 +788,8 @@ uint32_t block_moves(Follower *follower, const vir::Block &block,
                        shuffle.is_possible() &&
                        (in.op == vir::Op::Load || !of_scalars(f, shuffle));
             std::array<uint32_t, 4> lanes = {};
-            const bool floats = !made && floats_gathered(*follower, i, &lanes);
+            const bool floats = !made && !follower->shuffles_any_bytes &&
+                                floats_gathered(*follower, i, &lanes);
             Insertion insertion;
             const bool insert =
                 !made && in.op == vir::Op::Load && insertion.read(f, bytes);
@@ -773,6 +803,19 @@ uint32_t block_moves(Follower *follower, const vir::Block &block,
             if (!made || shuffle.load || !shuffle.is_identity())
                 bytes = Follower::itself(i);
             made |= floats || insert;
+        }
+        if (!made && follower->shuffles_any_bytes) {
+            const Origin half = half_gathered(f, i, bytes);
+            if (half.value < FROM_MEMORY) {
+                made = true;
+                if (ed) {
+                    const HalfBuilder make{.ed = ed, .at = i};
+                    ed->replace(i, make.insn(vir::Op::Vextract, in.type,
+                                             make.as(ed->resolve(half.value),
+                                                     vector_of(in.type)),
+                                             half.at / 8, 0));
+                }
+            }
         }
         if (i - block.first < VALUES)
             follower->values[i - block.first] = bytes;
@@ -814,8 +857,11 @@ bool lane_moves_run(vir::Function *f, vir::PassContext *ctx)
     for (uint32_t s = 0; s < f->slot_count; s++)
         slots[s].round = 0;
     vir::alias::slots_escaping(f, escaped, true);
-    Follower follower = {
-        .f = f, .escaped = escaped, .values = values, .slots = slots};
+    Follower follower = {.f = f,
+                         .escaped = escaped,
+                         .values = values,
+                         .slots = slots,
+                         .shuffles_any_bytes = ctx->shuffles_any_bytes};
     const uint32_t block_count = f->block_count;
     uint32_t first = 0;
     while (first < block_count &&

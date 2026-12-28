@@ -48,7 +48,7 @@ Where `v++` does not link, compile with `-c` and use the platform's linker.
 - **WebAssembly:** for Emscripten, with `v++` in clang's place and `vlink`, which links WebAssembly, in `wasm-ld`'s. That way Emscripten's C and C++ libraries build, and small programs with iostreams, exceptions and threads run on both targets.
   - `v++` links a module itself where a C library, or none (`-nostdlib`), is given; for Emscripten's, run emcc.
   - Exceptions need `-fwasm-exceptions`; those through JavaScript are refused.
-  - The 128-bit SIMD instructions (`-msimd128`) work as builtins and through `<wasm_simd128.h>`. Loops are not vectorized, and C's vector operators go lane by lane.
+  - The 128-bit SIMD instructions (`-msimd128`) work as builtins, through `<wasm_simd128.h>` and as the operators of vector types, and loops are vectorized with them.
   - SQLite, zlib, liblzma, lzo and libpng build through vcpkg, and SQLite's `fuzzcheck` passes on both targets.
 - **Not supported:** macOS on Intel, Windows on arm64 and RISC-V.
 

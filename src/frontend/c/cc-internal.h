@@ -139,6 +139,9 @@ CC_PRIVATE uint32_t builtin_stencil_row(const cc::Builtin *b);
 CC_PRIVATE const cc::Builtin *builtin_stencil_named(const char *name);
 CC_PRIVATE cc::AstQualifiedType builtin_type(cc::Context *c,
                                              const cc::Builtin *b);
+CC_PRIVATE uint32_t vector_wasm_operator(cc::Context *c, const char *name,
+                                         const uint32_t *values, uint32_t n,
+                                         cc::AstQualifiedType vt, uint32_t loc);
 CC_PRIVATE uint32_t vector_saturate(cc::Context *c, bool sub, uint32_t a,
                                     uint32_t b, uint32_t loc);
 CC_PRIVATE bool builtin_x86_sse2_build(cc::Context *c, const char *name,

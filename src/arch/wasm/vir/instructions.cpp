@@ -864,6 +864,7 @@ static void multiply_high(Lowering *lowering, const vir::Insn *in,
    words, or none at all.  The last may overlap the one before it. */
 struct CopyPieces {
     struct Piece {
+        const char *constant; /* what pushes one of the lanes' bits */
         const char *load;
         const char *store;
         uint32_t offset;
@@ -879,15 +880,31 @@ static CopyPieces copy_pieces(const Lowering *lowering, uint64_t size)
         return pieces;
     struct Width {
         uint32_t bytes;
+        const char *constant;
         const char *load;
         const char *store;
     };
     static constexpr std::array<Width, 5> widths = {{
-        {.bytes = 16, .load = "v128.load", .store = "v128.store"},
-        {.bytes = 8, .load = "i64.load", .store = "i64.store"},
-        {.bytes = 4, .load = "i32.load", .store = "i32.store"},
-        {.bytes = 2, .load = "i32.load16_u", .store = "i32.store16"},
-        {.bytes = 1, .load = "i32.load8_u", .store = "i32.store8"},
+        {.bytes = 16,
+         .constant = "i64.const",
+         .load = "v128.load",
+         .store = "v128.store"},
+        {.bytes = 8,
+         .constant = "i64.const",
+         .load = "i64.load",
+         .store = "i64.store"},
+        {.bytes = 4,
+         .constant = "i32.const",
+         .load = "i32.load",
+         .store = "i32.store"},
+        {.bytes = 2,
+         .constant = "i32.const",
+         .load = "i32.load16_u",
+         .store = "i32.store16"},
+        {.bytes = 1,
+         .constant = "i32.const",
+         .load = "i32.load8_u",
+         .store = "i32.store8"},
     }};
     const auto total = static_cast<uint32_t>(size);
     uint32_t done = 0;
@@ -895,12 +912,15 @@ static CopyPieces copy_pieces(const Lowering *lowering, uint64_t size)
         if (width.bytes == 16 && !lowering->has_simd)
             continue;
         for (; total - done >= width.bytes; done += width.bytes)
-            pieces.piece[pieces.count++] = {
-                .load = width.load, .store = width.store, .offset = done};
+            pieces.piece[pieces.count++] = {.constant = width.constant,
+                                            .load = width.load,
+                                            .store = width.store,
+                                            .offset = done};
         /* (the rest in one that begins before the end of this) */
         if (done && done < total && !std::has_single_bit(total - done) &&
             total - done > width.bytes / 2) {
-            pieces.piece[pieces.count++] = {.load = width.load,
+            pieces.piece[pieces.count++] = {.constant = width.constant,
+                                            .load = width.load,
                                             .store = width.store,
                                             .offset = total - width.bytes};
             break;
@@ -975,6 +995,33 @@ static uint64_t constant_size(const Lowering *lowering, uint32_t value)
     return in->b | static_cast<uint64_t>(in->c) << 32;
 }
 
+/* a small fill with a constant byte: stores.  False: it is none */
+static bool fill_small(Lowering *lowering, const vir::Insn *in)
+{
+    const vir::Insn *byte = &lowering->function->insns[in->b];
+    const CopyPieces pieces =
+        copy_pieces(lowering, constant_size(lowering, in->c));
+
+    if (byte->op != vir::Op::Iconst || !pieces.count)
+        return false;
+    const uint64_t bits = uint64_t{0x0101010101010101} * (byte->b & 0xff);
+    const CopyAddress to = copy_address(lowering, in->a);
+    for (uint32_t i = 0; i < pieces.count; i++) {
+        const CopyPieces::Piece &piece = pieces.piece[i];
+        const uint64_t offset = piece.offset + copy_address_push(lowering, to);
+        auto value = static_cast<int64_t>(bits);
+        if (piece.constant[1] == '3') /* (an i32) */
+            value = static_cast<int32_t>(bits);
+        common::buffer_format_append(lowering->out, "\t%s\t%lld\n",
+                                     piece.constant,
+                                     static_cast<long long>(value));
+        if (piece.store[0] == 'v')
+            line(lowering, "i64x2.splat");
+        copy_line(lowering, piece.store, offset);
+    }
+    return true;
+}
+
 /* memory.copy and memory.fill, or the library's functions without them */
 static void block_operation(Lowering *lowering, const vir::Insn *in,
                             bool is_copy)
@@ -988,6 +1035,8 @@ static void block_operation(Lowering *lowering, const vir::Insn *in,
         copy_small(lowering, to, from, size);
         return;
     }
+    if (!is_copy && fill_small(lowering, in))
+        return;
     address_push(lowering, in->a);
     if (is_copy) {
         address_push(lowering, in->b);

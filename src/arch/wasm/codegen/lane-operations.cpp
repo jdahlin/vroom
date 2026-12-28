@@ -357,6 +357,24 @@ bool WasmLaneOperations::magnitude(const LaneOperand &out, Scalar s,
            apply(out, "abs", s, count, x, nullptr);
 }
 
+bool WasmLaneOperations::saturated(const LaneOperand &out, bool subtract,
+                                   Scalar s, uint64_t count,
+                                   const LaneOperand &x, const LaneOperand &y)
+{
+    if (scalar_size(s) > 2)
+        return false;
+    const char *operation = by_sign(s, "add_sat_s", "add_sat_u");
+    if (subtract)
+        operation = by_sign(s, "sub_sat_s", "sub_sat_u");
+    return apply(out, operation, s, count, x, &y);
+}
+
+bool WasmLaneOperations::population(const LaneOperand &out, Scalar s,
+                                    uint64_t count, const LaneOperand &x)
+{
+    return scalar_size(s) == 1 && apply(out, "popcnt", s, count, x, nullptr);
+}
+
 bool WasmLaneOperations::copy(const LaneOperand &out, const LaneOperand &x,
                               uint64_t size)
 {

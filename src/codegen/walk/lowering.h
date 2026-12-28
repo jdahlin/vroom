@@ -97,6 +97,13 @@ VPRIV void virbuild_prefetch(CodegenContext *e, int r, int kind);
    of each result byte (16 up: the second operand, -1 any); false: none */
 VPRIV bool virbuild_vector_shuffle(CodegenContext *e, const int *bytes, int ra,
                                    int rb, const CodegenLvalue *d);
+/* a shuffle of any two vectors of `operand_bytes` at ra and rb into *d: lane k
+   of `count` lanes of lane_bytes is lane from[k] of the two in a row, negative:
+   any.  False: none */
+VPRIV bool virbuild_vector_pick(CodegenContext *e, const int32_t *from,
+                                uint32_t count, uint32_t lane_bytes, int ra,
+                                int rb, uint64_t operand_bytes,
+                                const CodegenLvalue *d);
 /* a __builtin_convertvector of the vector at ra, from one 4-byte lane type to
    another, into *d; false: none, the caller does it lane by lane */
 VPRIV bool virbuild_vector_choice(CodegenContext *e, bool larger,

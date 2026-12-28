@@ -1303,7 +1303,13 @@ bool VectorLowering::elementwise_instruction(VectorOperator which,
             (which == VectorOperator::Maximum &&
              made.greatest(to, out.lane, out.lanes, x, y)) ||
             (which == VectorOperator::Absolute &&
-             made.magnitude(to, out.lane, out.lanes, x)))
+             made.magnitude(to, out.lane, out.lanes, x)) ||
+            (which == VectorOperator::AddSaturated &&
+             made.saturated(to, false, out.lane, out.lanes, x, y)) ||
+            (which == VectorOperator::SubtractSaturated &&
+             made.saturated(to, true, out.lane, out.lanes, x, y)) ||
+            (which == VectorOperator::PopulationCount &&
+             made.population(to, out.lane, out.lanes, x)))
             return true;
     }
     vir::Type type = integer_register(out.size);

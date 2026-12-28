@@ -324,6 +324,10 @@ CC_PRIVATE uint32_t lane_generic_build(cc::Context *c, const char *name,
     char kind = 'f';
     if (cc::type_is_integer(c, element))
         kind = 'i';
+    if (kind == 'i' && !strcmp(name, "__builtin_elementwise_popcount"))
+        if (const uint32_t made =
+                cc::vector_wasm_operator(c, " popcnt_", args.data(), 1, t, loc))
+            return made;
     std::array<char, 80> shaped;
     snprintf(shaped.data(), sizeof shaped, "%s/%u%c%u/%u", name, width, kind,
              static_cast<unsigned>(cc::type_size(c, element)), n);

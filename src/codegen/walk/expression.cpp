@@ -26,6 +26,7 @@
 #include "templates.h"
 #include "port/stack-guard.h"
 #include "common/softfloat.h"
+#include "codegen/lane-operations.h"
 #include "common/span.h"
 #include "port/cpu.h"
 #include <math.h>
@@ -5405,7 +5406,23 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
                            .offset = walk_slot_temporary_t<Target>(
                                e, codegen_type_size(c, x->ty), 16)};
 
-        if (sh && codegen_type_size(c, at) == 16 &&
+        constexpr uint32_t PICKED_MAX = gen::LaneOperations::SHUFFLE_LANES_MAX;
+        const uint64_t lane_bytes = codegen_type_size(c, re);
+        if (sh && nr <= PICKED_MAX && !codegen_type_is_bool_vector(c, at) &&
+            codegen_type_size(c, at) ==
+                static_cast<uint64_t>(na) * lane_bytes &&
+            codegen_type_size(c, x->ty) ==
+                static_cast<uint64_t>(nr) * lane_bytes) {
+            std::array<int32_t, PICKED_MAX> from{};
+            for (uint32_t i = 0; i < nr; i++)
+                from[i] = static_cast<int32_t>(c->ipool[N(arg[2 + i])->a]);
+            if (Target::op_vector_pick(e, from.data(),
+                                       static_cast<uint32_t>(nr),
+                                       static_cast<uint32_t>(lane_bytes), ra,
+                                       rb, codegen_type_size(c, at), &d))
+                nr = 0;
+        }
+        if (nr && sh && codegen_type_size(c, at) == 16 &&
             codegen_type_size(c, x->ty) == 16 &&
             !codegen_type_is_bool_vector(c, at) &&
             codegen_type_size(c, ae) == codegen_type_size(c, re)) {

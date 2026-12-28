@@ -11,6 +11,7 @@
  * 32-bit argument is computed in 32 bits (low_push), which has the low half
  * the 64-bit operations would give.
  */
+#include "arch/wasm/vector-operators.h"
 #include "lowering-internal.h"
 
 namespace codegen::wasm
@@ -169,6 +170,10 @@ VPRIV void expressions_find(Lowering *lowering)
                 if (*operand >= f->insn_count)
                     continue;
                 uint32_t *known = &reader[*operand];
+                /* (an operator of one operand has it twice) */
+                if (*known == v && in->op == vir::Op::Wasm &&
+                    ::wasm::vector_operator_of(in->c).operands.size() < 2)
+                    continue;
                 /* (a vector may be passed as two words) */
                 if (*known == never && once &&
                     !(calls && vir::type_is_vector(f->insns[*operand].type)))

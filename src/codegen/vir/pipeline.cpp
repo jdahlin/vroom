@@ -167,7 +167,9 @@ VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
             continue;
         /* (a function with a target's instructions is not inlined) */
         if ((p->flags & VirbuildPassFlagTargetX64) &&
-            (e->reduces_functions || !CODEGEN_IS_X64(e->compile_context))) {
+            (e->reduces_functions || !CODEGEN_IS_X64(e->compile_context)) &&
+            (!(p->flags & VirbuildPassFlagTargetWasmSimd) ||
+             !virbuild_has_wasm_simd(e))) {
             if (p->flags & VirbuildPassFlagTargetAsked)
                 last = false;
             continue;
