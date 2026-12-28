@@ -361,10 +361,24 @@ void TemplateRules::use_default(Expression value)
         /* (one default in another: used when that is) */
         if (context.within.used_later)
             context.default_uses.append(one);
+        else if (auto variable =
+                     context.declaration(one.function).as_variable())
+            use_of_default(*variable, one.at);
         else
             define_later(*context.declaration(one.function).as_function(),
                          one.at);
     }
+}
+
+/* (a definition whether or not the default is evaluated here, as a
+   function's) */
+void TemplateRules::use_of_default(Variable used, Location at)
+{
+    odr_use(used, at);
+    if (used.specialization())
+        (void)initialized_late(used, at);
+    else
+        define_later(used);
 }
 
 void TemplateRules::define_later(Function used, Location at)
@@ -943,9 +957,6 @@ Checked TemplateRules::define(Variable used)
     else if (!made)
         state = Instantiation::Unsupported;
     published.instantiation(used, state);
-    /* (what sizeof names is defined for its type alone) */
-    if (made && !context.within.unevaluated && !context.nesting.discarded)
-        context.instantiated_variables.append(used.index());
     return made;
 }
 
@@ -1054,11 +1065,16 @@ Checked TemplateRules::instantiate_definition(Variable used, Variable pattern)
 Checked TemplateRules::variable_named(Variable named, Location at)
 {
     LinkageRules(context).use(named, at);
+    odr_use(named, at);
+    /* (one that a template named first) */
+    if (named.specialization() && evaluated_here())
+        if (Checked defined = initialized_late(named, at); !defined)
+            return defined;
     if (!named.instantiated_from() || named.is_defined())
         return done;
-    bool unused =
-        context.within.unevaluated ||
-        (context.nesting.discarded && !named.is_potentially_constant());
+    bool unused = context.within.unevaluated ||
+                  (!evaluated_here() && !named.is_potentially_constant() &&
+                   !named.is_constinit());
     if (unused && named.type().is_complete())
         return done;
     /* [temp.point]/7: of a static data member that no constant expression
@@ -1068,15 +1084,48 @@ Checked TemplateRules::variable_named(Variable named, Location at)
     if (named.is_potentially_constant() || named.is_constinit() ||
         !named.type().is_complete() || named.specialization())
         return define(named);
-    if (named.instantiation() == Instantiation::NotBegun) {
-        context.used_instantiations.append(
-            {.function = named.index(),
-             .depth = context.instantiation_depth,
-             .at = named.where(),
-             .within = context.defining_use});
-        Specializations(context).instantiation(named, Instantiation::Used);
-    }
+    define_later(named);
     return done;
+}
+
+/* its definition is instantiated at the end of the translation unit */
+void TemplateRules::define_later(Variable used)
+{
+    if (used.is_defined() || !used.instantiated_from() ||
+        used.instantiation() != Instantiation::NotBegun)
+        return;
+    context.used_instantiations.append({.function = used.index(),
+                                        .depth = context.instantiation_depth,
+                                        .at = used.where(),
+                                        .within = context.defining_use});
+    Specializations(context).instantiation(used, Instantiation::Used);
+}
+
+/* [basic.def.odr]/2, /10: what is named here is used here: not in an
+   unevaluated operand or a discarded statement, nor in a template's own
+   definition, whose instantiations use it, nor in a default argument or a
+   default member initializer, whose uses do */
+bool TemplateRules::evaluated_here()
+{
+    return !context.within.unevaluated && !context.nesting.discarded &&
+           !context.within.used_later && !context.scope().is_templated();
+}
+
+/* a template's variable is named `at` */
+void TemplateRules::odr_use(Variable named, Location at)
+{
+    if (!named.instantiated_from() && !named.specialization())
+        return;
+    if (evaluated_here()) {
+        if (context.is_used_variable.insert(named.index()))
+            context.used_variables.append(named.index());
+        return;
+    }
+    if (context.within.used_later && !context.within.unevaluated &&
+        !context.nesting.discarded && !context.scope().is_templated())
+        context.default_uses.append({.function = named.index(),
+                                     .depth = context.instantiation_depth,
+                                     .at = at});
 }
 
 Checked TemplateRules::instantiate_needed(Substitution &substitution,

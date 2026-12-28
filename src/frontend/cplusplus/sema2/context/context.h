@@ -891,9 +891,12 @@ class Context : public Diagnostics
         uint32_t within = 0;
     };
     OwnedArray<UsedInstantiation> used_instantiations;
-    /* the static data members and variable template specializations whose
-       definitions were instantiated, in that order */
-    OwnedArray<DeclarationIndex> instantiated_variables;
+    /* [basic.def.odr]/10: the static data members and variable template
+       specializations of templates that are used so as to need their
+       definitions, each once, in the order of the uses
+       (TemplateRules::odr_use) */
+    OwnedArray<DeclarationIndex> used_variables;
+    IndexSet<DeclarationIndex> is_used_variable;
     /* [basic.def.odr]/10: the functions and variables used before a
        definition (rules/basic/linkage.cpp) */
     struct UndefinedUse {

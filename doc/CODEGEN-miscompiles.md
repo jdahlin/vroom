@@ -81,8 +81,8 @@ Template:
   instantiates what an initializer uses before it, and programs rely on that.  The tests of unused functions have no variable
   with effects in them.
 - **Fix and test**: `order_of_initializers()` walks what each initializer's code names, by the functions it calls too, and
-  `Attrs::start_order` places the entries; `kept_instantiations()` makes the instantiated variables whose initialization or
-  destruction has effects.  Both tests failed without it.  What an initializer reaches by a virtual call alone is not seen.
+  `Attrs::start_order` places the entries; `kept_instantiations()` makes the odr-used variables (`TemplateRules::odr_use()`) whose
+  initialization or destruction has effects; `basic.def.odr-template-variables-initialized.cpp` holds which those are.  Both tests failed without it.  What an initializer reaches by a virtual call alone is not seen.
 - **Class**: an order that follows from when something was first met.
 - **Structure**: the order of initialization is computed from the dependencies, once every body exists, not left by the lowering.
 

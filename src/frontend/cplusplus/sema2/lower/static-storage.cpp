@@ -262,6 +262,13 @@ bool Lowering::initialized_with_effects(Variable v)
    that runs before main when it has one */
 void Lowering::namespace_object(Variable v)
 {
+    /* (its initializer would be lost without a word) */
+    if (v.specialization() && v.instantiation() == Instantiation::Used &&
+        !v.initializer()) {
+        refuse(v.where(), "temp.inst",
+               "a use of this variable template specialization");
+        return;
+    }
     OwnedBuffer name;
     SymbolName(context, name.get()).symbol(v);
     ObjectLinkage linkage = object_linkage(v);

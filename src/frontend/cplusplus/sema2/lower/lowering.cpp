@@ -247,10 +247,10 @@ void Lowering::kept_instantiations()
             f->explicitly() == Explicitly::No && !f->is_templated())
             function_symbol(*f);
     }
-    /* [impl.clang]: an instantiated variable whose initialization or
-       destruction does something, though only code that is not emitted names
-       it */
-    for (DeclarationIndex one : context.instantiated_variables) {
+    /* [impl.clang]: a template's variable that is used and whose
+       initialization or destruction does something, though only code that is
+       not emitted names it */
+    for (DeclarationIndex one : context.used_variables) {
         auto v = context.declaration(one).as_variable();
         if (v && v->is_defined() && !symbols[v->index()] &&
             v->explicitly() == Explicitly::No && !v->is_pattern() &&
