@@ -2,6 +2,7 @@
  * compile.cpp: one crate through the front end: read, parsed, checked and
  * lowered (lower.h), then compiled (frontend/c/ast-builder.h).
  */
+#include "port/fd.h"
 #include "frontend/rust/compile.h"
 
 #include <errno.h>

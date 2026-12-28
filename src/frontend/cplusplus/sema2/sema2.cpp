@@ -4,6 +4,7 @@
  * (lower/).  The
  * only file that names both.
  */
+#include "port/fd.h"
 #include "sema2.h"
 #include <stdio.h>
 #include "lower/back-end.h"

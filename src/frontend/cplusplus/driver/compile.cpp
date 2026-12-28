@@ -15,6 +15,7 @@
  * front end reads the file, and its developer outputs (-fcxx-dump=,
  * dump/dump.h), it reads itself from o->arguments.
  */
+#include "port/fd.h"
 #include "common/format.h"
 #include "../cplusplus-internal.h"
 #include "../dump/dump.h"

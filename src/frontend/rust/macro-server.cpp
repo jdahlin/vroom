@@ -11,6 +11,7 @@
  * the MIT licence or the Apache License 2.0; no code of it is here.  The errors
  * of this front end have the wording of rustc's, which is theirs too.
  */
+#include "port/fd.h"
 #include "macro-server.h"
 
 #include <ctype.h>

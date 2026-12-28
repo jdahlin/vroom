@@ -8,6 +8,7 @@
  * reads again.  The text is as -E prints it, with its line markers, so that
  * diagnostics and debug information name the files it came from.
  */
+#include "port/fd.h"
 #include "port/path.h"
 #include "driver-internal.h"
 #include "frontend/cplusplus/module-file.h"
