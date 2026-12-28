@@ -819,6 +819,10 @@ Analysed<Expression> InitializationRules::class_copy(Class c, Expression from)
             from.where(), DependentForm::Initialize,
             static_cast<uint8_t>(entity.kind),
             CheckedSpan<const Expression>(&from, 1), Type::of_class(c));
+    /* [temp.inst]/2: its constructors decide whether it is plain, and a glvalue
+       of the class did not need it complete */
+    if (Checked made = TemplateRules(context).complete(c); !made)
+        return made.failure();
     if (SpecialMemberRules(context).is_plain(c) && !from.type().is_volatile() &&
         !from.type().qualifiers().space)
         return new (context) LvalueToRvalue{from};
@@ -1020,7 +1024,7 @@ Failed InitializationRules::no_conversion(Type destination,
                                   "over.match.viable",
                                   "no matching constructor for "
                                   "initialization of '{}'",
-                                  Declaration(*entity.constructed));
+                                  Type::of_class(*entity.constructed));
     if (entity.kind == InitializedEntity::Kind::Assignment)
         return incompatible_assignment(destination, initializer);
     Location at = initializer.where();

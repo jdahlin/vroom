@@ -2720,3 +2720,15 @@ Template:
   or do not compile without it.
 - **Class**: an option that is accepted and does nothing.
 - **Structure**: an unknown option is an error, as clang's (TODO.md, "Unknown `-f` options are accepted").
+
+### 2026-12-28 A structured binding copies an object of a class not yet instantiated bytewise
+- **Symptom**: the clang built by v++ corrupted its heap on nearly every input.  `auto [Tokens, N] = std::move(v.back())` of a
+  `std::pair<SmallVector, size_t>` copied the pair's bytes, so the binding pointed into the element that was then removed.
+  Every level.
+- **Reduced**: `test/cxx/run/sema2-copy-completes-class.cpp`; found by building compiler-rt with that clang.
+- **Root cause**: a conversion between one class and itself completes no class ([temp.inst]/2: a glvalue does not need it), and
+  `class_copy` then asked a class without members whether it is plain.
+- **Why nothing caught it**: anything that names the class's object first completes it, as `std::vector`'s own use mostly does.
+- **Fix and test**: `class_copy` completes the class before it asks.  The test returns 2 without it.
+- **Class**: a question about a class's members asked of an incomplete class, where "none" is an answer.
+- **Structure**: `is_plain` and its like answer for a complete class only, and fail on another.
