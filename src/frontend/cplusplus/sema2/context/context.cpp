@@ -1322,15 +1322,21 @@ ScopeIndex Context::region(Optional<DeclarationIndex> owner, ScopeKind kind)
          .last = none_value});
 }
 
+/* [module.interface]/2: "A namespace-definition is exported if" it
+   "contains an export-declaration" */
+void Context::export_around(Scope in)
+{
+    if (!exporting)
+        return;
+    for (Optional<Declaration> around = in.owner();
+         around && around->as_namespace(); around = around->scope().owner())
+        storage.declarations[around->index()].exported = true;
+}
+
 DeclarationIndex Context::create(Name name, Location at, Declared declared,
                                  Scope in)
 {
-    /* [module.interface]/2: "A namespace-definition is exported if" it
-       "contains an export-declaration" */
-    if (exporting)
-        for (Optional<Declaration> around = in.owner();
-             around && around->as_namespace(); around = around->scope().owner())
-            storage.declarations[around->index()].exported = true;
+    export_around(in);
     /* [dcl.link]/5: "A C language linkage is ignored in determining the
        language linkage of the names of class members", and a local name
        has none */
@@ -1736,12 +1742,16 @@ LookupResult Context::found_together(CheckedSpan<const Declaration> found)
 
 Declaration Context::declare_using(Location at, Declaration target, Name name)
 {
+    export_around(current);
+    bool namespace_member = current.kind() == ScopeKind::Namespace;
     DeclarationIndex made = storage.declarations.append(
         {.name = name,
          .where = at,
          .defined = true,
          .internal = false,
          .c_language = false,
+         .attached = attached && namespace_member,
+         .exported = exporting && namespace_member,
          .detail = DeclarationDetail::using_target(target.index()),
          .scope = current.index(),
          .next = none_value,

@@ -1,0 +1,16 @@
+# the three files that begin with the import share its analysis; each object is that of the file alone
+build -j 1 --verify-shared
+how
+build
+# one file alone is not shared
+touch first.cpp
+build
+how
+# an edited interface: its importers again
+touch store.cppm
+build -j 4 --verify-shared
+how
+# an importer that does not compile
+echo 'int broken = hidden();' >> first.cpp
+build -k 0
+build --no-share-headers -k 0

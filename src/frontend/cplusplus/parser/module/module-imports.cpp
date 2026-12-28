@@ -179,23 +179,20 @@ void ModuleImports::declared(pp::Context &p, uint32_t semicolon)
     imports.append(made);
 }
 
-void ModuleImports::follow_declaration(pp::Context &p, const pp::CxxToken &t,
-                                       uint32_t index)
+void ModuleImports::follow(pp::Context &p, const pp::CxxToken &t,
+                           uint32_t index, bool after_export)
 {
     static_assert(std::string_view("__preprocessed_module").size() == 21);
     const pp::Ptok &token = t.token;
     std::string_view spelled{token.s, token.len};
     if (following == Following::Nothing) {
         pp::CxxDirectiveKeyword keyword = pp::cxx_directive_keyword(t);
-        if (keyword == pp::CxxDirectiveKeyword::None) {
-            if (spelled == "export")
-                after_export = index + 1;
+        if (keyword == pp::CxxDirectiveKeyword::None)
             return;
-        }
         following = Following::Import;
         if (keyword == pp::CxxDirectiveKeyword::Module)
             following = Following::Module;
-        exported = after_export == index && index;
+        exported = after_export;
         name.clear();
         return;
     }

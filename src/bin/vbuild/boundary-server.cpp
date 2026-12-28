@@ -499,6 +499,7 @@ int compile_server(int argc, char **argv)
     env.cxx_boundary_missed = &server.missed;
     // --compile-server SECONDS COMPILER ARGS
     // --compile-server-added SECONDS FILE COMPILER ARGS
+    // --compile-server-imports SECONDS LINES COMPILER ARGS
     server.time_limit = static_cast<unsigned>(std::atoi(argv[2]));
     signal(SIGALRM, SIG_DFL);
     alarm(server.time_limit);
@@ -511,6 +512,10 @@ int compile_server(int argc, char **argv)
         first = 4;
         server.added = true;
         env.cxx_prefix_watch = unit_watch(unit_missed);
+    }
+    if (std::strcmp(argv[1], "--compile-server-imports") == 0 && argc > 4) {
+        env.cxx_first_lines = argv[3];
+        first = 4;
     }
     std::vector<std::string> args;
     if (!expand_response_files(
@@ -628,13 +633,20 @@ bool shared_compile_key(const std::vector<std::string> &argv,
                         const std::string &cwd,
                         const std::vector<std::string> &sources,
                         const std::string &prefix, std::string *key,
-                        SharedJob *job)
+                        SharedJob *job, const std::string &imports)
 {
     *key = cwd;
     bool includes = false, depends = false, debug = false;
     for (const std::string &word : argv) {
         includes = includes || word == "-include";
         debug = debug || (word.rfind("-g", 0) == 0 && word != "-g0");
+    }
+    // (-g: the line table's list has the files in the order they are read)
+    if (!imports.empty()) {
+        if (includes || debug)
+            return false;
+        includes = true;
+        *key += std::string(1, '\0') + "<imports>" + imports;
     }
     // (-g: the files an added one reads are in the line table's list)
     job->added = !includes && !prefix.empty() && !debug;
@@ -759,7 +771,10 @@ bool SharedGroup::start(const std::string &cwd)
         posix_spawn_file_actions_addchdir_np(&fa, cwd.c_str());
     std::vector<std::string> words = argv;
     const std::string limit = std::to_string(shared_time_limit);
-    if (added.empty())
+    if (!imports.empty())
+        words.insert(words.begin(),
+                     {"vbuild", "--compile-server-imports", limit, imports});
+    else if (added.empty())
         words.insert(words.begin(), {"vbuild", "--compile-server", limit});
     else
         words.insert(words.begin(),

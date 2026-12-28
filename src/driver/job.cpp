@@ -271,6 +271,8 @@ static void job_pp_options_finish(driver::Job *job,
     if (job->include_text.n)
         common::buffer_append(&job->predefines, job->include_text.p,
                               job->include_text.n);
+    if (env->cxx_first_lines && driver::stops_at_boundary(job, env))
+        common::buffer_string_append(&job->predefines, env->cxx_first_lines);
     job->pp_options.imacros = job->include_macros_text.n != 0;
     job->pp_options.no_header_cache = job->cxx && !job->preprocess_explicit;
     if (job->cxx) {

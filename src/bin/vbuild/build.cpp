@@ -565,6 +565,20 @@ std::vector<std::string> sources_of(const Edge *e)
     return paths;
 }
 
+// The words of a compile that shares its imports with its response files' in
+// their place: CMake's tell it where the modules are
+bool with_module_options(const Edge *e, const std::string &cwd,
+                         std::vector<std::string> *words)
+{
+    if (e->imports.empty())
+        return true;
+    std::vector<std::string> expanded;
+    if (!expand_response_files(*words, &expanded, cwd))
+        return false;
+    *words = std::move(expanded);
+    return true;
+}
+
 // Move each accepted output aside on its own filesystem. The original
 // command must see its original paths (including for debug info and -MT).
 struct VerificationFile {
@@ -727,8 +741,10 @@ struct Runner {
             std::string cwd, key;
             SharedJob job;
             if (compile_argv(edge, &words, &cwd) &&
+                with_module_options(edge, cwd, &words) &&
                 shared_compile_key(words, cwd, sources_of(edge),
-                                   added_prefix(edge), &key, &job))
+                                   added_prefix(edge), &key, &job,
+                                   edge->imports))
                 r.shared = group->compile(cwd, job, &r);
             if (r.shared == SharedResult::Shared) {
                 if (verify)
@@ -979,6 +995,51 @@ struct Builder {
             }
             if (largest)
                 add_to_group(largest, alone);
+        }
+    }
+
+    // Groups of two compiles or more, of those whose dyndep file is there now
+    // (which modules they import is known, and where those will be), whose
+    // sources begin with the same imports.  Each of them analyses those
+    // first, so where the server is at its boundary is where they all are
+    void find_import_groups(const std::vector<Edge *> &edges)
+    {
+        if (opts.dry_run || opts.no_share_headers)
+            return;
+        struct Command {
+            std::vector<std::string> argv;
+            std::vector<Edge *> edges;
+        };
+        std::map<std::string, Command> commands;
+        for (Edge *e : edges) {
+            std::vector<std::string> words, sources = sources_of(e);
+            std::string cwd, key;
+            SharedJob job;
+            if (!e->wanted || group_of.contains(e) || sources.size() != 1 ||
+                e->get("vbuild_prefix") == "none" ||
+                !compile_argv(e, &words, &cwd))
+                continue;
+            e->imports = leading_imports(sources[0]);
+            if (e->imports.empty())
+                continue;
+            if (!with_module_options(e, cwd, &words) ||
+                !shared_compile_key(words, cwd, sources, std::string(), &key,
+                                    &job, e->imports)) {
+                e->imports.clear();
+                continue;
+            }
+            Command &command = commands[key];
+            if (command.edges.empty())
+                command.argv = words;
+            command.edges.push_back(e);
+        }
+        for (auto &[key, command] : commands) {
+            if (command.edges.size() < 2)
+                continue;
+            SharedGroup *made = make_group(key, command.argv, {}, "");
+            made->imports = command.edges[0]->imports;
+            made->alike = command.edges.size();
+            add_to_group(made, command.edges);
         }
     }
 
@@ -1246,6 +1307,16 @@ struct Builder {
         std::vector<DynamicDependency> found;
         if (!load_dyndep(state, n->path, &found, &err))
             return false;
+        for (const Edge *e : waiting_for) {
+            bool is_named = false;
+            for (const DynamicDependency &one : found)
+                is_named = is_named || one.edge == e;
+            if (!is_named) {
+                err = "'" + e->outputs[0]->path +
+                      "' not mentioned in its dyndep file '" + n->path + "'";
+                return false;
+            }
+        }
         size_t from = wanted.size();
         for (DynamicDependency &one : found) {
             Edge *e = one.edge;
@@ -1269,6 +1340,7 @@ struct Builder {
                 return false;
         }
         find_dyndeps(from);
+        find_import_groups(waiting_for);
         for (Edge *e : waiting_for)
             e->pending = inputs_awaited(e);
         for (size_t k = from; k < wanted.size(); k++) {

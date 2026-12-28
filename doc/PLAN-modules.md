@@ -184,7 +184,7 @@ CMake goes from 3.25 to 3.28 at least, for `FILE_SET CXX_MODULES`.
   `clang-scan-deps`'s on the test modules.  A CMake project with a `FILE_SET CXX_MODULES`
   builds with v++ alone, by Ninja and by `vbuild` (`dyndep`): clean, after an edit of an
   implementation and of an interface, with an interface that does not compile, and after the
-  imports changed.  Left: a test of `dyndep` that needs no CMake.
+  imports changed.  `vtest vbuild-modules` tests `dyndep` without CMake.
 - MO6: needed.  A module with `<algorithm>`, `<map>`, `<string>` and `<vector>` in its global
   module fragment and an importer that calls one function of it (user-mode instructions):
 
@@ -194,3 +194,17 @@ CMake goes from 3.25 to 3.28 at least, for `FILE_SET CXX_MODULES`.
   | clang 23 | 1.65 G | 0.12 G |
 
   An import analyses all of the module's text again, so it costs what the headers do.
+
+  In `vbuild`: done.  Files that begin with the same imports and are compiled with the same
+  options share one analysis of them (`bin/vbuild/share-imports.cpp`): a compile server forks
+  a child per file after the imports.  Twelve such files and the module above, all
+  compiled, `--verify-shared` finding every object that of the file alone:
+
+  | | instructions |
+  |---|---:|
+  | twelve files with `#include` | 12.6 G |
+  | module and twelve imports, `--no-share-headers` | 15.2 G |
+  | module and twelve imports, shared | 2.4 G |
+
+  Not shared: files compiled with `-g`, and files with an `#include` before the imports.
+  With Ninja nothing is shared, so part 2 (the analysed form in the module file) is needed there.

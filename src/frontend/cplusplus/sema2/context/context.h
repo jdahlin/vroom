@@ -2905,6 +2905,8 @@ class Context : public Diagnostics
         bool internal = false;
     };
     DeclarationIndex declare(Name name, Location at, Declared declared);
+    /* the namespaces around `in` are exported, where what is declared is */
+    void export_around(Scope in);
     /* a declaration's record, a member of `in` that no lookup finds yet */
     DeclarationIndex create(Name name, Location at, Declared declared,
                             Scope in);

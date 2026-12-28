@@ -234,9 +234,6 @@ class TokenStream
     bool complete = false;
     /* the end-of-file tokens of imported units made so far */
     uint32_t unit_ends = 0;
-    /* the end-of-file token read last was an imported unit's: the source goes
-       on after the import */
-    bool leaves_unit = false;
     /* the tokens up to i exist: almost always, so tested here */
     void make_through(TokenIndex i)
     {

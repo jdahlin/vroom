@@ -150,20 +150,10 @@ void TokenStream::read_c(pp::CxxToken &t)
         return;
     }
     t = {};
-    if (leaves_unit) [[unlikely]] {
-        leaves_unit = false;
-        modules.leave(*c_source);
-    }
     for (;;) {
         pp::cxx_token_next(&*c_source, &t);
-        if (t.token.kind != pp::PpTokenKindDirectiveLine) {
-            if (follows_modules) [[unlikely]]
-                modules.follow(*c_source, t, tokens.size());
-            if (t.token.kind == lex::LexTokenEof && modules.in_imported_unit())
-                [[unlikely]]
-                leaves_unit = true;
+        if (t.token.kind != pp::PpTokenKindDirectiveLine)
             return;
-        }
         size_t length = 0;
         const char *text = pp::cxx_pragma_text(&t, &length);
         if (text) {
@@ -321,10 +311,23 @@ void TokenStream::make_more_c(TokenIndex i)
                 made.kind = TokenKind::Identifier;
         }
         if (kind == lex::LexTokenEof) {
-            if (leaves_unit)
+            if (modules.in_imported_unit()) {
+                /* the source goes on after the import */
                 unit_ends++;
-            else
+                modules.leave(*c_source);
+            } else {
                 complete = true;
+            }
+        } else if (modules.follows(pieces[0]) && follows_modules) [[unlikely]] {
+            uint32_t index = tokens.size() - 1;
+            bool after_export = false;
+            if (index) {
+                CheckedSpan<const char> before =
+                    kept_spelling(TokenIndex{index - 1});
+                after_export =
+                    std::string_view(before.data(), before.size()) == "export";
+            }
+            modules.follow(*c_source, pieces[0], index, after_export);
         }
     }
     pp::temporary_hold(&*c_source, 0);

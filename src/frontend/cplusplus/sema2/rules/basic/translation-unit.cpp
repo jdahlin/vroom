@@ -45,6 +45,8 @@ void analyse_leading_declarations(Context &context,
 {
     if (parsed.empty())
         return;
+    if (context.module_imports().unit_count() > 1)
+        context.follow_module_units();
     predeclare_size_t(context, SyntaxElement(SyntaxRef(parsed[0])));
     DeclarationRules declarations(context);
     for (NodeIndex node : parsed)

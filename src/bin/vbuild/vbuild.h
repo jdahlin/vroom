@@ -152,6 +152,9 @@ struct Edge {
     int64_t path_weight = 0; // longest weight from here to a wanted output
     // the file vbuild chose for the edge's group (choose-prefix.cpp), or empty
     std::string prefix;
+    // the import-declarations its source begins with, a line each, when its
+    // compile may share their analysis (share-imports.cpp)
+    std::string imports;
 
     std::string get(const std::string &var) const; // edge, rule, scope
     std::string command() const
@@ -281,7 +284,11 @@ bool shared_compile_key(const std::vector<std::string> &argv,
                         const std::string &cwd,
                         const std::vector<std::string> &sources,
                         const std::string &prefix, std::string *key,
-                        SharedJob *job);
+                        SharedJob *job, const std::string &imports = {});
+// The import-declarations of named modules that the source at `path` begins
+// with, a line each: before any other token or directive, so whatever the
+// compile, it analyses them first.  Empty: none (share-imports.cpp)
+std::string leading_imports(const std::string &path);
 // an edge's vbuild_prefix, as a path that names it from anywhere
 std::string added_prefix(const Edge *edge);
 
@@ -307,6 +314,9 @@ struct SharedGroup {
     // empty: a child's result is the compile's only if the unit has of the
     // file just what it includes itself (boundary-server.cpp, "added")
     std::string added;
+    // the import-declarations each of its sources begins with (Edge::imports):
+    // the server reads them before the boundary
+    std::string imports;
     // the command the server runs, one of the group's, and its -D options
     // that others of the group may not have (SharedJob::defines)
     std::vector<std::string> argv;

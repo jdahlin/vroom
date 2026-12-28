@@ -48,17 +48,16 @@ class ModuleImports
        -fprebuilt-module-path=DIR among them; they outlive this */
     void configure(CheckedSpan<const char *const> given,
                    const char *relative_to, int standard);
-    /* one token of the source, the `index`th; what comes next may be a
-       module unit's text */
-    void follow(pp::Context &p, const pp::CxxToken &t, uint32_t index)
+    /* whether `t` is of a module- or import-declaration, whose keyword phase 4
+       spells as nothing else is (OPTIMIZATION: asked of every token) */
+    bool follows(const pp::CxxToken &t) const
     {
-        /* OPTIMIZATION: nearly every token is neither in such a declaration
-           nor as long as a keyword one begins with (export, or phase 4's
-           __preprocessed_module and __preprocessed_import) */
-        if (following != Following::Nothing || t.token.len == 6 ||
-            t.token.len == 21) [[unlikely]]
-            follow_declaration(p, t, index);
+        return following != Following::Nothing || t.token.len == 21;
     }
+    /* such a token of the source, the `index`th, `after_export` the keyword;
+       what comes next may be a module unit's text */
+    void follow(pp::Context &p, const pp::CxxToken &t, uint32_t index,
+                bool after_export);
     /* whether an end-of-file token ends an imported unit */
     bool in_imported_unit() const
     {
@@ -89,8 +88,6 @@ class ModuleImports
     };
     enum class Following : uint8_t { Nothing, Module, Import };
 
-    void follow_declaration(pp::Context &p, const pp::CxxToken &t,
-                            uint32_t index);
     std::string_view text_at(uint32_t at) const;
     uint32_t keep_text(std::string_view text);
     void declared(pp::Context &p, uint32_t semicolon);
@@ -114,7 +111,6 @@ class ModuleImports
     OwnedArray<ModuleImport> imports;
     /* the declaration being followed, and its name so far */
     Following following = Following::Nothing;
-    uint32_t after_export = 0; /* the token after the last export */
     bool exported = false;
     OwnedBuffer name;
 };

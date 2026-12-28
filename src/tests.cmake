@@ -601,6 +601,7 @@ if(vtest_dep)
     # (needs the target vbuild, which is not part of vcc: CI's generic job
     # builds it, ci-tests.cmake)
     vtest_suite(vbuild-boundary "vtest;fast" vbuild-boundary -d ${OUT}/vtest-out/vbuild-boundary)
+    vtest_suite(vbuild-modules "vtest;fast" vbuild-modules -d ${OUT}/vtest-out/vbuild-modules)
     vtest_suite(bitint "x86;vtest;fast" bitint -d ${OUT}/vtest-out/bitint)
   endif()
   vtest_suite(contracts "x86;vtest;fast" contracts -d ${OUT}/vtest-out/contracts)

@@ -1,0 +1,52 @@
+== build -j 1 --verify-shared
+[1/6] COLLATE graph.dd
+[2/6] MODULE store.o
+[3/6] CXX header-first.o
+[4/6] CXX second.o
+[5/6] CXX third.o
+[6/6] CXX first.o
+status 0
+first.o: shared verified
+header-first.o: - 
+second.o: shared verified
+store.o: - 
+third.o: shared verified
+== build 
+vbuild: no work to do.
+status 0
+== build 
+[1/1] CXX first.o
+status 0
+first.o: - 
+== build -j 4 --verify-shared
+[1/5] MODULE store.o
+[2/5] CXX second.o
+[3/5] CXX third.o
+[4/5] CXX header-first.o
+[5/5] CXX first.o
+status 0
+first.o: shared verified
+header-first.o: - 
+second.o: shared verified
+store.o: - 
+third.o: shared verified
+== build -k 0
+[1/1] CXX first.o
+FAILED: first.o
+v++ -std=c++20 -O2 @modules.rsp -MD -MF first.o.d -c first.cpp -o first.o
+first.cpp:3:14: error: use of undeclared identifier 'hidden' [basic.lookup.unqual]
+    3 | int broken = hidden();
+      |              ^
+1 error generated.
+vbuild: build stopped: cannot make progress due to previous errors.
+status 1
+== build --no-share-headers -k 0
+[1/1] CXX first.o
+FAILED: first.o
+v++ -std=c++20 -O2 @modules.rsp -MD -MF first.o.d -c first.cpp -o first.o
+first.cpp:3:14: error: use of undeclared identifier 'hidden' [basic.lookup.unqual]
+    3 | int broken = hidden();
+      |              ^
+1 error generated.
+vbuild: build stopped: cannot make progress due to previous errors.
+status 1
