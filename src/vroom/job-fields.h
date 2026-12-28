@@ -418,6 +418,31 @@ template <class V> void fields_visit(V &visitor, const JobPlace &place)
     visitor(Effect::Nothing, given_files);
 }
 
+/* (no field of a job: what it finds is) */
+template <class V>
+void fields_visit(V &visitor, const ToolchainRequest &request)
+{
+    const auto &[target, sysroot, resource_directory, cxx_library,
+                 standard_includes, compiler_includes, cxx_standard_includes,
+                 startup_files, default_libraries, threads, wide_entry,
+                 link_cxx_library, static_compiler_runtime,
+                 static_cxx_library] = request;
+    visitor(Effect::Everything, target);
+    visitor(Effect::Everything, sysroot);
+    visitor(Effect::Everything, resource_directory);
+    visitor(Effect::Everything, cxx_library);
+    visitor(Effect::Everything, standard_includes);
+    visitor(Effect::Everything, compiler_includes);
+    visitor(Effect::Everything, cxx_standard_includes);
+    visitor(Effect::Everything, startup_files);
+    visitor(Effect::Everything, default_libraries);
+    visitor(Effect::Everything, threads);
+    visitor(Effect::Everything, wide_entry);
+    visitor(Effect::Everything, link_cxx_library);
+    visitor(Effect::Everything, static_compiler_runtime);
+    visitor(Effect::Everything, static_cxx_library);
+}
+
 template <class V> void fields_visit(V &visitor, const CompileJob &job)
 {
     const auto &[place, time, action, source, target, preprocessor,

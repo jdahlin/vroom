@@ -15,7 +15,6 @@
 #ifndef VCC_VROOM_STAGED_LINK_H
 #define VCC_VROOM_STAGED_LINK_H
 
-#include <optional>
 #include <stdint.h>
 
 #include "vroom/session.h"
@@ -28,23 +27,23 @@ class StagedLink
   public:
     StagedLink(Session &with, const LinkJob &what);
     StagedLink(Session &with, LinkJob &&what) = delete; /* it must live on */
-    StagedLink(const StagedLink &) = delete;
-    StagedLink &operator=(const StagedLink &) = delete;
+    StagedLink(StagedLink &&) = default;
+    StagedLink &operator=(StagedLink &&) = default;
 
-    /* the object of the plan's compile `compile`.  Failed: the link takes none
-       of that number, or has it already */
-    [[nodiscard]] Status object_add(uint32_t compile, const ObjectInput &object,
+    /* The object that input number `input` of the job is: a CompiledInput's, or
+       that of a File which another command makes and need not write.  Failed:
+       that input is no object, or is here already */
+    [[nodiscard]] Status object_add(uint32_t input, const ObjectInput &object,
                                     Diagnostics &diagnostics);
 
-    /* after the last object; an object that is missing is an error,
-       and can still be added */
+    /* After the last object.  A File that was not given is read from disk; a
+       CompiledInput that was not is an error, and can still be added */
     [[nodiscard]] LinkResult finish(const StopFlag *stop = nullptr);
 
   private:
     Session *session;
     const LinkJob *job;
-    /* by the number of the compile; empty: not here, or not of this link */
-    common::Owned<common::vector<std::optional<ObjectInput>>> objects;
+    common::Owned<common::vector<LinkObject>> objects; /* by input */
 };
 
 } // namespace vroom

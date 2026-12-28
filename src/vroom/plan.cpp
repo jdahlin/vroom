@@ -138,6 +138,7 @@ Result<Plan> plan_make(const Invocation &invocation, const Toolchain &toolchain)
         plan.compiles.push_back(compile_job_make(
             invocation, *source, toolchain.include_directories));
     }
+    plan.compiles.shrink_to_fit(); /* (plans are kept by the thousand) */
     result.status = Status::Ok;
     /* (headers alone make precompiled headers, and no program) */
     if (invocation.action != Action::Link || link_inputs.empty())

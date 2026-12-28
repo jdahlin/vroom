@@ -9,6 +9,7 @@
 #ifndef VCC_VROOM_RESULT_H
 #define VCC_VROOM_RESULT_H
 
+#include <optional>
 #include <stdint.h>
 #include <string_view>
 
@@ -27,6 +28,9 @@ struct ObjectInput {
     std::string_view name; /* for messages and debug information */
     common::VspanRange<const uint8_t> contents;
 };
+
+/* empty: the caller has none */
+using LinkObject = std::optional<ObjectInput>;
 
 struct CompileResult {
     Status status = Status::Failed;

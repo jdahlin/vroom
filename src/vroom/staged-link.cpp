@@ -4,17 +4,14 @@
 namespace vroom
 {
 
-static bool takes_compile(const LinkJob &job, uint32_t compile)
+static bool is_object(const PlannedLinkInput &input)
 {
-    for (const PlannedLinkInput &input : job.inputs)
-        if (const auto *compiled = std::get_if<CompiledInput>(&input))
-            if (compiled->compile == compile)
-                return true;
-    return false;
+    const auto *given = std::get_if<LinkInput>(&input);
+    return !given || given->kind == LinkInputKind::File;
 }
 
 static Status object_refuse(Diagnostics &diagnostics, std::string_view message,
-                            std::string_view name = {})
+                            std::string_view name)
 {
     diagnostics.add({.severity = Severity::Error,
                      .id = "link-object",
@@ -26,36 +23,26 @@ static Status object_refuse(Diagnostics &diagnostics, std::string_view message,
 StagedLink::StagedLink(Session &with, const LinkJob &what)
     : session(&with), job(&what)
 {
+    for (uint32_t i = 0; i < what.inputs.size(); i++)
+        objects.push_back(std::nullopt);
 }
 
-Status StagedLink::object_add(uint32_t compile, const ObjectInput &object,
+Status StagedLink::object_add(uint32_t input, const ObjectInput &object,
                               Diagnostics &diagnostics)
 {
-    if (!takes_compile(*job, compile))
+    if (input >= objects.size() || !is_object(job->inputs[input]))
         return object_refuse(diagnostics, "the link takes no such object",
                              object.name);
-    while (objects.size() <= compile)
-        objects.push_back(std::nullopt);
-    if (objects[compile])
+    if (objects[input])
         return object_refuse(diagnostics, "the link has this object already",
                              object.name);
-    objects[compile] = object;
+    objects[input] = object;
     return Status::Ok;
 }
 
 LinkResult StagedLink::finish(const StopFlag *stop)
 {
-    common::Owned<common::vector<ObjectInput>> all;
-    for (uint32_t i = 0; i < objects.size(); i++) {
-        if (!objects[i] && takes_compile(*job, i)) {
-            LinkResult result;
-            result.status =
-                object_refuse(result.diagnostics, "an object is missing");
-            return result;
-        }
-        all.push_back(objects[i].value_or(ObjectInput{}));
-    }
-    return session->link(*job, all, stop); /* (which sees those behind) */
+    return session->link(*job, objects, stop); /* (sees what is missing) */
 }
 
 } // namespace vroom

@@ -30,9 +30,10 @@ class Storage
     /* a copy of `text`, with a NUL after it that is not counted */
     std::string_view text_copy(std::string_view text)
     {
+        if (text.empty())
+            return "";
         char *copy = static_cast<char *>(memory.allocate(text.size() + 1));
-        if (!text.empty())
-            memcpy(copy, text.data(), text.size());
+        memcpy(copy, text.data(), text.size());
         copy[text.size()] = 0;
         return {copy, text.size()};
     }

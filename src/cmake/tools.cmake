@@ -130,6 +130,10 @@ vcc_tool(sema2-model-test HOST_LIBS OBJECTS sema2_model_test_main lex lib ${LEX_
 vcc_objects(vroom_library_test_main SOURCES test/vroom/library-test.cpp)
 vcc_tool(vroom-library-test HOST_LIBS OBJECTS vroom_library_test_main mod_vroom mod_command lib
   LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
+# vroom-scheduler-test: a small build on the library's public interface
+vcc_objects(vroom_scheduler_test_main SOURCES test/vroom/scheduler-test.cpp)
+vcc_tool(vroom-scheduler-test HOST_LIBS OBJECTS vroom_scheduler_test_main mod_vroom mod_command lib
+  LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
 # clang-command-test: the clang front end's reading of a command line
 vcc_objects(clang_command_test_main SOURCES test/command/clang-command-test.cpp)
 vcc_tool(clang-command-test HOST_LIBS OBJECTS clang_command_test_main mod_vroom mod_command lib

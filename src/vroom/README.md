@@ -24,7 +24,8 @@ frontend/ codegen/ as/ ld/
 | `session.h` | runs jobs, holds what they share | nothing in it changes a result | `run` written, jobs are stubs |
 | `staged-link.h` | a link that is given its objects as they are compiled | their order changes nothing | the interface and its checks; the work is still in `finish` |
 | `stop.h` | asks running work to end | an argument of a call, never in a job | written |
-| `executor.h` | many compiles, in this process or in workers | knows no graph or priority | stub |
+| `executor.h` | many compiles, in this process or in workers | knows no graph or priority | this process written, workers a stub |
+| `kept.h` | a list of values that own something | add and look | written |
 | `prefix.h` | headers analysed once for many units | shows in nothing but time | stub |
 | `result.h` | what a job gives back | facts; what to do is the caller's | types |
 | `diagnostic.h` | messages as records | no stream, no style | written |
@@ -48,8 +49,13 @@ Rules:
 
 ## Who keeps what alive
 
-A job points into its invocation, toolchain and plan.  A `PreparedCommand` holds the three; who
-has a scheduler keeps it until its jobs are done, and nothing else.  A result owns all it has.
+A job points into its invocation, toolchain and plan.  A `PreparedCommand` holds the first and
+the last, and the session the toolchains, one for all commands that ask for the same.  So who
+has a scheduler keeps the session and the `PreparedCommand`s (in a `Kept`) until the jobs are
+done.  A result owns all it has.
+
+`src/test/vroom/scheduler-test.cpp` is a small build made of these parts: read it to see how they
+are used.  `vroom-scheduler-test --measure N` says what N kept commands cost.
 
 ## Open, before the old driver goes
 
@@ -58,7 +64,10 @@ has a scheduler keeps it until its jobs are done, and nothing else.  A result ow
 - Resolved language options have the type of the unresolved ones; only code generation has two.
 - Writing a depfile from a cached result: `FileRead` does not say which files are system headers,
   which `-MMD` leaves out.
-- `ToolchainRequest` has what to find and what to link in one; only the first should decide
-  whether two commands share a found toolchain.
+- `ToolchainRequest` has what to find and what to link in one, so two links that differ in
+  `-static-libgcc` alone look for the toolchain twice.
+- A link that waits for another command's object finds it by the path in its inputs, and `-lNAME`
+  of a library that the build makes is not found so: the caller has to know.
+- When a compile's bytes are wanted in memory, the caller clears `outputs.main` of its job.
 - `Files::read` and the planner's check of output names search lists; to be measured when a build
   keeps many files in memory.

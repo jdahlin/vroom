@@ -106,6 +106,18 @@ uint64_t prefix_key(const CompileJob &job, std::string_view build)
     return key_make(job, build, Effect::Everything);
 }
 
+uint64_t toolchain_key(const ToolchainRequest &request,
+                       std::string_view directory)
+{
+    common::Buffer bytes = {};
+    FieldWriter writer(bytes, Effect::Nothing);
+    writer.write(directory);
+    fields_visit(writer, request);
+    const uint64_t key = common::digest_xxh3(bytes.p, bytes.n);
+    common::buffer_release(&bytes);
+    return key;
+}
+
 Status compile_job_read(common::VspanRange<const uint8_t> /*bytes*/,
                         Storage & /*storage*/, CompileJob & /*job*/,
                         Diagnostics &diagnostics)

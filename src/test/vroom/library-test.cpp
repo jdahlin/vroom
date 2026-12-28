@@ -159,21 +159,68 @@ void prepared_commands_are_whole()
           "its jobs stay valid when it is moved");
 }
 
+void toolchains_are_shared()
+{
+    vroom::Session session({});
+    const vroom::Result<vroom::PreparedCommand> first = prepare(session);
+    const vroom::Result<vroom::PreparedCommand> second = prepare(session);
+    check(first.value.toolchain &&
+              first.value.toolchain == second.value.toolchain,
+          "commands that ask for one toolchain have one");
+    vroom::Invocation other;
+    alone(other);
+    other.toolchain.sysroot = "/other";
+    other.action = vroom::Action::Object;
+    other.inputs.push_back(source("a.c", "a.o", vroom::COptions{}));
+    const vroom::Result<vroom::PreparedCommand> third =
+        session.prepare(std::move(other));
+    check(third.value.toolchain &&
+              third.value.toolchain != first.value.toolchain,
+          "another sysroot is another toolchain");
+    session.files_changed({});
+    const vroom::Result<vroom::PreparedCommand> fourth = prepare(session);
+    check(fourth.value.toolchain &&
+              fourth.value.toolchain != first.value.toolchain &&
+              first.value.toolchain->library_directories.empty(),
+          "after a change it is looked for again, and the old one stays");
+}
+
+void finds_what_is_needed()
+{
+    vroom::Session session({});
+    vroom::Invocation compile;
+    compile.action = vroom::Action::Object;
+    compile.toolchain.standard_includes = false;
+    compile.inputs.push_back(source("a.c", "a.o", vroom::COptions{}));
+    check(session.prepare(std::move(compile)).status == vroom::Status::Ok,
+          "a compile looks for no startup file");
+    vroom::Invocation link;
+    link.toolchain.startup_files = link.toolchain.default_libraries = false;
+    link.inputs.push_back(vroom::LinkInput{.text = "a.o"});
+    check(session.prepare(std::move(link)).status == vroom::Status::Ok,
+          "a link of objects looks for no header");
+}
+
 void links_in_stages()
 {
     vroom::Session session({});
     const vroom::PlannedLinkInput inputs[] = {
-        vroom::CompiledInput{.compile = 0}, vroom::LinkInput{.text = "x.o"},
-        vroom::CompiledInput{.compile = 2}};
-    const vroom::LinkJob job = {.inputs = {inputs, inputs + 3}};
+        vroom::CompiledInput{.compile = 0},
+        vroom::LinkInput{.text = "x.o"},
+        vroom::LinkInput{.kind = vroom::LinkInputKind::Library, .text = "m"},
+        vroom::CompiledInput{.compile = 1}};
+    const vroom::LinkJob job = {.inputs = {inputs, inputs + 4}};
     vroom::Diagnostics diagnostics;
     vroom::StagedLink link(session, job);
-    check(link.object_add(2, {.name = "c.o"}, diagnostics) ==
-              vroom::Status::Ok,
-          "the last object can come first");
-    check(link.object_add(2, {}, diagnostics) == vroom::Status::Failed &&
-              link.object_add(1, {}, diagnostics) == vroom::Status::Failed,
-          "one twice, or that is no input, is refused");
+    check(link.object_add(3, {.name = "b.o"}, diagnostics) ==
+                  vroom::Status::Ok &&
+              link.object_add(1, {.name = "x.o"}, diagnostics) ==
+                  vroom::Status::Ok,
+          "objects come in any order, also another command's");
+    check(link.object_add(3, {}, diagnostics) == vroom::Status::Failed &&
+              link.object_add(2, {}, diagnostics) == vroom::Status::Failed &&
+              link.object_add(4, {}, diagnostics) == vroom::Status::Failed,
+          "one twice, a library, and what is no input are refused");
     check(link.finish().status == vroom::Status::Failed,
           "a missing object is an error");
     check(link.object_add(0, {.name = "a.o"}, diagnostics) ==
@@ -377,16 +424,14 @@ void stubs_say_so()
     check(parsed.status == vroom::Status::Unimplemented &&
               parsed.diagnostics.has_error() && !parsed.invocation(),
           "cl's parser is unimplemented");
-    for (const vroom::Isolation isolation :
-         {vroom::Isolation::SameProcess, vroom::Isolation::WorkerProcesses}) {
-        vroom::Executor executor({.isolation = isolation, .session = {}});
-        vroom::Diagnostics diagnostics;
-        const vroom::CompileJob job;
-        check(executor.submit(1, job, nullptr, diagnostics) ==
-                      vroom::Status::Unimplemented &&
-                  !executor.wait_one(),
-              "an executor queues nothing yet");
-    }
+    const vroom::CompileJob job;
+    vroom::Diagnostics diagnostics;
+    vroom::Executor workers(
+        {.isolation = vroom::Isolation::WorkerProcesses, .session = {}});
+    check(workers.submit(1, job, nullptr, diagnostics) ==
+                  vroom::Status::Unimplemented &&
+              !workers.wait_one(),
+          "there are no worker processes yet");
 }
 
 } // namespace
@@ -396,6 +441,8 @@ int main()
     plan_keeps_input_order();
     plan_refuses();
     prepared_commands_are_whole();
+    toolchains_are_shared();
+    finds_what_is_needed();
     links_in_stages();
     codegen_defaults();
     diagnostics_own_their_text();

@@ -12,7 +12,9 @@
  * is replaced.
  * Compiles only: they are what crashes and what there are many of.  Links and
  * archives are the session's.
- * Threads: one thread submits and waits.
+ * State: SameProcess is written, WorkerProcesses a stub.
+ * Threads: one thread submits and waits.  Jobs run on port/task.h's pool, as
+ * many at once as its budget has.
  */
 #ifndef VCC_VROOM_EXECUTOR_H
 #define VCC_VROOM_EXECUTOR_H
@@ -20,6 +22,7 @@
 #include <optional>
 #include <stdint.h>
 
+#include "port/sync.h"
 #include "vroom/plan.h"
 #include "vroom/result.h"
 #include "vroom/session.h"
@@ -31,7 +34,7 @@ enum class Isolation : uint8_t { SameProcess, WorkerProcesses };
 
 struct ExecutorOptions {
     Isolation isolation = Isolation::SameProcess;
-    SessionOptions session; /* threads: the jobs at once, over all workers */
+    SessionOptions session; /* of each worker, or the only one */
 };
 
 /* a job that ended: `id` is what it was submitted with */
@@ -43,11 +46,10 @@ struct Completion {
 class Executor
 {
   public:
-    explicit Executor(const ExecutorOptions &given) : options(given)
-    {
-    }
-    /* what still runs is stopped and waited for */
-    ~Executor() = default;
+    explicit Executor(const ExecutorOptions &given);
+    /* What has not begun does not, and what runs is waited for.  To end that
+       sooner, request the jobs' own StopFlag first */
+    ~Executor();
     Executor(const Executor &) = delete;
     Executor &operator=(const Executor &) = delete;
 
@@ -64,7 +66,16 @@ class Executor
     [[nodiscard]] std::optional<Completion> wait_one();
 
   private:
+    struct Work;
+    static void work_run(void *work);
+
     ExecutorOptions options;
+    Session session;
+    port::Mutex mutex = PORT_MUTEX_INIT; /* of what follows */
+    port::Cond ended = PORT_COND_INIT;
+    Work *first_done = nullptr, *last_done = nullptr; /* in their order */
+    uint32_t running = 0;                             /* queued ones too */
+    bool closing = false;
 };
 
 } // namespace vroom

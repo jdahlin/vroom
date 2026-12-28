@@ -226,6 +226,19 @@ template <typename T, typename Allocator = HeapAllocator> class vector
         if (n > room) [[unlikely]]
             grow(n);
     }
+    /* no more room than for the elements, which may move: of an array that is
+       kept and grows no more */
+    void shrink_to_fit()
+        requires requires(Allocator &from) { from.reallocate(nullptr, 1); }
+    {
+        if (!count) {
+            release();
+        } else if (count < room) {
+            elements = static_cast<T *>(memory.reallocate(
+                static_cast<void *>(elements), count * sizeof(T)));
+            room = count;
+        }
+    }
     void clear()
     {
         count = 0;

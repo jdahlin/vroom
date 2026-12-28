@@ -103,12 +103,11 @@ struct Plan {
 
 /* A command with its plan and all that the plan's jobs point to: the one thing
    to keep while a job may run.  A pointer to a job stays valid when it is
-   moved.  Made by Session::prepare.
-   Open: each has a toolchain of its own; when finding one is written, the
-   session will keep those that are found, and many commands share one */
+   moved.  Many are kept in a Kept (vroom/kept.h).  Made by Session::prepare;
+   the toolchain is that session's, which must outlive it */
 struct PreparedCommand {
     Invocation invocation;
-    Toolchain toolchain;
+    const Toolchain *toolchain = nullptr;
     Plan plan;
 };
 

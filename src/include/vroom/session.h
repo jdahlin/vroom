@@ -24,6 +24,9 @@
 #include <stdint.h>
 #include <string_view>
 
+#include "common/hash-table.h"
+#include "port/sync.h"
+#include "vroom/kept.h"
 #include "vroom/plan.h"
 #include "vroom/result.h"
 #include "vroom/stop.h"
@@ -74,7 +77,8 @@ class Session
     Session &operator=(const Session &) = delete;
 
     /* a command's toolchain found and its jobs planned; runs none of them.  For
-       who has a scheduler, and keeps the answer while a job of it may run */
+       who has a scheduler, and keeps the answer while a job of it may run.  Commands
+       that ask for the same toolchain get one; it is looked for once */
     [[nodiscard]] Result<PreparedCommand> prepare(Invocation invocation);
 
     /* a whole command: prepared, and its jobs run.  For a front end with
@@ -85,10 +89,11 @@ class Session
     /* the single jobs, for who has a scheduler (vbuild) */
     [[nodiscard]] CompileResult compile(const CompileJob &job,
                                         const StopFlag *stop = nullptr);
-    /* `objects`: by CompiledInput::compile; those that are no input of the job
-       are not looked at.  One that comes later: vroom/staged-link.h */
+    /* `objects`: by the place of the input in the job; a File that has none is
+       read from disk, and a CompiledInput must have one.  Objects that are not
+       there yet: vroom/staged-link.h */
     [[nodiscard]] LinkResult link(const LinkJob &job,
-                                  common::VspanRange<const ObjectInput> objects,
+                                  common::VspanRange<const LinkObject> objects,
                                   const StopFlag *stop = nullptr);
     [[nodiscard]] ArchiveResult archive(const ArchiveJob &job,
                                         const StopFlag *stop = nullptr);
@@ -107,8 +112,17 @@ class Session
   private:
     Status refused(const StopFlag *stop) const;
 
+    const Toolchain *toolchain_share(const Invocation &invocation,
+                                     Status &status, Diagnostics &diagnostics);
+
     SessionOptions options;
     std::atomic<bool> shared_is_whole = true;
+    port::Mutex toolchain_mutex = PORT_MUTEX_INIT; /* of these two */
+    /* all that were found: commands point to them, also to those that
+       files_changed made old */
+    Kept<Toolchain> toolchains;
+    common::Owned<common::unordered_map<uint64_t, const Toolchain *>>
+        toolchain_of; /* by toolchain_key; the current ones */
 };
 
 } // namespace vroom
