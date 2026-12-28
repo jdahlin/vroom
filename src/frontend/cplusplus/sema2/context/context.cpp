@@ -1536,12 +1536,12 @@ void Context::nominate(Namespace nominated, Location at)
     if (!nominated.is_unnamed())
         token = at.token_number();
     Storage::ScopeRecord &here = storage.scopes[current.index()];
-    here.directives =
-        storage.using_directives.append({.nominated = nominated.index(),
-                                         .before = next_declaration(),
-                                         .next = here.directives,
-                                         .token = token,
-                                         .unit = storage.module_units.current()});
+    here.directives = storage.using_directives.append(
+        {.nominated = nominated.index(),
+         .before = next_declaration(),
+         .next = here.directives,
+         .token = token,
+         .unit = storage.module_units.current()});
     if (current.kind() == ScopeKind::Namespace)
         gains(PrefixSearched::Kind::Directives, current.index().hashed(),
               {.number = UINT64_MAX, .token = token});
