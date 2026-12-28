@@ -647,7 +647,13 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
   1. (done) `--extern NAME=lib.rs`: several crates from source in one compile,
      a crate after those it uses, each with its edition (`--extern-edition
      NAME=2018`) and its conditions (`--extern-cfg 'NAME=feature="std"'`); an
-     option after `--extern` is for the crate it names.  There is no `.rlib`:
+     option after `--extern` is for the crate it names.  `--extern-option
+     NAME=-Coverflow-checks=off` and the like give it options of its own: what
+     it checks, else as the program, and `--remap-path-prefix`, else none.  A
+     generic or `#[inline]` function checks what the function that asks for it
+     does (`CrateLowering::with_checks`), so that it may be there more than
+     once; a destructor's glue, an object's table and a generic function that
+     returns an `impl Trait` are as the program.  All crates have one `-O`.  There is no `.rlib`:
      the crates are compiled anew with each program.  The 18 crates as crates
      of their own, with the same `main`, print what they do with rustc at
      `-O1`; `miniz_oxide` with `adler2` does at every level.  bstr, crc32fast

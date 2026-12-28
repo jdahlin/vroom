@@ -15,7 +15,8 @@ namespace rust
 
 struct SourceText {
     const char *path = nullptr;
-    const char *text = nullptr; /* followed by a NUL */
+    const char *text = nullptr;    /* followed by a NUL */
+    const Module *crate = nullptr; /* its root; null: none's */
     uint32_t length = 0;
     /* the Location of its first byte */
     uint32_t base = 0;
@@ -238,13 +239,21 @@ class Unit
     const char *directory = nullptr;
     /* what cfg() asks of the target */
     int target = 0; /* pp::PpLinuxX8664, ... */
-    bool has_debug_assertions = false, checks_overflow = false;
+    /* what the crates' functions check, each once: the program's own, which the
+       library has too, are the first */
+    OwnedArray<Checks> checks;
+    const Checks &checks_of(const Module &in) const
+    {
+        return checks[in.root()->checks];
+    }
+    /* the name of a file where the program has it (file!(), a panic) and in a
+       message: --remap-path-prefix */
+    const char *path_in_program(const SourceText &of);
+    const char *path_in_message(const SourceText &of);
     /* a macro has an `attr` or `derive` rule */
     bool has_attribute_macros = false;
     bool has_implementables = false;
     OwnedArray<MacroProgram *> macro_programs; /* that run (macro-server.h) */
-    bool checks_contracts = false;
-    bool has_ub_checks = false;
     DebugFormat debug_format = DebugFormat::Full;
     bool is_msvc = false;
     /* the library is 1.97's, not 1.49's or the stand-in */

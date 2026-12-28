@@ -539,6 +539,8 @@ Symbol CrateLowering::table_symbol(Type *of, Type *as)
     for (const Table &t : tables)
         if (t.of == of && t.object == as)
             return t.symbol;
+    /* (one table for all crates) */
+    const uint32_t outer = std::exchange(checks, 0);
     const Layout &layout = program.layout_of(of);
     constexpr uint64_t word = 8, first = first_function;
     OwnedArray<Type *> functions;
@@ -564,6 +566,7 @@ Symbol CrateLowering::table_symbol(Type *of, Type *as)
                     program.unit.length_of(f.name),
                     program.unit.text_of(f.name));
             is_too_deep = true;
+            checks = outer;
             return 0;
         }
         Symbol symbol = 0;
@@ -579,6 +582,7 @@ Symbol CrateLowering::table_symbol(Type *of, Type *as)
         write_address(
             data, (first + functions.size() + i) * word,
             table_symbol(of, program.object_of_super(*as, supers[i])));
+    checks = outer;
     const Symbol made = constant_data(data, static_cast<uint32_t>(word));
     tables.push_back({.of = of, .object = as, .symbol = made});
     return made;

@@ -1,0 +1,3 @@
+kept/here.rs:4:5: error: cannot find value `missing` in this scope [E0425]
+    4 |     missing
+      |     ^

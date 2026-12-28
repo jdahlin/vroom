@@ -2,3 +2,8 @@ error: invalid `--extern` argument: `a-b=crates/keeper.rs` (expected `NAME=FILE.
 error: invalid `--extern` argument: `keeper=crates/keeper.rs` (the crate is given twice)
 error: invalid `--extern` argument: `keeper=crates/keeper.rs` (the crate is given twice)
 error: invalid `--extern` argument: `other=open` (no `--extern` before it names the crate)
+error: invalid `--extern` argument: `other=-Coverflow-checks=on` (no `--extern` before it names the crate)
+error: invalid `--extern` argument: `keeper=-Copt-level=2` (expected `NAME=OPTION`, one that a crate may have of its own)
+error: invalid `--extern` argument: `keeper=-Coverflow-checks=maybe` (expected `NAME=OPTION`, one that a crate may have of its own)
+error: invalid `--extern` argument: `keeper=--remap-path-prefix=here` (--remap-path-prefix must contain '=' between FROM and TO)
+error: invalid `--extern` argument: `keeper=--remap-path-scope=macro,all,places` (argument for `--remap-path-scope` must be a comma separated list of scopes: `macro`, `diagnostics`, `documentation`, `debuginfo`, `coverage`, `object`, `all`)

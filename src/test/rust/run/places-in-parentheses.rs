@@ -1,5 +1,6 @@
 /* rust-run-needs: newer std */
 /* rust-run-edition: 2024 */
+/* rust-run-flags: -Coverflow-checks=on */
 /* Where a call or a panic is, if a part of it is in parentheses: they are of it. */
 use std::panic::Location;
 #[track_caller]

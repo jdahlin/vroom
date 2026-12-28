@@ -274,6 +274,12 @@ struct Condition {
     List<uint8_t> value;
 };
 
+/* what --remap-path-prefix says: what a path begins with, and what is written
+   for that */
+struct Remapping {
+    std::string_view from, to;
+};
+
 /* a module, or a block, whose items hide those around it
    (reference.items.mod, .names.scopes.items) */
 struct Module {
@@ -307,6 +313,11 @@ struct Module {
     bool has_no_implicit_bounds = false;
     /* a crate's: what --cfg says holds in it */
     List<Condition> conditions;
+    /* ... what its functions check: one of Unit::checks */
+    uint32_t checks = 0;
+    /* ... and its files' names, in messages and in the program */
+    List<Remapping> remappings;
+    bool remaps_messages = true, remaps_program = true;
     /* ... the names that `extern crate a as b;` gives crates, everywhere in it
        (reference.names.preludes.extern) */
     Module *crates = nullptr;
@@ -1060,6 +1071,11 @@ struct Function {
     bool was_safe = false; /* until edition 2024 */
     /* the library's: as the program says, not without checks */
     bool inherits_overflow = false;
+    bool is_inline = false; /* #[inline]: made for each crate that uses it */
+    bool returns_opaque() const
+    {
+        return coroutine != Coroutine::None || opaques.count;
+    }
     /* its symbol, where that is not made of its path: #[no_mangle] */
     Name link_name;
     /* #[track_caller], its own or that of the trait's function it is for

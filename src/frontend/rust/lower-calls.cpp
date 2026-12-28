@@ -1239,11 +1239,9 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
     case Intrinsic::CallerLocation:
         return location();
     case Intrinsic::ChecksOn:
-        return b.integer(vir::Type::I32,
-                         static_cast<int64_t>(unit.has_ub_checks));
+        return b.integer(vir::Type::I32, static_cast<int64_t>(checks.misuse));
     case Intrinsic::ChecksOverflow:
-        return b.integer(vir::Type::I32,
-                         static_cast<int64_t>(unit.checks_overflow));
+        return b.integer(vir::Type::I32, static_cast<int64_t>(checks.overflow));
     case Intrinsic::AssertInhabited:
         require_inhabited(t);
         return {};

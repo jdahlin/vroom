@@ -289,12 +289,39 @@ static Type *of_allocator(Program &program, const Function &f)
     return program.types.definition(own->function, unit.pool.list(&of, 1));
 }
 
+/* rather than once, with the crate that it is in */
+static bool is_made_where_used(const Type &definition)
+{
+    const Function &f = *definition.function;
+    return !f.link_name && (!definition.arguments.empty() || f.is_inline ||
+                            f.inherits_overflow);
+}
+
+/* the instance that is made for one: a crate's function checks what that crate's
+   options say.  One that is made where it is used, as a generic one is, checks
+   what the function that asks for it does, so that there may be more than one;
+   but for one whose result's type is its own (checks_in) */
+Type *CrateLowering::with_checks(Type *definition) const
+{
+    const Function &f = *definition->function;
+    if (program.unit.checks.size() == 1 || definition->checks || !f.body ||
+        f.returns_opaque())
+        return definition;
+    uint32_t by = f.module->root()->checks;
+    if (is_made_where_used(*definition))
+        by = checks;
+    if (!by)
+        return definition;
+    return program.types.with_checks(*definition, by);
+}
+
 Symbol CrateLowering::called_symbol(Type *definition)
 {
     if (program.is_resuming(*definition))
         return callable_symbol(definition, program.is_tracked(definition));
     if (Type *own = program.implementation_of(definition))
         definition = own;
+    definition = with_checks(definition);
     if (definition->function->has_other_in_constant) {
         const Symbol symbol = function_symbol(definition);
         while (own_in_constant.size() <= symbol)
@@ -337,6 +364,8 @@ Symbol CrateLowering::function_symbol(Type *definition)
     if (Type *own = program.implementation_of(definition);
         own && !is_through_table)
         definition = own;
+    if (!is_through_table)
+        definition = with_checks(definition);
     if (definition->symbol)
         return definition->symbol;
     const Function &f = *definition->function;
@@ -467,7 +496,7 @@ Symbol CrateLowering::location_symbol(Location at)
         return locations[first].symbol;
     const Place place = program.unit.place_of(at);
     OwnedArray<uint8_t> path;
-    for (const char *c = place.source->path; *c; c++)
+    for (const char *c = program.unit.path_in_program(*place.source); *c; c++)
         path.push_back(static_cast<uint8_t>(*c));
     const uint64_t length = path.size();
     /* (Location::file_as_c_str) */
@@ -673,8 +702,8 @@ void CrateLowering::list_test(FunctionBuilder &b, Function &f)
     adds.text(unit.pool.list(bytes));
     const Place at = unit.place_of(f.at);
     std::array<char, 1024> place{};
-    snprintf(place.data(), place.size(), "%s:%u:%u", at.source->path, at.line,
-             at.column);
+    snprintf(place.data(), place.size(), "%s:%u:%u",
+             unit.path_in_program(*at.source), at.line, at.column);
     bytes.clear();
     for (size_t i = 0; place[i]; i++)
         bytes.push_back(static_cast<uint8_t>(place[i]));
@@ -1235,6 +1264,19 @@ void CrateLowering::verify_unsplit(vir::Function &built, Location at)
     free(found.p);
 }
 
+/* what the function of a definition, a closure or a destructor checks */
+uint32_t CrateLowering::checks_in(const Type *of)
+{
+    if (of && of->is(Type::Kind::Closure))
+        of = of->closure->in;
+    if (!of || !of->is(Type::Kind::Definition))
+        return 0;
+    const Function &f = *of->function;
+    if (f.returns_opaque() && !is_made_where_used(*of))
+        return f.module->root()->checks;
+    return of->checks;
+}
+
 void CrateLowering::lower_body(Type *of, Symbol symbol, Role role,
                                const SignatureTypes &types, Location at,
                                vir::CoroutineFrame *frame)
@@ -1252,6 +1294,8 @@ void CrateLowering::lower_body(Type *of, Symbol symbol, Role role,
     /* (a body is lowered in the middle of another) */
     const bool outer = program.meets_packed;
     program.meets_packed = false;
+    const uint32_t outer_checks = checks;
+    checks = checks_in(of);
     FunctionLowering lowering(*this, of, b);
     switch (role) {
     case Role::Function:
@@ -1284,6 +1328,7 @@ void CrateLowering::lower_body(Type *of, Symbol symbol, Role role,
     }
     lowering.finish_unwinding();
     program.meets_packed = outer;
+    checks = outer_checks;
     const bool is_whole = b.finish();
     if (is_whole && frame && object.verifies())
         verify_unsplit(built, at);

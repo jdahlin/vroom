@@ -140,6 +140,7 @@ struct Attributes {
     /* #[rustc_deprecated_safe_2024]: unsafe since then */
     bool was_safe = false;
     bool inherits_overflow = false;
+    bool is_inline = false;
     bool is_main = false;     /* #[rustc_main] */
     List<Path *> defines;     /* #[define_opaque(...)] */
     bool no_prelude = false;  /* #[no_implicit_prelude] */

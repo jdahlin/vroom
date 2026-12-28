@@ -9,6 +9,8 @@
 
 #include <stddef.h>
 
+#include <array>
+#include <optional>
 #include <string_view>
 #include <stdint.h>
 
@@ -29,6 +31,7 @@ enum class ExternalOption : char {
     Path = 'p',      /* --extern NAME=FILE */
     Edition = 'e',   /* --extern-edition NAME=EDITION */
     Condition = 'c', /* --extern-cfg NAME=SPEC */
+    Option = 'o',    /* --extern-option NAME=OPTION */
 };
 
 /* ... and one of CompileOptions::levels */
@@ -40,6 +43,54 @@ enum class LevelOption : char {
     Always = 'o',  /* --force-warn LINT: whatever else is said */
     Highest = 'c', /* --cap-lints LEVEL */
 };
+
+/* what a crate's functions check as they run */
+struct Checks {
+    bool has_debug_assertions = false; /* cfg!(debug_assertions) */
+    bool overflow = false;             /* arithmetic that overflows panics */
+    bool contracts = false;            /* requires and ensures */
+    bool misuse = false;               /* cfg!(ub_checks) */
+    bool operator==(const Checks &) const = default;
+};
+
+/* ... as options say it, each `on` or `off`; what is not said is by another */
+struct SaidChecks {
+    std::optional<bool> debug_assertions, overflow, contracts, misuse;
+};
+
+/* what follows -Cname or -Zname; none: it is neither */
+constexpr std::optional<bool> on_or_off(std::string_view text)
+{
+    if (text.empty() || text == "=on" || text == "=yes" || text == "=true" ||
+        text == "=y")
+        return true;
+    if (text == "=off" || text == "=no" || text == "=false" || text == "=n")
+        return false;
+    return std::nullopt;
+}
+
+/* one of the options of SaidChecks; false: it is none, or has another value */
+constexpr bool read_check(std::string_view option, SaidChecks &out)
+{
+    struct Row {
+        std::string_view name;
+        std::optional<bool> SaidChecks::*said;
+    };
+    constexpr std::array<Row, 4> rows{{
+        {.name = "-Cdebug-assertions", .said = &SaidChecks::debug_assertions},
+        {.name = "-Coverflow-checks", .said = &SaidChecks::overflow},
+        {.name = "-Zcontract-checks", .said = &SaidChecks::contracts},
+        {.name = "-Zub-checks", .said = &SaidChecks::misuse},
+    }};
+    for (const Row &row : rows) {
+        if (!option.starts_with(row.name))
+            continue;
+        option.remove_prefix(row.name.size());
+        out.*row.said = on_or_off(option);
+        return (out.*row.said).has_value();
+    }
+    return false;
+}
 
 /* what {:?} writes: all, a derived one's names alone, or nothing */
 enum class DebugFormat : uint8_t { Full, Shallow, None };
@@ -75,10 +126,10 @@ struct CompileOptions {
     /* --test: a program that runs the crate's #[test] functions */
     bool is_test = false;
     bool panic_aborts = false; /* -Cpanic=abort */
-    /* cfg!(debug_assertions), and whether arithmetic panics on overflow */
-    bool has_debug_assertions = false, checks_overflow = false;
-    bool checks_contracts = false; /* requires and ensures */
-    bool has_ub_checks = false;    /* cfg!(ub_checks) */
+    Checks checks;
+    /* --remap-path-prefix and --remap-path-scope: each as it is written, and a
+       NUL */
+    std::string_view paths;
     DebugFormat debug_format = DebugFormat::Full;
     bool is_msvc = false; /* cfg(target_env = "msvc") */
     /* who takes the messages; null: they are written to errfd */

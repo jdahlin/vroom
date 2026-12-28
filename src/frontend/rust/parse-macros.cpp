@@ -1205,8 +1205,10 @@ bool Parser::included_file(uint32_t &file, bool is_raw)
     if (Unit::is_absolute({said, name->text.count}))
         length = 0;
     const char *path = unit.pool.text(of, length, said, name->text.count, "");
-    if (unit.load(path, file, is_raw))
+    if (unit.load(path, file, is_raw)) {
+        unit.sources[file].crate = scope->root();
         return true;
+    }
     unit.error(where, nullptr, "couldn't read `%s`: %s", path, strerror(errno));
     stop();
     return false;

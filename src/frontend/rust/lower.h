@@ -67,6 +67,10 @@ class CrateLowering
     Symbol called_symbol(Type *definition);
     /* the memory of core's Location for a place of the program */
     Symbol location_symbol(Location at);
+    Type *with_checks(Type *definition) const;
+    static uint32_t checks_in(const Type *of);
+    /* what the function that is being lowered checks (Unit::checks) */
+    uint32_t checks = 0;
     /* of the C library */
     Symbol c_function(const char *name);
     Symbol static_symbol(Constant &c);
@@ -433,8 +437,9 @@ class FunctionLowering
                      FunctionBuilder &builder)
         : crate(of), program(of.program), unit(of.program.unit),
           types(of.program.types), instance(definition), self(of.next_body()),
-          b(builder), checks_overflow(may_overflow(definition) ||
-                                      is_of_constant(definition))
+          b(builder), checks(unit.checks[of.checks]),
+          checks_overflow(may_overflow(definition) ||
+                          is_of_constant(definition))
     {
         unwinds = unit.unwinds;
     }
@@ -445,9 +450,11 @@ class FunctionLowering
         const Function *f = nullptr;
         if (definition && definition->is(Type::Kind::Definition))
             f = definition->function;
-        return unit.checks_overflow &&
-               (!f || !f->module->in_core || !unit.has_newer_library ||
-                f->inherits_overflow);
+        if (!checks.overflow || !f || f->inherits_overflow)
+            return checks.overflow;
+        if (f->module->in_core && unit.has_newer_library)
+            return false;
+        return unit.checks_of(*f->module).overflow;
     }
     /* whether it checks the raw pointers it dereferences, and the enums it
        transmutes something to, as rustc does with -Zub-checks: the library's
@@ -457,7 +464,7 @@ class FunctionLowering
         const Function *f = nullptr;
         if (definition && definition->is(Type::Kind::Definition))
             f = definition->function;
-        return unit.has_ub_checks && unit.has_newer_library && unit.standard &&
+        return checks.misuse && unit.has_newer_library && unit.standard &&
                (!f || !f->module->in_core) && !is_of_constant(definition);
     }
     /* what a place is reached for */
@@ -946,6 +953,7 @@ class FunctionLowering
     /* which of the bodies made this is: a local's slot is one's */
     uint32_t self;
     FunctionBuilder &b;
+    const Checks &checks; /* what its crate's functions check */
     bool checks_overflow;
     /* it runs, or may run, as a constant is evaluated: no destructor does
        then */

@@ -331,7 +331,71 @@ struct External {
     Name name;
     const char *path = nullptr;
     Module *root = nullptr;
+    SaidChecks checks;
 };
+
+/* --remap-path-prefix=FROM=TO and --remap-path-scope=SCOPES; what is wrong with
+   it, or null */
+static const char *read_path_option(Unit &unit, std::string_view text,
+                                    Module &root)
+{
+    constexpr std::string_view prefix = "--remap-path-prefix=",
+                               scope = "--remap-path-scope=";
+    if (text.starts_with(prefix)) {
+        text.remove_prefix(prefix.size());
+        const size_t end = text.rfind('=');
+        if (end == std::string_view::npos)
+            return "--remap-path-prefix must contain '=' between FROM and TO";
+        OwnedArray<Remapping> all;
+        for (const Remapping &r : root.remappings)
+            all.push_back(r);
+        all.push_back(
+            {.from = text.substr(0, end), .to = text.substr(end + 1)});
+        root.remappings = unit.pool.list(all);
+        return nullptr;
+    }
+    if (!text.starts_with(scope))
+        return "expected `NAME=OPTION`, one that a crate may have of its own";
+    text.remove_prefix(scope.size());
+    root.remaps_messages = root.remaps_program = false;
+    while (!text.empty()) {
+        const size_t end = std::min(text.find(','), text.size());
+        const std::string_view name = text.substr(0, end);
+        text.remove_prefix(end);
+        if (!text.empty())
+            text.remove_prefix(1);
+        const bool is_all = name == "all";
+        if (is_all || name == "macro" || name == "object")
+            root.remaps_program = true;
+        if (is_all || name == "diagnostics")
+            root.remaps_messages = true;
+        if (!is_all && name != "macro" && name != "object" &&
+            name != "diagnostics" && name != "documentation" &&
+            name != "debuginfo" && name != "coverage")
+            return "argument for `--remap-path-scope` must be a comma "
+                   "separated list of scopes: `macro`, `diagnostics`, "
+                   "`documentation`, `debuginfo`, `coverage`, `object`, `all`";
+    }
+    return nullptr;
+}
+
+/* what the program's functions check, but for what the crate's options say */
+static void use_checks(Unit &unit, const SaidChecks &said, Module &root)
+{
+    Checks own = unit.checks[0];
+    if (said.debug_assertions)
+        own.has_debug_assertions = own.overflow = own.misuse =
+            *said.debug_assertions;
+    own.overflow = said.overflow.value_or(own.overflow);
+    own.contracts = said.contracts.value_or(own.contracts);
+    own.misuse = said.misuse.value_or(own.misuse);
+    root.checks = 0;
+    while (root.checks < unit.checks.size() &&
+           !(unit.checks[root.checks] == own))
+        root.checks++;
+    if (root.checks == unit.checks.size())
+        unit.checks.push_back(own);
+}
 
 bool is_crate_name(std::string_view text)
 {
@@ -456,6 +520,12 @@ static bool find_externals(Unit &unit, const CompileOptions &options,
             read_condition(unit, value, conditions);
             known->root->conditions = unit.pool.list(conditions);
             break;
+        case ExternalOption::Option:
+            if (!known)
+                problem = "no `--extern` before it names the crate";
+            else if (!read_check(value, known->checks))
+                problem = read_path_option(unit, value, *known->root);
+            break;
         }
         if (problem) {
             unit.say("invalid `--extern` argument: `%.*s` (%s)",
@@ -463,6 +533,8 @@ static bool find_externals(Unit &unit, const CompileOptions &options,
             unit.errors++;
         }
     }
+    for (const External &e : found)
+        use_checks(unit, e.checks, *e.root);
     return !unit.errors;
 }
 
@@ -491,6 +563,12 @@ static bool read_crates(Unit &unit, const CompileOptions &options)
     unit.root = unit.pool.make<Module>();
     unit.root->edition = options.edition;
     unit.root->order = std::numeric_limits<uint32_t>::max();
+    for (std::string_view rest = options.paths; !rest.empty();)
+        if (const char *problem =
+                read_path_option(unit, next_text(rest), *unit.root)) {
+            dprintf(options.errfd, "error: %s\n", problem);
+            return false;
+        }
     OwnedArray<External> externals;
     if (!read_conditions(unit, options.configuration) ||
         !find_externals(unit, options, externals))
@@ -609,10 +687,7 @@ int compile(const CompileOptions &options, pp::Context *p,
     unit.is_macros = options.is_macros;
     unit.is_test = options.is_test;
     unit.is_built = code->emit != 0;
-    unit.has_debug_assertions = options.has_debug_assertions;
-    unit.checks_overflow = options.checks_overflow;
-    unit.checks_contracts = options.checks_contracts;
-    unit.has_ub_checks = options.has_ub_checks;
+    unit.checks.push_back(options.checks);
     unit.debug_format = options.debug_format;
     unit.messages = options.messages;
     unit.errfd = options.errfd;

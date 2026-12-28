@@ -104,6 +104,7 @@ uint64_t TypeTable::Interned::hashed() const
             (uint64_t{t.convention.is_variadic} << 13) +
             (uint64_t{t.convention.is_unwinding} << 14));
     hash = common::hash_combine(hash, t.length);
+    hash = common::hash_combine(hash, t.checks);
     hash = common::hash_combine(hash, address_of(t.element));
     hash = common::hash_combine(hash, address_of(t.adt));
     hash = common::hash_combine(hash, address_of(t.function));
@@ -133,7 +134,8 @@ static bool same_outside(const Type &a, const Type &b)
            a.convention == b.convention && a.length == b.length &&
            a.adt == b.adt && a.function == b.function &&
            a.closure == b.closure && a.trait == b.trait &&
-           a.arguments.count == b.arguments.count && same_autos(a, b);
+           a.checks == b.checks && a.arguments.count == b.arguments.count &&
+           same_autos(a, b);
 }
 
 bool TypeTable::Interned::operator==(const Interned &other) const
@@ -293,6 +295,14 @@ Type *TypeTable::definition(Function *of, List<Type *> arguments)
     return make({.kind = Type::Kind::Definition,
                  .arguments = arguments,
                  .function = of});
+}
+
+Type *TypeTable::with_checks(const Type &definition, uint32_t checks)
+{
+    return make({.kind = Type::Kind::Definition,
+                 .checks = checks,
+                 .arguments = definition.arguments,
+                 .function = definition.function});
 }
 
 Type *TypeTable::closure(const ClosureType &of)
@@ -877,7 +887,7 @@ void TypeTable::write_closure(const Type &t, OwnedArray<char> &out)
     std::array<char, 32> at{};
     snprintf(at.data(), at.size(), ":%u:%u}", place.line, place.column);
     write(out, "{closure@");
-    write(out, place.source->path);
+    write(out, unit.path_in_message(*place.source));
     write(out, at.data());
 }
 

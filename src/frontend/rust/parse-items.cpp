@@ -1222,6 +1222,7 @@ void Parser::attribute(Attributes &given)
             unit.is_named(name, "rustc_layout_scalar_valid_range_start");
         given.is_promotable =
             given.is_promotable || unit.is_named(name, "rustc_promotable");
+        given.is_inline = given.is_inline || unit.is_named(name, "inline");
         is_coroutine_next =
             is_coroutine_next || unit.is_named(name, "coroutine");
         const bool in_core = scope->in_core || scope->root()->has_own_core;
@@ -1606,13 +1607,14 @@ bool Parser::configuration()
         return holds;
     }
     if (!at(TokenKind::LeftParenthesis)) {
+        const Checks &checks = unit.checks_of(*scope);
         if (unit.is_named(name, "debug_assertions"))
-            return unit.has_debug_assertions &&
+            return checks.has_debug_assertions &&
                    (!scope->in_core || !unit.has_newer_library);
         if (unit.is_named(name, "overflow_checks"))
-            return unit.checks_overflow;
+            return checks.overflow;
         if (unit.is_named(name, "ub_checks") && !scope->in_core)
-            return unit.has_ub_checks;
+            return checks.misuse;
         if (unit.is_named(name, "unix"))
             return target_has(unit, unit.intern("target_family"), "unix",
                               false);
@@ -2595,7 +2597,7 @@ Function *Parser::function(bool in_block)
     }
     f->body = unit.pool.make<Block>();
     UnreadBody later{.into = f->body, .function = f};
-    if (unit.checks_contracts &&
+    if (unit.checks_of(*scope).contracts &&
         (contract[0].is_there || contract[1].is_there)) {
         auto *kept = unit.pool.make<Contract>();
         *kept = contract;
@@ -3535,6 +3537,7 @@ void Parser::file_module(Module *m, const Attributes &given)
             unit.error(m->at, nullptr, "circular modules: %s", path);
             return;
         }
+    unit.sources[loaded].crate = scope->root();
     Parser file(unit, bodies, loaded, m, this);
     file.textual = textual;
     file.nested = nested;
@@ -3919,6 +3922,7 @@ void Parser::trait_members(Trait *t, Members &out)
         f->placement = given.placement;
         f->was_safe = given.was_safe;
         f->inherits_overflow = given.inherits_overflow;
+        f->is_inline = given.is_inline;
         if (given.is_main)
             unit.main = f;
         f->is_internal = given.is_internal;
@@ -4180,6 +4184,7 @@ void Parser::implementation_members(Impl *i, Members &out)
         f->placement = given.placement;
         f->was_safe = given.was_safe;
         f->inherits_overflow = given.inherits_overflow;
+        f->is_inline = given.is_inline;
         if (given.is_main)
             unit.main = f;
         f->is_internal = given.is_internal;
@@ -4483,6 +4488,7 @@ void Parser::known_item(const Attributes &given)
         f->placement = given.placement;
         f->was_safe = given.was_safe;
         f->inherits_overflow = given.inherits_overflow;
+        f->is_inline = given.is_inline;
         if (given.is_main)
             unit.main = f;
         defined_by(given, f, nullptr);
@@ -4827,6 +4833,7 @@ void parse_crate(Unit &unit, uint32_t source, Module *root)
     OwnedArray<UnreadBody> bodies;
     Parser file(unit, bodies, source, root, nullptr);
     file.beside = file.inside = directory_of(unit, unit.sources[source].path);
+    unit.sources[source].crate = root;
     file.file();
     if (file.has_failed())
         unit.is_cut = true;

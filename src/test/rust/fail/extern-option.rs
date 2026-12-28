@@ -1,2 +1,2 @@
-/* rust-fail-flags: --extern a-b=crates/keeper.rs --extern keeper=libkeeper.rlib --extern keeper=crates/keeper.rs --extern keeper=crates/keeper.rs --extern-cfg other=open */
+/* rust-fail-flags: --extern a-b=crates/keeper.rs --extern keeper=libkeeper.rlib --extern keeper=crates/keeper.rs --extern keeper=crates/keeper.rs --extern-cfg other=open --extern-option other=-Coverflow-checks=on --extern-option keeper=-Copt-level=2 --extern-option keeper=-Coverflow-checks=maybe --extern-option keeper=--remap-path-prefix=here --extern-option keeper=--remap-path-scope=macro,all,places */
 fn main() {}

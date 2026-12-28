@@ -415,7 +415,7 @@ Expression *Parser::token_macro(Name macro, TokenKind end, Expression *call)
     if (unit.is_named(macro, "file")) {
         call->kind = Expression::Kind::String;
         OwnedArray<uint8_t> text;
-        for (const char *c = place.source->path; *c; c++)
+        for (const char *c = unit.path_in_program(*place.source); *c; c++)
             text.push_back(static_cast<uint8_t>(*c));
         call->text = unit.pool.list(text);
     } else {

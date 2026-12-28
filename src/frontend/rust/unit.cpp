@@ -62,6 +62,51 @@ bool Unit::is_named(Name name, const char *text) const
 
 /* ---- source texts ---- */
 
+/* the last that the path begins with, by whole names */
+static const char *remapped(Unit &unit, const SourceText &of)
+{
+    const std::string_view path = of.path;
+    const List<Remapping> &all = of.crate->remappings;
+    for (uint32_t i = all.count; i-- > 0;) {
+        const Remapping &one = all[i];
+        std::string_view rest = path;
+        if (!path.starts_with(one.from))
+            continue;
+        rest.remove_prefix(one.from.size());
+        /* (what is absolute is behind nothing) */
+        if (one.from.empty() && path.starts_with('/'))
+            return of.path;
+        const bool is_whole = one.from.empty() || one.from.ends_with('/') ||
+                              rest.empty() || rest.starts_with('/');
+        if (!is_whole)
+            continue;
+        while (rest.starts_with('/'))
+            rest.remove_prefix(1);
+        const char *between = "/";
+        if (one.to.empty() || one.to.ends_with('/') || rest.empty())
+            between = "";
+        return unit.pool.text(unit.pool.text(one.to.data(), one.to.size(),
+                                             between, strlen(between), ""),
+                              one.to.size() + strlen(between), rest.data(),
+                              rest.size(), "");
+    }
+    return of.path;
+}
+
+const char *Unit::path_in_program(const SourceText &of)
+{
+    if (!of.crate || !of.crate->remaps_program)
+        return of.path;
+    return remapped(*this, of);
+}
+
+const char *Unit::path_in_message(const SourceText &of)
+{
+    if (!of.crate || !of.crate->remaps_messages)
+        return of.path;
+    return remapped(*this, of);
+}
+
 uint32_t Unit::add_source(const char *path, const char *text, size_t length)
 {
     uint32_t base = 0;
@@ -267,7 +312,7 @@ static void tell(const Unit &unit, common::MessageLevel level,
                             {.level = level,
                              .id = id,
                              .text = text,
-                             .path = place.source->path,
+                             .path = path_in_message(*place.source),
                              .line = place.line,
                              .column = place.column,
                              .source_line = source_line(place)});
@@ -278,8 +323,8 @@ static void tell(const Unit &unit, common::MessageLevel level,
         kind = "note";
     else if (level == common::MessageLevel::Warning)
         kind = "warning";
-    dprintf(unit.errfd, "%s:%u:%u: %s: %.*s\n", place.source->path, place.line,
-            place.column, kind, static_cast<int>(text.size()), text.data());
+    dprintf(unit.errfd, "%s:%u:%u: %s: %.*s\n",
+            path_in_message(*place.source), place.line, place.column, kind, static_cast<int>(text.size()), text.data());
     show_line(unit.errfd, place);
 }
 

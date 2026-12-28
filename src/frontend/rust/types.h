@@ -273,6 +273,9 @@ struct Type {
     static constexpr uint32_t most_parts = 1u << 30;
     static constexpr uint8_t wide_bits = 128;
     uint32_t parts = 1;
+    /* a definition's, if it is an instance that is made: what it checks, one
+       of Unit::checks (CrateLowering::with_checks) */
+    uint32_t checks = 0;
     uint64_t length = 0;
     Type *element = nullptr;
     List<Type *> arguments;
@@ -416,6 +419,8 @@ class TypeTable
     Type *function(List<Type *> parameters, Type *result,
                    Convention convention);
     Type *definition(Function *of, List<Type *> arguments);
+    /* the instance that checks what Unit::checks has there */
+    Type *with_checks(const Type &definition, uint32_t checks);
     Type *closure(const ClosureType &of);
     /* (autos in any order) */
     Type *object(const Trait *of, List<Type *> arguments,
