@@ -81,8 +81,10 @@ inline void vregion_truncate(common::Region *r, size_t used)
     r->used = used;
 }
 #else
-/* the plain store: an inline function changes the code clang makes around it */
-#define vregion_truncate(r, u) ((void)((r)->used = (u)))
+inline void vregion_truncate(common::Region *r, size_t used)
+{
+    r->used = used;
+}
 #endif
 
 /* the whole reservation addressable again, before it is unmapped or handed back */
@@ -94,7 +96,9 @@ inline void vregion_unpoison(common::Region *r)
     r->poisoned = 0;
 }
 #else
-#define vregion_unpoison(r) ((void)(r))
+inline void vregion_unpoison(common::Region *)
+{
+}
 #endif
 
 /* the n bytes at offset u (aligned, u + n <= cap checked by the caller) */

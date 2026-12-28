@@ -20,13 +20,21 @@
  * by its ".weak.NAME.default[.UNIQUE]" definition; then one .file symbol per .file name.  The header's
  * time stamp is 0.  Names longer than 8 are in the string table, tail-merged as StringTableBuilder does.
  */
+module;
+
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
 #include "common/literal.h"
-#include "../../obj/objimpl.h"
-#include "platform/win/coff-format.h"
-#include "common/leb128.h"
-#include "common/string-table.h"
-#include "common/span.h"
+#include "obj/obj.h"
+
+module obj;
+
+import :internal;
+
+extern "C++" {
 
 namespace obj
 {
@@ -34,7 +42,8 @@ namespace obj
 enum { CoffEntrySection, CoffEntrySymbol, CoffEntryWeakDefault, CoffEntryFile };
 #define COFF_RELOC_SECTION                                                     \
     0x80000000u /* CoffRelocation.target: a section's symbol */
-constexpr auto COFF_SECTIONS_MAX = 65279; /* beyond: /bigobj, not written */
+static constexpr auto COFF_SECTIONS_MAX =
+    65279; /* beyond: /bigobj, not written */
 
 struct CoffRelocation {
     uint32_t offset, target;
@@ -76,9 +85,9 @@ struct CoffOut {
         nullptr; /* per ElfSym: a section's COMDAT symbol (in the table even when temporary) */
 };
 
-/* ---- the per-object state (objimpl.h) ---- */
+/* ---- the per-object state (obj/internal.cppm) ---- */
 
-VPRIV obj::CoffState *coff_state(obj::ElfObj *o)
+obj::CoffState *coff_state(obj::ElfObj *o)
 {
     if (!o->coff) {
         o->coff = static_cast<obj::CoffState *>(
@@ -93,7 +102,7 @@ VPRIV obj::CoffState *coff_state(obj::ElfObj *o)
     return o->coff;
 }
 
-VPRIV uint32_t coff_fragment_latest(obj::ElfObj *o, uint32_t sec)
+uint32_t coff_fragment_latest(obj::ElfObj *o, uint32_t sec)
 {
     uint32_t f = sec;
     while (obj::elf_frag(o, f)->cont)
@@ -101,7 +110,7 @@ VPRIV uint32_t coff_fragment_latest(obj::ElfObj *o, uint32_t sec)
     return f;
 }
 
-VPRIV uint32_t coff_label_here(obj::ElfObj *o, uint32_t frag)
+uint32_t coff_label_here(obj::ElfObj *o, uint32_t frag)
 {
     uint32_t y = obj::elf_sym_anon(o, "", 0);
     obj::elf_symp(o, y)->flags |= obj::EsymTemp;
@@ -922,3 +931,5 @@ void coff_emit(obj::ElfObj *o, uint8_t *b)
 }
 
 } // namespace obj
+
+} // extern "C++"

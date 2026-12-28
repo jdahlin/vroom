@@ -82,7 +82,7 @@ constexpr uint64_t hash_combine(uint64_t seed, uint64_t word)
 }
 
 /* 64-bit FNV-1a: one byte, and n of them after what seed is the hash of */
-constexpr uint64_t fnv1a_seed = 1469598103934665603ull;
+inline constexpr uint64_t fnv1a_seed = 1469598103934665603ull;
 constexpr uint64_t hash_fnv1a_byte(uint64_t seed, uint8_t byte)
 {
     return (seed ^ byte) * 1099511628211ull;

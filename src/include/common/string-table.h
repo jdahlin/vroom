@@ -82,7 +82,7 @@ inline bool string_tail_before(const StringTailEntry &a,
 }
 
 /* from this many strings on the keys are sorted a byte at a time */
-constexpr uint32_t string_table_radix_from = 256;
+inline constexpr uint32_t string_table_radix_from = 256;
 
 /* sorts entries by key, descending; *spare is as long, for the passes */
 inline void string_tail_radix_sort(vector<StringTailEntry> *entries,

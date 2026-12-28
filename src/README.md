@@ -102,7 +102,7 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   `arch/<cpu>/as/parse.cpp`, `as_SRC`).
 - `obj/`: the in-memory object (`obj.h`: sections, frags, symbols, fixups)
   and its layout; with `arch/<cpu>/obj/fixup.cpp` and `platform/linux/elf.cpp`
-  one module (`obj_SRC`, internal header `objimpl.h`).
+  one module (`obj_SRC`, a C++ module: `obj.cppm`, and `internal.cppm` for its own files).
 - `vir/inline.cpp` (`include/vir/inline.h`): inlining on VIR, today of the
   directly built C++ functions (doc/PLAN-vir-inline.md).
 - `vir/`: VIR, the SSA IR every level goes through (doc/SPEC-vir.md; one module `vir_SRC`): `vir.h` the public format
