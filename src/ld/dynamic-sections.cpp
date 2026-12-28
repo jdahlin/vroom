@@ -2,6 +2,7 @@
 
 #include "common/literal.h"
 #include "ld-internal.h"
+#include <string_view>
 #include "common/span.h"
 
 namespace ld
@@ -141,6 +142,25 @@ static void object_versions_assign(ld::Context *ctx, const ld::Object *o,
     }
 }
 
+/* --exclude-libs: an archive's file name, or ALL, is in one of the lists, whose
+   names a comma or a colon ends */
+static bool archive_is_excluded(ld::Context *ctx, const char *archive)
+{
+    const char *slash = strrchr(archive, '/');
+    std::string_view file(archive);
+    if (slash)
+        file = slash + 1;
+    for (std::string_view list : ctx->options.excluded_archives)
+        while (!list.empty()) {
+            size_t length = std::min(list.find_first_of(",:"), list.size());
+            std::string_view name = list.substr(0, length);
+            if (name == file || name == "ALL")
+                return true;
+            list.remove_prefix(std::min(length + 1, list.size()));
+        }
+    return false;
+}
+
 VPRIV void symbol_versions_assign(ld::Context *ctx)
 {
     ld::PatternSubject subject{};
@@ -158,6 +178,16 @@ VPRIV void symbol_versions_assign(ld::Context *ctx)
         if (o->versioned)
             ld::object_versions_assign(ctx, o, &subject);
     ld::pattern_subject_free(&subject);
+    if (ctx->options.excluded_archives.empty())
+        return;
+    for (uint32_t g : ctx->symbols.order) {
+        ld::GlobalSymbol *s = &ctx->symbols.globals[g];
+        if (s->state != ld::LdSymbolStateObject)
+            continue;
+        const char *archive = ctx->inputs.objects[s->object]->archive;
+        if (archive && ld::archive_is_excluded(ctx, archive))
+            s->version = 0;
+    }
 }
 
 VPRIV bool input_section_is_live(ld::Context *ctx, uint32_t isec)

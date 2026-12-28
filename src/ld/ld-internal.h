@@ -95,6 +95,8 @@ struct Options {
     ld::Vector<const char *> dynamic_lists;   /* --dynamic-list, in order */
     /* --export-dynamic-symbol, in order: a glob each */
     ld::Vector<const char *> dynamic_symbols;
+    /* --exclude-libs: lists of archives, whose definitions are not exported */
+    ld::Vector<const char *> excluded_archives;
     /* --sysroot: where the absolute names of a script below it are */
     const char *sysroot;
     const char *soname;
@@ -130,7 +132,8 @@ struct Options {
 
 /* ---- the inputs: objects, input sections, merge inputs and merge sets, all addressed by index ---- */
 struct Object {
-    const char *path; /* for diagnostics */
+    const char *path;    /* for diagnostics */
+    const char *archive; /* it is a member of, or null */
     const uint8_t *file_bytes;
     size_t size;
     const ld::ElfSectionHeader *section_headers;
@@ -277,6 +280,7 @@ struct MergeSection {
 /* an archive member or object waiting to be loaded (input-mapping.c) */
 struct PendingMember {
     const char *path;
+    const char *archive; /* it is a member of, or null */
     const uint8_t *file_bytes;
     size_t size;
 };

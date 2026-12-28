@@ -114,6 +114,10 @@ dyn-archive-object-weak-library-strong|dyn|-pie --gc-sections dyn/start.o dyn/we
 dyn-archive-library-weak-library-strong|dyn|-pie dyn/start.o dyn/librefweak.so dyn/libref.so dyn/libarref.a
 dyn-archive-library-strong-library-weak|dyn|-pie dyn/start.o dyn/libref.so dyn/librefweak.so dyn/libarref.a
 dyn-archive-definitions-first|dyn|-pie -E dyn/start.o dyn/libpair.a dyn/pair.o
+dyn-exclude-libs-none|dyn|-pie -E --whole-archive dyn/libpair.a dyn/start.o --exclude-libs=other.a
+dyn-exclude-libs-all|dyn|-pie -E --whole-archive dyn/libpair.a dyn/start.o --exclude-libs ALL
+dyn-exclude-libs-named|dyn|-pie -E --whole-archive dyn/libpair.a dyn/start.o --exclude-libs other.a:libpair.a
+dyn-exclude-libs-single-dash|dyn|-pie -E --whole-archive dyn/libpair.a dyn/start.o -exclude-libs=libpair.a,other.a
 dyn-hidden-reference-library|dyn|-pie dyn/start.o dyn/hiddenref.o dyn/lib.so
 dyn-hidden-reference-archive-first|dyn|-pie dyn/start.o dyn/libdef.a dyn/lib.so dyn/hiddenref.o
 dyn-hidden-reference-library-then-archive|dyn|-pie dyn/start.o dyn/hiddenref.o dyn/lib.so dyn/libdef.a

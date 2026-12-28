@@ -332,6 +332,11 @@ VPRIV bool arguments_parse(ld::Context *ctx, int argc, char **argv)
             path_append(ctx->options.dynamic_lists, v);
             continue;
         }
+        if ((v = LD_ARGUMENT_VALUE("--exclude-libs")) ||
+            (v = LD_ARGUMENT_VALUE("-exclude-libs"))) {
+            path_append(ctx->options.excluded_archives, v);
+            continue;
+        }
         if ((v = LD_ARGUMENT_VALUE("--export-dynamic-symbol"))) {
             path_append(ctx->options.dynamic_symbols, v);
             continue;
