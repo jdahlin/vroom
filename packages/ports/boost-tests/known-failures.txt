@@ -6,6 +6,8 @@
 libs/mpl/test/issue_69
 libs/numeric/conversion/test/converter_test
 libs/numeric/conversion/test/traits_test
+libs/spirit/test/lex/lex_id_type_enum
+libs/spirit/test/lex/lex_regression_wide
 libs/type_traits/test/make_signed_test
 libs/type_traits/test/make_unsigned_test
 # clang refuses them too: term<T>{x} is ambiguous among the constructors of yap's expression at C++20
@@ -14,6 +16,10 @@ libs/yap/test/if_else
 libs/yap/test/reference_returns
 libs/yap/test/user_expression_transform_1
 libs/yap/test/user_expression_transform_2
+# clang refuses it too: a value where checked_attr_parser takes a type
+libs/spirit/test/x3/x3_attribute_type_check
+# undefined with clang too: digamma.hpp calls bernoulli_b2n and does not include bernoulli.hpp
+libs/math/test/test_expint
 # clang refuses it too: tensor.hpp writes inline before template<...>
 libs/numeric/ublas/test/tensor/test_tensor
 # clang stops too: includes boost/timer.hpp, deprecated with an #error
