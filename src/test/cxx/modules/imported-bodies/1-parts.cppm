@@ -44,3 +44,8 @@ export inline int bound_later() { return which(0); }
 // nothing uses this one, and it calls what is defined nowhere
 int nowhere();
 export inline int unused() { return nowhere(); }
+// a use before the definition, by a function whose type its body gives, which does not wait
+struct Early { int value() const; Early(int); int held; };
+export inline auto uses_early(int x) { return Early(x).value(); }
+inline int Early::value() const { return held; }
+inline Early::Early(int x) : held(x + 1) {}

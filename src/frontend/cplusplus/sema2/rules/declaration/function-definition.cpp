@@ -916,6 +916,8 @@ Analysed<Statement> FunctionDefinitionRules::function_body(
         Statement placeholder(new (context) CompoundNode(
             where, ScratchFrame<Statement>(context.scratch)));
         Function(*defined).await_body(context, placeholder);
+        if (context.used_undefined_yet.contains(defined->index()))
+            TemplateRules(context).define_later(*defined, where);
         return placeholder;
     }
     /* (what its other declarations gave it, the definition has) */

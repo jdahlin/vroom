@@ -289,6 +289,9 @@ Checked TemplateRules::use(Function used, Location at)
             define_later(used, at);
         return done;
     }
+    if (context.several_module_units() && !used.body() &&
+        !context.within.unevaluated && !context.nesting.discarded)
+        context.used_undefined_yet.insert(used.index());
     if (used.is_defaulted() && !context.within.unevaluated) {
         /* ([dcl.fct.def.default]/5: a defaulted function is implicitly
            defined when it is odr-used: so are the functions it calls) */

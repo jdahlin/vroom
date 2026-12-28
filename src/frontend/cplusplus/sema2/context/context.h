@@ -2417,6 +2417,9 @@ class Context : public Diagnostics
     /* `function`, of an imported unit, has its body's analysis to come:
        what uses it asks for that (TemplateRules::define_later) */
     bool body_waits(Function function) const;
+    /* what was used before its definition, once there are several units: the
+       use asks for the body when that comes */
+    IndexSet<DeclarationIndex> used_undefined_yet;
     /* [temp.res]/9: "When looking for the declaration of a name used in a
        template definition, the usual lookup rules are used for non-
        dependent names": as they were at the definition.  The body that

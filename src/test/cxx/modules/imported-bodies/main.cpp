@@ -20,5 +20,6 @@ int main() {
     Pair a{1, 2}, b{1, 2};
     if (sum(a) != 3 || product(a) != 2 || !(a == b) || !a) return 10;
     if (bound() != 1 || bound_later() != 2) return 11;
+    if (uses_early(4) != 5) return 12;
     return 0;
 }
