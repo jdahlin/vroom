@@ -192,6 +192,8 @@ class SourceReader
     /* the file, line and column of a place */
     SourcePosition position(Location at) const;
     SourcePosition position(SourceLocation at) const;
+    /* ... whose file's name the program has (__builtin_FILE()) */
+    SourcePosition named_position(Location at) const;
     /* where the #include of the place's file is (0: it was not included) */
     SourceLocation source_location(Location at) const;
     /* [basic.pre]/4: the name an identifier is a use of */

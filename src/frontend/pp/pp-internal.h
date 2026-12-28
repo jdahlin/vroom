@@ -411,6 +411,9 @@ struct PrefixFile {
        it did not push; it has an #include_next */
     uint8_t has_linkage, pops, asks_next;
     uint8_t shown_c_linkage; /* the unit's around it */
+    uint8_t names_path;      /* something of it says what its path is */
+    const char *shown_path;  /* shown: as the unit spells it there */
+    uint8_t other_path;      /* ... and it is or was not `path` */
     uint32_t pushed;         /* how many macros were pushed before it */
 };
 /* a record read a macro: what it was then (null: not defined), and how many
@@ -464,6 +467,8 @@ struct PrefixMacroBefore {
 template <typename T>
 using PermanentVector = common::vector<T, common::RegionAllocator>;
 struct PrefixState {
+    /* a file whose path was named, and is another to the unit; or null */
+    const char *path_misread;
     pp::PermanentVector<pp::PrefixFile> files;
     pp::PermanentVector<pp::PrefixLink> links;
     uint32_t last_file; /* the one found last */

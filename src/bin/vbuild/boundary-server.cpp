@@ -17,6 +17,13 @@
 // then, a file reached otherwise than a unit alone reaches it, or anything
 // printed, and the child's result is not the compile's.
 //
+// A command that names an -include file of its own may be given more behind
+// it.  To the compiler both are files the unit may not include, and the unit
+// begins with an #include of the command's (SharedJob::own_includes): what
+// the command has is then what the unit reaches, as for any other file.  A
+// compile that misses there still has a server of the command's own file
+// (SharedGroup::own).
+//
 // The other half is what vbuild does with a group (SharedCompiles): which
 // compiles are one, starting and ending its server, a job sent and its
 // result read.  A job whose child did not end as the compile alone would
@@ -631,15 +638,28 @@ bool shared_compile_key(const std::vector<std::string> &argv,
                         SharedJob *job)
 {
     *key = cwd;
-    bool includes = false, depends = false, debug = false;
-    for (const std::string &word : argv) {
-        includes = includes || word == "-include";
+    bool depends = false, debug = false, macros_alone = false;
+    std::string own;
+    for (size_t i = 0; i < argv.size(); i++) {
+        const std::string &word = argv[i];
         debug = debug || (word.rfind("-g", 0) == 0 && word != "-g0");
+        macros_alone = macros_alone || word.rfind("-imacros", 0) == 0;
+        if (word != "-include")
+            continue;
+        // (CMake: -Xclang -include -Xclang FILE)
+        if (i + 1 < argv.size() && argv[i + 1] == "-Xclang")
+            i++;
+        if (i + 1 < argv.size())
+            own += "#include \"" + argv[++i] + "\"\n";
     }
-    // (-g: the files an added one reads are in the line table's list)
-    job->added = !includes && !prefix.empty() && !debug;
-    if (job->added)
+    const bool includes = !own.empty();
+    // (-g: the files an added one reads are in the line table's list;
+    // -imacros is read before the -include files, not after)
+    job->added = !prefix.empty() && !debug && !(includes && macros_alone);
+    if (job->added && !includes)
         defines_from(argv, job);
+    if (job->added)
+        job->own_includes = own;
     size_t mains = 0;
     std::string defined, value;
     std::array<char, 4096> target = {};
@@ -848,7 +868,7 @@ SharedResult SharedGroup::ask(const std::string &cwd, const SharedJob &job,
             return SharedResult::NoServer;
         std::string text;
         const std::string definitions =
-            definitions_between(defines, job.defines);
+            definitions_between(defines, job.defines) + job.own_includes;
         for (const std::string *name :
              {&job.main_file, &job.output, &job.depfile, &job.depfile_target,
               &definitions}) {
@@ -987,7 +1007,7 @@ SharedResult SharedGroup::ask(const std::string &cwd, const SharedJob &job,
             r->why = "ended";
     }
     if (child.missed || child.status != 0) {
-        r->tried_cpu_ms = child.cpu_ms;
+        r->tried_cpu_ms += child.cpu_ms;
         // nothing of the child's is the compile's: what it printed, and
         // what it may have written
         r->output.clear();

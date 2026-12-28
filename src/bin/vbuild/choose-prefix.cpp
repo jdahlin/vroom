@@ -56,10 +56,15 @@ struct Include {
     bool angled = false;
 };
 
-// The #include lines of a file that name one; *guarded: it is written to be
-// read once
-std::vector<Include> includes_in(const std::string &path, bool *guarded)
+// How often a file is written to be read.  Behind its guard: it has one, and
+// directives after its end, so a compile that includes it again reads it again
+// (Stockfish's types.h includes tune.h there)
+enum class Reads { EachTime, Once, BehindGuard };
+
+// The #include lines of a file that name one
+std::vector<Include> includes_in(const std::string &path, Reads *reads)
 {
+    int depth = 0; // of #if, while the first directive's is open
     std::vector<Include> found;
     int directives = 0;
     std::ifstream file(path);
@@ -72,9 +77,19 @@ std::vector<Include> includes_in(const std::string &path, bool *guarded)
         if (at == std::string::npos)
             continue;
         directives++;
-        if ((directives == 1 && line.compare(at, 6, "ifndef") == 0) ||
-            line.compare(at, 11, "pragma once") == 0)
-            *guarded = true;
+        if (line.compare(at, 11, "pragma once") == 0)
+            *reads = Reads::Once;
+        if (directives == 1 && line.compare(at, 6, "ifndef") == 0) {
+            *reads = Reads::Once;
+            depth = 1;
+        } else if (depth > 0) {
+            depth += line.compare(at, 2, "if") == 0;
+            depth -= line.compare(at, 5, "endif") == 0;
+            if (depth == 0)
+                depth = -1;
+        } else if (depth < 0) {
+            *reads = Reads::BehindGuard;
+        }
         if (line.compare(at, 7, "include") != 0)
             continue;
         at = line.find_first_not_of(" \t", at + 7);
@@ -135,7 +150,7 @@ class ProjectText
             names.insert(file->library.begin(), file->library.end());
             for (const std::string &path : file->project) {
                 const File &header = read(path);
-                if (header.guarded && !include_line(path).empty())
+                if (header.reads == Reads::Once && !include_line(path).empty())
                     names.insert(path);
                 open.push_back(&header);
             }
@@ -168,10 +183,10 @@ class ProjectText
         return std::string();
     }
 
-    // Whether headers_of's `name`, and all it includes, has one path in the
-    // sources read: a compile that reaches a file by another path than the
-    // prefix has it by does not share
-    bool has_one_path(const std::string &name)
+    // Whether headers_of's `name` includes, itself or through another, a file
+    // that a compile reads again: what the server had of it is then declared
+    // twice, and the compile does not share
+    bool is_read_again(const std::string &name)
     {
         std::set<std::string> seen;
         std::vector<std::string> open = {name};
@@ -180,12 +195,12 @@ class ProjectText
             open.pop_back();
             if (!seen.insert(path).second)
                 continue;
-            if (several_paths.count(path))
-                return false;
             const File &file = read(path);
+            if (file.reads == Reads::BehindGuard)
+                return true;
             open.insert(open.end(), file.project.begin(), file.project.end());
         }
-        return true;
+        return false;
     }
 
   private:
@@ -195,8 +210,7 @@ class ProjectText
     };
     struct File {
         std::vector<std::string> library, project;
-        std::vector<std::string> beside; // of project
-        bool guarded = false;
+        Reads reads = Reads::EachTime;
     };
 
     const File &read(const std::string &path)
@@ -205,17 +219,10 @@ class ProjectText
         File &file = found->second;
         if (!added)
             return file;
-        for (const Include &include : includes_in(path, &file.guarded)) {
+        for (const Include &include : includes_in(path, &file.reads)) {
             std::string to = project_file(include, path);
             if (!to.empty()) {
                 file.project.push_back(to);
-                if (!include.angled &&
-                    exists(path.substr(0, path.rfind('/') + 1) +
-                           include.name)) {
-                    file.beside.push_back(to);
-                    if (several_paths.count(path))
-                        has_several_paths(to);
-                }
             } else if (include.angled)
                 file.library.push_back(include.name);
         }
@@ -249,20 +256,8 @@ class ProjectText
         std::string file = canonicalize_path(path);
         if (file.compare(0, project.size(), project) != 0)
             return std::string();
-        if (auto [met, first] = written_as.emplace(file, written);
-            !first && met->second != written)
-            has_several_paths(file);
+        written_as.emplace(file, written);
         return file;
-    }
-
-    // ... and so has what it includes from beside it
-    void has_several_paths(const std::string &path)
-    {
-        if (!several_paths.insert(path).second)
-            return;
-        if (auto file = files.find(path); file != files.end())
-            for (const std::string &beside : file->second.beside)
-                has_several_paths(beside);
     }
 
     bool exists(const std::string &path)
@@ -279,8 +274,6 @@ class ProjectText
     std::map<std::string, File> files;
     // a project's file: the path the compiler has for it where it is first met
     std::map<std::string, std::string> written_as;
-    // ... and those met by another path too
-    std::set<std::string> several_paths;
     std::map<std::string, bool> known;
 };
 
@@ -471,10 +464,10 @@ std::string choose_prefix(const std::vector<PrefixScan> &scans, int jobs,
             sources_with[name]++;
     }
     for (auto at = sources_with.begin(); at != sources_with.end();)
-        if (text_of.has_one_path(at->first))
-            ++at;
-        else
+        if (text_of.is_read_again(at->first))
             at = sources_with.erase(at);
+        else
+            ++at;
     size_t enough = std::min<size_t>(10, (scans.size() + 1) / 2);
 
     // where the compiles asked reach each header, in what they reach

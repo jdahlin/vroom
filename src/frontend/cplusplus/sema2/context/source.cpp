@@ -103,6 +103,12 @@ SourcePosition SourceReader::position(Location at) const
     return tokens.position(at.token);
 }
 
+SourcePosition SourceReader::named_position(Location at) const
+{
+    tokens.files.prefix_path_read(tokens.location(at.token));
+    return position(at);
+}
+
 SourcePosition SourceReader::position(SourceLocation at) const
 {
     return tokens.files.position(at);

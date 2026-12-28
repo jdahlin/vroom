@@ -207,6 +207,11 @@ bool pragmas_in_effect(const Context *p);
 /* a typedef at `loc` is in a namespace or another scope: when its #ifndef's
    macro is the one another file declares it by, the name is not that one's */
 void prefix_declared_in_scope(const Context *p, uint32_t loc);
+/* the name of the file `loc` is in is made part of the unit (__FILE__).  A
+   file read before the unit has the path the unit reaches it by only until
+   then: prefix_path_misread, null when it is so of each */
+void prefix_path_read(const Context *p, uint32_t loc);
+const char *prefix_path_misread(const Context *p);
 /* the first use of a hidden macro, "" if none */
 const char *prefix_hidden_macro(Context *p);
 /* a macro that a shown file read otherwise than a unit reading the shown

@@ -61,7 +61,10 @@
  *  - macros: each the file reads (MacroUsed, ReachedAfterMacros), and each it
  *    defines that the unit has as another, which is a warning (MacroUsed);
  *    __INCLUDE_LEVEL__ is another in the unit always
- *  - the path (ReachedByOtherPath)
+ *  - the path: another one is told when something names it (__FILE__,
+ *    __builtin_FILE, a closure type's name in __PRETTY_FUNCTION__) or it is
+ *    of another directory, from which the file's own #includes would go on
+ *    (ReachedByOtherPath)
  *  - include guards and #pragma once: a file is the unit's from the first
  *    #include of it on (Reached)
  *  - __COUNTER__, __DATE__, __TIME__, __TIMESTAMP__, __BASE_FILE__: no
@@ -85,8 +88,9 @@ enum class PrefixFact : uint8_t {
        which no macro of the -include files has: the file was read without the
        unit's directive (a macro of theirs is MacroUsed's) */
     ReachedAfterMacros,
-    /* ... by another path than the -include files did: __FILE__, and what the
-       file includes from beside it, are named otherwise */
+    /* ... by another path than the -include files did, and what the file is
+       goes by it: see "around an #include" above.  Told at the compile's end
+       too, of a file named by then */
     ReachedByOtherPath,
     /* ... with something else in effect around the #include than where the
        file was read: see "around an #include" above */

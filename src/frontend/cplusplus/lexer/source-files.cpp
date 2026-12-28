@@ -444,6 +444,12 @@ void SourceFiles::prefix_declared_in_scope(SourceLocation location) const
         pp::prefix_declared_in_scope(&*c_preprocessor, c_location(location));
 }
 
+void SourceFiles::prefix_path_read(SourceLocation location) const
+{
+    if (c_preprocessor)
+        pp::prefix_path_read(&*c_preprocessor, c_location(location));
+}
+
 Optional<const char *> SourceFiles::prefix_file(SourceLocation location) const
 {
     if (!c_preprocessor)

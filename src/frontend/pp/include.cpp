@@ -1055,6 +1055,9 @@ VPRIV void include_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
     }
     if (site && ie)
         std::atomic_store_explicit(site, ie, std::memory_order_release);
+    /* (its path begins as one beside the file does) */
+    if (p->prefix && port::path_is_absolute(buf)) [[unlikely]]
+        pp::prefix_path_read(p, floc);
     pp::file_enter(p, f, path, sd);
 }
 

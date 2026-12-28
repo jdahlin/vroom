@@ -740,6 +740,9 @@ analyse_translation_unit(const CplusplusCompileOptions *o, pp::Context *p,
         else
             lowered = unit;
     }
+    if (o->prefix_watch)
+        if (const char *path = pp::prefix_path_misread(p))
+            reached.tell(cplusplus::PrefixFact::ReachedByOtherPath, path, 0);
     if (analysis.errors() && older_than_cplusplus20(o->edition))
         diag::closing_note_set(
             pp::diagnostics(p),

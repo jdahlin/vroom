@@ -6,6 +6,7 @@
 #include "port/sync.h"
 #include <array>
 #include <bit>
+#include <string_view>
 #include "common/hash-table.h"
 #include "pp-internal.h"
 #include "common/hash.h"
@@ -613,6 +614,97 @@ static void prefix_file_mark(pp::Context *p, uint32_t i, bool hidden)
             pp::prefix_hidden_set(s, s->effects[k - 1].id, hidden);
 }
 
+static void prefix_path_name(pp::PrefixState *s, pp::PrefixFile *file)
+{
+    file->names_path = 1;
+    if (file->other_path)
+        s->path_misread = file->path;
+}
+
+void prefix_path_read(const pp::Context *p, uint32_t loc)
+{
+    const pp::FileEntry *e = pp::location_file_entry(p, loc);
+
+    if (p->prefix && e && e->prefix_file)
+        pp::prefix_path_name(p->prefix, &p->prefix->files[e->prefix_file - 1]);
+}
+
+const char *prefix_path_misread(const pp::Context *p)
+{
+    return p->prefix->path_misread;
+}
+
+static size_t prefix_directory_length(const char *path)
+{
+    const char *last = port::path_last_separator(path);
+
+    if (!last)
+        return 0;
+    return static_cast<size_t>(last - path) + 1;
+}
+
+/* the directory of a path, as what is beside the file is spelled */
+static std::string_view prefix_directory(const char *path)
+{
+    size_t length = pp::prefix_directory_length(path);
+
+    if (!length)
+        return "./";
+    return {path, length};
+}
+
+/* the unit includes the file by `path`, and what the record is goes by its
+   own: the file's text names it, or the last component is another
+   (__FILE_NAME__), or what is beside the one is not beside the other (a
+   symbolic link) */
+static bool prefix_path_matters(pp::PrefixFile &file, const char *path)
+{
+    if (!strcmp(path, file.path))
+        return false;
+    file.other_path = 1;
+    if (file.names_path ||
+        strcmp(path + pp::prefix_directory_length(path),
+               file.path + pp::prefix_directory_length(file.path)) != 0)
+        return true;
+    std::array<port::FileStat, 2> directories;
+    for (size_t i = 0; i < directories.size(); i++) {
+        std::string_view of = pp::prefix_directory(path);
+        if (i)
+            of = pp::prefix_directory(file.path);
+        std::array<char, 4096> name;
+        if (of.size() >= name.size())
+            return true;
+        memcpy(name.data(), of.data(), of.size());
+        name[of.size()] = 0;
+        if (port::path_stat(name.data(), &directories[i]) != 0)
+            return true;
+    }
+    return directories[0].st_dev != directories[1].st_dev ||
+           directories[0].st_ino != directories[1].st_ino;
+}
+
+/* the path of what record `from` included, as a unit that has that file by
+   the path it is shown by spells it: another when it was found beside it */
+static const char *prefix_link_path(pp::Context *p, const pp::PrefixFile &from,
+                                    const pp::PrefixLink &link)
+{
+    std::string_view beside = pp::prefix_directory(from.path);
+    std::string_view shown = pp::prefix_directory(from.shown_path);
+
+    if (link.item == pp::prefix_no_record ||
+        link.within.search_directory != -1 || beside == shown ||
+        strncmp(link.path, beside.data(), beside.size()) != 0)
+        return link.path;
+    const char *name = link.path + beside.size();
+    size_t length = strlen(name);
+    char *path = static_cast<char *>(
+        common::region_alloc(&p->permanent_region, shown.size() + length + 16));
+    memcpy(path, shown.data(), shown.size());
+    memcpy(path + shown.size(), name, length);
+    memset(path + shown.size() + length, 0, 16);
+    return path;
+}
+
 /* within: prefix_within where the unit includes the file */
 static void prefix_show(pp::Context *p, uint32_t i, const char *path,
                         const pp::PrefixWithin &within, bool skipped = true);
@@ -969,10 +1061,11 @@ static uint32_t prefix_show_included(pp::Context *p, uint32_t reader,
     if (within.c_linkage == from.within.c_linkage)
         within.c_linkage = from.shown_c_linkage;
     uint32_t record = pp::prefix_record_for(p, link.item, within, link.entered);
+    const char *path = pp::prefix_link_path(p, from, link);
     if (record != pp::prefix_no_record)
-        pp::prefix_show(p, record, link.path, within);
+        pp::prefix_show(p, record, path, within);
     else if (p->options->deps)
-        pp::dependency_add(p, link.path, p->prefix->files[link.item].system);
+        pp::dependency_add(p, path, p->prefix->files[link.item].system);
     return step + 1;
 }
 
@@ -1021,8 +1114,12 @@ static void prefix_show(pp::Context *p, uint32_t i, const char *path,
             pp::dependency_add(p, path, file->system);
         /* (one without a guard is read each time: what it defines, and what
            it reads then, it does again) */
-        if (skipped && file->unguarded && !file->showing)
+        if (skipped && file->unguarded && !file->showing) {
+            if (pp::prefix_path_matters(*file, path))
+                s->path_misread = file->path;
+            file->shown_path = path;
             pp::prefix_record_run(p, i);
+        }
         return;
     }
     /* (read where it was skipped, its guard is defined where the record
@@ -1033,6 +1130,7 @@ static void prefix_show(pp::Context *p, uint32_t i, const char *path,
         pp::prefix_file_mark(p, i, false);
     file->order = ++s->shown_count;
     file->shown_c_linkage = within.c_linkage;
+    file->shown_path = path;
     if (skipped && p->options->deps)
         pp::dependency_add(p, path, file->system);
     /* (one the unit reads itself is not told: what the unit has of the
@@ -1041,7 +1139,7 @@ static void prefix_show(pp::Context *p, uint32_t i, const char *path,
     if (s->shown && skipped)
         file->position = s->shown(s->shown_context, file->path,
                                   pp::prefix_text_has_unit_macro(p, i),
-                                  strcmp(path, file->path) != 0,
+                                  pp::prefix_path_matters(*file, path),
                                   pp::prefix_within_differs(p, *file, within));
     /* (one the unit reads itself reads and defines its macros there) */
     if (skipped)
@@ -1121,6 +1219,8 @@ VPRIV void prefix_named(pp::Context *p, const pp::PpContext *from,
                         pp::string_copy(p, path, strlen(path)));
         pp::PrefixLink &link = s->links[s->links.size() - 1];
         link.entered = sys;
+        /* (it may be beside the file: that is not kept) */
+        s->files[includer - 1].names_path = 1;
         link.at = from->location + from->lexed_tokens[from->index - 1].off;
     }
 }

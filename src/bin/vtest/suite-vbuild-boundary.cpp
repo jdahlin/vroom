@@ -61,7 +61,8 @@
  *               --shared-time-limit=1 or a command of the build ends a compile, or the server, or stops it, and the build is still the compiles alone
  *   differs     differs-*.cpp with differs.h, one of which has __TIME__: --verify-shared fails the build
  *   case-NAME   cases/NAME.txt, a build in one file (case_units): all.h, a.h, b.h, c.h and the units, in which
- *               something is looked for before, or after, what another file or the unit has of it
+ *               something is looked for before, or after, what another file or the unit has of it; own.h, if there
+ *               is one, is the commands' own -include file ("shared-own": the unit shares that and not all.h)
  * A build is run at -j 1, and at -j 6 with --verify-shared, which leaves the output of the compile alone in place:
  * the first run is the one that compares what a child wrote.
  */
@@ -121,6 +122,7 @@ struct Build {
     bool changed = false; /* the build rewrites changed-generated.h */
     bool appearing = false; /* ... and there is none before */
     bool linked = false;    /* ... but a symbolic link to where it is made */
+    char *own = nullptr;    /* the command's own -include file, before it */
     bool quoted = false;    /* -MQ beside -MT */
     bool discarded = false; /* -MF /dev/null */
     bool restored =
@@ -197,6 +199,10 @@ void flags_of(const Build &build, const Unit &unit,
         /* (a file beside the unit is found by the search path too) */
         flags->push_back(text_dup("-I"));
         flags->push_back(text_dup(build.headers));
+        if (build.own) {
+            flags->push_back(text_dup("-include"));
+            flags->push_back(text_dup(build.own));
+        }
         return;
     }
     flags->push_back(text_dup("-include"));
@@ -530,7 +536,8 @@ char *build_and_compare(Build &build, int jobs)
                 continue;
             compiles++;
             const char *last = strrchr(line, '\t');
-            shared += last && !strcmp(last, "\tshared");
+            shared += last && (!strcmp(last, "\tshared") ||
+                               !strcmp(last, "\tshared-own"));
         }
         free(rows);
         /* (one that failed has no row) */
@@ -670,6 +677,8 @@ bool case_units(Build *build, const char *name)
             fclose(f);
         if (at)
             *at = *marker;
+        if (!strcmp(file, "own.h"))
+            build->own = text_dup(to);
         if (!strstr(file, ".cpp")) {
             free(to);
             continue;
