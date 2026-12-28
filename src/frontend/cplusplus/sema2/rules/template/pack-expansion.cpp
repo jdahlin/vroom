@@ -297,8 +297,10 @@ Checked Substitution::bind_declared_parameters(Declaration named)
                  .defined = true});
             if (pack)
                 pack_element(made);
-            else
+            else {
                 rename(parameter, made);
+                context.instantiated_from(made, parameter);
+            }
         }
     }
     return done;

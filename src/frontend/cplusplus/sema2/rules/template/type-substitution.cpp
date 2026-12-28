@@ -839,7 +839,12 @@ Substituted<Type> Substitution::specialization_type(SpecializationIndex written)
         return valid.failure();
     if (!*valid)
         return invalid();
-    return template_type(of, given);
+    auto substituted = template_type(of, given);
+    auto left_out = context.specialization(written).left_out();
+    if (left_out && !named && substituted && *substituted &&
+        of.templated() == DeclarationKind::Class)
+        Specializations(context).left_out(**substituted, *left_out);
+    return substituted;
 }
 
 Optional<Specialization> Substitution::guided_class(Template of) const

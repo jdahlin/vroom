@@ -1160,6 +1160,11 @@ Optional<int64_t> Lowering::constant(Expression e)
     return modelled_value(e, folding.evaluate(e));
 }
 
+Optional<int64_t> Lowering::initializer_constant(Expression e)
+{
+    return modelled_value(e, initialization.evaluate(e));
+}
+
 bool Lowering::designates_function(Expression e)
 {
     if (!e.type().as_pointer())

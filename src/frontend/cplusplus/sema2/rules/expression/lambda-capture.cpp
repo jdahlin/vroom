@@ -42,6 +42,18 @@ Optional<Capture> LambdaRules::find(Closure closure,
 Expression LambdaRules::closure_object(Context &context, Location at,
                                        const LambdaBody &lambda)
 {
+    /* P0847R7: of an operator() with an explicit object parameter, what that
+       names, whose scope is around the body being analysed */
+    if (lambda.call->has_explicit_object()) {
+        Optional<Scope> parameters = context.scope();
+        while (parameters &&
+               !(parameters->kind() == ScopeKind::FunctionParameters &&
+                 parameters->function() == lambda.call))
+            parameters = parameters->enclosing();
+        if (parameters && parameters->begin() != parameters->end())
+            if (auto self = (*parameters->begin()).as_variable())
+                return new (context) VariableName(at, *self);
+    }
     Type object =
         context.qualified(Type::of_class(lambda.closure),
                           lambda.call->declared_parameters().object_cv);
@@ -53,8 +65,20 @@ Expression LambdaRules::closure_object(Context &context, Location at,
 Expression LambdaRules::member_of_closure(Location at, const LambdaBody &lambda,
                                           DataMember member)
 {
-    return ExpressionRules(context).data_member_access(
-        at, closure_object(context, at, lambda), member, false);
+    Expression object = closure_object(context, at, lambda);
+    if (!object.type().is_dependent())
+        return ExpressionRules(context).data_member_access(at, object, member,
+                                                           false);
+    /* (a template's explicit object parameter: whether a copy is const, each
+       instantiation decides, and nothing else of the member) */
+    Type type = context.dependent_type();
+    if (auto reference = member.type().as_reference())
+        type = reference->referred();
+    if (auto object_held = find(*lambda.closure.closure(), none_value);
+        object_held && object_held->member == member)
+        type = member.type();
+    return new (context) DataMemberAccess(at, object, member, type,
+                                          ValueCategory::Lvalue, false);
 }
 
 /* [expr.prim.lambda.capture]/10: "The type of such a data member is the
@@ -379,6 +403,14 @@ Analysed<Expression> LambdaRules::named(Location at, Declaration entity)
         variable->storage_duration() == StorageDuration::Automatic &&
         (!declarator->in_specifiers || context.parenthesized_decltype))
         innermost = declarator;
+    /* (P0847R7: the member of what an explicit object parameter is; a captured
+       reference's own type is what decltype without parentheses is of) */
+    if (variable && innermost && context.within.unevaluated > 0 &&
+        innermost->call && innermost->call->has_explicit_object() &&
+        (!variable->type().as_reference() || context.parenthesized_decltype))
+        if (auto earlier = find(*innermost->closure.closure(), entity);
+            earlier && earlier->kind.by_copy)
+            return member_of_closure(at, *innermost, earlier->member);
     if (variable && innermost && context.within.unevaluated > 0 &&
         const_copy(entity, *innermost))
         return new (context)

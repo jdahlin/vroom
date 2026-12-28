@@ -155,6 +155,9 @@ static constexpr auto with_effect = std::to_array<std::string_view>({
     "weak",
     "weak_import",
     "weakref",
+    "xray_always_instrument",
+    "xray_log_args",
+    "xray_never_instrument",
 });
 /* ... that change nothing the standard syntax's rules do not already say */
 static constexpr auto without_effect = std::to_array<std::string_view>({

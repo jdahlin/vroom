@@ -852,9 +852,22 @@ declarator_suffixes(Context &context,
             entity = written;
             continue;
         }
-        if (Checked checked = attributes(context, written, here, effects);
-            !checked)
-            return checked;
+        /* (more than one of GNU's are a seq: each to the declaration) */
+        ScratchFrame<SyntaxElement> own(context.scratch);
+        if (here == AttributeSubject::Type &&
+            written.is(SyntaxKind::AttributeSpecifierSeq))
+            syntax::attribute_specifiers(written, &own);
+        else
+            own.append(written);
+        for (SyntaxElement specifier : own) {
+            AttributeSubject of = here;
+            if (!specifier.is_token() &&
+                specifier.is(SyntaxKind::GnuAttributeSpecifier))
+                of = AttributeSubject::Declared;
+            if (Checked checked = attributes(context, specifier, of, effects);
+                !checked)
+                return checked;
+        }
     }
     suffixes.truncate(kept);
     return done;

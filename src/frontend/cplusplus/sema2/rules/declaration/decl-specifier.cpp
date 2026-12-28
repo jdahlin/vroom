@@ -1993,6 +1993,61 @@ static Optional<AliasAlignment> pointee_alias(const Context &context,
     return own;
 }
 
+/* the function parameter of a template's specialization, or of its pattern,
+   that `variable` is was declared as a template parameter alone: its type is
+   the template argument */
+static bool of_template_argument(Variable variable)
+{
+    if (variable.type().without_reference().as_template_parameter())
+        return true;
+    /* (one of a declaration being substituted, whose function is not made) */
+    if (auto from = Declaration(variable).instantiated_from())
+        if (auto declared = from->as_variable())
+            return static_cast<bool>(
+                declared->type().without_reference().as_template_parameter());
+    Scope scope = Declaration(variable).scope();
+    auto made = scope.function();
+    if (!made)
+        return false;
+    auto from = Declaration(*made).instantiated_from();
+    if (auto special = made->specialization())
+        from = special->of().definition().pattern();
+    Optional<Function> pattern;
+    if (from)
+        pattern = from->as_function();
+    if (!pattern || !pattern->parameter_scope())
+        return false;
+    /* (the same named parameters in both scopes, but for a pack's) */
+    auto written = pattern->parameter_scope()->begin();
+    for (Declaration parameter : scope) {
+        if (written == pattern->parameter_scope()->end())
+            return false;
+        auto declared = (*written).as_variable();
+        if (!declared || declared->type().as_pack_expansion())
+            return false;
+        if (parameter == Declaration(variable))
+            return static_cast<bool>(
+                declared->type().without_reference().as_template_parameter());
+        ++written;
+    }
+    return false;
+}
+
+/* [impl.clang] a template argument's type is without its typedef-names: the
+   result of a call of `callee`, of such a type, is of none */
+static bool called_through_argument(Expression callee)
+{
+    while (
+        callee.kind() == ExpressionKind::LvalueToRvalue ||
+        callee.kind() == ExpressionKind::Indirection ||
+        (callee.kind() == ExpressionKind::Conversion && !callee.is_explicit()))
+        callee = callee.operand();
+    if (callee.kind() != ExpressionKind::Name)
+        return false;
+    auto variable = callee.named().as_variable();
+    return variable && of_template_argument(*variable);
+}
+
 Optional<AliasAlignment> expression_alias(const Context &context, Expression e)
 {
     if (!context.has_realigned(e.type()))
@@ -2052,6 +2107,10 @@ Optional<AliasAlignment> expression_alias(const Context &context, Expression e)
         if (e.operand().type().unqualified() == e.type().unqualified())
             return expression_alias(context, e.operand());
         return AliasAlignment{};
+    case ExpressionKind::IndirectCall:
+        if (called_through_argument(e.callee()))
+            return AliasAlignment{};
+        return none_value;
     case ExpressionKind::Call:
     case ExpressionKind::MemberCall:
         if (context.carries_alignment(e.type(), Context::Carried::Result))

@@ -2625,6 +2625,11 @@ uint32_t Specialization::written_argument_count() const
     return argument_count() - home->specializations[slot].default_arguments;
 }
 
+Optional<uint16_t> Specialization::left_out() const
+{
+    return home->specializations[slot].left_out;
+}
+
 Type Specialization::argument_type(uint32_t i) const
 {
     return Type::bound(*home, argument(i).type);

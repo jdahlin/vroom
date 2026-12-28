@@ -211,9 +211,8 @@ Analysed<Expression> ExpressionRules::sizeof_pack(SyntaxElement written,
         auto member = named->as_data_member();
         if (auto lambda = context.active_lambda();
             member && member->type().as_pack_expansion() && lambda) {
-            Expression value = data_member_access(
-                at, LambdaRules::closure_object(context, at, *lambda), *member,
-                false);
+            Expression value =
+                LambdaRules(context).member_of_closure(at, *lambda, *member);
             return new (context) PackCount(at, size, value, value.type());
         }
         /* (a template template-parameter pack: by its place alone) */

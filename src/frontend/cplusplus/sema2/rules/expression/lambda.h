@@ -45,9 +45,10 @@ class LambdaRules
                           CheckedSpan<const TemplateArgument> given = {});
     /* `this` where analysis is (none: there is none) */
     Analysed<Optional<Expression>> this_pointer(Location at);
-    /* the closure object a call operator's body is called on */
-    static Expression closure_object(Context &context, Location at,
-                                     const LambdaBody &lambda);
+    /* the closure type's `member` of the object a call operator's body is
+       called on */
+    Expression member_of_closure(Location at, const LambdaBody &lambda,
+                                 DataMember member);
     /* what a closure type's object is initialized with: the values its
        captures' members have */
     Expression made(Location at, Closure closure,
@@ -88,6 +89,8 @@ class LambdaRules
                                                   Optional<LambdaBody &> outer);
 
   private:
+    static Expression closure_object(Context &context, Location at,
+                                     const LambdaBody &lambda);
     using Placeholders = ScratchFrame<PlaceholderParameter>;
     Analysed<DataMember> instantiated_capture(const Capture &capture,
                                               Expression value,
@@ -125,8 +128,6 @@ class LambdaRules
                                                  LambdaBody &lambda);
     static Optional<Capture> find(Closure closure,
                                   Optional<Declaration> entity);
-    Expression member_of_closure(Location at, const LambdaBody &lambda,
-                                 DataMember member);
     Analysed<DataMember> add(Location at, Name name, Captured value,
                              CaptureKind kind, const LambdaBody &lambda);
     bool usable_in_constants(Variable variable, Location at);

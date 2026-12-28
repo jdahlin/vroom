@@ -1288,12 +1288,18 @@ Analysed<Type> TemplateArgumentRules::template_id_type(
             return checked.failure();
         return Specializations(context).written(of, analysed.span());
     }
-    if (TemplateRules(context).is_dependent(of, analysed))
-        return TemplateRules(context).dependent_class(of, analysed.span());
+    uint16_t left_out = defaulted_arguments(of, items);
+    if (TemplateRules(context).is_dependent(of, analysed)) {
+        Type named =
+            TemplateRules(context).dependent_class(of, analysed.span());
+        Specializations(context).left_out(named, left_out);
+        return named;
+    }
     auto made = TemplateRules(context).class_specialization(
         of, analysed.span(), context.location(written));
     if (!made)
         return made.failure();
+    Specializations(context).left_out(Type::of_class(*made), left_out);
     return Type::of_class(*made);
 }
 

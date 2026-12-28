@@ -1047,13 +1047,22 @@ SubstitutedByKind Substitution::of_kind(Expression pattern)
     /* (a closure type's: of the type the instantiation's capture has) */
     case ExpressionKind::Member: {
         auto bound = renamed(pattern.accessed_member());
-        if (!bound)
+        /* (a capture of a lambda with an explicit object parameter: of the
+           type that gives it) */
+        bool of_parameter = pattern.object().kind() == ExpressionKind::Name &&
+                            pattern.object().type().is_dependent();
+        if (!bound && !of_parameter)
             break;
+        Declaration member = pattern.accessed_member();
+        if (bound)
+            member = *bound;
         auto object = expression(pattern.object());
         if (!object)
             return object.failure();
+        if (object->type().is_dependent())
+            return pattern;
         return ExpressionRules(context).data_member_access(
-            at, *object, *bound->as_data_member(), false);
+            at, *object, *member.as_data_member(), false);
     }
     /* (its type is the instantiation's enumeration, or its value's before
        that is complete) */

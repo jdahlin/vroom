@@ -528,7 +528,10 @@ ClassRules::member_class_definition(syntax::ClassSpecifier written,
             return region.failure();
         if (region->kind() == QualifiedRegion::Kind::Enumeration)
             return not_found_in(context, id, *region, class_key_spelling(key));
-        auto found = QualifiedNameRules(context).lookup(*region, name, id);
+        /* [basic.scope.hiding]/2: found where another member of the name
+           hides it, as in an elaborated-type-specifier */
+        auto found = QualifiedNameRules(context).lookup(*region, name, id,
+                                                        LookupFor::Type);
         if (!found)
             return found.failure();
         access.collected();

@@ -309,6 +309,10 @@ class Specialization : public Handle<SpecializationIndex>
     /* a concept's or variable template's written template-id: how many of
        its arguments come before the default ones */
     uint32_t written_argument_count() const;
+    /* a class template's: how many of its last arguments the first
+       template-id that names it leaves to their defaults (none: no
+       template-id does) */
+    Optional<uint16_t> left_out() const;
     inline TemplateArgument argument(uint32_t i) const;
     /* a Value argument's value */
     ConstantValue argument_value(uint32_t i) const;

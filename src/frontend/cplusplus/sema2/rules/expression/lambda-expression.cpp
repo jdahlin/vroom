@@ -354,10 +354,20 @@ LambdaRules::object_parameter(LambdaExpression written, Closure closure,
     ParameterList of_call = context.parameter_list(list);
     bool explicit_object =
         !of_call.empty() && (*of_call.begin()).explicit_object;
-    if (explicit_object && closure.has_lambda_capture())
+    if (explicit_object && closure.has_lambda_capture() &&
+        !(*of_call.begin()).name)
         return context.not_yet(written, "expr.prim.lambda.closure",
-                               "a lambda with captures and an explicit object "
-                               "parameter");
+                               "a lambda with captures and an unnamed "
+                               "explicit object parameter");
+    /* (what `this` is then depends on the parameter's constness) */
+    if (explicit_object)
+        for (Optional<CaptureIndex> at = closure.first_capture(); at;
+             at = closure.next_capture(*at))
+            if (Capture one = closure.capture(*at);
+                one.kind.object && one.kind.by_copy)
+                return context.not_yet(written, "expr.prim.lambda.closure",
+                                       "a copy of *this in a lambda with an "
+                                       "explicit object parameter");
     if (explicit_object && (specifiers.mutable_ || specifiers.static_))
         return context.ill_formed(written, "expr.prim.lambda.general",
                                   "a lambda with an explicit object parameter "

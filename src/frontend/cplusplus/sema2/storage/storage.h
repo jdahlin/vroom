@@ -1211,6 +1211,9 @@ struct Storage {
         /* ... how many of its last arguments are default ones, not written
            (a concept's or a variable template's) */
         uint16_t default_arguments = 0;
+        /* [impl.clang]: ... of a class template's, how many the first
+           template-id that names it leaves out (no part of its key) */
+        Optional<uint16_t> left_out;
         /* [temp.constr.constr]: whether the constraints of its template
            are satisfied by its arguments, once asked */
         Optional<Satisfaction> satisfied;
