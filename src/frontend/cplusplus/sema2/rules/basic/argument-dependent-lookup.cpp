@@ -272,6 +272,55 @@ void ArgumentDependentLookup::for_operands(
             searched_operands(operand_types, operand_count));
 }
 
+void ArgumentDependentLookup::for_call(
+    const ScratchFrame<Expression> &arguments)
+{
+    if (context.watch())
+        with =
+            context.searched_with(searched_by_call(context, arguments.span()));
+}
+
+Context::SearchedWith ArgumentDependentLookup::searched_by_call(
+    Context &context, CheckedSpan<const Expression> operands)
+{
+    Context::SearchedWith searched =
+        searched_operands(told_operands(context, operands), operands.size());
+    searched.is_call = true;
+    for (Expression operand : operands)
+        searched.waits = searched.waits || operand.is_type_dependent();
+    return searched;
+}
+
+Analysed<LookupResult> ArgumentDependentLookup::found_for(
+    Context &context, NameLookup &lookup, Optional<Scope> qualified, Name name,
+    Location at, Context::SearchedWith operands, uint32_t from)
+{
+    Restore<Context::Searching> searched(
+        context.searching, context.searching_with(operands, from));
+    auto found = found_in(lookup, qualified, name, at);
+    if (!found || found->empty() || operands.waits)
+        return found;
+    bool may = false;
+    context.aside(true);
+    for (Declaration d : *found)
+        may = may || context.may_match(d, operands);
+    context.aside(false);
+    if (!may)
+        return found;
+    operands.ends = found->begin().entry().scope().index();
+    context.searching = context.searching_with(operands, from);
+    return found_in(lookup, qualified, name, at);
+}
+
+Analysed<LookupResult>
+ArgumentDependentLookup::found_in(NameLookup &lookup, Optional<Scope> qualified,
+                                  Name name, Location at)
+{
+    if (qualified)
+        return lookup.in_namespace(*qualified, name, at);
+    return lookup.unqualified(name, at);
+}
+
 Context::SearchedWith ArgumentDependentLookup::searched_operands(
     const std::array<Optional<Type>, 2> &types, uint32_t count)
 {
@@ -289,6 +338,8 @@ ArgumentDependentLookup::told_operands(Context &context,
     std::array<Optional<Type>, 2> told = {};
     uint32_t i = 0;
     for (Expression operand : operands) {
+        if (i == told.size())
+            break;
         Type type = operand.type();
         /* (0 is a null pointer constant too, [conv.ptr]/1; a string literal
            converts as no other array, a set of functions as none) */
@@ -459,8 +510,9 @@ void ArgumentDependentLookup::found_in(Scope region)
 Optional<Declaration> ArgumentDependentLookup::next()
 {
     const Name equal = Name::operator_of(PreprocessingOpOrPunc::EqualEqual);
-    Restore<Context::Searching> searched_so(context.searching,
-                                            Context::Searching{.with = with});
+    Restore<Context::Searching> searched_so(
+        context.searching,
+        {.with = with, .depth = context.instantiation_depth});
     for (;;) {
         /* [basic.lookup.argdep]/4.3: "Any namespace-scope friend functions
            or friend function templates ([class.friend]) declared in classes with reachable

@@ -1019,7 +1019,16 @@ Analysed<Expression> ExpressionRules::unqualified_call(const WrittenCall &call)
        function call following the normal rules for name lookup": the
        candidates are the functions it finds, in one scope */
     Name name = context.name(call.name);
-    auto looked_up = NameLookup(context).unqualified(name, call.name);
+    NameLookup lookup(context);
+    /* (that nothing declares a builtin's name says more than which functions
+       there are) */
+    auto looked_up = context.watch() && !is_builtin_function(context, name)
+                         ? ArgumentDependentLookup::found_for(
+                               context, lookup, none_value, name,
+                               context.location(call.name),
+                               ArgumentDependentLookup::searched_by_call(
+                                   context, call.arguments.span()))
+                         : lookup.unqualified(name, call.name);
     if (!looked_up)
         return lost_candidate(call.name, call.arguments, looked_up.failure());
     LookupResult found = *looked_up;
@@ -1174,7 +1183,8 @@ Analysed<Expression> ExpressionRules::qualified_name_call(
     const QualifiedRegion &region, WrittenQualifier written_before)
 {
     Name name = context.name(identifier);
-    auto found = QualifiedNameRules(context).lookup(region, name, identifier);
+    auto found = QualifiedNameRules(context).lookup_called(
+        region, name, context.location(identifier), call.arguments.span());
     if (!found)
         return found.failure();
     if (found->empty() && is_unknown_specialization(region)) {
@@ -1635,6 +1645,7 @@ Analysed<Expression> ExpressionRules::named_call(
     /* (the lookup's namespaces first: the scratch frames are a stack) */
     ArgumentDependentLookup dependent(context, name, found, arguments,
                                       argument_dependent);
+    dependent.for_call(arguments);
     ScratchFrame<Declaration> associated(context.scratch);
     while (Optional<Declaration> d = dependent.next())
         associated.append(*d);

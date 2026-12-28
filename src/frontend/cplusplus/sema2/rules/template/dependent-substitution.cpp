@@ -170,8 +170,9 @@ bool Substitution::waits(Type named) const
    `callee`'s name made before it (argument-dependent lookup adds those of the
    instantiation context, Note 1); of a namespace's member written qualified,
    those of that namespace alone ([namespace.qual]/2) */
-Analysed<LookupResult> Substitution::found_at_definition(Expression callee,
-                                                         Location at)
+Analysed<LookupResult> Substitution::found_at_definition(
+    Expression callee, Location at,
+    Optional<CheckedSpan<const Expression>> called_with)
 {
     Name name = callee.unresolved_name();
     Scope region = callee.unresolved_scope();
@@ -179,9 +180,21 @@ Analysed<LookupResult> Substitution::found_at_definition(Expression callee,
     EnteredScope defined_in(context, region);
     NameLookup as_at_definition(context);
     as_at_definition.before(callee.unresolved_before());
+    Optional<Scope> qualified;
     if ((qualifier.levels != 0 || qualifier.global) &&
         region.kind() == ScopeKind::Namespace)
-        return as_at_definition.in_namespace(region, name, at);
+        qualified = region;
+    if (context.watch()) {
+        Context::SearchedWith searched;
+        if (called_with)
+            searched = ArgumentDependentLookup::searched_by_call(context,
+                                                                 *called_with);
+        return ArgumentDependentLookup::found_for(
+            context, as_at_definition, qualified, name, at, searched,
+            callee.where().token_number());
+    }
+    if (qualified)
+        return as_at_definition.in_namespace(*qualified, name, at);
     return as_at_definition.unqualified(name, at);
 }
 
@@ -571,7 +584,7 @@ Substitution::dependent(Expression pattern,
         Name name = callee.unresolved_name();
         bool parenthesized = static_cast<DependentCallee>(op) ==
                              DependentCallee::ParenthesizedName;
-        auto looked_up = found_at_definition(callee, at);
+        auto looked_up = found_at_definition(callee, at, call_arguments.span());
         if (!looked_up)
             return looked_up.failure();
         LookupResult found = *looked_up;

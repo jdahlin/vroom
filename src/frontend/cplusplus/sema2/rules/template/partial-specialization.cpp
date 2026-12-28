@@ -1033,7 +1033,22 @@ Analysed<Optional<Template>> TemplateRules::instantiated_from(
     OwnedArray<uint32_t> counts;
     Optional<Failed> failed;
     ScratchFrame<Template> candidates(context.scratch);
-    partial_specializations(of, candidates);
+    {
+        Context::Searching searching;
+        if (context.watch()) {
+            Context::SearchedWith given;
+            for (TemplateArgument argument : arguments) {
+                if (given.count == given.operands.size())
+                    break;
+                if (argument.kind == TemplateArgumentKind::Type)
+                    given.operands[given.count] = argument.type;
+                given.count++;
+            }
+            searching = context.searching_with(given);
+        }
+        Restore<Context::Searching> searched(context.searching, searching);
+        partial_specializations(of, candidates);
+    }
     for (Template partial : candidates) {
         OwnedArray<TemplateArgument> mine;
         auto matches = partial_matches(of, partial, arguments, mine);

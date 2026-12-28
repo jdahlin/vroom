@@ -355,12 +355,15 @@ void Context::lacks(PrefixSearched searched) const
     /* (at the end of the unit every declaration is there:
        Analysis::leading_declarations; finds_since.  What a template looks
        up as at its definition is not) */
-    uint32_t from = searching.from;
+    Searching as;
+    if (searching.depth == instantiation_depth)
+        as = searching;
+    uint32_t from = as.from;
     if (waiting_body)
         from = waiting_body->token;
     if (!storage.watch || (early_definitions && from == UINT32_MAX))
         return;
-    searched.with = searching.with;
+    searched.with = as.with;
     (*storage.watch).lacks(searched, from);
 }
 
@@ -533,7 +536,6 @@ bool Context::may_deduce(Specialization to, Type from) const
     for (TemplateArgument argument : to.arguments())
         deduced =
             deduced || (argument.kind == TemplateArgumentKind::Type &&
-                        !argument.expansion &&
                         bound_type(argument.type).as_template_parameter());
     if (!deduced || from.is_dependent())
         return true;
@@ -601,28 +603,82 @@ bool Context::may_match(Type to, Optional<StoredType> operand) const
     return !passed;
 }
 
+bool Context::may_specialize(Template partial, const SearchedWith &with) const
+{
+    const auto of = partial.partial_of()->as_dependent_specialization();
+    if (!of)
+        return true;
+    uint32_t i = 0;
+    for (TemplateArgument to : specialization(*of).arguments()) {
+        if (i == with.operands.size() || to.expansion)
+            break;
+        const auto given = with.operands[i++];
+        if (!given || to.kind != TemplateArgumentKind::Type)
+            continue;
+        const Type from = bound_type(*given);
+        const Type wanted = bound_type(to.type);
+        if (from.is_dependent())
+            continue;
+        if (!wanted.is_dependent()) {
+            if (!(wanted == from))
+                return false;
+            continue;
+        }
+        const auto template_id = wanted.as_dependent_specialization();
+        if (!template_id || wanted.is_const() || wanted.is_volatile())
+            continue;
+        const Template named = specialization(*template_id).of();
+        if (named.parameter_position() ||
+            named.templated() != DeclarationKind::Class)
+            continue;
+        const auto c = from.as_class();
+        const auto made = c ? c->specialization() : none_value;
+        if (!made || !(Declaration(made->of()) == Declaration(named)))
+            return false;
+    }
+    return true;
+}
+
 bool Context::may_match(Declaration function, const SearchedWith &with) const
 {
     auto f = function.as_function();
-    if (auto t = function.as_template(); t && t->pattern())
-        f = t->pattern()->as_function();
+    if (auto t = function.as_template()) {
+        if (t->partial_of())
+            return may_specialize(*t, with);
+        if (t->pattern())
+            f = t->pattern()->as_function();
+    }
+    if (!f)
+        return true;
+    if (with.waits)
+        return false;
+    if (with.ends && !(function.scope().index() == *with.ends))
+        return true;
+    if (!with.count)
+        return true;
+    ParameterList parameters = f->parameters();
+    bool takes_more = parameters.variadic();
+    for (Parameter parameter : parameters)
+        takes_more = takes_more || parameter.type.as_pack_expansion();
+    if (takes_more)
+        return true;
+    if (parameters.size() < with.count)
+        return false;
     /* (++ and -- have an operand less than parameters) */
-    if (!f || !with.count || f->parameters().size() < with.count)
-        return !f || !with.count;
-    if (f->parameters().size() != with.count)
-        return with.count == 1 && f->parameters().size() == 2;
-    std::array<bool, 2> in_order = {true, true};
-    std::array<bool, 2> reversed = {true, true};
+    if (parameters.size() != with.count && !with.is_call)
+        return with.count == 1 && parameters.size() == 2;
+    const uint32_t known = std::min<uint32_t>(with.count, 2);
+    bool in_order = true;
+    bool reversed = !with.is_call && with.count == 2;
     uint32_t i = 0;
-    for (Parameter parameter : f->parameters()) {
-        in_order[i] = may_match(parameter.type, with.operands[i]);
-        reversed[i] =
-            with.count == 2 && may_match(parameter.type, with.operands[1 - i]);
+    for (Parameter parameter : parameters) {
+        if (i == known)
+            break;
+        in_order = in_order && may_match(parameter.type, with.operands[i]);
+        reversed = reversed && may_match(parameter.type, with.operands[1 - i]);
         i++;
     }
-    if (with.count == 1)
-        return in_order[0];
-    return (in_order[0] && in_order[1]) || (reversed[0] && reversed[1]);
+    return in_order || reversed;
 }
 
 /* the operator function may be viable for the operands: not one of another

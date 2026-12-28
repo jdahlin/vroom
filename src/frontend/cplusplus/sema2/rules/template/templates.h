@@ -1441,7 +1441,9 @@ class Substitution
     Analysed<Expression> callee(Expression pattern);
     Analysed<Expression> waiting_callee(Expression target);
     Analysed<Expression> member_of_instance(Expression callee);
-    Analysed<LookupResult> found_at_definition(Expression callee, Location at);
+    Analysed<LookupResult> found_at_definition(
+        Expression callee, Location at,
+        Optional<CheckedSpan<const Expression>> called_with = none_value);
     bool waits(Type named) const;
     Failed invalid_arguments(Location at);
     Analysed<Expression> condition(Expression pattern);

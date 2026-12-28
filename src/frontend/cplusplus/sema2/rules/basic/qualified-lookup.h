@@ -87,6 +87,11 @@ class QualifiedNameRules
     Analysed<LookupResult> lookup(QualifiedRegion region, Name name,
                                   Location at,
                                   LookupFor which = LookupFor::Any);
+    /* ... for a call with the arguments, which a watched search is told with
+       (prefix-fact.h) */
+    Analysed<LookupResult>
+    lookup_called(QualifiedRegion region, Name name, Location at,
+                  CheckedSpan<const Expression> arguments);
     /* ... for a using-declarator, which may name what a using_if_exists one
        did not find */
     Analysed<LookupResult> introduced(QualifiedRegion region, Name name,

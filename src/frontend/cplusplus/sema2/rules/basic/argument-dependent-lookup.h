@@ -40,11 +40,26 @@ class ArgumentDependentLookup
     static Context::SearchedWith
     searched_operands(const std::array<Optional<Type>, 2> &types,
                       uint32_t count);
+    /* `name` is called with the arguments: told of the search as
+       (prefix-fact.h) */
+    void for_call(const ScratchFrame<Expression> &arguments);
+    static Context::SearchedWith
+    searched_by_call(Context &context, CheckedSpan<const Expression> operands);
+    /* `lookup` of the name of an operator or a call, of the namespace
+       `qualified` or unqualified, watched: told as a search with the
+       operands, at the token `from` when that is not here */
+    static Analysed<LookupResult>
+    found_for(Context &context, NameLookup &lookup, Optional<Scope> qualified,
+              Name name, Location at, Context::SearchedWith operands,
+              uint32_t from = UINT32_MAX);
     /* a declaration since Context::early_end is one an early lookup would
        have found, and its call might have chosen */
     static bool early_ones_stale(Context &context);
 
   private:
+    static Analysed<LookupResult> found_in(NameLookup &lookup,
+                                           Optional<Scope> qualified, Name name,
+                                           Location at);
     /* [basic.lookup.argdep]/2: the namespaces associated with `type` */
     void associate(Type type);
     void associate_member(Declaration member);

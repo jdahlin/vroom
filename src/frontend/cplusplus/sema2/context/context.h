@@ -1001,15 +1001,28 @@ class Context : public Diagnostics
        using-directives */
     void searches(Scope region, Name name) const;
     void searches_directives(Scope region) const;
-    /* ... for the operator of an expression: its operands' types, as
-       EarlyLookup::operands */
+    /* ... for the operator of an expression or a call: the number of its
+       operands and the first two's types, as EarlyLookup::operands; or of a
+       template's arguments, for its partial specializations */
     struct SearchedWith {
         uint32_t count = 0;
         std::array<Optional<StoredType>, 2> operands = {};
+        /* a function's name, not an operator's: it may have parameters that
+           are given nothing */
+        bool is_call = false;
+        /* an operand depends on a template's parameters: the functions are
+           looked up again when it is known, and that told */
+        bool waits = false;
+        /* where the lookup ended with a function that may be viable: any
+           other of the name, in a scope before, hides it */
+        Optional<ScopeIndex> ends;
         bool operator==(const SearchedWith &) const = default;
         uint32_t hashed() const
         {
-            uint32_t number = common::hash_u64(count);
+            uint32_t number = common::hash_u64(
+                common::pair_key(count << 2 | uint32_t{is_call} << 1 |
+                                     static_cast<uint32_t>(waits),
+                                 ends ? (*ends).hashed() : 0));
             for (const Optional<StoredType> &type : operands)
                 number = common::hash_u64(common::pair_key(
                     number, type ? type->hashed() : UINT32_MAX));
@@ -1023,12 +1036,23 @@ class Context : public Diagnostics
     struct Searching {
         uint32_t with = 0;
         uint32_t from = UINT32_MAX;
+        /* (what is instantiated meanwhile searches for itself) */
+        uint32_t depth = 0;
     };
     Searching searching;
+    Searching searching_with(const SearchedWith &operands,
+                             uint32_t from = UINT32_MAX)
+    {
+        return {.with = searched_with(operands),
+                .from = from,
+                .depth = instantiation_depth};
+    }
     /* the function may be viable for the operands, in their order or the
        other, by the parameters' types alone: nothing is instantiated to
        tell, and what is not known may be */
     bool may_match(Declaration function, const SearchedWith &with) const;
+    /* ... the partial specialization match a template's arguments */
+    bool may_specialize(Template partial, const SearchedWith &with) const;
     bool may_match(Type to, Optional<StoredType> operand) const;
     void lacks(PrefixSearched searched) const;
     /* the next declaration of a sequence is analysed */

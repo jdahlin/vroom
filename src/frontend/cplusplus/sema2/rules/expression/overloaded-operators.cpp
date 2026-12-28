@@ -80,12 +80,27 @@ static bool corresponds(TemplateRules &templates, Declaration a, Declaration b)
     return same;
 }
 
+static Context::SearchedWith
+searched_by_operator(Context &context, CheckedSpan<const Expression> operands)
+{
+    return ArgumentDependentLookup::searched_operands(
+        ArgumentDependentLookup::told_operands(context, operands),
+        operands.size());
+}
+
 /* [impl.clang] (P2468, which clang applies in C++20 too): an operator== is
    no candidate with reversed parameters when an operator!= of the same
    parameters is declared where it is */
 static bool matched_by_not_equal(Context &context, TemplateRules &templates,
-                                 Declaration equal)
+                                 Declaration equal,
+                                 CheckedSpan<const Expression> operands)
 {
+    /* (one of the same parameters is viable for the same operands) */
+    Context::Searching searching;
+    if (context.watch())
+        searching =
+            context.searching_with(searched_by_operator(context, operands));
+    Restore<Context::Searching> searched(context.searching, searching);
     Name name = Name::operator_of(PreprocessingOpOrPunc::ExclamationEqual);
     const JudgedCandidate judged(context, equal);
     bool matched = false;
@@ -123,7 +138,7 @@ Checked ExpressionRules::consider_operator(OverloadResolution &resolution,
     if (!f || (!member && !of_enumeration_operand(*f, operands.all)))
         return done;
     if (form.reversed && form.name == PreprocessingOpOrPunc::EqualEqual &&
-        matched_by_not_equal(context, templates, d))
+        matched_by_not_equal(context, templates, d, operands.all.span()))
         return done;
     resolution.consider(Candidate{.function = *f,
                                   .rewritten = form.rewritten,
@@ -279,17 +294,14 @@ ExpressionRules::operator_lookup(Location at, Name name,
     if (before)
         lookup.before(*before);
     EnteredScope written_in(context, from);
-    Context::Searching searching;
-    if (context.watch()) {
-        searching.with =
-            context.searched_with(ArgumentDependentLookup::searched_operands(
-                ArgumentDependentLookup::told_operands(context, operands),
-                operands.size()));
-        if (before)
-            searching.from = at.token_number();
-    }
-    Restore<Context::Searching> searched(context.searching, searching);
-    return lookup.unqualified(name, at);
+    if (!context.watch())
+        return lookup.unqualified(name, at);
+    uint32_t written = UINT32_MAX;
+    if (before)
+        written = at.token_number();
+    return ArgumentDependentLookup::found_for(
+        context, lookup, none_value, name, at,
+        searched_by_operator(context, operands), written);
 }
 
 /* [over.match.oper]/3.1: the member candidates, of the first operand's
