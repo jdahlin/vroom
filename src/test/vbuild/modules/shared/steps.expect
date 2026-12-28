@@ -19,11 +19,11 @@ status 0
 status 0
 first.o: - 
 == build -j 4 --verify-shared
-[1/5] MODULE store.o
-[2/5] CXX second.o
-[3/5] CXX third.o
-[4/5] CXX header-first.o
-[5/5] CXX first.o
+CXX first.o
+CXX header-first.o
+CXX second.o
+CXX third.o
+MODULE store.o
 status 0
 first.o: shared verified
 header-first.o: - 

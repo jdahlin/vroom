@@ -8,7 +8,7 @@ build
 how
 # an edited interface: its importers again
 touch store.cppm
-build -j 4 --verify-shared
+build -j 4 --verify-shared | sed 's|^\[[0-9]*.5\] ||' | sort # (they end in any order)
 how
 # an importer that does not compile
 echo 'int broken = hidden();' >> first.cpp
