@@ -266,7 +266,10 @@ void ArgumentDependentLookup::for_operands(
     if (!context.early_definitions && !context.watch())
         return;
     operand_count = operands.size();
+    /* (what is asked of them decides no answer: an unknown one may match) */
+    context.aside(true);
     operand_types = told_operands(context, operands.span());
+    context.aside(false);
     if (context.watch())
         with =
             context.searched_with(searched_operands(context, operands.span()));

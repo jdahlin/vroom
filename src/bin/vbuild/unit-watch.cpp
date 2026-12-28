@@ -311,15 +311,11 @@ class UnitWatch final : public cplusplus::PrefixWatch
             return;
         std::vector<Question> &behind = answers[kept];
         known_behind.clear();
-        for (const Question &q : ended.asked)
-            if (known_behind.insert(q.key()).second)
+        for (Question &q : ended.asked)
+            if (known_behind.insert(q.key()).second) {
+                q.made = within;
                 behind.push_back(q);
-        // (used before it was made)
-        if (auto used = checked.find(kept); used != checked.end()) {
-            const Place place_used = used->second.place();
-            for (const Question &q : ended.asked)
-                check(q, place_used);
-        }
+            }
     }
 
     void uses_answer(uint64_t kept) override
@@ -437,6 +433,8 @@ class UnitWatch final : public cplusplus::PrefixWatch
         // the lowering asks it of every class there is: it is the unit's only
         // in an answer that the unit uses
         bool is_sweeping = false;
+        // behind an answer: the declaration the answer was made in
+        uint32_t made = 0;
 
         // which question it is, whole: one taken for another is not checked
         struct Key {
@@ -622,17 +620,25 @@ class UnitWatch final : public cplusplus::PrefixWatch
                 return;
             at->second = {.when = limit.first, .token = limit.second};
         }
+        // (what made the answer here makes it in the unit too, if the unit
+        // has it: the search is no later than that)
         if (auto of = lacked.find(q.of.number))
             for (const Search &search : *of)
                 if (auto now = gained.find(search.key))
                     for (const PrefixEntity &one : *now)
-                        check_gain(one, search, limit);
+                        check_gain(one, search,
+                                   std::min(limit, place(search.token)));
         auto behind = answers.find(q.of.number);
         if (!behind)
             return;
-        // (checking makes no answer)
+        // What was done with the answer before it was made (a function called
+        // before its body was needed) did not need it: the unit makes it
+        // where it was made here.  (checking makes no answer)
         for (const Question &asked : *behind)
-            check(asked, limit);
+            if (limit.second < asked.made)
+                check(asked, std::max(limit, place(asked.made)));
+            else
+                check(asked, limit);
     }
 
     // Something behind the answer is not the unit's: check, that only looks

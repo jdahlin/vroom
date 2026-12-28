@@ -91,7 +91,9 @@ inline void *allocated(void *p)
     return p;
 }
 VNORETURN VCOLD void vbug(const char *file, int line, const char *message);
-#define VBUG(message) common::vbug(__FILE__, __LINE__, (message))
+/* (not __FILE__: the directories are the build's, and a header that names its
+   path is another to each file that spells it otherwise) */
+#define VBUG(message) common::vbug(__FILE_NAME__, __LINE__, (message))
 #define VCHECK(condition)                                                      \
     do {                                                                       \
         if (!(condition)) [[unlikely]]                                         \
