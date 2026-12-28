@@ -283,17 +283,24 @@ The existing lowerings are 6 700 lines (x86-64) and 5 000 (arm64); wasm has
 no allocator interplay, no addressing-mode folds and no frame layout beyond
 one pointer, and has the scope placement instead.
 
-## Decisions needed
+## Decisions
 
-1. **Pointer width in VIR**: A (per unit) or B (truncate in the lowering).
-   Recommended A; work proceeds on A unless told otherwise.
-2. **Sysroot**: emscripten's for both widths (recommended: the only one with
-   wasm64 and exceptions), fetched and pinned, never a build dependency of
-   vcc itself.
-3. **Exceptions**: legacy `try`/`catch` as clang 23's default (recommended,
-   matches the sysroot's libc++abi), or the newer `try_table`.
-4. **One PR**: all steps in the draft PR as asked; W0-W2 could merge early
-   as their own PR since they change no existing output.
+What clang 23 does by default, where it does something:
+
+1. **Pointer width in VIR**: a pointer is 64 bits in VIR on both targets, and
+   the lowering narrows it where wasm32 takes an address (B of W7): no pass
+   had to change.
+2. **Sysroot**: emscripten's for both widths, the only one with wasm64 and
+   exceptions; fetched and pinned for the tests, no build dependency of the
+   compiler.
+3. **Exceptions**: the legacy `try`/`catch`, clang's default and what the
+   sysroot's libc++abi is built for.  `try_table` is not made.
+4. **One PR**: all steps in #1732.
+
+What the targets do not have is an error: exceptions and `longjmp` through
+JavaScript, `_Float16`, and, as names nothing declares, `__externref_t` in C++
+and `__builtin_wasm_rethrow`.  Without `-fwasm-exceptions` a handler is left
+out and a `throw` calls the library, as with clang.
 
 ## Status
 
