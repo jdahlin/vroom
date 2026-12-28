@@ -1,0 +1,50 @@
+; PASSES: canon,slp
+; CHANGES: yes
+; four ints
+vir 1
+target x86_64-linux
+sig %s = (int, int) -> none
+func @f %s {
+b0:
+  v1:ptr = param 0.0
+  v2:ptr = param 1.0
+  v10:i32 = load.4u v2 align 4
+  v511:ptr = ptradd v2, 4
+  v11:i32 = load.4u v511 align 4
+  v512:ptr = ptradd v2, 8
+  v12:i32 = load.4u v512 align 4
+  v513:ptr = ptradd v2, 12
+  v13:i32 = load.4u v513 align 4
+  v20:i32 = shl v10, 3
+  v21:i32 = shl v11, 3
+  v22:i32 = shl v12, 3
+  v23:i32 = shl v13, 3
+  v30:i32 = xor v20, v10
+  v31:i32 = xor v21, v11
+  v32:i32 = xor v22, v12
+  v33:i32 = xor v23, v13
+  store.4 v1, v30 align 4
+  v702:ptr = ptradd v1, 4
+  store.4 v702, v31 align 4
+  v703:ptr = ptradd v1, 8
+  store.4 v703, v32 align 4
+  v704:ptr = ptradd v1, 12
+  store.4 v704, v33 align 4
+  ret
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int, int) -> none
+
+func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:i32x4 = load.4 v1 align 4
+  v3:i32x4 = shl v2, 3:i32
+  v4:i32x4 = xor v3, v2
+  store.4 v0, v4 align 4
+  ret
+}
+; pass slp @f: changed, 4 instructions

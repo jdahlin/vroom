@@ -1,0 +1,37 @@
+; PASSES: canon,slp
+; CHANGES: no
+; the second value is computed of the first
+vir 1
+target x86_64-linux
+sig %s = (int, int, f64) -> none
+func @f %s {
+b0:
+  v1:ptr = param 0.0
+  v2:ptr = param 1.0
+  v3:f64 = param 2.0
+  v10:f64 = load.8 v2 align 8
+  v12:f64 = fmul v10, v3
+  v13:f64 = fmul v12, v3
+  store.8 v1, v12 align 8
+  v702:ptr = ptradd v1, 8
+  store.8 v702, v13 align 8
+  ret
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int, int, f64) -> none
+
+func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:f64 = param 2.0
+  v3:f64 = load.8 v1 align 8
+  v4:f64 = fmul v3, v2
+  v5:f64 = fmul v4, v2
+  store.8 v0, v4 align 8
+  v6:ptr = ptradd v0, 8
+  store.8 v6, v5 align 8
+  ret
+}

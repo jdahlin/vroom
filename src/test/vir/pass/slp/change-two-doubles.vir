@@ -1,0 +1,41 @@
+; PASSES: canon,slp
+; CHANGES: yes
+; two doubles computed alike and stored side by side
+vir 1
+target x86_64-linux
+sig %s = (int, int, f64) -> none
+func @f %s {
+b0:
+  v1:ptr = param 0.0
+  v2:ptr = param 1.0
+  v3:f64 = param 2.0
+  v10:f64 = load.8 v2 align 8
+  v511:ptr = ptradd v2, 8
+  v11:f64 = load.8 v511 align 8
+  v12:f64 = fmul v10, v10
+  v13:f64 = fmul v11, v11
+  v14:f64 = fadd v12, v3
+  v15:f64 = fadd v13, v3
+  store.8 v1, v14 align 8
+  v702:ptr = ptradd v1, 8
+  store.8 v702, v15 align 8
+  ret
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int, int, f64) -> none
+
+func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:f64 = param 2.0
+  v3:f64x2 = load.8 v1 align 8
+  v4:f64x2 = fmul v3, v3
+  v5:f64x2 = vsplat v2
+  v6:f64x2 = fadd v4, v5
+  store.8 v0, v6 align 8
+  ret
+}
+; pass slp @f: changed, 5 instructions

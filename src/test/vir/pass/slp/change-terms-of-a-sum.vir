@@ -1,0 +1,56 @@
+; PASSES: canon,slp
+; CHANGES: yes
+; two terms of a sum, which keeps its order
+vir 1
+target x86_64-linux
+sig %s = (int, int, f64) -> none
+func @f %s {
+b0:
+  v1:ptr = param 0.0
+  v2:ptr = param 1.0
+  v3:f64 = param 2.0
+  v10:f64 = load.8 v2 align 8
+  v511:ptr = ptradd v2, 8
+  v11:f64 = load.8 v511 align 8
+  v516:ptr = ptradd v2, 16
+  v16:f64 = load.8 v516 align 8
+  v517:ptr = ptradd v2, 24
+  v17:f64 = load.8 v517 align 8
+  v12:f64 = fmul v10, v10
+  v13:f64 = fmul v11, v11
+  v18:f64 = fadd v12, v16
+  v19:f64 = fadd v13, v17
+  v26:f64 = fmul v18, v12
+  v27:f64 = fmul v19, v13
+  v28:f64 = fadd v26, v16
+  v29:f64 = fadd v27, v17
+  v30:f64 = fadd v3, v28
+  v31:f64 = fadd v30, v29
+  store.8 v1, v31 align 8
+  ret
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int, int, f64) -> none
+
+func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:f64 = param 2.0
+  v3:f64x2 = load.8 v1 align 8
+  v4:ptr = ptradd v1, 16
+  v5:f64x2 = load.8 v4 align 8
+  v6:f64x2 = fmul v3, v3
+  v7:f64x2 = fadd v6, v5
+  v8:f64x2 = fmul v7, v6
+  v9:f64x2 = fadd v8, v5
+  v10:f64 = vextract v9, 0
+  v11:f64 = vextract v9, 1
+  v12:f64 = fadd v2, v10
+  v13:f64 = fadd v12, v11
+  store.8 v0, v13 align 8
+  ret
+}
+; pass slp @f: changed, 6 instructions

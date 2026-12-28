@@ -306,6 +306,15 @@ by its effect, whoever found it and however sure it is.
 
 **Counts as tier 3: missing features and diagnostics**
 
+- [ ] **`slp` leaves a region with more than 512 loads and stores alone** (`src/vir/pass/slp.cpp`, `ACCESSES_MAX`): it could
+  take the first 512.  Validated by a `.vir` case of 600.
+- [ ] **`slp` makes no lanes of fused multiply-adds whose signs differ** (`src/vir/pass/slp.cpp`): `a*b + c` in one lane and
+  `a*b - c` in the other, as in a complex product.  oourafft at `-O2 -march=znver5` takes 4.47 G cycles, 4.04 when the products
+  are not contracted (clang: 4.62).  Validated by a `.vir` case and that program.
+- [ ] **`slp` does not know `restrict`**: `p[0] = r[0] * s; p[1] = r[1] * s;` through restrict pointers stays scalar, since the
+  second load may read what the first store wrote; clang makes lanes.  Validated by an asm-shape case.
+- [ ] **n-body is 2 to 3 % slower since `slp`** (llvm-test-suite, 1.07 to 1.10 of clang's cycles at `-O2`), and nobody has measured
+  why; the likely cause is the two velocities loaded at once behind two single stores.  Validated by the benchmark.
 - [ ] **R24-5 [P, reviewer] `-fno-optimize-sibling-calls` is ignored by `tail-recursion.cpp`**, as are
   `disable_tail_calls` and `not_tail_called`: seen in `void` functions; a function returning a
   value kept its call.

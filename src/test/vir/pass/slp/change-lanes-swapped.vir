@@ -1,0 +1,61 @@
+; PASSES: canon,slp
+; CHANGES: yes
+; a butterfly: the second pair of stores reads the first ones' lanes the other way round
+vir 1
+target x86_64-linux
+sig %s = (int, int) -> none
+func @f %s {
+b0:
+  v1:ptr = param 0.0
+  v2:ptr = param 1.0
+  v10:f64 = load.8 v2 align 8
+  v511:ptr = ptradd v2, 8
+  v11:f64 = load.8 v511 align 8
+  v512:ptr = ptradd v2, 16
+  v12:f64 = load.8 v512 align 8
+  v513:ptr = ptradd v2, 24
+  v13:f64 = load.8 v513 align 8
+  v20:f64 = fadd v10, v12
+  v21:f64 = fadd v11, v13
+  v22:f64 = fsub v10, v12
+  v23:f64 = fsub v11, v13
+  store.8 v1, v20 align 8
+  v702:ptr = ptradd v1, 8
+  store.8 v702, v21 align 8
+  v24:f64 = fsub v20, v23
+  v25:f64 = fadd v21, v22
+  v703:ptr = ptradd v1, 16
+  store.8 v703, v24 align 8
+  v704:ptr = ptradd v1, 24
+  store.8 v704, v25 align 8
+  ret
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int, int) -> none
+
+func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:f64x2 = load.8 v1 align 8
+  v3:ptr = ptradd v1, 16
+  v4:f64x2 = load.8 v3 align 8
+  v5:f64x2 = fadd v2, v4
+  v6:f64x2 = fsub v2, v4
+  store.8 v0, v5 align 8
+  v7:i64x2 = bitcast v6
+  v8:i64x2 = bitcast v6
+  v9:i64x2 = vshuffle v7, v8, 8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7
+  v10:f64x2 = bitcast v9
+  v11:i64x2 = bitcast v10
+  v12:i64x2 = vconst 0x0, 0x80000000, 0x0, 0x0
+  v13:i64x2 = xor v11, v12
+  v14:f64x2 = bitcast v13
+  v15:f64x2 = fadd v5, v14
+  v16:ptr = ptradd v0, 16
+  store.8 v16, v15 align 8
+  ret
+}
+; pass slp @f: changed, 8 instructions
