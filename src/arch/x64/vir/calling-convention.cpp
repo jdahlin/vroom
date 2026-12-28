@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <utility>
 #include "common/bytes.h"
 #include "common/literal.h"
 #include "common/keep-extremum.h"
@@ -287,6 +288,24 @@ static bool vir_is_loaded_once(const X64VirContext *context,
     return in.op == vir::Op::Load && !(in.flags & vir::VirInsnFlagVol) &&
            context->uses[v] == 1 &&
            vir::type_size(in.type) == 1u << VIR_INSN_FLAG_WIDTH_LOG2(in.flags);
+}
+
+/* a value loaded right in front of the one operation that reads it is its second operand where the
+   two commute: that one may stay in memory, and the first one's register is the result's */
+VPRIV void x64_vir_loaded_operands_exchange(const X64VirContext *context,
+                                            vir::Function *f)
+{
+    for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
+        vir::Insn &in = f->insns[i];
+        const bool commutes =
+            in.op == vir::Op::Add || x64_vir_operands_commute(in);
+
+        if (commutes && !vir::type_is_vector(in.type) &&
+            !vir::register_class(in.type) && in.a == i - 1 &&
+            in.b >= f->constant_count && in.b != in.a &&
+            vir_is_loaded_once(context, f, in.a))
+            std::swap(in.a, in.b);
+    }
 }
 
 VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,

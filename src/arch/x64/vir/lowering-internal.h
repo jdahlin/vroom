@@ -273,6 +273,8 @@ VPRIV uint32_t x64_vir_result_registers(const vir::Function *f);
 VPRIV void x64_vir_ms_wide_registers_restrict(const vir::Function *f,
                                               int vector_size, bool ms,
                                               vir::TargetRegisters *regs);
+VPRIV void x64_vir_loaded_operands_exchange(const X64VirContext *context,
+                                            vir::Function *f);
 VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
                                        vir::RegisterConstraint *x, void *ctx);
 VPRIV void x64_vir_text_append(X64VirContext *x64_vir_context, const char *s);
