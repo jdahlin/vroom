@@ -103,8 +103,7 @@ static bool mk(const diag::SourceFile *e, uint32_t b, uint32_t en, char ch,
     if (b < e->location_base || en < b || b - e->location_base > size)
         return false;
     b -= e->location_base, en -= e->location_base;
-    if (en > size)
-        en = size;
+    en = std::min(en, size);
     if (en == b)
         en = b + 1; /* a point */
     *m = VCC_LITERAL(
@@ -114,8 +113,7 @@ static bool mk(const diag::SourceFile *e, uint32_t b, uint32_t en, char ch,
         (uint8_t)(ch == '^'   ? 3
                   : ch == '~' ? 2
                               : 1));
-    if (m->le < m->lb)
-        m->le = m->lb;
+    m->le = std::max(m->le, m->lb);
     return true;
 }
 
@@ -124,7 +122,7 @@ static bool foldable(const diag::SourceFile *e, const diag::Record *k,
                      uint32_t pls)
 {
     const char *s = e->lex_file->src;
-    uint32_t off, ls;
+    uint32_t off = 0, ls = 0;
 
     if (k->level != diag::LevelNote || k->nfix || k->help || k->kids ||
         k->loc == UINT32_MAX || k->loc < e->location_base ||
@@ -150,7 +148,7 @@ static void gutter_render(diag::Engine *engine, common::Buffer *b,
 
     diag::text_char_repeat(b, ' ', static_cast<int>(width - nd + 1));
     common::buffer_string_append(b, num);
-    const char *selected;
+    const char *selected = nullptr;
     if (engine->options->diag_unicode) {
         selected = " \xe2\x94\x82 ";
     } else {
@@ -162,7 +160,7 @@ static void gutter_render(diag::Engine *engine, common::Buffer *b,
 static void bar(diag::Engine *engine, common::Buffer *b, uint32_t width)
 {
     diag::text_char_repeat(b, ' ', static_cast<int>(width) + 2);
-    const char *selected;
+    const char *selected = nullptr;
     if (engine->options->diag_unicode) {
         selected = "\xe2\x94\x82 ";
     } else {
@@ -180,13 +178,13 @@ static void vcc_snippet_line_render(diag::Engine *engine, common::Buffer *b,
     const char *s = e->lex_file->src;
     uint32_t size = e->lex_file->size, le = diag::lend(s, size, ls),
              lw = diag::columns_width(s, ls, le, 0) + 1;
-    char num[16], *row;
+    char num[16], *row = nullptr;
     int nlab = 0, lab[diag::MarksMax];
     uint32_t anc[diag::MarksMax], maxc0 = 0;
     common::Buffer fl = {.p = nullptr};
     bool anyfix = false;
-    uint32_t rn;
-    bool inl;
+    uint32_t rn = 0;
+    bool inl = false;
 
     snprintf(num, sizeof(num), "%u",
              diag::location_line(engine, e->location_base + ls));
@@ -216,7 +214,7 @@ static void vcc_snippet_line_render(diag::Engine *engine, common::Buffer *b,
 
         memset(row, ' ', lw + 1);
         for (int i = 0; i < nm; i++) {
-            uint32_t rb, re, c0, c1;
+            uint32_t rb = 0, re = 0, c0 = 0, c1 = 0;
 
             if (m[i].le < ls || m[i].lb > ls)
                 continue;
@@ -241,8 +239,7 @@ static void vcc_snippet_line_render(diag::Engine *engine, common::Buffer *b,
             for (uint32_t c = c0; c < c1 && c <= lw; c++)
                 if (m[i].pri > pri[c])
                     row[c] = m[i].ch, pri[c] = m[i].pri;
-            if (c0 > maxc0)
-                maxc0 = c0;
+            maxc0 = std::max(c0, maxc0);
             /* a label on its mark's last line, at the mark's first column there */
             if (m[i].label && m[i].le == ls && nlab < diag::MarksMax) {
                 int j = nlab++;
@@ -262,7 +259,7 @@ static void vcc_snippet_line_render(diag::Engine *engine, common::Buffer *b,
         rn--;
     /* fix-its with text get a line; an insertion widens the caret line as clang's (snippet_is_padded_at) */
     for (uint32_t i = 0; i < d->nfix; i++) {
-        uint32_t fb = d->fix[i].b, c0;
+        uint32_t fb = d->fix[i].b, c0 = 0;
 
         if (fb < e->location_base || fb - e->location_base < ls ||
             fb - e->location_base > le ||
@@ -316,7 +313,7 @@ static void vcc_snippet_line_render(diag::Engine *engine, common::Buffer *b,
                         &r, m[lab[static_cast<size_t>(j)]].label);
                     break;
                 }
-                const char *selected;
+                const char *selected = nullptr;
                 if (engine->options->diag_unicode) {
                     selected = "\xe2\x94\x82";
                 } else {
@@ -340,15 +337,14 @@ static void vcc_snippet_line_render(diag::Engine *engine, common::Buffer *b,
     }
     /* fix-it hints on this line (as clang) */
     for (uint32_t i = 0; i < d->nfix; i++) {
-        uint32_t fb = d->fix[i].b, c0, have;
+        uint32_t fb = d->fix[i].b, c0 = 0, have = 0;
 
         if (fb < e->location_base || fb - e->location_base < ls ||
             fb - e->location_base > le || !*d->fix[i].s)
             continue;
         c0 = diag::columns_width(s, ls, fb - e->location_base, 0);
         have = static_cast<uint32_t>(fl.n);
-        if (c0 < have)
-            c0 = have;
+        c0 = std::max(c0, have);
         diag::text_char_repeat(&fl, ' ', static_cast<int>(c0 - have));
         common::buffer_string_append(&fl, d->fix[i].s);
     }
@@ -375,7 +371,7 @@ static void vcc_snippet_render(diag::Engine *engine, common::Buffer *b,
              pls = diag::lstart(s, off);
     std::array<Mark, diag::MarksMax> m;
     std::array<uint32_t, diag::SnippetLinesMax> ln;
-    uint32_t width;
+    uint32_t width = 0;
     uint32_t maxl = 0;
     int nm = 0, n = 0;
     std::array<char, 16> num;
@@ -446,13 +442,11 @@ static void vcc_snippet_render(diag::Engine *engine, common::Buffer *b,
         uint32_t l = diag::location_line(
             engine, e->location_base + ln[static_cast<size_t>(i)]);
 
-        if (l > maxl)
-            maxl = l;
+        maxl = std::max(l, maxl);
     }
     width = static_cast<uint32_t>(
         snprintf(num.data(), sizeof(num), "%u", maxl + 16));
-    if (width < 4)
-        width = 4;
+    width = std::max<uint32_t>(width, 4);
     for (int i = 0; i < n; i++) {
         if (i) {
             uint32_t gap = lines_count(s, ln[static_cast<size_t>(i - 1)],
@@ -471,7 +465,7 @@ static void vcc_snippet_render(diag::Engine *engine, common::Buffer *b,
         vcc_snippet_line_render(engine, b, e, d, m.data(), nm,
                                 ln[static_cast<size_t>(i)], width);
     }
-    for (const char *a = d->art, *z; a && *a; a = *z ? z + 1 : z) {
+    for (const char *a = d->art, *z = nullptr; a && *a; a = *z ? z + 1 : z) {
         z = strchr(a, '\n');
         if (!z)
             z = a + strlen(a);
@@ -489,7 +483,7 @@ static void vcc_snippet_render(diag::Engine *engine, common::Buffer *b,
 	   "  2 + #include <stddef.h>" (rustc's "consider importing") */
     for (uint32_t i = 0; i < d->nfix; i++) {
         const diag::RecordFixit *f = &d->fix[i];
-        uint32_t fo, fl = 0;
+        uint32_t fo = 0, fl = 0;
         bool shown = false;
 
         if (f->b != f->e || f->b < e->location_base ||
@@ -545,7 +539,7 @@ static bool note_is_skipped(const diag::Record *k)
    keep their first line (tools read it) but not their snippets */
 static const diag::Record *note_macro_run_last(const diag::Record *k)
 {
-    const diag::Record *q, *last = k;
+    const diag::Record *q = nullptr, *last = k;
     int nm = 0;
 
     if (!note_is_macro(k))
@@ -609,7 +603,7 @@ static void vcc_record_render(diag::Engine *engine, common::Buffer *b,
 
 void pending_text_flush(diag::Engine *engine)
 {
-    int fd;
+    int fd = 0;
     if (engine->options->errfd) {
         fd = engine->options->errfd;
     } else {

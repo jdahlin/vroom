@@ -272,6 +272,7 @@ Checked ClassDeduction::consider(Considered which,
                                  OverloadResolution &resolution)
 {
     CandidateFunctions functions(context, arguments);
+    functions.converting(which.converting);
     OwnedArray<Candidate> candidates;
     for (Context::Guide guide : guides) {
         Declaration declared = context.declaration(guide.declared);

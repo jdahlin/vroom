@@ -72,13 +72,27 @@ const std::array<Kind, 8> kinds_table = {
      {.bit = FaultTrap, .signal = SIGTRAP},
      {.bit = FaultPipe, .signal = SIGPIPE}}};
 
+#if defined(__linux__) && (defined(__x86_64__) || defined(__aarch64__))
+/* the bytes at sp, through a system call that fails instead of faulting */
+void stack_take(FaultState *f)
+{
+    iovec local = {.iov_base = f->stack.data(), .iov_len = f->stack.size()};
+    iovec remote = {.iov_base = std::bit_cast<void *>(f->sp),
+                    .iov_len = f->stack.size()};
+    ssize_t got = process_vm_readv(getpid(), &local, 1, &remote, 1, 0);
+    if (got > 0)
+        f->stack_length = static_cast<size_t>(got);
+}
+#endif
+
 #if defined(__linux__) && defined(__x86_64__)
 constexpr std::array<const char *, fault_register_count> register_names = {
     "rax", "rbx", "rcx", "rdx", "rsi", "rdi", "rbp", "r8",     "r9",
     "r10", "r11", "r12", "r13", "r14", "r15", "err", "trapno", "cr2"};
 
-void state_take(FaultState *f, const ucontext_t *uc)
+void state_take(FaultState *f, const void *context)
 {
+    const auto *uc = static_cast<const ucontext_t *>(context);
     const auto &g = uc->uc_mcontext.gregs;
     const std::array<int, fault_register_count> order = {
         REG_RAX, REG_RBX, REG_RCX, REG_RDX, REG_RSI,    REG_RDI,
@@ -98,16 +112,32 @@ void state_take(FaultState *f, const ucontext_t *uc)
             memcpy(f->x87_stack[i].data(), &fp->_st[i], 10);
     }
     f->registers_valid = true;
-    /* the bytes at sp, through a system call that fails instead of faulting */
-    iovec local = {.iov_base = f->stack.data(), .iov_len = f->stack.size()};
-    iovec remote = {.iov_base = std::bit_cast<void *>(f->sp),
-                    .iov_len = f->stack.size()};
-    ssize_t got = process_vm_readv(getpid(), &local, 1, &remote, 1, 0);
-    if (got > 0)
-        f->stack_length = static_cast<size_t>(got);
+    stack_take(f);
+}
+#elif defined(__linux__) && defined(__aarch64__)
+constexpr std::array<const char *, fault_register_count> register_names = {
+    "x0",  "x1",  "x2",  "x3",  "x4",  "x5",  "x6",  "x7",  "x8",  "x9",  "x10",
+    "x11", "x12", "x13", "x14", "x15", "x16", "x17", "x18", "x19", "x20", "x21",
+    "x22", "x23", "x24", "x25", "x26", "x27", "x28", "x29", "x30"};
+
+void state_take(FaultState *f, const void *context)
+{
+    const auto *uc = static_cast<const ucontext_t *>(context);
+    const auto &m = uc->uc_mcontext;
+    for (size_t i = 0; i < f->registers.size(); i++)
+        f->registers[i] = m.regs[i];
+    f->pc = m.pc;
+    f->sp = m.sp;
+    f->flags = m.pstate;
+    f->registers_valid = true;
+    stack_take(f);
 }
 #else
 constexpr std::array<const char *, fault_register_count> register_names = {};
+
+void state_take(FaultState *, const void *)
+{
+}
 #endif
 
 void dispatch(int signal, siginfo_t *info, void *context)
@@ -116,11 +146,7 @@ void dispatch(int signal, siginfo_t *info, void *context)
     state.signal = signal;
     state.address =
         static_cast<uint64_t>(std::bit_cast<uintptr_t>(info->si_addr));
-#if defined(__linux__) && defined(__x86_64__)
-    state_take(&state, static_cast<const ucontext_t *>(context));
-#else
-    (void)context;
-#endif
+    state_take(&state, context);
 #if defined(__GLIBC__) || defined(__APPLE__)
     if (installed_frames)
         state.frame_count =

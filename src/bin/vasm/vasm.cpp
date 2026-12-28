@@ -7,6 +7,7 @@
  */
 #include "common/hash.h"
 #include "port/clock.h"
+#include <algorithm>
 #include <array>
 #include "port/fd.h"
 #include "as/as.h"
@@ -137,16 +138,11 @@ static int vasm_run_benchmark(int repetitions, int file_count, char **files)
         }
         v0 = port::performance_subtract(port::performance_now(), v0);
         if (r) { /* the first pass also hashes the objects */
-            if (v0.ins < vbest.ins) {
-                vbest.ins = v0.ins;
-            }
-            if (v0.cyc < vbest.cyc) {
-                vbest.cyc = v0.cyc;
-            }
+            vbest.ins = std::min(v0.ins, vbest.ins);
+            vbest.cyc = std::min(v0.cyc, vbest.cyc);
         }
         double t = port::clock_seconds() - t0;
-        if (t < best)
-            best = t;
+        best = std::min(t, best);
     }
     uint64_t st{}, sb{};
     as::statistics_get(a, &st, &sb);

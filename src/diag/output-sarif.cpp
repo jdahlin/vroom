@@ -57,7 +57,7 @@ static bool sarif_position_find(diag::Engine *engine, uint32_t loc,
                                 uint32_t *ucol)
 {
     diag::SourceFile e{};
-    uint32_t col, off, ls;
+    uint32_t col = 0, off = 0, ls = 0;
 
     if (loc == UINT32_MAX || !diag::location_is_valid(engine, loc, &e) ||
         !diag::location_presumed(engine, loc, name, nl, line, &col))
@@ -80,8 +80,8 @@ static bool sarif_physical_location_append(diag::Engine *engine,
                                            common::Buffer *b, uint32_t lb,
                                            uint32_t le)
 {
-    const char *name, *n2;
-    uint32_t nl, l2n, line, col, l2, c2;
+    const char *name = nullptr, *n2 = nullptr;
+    uint32_t nl = 0, l2n = 0, line = 0, col = 0, l2 = 0, c2 = 0;
 
     if (!sarif_position_find(engine, lb, &name, &nl, &line, &col))
         return false;
@@ -99,7 +99,7 @@ static bool sarif_physical_location_append(diag::Engine *engine,
             b, R"(,"region":{"startLine":%u,"endLine":%u}})", line, l2);
         return true;
     }
-    uint32_t selected;
+    uint32_t selected = 0;
     if (c2 > col || l2 > line) {
         selected = c2;
     } else {
@@ -124,14 +124,14 @@ static void sarif_result_append(diag::Engine *engine, common::Buffer *b,
     while (rule < nrules && strcmp(rules[rule], d->id ? d->id : "vcc_unknown"))
         rule++;
     common::buffer_string_append(b, "{\"ruleId\":");
-    const char *selected;
+    const char *selected = nullptr;
     if (d->id) {
         selected = d->id;
     } else {
         selected = "vcc_unknown";
     }
     diag::json_cstring_append(b, selected);
-    const char *selected_2;
+    const char *selected_2 = nullptr;
     if (d->level >= diag::LevelError) {
         selected_2 = "error";
     } else if (d->level == diag::LevelWarning) {
@@ -232,8 +232,8 @@ noloc:
            a file whose text is lost, gives none) */
         uint32_t n = 0;
         for (uint32_t i = 0; i < d->nfix; i++) {
-            const char *name;
-            uint32_t nl, line, col, l2, c2;
+            const char *name = nullptr;
+            uint32_t nl = 0, line = 0, col = 0, l2 = 0, c2 = 0;
 
             if (!sarif_position_find(engine, d->fix[i].b, &name, &nl, &line,
                                      &col))
@@ -271,7 +271,7 @@ noloc:
     }
     common::buffer_string_append(b, ",\"vcc/flag\":");
     diag::json_cstring_append(b, d->flag);
-    const char *selected_3;
+    const char *selected_3 = nullptr;
     if (d->werror) {
         selected_3 = "true";
     } else {
@@ -286,7 +286,7 @@ VPRIV void sarif_log_write(diag::Engine *engine, common::Buffer *b)
     uint32_t nr = 0;
 
     for (const diag::Record *d = engine->head; d; d = d->next) {
-        const char *id;
+        const char *id = nullptr;
         if (d->id) {
             id = d->id;
         } else {
@@ -304,7 +304,7 @@ VPRIV void sarif_log_write(diag::Engine *engine, common::Buffer *b)
            "sarif-2.1.0.json\",\"version\":\"2.1.0\",\"runs\":[{"
            "\"tool\":{\"driver\":{\"name\":\"vcc\",\"rules\":[");
     for (uint32_t i = 0; i < nr; i++) {
-        const char *selected;
+        const char *selected = nullptr;
         if (i) {
             selected = ",{\"id\":";
         } else {
@@ -319,7 +319,7 @@ VPRIV void sarif_log_write(diag::Engine *engine, common::Buffer *b)
            "\"originalUriBaseIds\":{\"%SRCROOT%\":{\"uri\":");
     {
         common::Buffer u = {.p = nullptr};
-        const char *cwd;
+        const char *cwd = nullptr;
         if (engine->options->cwd) {
             cwd = engine->options->cwd;
         } else {
@@ -333,7 +333,7 @@ VPRIV void sarif_log_write(diag::Engine *engine, common::Buffer *b)
         diag::json_string_append(b, u.p, u.n);
         free(u.p);
     }
-    const char *selected_2;
+    const char *selected_2 = nullptr;
     if (engine->error_count) {
         selected_2 = "false";
     } else {

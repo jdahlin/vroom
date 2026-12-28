@@ -199,8 +199,8 @@ static int x64_intel_sum(as::Context *a, const char *p, const char *e,
             end--;
         if (end == p)
             return as::error_report(a, "unexpected token in memory operand");
-        as::XOp reg;
-        int scale;
+        as::XOp reg{};
+        int scale = 0;
 
         if (x64_intel_register_term(p, end, &reg, &scale)) {
             if (sign == '-')
@@ -359,7 +359,7 @@ static int x64_intel_operand_body(as::Context *a, const char *p,
         return as::error_report(a, "unsupported Intel syntax operand");
     o->hasv = 1;
     o->kind = as::XkExpr;
-    int64_t constant;
+    int64_t constant = 0;
     as::Value value = o->v;
 
     if (size || o->seg)

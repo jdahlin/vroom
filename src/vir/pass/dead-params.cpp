@@ -45,12 +45,12 @@ bool dead_params_liveness(vir::Function *f, uint32_t budget)
         const vir::Block *k = &f->blocks[b];
 
         for (uint32_t i = k->first; i < k->first + k->insn_count; i++) {
-            vir::OperandIterator it;
             const uint32_t *p = nullptr;
 
             if (f->insns[i].op == vir::Op::Br)
                 continue;
-            vir::operand_iterator_init(&it, f, &f->insns[i], false);
+            vir::OperandIterator it =
+                vir::operand_iterator(f, &f->insns[i], false);
             while ((p = vir::operand_iterator_next(&it)))
                 if (*p < f->insn_count)
                     s[*p] |= DEAD_PARAMS_LIVE;

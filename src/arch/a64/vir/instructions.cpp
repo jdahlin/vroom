@@ -847,7 +847,7 @@ VPRIV void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
         return;
     case vir::Op::
         VaStart: { /* Apple's: the first unnamed argument, after the named ones on the stack */
-        A64VirArgument none;
+        A64VirArgument none{};
         int32_t stk = 0;
         CodegenLvalue l = a64_vir_address_get(context, in->flags, RX16);
         int t = 0;

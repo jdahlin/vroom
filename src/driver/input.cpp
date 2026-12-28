@@ -25,7 +25,7 @@ static VNOINLINE VCOLD int input_stdin_read(int fd, int errfd, const char **src,
     size_t n = 0;
 
     for (;;) {
-        ptrdiff_t k;
+        ptrdiff_t k = 0;
 
         ib.reserve(std::max(n + 65536, size_t{1} << 20));
         k = port::file_read_bytes(fd, ib.data() + n, ib.capacity() - n);
@@ -66,7 +66,7 @@ VPRIV int input_read(driver::Job *job, const driver::Environment *env)
         }
     } else {
         /* a device or pipe (kbuild's probes compile /dev/null): read whole, as stdin */
-        port::FileStat dst;
+        port::FileStat dst{};
 
         if (!port::path_stat(job->main_file, &dst) &&
             !port::mode_is_regular(dst.st_mode) &&

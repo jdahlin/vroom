@@ -334,6 +334,23 @@ bool handle_wp_depfile(Job *job, const char *a, const char *)
     return true;
 }
 
+/* -Wa,OPTION,...: --noexecstack; what else an assembler takes is passed
+   over */
+bool handle_assembler_options(Job *job, const char *a, const char *)
+{
+    for (const char *option = a + 3; option;) {
+        option++; /* the comma */
+        const char *end = strchr(option, ',');
+        size_t length = strlen(option);
+        if (end)
+            length = static_cast<size_t>(end - option);
+        if (length == 13 && !memcmp(option, "--noexecstack", length))
+            job->no_executable_stack = 1;
+        option = end;
+    }
+    return true;
+}
+
 bool handle_dep_target(Job *job, const char *a, const char *t)
 {
     static thread_local std::array<char, 4096> q;
@@ -433,11 +450,20 @@ bool handle_macro_prefix_map(Job *job, const char *, const char *v)
 
 bool handle_crate_type(Job *job, const char *a, const char *val)
 {
+    job->rust_option = a;
     job->rust_library = !strcmp(val, "lib");
-    if (job->rust_library || !strcmp(val, "bin"))
+    job->rust_macros = !strcmp(val, "proc-macro");
+    if (job->rust_library || job->rust_macros || !strcmp(val, "bin"))
         return true;
     dprintf(job->errfd, "error: invalid value '%s' in '--crate-type'\n", val);
     return false;
+}
+
+bool handle_rust_test(Job *job, const char *a, const char *)
+{
+    job->rust_option = a;
+    job->rust_test = 1;
+    return true;
 }
 
 /* 1: on, 2: off, 0: neither */
@@ -466,6 +492,8 @@ bool handle_rust_codegen(Job *job, const char *a, const char *val)
             into = &job->rust_debug_assertions;
         else if (std::string_view(a).starts_with("-Zcontract"))
             into = &job->rust_contract_checks;
+        else if (std::string_view(a).starts_with("-Zub"))
+            into = &job->rust_ub_checks;
         *into = on_or_off(value);
         is_known = *into != 0;
     }
@@ -477,6 +505,41 @@ bool handle_rust_codegen(Job *job, const char *a, const char *val)
 bool handle_configuration(Job *job, const char *a, const char *val)
 {
     common::buffer_append(&job->rust_configuration, val, strlen(val) + 1);
+    return true;
+}
+
+/* -Zfmt-debug=: what {:?} writes */
+bool handle_debug_format(Job *job, const char *a, const char *val)
+{
+    static constexpr std::array<std::string_view, 3> names = {"full", "shallow",
+                                                              "none"};
+    job->rust_option = a;
+    for (uint32_t i = 0; i < names.size(); i++)
+        if (names[i] == val) {
+            job->rust_debug_format = static_cast<int>(i);
+            return true;
+        }
+    dprintf(job->errfd, "error: invalid value in '%s'\n", a);
+    return false;
+}
+
+/* -Zon-broken-pipe=: what std does with SIGPIPE before main */
+bool handle_broken_pipe(Job *job, const char *a, const char *val)
+{
+    const std::string_view value = val;
+    if (value != "inherit" && value != "error" && value != "kill") {
+        dprintf(job->errfd,
+                "error: '%s': -Zon-broken-pipe takes =kill, =error or "
+                "=inherit\n",
+                a);
+        return false;
+    }
+    job->rust_option = a;
+    constexpr std::string_view name = "__on_broken_pipe=";
+    common::buffer_append(&job->rust_configuration, name.data(), name.size());
+    common::buffer_append(&job->rust_configuration, "\"", 1);
+    common::buffer_append(&job->rust_configuration, val, value.size());
+    common::buffer_append(&job->rust_configuration, "\"", 2);
     return true;
 }
 
@@ -499,6 +562,28 @@ bool handle_extern(Job *job, const char *a, const char *val)
     const char first = static_cast<char>(kind);
     common::buffer_append(&job->rust_externals, &first, 1);
     common::buffer_append(&job->rust_externals, val, strlen(val) + 1);
+    return true;
+}
+
+/* --allow, --warn, --deny, --forbid and --cap-lints, kept in their order */
+bool handle_lint_level(Job *job, const char *a, const char *val)
+{
+    const std::string_view option = a;
+    auto level = rust::LevelOption::Highest;
+    if (option.starts_with("--allow"))
+        level = rust::LevelOption::Allow;
+    else if (option.starts_with("--warn"))
+        level = rust::LevelOption::Warn;
+    else if (option.starts_with("--deny"))
+        level = rust::LevelOption::Deny;
+    else if (option.starts_with("--forbid"))
+        level = rust::LevelOption::Forbid;
+    else if (option.starts_with("--force-warn"))
+        level = rust::LevelOption::Always;
+    job->rust_option = a;
+    const char first = static_cast<char>(level);
+    common::buffer_append(&job->rust_levels, &first, 1);
+    common::buffer_append(&job->rust_levels, val, strlen(val) + 1);
     return true;
 }
 
@@ -793,13 +878,12 @@ bool handle_fix(Job *job, const char *, const char *)
     return true;
 }
 
-#if defined(__x86_64__) && defined(__linux__)
 bool is_linux_gnu_triple(const char *target)
 {
-    const char *os = strstr(target, "-linux-gnu");
-    return os && !os[strlen("-linux-gnu")];
+    /* (a triple with no environment, b2's "x86_64-pc-linux", is glibc's too, as in clang) */
+    const char *os = strstr(target, "-linux");
+    return os && (!strcmp(os, "-linux-gnu") || !strcmp(os, "-linux"));
 }
-#endif
 
 /* the triple's architecture is NAME */
 bool target_architecture_is(const char *triple, const char *name)
@@ -861,9 +945,15 @@ bool handle_target(Job *job, const char *, const char *triple)
         return false;
     }
     job->target_msvc = job->target_win64 && strstr(triple, "msvc");
+    /* the host's own triple, however its vendor is spelled, keeps the host's
+       system headers, as clang does */
     job->hosted = 0;
+    job->target_linux_gnu = is_linux_gnu_triple(triple);
 #if defined(__x86_64__) && defined(__linux__)
-    if (job->target_x64 && is_linux_gnu_triple(triple))
+    if (job->target_x64 && job->target_linux_gnu)
+        job->hosted = 1;
+#elif defined(__aarch64__) && defined(__linux__)
+    if (!strncmp(triple, "aarch64-", 8) && job->target_linux_gnu)
         job->hosted = 1;
 #endif
     const char *m = strstr(triple, "-macos");
@@ -1087,6 +1177,9 @@ constexpr auto option_defs = std::to_array<OptionDef>({
            ArgKind::Prefix, handle_wp_depfile, true),
     opt_fn(OptionGroup::Preprocessor, "-Wp,-MMD,", nullptr, nullptr,
            ArgKind::Prefix, handle_wp_depfile, true),
+    opt_fn(OptionGroup::Modes, "-Wa,", "OPTION,...",
+           "Pass options to the assembler (--noexecstack).", ArgKind::Prefix,
+           handle_assembler_options),
     opt_str(OptionGroup::Preprocessor, "-MF", "PATH",
             "Write dependency output to PATH.", ArgKind::Separate,
             &Job::depfile),
@@ -1123,11 +1216,12 @@ constexpr auto option_defs = std::to_array<OptionDef>({
            "Edition of a Rust crate: 2015, 2018, 2021 or 2024 (default).",
            ArgKind::EqualsOrSeparate, handle_edition),
     opt_fn(OptionGroup::Language, "--crate-type", "TYPE",
-           "Compile a Rust crate as bin (default) or lib, which needs no main.",
+           "Compile a Rust crate as bin (default), as lib, which needs no "
+           "main, or as proc-macro: a program that --extern can name.",
            ArgKind::EqualsOrSeparate, handle_crate_type),
-    opt_flag(OptionGroup::Language, "--test",
-             "Make a program that runs a Rust crate's #[test] functions.",
-             &Job::rust_test, 1),
+    opt_fn(OptionGroup::Language, "--test", nullptr,
+           "Make a program that runs a Rust crate's #[test] functions.",
+           ArgKind::Flag, handle_rust_test),
     opt_fn(OptionGroup::Language, "-Cpanic", "=abort|=unwind",
            "What a Rust program's panic does: unwind (default) or abort.",
            ArgKind::Prefix, handle_rust_codegen),
@@ -1140,6 +1234,16 @@ constexpr auto option_defs = std::to_array<OptionDef>({
     opt_fn(OptionGroup::Language, "-Zcontract-checks", "=yes|=no",
            "Whether a Rust program checks its functions' contracts.",
            ArgKind::Prefix, handle_rust_codegen),
+    opt_fn(OptionGroup::Language, "-Zub-checks", "=yes|=no",
+           "Whether the Rust library checks what its unsafe functions ask for "
+           "(default: with -Cdebug-assertions).",
+           ArgKind::Prefix, handle_rust_codegen),
+    opt_fn(OptionGroup::Language, "-Zfmt-debug=", "full|shallow|none",
+           "What {:?} writes in a Rust program.", ArgKind::Prefix,
+           handle_debug_format),
+    opt_fn(OptionGroup::Language, "-Zon-broken-pipe=", "kill|error|inherit",
+           "What a Rust program does about SIGPIPE when it starts.",
+           ArgKind::Prefix, handle_broken_pipe),
     opt_fn(OptionGroup::Language, "--cfg", "SPEC",
            "Set a condition of a Rust crate's #[cfg]: name or name=\"value\".",
            ArgKind::EqualsOrSeparate, handle_configuration),
@@ -1150,6 +1254,23 @@ constexpr auto option_defs = std::to_array<OptionDef>({
            "Compile the Rust crate whose root is FILE with this one, which "
            "knows it as NAME.  A crate comes after those it uses.",
            ArgKind::EqualsOrSeparate, handle_extern),
+    opt_fn(OptionGroup::Language, "--allow", "LINT",
+           "Report nothing of a Rust lint, or of a group of them.",
+           ArgKind::EqualsOrSeparate, handle_lint_level),
+    opt_fn(OptionGroup::Language, "--warn", "LINT", "Set a Rust lint to warn.",
+           ArgKind::EqualsOrSeparate, handle_lint_level),
+    opt_fn(OptionGroup::Language, "--deny", "LINT",
+           "Make what a Rust lint finds an error.", ArgKind::EqualsOrSeparate,
+           handle_lint_level),
+    opt_fn(OptionGroup::Language, "--forbid", "LINT",
+           "As --deny, and no attribute changes it.", ArgKind::EqualsOrSeparate,
+           handle_lint_level),
+    opt_fn(OptionGroup::Language, "--force-warn", "LINT",
+           "As --warn, and nothing else changes it.", ArgKind::EqualsOrSeparate,
+           handle_lint_level),
+    opt_fn(OptionGroup::Language, "--cap-lints", "LEVEL",
+           "The highest level that a Rust lint has.", ArgKind::EqualsOrSeparate,
+           handle_lint_level),
     opt_fn(OptionGroup::Language, "--extern-edition", "NAME=EDITION",
            "Set the edition of the crate that --extern named.",
            ArgKind::EqualsOrSeparate, handle_extern),
@@ -1860,13 +1981,14 @@ bool is_cxx_argument(const char *a)
         if (!strcmp(a, entry))
             return true;
     return (a[0] == '-' && a[1] == 'W' && a[2] && a[3] != ',') ||
-           !strncmp(a, "-fcxx-", 6) || cplusplus::is_template_depth(a) ||
+           !strncmp(a, "-fcxx-", 6) || cplusplus::limit_name_length(a) ||
            !strncmp(a, "-fsanitize-address-field-padding=", 33);
 }
 
 bool handle_warning_option(Job *job, const char *a, int argc)
 {
-    if (!((a[1] == 'W' && a[2] && a[3] != ',') || !strcmp(a, "-w") ||
+    if (a[0] != '-' || /* (MWAWCell.cxx is an input) */
+        !((a[1] == 'W' && a[2] && a[3] != ',') || !strcmp(a, "-w") ||
           strstr(a, "-pedantic") == a + (a[1] == '-')))
         return false;
 
@@ -2169,14 +2291,14 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
                 continue;
             /* (the C++ front end reads it; a C file takes it and clang
                checks its value all the same) */
-            if (cplusplus::is_template_depth(a)) {
-                uint32_t depth = 0;
-                if (cplusplus::template_depth_value(a, depth))
+            if (size_t name = cplusplus::limit_name_length(a)) {
+                uint32_t limit = 0;
+                if (cplusplus::limit_value(a, limit))
                     continue;
                 dprintf(2,
                         "vcc: error: invalid integral value '%s' in "
-                        "'-ftemplate-depth=%s'\n",
-                        a + 17, a + 17);
+                        "'%.*s=%s'\n",
+                        a + name + 1, static_cast<int>(name), a, a + name + 1);
                 job->status = 1;
                 return 1;
             }

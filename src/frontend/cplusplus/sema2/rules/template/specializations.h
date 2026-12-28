@@ -58,7 +58,8 @@ class SpecializationRules
     Analysed<Template>
     partial_specialization(Template of, SimpleTemplateId id,
                            const ScratchFrame<TemplateParameter> &parameters,
-                           const TemplateConstraints &constraints);
+                           const TemplateConstraints &constraints,
+                           bool defines = true);
     Checked specialized_in_scope(Template of, SyntaxElement name,
                                  const char *form = "specialization");
     Analysed<NamedSpecialization> named_specialization(

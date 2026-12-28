@@ -1,0 +1,35 @@
+member-specialization-exception-specification.cpp:7:26: error: 'A::f' is missing exception specification 'noexcept' [except.spec]
+    4 |     int f() const noexcept(sizeof(T) == 1);
+      |         - previous declaration is here
+  ...
+    7 | template <> int A<char>::f() const { return 0; }
+      |                          ^
+member-specialization-exception-specification.cpp:4:9: note: previous declaration is here
+member-specialization-exception-specification.cpp:8:25: error: exception specification in declaration does not match previous declaration [except.spec]
+    4 |     int f() const noexcept(sizeof(T) == 1);
+      |         - previous declaration is here
+  ...
+    8 | template <> int A<int>::f() const noexcept { return 0; }
+      |                         ^
+member-specialization-exception-specification.cpp:4:9: note: previous declaration is here
+member-specialization-exception-specification.cpp:9:25: error: exception specification in declaration does not match previous declaration [except.spec]
+    5 |     int g() const;
+      |         - previous declaration is here
+  ...
+    9 | template <> int A<int>::g() const noexcept { return 0; }
+      |                         ^
+member-specialization-exception-specification.cpp:5:9: note: previous declaration is here
+member-specialization-exception-specification.cpp:18:11: error: exception specification in declaration does not match previous declaration [except.spec]
+   18 | Throwing::~Throwing() {}
+      |           ^
+member-specialization-exception-specification.cpp:12:5: note: previous declaration is here
+   12 |     ~Throwing() noexcept(false);
+      |     ^
+member-specialization-exception-specification.cpp:19:8: error: exception specification in declaration does not match previous declaration [except.spec]
+   16 |     ~Holds();
+      |     - previous declaration is here
+  ...
+   19 | Holds::~Holds() noexcept {}
+      |        ^
+member-specialization-exception-specification.cpp:16:5: note: previous declaration is here
+5 errors generated.

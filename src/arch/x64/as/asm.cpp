@@ -33,7 +33,7 @@ static int x64_legacy_gpr(const char *b, size_t n, as::XOp *o)
             return -1;
         size = 1;
     }
-    unsigned reg;
+    unsigned reg = 0;
     switch (b[0]) {
     case 'a':
         reg = 0;
@@ -75,7 +75,7 @@ static int x64_legacy_gpr(const char *b, size_t n, as::XOp *o)
         } else if (b[1] != 'x' || size == 1)
             return -1;
     } else {
-        int selected;
+        int selected = 0;
         if (reg < 6) {
             selected = 'p';
         } else {
@@ -152,7 +152,7 @@ VPRIV int x64_regname(const char *s, size_t n, as::XOp *o)
     }
     if (!strncmp(b, "zmm", 3) &&
         as::char_is_digit(static_cast<unsigned char>(b[3]))) {
-        char *end;
+        char *end = nullptr;
         long r = strtol(b + 3, &end, 10);
         if (*end || r > 31)
             return -1;
@@ -395,7 +395,7 @@ VPRIV int x64_expr(as::Context *a, const char **pp, const char *e, as::Value *v,
             return -1;
         /* sym@MOD+k */
         if (as::whitespace_skip(me, q) < q) {
-            int64_t k;
+            int64_t k = 0;
             const char *y = me;
 
             if (as::expression_absolute_parse(a, &y, q, &k))
@@ -484,13 +484,13 @@ mem:
                 *pp = as::whitespace_skip(q, e) + 1;
                 return 0;
             }
-            int8_t selected;
+            int8_t selected = 0;
             if (r.cls == as::XrRip) {
                 selected = 16;
             } else {
                 selected = static_cast<int8_t>(r.reg);
             }
-            o->base = static_cast<int8_t>(selected);
+            o->base = selected;
             o->addr32 = r.cls == as::XrGpr && r.size == 4;
             if (r.cls != as::XrRip &&
                 (r.cls != as::XrGpr || (r.size != 8 && r.size != 4)))
@@ -521,7 +521,7 @@ mem:
             }
             o->scale = 1;
             if (p < e && *p == ',') {
-                int64_t s;
+                int64_t s = 0;
 
                 p = as::whitespace_skip(p + 1, e);
                 if (as::expression_absolute_parse(a, &p, e, &s))
@@ -716,7 +716,7 @@ static bool x64_vex_commutes(const as::XForm *f)
 
 VPRIV int x64_emit(as::Context *a, as::XForm *f)
 {
-    as::XForm derived;
+    as::XForm derived{};
 
     if (a->x64_vex_derived) {
         derived = *f;
@@ -729,8 +729,8 @@ VPRIV int x64_emit(as::Context *a, as::XForm *f)
     }
     /* as LLVM MC: a register above 7 in r/m needs the three-byte prefix, so
      * where the instruction allows it the register goes elsewhere */
-    as::XForm shorter;
-    as::XOp swapped;
+    as::XForm shorter{};
+    as::XOp swapped{};
     std::array<uint8_t, 2> reversed = {0x0f, 0};
 
     if (f->vex && !f->tuple && f->nop == 2 && !f->w && f->rm &&
@@ -768,7 +768,7 @@ VPRIV int x64_emit(as::Context *a, as::XForm *f)
         return as::x64_operands_refused(a);
     int rex = 0x40 | (f->w ? 8 : 0) | (f->reg & 8 ? 4 : 0) |
               (f->oreg && (f->oreg - 1) & 8 ? 1 : 0);
-    int seg;
+    int seg = 0;
     if (f->isz && !f->immsym && !x64_immediate_fits(a, f))
         return as::error_report(a, "invalid operand for instruction");
     if (rm && rm->kind != as::XkReg) {
@@ -812,7 +812,7 @@ VPRIV int x64_emit(as::Context *a, as::XForm *f)
             sib = 0x25;
             dispsz = 4;
         } else {
-            int md;
+            int md = 0;
 
             if (base >= 0 && base & 8)
                 rex |= 1;
@@ -851,7 +851,7 @@ VPRIV int x64_emit(as::Context *a, as::XForm *f)
                                            (index & 7) << 3 | 5);
                 dispsz = 4;
             } else if (index >= 0 || (base & 7) == 4) {
-                int sc;
+                int sc = 0;
                 if (index >= 0) {
                     sc = static_cast<int>(rm->scale);
                 } else {
@@ -894,7 +894,7 @@ VPRIV int x64_emit(as::Context *a, as::XForm *f)
     obj::ElfChunk *chunk = frag->tail;
     uint64_t off = frag->size;
     bool direct = chunk && chunk->cap - chunk->used >= sizeof bytes + 4 + 8;
-    uint8_t *p;
+    uint8_t *p = nullptr;
     if (direct) {
         p = obj::elf_chunk_data(chunk) + chunk->used;
     } else {
@@ -914,7 +914,7 @@ VPRIV int x64_emit(as::Context *a, as::XForm *f)
     if (f->vex) {
         /* VEX: R X B (inverted) and W from REX, mmmmm from the map, pp from the prefix */
         int r = !(rex & 4), x = !(rex & 2), b = !(rex & 1), w = !!(rex & 8);
-        int mm;
+        int mm = 0;
         if (f->nop == 3) {
             if (f->op[1] == 0x38) {
                 mm = 2;
@@ -924,7 +924,7 @@ VPRIV int x64_emit(as::Context *a, as::XForm *f)
         } else {
             mm = 1;
         }
-        int pp;
+        int pp = 0;
         if (f->opsz16) {
             pp = 1;
         } else if (f->rep == 0xf3) {
@@ -1000,7 +1000,7 @@ VPRIV int x64_emit(as::Context *a, as::XForm *f)
         memcpy(p, bytes.data(), head);
     }
     if (dispsz) {
-        uint64_t value;
+        uint64_t value = 0;
         if (dsym) {
             value = 0;
         } else {
@@ -1024,7 +1024,7 @@ VPRIV int x64_emit(as::Context *a, as::XForm *f)
     }
     if (f->isz) {
         size_t at = head + static_cast<size_t>(dispsz);
-        uint64_t value_2;
+        uint64_t value_2 = 0;
         if (f->immsym) {
             value_2 = 0;
         } else {
@@ -1149,7 +1149,7 @@ VPRIV int x64_imm(as::Context *a, const as::XOp *o, as::XForm *f, int64_t *k)
 /* the size of a two-operand instruction: its suffix, else a register operand's */
 VPRIV int x64_size(as::Context *a, int sfx, const as::XOp *s, const as::XOp *d)
 {
-    int sz;
+    int sz = 0;
     if (sfx) {
         sz = sfx;
     } else if (as::opsize(d)) {
@@ -1197,7 +1197,7 @@ VPRIV int x64_alu(as::Context *a, int n, int sz, as::XOp *o, int nops)
         int sym = as::x64_imm(a, s, &f, &k);
 
         if (!b && !sym && as::fits8(k)) {
-            f.op = OPB("\x83"), f.nop = 1, f.isz = 1, f.imm = k;
+            f.op = common::text_bytes("\x83"), f.nop = 1, f.isz = 1, f.imm = k;
         } else if (d->kind == as::XkReg && d->reg == 0 && !d->hi8) {
             /* the accumulator's short form */
             as::XForm g = F(.w = w, .opsz16 = p16, .nop = 1, .imm = k,
@@ -1211,7 +1211,8 @@ VPRIV int x64_alu(as::Context *a, int n, int sz, as::XOp *o, int nops)
             g.op = &op;
             return as::x64_emit(a, &g);
         } else {
-            f.op = b ? OPB("\x80") : OPB("\x81"), f.nop = 1,
+            f.op = b ? common::text_bytes("\x80") : common::text_bytes("\x81"),
+            f.nop = 1,
             f.isz = b         ? 1
                     : sz == 2 ? 2
                               : 4,
@@ -1242,8 +1243,8 @@ VPRIV int x64_branch(as::Context *a, int cc, obj::ElfVal target, int mod)
 {
     if (cc < 0) {
         uint32_t fr = a->fragment_current;
-        uint64_t off;
-        uint8_t *p;
+        uint64_t off = 0;
+        uint8_t *p = nullptr;
 
         obj::elf_code(a->object, fr);
         off = obj::elf_frag(a->object, fr)->size;
@@ -1396,7 +1397,7 @@ VPRIV int x64_as_instruction_assemble(as::Context *a, const char *p,
         !strcmp(mn.data(), "ds") || !strcmp(mn.data(), "ss") ||
         !strcmp(mn.data(), "es") || !strcmp(mn.data(), "fs") ||
         !strcmp(mn.data(), "gs")) {
-        uint8_t b;
+        uint8_t b = 0;
         if (!strcmp(mn.data(), "lock")) {
             b = 0xf0;
         } else if (!strcmp(mn.data(), "data16")) {
@@ -1423,7 +1424,7 @@ VPRIV int x64_as_instruction_assemble(as::Context *a, const char *p,
 
         if (p < e && b == 0xf0) {
             const char *q = p;
-            int r;
+            int r = 0;
 
             while (q < e &&
                    as::char_is_identifier(static_cast<unsigned char>(*q)))
@@ -1461,7 +1462,7 @@ VPRIV int x64_as_instruction_assemble(as::Context *a, const char *p,
                  (!as::char_is_identifier(static_cast<unsigned char>(q[-1])) &&
                   q[-1] != '%' && q[-1] != '$' && q[-1] != '.'))) {
                 const char *t = q;
-                const char *rn;
+                const char *rn = nullptr;
 
                 while (t < e &&
                        as::char_is_identifier(static_cast<unsigned char>(*t)))
@@ -1475,7 +1476,7 @@ VPRIV int x64_as_instruction_assemble(as::Context *a, const char *p,
                         rb[n++] = *rn;
                     sub = 1;
                 } else {
-                    size_t selected;
+                    size_t selected = 0;
                     if (static_cast<size_t>(t - q) < sizeof rb - 16 - n) {
                         selected = static_cast<size_t>(t - q);
                     } else {

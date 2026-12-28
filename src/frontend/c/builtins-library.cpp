@@ -11,7 +11,7 @@ CC_PRIVATE uint32_t builtin_strncmp_zero_fold(cc::Context *c,
                                               const cc::IdList *args,
                                               uint32_t loc)
 {
-    cc::Value cv;
+    cc::Value cv{};
 
     if (args->size() != 3 || !cc::eval(c, (*args)[2], &cv) ||
         cv.kind != cc::CcValueInteger || cv.i)
@@ -39,7 +39,7 @@ CC_PRIVATE uint32_t builtin_narrow_math_build(cc::Context *c, const char *name,
             !memcmp(name, "round", 5))) ||
           (len == 4 && !memcmp(name, "ceil", 4))))
         return 0;
-    cc::Value cv;
+    cc::Value cv{};
     if (cc::eval(c, arg, &cv))
         return 0; /* leave constant arguments to the existing libm fold */
     char target[32] = "__builtin_";
@@ -103,7 +103,7 @@ CC_PRIVATE uint32_t builtin_fp_sign_build(cc::Context *c, const char *name,
                                                            : single ? "ff"
                                                                     : "dd"))))
         return 0;
-    cc::Value a, b;
+    cc::Value a{}, b{};
     if (!cc::builtin_has_effects(c, (*args)[0], true) &&
         cc::eval(c, (*args)[0], &a) && a.kind == cc::CcValueFloat &&
         (!copy ||
@@ -224,7 +224,7 @@ CC_PRIVATE uint32_t builtin_fast_math_build(cc::Context *c, const char *name,
                                                    : single ? "ff"
                                                             : "dd")))
         return 0;
-    cc::Value exponent;
+    cc::Value exponent{};
     double e = 0.5;
     if (power) {
         if (cc::builtin_has_effects(c, (*args)[1], true) ||

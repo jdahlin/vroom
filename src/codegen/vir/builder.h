@@ -77,8 +77,8 @@ struct VirbuildStore {
 struct X64ArgumentPosition; /* arch/x64/vir */
 struct VirbuildContext {
     common::vector<VirbuildStore> stores;
-    vir::Editor *editor; /* while the joins' stores are inserted, else null */
-    uint32_t edit_at;    /* ... the instruction they go before */
+    vir::Editor *editor{}; /* while the joins' stores are inserted, else null */
+    uint32_t edit_at{};    /* ... the instruction they go before */
     common::vector<uint32_t> slot_of; /* VIR slot -> walker slot */
     common::vector<VirbuildJoin> joins;
     /* the records of locals in slots, made before the slots are final: (record, local) pairs
@@ -89,48 +89,49 @@ struct VirbuildContext {
     common::ClearableHashIndex
         location_index; /* of locations, by (symbol, inlining instance) */
     common::vector<uint32_t> labels; /* walker label -> block */
-    uint32_t label_high;
+    uint32_t label_high{};
     common::vector<VirbuildSlot> slots;
     /* slots that own their range now, disjoint, by falling offset */
     common::vector<uint32_t> active_slots;
     uint32_t
-        pad_slot; /* + 1: owns its range before all of them, in an exception's pad */
+        pad_slot{}; /* + 1: owns its range before all of them, in an exception's pad */
     /* the locals that are variables: where each is, its VIR type and whether it is
        a signed integer */
     common::vector<VirbuildLocation> locations;
     common::vector<vir::Type> variable_types;
     common::vector<uint8_t> variable_is_signed;
     common::Vscratch
-        pass_scratch; /* reused by sequential passes on this worker */
-    uint64_t live_names[3], live_float_names; /* names in use */
+        pass_scratch{}; /* reused by sequential passes on this worker */
+    uint64_t live_names[3], live_float_names{}; /* names in use */
     uint32_t float_products
         [64]; /* per float name: the product (or its negation) the expression in hand just made, 0 none */
     vir::Type register_types
         [256]; /* per name: the type of its last write (Type::Void none), for a read in a block it was not written in */
     uint32_t
-        indirect_dispatch; /* common predecessor for address-taken entries */
+        indirect_dispatch{}; /* common predecessor for address-taken entries */
     struct IndirectTarget {
         uint32_t reference, block;
     };
     common::vector<IndirectTarget> indirect_targets;
-    uint32_t current_block; /* the block being built */
-    vir::Type result_type;  /* the result's type, Type::Void none */
-    uint32_t parameter_count,
-        function_signature; /* the function's signature (pre extra offset) */
-    const char *failure_reason;
+    uint32_t current_block{}; /* the block being built */
+    vir::Type result_type{};  /* the result's type, Type::Void none */
+    uint32_t parameter_count{},
+        function_signature{}; /* the function's signature (pre extra offset) */
+    const char *failure_reason{};
     char failure_detail
         [96]; /* what a failure reason leaves out (an opcode, the allocator's message): -fvir-stats */
     vir::Function
-        f; /* the function built (valid until the thread's next vir_function_begin) */
+        f{}; /* the function built (valid until the thread's next vir_function_begin) */
     /* x86 lowering buffers, reused per codegen_context */
     common::vector<int64_t> lowering_slots, lowering_spills;
     common::vector<uint8_t> lowering_uses;
+    common::vector<bool> lowering_edge_written;
     common::vector<uint32_t> lowering_edge_labels, lowering_layout,
         lowering_labels;
     common::vector<X64ArgumentPosition>
         lowering_parameters; /* x64_vir_parameters_place's */
-    vir::Loops loops;
-    vir::AllocOut allocation;
+    vir::Loops loops{};
+    vir::AllocOut allocation{};
     /* -g (PLAN-debuginfo D5c): each variable's locations after the allocation, for the
        location lists (D5d) */
     vir::DebugLocations debug_locations;
@@ -145,9 +146,9 @@ struct VirbuildContext {
        (virbuild_eh_nodes_reserve); the terminate pad; eh_used: entries to
        clear for the next function */
     common::vector<uint32_t> eh_pad_blocks, eh_node_slots, eh_run_blocks;
-    uint32_t eh_terminate_block;
-    bool eh_used;
-    bool is_walked; /* f is what the walker just left, for the `canon` row */
+    uint32_t eh_terminate_block{};
+    bool eh_used{};
+    bool is_walked{}; /* f is what the walker just left, for the `canon` row */
 };
 
 inline constexpr auto VIRBUILD_REGISTER_NONE = 255;

@@ -28,76 +28,77 @@ struct A64VirChain {
 };
 
 struct A64VirContext {
-    CodegenContext *context;
-    vir::Function *function;
-    const vir::AllocOut *allocation;
-    int64_t *slot_offsets;  /* per VIR slot: its A64_REGISTER_FRAME offset */
-    int64_t *spill_offsets; /* per spill slot */
-    uint32_t *labels;       /* per block: its label */
+    CodegenContext *context{};
+    vir::Function *function{};
+    const vir::AllocOut *allocation{};
+    int64_t *slot_offsets{};  /* per VIR slot: its A64_REGISTER_FRAME offset */
+    int64_t *spill_offsets{}; /* per spill slot */
+    uint32_t *labels{};       /* per block: its label */
     uint32_t *
-        chases; /* per block: where a branch to it ends up (a64_vir_block_chase) */
-    uint32_t *order,
-        *order_positions; /* the layout: the blocks in the order they are emitted, and each block's place in it (a64_vir_blocks_order) */
-    const vir::Loops *loops;
+        chases{}; /* per block: where a branch to it ends up (a64_vir_block_chase) */
+    uint32_t *order{},
+        *order_positions{}; /* the layout: the blocks in the order they are emitted, and each block's place in it (a64_vir_blocks_order) */
+    const vir::Loops *loops{};
     uint32_t
-        save_point; /* shrink-wrapping: the save point (vir_alloc_out.save_point), VIR_BLOCK_NONE none */
+        save_point{}; /* shrink-wrapping: the save point (vir_alloc_out.save_point), VIR_BLOCK_NONE none */
     bool
-        is_before_save_point; /* the code being emitted runs in front of it: returns without an epilogue */
-    uint8_t *uses;
+        is_before_save_point{}; /* the code being emitted runs in front of it: returns without an epilogue */
+    uint8_t *uses{};
     uint8_t *
-        low32; /* per value: 1 if every use is a trunc or a ret32 return (only the low 32 bits are read) */
-    uint32_t return_label;
+        low32{}; /* per value: 1 if every use is a trunc or a ret32 return (only the low 32 bits are read) */
+    uint32_t return_label{};
     uint32_t operand_values
         [A64_VIR_OPERAND_MAX]; /* the instruction's value operands (vir_operand_iterator order, no multi) */
     uint8_t
         operand_registers[A64_VIR_OPERAND_MAX]; /* ... and their registers */
-    uint32_t operand_count;
-    int flag_condition; /* a compare's condition the next instruction reads from the flags, -1 none */
-    uint32_t flag_value; /* ... that compare */
-    int zero_test_register,
-        zero_test_is_64_bit; /* ... a test of register fzr (fzx: 64-bit) against 0 instead: cbz, cbnz (-1 none) */
-    int test_bit; /* ... of its bit fbit instead (fzr's register): tbz, tbnz (-1 none) */
-    uint32_t folded_low,
-        folded_high; /* (tlo, thi): instructions folded into a branch (a64_vir_test_branch_fold) that emit nothing */
-    uint32_t chain_low,
-        chain_high; /* [cclo, cchi]: compares joined by and/or into one condition (cmp, ccmp ...); cchi 0 none */
-    int chain_condition; /* ... the condition the flags hold so far */
+    uint32_t operand_count{};
+    int flag_condition{}; /* a compare's condition the next instruction reads from the flags, -1 none */
+    uint32_t flag_value{}; /* ... that compare */
+    int zero_test_register{},
+        zero_test_is_64_bit{}; /* ... a test of register fzr (fzx: 64-bit) against 0 instead: cbz, cbnz (-1 none) */
+    int test_bit{}; /* ... of its bit fbit instead (fzr's register): tbz, tbnz (-1 none) */
+    uint32_t folded_low{},
+        folded_high{}; /* (tlo, thi): instructions folded into a branch (a64_vir_test_branch_fold) that emit nothing */
+    uint32_t chain_low{},
+        chain_high{}; /* [cclo, cchi]: compares joined by and/or into one condition (cmp, ccmp ...); cchi 0 none */
+    int chain_condition{}; /* ... the condition the flags hold so far */
     uint32_t
-        carry_value; /* the icmp whose answer the flags of the add or sub in front of it hold (a64_vir_carry_follows); VIR_BLOCK_NONE none */
-    int carry_condition; /* ... the condition under which it is true */
+        carry_value{}; /* the icmp whose answer the flags of the add or sub in front of it hold (a64_vir_carry_follows); VIR_BLOCK_NONE none */
+    int carry_condition{}; /* ... the condition under which it is true */
     uint32_t
-        pointer_value; /* a ptradd the next load or store addresses through (0 none) */
-    int pointer_base;       /* ... its base register */
-    int64_t pointer_offset; /* ... and offset */
+        pointer_value{}; /* a ptradd the next load or store addresses through (0 none) */
+    int pointer_base{};       /* ... its base register */
+    int64_t pointer_offset{}; /* ... and offset */
     uint32_t
-        index_value; /* a ptradd the next load or store addresses through as [base, index] (0 none) */
-    uint32_t chain_first,
-        chain_consumer; /* the chain a64_vir_chain_fold folds: its first instruction, its consumer (xc VIR_BLOCK_NONE none) */
-    A64VirChain xx;     /* ... a64_vir_chain_info_get's answer */
-    int index_base, index_register; /* ... its base register, the index's */
-    uint8_t index_extension,
-        index_shift; /* ... the index's extension (2 uxtw, 3 lsl, 6 sxtw), scaled by the access size */
-    uint32_t edit_next, edit_end; /* the block's edits: the next one, the end */
-    uint32_t edit_first;          /* ... the first */
+        index_value{}; /* a ptradd the next load or store addresses through as [base, index] (0 none) */
+    uint32_t chain_first{},
+        chain_consumer{}; /* the chain a64_vir_chain_fold folds: its first instruction, its consumer (xc VIR_BLOCK_NONE none) */
+    A64VirChain xx{};     /* ... a64_vir_chain_info_get's answer */
+    int index_base{}, index_register{}; /* ... its base register, the index's */
+    uint8_t index_extension{},
+        index_shift{}; /* ... the index's extension (2 uxtw, 3 lsl, 6 sxtw), scaled by the access size */
+    uint32_t edit_next{},
+        edit_end{};        /* the block's edits: the next one, the end */
+    uint32_t edit_first{}; /* ... the first */
     bool
-        frame_is_at_risk; /* x17 held data across a frame access: the frame must stay small */
+        frame_is_at_risk{}; /* x17 held data across a frame access: the frame must stay small */
     bool
-        tail; /* a call right before a ret may be a sibling call (virbuild_tail_call_reason) */
+        tail{}; /* a call right before a ret may be a sibling call (virbuild_tail_call_reason) */
     bool
-        ret32; /* the function returns a 32-bit integer: the upper half of x0 is unspecified */
+        ret32{}; /* the function returns a 32-bit integer: the upper half of x0 is unspecified */
     int64_t callee_saved_float_offsets
         [8]; /* the A64_REGISTER_FRAME offsets where d8-d15 are kept (those in o->callee[1]) */
     uint32_t
-        skip; /* an instruction not to lower (the ret after a sibling call), 0 none */
+        skip{}; /* an instruction not to lower (the ret after a sibling call), 0 none */
     uint32_t
-        at; /* the block whose place in the layout the code is at (a copy of another block's: vl_dup) */
-    int dup; /* ... copies being lowered, one in another: vir_layout_duplicate */
+        at{}; /* the block whose place in the layout the code is at (a copy of another block's: vl_dup) */
+    int dup{}; /* ... copies being lowered, one in another: vir_layout_duplicate */
     bool
-        fallok; /* the code may fall through to the block after at (no edge moves follow) */
+        fallok{}; /* the code may fall through to the block after at (no edge moves follow) */
     struct {
         uint32_t l, e, to;
     } edge_branches[1024]; /* moves of a branch's edges, after the block */
-    uint32_t edge_branch_count;
+    uint32_t edge_branch_count{};
     VirbuildLowering
         drv; /* the shared driver's inputs (codegen/vir/lowering-driver.h) */
 };

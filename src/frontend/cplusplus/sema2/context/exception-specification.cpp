@@ -14,6 +14,7 @@ namespace cplusplus::sema2
 class Effects
 {
   public:
+    OperandEffects subobject_destruction(Class c);
     OperandEffects operand_effects(Expression e);
     OperandEffects temporary_effects(Expression e);
     OperandEffects call_effects(Function f);
@@ -24,7 +25,6 @@ class Effects
 
   private:
     OperandEffects subobject_construction(Class c, Optional<Class> but);
-    OperandEffects subobject_destruction(Class c);
     IndexSet<DeclarationIndex> constructed;
     IndexSet<DeclarationIndex> destroyed;
 };
@@ -175,6 +175,11 @@ bool default_construction_throws(Class c)
 bool destruction_throws(Class c)
 {
     return may_throw(Effects().destruction_effects(c));
+}
+
+bool destructor_implied_non_throwing(Class c)
+{
+    return !may_throw(Effects().subobject_destruction(c));
 }
 
 bool non_throwing(Function f)

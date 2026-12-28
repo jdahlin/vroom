@@ -1,0 +1,24 @@
+functions-without-header.rs:5:10: error: expected `(`, found `c`
+    5 |     fn b c(&self) {}
+      |          ^
+functions-without-header.rs:10:10: error: expected `(`, found `g`
+   10 |     fn f g(&self);
+      |          ^
+functions-without-header.rs:16:12: error: expected `(`, found `new`
+   16 |     fn new new(inner: T) -> Holder<T> { Holder(inner) }
+      |            ^
+functions-without-header.rs:20:7: error: no method named `b` found for type `S` [E0599]
+   20 |     S.b();
+      |       ^
+functions-without-header.rs:21:7: error: no method named `d` found for type `S` [E0599]
+   21 |     S.d();
+      |       ^
+functions-without-header.rs:23:7: error: no method named `f` found for type `S` [E0599]
+   23 |     S.f();
+      |       ^
+functions-without-header.rs:24:7: error: no method named `h` found for type `S` [E0599]
+   24 |     S.h();
+      |       ^
+functions-without-header.rs:25:19: error: no variant, function or constant named `new` found for type `Holder<u8>` [E0599]
+   25 |     Holder::<u8>::new(1);
+      |                   ^

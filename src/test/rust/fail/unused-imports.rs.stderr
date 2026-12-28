@@ -1,0 +1,15 @@
+unused-imports.rs:20:5: error: unused import: `shapes::Square`
+   20 | use shapes::Square;
+      |     ^
+unused-imports.rs:21:14: error: unused imports: `Area` and `deep`
+   21 | use shapes::{deep, Area};
+      |              ^
+unused-imports.rs:24:9: error: unused import: `crate::shapes::*`
+   24 |     use crate::shapes::*;
+      |         ^
+unused-imports.rs:29:33: error: unused import: `Square as Box4`
+   29 |     use crate::shapes::{Circle, Square as Box4};
+      |                                 ^
+unused-imports.rs:42:17: error: the item `Circle` is imported redundantly
+   42 |     use shapes::Circle;
+      |                 ^

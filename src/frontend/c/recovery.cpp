@@ -111,7 +111,8 @@ CC_PRIVATE void recovery_save(cc::Context *c, cc::RecoveryPoint *r)
     r->in_loop = c->in_loop, r->in_switch = c->in_switch,
     r->in_stmtexpr = c->in_stmtexpr;
     r->unevaluated = c->unevaluated, r->in_struct = c->in_struct,
-    r->ibr = c->ibr, r->in_tyname = c->in_tyname;
+    r->ibr = c->ibr, r->in_tyname = c->in_tyname,
+    r->in_extension = c->in_extension;
     r->switch_cases = c->switch_cases, r->switch_ty = c->switch_ty;
     r->sw_default = c->sw_default, r->has_pend = c->has_pend,
     r->for_head = c->for_head;
@@ -226,6 +227,7 @@ CC_PRIVATE void recovery_restore(cc::Context *c, cc::RecoveryPoint *r, int mode)
     c->in_stmtexpr = r->in_stmtexpr;
     c->unevaluated = r->unevaluated, c->in_struct = r->in_struct,
     c->in_tyname = r->in_tyname;
+    c->in_extension = r->in_extension;
     c->fp_state = r->fp_state, c->open_tags = r->open_tags;
     int open = 0;
     if (cc::token_is(c, lex::LexTokenSemicolon)) {

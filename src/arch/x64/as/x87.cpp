@@ -19,7 +19,7 @@ static bool x64_is_stack(const as::XOp *o)
 VPRIV int x64_i_x87(as::Context *a, char *mn, as::XOp *o, int nops)
 {
     std::array<char, 32> stem;
-    int sz = 0, cc;
+    int sz = 0, cc = 0;
 
     (void)a, (void)mn, (void)o, (void)nops, (void)stem, (void)sz, (void)cc;
     /* ---- x87 ---- */
@@ -82,7 +82,7 @@ VPRIV int x64_i_x87(as::Context *a, char *mn, as::XOp *o, int nops)
             if (o[0].kind == as::XkExpr)
                 o[0].kind = as::XkMem;
             if (!strcmp(mn, "fstenv")) {
-                if (as::x64_raw(a, OPB("\x9b"), 1))
+                if (as::x64_raw(a, common::text_bytes("\x9b"), 1))
                     return -1;
                 return as::x64_x87m(a, 0xd9, 6, &o[0]);
             }
@@ -129,13 +129,13 @@ VPRIV int x64_i_x87(as::Context *a, char *mn, as::XOp *o, int nops)
                     return as::x64_operands_refused(a);
                 int u = mn[1] == 'u', pop = strchr(mn + 4, 'p') != nullptr;
 
-                int selected;
+                int selected = 0;
                 if (pop) {
                     selected = 0xdf;
                 } else {
                     selected = 0xdb;
                 }
-                int base_2;
+                int base_2 = 0;
                 if (u) {
                     base_2 = 0xe8;
                 } else {
@@ -169,7 +169,7 @@ VPRIV int x64_i_x87(as::Context *a, char *mn, as::XOp *o, int nops)
 VPRIV int x64_i_x87ar(as::Context *a, char *mn, as::XOp *o, int nops)
 {
     std::array<char, 32> stem;
-    int sz = 0, cc;
+    int sz = 0, cc = 0;
 
     (void)a, (void)mn, (void)o, (void)nops, (void)stem, (void)sz, (void)cc;
     /* ---- x87 arithmetic with st registers and integer memory, fcmov ---- */

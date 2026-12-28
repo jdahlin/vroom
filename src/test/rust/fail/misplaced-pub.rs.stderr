@@ -1,0 +1,30 @@
+misplaced-pub.rs:11:10: error: duplicate definitions with name `Item` [E0201]
+   11 |     type Item = u16;
+      |          ^
+misplaced-pub.rs:13:8: error: duplicate definitions with name `public` [E0201]
+   13 |     fn public() {}
+      |        ^
+misplaced-pub.rs:18:8: error: duplicate definitions with name `twice` [E0592]
+   18 |     fn twice() {}
+      |        ^
+misplaced-pub.rs:4:5: error: visibility qualifiers are not permitted here [E0449]
+    4 |     pub fn public();
+      |     ^
+misplaced-pub.rs:12:5: error: visibility qualifiers are not permitted here [E0449]
+   12 |     pub fn public() {}
+      |     ^
+misplaced-pub.rs:16:1: error: visibility qualifiers are not permitted here [E0449]
+   16 | pub impl A {
+      | ^
+misplaced-pub.rs:21:1: error: visibility qualifiers are not permitted here [E0449]
+   21 | pub unsafe extern "C" {}
+      | ^
+misplaced-pub.rs:24:5: error: visibility qualifiers are not permitted here [E0449]
+   24 |     pub A,
+      |     ^
+misplaced-pub.rs:25:7: error: visibility qualifiers are not permitted here [E0449]
+   25 |     B(pub u32),
+      |       ^
+misplaced-pub.rs:26:9: error: visibility qualifiers are not permitted here [E0449]
+   26 |     C { pub a: u32 },
+      |         ^

@@ -183,8 +183,12 @@ DiagnosticSeverity DiagnosticOptions::severity(const DiagnosticNature &d,
     }
     if (s == DiagnosticSeverity::Warning && no_warnings)
         s = DiagnosticSeverity::Ignored;
+    /* (clang's DefaultWarnNoWerror: only -Werror=#pragma-messages makes what
+       the source tells its reader an error) */
+    bool promoted = warnings_as_errors &&
+                    !(d.group && !strcmp(d.group, "#pragma-messages"));
     if (s == DiagnosticSeverity::Warning &&
-        (error > 0 || (warnings_as_errors && error == 0)))
+        (error > 0 || (promoted && error == 0)))
         s = DiagnosticSeverity::Error;
     return s;
 }
@@ -533,7 +537,7 @@ void DiagnosticConsumer::render(const DiagnosticMessage &message,
     static constexpr auto severities =
         enum_table<DiagnosticSeverity, const char *>(
             {"ignored", "note", "remark", "warning", "error", "fatal error"});
-    SourcePosition p;
+    SourcePosition p{};
     if (files)
         p = files->position(message.location);
     else

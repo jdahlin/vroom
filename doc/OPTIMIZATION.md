@@ -232,7 +232,8 @@ shrink-wrapping) and the clean-ups on records.  `-g` changes no code.
   innermost loops of straight-line bodies with 4- and 8-byte elements at
   constant strides become 128-bit vector loops in front of the scalar loop,
   which runs the rest (NEON on arm64, SSE2 on x86-64); inductions, integer
-  sums, counted comparisons (`n += a[i] < b`) and ordered floating-point
+  sums (also of 4-byte elements in 8 bytes, of bytes, and of how far bytes are apart),
+  and, or, xor, the smallest and largest, counted comparisons (`n += a[i] < b`) and ordered floating-point
   reductions (no reassociation); shifts by a constant, `int` from `float` and the
   smaller or larger of two floats have lane forms.  A loop whose
   accesses it cannot prove separate stays scalar; so does a loop that is only
@@ -294,6 +295,15 @@ shrink-wrapping) and the clean-ups on records.  `-g` changes no code.
 
 Neither runs under `-mgeneral-regs-only` (the kernel's flag).
 
+### The CPU to tune for (x86-64)
+
+`-mtune=CPU`, else `-march=CPU`, picks a row of `include/arch/x64/tuning.h`; `native` is the host's
+CPU, and one without a row is `generic`.  It changes how fast the code is, never which instructions it may
+use.  A property there is one that differs between CPUs and was timed on the ones that have it: the
+registers a vector loop spreads an integer sum over (2, on Zen 5 4), the locked `or` in place of `mfence`, the
+`xor` in front of `bsf` and `blsr` (Zen 5).  `x & (x - 1)` is `blsr` wherever `-mbmi` allows it.
+Measurements and what is missing: `RESEARCH-x86-tuning.md`.
+
 ## Options for one optimization
 
 Each row of `CC_OPTIMIZATIONS` is `-fNAME` and `-fno-NAME`, on from its level
@@ -303,6 +313,7 @@ up.  An option overrides the level whatever their order.
 |---|---|---|
 | `-frotate-loops` | `-O1` | a loop's test at its bottom: in VIR when the test is short or a load can then leave the loop (`rotate-loops`), else in the lowering's block order |
 | `-fshrink-wrap` | `-O1` | the prologue moves to the paths that need a frame (arm64: not with unwind tables; x86-64: a frame without rbp) |
+| `-finline`, `-finline-functions` | `-O1` | calls of functions of the unit are inlined (`-fno-inline`, `-fno-inline-functions`: only `always_inline` ones; `__NO_INLINE__` is then defined).  As clang, `-f[no-]inline` decides where both are given, whatever their order |
 | `-fvectorize` (`-ftree-vectorize`) | `-O2` | the loop vectorizer |
 | `-fslp-vectorize` | `-O2` | straight code in lanes (`slp`) |
 | `-fhoist-loop-constants` | `-O1` | (`vir/pass/hoist-loop-constants.cpp` for loops the vectorizer leaves, the vectorizer's own for the loops it makes) an innermost loop's constants made once in front of it: symbol addresses, float constants, operands of compares and integer arithmetic that are no immediate, vector splats of a constant (in a loop without calls) |

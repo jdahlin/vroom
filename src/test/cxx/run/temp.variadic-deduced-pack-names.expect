@@ -1,0 +1,2 @@
+vtest-expect exit=0
+int main() 2 3 bc

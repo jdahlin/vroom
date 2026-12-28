@@ -1769,7 +1769,7 @@ VPRIV void virbuild_params(CodegenContext *e, WalkArgument *a, int n,
         }
         if (!a[k].is_in_memory && !a[k].eightbyte_count)
             continue;
-        CodegenLvalue home;
+        CodegenLvalue home{};
         int q = 0;
 
         /* A SysV memory argument already occupies a private, writable
@@ -2166,6 +2166,7 @@ VPRIV void virbuild_ecx_free(CodegenContext *e)
     context->lowering_slots.release(), context->lowering_spills.release(),
         context->lowering_labels.release(), context->lowering_uses.release(),
         context->lowering_edge_labels.release(),
+        context->lowering_edge_written.release(),
         context->lowering_layout.release();
     context->lowering_parameters.release();
     context->eh_pad_blocks.release(), context->eh_node_slots.release(),

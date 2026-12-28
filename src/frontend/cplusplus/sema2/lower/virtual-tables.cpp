@@ -301,6 +301,10 @@ Symbol Lowering::typeinfo_symbol(Class c)
         return *made;
     TypeInfoName spelled(context, Type::of_class(c));
     TableHome home = table_home(c);
+    /* [impl.clang] without RTTI (for an exception): the unit that has the
+       virtual table may be compiled without it too, and has no type_info */
+    if (!back_end.rtti() && home != TableHome::Unit)
+        home = TableHome::Vague;
     BaseList bases = c.bases();
     enum class Kind : uint8_t { None, Single, Several };
     Kind kind = Kind::None;
@@ -556,7 +560,7 @@ Symbol Lowering::complete_destructor(Class c)
                                         unit_local(c, mangler));
     else
         made = variant_symbol(declared, unit_local(c, mangler), name, emitted);
-    variant_visibility(made, declared, c);
+    variant_attributes(made, declared, c);
     symbols_of(c).complete = made;
     if (emitted && virtual_bases)
         destructor_bodies.append({.of = c, .deleting = false, .symbol = made});
@@ -589,7 +593,7 @@ Symbol Lowering::deleting_destructor(Class c)
                                         unit_local(c, mangler));
     else
         made = variant_symbol(declared, unit_local(c, mangler), name, emitted);
-    variant_visibility(made, declared, c);
+    variant_attributes(made, declared, c);
     symbols_of(c).deleting = made;
     if (emitted)
         destructor_bodies.append({.of = c, .deleting = true, .symbol = made});
@@ -623,7 +627,7 @@ Symbol Lowering::thunk_symbol(const VtableComponent &entry)
         of = *target;
     Symbol symbol = variant_symbol(
         target, mangler.unit_local() || has_local_symbol(of), name, emitted);
-    variant_visibility(symbol, target, *entry.of);
+    variant_attributes(symbol, target, *entry.of);
     thunks.append({.entry = entry, .symbol = symbol, .emitted = emitted});
     return symbol;
 }

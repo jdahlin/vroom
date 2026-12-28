@@ -1,0 +1,12 @@
+opaque-lifetimes.rs:19:5: error: expected generic lifetime parameter, found `'a` [E0792]
+   19 |     same
+      |     ^
+opaque-lifetimes.rs:23:5: error: expected generic lifetime parameter, found `'_` [E0792]
+   23 |     f
+      |     ^
+opaque-lifetimes.rs:27:5: error: expected generic lifetime parameter, found `'_` [E0792]
+   27 |     same
+      |     ^
+opaque-lifetimes.rs:31:5: error: expected generic lifetime parameter, found `'static` [E0792]
+   31 |     x
+      |     ^

@@ -33,7 +33,7 @@ VPRIV int warning_groups_check(driver::Job *job)
         for (int i = 0; strict && i < job->warning_argument_count; i++) {
             const char *w = job->warning_arguments[i] + 2;
             std::array<char, 128> name;
-            size_t n;
+            size_t n = 0;
             bool found = false;
 
             if (job->warning_arguments[i][1] != 'W' || !strcmp(w, "error") ||

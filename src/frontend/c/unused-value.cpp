@@ -120,7 +120,7 @@ static bool unused_value_walk(cc::Context *c, uint32_t e,
     }
     case cc::AstNodeLogicalAnd:
     case cc::AstNodeLogicalOr: {
-        cc::UnusedValueState t;
+        cc::UnusedValueState t{};
 
         if (!cc::unused_value_walk(c, x->b, &t))
             return false;
@@ -133,7 +133,7 @@ static bool unused_value_walk(cc::Context *c, uint32_t e,
         w->r[1] = cc::node_range_bare(c, x->b), w->nr = 2;
         return true;
     case cc::AstNodeConditional: {
-        cc::UnusedValueState t;
+        cc::UnusedValueState t{};
 
         if (x->b && !cc::unused_value_walk(c, x->b, &t))
             return false;
@@ -259,7 +259,7 @@ CC_PRIVATE void unused_set_only_check(cc::Context *c, uint32_t e)
 CC_PRIVATE void unused_value_check(cc::Context *c, uint32_t e, bool comma)
 {
     static constexpr const char *const g[] = {"unused", "all", "most", nullptr};
-    cc::UnusedValueState w;
+    cc::UnusedValueState w{};
     const char *ms = nullptr;
     uint32_t ml = 0;
 

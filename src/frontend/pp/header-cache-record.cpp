@@ -11,7 +11,7 @@ namespace pp
 /* a child entry wrote id: not the level's own write any more */
 static inline void header_cache_touch_write_child(pp::Context *p, uint32_t id)
 {
-    bool isnew;
+    bool isnew = false;
     pp::HeaderCacheTouchRecord *t = pp::header_cache_touch(p, id, &isnew);
 
     if (t)
@@ -46,7 +46,7 @@ VPRIV VNOINLINE void header_cache_read_record(pp::Context *p, uint32_t id,
     } else {
         selected = e;
     }
-    uint32_t selected_2;
+    uint32_t selected_2 = 0;
     if (def == 2) {
         selected_2 = pp::PpHeaderCacheTouchGuard;
     } else {
@@ -95,7 +95,7 @@ VPRIV VNOINLINE void header_cache_counter_read_record(pp::Context *p,
 {
     const pp::HeaderCacheCounterProvenance *c =
         &p->recording.counter_provenance[t->ctr];
-    char *d;
+    char *d = nullptr;
 
     if (e || c->next_run ||
         p->recording.counter_read_count >= PP_HEADER_CACHE_COUNTER_READ_MAX ||
@@ -135,7 +135,7 @@ VPRIV void header_cache_token_record(pp::Context *p, const pp::Ptok *t)
 {
     pp::Recording *r = &p->recording;
     const pp::HeaderCacheLevel *level = &r->levels[r->level_count - 1];
-    pp::Ptok *d;
+    pp::Ptok *d = nullptr;
 
     if (t->kind == lex::LexTokenEof)
         return;
@@ -262,7 +262,7 @@ VPRIV void header_cache_child_attach(pp::Context *p,
 {
     pp::Recording *r = &p->recording;
     std::array<pp::HeaderCacheExclusionRun, PP_HEADER_CACHE_LEVEL_MAX + 1> xs;
-    uint32_t x0 = r->child_exclusion_count, n, w = 0;
+    uint32_t x0 = r->child_exclusion_count, n = 0, w = 0;
 
     if (r->child_count >= PP_HEADER_CACHE_CHILD_MAX) {
         PP_HEADER_CACHE_REGION_REJECT(p);
@@ -292,7 +292,7 @@ thread_local pp::RecordingSpareBufferSet recording_spare_buffers;
 VPRIV void header_cache_region_begin(pp::Context *p, pp::HeaderCacheKey *k)
 {
     pp::Recording *r = &p->recording;
-    pp::HeaderCacheLevel *level;
+    pp::HeaderCacheLevel *level = nullptr;
 
     if (!r->touches && pp::recording_spare_buffers.t) {
         /* this thread's last pp's buffers: counts are reset below, contents need no clearing */

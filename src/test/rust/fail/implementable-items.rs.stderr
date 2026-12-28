@@ -1,0 +1,24 @@
+implementable-items.rs:24:8: error: static `NUMBER_IMPL` has a type that is incompatible with the declaration of `#[number]` [E0806]
+   24 | static NUMBER_IMPL: bool = true;
+      |        ^
+implementable-items.rs:30:25: error: function `text_impl` has a type that is incompatible with the declaration of `#[text]` [E0806]
+   30 | fn text_impl(x: u64) -> u32 {
+      |                         ^
+implementable-items.rs:35:4: error: `counted_impl` has 0 parameters but #[counted] requires it to have 1 [E0806]
+   35 | fn counted_impl() {}
+      |    ^
+implementable-items.rs:38:4: error: multiple implementations of `#[twice]`
+   38 | fn twice_a() {}
+      |    ^
+implementable-items.rs:5:3: error: `#[missing]` required, but not found
+    5 | #[eii(missing)]
+      |   ^
+implementable-items.rs:8:3: error: `#[eii]` cannot be used on mutable statics
+    8 | #[eii(changed)]
+      |   ^
+implementable-items.rs:8:3: error: `#[changed]` required, but not found
+    8 | #[eii(changed)]
+      |   ^
+implementable-items.rs:27:22: error: `#[eii]` cannot be used on statics with a value
+   27 | static VALUED: u64 = 1;
+      |                      ^

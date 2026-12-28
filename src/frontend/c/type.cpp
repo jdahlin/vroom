@@ -763,7 +763,7 @@ CC_PRIVATE bool type_is_compatible(cc::Context *c, cc::AstQualifiedType a,
         if ((x->flags | y->flags) & cc::AstTypeFlagVla) {
             /* A constant outer bound of an array of VLAs still participates
 			 * in compatibility. Only genuinely variable bounds are ignored. */
-            cc::Value xv, yv;
+            cc::Value xv{}, yv{};
             uint64_t xn = cc::type_array_length(c, a),
                      yn = cc::type_array_length(c, b);
 

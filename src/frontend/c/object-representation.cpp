@@ -165,7 +165,7 @@ static bool bit_cast_initializer_find(cc::Context *c, uint32_t n, uint32_t *out,
     }
     if (x->op == cc::AstNodeIndex) {
         uint32_t base = cc::bit_cast_index_base(c, x), init = 0;
-        cc::Value ix;
+        cc::Value ix{};
         if (!cc::type_is_array(c, AST_NODE(base)->ty) ||
             !cc::constant_eval(c, x->b, &ix) || ix.kind != cc::CcValueInteger ||
             ix.i < 0 ||
@@ -261,7 +261,7 @@ static bool bit_cast_grammar_check(cc::Context *c, uint32_t n, unsigned depth,
         return cc::bit_cast_grammar_check(c, x->a, depth + 1, strict);
     }
     if (x->op == cc::AstNodeLogicalAnd || x->op == cc::AstNodeLogicalOr) {
-        cc::Value test;
+        cc::Value test{};
         if (!cc::bit_cast_grammar_check(c, x->a, depth + 1, strict) ||
             !cc::constant_eval(c, x->a, &test))
             return false;
@@ -284,7 +284,7 @@ static bool bit_cast_grammar_check(cc::Context *c, uint32_t n, unsigned depth,
         return cc::bit_cast_grammar_check(c, x->a, depth + 1, strict) &&
                cc::bit_cast_grammar_check(c, x->b, depth + 1, strict);
     if (x->op == cc::AstNodeConditional) {
-        cc::Value test;
+        cc::Value test{};
         if (!cc::bit_cast_grammar_check(c, x->a, depth + 1, strict) ||
             !cc::constant_eval(c, x->a, &test))
             return false;
@@ -545,7 +545,7 @@ static bool bit_cast_read(cc::BitCastState *state, cc::Context *c, uint32_t n,
         return true;
     }
     if (x && x->op == cc::AstNodeIndex) {
-        cc::Value ix;
+        cc::Value ix{};
         uint32_t base = cc::bit_cast_index_base(c, x);
         cc::AstQualifiedType bt = AST_NODE(base)->ty;
         if ((!cc::type_is_array(c, bt) && !cc::type_is_vector(c, bt)) ||
@@ -626,7 +626,7 @@ static bool bit_cast_read(cc::BitCastState *state, cc::Context *c, uint32_t n,
         if (x && x->op != cc::AstNodeInitializer) {
             for (uint64_t i = off / es;
                  i < (off + count + es - 1) / es && i < num; i++) {
-                cc::Value lane;
+                cc::Value lane{};
                 U128 raw = 0;
                 unsigned valid = 0;
                 if (!cc::bit_cast_lane_read(state, c, n, i, &lane, depth + 1) ||
@@ -1032,7 +1032,7 @@ static bool bit_cast_lane_read(cc::BitCastState *state, cc::Context *c,
         uint32_t source = args[0];
         uint64_t index = lane;
         if (x->aux == cc::CcBuiltinShufflevector) {
-            cc::Value ix;
+            cc::Value ix{};
             if (lane + 2 >= x->c ||
                 !cc::constant_eval(c, args[lane + 2], &ix) ||
                 ix.kind != cc::CcValueInteger || ix.i < 0)
@@ -1051,7 +1051,7 @@ static bool bit_cast_lane_read(cc::BitCastState *state, cc::Context *c,
                    c, v, AST_TYPE(c, AST_NODE(source)->ty)->base, et);
     }
     if (x->op == cc::AstNodeConditional) {
-        cc::Value test;
+        cc::Value test{};
         if (!cc::bit_cast_lane_read(state, c, x->a, lane, &test, depth + 1))
             return false;
         bool yes = false;
@@ -1100,7 +1100,7 @@ static bool bit_cast_lane_read(cc::BitCastState *state, cc::Context *c,
         return true;
     }
     if (x->op == cc::AstNodeBinary) {
-        cc::Value a, b;
+        cc::Value a{}, b{};
         if (!cc::bit_cast_lane_read(state, c, x->a, lane, &a, depth + 1) ||
             !cc::bit_cast_lane_read(state, c, x->b, lane, &b, depth + 1))
             return false;

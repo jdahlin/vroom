@@ -65,19 +65,19 @@ attribute-forms.rs:22:3: error: malformed `target_feature` attribute input [E053
    22 | #[target_feature(sse2)] fn b8() {}
       |   ^
 attribute-forms.rs:23:3: error: malformed `link` attribute input [E0539]
-   23 | #[link(name = "a", kind = "b")] extern "C" {}
+   23 | #[link(name = "a", kind = "b")] unsafe extern "C" {}
       |   ^
 attribute-forms.rs:24:3: error: `#[link]` attribute requires a `name = "string"` argument [E0459]
-   24 | #[link(kind = "static")] extern "C" {}
+   24 | #[link(kind = "static")] unsafe extern "C" {}
       |   ^
 attribute-forms.rs:25:3: error: link name must not be empty [E0454]
-   25 | #[link(name = "")] extern "C" {}
+   25 | #[link(name = "")] unsafe extern "C" {}
       |   ^
 attribute-forms.rs:26:3: error: invalid linking modifier syntax, expected '+' or '-' prefix
-   26 | #[link(name = "a", modifiers = "bundle")] extern "C" {}
+   26 | #[link(name = "a", modifiers = "bundle")] unsafe extern "C" {}
       |   ^
 attribute-forms.rs:27:3: error: malformed `link` attribute input [E0539]
-   27 | #[link = "a"] extern "C" {}
+   27 | #[link = "a"] unsafe extern "C" {}
       |   ^
 attribute-forms.rs:6:3: error: valid forms for the attribute are `#[inline(always)]`, `#[inline(never)]`, and `#[inline]`
     6 | #[inline = "always"] fn a2() {}

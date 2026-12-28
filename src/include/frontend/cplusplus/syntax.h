@@ -1559,8 +1559,8 @@ template <> struct SyntaxExtra<NestedNameSpecifier> : SyntaxExtraBase {
        simple-template-id), and whether the :: follows it */
     struct Part {
         SyntaxElement name;
-        bool has_template;
-        bool scoped;
+        bool has_template{};
+        bool scoped{};
     };
     class Parts
     {

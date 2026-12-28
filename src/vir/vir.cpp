@@ -16,6 +16,7 @@
  * constant or extra tables) sets the thread's fail flag and the builder call returns 0; the caller
  * checks vir_is_failed() before using the function.
  */
+#include <optional>
 #include <algorithm>
 #include "common/hash.h"
 #include "common/keep-extremum.h"
@@ -424,18 +425,17 @@ void debug_values_sort(vir::Function *f)
 
 /* ---------------- operand and block-reference iteration ---------------- */
 
-void operand_iterator_init_lists(vir::OperandIterator *it, vir::Function *f,
-                                 vir::Insn *in, bool blocks)
+vir::OperandIterator operand_iterator_lists(vir::Function *f, vir::Insn *in,
+                                            bool blocks)
 {
     const vir::OpcodeInfo *oi = &vir::opcode_info(in->op);
     vir::Op op = in->op;
     uint32_t ne = f->extra_count;
 
-    *it = VCC_LITERAL(vir::OperandIterator, .function = f, .insn = in,
-                      .stride = 1);
+    vir::OperandIterator it = {.function = f, .insn = in, .stride = 1};
     if (op >= vir::Op::TargetFirst || !oi->name)
-        return;
-    it->field_mask =
+        return it;
+    it.field_mask =
         (blocks ? vir::operand_field_masks[std::to_underlying(op)] >> 3
                 : vir::operand_field_masks[std::to_underlying(op)]) &
         7;
@@ -447,8 +447,8 @@ void operand_iterator_init_lists(vir::OperandIterator *it, vir::Function *f,
             uint32_t n = f->extra[in->c];
 
             if (static_cast<uint64_t>(in->c) + 1 + n <= ne) {
-                it->base = in->c + 1;
-                it->count = n;
+                it.base = in->c + 1;
+                it.count = n;
             }
         } else if (op == vir::Op::Br) {
             uint32_t n = 0;
@@ -459,8 +459,8 @@ void operand_iterator_init_lists(vir::OperandIterator *it, vir::Function *f,
             }
 
             if (static_cast<uint64_t>(in->c) + n <= ne) {
-                it->base = in->c;
-                it->count = n;
+                it.base = in->c;
+                it.count = n;
             }
         } else if ((op == vir::Op::Asm || op == vir::Op::Asmgoto) &&
                    static_cast<uint64_t>(in->b) + 2 <= ne) {
@@ -469,9 +469,9 @@ void operand_iterator_init_lists(vir::OperandIterator *it, vir::Function *f,
             if (static_cast<uint64_t>(in->b) + 2 + no +
                     2 * static_cast<uint64_t>(ni) <=
                 ne) {
-                it->base = in->b + 2 + no + 1; /* the first input's value */
-                it->count = ni;
-                it->stride = 2;
+                it.base = in->b + 2 + no + 1; /* the first input's value */
+                it.count = ni;
+                it.stride = 2;
             }
         }
     } else if (op == vir::Op::Switch && in->c < ne) {
@@ -491,32 +491,33 @@ void operand_iterator_init_lists(vir::OperandIterator *it, vir::Function *f,
         if (st &&
             static_cast<uint64_t>(in->c) + 1 + static_cast<uint64_t>(n) * st <=
                 ne) {
-            it->base = in->c + 1 + st - 1;
-            it->count = n;
-            it->stride = st;
+            it.base = in->c + 1 + st - 1;
+            it.count = n;
+            it.stride = st;
         }
     } else if (op == vir::Op::Ibr && in->c < ne) {
         uint32_t n = f->extra[in->c];
 
         if (static_cast<uint64_t>(in->c) + 1 + n <= ne) {
-            it->base = in->c + 1;
-            it->count = n;
+            it.base = in->c + 1;
+            it.count = n;
         }
     } else if (op == vir::Op::Asmgoto && in->c < ne) {
         uint32_t n = f->extra[in->c];
 
         if (static_cast<uint64_t>(in->c) + 2 + n <= ne) {
-            it->base = in->c + 1;
-            it->count = n + 1; /* the fallthrough block, then the labels */
+            it.base = in->c + 1;
+            it.count = n + 1; /* the fallthrough block, then the labels */
         }
     } else if (op == vir::Op::Invoke && in->c < ne) {
         uint32_t n = f->extra[in->c];
 
         if (static_cast<uint64_t>(in->c) + 3 + n <= ne) {
-            it->base = in->c + 1 + n; /* after the values: normal, unwind */
-            it->count = 2;
+            it.base = in->c + 1 + n; /* after the values: normal, unwind */
+            it.count = 2;
         }
     }
+    return it;
 }
 
 /* ---------------- control-flow graph ---------------- */
@@ -562,10 +563,9 @@ VPRIV bool successors_build(vir::Function *f, uint32_t *off, uint32_t *succ)
                 return false;
         } else if (t && vir::opcode_is_terminator(branch.op)) {
             vir::Insn x = f->insns[t];
-            vir::OperandIterator it;
             uint32_t *p = nullptr;
 
-            vir::operand_iterator_init(&it, f, &x, true);
+            vir::OperandIterator it = vir::operand_iterator(f, &x, true);
             while ((p = vir::operand_iterator_next(&it))) {
                 if (*p >= f->block_count || e >= VIR_MAX_EXTRA)
                     return false;
@@ -799,13 +799,12 @@ void uses_count(const vir::Function *f, uint8_t *cnt)
         for (uint32_t i = k->first;
              i < k->first + k->insn_count && i < f->insn_count; i++) {
             vir::Insn x = f->insns[i];
-            vir::OperandIterator it;
             uint32_t *p = nullptr;
 
             if (vir::opcode_is_constant(x.op))
                 continue;
-            vir::operand_iterator_init(&it, VUNCONST(vir::Function *, f), &x,
-                                       false);
+            vir::OperandIterator it = vir::operand_iterator(
+                const_cast<vir::Function *>(f), &x, false);
             while ((p = vir::operand_iterator_next(&it)))
                 if (*p < f->insn_count && cnt[*p] != 255)
                     cnt[*p]++;
@@ -1136,9 +1135,6 @@ static bool canon_sweep(vir::Function *f, const uint32_t *replaced,
 
             for (uint32_t q = kb->first; q < kb->first + kb->insn_count; q++) {
                 vir::Op op = f->insns[q].op;
-                vir::OperandIterator ib;
-                uint32_t *p = nullptr;
-
                 if (op == vir::Op::Nop || vir::opcode_is_constant(op))
                     continue;
                 if (op != vir::Op::Bparam)
@@ -1151,22 +1147,19 @@ static bool canon_sweep(vir::Function *f, const uint32_t *replaced,
                 vir::Insn &z = dst[k];
 
                 z = f->insns[q];
-                /* (only a terminator names blocks) */
-                const bool is_terminator = vir::opcode_is_terminator(op);
+                /* only a terminator names blocks; its iterator is made before its values change
+                   (a switch's cases depend on the type of its operand) */
+                std::optional<vir::OperandIterator> blocks;
 
-                if (is_terminator)
-                    vir::operand_iterator_init(&ib, f, &z, true);
+                if (vir::opcode_is_terminator(op))
+                    blocks = vir::operand_iterator(f, &z, true);
                 vir::value_operands_each(f, &z,
                                          [operands](uint32_t &word, uint32_t) {
                                              word = operands.number(word);
                                          });
-                while (is_terminator && (p = vir::operand_iterator_next(&ib))) {
-                    if (*p < n && nb[*p] != VIR_BLOCK_NONE) {
-                        *p = nb[*p];
-                    } else {
-                        *p = 0;
-                    }
-                }
+                if (blocks)
+                    while (uint32_t *p = vir::operand_iterator_next(&*blocks))
+                        *p = *p < n && nb[*p] != VIR_BLOCK_NONE ? nb[*p] : 0;
                 if (z.op == vir::Op::Bparam && o->parameter_count == k - first)
                     o->parameter_count++;
                 tmp[q] = k;

@@ -115,7 +115,7 @@ VPRIV void a64_lsda_append(CodegenContext *e, common::Buffer *b, uint32_t s)
         const struct CodegenEhSite *t = &e->eh_sites[k];
         bool in_pad = t->node == UINT32_MAX;
         uint32_t pad = 0;
-        CodegenEhChain chain;
+        CodegenEhChain chain{};
 
         memset(&chain, 0, sizeof chain);
         if (!seen[t->cs_start] || !t->cs_end || !seen[t->cs_end])

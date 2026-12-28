@@ -50,11 +50,11 @@ void blocks_reorder(vir::Function *f, const uint32_t *order)
         const vir::Block *k = &f->blocks[i];
 
         for (uint32_t q = k->first; q < k->first + k->insn_count; q++) {
-            vir::OperandIterator it;
 
             if (f->insns[q].op == vir::Op::Nop)
                 continue;
-            vir::operand_iterator_init(&it, f, &f->insns[q], true);
+            vir::OperandIterator it =
+                vir::operand_iterator(f, &f->insns[q], true);
             for (uint32_t *p = nullptr; (p = vir::operand_iterator_next(&it));)
                 if (*p < n)
                     *p = renumbered[*p];

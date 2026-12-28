@@ -94,7 +94,7 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
             port::intern_ents[SymbolInfo::of(c, e->data_object, false).name_id]
                 .s);
     };
-    cc::Value cv;
+    cc::Value cv{};
 
     if (!init)
         return;
@@ -657,7 +657,7 @@ VPRIV bool codegen_constant_integers_read(CodegenContext *e, uint32_t s,
     /* (low index, high index, value) triples; a later one wins, as the emitter stores them */
     for (uint32_t i = 0; i < x->c; i++) {
         uint64_t low = v[3 * i], high = v[3 * i + 1];
-        cc::Value value;
+        cc::Value value{};
 
         if (high < first || low >= first + count)
             continue;

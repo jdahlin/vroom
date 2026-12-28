@@ -1317,6 +1317,15 @@ static inline bool codegen_symbol_is_inline_only(const SymbolInfo &y)
            y.storage != cc::AstStorageStatic;
 }
 
+/* a call of a function with these flags stays a call: noinline, or -fno-inline,
+   which always_inline overrides */
+inline bool codegen_is_noinline(const CodegenUnit *unit, uint32_t flags)
+{
+    return (flags & cc::AstSymbolFlagNoinline) ||
+           (!unit->options->optimize.inlining &&
+            !(flags & cc::AstSymbolFlagAlwaysInline));
+}
+
 inline bool symbol_defined_here(const SymbolInfo &y)
 {
     if (!(y.flags & (cc::AstSymbolFlagDefined | cc::AstSymbolFlagTentative)))

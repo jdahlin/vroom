@@ -137,6 +137,7 @@ NodeIndex Parser::using_declarator()
                nested-name-specifier is dependent */
             dependent = qualifier_dependent;
         } else if (known) {
+            dependent = qualifier_dependent;
             kind = names.lookup_qualified(scope, name, owned, dependent);
         } else if (qualifier_dependent) {
             /* [temp.dep.type]/6, [temp.res]/4: what a dependent base's

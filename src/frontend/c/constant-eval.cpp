@@ -92,7 +92,7 @@ static bool constant_eval_address(cc::Context *c, uint32_t n, cc::Value *v)
         return true;
     }
     case cc::AstNodeIndex: {
-        cc::Value b;
+        cc::Value b{};
 
         if (!cc::constant_eval(c, x->a, v) || !cc::constant_eval(c, x->b, &b) ||
             b.kind != cc::CcValueInteger)
@@ -394,7 +394,7 @@ static bool constexpr_subobject(cc::Context *c, uint32_t n,
                                 bool static_fold)
 {
     const cc::Node *x = AST_NODE(n);
-    cc::ConstexprObject obj;
+    cc::ConstexprObject obj{};
 
     *out = VCC_LITERAL(cc::ConstexprObject, .ty = x->ty);
     switch (x->op) {
@@ -491,7 +491,7 @@ static bool constexpr_subobject(cc::Context *c, uint32_t n,
         return true;
     }
     case cc::AstNodeIndex: {
-        cc::Value v;
+        cc::Value v{};
 
         if (!cc::constexpr_subobject(c, x->a, &obj, ice, static_fold) ||
             !cc::constexpr_object_unwrap(c, &obj, ice) ||
@@ -547,7 +547,7 @@ static bool constexpr_subobject(cc::Context *c, uint32_t n,
 bool initializer_subobject_find(cc::Unit *unit, uint32_t n, uint32_t *init)
 {
     cc::Context *c = cc::context_of(unit);
-    cc::ConstexprObject obj;
+    cc::ConstexprObject obj{};
     bool ice = true, indexed = false;
     uint32_t root = n;
 
@@ -573,7 +573,7 @@ bool initializer_subobject_find(cc::Unit *unit, uint32_t n, uint32_t *init)
 
 static bool constexpr_value(cc::Context *c, uint32_t n, cc::Value *v)
 {
-    cc::ConstexprObject obj;
+    cc::ConstexprObject obj{};
     uint32_t root = n;
     bool ice = true;
 
@@ -620,8 +620,8 @@ static bool constexpr_value(cc::Context *c, uint32_t n, cc::Value *v)
 CC_PRIVATE bool constexpr_initializer_is_ok(cc::Context *c, uint32_t n)
 {
     const cc::Node *x = nullptr;
-    cc::Value v;
-    cc::ConstexprObject obj;
+    cc::Value v{};
+    cc::ConstexprObject obj{};
     bool ice = true;
 
     if (!n)
@@ -763,7 +763,7 @@ CC_PRIVATE void constexpr_conversion_check(cc::Context *c, uint32_t n,
                                            cc::AstQualifiedType to)
 {
     cc::AstQualifiedType from = AST_NODE(n)->ty;
-    cc::Value a, b;
+    cc::Value a{}, b{};
     bool exact = true;
 
     if (cc::type_is_pointer(c, to)) {
@@ -888,7 +888,7 @@ static bool library_call_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
     uint32_t f = x->a;
     std::array<char, 64> spelling;
     const VfoldRow *row = nullptr;
-    cc::Value a;
+    cc::Value a{};
     const char *nm = nullptr;
     int l = 0;
 
@@ -996,7 +996,7 @@ static bool library_call_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
 CC_PRIVATE bool constant_eval(cc::Context *c, uint32_t n, cc::Value *v)
 {
     const cc::Node *x = AST_NODE(n);
-    cc::Value a, b;
+    cc::Value a{}, b{};
 
     memset(v, 0, sizeof(*v));
     if (x->op == cc::AstNodeBitintNumber ||
@@ -1530,7 +1530,7 @@ CC_PRIVATE bool constant_eval(cc::Context *c, uint32_t n, cc::Value *v)
 CC_PRIVATE bool expression_is_null_pointer_constant(cc::Context *c, uint32_t n)
 {
     const cc::Node *x = AST_NODE(n);
-    cc::Value v;
+    cc::Value v{};
 
     if (cc::type_is_integer(c, x->ty))
         return cc::constant_eval(c, n, &v) && v.kind == cc::CcValueInteger &&
@@ -1555,7 +1555,7 @@ CC_PRIVATE bool expression_is_null_pointer_constant(cc::Context *c, uint32_t n)
 /* int value of a constant expression (array sizes, widths, cases, enums) */
 CC_PRIVATE bool constant_integer(cc::Context *c, uint32_t n, I128 *out)
 {
-    cc::Value v;
+    cc::Value v{};
 
     if (!cc::constant_eval(c, n, &v) || v.kind != cc::CcValueInteger)
         return false;

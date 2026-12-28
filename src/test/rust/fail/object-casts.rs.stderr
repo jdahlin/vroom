@@ -1,0 +1,18 @@
+object-casts.rs:9:15: error: casting `*const dyn A` as `*const dyn B` is invalid [E0606]
+    9 |     let _ = p as *const dyn B;
+      |               ^
+object-casts.rs:12:15: error: casting `*const dyn Of<u8>` as `*const dyn Of<u16>` is invalid [E0606]
+   12 |     let _ = p as *const dyn Of<u16>;
+      |               ^
+object-casts.rs:15:15: error: casting `*const dyn A + Send` as `*const Around<dyn Send>` is invalid [E0606]
+   15 |     let _ = p as *const Around<dyn Send>;
+      |               ^
+object-casts.rs:18:15: error: casting `*const dyn B` as `*const Around<dyn A>` is invalid [E0606]
+   18 |     let _ = p as *const Around<dyn A>;
+      |               ^
+object-casts.rs:21:13: error: the size for values of type `[u8]` cannot be known at compilation time [E0277]
+   21 |     let _ = p as *const dyn A;
+      |             ^
+object-casts.rs:24:15: error: casting `*const T` as `*const U` is invalid [E0606]
+   24 |     let _ = p as *const U;
+      |               ^

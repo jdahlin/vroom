@@ -205,9 +205,23 @@ Type *Checker::check_closure(Expression *e, Type *expected)
     if (!program.is_checking_apart())
         c.is_flow_checked = false;
     SignatureTypes wanted;
-    if (!expected_call(expected, wanted) ||
-        wanted.parameters.count != e->parameters.count)
+    if (!expected_call(expected, wanted))
         wanted = {};
+    if (wanted.parameters.count != e->parameters.count) {
+        /* (what its parameters are is not known then) */
+        if (wanted.bound && !e->parameters.empty()) {
+            Location at = called_at;
+            if (!at.at)
+                at = e->at;
+            unit.error(at, "E0593",
+                       "closure is expected to take %u arguments, but it "
+                       "takes %u",
+                       wanted.parameters.count, e->parameters.count);
+            closures.pop_back();
+            return types.unknown();
+        }
+        wanted = {};
+    }
     c.most = wanted.called_by;
     c.is_most = wanted.states_use;
     c.bound = wanted.bound;
@@ -352,6 +366,14 @@ class CaptureWalk
     /* what the patterns leave of a value of type t, which the closure takes,
        has a destructor */
     bool leaves_part(Type *t, const OwnedArray<const Pattern *> &patterns);
+    /* until 2021 a closure has all of a variable, and one that it only names
+       too */
+    bool takes_variables() const;
+    void mention(Local *local, Location at)
+    {
+        if (takes_variables())
+            mentioned.push_back({.local = local, .use = Use::Read, .at = at});
+    }
     void require_whole(const Expression *matched, Use use,
                        const OwnedArray<const Pattern *> &patterns);
     void append_capture(const Capture &added, OwnedArray<Capture> &captures);
@@ -399,6 +421,10 @@ class CaptureWalk
     Type *closure = nullptr;
     MovedPlaces *moves = nullptr;
     OwnedArray<Capture> found;
+    /* the variables that it names, which come after those it uses */
+    OwnedArray<Capture> mentioned;
+    /* what it would have of them from 2021 on, for a lint */
+    OwnedArray<Capture> newer;
     /* the places that parts were taken of by a pattern */
     OwnedArray<Capture> parted;
 };
@@ -417,6 +443,20 @@ void CaptureWalk::find_first(Type *t)
         find_first(argument);
 }
 
+bool CaptureWalk::takes_variables() const
+{
+    if (moves)
+        return false;
+    const ClosureType &c = *closure->closure;
+    const Module *written = nullptr;
+    if (c.in && c.in->is(Type::Kind::Definition))
+        written = c.in->function->module;
+    else if (c.constant)
+        written = c.constant->module;
+    return written &&
+           program.unit.edition_at(c.expression->at, *written) < 2021;
+}
+
 /* a place, as much of it as the closure is to have
    (reference.types.closure.capture.precision) */
 void CaptureWalk::capture(Local *local, const PlaceStep *steps, uint32_t count,
@@ -432,6 +472,7 @@ void CaptureWalk::capture(Local *local, const PlaceStep *steps, uint32_t count,
         count = 0;
     uint32_t length = 0, first_pointer = count, last_shared = 0;
     bool has_mutable = false; /* it leads through a `&mut` */
+    const Use asked = use;
     const Type *t = TypeTable::known(local->type);
     for (; length < count; length++) {
         const bool is_dereference = steps[length].is_dereference;
@@ -460,17 +501,17 @@ void CaptureWalk::capture(Local *local, const PlaceStep *steps, uint32_t count,
         t = TypeTable::known(steps[length].type);
     }
     c.use = std::max(c.use, use);
-    /* (until 2021 it has the variable, and one that is a `&mut` alone) */
-    const Module *written = nullptr;
-    if (c.in && c.in->is(Type::Kind::Definition))
-        written = c.in->function->module;
-    else if (c.constant)
-        written = c.constant->module;
-    bool is_unique = false;
-    if (written && program.unit.edition_at(c.expression->at, *written) < 2021) {
-        is_unique = use == Use::Write && !c.expression->is_move && has_mutable;
-        length = 0;
-    }
+    const bool takes_whole = takes_variables();
+    /* (... and one that is a `&mut` alone) */
+    Use of_whole = use;
+    if (asked == Use::Move && first_pointer < count)
+        of_whole = asked;
+    if (takes_whole)
+        found.push_back({.local = local,
+                         .use = of_whole,
+                         .at = at,
+                         .is_unique = use == Use::Write &&
+                                      !c.expression->is_move && has_mutable});
     /* what it takes is not behind a pointer; of what is behind a shared
        reference it has that reference */
     if (c.expression->is_move || use == Use::Move)
@@ -480,11 +521,14 @@ void CaptureWalk::capture(Local *local, const PlaceStep *steps, uint32_t count,
     OwnedArray<PlaceStep> kept;
     for (uint32_t i = 0; i < length; i++)
         kept.push_back(steps[i]);
-    found.push_back({.local = local,
-                     .steps = program.unit.pool.list(kept),
-                     .use = use,
-                     .at = at,
-                     .is_unique = is_unique});
+    const Capture made = {.local = local,
+                          .steps = program.unit.pool.list(kept),
+                          .use = use,
+                          .at = at};
+    if (takes_whole)
+        newer.push_back(made);
+    else
+        found.push_back(made);
 }
 
 /* how many steps two places have in common */
@@ -627,7 +671,8 @@ bool CaptureWalk::leaves_part(Type *t,
 void CaptureWalk::require_whole(const Expression *matched, Use use,
                                 const OwnedArray<const Pattern *> &patterns)
 {
-    if (moves || (use != Use::Move && !closure->closure->expression->is_move) ||
+    if (moves || takes_variables() ||
+        (use != Use::Move && !closure->closure->expression->is_move) ||
         !is_place(matched) || !leaves_part(matched->type, patterns))
         return;
     OwnedArray<PlaceStep> steps;
@@ -835,6 +880,8 @@ void CaptureWalk::capture_matched(Expression *matched,
     Local *local = nullptr;
     if (!moves && matched->is_whole())
         local = place_of(program, *matched, 0, steps);
+    if (local && !is_own(*local))
+        mention(local, matched->at);
     if (local && !is_used && !patterns.empty())
         return;
     if (local && use != Use::Move && !closure->closure->expression->is_move) {
@@ -872,7 +919,9 @@ void CaptureWalk::value(Expression *e)
         note(e);
         const Adjustment how = e->adjustment;
         e->adjustment = Adjustment::None;
-        if (how != Adjustment::Read && e->is_reborrowed)
+        if (e->is_reborrowed && TypeTable::known(e->type)->is(Type::Kind::Adt))
+            place(e, Use::Write);
+        else if (how != Adjustment::Read && e->is_reborrowed)
             through(e, 1, Use::Write);
         else if (how != Adjustment::Read && e->is_lent_again)
             through(e, 1, Use::Read);
@@ -979,7 +1028,7 @@ void CaptureWalk::value(Expression *e)
             break;
         if (moves)
             moves->bases.push_back(e);
-        else
+        else if (!takes_variables())
             require_base(*e);
         place(e->left, Use::Move);
         for (const FieldValue &f : e->fields)
@@ -1037,6 +1086,8 @@ void CaptureWalk::run()
     OwnedArray<Capture> captures;
     for (const Capture &used : found)
         append_capture(used, captures);
+    for (const Capture &named : mentioned)
+        append_capture(named, captures);
     /* (the parts are found from where one of them is: one that is moved into
        the closure is not beside the others) */
     for (const Capture &whole : parted) {
@@ -1090,6 +1141,12 @@ void CaptureWalk::run()
     }
     c.captures = program.unit.pool.list(captures);
     c.has_captures = true;
+    if (takes_variables() && program.unit.may_deny(Lint::NewerCaptures)) {
+        OwnedArray<Capture> least;
+        for (const Capture &used : newer)
+            append_capture(used, least);
+        check_newer_captures(program, *c.expression, c.captures, least);
+    }
     /* (one that is called once is gone when what it made runs) */
     const Expression &made = *c.expression->left;
     if (made.has_parameters_of && c.use == Use::Move) {

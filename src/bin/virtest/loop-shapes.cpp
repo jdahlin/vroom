@@ -490,7 +490,7 @@ constexpr auto shapes = std::to_array<Shape>({
              "br b1(v13, v19);b3:;$r32 v11",
      .pools = {"3|4|5|8", "or v17, 0|xor v17, $d|add v17, 1",
                "add|xor|or|and|sub"},
-     .rewritten = {24},
+     .rewritten = {60},
      .pass = "vectorize",
      .slot = FILLED},
     /* an address made of a pointer's number, in sums that keep it and sums that wrap (SPEC-vir 6.3) */

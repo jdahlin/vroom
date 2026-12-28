@@ -1,0 +1,39 @@
+known-panics.rs:10:67: error: this operation will panic at runtime
+   10 | fn b(x: u32) -> u32 { if ZERO != 0 && x / ZERO > 3 { 1 } else { x % ZERO } }
+      |                                                                   ^
+known-panics.rs:14:62: error: this operation will panic at runtime
+   14 | fn f(x: u32) -> u32 { let z = 0; let y = 3 - 3; let w = z; x / z + x / y + x / w }
+      |                                                              ^
+known-panics.rs:14:70: error: this operation will panic at runtime
+   14 | fn f(x: u32) -> u32 { let z = 0; let y = 3 - 3; let w = z; x / z + x / y + x / w }
+      |                                                                      ^
+known-panics.rs:14:78: error: this operation will panic at runtime
+   14 | fn f(x: u32) -> u32 { let z = 0; let y = 3 - 3; let w = z; x / z + x / y + x / w }
+      |                                                                              ^
+known-panics.rs:15:22: error: this operation will panic at runtime
+   15 | fn g(mut x: u32) { x /= 0; x <<= 32; x -= 1; }
+      |                      ^
+known-panics.rs:15:30: error: this arithmetic operation will overflow
+   15 | fn g(mut x: u32) { x /= 0; x <<= 32; x -= 1; }
+      |                              ^
+known-panics.rs:17:46: error: this operation will panic at runtime
+   17 | fn i() -> u8 { let k = [1u8, 2]; let r = &k; r[2] + k[1 + 1] }
+      |                                              ^
+known-panics.rs:17:53: error: this operation will panic at runtime
+   17 | fn i() -> u8 { let k = [1u8, 2]; let r = &k; r[2] + k[1 + 1] }
+      |                                                     ^
+known-panics.rs:18:42: error: this operation will panic at runtime
+   18 | fn j(x: i32) -> i32 { let c = |y: i32| y / 0; c(x) }
+      |                                          ^
+known-panics.rs:19:100: error: this operation will panic at runtime
+   19 | fn k(x: i32) -> i32 { while ZERO != 0 { let _ = x / 0; } if x > 1 { if ZERO == 0 { return 1; } } x / (ZERO as i32) }
+      |                                                                                                    ^
+known-panics.rs:21:22: error: this arithmetic operation will overflow
+   21 | fn m() -> u8 { 200u8 + 100 }
+      |                      ^
+known-panics.rs:22:46: error: this arithmetic operation will overflow
+   22 | fn n() -> u8 { let a = 200u8; let b = 100; a + b }
+      |                                              ^
+known-panics.rs:23:35: error: this arithmetic operation will overflow
+   23 | fn o() -> i32 { let a = i32::MIN; -a }
+      |                                   ^

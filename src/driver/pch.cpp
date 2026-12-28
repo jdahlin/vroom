@@ -72,7 +72,7 @@ static int define_state(const char *text, size_t length, const char *name,
 {
     int state = 0;
     for (const char *p = text, *limit = text + length; p < limit;) {
-        DefineLine l;
+        DefineLine l{};
         if (define_line_parse(p, limit, &l)) {
             if (l.name_length == name_length &&
                 !memcmp(l.name, name, name_length)) {
@@ -109,7 +109,7 @@ VPRIV size_t defines_delta(const char *prefix, size_t prefix_length,
 {
     size_t n = 0;
     for (const char *p = unit, *limit = unit + unit_length; p < limit;) {
-        DefineLine l, was, mine;
+        DefineLine l{}, was{}, mine{};
         if (!define_line_parse(p, limit, &l)) {
             const char *e = static_cast<const char *>(
                 memchr(p, 0x0a, static_cast<size_t>(limit - p)));
@@ -248,7 +248,7 @@ VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,
     common::buffer_string_append(&b, text.data());
     common::buffer_append(&b, job->command_line_defines.p, defines_length);
     for (const char *f : names) {
-        port::FileStat st;
+        port::FileStat st{};
         std::array<char, 4096> path;
         std::array<char, 4096> joined;
 
@@ -261,7 +261,7 @@ VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,
             continue;
         unsigned long long hash = 0;
         if (job->pch_content) {
-            size_t fl;
+            size_t fl = 0;
             char *c = static_cast<char *>(
                 port::file_read(port::CURRENT_DIR, path.data(), &fl));
             if (c) {
@@ -298,7 +298,7 @@ VPRIV int pch_use(Job *job)
                                 resolved.size());
     if (!port::path_real(path, abs.data()))
         snprintf(abs.data(), abs.size(), "%s", path);
-    size_t length;
+    size_t length = 0;
     char *s =
         static_cast<char *>(port::file_read(port::CURRENT_DIR, path, &length));
     int fd = job->errfd;
@@ -331,7 +331,7 @@ VPRIV int pch_use(Job *job)
 
     /* options */
     {
-        int c, st, o, pic, pie, fast;
+        int c = 0, st = 0, o = 0, pic = 0, pie = 0, fast = 0;
         int k = 0;
         if (sscanf(q, "lang %d %d\nopt %d\npic %d %d\nfast %d\n%n", &c, &st, &o,
                    &pic, &pie, &fast, &k) < 6) {
@@ -440,7 +440,7 @@ VPRIV int pch_use(Job *job)
             tu_length = 0;
         /* what each command line ends up defining ("-DM=1 -UM -DM=2" is 2) */
         for (const char *x = d; x < de;) {
-            DefineLine l, last, other;
+            DefineLine l{}, last{}, other{};
             if (!define_line_parse(x, de, &l)) {
                 const char *e = static_cast<const char *>(
                     memchr(x, 0x0a, static_cast<size_t>(de - x)));
@@ -497,7 +497,7 @@ VPRIV int pch_use(Job *job)
     }
     /* input files */
     while (!status && !strncmp(q, "input ", 6)) {
-        long long size, mtime;
+        long long size = 0, mtime = 0;
         unsigned long long hash = 0;
         int k = 0;
         if (sscanf(q + 6, "%lld %lld %llx %n", &size, &mtime, &hash, &k) < 3 ||
@@ -509,7 +509,7 @@ VPRIV int pch_use(Job *job)
         const char *f = q + 6 + k;
         const char *e = strchr(f, '\n');
         std::array<char, 4096> file;
-        port::FileStat st;
+        port::FileStat st{};
         size_t fl = strlen(f);
         if (e)
             fl = static_cast<size_t>(e - f);
@@ -522,7 +522,7 @@ VPRIV int pch_use(Job *job)
         bool same_time = exists && (job->pch_no_validate ||
                                     st.st_mtim.tv_sec == mtime || mtime == 0);
         if (exists && !same_time && hash && st.st_size == size) {
-            size_t fl2;
+            size_t fl2 = 0;
             char *c = static_cast<char *>(
                 port::file_read(port::CURRENT_DIR, file.data(), &fl2));
             if (c) { /* built with -fpch-validate-input-files-content: the bytes decide */
@@ -599,7 +599,7 @@ static bool pch_beside(const Job *job, const char *header, char *out,
 {
     static constexpr auto suffixes =
         std::to_array<const char *>({".pch", ".gch"});
-    port::FileStat st;
+    port::FileStat st{};
 
     for (const char *suffix : suffixes) {
         std::array<char, 4200> full;

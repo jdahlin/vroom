@@ -117,7 +117,8 @@ Checked FunctionRules::noreturn_declared(const DeclaratorMeaning &meaning,
     FunctionAttributes after = function_attributes(context, meaning.attributes);
     if (before.nonnull || after.nonnull)
         function.mark_nonnull(context);
-    if (before.vendor_noreturn || after.vendor_noreturn)
+    if (before.vendor_noreturn || after.vendor_noreturn ||
+        meaning.effects.noreturn)
         function.mark_noreturn(context);
     if (!before.noreturn && !after.noreturn)
         return done;
@@ -315,7 +316,9 @@ FunctionRules::same_function(const WrittenFunction &written,
     if (!same_parameter_list(context, function->parameters(),
                              written.parameters) ||
         (written.name.is_conversion() &&
-         !(function->declared_return_type() == written.returns))) {
+         TemplateRules(context).equivalent(function->declared_return_type(),
+                                           written.returns) !=
+             Equivalence::Same)) {
         /* [dcl.link]/6: one function has the name with C language
            linkage */
         if (context.c_linkage() && !written.static_ && !introduced &&
@@ -738,6 +741,19 @@ Checked add_default_arguments(Context &context, Function function,
     return done;
 }
 
+/* what a declaration of `function` with these parameters says: [except.spec]/8,
+   a destructor without a noexcept-specifier has the one its class's subobjects
+   give it ([impl.clang]: in a class template the two are compared as
+   written) */
+static bool declared_non_throwing(Function function, ParameterList parameters)
+{
+    auto of = function.object_class();
+    if (of && !Declaration(*of).is_pattern() &&
+        function.name().is_destructor() && !parameters.noexcept_written())
+        return destructor_implied_non_throwing(*of);
+    return parameters.non_throwing();
+}
+
 Checked FunctionRules::same_exception_specification(SyntaxElement id,
                                                     Function earlier,
                                                     ParameterList later,
@@ -754,21 +770,22 @@ Checked FunctionRules::same_exception_specification(SyntaxElement id,
     bool known = first.exception_state() == ExceptionState::Known;
     bool later_known = later.exception_state() == ExceptionState::Known;
     if (known && later_known) {
+        bool later_non_throwing = declared_non_throwing(earlier, later);
         /* [impl.clang]: <mm_malloc.h> declares glibc's posix_memalign again
            without its noexcept: a function of C a system header declared, or
            a builtin, keeps its specification */
-        if (first.non_throwing() && !later.non_throwing() &&
+        if (first.non_throwing() && !later_non_throwing &&
             Declaration(earlier).has_c_language_linkage() &&
             (context.in_system_header(earlier.where()) ||
              is_library_function(context, earlier.name())))
             return done;
         /* (a defaulted one's is what it calls: [except.spec]/8) */
-        bool non_throwing = first.non_throwing();
+        bool non_throwing = declared_non_throwing(earlier, first);
         if (earlier.is_defaulted())
             non_throwing = sema2::non_throwing(earlier);
         /* ([ext:gnu_attributes]: the attribute says it as noexcept does, and
            a later declaration may leave it out) */
-        if (!later.non_throwing() && !nothrow &&
+        if (!later_non_throwing && !nothrow &&
             earlier.symbol_attributes().nothrow && !non_throwing) {
             context.extension_warning(context.location(id),
                                       "missing-exception-spec",
@@ -779,7 +796,7 @@ Checked FunctionRules::same_exception_specification(SyntaxElement id,
             return done;
         }
         non_throwing = non_throwing || earlier.symbol_attributes().nothrow;
-        if (non_throwing != (later.non_throwing() || nothrow))
+        if (non_throwing != (later_non_throwing || nothrow))
             return exception_specification_mismatch(context, id, earlier);
         return done;
     }

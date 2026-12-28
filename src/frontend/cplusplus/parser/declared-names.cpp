@@ -413,7 +413,12 @@ void DeclaredNames::declare_in(ScopeIndex in, uint32_t name, NameKind kind,
     add(scopes[in],
         {.name = name, .kind = kind, .scope = region, .dependent = dependent});
     journal.append(in.index());
-    if (scopes[in].kind == ScopeKind::Class && is_template_kind(kind)) {
+    /* ([temp.local]/1: a class template's injected-class-name, whose region
+       is the class's own, makes no other class's member of the name a
+       template: rank<T>::value < 3 beside a class template `value`; a member
+       alias template of the class's own specializations has that region too) */
+    if (scopes[in].kind == ScopeKind::Class && is_template_kind(kind) &&
+        (region != in || !injected_class_name(in, name))) {
         assume_member_template(name, kind == NameKind::VariableTemplate);
         if (kind == NameKind::TemplateName)
             member_template_names[name] |= 4u;
@@ -539,6 +544,15 @@ bool DeclaredNames::encloses_current(ScopeIndex region) const
         if (s == global_namespace)
             return false;
     }
+}
+
+bool DeclaredNames::shares_template(ScopeIndex region) const
+{
+    for (ScopeIndex s = region; s != global_namespace; s = scopes[s].enclosing)
+        if (scopes[s].kind == ScopeKind::TemplateParameter &&
+            encloses_current(s))
+            return true;
+    return false;
 }
 
 ScopeIndex DeclaredNames::nearest_namespace_or_block() const
@@ -857,6 +871,11 @@ NameKind DeclaredNames::lookup_qualified(ScopeIndex in, uint32_t name,
     NameKind found = NameKind::NotDeclared;
     Optional<const Declaration &> d;
     bool concrete = false;
+    bool qualifier_depends = true;
+    if (dependent) {
+        qualifier_depends = dependent.value();
+        dependent.value() = false;
+    }
     if (complete_contexts && scopes[in].complete) {
         d = find(scopes[in].complete, name, 0, concrete);
         /* a declaration made in the region after the snapshot was taken
@@ -892,6 +911,11 @@ NameKind DeclaredNames::lookup_qualified(ScopeIndex in, uint32_t name,
            parameter: a template's member named through a specialization
            (A<int>::alias::Item) is that specialization's */
         bool is_dep = d->dependent && !concrete && within_template();
+        /* (nor in another template, of a class that is none of the current
+           instantiation's: Base<int>::string_type is what Base's says it is
+           for int, unless the qualifier depends) */
+        if (is_dep && !qualifier_depends && scopes[in].kind == ScopeKind::Class)
+            is_dep = shares_template(in);
         if (scope)
             scope.value() = d->scope;
         if (dependent)

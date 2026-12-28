@@ -26,6 +26,7 @@
  * the output equals the expected part (when there is one), else 1.
  */
 #include "port/clock.h"
+#include <algorithm>
 #include <array>
 #include "common/cmdlib.h"
 #include "port/command-line-help.h"
@@ -143,8 +144,8 @@ static uint32_t viralloc_function_allocate(vir::Function *f, const vir::Unit *u,
                                            bool x86, uint64_t pool,
                                            common::Buffer *out, bool print)
 {
-    vir::SyntheticTarget t;
-    vir::AllocOut o;
+    vir::SyntheticTarget t{};
+    vir::AllocOut o{};
     vir::AllocOptions opt = {.pool = pool,
                              .private_spills = viralloc_returns_twice &&
                                                !viralloc_unprotected};
@@ -250,7 +251,7 @@ uint8_t mutant_fixed_result(const Mutants *m, uint32_t v)
 {
     vir::RegisterConstraint x = {};
 
-    vir::fix_clear(&x);
+    x = vir::fix_none();
     m->registers->fixed(m->function, v, &x, m->registers->context);
     return x.result;
 }
@@ -442,14 +443,13 @@ void mutants_of_rest(Mutants *m)
         for (uint32_t i = k.first + k.parameter_count;
              i < k.first + k.insn_count; i++) {
             vir::Insn &in = f->insns[i];
-            vir::OperandIterator it = {};
             vir::RegisterConstraint fixed = {};
             std::array<uint32_t, VIR_REGISTER_CONSTRAINT_MAX> placed{};
             uint32_t first = at, n = 0;
 
-            vir::fix_clear(&fixed);
+            fixed = vir::fix_none();
             m->registers->fixed(f, i, &fixed, m->registers->context);
-            vir::operand_iterator_init(&it, f, &in, false);
+            vir::OperandIterator it = vir::operand_iterator(f, &in, false);
             while (const uint32_t *p = vir::operand_iterator_next(&it)) {
                 if (f->insns[*p].type == vir::Type::Multi)
                     continue;
@@ -617,7 +617,7 @@ int main(int argc, char **argv)
     char *src{};
     size_t n{}, sep{};
     vir::Unit u;
-    vir::ParseError perr;
+    vir::ParseError perr{};
     common::Buffer out = {.p = nullptr};
     int rc = 1;
 
@@ -686,8 +686,8 @@ int main(int argc, char **argv)
         goto done;
     }
     for (uint32_t fi = 0; fi < u.functions.size(); fi++) {
-        vir::Function f;
-        vir::Loops lp;
+        vir::Function f{};
+        vir::Loops lp{};
         common::Buffer ver = {.p = nullptr};
 
         vir::function_load(&f, &u, fi);
@@ -756,7 +756,7 @@ int main(int argc, char **argv)
             nbad +=
                 viralloc_mutants_run(&f, &u, &lp, regs.data(), x86, pool, &out);
         if (mut) {
-            vir::SyntheticTarget t;
+            vir::SyntheticTarget t{};
             vir::AllocOut o{};
             vir::AllocOptions opt = {.pool = pool};
             std::array<char, 200> err;
@@ -835,7 +835,7 @@ int main(int argc, char **argv)
                 vir::function_name(&u, &f), tried, caught);
         }
         if (rep) {
-            vir::SyntheticTarget t;
+            vir::SyntheticTarget t{};
             vir::AllocOut o{};
             vir::AllocOptions opt = {.pool = pool};
             std::array<char, 200> err;
@@ -852,10 +852,8 @@ int main(int argc, char **argv)
                 vir::alloc(&f, &lp, &t.registers, &opt, &o);
                 double t2 = port::clock_seconds();
 
-                if (t2 - t1 < best)
-                    best = t2 - t1;
-                if (t1 - t0 < bestl)
-                    bestl = t1 - t0;
+                best = std::min(t2 - t1, best);
+                bestl = std::min(t1 - t0, bestl);
             }
             for (const auto &block : f.blocks_range())
                 nb += block.insn_count;

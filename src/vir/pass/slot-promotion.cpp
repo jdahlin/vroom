@@ -241,7 +241,7 @@ vir::Type load_carrier(const Field &g, const vir::Insn *in)
 /* the bits below access i in its field g (its byte offset in it, times 8) */
 uint32_t inner_shift(const vir::Function *f, uint32_t i, const Field &g)
 {
-    vir::alias::SlotRange r;
+    vir::alias::SlotRange r{};
 
     if (!vir::alias::slot_access(f, &f->insns[i], &r))
         return 0;
@@ -382,7 +382,7 @@ uint32_t fields_find(const vir::Function *f, uint32_t *memset_count)
         state.slot_first[s] = 0;
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
         const vir::Insn *in = &f->insns[i];
-        vir::alias::SlotRange r;
+        vir::alias::SlotRange r{};
 
         if ((in->op != vir::Op::Load && in->op != vir::Op::Store &&
              in->op != vir::Op::Memset) ||
@@ -1303,8 +1303,7 @@ bool slot_promotion_run(vir::Function *f, vir::PassContext *ctx)
                 f->insns[t].c = arguments_make(f, p, to, f->insns[t].c);
             continue;
         }
-        vir::OperandIterator it;
-        vir::operand_iterator_init(&it, f, &f->insns[t], true);
+        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[t], true);
         for (uint32_t *q = nullptr; (q = vir::operand_iterator_next(&it));) {
             uint32_t to = *q;
 

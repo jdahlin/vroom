@@ -274,7 +274,7 @@ struct Placement {
                 ed->copy(v);
             return;
         }
-        vir::operand_iterator_init(&it, sink.f, &in, false);
+        it = vir::operand_iterator(sink.f, &in, false);
         for (const uint32_t *p = nullptr;
              (p = vir::operand_iterator_next(&it));) {
             /* (what moves is read by an instruction of at most three operands: one read
@@ -321,9 +321,9 @@ bool load_sink_run(vir::Function *f, vir::PassContext *ctx)
 
         for (uint32_t i = block.first; i < block.first + block.insn_count;
              i++) {
-            vir::OperandIterator it{};
 
-            vir::operand_iterator_init(&it, f, &f->insns[i], false);
+            vir::OperandIterator it =
+                vir::operand_iterator(f, &f->insns[i], false);
             for (const uint32_t *p = nullptr;
                  (p = vir::operand_iterator_next(&it));) {
                 if (user[*p] != i)

@@ -22,6 +22,9 @@ void Parser::unknown_macro(const Path &name)
         unsupported("a macro used here");
         return;
     }
+    /* (rustc looks for none where the crate is no syntax tree) */
+    if (unit.is_cut)
+        return;
     const Name macro = name.last().name;
     bool is_known = false;
     for (const char *missing : missing_macros)
@@ -98,6 +101,7 @@ Expression *Parser::field_offset(Expression *call, TokenKind end)
     call->kind = Expression::Kind::Integer;
     auto *offset = unit.pool.make<FieldOffset>();
     call->offset = offset;
+    offset->at = call->at;
     offset->of = type_in("`offset_of!` parameters");
     expect(TokenKind::Comma);
     OwnedArray<Expression *> parts;
@@ -107,6 +111,9 @@ Expression *Parser::field_offset(Expression *call, TokenKind end)
         parts.push_back(part);
         goes_on = false;
         if (at(TokenKind::Integer)) {
+            if (current.suffix)
+                unit.error(current.at, nullptr,
+                           "suffixes on a tuple index are invalid");
             part->value = current.value;
             advance();
         } else if (at(TokenKind::Float)) {
@@ -238,10 +245,11 @@ List<uint8_t> Parser::module_path()
 {
     OwnedArray<char> text;
     OwnedArray<const Module *> modules;
+    const uint32_t edition = unit.edition_at(current.at, *scope);
     const Module *m = scope->nearest();
     for (; m->parent; m = m->parent->nearest())
         modules.push_back(m);
-    if (is_keyword(m->name)) {
+    if (is_keyword(m->name) || is_reserved(m->name, edition)) {
         text.push_back('r');
         text.push_back('#');
     }
@@ -249,7 +257,8 @@ List<uint8_t> Parser::module_path()
     for (size_t i = modules.size(); i-- > 0;) {
         text.push_back(':');
         text.push_back(':');
-        if (is_keyword(modules[i]->name)) {
+        if (is_keyword(modules[i]->name) ||
+            is_reserved(modules[i]->name, edition)) {
             text.push_back('r');
             text.push_back('#');
         }

@@ -42,7 +42,7 @@ static bool vector_scalar_is_ok(cc::Context *c, uint32_t s,
     cc::AstQualifiedType st = AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(s)->ty);
     if (AST_TYPE_KIND(c, et) == cc::AstTypeBool)
         return cc::type_is_integer(c, st);
-    cc::Value v;
+    cc::Value v{};
     bool k = false;
 
     /* (the type before the integer promotion: short, char) */
@@ -225,7 +225,7 @@ static uint32_t vector_swizzle_build(cc::Context *c, uint32_t n, uint32_t id,
     }
     { /* several: a shuffle into an ext vector of k lanes (an rvalue; vcc: not assignable) */
         uint64_t es = cc::type_size(c, et), p = 1;
-        cc::Ctype rv;
+        cc::Ctype rv{};
         cc::IdList args;
         uint32_t a = cc::node_rvalue(c, n);
         cc::AstQualifiedType rt = 0;

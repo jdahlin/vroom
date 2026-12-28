@@ -1,0 +1,15 @@
+vtest-expect exit=0
+Headed { kind: 1, rest: [1, 2, 3] } false true Less Some(Equal)
+Headed { kind: 7, rest: "text" } Headed { kind: 8, rest: 305419896 }
+Nested {
+    before: 5,
+    inner: Placed(
+        7,
+        8,
+        [
+            1,
+            2,
+        ],
+    ),
+}
+Placed(1, 2, "") true

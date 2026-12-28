@@ -251,9 +251,9 @@ class ExpressionRules
        `end` */
     /* [lex.ext] (literal.cpp) */
     Analysed<Expression> user_defined_literal(SyntaxElement token);
-    Analysed<TemplateArgument> string_argument(SyntaxElement token,
-                                               const LookupResult &found,
-                                               Expression literal);
+    Analysed<Optional<TemplateArgument>>
+    string_argument(SyntaxElement token, const LookupResult &found,
+                    Expression literal);
     Analysed<Expression> call_of(SyntaxElement callee, Location place,
                                  Location parenthesis, Location end,
                                  Expression target,
@@ -265,12 +265,13 @@ class ExpressionRules
     static bool may_have_side_effects(Context &context, Expression e);
 
     /* whether a non-member function may be the operator, of a class (none
-       of the members' own: [over.ass], [over.sub]; & and simple
-       assignment have a built-in meaning of any class) */
+       of the members' own: [over.ass], [over.sub]; simple assignment has a
+       built-in meaning of any class) */
     static bool overloads_by_argument(DependentForm form, uint8_t op)
     {
         return form == DependentForm::Binary || form == DependentForm::Unary ||
                form == DependentForm::Indirection ||
+               form == DependentForm::AddressOf ||
                form == DependentForm::Increment ||
                form == DependentForm::Logical || form == DependentForm::Comma ||
                form == DependentForm::MemberPointer ||
@@ -345,6 +346,12 @@ class ExpressionRules
             !of_current_instantiation(all[0].type()))
             dependent = dependent ||
                         (operands.type().is_instantiation_dependent() || ...);
+        /* [temp.dep.type]/9.4: "a nested class or enumeration that is a
+           dependent member of the current instantiation" is a dependent
+           type: an assignment to an object of one is the specialization's */
+        if (form == DependentForm::Assignment)
+            if (auto enumeration = all[0].type().as_enumeration())
+                dependent = dependent || Declaration(*enumeration).is_pattern();
         if (!dependent)
             return none_value;
         return made_dependent(

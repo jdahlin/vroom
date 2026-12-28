@@ -625,6 +625,23 @@ static Optional<Declaration> innermost_class(Scope from)
     return none_value;
 }
 
+/* the innermost class around `from`, if it or one it is nested in, whose
+   access it has ([class.access.nest]/1), has a dependent base */
+static Optional<Declaration> class_of_dependent_base(Optional<Scope> from)
+{
+    Optional<Declaration> innermost;
+    for (Optional<Scope> s = from; s; s = s->enclosing()) {
+        auto c = scope_class(*s);
+        if (!c)
+            continue;
+        if (!innermost)
+            innermost = *c;
+        if (c->is_pattern() && c->dependent_base_count() != 0)
+            return innermost;
+    }
+    return none_value;
+}
+
 /* the use at `at` is each specialization's to check, not the template's: a
    requirement's, or those of `pattern` (none: it cannot be left) */
 bool AccessRules::left_to_instance(Location at, Declaration member,
@@ -715,12 +732,30 @@ Checked AccessRules::accessible(Location at, Declaration member, Class naming,
     /* [temp.dep.type]: a dependent base of a class template may derive
        from the member's class: a protected name is asked again of each
        specialization */
-    if (f && declared == MemberAccess::Protected) {
-        auto p = f->member_of();
+    if (declared == MemberAccess::Protected) {
+        /* (a member function's declarator: the function is not made yet) */
+        Optional<Function> of = f;
+        if (!of && of_declared)
+            of = here().function;
+        Optional<Class> p;
+        Optional<Declaration> pattern;
+        if (of) {
+            p = of->member_of();
+            pattern = Declaration(*of);
+        } else {
+            pattern = innermost_class(context.scope());
+            if (pattern)
+                p = pattern->as_class();
+        }
         if (p && p->dependent_base_count() != 0 &&
-            left_to_instance(at, member, naming, Declaration(*f)))
+            left_to_instance(at, member, naming, pattern))
             return done;
     }
+    /* (... named in the class's own declarations, a local class's too) */
+    if (declared == MemberAccess::Protected)
+        if (auto left = class_of_dependent_base(here().scope);
+            left && left_to_instance(at, member, naming, left))
+            return done;
     auto access = as_member_of(naming, owner, declared);
     if (access && declared == MemberAccess::Protected &&
         *access == MemberAccess::Protected &&
@@ -957,12 +992,28 @@ Checked AccessRules::accessible_found(Location at, const LookupResult &found,
     auto entry = found.first_entry();
     if (!entry || entry->target().as_function())
         return done;
+    /* [class.access]/4: of overloaded functions, "the function
+       selected by overload resolution" is checked */
+    if (auto t = entry->target().as_template();
+        t && t->templated() == DeclarationKind::Function &&
+        ++found.begin() != found.end())
+        return done;
     auto naming = found.naming();
     if (found.is_injected())
         return injected_accessible(at, *entry->target().as_class(), *naming);
     if (naming)
         return accessible(at, entry->target(), *naming, none_value, through);
     return accessible(at, entry->introduction());
+}
+
+bool AccessRules::found_allowed(Location at, const LookupResult &found) const
+{
+    auto entry = found.first_entry();
+    auto naming = found.naming();
+    return entry && naming &&
+           use_allowed(
+               here(),
+               {.at = at, .member = entry->target(), .naming = *naming});
 }
 
 Checked AccessRules::injected_unambiguous(SyntaxElement at,

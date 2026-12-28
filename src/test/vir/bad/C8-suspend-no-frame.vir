@@ -6,7 +6,7 @@ sig %f = (int) -> none
 func @f %f {
 b0:
   v0:i64 = param 0.0
-  suspend b1 []
+  suspend b1
 b1:
   ret
 }

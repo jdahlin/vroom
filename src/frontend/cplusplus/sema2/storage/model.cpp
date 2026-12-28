@@ -3606,6 +3606,11 @@ bool Class::is_constructed_elsewhere() const
     return written;
 }
 
+bool Class::is_marked_constructed() const
+{
+    return record().constructed || record().destroyed;
+}
+
 bool Class::has_constexpr_destructor() const
 {
     return !record().nonconstexpr_destructor;
@@ -4064,7 +4069,11 @@ bool Type::is_instantiation_dependent() const
             t = pointer->pointee();
         else if (auto reference = t.as_reference())
             t = reference->referred();
-        else
+        else if (auto member = t.as_member_pointer()) {
+            if (member->class_type().is_instantiation_dependent())
+                return true;
+            t = member->member_type();
+        } else
             break;
     }
     if (auto c = t.as_class())

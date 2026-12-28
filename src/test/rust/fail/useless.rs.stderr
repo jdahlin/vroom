@@ -1,0 +1,21 @@
+useless.rs:38:14: error: cannot find type `String` in this scope [E0425]
+   38 | struct Owner(String);
+      |              ^
+useless.rs:41:23: error: failed to resolve: use of undeclared type or module `String` [E0433]
+   41 |     let owner = Owner(String::new());
+      |                       ^
+useless.rs:43:15: error: cannot find value `forget` in this scope [E0425]
+   43 |     std::mem::forget(&owner);
+      |               ^
+useless.rs:45:15: error: cannot find value `forget` in this scope [E0425]
+   45 |     std::mem::forget(1u8);
+      |               ^
+useless.rs:6:14: error: unused macro definition: `unused`
+    6 | macro_rules! unused {
+      |              ^
+useless.rs:14:5: error: rule #2 of macro `partly` is never used
+   14 |     (b) => {
+      |     ^
+useless.rs:29:18: error: unused macro definition: `unused_inside`
+   29 |     macro_rules! unused_inside {
+      |                  ^

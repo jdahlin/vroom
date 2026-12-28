@@ -39,7 +39,7 @@ static uint64_t header_cache_chunk_hash(const void *s, size_t n, uint32_t esz)
     size_t i = 0;
 
     for (; i + 16 <= n; i += 16) {
-        uint64_t w0, w1;
+        uint64_t w0 = 0, w1 = 0;
 
         memcpy(&w0, b + i, 8);
         memcpy(&w1, b + i + 8, 8);
@@ -64,7 +64,7 @@ header_cache_chunk_get(pp::Context *p, const void *a, uint32_t n, uint32_t esz)
         port::once(&pp::header_cache_chunk_once,
                    pp::header_cache_chunk_table_init);
     const pp::HeaderCacheChunk **cc = &p->chunk_cache_by_hash[h >> 52];
-    std::atomic<const pp::HeaderCacheChunk *> *tab;
+    std::atomic<const pp::HeaderCacheChunk *> *tab = nullptr;
 
     if (*cc && (*cc)->h == h && (*cc)->n == n && (*cc)->element_size == esz &&
         !memcmp(pp::header_chunk_data((*cc)), a, bytes))
@@ -120,7 +120,7 @@ VPRIV pp::HeaderCacheVector header_cache_vector_store(pp::Context *p,
                                                       uint32_t esz)
 {
     const char *b = static_cast<const char *>(a);
-    const pp::HeaderCacheChunk **c, **tmp;
+    const pp::HeaderCacheChunk **c = nullptr, **tmp = nullptr;
     uint32_t nc = 0, st = 0;
     pp::HeaderCacheVector v = {.chunks = nullptr, .chunk_count = 0, .n = n};
 
@@ -129,15 +129,15 @@ VPRIV pp::HeaderCacheVector header_cache_vector_store(pp::Context *p,
     tmp = static_cast<const pp::HeaderCacheChunk **>(common::region_alloc(
         &p->temporary_region, static_cast<size_t>(n) * sizeof(*tmp)));
     for (uint32_t i = 0; i < n; i++) {
-        uint32_t id;
+        uint32_t id = 0;
 
         memcpy(&id, b + static_cast<size_t>(i) * esz, 4);
         if ((common::hash_u64(id) >> 27) == 0 || i + 1 - st == 256 ||
             i + 1 == n) {
             /* a chunk this TU met lately, found by its ids before any hashing */
-            uint32_t m = i + 1 - st, id0;
+            uint32_t m = i + 1 - st, id0 = 0;
             const char *q = b + static_cast<size_t>(st) * esz;
-            const pp::HeaderCacheChunk **vc;
+            const pp::HeaderCacheChunk **vc = nullptr;
 
             memcpy(&id0, q, 4);
             vc = &p->chunk_cache_by_ids

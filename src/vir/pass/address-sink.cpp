@@ -184,10 +184,10 @@ bool address_sink_run(vir::Function *f, vir::PassContext *ctx)
         const vir::Block *k = &f->blocks[b];
 
         for (uint32_t i = k->first; i < k->first + k->insn_count; i++) {
-            vir::OperandIterator it;
             const uint32_t *p = nullptr;
 
-            vir::operand_iterator_init(&it, f, &f->insns[i], false);
+            vir::OperandIterator it =
+                vir::operand_iterator(f, &f->insns[i], false);
             while ((p = vir::operand_iterator_next(&it)))
                 if (*p < f->insn_count && sink_uses(s, *p) < SINK_COUNT)
                     s[*p]++;

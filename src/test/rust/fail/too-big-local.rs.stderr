@@ -1,0 +1,3 @@
+too-big-local.rs:3:9: error: values of the type `[u64; 4611686018427387904]` are too big for the target architecture
+    3 |     let _a: [u64; 1 << 62] = [0; 1 << 62];
+      |         ^

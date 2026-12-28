@@ -396,11 +396,25 @@ void Diagnostics::append_integral_argument(DiagnosticText &out,
 /* clang: an argument of another type than an integral one: 
    "nullptr", "&x", "&C::m", a reference's "x", an object's type */
 static void spell_value(const Diagnostics &d, DiagnosticText &out, Type type,
-                        Specialization s, uint32_t i)
+                        Specialization s, uint32_t i, bool nested)
 {
     ConstantValue held = s.argument_value(i);
+    /* (clang: of an object's members, the number) */
+    if (d.naming && nested && type.representation() != FundamentalType::Bool &&
+        (type.is_integral() || type.as_enumeration())) {
+        d.append_value(out, held, type.representation());
+        return;
+    }
     if (type.is_integral() || type.as_enumeration()) {
         d.append_integral_argument(out, held, type, false);
+        return;
+    }
+    if (type.is_floating_point() && d.naming) {
+        std::array<char, 32> text{};
+        snprintf(text.data(), text.size(), "%e",
+                 common::softfloat_to_double(
+                     d.binary128_of(held, type.representation())));
+        out.append(text.data());
         return;
     }
     if (type.is_floating_point()) {
@@ -417,6 +431,10 @@ static void spell_value(const Diagnostics &d, DiagnosticText &out, Type type,
         out.append("<expr>");
         return;
     }
+    if (d.naming) {
+        d.naming->append_referent(out, type, held, *named, nested);
+        return;
+    }
     if (type.as_pointer() || type.as_member_pointer())
         out.append("&");
     d.append_qualified_name(out, *named);
@@ -429,7 +447,7 @@ static void spell_object(const Diagnostics &d, DiagnosticText &out, Type type,
 {
     if (!type.as_array() && !type.as_class() && !type.as_vector() &&
         !type.as_complex()) {
-        spell_value(d, out, type, values, next++);
+        spell_value(d, out, type, values, next++, true);
         return;
     }
     const char *before = "";
@@ -489,12 +507,23 @@ static void spell_object_argument(const Diagnostics &d, DiagnosticText &out,
     Optional<Variable> object;
     if (auto named = s.argument_referent(i))
         object = named->as_variable();
-    if (!d.object_arguments_whole || !object || !object->parameter_object()) {
+    bool whole = d.object_arguments_whole || d.naming;
+    if (!whole || !object || !object->parameter_object()) {
         out.append("{...}");
         return;
     }
     uint32_t next = 1;
     spell_object(d, out, type, *object->parameter_object(), next);
+}
+
+void Diagnostics::append_other_argument(DiagnosticText &out, Specialization s,
+                                        uint32_t i) const
+{
+    Type type = s.argument_type(i);
+    if (type.as_class())
+        spell_object_argument(*this, out, s, i);
+    else
+        spell_value(*this, out, type, s, i, false);
 }
 
 static void spell_argument(const Diagnostics &d, DiagnosticText &out,
@@ -511,10 +540,7 @@ static void spell_argument(const Diagnostics &d, DiagnosticText &out,
             d.append_integral_argument(out, s.argument_value(i), type, typed);
             break;
         }
-        if (type.as_class())
-            spell_object_argument(d, out, s, i);
-        else
-            spell_value(d, out, type, s, i);
+        d.append_other_argument(out, s, i);
         break;
     }
     case TemplateArgumentKind::Expression:

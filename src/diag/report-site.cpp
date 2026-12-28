@@ -12,7 +12,7 @@ VPRIV void report_site_text(common::Buffer *b, const void *pc)
 {
     port::ModuleOfAddress di{};
     char cmd[1200], out[512];
-    const char *l, *r;
+    const char *l = nullptr, *r = nullptr;
 
     common::buffer_string_append(b, " {vcc ");
     if (!pc || !port::module_of_address(pc, &di) || strlen(di.path) > 1024 ||
@@ -37,7 +37,7 @@ VPRIV void report_site_text(common::Buffer *b, const void *pc)
     } else {
         const char *base = port::path_last_separator(di.path);
 
-        const char *selected;
+        const char *selected = nullptr;
         if (base) {
             selected = base + 1;
         } else {

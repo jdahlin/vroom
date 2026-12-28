@@ -33,7 +33,33 @@ struct AttributeRule;
 struct AttributeUse {
     const AttributeRule *rule = nullptr;
     Location at;
-    Name argument; /* the first */
+    Name argument;         /* the first, or linkage's text */
+    bool is_inner = false; /* #![...] */
+};
+
+/* what all of an expression is, for what is said of parentheses around it
+   (unused-parentheses.cpp) */
+enum class Enclosed : uint8_t {
+    Assigned,
+    AssignedOrElse, /* let p = v else { } */
+    Argument,
+    MethodArgument,
+    Index,
+    Returned,
+    Broken,
+    BlockValue,
+    ArmValue,
+    ClosureBody,
+    Condition,
+    WhileCondition,
+    Iterated,
+    Matched,
+    LetValue,
+};
+
+/* ... and a pattern: what `(a | b)` and `(mut a)` need them for */
+struct PatternPlace {
+    bool keeps_alternatives = false, keeps_mutable = false;
 };
 
 /* what the attributes that are read next belong to */
@@ -75,11 +101,22 @@ struct ReprHint {
 /* is a word of `choices`, which have a space between them */
 bool is_choice(std::string_view choices, std::string_view word);
 
+/* what one #[doc(...)] says, as far as it is not good everywhere */
+struct DocUse {
+    enum class Kind : uint8_t { Alias, Keyword, Inline, NoInline };
+    Kind kind = Kind::Alias;
+    Location at;
+    std::string_view text;
+};
+
 struct Attributes {
+    List<DocUse> docs;
     List<AttributeUse> uses;
     List<ReprHint> hints;
     /* #[stable], #[unstable] */
     bool has_stability = false;
+    bool is_deprecated = false;
+    Name deprecated_note;
     Stability stability;
     List<Name> allowed;        /* #[allow_internal_unstable(a, b)] */
     bool is_default = false;   /* #[default] */
@@ -109,7 +146,10 @@ struct Attributes {
     bool no_prelude = false;  /* #[no_implicit_prelude] */
     bool may_overlap = false; /* #[marker] */
     bool is_fundamental = false;
-    bool is_open = false; /* #[non_exhaustive] */
+    bool must_use = false;
+    bool must_not_suspend = false;
+    bool has_minor_destructor = false; /* #[rustc_insignificant_dtor] */
+    bool is_open = false;              /* #[non_exhaustive] */
     /* #[cfg(...)] that does not hold, #[test]: the item is not there */
     bool is_left_out = false;
     bool is_reserved = false; /* #[rustc_reservation_impl] */
@@ -128,6 +168,7 @@ struct Attributes {
     /* one that is not known, which an item that is left out may have */
     Name unknown;
     Location unknown_at;
+    bool is_unknown_path = false; /* `a::name` */
     /* #[rustc_layout_scalar_valid_range_start(1)] */
     bool is_never_null = false;
     bool is_promotable = false;
@@ -138,7 +179,14 @@ struct Attributes {
     Features features = 0;
     int constant_argument = -1;
     bool is_test = false;
+    Location test_at;
+    bool is_test_item = false; /* #[test_case] */
     TestCase test;
+    /* #[proc_macro], #[proc_macro_attribute], #[proc_macro_derive(..)] */
+    MacroFunction makes_macro;
+    bool is_macro_function = false;
+    Implementable implementable;     /* #[eii]: at says it is there */
+    List<Implementation> implements; /* functions and statics of others */
     /* allow(overflowing_literals) */
     bool allows_overflow = false;
     /* their ranges are not known yet */
@@ -189,6 +237,11 @@ struct UnreadBody {
     bool allows_overflow = false;
 };
 
+struct Delegation;
+struct GlobDelegation;
+
+void read_bodies(Unit &unit, OwnedArray<UnreadBody> &bodies);
+
 class Parser
 {
     friend class FormatParser;
@@ -202,6 +255,16 @@ class Parser
     /* ... of a function's body */
     Parser(Unit &crate_unit, OwnedArray<UnreadBody> &function_bodies,
            const UnreadBody &body);
+    ~Parser()
+    {
+        unit.is_cut = unit.is_cut || (failed && !unit.quiet);
+    }
+    Parser(const Parser &) = delete;
+    Parser &operator=(const Parser &) = delete;
+    bool has_failed() const
+    {
+        return failed;
+    }
     /* the file's items */
     bool crate_attribute();
     void file();
@@ -209,6 +272,9 @@ class Parser
     void function_body(Block &into, Function *function,
                        const Contract *contract);
     void constant_value(Constant &of);
+    /* the functions of a `reuse Trait::*;` */
+    void expand_delegation(const GlobDelegation &all, const Trait &t,
+                           OwnedArray<Function *> &out);
     /* a call among items; false: its macro is not there yet, unless is_last */
     bool late_items(bool is_last);
     /* where the files of its modules are: the directory of the file, ended by
@@ -247,6 +313,7 @@ class Parser
     const Token &ahead(uint32_t n) const;
     void advance();
     bool take(TokenKind kind);
+    void refuse_string_suffix();
     void expect(TokenKind kind);
     /* the first half of `>>`, `&&`, `||`, `>=` taken as one token */
     void split(TokenKind rest);
@@ -257,6 +324,7 @@ class Parser
     void unsupported(const char *what);
     Name field_name();
     bool is_reserved() const;
+    bool is_reserved(Name name, uint32_t edition) const;
     Name identifier();
     bool at_word(const char *word) const;
     bool at_box() const;
@@ -272,10 +340,23 @@ class Parser
     uint64_t place_of_function(Around around, uint32_t first) const;
     uint64_t place_here(Around around) const;
     static bool is_known_attribute(std::string_view name);
+    void check_doc(Attributes &given);
+    bool check_doc_alias(const Token &text);
+    void check_doc_test(uint32_t n);
+    void check_docs(const List<DocUse> &docs, uint64_t where);
     void check_places(const Attributes &given, uint64_t where);
     void refuse_unknown(const Attributes &given);
     bool at_function() const;
-    void misplaced_test();
+    void misplaced_test(const Attributes &given);
+    bool macro_function(Name name, Attributes &given);
+    void declares_implementable(Attributes &given, Location at, bool is_unsafe);
+    bool implements(Attributes &given, bool is_unsafe);
+    void refuse_implementable(const Attributes &given, Around around);
+    void misplaced_implementable(const Attributes &given);
+    Implementable *implementable(const Attributes &given, Function *f,
+                                 Constant *c);
+    void names_implementable(Attributes &given, Location where);
+    void keep_implementable(Implementable *made);
     void refuse_test(const Attributes &given);
     void represent(Attributes &given);
     /* ---- attribute-arguments.cpp ---- */
@@ -290,6 +371,10 @@ class Parser
     bool check_condition(Location where, uint32_t n, uint32_t end,
                          std::string_view of);
     const char *ill_formed_names(std::string_view names) const;
+    uint32_t alignment();
+    bool check_literal();
+    bool check_value();
+    void check_text(std::string_view of, bool is_crates);
     uint64_t represented_bytes(Location where, bool is_align);
     void check_hints(const List<ReprHint> &hints, bool is_struct, bool is_enum,
                      bool is_union);
@@ -310,14 +395,42 @@ class Parser
     void attribute(Attributes &given);
     void skip_library_path();
     void read_later(UnreadBody made);
+    void refuse_rest(Function &f, Location where, Name convention);
+    void begin_list(Block &into, const Function &f);
+    UnreadBody unread(UnreadBody made) const;
+    /* parse-delegation.cpp */
+    struct Delegates {
+        Location at;
+        Visibility visibility;
+        Impl *impl = nullptr;
+        Trait *trait = nullptr;
+    };
+    bool at_delegation() const;
+    void begin_delegation();
+    Function *delegate(const Path &prefix, const PathSegment &s,
+                       const PathSegment &name, const Delegates &of);
+    void delegations(const Delegates &of, OwnedArray<Function *> &out);
+    void refuse_other(const GlobDelegation &all, const Trait &t, Name name,
+                      const char *what);
+    void duplicate_member(const Impl &i, const Function &f, Location where);
+    void delegate_all(const Delegates &of, const Path &prefix);
     void value_of(Constant *c);
     bool is_for_later();
     List<Derived> with_derived(List<Derived> before, Derived last);
     void derive_list(Attributes &given, bool is_constant);
     void inner_attributes(Attributes &given, Around around = Around::Unsaid);
+    void check_lint(const Token &t);
     void lint_level(Attributes &given, LintLevel level);
     /* the levels are for the tokens from first to last */
     void stability(Attributes &given, bool is_stable);
+    void deprecated(Attributes &given);
+    void check_parentheses(uint32_t from, const Expression *e, Enclosed as);
+    void check_parentheses(uint32_t from, const Pattern &p,
+                           const PatternPlace &in);
+    void check_parentheses(uint32_t from); /* a type */
+    void check_symbols(const Attributes &given, const char *what);
+    void check_unsafe_code(const Attributes &given, const Function &f,
+                           Location at, bool is_method);
     void keep_levels(const Attributes &given, uint32_t first, uint32_t last);
     uint32_t item_end() const;
     bool configuration();
@@ -334,6 +447,8 @@ class Parser
     void skip_item();
     bool at_item() const;
     Visibility visibility();
+    void refuse_visibility();
+    bool at_nameless_item() const;
     Module *ancestor();
     void module(Visibility visible, const Attributes &given);
     void file_module(Module *m, const Attributes &given);
@@ -352,6 +467,7 @@ class Parser
     bool at_named_parameter() const;
     void function_parameters(Function *f);
     void self_parameter(OwnedArray<Parameter> &out);
+    void misplaced_self(const Function &f);
     void structure(Visibility visible, const Attributes &given, bool is_union);
     void enumeration(Visibility visible, const Attributes &given);
     void variant_fields(Variant &v);
@@ -360,6 +476,10 @@ class Parser
     Alias *alias(bool declared_only, Visibility visible);
     Alias *associated_alias(bool declared_only);
     void use_declaration(Visibility visible);
+    void name_in_passing(Name name);
+    bool is_nested_use = false; /* within its {} */
+    Location use_at;            /* the word `use` */
+    Path *path_so_far(const OwnedArray<PathSegment> &prefix, Location where);
     void use_tree(Visibility visible, bool is_global,
                   OwnedArray<PathSegment> &prefix);
     /* what is in a trait or an impl */
@@ -369,7 +489,9 @@ class Parser
         OwnedArray<Constant *> constants;
     };
     void trait(Visibility visible, const Attributes &given);
+    void check_auto_trait(const Trait &t);
     void alias_impl(const Trait &t);
+    bool starts_generics();
     void implementation(bool is_partial, bool is_reserved);
     void implementation_members(Impl *i, Members &out);
     void trait_members(Trait *t, Members &out);
@@ -408,12 +530,14 @@ class Parser
     bool is_lifetime_predicate();
     [[nodiscard]] bool at_closure_binder() const;
     void element(OwnedArray<Expression *> &items);
+    void argument(OwnedArray<Expression *> &items, Enclosed as);
     void cannot_remove(Location where);
     void captured_generics();
 
     /* ---- types and patterns ---- */
     TypeSyntax *type();
     TypeSyntax *implemented_type(TypeSyntax *t);
+    void begin_path(Path &into);
     Path *path(bool in_expression);
     PathSegment segment(bool in_expression);
     TypeSyntax *generic_argument();
@@ -425,6 +549,11 @@ class Parser
     bool is_after_name(uint32_t n) const;
     /* the functions of a `const trait` or an `impl const` */
     bool are_constant = false;
+    /* the "..." behind the `extern` read last, C's if there is none; no name:
+       no `extern` */
+    Name convention_name;
+    /* the `reuse` before an impl */
+    Location reuses_impl;
     /* a `[const] A` is about the constness of what it is in */
     bool allows_conditional = false;
     /* the others */
@@ -497,6 +626,7 @@ class Parser
 
     Block *block();
     void statement(OwnedArray<Statement> &out, Expression *&tail);
+    void attributed_statement(OwnedArray<Statement> &out, Expression *&tail);
     Expression *statement_expression(bool &is_complete);
     void expression_statement(OwnedArray<Statement> &out, Expression *&tail);
     void let_statement(OwnedArray<Statement> &out);
@@ -513,7 +643,8 @@ class Parser
     void macro_definition(const Attributes &given);
     MacroRule macro_rule(bool has_arrow);
     void rule_side(MacroNodes &out);
-    void item_macro(Visibility visible);
+    void item_macro(Visibility visible, const Attributes &given);
+    void define_macro(Module *in, const MacroRules *m);
     void macro_expression_of_variables(MacroNodes &out,
                                        const MacroNode &dollar);
     void macro_nodes(MacroNodes &out, uint32_t end);
@@ -534,6 +665,11 @@ class Parser
     bool expand(const MacroRules &called, const Path &name, Stream &outside);
     bool expand_rules(const MacroRules &m, MacroRule::Use use, uint32_t end,
                       Location call, OwnedArray<Token> &made);
+    bool run_program(const MacroRules &m, uint32_t end, Location call,
+                     OwnedArray<Token> &made);
+    bool is_helper(const Attributes &given, Name name) const;
+    /* the attributes that a derive of the item here has */
+    List<Name> helpers;
 
     /* ---- macros as attributes (parse-attribute-macros.cpp) ---- */
     const MacroRules *attribute_macro(MacroRule::Use use);
@@ -555,6 +691,12 @@ class Parser
     bool enter_attribute(const Attributes &given, const AttributeMacro &by,
                          Stream &outside);
     void attributed_item();
+    void item_with(const Attributes &given);
+    bool configure_attribute(uint32_t from, uint32_t end, uint32_t derived,
+                             const Token &hash, OwnedArray<Token> &out);
+    void skip_configured();
+    void configure(uint32_t end, const AttributeMacro &by,
+                   OwnedArray<Token> &out);
     void leave(const Stream &outside);
     const MacroRules *called_macro(const Path &name);
     bool is_selection(const Path &name) const;
@@ -566,6 +708,7 @@ class Parser
     bool enter_call(const Path &name, Stream &outside);
     Expression *macro_expression(Path *name);
     TypeSyntax *pattern_type();
+    void field_type(TypeSyntax &t);
     TypeSyntax *macro_type(Path *name);
     Pattern *macro_pattern(Path *name);
     bool macro_statement(OwnedArray<Statement> &out, Expression *&tail);
@@ -588,6 +731,14 @@ class Parser
     Token current;
     uint32_t position = 0;
     bool failed = false;
+    /* recover.cpp: what goes on behind an error */
+    bool recovers() const;
+    bool refuse_conflict();
+    bool resume(const Stream &open);
+    Expression *wrong_expression(Location where);
+    bool takes_missing_semicolon();
+    bool list_goes_on(TokenKind end);
+    bool resume_behind(const Stream &open);
     bool no_struct = false;
     static constexpr uint32_t deepest_nesting = 1000;
     uint32_t depth = 0;
@@ -595,7 +746,8 @@ class Parser
     {
         return depth > deepest_nesting || port::stack_guard_low();
     }
-    uint32_t inner_depth = 0; /* of types and patterns in each other */
+    PatternPlace pattern_place; /* of the pattern that is next */
+    uint32_t inner_depth = 0;   /* of types and patterns in each other */
     uint32_t constant_blocks = 0;
     /* the last macro defined that is in scope here */
     const MacroRules *textual = nullptr;
@@ -644,10 +796,13 @@ class Parser
        a `let` too (impl_trait_in_bindings) */
     const char *no_impl_in = "paths";
     bool is_variable_type = false; /* it is that of a `let` */
+    /* the `impl A` parameters whose bounds are being read */
+    uint32_t open_impls = 0;
     /* within the bounds of one, where another is not */
     bool is_nested_impl = false;
     /* a type that is `where`, for no_impl_in */
     TypeSyntax *type_in(const char *where);
+    TypeSyntax *constant_type(bool is_static);
     TypeSyntax *misplaced_impl(TypeSyntax *t);
     TypeSyntax *allowed_impl(TypeSyntax *t);
     TypeSyntax *parameter_of_bound();

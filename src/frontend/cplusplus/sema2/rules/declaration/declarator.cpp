@@ -419,6 +419,10 @@ entity_attributes(Context &context, SyntaxElement leading,
                              effects.symbol.asks(SymbolRequest::NoDestroy)))
         return context.ill_formed(effects.at, "ext:gnu_attributes",
                                   "this attribute applies only to variables");
+    /* (clang's words) */
+    if (!meaning.function && effects.noreturn)
+        return context.ill_formed(effects.noreturn, "ext:clang_c11_noreturn",
+                                  "'_Noreturn' can only appear on functions");
     /* ([impl.clang]: from _MSC_VER 1933 on, which the target's is) */
     if (context.microsoft_layout() && effects.microsoft_constexpr &&
         effects.constexpr_specifier) {
@@ -1894,10 +1898,11 @@ DeclarationRules::parameter_clause(SyntaxRef written, FunctionParameters list,
         /* [dcl.fct]/22: an ellipsis at the end without a comma "is parsed
            as part of the abstract-declarator if the type of the parameter
            either names a template parameter pack that has not been
-           expanded or contains `auto`" */
+           expanded or contains `auto`" (one behind the declarator's own,
+           A... ..., is the function's) */
         bool pack = false;
         if (--left == 0)
-            pack = static_cast<bool>(adjoining);
+            pack = adjoining && !syntax::declares_pack(declaration);
         /* [ext:clang_vla]: a parameter's bounds, evaluated on entry */
         BoundsCollector bounds(context);
         auto declared =

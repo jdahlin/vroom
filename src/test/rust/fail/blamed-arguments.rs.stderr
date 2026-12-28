@@ -1,0 +1,27 @@
+blamed-arguments.rs:48:5: error: closure is expected to take 2 arguments, but it takes 1 [E0593]
+   48 |     call(
+      |     ^
+blamed-arguments.rs:30:9: error: the trait bound `Not: Named` is not satisfied [E0277]
+   30 |         Not,
+      |         ^
+blamed-arguments.rs:32:5: error: the trait bound `Not: Named` is not satisfied [E0277]
+   32 |     same(
+      |     ^
+blamed-arguments.rs:37:9: error: the trait bound `Not: Named` is not satisfied [E0277]
+   37 |         Not,
+      |         ^
+blamed-arguments.rs:40:9: error: the trait bound `Holds<i32>: Named` is not satisfied [E0277]
+   40 |         Holds(1),
+      |         ^
+blamed-arguments.rs:43:9: error: function is expected to take 2 arguments, but it takes 0 [E0593]
+   43 |         no_arguments,
+      |         ^
+blamed-arguments.rs:46:9: error: type mismatch in function arguments [E0631]
+   46 |         others,
+      |         ^
+blamed-arguments.rs:54:13: error: the trait bound `Not: Named` is not satisfied [E0277]
+   54 |             Not,
+      |             ^
+blamed-arguments.rs:57:10: error: the trait bound `i32: Named` is not satisfied [E0277]
+   57 |         .itself();
+      |          ^

@@ -11,7 +11,7 @@ trait T {
     #[test]
     fn required();
 }
-extern "C" {
+unsafe extern "C" {
     #[test]
     fn abs(x: i32) -> i32;
 }

@@ -1344,27 +1344,6 @@ inline bool parameter_declarations(SyntaxRef clause, Out *out)
     return variadic;
 }
 
-/* [dcl.fct]/22: the ellipsis of a clause that follows the last
-   parameter-declaration without a comma ({}: none) */
-inline SyntaxElement adjoining_ellipsis(SyntaxRef clause)
-{
-    SyntaxElement last;
-    for (SyntaxElement e : clause.elements()) {
-        if (e.is(PreprocessingOpOrPunc::RightParenthesis))
-            break;
-        if (e.is(PreprocessingOpOrPunc::Ellipsis) &&
-            !(!last || last.is(PreprocessingOpOrPunc::Comma) ||
-              last.is(PreprocessingOpOrPunc::LeftParenthesis)))
-            return e;
-        last = e;
-    }
-    if (last && !last.is_token() &&
-        ParameterDeclarationClause::accepts(last.kind()) &&
-        !ParameterDeclaration::accepts(last.kind()))
-        return adjoining_ellipsis(SyntaxRef(last));
-    return {};
-}
-
 /*
  * [dcl.fct]/3, [temp.param]/1: a parameter-declaration's parts after its
  * decl-specifier-seq: the declarator when it is an identifier, another
@@ -1420,6 +1399,48 @@ inline bool declares_pack(ParameterDeclaration d)
         return true;
     return parts.declarator && !parts.declarator.is_token() &&
            declarator_with_ellipsis(SyntaxRef(parts.declarator));
+}
+
+/* the last parameter-declaration of `list`, a node of a
+   parameter-declaration-clause ({}: none) */
+inline SyntaxElement last_parameter_declaration(SyntaxElement list)
+{
+    while (list && !list.is_token() &&
+           !ParameterDeclaration::accepts(list.kind())) {
+        SyntaxElement last;
+        for (SyntaxElement e : SyntaxRef(list).elements())
+            if (!e.is_token())
+                last = e;
+        list = last;
+    }
+    return list;
+}
+
+/* [dcl.fct]/22: the ellipsis of a clause that follows the last
+   parameter-declaration without a comma ({}: none; the second of
+   R(A......) is the function's, the parameter having its own) */
+inline SyntaxElement adjoining_ellipsis(SyntaxRef clause)
+{
+    SyntaxElement last;
+    for (SyntaxElement e : clause.elements()) {
+        if (e.is(PreprocessingOpOrPunc::RightParenthesis))
+            break;
+        if (e.is(PreprocessingOpOrPunc::Ellipsis) &&
+            !(!last || last.is(PreprocessingOpOrPunc::Comma) ||
+              last.is(PreprocessingOpOrPunc::LeftParenthesis))) {
+            SyntaxElement parameter = last_parameter_declaration(last);
+            if (parameter && !parameter.is_token() &&
+                declares_pack(ParameterDeclaration(parameter)))
+                return {};
+            return e;
+        }
+        last = e;
+    }
+    if (last && !last.is_token() &&
+        ParameterDeclarationClause::accepts(last.kind()) &&
+        !ParameterDeclaration::accepts(last.kind()))
+        return adjoining_ellipsis(SyntaxRef(last));
+    return {};
 }
 
 /* the `this` of an explicit object parameter, before the
@@ -2480,6 +2501,11 @@ inline DeductionGuideParts deduction_guide_parts(DeductionGuide written)
 inline SyntaxElement extended(SyntaxElement written)
 {
     return written[1];
+}
+/* ... and what is before it: __extension__, or an ignored inline or static */
+inline SyntaxElement extension_prefix(SyntaxElement written)
+{
+    return written[0];
 }
 
 /* [ext:gnu_va_arg]: __builtin_va_arg ( assignment-expression , type-id ) */
@@ -3978,6 +4004,34 @@ inline bool template_keyword_before(SyntaxElement written, SyntaxElement name)
 {
     bool previous = false;
     return template_keyword_before(written, name, &previous);
+}
+
+/* the < and the > of a template-id, for its reading as two comparisons */
+struct AngleBrackets {
+    SyntaxElement less, greater;
+};
+inline AngleBrackets angle_brackets(SyntaxElement template_id)
+{
+    AngleBrackets made;
+    for (SyntaxElement e : SyntaxRef(template_id).elements()) {
+        if (e.is(PreprocessingOpOrPunc::Less))
+            made.less = e;
+        else if (e.is(PreprocessingOpOrPunc::Greater))
+            made.greater = e;
+    }
+    return made;
+}
+
+/* the one decl-specifier of the sequence (none: it has several) */
+inline SyntaxElement sole_specifier(DeclSpecifierSeq seq)
+{
+    SyntaxElement sole;
+    for (SyntaxElement specifier : SyntaxRef(seq).elements()) {
+        if (sole)
+            return {};
+        sole = specifier;
+    }
+    return sole;
 }
 
 } // namespace cplusplus::sema2::syntax

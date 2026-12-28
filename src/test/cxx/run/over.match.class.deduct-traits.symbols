@@ -1,0 +1,5 @@
+_ZN6LockerI5MutexEC2EPS0_ weak comdat
+_ZN6LockerI5MutexED2Ev weak comdat
+_ZNK6LockerI5MutexE5mutexEv weak comdat
+main global
+x global

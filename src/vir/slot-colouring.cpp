@@ -113,9 +113,8 @@ uint32_t slot_colour(vir::Function *f, const uint8_t *apart, uint32_t *group,
         common::keep_max(longest, f->blocks[b].insn_count);
         if (t && vir::opcode_is_terminator(f->insns[t].op)) {
             vir::Insn in = f->insns[t];
-            vir::OperandIterator it;
 
-            vir::operand_iterator_init(&it, f, &in, true);
+            vir::OperandIterator it = vir::operand_iterator(f, &in, true);
             while (vir::operand_iterator_next(&it))
                 nsucc++;
         }
@@ -156,10 +155,9 @@ uint32_t slot_colour(vir::Function *f, const uint8_t *apart, uint32_t *group,
         x.succ_off[b] = nsucc;
         if (t && vir::opcode_is_terminator(f->insns[t].op)) {
             vir::Insn in = f->insns[t];
-            vir::OperandIterator it;
             uint32_t *p = nullptr;
 
-            vir::operand_iterator_init(&it, f, &in, true);
+            vir::OperandIterator it = vir::operand_iterator(f, &in, true);
             while ((p = vir::operand_iterator_next(&it)))
                 if (*p < nb)
                     x.succ[nsucc++] = *p;
@@ -176,12 +174,11 @@ uint32_t slot_colour(vir::Function *f, const uint8_t *apart, uint32_t *group,
         changed = false;
         for (uint32_t i = f->constant_count; i < ni; i++) {
             vir::Insn in = f->insns[i];
-            vir::OperandIterator it;
             uint32_t *p = nullptr, out = 0;
 
             if (vir::opcode_is_constant(in.op))
                 continue;
-            vir::operand_iterator_init(&it, f, &in, false);
+            vir::OperandIterator it = vir::operand_iterator(f, &in, false);
             while ((p = vir::operand_iterator_next(&it))) {
                 if (*p >= ni ||
                     !slot_colour_any(&x.base[static_cast<size_t>(*p) * w], w))
@@ -205,12 +202,11 @@ uint32_t slot_colour(vir::Function *f, const uint8_t *apart, uint32_t *group,
             x.excluded[s / 64] |= 1ull << (s % 64);
     for (uint32_t i = f->constant_count; i < ni; i++) {
         vir::Insn in = f->insns[i];
-        vir::OperandIterator it;
         uint32_t *p = nullptr, out = 0;
 
         if (vir::opcode_is_constant(in.op))
             continue;
-        vir::operand_iterator_init(&it, f, &in, false);
+        vir::OperandIterator it = vir::operand_iterator(f, &in, false);
         while ((p = vir::operand_iterator_next(&it))) {
             const uint64_t *m = nullptr;
             int kind = 0;

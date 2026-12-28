@@ -9,7 +9,7 @@ trait T {
 }
 #[target_feature(enable = "avx2")]
 static X: u8 = 1;
-extern "C" {
+unsafe extern "C" {
     #[target_feature(enable = "avx2")]
     fn foreign();
 }

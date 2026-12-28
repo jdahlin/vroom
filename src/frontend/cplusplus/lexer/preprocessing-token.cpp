@@ -275,7 +275,7 @@ PreprocessingToken Lexer::lex(bool header_name_permitted)
     TranslationCharacter t = peek(start);
     unsigned char c = t.character;
     bool differs = t.extent != 1;
-    LiteralStart literal;
+    LiteralStart literal{};
     uint32_t code_point = c;
     uint32_t ucn = 0;
 

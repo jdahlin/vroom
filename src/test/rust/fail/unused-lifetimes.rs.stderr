@@ -1,0 +1,15 @@
+unused-lifetimes.rs:16:6: error: lifetime parameter `'a` only used once
+   16 | impl<'a> Holder<'a> {
+      |      ^
+unused-lifetimes.rs:20:14: error: lifetime parameter `'x` never used
+   20 |     fn inner<'x>(&self) {}
+      |              ^
+unused-lifetimes.rs:5:10: error: lifetime parameter `'a` never used
+    5 | fn never<'a>(_: u32) {}
+      |          ^
+unused-lifetimes.rs:6:9: error: lifetime parameter `'a` only used once
+    6 | fn once<'a>(x: &'a u32) -> u32 {
+      |         ^
+unused-lifetimes.rs:12:15: error: lifetime parameter `'b` only used once
+   12 | fn either<'a, 'b>(x: &'a u32, _: &'b u32) -> &'a u32 {
+      |               ^

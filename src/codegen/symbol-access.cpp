@@ -96,7 +96,7 @@ VPRIV bool codegen_symbol_needs_got(cc::Unit *c, uint32_t ref)
 VPRIV int sym_win64_indirect(cc::Unit *c, uint32_t ref)
 {
     uint32_t s = 0;
-    SymbolInfo y;
+    SymbolInfo y{};
     const Attrs *a = nullptr;
 
     if (CODEGEN_REFERENCE_KIND(ref) != CodegenReferenceSymbol)

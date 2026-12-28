@@ -115,7 +115,7 @@ static VNOINLINE VCOLD void predef_c23_append(common::Buffer *pre, int darwin,
              "#define __GCC_ATOMIC_CHAR8_T_LOCK_FREE 2\n");
     for (const auto *entry : fmt) {
         /* Darwin's 64-bit types are long long */
-        const char *l;
+        const char *l = nullptr;
         if ((darwin && strstr(entry[0], "64")) ||
             (llp64 && !strcmp(entry[1], "l"))) {
             l = "ll";
@@ -171,7 +171,7 @@ VPRIV void predef_build(driver::Job *job)
     if (job->cxx && !job->undefine_predefined) {
         /* C++: the C base plus clang++'s difference for the target and standard (gen-cxxpredef.py);
 		   the C base is clang's gnu17, so __STDC_VERSION__ is replaced, not appended */
-        int t;
+        int t = 0;
         if (job->darwin) {
             t = pp::PpDarwin;
         } else if (job->target_msvc) {
@@ -219,7 +219,7 @@ VPRIV void predef_build(driver::Job *job)
         if (job->standard_version || ver[job->standard]) {
             common::buffer_string_append(&job->predefines,
                                          "#define __STDC_VERSION__ ");
-            const char *selected;
+            const char *selected = nullptr;
             if (job->standard_version) {
                 selected = job->standard_version;
             } else {
@@ -277,13 +277,17 @@ VPRIV void predef_build(driver::Job *job)
     if (job->optimize == 0 && !job->undefine_predefined)
         common::buffer_string_append(
             &job->predefines, "#undef __OPTIMIZE__\n#define __NO_INLINE__ 1\n");
+    else if (!job->undefine_predefined &&
+             !driver::optimization_resolve(job).inlining)
+        common::buffer_string_append(&job->predefines,
+                                     "#define __NO_INLINE__ 1\n");
     if (job->optimize_size && !job->undefine_predefined)
         common::buffer_string_append(&job->predefines,
                                      "#define __OPTIMIZE_SIZE__ 1\n");
     if ((job->pie || job->pic) && !job->undefine_predefined &&
         !job->target_win64) { /* Windows: always __PIC__ 2 (the table) */
         std::array<char, 160> b;
-        int l;
+        int l = 0;
         if (job->pie) {
             l = job->pie;
         } else {
@@ -339,7 +343,7 @@ VPRIV void predef_build(driver::Job *job)
     if (job->darwin && job->macos_minimum_version &&
         !job->undefine_predefined) {
         /* clang: MMmmpp (10.x before 10.10: 10mp) */
-        unsigned maj = 0, min = 0, pat = 0, vv;
+        unsigned maj = 0, min = 0, pat = 0, vv = 0;
         std::array<char, 320> b;
 
         sscanf(job->macos_minimum_version, "%u.%u.%u", &maj, &min, &pat);

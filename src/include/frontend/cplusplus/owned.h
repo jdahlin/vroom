@@ -336,7 +336,7 @@ class OwnedBuffer
     }
 
   private:
-    common::Buffer buffer;
+    common::Buffer buffer{};
     char first_bytes[128];
 };
 

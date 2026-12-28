@@ -52,7 +52,7 @@ TemplateArgumentRules::template_template_argument(SyntaxElement written)
                                    "a builtin template of the "
                                    "implementation");
     } else if (!name.is_token() && !SimpleTemplateId::accepts(name.kind())) {
-        auto [nested, identifier] = syntax::qualified_name(name);
+        auto [nested, identifier, template_id] = syntax::qualified_name(name);
         /* (N::A<int> names a class, N::operator+ functions) */
         if (!nested || !identifier)
             return no_class_template(context, written);

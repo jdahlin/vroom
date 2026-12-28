@@ -1,0 +1,5 @@
+_ZN4Last9OverloadsIiE5namedEi weak comdat
+_ZN4Last9OverloadsIiEclEi weak comdat
+_ZN4Last9OverloadsIiEcviEv weak comdat
+_ZN7PointedIicEclEPi weak comdat
+main global

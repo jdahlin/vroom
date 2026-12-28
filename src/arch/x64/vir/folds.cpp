@@ -965,11 +965,10 @@ void readers_mark(vir::Function *f, bool whole)
 {
     memset(f->scratch, 0, size_t{f->insn_count} * 4);
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
-        vir::OperandIterator it{};
 
         if (whole && reads_low_part(f, f->insns[i]))
             continue;
-        vir::operand_iterator_init(&it, f, &f->insns[i], false);
+        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[i], false);
         for (uint32_t *p = nullptr; (p = vir::operand_iterator_next(&it));)
             f->scratch[*p] = 1;
     }
@@ -988,13 +987,12 @@ VPRIV void x64_vir_copies_bypass(vir::Function *f)
 
     readers_mark(f, true);
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
-        vir::OperandIterator it{};
         const bool scalar = reads_low_part(f, f->insns[i]);
 
         if (scalar && f->insns[i].op == vir::Op::Icmp)
             f->insns[i].flags |= vir::VirInsnFlagLowHalf;
 
-        vir::operand_iterator_init(&it, f, &f->insns[i], false);
+        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[i], false);
         for (uint32_t *p = nullptr; (p = vir::operand_iterator_next(&it));) {
             const uint32_t v = copied_value(f, *p, scalar);
             changed |= v != *p;
@@ -1161,8 +1159,7 @@ uint32_t vir_block_reader(vir::Function *f, uint32_t b, uint32_t v)
     uint32_t end = f->blocks[b].first + f->blocks[b].insn_count;
 
     for (uint32_t q = v + 1; q < end; q++) {
-        vir::OperandIterator it;
-        vir::operand_iterator_init(&it, f, &f->insns[q], false);
+        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[q], false);
         for (uint32_t *p = nullptr; (p = vir::operand_iterator_next(&it));)
             if (*p == v)
                 return q;
@@ -1438,6 +1435,8 @@ VPRIV bool x64_vir_flags_are_of_result(X64VirContext *context, uint32_t value,
     case X64OpOr:
     case X64OpXor:
         return !constant;
+    case X64OpBlsr: /* (its carry says that the operand was 0) */
+        return !constant && equality;
     case X64OpAddi:
     case X64OpSubi: {
         /* (into another register it becomes a lea) */

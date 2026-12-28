@@ -1,4 +1,4 @@
-/*% xfail stage=link bug=T-gcc-dg-xfail */
+/*% xfail when=arch:x86_64 stage=link bug=T-gcc-dg-xfail */
 /* { dg-do run } */
 /* { dg-options "-O2" } */
 

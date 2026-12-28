@@ -1018,7 +1018,7 @@ static bool initializer_array_copy_has_effects(cc::Context *c, uint32_t n,
         return false;
     }
     case cc::AstNodeBuiltin: {
-        cc::Value v;
+        cc::Value v{};
         return !cc::constant_eval(c, n, &v);
     }
     case cc::AstNodeIndex:
@@ -1193,7 +1193,7 @@ CC_PRIVATE bool initializer_static_is_ok(cc::Context *c,
                                          uint32_t *bad)
 {
     const cc::Node *x = nullptr;
-    cc::Value cv;
+    cc::Value cv{};
 
     if (!init)
         return true;

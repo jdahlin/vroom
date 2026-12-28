@@ -30,7 +30,7 @@ VPRIV void vir_variadic_save_areas_store(A64VirContext *context)
 {
     CodegenContext *e = context->context;
     vir::Function *f = context->function;
-    A64VirArgument none;
+    A64VirArgument none{};
     int32_t stk = 0;
     uint32_t ngr = 0, nfr = 0;
 

@@ -1,0 +1,21 @@
+_ZN4Base5queryEv weak comdat
+_ZN4BaseC2Ev weak comdat
+_ZN5OtherC2Ev weak comdat
+_ZN5OtherD0Ev weak comdat
+_ZN5OtherD2Ev weak comdat
+_ZN6SimpleC1Ei weak
+_ZN6SimpleC2Ei weak
+_ZN6SimpleD0Ev weak
+_ZN6SimpleD1Ev weak
+_ZN6SimpleD2Ev weak
+_ZN7DefinedC1Ev weak
+_ZN7DefinedC2Ev weak
+_ZN7DefinedD0Ev weak
+_ZN7DefinedD1Ev weak
+_ZN7DefinedD2Ev weak
+_ZTT7Defined global
+_ZTV4Base weak comdat
+_ZTV5Other weak comdat
+_ZTV6Simple global
+_ZTV7Defined global
+main global

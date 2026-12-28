@@ -1,6 +1,7 @@
 /* vcc preprocessor: include search, entering files, #include */
 #include "common/hash.h"
 #include "port/path.h"
+#include <algorithm>
 #include <atomic>
 #include "port/fd.h"
 #include "common/attributes.h"
@@ -76,7 +77,7 @@ static const lex::File *path_try_inner(const char *cwd, const char *path,
                                    std::memory_order_relaxed);
     std::atomic_fetch_add_explicit(&pp::include_lookup_count, 1,
                                    std::memory_order_relaxed);
-    const lex::File *f;
+    const lex::File *f = nullptr;
 
     if (!off && (!cwd || port::path_is_absolute(path)) &&
         !pp::directory_exists(path, len)) {
@@ -135,8 +136,8 @@ include_find_inner(pp::Context *p, const pp::PpContext *from, const char *name,
                    const char **path, uint32_t *used)
 {
     char buf[4096];
-    const lex::File *f;
-    int32_t start;
+    const lex::File *f = nullptr;
+    int32_t start = 0;
 
     *sdir = -1;
     *used = 0;
@@ -152,14 +153,14 @@ include_find_inner(pp::Context *p, const pp::PpContext *from, const char *name,
         next =
             false; /* #include_next outside the search path: a normal search */
     if (!angled && !next) {
-        const char *fp;
+        const char *fp = nullptr;
         if (from && from->lex_file != &p->builtin_file) {
             fp = from->spelled_path;
         } else {
             fp = "./";
         }
         const char *sl = port::path_last_separator(fp);
-        size_t dl;
+        size_t dl = 0;
         if (sl) {
             dl = static_cast<size_t>(sl - fp) + 1;
         } else {
@@ -189,7 +190,7 @@ include_find_inner(pp::Context *p, const pp::PpContext *from, const char *name,
     }
     for (int32_t k = start; k < p->options->ndirs; k++) {
         const char *d = p->options->dirs[k];
-        size_t dl = strlen(d), l;
+        size_t dl = strlen(d), l = 0;
 
         if (dl + nlen + 2 >= sizeof(buf))
             continue;
@@ -259,8 +260,8 @@ static inline void include_search_prefix_record(pp::Context *p, uint32_t used)
 {
     if (p->recording.on) [[unlikely]]
         for (int i = 0; i < p->recording.level_count; i++)
-            if (p->recording.levels[i].ndirs < used)
-                p->recording.levels[i].ndirs = used;
+            p->recording.levels[i].ndirs =
+                std::max(p->recording.levels[i].ndirs, used);
 }
 
 /* the lookup's mode and, for a quoted one, the includer's directory (*fp, *dl) */
@@ -270,7 +271,7 @@ static inline int32_t include_lookup_mode(const pp::Context *p,
                                           const char **fp, size_t *dl)
 {
     bool lex_character_next = next && from->search_directory >= 0;
-    int32_t start;
+    int32_t start = 0;
     if (lex_character_next) {
         start = from->search_directory + 1;
     } else if (angled) {
@@ -307,7 +308,7 @@ static void include_lookup_record(pp::Context *p, const pp::PpContext *from,
                                   const char *path)
 {
     pp::Recording *r = &p->recording;
-    pp::HeaderCacheLookup *l;
+    pp::HeaderCacheLookup *l = nullptr;
 
     if (r->lookup_count >= PP_HEADER_CACHE_LOOKUP_MAX || nlen >= 4096) {
         PP_HEADER_CACHE_REGION_REJECT(p);
@@ -335,7 +336,7 @@ VPRIV const lex::File *include_find(pp::Context *p, const pp::PpContext *from,
                                     bool next, int32_t *sdir, const char **path,
                                     const pp::IncludeAnswer **ie)
 {
-    uint32_t used;
+    uint32_t used = 0;
     const lex::File *f = pp::include_find_at(p, from, name, nlen, angled, next,
                                              sdir, path, ie, &used);
 
@@ -352,11 +353,11 @@ VPRIV bool header_cache_lookups_match(pp::Context *p,
 {
     for (uint32_t i = 0; i < e->lookup_count; i++) {
         const pp::HeaderCacheLookup *l = &e->lookups[i];
-        pp::PpContext fc;
+        pp::PpContext fc{};
         int32_t sd = -1;
         const char *path = nullptr;
-        uint32_t used;
-        const lex::File *f;
+        uint32_t used = 0;
+        const lex::File *f = nullptr;
 
         if (l->from) {
             memset(&fc, 0, sizeof(fc));
@@ -369,7 +370,7 @@ VPRIV bool header_cache_lookups_match(pp::Context *p,
             fc.spelled_directory_length = l->from_directory_length,
             fc.search_directory = l->from_search_directory;
         }
-        pp::PpContext *from_2;
+        pp::PpContext *from_2 = nullptr;
         if (l->from) {
             from_2 = &fc;
         } else {
@@ -393,16 +394,16 @@ include_find_at(pp::Context *p, const pp::PpContext *from, const char *name,
                 const char **path, const pp::IncludeAnswer **ie,
                 uint32_t *usedp)
 {
-    uint32_t used, i, sig = p->options_signature, fsig;
-    const lex::File *f;
+    uint32_t used = 0, i = 0, sig = p->options_signature, fsig = 0;
+    const lex::File *f = nullptr;
     char kb[4096 + 16];
-    const char *fp;
-    size_t dl, kl, kp;
-    int32_t mode;
-    pp::IncludeAnswer *e, *old = nullptr;
+    const char *fp = nullptr;
+    size_t dl = 0, kl = 0, kp = 0;
+    int32_t mode = 0;
+    pp::IncludeAnswer *e = nullptr, *old = nullptr;
     std::atomic<pp::IncludeAnswer *> *stale = nullptr;
-    uint32_t ep;
-    uint64_t h, w;
+    uint32_t ep = 0;
+    uint64_t h = 0, w = 0;
 
     if (ie)
         *ie = nullptr;
@@ -449,7 +450,7 @@ include_find_at(pp::Context *p, const pp::PpContext *from, const char *name,
                        (3u << PP_INCLUDE_ANSWER_TABLE_BITS) / 4))
         goto done;
     {
-        size_t pl;
+        size_t pl = 0;
         if (f) {
             pl = strlen(*path);
         } else {
@@ -510,7 +511,7 @@ static void file_entry_add(pp::Context *p, pp::PpContext *c, const lex::File *f,
 
     e->spelled_path = name;
     if (from && !strncmp(name, from, strlen(from))) {
-        const char *to;
+        const char *to = nullptr;
         if (p->options->prefix_to) {
             to = p->options->prefix_to;
         } else {
@@ -610,13 +611,13 @@ static void include_show(pp::Context *p, const char *path)
         d += p->contexts[i].type == pp::PpContextFile &&
              p->contexts[i].lex_file != &p->builtin_file;
     }
-    int __fd;
+    int __fd = 0;
     if (p->options->errfd) {
         __fd = p->options->errfd;
     } else {
         __fd = 2;
     }
-    int selected;
+    int selected = 0;
     if (d > 1) {
         selected = static_cast<int>(d - 1);
     } else {
@@ -624,7 +625,7 @@ static void include_show(pp::Context *p, const char *path)
     }
     std::array<char, 4096 + 128> line{}; /* 64 dots, a path of PATH_MAX, \n */
     int len = snprintf(
-        line.data(), line.size(), "%.*s %s\n", static_cast<int>(selected),
+        line.data(), line.size(), "%.*s %s\n", selected,
         "................................................................",
         path);
 
@@ -698,7 +699,7 @@ static void include_prefetch(pp::Context *p, const pp::PpContext *c)
     const pp::Skeleton *fi = c->skeleton;
     const lex::Token *vt = c->lexed_tokens;
     const char *cwd = p->options->cwd;
-    size_t cl;
+    size_t cl = 0;
     if (cwd) {
         cl = strlen(cwd);
     } else {
@@ -714,11 +715,11 @@ static void include_prefetch(pp::Context *p, const pp::PpContext *c)
     }
     for (uint32_t k = 0, depth = 0; k < fi->directive_count; k++) {
         const pp::DirectiveSpan *d = &fi->directives[k];
-        uint32_t b = d->hash_token + 2, j;
-        const char *name, *fp;
-        size_t nl, dl;
-        bool angled;
-        int32_t mode, n = 0;
+        uint32_t b = d->hash_token + 2, j = 0;
+        const char *name = nullptr, *fp = nullptr;
+        size_t nl = 0, dl = 0;
+        bool angled = false;
+        int32_t mode = 0, n = 0;
 
         if (d->kind == pp::PpDirectiveIf || d->kind == pp::PpDirectiveIfdef ||
             d->kind == pp::PpDirectiveIfndef)
@@ -754,7 +755,7 @@ static void include_prefetch(pp::Context *p, const pp::PpContext *c)
         mode = pp::include_lookup_mode(
             p, c, angled, d->kind == pp::PpDirectiveIncludeNext, &fp, &dl);
         if (!angled && !(mode & 1)) {
-            size_t o;
+            size_t o = 0;
             if (cwd && !port::path_is_absolute(fp)) {
                 o = cl;
             } else {
@@ -794,13 +795,13 @@ static void include_prefetch(pp::Context *p, const pp::PpContext *c)
 VPRIV void file_enter(pp::Context *p, const lex::File *f, const char *path,
                       int32_t sdir)
 {
-    bool fresh;
+    bool fresh = false;
     const pp::Skeleton *fi = pp::skeleton_get(f, &fresh);
     const pp::PpContext *from = pp::file_context_current(p);
     pp::HeaderCacheKey *k = nullptr;
-    uint8_t sys;
-    int oi;
-    pp::PpContext *c;
+    uint8_t sys = 0;
+    int oi = 0;
+    pp::PpContext *c = nullptr;
 
     sys = pp::include_system_kind(p, sdir);
     if (p->prefix && from && f != &p->builtin_file) [[unlikely]]
@@ -939,22 +940,22 @@ VPRIV void include_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
                        int kind, uint32_t loc)
 {
     char buf[4096];
-    size_t n;
-    bool angled;
-    int32_t sd;
-    const char *path;
-    const lex::File *f;
-    uint32_t floc;
+    size_t n = 0;
+    bool angled = false;
+    int32_t sd = 0;
+    const char *path = nullptr;
+    const lex::File *f = nullptr;
+    uint32_t floc = 0;
     int d = p->context_depth;
-    pp::Ptok t;
-    const pp::IncludeAnswer *ie;
+    pp::Ptok t{};
+    const pp::IncludeAnswer *ie = nullptr;
     /* "x" or <x> as written: the name is the site's, so is the answer while the options and directory are */
-    std::atomic<const pp::IncludeAnswer *> *site;
+    std::atomic<const pp::IncludeAnswer *> *site = nullptr;
     if (b < e &&
         (c->lexed_tokens[b].kind == lex::LexTokenString ||
          c->lexed_tokens[b].kind == lex::LexTokenLess) &&
         p->options_signature != PP_HEADER_CACHE_NONE) {
-        site = &VUNCONST(pp::Skeleton *, c->skeleton)
+        site = &const_cast<pp::Skeleton *>(c->skeleton)
                     ->include_answers[c->next_directive - 1];
     } else {
         site = nullptr;
@@ -974,8 +975,8 @@ VPRIV void include_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
     }
     if (site &&
         (ie = std::atomic_load_explicit(site, std::memory_order_acquire))) {
-        const char *fp;
-        size_t dl;
+        const char *fp = nullptr;
+        size_t dl = 0;
         int32_t mode = pp::include_lookup_mode(
             p, c, c->lexed_tokens[b].kind == lex::LexTokenLess,
             kind == pp::PpDirectiveIncludeNext, &fp, &dl);
@@ -1001,7 +1002,7 @@ VPRIV void include_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
     floc = t.loc;
     if (t.kind == lex::LexTokenString || t.kind == lex::LexTokenLess ||
         t.kind == lex::LexTokenIdentifier) {
-        bool ok;
+        bool ok = false;
 
         p->in_directive++;
         ok = pp::header_name_read(p, buf, sizeof(buf), &n, &angled, &t);

@@ -55,6 +55,9 @@ bool non_throwing(Function f);
    object of class `c` */
 bool default_construction_throws(Class c);
 bool destruction_throws(Class c);
+/* [except.spec]/8: the exception specification of a destructor of `c` that
+   has no noexcept-specifier is non-throwing */
+bool destructor_implied_non_throwing(Class c);
 /* what the destructor of `c`, trivial or not, is declared to do */
 OperandEffects destructor_effects(Class c);
 

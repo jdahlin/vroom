@@ -217,7 +217,6 @@ inline bool hoist_runs_mark(LoopAccesses *hoist, uint32_t header,
        dominator chain from their common dominator up to the header */
     for (uint32_t i = 0; i < count; i++) {
         uint32_t b = hoist->queue[i], t = vir::block_terminator(f, b);
-        vir::OperandIterator it = {};
         const uint32_t *o = nullptr;
         bool leaves = false, successors = false;
 
@@ -225,7 +224,7 @@ inline bool hoist_runs_mark(LoopAccesses *hoist, uint32_t header,
             return false;
         if (b == without)
             continue;
-        vir::operand_iterator_init(&it, f, &f->insns[t], true);
+        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[t], true);
         while ((o = vir::operand_iterator_next(&it))) {
             successors = true;
             leaves =
@@ -311,13 +310,12 @@ inline bool hoist_every_round_stores(LoopAccesses *hoist, uint32_t count,
     }
     for (uint32_t i = 0; i < count; i++) {
         const uint32_t b = hoist->queue[i], t = vir::block_terminator(f, b);
-        vir::OperandIterator it = {};
 
         if (!t)
             return false;
         if (hoist->covered[b] || b == without)
             continue;
-        vir::operand_iterator_init(&it, f, &f->insns[t], true);
+        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[t], true);
         for (const uint32_t *o = nullptr;
              (o = vir::operand_iterator_next(&it));)
             if (*o == header || hoist->in_loop[*o] != hoist->stamp)

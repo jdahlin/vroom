@@ -51,6 +51,9 @@
 #include "port/task.h"
 #include "frontend/cplusplus/owned.h"
 
+namespace
+{
+
 /* an argument vector entry for a fixed string: argv holds char *, whose
    storage a literal is not */
 static char *literal_argument(const char *text)
@@ -112,7 +115,7 @@ static void vxx_pass_run(int nthr)
 static int vxx_batch_run(const char *file, int nthr, const char *statsf)
 {
     int fd = port::file_open_read(file);
-    port::FileStat st;
+    port::FileStat st{};
     char *s = nullptr, *e = nullptr;
     double t0 = 0.0, wall = 0.0, sum = 0;
     port::Perf tot = {.ins = 0, .cyc = 0};
@@ -184,24 +187,24 @@ static int vxx_batch_run(const char *file, int nthr, const char *statsf)
         }
     }
     {
-        char hs[512];
+        std::array<char, 512> hs;
 
-        pp::header_cache_statistics_format(hs, sizeof(hs));
-        printf("%s\n", hs);
-        cc::declaration_cache_statistics_format(hs, sizeof(hs));
-        printf("%s\n", hs);
-        cc::lazy_body_statistics(hs, sizeof(hs));
-        printf("%s\n", hs);
-        cc::replay_coverage_statistics(hs, sizeof(hs));
-        if (*hs)
-            printf("%s\n", hs);
+        pp::header_cache_statistics_format(hs.data(), hs.size());
+        printf("%s\n", hs.data());
+        cc::declaration_cache_statistics_format(hs.data(), hs.size());
+        printf("%s\n", hs.data());
+        cc::lazy_body_statistics(hs.data(), hs.size());
+        printf("%s\n", hs.data());
+        cc::replay_coverage_statistics(hs.data(), hs.size());
+        if (hs[0])
+            printf("%s\n", hs.data());
     }
     {
-        char ds[2048];
+        std::array<char, 2048> ds;
 
-        cc::replay_statistics(ds, sizeof(ds));
-        if (*ds)
-            printf("%s\n", ds);
+        cc::replay_statistics(ds.data(), ds.size());
+        if (ds[0])
+            printf("%s\n", ds.data());
     }
     {
         port::ResourceUsage ru = port::resource_usage();
@@ -268,79 +271,70 @@ static int vxx_batch_run(const char *file, int nthr, const char *statsf)
 /* the link of driver_mingw_link_run: the vlink beside this program */
 static int vxx_vlink_spawn(int argc, char **argv, void *ctx)
 {
-    char self[4096], path[4200];
+    std::array<char, 4096> self;
+    std::array<char, 4200> path;
 
     (void)argc, (void)ctx;
-    if (port::process_executable(self, sizeof self) <= 0 ||
-        !port::path_last_separator(self)) {
+    if (port::process_executable(self.data(), self.size()) <= 0 ||
+        !port::path_last_separator(self.data())) {
         fprintf(stderr, "vcc: error: cannot find vlink\n");
         return 1;
     }
-    *port::path_last_separator(self) = 0;
-    snprintf(path, sizeof path, "%s/vlink", self);
-    argv[0] = path;
-    return port::process_run(path, argv);
+    *port::path_last_separator(self.data()) = 0;
+    snprintf(path.data(), path.size(), "%s/vlink", self.data());
+    argv[0] = path.data();
+    return port::process_run(path.data(), argv);
 }
 
-enum {
-    OptCmpFiles = 1,
-    OptBatch,
-    OptJ,
-    OptC,
-    OptCmp,
-    OptWarm,
-    OptStats,
-    OptBatchErr,
-};
-static constexpr common::CmdlibOption vxx_options[] = {
-    {.id = OptCmpFiles,
-     .spelling = "--cmp-files",
-     .metavar = "FILE",
-     .description = "Compare tokens with the second file.",
-     .attached = false},
-    {.id = OptBatch,
-     .spelling = "--batch",
-     .metavar = "LIST",
-     .description = "Run the listed compiler jobs.",
-     .attached = false},
-    {.id = OptJ,
-     .spelling = "-j",
-     .metavar = "N",
-     .description = "Batch worker count.",
-     .attached = false},
-    {.id = OptC,
-     .spelling = "-C",
-     .metavar = "DIR",
-     .description = "Batch working directory.",
-     .attached = false},
-    {.id = OptCmp,
-     .spelling = "--cmp",
-     .metavar = nullptr,
-     .description = "Compare batch outputs.",
-     .attached = false},
-    {.id = OptWarm,
-     .spelling = "--warm",
-     .metavar = "N",
-     .description = "Set batch warmup count.",
-     .attached = false},
-    {.id = OptStats,
-     .spelling = "--stats",
-     .metavar = "FILE",
-     .description = "Write batch statistics.",
-     .attached = false},
-    {.id = OptBatchErr,
-     .spelling = "--batch-err",
-     .metavar = nullptr,
-     .description = "Forward batch job diagnostics to stderr.",
-     .attached = false},
-    {.id = 0,
-     .spelling = nullptr,
-     .metavar = nullptr,
-     .description = nullptr,
-     .attached = false}};
+constexpr int OptCmpFiles = 1, OptBatch = 2, OptJ = 3, OptC = 4, OptCmp = 5,
+              OptWarm = 6, OptStats = 7, OptBatchErr = 8;
+constexpr auto vxx_options = std::to_array<common::CmdlibOption>(
+    {{.id = OptCmpFiles,
+      .spelling = "--cmp-files",
+      .metavar = "FILE",
+      .description = "Compare tokens with the second file.",
+      .attached = false},
+     {.id = OptBatch,
+      .spelling = "--batch",
+      .metavar = "LIST",
+      .description = "Run the listed compiler jobs.",
+      .attached = false},
+     {.id = OptJ,
+      .spelling = "-j",
+      .metavar = "N",
+      .description = "Batch worker count.",
+      .attached = false},
+     {.id = OptC,
+      .spelling = "-C",
+      .metavar = "DIR",
+      .description = "Batch working directory.",
+      .attached = false},
+     {.id = OptCmp,
+      .spelling = "--cmp",
+      .metavar = nullptr,
+      .description = "Compare batch outputs.",
+      .attached = false},
+     {.id = OptWarm,
+      .spelling = "--warm",
+      .metavar = "N",
+      .description = "Set batch warmup count.",
+      .attached = false},
+     {.id = OptStats,
+      .spelling = "--stats",
+      .metavar = "FILE",
+      .description = "Write batch statistics.",
+      .attached = false},
+     {.id = OptBatchErr,
+      .spelling = "--batch-err",
+      .metavar = nullptr,
+      .description = "Forward batch job diagnostics to stderr.",
+      .attached = false},
+     {.id = 0,
+      .spelling = nullptr,
+      .metavar = nullptr,
+      .description = nullptr,
+      .attached = false}});
 
-namespace
-{
 /* compiles recurse (the front ends): the main thread's stack may grow as far
    as a worker thread's (16 MiB), where the shell's usual 8 MiB ends a TU about
    1000 instantiations deep.  Linux grows it to the limit as it is touched;
@@ -368,7 +362,7 @@ bool wants_help(int argc, char **argv, bool &show_hidden)
 int run_cmp_files(const char *ours, const char *ref, bool use_cache)
 {
     int fd = port::file_open_read(ours);
-    port::FileStat st;
+    port::FileStat st{};
 
     if (fd < 0 || port::file_stat(fd, &st))
         return 2;
@@ -386,8 +380,8 @@ int run_batch_command(int argc, char **argv)
     const char *statsf = nullptr;
 
     for (int i = 3; i < argc; i++) {
-        int option =
-            common::cmdlib_match(vxx_options, argc - i, argv + i, nullptr);
+        int option = common::cmdlib_match(vxx_options.data(), argc - i,
+                                          argv + i, nullptr);
         if (option == OptJ)
             nthr = atoi(argv[++i]);
         else if (option == OptC)
@@ -416,13 +410,13 @@ int main(int argc, char **argv)
     if (wants_help(argc, argv, show_hidden)) {
         port::cmdlib_print_help(
             "Usage: v++ [compiler options] INPUT | --batch LIST [OPTIONS]",
-            vxx_options);
+            vxx_options.data());
         driver::compiler_options_print(show_hidden);
         return 0;
     }
 
     int command =
-        common::cmdlib_match(vxx_options, argc - 1, argv + 1, nullptr);
+        common::cmdlib_match(vxx_options.data(), argc - 1, argv + 1, nullptr);
     if (command == OptCmpFiles && (argc == 4 || argc == 5)) {
         bool use_cache = true;
         int first = 2;

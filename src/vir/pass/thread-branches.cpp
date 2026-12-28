@@ -243,9 +243,9 @@ bool readers_find(vir::Function *f, Thread *way)
         const vir::Block &k = f->blocks[b];
 
         for (uint32_t v = k.first; v < k.first + k.insn_count; v++) {
-            vir::OperandIterator it = {};
 
-            vir::operand_iterator_init(&it, f, &f->insns[v], false);
+            vir::OperandIterator it =
+                vir::operand_iterator(f, &f->insns[v], false);
             for (const uint32_t *o = nullptr;
                  (o = vir::operand_iterator_next(&it));) {
                 if (*o < m.first || *o >= m.first + m.insn_count)
@@ -347,9 +347,8 @@ void readers_rename(const BlockCopy &copy, const BlockCopy &parameter,
     else if (is_behind(f, way.other, b))
         return;
     for (uint32_t v = k.first; to && v < k.first + k.insn_count; v++) {
-        vir::OperandIterator it = {};
 
-        vir::operand_iterator_init(&it, f, &f->insns[v], false);
+        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[v], false);
         for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
             *o = to->of(*o);
     }

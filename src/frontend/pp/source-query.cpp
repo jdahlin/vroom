@@ -30,9 +30,9 @@ uint32_t main_file_end(const pp::Context *p)
    #include before loc in loc's file, else the file's first line; UINT32_MAX: not in a file */
 uint32_t include_point_find(const pp::Context *p, uint32_t loc)
 {
-    const pp::FileEntry *e;
-    const char *s;
-    uint32_t end, at = 0, i = 0;
+    const pp::FileEntry *e = nullptr;
+    const char *s = nullptr;
+    uint32_t end = 0, at = 0, i = 0;
 
     if (!pp::location_is_valid(p, loc, &e))
         return UINT32_MAX;
@@ -71,7 +71,7 @@ uint32_t include_point_find(const pp::Context *p, uint32_t loc)
 const char *source_text(const pp::Context *p, uint32_t b, uint32_t e,
                         size_t *len)
 {
-    const pp::FileEntry *f;
+    const pp::FileEntry *f = nullptr;
 
     if (e < b || !pp::location_is_valid(p, b, &f) ||
         e - f->location_base > f->lex_file->size)
@@ -102,7 +102,7 @@ void token_invalid_report(pp::Context *p, const char *s, uint32_t len,
                         .ms = nullptr,
                         .mlen = 0};
 
-        const char *selected;
+        const char *selected = nullptr;
         if (s[i] == '"') {
             selected = "'\"'";
         } else {
@@ -117,7 +117,7 @@ void token_invalid_report(pp::Context *p, const char *s, uint32_t len,
 int location_spells(const pp::Context *p, uint32_t loc, const char *s,
                     uint32_t n)
 {
-    const pp::FileEntry *e;
+    const pp::FileEntry *e = nullptr;
 
     if (!pp::location_is_valid(p, loc, &e) ||
         loc - e->location_base + n > e->lex_file->size ||
@@ -129,7 +129,7 @@ int location_spells(const pp::Context *p, uint32_t loc, const char *s,
 /* the source character at loc, -1 if none */
 int location_char(const pp::Context *p, uint32_t loc)
 {
-    const pp::FileEntry *e;
+    const pp::FileEntry *e = nullptr;
 
     if (!pp::location_is_valid(p, loc, &e) ||
         loc - e->location_base >= e->lex_file->size)
@@ -139,9 +139,9 @@ int location_char(const pp::Context *p, uint32_t loc)
 
 uint32_t token_end_find(const pp::Context *p, uint32_t loc)
 {
-    const pp::FileEntry *e;
-    const char *s, *end;
-    uint32_t off;
+    const pp::FileEntry *e = nullptr;
+    const char *s = nullptr, *end = nullptr;
+    uint32_t off = 0;
 
     if (!pp::location_is_valid(p, loc, &e))
         return loc + 1;

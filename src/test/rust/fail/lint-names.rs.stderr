@@ -1,0 +1,18 @@
+lint-names.rs:3:10: error: unknown lint: `no_such_lint`
+    3 | #![allow(no_such_lint)]
+      |          ^
+lint-names.rs:5:10: error: lint `overlapping_patterns` has been renamed to `overlapping_range_endpoints`
+    5 | #![allow(overlapping_patterns)]
+      |          ^
+lint-names.rs:6:9: error: lint `single_use_lifetime` has been renamed to `single_use_lifetimes`
+    6 | #![deny(single_use_lifetime)]
+      |         ^
+lint-names.rs:8:9: error: lint `raw_pointer_derive` has been removed: using derive with raw pointers is ok
+    8 | #[allow(raw_pointer_derive)]
+      |         ^
+lint-names.rs:9:9: error: lifetime parameter `'a` only used once
+    9 | fn once<'a>(x: &'a u32) -> u32 {
+      |         ^
+lint-names.rs:17:8: error: unknown lint: `must_not_suspend`
+   17 | #[deny(must_not_suspend)]
+      |        ^

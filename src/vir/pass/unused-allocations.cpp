@@ -114,9 +114,8 @@ void Allocations::follow()
 {
     for (uint32_t v = f->constant_count; v < f->insn_count; v++) {
         vir::Insn &in = f->insns[v];
-        vir::OperandIterator it = {};
 
-        vir::operand_iterator_init(&it, f, &in, false);
+        vir::OperandIterator it = vir::operand_iterator(f, &in, false);
         for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));) {
             const uint32_t of = memory[*o];
             if (!of)
@@ -144,9 +143,8 @@ uint32_t Allocations::remove()
         uint32_t of = memory[v];
 
         if (!of && in.op != vir::Op::Nop) {
-            vir::OperandIterator it = {};
 
-            vir::operand_iterator_init(&it, f, &in, false);
+            vir::OperandIterator it = vir::operand_iterator(f, &in, false);
             for (uint32_t *o = nullptr;
                  !of && (o = vir::operand_iterator_next(&it));)
                 of = memory[*o];
@@ -198,9 +196,8 @@ bool unused_allocations_run(vir::Function *f, vir::PassContext *ctx)
     pass.uses = pass.memory + values;
     pass.kept = kept;
     for (uint32_t v = f->constant_count; v < f->insn_count; v++) {
-        vir::OperandIterator it = {};
 
-        vir::operand_iterator_init(&it, f, &f->insns[v], false);
+        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[v], false);
         for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
             pass.uses[*o]++;
     }

@@ -3,6 +3,7 @@
  * and its layout.  Resolving fixups is per CPU (arch/<cpu>/obj/fixup.c),
  * writing the file per format (platform/linux/elf.cpp, platform/darwin/macho.cpp).
  */
+#include <algorithm>
 #include <array>
 #include "common/hash.h"
 #include "common/bytes.h"
@@ -524,7 +525,7 @@ uint8_t *elf_grow_slow(obj::ElfObj *o, uint32_t frag, size_t n)
         }
         return static_cast<uint8_t *>(common::region_push(&o->arena, n, 8));
     }
-    size_t cap;
+    size_t cap = 0;
     if (f->tail) {
         cap = static_cast<size_t>(f->tail->cap) * 2;
     } else {
@@ -535,8 +536,7 @@ uint8_t *elf_grow_slow(obj::ElfObj *o, uint32_t frag, size_t n)
     }
     if (cap > (1u << 20))
         cap = 1u << 23;
-    if (cap < n)
-        cap = n;
+    cap = std::max(cap, n);
     auto *c = static_cast<obj::ElfChunk *>(
         common::region_push(&o->arena, sizeof(obj::ElfChunk) + cap, 16));
     c->next = nullptr;
@@ -554,7 +554,7 @@ uint8_t *elf_grow_slow(obj::ElfObj *o, uint32_t frag, size_t n)
 void elf_bytes(obj::ElfObj *o, uint32_t frag, const void *p, size_t n)
 {
     while (n) {
-        size_t k;
+        size_t k = 0;
         if (n > (1u << 20)) {
             k = (1u << 20);
         } else {
@@ -582,7 +582,7 @@ void elf_fill(obj::ElfObj *o, uint32_t frag, uint64_t n, uint8_t v)
         common::job_fail(
             "object too large (an output section or table is full)");
     while (n) {
-        size_t k;
+        size_t k = 0;
         if (n > (1u << 20)) {
             k = (1u << 20);
         } else {
@@ -598,8 +598,7 @@ void elf_align(obj::ElfObj *o, uint32_t frag, unsigned p2, int code,
 {
     obj::ElfFrag *f = obj::elf_frag(o, frag);
     obj::ElfSec *s = obj::elf_sec(o, f->sec);
-    if (p2 > s->align)
-        s->align = p2;
+    s->align = std::max(p2, s->align);
     if (f->sub || f->split)
         f->has_align |= 1u << p2; /* checked against the base at layout */
     uint64_t a = static_cast<uint64_t>(1) << p2,
@@ -651,7 +650,7 @@ void elf_x86_nops(uint8_t *p, uint64_t n)
         {0x66, 0x2e, 0x0f, 0x1f, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00},
     };
     while (n) {
-        uint64_t k;
+        uint64_t k = 0;
         if (n > 10) {
             k = 10;
         } else {
@@ -671,8 +670,7 @@ void elf_code_slow(obj::ElfObj *o, uint32_t frag)
         return;
     } /* (no mapping symbols, no minimum alignment) */
     s->map = 1;
-    if (s->align < 2)
-        s->align = 2;
+    s->align = std::max<uint32_t>(s->align, 2);
     mapsym(o, frag, "$x");
 }
 void elf_data_slow(obj::ElfObj *o, uint32_t frag)

@@ -253,7 +253,7 @@ CC_PRIVATE int token_semicolon_approximate(cc::Context *c)
 CC_PRIVATE bool token_expect_semicolon(cc::Context *c, const char *after)
 {
     uint32_t e = 0;
-    diag::Fixit fx;
+    diag::Fixit fx{};
 
     if (c->tk[0].kind == lex::LexTokenSemicolon) [[likely]] {
         cc::next(c);
@@ -346,7 +346,7 @@ CC_PRIVATE bool declaration_comma_typo(cc::Context *c)
 {
     uint32_t l = c->tk[0].loc;
     const pp::Ptok *t = nullptr;
-    diag::Fixit fx;
+    diag::Fixit fx{};
 
     if (c->tk[0].kind != lex::LexTokenComma)
         return false;

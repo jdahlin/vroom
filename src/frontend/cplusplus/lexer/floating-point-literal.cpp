@@ -190,7 +190,7 @@ void Lexer::convert_floating_point_literal(const PpNumberAnalysis &a,
         char c = a.spelling[i];
         if (c == '\'')
             continue;
-        if (i >= 2 && (c == 'e' || c == 'E' || c == 'p' || c == 'P') &&
+        if ((c == 'e' || c == 'E' || c == 'p' || c == 'P') &&
             (a.base == 10 || c == 'p' || c == 'P'))
             in_exponent = true;
         if (!in_exponent &&

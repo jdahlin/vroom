@@ -1,0 +1,9 @@
+methods-of-objects.rs:8:44: error: multiple applicable items in scope [E0034]
+    8 | fn main() { let x: &dyn T = &0; x.own(); x.foo(); <dyn T>::foo(x); T::foo(x); let y: &mut dyn U = &mut 0; y.bar(); y.foo(); }
+      |                                            ^
+methods-of-objects.rs:8:60: error: multiple applicable items in scope [E0034]
+    8 | fn main() { let x: &dyn T = &0; x.own(); x.foo(); <dyn T>::foo(x); T::foo(x); let y: &mut dyn U = &mut 0; y.bar(); y.foo(); }
+      |                                                            ^
+methods-of-objects.rs:8:118: error: multiple applicable items in scope [E0034]
+    8 | fn main() { let x: &dyn T = &0; x.own(); x.foo(); <dyn T>::foo(x); T::foo(x); let y: &mut dyn U = &mut 0; y.bar(); y.foo(); }
+      |                                                                                                                      ^

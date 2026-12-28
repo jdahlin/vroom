@@ -26,6 +26,12 @@ bool CrateLowering::ready(Constant &c)
 
 void CrateLowering::report_cycle(const Constant &c)
 {
+    if (c.is_static && c.value) {
+        program.unit.error(c.value->at, "E0080",
+                           "encountered static that tried to access itself "
+                           "during initialization");
+        return;
+    }
     program.unit.error(c.at, "E0391", "cycle detected when evaluating `%.*s`",
                        program.unit.length_of(c.name),
                        program.unit.text_of(c.name));
@@ -64,7 +70,7 @@ void CrateLowering::write_tag(StaticData &out, uint64_t at, Type *t,
         write_bytes(out, at, v.bits, 2 * sizeof(uint64_t));
     else if (!layout.is_tagless)
         write_bytes(out, at, static_cast<uint64_t>(v.value),
-                    codegen::gen::scalar_size(t->adt->tag));
+                    codegen::gen::scalar_size(layout.own_tag));
     else if (v.index != layout.largest)
         write_bytes(out, at + layout.tag.offset, layout.value_of(v.index),
                     codegen::gen::scalar_size(layout.tag.scalar));
@@ -202,7 +208,7 @@ bool CrateLowering::write_static(Expression &e, Type *t, uint64_t at,
         /* (it panics where it is) */
         if (out.may_fail)
             return false;
-        program.unit.error(e.at, "E0080",
+        program.unit.error(program.failure_place(e.at), "E0080",
                            "evaluation of constant value failed");
         break;
     }
@@ -664,6 +670,9 @@ Symbol CrateLowering::constant_symbol(Constant &c)
 {
     if (c.is_written || !open(c))
         return c.symbol;
+    program.working_at = c.at;
+    program.works_on_constant = true;
+    program.has_refused_size = false;
     c.symbol = evaluated(*c.value, c.type);
     c.is_lowering = false;
     c.is_written = true;
@@ -746,7 +755,8 @@ void CrateLowering::run_associated(Type *own, Type *t, StaticData &out)
     if (done == Evaluation::NotConstant)
         unit.unsupported(f.body->at, "this expression as a constant's value");
     if (done == Evaluation::Overflow)
-        unit.error(f.body->at, "E0080", "evaluation of constant value failed");
+        unit.error(program.failure_place(f.body->at), "E0080",
+                   "evaluation of constant value failed");
 }
 
 Symbol CrateLowering::associated_symbol(Type *own, Type *t)
@@ -774,6 +784,10 @@ Symbol CrateLowering::static_symbol(Constant &c)
 {
     if (c.symbol)
         return c.symbol;
+    if (c.implementable && c.implementable->implementation) {
+        c.symbol = static_symbol(*c.implementable->implementation->constant);
+        return c.symbol;
+    }
     const Layout &layout = program.layout_of(program.constant_type(c));
     OwnedArray<char> name;
     if (c.link_name)
@@ -795,8 +809,9 @@ Symbol CrateLowering::static_symbol(Constant &c)
         c.symbol = object.define_data(name, weak, layout.align, false, true);
         return c.symbol;
     }
+    const uint32_t align = std::max(layout.align, c.placement.align);
     if (c.is_external) {
-        c.symbol = object.declare_data(name, layout.size, layout.align);
+        c.symbol = object.declare_data(name, layout.size, align);
         if (c.placement.is_thread)
             object.make_thread(c.symbol);
         return c.symbol;
@@ -811,8 +826,8 @@ Symbol CrateLowering::static_symbol(Constant &c)
         c.link_name || c.placement.is_weak ||
         (c.visibility.is_public() && c.module->root() == program.unit.root);
     /* (its value may have its own address, but not read it) */
-    c.symbol = object.begin_data(name, data.bytes.size(), layout.align,
-                                 is_global, is_constant);
+    c.symbol = object.begin_data(name, data.bytes.size(), align, is_global,
+                                 is_constant);
     place(c.symbol, c.placement);
     if (c.placement.is_thread)
         object.make_thread(c.symbol);

@@ -169,7 +169,7 @@ void token_next(pp::Context *p, pp::Ptok *t)
         } else if (c->type == pp::PpContextLexed) {
             const lex::Token *v = &c->lexed_tokens[c->index++];
 
-            uint32_t selected;
+            uint32_t selected = 0;
             if (c->location_per_token) {
                 selected = c->location + v->off;
             } else {
