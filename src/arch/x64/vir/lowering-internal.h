@@ -168,6 +168,7 @@ struct X64VirContext {
     /* the first of two operations, not made; its number is in bit_source, and the instruction behind it
        is both */
     BitIdiom bit_idiom{};
+    uint32_t bit_value{}; /* that first operation */
     int bit_source{};
     uint32_t big_endian_value{};
     int big_endian_base{}, big_endian_index{};

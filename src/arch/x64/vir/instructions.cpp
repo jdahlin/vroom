@@ -989,6 +989,8 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
     CodegenContext *e = context->context;
     const vir::Insn *i = &context->function->insns[v];
     int d = 0;
+    if (context->bit_idiom != BitIdiom::None && v != context->bit_value + 1)
+        VBUG("x64 lowering: half of a bit idiom was left out");
     if (res == vir::VirRegisterNone) {
         if (vir::register_class(i->type)) {
             d = Xmm0 + 14;
@@ -1613,14 +1615,17 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
     if (context->bit_idiom != BitIdiom::None) {
         int other = a;
 
-        if (i->a == v - 1)
+        if (i->a == context->bit_value)
             other = c;
+        else if (i->b != context->bit_value)
+            VBUG("x64 lowering: a bit idiom in front of what does not read it");
         x64_vir_bit_idiom_emit(context, sz, d, other);
         return;
     }
     context->bit_idiom = x64_vir_bit_idiom(context, b, v);
     if (context->bit_idiom != BitIdiom::None) {
         context->bit_source = a;
+        context->bit_value = v;
         return;
     }
     if (alu[std::to_underlying(i->op)]) {
