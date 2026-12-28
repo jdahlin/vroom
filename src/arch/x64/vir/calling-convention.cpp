@@ -302,9 +302,9 @@ VPRIV void x64_vir_loaded_operands_exchange(const X64VirContext *context,
             in.op == vir::Op::Add || x64_vir_operands_commute(in);
 
         if (commutes && !vir::type_is_vector(in.type) &&
-            !vir::register_class(in.type) && in.a == i - 1 &&
-            in.b >= f->constant_count && in.b != in.a &&
-            vir_is_loaded_once(context, f, in.a))
+            !vir::register_class(in.type) && in.b >= f->constant_count &&
+            in.b != in.a && vir_is_loaded_once(context, f, in.a) &&
+            (in.a == i - 1 || !vir_is_loaded_once(context, f, in.b)))
             std::swap(in.a, in.b);
     }
 }
@@ -569,9 +569,13 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
     case vir::Op::Add:
         /* (an operand in memory: `addl (%rdi), %edx`, where lea wants it in a register) */
         /* (nor can it be an lea whose carry is asked for) */
-        if ((target && (vir_is_loaded_once(target, f, i->a) ||
-                        vir_is_loaded_once(target, f, i->b))) ||
-            (v + 1 < f->insn_count && f->insns[v + 1].op == vir::Op::Carry))
+        if (target && !vir_is_loaded_once(target, f, i->a) &&
+            target->uses[i->a] == 1 && vir_is_loaded_once(target, f, i->b))
+            x->flags |= vir::VirConstraintFlagTied;
+        else if ((target && (vir_is_loaded_once(target, f, i->a) ||
+                             vir_is_loaded_once(target, f, i->b))) ||
+                 (v + 1 < f->insn_count &&
+                  f->insns[v + 1].op == vir::Op::Carry))
             x->flags |=
                 vir::VirConstraintFlagTied | vir::VirConstraintFlagCommutative;
         break;

@@ -1,0 +1,41 @@
+; PASSES: canon,sum-order
+; CHANGES: no
+; an index: its constant is the load's displacement
+vir 1
+target x86_64-linux
+sig %s = (int, int, int, int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = param 2.0
+  v3:ptr = param 3.0
+  v4:i64 = load.8 v3
+  v5:i64 = add v4, v0
+  v6:i64 = add v5, v1
+  v7:i64 = add v6, 1
+  v8:i64 = mul v7, 4
+  v9:ptr = ptradd v3, v8
+  v10:i64 = load.8 v9
+  ret v10
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int, int, int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = param 2.0
+  v3:ptr = param 3.0
+  v4:i64 = load.8u v3
+  v5:i64 = add v4, v0
+  v6:i64 = add v5, v1
+  v7:i64 = add v6, 1
+  v8:i64 = mul v7, 4
+  v9:ptr = ptradd v3, v8
+  v10:i64 = load.8u v9
+  ret v10
+}

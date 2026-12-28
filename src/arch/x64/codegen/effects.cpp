@@ -315,7 +315,7 @@ VPRIV RecordEffects x64_record_effects(const CodegenContext *e, const Record *i)
         f.flags |= RecordEffectReadsFlags;
 
     if ((i->opcode == X64OpShli || i->opcode == X64OpShri ||
-         i->opcode == X64OpSari) &&
+         i->opcode == X64OpSari || i->opcode == X64OpRoli) &&
         (i->immediate & 31))
         f.flags &= static_cast<uint16_t>(~RecordEffectReadsFlags);
 

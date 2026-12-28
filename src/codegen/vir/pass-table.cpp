@@ -1067,6 +1067,11 @@ static const VirbuildPass virbuild_passes[] = {
      .run = virbuild_pass_shift_counts,
      .flags = VirbuildPassFlagFromO1,
      .vir = nullptr}, /* shift-counts.cpp */
+    /* behind every pass that knows a sum by its shape */
+    {.name = "sum-order",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("sum-order", 9)}, /* vir/pass/sum-order.cpp */
     /* sums of more than one word: behind every pass that could part a carry from its sum */
     {.name = "carry-chains",
      .run = nullptr,
