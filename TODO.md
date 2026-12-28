@@ -1145,6 +1145,10 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   skipped, so the order is free, and clang keeps four vectors of eight points (2 cycles a point on
   Zen 5 for the bounds of 2,000 points; ours 6 as pairs, `loop-pairs`, and 4 one by one).
   Validated by the bounds of 2,000 points timed against clang.
+- [ ] **A `do` or `goto` loop over an array behind `if (n > 0)` stays scalar**: the vectorizer reports no loop at
+  all for it, where the same body as a `for` is vectorized.  Adobe-C++/loop_unroll's
+  `test_do_loop_unroll_factor<1, int>` takes twice clang's cycles for it.  Validated by a `vir-vectorize` case and
+  that function's cycles.
 - [ ] **Many loops in one function are slow to compile** (review of #1589, not reproduced since):
   5,000 loops take 16 to 30 s, two thirds of it in `branch_unrolling::loop_contents`; loops nested
   1,000 deep take 1.9 s for 0.5, in `motion_apply` (`vir/pass/loop-motion.h`), which walks all

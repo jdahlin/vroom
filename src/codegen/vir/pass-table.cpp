@@ -729,6 +729,12 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
      .vir = vir::pass_find("simplify", 8)},
+    /* ... and the neighbours in memory that a sum adds up are lanes (vir/pass/load-sums.cpp) */
+    {.name = "load-sums",
+     .run = nullptr,
+     .flags = VirbuildPassFlagTargetX64,
+     .vir = vir::pass_find("load-sums", 9),
+     .option = &cc::Optimizations::slp_vectorize},
     /* x86-64's rules on its vector operators (pmaxsw from a compare and select, a reassociated
        difference, pand with all ones, a shift by an immediate), once the blocks are joined (a sum
        and the difference it reads in one block) */

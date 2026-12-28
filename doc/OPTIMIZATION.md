@@ -185,6 +185,7 @@ last unmarked one changed the function.
 | `overwritten-stores` | `-O1` | a store another store covers before any read |
 | `const-calls` | `-O1` | calls of `floor`, `ceil`, `trunc` and of functions declared `const` with the same arguments are one; of a constant, they are its value; `pow(x, 1)`, `pow(x, 0)` and `pow(1, x)` need no call, nor does `pow(x, 2)` with `-fno-math-errno` (the call sets `errno` when the square overflows); `__builtin_powi` with a constant exponent is its multiplications, not at `-Oz` |
 | `factor-sums`, `simplify-factored`* | `-O1` | `a*x + b*x` |
+| `load-sums` | `-O2`, x86-64, not `-Oz` | an integer sum that adds up eight neighbours in memory or more adds them as the lanes of vectors (`-fno-slp-vectorize`) |
 | `x86-operators`, `lane-moves-joined`* | `-O1` | x86-64's own operator rules (`arch/x64/vir/operators.cpp`), and `lane-moves` over the joins they make |
 | `wasm-operators` | `-O1` | WebAssembly's own operator rules (`arch/wasm/vir/operators.cpp`): `extmul`, `andnot`, a splat of bytes |
 | `lane-division` | `-O1` | x86-64: 16-bit lanes divided by a constant as a product (the lowering has no other way) |
