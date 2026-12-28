@@ -2442,7 +2442,13 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
         if (k > 0 && !(mask & (mask + 1)) && z < 8 &&
             mask >= (1ull << 8 * z) - 1)
             *r = in.a; /* the mask keeps every bit that can be set */
-        else
+        else if (mask == 0xffffffff) {
+            /* (an immediate of no x86-64 instruction, where the extension is a movl) */
+            use_count_decrement(state, in.b);
+            f->insns[q] = vir::Insn{
+                .op = vir::Op::Ext, .type = in.type, .flags = 2, .a = in.a};
+            rewritten = true;
+        } else
             rewritten = field_overwritten(state, q, in, mask) ||
                         mask_simplify(state, q, in, mask, z);
         break;

@@ -385,6 +385,8 @@ VPRIV bool vir_offset_sum_fits(X64VirContext *context30, uint32_t index,
 VPRIV void x64_vir_copies_bypass(vir::Function *f);
 VPRIV bool vir_shift_is_narrow(X64VirContext *context31, uint32_t b, uint32_t v,
                                int64_t *k);
+VPRIV bool vir_extension_is_shifted(const X64VirContext *context, uint32_t b,
+                                    uint32_t v);
 /* folds.cpp: the store index when load v, the op after it and a store form a read-modify-write, else 0 */
 VPRIV uint32_t vir_rmw_match(X64VirContext *context32, uint32_t b, uint32_t v);
 /* folds.cpp: value v's register is read by one instruction alone (its one use, or the one use

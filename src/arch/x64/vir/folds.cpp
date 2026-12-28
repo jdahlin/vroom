@@ -900,6 +900,8 @@ static bool vir_upper_half_is_clear(const vir::Function *f, uint32_t v,
     case vir::Op::Smulhi:
     case vir::Op::Umulhi:
     case vir::Op::Popcnt:
+    case vir::Op::Bswap:
+    case vir::Op::Rotl:
     case vir::Op::X86: /* (movmskps and its kin, a ptest's movzbl) */
         return true;
     case vir::Op::Bitcast:
@@ -1038,6 +1040,26 @@ VPRIV bool vir_shift_is_narrow(X64VirContext *context, uint32_t b, uint32_t v,
            f->insns[v + 1].op == vir::Op::And && f->insns[v + 1].a == v &&
            x64_vir_value_immediate(f, f->insns[v + 1].b, &m) && m >= 0 &&
            m < INT64_C(1) << (32 - *k);
+}
+
+/* v, the low 32 bits of a value with zeros above, is read by the next instruction alone, which
+   shifts them down: a shift of 32 bits reads no more than those and writes the zeros */
+VPRIV bool vir_extension_is_shifted(const X64VirContext *context, uint32_t b,
+                                    uint32_t v)
+{
+    const vir::Function *f = context->function;
+    const vir::Insn &in = f->insns[v];
+    int64_t k = 0;
+
+    if (v + 1 >= f->blocks[b].first + f->blocks[b].insn_count)
+        return false;
+    const vir::Insn &shift = f->insns[v + 1];
+    return in.op == vir::Op::Ext && in.type == vir::Type::I64 &&
+           !(in.flags & vir::VirInsnFlagMs) &&
+           VIR_INSN_FLAG_WIDTH_LOG2(in.flags) == 2 && context->uses[v] == 1 &&
+           context->allocation->slot[v] == VIR_BLOCK_NONE &&
+           shift.op == vir::Op::Lshr && shift.a == v &&
+           x64_vir_value_immediate(f, shift.b, &k) && k > 0 && k < 32;
 }
 
 namespace

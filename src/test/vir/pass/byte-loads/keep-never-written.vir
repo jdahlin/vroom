@@ -1,0 +1,37 @@
+; PASSES: canon,byte-loads
+; CHANGES: no
+; a store between the loads may write one of the bytes
+vir 1
+target x86_64-linux
+sig %s = (int, int) -> int
+func @f %s {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:i32 = load.1u v0
+  store.1 v1, 7:i32
+  v3:ptr = ptradd v0, 1
+  v4:i32 = load.1u v3
+  v5:i32 = shl v4, 8:i32
+  v6:i32 = or v2, v5
+  v7:i64 = ext.4u v6
+  ret v7
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:i32 = load.1u v0
+  store.1 v1, 7:i32
+  v3:ptr = ptradd v0, 1
+  v4:i32 = load.1u v3
+  v5:i32 = shl v4, 8
+  v6:i32 = or v2, v5
+  v7:i64 = ext.4u v6
+  ret v7
+}

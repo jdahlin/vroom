@@ -1026,6 +1026,101 @@ struct Writer {
                 step, head, v + 6, v + 5, after);
         values->add(I64, v + 1);
     }
+    /* a loop whose test is of a multiple of its counter, which now and then wraps around before the loop ends */
+    void scaled_loop(Values *values)
+    {
+        constexpr std::array<const char *, 4> stays = {"ult", "ule", "slt",
+                                                       "sle"};
+        constexpr std::array<const char *, 4> leaves = {"uge", "ugt", "sge",
+                                                        "sgt"};
+        const size_t type = random.below(2);
+        const char *name = types[type].name;
+        const int head = block_make(), work = block_make(),
+                  after = block_make();
+        const size_t test = random.below(stays.size());
+        const char *condition = stays[test];
+        int taken = work, other = after;
+        std::array<char, 40> product = {};
+        size_t limit = random.below(200);
+        if (chance(30)) {
+            condition = leaves[test];
+            std::swap(taken, other);
+        }
+        if (chance(50))
+            snprintf(product.data(), product.size(), "shl v%d, %zu:%s",
+                     next_value, 1 + random.below(4), name);
+        else
+            snprintf(product.data(), product.size(), "mul v%d, %zu:%s",
+                     next_value, 2 + random.below(11), name);
+        if (type == I32 && test < 2 && chance(20)) {
+            snprintf(product.data(), product.size(), "mul v%d, 1000000007:i32",
+                     next_value);
+            limit = 2900000000 + random.below(1200000000);
+        }
+        const int counter = next_value;
+        next_value += 4;
+        fprintf(out,
+                "  br b%d(%zu:%s, 0:%s)\nb%d(v%d:%s, v%d:%s):\n"
+                "  v%d:%s = %s\n  v%d:i32 = icmp.%s v%d, %zu:%s\n"
+                "  brif v%d, b%d, b%d\nb%d:\n",
+                head, random.below(4), name, name, head, counter, name,
+                counter + 1, name, counter + 2, name, product.data(),
+                counter + 3, condition, counter + 2, limit, name, counter + 3,
+                taken, other, work);
+        fprintf(out,
+                "  v%d:%s = mul v%d, 3:%s\n  v%d:%s = add v%d, v%d\n"
+                "  v%d:%s = add v%d, %zu:%s\n  br b%d(v%d, v%d)\nb%d:\n",
+                next_value, name, counter + 1, name, next_value + 1, name,
+                next_value, counter, next_value + 2, name, counter,
+                1 + random.below(4), name, head, next_value + 2, next_value + 1,
+                after);
+        next_value += 3;
+        values->add(type, counter + 1);
+    }
+    /* a number put together from bytes side by side, in either order; sometimes one is another byte, or a store that
+       may write one is between the loads */
+    void bytes_joined(Values *values)
+    {
+        const size_t type = random.below(2);
+        const size_t count = size_t{2} << random.below(2 + type);
+        const bool reversed = chance(40);
+        const Operand base = base_any();
+        const size_t offset = random.below(16);
+        const char *name = types[type].name, *join = "or";
+        size_t stored = count, wrong = count;
+        int sum = 0;
+        if (chance(30))
+            join = "add";
+        if (chance(15))
+            stored = random.below(count);
+        if (chance(15))
+            wrong = random.below(count);
+        for (size_t i = 0; i < count; i++) {
+            size_t at = offset + i + (i == wrong);
+            if (reversed)
+                at = offset + count - 1 - i + (i == wrong);
+            fprintf(out,
+                    "  v%d:ptr = ptradd %s, %zu:i64\n"
+                    "  v%d:%s = load.1u v%d\n",
+                    next_value, base.data(), at, next_value + 1, name,
+                    next_value);
+            int byte = next_value + 1;
+            next_value += 2;
+            if (i == stored)
+                store(*values);
+            if (i) {
+                fprintf(out,
+                        "  v%d:%s = shl v%d, %zu:%s\n  v%d:%s = %s v%d, v%d\n",
+                        next_value, name, byte, 8 * i, name, next_value + 1,
+                        name, join, sum, next_value);
+                next_value += 2;
+                byte = next_value - 1;
+            }
+            sum = byte;
+        }
+        result_store(sum, types[type].size);
+        values->add(type, sum);
+    }
     /* a number computed from two in memory at offset, or one of them and a constant: its value */
     int side_of_compare(const char *operation, size_t offset,
                         const char *constant)
@@ -1350,8 +1445,10 @@ struct Writer {
                 local_access(values);
             } else if (what < 72) {
                 stores_beside(values);
-            } else if (what < 75) {
+            } else if (what < 74) {
                 copy(*values);
+            } else if (what < 75) {
+                bytes_joined(values);
             } else if (what < 86 && depth < 4) {
                 branch(depth, values);
             } else if (what < 89 && depth < 4) {
@@ -1363,6 +1460,8 @@ struct Writer {
                     wrapping_loop(values);
                 else if (chance(25))
                     search_loop(values);
+                else if (chance(20))
+                    scaled_loop(values);
                 else
                     array_loop(values);
             } else if (floats && depth < 3) {

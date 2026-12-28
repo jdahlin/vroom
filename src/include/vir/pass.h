@@ -322,6 +322,8 @@ bool separate_loops_run(vir::Function *f, vir::PassContext *ctx);
 bool guard_loops_run(vir::Function *f, vir::PassContext *ctx);
 /* block parameters that carry a float's bits carry the float (float-parameters.cpp) */
 bool float_parameters_run(vir::Function *f, vir::PassContext *ctx);
+/* a number put together from bytes loaded side by side is one load (byte-loads.cpp) */
+bool byte_loads_run(vir::Function *f, vir::PassContext *ctx);
 /* shifts and ors that reverse a value's bytes: bswap (byte-swap.cpp) */
 bool byte_swap_run(vir::Function *f, vir::PassContext *ctx);
 /* what every round stores in one place is stored behind the loop (sink-loop-stores.cpp) */

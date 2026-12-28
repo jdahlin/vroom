@@ -2728,8 +2728,8 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         if (VIR_INSN_FLAG_WIDTH_LOG2(i->flags) == 2 &&
             ((i->flags & vir::VirInsnFlagMs)
                  ? x64_vir_value_is_sign_extended(context, i->a)
-                 : x64_vir_value_upper_half_is_clear(context->function,
-                                                     i->a))) {
+                 : x64_vir_value_upper_half_is_clear(context->function, i->a) ||
+                       x64::vir_extension_is_shifted(context, b, v))) {
             x64_mov(e, d, a);
             return;
         }
@@ -2770,6 +2770,9 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             x64_vir_text_append(context, text.data());
             return;
         }
+        if (v > context->function->blocks[b].first && i->a == v - 1 &&
+            x64::vir_extension_is_shifted(context, b, v - 1))
+            sz = 4;
         if (x64::vir_shift_is_narrow(context, b, v, &count)) {
             int64_t m = 0;
 
