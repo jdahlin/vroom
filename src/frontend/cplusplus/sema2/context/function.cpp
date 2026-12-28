@@ -339,7 +339,7 @@ void Function::mark_deleted(Context &context, Optional<Name> message)
         if (name().is_destructor())
             owner.nontrivial_destructor = is_virtual();
         if (is_constructor() && parameters().empty() && !is_ineligible())
-            owner.nontrivial_default_constructor = false;
+            owner.nontrivial_default_constructor = owner.member_initialized;
     }
     /* [dcl.fct.def.delete]/4: "A deleted function is implicitly an inline
        function" */
@@ -466,8 +466,12 @@ void Function::mark_defaulted_in(Context &context, Class of)
     }
     if (!is_constructor())
         return;
+    /* [class.default.ctor]/3.3: a default member initializer before it keeps
+       it from being trivial (a nested class's initializer is analysed later
+       than the classes that have such a member are complete) */
+    auto &owner = context.get_record(of);
     if (parameters().empty() && !is_ineligible())
-        context.get_record(of).nontrivial_default_constructor = false;
+        owner.nontrivial_default_constructor = owner.member_initialized;
 }
 
 void Function::mark_implicit(Context &context, bool constructor)

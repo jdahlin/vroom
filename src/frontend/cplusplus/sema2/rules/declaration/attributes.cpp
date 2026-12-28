@@ -1534,6 +1534,8 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
     case AttributeMeaning::Hint:
         if (effects && token.names("nonnull"))
             effects->nonnull |= nonnull_indices(context, a.arguments);
+        if (effects && token.names("lifetimebound"))
+            effects->lifetimebound = true;
         return done;
     case AttributeMeaning::Fallthrough:
         return done;

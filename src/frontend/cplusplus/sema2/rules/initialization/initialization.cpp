@@ -1,6 +1,7 @@
 /*
  * initialization.cpp: [dcl.init] Initializers.
  */
+#include "../basic/written-type.h"
 #include "initialization.h"
 #include "../template/class-deduction.h"
 #include "../../context/well-formed.h"
@@ -289,6 +290,8 @@ Analysed<Expression> InitializationRules::parenthesized_aggregate(
                                       entity.cast, values[0].type(),
                                       Type::of_class(c));
     }
+    if (values.size() > elements.size() && c.has_lost_members())
+        return Failed{Failure::Diagnosed};
     if (values.size() > elements.size())
         return context.ill_formed(at, "dcl.init",
                                   "excess elements in struct initializer");
@@ -1012,43 +1015,52 @@ InitializationRules::converted_value(Type destination, Expression initializer)
 Failed InitializationRules::no_conversion(Type destination,
                                           Expression initializer)
 {
-    if (entity.kind == InitializedEntity::Kind::Argument && !entity.written)
+    /* (no overload resolution is asked of the only member function) */
+    bool argument =
+        entity.kind == InitializedEntity::Kind::Argument && !entity.of_member;
+    if (argument && !entity.written)
         return context.ill_formed(*entity.place, "over.match.viable",
                                   "no matching function for call");
-    if (entity.kind == InitializedEntity::Kind::Argument)
+    if (argument)
         return context.ill_formed(entity.written, "over.match.viable",
                                   "no matching function for call to '{}'",
                                   context.name(entity.written));
     if (entity.kind == InitializedEntity::Kind::ConstructorArgument)
-        return context.ill_formed(entity_place(initializer),
-                                  "over.match.viable",
-                                  "no matching constructor for "
-                                  "initialization of '{}'",
-                                  Type::of_class(*entity.constructed));
+        return context.ill_formed(
+            entity_place(initializer), "over.match.viable",
+            "no matching constructor for "
+            "initialization of {}",
+            WrittenType(context, *entity.constructed).text());
     if (entity.kind == InitializedEntity::Kind::Assignment)
         return incompatible_assignment(destination, initializer);
+    /* (a class that lost members may have lost its conversion functions) */
+    if (auto from = initializer.type().as_class();
+        from && from->has_lost_members())
+        return Failed{Failure::Diagnosed};
     Location at = initializer.where();
     const char *object = "return object";
-    if (entity.kind != InitializedEntity::Kind::Return) {
+    if (entity.kind != InitializedEntity::Kind::Return && !entity.of_member) {
         at = entity_place(initializer);
         object = "a variable";
     }
-    if (entity.kind == InitializedEntity::Kind::Parameter)
+    if (entity.kind == InitializedEntity::Kind::Parameter || entity.of_member)
         object = "a parameter";
     if (entity.subobject)
         object = "a member subobject";
-    if (destination.as_class())
-        return context.ill_formed(at, "dcl.init",
-                                  "no viable conversion from '{}' to '{}'",
-                                  initializer.type(), destination);
     /* [dcl.init]/17.7 */
-    if (initializer.type().as_class() &&
-        entity.kind == InitializedEntity::Kind::Return)
+    bool of_class = destination.as_class() || initializer.type().as_class();
+    if (of_class && entity.kind == InitializedEntity::Kind::Return)
         return context.ill_formed(at, "dcl.init",
                                   "no viable conversion from returned value of "
                                   "type '{}' to function return type '{}'",
                                   initializer.type(), destination);
-    if (initializer.type().as_class())
+    /* /17.6.2: direct-initialization calls a constructor */
+    if (direct && !of_reference && destination.as_class() && !*entity.cast)
+        return context.ill_formed(
+            at, "over.match.viable",
+            "no matching constructor for initialization of '{}'",
+            destination.unqualified());
+    if (of_class)
         return context.ill_formed(at, "dcl.init",
                                   "no viable conversion from '{}' to '{}'",
                                   initializer.type(), destination);
@@ -1747,6 +1759,7 @@ InitializationRules::temporary_bound(Type referred, Expression initializer,
                                   "an {} of type '{}'",
                                   referred, category, initializer.type());
     }
+    Restore<bool> binds(of_reference, true);
     if (referred.as_function_type() || referred.as_array())
         return no_conversion(referred, initializer);
     /* 5.4.1: "The result of the call to the conversion function, as described

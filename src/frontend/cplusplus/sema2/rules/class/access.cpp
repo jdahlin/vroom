@@ -209,9 +209,15 @@ bool AccessRules::within_member_or_friend(Optional<Scope> from, Class n) const
             return true;
         /* (an instantiation's local class is in its template's scope, but
            the function is the specialization's) */
-        if (auto f = local_in(*s);
-            f && (befriends(context, n, *f) ||
+        auto f = local_in(*s);
+        if (f && (befriends(context, n, *f) ||
                   within_member_or_friend(f->scope(), n)))
+            return true;
+        /* ([class.friend]/7: a friend's, of the class that defines it) */
+        Optional<Class> defined_by;
+        if (f)
+            defined_by = defining_instance(*f);
+        if (defined_by && within_member_or_friend(defined_by->members(), n))
             return true;
     }
     return false;

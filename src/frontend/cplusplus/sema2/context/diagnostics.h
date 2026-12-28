@@ -470,10 +470,8 @@ class Diagnostics : public SourceReader
             out.append("~");
         append_name(out, name);
     }
-    void append_argument(DiagnosticText &out, Declaration d) const
-    {
-        append_qualified_name(out, d);
-    }
+    /* (clang names a specialization with its arguments) */
+    void append_argument(DiagnosticText &out, Declaration d) const;
     void append_argument(DiagnosticText &out, common::Int128 value) const
     {
         out.append_integer(value, '\0');

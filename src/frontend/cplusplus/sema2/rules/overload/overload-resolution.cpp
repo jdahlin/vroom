@@ -3,6 +3,7 @@
  * [over.match.viable] viable functions, [over.ics.scs] the conversion
  * sequences the subset has, [over.match.best] the best viable function.
  */
+#include "../basic/written-type.h"
 #include "overload-resolution.h"
 #include "../basic/main-function.h"
 #include "../class/access.h"
@@ -461,8 +462,10 @@ Failed OverloadResolution::none_viable(const char *message,
     else if (name.is_constructor() && !candidates.empty() &&
              candidates[0].function.object_class())
         operator_failed = context.ill_formed(
-            at, "over.match.viable", message,
-            Type::of_class(*candidates[0].function.object_class()));
+            at, "over.match.viable",
+            "no matching constructor for initialization of {}",
+            WrittenType(context, *candidates[0].function.object_class())
+                .text());
     else
         operator_failed =
             context.ill_formed(at, "over.match.viable", message, name);
@@ -640,10 +643,19 @@ Failed OverloadResolution::deleted_chosen(Function chosen,
         return failed;
     }
     if (chosen.is_constructor()) {
-        Failed failed = context.ill_formed(
-            at, "dcl.fct.def.delete", "call to deleted constructor of '{}'{}",
-            Type::of_class(*chosen.object_class()),
-            context.deleted_text(chosen));
+        Class of = *chosen.object_class();
+        const auto &object_made = context.initialized;
+        Failed failed{Failure::Diagnosed};
+        if (object_made && object_made->cast_from && object_made->class_ == of)
+            failed = context.ill_formed(
+                at, "expr.static.cast",
+                "{} from '{}' to '{}' uses deleted function{}",
+                object_made->cast, *object_made->cast_from, Type::of_class(of),
+                context.deleted_text(chosen));
+        else
+            failed = context.ill_formed(
+                at, "dcl.fct.def.delete", "call to deleted constructor of {}{}",
+                WrittenType(context, of).text(), context.deleted_text(chosen));
         context.note(chosen.where(),
                      "'{}' has been explicitly marked deleted here", name);
         return failed;
@@ -682,6 +694,15 @@ Failed OverloadResolution::deleted_chosen(Function chosen,
     Failed failed = *stated;
     context.note(chosen.where(),
                  "candidate function has been explicitly deleted");
+    /* (clang reports the use of the function too) */
+    if (called_object && !operator_form) {
+        context.ill_formed(at, "dcl.fct.def.delete",
+                           "attempt to use a deleted function{}",
+                           context.deleted_text(chosen));
+        context.note(chosen.where(),
+                     "'{}' has been explicitly marked deleted here", name);
+        return failed;
+    }
     for (uint32_t row = 0; row < attempt.size(); row++) {
         Candidate c = candidate_at(attempt, row);
         bool converts = !c.disabled && (attempt.sequences.empty() ||
@@ -850,6 +871,12 @@ Analysed<Optional<Function>> OverloadResolution::best_operator(Attempt &attempt)
     /* [impl.sema2]: what a defaulted member is was refused */
     if (chosen.is_refused())
         return context.refused_quietly();
+    /* ([impl.clang]: an operator template is warned of, then its
+       specialization) */
+    if (auto pattern = chosen.instantiated_from();
+        operator_form && chosen.specialization() && pattern)
+        if (Checked usable = available(context, at, *pattern); !usable)
+            return usable.failure();
     if (Checked usable = available(context, at, chosen); !usable)
         return usable.failure();
     if (chosen.is_main())
@@ -1129,7 +1156,7 @@ Analysed<Optional<Function>> OverloadResolution::choose(Attempt &attempt)
        of the operands) */
     /* ([ext:gnu_attributes]: nor one that may be disabled) */
     if (viable_count == 1 && !attempt.ranked && !operator_form && !of_guides &&
-        (!object || candidates.size() == 1) &&
+        (!object || (candidates.size() == 1 && !any_refused)) &&
         !EnableIfRules::has_conditions(candidate_at(attempt, 0).function)) {
         Function only = candidate_at(attempt, 0).function;
         uint32_t before = explicit_object(only);

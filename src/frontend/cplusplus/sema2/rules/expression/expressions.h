@@ -254,6 +254,8 @@ class ExpressionRules
        `end` */
     /* [lex.ext] (literal.cpp) */
     Analysed<Expression> user_defined_literal(SyntaxElement token);
+    Analysed<Type> literal_type(SyntaxElement token, std::string_view before,
+                                bool of_character);
     Analysed<Optional<TemplateArgument>>
     string_argument(SyntaxElement token, const LookupResult &found,
                     Expression literal);
@@ -930,7 +932,7 @@ class ExpressionRules
     Analysed<Expression> array_cast(Location at, Type to, Expression operand,
                                     WrittenCast kinds);
     Analysed<Expression> cast_from_class(Location at, Type to,
-                                         Expression operand);
+                                         Expression operand, WrittenCast kinds);
     Analysed<Expression> null_pointer_cast(Location at, Type to,
                                            Expression value, WrittenCast kinds);
     Analysed<Expression> scalar_cast(Location at, Type to, Expression operand,

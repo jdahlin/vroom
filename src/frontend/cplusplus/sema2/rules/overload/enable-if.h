@@ -62,6 +62,7 @@ class EnableIfRules
     Analysed<EnableIf> parsed(SyntaxElement arguments, bool sees_parameters,
                               Optional<Scope> parameters, bool diagnosing,
                               Optional<Type> object = none_value);
+    bool is_null(Expression argument);
     void null_arguments(Location at, Function f,
                         const ScratchFrame<Expression> &arguments);
     Checked judged(Location at, Function f,

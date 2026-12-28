@@ -63,10 +63,50 @@ Failed invalid_type(Context &context, Location at, const char *subclause,
                                   "because it has no members",
                                   context.bound_type(why.type));
     case Invalidity::Cause::NoTypeNamed:
+        if (auto c = context.bound_type(why.type).as_class();
+            c && is_undefined_specialization(*c))
+            return incomplete_variable_type(context, at, Type::of_class(*c));
         return context.ill_formed(at, "temp.res", "no type named '{}' in '{}'",
                                   why.name, context.bound_type(why.type));
+    case Invalidity::Cause::PackIndex:
+        return context.ill_formed(at, "ext:clang_pack_indexing",
+                                  "invalid index {} for pack '{}' of size {}",
+                                  why.index, why.name, why.count);
+    case Invalidity::Cause::BuiltinPackIndex:
+        return context.ill_formed(at, "ext:clang_builtin_templates",
+                                  "a parameter pack may not be accessed at an "
+                                  "out of bounds index");
+    case Invalidity::Cause::NegativeLength:
+        return context.ill_formed(at, "ext:clang_builtin_templates",
+                                  "integer sequences must have non-negative "
+                                  "sequence length");
+    case Invalidity::Cause::TooManyElements:
+        return context.ill_formed(
+            at, "dcl.array", "array is too large ({} elements)",
+            GroupedInteger{static_cast<common::Int128>(why.count)});
+    case Invalidity::Cause::NotStructural:
+        if (Checked allowed = TemplateRules(context).structural(
+                context.bound_type(why.type), at);
+            !allowed)
+            return allowed.failure();
+        break;
+    case Invalidity::Cause::UnderlyingIncomplete:
+        return context.ill_formed(at, "meta.trans.other",
+                                  "cannot determine underlying type of "
+                                  "incomplete enumeration type '{}'",
+                                  context.bound_type(why.type));
+    case Invalidity::Cause::ReferenceToVoid:
+        return context.ill_formed(at, "dcl.ref",
+                                  "cannot form a reference to '{}'",
+                                  context.bound_type(why.type));
     }
     return context.ill_formed(at, subclause, "{}", otherwise);
+}
+
+bool is_undefined_specialization(Declaration d)
+{
+    auto c = d.as_class();
+    return c && c->specialization() && !c->is_pattern() && !c->is_defined();
 }
 
 Failed incomplete_variable_type(Context &context, Location at, Type type)
@@ -264,9 +304,11 @@ Substituted<Type> Substitution::type_anew(Type pattern)
             if (!value)
                 return value.failure();
             /* [dcl.array]/1: "its value shall be greater than zero" */
-            if (!*value || (**value == ConstantValue{} && !empty_arrays) ||
-                !context.array_fits(**item, (**value).bits()))
+            if (!*value || (**value == ConstantValue{} && !empty_arrays))
                 return unexplained();
+            if (!context.array_fits(**item, (**value).bits()))
+                return invalid({.cause = Invalidity::Cause::TooManyElements,
+                                .count = (**value).low});
             return made(context.array_of(**item, (**value).low));
         }
         if (array->is_variable()) {
@@ -377,8 +419,10 @@ Substituted<Type> Substitution::type_anew(Type pattern)
         auto referred = type(reference->referred());
         if (!referred)
             return referred.failure();
-        if (!*referred || (*referred)->is_void() ||
-            of_object_function(**referred))
+        if (*referred && (*referred)->is_void())
+            return invalid({.cause = Invalidity::Cause::ReferenceToVoid,
+                            .type = (*referred)->unqualified().stored()});
+        if (!*referred || of_object_function(**referred))
             return unexplained();
         /* [dcl.ref]/6: reference collapsing */
         return made(context.reference_to(**referred, reference->is_lvalue()));
@@ -424,7 +468,13 @@ Substituted<Type> Substitution::type_anew(Type pattern)
         auto transformed = TypeTransformationRules(context).transformed(
             point, transformation->which, **operand);
         /* (a refusal is no substitution failure) */
-        if (!transformed && !transformed.unsupported() && trap.sprung())
+        bool refused = !transformed && !transformed.unsupported();
+        if (refused && trap.sprung() && (*operand)->is_enumeration() &&
+            transformation->which == TypeTransformation::UnderlyingType &&
+            !(*operand)->is_complete())
+            return invalid({.cause = Invalidity::Cause::UnderlyingIncomplete,
+                            .type = (*operand)->stored()});
+        if (refused && trap.sprung())
             return unexplained();
         if (!transformed)
             return transformed.failure();
@@ -483,9 +533,12 @@ Substituted<Type> Substitution::pack_indexed_type(Type written, CvQualifiers cv)
     UnexpandedPacks named;
     unexpanded_packs(context, pattern, named);
     Diagnostics::Trap trap(context);
+    past_pack = none_value;
     auto chosen = pack_element(named, context.expression(written.pack_index()));
     /* ([temp.deduct]/8: an index past the pack's end makes the type
        invalid) */
+    if (!chosen && !chosen.unsupported() && past_pack)
+        return invalid(*past_pack);
     if (!chosen && !chosen.unsupported() &&
         (trap.sprung() || (partial && mixed)))
         return unexplained();
@@ -922,12 +975,13 @@ Substitution::template_type(Template of, ScratchFrame<TemplateArgument> &given)
         return made(Specializations(context).written(of, given.span()));
     if (auto builtin = context.builtin_template_of(of)) {
         Diagnostics::Trap trap(context);
+        context.invalidity = {};
         auto applied = TemplateRules(context).builtin_template_type(
             *builtin, of, given, point);
         if (!applied && applied.failure().why == Failure::Diagnosed &&
             trap.sprung()) {
             trap.answered();
-            return unexplained();
+            return Optional<Type>();
         }
         if (!applied)
             return applied.failure();

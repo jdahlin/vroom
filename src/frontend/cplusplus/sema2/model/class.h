@@ -231,6 +231,8 @@ class Class : public Declaration
     /* whether a member-declaration failed: a name not found in the class may
        be its (no second error then) */
     bool has_lost_members() const;
+    /* [class.conv.fct]: whether it declares one itself */
+    bool has_conversion_function() const;
     /* ... or declared not all it says: what was computed of the class may
        differ from the program's */
     bool has_failed_member() const;

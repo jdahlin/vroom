@@ -1627,7 +1627,9 @@ void Context::add_parameter(FunctionParameters &list, Parameter parameter)
                            .written_by_alias = parameter.written_by_alias,
                            .adjustment = parameter.adjustment,
                            .explicit_object = parameter.explicit_object,
+                           .lifetimebound = parameter.lifetimebound,
                            .null_argument = parameter.null_argument};
+    list.lifetimebound = list.lifetimebound || record.lifetimebound;
     list.null_arguments =
         list.null_arguments || record.null_argument != NullArgument::Unsaid;
     if (parameter.default_argument)
@@ -2407,12 +2409,12 @@ void Context::forget_definition(Variable variable)
     storage.variables[d.detail.variable_record()].initializer = none_value;
 }
 
-void Context::define_outside(Variable variable, bool initialized)
+void Context::define_outside(Variable variable, bool has_initializer)
 {
     auto &record = storage.variables[storage.declarations[variable.index()]
                                          .detail.variable_record()];
     record.defined_outside = true;
-    record.initialized_outside = initialized;
+    record.initialized_outside = has_initializer;
 }
 
 void Context::declare_inline(Variable variable, bool inline_)

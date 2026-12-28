@@ -1652,6 +1652,8 @@ Checked ExpressionRules::consider_found(
             return candidate.failure();
         if (*candidate)
             resolution.consider(**candidate, it.entry().using_introduction());
+        else
+            resolution.refused_template();
     }
     return done;
 }
@@ -2181,10 +2183,14 @@ Analysed<bool> ExpressionRules::pass_arguments(
     const ScratchFrame<ConversionSequence> &chosen, uint32_t first,
     ScratchFrame<Expression> *converted, Optional<Function> called)
 {
+    bool of_member = called && called->object_class() &&
+                     !called->specialization() && !called->is_constructor() &&
+                     !called->name().is_operator();
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Argument,
                   .written = callee,
-                  .place = place});
+                  .place = place,
+                  .of_member = of_member});
     uint32_t at = 0;
     /* a refused initialization says nothing of the others'; a diagnosed one
        makes the function not viable, reported once ([over.match.viable]/4) */

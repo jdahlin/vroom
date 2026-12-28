@@ -4,9 +4,9 @@ sema2-coroutine-template.cpp:61:5: error: return statement not allowed in corout
    61 |     return {};
       |     ^
 sema2-coroutine-template.cpp:60:5: note: function is a coroutine due to use of 'co_return' here
-sema2-coroutine-template.cpp:73:45: error: no matching function for call [over.match.viable]
+sema2-coroutine-template.cpp:73:55: error: cannot initialize a parameter of type 'int' with an rvalue of type 'const char *' [dcl.init]
    73 |     auto generic = [](auto value) -> task { co_return value; };
-      |                                             ^
+      |                                                       ^
    74 |     generic(1);
    75 |     generic("");
       |            - in instantiation of function template specialization '(lambda at sema2-coroutine-template.cpp:73:20)::operator()<const char *>' requested here

@@ -263,6 +263,12 @@ bool InitializationRules::list_awaits_instantiation(Type destination,
             by_conversion = by_conversion ||
                             ExpressionRules(context).converts_at_instantiation(
                                 clause.type(), destination);
+    /* (`return {};` of the current instantiation's reference, which clang
+       leaves to the instantiation as it names the class) */
+    if (auto reference = destination.as_reference())
+        if (auto referred = reference->referred().as_class();
+            referred && Declaration(*referred).is_pattern())
+            return true;
     return destination.is_dependent() || by_conversion ||
            list.is_type_dependent() ||
            (later && Declaration(*later).is_pattern() &&

@@ -194,6 +194,9 @@ struct ParameterRecord {
     bool written_by_alias = false;
     ParameterAdjustment adjustment = ParameterAdjustment::None;
     bool explicit_object = false;
+    /* [impl.clang] lifetimebound: what the call returns refers to its
+       argument */
+    bool lifetimebound = false;
     NullArgument null_argument = NullArgument::Unsaid;
 };
 

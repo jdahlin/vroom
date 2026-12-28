@@ -174,7 +174,12 @@ Analysed<Type> BuiltinSignatures::bit_function()
     if (builtin.id == BuiltinId::Bswapg && of->is_integral() &&
         is_bit_int(of->fundamental_type())) {
         uint32_t width = context.width(of->representation());
-        if (width != 1 && width != 8 && width % 16)
+        bool swaps = width == 1 || width == 8 || width % 16 == 0;
+        /* (clang does not ask of a template's: said unless an error, a
+           failed static assertion before it, has been) */
+        if (!swaps && context.instantiation_depth && context.errors())
+            return Failed{Failure::Diagnosed};
+        if (!swaps)
             return context.ill_formed(
                 place, "ext:clang_bit_int",
                 "_BitInt type '{}' ({} bits) must be a multiple of 16 bits "

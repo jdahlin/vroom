@@ -876,6 +876,14 @@ void Diagnostics::append_qualified_name(DiagnosticText &out,
     append_conversion_type(out, d);
 }
 
+void Diagnostics::append_argument(DiagnosticText &out, Declaration d) const
+{
+    append_qualified_name(out, d);
+    auto c = d.as_class();
+    if (auto made = c ? c->specialization() : none_value)
+        append_template_arguments(out, *made);
+}
+
 void Diagnostics::append_unnamed(DiagnosticText &out, Declaration d) const
 {
     const char *kind = "enum";

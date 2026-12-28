@@ -34,7 +34,7 @@ cxx_vtable_signing_and_memcmp.cpp:19:31: error: 'clang::ptrauth_vtable_pointer' 
 cxx_vtable_signing_and_memcmp.cpp:20:27: error: cannot set vtable pointer authentication on monomorphic type 'C1' [ext:clang_ptrauth_vtable_pointer]
    20 | template <class T> struct V(process_independent, address_discrimination, type_discrimination) C1 { };
       |                           ^
-cxx_vtable_signing_and_memcmp.cpp:20:27: error: cannot set vtable pointer authentication on monomorphic type 'C1' [ext:clang_ptrauth_vtable_pointer]
+cxx_vtable_signing_and_memcmp.cpp:20:27: error: cannot set vtable pointer authentication on monomorphic type 'C1<int>' [ext:clang_ptrauth_vtable_pointer]
    20 | template <class T> struct V(process_independent, address_discrimination, type_discrimination) C1 { };
       |                           ^
    21 | C1<int> c1;

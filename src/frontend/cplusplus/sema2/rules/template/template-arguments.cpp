@@ -220,8 +220,12 @@ TemplateRules::parameter_type(Template of, uint32_t i,
     Diagnostics::Trap trap(context);
     Checked allowed = structural(**made, at);
     if (!allowed && allowed.failure().why == Failure::Diagnosed &&
-        trap.sprung())
+        trap.sprung()) {
+        context.invalidity =
+            Invalidity{.cause = Invalidity::Cause::NotStructural,
+                       .type = (**made).stored()};
         return Optional<Type>();
+    }
     if (!allowed)
         return allowed.failure();
     return made;
@@ -888,9 +892,11 @@ Checked TemplateArgumentRules::template_argument(
         BoundsCollector bounds(context);
         if (member)
             type = *member;
-        else if (argument.is_token())
+        else if (argument.is_token()) {
+            Restore<SyntaxElement> whole(context.within.type_argument,
+                                         argument);
             type = rules.simple_type_specifier(argument);
-        else
+        } else
             type = rules.type_id(argument);
         if (!type)
             return type.failure();

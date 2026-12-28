@@ -398,6 +398,30 @@ EnableIfRules::unsatisfied(Location at, Function f,
     return first_unmet(f, {given.data(), given.size()});
 }
 
+/* [impl.clang]: whether the pointer `argument` is a constant that is null,
+   one read from a const variable of such an initializer too */
+bool EnableIfRules::is_null(Expression argument)
+{
+    for (;;) {
+        Diagnostics::Trap quiet(context);
+        auto value = InitializationRules(context).constant_value(argument);
+        quiet.answered();
+        if (value && *value)
+            return **value == ConstantValue{};
+        Expression read = written_expression(argument);
+        if (read.kind() != ExpressionKind::Name)
+            return false;
+        auto variable = read.named().as_variable();
+        if (!variable || !variable->type().as_pointer() ||
+            !variable->type().is_const() || variable->type().is_volatile())
+            return false;
+        auto initializer = variable->initializer();
+        if (!initializer || initializer->is_value_dependent())
+            return false;
+        argument = *initializer;
+    }
+}
+
 /* [ext:gnu_attributes], [ext:clang_nullability]: a null argument of a
    parameter that shall have none, of a call that is evaluated: warned of
    at the argument, for an attribute that names none at the call's ) or the
@@ -417,13 +441,7 @@ void EnableIfRules::null_arguments(Location at, Function f,
             !argument.type().as_pointer() || argument.is_type_dependent() ||
             argument.is_value_dependent())
             continue;
-        bool null = false;
-        {
-            Diagnostics::Trap quiet(context);
-            auto value = InitializationRules(context).constant_value(argument);
-            quiet.answered();
-            null = value && *value && **value == ConstantValue{};
-        }
+        bool null = is_null(argument);
         Location place = beginning(argument);
         if (parameter.null_argument == NullArgument::Every) {
             place = at;

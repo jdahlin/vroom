@@ -96,6 +96,52 @@ bool SourceReader::in_macro_body(Location at) const
     return tokens.in_macro_body(at.token);
 }
 
+Name SourceReader::indexed_pack_name(Location index)
+{
+    TokenIndex at = index.token;
+    while (at.index() > 2 && !tokens.spells(at, "["))
+        at = at - 1;
+    return name(SyntaxElement::from_token(at - 2));
+}
+
+bool SourceReader::reads_as_declaration(Location name) const
+{
+    Location start = qualified_start(name);
+    if (start == name || !start.token.index())
+        return false;
+    TokenIndex before = start.token - 1;
+    if (!tokens.spells(before, ";") && !tokens.spells(before, "{") &&
+        !tokens.spells(before, "}"))
+        return false;
+    TokenIndex at = name.token + 1;
+    bool enclosed = tokens.spells(at, "(");
+    if (enclosed)
+        at++;
+    bool pointer = tokens.spells(at, "*") || tokens.spells(at, "&");
+    if (pointer)
+        at++;
+    if (!enclosed && !pointer)
+        return false;
+    /* (a declarator-id may be qualified) */
+    if (tokens.spells(at, "::"))
+        at++;
+    while (SyntaxElement::from_token(at).is_identifier() &&
+           tokens.spells(at + 1, "::"))
+        at = at + 2;
+    if (!SyntaxElement::from_token(at).is_identifier())
+        return false;
+    at++;
+    if (enclosed && tokens.spells(at, "["))
+        at = list_end(Location(at)).token;
+    if (enclosed && !tokens.spells(at, ")"))
+        return false;
+    if (enclosed)
+        at++;
+    return tokens.spells(at, ";") || tokens.spells(at, ",") ||
+           tokens.spells(at, "=") || tokens.spells(at, "(") ||
+           tokens.spells(at, "[") || tokens.spells(at, "{");
+}
+
 Location SourceReader::qualified_start(Location name) const
 {
     Location start = name;
@@ -567,6 +613,112 @@ void SourceReader::tokens_spelled(SyntaxRef written, common::Buffer *out) const
 {
     for (TokenIndex at = written.first_token(); at < written.end_token(); at++)
         tokens.spelling(at, out);
+}
+
+static bool is_word_character(char c)
+{
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+           (c >= '0' && c <= '9') || c == '_';
+}
+
+/* one of a declaration's specifiers that is no part of its type's name, as
+   clang names the type in an error */
+static bool is_plain_specifier(TokenStream &tokens, TokenIndex t)
+{
+    static constexpr std::array words{"static",    "inline",       "extern",
+                                      "constinit", "thread_local", "struct",
+                                      "class",     "union"};
+    for (const char *word : words)
+        if (tokens.spells(t, word))
+            return true;
+    return false;
+}
+
+/* one more token of a type, spaced as clang prints a type; false when the
+   type is not named by what is written */
+static bool append_type_token(TokenStream &tokens, TokenIndex t,
+                              DiagnosticText &out)
+{
+    if (tokens.spells(t, "auto") || tokens.spells(t, "decltype") ||
+        tokens.spells(t, "typename") || tokens.spells(t, "[") ||
+        tokens.spells(t, "operator"))
+        return false;
+    if (out.empty() && is_plain_specifier(tokens, t))
+        return true;
+    /* ([dcl.constexpr]/7: a constexpr object is const) */
+    if (tokens.spells(t, "constexpr") || tokens.spells(t, "const")) {
+        if (out.empty())
+            out.append("const");
+        return !strcmp(out.text(), "const");
+    }
+    OwnedBuffer spelling;
+    size_t length = tokens.spelling(t, spelling.get());
+    std::string_view text(spelling->p, length);
+    if (text.empty())
+        return false;
+    char last = out.last();
+    bool after_name = is_word_character(last) || last == '>';
+    if (last == ',' ||
+        (is_word_character(last) && is_word_character(text.front())) ||
+        (after_name &&
+         (text == "*" || text == "&" || text == "&&" || text == "(")))
+        out.append(" ");
+    out.append(text.data(), text.size());
+    return true;
+}
+
+bool SourceReader::written_type_before(Location id, DiagnosticText &out)
+{
+    TokenIndex first = id.token;
+    uint32_t open = 0;
+    while (first.index()) {
+        TokenIndex before = first - 1;
+        bool opens = tokens.spells(before, "(");
+        if (tokens.spells(before, ")"))
+            open++;
+        else if (open)
+            open -= static_cast<uint32_t>(opens);
+        else if (opens || tokens.spells(before, ";") ||
+                 tokens.spells(before, "{") || tokens.spells(before, "}") ||
+                 tokens.spells(before, ":"))
+            break;
+        first = before;
+    }
+    for (TokenIndex t = first; t < id.token; t++)
+        if (!append_type_token(tokens, t, out))
+            return false;
+    char last = out.last();
+    return is_word_character(last) || last == '>';
+}
+
+bool SourceReader::written_type_from(Location first, DiagnosticText &out)
+{
+    TokenIndex t = first.token;
+    bool allocated = tokens.spells(t, "new");
+    if (allocated)
+        t++;
+    /* (a new-placement) */
+    if (allocated && tokens.spells(t, "("))
+        t = list_end(Location(t + 1)).token + 1;
+    int angles = 0;
+    for (;; t++) {
+        if (!angles &&
+            (tokens.spells(t, "(") || tokens.spells(t, "{") ||
+             (allocated && (tokens.spells(t, ";") || tokens.spells(t, ",") ||
+                            tokens.spells(t, ")") || tokens.spells(t, "}")))))
+            return !out.empty();
+        if (tokens.spells(t, "<"))
+            angles++;
+        else if (tokens.spells(t, ">"))
+            angles--;
+        else if (tokens.spells(t, ">>"))
+            angles -= 2;
+        else if (tokens.spells(t, ";") || tokens.spells(t, "}"))
+            return false;
+        /* (no T(...) after all; the end of the file is spelled as nothing) */
+        if (angles < 0 || !append_type_token(tokens, t, out))
+            return false;
+    }
 }
 
 bool SourceReader::spells(SyntaxElement identifier, const char *text)

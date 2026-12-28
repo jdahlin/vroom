@@ -117,11 +117,29 @@ struct Invalidity {
         /* `type` before :: is no class */
         NoMembers,
         /* no type `name` in the class `type` */
-        NoTypeNamed
+        NoTypeNamed,
+        /* [dcl.ref]/1: to `type`, cv void */
+        ReferenceToVoid,
+        /* [meta.trans.other]: of the enumeration `type`, incomplete */
+        UnderlyingIncomplete,
+        /* [temp.param]/6: `type`, of a non-type template parameter, is not
+           structural */
+        NotStructural,
+        /* [ext:clang_pack_indexing]: `index` past the end of the pack
+           `name`, of `count` elements */
+        PackIndex,
+        /* [ext:clang_builtin_templates]: __type_pack_element's */
+        BuiltinPackIndex,
+        /* ... __make_integer_seq's length, negative */
+        NegativeLength,
+        /* [dcl.array]: an array of `count` elements */
+        TooManyElements
     };
     Cause cause = Cause::Unknown;
     StoredType type{};
     Name name = Name(0);
+    uint64_t count = 0;
+    uint64_t index = 0;
 };
 
 /* where in an expression or an initializer analysis is, and what that says
@@ -159,6 +177,9 @@ struct OperandState {
     /* [dcl.fct.default]/9: the function parameter scope whose default
        argument is being analysed, in which no parameter is evaluated */
     Optional<Scope> default_argument_of;
+    /* [temp.arg]/2: an identifier that is a whole template-argument, which
+           clang reports as an expression when it names nothing */
+    SyntaxElement type_argument;
     /* [class.mem]/10, [expr.prim.this]/2: the class whose default member
        initializer is being analysed, where `this` is of it */
     Optional<Class> initializer_class;
@@ -1401,6 +1422,18 @@ class Context : public Diagnostics
     /* [temp.deduct]/8: why the last type a substitution found invalid is
        (invalid_type) */
     Invalidity invalidity;
+    /* [impl.clang]: the object of class type being initialized, where its
+       type is written: before the declarator-id `at`, or from there on (a
+       T(...)'s); for WrittenType alone.  Of a cast: how clang's errors name
+       it, and the type cast from */
+    struct Initialized {
+        Class class_;
+        Location at;
+        bool declared = false;
+        const char *cast = "";
+        Optional<Type> cast_from;
+    };
+    Optional<Initialized> initialized;
     /* [dcl.attr.deprecated]/4: the uses of deprecated entities in the
        declaration being analysed, warned of at its end unless it is
        deprecated itself (DeprecatedUses) */
@@ -1644,7 +1677,7 @@ class Context : public Diagnostics
         get_record(of).lost_members = true;
     }
     /* [temp.static]/1: outside its class template */
-    void define_outside(Variable variable, bool initialized);
+    void define_outside(Variable variable, bool has_initializer);
     /* [dcl.pre]/11: a variable declared before (extern), defined */
     void define_variable(Variable variable, Location at, bool inline_);
     /* [dcl.inline]/5: declared inline by a later declaration;

@@ -64,6 +64,9 @@ compile_behavior(const CplusplusCompileOptions *o, const cc::Options *co)
        double, as clang's target info has them */
     b.plain_char_is_signed = !co->unsigned_char;
     b.exceptions = !co->no_exceptions;
+    /* (-verify compares with clang, which analyses every template) */
+    b.check_uninstantiated_templates =
+        o->search && o->search->verify_prefix_count;
     b.builtin_memcpy = cc::builtin_is_enabled(co, "memcpy", 6);
     b.builtin_alloca = o->gnu && cc::builtin_is_enabled(co, "alloca", 6);
     if (co->target == pp::PpDarwin) {

@@ -4,12 +4,12 @@ sema2-coroutine-recovery.cpp:40:18: error: no member named 'initial_suspend' in 
 sema2-coroutine-recovery.cpp:42:5: error: no member named 'yield_value' in 'no_initial' [expr.yield]
    42 |     co_yield 0;
       |     ^
-sema2-coroutine-recovery.cpp:50:16: error: no viable conversion from 'int' to 'made<plain>' [dcl.init]
+sema2-coroutine-recovery.cpp:50:16: error: no viable conversion from returned value of type 'int' to function return type 'made<plain>' [dcl.init]
    50 |         return 0;
       |                ^
-sema2-coroutine-recovery.cpp:51:5: error: no matching function for call [over.match.viable]
+sema2-coroutine-recovery.cpp:51:15: error: cannot initialize a parameter of type 'int' with an lvalue of type 'const char[1]' [dcl.init]
    51 |     co_return "";
-      |     ^
+      |               ^
 sema2-coroutine-recovery.cpp:50:9: error: return statement not allowed in coroutine; did you mean 'co_return'? [stmt.return.coroutine]
    50 |         return 0;
       |         ^

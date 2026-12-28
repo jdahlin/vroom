@@ -1,4 +1,4 @@
-sema2-access-through-this-dependent.cpp:25:19: error: cannot cast 'ThroughHidden' to its private base class 'Base' [class.access.base]
+sema2-access-through-this-dependent.cpp:25:19: error: cannot cast 'ThroughHidden<Base>' to its private base class 'Base' [class.access.base]
    25 |         return T::open;
       |                   ^
 sema2-access-through-this-dependent.cpp:13:17: note: constrained by private inheritance here

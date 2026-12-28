@@ -454,6 +454,8 @@ InitializationRules::aggregate_class(Class c, ListCursor &cursor, bool elided)
     if (c.key() == ClassKey::Union)
         return aggregate_union(c, cursor, elided);
     Location at = cursor.list.where();
+    Restore<Optional<Context::Initialized>> written_as(
+        context.initialized, initialized_as(c, entity_place(cursor.list)));
     ScratchFrame<Declaration> elements(context.scratch);
     class_elements(c, &elements);
     /* (clang's words) */
@@ -563,7 +565,8 @@ InitializationRules::aggregate_class(Class c, ListCursor &cursor, bool elided)
     /* /7: "An initializer-list is ill-formed if the number of
        initializer-clauses exceeds the number of elements of the
        aggregate." (clang's words) */
-    if (!elided && !cursor.done() && c.lacks_subobject())
+    if (!elided && !cursor.done() &&
+        (c.lacks_subobject() || c.has_lost_members()))
         return Failed{Failure::Diagnosed};
     if (!elided && !cursor.done())
         return context.ill_formed(cursor.clause().where(), "dcl.init.aggr",

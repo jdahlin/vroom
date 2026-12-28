@@ -1,4 +1,4 @@
-sema2-friend-template-of-class-parameters.cpp:27:17: error: 'value' is a private member of 'Helper' [class.access]
+sema2-friend-template-of-class-parameters.cpp:27:17: error: 'value' is a private member of 'Helper<Shared>' [class.access]
    27 |     return from.value;
       |                 ^
   ...

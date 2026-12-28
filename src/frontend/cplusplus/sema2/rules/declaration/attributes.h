@@ -166,6 +166,9 @@ struct AttributeEffects {
     bool nonnull_pointer = false;
     /* ... on a function: Function::mark_nonnull's */
     uint64_t nonnull = 0;
+    /* lifetimebound: a parameter's, or in a function's type its implicit
+       object parameter's */
+    bool lifetimebound = false;
     /* cleanup(f)'s f */
     SyntaxElement cleanup;
     /* msvc::constexpr's name, and the declaration's constexpr or consteval,

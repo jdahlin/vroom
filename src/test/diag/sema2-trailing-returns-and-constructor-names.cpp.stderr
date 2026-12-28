@@ -109,6 +109,9 @@ sema2-trailing-returns-and-constructor-names.cpp:106:6: error: function with ded
 sema2-trailing-returns-and-constructor-names.cpp:110:58: error: member reference type 'n27::B' is not a pointer; did you mean to use '.'? [expr.ref]
   110 | struct C; struct B {}; struct A { A(B (*)()); }; A a(B ()->C);
       |                                                          ^
+sema2-trailing-returns-and-constructor-names.cpp:110:60: error: no member named 'C' in 'n27::B' [expr.ref]
+  110 | struct C; struct B {}; struct A { A(B (*)()); }; A a(B ()->C);
+      |                                                            ^
 sema2-trailing-returns-and-constructor-names.cpp:118:15: error: declaration with trailing return type must be the only declaration in its group [dcl.spec.auto]
   118 | int f(); auto (*fp)() -> int = f, i = 0;
       |               ^
@@ -224,7 +227,7 @@ sema2-trailing-returns-and-constructor-names.cpp:328:37: error: type 'int' canno
   328 | template <class T> struct A { using X = typename T::X; }; template <class T> auto g(typename A<T>::X) -> typename T::X; template <class T> void g(...) { } void h() { g<int>(0); }
       |                                     ^                                                                                                                                 - while substituting explicitly-specified template arguments into function template 'g'
 sema2-trailing-returns-and-constructor-names.cpp:328:167: note: while substituting explicitly-specified template arguments into function template 'g'
-sema2-trailing-returns-and-constructor-names.cpp:332:88: error: call to deleted constructor of 'n82::B' [dcl.fct.def.delete]
+sema2-trailing-returns-and-constructor-names.cpp:332:88: error: call to deleted constructor of 'B' [dcl.fct.def.delete]
   332 | struct A {}; struct B { B(const A&) = delete; B(const B&) = delete; operator A(); }; B b({});
       |                         -                                                              ^
       |                         |
@@ -409,4 +412,4 @@ sema2-trailing-returns-and-constructor-names.cpp:460:156: error: 'auto' not allo
 sema2-trailing-returns-and-constructor-names.cpp:460:185: warning: variadic 'friend' declarations are a C++2c extension [-Wc++26-extensions]
   460 | struct I { friend A..., B; friend int x, A; friend A, void f(); friend enum Q, A; friend A, struct Z {}; int friend, A; friend; static friend A, B; friend auto, A; friend decltype(1), A; };
       |                                                                                                                                                                                         ^
-34 warnings and 97 errors generated.
+34 warnings and 98 errors generated.

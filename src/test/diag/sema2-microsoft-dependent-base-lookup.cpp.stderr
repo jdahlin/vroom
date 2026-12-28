@@ -19,7 +19,7 @@ sema2-microsoft-dependent-base-lookup.cpp:31:9: warning: use of undeclared ident
 sema2-microsoft-dependent-base-lookup.cpp:31:31: warning: use of undeclared identifier 'Absent'; unqualified lookup into dependent bases of class template 'Derived' is a Microsoft extension [-Wmicrosoft-template]
    31 |         Absent *pointer = new Absent;
       |                               ^
-sema2-microsoft-dependent-base-lookup.cpp:42:5: error: a type-name that names nothing declared [basic.lookup.unqual]
+sema2-microsoft-dependent-base-lookup.cpp:42:5: error: unknown type name 'Unknown' [basic.lookup.unqual]
    42 |     Unknown unknown; /* outside a function only a known type is found */
       |     ^
 sema2-microsoft-dependent-base-lookup.cpp:19:9: warning: use of member 'taken' found via unqualified lookup into dependent bases of class templates is a Microsoft extension [-Wmicrosoft-template]

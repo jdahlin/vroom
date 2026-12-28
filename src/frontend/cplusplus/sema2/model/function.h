@@ -74,6 +74,9 @@ struct Parameter {
     /* P0847R7 (C++23's [dcl.fct]/6): `this T self`, the first of a member
        function's */
     bool explicit_object = false;
+    /* [impl.clang] lifetimebound: what the call returns refers to its
+       argument */
+    bool lifetimebound = false;
     NullArgument null_argument = NullArgument::Unsaid;
 
     static uint8_t object_size_code(uint32_t type, bool dynamic)
@@ -175,6 +178,9 @@ struct FunctionParameters {
     bool trailing_return = false;
     /* one of them has a Parameter::null_argument */
     bool null_arguments = false;
+    /* ... is lifetimebound, and so is the implicit object parameter */
+    bool lifetimebound = false;
+    bool object_lifetimebound = false;
     /* its constant-expression, when it could not be evaluated there */
     Optional<ExceptionSpecificationIndex> exception;
     /* the first of its enable_if attributes */
@@ -207,6 +213,7 @@ struct FunctionParameters {
         diagnoses = other.diagnoses;
         object_cv = other.object_cv;
         object_ref = other.object_ref;
+        object_lifetimebound = other.object_lifetimebound;
         convention = other.convention;
         scope = other.scope;
     }

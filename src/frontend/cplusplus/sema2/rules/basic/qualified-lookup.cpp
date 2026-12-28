@@ -847,6 +847,10 @@ Failed not_found_in(Context &context, SyntaxElement id, QualifiedRegion region,
                     const char *what)
 {
     Name name = context.name(id);
+    /* ([stmt.ambig]/1: what could be a declaration is one) */
+    if (std::string_view(what) == "member" &&
+        context.reads_as_declaration(context.location(id)))
+        what = "type";
     Optional<Declaration> owner = region.owner();
     if (!owner)
         return context.ill_formed(id, "basic.lookup.qual",
@@ -859,6 +863,9 @@ Failed not_found_in(Context &context, SyntaxElement id, QualifiedRegion region,
     /* (one its instantiation did not make, which was reported) */
     if (auto c = owner->as_class(); c && c->has_lost_members())
         return Failed{Failure::Diagnosed};
+    if (is_undefined_specialization(*owner))
+        return incomplete_variable_type(context, context.location(id),
+                                        Type::of_class(*owner->as_class()));
     /* [class.copy.assign]/2: the implicitly-declared one */
     if (region.kind() == QualifiedRegion::Kind::Class &&
         name == Name::operator_of(PreprocessingOpOrPunc::Equal))

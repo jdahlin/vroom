@@ -66,6 +66,8 @@ struct InitializedEntity {
     const char *cast = "";
     /* an aggregate's element made from a parenthesized list's */
     bool subobject = false;
+    /* of an Argument: the function called is a member */
+    bool of_member = false;
 };
 
 /* [dcl.init.aggr]: the clauses of a BracedList given to an aggregate's
@@ -114,6 +116,24 @@ class InitializationRules
         if (entity.written)
             return context.location(entity.written);
         return entity.place.value_or(initializer.where());
+    }
+    /* what Context::initialized is while the entity, of class `c`, is
+       initialized at `at` */
+    Optional<Context::Initialized> initialized_as(Class c, Location at) const
+    {
+        /* (a subobject's initialization is the whole object's: not the type
+           that was written) */
+        if (context.initialized && context.initialized->at == at)
+            return context.initialized;
+        /* (without an identifier, no declaration has it) */
+        if (entity.kind == InitializedEntity::Kind::Variable && !entity.written)
+            return none_value;
+        bool declared = entity.kind == InitializedEntity::Kind::Variable;
+        if (!declared && entity.kind != InitializedEntity::Kind::Temporary &&
+            entity.kind != InitializedEntity::Kind::Allocated)
+            return none_value;
+        return Context::Initialized{
+            .class_ = c, .at = at, .declared = declared};
     }
     /* [stmt.return]/2: the result of type `returns`, initialized from a
        return statement's operand */
@@ -350,6 +370,9 @@ class InitializationRules
     /* [dcl.init]/16: direct-initialization, which an explicit conversion
        function converts for too ([class.conv.fct]/2) */
     bool direct = false;
+    /* [dcl.init.ref]/5.4: what is initialized is the temporary a reference
+       binds, which a conversion makes */
+    bool of_reference = false;
     /* [dcl.init.ref]/5.4: what is initialized is a reference's temporary */
     bool reference_temporary = false;
     /* [over.match.ctor]/1: copy-initialization, for which "the candidate
@@ -540,6 +563,7 @@ class InitializationRules
        initializer to the destination type, diagnosed as clang does */
     [[gnu::cold, gnu::noinline]] Failed
     incompatible_assignment(Type destination, Expression initializer);
+    [[gnu::cold, gnu::noinline]] Failed explicit_chosen(Location at);
     [[gnu::cold, gnu::noinline]] Failed no_conversion(Type destination,
                                                       Expression initializer);
     [[gnu::cold, gnu::noinline]] void

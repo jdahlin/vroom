@@ -225,6 +225,46 @@ Optional<Function> library_function(const Context &context, Expression e)
     return none_value;
 }
 
+/* [impl.clang]: the attribute clang gives a C library function (one with C
+   language linkage, or its __builtin_ form): const, or pure for what reads the
+   locale or a string */
+UseAdvice::Purity library_purity(const Context &context, Function f)
+{
+    static constexpr auto constant = std::to_array<std::string_view>(
+        {"fabs", "ceil", "floor", "trunc", "round", "roundeven", "rint",
+         "nearbyint", "cbrt", "copysign", "fmax", "fmin", "fmaximum_num",
+         "fminimum_num"});
+    static constexpr auto constant_as_named =
+        std::to_array<std::string_view>({"abs", "labs", "llabs", "fma"});
+    static constexpr auto pure = std::to_array<std::string_view>(
+        {"isalnum", "isalpha", "isblank", "iscntrl", "isdigit", "isgraph",
+         "islower", "isprint", "ispunct", "isspace", "isupper", "isxdigit",
+         "tolower", "toupper", "nan"});
+    if (!f.name().is_identifier() || !f.has_c_language_linkage())
+        return UseAdvice::Purity::Unsaid;
+    size_t length = 0;
+    const char *spelled = context.spelling(f.name(), &length);
+    std::string_view name(spelled, length);
+    constexpr std::string_view builtin = "__builtin_";
+    if (name.starts_with(builtin))
+        name.remove_prefix(builtin.size());
+    for (std::string_view each : constant_as_named)
+        if (name == each)
+            return UseAdvice::Purity::Const;
+    for (std::string_view each : pure)
+        if (name == each)
+            return UseAdvice::Purity::Pure;
+    for (std::string_view each : constant) {
+        if (!name.starts_with(each))
+            continue;
+        std::string_view suffix = name;
+        suffix.remove_prefix(each.size());
+        if (suffix.empty() || suffix == "f" || suffix == "l")
+            return UseAdvice::Purity::Const;
+    }
+    return UseAdvice::Purity::Unsaid;
+}
+
 /* a call or an object made that an attribute asks to use; whether it was one */
 bool warned_ignored(Context &context, Expression e, Location at)
 {
@@ -241,6 +281,8 @@ bool warned_ignored(Context &context, Expression e, Location at)
         advice.purity = UseAdvice::Purity::Const;
     } else if (function) {
         advice = function->use_advice();
+        if (advice.purity == UseAdvice::Purity::Unsaid)
+            advice.purity = library_purity(context, *function);
     }
     if (advised(advice)) {
         if (made)

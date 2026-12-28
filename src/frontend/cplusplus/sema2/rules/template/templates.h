@@ -1011,6 +1011,9 @@ Failed invalid_type(Context &context, Location at, const char *subclause,
 /* the error of a variable at `at` of incomplete type `type`, in clang's words */
 Failed incomplete_variable_type(Context &context, Location at, Type type);
 
+/* whether `d` is a specialization of a class template that has no definition */
+bool is_undefined_specialization(Declaration d);
+
 /* [temp.inst]: one instantiation's substitution of `arguments` for the
    parameters of a template of `depth` (an outer template's are kept) */
 class Substitution
@@ -1074,6 +1077,7 @@ class Substitution
        whose constrained aliases' checks are made first
        (Context::initializer_check) */
     Analysed<Expression> initializer(Expression pattern);
+    Checked implied_types_valid(Statement pattern, Expression held);
     /* ... a property named left unread (an operand written or
        subscripted) */
     Analysed<Expression> place(Expression pattern);
@@ -1116,6 +1120,8 @@ class Substitution
        nothing, `mixed` set, instead of being refused */
     bool partial = false;
     bool mixed = false;
+    /* pack_element(): the index was past the pack's end */
+    Optional<Invalidity> past_pack;
     /* the member alias template whose type is substituted: the names in it
        are its class's own ([class.access]/4) */
     Optional<Declaration> member_alias;

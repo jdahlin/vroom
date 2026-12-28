@@ -44,7 +44,6 @@ static bool declares_nothing_after(StatementKind kind)
     case StatementKind::Switch:
     case StatementKind::Try:
     case StatementKind::Assembly:
-    case StatementKind::StaticAssert:
         return true;
     default:
         return false;
@@ -284,16 +283,11 @@ Analysed<Statement> Substitution::statement(Statement pattern)
                 failed.add(checked.failure());
             if (!one) {
                 failed.add(one.failure());
-                /* (what a declaration's implied check found invalid is
-                   used below it: nothing more is reported) */
-                bool implied = s.kind() == StatementKind::StaticAssert &&
-                               !s.assertion_written() &&
-                               one.failure().why == Failure::Diagnosed;
                 bool declared = declares_nothing_after(s.kind()) ||
                                 (s.kind() == StatementKind::Declaration &&
                                  only_initializers &&
                                  one.failure().why == Failure::Diagnosed);
-                if (implied || !declared)
+                if (!declared)
                     break;
                 continue;
             }
@@ -633,12 +627,15 @@ Analysed<Statement> Substitution::statement(Statement pattern)
         if (condition && condition->is_value_dependent())
             return new (context)
                 StaticAssertNode(at, *condition, pattern.assertion_written());
-        Checked held = done;
-        if (condition)
-            held = StaticAssertRules(context).instantiated_assertion(
-                pattern.assertion_written(), *condition, at);
-        else
-            held = condition.failure();
+        /* (clang goes on past a condition that is false, not past an invalid
+           one, nor what a declaration's implied check found invalid, which is
+           used below it) */
+        if (!condition)
+            return condition.failure();
+        if (Checked valid = implied_types_valid(pattern, *condition); !valid)
+            return valid.failure();
+        Checked held = StaticAssertRules(context).instantiated_assertion(
+            pattern.assertion_written(), *condition, at);
         /* (one written that failed: as in StatementRules::statement()) */
         if (!held && (!pattern.assertion_written() || context.is_trapping() ||
                       held.failure().why != Failure::Diagnosed))
@@ -647,6 +644,36 @@ Analysed<Statement> Substitution::statement(Statement pattern)
     }
     }
     return context.not_yet(at, "temp.inst", "this statement instantiated");
+}
+
+/* [temp.res]/8 of the types a statement of the template names (ImpliedChecks),
+   which `held`, their check's value, says are not all valid: the first that is
+   not is told of (what follows is often made of it, as a pointer to it is) */
+Checked Substitution::implied_types_valid(Statement pattern, Expression held)
+{
+    Expression asserted = pattern.assertion();
+    if (pattern.assertion_written() || context.is_trapping() ||
+        asserted.kind() != ExpressionKind::Requires)
+        return done;
+    auto valid = InitializationRules(context).constant_value(held);
+    if (!valid)
+        return valid.failure();
+    if (*valid && !(**valid == ConstantValue{}))
+        return done;
+    for (Expression requirement : asserted.operands()) {
+        if (requirement.requirement_kind() != RequirementKind::Type)
+            continue;
+        ScratchFrame<Type> types(context.scratch);
+        auto made =
+            expand_parameter(requirement.requirement_type(), types, false);
+        if (!made)
+            return made.failure();
+        if (!*made)
+            return invalid_type(context, requirement.where(), "temp.names",
+                                "constraints not satisfied for an alias "
+                                "template named here");
+    }
+    return done;
 }
 
 Analysed<Expression> Substitution::initializer(Expression pattern)

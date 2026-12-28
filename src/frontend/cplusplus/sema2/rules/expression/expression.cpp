@@ -597,6 +597,12 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
             return checked.failure();
     auto variable = found.first()->as_variable();
     if (variable) {
+        /* [impl.clang]: a variable of a class that was not instantiated
+           whole, which was reported, is invalid, and its uses are silent */
+        if (auto c = variable->type().element_type().as_class();
+            c && c->specialization() && c->has_lost_members() &&
+            !context.is_trapping())
+            return Failed{Failure::Diagnosed};
         /* [dcl.fct.default]/9: "A parameter shall not appear as a
            potentially-evaluated expression in a default argument." */
         if (context.within.default_argument_of && !context.within.unevaluated &&

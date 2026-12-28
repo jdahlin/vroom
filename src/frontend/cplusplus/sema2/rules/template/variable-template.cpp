@@ -291,6 +291,12 @@ Checked VariableTemplateRules::variable_template(
                 context,
                 {.requests = static_cast<uint16_t>(SymbolRequest::Imported)});
         pattern->add_advice(context, meaning.effects.symbol.advice);
+        SymbolAttributes asked;
+        asked.no_specializations = meaning.effects.symbol.no_specializations;
+        asked.no_specializations_message =
+            meaning.effects.symbol.no_specializations_message;
+        if (asked.no_specializations)
+            pattern->add_symbol_attributes(context, asked);
         declared->set_pattern(context, *pattern);
         if (pattern->has_internal_linkage())
             declared->mark_internal(context);

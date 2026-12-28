@@ -165,6 +165,59 @@ ExpressionRules::string_argument(SyntaxElement token, const LookupResult &found,
     return Optional<TemplateArgument>(*argument);
 }
 
+/* [lex.fcon]: whether the characters of a numeric literal have a period or an
+   exponent */
+static bool is_floating(std::string_view digits)
+{
+    std::string_view exponent = "eE.";
+    if (digits.size() > 1 && (digits[1] == 'x' || digits[1] == 'X'))
+        exponent = "pP.";
+    return digits.find_first_of(exponent) != std::string_view::npos;
+}
+
+/* [lex.ext]/3 to /6: the type of the first argument the call a
+   user-defined-literal is would have, `before` its ud-suffix */
+Analysed<Type> ExpressionRules::literal_type(SyntaxElement token,
+                                             std::string_view before,
+                                             bool of_character)
+{
+    if (before[0] == '.' || (before[0] >= '0' && before[0] <= '9')) {
+        if (is_floating(before))
+            return Type::fundamental(FundamentalType::LongDouble);
+        return Type::fundamental(FundamentalType::UnsignedLongLongInt);
+    }
+    if (of_character)
+        return context.integer_literal_type(token);
+    auto literal = string_literal(token);
+    if (!literal)
+        return literal.failure();
+    return context.pointer_to(literal->type().as_array()->element());
+}
+
+/* clang's words for a user-defined-literal no operator takes, `argument` its
+   first argument's type */
+static Failed no_literal_operator(Context &context, SyntaxElement token,
+                                  Name name, bool numeric, Type argument)
+{
+    if (numeric)
+        return context.ill_formed(
+            token, "lex.ext",
+            "no matching literal operator for call to '{}' with argument of "
+            "type '{}' or 'const char *', and no matching literal operator "
+            "template",
+            name, argument);
+    if (argument.as_pointer())
+        return context.ill_formed(
+            token, "lex.ext",
+            "no matching literal operator for call to '{}' with arguments of "
+            "types '{}' and '{}', and no matching literal operator template",
+            name, argument, Type::fundamental(context.size_type()));
+    return context.ill_formed(token, "lex.ext",
+                              "no matching literal operator for call to '{}' "
+                              "with argument of type '{}'",
+                              name, argument);
+}
+
 /*
  * [lex.ext]/2: "A user-defined-literal is treated as a call to a literal
  * operator or literal operator template ([over.literal]).  To determine the
@@ -209,9 +262,12 @@ Analysed<Expression> ExpressionRules::user_defined_literal(SyntaxElement token)
         bool floating = context.integer_literal_type(token).is_floating_point();
         return imaginary_literal(token, floating);
     }
-    if (found->empty())
-        return context.ill_formed(token, "lex.ext",
-                                  "no literal operator for this suffix");
+    if (found->empty()) {
+        auto argument = literal_type(token, before, of_character);
+        if (!argument)
+            return argument.failure();
+        return no_literal_operator(context, token, name, numeric, *argument);
+    }
     ScratchFrame<Expression> arguments(context.scratch);
     ScratchFrame<SyntaxElement> written(context.scratch);
     OwnedArray<TemplateArgument> characters;
@@ -223,11 +279,7 @@ Analysed<Expression> ExpressionRules::user_defined_literal(SyntaxElement token)
             if (c != '\'')
                 common::buffer_append(digits.get(), &c, 1);
         std::string_view n(digits.data(), digits.size());
-        bool hex = n.size() > 1 && (n[1] == 'x' || n[1] == 'X');
-        std::string_view exponent = "eE.";
-        if (hex)
-            exponent = "pP.";
-        bool floating = n.find_first_of(exponent) != std::string_view::npos;
+        bool floating = is_floating(n);
         /* /3, /4: the cooked operator, else a raw one or a template's */
         Type text_type =
             context.pointer_to(Type::fundamental(FundamentalType::Char)
@@ -272,18 +324,15 @@ Analysed<Expression> ExpressionRules::user_defined_literal(SyntaxElement token)
             substituted = CheckedSpan<const TemplateArgument>{
                 characters.data(), characters.size()};
         } else {
-            return context.ill_formed(token, "lex.ext",
-                                      "no literal operator takes this "
-                                      "literal");
+            return no_literal_operator(context, token, name, true, cooked);
         }
     } else if (of_character) {
         auto value = integral_literal(token, LiteralCategory::Character);
         if (!value)
             return value;
         if (!takes(context, *found, value->type()))
-            return context.ill_formed(token, "lex.ext",
-                                      "no literal operator takes this "
-                                      "character's type");
+            return no_literal_operator(context, token, name, false,
+                                       value->type());
         arguments.append(*value);
     } else {
         /* /5: operator "" X<str>(), else operator "" X(str, len) */

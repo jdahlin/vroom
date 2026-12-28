@@ -39,6 +39,18 @@ bool names_reference(const Context &context, Expression object)
     return variable && variable->type().as_reference();
 }
 
+/* whether `c` or a base is without members its instantiation did not make,
+   which was reported */
+static bool may_lack_members(Class c)
+{
+    if (c.has_lost_members())
+        return true;
+    for (BaseClass base : c.bases())
+        if (may_lack_members(base.base))
+            return true;
+    return false;
+}
+
 /* [impl.sema2]: `name` was refused as a member of `c` or of a base */
 static Optional<uint32_t> refused_member(const Context &context, Class c,
                                          Name name)
@@ -147,6 +159,8 @@ Checked ExpressionRules::names_member_template(SyntaxElement id, Class c)
     if (member->found.empty()) {
         if (auto origin = refused_member(context, c, name))
             return context.refused_quietly(*origin);
+        if (may_lack_members(c))
+            return Failed{Failure::Diagnosed};
         return context.ill_formed(id, "expr.ref",
                                   "no member named '{}' in '{}'", name,
                                   Type::of_class(c));
@@ -364,12 +378,20 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(
             of && of->is_pattern() &&
             (!type.is_complete() || of->dependent_base_count()))
             return dependent;
-        if (type.as_class())
-            return context.ill_formed(
+        if (type.as_class()) {
+            Failed failed = context.ill_formed(
                 op, "expr.ref",
                 "member reference type '{}' is not a pointer; did you mean "
                 "to use '.'?",
                 type);
+            if (context.is_trapping())
+                return failed;
+            /* (clang goes on as if it were written) */
+            arrow = false;
+            arrow_object = none_value;
+        }
+    }
+    if (arrow) {
         auto pointer = InitializationRules(context).pointer_value(object);
         if (!pointer)
             return pointer.failure();
@@ -496,7 +518,14 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(
        id-expression does not find a member" */
     if ((found.empty() && class_->dependent_base_count()) || found.base_using())
         return dependent;
-    if (found.empty() && class_->has_lost_members())
+    /* [temp.dep.expr]/3: of "a variable declared with a type that contains a
+       placeholder type where the initializer is type-dependent", type-dependent
+       and not of the current instantiation */
+    if (found.empty() && object.kind() == ExpressionKind::Name)
+        if (auto variable = object.named().as_variable();
+            variable && variable->declared_type().has_placeholder())
+            return dependent;
+    if (found.empty() && may_lack_members(*class_))
         return Failed{Failure::Diagnosed};
     /* [impl.clang]: a local class of a template is dependent */
     if (found.empty() && Declaration(*class_).scope().is_block() &&

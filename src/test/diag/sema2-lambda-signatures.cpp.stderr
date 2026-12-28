@@ -1,4 +1,4 @@
-sema2-lambda-signatures.cpp:5:43: error: no member 'J' in 'n1::P'; it has not yet been instantiated [temp.inst]
+sema2-lambda-signatures.cpp:5:43: error: no member 'J' in 'n1::P<int>'; it has not yet been instantiated [temp.inst]
     5 | template <class T> struct P { static auto f() { return J; } static constexpr auto r = f; static constexpr int J = sizeof(T); };
       |                                           ^                                                                   - not-yet-instantiated member is declared here
     6 | template struct P<int>;

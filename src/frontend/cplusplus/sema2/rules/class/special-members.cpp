@@ -505,6 +505,14 @@ SpecialMemberRules::must_initialize(Location at, Class of,
         return failed;
     }
     case Reason::NoDefaultConstructor:
+        if (missing.class_->default_constructor_is_implicit()) {
+            failed = context.ill_formed(
+                at, "class.default.ctor",
+                "call to implicitly-deleted default constructor of '{}'",
+                Type::of_class(*missing.class_));
+            deleted_default_constructor_because(*missing.class_);
+            return failed;
+        }
         if (s.base) {
             failed = context.ill_formed(
                 at, "class.base.init",

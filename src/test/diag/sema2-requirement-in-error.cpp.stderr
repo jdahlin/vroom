@@ -1,4 +1,4 @@
-sema2-requirement-in-error.cpp:5:23: error: a type-name that names nothing declared [basic.lookup.unqual]
+sema2-requirement-in-error.cpp:5:23: error: unknown type name 'unknown' [basic.lookup.unqual]
     5 | template <typename T> unknown variable;
       |                       ^
 sema2-requirement-in-error.cpp:9:19: error: static assertion failed [dcl.pre]

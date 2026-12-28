@@ -1327,6 +1327,9 @@ Checked BaseClassRules::add_base_class(Class derived,
         return made.failure();
     if (!base->is_defined() || base->lacks_subobject())
         derived.mark_lacking(context);
+    if (is_undefined_specialization(*base))
+        return incomplete_variable_type(context, context.location(named_at),
+                                        Type::of_class(*base));
     if (!base->is_defined())
         return context.ill_formed(named_at, "class.derived",
                                   "base class has incomplete type");

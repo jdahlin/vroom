@@ -1193,10 +1193,13 @@ TemplateRules::named_parameters(Function used, ParameterList definition,
     for (Parameter written : definition) {
         uint32_t count = counts[i++];
         for (uint32_t k = 0; k < count; k++) {
-            context.add_parameter(named, {.type = (*made).type,
-                                          .where = written.where,
-                                          .name = written.name,
-                                          .object_size = (*made).object_size});
+            context.add_parameter(named,
+                                  {.type = (*made).type,
+                                   .where = written.where,
+                                   .name = written.name,
+                                   .object_size = (*made).object_size,
+                                   .lifetimebound = (*made).lifetimebound,
+                                   .null_argument = (*made).null_argument});
             ++made;
         }
     }
@@ -1570,7 +1573,7 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
                         InitializationRules(context).subobjects_outlive(
                             of, with_values, values.span(), used.where());
                     !outlived)
-                    return outlived;
+                    failed.add(outlived.failure());
             if (Checked bound = SourceLocationRules(context).bind_constructor(
                     used, used.where());
                 !bound)
@@ -2439,6 +2442,10 @@ Checked TemplateRules::instantiate_base(Substitution &substitution,
         }
         if (Checked complete_base = complete(*base); !complete_base) {
             failed.add(complete_base.failure());
+            continue;
+        }
+        if (is_undefined_specialization(*base)) {
+            failed.add(incomplete_variable_type(context, where, type));
             continue;
         }
         if (!base->is_defined()) {

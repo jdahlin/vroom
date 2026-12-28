@@ -173,7 +173,9 @@ void ExpressionPrinter::literal(Expression e)
     Type type = e.type();
     FundamentalType which = type.representation();
     ConstantValue value = e.value();
-    if (type.fundamental_type() == FundamentalType::StdNullptrT) {
+    /* (a null pointer: an argument, converted) */
+    if (type.fundamental_type() == FundamentalType::StdNullptrT ||
+        type.as_pointer() || type.as_member_pointer()) {
         out.append("nullptr");
         return;
     }
@@ -520,11 +522,18 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
     /* [expr.sizeof], [expr.alignof]: clang's `sizeof a`, `sizeof (a)`,
        `sizeof(int *)` */
     case ExpressionKind::SizeOf: {
-        if (e.measures_alignment())
+        if (e.counts_pack())
+            out.append("sizeof...");
+        else if (e.measures_alignment())
             out.append("alignof");
         else
             out.append("sizeof");
-        if (auto operand = e.measured_operand()) {
+        auto operand = e.measured_operand();
+        if (e.counts_pack()) {
+            context.format(out, "({})", context.counted_pack_name(e.where()));
+            return;
+        }
+        if (operand) {
             out.append(" ");
             print(*operand);
             return;

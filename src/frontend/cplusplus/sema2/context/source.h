@@ -15,6 +15,7 @@
 #include <array>
 
 #include "frontend/c/os-log.h"
+#include "diagnostic-text.h"
 #include "../model/expression.h"
 #include "common/constant-arithmetic.h"
 #include "../model/constant-value.h"
@@ -203,6 +204,13 @@ class SourceReader
     SourceLocation source_location(Location at) const;
     /* [basic.pre]/4: the name an identifier is a use of */
     Name name(SyntaxElement identifier);
+    /* [expr.sizeof]/5: T, of the sizeof...(T) at `at` */
+    Name counted_pack_name(Location at)
+    {
+        return name(SyntaxElement::from_token(at.token + 3));
+    }
+    /* [ext:clang_pack_indexing]: T, of the T...[N] whose N is at `index` */
+    Name indexed_pack_name(Location index);
     /* ... the name spelled `spelled`: a declaration the compiler makes */
     Name name_of(const char *spelled);
     /* [over.literal]/1: the name of the literal operators of `suffix` */
@@ -264,6 +272,10 @@ class SourceReader
     /* [expr.prim.id.qual]: where the qualified-id starts whose last name is
        at `name` (`name`: of an unqualified one) */
     Location qualified_start(Location name) const;
+    /* [stmt.ambig]: the qualified name whose last is at `name` starts a
+       statement that would declare something of the type it named: N::a(b);
+       or N::a *b; */
+    bool reads_as_declaration(Location name) const;
     /* the ) or } that ends the list the token at `inside` is in */
     Location list_end(Location inside) const;
     /* TokenStream::invocation_end */
@@ -276,6 +288,13 @@ class SourceReader
     /* [ext:clang_predefined_names]: the names the preferred_name attributes
        of the translation unit give */
     CheckedSpan<const Name> preferred_names();
+    /* [impl.clang]: the type of what the declarator-id at `id` declares, as
+       written, into `out`; false when a declarator is around it, or no name
+       of a type is there (`auto`) */
+    bool written_type_before(Location id, DiagnosticText &out);
+    /* ... that of the T(...), T{...} or new-expression that starts at
+       `first` */
+    bool written_type_from(Location first, DiagnosticText &out);
     /* the identifier is spelled `text` */
     bool spells(SyntaxElement identifier, const char *text);
     /* [ext:clang_nullability]: _Nullable between the class-key `written`

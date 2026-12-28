@@ -2732,3 +2732,15 @@ Template:
 - **Fix and test**: `class_copy` completes the class before it asks.  The test returns 2 without it.
 - **Class**: a question about a class's members asked of an incomplete class, where "none" is an answer.
 - **Structure**: `is_plain` and its like answer for a complete class only, and fail on another.
+
+### 2026-12-28 A default member initializer in a nested class is not run
+- **Symptom**: the clang built by v++ failed an assertion in `DIExpressionCursor` on inputs with debug information: its two
+  iterators, null by their initializers, were never set.  Every level and target.
+- **Reduced**: `test/cxx/run/sema2-nested-default-member-initializer.cpp`; found by building compiler-rt with that clang.
+- **Root cause**: `A() = default` cleared the class's "default constructor is not trivial", which the initializer written before it
+  had set.  Analysing the initializer set it again, but in a nested class that is after the classes with an `A` in them are
+  complete, and they had copied the wrong answer.
+- **Why nothing caught it**: outside a nested class, or with the constructor written first, the answer is right.
+- **Fix and test**: `= default` and `= delete` keep what the initializers said.  The test does not compile without it.
+- **Class**: a fact recorded as one flag that several declarations write, so that it depends on their order.
+- **Structure**: a class's triviality is computed once, from its members, when the class is complete.

@@ -1882,6 +1882,9 @@ Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
             !checked)
             return checked.failure();
     }
+    if (effects)
+        list.object_lifetimebound =
+            std::exchange(effects->lifetimebound, false);
     list.object_cv = object_cv;
     list.object_ref = object_ref;
     if (SyntaxElement removed =
@@ -2419,6 +2422,7 @@ Checked DeclarationRules::parameter_attributes(WrittenParameter &p)
         p.made.null_argument = NullArgument::Qualified;
     if (p.taken.nonnull)
         p.made.null_argument = NullArgument::Named;
+    p.made.lifetimebound = p.taken.lifetimebound;
     /* [ext:gnu_attributes] the object's alignment, or of a pointer, its
        pointee's (Lowering::pointee_alignment) */
     if (auto pointer = p.made.type.as_pointer();

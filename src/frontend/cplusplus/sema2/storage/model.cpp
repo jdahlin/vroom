@@ -1413,6 +1413,7 @@ Parameter ParameterList::Iterator::operator*() const
                         .written_by_alias = stored.written_by_alias,
                         .adjustment = stored.adjustment,
                         .explicit_object = stored.explicit_object,
+                        .lifetimebound = stored.lifetimebound,
                         .null_argument = stored.null_argument};
     if (stored.default_argument)
         parameter.default_argument =
@@ -3148,6 +3149,14 @@ Optional<Name> Property::setter() const
 bool Class::has_failed_member() const
 {
     return record().member_failed;
+}
+
+bool Class::has_conversion_function() const
+{
+    for (Declaration member : members())
+        if (member.name().is_conversion())
+            return true;
+    return false;
 }
 
 bool Class::has_lost_members() const

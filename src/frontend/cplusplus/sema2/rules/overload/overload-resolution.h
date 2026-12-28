@@ -157,6 +157,11 @@ class OverloadResolution
     {
         return object;
     }
+    /* a template named beside the candidates gives none for the call */
+    void refused_template()
+    {
+        any_refused = true;
+    }
     bool has_candidates() const
     {
         return !candidates.empty();
@@ -322,6 +327,7 @@ class OverloadResolution
     bool converts_by_user = true;
     Optional<Expression> object;
     bool objectless = false;
+    bool any_refused = false;
     Optional<Location> closing;
     const ScratchFrame<SyntaxElement> *written_arguments = {};
     bool operator_form = false;

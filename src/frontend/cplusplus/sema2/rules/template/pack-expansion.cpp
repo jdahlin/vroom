@@ -411,10 +411,15 @@ Substitution::pack_element(const UnexpandedPacks &named, Expression written)
     if (!known)
         return chosen;
     uint64_t at = (**constant).low;
-    if (at >= expanding->count)
-        return context.ill_formed(point, "ext:clang_pack_indexing",
-                                  "invalid pack index: not less than the size "
-                                  "of the pack");
+    if (at >= expanding->count) {
+        past_pack =
+            Invalidity{.cause = Invalidity::Cause::PackIndex,
+                       .name = context.indexed_pack_name(written.where()),
+                       .count = expanding->count,
+                       .index = at};
+        context.invalidity = *past_pack;
+        return invalid_type(context, point, "ext:clang_pack_indexing", "");
+    }
     chosen.element = static_cast<uint32_t>(at);
     if (element_expands(named, *chosen.element))
         return context.not_yet(point, "ext:clang_pack_indexing",

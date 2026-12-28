@@ -253,7 +253,8 @@ Analysed<Expression> ExpressionRules::array_cast(Location at, Type to,
 
 /* [expr.static.cast]/4: by a conversion function ([class.conv.fct]) */
 Analysed<Expression> ExpressionRules::cast_from_class(Location at, Type to,
-                                                      Expression operand)
+                                                      Expression operand,
+                                                      WrittenCast kinds)
 {
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Temporary,
@@ -263,6 +264,11 @@ Analysed<Expression> ExpressionRules::cast_from_class(Location at, Type to,
     auto converted = initialization.converted_if_viable(to, operand);
     if (!converted)
         return converted.failure();
+    if (!*converted && operand.type().as_class()->has_conversion_function())
+        return context.ill_formed(at, "expr.static.cast",
+                                  "no matching conversion for {} from '{}' to "
+                                  "'{}'",
+                                  cast_spelling(kinds), operand.type(), to);
     if (!*converted)
         return context.ill_formed(at, "expr.static.cast",
                                   "cannot convert '{}' to '{}' without a "
@@ -509,7 +515,7 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
     if (operand.type().as_class()) {
         if (!by_static)
             return no_cast(at, kinds, operand, to);
-        return cast_from_class(at, to, operand);
+        return cast_from_class(at, to, operand, kinds);
     }
     return scalar_cast(at, to, operand, kinds);
 }

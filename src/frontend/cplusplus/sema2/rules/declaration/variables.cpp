@@ -6,6 +6,7 @@
 #include "../template/unexpanded-packs.h"
 #include "../basic/linkage.h"
 #include "cleanup-attribute.h"
+#include "../initialization/dangling.h"
 #include "placeholder-deduction.h"
 #include "variables.h"
 #include "../class/abstract-classes.h"
@@ -552,8 +553,10 @@ VariableRules::deduced_variable(SyntaxElement id, Type type,
     specifiers.first_id = id;
     DeducedVariable known{.type = deduced->completed, .initial = *initial};
     /* [temp.dep.expr]/3: the variable of a type-dependent initializer is
-       deduced by each instantiation, from the initializer as it is */
-    if (known.type.is_dependent())
+       deduced by each instantiation, from the initializer as it is
+       (*this, of the current instantiation, too) */
+    auto class_ = known.type.as_class();
+    if (known.type.is_dependent() || (class_ && class_->is_pattern()))
         known.later = type;
     return known;
 }
@@ -1084,6 +1087,7 @@ Checked VariableRules::initialized_variable(const ObjectDeclaration &object,
     if (!variable.is_constexpr() && context.binary_count() != binaries)
         initialization.check_full_expression(*value);
     context.initialize_variable(variable, *value);
+    DanglingRules(context).initialized(variable, *value);
     return initialization.fold_static_member(variable, *value);
 }
 
