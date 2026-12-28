@@ -100,6 +100,8 @@ Result<Toolchain> toolchain_find(const ToolchainRequest &request, Files &files)
         linux_find(request, search, found);
         break;
     case System::Darwin:
+        darwin_find(request, search, found);
+        break;
     case System::Windows:
     case System::Wasi:
     case System::Emscripten:
@@ -246,7 +248,19 @@ Result<RuntimeInputs> toolchain_runtime(const Toolchain &toolchain,
         return result;
     }
     RuntimeList list(result.value, storage);
-    linux_runtime(toolchain, link, library, list);
+    switch (toolchain.target.system) {
+    case System::Linux:
+        linux_runtime(toolchain, link, library, list);
+        break;
+    case System::Darwin:
+        darwin_runtime(link, list);
+        break;
+    case System::Windows:
+    case System::Wasi:
+    case System::Emscripten:
+    case System::None:
+        break;
+    }
     return result;
 }
 

@@ -63,14 +63,16 @@ struct Machine {
 };
 
 Prepared prepare(vroom::Session &session, std::string_view command,
-                 std::string_view target)
+                 std::string_view target,
+                 common::VspanRange<const command::EnvironmentVariable>
+                     environment = {})
 {
     List<std::string_view> words;
     words_split(command, words);
     words.push_back("-resource-dir=/vroom");
     command::ParsedCommand parsed = command::parse(
         command::Dialect::Clang,
-        {.words = words, .directory = "/work", .default_target = target});
+        {.words = words, .environment = environment, .directory = "/work", .default_target = target});
     if (parsed.invocation())
         return session.prepare(std::move(*parsed.invocation()));
     Prepared failed;
@@ -158,14 +160,17 @@ void finds_what_clang_finds()
         const System &system = *expected.system;
         const Machine machine(system.files);
         vroom::Session session({.system = machine.source()});
+        vroom::Storage storage;
+        const std::string_view command = storage.text_join(
+            {expected.command, system.sysroot.empty() ? "" : " ",
+             system.sysroot});
         const Prepared prepared =
-            prepare(session, expected.command, system.target);
+            prepare(session, command, system.target);
         if (prepared.status != vroom::Status::Ok) {
             check(false, prepared.diagnostics.all()[0].message);
             continue;
         }
         const vroom::Plan &plan = prepared.value.plan;
-        vroom::Storage storage;
         const bool is_c = expected.command.contains(".c ") ||
                           expected.command.ends_with(".c");
         /* (the table has them for one C++ library; leaves_out_headers has the
@@ -355,6 +360,39 @@ void knows_c_libraries()
           "one that is neither is not taken for glibc's");
 }
 
+void finds_an_sdk()
+{
+    static constexpr std::string_view tools =
+        "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk";
+    static constexpr std::string_view target = "arm64-apple-macosx14.0";
+    const Machine machine(
+        "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/usr/include/a.h "
+        "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/usr/lib/a.tbd "
+        "/other.sdk/usr/include/a.h");
+    vroom::Session session({.system = machine.source()});
+    const Prepared usual = prepare(session, "clang x.c", target);
+    check(usual.value.toolchain->sysroot == tools &&
+              usual.value.plan.link->options.sysroot == tools &&
+              usual.value.plan.compiles[0].system_directories.size() == 1,
+          "the command line tools' SDK");
+    const command::EnvironmentVariable root = {.name = "SDKROOT",
+                                               .value = "/other.sdk"};
+    check(prepare(session, "clang -c x.c", target, {&root, &root + 1})
+                  .value.toolchain->sysroot == "/other.sdk",
+          "SDKROOT's");
+    const command::EnvironmentVariable gone = {.name = "SDKROOT",
+                                               .value = "/no.sdk"};
+    check(prepare(session, "clang -c x.c", target, {&gone, &gone + 1})
+                  .value.toolchain->sysroot == tools,
+          "a SDKROOT that is not there is no SDK");
+    vroom::Session empty({.system = {.disk = false}});
+    const Prepared none = prepare(empty, "clang x.c", target);
+    check(none.status == vroom::Status::Failed &&
+              none.diagnostics.all()[0].message.starts_with(
+                  "no macOS SDK was found; looked in /Library/"),
+          "none at all is said by the link");
+}
+
 /* ---- this machine ---- */
 
 const char *verdict_name(vroom::Verdict verdict)
@@ -430,5 +468,6 @@ int main(int argc, char **argv)
     says_where_it_looks();
     says_what_is_missing();
     knows_c_libraries();
+    finds_an_sdk();
     return failures != 0;
 }

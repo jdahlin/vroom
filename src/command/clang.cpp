@@ -236,6 +236,20 @@ static void machine_check(Reading &reading, std::string_view triple)
             "-fpatchable-function-entry";
 }
 
+/* what the environment says of where the target's system is */
+static void places_read(Reading &reading, const CommandLine &line)
+{
+    vroom::Storage &storage = reading.invocation.storage;
+    vroom::ToolchainRequest &toolchain = reading.toolchain();
+    for (const EnvironmentVariable &variable : line.environment) {
+        /* (clang ignores one that cannot be an SDK of its own) */
+        if (toolchain.target.system == vroom::System::Darwin &&
+            variable.name == "SDKROOT" && variable.value.starts_with('/') &&
+            variable.value != "/")
+            toolchain.sdk_directory = storage.text_copy(variable.value);
+    }
+}
+
 /* What both a command and a question to it follow from.  The triple */
 static std::string_view toolchain_finish(Reading &reading,
                                          const CommandLine &line)
@@ -256,6 +270,7 @@ static std::string_view toolchain_finish(Reading &reading,
         (!reading.question || *reading.question == Question::SearchDirectories))
         reading.report(Severity::Error, "err_target_unknown_triple",
                        {"unknown target triple '", triple, "'"});
+    places_read(reading, line);
     return triple;
 }
 
