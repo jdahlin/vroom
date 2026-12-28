@@ -463,6 +463,15 @@ void unimplemented_options()
     CHECK(run({LINUX, "-c", "-flto", "-Werror", "a.c"}) != 0);
     CHECK(run({LINUX, "-c", "-flto", "-Werror",
                "-Wno-unused-command-line-argument", "a.c"}) == 0);
+    /* -Qunused-arguments is clang's way to have none of them, errors neither */
+    for (const char *error : {"-Wall", "-Werror", "-Werror=unused-command-line-argument"}) {
+        CHECK(run({LINUX, "-c", error, "-Qunused-arguments", "-flto", "-fsanitize=address,bounds", "a.c"}) == 0);
+        CHECK(!contains("messages", "warning"));
+    }
+    CHECK(run({LINUX, "-c", "-Werror=unused-command-line-argument", "-flto", "a.c"}) != 0);
+    /* C++ has no tentative definitions */
+    CHECK(run({LINUX, "-c", "-Werror", "-fcommon", "a.c"}) != 0);
+    CHECK(run({LINUX, "-x", "c++", "-c", "-Werror", "-fcommon", "a.c"}) == 0);
     /* what vcc does not know, or what changes nothing one can see, is silent */
     CHECK(run({LINUX, "-c", "-funroll-loops", "-fno-plt", "-fnot-an-option",
                "-fpatchable-function-entry=2", "a.c"}) == 0);
@@ -471,6 +480,47 @@ void unimplemented_options()
                "-mbranch-protection=standard", "a.c"}) == 0);
     CHECK(contains("messages",
                    "warning: -mbranch-protection=standard is not implemented"));
+}
+
+/* -static-pie is reported by the link step, by the same options.  The sysroot is empty: a link that goes on
+   says there is no GCC installation */
+void unimplemented_link_option()
+{
+    struct Case {
+        const char *first, *second;
+        const char *said; /* nullptr: nothing */
+        bool stops;
+    };
+    static const auto cases = std::to_array<Case>({
+        {"-O0", "-O0", "vcc: warning: -static-pie is not implemented yet", false},
+        {"-w", "-Werror", nullptr, false},
+        {"-Werror", "-Qunused-arguments", nullptr, false},
+        {"-Werror", "-Wno-unused-command-line-argument", nullptr, false},
+        {"-Werror", "-O0", "vcc: error: -static-pie is not implemented yet", true},
+        {"-Werror", "-Wno-error", "vcc: warning: -static-pie", false},
+        {"-Werror", "-Wno-error=unused-command-line-argument", "vcc: warning: -static-pie", false},
+        {"-O0", "-Werror=unused-command-line-argument", "vcc: error: -static-pie", true},
+    });
+    std::array<char, 4096> option{};
+
+    snprintf(option.data(), option.size(), "--sysroot=%s/empty", directory);
+    for (const Case &c : cases) {
+        std::array<const char *, 7> words = {"v++", LINUX, option.data(), "-static-pie", c.first, c.second, "a.o"};
+        std::array<char *, 8> argv{};
+
+        for (size_t i = 0; i < words.size(); i++)
+            argv[i] = const_cast<char *>(words[i]); // const_cast: the driver only reads its arguments
+        driver::Environment environment = {
+            .cwd = directory, .outfd = create_here("out"), .errfd = create_here("messages")};
+        CHECK(driver::linux_link_run(static_cast<int>(words.size()), argv.data(), &environment, no_linker, nullptr) !=
+              0);
+        port::file_close(environment.outfd);
+        port::file_close(environment.errfd);
+        CHECK(contains("messages", "-static-pie") == (c.said != nullptr));
+        if (c.said)
+            CHECK(contains("messages", c.said));
+        CHECK(contains("messages", "no GCC installation") != c.stops);
+    }
 }
 
 } // namespace
@@ -540,5 +590,6 @@ int main(int argc, char **argv)
     diagnostics_page();
     unchecked_bounds();
     unimplemented_options();
+    unimplemented_link_option();
     return check_failures != 0;
 }

@@ -8,6 +8,7 @@
 #include <string_view>
 
 #include "driver-internal.h"
+#include "port/fd.h"
 #include "diag/diag.h"
 #include "frontend/pp/pp.h"
 
@@ -16,7 +17,7 @@ namespace driver
 namespace
 {
 
-enum class Applies : uint8_t { Everywhere, Arm64 };
+enum class Applies : uint8_t { Everywhere, Arm64, C };
 
 struct UnimplementedOption {
     std::string_view spelling; /* alone, or with "=value" behind it */
@@ -88,7 +89,8 @@ constexpr auto options = std::to_array<UnimplementedOption>({
      .applies = Applies::Arm64},
     {.spelling = "-fcommon",
      .off = "-fno-common",
-     .instead = "tentative definitions are not common symbols"},
+     .instead = "tentative definitions are not common symbols",
+     .applies = Applies::C},
     {.spelling = "-gsplit-dwarf",
      .off = "-gno-split-dwarf",
      .instead = "the debug information stays in the object"},
@@ -213,11 +215,14 @@ VPRIV bool sanitizes_undefined(const Job *job)
 
 VPRIV void unimplemented_options_report(const Job *job, pp::Context *p)
 {
-    if (job->rust || job->syntax_only_given)
+    if (job->rust || job->syntax_only_given || job->unused_arguments_quiet)
         return;
     for (size_t i = 0; i < options.size(); i++) {
-        bool applies =
-            options[i].applies == Applies::Everywhere || !job->target_x64;
+        bool applies = true;
+        if (options[i].applies == Applies::Arm64)
+            applies = !job->target_x64;
+        else if (options[i].applies == Applies::C)
+            applies = !job->cxx; /* C++ has no tentative definitions */
         if (job->unimplemented_options[i] && applies)
             report(p, job->unimplemented_options[i], options[i].instead);
     }
@@ -232,6 +237,48 @@ VPRIV void unimplemented_options_report(const Job *job, pp::Context *p)
         report(p, option.data(),
                bounds ? "only array bounds are checked" : "nothing is checked");
     }
+}
+
+/* the same for an option of the link step, which has no diagnostics engine: what the command line makes of the
+   group, the last one given wins.  false: it is an error */
+VPRIV bool unimplemented_link_option_report(int argc, char **argv, int errfd,
+                                            const char *option,
+                                            const char *instead)
+{
+    bool on = true, all_errors = false;
+    int error = -1; /* of the group itself; -1: as all_errors */
+
+    for (int i = 1; i < argc; i++) {
+        std::string_view a = argv[i];
+        if (a == "-w" || a == "-Qunused-arguments")
+            return true;
+        if (a == "-Werror")
+            all_errors = true;
+        else if (a == "-Wno-error")
+            all_errors = false;
+        else if (a == "-Wunused-command-line-argument")
+            on = true;
+        else if (a == "-Wno-unused-command-line-argument")
+            on = false;
+        else if (a == "-Werror=unused-command-line-argument") {
+            on = true;
+            error = 1;
+        } else if (a == "-Wno-error=unused-command-line-argument")
+            error = 0;
+    }
+    if (!on)
+        return true;
+    bool is_error = error > 0 || (error < 0 && all_errors);
+    const char *severity = "warning", *promoted = "";
+    if (is_error) {
+        severity = "error";
+        promoted = "-Werror,";
+    }
+    dprintf(errfd,
+            "vcc: %s: %s is not implemented yet: %s "
+            "[%s-Wunused-command-line-argument]\n",
+            severity, option, instead, promoted);
+    return !is_error;
 }
 
 } // namespace driver

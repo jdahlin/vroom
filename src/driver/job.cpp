@@ -430,7 +430,7 @@ static int job_finite_loops(const driver::Job *job)
 static void warn_of_unchecked_bounds(const driver::Job *job, pp::Context *p)
 {
     if (!job->sanitize_array_bounds || job->rust || job->syntax_only_given ||
-        sanitizes_undefined(job))
+        job->unused_arguments_quiet || sanitizes_undefined(job))
         return;
     const char *missing = nullptr;
     if (!job->cxx)
