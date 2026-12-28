@@ -135,6 +135,11 @@ class Checker
 {
   public:
     /* the crate whose code is checked, or null */
+    /* what is checked now */
+    Location place() const
+    {
+        return reached;
+    }
     const Module *crate() const
     {
         if (!environment.module)

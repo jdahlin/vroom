@@ -479,6 +479,8 @@ class Program
     /* a type may have the trait by both impls */
     bool overlaps(Impl &a, Impl &b);
     bool are_of_same(Impl &a, Impl &b);
+    bool differ_in_binders(Impl &a, Impl &b);
+    void refuse_binder_twins(const Impl &i);
     bool may_overlap(Impl &a, Impl &b);
     bool is_knowable(const TraitRef &wanted) const;
     bool is_refused(const TraitRef &wanted)

@@ -754,6 +754,12 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
      same (by hand).  The crates' `cfg`s were taken from cargo's build, whose build
      scripts we do not run.  Not done: the unit tests of its own crates (`globset`,
      `grep-*`, `ignore`), arm64, and times against rustc's `-O`.
+  9. Impls for types that differ in a `for<'a>` only (`fn(&u8)` and
+     `fn(&'static u8)`, `dyn Fn(A)` and `dyn Fn(&A)`) do not overlap: the lint
+     `coherence_leak_check` says so, as rustc's (`Program::differ_in_binders`).
+     Open: a Type has no lifetimes, so where nothing but the `for<'a>` says which
+     of the two is meant, the use is refused as not supported; nor does
+     `TypeId::of` tell such types apart.
 
 ## Tests
 

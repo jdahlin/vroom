@@ -236,6 +236,33 @@ RegionType RegionTable::fixed(Type *t)
     return {.type = t, .regions = unit.pool.list(made)};
 }
 
+/* a lifetime that a binder of the one binds is one that the
+   binder at the same place of the other does, and always the same one */
+bool RegionTable::is_other_binder(const RegionType &a,
+                                  const RegionType &b) const
+{
+    if (a.regions.count != b.regions.count)
+        return false;
+    for (uint32_t i = 0; i < a.regions.count; i++) {
+        const uint32_t one = a.regions[i], other = b.regions[i];
+        for (uint32_t k = i + 1; k < a.regions.count; k++) {
+            /* (a T that is all of a `fn(&u8)` says nothing of its binder) */
+            if (!(a.regions[k] & b.regions[k] & bound_region))
+                continue;
+            if (is_bound_by(one, a.regions[k]) !=
+                is_bound_by(other, b.regions[k]))
+                return true;
+        }
+        if (!(one & other & bound_region))
+            continue;
+        for (uint32_t k = i + 1; k < a.regions.count; k++)
+            if ((a.regions[k] & b.regions[k] & bound_region) &&
+                (a.regions[k] == one) != (b.regions[k] == other))
+                return true;
+    }
+    return false;
+}
+
 RegionType RegionTable::instance(const RegionType &of)
 {
     if (known_as(of.regions[of.regions.count - 1]) & bound_region)

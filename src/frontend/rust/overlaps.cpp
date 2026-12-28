@@ -11,6 +11,7 @@ module;
 #include <array>
 #include <stddef.h>
 #include <stdint.h>
+#include <utility>
 
 module rust;
 
@@ -47,6 +48,53 @@ bool Program::are_of_same(Impl &a, Impl &b)
     types.undo(mark);
     coherent_in = nullptr;
     return both;
+}
+
+/* two impls of a trait that overlap as far as types go: whether what they are
+   for differs in a `for<'a>`, as `for<'a> fn(&'a u8)` and `fn(&'static u8)` do.
+   Then no type has both */
+bool Program::differ_in_binders(Impl &a, Impl &b)
+{
+    const size_t mark = types.mark();
+    RegionTable table(*this);
+    const Module *const was_in = std::exchange(coherent_in, a.module->root());
+    unit.quiet++;
+    OwnedArray<Type *> unknown;
+    for (uint32_t n = 0; n < a.generics.count; n++)
+        unknown.push_back(types.unknown());
+    Environment first{.outer = a.generics,
+                      .arguments = unit.pool.list(unknown),
+                      .module = a.module};
+    first.self = self_of(a, first);
+    first.trait = convert_trait(*a.trait_path, first.self, first, false);
+    Environment second{
+        .outer = b.generics, .self = first.self, .module = b.module};
+    bool differ = false;
+    if (match_impl(b, first.trait, second.arguments)) {
+        second.trait = first.trait;
+        const std::array<Impl *, 2> impls{&a, &b};
+        std::array<RegionScope, 2> scopes{RegionScope{.in = first},
+                                          RegionScope{.in = second}};
+        std::array<RegionType, 2> of;
+        for (uint32_t k = 0; k < impls.size(); k++) {
+            table.open(scopes[k], impls[k]->generics);
+            of[k] = table.convert(*impls[k]->self_type, first.self, scopes[k]);
+            scopes[k].self = of[k];
+        }
+        differ = table.is_other_binder(of[0], of[1]);
+        const List<TypeSyntax *> &given = a.trait_path->last().arguments;
+        const List<TypeSyntax *> &others = b.trait_path->last().arguments;
+        for (uint32_t n = 0; n < given.count && n < others.count; n++) {
+            Type *t = first.trait.arguments[n + 1];
+            differ = differ || table.is_other_binder(
+                                   table.convert(*given[n], t, scopes[0]),
+                                   table.convert(*others[n], t, scopes[1]));
+        }
+    }
+    unit.quiet--;
+    coherent_in = was_in;
+    types.undo(mark);
+    return differ;
 }
 
 /* (types that only differ in lifetimes are not told apart: functions of the one

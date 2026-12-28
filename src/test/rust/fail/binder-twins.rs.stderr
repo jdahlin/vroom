@@ -1,0 +1,12 @@
+binder-twins.rs:8:6: error: conflicting implementations of trait `B` [E0119]
+    8 | impl B for fn(&'static u8) {}
+      |      ^
+binder-twins.rs:11:6: error: conflicting implementations of trait `C` [E0119]
+   11 | impl C for for<'c, 'd> fn(&'c u8, &'d u8) -> &'c u8 {}
+      |      ^
+binder-twins.rs:17:6: error: conflicting implementations of trait `E` [E0119]
+   17 | impl E for for<'a> fn(&'a u8) {}
+      |      ^
+binder-twins.rs:21:8: error: the use of a type that two impls are for, which differ in a `for<'a>` only is not supported yet
+   21 |     is(f);
+      |        ^

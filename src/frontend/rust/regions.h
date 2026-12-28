@@ -172,6 +172,9 @@ class RegionTable
                      Type *t);
     /* a t with 'static everywhere */
     RegionType fixed(Type *t);
+    /* a and b, of one type, are not for<'a> of the same places: for no
+       lifetimes are they equal */
+    bool is_other_binder(const RegionType &a, const RegionType &b) const;
     /* a fn pointer with new regions for its binder's */
     RegionType instance(const RegionType &of);
     /* `item` is what an iterator `of` gives */

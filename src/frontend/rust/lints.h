@@ -31,6 +31,7 @@ enum class Lint : uint8_t {
     CrateTypes,
     DocAttributes,
     NoMangleConstants,
+    CoherenceLeakCheck,
     AmbiguousGlobImports,
     NonCamelCaseTypes,
     NonSnakeCase,

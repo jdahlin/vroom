@@ -671,6 +671,15 @@ void Checker::check_overlaps(Impl &i, const Type &self, bool is_allowed)
               (i.is_negative && i.module->root()->may_specialize)) &&
              (program.is_part_of(i, *other) || program.is_part_of(*other, i))))
             continue;
+        if (program.differ_in_binders(i, *other)) {
+            i.has_binder_twin = other->has_binder_twin = true;
+            unit.lint(Lint::CoherenceLeakCheck, i.at,
+                      "conflicting implementations of trait `%.*s`: the types "
+                      "differ in their lifetimes only",
+                      unit.length_of(i.trait->name),
+                      unit.text_of(i.trait->name));
+            continue;
+        }
         /* (a derived one comes after what is written) */
         Location at = i.at;
         if (other->is_derived)

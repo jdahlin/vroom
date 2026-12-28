@@ -1566,7 +1566,7 @@ bool Program::is_same_header(Impl &a, Impl &b)
     /* (nothing had to be found out) */
     same = same && types.mark() == before;
     types.undo(before);
-    return same;
+    return same && !differ_in_binders(a, b);
 }
 
 bool Program::match_self(Impl &i, Type *t, List<Type *> &arguments)
@@ -1686,6 +1686,20 @@ Match Program::search_impls(const TraitRef &wanted, bool commits,
     return found;
 }
 
+/* which of the two is meant only a type's `for<'a>` says */
+void Program::refuse_binder_twins(const Impl &i)
+{
+    if (i.trait->is_twin_refused || coherent_in || unit.quiet)
+        return;
+    i.trait->is_twin_refused = true;
+    Location at = i.at;
+    if (checker)
+        at = checker->place();
+    unit.unsupported(
+        at, "the use of a type that two impls are for, which differ in a "
+            "`for<'a>` only");
+}
+
 Match Program::search_among(const TraitRef &wanted, bool commits,
                             FoundImpl &out)
 {
@@ -1725,6 +1739,8 @@ Match Program::search_among(const TraitRef &wanted, bool commits,
         const bool is_twin = only && may_have_twin(*i) &&
                              may_have_twin(*only) && is_same_header(*only, *i);
         if (only && !is_twin) {
+            if (!is_open && only->has_binder_twin && i->has_binder_twin)
+                refuse_binder_twins(*i);
             if (!only->is_default && !i->is_default)
                 return Match::Several;
             bool is_special = is_part_of(*i, *only);
@@ -1742,7 +1758,8 @@ Match Program::search_among(const TraitRef &wanted, bool commits,
         found = with_it;
         out.impl = i;
         out.arguments = arguments;
-        if (!is_open && !wanted.trait->is_specialized && !may_have_twin(*i)) {
+        if (!is_open && !wanted.trait->is_specialized && !may_have_twin(*i) &&
+            !i->has_binder_twin) {
             /* (of what a closure takes) */
             types.find_again(found);
             return Match::One;

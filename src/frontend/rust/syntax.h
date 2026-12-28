@@ -1299,6 +1299,8 @@ struct Trait {
     bool may_overlap = false;   /* #[marker]: a type may have several impls */
     bool is_built_in = false;   /* only the compiler says what has it */
     bool is_incoherent = false; /* its impls may not all be there */
+    /* that it is open which of two impls is meant has been reported */
+    bool is_twin_refused = false;
     /* one of its impls is general (Impl::is_default) */
     bool is_specialized = false;
     bool has_unit = false;         /* the library writes its impl for () */
@@ -1331,7 +1333,10 @@ struct Impl {
     bool is_unsaid = false;   /* ... which has not been reported yet */
     bool is_walked = false;   /* by dead-code.cpp */
     bool is_derived = false;  /* written for a #[derive(...)] */
-    bool is_constant = false; /* `impl const A for B` */
+    /* another is for the same type but for a `for<'a>`, which a Type does not
+       say (Program::differ_in_binders) */
+    bool has_binder_twin = false;
+    bool is_constant = false;         /* `impl const A for B` */
     bool has_loose_lifetimes = false; /* E0207 */
     /* it names a type of a file of core that is not there yet */
     bool names_missing = false;
