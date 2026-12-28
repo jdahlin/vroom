@@ -1,12 +1,25 @@
 /* Clang's text style: colours, include stack, snippet and the text of a record. */
+module;
+
 #include <algorithm>
 #include <array>
-#include "diag-internal.h"
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "common/buffer.h"
+#include "diag/diag.h"
+
+module diag;
+
+import :internal;
+
+extern "C++" {
 
 namespace diag
 {
 
-VPRIV void text_char_repeat(common::Buffer *b, char c, int n)
+void text_char_repeat(common::Buffer *b, char c, int n)
 {
     while (n-- > 0)
         common::buffer_append(b, &c, 1);
@@ -50,8 +63,7 @@ static void include_stack_render(diag::Engine *engine, common::Buffer *b,
 }
 
 /* an insertion at x widens clang's caret line: no blank on either side of x */
-VPRIV bool snippet_is_padded_at(const char *s, uint32_t ls, uint32_t le,
-                                uint32_t x)
+bool snippet_is_padded_at(const char *s, uint32_t ls, uint32_t le, uint32_t x)
 {
     return (x == ls || (s[x - 1] != ' ' && s[x - 1] != '\t')) &&
            (x >= le || (s[x] != ' ' && s[x] != '\t'));
@@ -297,8 +309,8 @@ static void snippet_render(diag::Engine *engine, common::Buffer *b,
 }
 
 /* a record's first line (clang's, in every style); true and *file when it has a source line */
-VPRIV bool head_render(diag::Engine *engine, common::Buffer *b,
-                       const diag::Record *d, diag::SourceFile *file)
+bool head_render(diag::Engine *engine, common::Buffer *b, const diag::Record *d,
+                 diag::SourceFile *file)
 {
     const char *name = nullptr, *what = diag::level_name(d->level);
     uint32_t nl = 0, line = 0, col = 0;
@@ -392,8 +404,8 @@ static void esc(common::Buffer *b, const char *s, size_t n)
     }
 }
 
-VPRIV void fixits_parseable_render(diag::Engine *engine, common::Buffer *b,
-                                   const diag::Record *d)
+void fixits_parseable_render(diag::Engine *engine, common::Buffer *b,
+                             const diag::Record *d)
 {
     if (!engine->options->diag_parseable) [[likely]]
         return;
@@ -414,8 +426,8 @@ VPRIV void fixits_parseable_render(diag::Engine *engine, common::Buffer *b,
 }
 
 /* one record in clang's text format */
-VPRIV void clang_record_render(diag::Engine *engine, common::Buffer *b,
-                               const diag::Record *d)
+void clang_record_render(diag::Engine *engine, common::Buffer *b,
+                         const diag::Record *d)
 {
     diag::SourceFile e{};
     /* clang (DiagnosticRenderer): no snippet again for a record at the previous one's
@@ -432,10 +444,11 @@ VPRIV void clang_record_render(diag::Engine *engine, common::Buffer *b,
     }
 }
 
-VPRIV void clang_render(diag::Engine *engine, common::Buffer *b,
-                        diag::Record *d)
+void clang_render(diag::Engine *engine, common::Buffer *b, diag::Record *d)
 {
     diag::clang_record_render(engine, b, d);
 }
 
 } // namespace diag
+
+} // extern "C++"

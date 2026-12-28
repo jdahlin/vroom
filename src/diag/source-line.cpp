@@ -1,5 +1,18 @@
 /* Display width of source text in terminal columns. */
-#include "diag-internal.h"
+module;
+
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "common/buffer.h"
+#include "diag/diag.h"
+
+module diag;
+
+import :internal;
+
+extern "C++" {
 
 namespace diag
 {
@@ -22,8 +35,7 @@ static uint32_t codepoint_width(uint32_t c)
 
 /* display columns of src[b, e) from col: tabs to the next multiple of 8, UTF-8 by its
    code point's width (a malformed byte is one column) */
-VPRIV uint32_t columns_width(const char *s, uint32_t b, uint32_t e,
-                             uint32_t col)
+uint32_t columns_width(const char *s, uint32_t b, uint32_t e, uint32_t col)
 {
     for (uint32_t i = b; i < e; i++) {
         auto ch = static_cast<unsigned char>(s[i]);
@@ -64,3 +76,5 @@ VPRIV uint32_t columns_width(const char *s, uint32_t b, uint32_t e,
 }
 
 } // namespace diag
+
+} // extern "C++"

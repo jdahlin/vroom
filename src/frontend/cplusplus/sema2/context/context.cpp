@@ -1584,7 +1584,7 @@ void Context::enter_module(ModuleUnitPart part, Name module)
         common::buffer_append(primary.get(), spelled + i, 1);
     common::buffer_append(primary.get(), "", 1);
     storage.module_units.name(storage.module_units.current(),
-                              name_of(primary.data()));
+                              name_of(primary.data()), next_declaration());
 }
 
 ImportedUnit::ImportedUnit(Context &context, ModuleUnitNumber unit,

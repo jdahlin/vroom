@@ -1,5 +1,18 @@
 /* The narrated style: each record told as sentences. */
-#include "diag-internal.h"
+module;
+
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "common/buffer.h"
+#include "diag/diag.h"
+
+module diag;
+
+import :internal;
+
+extern "C++" {
 
 namespace diag
 {
@@ -15,8 +28,8 @@ static void narrated_place_say(diag::Engine *engine, common::Buffer *b,
                                      col);
 }
 
-VPRIV void narrated_record_render(diag::Engine *engine, common::Buffer *b,
-                                  const diag::Record *d)
+void narrated_record_render(diag::Engine *engine, common::Buffer *b,
+                            const diag::Record *d)
 {
     diag::SourceFile e{};
 
@@ -64,10 +77,11 @@ VPRIV void narrated_record_render(diag::Engine *engine, common::Buffer *b,
 
 /* the pending record (and its notes) to the error stream */
 
-VPRIV void narrated_render(diag::Engine *engine, common::Buffer *b,
-                           diag::Record *d)
+void narrated_render(diag::Engine *engine, common::Buffer *b, diag::Record *d)
 {
     diag::narrated_record_render(engine, b, d);
 }
 
 } // namespace diag
+
+} // extern "C++"

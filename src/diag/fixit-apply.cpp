@@ -1,12 +1,25 @@
 /* Applying fix-its to files (--fix) and the unified diff of the change. */
-#include "port/file.h"
-#include "port/path.h"
+module;
+
 #include <algorithm>
 #include <array>
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "port/file.h"
+#include "port/path.h"
 #include "port/fd.h"
 #include "common/literal.h"
-#include "diag-internal.h"
 #include "common/vector.h"
+#include "common/buffer.h"
+#include "diag/diag.h"
+
+module diag;
+
+import :internal;
+
+extern "C++" {
 
 namespace diag
 {
@@ -270,7 +283,7 @@ static void fixit_file_write(diag::Engine *engine, int fd, const lex::File *f,
     free(o.p);
 }
 
-VPRIV void fixit_output(diag::Engine *engine)
+void fixit_output(diag::Engine *engine)
 {
     int fd = 0;
     if (engine->options->errfd) {
@@ -305,3 +318,5 @@ VPRIV void fixit_output(diag::Engine *engine)
 }
 
 } // namespace diag
+
+} // extern "C++"

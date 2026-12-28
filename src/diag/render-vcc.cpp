@@ -1,10 +1,23 @@
 /* Vcc's own text style and its flush. */
+module;
+
 #include <algorithm>
 #include <array>
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include "port/fd.h"
 #include "common/literal.h"
-#include "diag-internal.h"
 #include "port/file.h"
+#include "common/buffer.h"
+#include "diag/diag.h"
+
+module diag;
+
+import :internal;
+
+extern "C++" {
 
 /*
  * vcc's text diagnostics: the default look.  The first line of
@@ -45,14 +58,14 @@ struct Mark {
     uint8_t pri; /* who wins a column: '^' 3, '~' 2, '-' 1 */
 };
 
-VPRIV uint32_t lstart(const char *s, uint32_t off)
+uint32_t lstart(const char *s, uint32_t off)
 {
     while (off > 0 && s[off - 1] != '\n')
         off--;
     return off;
 }
 
-VPRIV uint32_t lend(const char *s, uint32_t size, uint32_t ls)
+uint32_t lend(const char *s, uint32_t size, uint32_t ls)
 {
     uint32_t le = ls;
 
@@ -622,8 +635,8 @@ void pending_text_flush(diag::Engine *engine)
 
 /* d and its notes as the text output prints them, for JSON's "rendered" (nothing is
    marked emitted: JSON and SARIF print no text) */
-VPRIV void record_render_plain(diag::Engine *engine, common::Buffer *b,
-                               diag::Record *d)
+void record_render_plain(diag::Engine *engine, common::Buffer *b,
+                         diag::Record *d)
 {
     if (engine->options->diag_style == diag::StyleVcc) {
         vcc_record_render(engine, b, d);
@@ -640,8 +653,8 @@ VPRIV void record_render_plain(diag::Engine *engine, common::Buffer *b,
 }
 
 /* d and its notes in the vcc style with colour codes, whatever the text style (the HTML page) */
-VPRIV void record_render_color(diag::Engine *engine, common::Buffer *b,
-                               diag::Record *d)
+void record_render_color(diag::Engine *engine, common::Buffer *b,
+                         diag::Record *d)
 {
     int color = engine->color;
 
@@ -659,3 +672,5 @@ VPRIV void record_render_color(diag::Engine *engine, common::Buffer *b,
 /* the narrated style renders at once (no folding) */
 
 } // namespace diag
+
+} // extern "C++"

@@ -1,11 +1,22 @@
 /* Syntax highlighting of the source lines a diagnostic quotes, in clang's
    colours: keywords blue, literals green, comments yellow.  The tokens are the
    file's (lex::File::tok); a comment is what lies between two of them. */
-#include "diag-internal.h"
+module;
 
 #include <algorithm>
 #include <array>
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include "common/buffer.h"
+#include "diag/diag.h"
+
+module diag;
+
+import :internal;
+
+extern "C++" {
 
 namespace diag
 {
@@ -202,9 +213,8 @@ static void comment_mark(const char *s, uint32_t b, uint32_t e, uint32_t ls,
         memset(color + (b - ls), static_cast<int>(SourceColor::Comment), e - b);
 }
 
-VPRIV uint8_t *source_line_colors(const diag::Engine *engine,
-                                  const diag::SourceFile *e, uint32_t ls,
-                                  uint32_t le)
+uint8_t *source_line_colors(const diag::Engine *engine,
+                            const diag::SourceFile *e, uint32_t ls, uint32_t le)
 {
     const lex::File *f = e->lex_file;
 
@@ -238,8 +248,8 @@ VPRIV uint8_t *source_line_colors(const diag::Engine *engine,
     return color;
 }
 
-VPRIV void source_color_switch(common::Buffer *b, const uint8_t *color,
-                               uint32_t i, uint32_t n)
+void source_color_switch(common::Buffer *b, const uint8_t *color, uint32_t i,
+                         uint32_t n)
 {
     static constexpr auto escape = std::to_array<const char *>(
         {"\033[0m", "\033[0;34m", "\033[0;32m", "\033[0;33m"});
@@ -256,3 +266,5 @@ VPRIV void source_color_switch(common::Buffer *b, const uint8_t *color,
 }
 
 } // namespace diag
+
+} // extern "C++"

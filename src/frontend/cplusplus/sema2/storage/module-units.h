@@ -38,8 +38,10 @@ class ModuleUnits
     void import(ModuleUnitNumber importer, ModuleUnitNumber unit,
                 bool exported);
     /* the module a unit is of, without its partition (none: of no module,
-       or not known yet) */
-    void name(ModuleUnitNumber unit, Name module);
+       or not known yet); its purview has the declarations from `purview` on */
+    void name(ModuleUnitNumber unit, Name module, DeclarationIndex purview);
+    /* `declaration`, made in `unit`, is after its module-declaration */
+    bool in_purview(ModuleUnitNumber unit, DeclarationIndex declaration) const;
     Optional<Name> module_of(ModuleUnitNumber unit) const;
     /* the unit a declaration was made in */
     ModuleUnitNumber unit_of(DeclarationIndex declaration) const;
@@ -50,7 +52,7 @@ class ModuleUnits
     enum class Sight : uint8_t {
         None,
         Exported,   /* the exported ones */
-        SameModule, /* ... and those of module linkage */
+        SameModule, /* ... and the others of its purview */
     };
     Sight sight(ModuleUnitNumber from, ModuleUnitNumber of) const;
     /* the units whose own import-declarations or module-declaration
@@ -123,6 +125,7 @@ class ModuleUnits
     OwnedArray<Run> runs;
     OwnedArray<Import> imports;
     OwnedArray<Optional<Name>> modules;
+    OwnedArray<Optional<DeclarationIndex>> purviews;
     unordered_map<SharedKey, bool> shared;
 };
 

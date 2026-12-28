@@ -1,8 +1,21 @@
 /* SARIF 2.1 output. */
-#include "port/path.h"
+module;
+
 #include <array>
-#include "diag-internal.h"
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "port/path.h"
 #include "port/fd.h"
+#include "common/buffer.h"
+#include "diag/diag.h"
+
+module diag;
+
+import :internal;
+
+extern "C++" {
 
 namespace diag
 {
@@ -280,7 +293,7 @@ noloc:
     common::buffer_format_append(b, ",\"vcc/werror\":%s}}", selected_3);
 }
 
-VPRIV void sarif_log_write(diag::Engine *engine, common::Buffer *b)
+void sarif_log_write(diag::Engine *engine, common::Buffer *b)
 {
     std::array<const char *, 512> rules;
     uint32_t nr = 0;
@@ -357,3 +370,5 @@ VPRIV void sarif_log_write(diag::Engine *engine, common::Buffer *b)
 }
 
 } // namespace diag
+
+} // extern "C++"

@@ -87,7 +87,8 @@ vcc_objects(viralloc_main SOURCES bin/viralloc/viralloc.cpp)
 vcc_objects(synthetic_target SOURCES vir/synthetic-target.cpp)
 vcc_tool(viralloc HOST_LIBS OBJECTS viralloc_main vira synthetic_target lib mod_vir vir_interface
   LINK_FLAGS ${vcc_ldflags})
-vcc_cxx_module(vir vir/vir.cppm USERS virtest_files viralloc_main mod_gen mod_codegen_importers mod_cplusplus_importers
+vcc_cxx_module(diag USERS mod_diag)
+vcc_cxx_module(vir USERS virtest_files viralloc_main mod_gen mod_codegen_importers mod_cplusplus_importers
   mod_rust)
 if(TARGET vtest_vir)
   vcc_cxx_module_users(vir vtest_vir)

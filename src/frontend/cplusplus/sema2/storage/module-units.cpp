@@ -54,11 +54,24 @@ ModuleUnits::Text ModuleUnits::text_at(uint32_t token) const
     return texts[low - 1];
 }
 
-void ModuleUnits::name(ModuleUnitNumber unit, Name module)
+void ModuleUnits::name(ModuleUnitNumber unit, Name module,
+                       DeclarationIndex purview)
 {
-    while (modules.size() <= unit)
+    while (modules.size() <= unit) {
         modules.append(none_value);
+        purviews.append(none_value);
+    }
     modules[unit] = module;
+    purviews[unit] = purview;
+}
+
+bool ModuleUnits::in_purview(ModuleUnitNumber unit,
+                             DeclarationIndex declaration) const
+{
+    if (unit >= purviews.size())
+        return false;
+    Optional<DeclarationIndex> first = purviews[unit];
+    return first && !declaration.precedes(*first);
 }
 
 Optional<Name> ModuleUnits::module_of(ModuleUnitNumber unit) const
@@ -183,8 +196,9 @@ void ModuleUnits::repeated_declares(uint32_t entry, DeclarationIndex first,
 
 /* [basic.scope.namespace]/2: whether a lookup from `from` finds the
    declaration: of the unit's own, or "exported" by one that it imports, or
-   there "in the purview of" the same module and "not having internal
-   linkage"; a class's, function's or block's are found wherever that is */
+   there "declared after the module-declaration" of the same module, attached
+   to it or, in a linkage-specification, not; a class's, function's or
+   block's are found wherever that is */
 bool Storage::seen_from(ModuleUnitNumber from, DeclarationIndex at) const
 {
     const DeclarationRecord &declared = declarations[at];
@@ -214,7 +228,7 @@ bool Storage::seen_from(ModuleUnitNumber from, DeclarationIndex at) const
     case ModuleUnits::Sight::Exported:
         return declared.exported;
     case ModuleUnits::Sight::SameModule:
-        return declared.exported || declared.attached;
+        return declared.exported || module_units.in_purview(unit, at);
     }
     return false;
 }

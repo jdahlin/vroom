@@ -1,7 +1,20 @@
 /* The warning state: `#pragma diagnostic`, the -W options and each warning's level. */
+module;
+
 #include <array>
-#include "diag-internal.h"
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include "port/cpu.h"
+#include "common/buffer.h"
+#include "diag/diag.h"
+
+module diag;
+
+import :internal;
+
+extern "C++" {
 
 namespace diag
 {
@@ -10,7 +23,7 @@ namespace diag
 
 enum { PragmaIgnored = 1, PragmaWarning, PragmaError };
 /* the nodes, and the transitions, a unit can have */
-constexpr uint32_t pragma_table_max = 4096;
+static constexpr uint32_t pragma_table_max = 4096;
 
 /* a new state at loc (the current one + node n, or a popped one) */
 static void pragma_state_push(diag::Engine *engine, uint32_t st, uint32_t loc)
@@ -339,3 +352,5 @@ bool warning_report(diag::Engine *engine, const char *flag, bool on,
 }
 
 } // namespace diag
+
+} // extern "C++"

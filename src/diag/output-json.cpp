@@ -1,9 +1,22 @@
 /* JSON lines. */
+module;
+
 #include <array>
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include "port/fd.h"
 #include "common/attributes.h"
-#include "diag-internal.h"
 #include "port/file.h"
+#include "common/buffer.h"
+#include "diag/diag.h"
+
+module diag;
+
+import :internal;
+
+extern "C++" {
 
 namespace diag
 {
@@ -30,7 +43,7 @@ namespace diag
  * error path runs any of this.
  */
 
-VPRIV void json_string_append(common::Buffer *b, const char *s, size_t n)
+void json_string_append(common::Buffer *b, const char *s, size_t n)
 {
     static constexpr char hex[] = "0123456789abcdef";
 
@@ -56,7 +69,7 @@ VPRIV void json_string_append(common::Buffer *b, const char *s, size_t n)
     common::buffer_string_append(b, "\"");
 }
 
-VPRIV void json_cstring_append(common::Buffer *b, const char *s)
+void json_cstring_append(common::Buffer *b, const char *s)
 {
     if (s)
         diag::json_string_append(b, s, strlen(s));
@@ -224,7 +237,7 @@ static void json_record_append(diag::Engine *engine, common::Buffer *b,
 }
 
 /* write the pending JSON record */
-VPRIV void json_record_flush(diag::Engine *engine)
+void json_record_flush(diag::Engine *engine)
 {
     int fd = 0;
     if (engine->options->errfd) {
@@ -250,3 +263,5 @@ VPRIV void json_record_flush(diag::Engine *engine)
 /* text with the colour codes the vcc style writes, as HTML: escaped, each code a span */
 
 } // namespace diag
+
+} // extern "C++"

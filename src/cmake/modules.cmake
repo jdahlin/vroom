@@ -3,7 +3,6 @@
 # A module's internal header is parsed once (precompiled): the headers are ~30 %
 # of a file's compile time.  The C++ front end's is below.
 set(cc_PCH frontend/c/cc-internal.h)
-set(diag_PCH diag/diag-internal.h)
 set(pp_PCH frontend/pp/pp-internal.h)
 set(codegen_PCH codegen/codegen-internal.h)
 set(driver_PCH driver/driver-internal.h)
@@ -51,7 +50,7 @@ vcc_objects(mod_gen SOURCES ${gen_SRC})
 
 vcc_objects(ld_files SOURCES ${LD_SRC})
 set(AS_OBJ as_files mod_as mod_obj)
-set(PP_OBJ pp_files mod_cc mod_diag mod_pp mod_codegen mod_codegen_importers mod_driver mod_vir vir_interface
+set(PP_OBJ pp_files mod_cc mod_diag diag_interface mod_pp mod_codegen mod_codegen_importers mod_driver mod_vir vir_interface
   mod_gen vira mod_cplusplus mod_cplusplus_importers mod_rust)
 # the ELF linker with main() for vlink, and without it (ld_main) for vtest
 vcc_objects(ld_parts SOURCES ${LD_PARTS})

@@ -1,6 +1,19 @@
 /* The type diff: two types with the differing parts marked. */
-#include "diag-internal.h"
+module;
+
 #include <ctype.h>
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "common/buffer.h"
+#include "diag/diag.h"
+
+module diag;
+
+import :internal;
+
+extern "C++" {
 
 #define DIAG_COLOR_TYPE_OLD                                                    \
     "\033[0;1;32m" /* type diff: the part only the first type has */
@@ -14,8 +27,8 @@ namespace diag
 /* the message with the parts in which its two quoted types differ highlighted
    (GCC 15's contrasting colours): the tokens of the first that are not in the
    second, and the other way round, after their common prefix and suffix */
-VPRIV void type_diff_render(common::Buffer *b, const diag::Record *d,
-                            const char *plain)
+void type_diff_render(common::Buffer *b, const diag::Record *d,
+                      const char *plain)
 {
     const char *m = d->msg, *q[4];
     int nq = 0;
@@ -67,3 +80,5 @@ VPRIV void type_diff_render(common::Buffer *b, const diag::Record *d,
 }
 
 } // namespace diag
+
+} // extern "C++"

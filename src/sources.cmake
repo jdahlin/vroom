@@ -33,7 +33,11 @@ endif()
 set(LIB_SRC ${common_SRC} ${port_SRC})
 set(LEX_SRC frontend/lex/character-names.cpp frontend/lex/lex.cpp frontend/lex/keywords.cpp)
 set(PP_SRC frontend/pp/dircache.cpp)
-set(interface_SRC vir/vir.cppm) # the C++ modules' interface units, NAME.cppm of the module NAME
+# the C++ modules: DIR/NAME.cppm, the interface unit of the module NAME, and its partitions DIR/PARTITION.cppm,
+# what is imported before what imports it
+set(diag_interface_SRC diag/diag.cppm diag/internal.cppm)
+set(vir_interface_SRC vir/vir.cppm)
+set(interface_SRC ${diag_interface_SRC} ${vir_interface_SRC})
 vcc_glob(vir_pass vir/pass/*.cpp)
 set(vir_SRC vir/opcode-table.cpp vir/vir.cpp vir/print.cpp vir/parse.cpp vir/verify.cpp
   vir/slot-colouring.cpp vir/coroutine.cpp vir/facts.cpp vir/layout.cpp vir/loops.cpp vir/compact.cpp vir/dead-values.cpp vir/alias.cpp vir/edit.cpp vir/inline.cpp vir/known-bits.cpp vir/byte-shuffle.cpp vir/interpret.cpp vir/pass-list.cpp ${vir_pass})
