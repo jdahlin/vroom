@@ -53,5 +53,5 @@ set(PP_OBJ pp_files mod_cc mod_diag diag_interface mod_pp mod_codegen mod_codege
 # the ELF linker with main() for vlink, and without it (ld_main) for vtest
 vcc_objects(ld_parts SOURCES ${LD_PARTS})
 vcc_objects(ld_main SOURCES ld/vlink-main.cpp FLAGS -DVLD_MAIN)
-set(VLINK_LD ld_parts ld_main)
-set(LD_LIB ld_parts)
+set(VLINK_LD ld_parts ld_main ld_interface)
+set(LD_LIB ld_parts ld_interface)

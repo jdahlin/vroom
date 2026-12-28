@@ -247,8 +247,9 @@ CMake goes from 3.25 to 3.28 at least, for `FILE_SET CXX_MODULES`.
     macros (about 100) and every file includes them.  `vtest --check layering` does not read `import` yet.
   - Windows: nothing may come before `module;`, so a module unit has no forced `host/posix.h` (only `cl` allows one);
     `port`'s Windows headers include what they use (`common` may not include it: it has `<windows.h>`).
-- `as` done: `as:internal`, and `as:x64` for what the x86-64 instruction families share (`x64as.h` before).  A file that
-  destructures a `std::pair` made by a shared header includes `<utility>` itself, for `cl`.
+- `as` done: `as:internal`, and `as:x64` for what the x86-64 instruction families share (`x64as.h` before).
+- `ld` done: 63 files, `ld:internal`; `dso.h`, `dyn.h` and `dyn-api.h`, which only the internal header read, are in it.
+  A template in a shared header does not destructure a `std::pair` (`cl` looks for `std::get` where it is instantiated).
 - The Microsoft ABI: a module unit's code is generated since MO9.  As with clang, a module's names have no suffix (`cl`
   appends `::<!NAME>`), so a name of module linkage clashes with another unit's of that name (the test `templates` does
   not link there, with clang either); each unit registers its own initialization in `.CRT$XCU` and no importer calls it.

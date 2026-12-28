@@ -126,7 +126,7 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   (`virtest FILE`; `--no-verify`, `--bless`, `--selftest` for the builder API and, in `edit-test.cpp`, the editing layer).
   Tests: `test/vir/` (`bad/RULE-name.vir`, `canon/`, `dom/`).
 - `ld/`: the linker `vlink` (`ld.cpp` includes its parts, files by topic
-  sharing `ld-internal.h`, as one TU, a split module like `as`; `ld_SRC`,
+  sharing `internal.cppm`, as one TU, a split module like `as`; `ld_SRC`,
   main in `vlink-main.cpp`) and `vobjcopy`/`vnm`;
   `dso.cpp` reads x86-64 shared objects and GNU input scripts;
   `dynamic-executable.cpp` emits PLT/GOT, versions and default executable layout.

@@ -1,8 +1,18 @@
 /* The undefined-symbol diagnostics: spelling suggestions, reference locations, the report. */
+module;
 
 #include <array>
-#include "ld-internal.h"
-#include "common/span.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
@@ -198,7 +208,7 @@ static void undefined_references_report(ld::Context *ctx, uint32_t gid,
     free(b.p);
 }
 
-VPRIV void undefined_symbols_report(ld::Context *ctx)
+void undefined_symbols_report(ld::Context *ctx)
 {
     uint32_t n = 0;
     for (uint32_t i = 0; i < ctx->symbols.order.size(); i++) {
@@ -227,3 +237,5 @@ VPRIV void undefined_symbols_report(ld::Context *ctx)
 }
 
 } // namespace ld
+
+} // extern "C++"

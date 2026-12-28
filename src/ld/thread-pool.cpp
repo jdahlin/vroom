@@ -1,7 +1,14 @@
 /* ld_parallel_for(), the parallel loop the linker's passes run on: the process' shared
    pool (port/task.cpp) with the small-items rule, at most nthreads wide. */
+module;
 
-#include "ld-internal.h"
+#include <stddef.h>
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
@@ -12,14 +19,14 @@ bool standalone;
 
 /* fn(arg, i) for i in [0, n), dynamically scheduled; a call whose items are
    all tiny (a link of four small objects) stays on the caller */
-VPRIV void parallel_for(size_t n, ld::ParallelFunction fn, void *arg)
+void parallel_for(size_t n, ld::ParallelFunction fn, void *arg)
 {
     port::task_parallel_for(n, ld::thread_count, fn, arg,
                             port::VtaskSmallItems);
 }
 
 /* the width of a link without --threads */
-VPRIV int parallel_default_width()
+int parallel_default_width()
 {
     int n = port::task_cpus_probe().performance;
 
@@ -30,3 +37,5 @@ VPRIV int parallel_default_width()
 }
 
 } // namespace ld
+
+} // extern "C++"

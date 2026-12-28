@@ -12,7 +12,6 @@ module;
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
-#include <utility>
 #include "common/literal.h"
 
 module as;

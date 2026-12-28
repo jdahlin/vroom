@@ -1,23 +1,28 @@
 /* The VLD_TIME=1 phase timer: wall time, counters and page faults per phase. */
+module;
 
-#include "port/clock.h"
-#include "port/resources.h"
-#include "ld-internal.h"
+#include <stdio.h>
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
 
 /* ---------------- timing (VLD_TIME=1) ---------------- */
 
-VPRIV long minor_fault_count()
+long minor_fault_count()
 {
     return static_cast<long>(port::resource_usage().minor_faults);
 }
-VPRIV double clock_now()
+double clock_now()
 {
     return port::clock_seconds();
 }
-VPRIV void phase_time_report(ld::Context *ctx, const char *name)
+void phase_time_report(ld::Context *ctx, const char *name)
 {
     if (!ctx->timing.enabled)
         return;
@@ -35,3 +40,5 @@ VPRIV void phase_time_report(ld::Context *ctx, const char *name)
 }
 
 } // namespace ld
+
+} // extern "C++"

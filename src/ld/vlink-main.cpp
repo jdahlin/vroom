@@ -1,9 +1,15 @@
 /* main() of the standalone tools (VLD_MAIN): vlink, vobjcopy, vnm by argv[0]. */
+module;
 
-#include "port/fd.h"
-#include "ld/options-help.h"
-#include "common/cmdlib.h"
-#include "ld-internal.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 #ifdef VLD_MAIN
 
@@ -41,3 +47,5 @@ int main(int argc, char **argv)
     return ld::ld_main(argc, argv, port::CURRENT_DIR, stderr);
 }
 #endif
+
+} // extern "C++"

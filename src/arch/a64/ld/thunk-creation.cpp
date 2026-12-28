@@ -1,8 +1,16 @@
-/* arm64 thunk pass: calls out of branch range get thunks, as lld does (a part of the ELF linker, ld/ld-internal.h) */
+/* arm64 thunk pass: calls out of branch range get thunks, as lld does (a part of the ELF linker, ld/internal.cppm) */
+module;
 
-#include "common/literal.h"
-#include "../../../ld/ld-internal.h"
-#include "common/span.h"
+#include <stdio.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
@@ -86,7 +94,7 @@ static void a64_ld_thunk_calls_collect(ld::Context *ctx,
     }
 }
 
-VPRIV bool a64_ld_thunks_create(ld::Context *ctx, int pass)
+bool a64_ld_thunks_create(ld::Context *ctx, int pass)
 {
     bool changed = false;
     ld::RelocationTarget t{};
@@ -298,3 +306,5 @@ VPRIV bool a64_ld_thunks_create(ld::Context *ctx, int pass)
 }
 
 } // namespace ld
+
+} // extern "C++"

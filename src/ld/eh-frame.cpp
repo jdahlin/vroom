@@ -1,16 +1,22 @@
 /* Merging .eh_frame input into one output section as lld's EhFrameSection does: CIE/FDE splitting, deduplication and pieces. */
+module;
 
 #include <array>
-#include "common/literal.h"
-#include "ld-internal.h"
-#include "common/span.h"
+#include <stdint.h>
+#include <string.h>
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
 
 /* ---------------- .eh_frame (lld's EhFrameSection) ---------------- */
 
-VPRIV bool eh_frame_is_input(ld::Context *ctx, const ld::InputSection *is)
+bool eh_frame_is_input(ld::Context *ctx, const ld::InputSection *is)
 {
     return is->kind == ld::LdSectionKindNormal && is->object != LD_NONE &&
            (is->flags & ld::ShfAlloc) && !strcmp(is->name, ".eh_frame") &&
@@ -18,8 +24,8 @@ VPRIV bool eh_frame_is_input(ld::Context *ctx, const ld::InputSection *is)
 }
 
 /* the records of input section si, relocations given to the record holding them; NULL on error */
-VPRIV common::vector<ld::EhFrameRecord> eh_frame_records_split(ld::Context *ctx,
-                                                               uint32_t si)
+common::vector<ld::EhFrameRecord> eh_frame_records_split(ld::Context *ctx,
+                                                         uint32_t si)
 {
     const ld::InputSection *is = &ctx->inputs.sections[si];
     const char *path = ctx->inputs.objects[is->object]->path;
@@ -80,8 +86,8 @@ VPRIV common::vector<ld::EhFrameRecord> eh_frame_records_split(ld::Context *ctx,
 }
 
 /* the input section relocation symbol y of object o is in, or LD_NONE */
-VPRIV uint32_t relocation_symbol_input_section(ld::Context *ctx,
-                                               const ld::Object *o, uint32_t y)
+uint32_t relocation_symbol_input_section(ld::Context *ctx, const ld::Object *o,
+                                         uint32_t y)
 {
     if (y >= o->first_global_index) {
         const ld::GlobalSymbol *g =
@@ -179,7 +185,7 @@ static uint32_t eh_frame_record_section_make(ld::Context *ctx, uint32_t si,
  * the section its first relocation names is live (lld's isFdeLive), and a
  * CIE without FDEs is dropped (lld's EhFrameSection::addRecords/finalize).
  */
-VPRIV void eh_frame_merge(ld::Context *ctx)
+void eh_frame_merge(ld::Context *ctx)
 {
     for (uint32_t d = 0; d < ctx->script.input_descriptions.size(); d++) {
         ld::InputSectionDescription *id = &ctx->script.input_descriptions[d];
@@ -312,3 +318,5 @@ VPRIV void eh_frame_merge(ld::Context *ctx)
 }
 
 } // namespace ld
+
+} // extern "C++"

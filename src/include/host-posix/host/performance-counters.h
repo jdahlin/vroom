@@ -58,11 +58,11 @@ struct PerformanceLinuxGroup {
     int leader, cycles;
 };
 
-static pthread_key_t performance_linux_key;
-static port::Once performance_linux_once = PORT_ONCE_INIT;
-static int performance_linux_key_error;
+inline pthread_key_t performance_linux_key;
+inline port::Once performance_linux_once = PORT_ONCE_INIT;
+inline int performance_linux_key_error;
 
-static void performance_linux_close(void *p)
+inline void performance_linux_close(void *p)
 {
     auto *g = static_cast<port::PerformanceLinuxGroup *>(p);
 
@@ -72,7 +72,7 @@ static void performance_linux_close(void *p)
         port::file_close(g->leader);
 }
 
-static void performance_linux_key_init()
+inline void performance_linux_key_init()
 {
     port::performance_linux_key_error = pthread_key_create(
         &port::performance_linux_key, port::performance_linux_close);

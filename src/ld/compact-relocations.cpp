@@ -1,13 +1,19 @@
 /* SHT_CREL (clang's -Wa,--crel): relocations as LEB128 deltas.  An object that
  * has such sections is rewritten in memory with SHT_RELA ones in their place,
  * so that the rest of the linker reads one form. */
+module;
 
-#include "common/checked-arithmetic.h"
-#include "common/leb128.h"
-#include "ld-internal.h"
-#include "common/span.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 
-constexpr auto LD_SHT_CREL = 0x40000014u;
+module ld;
+
+import :internal;
+
+extern "C++" {
+
+static constexpr auto LD_SHT_CREL = 0x40000014u;
 
 namespace ld
 {
@@ -70,7 +76,7 @@ static bool crel_decode(const uint8_t *p, const uint8_t *end, uint64_t count,
 
 /* the object's CREL sections as RELA, in a copy of the file that has the
  * decoded entries behind it; its section headers are validated already */
-VPRIV ld::CrelResult compact_relocations_expand(ld::Context *ctx, ld::Object *o)
+ld::CrelResult compact_relocations_expand(ld::Context *ctx, ld::Object *o)
 {
     uint64_t total = 0;
     bool any = false;
@@ -132,7 +138,7 @@ VPRIV ld::CrelResult compact_relocations_expand(ld::Context *ctx, ld::Object *o)
     return ld::LdCrelExpanded;
 }
 
-VPRIV void object_unmap(ld::Object *o)
+void object_unmap(ld::Object *o)
 {
     if (!o->mapped || !o->file_bytes)
         return;
@@ -143,3 +149,5 @@ VPRIV void object_unmap(ld::Object *o)
 }
 
 } // namespace ld
+
+} // extern "C++"

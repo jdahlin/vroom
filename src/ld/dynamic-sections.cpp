@@ -1,15 +1,24 @@
 /* -shared output: symbol versions, .dynsym, .dynstr, hash tables, .dynamic. */
+module;
 
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 #include "common/literal.h"
-#include "ld-internal.h"
-#include "common/span.h"
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
 
 /* ---------------- -shared: versions, dynamic sections, PHDRS ---------------- */
 
-VPRIV uint32_t symbol_name_elf_hash(const char *n)
+uint32_t symbol_name_elf_hash(const char *n)
 {
     uint32_t h = 0;
     for (; *n; n++) {
@@ -21,7 +30,7 @@ VPRIV uint32_t symbol_name_elf_hash(const char *n)
     }
     return h;
 }
-VPRIV uint32_t symbol_name_gnu_hash(const char *n)
+uint32_t symbol_name_gnu_hash(const char *n)
 {
     uint32_t h = 5381;
     for (; *n; n++)
@@ -82,7 +91,7 @@ static uint16_t symbol_version(ld::Context *ctx, ld::PatternSubject *subject)
     return 1;
 }
 
-VPRIV void symbol_versions_assign(ld::Context *ctx)
+void symbol_versions_assign(ld::Context *ctx)
 {
     ld::PatternSubject subject{};
     for (uint32_t i = 0; i < ctx->symbols.order.size(); i++) {
@@ -98,7 +107,7 @@ VPRIV void symbol_versions_assign(ld::Context *ctx)
     ld::pattern_subject_free(&subject);
 }
 
-VPRIV bool input_section_is_live(ld::Context *ctx, uint32_t isec)
+bool input_section_is_live(ld::Context *ctx, uint32_t isec)
 {
     uint32_t o = 0;
     if (isec == LD_NONE) {
@@ -110,7 +119,7 @@ VPRIV bool input_section_is_live(ld::Context *ctx, uint32_t isec)
 }
 
 /* _DYNAMIC: lld defines it (weak, hidden) after the script's symbols */
-VPRIV void dynamic_symbol_define(ld::Context *ctx)
+void dynamic_symbol_define(ld::Context *ctx)
 {
     ctx->output.dynamic_live =
         ctx->options.shared && !ctx->dyn.shlib &&
@@ -135,7 +144,7 @@ VPRIV void dynamic_symbol_define(ld::Context *ctx)
 }
 
 /* contents and sizes of the dynamic sections (addresses are filled in later) */
-VPRIV void dynamic_sections_build(ld::Context *ctx)
+void dynamic_sections_build(ld::Context *ctx)
 {
     if (!ctx->output.dynamic_live)
         return;
@@ -254,7 +263,7 @@ VPRIV void dynamic_sections_build(ld::Context *ctx)
 }
 
 /* sh_link / sh_info of the dynamic sections */
-VPRIV void dynamic_section_links_set(ld::Context *ctx)
+void dynamic_section_links_set(ld::Context *ctx)
 {
     if (!ctx->output.dynamic_live)
         return;
@@ -311,9 +320,9 @@ static uint8_t *input_section_image_pointer(ld::Context *ctx, uint32_t isec)
 }
 
 /* .gnu.version_d: the file's base definition, then the script's named nodes */
-VPRIV void version_definitions_write(ld::Context *ctx, uint8_t *vd,
-                                     uint32_t soname_offset,
-                                     const uint32_t *name_offsets)
+void version_definitions_write(ld::Context *ctx, uint8_t *vd,
+                               uint32_t soname_offset,
+                               const uint32_t *name_offsets)
 {
     const char *fname = ctx->options.output_path;
 
@@ -349,7 +358,7 @@ VPRIV void version_definitions_write(ld::Context *ctx, uint8_t *vd,
     }
 }
 
-VPRIV void dynamic_sections_write(ld::Context *ctx)
+void dynamic_sections_write(ld::Context *ctx)
 {
     if (!ctx->output.dynamic_live)
         return;
@@ -496,3 +505,5 @@ VPRIV void dynamic_sections_write(ld::Context *ctx)
 }
 
 } // namespace ld
+
+} // extern "C++"

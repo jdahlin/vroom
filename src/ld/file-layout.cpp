@@ -1,10 +1,15 @@
 /* Segment membership helpers and the assignment of file offsets to output sections. */
+module;
 
 #include <algorithm>
-
+#include <stdint.h>
 #include "common/literal.h"
-#include "ld-internal.h"
-#include "common/span.h"
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
@@ -13,12 +18,12 @@ namespace ld
 
 /* ---------------- phdrs / file layout ---------------- */
 
-VPRIV bool output_section_is_in_load_segment(ld::OutputSection *os)
+bool output_section_is_in_load_segment(ld::OutputSection *os)
 {
     return (os->flags & ld::ShfAlloc) &&
            !((os->flags & ld::ShfTls) && os->type == ld::ShtNobits);
 }
-VPRIV uint32_t output_section_segment_flags(ld::OutputSection *os)
+uint32_t output_section_segment_flags(ld::OutputSection *os)
 {
     uint32_t f = ld::PfR;
     if (os->flags & ld::ShfWrite)
@@ -28,7 +33,7 @@ VPRIV uint32_t output_section_segment_flags(ld::OutputSection *os)
     return f;
 }
 
-VPRIV void segment_section_add(ld::Context *ctx, int ph, uint32_t oi)
+void segment_section_add(ld::Context *ctx, int ph, uint32_t oi)
 {
     ld::SegmentSections *p = &ctx->layout.program_header_sections[ph];
     if (p->first_output_section < 0)
@@ -40,7 +45,7 @@ VPRIV void segment_section_add(ld::Context *ctx, int ph, uint32_t oi)
     if (ctx->layout.program_headers[ph].p_type == ld::PtLoad)
         os->load_segment = ph;
 }
-VPRIV int segment_create(ld::Context *ctx, uint32_t type, uint32_t flags)
+int segment_create(ld::Context *ctx, uint32_t type, uint32_t flags)
 {
     uint64_t selected = 0;
     if (type == ld::PtLoad) {
@@ -57,7 +62,7 @@ VPRIV int segment_create(ld::Context *ctx, uint32_t type, uint32_t flags)
     return static_cast<int>(ctx->layout.program_headers.size() - 1);
 }
 
-VPRIV void file_offsets_assign(ld::Context *ctx)
+void file_offsets_assign(ld::Context *ctx)
 {
     uint64_t off = sizeof(ld::ElfFileHeader) +
                    static_cast<uint64_t>(ctx->layout.program_headers.size()) *
@@ -163,3 +168,5 @@ VPRIV void file_offsets_assign(ld::Context *ctx)
 }
 
 } // namespace ld
+
+} // extern "C++"

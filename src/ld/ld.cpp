@@ -1,6 +1,6 @@
 /*
  * vld: the ELF linker (vlink).  This file lists its
- * parts in order (CMake reads the list; each part compiles alone, ld-internal.h
+ * parts in order (CMake reads the list; each part compiles alone, internal.cppm
  * is what they share).  vlink-main.cpp is main() of vlink, vobjcopy and vnm.
  *
  * It links ELF64 relocatable objects for arm64 and x86-64, from files and
@@ -26,7 +26,6 @@
  * section into one buffer that is written with one write().  No per-symbol
  * malloc: everything comes from bump regions (region.c).
  */
-#include "ld-internal.h"
 
 #include "link-context.cpp"
 #include "diagnostics.cpp"

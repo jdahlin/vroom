@@ -1,14 +1,21 @@
 /* Glob matching for input section patterns. */
+module;
 
-#include "ld-internal.h"
-#include "common/span.h"
+#include <stdlib.h>
+#include <string.h>
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
 
 /* ---------------- glob matching ---------------- */
 
-VPRIV bool glob_match(const char *p, const char *s)
+bool glob_match(const char *p, const char *s)
 {
     const char *star_p = nullptr, *star_s = nullptr;
     while (*s) {
@@ -61,7 +68,7 @@ VPRIV bool glob_match(const char *p, const char *s)
     return !*p;
 }
 
-VPRIV bool pattern_match(const ld::Pattern *p, const char *name)
+bool pattern_match(const ld::Pattern *p, const char *name)
 {
     for (const auto *glob : common::vspan(p->globs, p->glob_count))
         if (ld::glob_match(glob, name))
@@ -71,20 +78,20 @@ VPRIV bool pattern_match(const ld::Pattern *p, const char *name)
 
 /* ---------------- names of version scripts and dynamic lists ------------- */
 
-VPRIV void pattern_subject_set(ld::PatternSubject *subject, const char *name)
+void pattern_subject_set(ld::PatternSubject *subject, const char *name)
 {
     subject->name = name;
     subject->demangled = false;
 }
 
-VPRIV void pattern_subject_free(ld::PatternSubject *subject)
+void pattern_subject_free(ld::PatternSubject *subject)
 {
     free(subject->cxx_name.p);
     common::itanium_demangler_free(subject->demangler);
 }
 
-VPRIV bool name_pattern_match(const ld::NamePattern &pattern,
-                              ld::PatternSubject *subject)
+bool name_pattern_match(const ld::NamePattern &pattern,
+                        ld::PatternSubject *subject)
 {
     const char *name = subject->name;
     if (pattern.cxx) {
@@ -106,3 +113,5 @@ VPRIV bool name_pattern_match(const ld::NamePattern &pattern,
 }
 
 } // namespace ld
+
+} // extern "C++"

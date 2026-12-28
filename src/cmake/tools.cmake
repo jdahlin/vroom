@@ -90,6 +90,7 @@ vcc_tool(viralloc HOST_LIBS OBJECTS viralloc_main vira synthetic_target lib mod_
 vcc_cxx_module(diag USERS mod_diag)
 vcc_cxx_module(obj USERS mod_obj)
 vcc_cxx_module(as USERS mod_as)
+vcc_cxx_module(ld USERS ld_parts ld_main)
 vcc_cxx_module(vir USERS virtest_files viralloc_main mod_gen mod_codegen_importers mod_cplusplus_importers
   mod_rust)
 if(TARGET vtest_vir)

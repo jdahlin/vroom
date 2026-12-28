@@ -8,7 +8,7 @@
 namespace port
 {
 
-static inline port::Perf performance_now()
+inline port::Perf performance_now()
 {
     ULONG64 cycles = 0;
 

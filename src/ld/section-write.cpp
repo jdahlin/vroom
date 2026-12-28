@@ -1,12 +1,20 @@
 /* Copying each input section into the output image and applying its relocations, in parallel. */
+module;
 
-#include "ld-internal.h"
-#include "common/span.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
 
-VPRIV void input_section_write(void *arg, size_t j)
+void input_section_write(void *arg, size_t j)
 {
     auto *ctx = static_cast<ld::Context *>(arg);
     uint32_t si = ctx->output.write_jobs[j];
@@ -202,3 +210,5 @@ VPRIV void input_section_write(void *arg, size_t j)
 }
 
 } // namespace ld
+
+} // extern "C++"

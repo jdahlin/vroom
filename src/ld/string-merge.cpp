@@ -1,7 +1,15 @@
 /* SHF_MERGE sections: splitting into pieces and deduplicating them in 32 parallel shards. */
+module;
 
-#include "ld-internal.h"
-#include "common/span.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
@@ -153,7 +161,7 @@ static void merge_input_fix(void *arg, size_t i)
             static_cast<uint32_t>(mg->shard_offsets[m->hash[p] >> 26]);
 }
 
-VPRIV void merges_finalize(ld::Context *ctx)
+void merges_finalize(ld::Context *ctx)
 {
     ld::parallel_for(ctx->inputs.merge_inputs.size(), ld::merge_pieces_split,
                      ctx);
@@ -175,3 +183,5 @@ VPRIV void merges_finalize(ld::Context *ctx)
 }
 
 } // namespace ld
+
+} // extern "C++"

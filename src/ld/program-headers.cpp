@@ -1,7 +1,13 @@
 /* Program header creation (lld's createPhdrs) and finishing. */
+module;
 
-#include "ld-internal.h"
-#include "common/span.h"
+#include <stdint.h>
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
@@ -9,7 +15,7 @@ namespace ld
 /* ---------------- phdrs (lld createPhdrs) ---------------- */
 
 /* lld isRelroSection */
-VPRIV bool output_section_is_relro(ld::Context *ctx, uint32_t oi)
+bool output_section_is_relro(ld::Context *ctx, uint32_t oi)
 {
     const ld::OutputSection *os = &ctx->script.sections[oi];
 
@@ -28,7 +34,7 @@ VPRIV bool output_section_is_relro(ld::Context *ctx, uint32_t oi)
     return ld::section_name_is_relro(os->name);
 }
 
-VPRIV void program_headers_create(ld::Context *ctx)
+void program_headers_create(ld::Context *ctx)
 {
     ctx->layout.program_headers.clear();
     ctx->layout.program_header_sections.clear();
@@ -164,7 +170,7 @@ VPRIV void program_headers_create(ld::Context *ctx)
 }
 
 /* allocateHeaders() + removeEmptyPTLoad() */
-VPRIV void program_headers_finish(ld::Context *ctx)
+void program_headers_finish(ld::Context *ctx)
 {
     uint64_t min = UINT64_MAX;
     for (auto output_section : ctx->layout.output_sections) {
@@ -226,3 +232,5 @@ VPRIV void program_headers_finish(ld::Context *ctx)
 }
 
 } // namespace ld
+
+} // extern "C++"

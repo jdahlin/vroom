@@ -5,16 +5,23 @@
  * shared machinery (.dynsym, versions, .dynamic, copies) is
  * ld/dynamic-executable.cpp.
  */
+module;
 
-#include "../../../ld/ld-internal.h"
+#include <atomic>
+#include <stdint.h>
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
 
 /* what a relocation against an imported symbol needs; returns its dynamic relocations (an ABS64 in writable data) */
-VPRIV uint32_t a64_dyn_scan_reloc(ld::Context *ctx, const ld::Object *o,
-                                  const ld::InputSection *is,
-                                  const ld::ElfRela *rl)
+uint32_t a64_dyn_scan_reloc(ld::Context *ctx, const ld::Object *o,
+                            const ld::InputSection *is, const ld::ElfRela *rl)
 {
     auto type = static_cast<uint32_t>(rl->r_info);
     uint32_t symi = rl->r_info >> 32;
@@ -112,7 +119,7 @@ static uint32_t a64_add_x16(uint64_t slot)
 }
 
 /* .plt, .got.plt's lazy slots (the PLT header's address: ld.so adds the load bias) and .rela.plt */
-VPRIV void a64_dyn_plt_write(ld::Context *ctx)
+void a64_dyn_plt_write(ld::Context *ctx)
 {
     uint64_t gva = ld::input_section_address(ctx, ctx->dyn.gotplt_isec, 0),
              pva = ld::input_section_address(ctx, ctx->dyn.plt_isec, 0);
@@ -169,3 +176,5 @@ VPRIV void a64_dyn_plt_write(ld::Context *ctx)
 }
 
 } // namespace ld
+
+} // extern "C++"
