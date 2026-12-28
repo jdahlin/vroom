@@ -255,8 +255,11 @@ void Escapes::all()
     while (at < text.size()) {
         start = at;
         is_byte = false;
-        if (text[at] >= ' ' && text[at] != '\\') {
-            bytes.push_back(static_cast<uint8_t>(text[at++]));
+        /* (a char is signed on x86-64 and unsigned on arm64) */
+        const auto byte = static_cast<uint8_t>(text[at]);
+        if (byte >= ' ' && byte < 0x80 && byte != '\\') {
+            bytes.push_back(byte);
+            at++;
             continue;
         }
         const uint32_t c = read();
