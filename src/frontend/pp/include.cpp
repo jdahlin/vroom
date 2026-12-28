@@ -1,13 +1,23 @@
 /* vcc preprocessor: include search, entering files, #include */
-#include "common/hash.h"
-#include "port/path.h"
+module;
+
+#include <source_location>
 #include <algorithm>
+#include <array>
 #include <atomic>
-#include "port/fd.h"
-#include "common/attributes.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "common/fail.h"
 #include "common/literal.h"
-#include "pp-internal.h"
-#include "frontend/pp/cxx.h"
+
+module pp;
+
+import :internal;
+
+extern "C++" {
 
 namespace pp
 {
@@ -46,7 +56,7 @@ static inline const char *include_answer_key(const struct pp::IncludeAnswer *p)
     return reinterpret_cast<const char *>(p + 1);
 }
 
-VPRIV char *string_copy(pp::Context *p, const char *s, size_t n)
+char *string_copy(pp::Context *p, const char *s, size_t n)
 {
     char *d =
         static_cast<char *>(common::region_alloc(&p->permanent_region, n + 1));
@@ -109,7 +119,7 @@ static const lex::File *path_try_inner(const char *cwd, const char *path,
 }
 
 /* trigraph mode reads a private, translated copy (lex_file_trigraphs_replace) */
-VPRIV const lex::File *path_try(const pp::Opts *o, const char *path, size_t len)
+const lex::File *path_try(const pp::Opts *o, const char *path, size_t len)
 {
     const lex::File *f = pp::path_try_inner(o->cwd, path, len);
 
@@ -234,7 +244,7 @@ include_find_inner(pp::Context *p, const pp::PpContext *from, const char *name,
     return nullptr;
 }
 
-constexpr auto PP_INCLUDE_ANSWER_TABLE_BITS = 17;
+static constexpr auto PP_INCLUDE_ANSWER_TABLE_BITS = 17;
 static std::atomic<pp::IncludeAnswer *>
     include_answer_table[1u << PP_INCLUDE_ANSWER_TABLE_BITS];
 static std::atomic<uint32_t> include_answer_count;
@@ -314,7 +324,7 @@ static void include_lookup_record(pp::Context *p, const pp::PpContext *from,
     pp::HeaderCacheLookup *l = nullptr;
 
     if (r->lookup_count >= PP_HEADER_CACHE_LOOKUP_MAX || nlen >= 4096) {
-        PP_HEADER_CACHE_REGION_REJECT(p);
+        pp::header_cache_region_reject(p);
         return;
     }
     l = &r->lookups[r->lookup_count++];
@@ -334,10 +344,10 @@ include_find_at(pp::Context *p, const pp::PpContext *from, const char *name,
                 uint32_t *usedp);
 
 /* *ie: the cache entry of the answer, if it has one */
-VPRIV const lex::File *include_find(pp::Context *p, const pp::PpContext *from,
-                                    const char *name, size_t nlen, bool angled,
-                                    bool next, int32_t *sdir, const char **path,
-                                    const pp::IncludeAnswer **ie)
+const lex::File *include_find(pp::Context *p, const pp::PpContext *from,
+                              const char *name, size_t nlen, bool angled,
+                              bool next, int32_t *sdir, const char **path,
+                              const pp::IncludeAnswer **ie)
 {
     uint32_t used = 0;
     const lex::File *f = pp::include_find_at(p, from, name, nlen, angled, next,
@@ -351,8 +361,7 @@ VPRIV const lex::File *include_find(pp::Context *p, const pp::PpContext *from,
 }
 
 /* each of e's own lookups that depended on the search directories gives the same answer here */
-VPRIV bool header_cache_lookups_match(pp::Context *p,
-                                      const pp::HeaderCacheEntry *e)
+bool header_cache_lookups_match(pp::Context *p, const pp::HeaderCacheEntry *e)
 {
     for (uint32_t i = 0; i < e->lookup_count; i++) {
         const pp::HeaderCacheLookup *l = &e->lookups[i];
@@ -639,7 +648,7 @@ static void include_show(pp::Context *p, const char *path)
 
 /* is a header found in search directory sdir a system header (-1: the includer's
  * directory): 1, 2 for an extern "C" one */
-VPRIV uint8_t include_system_kind(pp::Context *p, int32_t sdir)
+uint8_t include_system_kind(pp::Context *p, int32_t sdir)
 {
     const pp::PpContext *from = pp::file_context_current(p);
 
@@ -659,7 +668,7 @@ VPRIV uint8_t include_system_kind(pp::Context *p, int32_t sdir)
     return s;
 }
 
-VPRIV void dependency_add(pp::Context *p, const char *path, uint8_t sys)
+void dependency_add(pp::Context *p, const char *path, uint8_t sys)
 {
     pp::FileEntry *e = &p->files[p->file_count++];
 
@@ -794,8 +803,8 @@ static void include_prefetch(pp::Context *p, const pp::PpContext *c)
     }
 }
 
-VPRIV void file_enter(pp::Context *p, const lex::File *f, const char *path,
-                      int32_t sdir)
+void file_enter(pp::Context *p, const lex::File *f, const char *path,
+                int32_t sdir)
 {
     bool fresh = false;
     const pp::Skeleton *fi = pp::skeleton_get(f, &fresh);
@@ -923,11 +932,13 @@ VPRIV void file_enter(pp::Context *p, const lex::File *f, const char *path,
         const lex::Token *t = &f->tok[fi->unbalanced_token];
 
         if (fi->unbalanced == 2)
-            PP_ERROR(p, p->files[c->file_index].location_base + t->off,
-                     "unterminated conditional directive");
+            diag::report_at(&p->diagnostics,
+                            p->files[c->file_index].location_base + t->off,
+                            "error", "unterminated conditional directive");
         else
-            PP_ERROR(p, p->files[c->file_index].location_base + t->off,
-                     "#%.*s without #if", (int)t->len, f->src + t->off);
+            diag::report_at(
+                &p->diagnostics, p->files[c->file_index].location_base + t->off,
+                "error", "#%.*s without #if", (int)t->len, f->src + t->off);
         if (p->diagnostics.fatal_jump)
             longjmp(*p->diagnostics.fatal_jump, 1);
     }
@@ -979,8 +990,8 @@ void module_text_leave(pp::Context *p)
     p->context_depth--;
 }
 
-VPRIV void include_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
-                       int kind, uint32_t loc)
+void include_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
+                 int kind, uint32_t loc)
 {
     char buf[4096];
     size_t n = 0;
@@ -1052,19 +1063,21 @@ VPRIV void include_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
         p->in_directive--;
         if (!ok) {
             pp::context_pop_to(p, d);
-            PP_ERROR(p, floc, "expected \"FILENAME\" or <FILENAME>");
+            diag::report_at(&p->diagnostics, floc, "error",
+                            "expected \"FILENAME\" or <FILENAME>");
             return;
         }
         if (!n) {
             pp::context_pop_to(p, d);
-            PP_ERROR(p, floc, "empty filename");
+            diag::report_at(&p->diagnostics, floc, "error", "empty filename");
             return;
         }
     } else {
         if (t.kind != lex::LexTokenEof)
             loc = t.loc;
         pp::context_pop_to(p, d);
-        PP_ERROR(p, loc, "expected \"FILENAME\" or <FILENAME>");
+        diag::report_at(&p->diagnostics, loc, "error",
+                        "expected \"FILENAME\" or <FILENAME>");
         return;
     }
     pp::context_pop_to(p, d);
@@ -1093,3 +1106,5 @@ VPRIV void include_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
 }
 
 } // namespace pp
+
+} // extern "C++"

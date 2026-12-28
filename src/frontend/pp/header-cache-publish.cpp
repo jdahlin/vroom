@@ -1,10 +1,21 @@
 /* vcc preprocessor: header cache: building a region's entry when it ends and publishing it */
+module;
+
 #include <algorithm>
 #include <array>
-#include "common/hash.h"
-#include "port/fd.h"
+#include <atomic>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include "common/literal.h"
-#include "pp-internal.h"
+
+module pp;
+
+import :internal;
+
+extern "C++" {
 
 namespace pp
 {
@@ -284,7 +295,7 @@ header_cache_entry_publish(pp::Context *p, const pp::HeaderCacheLevel *level,
 
         if (t->flags & pp::PpHeaderCacheTouchRead) {
             if ((t->flags & pp::PpHeaderCacheTouchGuard) &&
-                (t->v == PP_HEADER_CACHE_DEFINED || !t->v))
+                (t->v == pp::MacroEntry::defined_only() || !t->v))
                 nrg++;
             else if (t->v)
                 nrv++;
@@ -308,7 +319,7 @@ header_cache_entry_publish(pp::Context *p, const pp::HeaderCacheLevel *level,
 
         if (t->flags & pp::PpHeaderCacheTouchRead) {
             if ((t->flags & pp::PpHeaderCacheTouchGuard) &&
-                (t->v == PP_HEADER_CACHE_DEFINED || !t->v))
+                (t->v == pp::MacroEntry::defined_only() || !t->v))
                 rg[nrg++] = VCC_LITERAL(pp::HeaderCacheRead, t->id, 0, t->v);
             else if (t->v)
                 rv[nrv++] = VCC_LITERAL(pp::HeaderCacheRead, t->id, 0, t->v);
@@ -515,7 +526,7 @@ header_cache_entry_publish(pp::Context *p, const pp::HeaderCacheLevel *level,
 }
 
 /* the innermost region's file context is being popped */
-VPRIV void header_cache_region_end(pp::Context *p)
+void header_cache_region_end(pp::Context *p)
 {
     pp::Recording *r = &p->recording;
     pp::HeaderCacheLevel *level = &r->levels[r->level_count - 1],
@@ -651,3 +662,5 @@ VPRIV void header_cache_region_end(pp::Context *p)
 }
 
 } // namespace pp
+
+} // extern "C++"

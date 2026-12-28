@@ -4,12 +4,20 @@
  * are put together here, from tokens whose characters touch in the source.
  * So the look ahead crosses no new-line, and no directive runs early.
  */
+module;
+
 #include <array>
-#include <string.h>
 #include <bit>
-#include "common/format.h"
-#include "frontend/pp/cxx.h"
-#include "pp-internal.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include "common/attributes.h"
+
+module pp;
+
+import :internal;
+
+extern "C++" {
 
 namespace pp
 {
@@ -212,24 +220,27 @@ static VNOINLINE VCOLD void cxx_ucn_report(pp::Context *p, const pp::Ptok *k)
         if (!name.length)
             continue;
         if (k->s[i + 1] == 'N' && value == UINT32_MAX) {
-            PP_ERROR(p, at + 3, "'%.*s' is not a valid Unicode character name",
-                     static_cast<int>(name.length - 4), k->s + i + 3);
+            diag::report_at(&p->diagnostics, at + 3, "error",
+                            "'%.*s' is not a valid Unicode character name",
+                            static_cast<int>(name.length - 4), k->s + i + 3);
             return;
         }
         if (value > 0x10ffff || (value >= 0xd800 && value <= 0xdfff)) {
-            PP_ERROR(p, at, "invalid universal character");
+            diag::report_at(&p->diagnostics, at, "error",
+                            "invalid universal character");
             return;
         }
         if (value >= 0xa0 || value == '$' || value == '@' || value == '`')
             continue;
         if (value >= 0x20 && value < 0x7f)
-            PP_ERROR(p, at,
-                     "character '%c' cannot be specified by a universal "
-                     "character name",
-                     static_cast<int>(value));
+            diag::report_at(&p->diagnostics, at, "error",
+                            "character '%c' cannot be specified by a universal "
+                            "character name",
+                            static_cast<int>(value));
         else
-            PP_ERROR(p, at,
-                     "universal character name refers to a control character");
+            diag::report_at(
+                &p->diagnostics, at, "error",
+                "universal character name refers to a control character");
         return;
     }
 }
@@ -268,13 +279,15 @@ static VNOINLINE VCOLD void cxx_import_report(pp::Context *p)
     memcpy(written.data(), name, length);
     if (!pp::include_find(p, pp::file_context_current(p), written.data(),
                           length, angled, false, &directory, &path, &answer)) {
-        PP_ERROR(p, n->loc, "'%s' file not found", written.data());
+        diag::report_at(&p->diagnostics, n->loc, "error", "'%s' file not found",
+                        written.data());
         return;
     }
-    PP_ERROR(p, n->loc,
-             "header file %c%s%c (aka '%s') cannot be imported because it is "
-             "not known to be a header unit",
-             open, written.data(), close, path);
+    diag::report_at(
+        &p->diagnostics, n->loc, "error",
+        "header file %c%s%c (aka '%s') cannot be imported because it is "
+        "not known to be a header unit",
+        open, written.data(), close, path);
 }
 
 static VNOINLINE VCOLD void cxx_invalid_report(pp::Context *p, pp::Ptok *k)
@@ -283,7 +296,8 @@ static VNOINLINE VCOLD void cxx_invalid_report(pp::Context *p, pp::Ptok *k)
     uint32_t i = 0;
 
     if (s[0] == '/' && s[1] == '*') {
-        PP_ERROR(p, k->loc, "unterminated /* comment");
+        diag::report_at(&p->diagnostics, k->loc, "error",
+                        "unterminated /* comment");
         return;
     }
     if (s[0] == '\\') {
@@ -301,17 +315,19 @@ static VNOINLINE VCOLD void cxx_invalid_report(pp::Context *p, pp::Ptok *k)
     while (n <= 16 && s[d + n] && !strchr("( )\\\t\n\v\f\r\"", s[d + n]))
         n++;
     if (n > 16)
-        PP_ERROR(p, k->loc + d + 16,
-                 "raw string delimiter longer than 16 characters; use "
-                 "PREFIX( )PREFIX to delimit raw string");
+        diag::report_at(&p->diagnostics, k->loc + d + 16, "error",
+                        "raw string delimiter longer than 16 characters; use "
+                        "PREFIX( )PREFIX to delimit raw string");
     else if (s[d + n] == '(')
-        PP_ERROR(p, k->loc, "raw string missing terminating delimiter )%.*s\"",
-                 (int)n, s + d);
+        diag::report_at(&p->diagnostics, k->loc, "error",
+                        "raw string missing terminating delimiter )%.*s\"",
+                        (int)n, s + d);
     else
-        PP_ERROR(p, k->loc + d + n,
-                 "invalid character '%c' in raw string delimiter; use PREFIX( "
-                 ")PREFIX to delimit raw string",
-                 s[d + n]);
+        diag::report_at(
+            &p->diagnostics, k->loc + d + n, "error",
+            "invalid character '%c' in raw string delimiter; use PREFIX( "
+            ")PREFIX to delimit raw string",
+            s[d + n]);
 }
 
 void cxx_token_next(pp::Context *p, pp::CxxToken *t)
@@ -537,3 +553,5 @@ uint32_t cxx_spelling_location(pp::Context *p, const pp::CxxToken *t)
 }
 
 } // namespace pp
+
+} // extern "C++"

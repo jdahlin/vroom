@@ -248,6 +248,9 @@ CMake goes from 3.25 to 3.28 at least, for `FILE_SET CXX_MODULES`.
   - Windows: nothing may come before `module;`, so a module unit has no forced `host/posix.h` (only `cl` allows one);
     `port`'s Windows headers include what they use (`common` may not include it: it has `<windows.h>`).
 - `as` done: `as:internal`, and `as:x64` for what the x86-64 instruction families share (`x64as.h` before).
+- `pp` done: 27 files, `pp:internal`; what were its macros are functions and a range
+  (a partition exports none).  An inline function of a partition may read an `extern thread_local` only if that is `constinit`: GCC 14 crashes on it
+  otherwise.
 - `ld` done: 63 files, `ld:internal`; `dso.h`, `dyn.h` and `dyn-api.h`, which only the internal header read, are in it.
   A template in a shared header does not destructure a `std::pair` (`cl` looks for `std::get` where it is instantiated).
 - The Microsoft ABI: a module unit's code is generated since MO9.  As with clang, a module's names have no suffix (`cl`

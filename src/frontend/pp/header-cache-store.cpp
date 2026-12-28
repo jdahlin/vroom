@@ -1,22 +1,31 @@
 /* vcc preprocessor: header cache: the shared store of deduplicated chunks and blobs */
-#include "common/hash.h"
-#include "port/sync.h"
-#include "common/hash-table.h"
-#include "pp-internal.h"
+module;
+
+#include <atomic>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 #include "port/crc32c.h"
+#include "port/sync.h"
+
+module pp;
+
+import :internal;
+
+extern "C++" {
 
 namespace pp
 {
 
 /* ---------------- deduplicated chunks and blobs ---------------- */
 
-VPRIV void *header_cache_allocate(pp::Context *p, size_t n)
+void *header_cache_allocate(pp::Context *p, size_t n)
 {
     p->entry_bytes += (n + 15) & ~static_cast<size_t>(15);
     return pp::shared_allocate(n);
 }
 
-constexpr auto PP_HEADER_CACHE_CHUNK_TABLE_BITS = 22;
+static constexpr auto PP_HEADER_CACHE_CHUNK_TABLE_BITS = 22;
 static std::atomic<std::atomic<const pp::HeaderCacheChunk *> *>
     header_cache_chunk_table;
 static port::Once header_cache_chunk_once = PORT_ONCE_INIT;
@@ -98,7 +107,7 @@ header_cache_chunk_get(pp::Context *p, const void *a, uint32_t n, uint32_t esz)
 }
 
 /* n bytes equal to s, NUL and 15 more zero bytes after them, stored once */
-VPRIV const void *header_cache_blob_get(pp::Context *p, const void *s, size_t n)
+const void *header_cache_blob_get(pp::Context *p, const void *s, size_t n)
 {
     if (n >= 0xffffffffu) {
         char *d = static_cast<char *>(pp::header_cache_allocate(p, n + 16));
@@ -115,9 +124,8 @@ VPRIV const void *header_cache_blob_get(pp::Context *p, const void *s, size_t n)
  * Elements whose first 4 bytes are an id, cut into shared chunks after
  * every id whose hash has its low 5 bits clear (~32 per chunk, at most 256).
  */
-VPRIV pp::HeaderCacheVector header_cache_vector_store(pp::Context *p,
-                                                      const void *a, uint32_t n,
-                                                      uint32_t esz)
+pp::HeaderCacheVector header_cache_vector_store(pp::Context *p, const void *a,
+                                                uint32_t n, uint32_t esz)
 {
     const char *b = static_cast<const char *>(a);
     const pp::HeaderCacheChunk **c = nullptr, **tmp = nullptr;
@@ -162,3 +170,5 @@ VPRIV pp::HeaderCacheVector header_cache_vector_store(pp::Context *p,
 }
 
 } // namespace pp
+
+} // extern "C++"

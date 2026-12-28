@@ -1,9 +1,20 @@
 /* vcc preprocessor: header cache: recording what a region reads and writes while it runs */
+module;
+
+#include <source_location>
 #include <algorithm>
 #include <array>
+#include <atomic>
+#include <stdint.h>
+#include <string.h>
 #include "common/attributes.h"
 #include "common/literal.h"
-#include "pp-internal.h"
+
+module pp;
+
+import :internal;
+
+extern "C++" {
 
 namespace pp
 {
@@ -19,7 +30,7 @@ static inline void header_cache_touch_write_child(pp::Context *p, uint32_t id)
                    ~static_cast<uint32_t>(pp::PpHeaderCacheTouchOwn);
 }
 
-VPRIV uint64_t *header_cache_stamp_slot(pp::Context *p, uint32_t id)
+uint64_t *header_cache_stamp_slot(pp::Context *p, uint32_t id)
 {
     uint64_t **pg = &p->recording_stamps[id >> PP_MACRO_PAGE_BITS];
 
@@ -32,14 +43,14 @@ VPRIV uint64_t *header_cache_stamp_slot(pp::Context *p, uint32_t id)
 }
 
 /* a read of id (entry e) while recording; def: only definedness matters */
-VPRIV VNOINLINE void header_cache_read_record(pp::Context *p, uint32_t id,
-                                              pp::MacroEntry e, int def)
+VNOINLINE void header_cache_read_record(pp::Context *p, uint32_t id,
+                                        pp::MacroEntry e, int def)
 {
     e = e.enabled();
     pp::MacroEntry selected;
     if (def) {
         if (e) {
-            selected = PP_HEADER_CACHE_DEFINED;
+            selected = pp::MacroEntry::defined_only();
         } else {
             selected = {};
         }
@@ -55,14 +66,14 @@ VPRIV VNOINLINE void header_cache_read_record(pp::Context *p, uint32_t id,
     pp::header_cache_touch_read(p, id, selected, selected_2);
 }
 
-VPRIV uint16_t header_cache_counter_provenance_new(pp::Context *p, uint32_t val,
-                                                   uint32_t off, uint32_t len,
-                                                   uint16_t next)
+uint16_t header_cache_counter_provenance_new(pp::Context *p, uint32_t val,
+                                             uint32_t off, uint32_t len,
+                                             uint16_t next)
 {
     if (p->recording.counter_provenance_count >=
             PP_HEADER_CACHE_COUNTER_PROVENANCE_MAX ||
         len > 0xffff) {
-        PP_HEADER_CACHE_REGION_REJECT(p);
+        pp::header_cache_region_reject(p);
         return 0;
     }
     p->recording.counter_provenance[++p->recording.counter_provenance_count] =
@@ -72,8 +83,8 @@ VPRIV uint16_t header_cache_counter_provenance_new(pp::Context *p, uint32_t val,
 }
 
 /* chain a shifted by d, followed by chain tail (shared) */
-VPRIV uint16_t header_cache_counter_provenance_chain(pp::Context *p, uint16_t a,
-                                                     uint32_t d, uint16_t tail)
+uint16_t header_cache_counter_provenance_chain(pp::Context *p, uint16_t a,
+                                               uint32_t d, uint16_t tail)
 {
     if (!a)
         return tail;
@@ -89,9 +100,9 @@ VPRIV uint16_t header_cache_counter_provenance_chain(pp::Context *p, uint16_t a,
 }
 
 /* a read of an identifier with __COUNTER__ digits: at replay its name differs */
-VPRIV VNOINLINE void header_cache_counter_read_record(pp::Context *p,
-                                                      const pp::Ptok *t,
-                                                      pp::MacroEntry e)
+VNOINLINE void header_cache_counter_read_record(pp::Context *p,
+                                                const pp::Ptok *t,
+                                                pp::MacroEntry e)
 {
     const pp::HeaderCacheCounterProvenance *c =
         &p->recording.counter_provenance[t->ctr];
@@ -100,7 +111,7 @@ VPRIV VNOINLINE void header_cache_counter_read_record(pp::Context *p,
     if (e || c->next_run ||
         p->recording.counter_read_count >= PP_HEADER_CACHE_COUNTER_READ_MAX ||
         t->len > 4096) {
-        PP_HEADER_CACHE_REGION_REJECT(
+        pp::header_cache_region_reject(
             p); /* such a name defined as a macro, or two runs: give up */
         return;
     }
@@ -112,7 +123,7 @@ VPRIV VNOINLINE void header_cache_counter_read_record(pp::Context *p,
 }
 
 /* #define / #undef / pop_macro */
-VPRIV void macro_define_record(pp::Context *p, uint32_t id, const pp::Macro *m)
+void macro_define_record(pp::Context *p, uint32_t id, const pp::Macro *m)
 {
     if (p->recording.on) [[unlikely]]
         pp::header_cache_touch_write(p, id);
@@ -131,7 +142,7 @@ static inline bool memory_is_translation_unit(const pp::Context *p,
 }
 
 /* a token pp_token_next hands out while recording */
-VPRIV void header_cache_token_record(pp::Context *p, const pp::Ptok *t)
+void header_cache_token_record(pp::Context *p, const pp::Ptok *t)
 {
     pp::Recording *r = &p->recording;
     const pp::HeaderCacheLevel *level = &r->levels[r->level_count - 1];
@@ -141,7 +152,7 @@ VPRIV void header_cache_token_record(pp::Context *p, const pp::Ptok *t)
         return;
     if (r->token_count >= PP_HEADER_CACHE_TOKEN_MAX ||
         (t->loc && t->loc < level->location_base_at_start)) [[unlikely]] {
-        PP_HEADER_CACHE_REGION_REJECT(p);
+        pp::header_cache_region_reject(p);
         return;
     }
     d = &r->tokens[r->token_count++];
@@ -149,7 +160,7 @@ VPRIV void header_cache_token_record(pp::Context *p, const pp::Ptok *t)
     if (pp::memory_is_translation_unit(p, t->s)) {
         if (r->spelling_bytes + t->len + 16 >
             PP_HEADER_CACHE_SPELLING_BYTES_MAX) {
-            PP_HEADER_CACHE_REGION_REJECT(p);
+            pp::header_cache_region_reject(p);
             return;
         }
         d->s = r->spellings + r->spelling_bytes;
@@ -159,7 +170,7 @@ VPRIV void header_cache_token_record(pp::Context *p, const pp::Ptok *t)
     }
     if (t->ctr) [[unlikely]] {
         if (t->flags & lex::LexTokenFlagSpliced)
-            PP_HEADER_CACHE_REGION_REJECT(p);
+            pp::header_cache_region_reject(p);
         for (uint16_t q = t->ctr; q; q = r->counter_provenance[q].next_run) {
             const pp::HeaderCacheCounterProvenance *c =
                 &r->counter_provenance[q];
@@ -170,7 +181,7 @@ VPRIV void header_cache_token_record(pp::Context *p, const pp::Ptok *t)
                     pp::HeaderCacheCounterPosition, r->token_count - 1,
                     (uint32_t)c->offset << 16 | c->length, c->value);
             else
-                PP_HEADER_CACHE_REGION_REJECT(p);
+                pp::header_cache_region_reject(p);
         }
     }
 }
@@ -224,15 +235,18 @@ static void header_cache_child_exclusions_collect(
                 PP_HEADER_CACHE_CHILD_EXCLUSION_MAX)                           \
                 r->child_exclusions[r->child_exclusion_count++] = id_;         \
             else                                                               \
-                PP_HEADER_CACHE_REGION_REJECT(p);                              \
+                pp::header_cache_region_reject(p);                             \
         }                                                                      \
     } while (0)
-    PP_HEADER_CACHE_VECTOR_FOR(e->guard_reads, pp::HeaderCacheRead, x)
-    KX(x->id);
-    PP_HEADER_CACHE_VECTOR_FOR(e->undefined_reads, uint32_t, x)
-    KX(*x);
-    PP_HEADER_CACHE_VECTOR_FOR(e->value_reads, pp::HeaderCacheRead, x)
-    KX(x->id);
+    for (const pp::HeaderCacheRead *x :
+         pp::header_cache_elements<pp::HeaderCacheRead>(e->guard_reads))
+        KX(x->id);
+    for (const uint32_t *x :
+         pp::header_cache_elements<uint32_t>(e->undefined_reads))
+        KX(*x);
+    for (const pp::HeaderCacheRead *x :
+         pp::header_cache_elements<pp::HeaderCacheRead>(e->value_reads))
+        KX(x->id);
 #undef KX
     for (uint32_t i = 0; i < e->child_count; i++) {
         int m = lex_character_next;
@@ -252,20 +266,20 @@ static void header_cache_child_writes_mark(pp::Context *p,
 {
     for (uint32_t i = 0; i < e->child_count; i++)
         pp::header_cache_child_writes_mark(p, e->children[i].e);
-    PP_HEADER_CACHE_VECTOR_FOR(e->writes, pp::HeaderCacheRead, x)
-    pp::header_cache_touch_write_child(p, x->id);
+    for (const pp::HeaderCacheRead *x :
+         pp::header_cache_elements<pp::HeaderCacheRead>(e->writes))
+        pp::header_cache_touch_write_child(p, x->id);
 }
 
 /* e becomes a child entry of the innermost level (replayed or recorded in it) */
-VPRIV void header_cache_child_attach(pp::Context *p,
-                                     const pp::HeaderCacheEntry *e)
+void header_cache_child_attach(pp::Context *p, const pp::HeaderCacheEntry *e)
 {
     pp::Recording *r = &p->recording;
     std::array<pp::HeaderCacheExclusionRun, PP_HEADER_CACHE_LEVEL_MAX + 1> xs;
     uint32_t x0 = r->child_exclusion_count, n = 0, w = 0;
 
     if (r->child_count >= PP_HEADER_CACHE_CHILD_MAX) {
-        PP_HEADER_CACHE_REGION_REJECT(p);
+        pp::header_cache_region_reject(p);
         return;
     }
     pp::header_cache_child_exclusions_collect(p, e, xs.data(), 0);
@@ -289,7 +303,7 @@ thread_local char *recording_spare_spellings;
 thread_local pp::RecordingSpareBufferSet recording_spare_buffers;
 
 /* the region's file was just entered (top of the stack) */
-VPRIV void header_cache_region_begin(pp::Context *p, pp::HeaderCacheKey *k)
+void header_cache_region_begin(pp::Context *p, pp::HeaderCacheKey *k)
 {
     pp::Recording *r = &p->recording;
     pp::HeaderCacheLevel *level = nullptr;
@@ -392,3 +406,5 @@ VPRIV void header_cache_region_begin(pp::Context *p, pp::HeaderCacheKey *k)
 }
 
 } // namespace pp
+
+} // extern "C++"

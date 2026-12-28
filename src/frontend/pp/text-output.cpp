@@ -1,12 +1,22 @@
 /* vcc preprocessor: the -E printer: spacing, line markers, comments and the output buffer */
+module;
+
+#include <source_location>
 #include <algorithm>
 #include <array>
-#include "common/format.h"
-#include "port/memory.h"
+#include <ctype.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
 #include "common/attributes.h"
 #include "common/literal.h"
-#include "pp-internal.h"
-#include <ctype.h>
+
+module pp;
+
+import :internal;
+
+extern "C++" {
 
 namespace pp
 {
@@ -17,7 +27,7 @@ namespace pp
 thread_local char *output_spare;
 thread_local size_t output_spare_capacity;
 
-VPRIV void output_reserve(pp::Context *p, size_t n)
+void output_reserve(pp::Context *p, size_t n)
 {
     size_t nc = 0;
     char *np = nullptr;
@@ -79,7 +89,7 @@ static VNOINLINE VCOLD size_t identifier_ucn_to_utf8(char *s, size_t n)
     }
     return o;
 }
-VPRIV void output_newline(pp::Context *p)
+void output_newline(pp::Context *p)
 {
     if (p->recording.on &&
         !p->recording.levels[p->recording.level_count - 1].text_started)
@@ -143,7 +153,7 @@ static void line_marker_file_set(pp::Context *p, const char *name, uint8_t sys)
 
 /* the predefined macros before the command line: clang's <built-in> has a
  * line for each, and the command line's marker is 3 lines after (1 with -undef) */
-VPRIV void line_marker_builtin_count(pp::Context *p)
+void line_marker_builtin_count(pp::Context *p)
 {
     uint32_t n = 0;
 
@@ -179,7 +189,7 @@ static VCOLD VNOINLINE void line_marker_builtin_block_write(pp::Context *p)
 }
 
 /* a file entered: its marker (after the #include's line was moved to) */
-VPRIV void line_marker_file_enter(pp::Context *p, const pp::FileEntry *e)
+void line_marker_file_enter(pp::Context *p, const pp::FileEntry *e)
 {
     pp::line_marker_file_set(p, e->spelled_path, e->is_system);
     p->output_line = 1;
@@ -187,8 +197,8 @@ VPRIV void line_marker_file_enter(pp::Context *p, const pp::FileEntry *e)
 }
 
 /* #line N ["file"] / # N "file": clang's FileChanged(RenameFile) */
-VPRIV void line_marker_file_rename(pp::Context *p, const char *name,
-                                   uint32_t nlen, uint32_t line)
+void line_marker_file_rename(pp::Context *p, const char *name, uint32_t nlen,
+                             uint32_t line)
 {
     if (name)
         p->marker_file_name = name, p->marker_file_name_length = nlen;
@@ -197,7 +207,7 @@ VPRIV void line_marker_file_rename(pp::Context *p, const char *name,
 }
 
 /* clang's PrintPPOutputPPCallbacks::MoveToLine (-P: MinimizeWhitespace off) */
-VPRIV bool output_line_move(pp::Context *p, uint32_t line, bool req)
+bool output_line_move(pp::Context *p, uint32_t line, bool req)
 {
     bool nl = false;
 
@@ -228,8 +238,7 @@ VPRIV bool output_line_move(pp::Context *p, uint32_t line, bool req)
 
 /* FileChanged: entering a file from an #include in `from` moves to its line,
  * leaving it puts the output on the line after (clang's IncludeLoc) */
-VPRIV void output_file_change(pp::Context *p, const pp::PpContext *from,
-                              int enter)
+void output_file_change(pp::Context *p, const pp::PpContext *from, int enter)
 {
     uint32_t l = 1;
 
@@ -304,7 +313,7 @@ VPRIV void output_file_change(pp::Context *p, const pp::PpContext *from,
 
 /* -C: the start of the line after s (past a directive's tokens): a block
  * comment that starts on the line continues it */
-VPRIV const char *comment_line_end(const char *s)
+const char *comment_line_end(const char *s)
 {
     for (;;) {
         if (*s == '\n')
@@ -375,7 +384,7 @@ static void comment_print(pp::Context *p, const pp::PpContext *c, const char *s,
 }
 
 /* -C: print the comments of file context c from its position up to upto */
-VPRIV void comments_flush(pp::Context *p, pp::PpContext *c, const char *upto)
+void comments_flush(pp::Context *p, pp::PpContext *c, const char *upto)
 {
     const char *s = p->files[c->file_index].comment_position;
 
@@ -424,7 +433,7 @@ VPRIV void comments_flush(pp::Context *p, pp::PpContext *c, const char *upto)
 }
 
 /* -C: the file context's comments up to the end of token rp are dropped (macro arguments) */
-VPRIV void comments_skip_to(pp::Context *p, const pp::Ptok *rp)
+void comments_skip_to(pp::Context *p, const pp::Ptok *rp)
 {
     pp::PpContext *fc = &p->contexts[p->context_depth - 1];
 
@@ -504,7 +513,7 @@ static bool output_avoids_concatenation(const pp::Context *p, const pp::Ptok *t,
 }
 
 /* the expansion column of t (1-based, bytes) */
-VPRIV VNOINLINE unsigned token_column(const pp::Context *p, uint32_t loc)
+VNOINLINE unsigned token_column(const pp::Context *p, uint32_t loc)
 {
     const char *s = nullptr, *b = nullptr;
 
@@ -740,7 +749,7 @@ static inline void token_render(pp::Context *p, const pp::Ptok *t)
         !p->recording.levels[p->recording.level_count - 1].text_started)
         [[unlikely]] {
         if (!sol)
-            PP_HEADER_CACHE_REGION_REJECT(
+            pp::header_cache_region_reject(
                 p); /* its separator depends on what was printed before */
         pp::header_cache_text_start(p, sol);
     }
@@ -865,7 +874,7 @@ spaced:
                                 p->output_length + c->offset, c->length,
                                 c->value);
             else
-                PP_HEADER_CACHE_REGION_REJECT(p);
+                pp::header_cache_region_reject(p);
         }
     p->line_start_name_active = 0;
     p->previous_after_period = p->previous_kind == lex::LexTokenPeriod;
@@ -925,3 +934,5 @@ int text_render(pp::Context *p, const char **out, size_t *len)
 }
 
 } // namespace pp
+
+} // extern "C++"

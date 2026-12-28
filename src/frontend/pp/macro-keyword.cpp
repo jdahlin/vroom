@@ -1,11 +1,20 @@
 /* vcc preprocessor: -Wkeyword-macro (-pedantic), a C++ keyword defined as a
    macro */
+module;
+
+#include <source_location>
 #include <algorithm>
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
 #include <string_view>
-
 #include "common/attributes.h"
-#include "pp-internal.h"
+
+module pp;
+
+import :internal;
+
+extern "C++" {
 
 namespace pp
 {
@@ -19,7 +28,7 @@ struct CxxKeyword {
 
 /* [lex.key], and [lex.name]/2's identifiers with special meaning that clang
    counts among them; sorted */
-constexpr std::array<CxxKeyword, 83> CXX_KEYWORDS = {{
+static constexpr std::array<CxxKeyword, 83> CXX_KEYWORDS = {{
     {.name = "alignas", .since = 11},
     {.name = "alignof", .since = 11},
     {.name = "asm", .since = 98},
@@ -106,7 +115,7 @@ constexpr std::array<CxxKeyword, 83> CXX_KEYWORDS = {{
 }};
 static_assert(std::ranges::is_sorted(CXX_KEYWORDS, {}, &CxxKeyword::name));
 
-constexpr int CXX_LATEST = 26;
+static constexpr int CXX_LATEST = 26;
 
 std::string_view name_of(uint32_t id)
 {
@@ -153,8 +162,8 @@ bool is_configuration(const pp::Macro *m, std::string_view name)
 
 } // namespace
 
-VPRIV VNOINLINE VCOLD void macro_keyword_warn(pp::Context *p,
-                                              const pp::Macro *m, uint32_t loc)
+VNOINLINE VCOLD void macro_keyword_warn(pp::Context *p, const pp::Macro *m,
+                                        uint32_t loc)
 {
     std::string_view name = name_of(m->name);
     if (!is_keyword(name, p->options->cxx) || is_configuration(m, name))
@@ -171,7 +180,9 @@ VPRIV VNOINLINE VCOLD void macro_keyword_warn(pp::Context *p,
     if (diag::warning_report(&p->diagnostics, "keyword-macro", false,
                              groups.data(), &d,
                              "keyword is hidden by macro definition"))
-        PP_HEADER_CACHE_REGION_REJECT(p); /* (a replay would not say it) */
+        pp::header_cache_region_reject(p); /* (a replay would not say it) */
 }
 
 } // namespace pp
+
+} // extern "C++"

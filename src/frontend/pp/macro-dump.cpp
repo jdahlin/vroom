@@ -1,7 +1,17 @@
 /* vcc preprocessor: printing macros: -dM (all defined), -dD (as #define/#undef appear), predefined ones */
+module;
+
 #include <algorithm>
-#include "common/buffer.h"
-#include "pp-internal.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+module pp;
+
+import :internal;
+
+extern "C++" {
 
 namespace pp
 {
@@ -94,7 +104,7 @@ static void macro_define_event_print(pp::Context *p, uint32_t id,
 /* the predefined macros, as clang prints them: those clang predefines in its
  * order (dd_order) with their final <built-in> value, then the rest of
  * <built-in>'s directives (the command line's -D/-U) one by one */
-VPRIV void macro_define_events_flush(pp::Context *p)
+void macro_define_events_flush(pp::Context *p)
 {
     auto *done = static_cast<uint8_t *>(calloc(p->define_events.size() + 1, 1));
 
@@ -122,8 +132,8 @@ VPRIV void macro_define_events_flush(pp::Context *p)
 
 /* -dD: a #define (m) or #undef (NULL) in the text, where it is; <built-in>'s
  * are kept for pp_macro_define_events_flush */
-VPRIV void macro_define_event_record(pp::Context *p, uint32_t id,
-                                     const pp::Macro *m, bool builtin)
+void macro_define_event_record(pp::Context *p, uint32_t id, const pp::Macro *m,
+                               bool builtin)
 {
     if (builtin && !p->define_events_printed) {
         p->define_events.push_back({.id = id, .m = m});
@@ -165,3 +175,5 @@ int macros_dump(pp::Context *p, char **out, size_t *len)
 }
 
 } // namespace pp
+
+} // extern "C++"

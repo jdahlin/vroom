@@ -1,10 +1,23 @@
 /* vcc preprocessor: header cache: serving a valid entry, as tokens to pp_token_next or as text to pp_text_render */
+module;
+
+#include <source_location>
 #include <algorithm>
 #include <array>
+#include <atomic>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include "common/attributes.h"
-#include "port/fd.h"
 #include "common/literal.h"
-#include "pp-internal.h"
+
+module pp;
+
+import :internal;
+
+extern "C++" {
 
 namespace pp
 {
@@ -30,7 +43,7 @@ static void header_cache_serve_push(pp::Context *p,
 }
 
 /* a child entry's tokens go before the next own token: pushed */
-VPRIV bool header_cache_serve_child(pp::Context *p, pp::PpContext *c)
+bool header_cache_serve_child(pp::Context *p, pp::PpContext *c)
 {
     const pp::HeaderCacheEntry *e = c->entry;
     const pp::HeaderCacheSegment *g = nullptr;
@@ -74,8 +87,7 @@ static VNOINLINE void header_cache_counter_spell(pp::Context *p,
         t->id = port::intern_copy(b, t->len);
 }
 
-VPRIV void header_cache_serve_token(pp::Context *p, pp::PpContext *c,
-                                    pp::Ptok *t)
+void header_cache_serve_token(pp::Context *p, pp::PpContext *c, pp::Ptok *t)
 {
     const pp::HeaderCacheEntry *e = c->entry;
 
@@ -159,8 +171,9 @@ static void header_cache_delta_apply(pp::Context *p,
 {
     for (uint32_t i = 0; i < e->child_count; i++)
         pp::header_cache_delta_apply(p, e->children[i].e);
-    PP_HEADER_CACHE_VECTOR_FOR(e->writes, pp::HeaderCacheRead, x)
-    pp::macro_table_set(p, x->id, x->value.macro());
+    for (const pp::HeaderCacheRead *x :
+         pp::header_cache_elements<pp::HeaderCacheRead>(e->writes))
+        pp::macro_table_set(p, x->id, x->value.macro());
 }
 
 static void header_cache_entry_apply(pp::Context *p,
@@ -197,7 +210,7 @@ static void header_cache_entry_apply(pp::Context *p,
                     r->token_count += e->total_length;
                     reserve = true;
                 } else {
-                    PP_HEADER_CACHE_REGION_REJECT(p);
+                    pp::header_cache_region_reject(p);
                 }
             }
             pp::header_cache_serve_push(p, e, p->next_location_base, c0, 1,
@@ -224,7 +237,7 @@ static void header_cache_entry_apply(pp::Context *p,
                     VCC_LITERAL(pp::HeaderCacheRecordedSegment, st,
                                 p->output_length, e, c0, 0);
             else
-                PP_HEADER_CACHE_REGION_REJECT(p);
+                pp::header_cache_region_reject(p);
         }
     }
     if (p->output_mode != 2 && p->output_text_mode)
@@ -247,7 +260,7 @@ static void header_cache_entry_apply(pp::Context *p,
             if (r->once_mark_count < PP_HEADER_CACHE_ONCE_MARK_MAX)
                 r->once_marks[r->once_mark_count++] = e->once_marks[i];
             else
-                PP_HEADER_CACHE_REGION_REJECT(p);
+                pp::header_cache_region_reject(p);
         }
         for (uint32_t i = 0; i < e->counter_name_read_count; i++) {
             const pp::HeaderCacheCounterNameRead *c = &e->counter_name_reads[i];
@@ -257,7 +270,7 @@ static void header_cache_entry_apply(pp::Context *p,
                     VCC_LITERAL(pp::HeaderCacheCounterRead, c->s, c->len,
                                 c->off, c->digit_length, c0 + c->relative);
             else
-                PP_HEADER_CACHE_REGION_REJECT(p);
+                pp::header_cache_region_reject(p);
         }
     }
     for (uint32_t i = 0; i < e->file_count; i++) {
@@ -295,38 +308,40 @@ static void header_cache_miss_explain(const pp::Context *p,
     std::array<char, 512> b;
     int n = 0;
 
-    PP_HEADER_CACHE_VECTOR_FOR(e->guard_reads, pp::HeaderCacheRead, x)
-    if (!n && static_cast<bool>(pp::macro_table_get(p, x->id)) !=
-                  static_cast<bool>(x->value)) {
-        const port::Vident *d = &port::intern_ents[x->id];
+    for (const pp::HeaderCacheRead *x :
+         pp::header_cache_elements<pp::HeaderCacheRead>(e->guard_reads))
+        if (!n && static_cast<bool>(pp::macro_table_get(p, x->id)) !=
+                      static_cast<bool>(x->value)) {
+            const port::Vident *d = &port::intern_ents[x->id];
 
-        const char *selected = nullptr;
-        if (x->value) {
-            selected = "def/undef";
-        } else {
-            selected = "undef/def";
+            const char *selected = nullptr;
+            if (x->value) {
+                selected = "def/undef";
+            } else {
+                selected = "undef/def";
+            }
+            n = snprintf(b.data(), sizeof(b), "hc-miss %s: guard %.*s %s\n",
+                         k->spath, static_cast<int>(d->len), d->s, selected);
         }
-        n = snprintf(b.data(), sizeof(b), "hc-miss %s: guard %.*s %s\n",
-                     k->spath, static_cast<int>(d->len), d->s, selected);
-    }
     for (uint32_t i = 0; i < e->once_mark_count && !n; i++)
         if ((pp::once_file_find(p, e->once_marks[i].f) >= 0) !=
             static_cast<bool>(e->once_marks[i].was_present))
             n = snprintf(b.data(), sizeof(b), "hc-miss %s: once %s\n", k->spath,
                          e->once_marks[i].f->path);
-    PP_HEADER_CACHE_VECTOR_FOR(e->undefined_reads, uint32_t, x)
-    if (!n && pp::macro_table_get(p, *x)) {
-        const port::Vident *d = &port::intern_ents[*x];
+    for (const uint32_t *x :
+         pp::header_cache_elements<uint32_t>(e->undefined_reads))
+        if (!n && pp::macro_table_get(p, *x)) {
+            const port::Vident *d = &port::intern_ents[*x];
 
-        n = snprintf(b.data(), sizeof(b), "hc-miss %s: %.*s undef/def\n",
-                     k->spath, static_cast<int>(d->len), d->s);
-    }
-    PP_HEADER_CACHE_VECTOR_FOR(e->value_reads, pp::HeaderCacheRead, x)
-    {
+            n = snprintf(b.data(), sizeof(b), "hc-miss %s: %.*s undef/def\n",
+                         k->spath, static_cast<int>(d->len), d->s);
+        }
+    for (const pp::HeaderCacheRead *x :
+         pp::header_cache_elements<pp::HeaderCacheRead>(e->value_reads)) {
         pp::MacroEntry c = pp::macro_table_get(p, x->id).enabled(),
                        v = x->value;
 
-        if (!n && (v == PP_HEADER_CACHE_DEFINED ? !c : c != v)) {
+        if (!n && (v == pp::MacroEntry::defined_only() ? !c : c != v)) {
             const port::Vident *d = &port::intern_ents[x->id];
 
             const char *selected_2 = nullptr;
@@ -336,7 +351,7 @@ static void header_cache_miss_explain(const pp::Context *p,
                 selected_2 = "undef";
             }
             const char *selected_3 = nullptr;
-            if (v == PP_HEADER_CACHE_DEFINED) {
+            if (v == pp::MacroEntry::defined_only()) {
                 selected_3 = "def";
             } else {
                 selected_3 = "val";
@@ -353,7 +368,7 @@ static void header_cache_miss_explain(const pp::Context *p,
 }
 
 /* replay a matching entry for this #include; true if done */
-VPRIV bool header_cache_entry_serve(pp::Context *p, pp::HeaderCacheKey *k)
+bool header_cache_entry_serve(pp::Context *p, pp::HeaderCacheKey *k)
 {
     static std::atomic<int> dbg_ = -1;
     int dbg = 0;
@@ -375,8 +390,8 @@ VPRIV bool header_cache_entry_serve(pp::Context *p, pp::HeaderCacheKey *k)
     return false;
 }
 /* an entry's text, children spliced in, __COUNTER__ values from base */
-VPRIV void header_cache_text_serve(pp::Context *p,
-                                   const pp::HeaderCacheEntry *e, unsigned base)
+void header_cache_text_serve(pp::Context *p, const pp::HeaderCacheEntry *e,
+                             unsigned base)
 {
     uint32_t pos = 0, ci = 0;
 
@@ -406,3 +421,5 @@ VPRIV void header_cache_text_serve(pp::Context *p,
 }
 
 } // namespace pp
+
+} // extern "C++"

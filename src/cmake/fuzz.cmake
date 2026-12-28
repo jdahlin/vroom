@@ -36,7 +36,7 @@ vcc_fuzzer(fuzz-lex test/fuzz/fuzz-lex.c test/fuzz/lexref.c)
 vcc_fuzzer(fuzz-pp test/fuzz/fuzz-pp.c ${diag_SRC} ${pp_SRC} frontend/pp/dircache.cpp)
 vcc_fuzzer(fuzz-diag test/fuzz/fuzz-diag.c ${diag_SRC} ${pp_SRC} frontend/pp/dircache.cpp)
 foreach(fuzzer fuzz-pp fuzz-diag)
-  vcc_cxx_module_files(${fuzzer} ${diag_interface_SRC})
+  vcc_cxx_module_files(${fuzzer} ${diag_interface_SRC} ${pp_interface_SRC})
 endforeach()
 add_custom_target(fuzz DEPENDS fuzz-lex fuzz-pp fuzz-diag)
 # compile_commands.json holds the compiles of vcc (as `make vcc` ran them), not

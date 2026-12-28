@@ -1,14 +1,19 @@
 /* The source map: a location's file entry, presumed file and line, system-header and main-file tests. */
-#include "pp-internal.h"
-#include "common/buffer.h"
-#include <ctype.h>
-#include <errno.h>
+module;
+
+#include <stdint.h>
+#include <string.h>
+
+module pp;
+
+import :internal;
+
+extern "C++" {
 
 namespace pp
 {
 
-VPRIV const pp::FileEntry *location_file_entry(const pp::Context *p,
-                                               uint32_t loc)
+const pp::FileEntry *location_file_entry(const pp::Context *p, uint32_t loc)
 {
     uint32_t lo = 0, hi = p->file_count;
 
@@ -39,7 +44,7 @@ uint32_t location_included_from(const pp::Context *p, uint32_t loc)
     return e->included_from;
 }
 
-VPRIV uint32_t location_line(const pp::Context *p, uint32_t loc)
+uint32_t location_line(const pp::Context *p, uint32_t loc)
 {
     const pp::FileEntry *e = pp::location_file_entry(p, loc);
     uint32_t l = 0, fe = 0;
@@ -57,8 +62,8 @@ VPRIV uint32_t location_line(const pp::Context *p, uint32_t loc)
 }
 
 /* the presumed file name at loc in file context fc (#line can change it) */
-VPRIV const char *location_presumed_name(const pp::Context *p, uint32_t fe,
-                                         uint32_t loc, uint32_t *len)
+const char *location_presumed_name(const pp::Context *p, uint32_t fe,
+                                   uint32_t loc, uint32_t *len)
 {
     const pp::FileEntry *e = &p->files[fe];
 
@@ -121,8 +126,8 @@ int location_describe(const pp::Context *p, uint32_t loc, const char **name,
     return 1;
 }
 
-VPRIV bool location_is_valid(const pp::Context *p, uint32_t loc,
-                             const pp::FileEntry **e)
+bool location_is_valid(const pp::Context *p, uint32_t loc,
+                       const pp::FileEntry **e)
 {
     *e = pp::location_file_entry(p, loc);
     if (!*e || loc < (*e)->location_base ||
@@ -216,3 +221,5 @@ constexpr diag::SourceMap diagnostic_source_map = {
 };
 
 } // namespace pp
+
+} // extern "C++"

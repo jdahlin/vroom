@@ -1,56 +1,62 @@
-#ifndef VCC_PP_PPIMPL_H
-#define VCC_PP_PPIMPL_H
-/* the files of vcc/pp/ share this header: what one of them defines and another uses */
-/*
- * vcc preprocessor (see pp.h).
- *
- * Layout of the work:
- *
- *   per file, shared by all TUs, built once (pfile): the directive
- *     skeleton -- every directive's token range and, for conditionals, the
- *     index of the next #elif/#else/#endif of the same group, so a false
- *     group is one jump -- and the include guard (controlling macro);
- *   per TU (pp): the macro table indexed by identifier id (two-level, no
- *     hashing; bit 0 of an entry = disabled while expanding), the context
- *     stack, and two arenas: perm (definitions, file names) and tmp
- *     (expansion results, reset whenever only file contexts are left).
- *
- * Expansion is a port of clang's Preprocessor/TokenLexer logic (not
- * Prosser's hide sets), since token-for-token parity with clang -E is the
- * acceptance test: argument pre-expansion only if an argument names a
- * macro, the disable timing of finished contexts (popped before a '(' is
- * read), the paint flag, GNU ", ## __VA_ARGS__", and the leading-space
- * propagation that stringification makes visible.
- */
-#include "common/attributes.h"
-#include "common/indexed-table.h"
-#include "common/literal.h"
-#include "port/stack-guard.h"
+module;
+
+// (the standard library headers that the ones below include: [using.headers]/3)
+#include <algorithm>
 #include <array>
-#include <bit>
-#include <setjmp.h>
-#include <stdarg.h>
 #include <atomic>
-#include <stddef.h>
+#include <bit>
+#include <concepts>
+#include <cstddef>
+#include <cstdint>
+#include <errno.h>
+#include <initializer_list>
+#include <limits.h>
+#include <limits>
+#include <setjmp.h>
+#include <source_location>
+#include <stdarg.h>
 #include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <type_traits>
+#include <utility>
 
+module pp:internal;
+
+extern "C++" {
+// (what the files share of vcc's: an importer of the partition sees the names, not the macros)
+#include "common/attributes.h"
+#include "common/indexed-table.h"
+#include "common/literal.h"
+#include "port/stack-guard.h"
 #include "frontend/pp/dircache.h"
 #include "port/intern.h"
 #include "common/fail.h"
 #include "frontend/lex/keywords.h"
-#include "frontend/pp/pp.h"
 #include "port/job-regions.h"
 #include "common/region.h"
 #include "common/vector.h"
-
-/* functions one file defines and another calls (external: each file compiles alone) */
-#ifndef VPRIV
-#define VPRIV
-#endif
+#include "arch/x64/x86features.h"
+#include "diag/diag.h"
+#include "frontend/lex/lex.h"
+#include "port/cpu.h"
+#include "port/fd.h"
+#include "common/format.h"
+#include "port/path.h"
+#include "port/sync.h"
+#include "port/file.h"
+#include "port/memory.h"
+#include "common/hash.h"
+#include "common/hash-table.h"
+#include "port/crc32c.h"
+#include "common/buffer.h"
+#include "port/reserve.h"
+#include "frontend/pp/pp.h"
+#include "frontend/pp/cxx.h"
 
 namespace pp
 {
@@ -181,8 +187,9 @@ struct Macro {
 };
 
 inline constexpr auto PP_MACRO_PAGE_BITS = 11;
-#define PP_MACRO_PAGE_SIZE (1u << PP_MACRO_PAGE_BITS)
-#define PP_MACRO_DIRECTORY_SIZE ((1u << VINTERN_ID_BITS) >> PP_MACRO_PAGE_BITS)
+inline constexpr auto PP_MACRO_PAGE_SIZE = 1u << PP_MACRO_PAGE_BITS;
+inline constexpr auto PP_MACRO_DIRECTORY_SIZE =
+    (1u << VINTERN_ID_BITS) >> PP_MACRO_PAGE_BITS;
 
 /* ---------------- contexts ---------------- */
 
@@ -308,7 +315,409 @@ inline MacroEntry MacroEntry::defined_only()
 
 /* the header cache's types (header-cache-internal.h) */
 } // namespace pp
-#include "header-cache-internal.h"
+/* the header cache's types: shared by the header-cache-*.c files, included by pp-internal.h (struct pp holds some of them) */
+/* ---------------- header cache: types ---------------- */
+
+/*
+ * The header cache (step 2.4; -E text only for now).  Every #include is a
+ * region.  While a region runs for the first time its inputs are recorded
+ * exactly:
+ *
+ *   - every macro table entry it reads before writing it: the value at
+ *     region entry, or only whether it was defined (#ifdef, defined(),
+ *     include guards).  Definitions are shared pointers (see pmacro), so
+ *     "same definition" is pointer equality;
+ *   - #pragma once membership of the files it would enter;
+ *   - names pasted from __COUNTER__ that it looks up (must be undefined);
+ *
+ * and its effects: the final value of every macro it wrote, the files it
+ * marked once, the files it entered (dependencies, locations), the counter
+ * delta, and its output text.  Uses of __COUNTER__ are relative: digit runs
+ * are tracked through paste and stringify (ptok.ctr) and rewritten on
+ * replay.  A region's text is a rope: its own text with the entries of the
+ * nested regions it contains spliced in, so each header's text is stored
+ * once however deep it is included.
+ *
+ * Regions nest; recording keeps one level per open region.  A read is
+ * recorded in the innermost level; a level's records are merged into its
+ * parent when it ends (and a replayed entry's into the level it is
+ * replayed in).  A later TU with the same search path signature reaching
+ * the same #include (file, search dir, spelling, nesting level, system
+ * header or not) replays an entry whose inputs all match the current state
+ * instead of running the header.  Regions that print diagnostics, change
+ * #line state, use push/pop_macro, __DATE__/__TIME__/__TIMESTAMP__/
+ * __BASE_FILE__ or __COUNTER__ in a directive are not cached.  Entries are
+ * immutable and shared by all threads.
+ */
+inline constexpr auto PP_HEADER_CACHE_NONE = 0xffffffffu;
+inline constexpr auto PP_HEADER_CACHE_LEVEL_MAX = 64;
+
+namespace pp
+{
+
+struct HeaderCacheRead {
+    uint32_t id = 0, _pad = 0;
+    pp::MacroEntry
+        value; /* value at entry (enabled), or pp::MacroEntry::defined_only() */
+};
+
+struct HeaderCacheOnceMark {
+    const lex::File *f;
+    uint32_t was_present;
+};
+
+struct HeaderCacheFile {
+    const lex::File *f;
+    const pp::Skeleton *fi;
+    const char *name, *spath;
+    uint32_t namelen, record_base;
+    uint8_t sys, guard_open;
+};
+
+/* __COUNTER__ digits: in a token's spelling (cprov) or in an entry's own text (hctr) */
+struct HeaderCacheCounterProvenance {
+    uint32_t value;
+    uint32_t offset;
+    uint16_t length,
+        next_run; /* next run in the same token (a chain, increasing off) */
+};
+
+struct HeaderCacheCounterRun {
+    uint32_t off, len, relative; /* own-text offset; value - counter at entry */
+}; /* tokens: off = own-token index, len = byte offset << 16 | length */
+
+/* a lookup of an identifier pasted from __COUNTER__ (it was undefined) */
+struct HeaderCacheCounterNameRead {
+    const char *s;
+    uint32_t len, off, digit_length, relative;
+};
+
+struct HeaderCacheEntry;
+
+struct HeaderCacheChild {
+    const pp::HeaderCacheEntry *e;
+    const uint32_t *exclusions;
+    uint32_t exclusion_count;
+};
+
+/*
+ * A stored token (12 bytes; ptok is 24).  LEX_TOKEN_IDENTIFIER: sp is the id and the
+ * spelling the id's.  Others: sp - 1 is the spelling's offset / 16 in the
+ * shared region (pp_header_cache_blob_get: stored once).  PP_HEADER_CACHE_TOKEN_ESCAPE: sp indexes the entry's
+ * escapes (full ptoks: spliced identifiers, long spellings, odd ids).
+ */
+struct HeaderCacheToken {
+    uint32_t spelling;
+    uint32_t loc; /* offset from the base + 1, 0: none */
+    uint8_t kind, flags;
+    uint16_t len;
+};
+inline constexpr auto PP_HEADER_CACHE_TOKEN_ESCAPE = 128;
+
+inline void header_cache_token_load(pp::Ptok *t,
+                                           const pp::HeaderCacheToken *h,
+                                           const pp::Ptok *xtk,
+                                           const char *sbase, uint32_t base)
+{
+    if (h->flags & PP_HEADER_CACHE_TOKEN_ESCAPE) [[unlikely]] {
+        *t = xtk[h->spelling];
+    } else {
+        t->kind = h->kind;
+        t->flags = h->flags;
+        t->len = h->len;
+        t->ctr = 0;
+        if (h->kind == lex::LexTokenIdentifier) {
+            t->id = h->spelling;
+            t->s = port::intern_ents[h->spelling].s;
+        } else {
+            t->id = 0;
+            t->s = sbase + (static_cast<size_t>(h->spelling - 1) << 4);
+        }
+    }
+    if (h->loc) {
+        t->loc = base + h->loc - 1;
+    } else {
+        t->loc = 0;
+    }
+}
+
+struct HeaderCacheSegment {
+    uint32_t
+        at; /* own-text offset (tokens: own-token index) the child goes before */
+    uint32_t counter_delta; /* child's counter at entry - ours */
+    const pp::HeaderCacheEntry *child;
+    uint32_t location_base_delta; /* tokens: child's location base - ours */
+};
+
+/*
+ * Arrays of reads and writes are stored as chunks deduplicated across all
+ * entries (an enclosing header's arrays repeat its children's runs).  The
+ * cuts are content defined (by id), so the same run of ids cuts the same
+ * way wherever it occurs.
+ */
+struct HeaderCacheChunk {
+    alignas(16) uint64_t h;
+    uint32_t n,
+        element_size; /* elements, element size (1: a blob of n bytes) */
+};
+
+inline const char *header_chunk_data(const pp::HeaderCacheChunk *p)
+{
+    return reinterpret_cast<const char *>(p + 1);
+}
+
+struct HeaderCacheVector {
+    const pp::HeaderCacheChunk *const *chunks;
+    uint32_t chunk_count, n; /* chunks, elements */
+};
+
+/* `for (const T *x : header_cache_elements<T>(v))`: the elements of v, whose type is T */
+template <typename T> class HeaderCacheElements
+{
+  public:
+    class Iterator
+    {
+      public:
+        Iterator(const pp::HeaderCacheChunk *const *chunk,
+                 const pp::HeaderCacheChunk *const *last)
+            : chunk(chunk), last(last)
+        {
+            enter();
+        }
+        const T *operator*() const
+        {
+            return at;
+        }
+        Iterator &operator++()
+        {
+            if (++at == end) {
+                ++chunk;
+                enter();
+            }
+            return *this;
+        }
+        bool operator!=(const Iterator &other) const
+        {
+            return chunk != other.chunk;
+        }
+
+      private:
+        /* the first element of the next chunk that has one */
+        void enter()
+        {
+            while (chunk != last && !(*chunk)->n)
+                ++chunk;
+            if (chunk == last)
+                return;
+            at = reinterpret_cast<const T *>(pp::header_chunk_data(*chunk));
+            end = at + (*chunk)->n;
+        }
+        const pp::HeaderCacheChunk *const *chunk;
+        const pp::HeaderCacheChunk *const *last;
+        const T *at = nullptr;
+        const T *end = nullptr;
+    };
+    explicit HeaderCacheElements(const pp::HeaderCacheVector &v)
+        : first(v.chunks), last(v.chunks + v.chunk_count)
+    {
+    }
+    Iterator begin() const
+    {
+        return {first, last};
+    }
+    Iterator end() const
+    {
+        return {last, last};
+    }
+
+  private:
+    const pp::HeaderCacheChunk *const *first;
+    const pp::HeaderCacheChunk *const *last;
+};
+
+template <typename T>
+HeaderCacheElements<T> header_cache_elements(const pp::HeaderCacheVector &v)
+{
+    return HeaderCacheElements<T>(v);
+}
+
+
+/*
+ * An include lookup an entry made itself that depended on the search
+ * directories (used > 0).  The entry's ndirs/psig say the directories it
+ * depended on were the same; where they differ, the entry still holds when
+ * each such lookup gives the same answer here (pp_header_cache_lookups_match): PostgreSQL
+ * puts a per-target directory first, which every lookup passes through.
+ */
+struct HeaderCacheLookup {
+    const char *name; /* as written */
+    const char *from; /* the includer's spath (NULL: no includer) */
+    const char *path; /* the answer's spelling (NULL: not found) */
+    const lex::File *f;
+    int32_t from_search_directory, search_directory;
+    uint32_t name_length, from_directory_length;
+    uint8_t angled, next, from_builtin, is_system;
+};
+
+struct HeaderCacheEntry {
+    pp::HeaderCacheEntry *next_variant;
+    pp::HeaderCacheVector
+        guard_reads; /* inputs: include guards (v: pp::MacroEntry::defined_only() or 0); checked first */
+    pp::HeaderCacheVector
+        undefined_reads; /* inputs: ids read while undefined (uint32_t) */
+    pp::HeaderCacheVector value_reads; /* inputs: other reads */
+    pp::HeaderCacheVector writes;      /* delta: (id, new value) */
+    const pp::HeaderCacheOnceMark *once_marks;
+    const lex::File *const *once_additions;
+    const pp::HeaderCacheFile *files;
+    const char *own_text;                   /* own text */
+    const pp::HeaderCacheToken *own_tokens; /* token entries: own tokens */
+    const pp::Ptok
+        *escape_tokens; /* their escapes (PP_HEADER_CACHE_TOKEN_ESCAPE) */
+    const pp::HeaderCacheCounterRun *counter_runs;
+    const pp::HeaderCacheCounterNameRead *counter_name_reads;
+    const pp::HeaderCacheSegment *segments;
+    /*
+	 * Child entries in order: their reads are this entry's inputs except
+	 * the ids this entry wrote before the child (ex, sorted), and their
+	 * deltas apply before this entry's own (dl: the ids whose last write was
+	 * this entry's own).  Reads and writes are stored once, in the entry
+	 * that made them.
+	 */
+    const struct pp::HeaderCacheChild *children;
+    uint32_t child_count;
+    const pp::HeaderCacheLookup
+        *lookups; /* its own lookups that depended on the search directories */
+    uint32_t lookup_count;
+    size_t own_length, total_length; /* own text (tokens); with the children */
+    int32_t
+        include_level; /* __INCLUDE_LEVEL__ used: the include depth it ran at (-1: not used) */
+    uint32_t search_directory_count,
+        search_path_signature; /* leading search directories its lookups depended on; their id */
+    const uint32_t *
+        brace_pairs; /* token entries: outermost '{' '}' pairs of the own tokens with no child
+				   inside, (open, close) own-token indices, by open (pp_lazy_body_skip) */
+    uint32_t brace_pair_count;
+    uint32_t once_mark_count, once_addition_count, file_count,
+        counter_run_count, counter_name_read_count, segment_count, token_span,
+        counter_delta;
+    uint8_t has_content, first_at_line_start, end_column, owed_spacing_at_end;
+    uint8_t directive_on_line_at_end;
+    uint8_t previous_kind, previous_is_wide_prefix,
+        previous_after_period; /* the printer's last token at the end (pp.pk...) */
+};
+
+struct HeaderCacheKey {
+    uint64_t hash;
+    const lex::File *f;
+    const char *spath;
+    uint32_t signature, file_depth;
+    int32_t search_directory;
+    uint8_t is_system;
+    std::atomic<pp::HeaderCacheEntry *> head;
+    std::atomic<uint32_t> variant_count;
+};
+
+/* recording, per TU */
+enum {
+    PpHeaderCacheTouchRead = 1,
+    PpHeaderCacheTouchWrite = 2,
+    PpHeaderCacheTouchGuard = 4 /* the read was an include guard check */,
+    PpHeaderCacheTouchOwn =
+        8 /* the last write was the level's own (not a child entry's) */
+};
+
+struct HeaderCacheTouchRecord { /* a level's first touch of an id */
+    uint32_t id = 0, flags = 0; /* HT_* */
+    pp::MacroEntry
+        v; /* PP_HEADER_CACHE_TOUCH_READ: value at entry or pp::MacroEntry::defined_only() */
+    uint64_t previous_stamp =
+        0; /* the id's stamp before (the enclosing levels') */
+};
+
+struct HeaderCacheCounterPosition { /* __COUNTER__ digits in the output */
+    size_t position;
+    uint32_t len, val;
+};
+
+struct HeaderCacheCounterRead { /* hcread while recording: absolute value */
+    const char *s;
+    uint32_t len, off, dlen, val;
+};
+
+struct
+    HeaderCacheRecordedSegment { /* a child entry's text (tokens) in the output */
+    size_t start, end;
+    const pp::HeaderCacheEntry *child;
+    uint32_t counter_at_start;
+    uint32_t location_base_at_start; /* tokens: its location base */
+};
+
+struct HeaderCacheLevel {
+    pp::HeaderCacheKey *key;
+    uint32_t serial;
+    int depth, errors_at_start, warnings_at_start, text_started;
+    uint32_t touches_at_start, once_marks_at_start, counter_positions_at_start,
+        counter_reads_at_start,
+        segments_at_start; /* starts in the stacks below */
+    uint32_t files_at_start, location_base_at_start, once_files_at_start,
+        line_marks_at_start, pushed_macros_at_start;
+    unsigned counter_at_start;
+    size_t text_at_start;
+    uint8_t first_sol, uses_level;
+    uint32_t nfile, ndirs;
+    uint32_t children_at_start,
+        child_exclusions_at_start; /* starts in rec.children, rec.child_exclusions */
+    uint32_t lookups_at_start; /* start in rec.lookups */
+};
+
+struct HeaderCacheRecordedChild { /* a child entry of a level while recording */
+    const pp::HeaderCacheEntry *e;
+    uint32_t exclusions_start,
+        exclusion_count; /* its exclusions in rec.child_exclusions */
+};
+
+inline constexpr auto PP_HEADER_CACHE_TOUCH_MAX = 1u << 24;
+
+inline constexpr auto PP_HEADER_CACHE_COUNTER_PROVENANCE_MAX = 65535u;
+
+inline constexpr auto PP_HEADER_CACHE_COUNTER_READ_MAX = 65536u;
+
+/* ---------------- header cache: shared table ---------------- */
+
+struct HeaderCacheStatisticsCounters {
+    std::atomic<unsigned long> hit, miss, rec, uncacheable, full,
+        bytes_replayed, bytes_rec, mem;
+    std::atomic<unsigned long> nru, nrv, ndl, nfe, nvalid, nchecked;
+    std::atomic<unsigned long> b_rd, b_dl, b_once, b_fe, b_text, b_seg,
+        b_ent; /* bytes stored, by kind */
+};
+
+/* ---------------- header cache: regions ---------------- */
+
+inline constexpr auto PP_HEADER_CACHE_VARIANT_MAX = 64; /* entries per key */
+inline constexpr auto PP_HEADER_CACHE_ONCE_MARK_MAX = 1u << 20;
+inline constexpr auto PP_HEADER_CACHE_SEGMENT_MAX = 1u << 20;
+
+inline constexpr auto PP_HEADER_CACHE_TOKEN_MAX = 1u << 24;
+inline constexpr auto PP_HEADER_CACHE_SPELLING_BYTES_MAX = size_t{1} << 28;
+inline constexpr auto PP_HEADER_CACHE_CHILD_MAX = 1u << 20;
+inline constexpr auto PP_HEADER_CACHE_CHILD_EXCLUSION_MAX = 1u << 22;
+inline constexpr auto PP_HEADER_CACHE_LOOKUP_MAX = 1u << 16;
+
+struct RecordingSpareBufferSet {
+    pp::HeaderCacheTouchRecord *t;
+    pp::HeaderCacheOnceMark *ord;
+    pp::HeaderCacheCounterPosition *ctr;
+    pp::HeaderCacheCounterRead *crd;
+    pp::HeaderCacheRecordedSegment *seg;
+    pp::HeaderCacheRecordedChild *kid;
+    uint32_t *kex;
+    pp::HeaderCacheLookup *lk;
+    pp::HeaderCacheCounterProvenance *cp;
+};
+
+} // namespace pp
 namespace pp
 {
 
@@ -656,34 +1065,20 @@ struct Context {
     /* recent chunks, by (first id, last id, length) */ /* recent chunks, by hash (most repeats are a child's) */
 };
 
-#define PP_ERROR(p, loc, ...)                                                  \
-    diag::report_at(&(p)->diagnostics, loc, "error", __VA_ARGS__)
-#define PP_FATAL(p, loc, ...)                                                  \
-    diag::report_at(&(p)->diagnostics, loc, "fatal error", __VA_ARGS__)
-#define PP_WARN(p, loc, ...)                                                   \
-    diag::report_at(&(p)->diagnostics, loc, "warning", __VA_ARGS__)
 
 /* ---------------- header cache: recording reads and writes ---------------- */
 
-/* the open regions are not cacheable (something in them depends on more than we record) */
-#define PP_HEADER_CACHE_REGION_REJECT(p)                                       \
-    do {                                                                       \
-        if ((p)->recording.level_count) {                                      \
-            (p)->recording.uncacheable_levels = (p)->recording.level_count;    \
-            (p)->recording.uncacheable_line = __LINE__;                        \
-        }                                                                      \
-    } while (0)
 
-VPRIV void warning_cache_fill(pp::Context *p);
+void warning_cache_fill(pp::Context *p);
 
 /* macro.cpp: called while there are unused_macros */
-VPRIV void unused_macro_used(pp::Context *p, uint32_t id);
+void unused_macro_used(pp::Context *p, uint32_t id);
 /* id's definition ends (#undef, another #define): warn if nothing used it */
-VPRIV void unused_macro_end(pp::Context *p, uint32_t id);
-VPRIV void unused_macros_report(pp::Context *p);
+void unused_macro_end(pp::Context *p, uint32_t id);
+void unused_macros_report(pp::Context *p);
 
 /* false: warning k cannot be reported in this TU (off on the command line, no pragmas) */
-static inline bool warning_is_possible(pp::Context *p, int k)
+inline bool warning_is_possible(pp::Context *p, int k)
 {
     if (p->warning_cache_options != p->options)
         pp::warning_cache_fill(p);
@@ -708,266 +1103,266 @@ bool pasted_literal(int cxx, int kind, const char *s, size_t n);
 
 /* ---------------- across files ---------------- */
 /* translation-unit.c */
-VPRIV void *address_space_reserve(size_t n);
-static inline int unsigned_format(char *b, unsigned long long v);
+void *address_space_reserve(size_t n);
+inline int unsigned_format(char *b, unsigned long long v);
 /* next-token.c */
-VPRIV bool token_spelling_equals(const lex::File *f, const lex::Token *v,
+bool token_spelling_equals(const lex::File *f, const lex::Token *v,
                                  const char *s);
-VPRIV void header_cache_mode_set(pp::Context *p, int mode);
+void header_cache_mode_set(pp::Context *p, int mode);
 /* file.c */
 extern std::atomic<size_t> shared_region_used;
-VPRIV void *shared_allocate(size_t n);
-VPRIV const char *shared_base();
-VPRIV const pp::Skeleton *skeleton_get(const lex::File *f, bool *fresh);
+void *shared_allocate(size_t n);
+const char *shared_base();
+const pp::Skeleton *skeleton_get(const lex::File *f, bool *fresh);
 /* the offset at which the line of `off` starts, from the line table alone */
-VPRIV uint32_t file_line_start_of_offset(const lex::File *f,
+uint32_t file_line_start_of_offset(const lex::File *f,
                                          const pp::Skeleton *cfi, uint32_t off);
 /* before e's text is read to be shown, where the lexer may have given it
    back (lex::cache_contents_release): read again, or blank lines when the
    file is no longer what was read */
-VPRIV void file_text_need(const pp::FileEntry *e);
-VPRIV uint32_t file_line_of_offset(const lex::File *f, const pp::Skeleton *cfi,
+void file_text_need(const pp::FileEntry *e);
+uint32_t file_line_of_offset(const lex::File *f, const pp::Skeleton *cfi,
                                    uint32_t off);
 /* header-cache-store.c */
-VPRIV void *header_cache_allocate(pp::Context *p, size_t n);
-VPRIV pp::HeaderCacheVector header_cache_vector_store(pp::Context *p,
+void *header_cache_allocate(pp::Context *p, size_t n);
+pp::HeaderCacheVector header_cache_vector_store(pp::Context *p,
                                                       const void *a, uint32_t n,
                                                       uint32_t esz);
-VPRIV const void *header_cache_blob_get(pp::Context *p, const void *s,
+const void *header_cache_blob_get(pp::Context *p, const void *s,
                                         size_t n);
 /* text-output.c: line markers, comments, the output buffer */
-VPRIV bool output_line_move(pp::Context *p, uint32_t line, bool req);
-VPRIV void output_newline(pp::Context *p);
-VPRIV void comments_flush(pp::Context *p, pp::PpContext *c, const char *upto);
-VPRIV VCOLD void comments_skip_to(pp::Context *p, const pp::Ptok *rp);
-VPRIV const char *comment_line_end(const char *s);
-VPRIV unsigned token_column(const pp::Context *p, uint32_t loc);
-VPRIV void output_file_change(pp::Context *p, const pp::PpContext *from,
+bool output_line_move(pp::Context *p, uint32_t line, bool req);
+void output_newline(pp::Context *p);
+void comments_flush(pp::Context *p, pp::PpContext *c, const char *upto);
+VCOLD void comments_skip_to(pp::Context *p, const pp::Ptok *rp);
+const char *comment_line_end(const char *s);
+unsigned token_column(const pp::Context *p, uint32_t loc);
+void output_file_change(pp::Context *p, const pp::PpContext *from,
                               int enter);
-VPRIV void line_marker_builtin_count(pp::Context *p);
-VPRIV void line_marker_file_enter(pp::Context *p, const pp::FileEntry *e);
-VPRIV void line_marker_file_rename(pp::Context *p, const char *name,
+void line_marker_builtin_count(pp::Context *p);
+void line_marker_file_enter(pp::Context *p, const pp::FileEntry *e);
+void line_marker_file_rename(pp::Context *p, const char *name,
                                    uint32_t nlen, uint32_t line);
 extern thread_local char *output_spare;
 extern thread_local size_t output_spare_capacity;
-VPRIV void output_reserve(pp::Context *p, size_t n);
-static inline void output_append(pp::Context *p, const char *s, size_t n);
-static inline void output_append_character(pp::Context *p, char ch);
+void output_reserve(pp::Context *p, size_t n);
+inline void output_append(pp::Context *p, const char *s, size_t n);
+inline void output_append_character(pp::Context *p, char ch);
 /* macro-keyword.cpp: -Wkeyword-macro of the C++ macro `m` defined at `loc` */
-VPRIV void macro_keyword_warn(pp::Context *p, const pp::Macro *m, uint32_t loc);
-VPRIV uint32_t location_line(const pp::Context *p, uint32_t loc);
-VPRIV const char *location_presumed_name(const pp::Context *p, uint32_t fe,
+void macro_keyword_warn(pp::Context *p, const pp::Macro *m, uint32_t loc);
+uint32_t location_line(const pp::Context *p, uint32_t loc);
+const char *location_presumed_name(const pp::Context *p, uint32_t fe,
                                          uint32_t loc, uint32_t *len);
-VPRIV bool location_is_object_macro(pp::Context *p, uint32_t loc);
-VPRIV void directive_extra_token_warn(pp::Context *p, const pp::PpContext *c,
+bool location_is_object_macro(pp::Context *p, uint32_t loc);
+void directive_extra_token_warn(pp::Context *p, const pp::PpContext *c,
                                       uint32_t name, uint32_t i);
-VPRIV const pp::FileEntry *location_file_entry(const pp::Context *p,
+const pp::FileEntry *location_file_entry(const pp::Context *p,
                                                uint32_t loc);
-VPRIV bool location_is_valid(const pp::Context *p, uint32_t loc,
+bool location_is_valid(const pp::Context *p, uint32_t loc,
                              const pp::FileEntry **e);
 /* source-map.cpp: what the diagnostics engine asks; its context is the pp::Context */
 extern const diag::SourceMap diagnostic_source_map;
-VPRIV bool fixit_is_in_macro(const pp::Context *p, uint32_t b, uint32_t e);
-VPRIV void expansion_notes_adjust(pp::Context *p, diag::Record *top,
+bool fixit_is_in_macro(const pp::Context *p, uint32_t b, uint32_t e);
+void expansion_notes_adjust(pp::Context *p, diag::Record *top,
                                   diag::Record *d);
 /* include.c: dependencies */
-VPRIV uint8_t include_system_kind(pp::Context *p, int32_t sdir);
-VPRIV void dependency_add(pp::Context *p, const char *path, uint8_t sys);
+uint8_t include_system_kind(pp::Context *p, int32_t sdir);
+void dependency_add(pp::Context *p, const char *path, uint8_t sys);
 
 /* macro-dump.c: -dD */
-VPRIV void macro_define_event_record(pp::Context *p, uint32_t id,
+void macro_define_event_record(pp::Context *p, uint32_t id,
                                      const pp::Macro *m, bool builtin);
-VPRIV void macro_define_events_flush(pp::Context *p);
+void macro_define_events_flush(pp::Context *p);
 
 /* macro table: inline, below */
-static inline pp::MacroEntry macro_table_get(const pp::Context *p, uint32_t id);
-static inline pp::MacroEntry *macro_table_slot(pp::Context *p, uint32_t id);
-static inline void macro_table_set(pp::Context *p, uint32_t id,
+inline pp::MacroEntry macro_table_get(const pp::Context *p, uint32_t id);
+inline pp::MacroEntry *macro_table_slot(pp::Context *p, uint32_t id);
+inline void macro_table_set(pp::Context *p, uint32_t id,
                                    const pp::Macro *m);
-static inline void macro_table_disable(pp::Context *p, uint32_t id);
-static inline void macro_table_enable(pp::Context *p, uint32_t id);
+inline void macro_table_disable(pp::Context *p, uint32_t id);
+inline void macro_table_enable(pp::Context *p, uint32_t id);
 /* header-cache-record.c */
-VPRIV uint64_t *header_cache_stamp_slot(pp::Context *p, uint32_t id);
-static inline pp::HeaderCacheTouchRecord *
+uint64_t *header_cache_stamp_slot(pp::Context *p, uint32_t id);
+inline pp::HeaderCacheTouchRecord *
 header_cache_touch(pp::Context *p, uint32_t id, bool *isnew);
-static inline void header_cache_touch_read(pp::Context *p, uint32_t id,
+inline void header_cache_touch_read(pp::Context *p, uint32_t id,
                                            pp::MacroEntry v, uint32_t g);
-static inline void header_cache_touch_write(pp::Context *p, uint32_t id);
-VPRIV VNOINLINE void header_cache_read_record(pp::Context *p, uint32_t id,
+inline void header_cache_touch_write(pp::Context *p, uint32_t id);
+VNOINLINE void header_cache_read_record(pp::Context *p, uint32_t id,
                                               pp::MacroEntry e, int def);
-VPRIV uint16_t header_cache_counter_provenance_new(pp::Context *p, uint32_t val,
+uint16_t header_cache_counter_provenance_new(pp::Context *p, uint32_t val,
                                                    uint32_t off, uint32_t len,
                                                    uint16_t next);
-VPRIV uint16_t header_cache_counter_provenance_chain(pp::Context *p, uint16_t a,
+uint16_t header_cache_counter_provenance_chain(pp::Context *p, uint16_t a,
                                                      uint32_t d, uint16_t tail);
-VPRIV VNOINLINE void header_cache_counter_read_record(pp::Context *p,
+VNOINLINE void header_cache_counter_read_record(pp::Context *p,
                                                       const pp::Ptok *t,
                                                       pp::MacroEntry e);
-static inline pp::MacroEntry macro_read_token(pp::Context *p, const pp::Ptok *t,
+inline pp::MacroEntry macro_read_token(pp::Context *p, const pp::Ptok *t,
                                               int def);
-static inline pp::MacroEntry macro_read(pp::Context *p, uint32_t id);
-static inline bool macro_is_defined(pp::Context *p, uint32_t id);
-static inline bool macro_guard_is_defined(pp::Context *p, uint32_t id);
-VPRIV void macro_define_record(pp::Context *p, uint32_t id, const pp::Macro *m);
+inline pp::MacroEntry macro_read(pp::Context *p, uint32_t id);
+inline bool macro_is_defined(pp::Context *p, uint32_t id);
+inline bool macro_guard_is_defined(pp::Context *p, uint32_t id);
+void macro_define_record(pp::Context *p, uint32_t id, const pp::Macro *m);
 /* translation-unit.cpp: a shared prefix's records, while p->prefix is set */
-VPRIV void prefix_entered(pp::Context *p, const pp::PpContext *c);
+void prefix_entered(pp::Context *p, const pp::PpContext *c);
 /* the condition of directive d of c's file is about to be evaluated; true:
    its group is run whatever that gives (PrefixDeclaredOnce) */
-VPRIV bool prefix_condition(pp::Context *p, const pp::PpContext *c,
+bool prefix_condition(pp::Context *p, const pp::PpContext *c,
                             const pp::DirectiveSpan *d);
-VPRIV void prefix_reached(pp::Context *p, const lex::File *f, const char *path,
+void prefix_reached(pp::Context *p, const lex::File *f, const char *path,
                           uint8_t sys, int32_t sdir, bool skipped);
-VPRIV void prefix_included(pp::Context *p, const pp::PpContext *from,
+void prefix_included(pp::Context *p, const pp::PpContext *from,
                            const lex::File *to, const char *path, uint8_t sys,
                            int32_t sdir);
 /* the current file has an #include_next or __has_include_next */
-VPRIV void prefix_asks_next(pp::Context *p);
+void prefix_asks_next(pp::Context *p);
 /* a pop_macro of id is run */
-VPRIV void prefix_pops(pp::Context *p, uint32_t id);
+void prefix_pops(pp::Context *p, uint32_t id);
 /* the file of c, included, ends */
-VPRIV void prefix_left(pp::Context *p, const pp::PpContext *c);
-VPRIV void prefix_named(pp::Context *p, const pp::PpContext *from,
+void prefix_left(pp::Context *p, const pp::PpContext *c);
+void prefix_named(pp::Context *p, const pp::PpContext *from,
                         const char *path, uint8_t sys);
-VPRIV bool macro_is_same(const pp::Macro *a, const pp::Macro *b);
-VPRIV void prefix_macro_defined(pp::Context *p, uint32_t id,
+bool macro_is_same(const pp::Macro *a, const pp::Macro *b);
+void prefix_macro_defined(pp::Context *p, uint32_t id,
                                 const pp::Macro *now);
-VPRIV void prefix_macro_read(pp::Context *p, uint32_t id,
+void prefix_macro_read(pp::Context *p, uint32_t id,
                              const pp::Macro *macro);
 /* ... one of the files of a prefix_track met the name: whatever it is there
    (null: no macro), it has to be in a unit that includes the file */
-VPRIV void prefix_name_read(pp::Context *p, uint32_t id,
+void prefix_name_read(pp::Context *p, uint32_t id,
                             const pp::Macro *macro);
 /* macro id is defined in the table alone: it is the guard of a file that
    prefix_hide hid and the unit has not reached */
-VPRIV bool prefix_macro_is_hidden(const pp::Context *p, uint32_t id);
+bool prefix_macro_is_hidden(const pp::Context *p, uint32_t id);
 /* header-cache-statistics.c */
 extern pp::HeaderCacheStatisticsCounters header_cache_statistics;
 /* header-cache-key.c */
 extern size_t header_cache_memory_limit;
 /* clang's __is_target_*(operand): query a pp::PpBuiltinIsTarget* */
-VPRIV int target_query_answer(const pp::Opts *options, int query,
+int target_query_answer(const pp::Opts *options, int query,
                               const char *operand);
-VPRIV bool header_cache_signatures_get(const pp::Opts *o, uint32_t *sig,
+bool header_cache_signatures_get(const pp::Opts *o, uint32_t *sig,
                                        uint32_t *psig);
-VPRIV pp::HeaderCacheKey *header_cache_key_get(uint32_t sig, const lex::File *f,
+pp::HeaderCacheKey *header_cache_key_get(uint32_t sig, const lex::File *f,
                                                int32_t sdir, uint32_t nfile,
                                                const char *spath, uint8_t sys,
                                                bool make);
 /* token.c */
-static inline void token_fill_from_lexer(pp::Ptok *t, const lex::Token *v,
+inline void token_fill_from_lexer(pp::Ptok *t, const lex::Token *v,
                                          const char *src, uint32_t loc);
 const char *token_spell(const pp::Ptok *t, char *buf, size_t *len);
 /* the bytes of a line splice at s[i] (n: the end); 0: none */
-VPRIV size_t splice_length(const char *s, size_t i, size_t n);
-VPRIV char *token_spell_to(char *dst, const pp::Ptok *t);
-static inline char *token_spell_to_padded(char *dst, const pp::Ptok *t);
-static inline void scratch_token_push(pp::Context *p, const pp::Ptok *t);
-VPRIV pp::Ptok *scratch_tokens_take(pp::Context *p, size_t base, uint32_t *n);
-static inline pp::PpContext *context_push(pp::Context *p);
-VPRIV void context_tokens_push(pp::Context *p, const pp::Ptok *t, uint32_t n,
+size_t splice_length(const char *s, size_t i, size_t n);
+char *token_spell_to(char *dst, const pp::Ptok *t);
+inline char *token_spell_to_padded(char *dst, const pp::Ptok *t);
+inline void scratch_token_push(pp::Context *p, const pp::Ptok *t);
+pp::Ptok *scratch_tokens_take(pp::Context *p, size_t base, uint32_t *n);
+inline pp::PpContext *context_push(pp::Context *p);
+void context_tokens_push(pp::Context *p, const pp::Ptok *t, uint32_t n,
                                uint32_t mid, uint8_t first, int barrier);
-VPRIV void context_directive_line_push(pp::Context *p, const pp::PpContext *fc,
+void context_directive_line_push(pp::Context *p, const pp::PpContext *fc,
                                        uint32_t b, uint32_t e);
-VPRIV void context_pop_to(pp::Context *p, int d);
+void context_pop_to(pp::Context *p, int d);
 inline constexpr auto PP_COVERAGE_HIT_MAX = 65536;
 /* next-token.c: VCC_DRCOV and friends, read once */
 extern int coverage_enabled;
 /* header-skip.c */
-VPRIV void coverage_hit_begin(pp::Context *p, int d0);
-VPRIV void coverage_hit_end(pp::Context *p);
-VPRIV void top_event_record(pp::Context *p, const void *e, uint32_t base,
+void coverage_hit_begin(pp::Context *p, int d0);
+void coverage_hit_end(pp::Context *p);
+void top_event_record(pp::Context *p, const void *e, uint32_t base,
                             unsigned ctr, uint8_t end, uint8_t hit);
 /* token.c */
-VPRIV VNOINLINE void token_raw_next(pp::Context *p, pp::Ptok *t);
-static inline VALWAYS_INLINE bool
+VNOINLINE void token_raw_next(pp::Context *p, pp::Ptok *t);
+inline VALWAYS_INLINE bool
 token_raw_plain_next(pp::Context *p, pp::PpContext *c, pp::Ptok *t);
-VPRIV VNOINLINE void token_raw_pop(pp::Context *p, pp::Ptok *t);
-static inline VALWAYS_INLINE void token_raw_fast_next(pp::Context *p,
+VNOINLINE void token_raw_pop(pp::Context *p, pp::Ptok *t);
+inline VALWAYS_INLINE void token_raw_fast_next(pp::Context *p,
                                                       pp::Ptok *t);
-VPRIV VNOINLINE void token_expanded_next_slow(pp::Context *p, pp::Ptok *t,
+VNOINLINE void token_expanded_next_slow(pp::Context *p, pp::Ptok *t,
                                               pp::MacroEntry e);
-static inline VALWAYS_INLINE void token_expanded_next(pp::Context *p,
+inline VALWAYS_INLINE void token_expanded_next(pp::Context *p,
                                                       pp::Ptok *t);
 /* expand.c */
-VPRIV void macro_note_at(pp::Context *p, const pp::Macro *m, uint32_t before,
+void macro_note_at(pp::Context *p, const pp::Macro *m, uint32_t before,
                          const char *msg);
-VPRIV bool kind_is_string_literal(int k);
+bool kind_is_string_literal(int k);
 extern const common::IndexedTable<uint8_t, 256> identifier_character_table;
-static inline bool character_is_identifier(unsigned char c);
-VPRIV int macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t);
+inline bool character_is_identifier(unsigned char c);
+int macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t);
 /* builtin.c */
-VPRIV const pp::PpContext *file_context_current(const pp::Context *p);
-VPRIV bool header_name_read(pp::Context *p, char *buf, size_t cap, size_t *len,
+const pp::PpContext *file_context_current(const pp::Context *p);
+bool header_name_read(pp::Context *p, char *buf, size_t cap, size_t *len,
                             bool *angled, pp::Ptok *t);
-VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t);
+int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t);
 /* ifexpr.c */
-VPRIV pp::IfValue number_parse(pp::Context *p, const pp::Ptok *t);
-VPRIV bool if_evaluate(pp::Context *p, const pp::PpContext *fc, uint32_t b,
+pp::IfValue number_parse(pp::Context *p, const pp::Ptok *t);
+bool if_evaluate(pp::Context *p, const pp::PpContext *fc, uint32_t b,
                        uint32_t e);
-VPRIV bool if_tokens_evaluate(pp::Context *p, const pp::Ptok *t, uint32_t n,
+bool if_tokens_evaluate(pp::Context *p, const pp::Ptok *t, uint32_t n,
                               uint64_t *v, bool *negative);
 /* include.c: pstrdup, used by embed.c; embed.c: #embed */
-VPRIV char *string_copy(pp::Context *p, const char *s, size_t n);
-VPRIV void embed_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
+char *string_copy(pp::Context *p, const char *s, size_t n);
+void embed_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
                      uint32_t loc, uint32_t nloc);
-VPRIV int embed_has_query(pp::Context *p, const pp::PpContext *fc,
+int embed_has_query(pp::Context *p, const pp::PpContext *fc,
                           uint32_t loc);
 /* directive.c */
-VPRIV const char *define_parse(const lex::Token *vt, uint32_t b, uint32_t e,
+const char *define_parse(const lex::Token *vt, uint32_t b, uint32_t e,
                                pp::Macro *m, void *(*mem)(void *, size_t),
                                void *mc, uint32_t *eoff);
-VPRIV void *memory_permanent_allocate(void *a, size_t n);
-VPRIV void *memory_shared_allocate(void *a, size_t n);
+void *memory_permanent_allocate(void *a, size_t n);
+void *memory_shared_allocate(void *a, size_t n);
 /* macro.c */
 extern const lex::Token macro_empty_body[1];
-VPRIV void macro_define(pp::Context *p, pp::PpContext *c, uint32_t b,
+void macro_define(pp::Context *p, pp::PpContext *c, uint32_t b,
                         uint32_t e);
 /* include.c */
-VPRIV const lex::File *path_try(const pp::Opts *o, const char *path,
+const lex::File *path_try(const pp::Opts *o, const char *path,
                                 size_t len);
-VPRIV const lex::File *include_find(pp::Context *p, const pp::PpContext *from,
+const lex::File *include_find(pp::Context *p, const pp::PpContext *from,
                                     const char *name, size_t nlen, bool angled,
                                     bool next, int32_t *sdir, const char **path,
                                     const pp::IncludeAnswer **ie);
-VPRIV bool header_cache_lookups_match(pp::Context *p,
+bool header_cache_lookups_match(pp::Context *p,
                                       const pp::HeaderCacheEntry *e);
 /* header-cache-key.c: the #pragma once set; header-cache-validate.c; header-cache-serve.c */
-VPRIV int once_file_find(const pp::Context *p, const lex::File *f);
-VPRIV void once_file_add(pp::Context *p, const lex::File *f);
-VPRIV bool header_cache_region_is_allowed(const pp::Context *p);
-VPRIV bool header_cache_entry_is_valid(pp::Context *p,
+int once_file_find(const pp::Context *p, const lex::File *f);
+void once_file_add(pp::Context *p, const lex::File *f);
+bool header_cache_region_is_allowed(const pp::Context *p);
+bool header_cache_entry_is_valid(pp::Context *p,
                                        const pp::HeaderCacheEntry *e);
-VPRIV void header_cache_text_serve(pp::Context *p,
+void header_cache_text_serve(pp::Context *p,
                                    const pp::HeaderCacheEntry *e,
                                    unsigned base);
-static inline void header_cache_text_start(pp::Context *p, uint8_t sol);
+inline void header_cache_text_start(pp::Context *p, uint8_t sol);
 /* header-cache-serve.c, header-cache-record.c, header-cache-publish.c */
-VPRIV bool header_cache_serve_child(pp::Context *p, pp::PpContext *c);
-VPRIV void header_cache_serve_token(pp::Context *p, pp::PpContext *c,
+bool header_cache_serve_child(pp::Context *p, pp::PpContext *c);
+void header_cache_serve_token(pp::Context *p, pp::PpContext *c,
                                     pp::Ptok *t);
-VPRIV void header_cache_token_record(pp::Context *p, const pp::Ptok *t);
-VPRIV bool header_cache_entry_serve(pp::Context *p, pp::HeaderCacheKey *k);
+void header_cache_token_record(pp::Context *p, const pp::Ptok *t);
+bool header_cache_entry_serve(pp::Context *p, pp::HeaderCacheKey *k);
 extern thread_local pp::Ptok *recording_spare_tokens;
 extern thread_local char *recording_spare_spellings;
 extern thread_local pp::RecordingSpareBufferSet recording_spare_buffers;
-VPRIV void header_cache_region_begin(pp::Context *p, pp::HeaderCacheKey *k);
-VPRIV void header_cache_region_end(pp::Context *p);
-VPRIV void header_cache_child_attach(pp::Context *p,
+void header_cache_region_begin(pp::Context *p, pp::HeaderCacheKey *k);
+void header_cache_region_end(pp::Context *p);
+void header_cache_child_attach(pp::Context *p,
                                      const pp::HeaderCacheEntry *e);
 /* include.c */
-VPRIV void file_enter(pp::Context *p, const lex::File *f, const char *path,
+void file_enter(pp::Context *p, const lex::File *f, const char *path,
                       int32_t sdir);
-VPRIV void include_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
+void include_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
                        int kind, uint32_t loc);
 /* directive.c */
 /* translation-unit.cpp: a text of the TU's own, lexed */
-VPRIV void text_file_lex(pp::Context *p, lex::File *f, const char *name,
+void text_file_lex(pp::Context *p, lex::File *f, const char *name,
                          const char *text, size_t n);
-VPRIV int pragma_run(pp::Context *p, const char *s, size_t n, uint32_t loc,
+int pragma_run(pp::Context *p, const char *s, size_t n, uint32_t loc,
                      pp::Ptok *out, uint32_t sloc);
-VPRIV int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out);
+int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out);
 /* decimal digits of v at b (no terminator); returns the length */
-static inline int unsigned_format(char *b, unsigned long long v)
+inline int unsigned_format(char *b, unsigned long long v)
 {
     char t[24];
     int n = 0;
@@ -982,7 +1377,7 @@ static inline int unsigned_format(char *b, unsigned long long v)
 
 /* ---------------- macro table ---------------- */
 
-static inline pp::MacroEntry macro_table_get(const pp::Context *p, uint32_t id)
+inline pp::MacroEntry macro_table_get(const pp::Context *p, uint32_t id)
 {
     const pp::MacroEntry *pg = p->macro_directory[id >> PP_MACRO_PAGE_BITS];
 
@@ -992,7 +1387,7 @@ static inline pp::MacroEntry macro_table_get(const pp::Context *p, uint32_t id)
     return {};
 }
 
-static inline pp::MacroEntry *macro_table_slot(pp::Context *p, uint32_t id)
+inline pp::MacroEntry *macro_table_slot(pp::Context *p, uint32_t id)
 {
     pp::MacroEntry **pg = &p->macro_directory[id >> PP_MACRO_PAGE_BITS];
 
@@ -1005,28 +1400,38 @@ static inline pp::MacroEntry *macro_table_slot(pp::Context *p, uint32_t id)
     return &(*pg)[id & (PP_MACRO_PAGE_SIZE - 1)];
 }
 
-static inline void macro_table_set(pp::Context *p, uint32_t id,
+inline void macro_table_set(pp::Context *p, uint32_t id,
                                    const pp::Macro *m)
 {
     *pp::macro_table_slot(p, id) = pp::MacroEntry(m);
 }
 
 /* id is a macro being expanded: its page exists (it was read, defined) */
-static inline void macro_table_disable(pp::Context *p, uint32_t id)
+inline void macro_table_disable(pp::Context *p, uint32_t id)
 {
     pp::MacroEntry &e = p->macro_directory[id >> PP_MACRO_PAGE_BITS]
                                           [id & (PP_MACRO_PAGE_SIZE - 1)];
     e = e.disabled_entry();
 }
-static inline void macro_table_enable(pp::Context *p, uint32_t id)
+inline void macro_table_enable(pp::Context *p, uint32_t id)
 {
     pp::MacroEntry &e = p->macro_directory[id >> PP_MACRO_PAGE_BITS]
                                           [id & (PP_MACRO_PAGE_SIZE - 1)];
     e = e.enabled();
 }
 
+/* the open regions are not cacheable (something in them depends on more than we record) */
+inline void header_cache_region_reject(pp::Context *p,
+                                       std::source_location at = std::source_location::current())
+{
+    if (!p->recording.level_count)
+        return;
+    p->recording.uncacheable_levels = p->recording.level_count;
+    p->recording.uncacheable_line = static_cast<int>(at.line());
+}
+
 /* the innermost level's touch entry for id (new if *isnew) */
-static inline pp::HeaderCacheTouchRecord *
+inline pp::HeaderCacheTouchRecord *
 header_cache_touch(pp::Context *p, uint32_t id, bool *isnew)
 {
     uint64_t *s = pp::header_cache_stamp_slot(p, id);
@@ -1037,7 +1442,7 @@ header_cache_touch(pp::Context *p, uint32_t id, bool *isnew)
         return &p->recording.touches[static_cast<uint32_t>(*s)];
     }
     if (p->recording.touch_count == PP_HEADER_CACHE_TOUCH_MAX) [[unlikely]] {
-        PP_HEADER_CACHE_REGION_REJECT(p);
+        pp::header_cache_region_reject(p);
         *isnew = false;
         return nullptr;
     }
@@ -1048,8 +1453,8 @@ header_cache_touch(pp::Context *p, uint32_t id, bool *isnew)
     return &p->recording.touches[p->recording.touch_count++];
 }
 
-/* id read with value v at entry of the innermost level (v: enabled, or PP_HEADER_CACHE_DEFINED) */
-static inline void header_cache_touch_read(pp::Context *p, uint32_t id,
+/* id read with value v at entry of the innermost level (v: enabled, or pp::MacroEntry::defined_only()) */
+inline void header_cache_touch_read(pp::Context *p, uint32_t id,
                                            pp::MacroEntry v, uint32_t g)
 {
     bool isnew;
@@ -1060,16 +1465,16 @@ static inline void header_cache_touch_read(pp::Context *p, uint32_t id,
     if (isnew) {
         t->flags = pp::PpHeaderCacheTouchRead | g;
         t->v = v;
-    } else if (v != PP_HEADER_CACHE_DEFINED &&
+    } else if (v != pp::MacroEntry::defined_only() &&
                (t->flags & pp::PpHeaderCacheTouchRead) &&
-               t->v == PP_HEADER_CACHE_DEFINED &&
+               t->v == pp::MacroEntry::defined_only() &&
                !(t->flags & pp::PpHeaderCacheTouchWrite)) {
         t->v =
             v; /* defined-only so far; unwritten, so this is the entry value */
     }
 }
 
-static inline void header_cache_touch_write(pp::Context *p, uint32_t id)
+inline void header_cache_touch_write(pp::Context *p, uint32_t id)
 {
     bool isnew;
     pp::HeaderCacheTouchRecord *t = pp::header_cache_touch(p, id, &isnew);
@@ -1079,7 +1484,7 @@ static inline void header_cache_touch_write(pp::Context *p, uint32_t id)
 }
 
 /* the entry for token t's identifier, as an expansion reads it */
-static inline pp::MacroEntry macro_read_token(pp::Context *p, const pp::Ptok *t,
+inline pp::MacroEntry macro_read_token(pp::Context *p, const pp::Ptok *t,
                                               int def)
 {
     pp::MacroEntry e = pp::macro_table_get(p, t->id);
@@ -1096,7 +1501,7 @@ static inline pp::MacroEntry macro_read_token(pp::Context *p, const pp::Ptok *t,
 }
 
 /* the entry for id, as a macro expansion reads it */
-static inline pp::MacroEntry macro_read(pp::Context *p, uint32_t id)
+inline pp::MacroEntry macro_read(pp::Context *p, uint32_t id)
 {
     pp::MacroEntry e = pp::macro_table_get(p, id);
 
@@ -1108,7 +1513,7 @@ static inline pp::MacroEntry macro_read(pp::Context *p, uint32_t id)
 }
 
 /* is id defined (#ifdef, defined(), include guards) */
-static inline bool macro_is_defined(pp::Context *p, uint32_t id)
+inline bool macro_is_defined(pp::Context *p, uint32_t id)
 {
     pp::MacroEntry e = pp::macro_table_get(p, id);
 
@@ -1129,7 +1534,7 @@ static inline bool macro_is_defined(pp::Context *p, uint32_t id)
 }
 
 /* an include guard: defined? */
-static inline bool macro_guard_is_defined(pp::Context *p, uint32_t id)
+inline bool macro_guard_is_defined(pp::Context *p, uint32_t id)
 {
     pp::MacroEntry e = pp::macro_table_get(p, id);
 
@@ -1138,21 +1543,21 @@ static inline bool macro_guard_is_defined(pp::Context *p, uint32_t id)
     return static_cast<bool>(e);
 }
 
-static inline void output_append(pp::Context *p, const char *s, size_t n)
+inline void output_append(pp::Context *p, const char *s, size_t n)
 {
     pp::output_reserve(p, n);
     memcpy(p->output + p->output_length, s, n);
     p->output_length += n;
 }
 
-static inline void output_append_character(pp::Context *p, char ch)
+inline void output_append_character(pp::Context *p, char ch)
 {
     pp::output_reserve(p, 1);
     p->output[p->output_length++] = ch;
 }
 
 /* three stores: s, len|id, loc|kind|flags|ctr (little endian) */
-static inline void token_fill_from_lexer(pp::Ptok *t, const lex::Token *v,
+inline void token_fill_from_lexer(pp::Ptok *t, const lex::Token *v,
                                          const char *src, uint32_t loc)
 {
     uint64_t li, lk;
@@ -1176,7 +1581,7 @@ static inline void token_fill_from_lexer(pp::Ptok *t, const lex::Token *v,
  * spelling is copied as 16 bytes (spellings are readable 16 bytes past their
  * end: file text is padded, and so is every spelling pp makes)
  */
-static inline char *token_spell_to_padded(char *dst, const pp::Ptok *t)
+inline char *token_spell_to_padded(char *dst, const pp::Ptok *t)
 {
     if (!(t->flags & lex::LexTokenFlagSpliced) && t->len <= 16) [[likely]] {
         memcpy(dst, t->s, 16);
@@ -1185,26 +1590,26 @@ static inline char *token_spell_to_padded(char *dst, const pp::Ptok *t)
     return pp::token_spell_to(dst, t);
 }
 
-static inline void scratch_token_push(pp::Context *p, const pp::Ptok *t)
+inline void scratch_token_push(pp::Context *p, const pp::Ptok *t)
 {
     if (p->scratch_token_count == PP_SCRATCH_TOKENS_MAX) [[unlikely]]
-        PP_FATAL(p, 0, "macro expansion too large");
+        diag::report_at(&p->diagnostics, 0, "fatal error", "macro expansion too large");
     p->scratch_tokens[p->scratch_token_count++] = *t;
 }
 
-static inline pp::PpContext *context_push(pp::Context *p)
+inline pp::PpContext *context_push(pp::Context *p)
 {
     pp::PpContext *c;
 
     if (p->context_depth == PP_CONTEXT_MAX) [[unlikely]]
-        PP_FATAL(p, 0, "macro expansion or #include nesting too deep");
+        diag::report_at(&p->diagnostics, 0, "fatal error", "macro expansion or #include nesting too deep");
     c = &p->contexts[p->context_depth++];
     memset(c, 0, offsetof(pp::PpContext, lex_file));
     return c;
 }
 
 /* the next token of the top context if it is plain (nothing owed, no directive) */
-static inline VALWAYS_INLINE bool
+inline VALWAYS_INLINE bool
 token_raw_plain_next(pp::Context *p, pp::PpContext *c, pp::Ptok *t)
 {
     if (c->index < c->count && !(c->first_flags | p->owed_spacing)) [[likely]] {
@@ -1240,7 +1645,7 @@ token_raw_plain_next(pp::Context *p, pp::PpContext *c, pp::Ptok *t)
 }
 
 /* pp_token_raw_next(), inline: a macro context's next token with nothing owed (most tokens) */
-static inline VALWAYS_INLINE void token_raw_fast_next(pp::Context *p,
+inline VALWAYS_INLINE void token_raw_fast_next(pp::Context *p,
                                                       pp::Ptok *t)
 {
     if (pp::token_raw_plain_next(p, &p->contexts[p->context_depth - 1], t))
@@ -1250,9 +1655,9 @@ static inline VALWAYS_INLINE void token_raw_fast_next(pp::Context *p,
 }
 
 /* the next fully expanded token */
-VPRIV void identifier_hooks_run(pp::Context *p, pp::Ptok *t);
+void identifier_hooks_run(pp::Context *p, pp::Ptok *t);
 
-static inline VALWAYS_INLINE void token_expanded_next(pp::Context *p,
+inline VALWAYS_INLINE void token_expanded_next(pp::Context *p,
                                                       pp::Ptok *t)
 {
     pp::MacroEntry e;
@@ -1270,10 +1675,10 @@ static inline VALWAYS_INLINE void token_expanded_next(pp::Context *p,
     pp::token_expanded_next_slow(p, t, e);
 }
 
-VPRIV bool alternative_token_macro_name(pp::Context *p, uint32_t id,
+bool alternative_token_macro_name(pp::Context *p, uint32_t id,
                                         uint32_t loc);
 
-static inline VALWAYS_INLINE void token_next_resetting_temporary(pp::Context *p,
+inline VALWAYS_INLINE void token_next_resetting_temporary(pp::Context *p,
                                                                  pp::Ptok *t)
 {
     if (p->context_depth == p->file_context_count && !p->scratch_token_count &&
@@ -1283,13 +1688,13 @@ static inline VALWAYS_INLINE void token_next_resetting_temporary(pp::Context *p,
     pp::token_expanded_next(p, t);
 }
 
-static inline bool character_is_identifier(unsigned char c)
+inline bool character_is_identifier(unsigned char c)
 {
     return pp::identifier_character_table[c];
 }
 
 /* the first output of the open levels that have none yet starts here */
-static inline void header_cache_text_start(pp::Context *p, uint8_t sol)
+inline void header_cache_text_start(pp::Context *p, uint8_t sol)
 {
     for (int i = p->recording.level_count - 1;
          i >= 0 && !p->recording.levels[i].text_started; i--) {
@@ -1300,4 +1705,5 @@ static inline void header_cache_text_start(pp::Context *p, uint8_t sol)
 }
 
 } // namespace pp
-#endif
+
+} // extern "C++"

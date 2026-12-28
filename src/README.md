@@ -224,7 +224,7 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   every format, internal names `__vccrt_*`, no libc or libm.  Rules that
   keep it buildable by vcc are in `runtime-internal.h`.
 - `frontend/pp/`, `frontend/c/` and `codegen/` (with `arch/<cpu>/codegen/`) are directories of
-  files by topic, one internal header each (`pp-internal.h`, `cc-internal.h`, `codegen-internal.h`) with the types, macros
+  files by topic, one internal header each (`cc-internal.h`, `codegen-internal.h`) with the types, macros
   and prototypes the files share; a shared function is `VPRIV` (extern).  Every file
   compiles alone (no unity build: it made the C++ front end one 35 s TU), and each
   module's internal header is precompiled.
