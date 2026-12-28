@@ -1,5 +1,5 @@
 #!/bin/sh
-# gen-x86data.sh   (writes driver/predef-data-x86.h, frontend/pp/ppdata-x86.h and frontend/c/attrnames-x86.h)
+# gen-x86data.sh   (writes include/frontend/pp/predef-data-x86.h, frontend/pp/ppdata-x86.h and frontend/c/attrnames-x86.h)
 #
 # What clang answers for x86_64-linux-gnu, in files of
 # their own: the predefined macros and their -dD order, the feature-test
@@ -43,7 +43,7 @@ INC="$RESINC /usr/include"
 	echo "});"
 	echo
 	echo "} // namespace driver"
-} > "$D/../../driver/predef-data-x86.h"
+} > "$D/../../include/frontend/pp/predef-data-x86.h"
 
 Q='__has_(attribute|builtin|feature|extension|c_attribute|cpp_attribute|declspec_attribute|constexpr_builtin)'
 grep -rhoE "($Q)[[:space:]]*\\([[:space:]]*[A-Za-z_0-9:-]+" --include='*.h' $INC 2>/dev/null | tr -d ' \t' > $T/lit

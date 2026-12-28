@@ -9,7 +9,7 @@
 #ifndef VCC_X86PREDEFINES_H
 #define VCC_X86PREDEFINES_H
 #include "arch/x64/x86features.h"
-#include "x86macros-data.h"
+#include "frontend/pp/x86macros-data.h"
 
 namespace driver
 {

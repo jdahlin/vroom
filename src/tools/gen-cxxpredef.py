@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate src/driver/predef-data-cxx.h: clang++'s predefined macros as a
+"""Generate src/include/frontend/pp/predef-data-cxx.h: clang++'s predefined macros as a
 difference from clang's C ones, per target and C++ standard.
 
   src/tools/gen-cxxpredef.py [CLANG]     (default clang-23)
@@ -17,7 +17,7 @@ import os, subprocess, sys
 
 CLANG = sys.argv[1] if len(sys.argv) > 1 else "clang-23"
 CLANGXX = CLANG.replace("clang", "clang++", 1)
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "driver", "predef-data-cxx.h")
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "include", "frontend", "pp", "predef-data-cxx.h")
 TARGETS = [("pp::PpLinuxX8664", "x86_64-linux-gnu"), ("pp::PpLinuxAarch64", "aarch64-linux-gnu"),
            ("pp::PpDarwin", "arm64-apple-macos14"), ("pp::PpWin64", "x86_64-w64-mingw32"),
            ("MsvcPredefTarget", "x86_64-pc-windows-msvc"),

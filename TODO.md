@@ -1354,7 +1354,7 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   `-mbranch-protection` and `+sve` define nothing, on purpose where vcc does not implement them.
   *Validate:* a vtest suite, `v++ -dM -E` against clang's recorded answers for targets and flags.
 - [ ] **Hard-coded paths**: Homebrew LLVM 23.1.4 resource dir
-  (`src/driver/predef-data.h`, line numbers moved), CommandLineTools
+  (`src/include/frontend/pp/predef-data.h`, line numbers moved), CommandLineTools
   SDK (same file), multiarch dir (`src/driver/searchpath.cpp`).  Discover at run time (`xcrun --show-sdk-path` once,
   cached; resource dir relative to the vcc binary).
   *Validate:* T11 on a machine/CI image with only Xcode, and after moving
