@@ -2767,3 +2767,28 @@ Template:
 - **Fix and test**: `= default` and `= delete` keep what the initializers said.  The test does not compile without it.
 - **Class**: a fact recorded as one flag that several declarations write, so that it depends on their order.
 - **Structure**: a class's triviality is computed once, from its members, when the class is complete.
+
+### 2026-12-29 A pure function's call is deleted though it makes the result object
+- **Symptom**: the clang built by v++ failed assertions in APFloat (`same semantics`), and 667 of LLVM's own tests failed: the
+  object a function declared `pure` returns was never made.  `-O1` and up, every target.
+- **Reduced**: `test/cxx/run/pure-function-objects-in-memory.cpp`; found by `check-llvm`.
+- **Root cause**: "nothing reads the result of a pure call" was asked of the call's value in VIR.  A class returned in memory is
+  no value but what the call writes, and an argument passed in memory may be written by the function that owns it.
+- **Why nothing caught it**: the change that deletes such calls was tested with functions that return a scalar.
+- **Fix and test**: a call with a result or an argument in memory has neither flag in VIR, and a C++ function with a parameter
+  that is the caller's object gets neither from the front end.  The test returns 1 at `-O1` to `-O3` without it;
+  `test/asm-shape/pure-calls-in-memory.cpp` has the calls.
+- **Class**: an attribute of the source language taken for a stronger promise of the intermediate one.
+- **Structure**: VIR's verifier refuses the pure and const flags on a call whose signature has a group in memory.
+
+### 2026-12-29 Before C++17, `throw()` calls std::terminate and not std::unexpected
+- **Symptom**: with `-std=c++98` to `c++14` an exception out of a function declared `throw()` never reached the handler
+  `std::set_unexpected` had set.  A definition with `throw(T)` was refused.  Every level.
+- **Reduced**: `test/cxx/run/dynamic-exception-specification.cpp`; found by libc++'s suite in C++03.
+- **Root cause**: `throw()` was read as C++17's, where it is `noexcept`.
+- **Why nothing caught it**: the default handler of both ends the program, and no suite sets another.
+- **Fix and test**: both have a filter in their landing pads, and `__cxa_call_unexpected` behind it.  The test does not compile
+  without it.
+- **Class**: a rule of a later edition applied to an earlier one.
+- **Structure**: a construct whose meaning an edition changed is a row of `language-features.h`, and the rule asks for
+  it (`DynamicExceptionSpecifications`, `calls_unexpected`).
