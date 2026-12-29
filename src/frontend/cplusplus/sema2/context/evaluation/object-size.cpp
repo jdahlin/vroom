@@ -3,7 +3,18 @@
  * pointer to the end of the object it points into, as far as the expression
  * itself says which object that is (evaluator.h).
  */
-#include "evaluator.h"
+module;
+
+#include <utility>
+#include <algorithm>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -396,3 +407,5 @@ Evaluated Evaluator::bytes_left(Expression call, Expression pointer,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -2,12 +2,17 @@
 #define VCC_EMIT_H
 /*
  * vcc code generator: arm64 code straight from frontend/c/'s AST (no IR).
- * See codegen/codegen-internal.h.  cc::translation_unit_run() is given
+ * See codegen/internal.cppm.  cc::translation_unit_run() is given
  * codegen_unit_emit and calls it when cc::Options::emit is set; a front end that builds the AST itself
  * (frontend/c/ast-builder.h) calls the codegen_built_unit functions (codegen/built-unit.cpp).
  */
 #include "frontend/c/cc.h"
-#include "vir/vir.h"
+#include <stdint.h>
+
+namespace vir
+{
+enum class Target : uint32_t;
+} // namespace vir
 
 /* generate the TU; returns the number of errors */
 int codegen_unit_emit(cc::Unit *c, const cc::Options *o);

@@ -4,16 +4,27 @@
  * operand, the kernel's).
  *
  * Each returns X64_NEXT for a mnemonic that is not theirs; the order in which asm.c tries the
- * families is in x64as.h.  Segment registers are carried as their prefix bytes (0x26 ... 0x65), not
+ * families is in x64.cppm.  Segment registers are carried as their prefix bytes (0x26 ... 0x65), not
  * as architectural indices.  The bytes equal LLVM MC's (src/scripts/vas-enc.py); a bad operand shape
  * fails the assembly through as_error_report. */
+module;
+
 #include <array>
-#include "x64as.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+module as;
+
+import :internal;
+import :x64;
+
+extern "C++" {
 
 namespace as
 {
 
-VPRIV int x64_i_crdr(as::Context *a, char *mn, as::XOp *o, int nops)
+int x64_i_crdr(as::Context *a, char *mn, as::XOp *o, int nops)
 {
     std::array<char, 32> stem;
     int sz = 0, cc = 0;
@@ -49,14 +60,18 @@ VPRIV int x64_i_crdr(as::Context *a, char *mn, as::XOp *o, int nops)
             return as::x64_operands_refused(a);
         if (to)
             return as::x64_emit_form(
-                a, F(.w = g->kind == as::XkReg && g->size == 8,
-                     .op = common::text_bytes("\x8e"), .nop = 1, .reg = sn,
-                     .rm = g));
+                a, as::XForm{.w = g->kind == as::XkReg && g->size == 8,
+                             .op = common::text_bytes("\x8e"),
+                             .nop = 1,
+                             .reg = sn,
+                             .rm = g});
         return as::x64_emit_form(
-            a,
-            F(.w = g->kind == as::XkReg && g->size == 8,
-              .opsz16 = g->kind == as::XkReg && g->size == 2,
-              .op = common::text_bytes("\x8c"), .nop = 1, .reg = sn, .rm = g));
+            a, as::XForm{.w = g->kind == as::XkReg && g->size == 8,
+                         .opsz16 = g->kind == as::XkReg && g->size == 2,
+                         .op = common::text_bytes("\x8c"),
+                         .nop = 1,
+                         .reg = sn,
+                         .rm = g});
     }
     /* ---- mov to and from control and debug registers (always 64-bit) ---- */
     if (nops == 2 && (!strcmp(mn, "mov") || !strcmp(mn, "movq")) &&
@@ -73,12 +88,12 @@ VPRIV int x64_i_crdr(as::Context *a, char *mn, as::XOp *o, int nops)
         if (g->kind != as::XkReg || g->cls != as::XrGpr || g->size != 8)
             return as::error_report(a, "invalid operand for instruction");
         return as::x64_emit_form(
-            a, F(.op = ops.data(), .nop = 2, .reg = sr->reg, .rm = g));
+            a, as::XForm{.op = ops.data(), .nop = 2, .reg = sr->reg, .rm = g});
     }
     return as::X64Next;
 }
 
-VPRIV int x64_i_zero(as::Context *a, char *mn, as::XOp *o, int nops)
+int x64_i_zero(as::Context *a, char *mn, as::XOp *o, int nops)
 {
     std::array<char, 32> stem;
     int sz = 0, cc = 0;
@@ -276,7 +291,7 @@ static bool x64_sized_store(const char *suffix, char dword, as::XOp *o)
            as::x64_general_or_memory(&o[1], 0);
 }
 
-VPRIV int x64_i_sys(as::Context *a, char *mn, as::XOp *o, int nops)
+int x64_i_sys(as::Context *a, char *mn, as::XOp *o, int nops)
 {
     std::array<char, 32> stem;
     int sz = 0, cc = 0;
@@ -633,20 +648,25 @@ VPRIV int x64_i_sys(as::Context *a, char *mn, as::XOp *o, int nops)
                         return as::x64_operands_refused(a);
                     bool stores = entry.reg == 2 && o[0].kind == as::XkReg;
                     return as::x64_emit_form(
-                        a,
-                        F(.w = entry.w || (stores && size == 8),
-                          .opsz16 = entry.pre == 0x66 || (stores && size == 2),
-                          .rep = entry.pre == 0xf3 ? 0xf3 : 0, .op = ops.data(),
-                          .nop = 2, .reg = entry.d, .rm = &o[0]));
+                        a, as::XForm{.w = entry.w || (stores && size == 8),
+                                     .opsz16 = entry.pre == 0x66 ||
+                                               (stores && size == 2),
+                                     .rep = entry.pre == 0xf3 ? 0xf3 : 0,
+                                     .op = ops.data(),
+                                     .nop = 2,
+                                     .reg = entry.d,
+                                     .rm = &o[0]});
                 }
         /* the nop with an operand, which takes room */
         int width = as::sfxsize(mn[3]);
         static constexpr std::array<uint8_t, 2> nop = {0x0f, 0x1f};
         if (!strncmp(mn, "nop", 3) && nops == 1 && width > 1 && !mn[4] &&
             as::x64_general_or_memory(&o[0], width))
-            return as::x64_emit_form(a, F(.w = width == 8, .opsz16 = width == 2,
-                                          .op = nop.data(), .nop = 2,
-                                          .rm = &o[0]));
+            return as::x64_emit_form(a, as::XForm{.w = width == 8,
+                                                  .opsz16 = width == 2,
+                                                  .op = nop.data(),
+                                                  .nop = 2,
+                                                  .rm = &o[0]});
         /* rdrand/rdseed/rdpid reg */
         if (nops == 1 && o[0].kind == as::XkReg &&
             (!strncmp(mn, "rdrand", 6) || !strncmp(mn, "rdseed", 6) ||
@@ -660,9 +680,13 @@ VPRIV int x64_i_sys(as::Context *a, char *mn, as::XOp *o, int nops)
                 return as::x64_operands_refused(a);
 
             return as::x64_emit_form(
-                a, F(.w = !pid && z == 8, .opsz16 = z == 2,
-                     .rep = pid ? 0xf3 : 0, .op = ops.data(), .nop = 2,
-                     .reg = mn[2] == 's' || pid ? 7 : 6, .rm = &o[0]));
+                a, as::XForm{.w = !pid && z == 8,
+                             .opsz16 = z == 2,
+                             .rep = pid ? 0xf3 : 0,
+                             .op = ops.data(),
+                             .nop = 2,
+                             .reg = mn[2] == 's' || pid ? 7 : 6,
+                             .rm = &o[0]});
         }
         /* WAITPKG: umonitor r64, umwait r32, tpause r32 (0F AE /6) */
         if (nops == 1 && o[0].kind == as::XkReg &&
@@ -683,9 +707,12 @@ VPRIV int x64_i_sys(as::Context *a, char *mn, as::XOp *o, int nops)
                 rep = 0xf2;
             if (mn[0] == 't')
                 rep = 0;
-            return as::x64_emit_form(a, F(.opsz16 = mn[0] == 't', .rep = rep,
-                                          .op = ops.data(), .nop = 2, .reg = 6,
-                                          .rm = &o[0]));
+            return as::x64_emit_form(a, as::XForm{.opsz16 = mn[0] == 't',
+                                                  .rep = rep,
+                                                  .op = ops.data(),
+                                                  .nop = 2,
+                                                  .reg = 6,
+                                                  .rm = &o[0]});
         }
         /* movnti reg, mem */
         if (nops == 2 && !strncmp(mn, "movnti", 6)) {
@@ -693,9 +720,11 @@ VPRIV int x64_i_sys(as::Context *a, char *mn, as::XOp *o, int nops)
 
             if (!x64_sized_store(mn + 6, 'l', o))
                 return as::x64_operands_refused(a);
-            return as::x64_emit_form(a,
-                                     F(.w = o[0].size == 8, .op = ops.data(),
-                                       .nop = 2, .reg = o[0].reg, .rm = &o[1]));
+            return as::x64_emit_form(a, as::XForm{.w = o[0].size == 8,
+                                                  .op = ops.data(),
+                                                  .nop = 2,
+                                                  .reg = o[0].reg,
+                                                  .rm = &o[1]});
         }
         /* lsl/lar rm, reg */
         if (nops == 2 && (!strncmp(mn, "lsl", 3) || !strncmp(mn, "lar", 3)) &&
@@ -716,9 +745,12 @@ VPRIV int x64_i_sys(as::Context *a, char *mn, as::XOp *o, int nops)
                 o[1].size == 1 || !as::x64_is_general(&o[1], o[1].size) ||
                 (mn[3] && as::sfxsize(mn[3]) != o[1].size))
                 return as::x64_operands_refused(a);
-            return as::x64_emit_form(
-                a, F(.w = o[1].size == 8, .opsz16 = o[1].size == 2,
-                     .op = ops.data(), .nop = 2, .reg = o[1].reg, .rm = &o[0]));
+            return as::x64_emit_form(a, as::XForm{.w = o[1].size == 8,
+                                                  .opsz16 = o[1].size == 2,
+                                                  .op = ops.data(),
+                                                  .nop = 2,
+                                                  .reg = o[1].reg,
+                                                  .rm = &o[0]});
         }
         /* in/out with %dx or an imm8 port */
         if ((!strncmp(mn, "in", 2) || !strncmp(mn, "out", 3)) && nops == 2) {
@@ -774,9 +806,12 @@ VPRIV int x64_i_sys(as::Context *a, char *mn, as::XOp *o, int nops)
 
             if (!x64_sized_store(suffix, 'd', o))
                 return as::x64_operands_refused(a);
-            return as::x64_emit_form(a, F(.w = o[0].size == 8, .opsz16 = u,
-                                          .op = ops.data(), .nop = 3,
-                                          .reg = o[0].reg, .rm = &o[1]));
+            return as::x64_emit_form(a, as::XForm{.w = o[0].size == 8,
+                                                  .opsz16 = u,
+                                                  .op = ops.data(),
+                                                  .nop = 3,
+                                                  .reg = o[0].reg,
+                                                  .rm = &o[1]});
         }
         if (nops == 1 &&
             (!strncmp(mn, "incssp", 6) || !strncmp(mn, "rdssp", 5))) {
@@ -792,9 +827,12 @@ VPRIV int x64_i_sys(as::Context *a, char *mn, as::XOp *o, int nops)
 
             if (!x64_is_sized(suffix, 'd', &o[0]))
                 return as::x64_operands_refused(a);
-            return as::x64_emit_form(a, F(.w = o[0].size == 8, .rep = 0xf3,
-                                          .op = ops.data(), .nop = 2,
-                                          .reg = inc ? 5 : 1, .rm = &o[0]));
+            return as::x64_emit_form(a, as::XForm{.w = o[0].size == 8,
+                                                  .rep = 0xf3,
+                                                  .op = ops.data(),
+                                                  .nop = 2,
+                                                  .reg = inc ? 5 : 1,
+                                                  .rm = &o[0]});
         }
         /* invpcid m128, r64: 66 0f 38 82 /r */
         if (nops == 2 && !strcmp(mn, "invpcid")) {
@@ -804,9 +842,11 @@ VPRIV int x64_i_sys(as::Context *a, char *mn, as::XOp *o, int nops)
                 !as::x64_general_or_memory(&o[0], 16) ||
                 !as::x64_is_general(&o[1], 8))
                 return as::x64_operands_refused(a);
-            return as::x64_emit_form(a,
-                                     F(.opsz16 = 1, .op = ops.data(), .nop = 3,
-                                       .reg = o[1].reg, .rm = &o[0]));
+            return as::x64_emit_form(a, as::XForm{.opsz16 = 1,
+                                                  .op = ops.data(),
+                                                  .nop = 3,
+                                                  .reg = o[1].reg,
+                                                  .rm = &o[0]});
         }
         /* ret/lret $imm16 */
         if (nops == 1 && o[0].kind == as::XkImm && !o[0].v.add && !o[0].v.sub &&
@@ -839,3 +879,5 @@ VPRIV int x64_i_sys(as::Context *a, char *mn, as::XOp *o, int nops)
 }
 
 } // namespace as
+
+} // extern "C++"

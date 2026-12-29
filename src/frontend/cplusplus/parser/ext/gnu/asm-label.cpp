@@ -16,7 +16,15 @@
  * Only after a declarator that has a declarator-id: an abstract-declarator
  * names nothing to give an assembler name to.
  */
-#include "../../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -65,3 +73,5 @@ NodeIndex Parser::gnu_declarator_suffix(size_t mark, TokenIndex first,
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

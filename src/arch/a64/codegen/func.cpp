@@ -1,13 +1,22 @@
 /* vcc code generator: functions: prologue, epilogue, finishing */
-#include <algorithm>
-#include "common/bytes.h"
-#include "common/keep-extremum.h"
-#include <array>
-#include "common/literal.h"
-#include "../../../codegen/codegen-internal.h"
+module;
+
 #include "frame-windows.h"
-#include "common/span.h"
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include "common/fail.h"
+#include "common/literal.h"
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -516,7 +525,7 @@ static void a64_tail_expand(CodegenContext *e, const int *cs, int ncs,
     e->record_count = n - w;
 }
 
-VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
+void a64_function_finish(CodegenContext *e, uint32_t s)
 {
     cc::Unit *c = e->compile_context;
     common::Buffer *b = &e->out;
@@ -529,16 +538,16 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
     uint32_t align = 4;
 
     bool bp = e->frame_alignment > 16 && e->dynamic_frame, leaf = false;
-    const bool windows = CODEGEN_IS_WINARM64(c);
+    const bool windows = target_is_winarm64(c);
 
     a64_frame_shape.is_stack_pointer_leaf = a64_frame_shape.no_move = false;
 
     /* -O0: a jump to the next block goes too, as clang's -O0 instruction selection emits none
        (the -O1 clean-ups below do the same) */
     if (e->unit->options->opt == 0) {
-        A64_RECORD_PASS_BEGIN(e);
+        record_pass_begin(e);
         a64_fallthrough_drop(e);
-        A64_RECORD_PASS_END(e, A64RecordPassFallthrough);
+        record_pass_end(e, A64RecordPassFallthrough);
     }
     if (e->unit->options->opt >= 1) { /* -O1 and up */
         unsigned fl = 0;
@@ -548,13 +557,13 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
         if (e->unit->record_statistics) [[unlikely]]
             rp_count(e, A64RecordPassFunction);
         if (!e->unit->cleanups_disabled) {
-            A64_RECORD_PASS_BEGIN(e);
+            record_pass_begin(e);
             a64_unreachable_remove(e);
-            A64_RECORD_PASS_END(e, A64RecordPassUnreachable);
+            record_pass_end(e, A64RecordPassUnreachable);
         }
-        A64_RECORD_PASS_BEGIN(e);
+        record_pass_begin(e);
         a64_fallthrough_drop(e);
-        A64_RECORD_PASS_END(e, A64RecordPassFallthrough);
+        record_pass_end(e, A64RecordPassFallthrough);
         if (!e->unit->cleanups_disabled)
             opt_function(e);
         /*
@@ -564,9 +573,9 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
 		 * that needs nothing of a frame has none (as clang: leaf frame
 		 * pointers omitted).
 		 */
-        A64_RECORD_PASS_BEGIN(e);
+        record_pass_begin(e);
         u = a64_registers_used(e, &fl);
-        A64_RECORD_PASS_END(e, A64RecordPassRegistersUsed);
+        record_pass_end(e, A64RecordPassRegistersUsed);
         if (!(fl & OpfAll)) {
             e->callee_saved_used &= (static_cast<uint32_t>(u) & csm) | ~csm;
             if (!(fl & OpfFrame) && !e->dynamic_frame &&
@@ -592,9 +601,9 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
         e->saves_d8_d15 = false;
     }
 
-    A64_RECORD_PASS_BEGIN(e);
+    record_pass_begin(e);
     a64_jump_tables_expand(e, s);
-    A64_RECORD_PASS_END(e, A64RecordPassJumpTablesExpand);
+    record_pass_end(e, A64RecordPassJumpTablesExpand);
     /*
 	 * Frame below x29: callee saves, locals, outgoing arguments.  Slots are
 	 * addressed from sp, so with locals over-aligned (falign > 16) the
@@ -614,12 +623,12 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
     }
     /* Darwin: whole pairs, x19 and x20 at the top, the one order that compact
        unwind information describes */
-    for (int r = 27; CODEGEN_IS_DARWIN(c) && r >= 19; r -= 2)
+    for (int r = 27; target_is_darwin(c) && r >= 19; r -= 2)
         if (e->callee_saved_used & (3u << r)) {
             cs[static_cast<size_t>(ncs++)] = r + 1;
             cs[static_cast<size_t>(ncs++)] = r;
         }
-    for (int r = 19; !CODEGEN_IS_DARWIN(c) && r <= 28; r++)
+    for (int r = 19; !target_is_darwin(c) && r <= 28; r++)
         if (e->callee_saved_used & (1u << r))
             cs[static_cast<size_t>(ncs++)] = r;
     /* [ext:gnu_attributes] x9-x15, and for preserve_all q8-q31, saved
@@ -679,28 +688,28 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
 	 * there when there is a plain frame to set up and the records in front need none of it */
     uint32_t kpro = UINT32_MAX;
 
-    A64_RECORD_PASS_BEGIN(e);
+    record_pass_begin(e);
     for (uint32_t k = 0; k < e->record_count; k++)
         if (e->records[k].opcode == A64OpNop &&
             e->records[k].condition == A64NopPrologue) {
             if (!leaf && !bp && !e->dynamic_frame && e->frame_alignment <= 16 &&
                 preserve == AstPreserveNothing &&
-                !(e->unit->options->cfi && !CODEGEN_IS_DARWIN(c)) && !windows &&
+                !(e->unit->options->cfi && !target_is_darwin(c)) && !windows &&
                 a64_function_is_frameless(e, k))
                 kpro = k;
             else
                 e->records[k].condition = 0;
             break;
         }
-    A64_RECORD_PASS_END(e, A64RecordPassFrameless);
-    A64_RECORD_PASS_BEGIN(e);
+    record_pass_end(e, A64RecordPassFrameless);
+    record_pass_begin(e);
     if (kpro == UINT32_MAX)
         for (auto &entry : e->records_range())
             if (entry.opcode == A64OpTail)
                 entry.shift = 0;
     a64_tail_expand(e, cs.data(), ncs, csave, leaf,
-                    e->unit->options->cfi && !CODEGEN_IS_DARWIN(c), windows);
-    A64_RECORD_PASS_END(e, A64RecordPassTailExpand);
+                    e->unit->options->cfi && !target_is_darwin(c), windows);
+    record_pass_end(e, A64RecordPassTailExpand);
     if (kpro != UINT32_MAX)
         for (kpro = 0; e->records[kpro].opcode != A64OpNop ||
                        e->records[kpro].condition != A64NopPrologue;
@@ -718,7 +727,7 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
     else
         codegen_debug_frame_store(e, s, 31, total - 16 - csave, 0);
     /* rewrite frame-slot references */
-    A64_RECORD_PASS_BEGIN(e);
+    record_pass_begin(e);
     for (auto &entry : e->records_range()) {
         A64Record *i = &entry;
 
@@ -746,12 +755,12 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
             i->immediate = i->immediate - csave + (total - 16);
         }
     }
-    A64_RECORD_PASS_END(e, A64RecordPassFrameRewrite);
+    record_pass_end(e, A64RecordPassFrameRewrite);
     common::keep_max(align, a->aligned);
     common::keep_max(align, SymbolInfo::of(c, s, false).align);
-    A64_RECORD_PASS_BEGIN(e);
+    record_pass_begin(e);
     a64_test_branch_relax(e);
-    A64_RECORD_PASS_END(e, A64RecordPassTestBranchRelax);
+    record_pass_end(e, A64RecordPassTestBranchRelax);
     if (codegen_context_is_direct(e)) {
         a64_function_items_finish(e, s, align, cs.data(), ncs, csave, total,
                                   (a->constructor != 0) |
@@ -799,7 +808,7 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
         common::vtext_char_append(b, '\n');
     }
     /* Darwin: compact unwind information describes the body alone, as clang */
-    bool darwin = CODEGEN_IS_DARWIN(c);
+    bool darwin = target_is_darwin(c);
     bool epilogue_cfi = cfi && !darwin;
 
     bool eh = (cfi || (windows && c->o->ms_eh)) && a64_eh_wanted(e);
@@ -1107,7 +1116,7 @@ static void a64_canary_guard_load(CodegenContext *e)
         i->reference = static_cast<uint32_t>(rb->n - st);
         return;
     }
-    uint32_t ref = CODEGEN_FIXED_REFERENCE(CodegenLibraryStackChkGuard);
+    uint32_t ref = fixed_reference(CodegenLibraryStackChkGuard);
 
     codegen_reference_note(e, ref);
     a64_record_emit_symbol(e, A64OpLdgot, 1, 0, RX16, 0, ref, 0);
@@ -1116,7 +1125,7 @@ static void a64_canary_guard_load(CodegenContext *e)
 }
 
 /* the guard into the canary's slot (e->canary_slot) */
-VPRIV void a64_canary_store_emit(CodegenContext *e)
+void a64_canary_store_emit(CodegenContext *e)
 {
     a64_canary_guard_load(e);
     a64_canary_slot_access(e, A64OpSt, RX16);
@@ -1124,7 +1133,7 @@ VPRIV void a64_canary_store_emit(CodegenContext *e)
 
 /* before a return or a sibling call: the slot against the guard (x16, x17), __stack_chk_fail
    on a difference */
-VPRIV void a64_canary_check_emit(CodegenContext *e)
+void a64_canary_check_emit(CodegenContext *e)
 {
     uint32_t ok = a64_label_new(e);
 
@@ -1132,9 +1141,11 @@ VPRIV void a64_canary_check_emit(CodegenContext *e)
     a64_canary_guard_load(e);
     a64_record_emit_three_registers(e, A64OpSubs, 1, Zr, RX16, RX17);
     a64_branch_condition_emit(e, A64ConditionEq, ok);
-    uint32_t fail = CODEGEN_FIXED_REFERENCE(CodegenLibraryStackChkFail);
+    uint32_t fail = fixed_reference(CodegenLibraryStackChkFail);
     codegen_reference_note(e, fail);
     a64_record_emit(e, A64OpBl)->reference = fail;
     a64_label_define_forced(e, ok);
 }
 } // namespace codegen
+
+} // extern "C++"

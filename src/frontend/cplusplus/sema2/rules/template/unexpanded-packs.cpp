@@ -3,9 +3,18 @@
  * and does not expand, reported or left to the lambda-expression's own
  * expansion.
  */
-#include "unexpanded-packs.h"
-#include "implied-checks.h"
-#include "../../model/closure.h"
+module;
+
+#include <array>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_template;
+import :model;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -174,3 +183,5 @@ void ExpansionChecks::each(SyntaxElement at, OwnedArray<Context::Obliged> &list,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -5,13 +5,20 @@
  * class-head-name's nested-name-specifier names, and which template-heads
  * are the enclosing templates' and which the member's own.
  */
+module;
+
 #include <algorithm>
-#include "../basic/qualified-lookup.h"
-#include "../declaration/declarations.h"
-#include "../../context/specializations.h"
-#include "specializations.h"
-#include "template-declaration.h"
-#include "templates.h"
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_basic;
+import :rules_declaration;
+import :context;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -312,3 +319,5 @@ Scope TemplateDeclarationRules::head_scope(Scope target)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

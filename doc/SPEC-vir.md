@@ -732,7 +732,7 @@ with respect to memory but never removed or duplicated.
 
 In the compiler (arm64 and x86-64) the template id is the AST's asm statement and
 the builder resolves the constraints itself (codegen/vir/lower-asm.cpp,
-the words in codegen/vir/builder.h): a descriptor also holds the register it
+the words in codegen/vir/builder.cppm): a descriptor also holds the register it
 fixed the operand to and the operand's kind (register, vector register,
 memory, immediate, zero), immediates and zero are constant inputs that need
 no register, an in-out output is an input with its output's register, and

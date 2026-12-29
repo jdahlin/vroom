@@ -3,9 +3,16 @@
  * improper_ctypes_definitions: a type that C has no equivalent of, in what an
  * `extern` block declares, a function that C calls or a pointer to one.
  */
-#include "checker.h"
-#include "intrinsics.h"
-#include "lints.h"
+module;
+
+#include <stdint.h>
+
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -410,3 +417,5 @@ void Checker::check_foreign_static(const Constant &c, Type *t)
 }
 
 } // namespace rust
+
+} // extern "C++"

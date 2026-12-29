@@ -2,9 +2,16 @@
  * named-return.cpp: [class.copy.elision]/1.1: the local variables that are
  * their function's result object.
  */
-#include "lowering.h"
+module;
 
 #include <ranges>
+
+module cplusplus;
+
+import :internal;
+import :lower;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -129,3 +136,5 @@ Lowering::Returns Lowering::find_elided_variables(Statement s)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

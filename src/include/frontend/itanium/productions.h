@@ -152,6 +152,8 @@ enum class Terminal : uint8_t {
     DDefaultArgument,
     MClosurePrefix,
     LInternalLinkage,
+    WModuleName,
+    WPModulePartition,
     UnderscoreSUBSTPACKSubstitutedPack,
     A9enableIfAttribute,
 };
@@ -534,6 +536,8 @@ inline constexpr auto terminal_encodings = std::to_array<TerminalEncoding>({
      * namespace's name _GLOBAL__N_1; the stand-in of a substituted pack.
      */
     {.kind = Terminal::LInternalLinkage, .encoding = "L"},
+    {.kind = Terminal::WModuleName, .encoding = "W"},
+    {.kind = Terminal::WPModulePartition, .encoding = "WP"},
     {.kind = Terminal::UnderscoreSUBSTPACKSubstitutedPack,
      .encoding = "_SUBSTPACK_"},
     /* [impl.clang] the vendor qualifier of enable_if(true, ...) is U, then

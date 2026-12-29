@@ -3,21 +3,24 @@
  * of class type, as a call of the operator function overload resolution
  * chooses ([over.unary], [over.binary], [over.ass]).
  */
-#include "../overload/enable-if.h"
-#include "constant-expression.h"
-#include "decltype-operand.h"
-#include "expressions.h"
-#include "../../context/expression-nodes.h"
-#include "../../context/restore.h"
-#include "../basic/argument-dependent-lookup.h"
-#include "../basic/name-lookup.h"
-#include "../class/access.h"
-#include "../class/member-lookup.h"
-#include "../class/special-members.h"
-#include "../overload/candidate-functions.h"
-#include "../overload/overload-resolution.h"
-#include "../template/templates.h"
-#include "../overload/built-in-candidates.h"
+module;
+
+#include <utility>
+#include <algorithm>
+#include <array>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_overload;
+import :rules_expression;
+import :context;
+import :rules_basic;
+import :rules_class;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -704,3 +707,5 @@ ExpressionRules::rewritten_comparison(Location at, PreprocessingOpOrPunc op,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

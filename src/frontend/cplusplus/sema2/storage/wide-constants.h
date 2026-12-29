@@ -5,10 +5,6 @@
  */
 #pragma once
 
-#include "common/hash.h"
-#include "../model/constant-value.h"
-#include "frontend/cplusplus/hash-table.h"
-
 namespace cplusplus::sema2
 {
 

@@ -6,7 +6,15 @@
  *         noexcept ( constant-expression )
  *         noexcept
  */
-#include "../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -142,3 +150,5 @@ NodeIndex Parser::dynamic_exception_specification()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

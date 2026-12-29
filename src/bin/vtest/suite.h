@@ -433,6 +433,9 @@ Case &case_add(Collected *c, const char *suite, const char *name,
                bool read_expect = true);
 void compile_add(Case *c, const char *const *argv, int argc);
 
+/* whether the file `path` holds `got`, which --bless makes it; where not, *detail says so */
+bool snapshot_compare(const Options &o, const char *path, const char *got,
+                      char **detail);
 /* run a snapshot suite's probes in this process on the pool and judge them */
 int snapshot_run(const Suite &suite, const Options &o,
                  common::vector<Case> &cases, int dropped, double started);

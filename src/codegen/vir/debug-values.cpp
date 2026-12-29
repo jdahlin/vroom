@@ -1,10 +1,19 @@
 /* -g through the VIR builder: the locals' records (PLAN-debuginfo D5) and the location lists. */
+module;
+
 #include <algorithm>
-#include "lowering-driver.h"
-#include <array>
-#include "../walk/walk.h"
-#include "../walk/proto.h"
-#include "builder.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+
+module codegen;
+
+import :internal;
+import :builder;
+import :walk;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -29,7 +38,7 @@ bool debug_note_open(CodegenContext *e)
 }
 } // namespace
 
-VPRIV void debug_local_declared(CodegenContext *e, uint32_t local)
+void debug_local_declared(CodegenContext *e, uint32_t local)
 {
     if (!e->unit->options->debug || !debug_note_open(e))
         return;
@@ -42,8 +51,8 @@ VPRIV void debug_local_declared(CodegenContext *e, uint32_t local)
     context->debug_memory_records.push_back(local);
 }
 
-VPRIV void debug_local_constant(CodegenContext *e, uint32_t s, int64_t value,
-                                bool wide)
+void debug_local_constant(CodegenContext *e, uint32_t s, int64_t value,
+                          bool wide)
 {
     uint32_t before = e->debug_locals.size();
 
@@ -76,7 +85,7 @@ VPRIV void debug_local_constant(CodegenContext *e, uint32_t s, int64_t value,
 /* the named locals left in frame slots: a `mem` record at the entry (their scope's blocks say
    where they are seen), which promotion on VIR turns into values; not at -O0, where the slot
    is the debugger's (debug-frame.cpp) */
-VPRIV void debug_locals_in_memory(CodegenContext *e)
+void debug_locals_in_memory(CodegenContext *e)
 {
     VirbuildContext *context = e->vir_builder;
     vir::Function *f = &context->f;
@@ -129,8 +138,8 @@ VPRIV void debug_locals_in_memory(CodegenContext *e)
     f->debug_value_count = kept;
 }
 
-VPRIV void debug_locations_build(CodegenContext *e, vir::Function *f,
-                                 const vir::TargetRegisters *regs)
+void debug_locations_build(CodegenContext *e, vir::Function *f,
+                           const vir::TargetRegisters *regs)
 {
     VirbuildContext *context = e->vir_builder;
 
@@ -154,9 +163,9 @@ VPRIV void debug_locations_build(CodegenContext *e, vir::Function *f,
                             context->debug_points.begin()));
 }
 
-VPRIV void debug_points_lower(CodegenContext *e, VirbuildLowering *d,
-                              void (*mark)(CodegenContext *, uint32_t),
-                              const uint32_t *record_count)
+void debug_points_lower(CodegenContext *e, VirbuildLowering *d,
+                        void (*mark)(CodegenContext *, uint32_t),
+                        const uint32_t *record_count)
 {
     VirbuildContext *context = e->vir_builder;
 
@@ -198,10 +207,10 @@ bool debug_constant_value(const vir::Insn &in, int64_t *value)
 }
 } // namespace
 
-VPRIV void debug_ranges_make(CodegenContext *e, const vir::Function *f,
-                             const int64_t *slot_offsets,
-                             const int64_t *spill_offsets,
-                             int (*dwarf_register)(uint8_t))
+void debug_ranges_make(CodegenContext *e, const vir::Function *f,
+                       const int64_t *slot_offsets,
+                       const int64_t *spill_offsets,
+                       int (*dwarf_register)(uint8_t))
 {
     const VirbuildContext *context = e->vir_builder;
 
@@ -253,7 +262,7 @@ VPRIV void debug_ranges_make(CodegenContext *e, const vir::Function *f,
     }
 }
 
-VPRIV void debug_scope_values_end(CodegenContext *e, uint32_t scope)
+void debug_scope_values_end(CodegenContext *e, uint32_t scope)
 {
     if (!e->unit->options->debug || !debug_note_open(e))
         return;
@@ -263,3 +272,5 @@ VPRIV void debug_scope_values_end(CodegenContext *e, uint32_t scope)
                              0);
 }
 } // namespace codegen
+
+} // extern "C++"

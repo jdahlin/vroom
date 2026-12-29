@@ -1,7 +1,17 @@
 /*
  * symbol-name.cpp: see symbol-name.h.
  */
-#include "symbol-name.h"
+module;
+
+#include <variant>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :lower;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -99,3 +109,5 @@ bool SymbolName::unit_local() const
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

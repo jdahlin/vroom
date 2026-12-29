@@ -5,12 +5,12 @@
  */
 #ifndef VTEST_VIR_COVERAGE_H
 #define VTEST_VIR_COVERAGE_H
-#include "vir/vir.h"
 #include <algorithm>
 #include <array>
 #include <stdint.h>
 #include <string.h>
 #include <utility>
+#include "vir/module.h"
 
 namespace vtest_suite
 {

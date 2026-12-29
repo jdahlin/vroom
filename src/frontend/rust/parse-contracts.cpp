@@ -4,9 +4,16 @@
  * `contract_requires { c }` and `contract_ensures { |result| c }` before its
  * body.  Checked at run time with -Zcontract-checks=yes only.
  */
-#include <array>
+module;
 
-#include "parser.h"
+#include <array>
+#include <stddef.h>
+
+module rust;
+
+import :internal;
+
+extern "C++" {
 
 namespace rust
 {
@@ -132,3 +139,5 @@ void Parser::contract_body(Block &into, const Contract &contract)
 }
 
 } // namespace rust
+
+} // extern "C++"

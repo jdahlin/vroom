@@ -5,8 +5,8 @@
 #include <bit>
 
 #include "arch/wasm/vector-operators.h"
-#include "codegen/lane-operations.h"
 #include "common/fail.h"
+#include "codegen/lane-operations.h"
 
 namespace codegen::gen
 {

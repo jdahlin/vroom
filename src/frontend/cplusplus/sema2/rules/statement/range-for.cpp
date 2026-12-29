@@ -21,17 +21,22 @@
  * and is made as that, its three variables "defined for exposition only"
  * without a name.
  */
-#include "../../context/expression-nodes.h"
-#include "../../context/statement-nodes.h"
-#include "range-for.h"
-#include "../basic/argument-dependent-lookup.h"
-#include "../class/member-lookup.h"
-#include "../declaration/coroutine-definition.h"
-#include "../expression/expressions.h"
-#include "../initialization/initialization.h"
-#include "../template/templates.h"
-#include "../declaration/structured-binding.h"
-#include "../declaration/variables.h"
+module;
+
+#include <initializer_list>
+module cplusplus;
+
+import :internal;
+import :context;
+import :rules_statement;
+import :rules_basic;
+import :rules_class;
+import :rules_declaration;
+import :rules_expression;
+import :rules_initialization;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -359,3 +364,5 @@ Statement RangeForRules::statement(Location at, Optional<Statement> init,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

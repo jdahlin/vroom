@@ -21,8 +21,7 @@
 #include <stdint.h>
 
 #include "common/vector.h"
-#include "vir/build.h"
-#include "vir/vir.h"
+#include "vir/module.h"
 
 namespace cc
 {
@@ -180,7 +179,7 @@ struct Passing {
    false: one the function cannot give up, or unknown */
 bool asm_clobber(vir::Target target, const char *name, uint32_t &integer,
                  uint32_t &vector);
-/* the descriptor bits (builder.h's VIR_ASM_STAND_IN) of an operand bound to
+/* the descriptor bits (builder.cppm's VIR_ASM_STAND_IN) of an operand bound to
    general register reg when the allocator may not hold reg, 0 when it may */
 uint32_t asm_stand_in_bits(vir::Target target, uint32_t reg);
 /* ... of one bound to vector register reg */
@@ -432,7 +431,7 @@ class FunctionBuilder
 {
   public:
     /* f is the function VIR's thread context builds into (vir::function_begin);
-       symbol is the reference the back end resolves (CODEGEN_REFERENCE_MAKE).
+       symbol is the reference the back end resolves (reference_make).
        wraps: signed arithmetic wraps round (-fwrapv), whatever binary() is told */
     FunctionBuilder(vir::Function *f, vir::Target target, uint32_t symbol,
                     Signature &signature, bool windows = false,
@@ -633,9 +632,10 @@ class FunctionBuilder
     /* the jump back to the head of a loop that may be taken to end (C11 6.8.5p6,
        [intro.progress]/1): one that does nothing goes */
     void branch_back(Label to);
-    /* `expected`: which way the source says it goes, if it does */
+    /* `expected`: which way the source says it goes, if it does ({}, not
+       std::nullopt: cl then fails in every file that imports this) */
     void branch_if(Value condition, Label if_true, Label if_false,
-                   std::optional<bool> expected = std::nullopt);
+                   std::optional<bool> expected = {});
     /* a VIR switch on selector (an i32 or i64) by the arms, which are
        sorted and disjoint (SPEC-vir.md 6); the lowering picks a jump
        table, a bit set or a search */
@@ -716,7 +716,7 @@ class FunctionBuilder
        and the selector, which selects() compares */
     Value landing_pad(Label pad, const uint32_t *types, uint32_t count,
                       bool cleanup, Value &selector,
-                      std::optional<ExceptionFilter> filter = std::nullopt);
+                      std::optional<ExceptionFilter> filter = {});
     Value selects(Value selector, uint32_t type);
     void resume(Value exception);
     /* the same with the pad's selector: a function that may be copied to an invoke */

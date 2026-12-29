@@ -1,17 +1,19 @@
 /*
  * model.cpp: the model's handles, read from storage.
  */
-#include "expression-shape.h"
-#include "storage.h"
-#include "constant-address.h"
-#include "../model/index-set.h"
-#include "member-pointer-value.h"
-#include "../model/lookup.h"
-#include "common/fail.h"
-#include "common/hash.h"
-#include "frontend/sema2-x86-builtins.h"
-#include "../model/wasm-builtin-table.h"
+module;
+
+#include <algorithm>
 #include <ranges>
+#include <stdint.h>
+#include "common/fail.h"
+
+module cplusplus;
+
+import :internal;
+import :model;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -367,9 +369,9 @@ WrittenAlias Expression::scoped_alias() const
     const auto &scoped =
         home->expressions[slot].of(ExpressionKind::DependentScopeName).scoped;
     if (scoped.alias_template)
-        return {.template_id = scoped.alias_id,
+        return {.template_id = scoped.alias.id,
                 .members = scoped.alias_members};
-    return {.name = scoped.alias, .members = scoped.alias_members};
+    return {.name = scoped.alias.name, .members = scoped.alias_members};
 }
 
 Type Expression::written_variable_type() const
@@ -1490,10 +1492,10 @@ bool ParameterList::needs_no_argument() const
     return needed == 0;
 }
 
-bool operator==(ParameterList a, ParameterList b)
+bool ParameterList::same_as(ParameterList b) const
 {
-    return a.list.object_cv == b.list.object_cv &&
-           a.list.object_ref == b.list.object_ref && a.same_types(b);
+    return list.object_cv == b.list.object_cv &&
+           list.object_ref == b.list.object_ref && same_types(b);
 }
 
 bool ParameterList::same_conditions(ParameterList b) const
@@ -2006,6 +2008,11 @@ bool Declaration::is_attached_to_module() const
     return home->declarations[slot].attached;
 }
 
+bool Declaration::is_exported() const
+{
+    return home->declarations[slot].exported;
+}
+
 bool Declaration::is_without_linkage() const
 {
     return home->declarations[slot].without_linkage;
@@ -2425,7 +2432,9 @@ Optional<Declaration> Scope::hidden_type(Name name) const
 {
     for (Optional<DeclarationIndex> d = home->scopes[slot].hidden_types; d;
          d = home->declarations[*d].same_name)
-        if (home->declarations[*d].name == name)
+        if (home->declarations[*d].name == name &&
+            (!home->module_units.filters ||
+             home->seen_from(home->module_units.current(), *d)))
             return Declaration(*home, *d);
     return none_value;
 }
@@ -3735,6 +3744,18 @@ bool Class::lacks_subobject() const
     return record().lacks_subobject;
 }
 
+bool Class::has_module_tables() const
+{
+    if (!is_defined() || !is_dynamic() || Declaration(*this).is_pattern())
+        return false;
+    Declaration outermost = *this;
+    for (auto owner = outermost.scope().owner(); owner && owner->as_class();
+         owner = outermost.scope().owner())
+        outermost = *owner;
+    Explicitly how = Explicitly::No;
+    return outermost.is_attached_to_module() && !is_instantiated(how);
+}
+
 bool Class::is_instantiated(Explicitly &how) const
 {
     how = Explicitly::No;
@@ -4593,7 +4614,8 @@ Optional<BaseUsing> LookupResult::base_using() const
 
 Type Type::of_class(Declaration declared)
 {
-    return bound(*declared.home, StoredType::of_class(declared.index()));
+    return bound(*declared.record_storage(),
+                 StoredType::of_class(declared.index()));
 }
 
 Type Type::pointer_to(Storage &storage, Type pointee)
@@ -5424,7 +5446,7 @@ ConstantValue Enumerator::value() const
 
 Type Type::of_enumeration(Enumeration declared)
 {
-    return bound(*declared.home,
+    return bound(*declared.record_storage(),
                  StoredType::of_enumeration(declared.index(),
                                             declared.underlying_type()));
 }
@@ -5444,3 +5466,5 @@ bool Type::is_unscoped_enumeration() const
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

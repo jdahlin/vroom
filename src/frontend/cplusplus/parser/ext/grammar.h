@@ -23,10 +23,6 @@
  */
 #pragma once
 
-#include <array>
-
-#include "frontend/cplusplus/extensions.h"
-
 namespace cplusplus
 {
 

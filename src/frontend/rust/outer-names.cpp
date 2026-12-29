@@ -4,7 +4,13 @@
  * reference.names.scopes): the function's variables and generics, and its
  * impl's Self.  Looked for only once a name is found to be nothing else.
  */
-#include "unit.h"
+module;
+
+module rust;
+
+import :internal;
+
+extern "C++" {
 
 namespace rust
 {
@@ -81,3 +87,5 @@ bool Unit::refuse_outer_generic(const Path &path)
 }
 
 } // namespace rust
+
+} // extern "C++"

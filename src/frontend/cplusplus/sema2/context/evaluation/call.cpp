@@ -3,8 +3,17 @@
  * (evaluator.h): its arguments in objects of its parameters, then its
  * body.
  */
-#include "evaluator.h"
-#include "../overriders.h"
+module;
+
+#include <algorithm>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -348,6 +357,8 @@ Evaluated Evaluator::invoke(Expression call, Function f, ConstantAddress object,
             return {};
         return violated(Violation::NonConstexprCall, call, f);
     }
+    if (context.body_waits(f) && context.define_function)
+        (void)(*context.define_function)(context, f);
     auto body = f.body();
     if (!body) {
         /* (a lambda's conversion function is defined when it is needed) */
@@ -493,3 +504,5 @@ Evaluated Evaluator::invoke(Expression call, Function f, ConstantAddress object,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

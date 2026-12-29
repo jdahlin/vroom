@@ -266,7 +266,7 @@ struct Slp {
     /* the loop whose parameters are paired: start i and pair i are of each other */
     std::array<Carried, PARAMETERS_MAX / 2> carried = {};
     uint32_t carried_count = 0;
-    uint32_t header = 0, preheader = 0, latch = 0, exit = VIR_BLOCK_NONE;
+    uint32_t header = 0, preheader = 0, latch = 0, exit = vir::BLOCK_NONE;
     uint32_t parameter_first = 0, parameter_count = 0; /* the header's */
     /* more pairs are to come, which may be what still reads a value */
     bool pairs_grow = false;
@@ -444,7 +444,7 @@ bool Slp::are_beside(const Lanes &lanes, uint32_t count) const
             lane = f->insns[in.b].type;
         if (!in_region(lanes[i]) || access_of[lanes[i] - first] == NONE ||
             in.op != f->insns[lanes[0]].op ||
-            (1u << VIR_INSN_FLAG_WIDTH_LOG2(in.flags)) != vir::type_size(lane))
+            (1u << vir::insn_width_log2(in.flags)) != vir::type_size(lane))
             return false;
         if (i && apart(lanes[i - 1], lanes[i]) != vir::type_size(lane))
             return false;
@@ -1220,7 +1220,7 @@ void Slp::halves_start(const Lanes &stores, uint32_t count)
         return;
     for (uint32_t i = 0; i + 1 < count; i++)
         if ((!aligned_accesses ||
-             VIR_INSN_FLAG_ALIGN_LOG2(f->insns[stores[i]].flags) >= 3) &&
+             vir::insn_align_log2(f->insns[stores[i]].flags) >= 3) &&
             stores_start({stores[i], stores[i + 1]}, 2))
             i++;
 }
@@ -1940,7 +1940,7 @@ uint32_t Slp::gathered(vir::Editor *ed, const Group &g) const
 /* the flags of an access of 8 bytes, as aligned as the lower 4 are */
 uint16_t eight_bytes(uint16_t flags)
 {
-    uint32_t alignment = VIR_INSN_FLAG_ALIGN_LOG2(flags);
+    uint32_t alignment = vir::insn_align_log2(flags);
     if (!alignment)
         alignment = 2;
     return static_cast<uint16_t>(3u | alignment << 4);
@@ -2065,7 +2065,7 @@ void Slp::uses_count(const LoopFinder &finder)
     inside = {};
     for (uint32_t b = 0; b < f->block_count; b++) {
         const vir::Block &k = f->blocks[b];
-        if (finder.in_loop[b] != finder.stamp && exit != VIR_BLOCK_NONE &&
+        if (finder.in_loop[b] != finder.stamp && exit != vir::BLOCK_NONE &&
             finder.dominates(exit, b))
             continue;
         for (uint32_t v = k.first + k.parameter_count;
@@ -2097,7 +2097,7 @@ bool Slp::loop_find(LoopFinder &finder, uint32_t h)
         return false;
     header = h;
     parameter_first = k.first, parameter_count = k.parameter_count;
-    latch = exit = VIR_BLOCK_NONE;
+    latch = exit = vir::BLOCK_NONE;
     uint32_t latches = 0;
     for (uint32_t i = 0; i < k.predecessor_count; i++) {
         const uint32_t p = f->extra[k.predecessor_first + i];
@@ -2123,7 +2123,7 @@ bool Slp::loop_find(LoopFinder &finder, uint32_t h)
             exit = b;
     }
     if (leaves != 1)
-        exit = VIR_BLOCK_NONE;
+        exit = vir::BLOCK_NONE;
     uses_count(finder);
 
     const vir::Block &last = f->blocks[latch];
@@ -2294,7 +2294,7 @@ bool Slp::carried_make(vir::PassContext *ctx)
     const vir::Insn closing = f->insns[again];
     branch_make(&ed, closing, true, again);
 
-    if (exit != VIR_BLOCK_NONE) {
+    if (exit != vir::BLOCK_NONE) {
         const vir::Block out = f->blocks[exit];
         ed.block_restart(exit);
         for (uint32_t v = out.first; v < out.first + out.insn_count; v++) {

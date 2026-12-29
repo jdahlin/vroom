@@ -1,12 +1,23 @@
 /* vcc front end: parser recovery, the jump out of a parse error and the delayed bugs */
+module;
+
 #include "port/jump.h"
-#include "cc-internal.h"
+#include <setjmp.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
 
 /* after a parse error was reported: to the innermost recovery point, or out of the TU */
-CC_PRIVATE void recovery_jump(cc::Context *c)
+void recovery_jump(cc::Context *c)
 {
     if (c->rec)
         VLONGJMP(c->rec->jb, 1);
@@ -14,8 +25,7 @@ CC_PRIVATE void recovery_jump(cc::Context *c)
 }
 
 /* clang's "expected ')'" with "to match this '('" at open */
-CC_PRIVATE void recovery_expect_match_fail(cc::Context *c, int kind,
-                                           uint32_t open)
+void recovery_expect_match_fail(cc::Context *c, int kind, uint32_t open)
 {
     const char *cl = nullptr;
     if (kind == lex::LexTokenRightParen) {
@@ -49,7 +59,7 @@ CC_PRIVATE void recovery_expect_match_fail(cc::Context *c, int kind,
 
 /* clang's BalancedDelimiterTracker: on as if the closer were there, after skipping up
    to it (balanced, stopping before a ';' or a stray closer) */
-CC_PRIVATE void recovery_skip_close(cc::Context *c, int kind)
+void recovery_skip_close(cc::Context *c, int kind)
 {
     int k = 0, depth = 0;
 
@@ -74,15 +84,14 @@ CC_PRIVATE void recovery_skip_close(cc::Context *c, int kind)
 
 /* ---------------- delayed bugs (D2.1) ---------------- */
 
-CC_PRIVATE void report_delayed_bug(cc::Context *c, uint32_t loc,
-                                   const char *what)
+void report_delayed_bug(cc::Context *c, uint32_t loc, const char *what)
 {
     if (!c->dbug)
         c->dbug = what, c->dbug_loc = loc;
 }
 
 /* at the end of the TU: a delayed bug with no error reported is vcc's bug */
-CC_PRIVATE void report_delayed_bug_check(cc::Context *c)
+void report_delayed_bug_check(cc::Context *c)
 {
     diag::Record *d = nullptr;
 
@@ -102,7 +111,7 @@ CC_PRIVATE void report_delayed_bug_check(cc::Context *c)
 
 /* ---------------- parser recovery ---------------- */
 
-CC_PRIVATE void recovery_save(cc::Context *c, cc::RecoveryPoint *r)
+void recovery_save(cc::Context *c, cc::RecoveryPoint *r)
 {
     r->prev = c->rec;
     r->depth = c->depth, r->ndops = c->ndops, r->ncase = c->cases.size(),
@@ -169,11 +178,11 @@ static void recovery_skip_nested(cc::Context *c, bool top, int nest, bool blk)
     }
 }
 
-CC_PRIVATE void recovery_skip_statement(cc::Context *c, bool top)
+void recovery_skip_statement(cc::Context *c, bool top)
 {
     cc::recovery_skip_nested(c, top, 0, true);
 }
-CC_PRIVATE void recovery_skip_semicolon(cc::Context *c)
+void recovery_skip_semicolon(cc::Context *c)
 {
     cc::recovery_skip_nested(c, false, 0, false);
 }
@@ -206,7 +215,8 @@ static void recovery_skip_for_head(cc::Context *c)
 static bool recovery_is_stray_right_brace(cc::Context *c)
 {
     size_t n = 0;
-    const char *s = pp::source_text(c->p, c->prevloc, c->prevloc + 1, &n);
+    const char *s =
+        pp::source_text(c->p, c->previous.loc, c->previous.loc + 1, &n);
 
     return s && n == 1 && !strchr(";{}:,", *s);
 }
@@ -215,7 +225,7 @@ static bool recovery_is_stray_right_brace(cc::Context *c)
    skipped: through a ';' or a block ('{ ... }') it opened, or up to a '}' that closes
    the one r is in (CC_RECOVERY_TOP_LEVEL: at file scope that '}' is skipped too; CC_RECOVERY_FOR_HEAD: in a for
    header, through its ')': the body is parsed) */
-CC_PRIVATE void recovery_restore(cc::Context *c, cc::RecoveryPoint *r, int mode)
+void recovery_restore(cc::Context *c, cc::RecoveryPoint *r, int mode)
 {
     bool top = mode == cc::CcRecoveryTopLevel;
 
@@ -278,3 +288,5 @@ CC_PRIVATE void recovery_restore(cc::Context *c, cc::RecoveryPoint *r, int mode)
 }
 
 } // namespace cc
+
+} // extern "C++"

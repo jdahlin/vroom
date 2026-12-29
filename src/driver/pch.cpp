@@ -6,13 +6,20 @@
  * with size and modification time.  Using it validates those, then includes
  * the header first, as -include would (the front end analyses it again).  A clang-made .pch is "not a PCH".
  */
-#include "port/path.h"
-#include "port/file.h"
-#include <array>
-#include "port/fd.h"
-#include "driver-internal.h"
+module;
 
-#include "common/digest.h"
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+module driver;
+
+import :internal;
+
+extern "C++" {
 
 namespace driver
 {
@@ -103,9 +110,8 @@ static bool define_same(const DefineLine &a, const DefineLine &b)
    macro (its last), in the order the unit gives them; the length written, or
    SIZE_MAX when `cap` is too small.  What the two command lines end up
    defining is compared, not their lines: -UM -DM=1 after -DM=1 is nothing. */
-VPRIV size_t defines_delta(const char *prefix, size_t prefix_length,
-                           const char *unit, size_t unit_length, char *out,
-                           size_t cap)
+size_t defines_delta(const char *prefix, size_t prefix_length, const char *unit,
+                     size_t unit_length, char *out, size_t cap)
 {
     size_t n = 0;
     for (const char *p = unit, *limit = unit + unit_length; p < limit;) {
@@ -140,7 +146,7 @@ VPRIV size_t defines_delta(const char *prefix, size_t prefix_length,
 
 /* the macro lines the unit adds to those of the precompiled header: they follow
    its #include, whose contents they must not change */
-VPRIV void pch_own_defines(const Job *job, common::Buffer *lines)
+void pch_own_defines(const Job *job, common::Buffer *lines)
 {
     const common::Buffer &all = job->command_line_defines;
     size_t own = all.n - job->pch_defines_length;
@@ -202,8 +208,8 @@ static void pch_arguments(common::Buffer *b, int argc, char **argv)
     }
 }
 
-VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,
-                    const char *output, int argc, char **argv)
+int pch_write(const Job *job, const pp::Context *p, const char *cwd,
+              const char *output, int argc, char **argv)
 {
     common::Owned<common::vector<const char *>> names;
     std::array<char, 4096> real;
@@ -286,7 +292,7 @@ VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,
 
 /* -include-pch: validate PCH against the job's options (parsed in full) and
    make its header the first thing included.  1: reported, the job ends. */
-VPRIV int pch_use(Job *job)
+int pch_use(Job *job)
 {
     const char *path = job->pch_path;
     std::array<char, 4096> abs;
@@ -618,7 +624,7 @@ static bool pch_beside(const Job *job, const char *header, char *out,
 
 /* -include F with F.pch or F.gch beside it: the PCH, for the first -include only
    (clang); an unusable file is skipped silently, a later -include warns */
-VPRIV void pch_implicit(Job *job)
+void pch_implicit(Job *job)
 {
     std::array<char, 4096> file;
 
@@ -656,3 +662,5 @@ VPRIV void pch_implicit(Job *job)
 }
 
 } // namespace driver
+
+} // extern "C++"

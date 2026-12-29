@@ -13,7 +13,7 @@
 namespace port
 {
 
-static inline void vtext_init(common::Buffer *b, size_t cap)
+inline void vtext_init(common::Buffer *b, size_t cap)
 {
     *b = {.p = static_cast<char *>(port::vreserve(cap, "vcc: mmap")),
           .cap = cap,
@@ -21,8 +21,8 @@ static inline void vtext_init(common::Buffer *b, size_t cap)
 }
 
 /* a buffer in a reused region (port/job-regions.h) */
-static inline void vtext_region_init(common::Buffer *b, port::JobRegion *r,
-                                     size_t cap, const char *name)
+inline void vtext_region_init(common::Buffer *b, port::JobRegion *r, size_t cap,
+                              const char *name)
 {
     *b = {.p = static_cast<char *>(port::job_region_acquire(r, cap, name)),
           .cap = cap,

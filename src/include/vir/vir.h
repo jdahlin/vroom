@@ -44,9 +44,9 @@ namespace vir
 {
 /* a landingpad clause word with this bit is a filter: the low bits its type count, the next words its
    types' symbols + 1 (SPEC-vir.md 8.8); the clause count counts words */
-constexpr uint32_t LANDINGPAD_FILTER = 0x80000000u;
+inline constexpr uint32_t LANDINGPAD_FILTER = 0x80000000u;
 /* frameaddr's level for the stack pointer at the function's entry (arm64 Windows) */
-constexpr uint32_t frame_level_entry = UINT32_MAX;
+inline constexpr uint32_t frame_level_entry = UINT32_MAX;
 
 /* ---- 4: types ---- */
 enum class Type : uint8_t {
@@ -79,12 +79,12 @@ inline constexpr uint32_t type_bit(vir::Type t)
 {
     return 1u << std::to_underlying(t);
 }
-static inline bool type_is_vector(vir::Type ty)
+inline bool type_is_vector(vir::Type ty)
 {
     return ty >= vir::Type::F32x4 && ty <= vir::Type::I64x8; /* (enum order) */
 }
 /* a vector's lane type; a scalar's own */
-static inline vir::Type type_element(vir::Type ty)
+inline vir::Type type_element(vir::Type ty)
 {
     if (ty == vir::Type::I16x8)
         return vir::Type::I32; /* (no 16-bit scalar) */
@@ -105,7 +105,7 @@ static inline vir::Type type_element(vir::Type ty)
     return ty;
 }
 /* the integer vector with a vector's lane width (its mask), the float one; Type::Void for a scalar */
-static inline vir::Type type_vector_integer(vir::Type ty)
+inline vir::Type type_vector_integer(vir::Type ty)
 {
     if (ty == vir::Type::F32x4 || ty == vir::Type::I32x4) {
         return vir::Type::I32x4;
@@ -118,7 +118,7 @@ static inline vir::Type type_vector_integer(vir::Type ty)
     }
     return vir::Type::Void;
 }
-static inline vir::Type type_vector_float(vir::Type ty)
+inline vir::Type type_vector_float(vir::Type ty)
 {
     if (ty == vir::Type::F32x4 || ty == vir::Type::I32x4) {
         return vir::Type::F32x4;
@@ -430,7 +430,19 @@ enum {
     VirInsnFlagContracted = 4
 };
 /* load store atomics: bits 0-1 log2 width, 4-7 log2 alignment (param has the alignment too) */
-#define VIR_INSN_FLAG_WIDTH_LOG2(fl) ((fl) & 3)
+constexpr uint8_t insn_width_log2(uint32_t flags)
+{
+    return flags & 3;
+}
+constexpr uint8_t insn_align_log2(uint32_t flags)
+{
+    return (flags >> 4) & 15;
+}
+/* memcpy: the source's */
+constexpr uint8_t insn_source_align_log2(uint32_t flags)
+{
+    return (flags >> 8) & 15;
+}
 /* Op::Barrier's flags: what it holds besides ordering memory accesses */
 enum class BarrierKind : uint16_t {
     Compiler = 0, /* nothing (an empty asm) */
@@ -447,9 +459,6 @@ inline constexpr vir::BarrierKind barrier_kind(uint32_t flags)
 /* their names in VIR text, by kind ("" for BarrierKind::Compiler) */
 inline constexpr const char *barrier_kind_names[] = {"", "int3", "ud2", "pause",
                                                      "nop"};
-#define VIR_INSN_FLAG_ALIGN_LOG2(fl) (((fl) >> 4) & 15)
-#define VIR_INSN_FLAG_SOURCE_ALIGN_LOG2(fl)                                    \
-    (((fl) >> 8) & 15) /* memcpy: the source's */
 
 /* ---- 3.2, 3.3, 3.4: flags of blocks, slots, functions ---- */
 enum {
@@ -502,7 +511,7 @@ constexpr bool target_is_wasm(Target target)
     return target == Target::Wasm32 || target == Target::Wasm64;
 }
 
-#define VIR_BLOCK_NONE 0xffffffffu
+inline constexpr uint32_t BLOCK_NONE = 0xffffffffu;
 
 /* The analyses a function has computed and that nothing has invalidated since.  vir_cfg_build and
  * vir_dominators_build are the getters: they return at once when their bit is set and compute otherwise.
@@ -575,7 +584,7 @@ inline IntCondition int_condition(const vir::Insn *in)
 
 /* the alias tag of a load (operand b) or a store (operand c), 0 for any other
    instruction (SPEC-vir.md 7.2) */
-static inline uint32_t access_tag(const vir::Insn *in)
+inline uint32_t access_tag(const vir::Insn *in)
 {
     if (in->op == vir::Op::Load)
         return in->b;
@@ -587,7 +596,7 @@ static inline uint32_t access_tag(const vir::Insn *in)
 /* whether accesses with alias tags a and b may touch the same bytes: tag 0 is any
    object, two different nonzero tags are objects of different types, which cannot
    overlap (SPEC-vir.md 7.2) */
-static inline bool may_alias(uint32_t a, uint32_t b)
+inline bool may_alias(uint32_t a, uint32_t b)
 {
     return a == 0 || b == 0 || a == b;
 }
@@ -602,7 +611,7 @@ struct Block {
     uint32_t predecessor_first,
         predecessor_count; /* predecessors: extra[pred .. pred+npred), block ids; valid after vir_cfg_build */
     uint32_t
-        immediate_dominator; /* immediate dominator (block 0: itself); VIR_BLOCK_NONE if unreachable; valid after vir_dominators_build */
+        immediate_dominator; /* immediate dominator (block 0: itself); vir::BLOCK_NONE if unreachable; valid after vir_dominators_build */
     uint32_t preorder,
         preorder_last; /* dominator-tree preorder number and the largest one in the subtree (22.5) */
 };
@@ -683,12 +692,12 @@ struct Function {
 /* ---- a switch's cases (SPEC 6: extra[c] = n, then per case lo, hi, block; an i64 selector's
    bounds are two words each, low first) ---- */
 /* (a lowering that looks through `p2i` has the pointer itself as the selector: the bounds are an i64's) */
-static inline bool switch_is_wide(vir::Type selector_type)
+inline bool switch_is_wide(vir::Type selector_type)
 {
     return selector_type != vir::Type::I32;
 }
 
-static inline uint32_t switch_stride(vir::Type selector_type)
+inline uint32_t switch_stride(vir::Type selector_type)
 {
     if (switch_is_wide(selector_type))
         return 5;
@@ -700,13 +709,13 @@ struct SwitchCase {
     uint32_t block;
 };
 
-static inline uint32_t switch_count(const vir::Function *f, const vir::Insn *in)
+inline uint32_t switch_count(const vir::Function *f, const vir::Insn *in)
 {
     return f->extra[in->c];
 }
 
-static inline vir::SwitchCase switch_case_get(const vir::Function *f,
-                                              const vir::Insn *in, uint32_t k)
+inline vir::SwitchCase switch_case_get(const vir::Function *f,
+                                       const vir::Insn *in, uint32_t k)
 {
     vir::SwitchCase r{};
     const bool wide = vir::switch_is_wide(f->insns[in->a].type);
@@ -740,9 +749,9 @@ static inline vir::SwitchCase switch_case_get(const vir::Function *f,
    the one across zero, since the index is (selector - *low) in the selector's width.  *low and
    *span: the table's first value and its last minus its first (in that width); *first: the
    case it starts with (the cases after it, then those before, in table order). */
-static inline bool switch_is_dense(const vir::Function *f, const vir::Insn *in,
-                                   uint64_t *low, uint64_t *span,
-                                   uint32_t *first = nullptr)
+inline bool switch_is_dense(const vir::Function *f, const vir::Insn *in,
+                            uint64_t *low, uint64_t *span,
+                            uint32_t *first = nullptr)
 {
     uint32_t n = vir::switch_count(f, in);
     uint64_t lo = 0, sp = 0, count = 0;
@@ -795,10 +804,9 @@ static inline bool switch_is_dense(const vir::Function *f, const vir::Insn *in,
 /* The jump table's entries in order: for the entry at `entry` (its value low + entry), the
    case it goes to, or -1 for the default.  *cursor starts at 0 and only moves forward, so a
    table costs one pass over the cases. */
-static inline int32_t switch_table_case(const vir::Function *f,
-                                        const vir::Insn *in, uint32_t first,
-                                        uint64_t low, uint64_t entry,
-                                        uint32_t *cursor)
+inline int32_t switch_table_case(const vir::Function *f, const vir::Insn *in,
+                                 uint32_t first, uint64_t low, uint64_t entry,
+                                 uint32_t *cursor)
 {
     uint32_t n = vir::switch_count(f, in);
     uint64_t mask = ~uint64_t{0};
@@ -833,51 +841,81 @@ enum {
     VirClassV512,
     VirClassExternref
 }; /* piece classes; 0 is an unused slot */
-#define VIR_GROUP_KIND(w0) ((w0) & 15)
-#define VIR_GROUP_PIECE_COUNT(w0) (((w0) >> 4) & 15)
+constexpr uint8_t group_kind(uint32_t word0)
+{
+    return word0 & 15;
+}
+constexpr uint8_t group_piece_count(uint32_t word0)
+{
+    return (word0 >> 4) & 15;
+}
 /* (pieces 4 to 7 have piece 3's class) */
-#define VIR_GROUP_CLASS(w0, i)                                                 \
-    (((w0) >> (8 + 4 * ((i) - ((i) > 3) * ((i) - 3)))) & 15)
-#define VIR_GROUP_FLAGS(w0) ((w0) >> 24)
-#define VIR_GROUP_SIZE(w1) ((w1) & 0x0fffffffu)
-#define VIR_GROUP_ALIGN_LOG2(w1) ((w1) >> 28)
-#define VIR_GROUP_UNNAMED                                                      \
-    1u /* bit 0 of the flags: an unnamed (variadic) argument */
-#define VIR_GROUP_RESULT                                                       \
-    0xffffu /* `param` group index of the result group (SRET pointer) */
-#define VIR_SIGNATURE_HEADER(ngroups, variadic)                                \
-    ((uint32_t)(ngroups) | ((uint32_t)(variadic) << 16))
-#define VIR_SIGNATURE_GROUP_COUNT(w) ((w) & 0xffffu)
-#define VIR_SIGNATURE_IS_VARIADIC(w) (((w) >> 16) & 1)
+constexpr uint8_t group_class(uint32_t word0, uint32_t piece)
+{
+    return (word0 >> (8 + 4 * (piece > 3 ? 3 : piece))) & 15;
+}
+constexpr uint8_t group_flags(uint32_t word0)
+{
+    return static_cast<uint8_t>(word0 >> 24);
+}
+constexpr uint32_t group_size(uint32_t word1)
+{
+    return word1 & 0x0fffffffu;
+}
+constexpr uint8_t group_align_log2(uint32_t word1)
+{
+    return static_cast<uint8_t>(word1 >> 28);
+}
+/* bit 0 of the flags: an unnamed (variadic) argument */
+inline constexpr uint32_t GROUP_UNNAMED = 1;
+/* `param` group index of the result group (SRET pointer) */
+inline constexpr uint32_t GROUP_RESULT = 0xffff;
+constexpr uint32_t signature_header(uint32_t groups, bool variadic)
+{
+    return groups | static_cast<uint32_t>(variadic) << 16;
+}
+constexpr uint32_t signature_group_count(uint32_t header)
+{
+    return header & 0xffffu;
+}
+constexpr bool signature_is_variadic(uint32_t header)
+{
+    return ((header >> 16) & 1) != 0;
+}
 /* bit 17: x86-64, Microsoft's convention (ms_abi, or Windows x64's own) */
-inline constexpr uint32_t VIR_SIGNATURE_MS = 1u << 17;
+inline constexpr uint32_t SIGNATURE_MS = 1u << 17;
 inline constexpr bool signature_is_ms(uint32_t w)
 {
     return ((w >> 17) & 1) != 0;
 }
 /* word 0 of a group: kind, n pieces (1 to 8), classes c[0..3] (c[3] also
    that of pieces 4 to 7), flags */
-#define VIR_GROUP_WORD0(kind, n, c0, c1, c2, c3, fl)                           \
-    ((uint32_t)(kind) | ((uint32_t)(n) << 4) | ((uint32_t)(c0) << 8) |         \
-     ((uint32_t)(c1) << 12) | ((uint32_t)(c2) << 16) |                         \
-     ((uint32_t)(c3) << 20) | ((uint32_t)(fl) << 24))
-#define VIR_GROUP_WORD1(size, lalign)                                          \
-    ((uint32_t)(size) | ((uint32_t)(lalign) << 28))
+constexpr uint32_t group_word0(uint32_t kind, uint32_t pieces, uint32_t c0,
+                               uint32_t c1, uint32_t c2, uint32_t c3,
+                               uint32_t flags)
+{
+    return kind | pieces << 4 | c0 << 8 | c1 << 12 | c2 << 16 | c3 << 20 |
+           flags << 24;
+}
+constexpr uint32_t group_word1(uint32_t size, uint32_t align_log2)
+{
+    return size | align_log2 << 28;
+}
 
 /* ---- 18: limits ---- */
 /* (each thread reserves tables for the largest function: the code generators take
    2^22 records and labels on x86-64, 2^24 records on arm64) */
-#define VIR_MAX_INS ((uint32_t)1 << 24)
-#define VIR_MAX_BLK ((uint32_t)1 << 21)
-#define VIR_MAX_SLOT ((uint32_t)1 << 22)
-#define VIR_MAX_EXTRA ((uint32_t)1 << 25)
-#define VIR_MAX_LOC ((uint32_t)1 << 24)
-#define VIR_MAX_DEBUG_VALUE ((uint32_t)1 << 22)
-#define VIR_MAX_CONST                                                          \
-    ((uint32_t)1 << 23) /* the constant table has 2^24 entries */
-#define VIR_MAX_SWITCH ((uint32_t)1 << 20)
-#define VIR_MAX_BPARAM                                                         \
-    65535u /* a block's parameters (vir_block.parameter_count is 16 bits) */
+inline constexpr uint32_t MAX_INS = 1u << 24;
+inline constexpr uint32_t MAX_BLK = 1u << 21;
+inline constexpr uint32_t MAX_SLOT = 1u << 22;
+inline constexpr uint32_t MAX_EXTRA = 1u << 25;
+inline constexpr uint32_t MAX_LOC = 1u << 24;
+inline constexpr uint32_t MAX_DEBUG_VALUE = 1u << 22;
+/* (the constant table has 2^24 entries) */
+inline constexpr uint32_t MAX_CONST = 1u << 23;
+inline constexpr uint32_t MAX_SWITCH = 1u << 20;
+/* a block's parameters (vir_block.parameter_count is 16 bits) */
+inline constexpr uint32_t MAX_BPARAM = 65535;
 
 /* ---- the opcode table: what the printer, the parser and the verifier read ---- */
 /* the values are constexpr calls: every enumerator is initialised */
@@ -1038,7 +1076,7 @@ inline bool opcode_is_terminator(vir::Op op)
            op == vir::Op::Suspend;
 }
 /* call and invoke (8.8): an invoke is a call that ends its block */
-static inline bool op_is_call(vir::Op op)
+inline bool op_is_call(vir::Op op)
 {
     return op == vir::Op::Call || op == vir::Op::Invoke;
 }
@@ -1128,14 +1166,14 @@ struct SlotsPacked {
 };
 SlotsPacked slots_pack(vir::Function *f, const uint8_t *apart,
                        uint64_t *offsets, uint8_t *alone);
-static inline void analyses_invalidate(
+inline void analyses_invalidate(
     vir::Function
         *f) /* blocks, edges or terminators changed: every analysis is stale */
 {
     f->valid = 0;
 }
 /* the block that holds value v, no constant, of a canonical function: the blocks are in the order of their values */
-static inline uint32_t block_holding(const vir::Function *f, uint32_t v)
+inline uint32_t block_holding(const vir::Function *f, uint32_t v)
 {
     uint32_t low = 0, high = f->block_count;
 
@@ -1149,8 +1187,8 @@ static inline uint32_t block_holding(const vir::Function *f, uint32_t v)
     }
     return low;
 }
-static inline bool block_dominates(const vir::Function *f, uint32_t a,
-                                   uint32_t b) /* a dominates b (reflexive) */
+inline bool block_dominates(const vir::Function *f, uint32_t a,
+                            uint32_t b) /* a dominates b (reflexive) */
 {
     return f->blocks[a].preorder <= f->blocks[b].preorder &&
            f->blocks[b].preorder <= f->blocks[a].preorder_last;
@@ -1203,7 +1241,7 @@ vir::OperandIterator operand_iterator_lists(vir::Function *f, vir::Insn *in,
                                             bool blocks);
 /* per generic opcode: the fields that hold values (bits 0-2), blocks (bits 3-5), and
    OperandFieldsOnly when it has no list of extra words (made from the opcode table at compile time) */
-constexpr uint8_t OperandFieldsOnly = 0x40;
+inline constexpr uint8_t OperandFieldsOnly = 0x40;
 constexpr std::array<uint8_t, std::to_underlying(vir::Op::TargetFirst)>
 operand_field_masks_make()
 {
@@ -1424,9 +1462,9 @@ function_name(const vir::Unit *u,
  * the lowerings that read such a compare from the flags of p. */
 enum class Carry : uint8_t { None, Set, Clear };
 
-static inline vir::Carry carry_compare_kind(vir::Op op, uint32_t p, uint32_t x,
-                                            uint32_t y, int code, uint32_t a,
-                                            uint32_t b)
+inline vir::Carry carry_compare_kind(vir::Op op, uint32_t p, uint32_t x,
+                                     uint32_t y, int code, uint32_t a,
+                                     uint32_t b)
 {
     bool straight = false, mirrored = false;
 

@@ -2,7 +2,20 @@
  * allocation.cpp: new-expressions and delete-expressions in constant
  * evaluation ([expr.const]/5.17, /5.18).
  */
-#include "evaluator.h"
+module;
+
+#include <algorithm>
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -604,3 +617,5 @@ Evaluated Evaluator::within_lifetime(Expression call)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

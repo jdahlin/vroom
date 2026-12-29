@@ -8,9 +8,18 @@
  * what is printed is (doc/PLAN-rust.md has the differences).  C's functions and slices are all it uses, so that it is the same with
  * the library's files and without them.
  */
-#include "unit.h"
+module;
 
+#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string_view>
+
+module rust;
+
+import :internal;
+
+extern "C++" {
 
 namespace rust
 {
@@ -731,3 +740,5 @@ std::string_view test_main_source(Unit &unit)
 }
 
 } // namespace rust
+
+} // extern "C++"

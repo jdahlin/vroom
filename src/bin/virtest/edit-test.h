@@ -2,8 +2,6 @@
 #ifndef VCC_VIRTEST_EDIT_TEST_H
 #define VCC_VIRTEST_EDIT_TEST_H
 
-#include "vir/vir.h"
-
 namespace virtest
 {
 

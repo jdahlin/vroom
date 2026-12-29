@@ -3,9 +3,17 @@
  * register variable's asm label may name, for the analysis and code
  * generation.
  */
-#include "../../cplusplus-internal.h"
+module;
 
 #include <array>
+#include <stddef.h>
+#include <string.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -18,8 +26,7 @@ namespace cplusplus
    of the target, gnu_register_foreign for the other target's general
    register (clang's "unknown register name"), gnu_register_unknown for
    any other name */
-VPRIV int gnu_register_variable_number(bool x64, const char *name,
-                                       size_t length)
+int gnu_register_variable_number(bool x64, const char *name, size_t length)
 {
     auto is = [&](const char *spelled) {
         return strlen(spelled) == length && !memcmp(spelled, name, length);
@@ -106,3 +113,5 @@ VPRIV int gnu_register_variable_number(bool x64, const char *name,
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

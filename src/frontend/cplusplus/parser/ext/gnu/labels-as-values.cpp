@@ -19,7 +19,15 @@
  *
  * && followed by an identifier is otherwise no expression's beginning.
  */
-#include "../../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -79,3 +87,5 @@ NodeIndex Parser::gnu_local_label_declaration()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

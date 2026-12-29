@@ -8,8 +8,6 @@
 #include "mangling.h"
 #include "microsoft-mangling.h"
 
-#include <variant>
-
 namespace cplusplus::sema2
 {
 

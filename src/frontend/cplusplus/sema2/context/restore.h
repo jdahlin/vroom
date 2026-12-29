@@ -7,8 +7,6 @@
  */
 #pragma once
 
-#include <cstdint>
-
 namespace cplusplus::sema2
 {
 

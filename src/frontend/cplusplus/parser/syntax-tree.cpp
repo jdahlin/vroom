@@ -7,9 +7,17 @@
  * a node refers to its children as a range of the second, so the tree is
  * two blocks of memory with no pointers in them.
  */
-#include "../cplusplus-internal.h"
-#include "common/span.h"
-#include "frontend/cplusplus/print.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+#include <utility>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -285,3 +293,5 @@ void SyntaxTree::declarations(OwnedArray<NodeIndex> *out) const
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

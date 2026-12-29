@@ -1,8 +1,16 @@
 /* recover.cpp - what is read behind a syntax error, as rustc does it: the rest
  * of a block, a list in parentheses or the arms of a match is left out, and
  * all that is outside goes on. */
+module;
 
-#include "parser.h"
+#include <stdint.h>
+#include <string_view>
+
+module rust;
+
+import :internal;
+
+extern "C++" {
 
 namespace rust
 {
@@ -145,3 +153,5 @@ bool Parser::takes_missing_semicolon()
 }
 
 } // namespace rust
+
+} // extern "C++"

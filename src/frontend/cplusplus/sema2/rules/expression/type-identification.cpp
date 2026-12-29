@@ -8,12 +8,17 @@
  * Ported from the old analysis's type_identification
  * (sema/expression/postfix-expression.cpp).
  */
-#include "../../context/expression-nodes.h"
-#include "../../context/restore.h"
-#include "../declaration/declarations.h"
-#include "../template/template-arguments.h"
-#include "../template/templates.h"
-#include "expressions.h"
+module;
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :rules_declaration;
+import :rules_template;
+import :rules_expression;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -62,15 +67,19 @@ Analysed<Expression> ExpressionRules::typeid_value(Location at, Type type,
                                                    Optional<Expression> operand)
 {
     Optional<Class> information;
-    if (auto library =
-            context.lookup_in(context.global_scope(), context.name_of("std"))
-                .first())
-        if (auto std_ = library->as_namespace())
-            if (auto found = context
-                                 .lookup_in(std_->members(),
-                                            context.name_of("type_info"))
-                                 .first())
-                information = found->as_class();
+    {
+        ReachableNames reachable(context);
+        if (auto library =
+                context
+                    .lookup_in(context.global_scope(), context.name_of("std"))
+                    .first())
+            if (auto std_ = library->as_namespace())
+                if (auto found = context
+                                     .lookup_in(std_->members(),
+                                                context.name_of("type_info"))
+                                     .first())
+                    information = found->as_class();
+    }
     if (!information)
         return context.ill_formed(at, "expr.typeid",
                                   "you need to include <typeinfo> before "
@@ -95,3 +104,5 @@ Analysed<Expression> ExpressionRules::typeid_value(Location at, Type type,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

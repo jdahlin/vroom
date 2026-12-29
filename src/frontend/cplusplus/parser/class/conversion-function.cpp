@@ -30,7 +30,15 @@
  * [over.match.ref]'s candidate sets where they differ, and built-in
  * operator candidates ([over.built]) for an operand of such a class.
  */
-#include "../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -91,3 +99,5 @@ NodeIndex Parser::conversion_type_id()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

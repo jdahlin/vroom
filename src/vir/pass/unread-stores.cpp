@@ -193,7 +193,7 @@ uint32_t UnreadStores::slot_run(uint32_t slot)
     uint32_t removed = 0;
 
     if (followed(slot)) {
-        uint32_t block = VIR_BLOCK_NONE;
+        uint32_t block = vir::BLOCK_NONE;
         uint64_t read = 0;
 
         for (uint32_t a = last[slot]; a; a = access[a - 1].next) {

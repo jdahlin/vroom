@@ -8,24 +8,24 @@
  * in a member function ([class.mfct.non-static]/2).  Static members and
  * member types come with the rest of [class.static].
  */
-#include "expressions.h"
-#include "../overload/enable-if.h"
-#include "lambda.h"
-#include "../../context/specializations.h"
-#include "../overload/overloaded-address.h"
-#include "../declaration/declarations.h"
-#include "../overload/user-conversion.h"
-#include "../template/template-arguments.h"
-#include "../template/templates.h"
-#include "../basic/name-lookup.h"
-#include "../../context/expression-nodes.h"
-#include "../basic/qualified-lookup.h"
-#include "../class/access.h"
-#include "../class/conversion-functions.h"
-#include "../class/member-lookup.h"
-#include "../initialization/initialization.h"
-#include "../../model/class.h"
-#include "../basic/available.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_expression;
+import :rules_overload;
+import :context;
+import :rules_declaration;
+import :rules_template;
+import :rules_basic;
+import :rules_class;
+import :rules_initialization;
+import :model;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -1102,3 +1102,5 @@ Failed ExpressionRules::not_a_class(Location op, Type type)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

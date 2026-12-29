@@ -4,11 +4,7 @@
  */
 #pragma once
 
-#include "../../context/context.h"
-#include "../../syntax/syntax.h"
 #include "name-lookup.h"
-
-#include <type_traits>
 
 namespace cplusplus::sema2
 {

@@ -4,7 +4,17 @@
  * An expression's operands come in the order they are evaluated.  What follows
  * one that does not end is in no block and has no events.
  */
-#include "flow.h"
+module;
+
+#include <stdint.h>
+#include <utility>
+
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -2899,3 +2909,5 @@ void build_flow(Program &program, const FlowBody &body, RegionTable &regions,
 }
 
 } // namespace rust
+
+} // extern "C++"

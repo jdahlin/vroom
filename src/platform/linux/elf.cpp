@@ -18,13 +18,21 @@
  * the way StringTableBuilder does (strings sorted by reversed spelling,
  * descending; a string that ends the previous one shares its bytes).
  */
+module;
+
 #include <array>
-#include "common/leb128.h"
-#include "port/file.h"
-#include "port/fd.h"
+#include <errno.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 #include "common/literal.h"
-#include "../../obj/objimpl.h"
-#include "common/string-table.h"
+#include "obj/obj.h"
+
+module obj;
+
+import :internal;
+
+extern "C++" {
 
 namespace obj
 {
@@ -39,8 +47,8 @@ struct Rel {
 
 /* [gabi] an index from here on is no 16-bit field's: SHN_XINDEX in st_shndx,
    the index in .symtab_shndx; the count of headers in the first one */
-constexpr uint32_t shn_loreserve = 0xff00;
-constexpr uint16_t shn_xindex = 0xffff;
+static constexpr uint32_t shn_loreserve = 0xff00;
+static constexpr uint16_t shn_xindex = 0xffff;
 
 struct Out {
     Rel *rel;
@@ -73,8 +81,8 @@ static Out out_of(obj::ElfObj *o)
     return z;
 }
 
-VPRIV void elf_reloc(obj::ElfObj *o, Out *w, obj::ElfFix *x, uint64_t p,
-                     uint32_t type, obj::ElfSym *a, uint32_t aid, int64_t add)
+void elf_reloc(obj::ElfObj *o, Out *w, obj::ElfFix *x, uint64_t p,
+               uint32_t type, obj::ElfSym *a, uint32_t aid, int64_t add)
 {
     uint32_t s = obj::elf_frag(o, x->frag)->sec;
     /* local symbols become section + offset, except (MC's shouldRelocateWithSymbol) in a
@@ -589,3 +597,5 @@ int elf_write_file(obj::ElfObj *o, const char *path)
 }
 
 } // namespace obj
+
+} // extern "C++"

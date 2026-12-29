@@ -6,16 +6,23 @@
  * [class.compare.secondary]/2 describes, made of the comparisons an
  * expression would make.
  */
-#include "virtual-functions.h"
-#include "defaulted-comparison.h"
-#include "../../context/expression-nodes.h"
-#include "../../context/statement-nodes.h"
-#include "../declaration/declarations.h"
-#include "../expression/expressions.h"
-#include "../initialization/initialization.h"
-#include "../overload/overload-resolution.h"
-#include "../template/templates.h"
-#include "special-members.h"
+module;
+
+#include <array>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_class;
+import :context;
+import :rules_declaration;
+import :rules_expression;
+import :rules_initialization;
+import :rules_overload;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -1173,3 +1180,5 @@ Checked ComparisonRules::secondary(ScratchFrame<Statement> &statements,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -1,34 +1,27 @@
 /*
  * expression.cpp: [expr.pre] the expressions by their form.
  */
-#include "../class/defaulted-comparison.h"
-#include "../basic/dependent-base-lookup.h"
-#include "source-location.h"
-#include "../overload/enable-if.h"
-#include "../declaration/coroutine-definition.h"
-#include "constant-expression.h"
-#include "expressions.h"
-#include "../basic/main-function.h"
-#include "../../context/expression-nodes.h"
-#include "../basic/allocation-functions.h"
-#include "../basic/name-lookup.h"
-#include "../basic/qualified-lookup.h"
-#include "../class/access.h"
-#include "lambda.h"
-#include "../overload/overload-resolution.h"
-#include "../class/local-class.h"
-#include "../../model/namespace.h"
-#include "../conversion/standard-conversions.h"
-#include "../initialization/initialization.h"
-#include "../declaration/declarations.h"
-#include "../statement/statements.h"
-#include "../template/template-arguments.h"
-#include "../template/templates.h"
-#include "../overload/overloaded-address.h"
-#include "port/stack-guard.h"
-#include "../../context/specializations.h"
-#include "../declaration/placeholder-deduction.h"
-#include "../basic/available.h"
+module;
+
+#include <stdint.h>
+#include "common/fail.h"
+
+module cplusplus;
+
+import :internal;
+import :rules_class;
+import :rules_basic;
+import :rules_expression;
+import :rules_overload;
+import :rules_declaration;
+import :context;
+import :model;
+import :rules_conversion;
+import :rules_initialization;
+import :rules_statement;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -1540,3 +1533,5 @@ Analysed<Expression> ExpressionRules::primary_token(SyntaxElement token)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

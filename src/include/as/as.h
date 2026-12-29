@@ -4,7 +4,7 @@
  * as: a GNU-as-compatible assembler (LLVM MC's semantics) for arm64 and x86-64, writing into an ElfObj
  * (obj/obj.h).  The CPU is the object's machine.  One as_context per thread, reused across objects;
  * failures are reported as a message, never a crash.  The module's files are listed by as_SRC in
- * src/CMakeLists.txt and share as-internal.h.
+ * src/CMakeLists.txt and are the module `as`: internal.cppm has what they share.
  */
 #include <stddef.h>
 #include <stdint.h>

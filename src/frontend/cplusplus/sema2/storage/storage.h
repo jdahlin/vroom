@@ -4,21 +4,10 @@
  */
 #pragma once
 
-#include "frontend/cplusplus/prefix-fact.h"
-#include "../model/source-location.h"
-
-#include "../model/class.h"
-#include "../model/closure.h"
-#include "../model/enumeration.h"
-#include "../model/function.h"
-#include "../model/namespace.h"
-#include "../model/template.h"
-#include "../model/variable.h"
-#include "frontend/cplusplus/hash-table.h"
+#include "module-units.h"
 #include "type-interner.h"
 #include "table.h"
 #include "wide-constants.h"
-#include "common/fail.h"
 
 namespace cplusplus::sema2
 {
@@ -335,6 +324,7 @@ struct UsingDirectiveRecord {
     Optional<UsingDirectiveIndex> next;
     /* where it is written */
     uint32_t token = UINT32_MAX;
+    ModuleUnitNumber unit = own_module_unit;
 };
 
 struct Storage {
@@ -571,10 +561,13 @@ struct Storage {
                are written after it */
             uint8_t alias_members : 7 = 0;
             uint8_t alias_template : 1 = 0;
-            union {
-                Name alias{0};
-                SpecializationIndex alias_id;
+            /* (a type of its own: cl gives an anonymous union 8 bytes in a
+               file that has the record from a module) */
+            union Alias {
+                Name name{0};
+                SpecializationIndex id;
             };
+            Alias alias;
             /* Expression::only_function */
             Optional<DeclarationIndex> only;
         };
@@ -1510,6 +1503,8 @@ struct Storage {
     Table<ClosurePackIndex, ClosurePackRecord> closure_packs;
     Table<ClosureLevelIndex, ClosureLevelRecord> closure_levels;
     Table<UsingDirectiveIndex, UsingDirectiveRecord> using_directives;
+    ModuleUnits module_units;
+    bool seen_from(ModuleUnitNumber from, DeclarationIndex at) const;
     /* what a lookup found in more than one namespace, each one's
        declarations (LookupResult) */
     List<DeclarationIndex> found_together;

@@ -3,11 +3,19 @@
  * of the enclosing function its members may name, and which members it may
  * have.
  */
-#include "local-class.h"
-#include "../../context/evaluation/subobject.h"
-#include "../../context/expression-nodes.h"
-#include "../../model/statement.h"
-#include "../expression/constant-expression.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_class;
+import :context;
+import :model;
+import :rules_expression;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -282,3 +290,5 @@ void LocalClassRules::initializer(Expression e, Type type)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

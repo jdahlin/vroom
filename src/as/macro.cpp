@@ -7,18 +7,31 @@
  * the frame's mark.  Nesting is limited by AS_FRAMES_MAX and reported as an error, and so is a
  * missing .endm or .endr.  \@ counts instantiations through a->macro_instance_count; .altmacro changes the argument
  * syntax (a->altmacro_mode). */
+module;
+
 #include <algorithm>
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
 #include "common/literal.h"
-#include "as-internal.h"
-#include "common/span.h"
+#ifdef __aarch64__
+#include <arm_neon.h>
+#endif
+
+module as;
+
+import :internal;
+
+extern "C++" {
 
 namespace as
 {
 
 /* ---------------------------------------------------------------- macros */
 
-VPRIV as::Macro *macro_find(as::Context *a, const char *s, size_t n)
+as::Macro *macro_find(as::Context *a, const char *s, size_t n)
 {
     auto m = a->macros.find(common::string_key(s, static_cast<uint32_t>(n)));
     if (m == a->macros.end())
@@ -27,7 +40,7 @@ VPRIV as::Macro *macro_find(as::Context *a, const char *s, size_t n)
 }
 
 /* first word of a statement */
-VPRIV as::Text text_first_word(const char *p, const char *e)
+as::Text text_first_word(const char *p, const char *e)
 {
     p = as::whitespace_skip(p, e);
     const char *s = p;
@@ -484,7 +497,7 @@ static size_t template_expand_bound(as::Text body,
     return body.length * (m + 12) + 16;
 }
 
-VPRIV int directive_macro(as::Context *a, const char *p, const char *e)
+int directive_macro(as::Context *a, const char *p, const char *e)
 {
     as::Text name{};
     /* names from file text (not a->statement_buffer) stay valid; others are copied */
@@ -569,7 +582,7 @@ VPRIV int directive_macro(as::Context *a, const char *p, const char *e)
     return 0;
 }
 
-VPRIV int directive_purgem(as::Context *a, const char *p, const char *e)
+int directive_purgem(as::Context *a, const char *p, const char *e)
 {
     as::Text n = as::text_first_word(p, e);
     if (a->macros.erase(common::string_key(n.text, n.length)))
@@ -578,8 +591,7 @@ VPRIV int directive_purgem(as::Context *a, const char *p, const char *e)
                             static_cast<int>(n.length), n.text);
 }
 
-VPRIV int macro_invoke(as::Context *a, as::Macro *m, const char *p,
-                       const char *e)
+int macro_invoke(as::Context *a, as::Macro *m, const char *p, const char *e)
 {
     size_t mark = a->expansion_text.used;
     std::array<as::Text, 64> args;
@@ -692,7 +704,7 @@ VPRIV int macro_invoke(as::Context *a, as::Macro *m, const char *p,
     return as::frame_push(a, o, n, as::AsFrameMacro, mark);
 }
 
-VPRIV int directive_rept(as::Context *a, const char *p, const char *e)
+int directive_rept(as::Context *a, const char *p, const char *e)
 {
     int64_t cnt = 0;
     if (as::expression_absolute_parse(a, &p, e, &cnt))
@@ -726,7 +738,7 @@ VPRIV int directive_rept(as::Context *a, const char *p, const char *e)
     return 0;
 }
 
-VPRIV int directive_irp(as::Context *a, const char *p, const char *e, int chars)
+int directive_irp(as::Context *a, const char *p, const char *e, int chars)
 {
     p = as::whitespace_skip(p, e);
     const char *s = p;
@@ -792,7 +804,7 @@ VPRIV int directive_irp(as::Context *a, const char *p, const char *e, int chars)
     return 0;
 }
 
-VPRIV int directive_exitm(as::Context *a)
+int directive_exitm(as::Context *a)
 {
     for (int i = a->frame_count - 1; i >= 0; i--) {
         if (a->frames[i].kind == as::AsFrameMacro) {
@@ -807,3 +819,5 @@ VPRIV int directive_exitm(as::Context *a)
 }
 
 } // namespace as
+
+} // extern "C++"

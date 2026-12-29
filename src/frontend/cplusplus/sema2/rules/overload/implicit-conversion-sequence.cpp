@@ -12,16 +12,19 @@
  * implicit conversion sequence is the standard conversion sequence
  * consisting of the identity conversion".
  */
-#include "../expression/expressions.h"
-#include "implicit-conversion-sequence.h"
-#include "../class/special-members.h"
-#include "../expression/lambda.h"
-#include "../initialization/initialization.h"
-#include "../template/templates.h"
-#include "overloaded-address.h"
-#include "../conversion/standard-conversions.h"
-#include "../conversion/composite-types.h"
-#include "user-conversion.h"
+module;
+
+module cplusplus;
+
+import :internal;
+import :rules_expression;
+import :rules_overload;
+import :rules_class;
+import :rules_initialization;
+import :rules_template;
+import :rules_conversion;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -694,3 +697,5 @@ int ConversionSequenceRules::compare_standard(const Sequence &a,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

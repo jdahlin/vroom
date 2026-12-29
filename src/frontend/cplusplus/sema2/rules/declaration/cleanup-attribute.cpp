@@ -6,12 +6,18 @@
  * Attributes).  f is one function, named where the attribute is written;
  * the messages are clang's.
  */
-#include "declarations.h"
-#include "../class/access.h"
-#include "../expression/expressions.h"
-#include "../overload/overloaded-address.h"
-#include "../template/templates.h"
-#include "cleanup-attribute.h"
+module;
+
+module cplusplus;
+
+import :internal;
+import :rules_declaration;
+import :rules_class;
+import :rules_expression;
+import :rules_overload;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -151,3 +157,5 @@ Checked CleanupRules::cleanup_instantiated(Variable pattern, Variable made)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

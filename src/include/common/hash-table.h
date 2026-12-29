@@ -497,7 +497,13 @@ class KeyedTable : public ProbeTable<Slot, Allocator>
         });
     }
     /* the key's slot, and whether it is new (its value not set) */
-    std::pair<Slot *, bool> slot_made(const Key &key)
+    /* (not a std::pair: what destructures one needs <utility> where the
+       template is instantiated, and a module's importers may not have it) */
+    struct MadeSlot {
+        Slot *slot;
+        bool added;
+    };
+    MadeSlot slot_made(const Key &key)
     {
         Key kept = key; /* (it may be in this table, which moves) */
         Slot *slot = this->place(Hasher()(kept), [&](const Slot &s) {

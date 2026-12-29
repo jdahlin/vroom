@@ -5,7 +5,18 @@
  * the crate has is known when all of it is read, and the errors are given last:
  * a crate without the feature is checked as one that has it.
  */
-#include "parser.h"
+module;
+
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string_view>
+
+module rust;
+
+import :internal;
+
+extern "C++" {
 
 namespace rust
 {
@@ -382,3 +393,5 @@ void Parser::gate_macro(Location at, Name name)
 }
 
 } // namespace rust
+
+} // extern "C++"

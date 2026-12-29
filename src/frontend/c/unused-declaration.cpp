@@ -1,6 +1,14 @@
 /* vcc front end: warnings for variables, statics and typedefs that were never used */
+module;
+
+#include <stdint.h>
 #include "common/literal.h"
-#include "cc-internal.h"
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -21,7 +29,7 @@ static uint32_t report_hard_error_count(cc::Context *c)
 
 /* -Wunused-variable: a block-scope variable never named (clang's
    ActOnPopScope, in declaration order) */
-CC_PRIVATE void unused_variables_report(cc::Context *c, uint32_t m)
+void unused_variables_report(cc::Context *c, uint32_t m)
 {
     static constexpr const char *const g[] = {"unused", "all", "most", nullptr};
 
@@ -59,7 +67,8 @@ CC_PRIVATE void unused_variables_report(cc::Context *c, uint32_t m)
                 diag::warning_report(pp::diagnostics(c->p),
                                      "unused-but-set-variable", false, gb, &d,
                                      "variable '%.*s' set but not used",
-                                     CC_IDENTIFIER(y->name));
+                                     cc::identifier_length(y->name),
+                                     cc::identifier_string(y->name));
             }
             continue;
         }
@@ -77,14 +86,15 @@ CC_PRIVATE void unused_variables_report(cc::Context *c, uint32_t m)
 
             diag::warning_report(pp::diagnostics(c->p), "unused-variable",
                                  false, g, &d, "unused variable '%.*s'",
-                                 CC_IDENTIFIER(y->name));
+                                 cc::identifier_length(y->name),
+                                 cc::identifier_string(y->name));
         }
     }
 }
 
 /* -Wunused-variable, -Wunused-const-variable: a static file-scope variable
    of the main file never named, at its definition (clang's end of TU) */
-CC_PRIVATE void unused_statics_report(cc::Context *c)
+void unused_statics_report(cc::Context *c)
 {
     static constexpr const char *const g[] = {"unused", "all", "most", nullptr};
     static constexpr const char *const gc[] = {"unused-variable", "unused",
@@ -152,13 +162,12 @@ CC_PRIVATE void unused_statics_report(cc::Context *c)
                 .mlen = static_cast<uint32_t>(cc::identifier_length(y->name))};
 
             if (!fn) {
-                while (AST_TYPE_KIND(c, t) == cc::AstTypeArray)
-                    t = AST_QUALIFIED_TYPE(
-                        AST_QUALIFIED_TYPE_INDEX(AST_TYPE(c, t)->base),
-                        AST_QUALIFIED_TYPE_QUALIFIERS(AST_TYPE(c, t)->base) |
-                            AST_QUALIFIED_TYPE_QUALIFIERS(t));
-                k = (AST_QUALIFIED_TYPE_QUALIFIERS(t) &
-                     cc::AstQualifierConst) != 0;
+                while (cc::type_kind(c, t) == cc::AstTypeArray)
+                    t = cc::ast_qualified_type(
+                        cc::ast_type_index(cc::type_at(c, t)->base),
+                        cc::ast_type_qualifiers(cc::type_at(c, t)->base) |
+                            cc::ast_type_qualifiers(t));
+                k = (cc::ast_type_qualifiers(t) & cc::AstQualifierConst) != 0;
             }
             if (ref) { /* named only where it is not evaluated (sizeof, typeof) */
                 static constexpr const char *const gu[] = {
@@ -168,23 +177,27 @@ CC_PRIVATE void unused_statics_report(cc::Context *c)
                     pp::diagnostics(c->p), "unneeded-internal-declaration",
                     false, gu, &d,
                     "%s '%.*s' is not needed and will not be emitted",
-                    fn ? "function" : "variable", CC_IDENTIFIER(y->name));
+                    fn ? "function" : "variable",
+                    cc::identifier_length(y->name),
+                    cc::identifier_string(y->name));
             } else if (fn)
                 diag::warning_report(pp::diagnostics(c->p), "unused-function",
                                      false, g, &d, "unused function '%.*s'",
-                                     CC_IDENTIFIER(y->name));
+                                     cc::identifier_length(y->name),
+                                     cc::identifier_string(y->name));
             else
                 diag::warning_report(
                     pp::diagnostics(c->p),
                     k ? "unused-const-variable" : "unused-variable", false,
                     k ? gc : g, &d, "unused variable '%.*s'",
-                    CC_IDENTIFIER(y->name));
+                    cc::identifier_length(y->name),
+                    cc::identifier_string(y->name));
         }
     }
 }
 
 /* -Wunused-local-typedef: a block-scope typedef never named (clang: at the end of the TU) */
-CC_PRIVATE void unused_typedefs_report(cc::Context *c)
+void unused_typedefs_report(cc::Context *c)
 {
     static constexpr const char *const g[] = {"unused-local-typedefs", "unused",
                                               "all", "most", nullptr};
@@ -217,9 +230,12 @@ CC_PRIVATE void unused_typedefs_report(cc::Context *c)
 
             diag::warning_report(pp::diagnostics(c->p), "unused-local-typedef",
                                  false, g, &d, "unused typedef '%.*s'",
-                                 CC_IDENTIFIER(y->name));
+                                 cc::identifier_length(y->name),
+                                 cc::identifier_string(y->name));
         }
     }
 }
 
 } // namespace cc
+
+} // extern "C++"

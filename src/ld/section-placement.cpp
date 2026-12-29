@@ -1,19 +1,27 @@
 /* The header size, the input-section-name cache, committing sections to output sections, and lld's orphan section ranking. */
+module;
+
 #include <algorithm>
-#include "common/keep-extremum.h"
 #include <array>
 #include <bit>
-
+#include <ctype.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 #include "common/literal.h"
-#include "ld-internal.h"
-#include "common/span.h"
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
 
 /* ---------------- layout ---------------- */
 
-VPRIV uint64_t headers_size(ld::Context *ctx)
+uint64_t headers_size(ld::Context *ctx)
 {
     uint64_t selected = 0;
     if (ctx->script.has_phdrs) {
@@ -28,8 +36,7 @@ VPRIV uint64_t headers_size(ld::Context *ctx)
 
 /* ---------------- section assignment ---------------- */
 
-VPRIV uint32_t input_section_description_match(ld::Context *ctx,
-                                               const char *name)
+uint32_t input_section_description_match(ld::Context *ctx, const char *name)
 {
     /* (-ffunction-sections has about as many names as sections) */
     auto [cached, added] =
@@ -84,8 +91,7 @@ static bool section_sort_entry_before(const ld::SectionSortEntry &x,
     return x.section < y.section;
 }
 
-VPRIV void section_ids_sort(ld::Context *ctx, uint32_t *ids, uint32_t n,
-                            int order)
+void section_ids_sort(ld::Context *ctx, uint32_t *ids, uint32_t n, int order)
 {
     if (n < 2)
         return;
@@ -106,8 +112,8 @@ VPRIV void section_ids_sort(ld::Context *ctx, uint32_t *ids, uint32_t n,
         ids[i] = t[i].section;
 }
 
-VPRIV void section_commit(ld::Context *ctx, ld::OutputSection *os,
-                          ld::InputSection *is)
+void section_commit(ld::Context *ctx, ld::OutputSection *os,
+                    ld::InputSection *is)
 {
     if (os->type != is->type) {
         if (!os->has_input) /* (lld's .eh_frame is PROGBITS, x86-64's input too) */
@@ -148,7 +154,7 @@ enum {
     LdOrphanRankBss = 1 << 7
 };
 /* lld isRelroSection's names (an array's too: of mixed types, it is PROGBITS) */
-VPRIV bool section_name_is_relro(const char *name)
+bool section_name_is_relro(const char *name)
 {
     return !strcmp(name, ".data.rel.ro") || !strcmp(name, ".bss.rel.ro") ||
            !strcmp(name, ".ctors") || !strcmp(name, ".dtors") ||
@@ -157,8 +163,8 @@ VPRIV bool section_name_is_relro(const char *name)
            !strcmp(name, ".preinit_array");
 }
 
-VPRIV int orphan_section_rank(ld::Context *ctx, uint64_t flags, uint32_t type,
-                              const char *name)
+int orphan_section_rank(ld::Context *ctx, uint64_t flags, uint32_t type,
+                        const char *name)
 {
     int r = 0;
 
@@ -192,8 +198,8 @@ VPRIV int orphan_section_rank(ld::Context *ctx, uint64_t flags, uint32_t type,
 /* orphans sort by rank; .eh_frame_hdr and .eh_frame are lld synthetics, after
  * the input orphans of their rank, the header first (flags, type: those of the
  * output section) */
-VPRIV uint64_t orphan_section_key(ld::Context *ctx, const ld::InputSection *is,
-                                  uint64_t flags, uint32_t type)
+uint64_t orphan_section_key(ld::Context *ctx, const ld::InputSection *is,
+                            uint64_t flags, uint32_t type)
 {
     auto r = static_cast<unsigned>(ld::orphan_section_rank(
         ctx, flags, type,
@@ -213,7 +219,7 @@ VPRIV uint64_t orphan_section_key(ld::Context *ctx, const ld::InputSection *is,
     return static_cast<uint64_t>(r) << 2 | syn;
 }
 
-VPRIV int rank_proximity(int a, int b)
+int rank_proximity(int a, int b)
 {
     if (a == b) {
         return 32;
@@ -222,7 +228,7 @@ VPRIV int rank_proximity(int a, int b)
 }
 
 /* the rank of an output section: that of the orphans it was made for, or from its first input section */
-VPRIV int output_section_rank(ld::Context *ctx, uint32_t oi)
+int output_section_rank(ld::Context *ctx, uint32_t oi)
 {
     ld::OutputSection *os = &ctx->script.sections[oi];
     for (const auto &command : os->commands)
@@ -243,7 +249,7 @@ VPRIV int output_section_rank(ld::Context *ctx, uint32_t oi)
 }
 
 /* __start_NAME / __stop_NAME with NAME a C identifier: the NAME, else NULL */
-VPRIV const char *start_stop_section_name(const char *n)
+const char *start_stop_section_name(const char *n)
 {
     const char *s = nullptr;
     if (!strncmp(n, "__start_", 8)) {
@@ -262,7 +268,7 @@ VPRIV const char *start_stop_section_name(const char *n)
     return s;
 }
 
-VPRIV const char *default_output_section_name(const char *n)
+const char *default_output_section_name(const char *n)
 {
     static const auto pfx = std::to_array<const char *const>(
         {".data.rel.ro", ".data", ".rodata", ".bss.rel.ro", ".bss", ".ldata",
@@ -275,7 +281,7 @@ VPRIV const char *default_output_section_name(const char *n)
     }
     return n;
 }
-VPRIV bool dynamic_synthetic(ld::Context *ctx, const ld::InputSection *is)
+bool dynamic_synthetic(ld::Context *ctx, const ld::InputSection *is)
 {
     if (!ctx->dyn.dynexe)
         return false;
@@ -295,3 +301,5 @@ VPRIV bool dynamic_synthetic(ld::Context *ctx, const ld::InputSection *is)
 }
 
 } // namespace ld
+
+} // extern "C++"

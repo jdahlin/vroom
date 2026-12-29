@@ -5,7 +5,17 @@
  *         declaration
  *         declaration-seq declaration
  */
-#include "../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -656,3 +666,5 @@ NodeIndex Parser::attribute_declaration()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

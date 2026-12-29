@@ -2,8 +2,16 @@
  * recursion.cpp: the lint unconditional_recursion: a function that calls
  * itself whatever way it takes.
  */
-#include "flow.h"
-#include "lints.h"
+module;
+
+#include <stdint.h>
+
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -97,3 +105,5 @@ void check_recursion(Unit &unit, const Flow &flow, const Function &f)
 }
 
 } // namespace rust
+
+} // extern "C++"

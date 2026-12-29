@@ -14,17 +14,23 @@
  *     clang-type-trait-expression:
  *         clang-type-trait ( clang-type-trait-argument-list )
  */
-#include "../../context/exception-specification.h"
-#include "expressions.h"
-#include "class-traits.h"
-#include "literal-type.h"
-#include "../class/special-members.h"
-#include "../template/templates.h"
-#include "../../context/expression-nodes.h"
-#include "../declaration/declarations.h"
-#include "../initialization/initialization.h"
-#include "../../context/restore.h"
-#include "../declaration/structured-binding.h"
+module;
+
+#include <array>
+#include <stdint.h>
+#include "common/fail.h"
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :rules_expression;
+import :rules_class;
+import :rules_template;
+import :rules_declaration;
+import :rules_initialization;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -677,3 +683,5 @@ Failed ExpressionRules::wrong_arity(SyntaxElement keyword, uint32_t arity,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

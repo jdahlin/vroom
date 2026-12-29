@@ -1,10 +1,20 @@
 /* vcc front end: lazy bodies (cc::LazyToken in context.h) */
-#include <array>
-#include "common/literal.h"
-#include <atomic>
+module;
 
-#include "cc-internal.h"
-#include "common/span.h"
+#include <array>
+#include <atomic>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "common/literal.h"
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -30,8 +40,8 @@ void lazy_body_statistics(char *buf, size_t n)
 }
 
 /* n lazy bodies appended by a declaration replay (frontend/c/replay.cpp): counted as kept */
-CC_PRIVATE void
-lazy_body_replayed(common::VspanRange<const cc::LazyFunction> lazy_function)
+void lazy_body_replayed(
+    common::VspanRange<const cc::LazyFunction> lazy_function)
 {
     for (const auto &function : lazy_function) {
         std::atomic_fetch_add_explicit(&cc::lazy_body_kept_functions, 1,
@@ -45,8 +55,7 @@ lazy_body_replayed(common::VspanRange<const cc::LazyFunction> lazy_function)
 }
 
 /* a definition whose code only exists if something references it, from a header */
-CC_PRIVATE bool lazy_body_eligible(cc::Context *c, uint32_t s,
-                                   const cc::Declarator *d)
+bool lazy_body_eligible(cc::Context *c, uint32_t s, const cc::Declarator *d)
 {
     const cc::Sym *y = &c->syms[s];
     const Attrs *a = nullptr;
@@ -79,7 +88,7 @@ CC_PRIVATE bool lazy_body_eligible(cc::Context *c, uint32_t s,
     return !pp::location_is_in_main_file(c->p, d->loc);
 }
 
-CC_PRIVATE void lazy_body_token_append(cc::Context *c, const pp::Ptok *t)
+void lazy_body_token_append(cc::Context *c, const pp::Ptok *t)
 {
     cc::LazyToken *z = &c->lzt[c->nlzt++];
 
@@ -119,8 +128,7 @@ CC_PRIVATE void lazy_body_token_append(cc::Context *c, const pp::Ptok *t)
 static void lazy_body_parse(cc::Context *c, uint32_t i);
 
 /* tk[0] is the body's '{': keep the tokens through its '}' */
-CC_PRIVATE void lazy_body_capture(cc::Context *c, uint32_t s,
-                                  const cc::Declarator *d)
+void lazy_body_capture(cc::Context *c, uint32_t s, const cc::Declarator *d)
 {
     uint32_t i = c->nlzf++, depth = 0;
     cc::LazyFunction *function = &c->lzf[i];
@@ -142,8 +150,8 @@ CC_PRIVATE void lazy_body_capture(cc::Context *c, uint32_t s,
                                        std::memory_order_relaxed);
         std::atomic_fetch_add_explicit(&cc::lazy_body_header_cache_functions, 1,
                                        std::memory_order_relaxed);
-        c->prevloc = function->z.rloc;
-        c->prevflags = function->z.rflags;
+        c->previous.loc = function->z.rloc;
+        c->previous.flags = function->z.rflags;
         cc::token_fetch(c, &c->tk[0]);
         c->ntk = 1;
         return;
@@ -177,8 +185,8 @@ CC_PRIVATE void lazy_body_capture(cc::Context *c, uint32_t s,
         c->ntk = 1;
         return;
     }
-    c->prevloc = c->lzt[c->nlzt - 1].loc;
-    c->prevflags = c->lzt[c->nlzt - 1].flags;
+    c->previous.loc = c->lzt[c->nlzt - 1].loc;
+    c->previous.flags = c->lzt[c->nlzt - 1].flags;
     cc::token_fetch(c, &c->tk[0]);
     c->ntk = 1;
 }
@@ -191,8 +199,8 @@ static void lazy_body_parse(cc::Context *c, uint32_t i)
     uint32_t pack0 = c->pack[0];
     uint8_t fp_state0 = c->fp_state;
     uint64_t packid0 = c->packid[0];
-    uint32_t prevloc = c->prevloc, s = function->sym;
-    uint8_t prevflags = c->prevflags;
+    uint32_t prevloc = c->previous.loc, s = function->sym;
+    uint8_t prevflags = c->previous.flags;
     cc::Declarator d{};
 
     function->done = 1;
@@ -239,12 +247,12 @@ static void lazy_body_parse(cc::Context *c, uint32_t i)
     c->fp_state = fp_state0;
     memcpy(c->tk, tk.data(), sizeof(tk));
     c->ntk = ntk;
-    c->prevloc = prevloc;
-    c->prevflags = prevflags;
+    c->previous.loc = prevloc;
+    c->previous.flags = prevflags;
 }
 
 /* after the TU: the lazy bodies something names, until nothing new is named */
-CC_PRIVATE void lazy_body_closure(cc::Context *c)
+void lazy_body_closure(cc::Context *c)
 {
     bool more = true;
 
@@ -287,3 +295,5 @@ CC_PRIVATE void lazy_body_closure(cc::Context *c)
 }
 
 } // namespace cc
+
+} // extern "C++"

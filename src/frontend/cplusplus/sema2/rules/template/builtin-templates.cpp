@@ -5,11 +5,21 @@
  * template-id with a dependent one is kept as written, and substituting
  * into that applies the builtin.
  */
-#include "../../context/specializations.h"
-#include "../declaration/type-transformation.h"
-#include "../expression/expressions.h"
-#include "../initialization/initialization.h"
-#include "templates.h"
+module;
+
+#include <array>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :rules_declaration;
+import :rules_expression;
+import :rules_initialization;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -316,3 +326,5 @@ TemplateRules::builtin_count(Type type, TemplateArgument argument, Location at)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

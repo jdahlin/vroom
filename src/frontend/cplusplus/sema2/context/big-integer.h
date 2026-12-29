@@ -7,12 +7,6 @@
 
 #include <stdint.h>
 
-#include "common/int128.h"
-#include "frontend/cplusplus/cplusplus.h"
-#include "frontend/cplusplus/hash-table.h"
-#include "frontend/cplusplus/owned.h"
-#include "../model/expression.h"
-
 namespace cplusplus::sema2
 {
 

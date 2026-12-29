@@ -86,7 +86,7 @@ enum {
 using AstPreserve = uint8_t; /* an AST_PRESERVE_* (C has no enum base) */
 
 /* a catch scope's handler type that is a filter (attrs::catch_list) */
-constexpr uint32_t AST_CATCH_FILTER = 0x80000000u;
+inline constexpr uint32_t AST_CATCH_FILTER = 0x80000000u;
 
 struct Attrs { /* the attributes of one declaration */
     X86Features x86_features;

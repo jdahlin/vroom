@@ -3,8 +3,6 @@
  */
 #pragma once
 
-#include "../../context/context.h"
-#include "../../syntax/syntax.h"
 #include "attributes.h"
 
 namespace cplusplus::sema2

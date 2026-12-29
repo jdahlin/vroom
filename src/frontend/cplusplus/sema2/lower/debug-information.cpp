@@ -4,16 +4,19 @@
  * a pointer that says it is one, a class a struct whose members lie where
  * the class's layout put them.
  */
-#include "debug-information.h"
+module;
 
-#include "frontend/c/ast-builder.h"
-#include "frontend/c/cc.h"
-#include "../context/evaluation/evaluator.h"
-#include "basic-type.h"
-#include "lowering.h"
-#include "symbol-name.h"
-
+#include <string_view>
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :lower;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -854,3 +857,5 @@ void DebugInformation::finish(codegen::gen::NamedBlocks &named)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

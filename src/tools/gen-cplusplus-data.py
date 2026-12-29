@@ -205,11 +205,6 @@ def keywords(td):
     version = os.path.basename(td.rstrip('/'))
     lines = [HEADER % f"clang {version}'s TokenKinds.def and TransformTypeTraits.def",
              '#pragma once',
-             '#include <array>',
-             '#include <cstdint>',
-             '#include <string_view>',
-             '',
-             '#include "frontend/cplusplus/flags.h"',
              '',
              'namespace cplusplus',
              '{',
@@ -257,10 +252,6 @@ def xid():
     # XID_Continue for the others, without normalization
     lines = [HEADER % f"Python's unicodedata (Unicode {unicodedata.unidata_version})",
              '#pragma once',
-             '#include <array>',
-             '#include <string_view>',
-             '',
-             '#include "../cplusplus-internal.h"',
              '',
              'namespace cplusplus',
              '{',

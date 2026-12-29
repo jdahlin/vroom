@@ -5,15 +5,6 @@
  */
 #pragma once
 
-#include <stdint.h>
-#include <string.h>
-
-#include "common/fail.h"
-
-#include "../model/class.h"
-#include "../model/declaration.h"
-#include "../model/template.h"
-#include "../model/type.h"
 #include "../diagnostic-sink.h"
 #include "analysed.h"
 #include "diagnostic-text.h"
@@ -117,6 +108,16 @@ class Diagnostics : public SourceReader
         : SourceReader(tokens), sink(sink)
     {
     }
+    /* a template's specialization is being made (or a substitution of one is
+       under way): the declarations met are the specialization's, no longer the
+       template's */
+    bool instantiating = false;
+
+  protected:
+    /* the module units there are, once there is another than this */
+    Optional<const ModuleUnits &> units;
+
+  public:
     /* the integer of `type` as a message's argument */
     static ShownInteger shown_integer(ConstantValue value, FundamentalType type)
     {

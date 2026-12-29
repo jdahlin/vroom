@@ -8,15 +8,23 @@
  * nested lambda-expression captures is captured by each lambda-expression
  * between ([expr.prim.lambda.capture]/8).
  */
-#include "lambda.h"
-#include "../class/local-class.h"
-#include "../../context/expression-nodes.h"
-#include "../../context/unexpanded.h"
-#include "../basic/name-lookup.h"
-#include "../initialization/initialization.h"
-#include "../template/templates.h"
-#include "../template/unexpanded-packs.h"
-#include "../declaration/placeholder-deduction.h"
+module;
+
+#include <algorithm>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_expression;
+import :rules_class;
+import :context;
+import :rules_basic;
+import :rules_initialization;
+import :rules_template;
+import :rules_declaration;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -1028,3 +1036,5 @@ Checked LambdaRules::captures(LambdaIntroducer written, LambdaBody &lambda)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

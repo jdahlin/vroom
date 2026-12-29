@@ -6,11 +6,8 @@
 #pragma once
 
 #include "bit-field-units.h"
-#include "../context/context.h"
 #include "microsoft-tables.h"
 #include "vtable-layout.h"
-#include "../context/evaluation/evaluator.h"
-#include "../model/index-set.h"
 #include "back-end.h"
 #include "debug-information.h"
 #include "visibility.h"
@@ -492,6 +489,10 @@ class Lowering
     static void end_elements(const ElementLoop &loop,
                              codegen::gen::FunctionBuilder &b);
     void scope(Scope region);
+    void namespace_function(Function f);
+    void hidden_friends(Class c);
+    /* (two classes may befriend one) */
+    IndexSet<DeclarationIndex> friends_defined;
     void aliases(Scope region);
     void alias(Declaration entity, Name target);
     Optional<Symbol> symbol_of(Declaration entity);
@@ -514,6 +515,13 @@ class Lowering
                             codegen::gen::FunctionBuilder &b);
     bool initialized_without_effects(Variable v);
     bool initialized_with_effects(Variable v);
+    bool defined_elsewhere(Variable v);
+    /* [impl.clang]: the imported unit has something to initialize, or one
+       that it imports: its initializer is to be called */
+    bool has_initializer(ModuleUnitNumber unit);
+    bool has_initialized_objects(Scope region, ModuleUnitNumber unit);
+    bool imports_initialized_units();
+    void call_imported_initializers(codegen::gen::FunctionBuilder &b);
     /* those not made unless used, whose warnings were given */
     IndexSet<DeclarationIndex> warned_static_storage;
     bool constant_object(Variable v);
@@ -1193,6 +1201,7 @@ class Lowering
     bool runs_by_itself(const DynamicInitializer &d);
     void order_of_initializers();
     void dynamic_initialization(const char *main_path);
+    void module_initializer(const OwnedArray<Symbol> &calls);
     void check_inlined_features(Function f, Location at);
     void refuse(Location at, const char *subclause, const char *what);
 

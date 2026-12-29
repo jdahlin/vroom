@@ -2,11 +2,17 @@
  * visibility.cpp: [impl.clang] symbol visibility, see visibility.h.
  * Ported from emit/symbol-visibility.cpp.
  */
-#include "visibility.h"
-#include "../model/enumeration.h"
-#include "../model/scope.h"
-#include "../model/template.h"
-#include "../model/variable.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :lower;
+import :model;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -277,3 +283,5 @@ SymbolVisibility SymbolVisibilities::of_type(Type type) const
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

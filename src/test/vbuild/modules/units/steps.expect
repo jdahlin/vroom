@@ -1,0 +1,40 @@
+== build -j 1 --verify-shared
+CXX add.o
+CXX chosen.o
+CXX order.o
+CXX size.o
+MODULE list.o
+MODULE node.o
+MODULE sort.o
+status 0
+add.o: shared verified
+chosen.o: shared verified
+list.o: - 
+node.o: - 
+order.o: shared verified
+size.o: shared verified
+sort.o: - 
+      |                                                        ^
+      |                ^
+   11 | void order() { ordered(first); Later *later = nullptr; ordered(later); }
+   11 | void order() { ordered(first); Later *later = nullptr; ordered(later); }
+2 errors generated.
+== build -j 1 -k 0
+FAILED: order.o
+order.cpp:11:16: error: use of undeclared identifier 'ordered' [basic.lookup.unqual]
+order.cpp:11:56: error: use of undeclared identifier 'ordered' [basic.lookup.unqual]
+status 1
+v++ -std=c++20 -O2 -fmodule-file=list=list.pcm -fmodule-file=list:node=node.pcm -fmodule-file=list:sort=sort.pcm -MD -MF order.o.d -c order.cpp -o order.o
+vbuild: build stopped: cannot make progress due to previous errors.
+      |                                                        ^
+      |                ^
+   11 | void order() { ordered(first); Later *later = nullptr; ordered(later); }
+   11 | void order() { ordered(first); Later *later = nullptr; ordered(later); }
+2 errors generated.
+== build -j 1 -k 0 --no-share-headers
+FAILED: order.o
+order.cpp:11:16: error: use of undeclared identifier 'ordered' [basic.lookup.unqual]
+order.cpp:11:56: error: use of undeclared identifier 'ordered' [basic.lookup.unqual]
+status 1
+v++ -std=c++20 -O2 -fmodule-file=list=list.pcm -fmodule-file=list:node=node.pcm -fmodule-file=list:sort=sort.pcm -MD -MF order.o.d -c order.cpp -o order.o
+vbuild: build stopped: cannot make progress due to previous errors.

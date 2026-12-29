@@ -2,7 +2,17 @@
  * unsize.cpp: which type is Unsize<another> (reference.coerce.unsize), for the
  * bounds that name the trait; Checker::unsizes is the coercion.
  */
-#include "program.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -122,3 +132,5 @@ Match Program::unsizes(Type *from, Type *to, bool commits)
 }
 
 } // namespace rust
+
+} // extern "C++"

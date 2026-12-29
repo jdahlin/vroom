@@ -58,7 +58,7 @@ struct CountDown {
     {
         return finder.in_loop[b] == finder.stamp;
     }
-    /* the block of the loop that instruction v is in, else VIR_BLOCK_NONE */
+    /* the block of the loop that instruction v is in, else vir::BLOCK_NONE */
     uint32_t loop_block_of(uint32_t v, uint32_t count) const
     {
         for (uint32_t i = 0; i < count; i++) {
@@ -66,7 +66,7 @@ struct CountDown {
             if (v >= k.first && v < k.first + k.insn_count)
                 return finder.queue[i];
         }
-        return VIR_BLOCK_NONE;
+        return vir::BLOCK_NONE;
     }
     bool find_test(DownCounter *counter, uint32_t count) const;
     bool is_known_less(uint32_t pre, vir::IntCondition less, uint32_t a,
@@ -105,7 +105,7 @@ bool CountDown::find_test(DownCounter *counter, uint32_t count) const
                 vir::int_condition_inverted(counter->condition);
         return loop_block_of(out.a, count) == finder.queue[i] &&
                (counter->bound < f->constant_count ||
-                loop_block_of(counter->bound, count) == VIR_BLOCK_NONE);
+                loop_block_of(counter->bound, count) == vir::BLOCK_NONE);
     }
     return false;
 }
@@ -119,7 +119,7 @@ bool CountDown::is_known_less(uint32_t pre, vir::IntCondition less, uint32_t a,
 
     for (uint32_t i = 0; i < BRANCHES_ASKED; i++) {
         const vir::Block &k = f->blocks[pre];
-        if (k.immediate_dominator == VIR_BLOCK_NONE || pre == 0)
+        if (k.immediate_dominator == vir::BLOCK_NONE || pre == 0)
             return false;
         const uint32_t way = pre;
         pre = k.immediate_dominator;
@@ -248,7 +248,7 @@ bool counter_find(const CountDown &down, uint32_t h, uint32_t at, uint32_t pre,
     const vir::Function *f = down.f;
     const vir::Block &k = f->blocks[h];
     const uint32_t p = k.first + at;
-    uint32_t latch = VIR_BLOCK_NONE;
+    uint32_t latch = vir::BLOCK_NONE;
 
     if ((f->insns[p].type != vir::Type::I32 &&
          f->insns[p].type != vir::Type::I64) ||
@@ -302,7 +302,7 @@ bool count_down_run(vir::Function *f, vir::PassContext *ctx)
     vir::Editor ed(f);
 
     for (uint32_t h = 1; h < f->block_count; h++) {
-        uint32_t pre = VIR_BLOCK_NONE;
+        uint32_t pre = vir::BLOCK_NONE;
         const uint32_t count = down.finder.find(h, &pre);
 
         for (uint32_t at = 0; count && at < f->blocks[h].parameter_count;

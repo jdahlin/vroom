@@ -10,10 +10,11 @@ inline constexpr auto VSTACK_GUARD_RESERVE = 128u << 10;
 
 namespace port
 {
-extern thread_local uintptr_t stack_guard_limit;
+/* (constinit: read without a call; GCC 14 cannot write the call to a module file) */
+extern thread_local constinit uintptr_t stack_guard_limit;
 void stack_guard_init();
 
-static inline int stack_guard_low()
+inline int stack_guard_low()
 {
     /* the frame, not a local's address: under Fil-C a local whose address
        is taken lives in the collected heap */

@@ -8,20 +8,6 @@
  */
 #pragma once
 
-#include <stdint.h>
-
-#include <array>
-#include <string_view>
-
-#include "codegen/gen.h"
-#include "frontend/cplusplus/optional.h"
-#include "frontend/cplusplus/owned.h"
-#include "../model/class.h"
-#include "../model/enumeration.h"
-#include "../model/function.h"
-#include "../model/type.h"
-#include "../model/variable.h"
-#include "../context/context.h"
 #include "back-end.h"
 
 namespace cplusplus::sema2
@@ -145,7 +131,7 @@ class DebugInformation
     bool keeps_variables;
     Table<DeclarationIndex, RecordedClass> classes;
     Table<DeclarationIndex, RecordedType> enumerations;
-    OwnedArray<Class> named_only;
+    OwnedArray<Class> named_only{};
     RecordedType pair_of_words = 0;
     std::array<RecordedType, 4> characters{};
 

@@ -1,8 +1,14 @@
 /* ld_main: the entry point vlink call for one link. */
+module;
 
+#include <stdio.h>
 #include "port/sync.h"
-#include "port/response-files.h"
-#include "ld-internal.h"
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
@@ -43,3 +49,5 @@ int ld_main(int argc, char **argv, port::Dir dirfd, FILE *err, FILE *out)
 }
 
 } // namespace ld
+
+} // extern "C++"

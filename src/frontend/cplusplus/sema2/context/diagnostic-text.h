@@ -7,15 +7,6 @@
  */
 #pragma once
 
-#include "common/int128.h"
-#include "frontend/cplusplus/owned.h"
-
-#include <algorithm>
-#include <array>
-#include <stddef.h>
-#include <stdint.h>
-#include <string.h>
-
 namespace cplusplus::sema2
 {
 

@@ -1,9 +1,18 @@
 /*
  * overriders.cpp: the final overriders of a class (overriders.h).
  */
-#include "overriders.h"
-#include "../model/lookup.h"
-#include "../storage/storage.h"
+module;
+
+#include <stdint.h>
+#include <utility>
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :model;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -303,3 +312,5 @@ bool contains_pure_overrider(Class c)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

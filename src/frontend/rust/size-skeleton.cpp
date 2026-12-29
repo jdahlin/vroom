@@ -8,7 +8,18 @@
  * that end in the same parameter or associated type: &T and *const T with
  * T: ?Sized, both one word or both two.
  */
-#include "program.h"
+module;
+
+#include <utility>
+#include <algorithm>
+#include <stdint.h>
+
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -221,3 +232,5 @@ bool Program::may_transmute(Type *from, Type *to, const Module &in)
 }
 
 } // namespace rust
+
+} // extern "C++"

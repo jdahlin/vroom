@@ -2,37 +2,23 @@
  * members.cpp: [class.mem], [class.bit] a class definition's
  * member-declarations.
  */
-#include "../basic/function-name.h"
-#include "../template/unexpanded-packs.h"
-#include "../basic/linkage.h"
-#include "anonymous-unions.h"
-#include "bit-fields.h"
-#include "deferred-members.h"
-#include "../template/constraint-expressions.h"
-#include "../template/implied-checks.h"
-#include "abstract-classes.h"
-#include "friends.h"
-#include "local-class.h"
-#include "../declaration/declarations.h"
-#include "../basic/allocation-functions.h"
-#include "../template/specializations.h"
-#include "../template/template-declaration.h"
-#include "../template/templates.h"
-#include "../../context/expression-nodes.h"
-#include "../basic/qualified-lookup.h"
-#include "../initialization/initialization.h"
-#include "../expression/expressions.h"
-#include "members.h"
-#include "special-members.h"
-#include "virtual-functions.h"
-#include "../declaration/enumerations.h"
-#include "../declaration/function-definition.h"
-#include "../declaration/functions.h"
-#include "../declaration/operator-function.h"
-#include "../declaration/static-assert.h"
-#include "../declaration/using-declaration.h"
-#include "../declaration/variables.h"
-#include "../basic/available.h"
+module;
+
+#include <algorithm>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_basic;
+import :rules_template;
+import :rules_class;
+import :rules_declaration;
+import :context;
+import :rules_initialization;
+import :rules_expression;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -1034,7 +1020,9 @@ void MemberRules::member_function_definition(
                 befriended->where() != context.location(meaning->id));
             return;
         }
-        Function(*befriended).mark_inline(context);
+        Function(*befriended)
+            .mark_defined_in_class(context,
+                                   static_cast<bool>(specifiers.inline_));
         bodies->append({.function = *befriended,
                         .parameters = meaning->parameters,
                         .body = written.function_body(),
@@ -1057,7 +1045,8 @@ void MemberRules::member_function_definition(
         !FunctionRules(rules).noreturn_declared(
             *meaning, written.attribute_specifier_seq(), *declared, true))
         return;
-    Function(*declared).mark_inline(context);
+    Function(*declared).mark_defined_in_class(
+        context, static_cast<bool>(specifiers.inline_));
     rules.declared_explicit(*declared, specifiers);
     /* [dcl.fct.def.delete]/1: a member deleted in its class (its first
        declaration: [class.mem]/5 declares a member once) has no body to
@@ -1478,3 +1467,5 @@ Analysed<DataMember> MemberRules::data_member(SyntaxElement id, Type type,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -6,9 +6,21 @@
  * ([abi:mangling-special-ctor-dtor]).  Ported from emit/static-storage.cpp
  * and vir-build/synthesized.cpp.
  */
-#include "lowering.h"
-#include "symbol-name.h"
-#include "../context/restore.h"
+module;
+
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+module cplusplus;
+
+import :internal;
+import :lower;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -315,3 +327,5 @@ void Lowering::thread_static_local(const StaticLocal &local,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

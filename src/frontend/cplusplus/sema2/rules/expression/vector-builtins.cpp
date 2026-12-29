@@ -4,15 +4,22 @@
  * and the x86-64 instructions' builtins,
  * which its headers call.
  */
+module;
+
 #include <array>
 #include <bit>
+#include <stdint.h>
+#include "common/fail.h"
 
-#include "expressions.h"
-#include "constant-expression.h"
-#include "../initialization/initialization.h"
-#include "../conversion/standard-conversions.h"
-#include "../../context/expression-nodes.h"
-#include "frontend/sema2-x86-builtins.h"
+module cplusplus;
+
+import :internal;
+import :rules_expression;
+import :rules_initialization;
+import :rules_conversion;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -481,3 +488,5 @@ Type ExpressionRules::x86_builtin_signature(const BuiltinDescriptor &builtin,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -10,7 +10,15 @@
  * suspension context of a function") is a semantic rule.  co_yield is a
  * keyword from C++20 ([lex.key]), so nothing else checks the edition.
  */
-#include "../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -33,3 +41,5 @@ NodeIndex Parser::yield_expression()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

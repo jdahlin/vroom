@@ -2,11 +2,24 @@
  * lower-calls.cpp: calls, the prelude's intrinsics and derives, and the
  * macros that write.
  */
-#include "lower.h"
+module;
 
-#include "codegen/x86-stencil.h"
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include <string_view>
+#include "common/fail.h"
 
-#include "intrinsics.h"
+module rust;
+
+import :internal;
+import :check;
+import :lower;
+
+extern "C++" {
 
 namespace rust
 {
@@ -1454,3 +1467,5 @@ void FunctionLowering::append_name(Name name, OwnedArray<uint8_t> &out) const
 }
 
 } // namespace rust
+
+} // extern "C++"

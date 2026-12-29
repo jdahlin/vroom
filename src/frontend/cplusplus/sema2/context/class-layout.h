@@ -11,7 +11,6 @@
 #pragma once
 
 #include "context.h"
-#include "../model/index-set.h"
 
 namespace cplusplus::sema2
 {
@@ -160,7 +159,7 @@ class ClassLayout
     uint64_t nonvirtual_size = 0;
     uint32_t nonvirtual_alignment = 1;
     OwnedArray<IndirectPrimary> primaries;
-    OwnedArray<Class> visited, placed_bases;
+    OwnedArray<Class> visited{}, placed_bases{};
     /* the indirect primary bases placed with the base class being
        placed, at their offsets in it: [impl.clang] their empty subobjects
        count as its own */

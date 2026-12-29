@@ -5,9 +5,18 @@
  * are signed.  vcc has no pointer authentication (-fptrauth-calls): the
  * policy is checked, and changes nothing.
  */
-#include "attributes.h"
-#include "../../model/class.h"
-#include "../../model/scope.h"
+module;
+
+#include <array>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_declaration;
+import :model;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -22,7 +31,7 @@ struct Policy {
     const char *unknown;
     const char *undefaulted;
 };
-constexpr std::array policies = {
+static constexpr std::array policies = {
     Policy{.names = {"default_key", "no_authentication", "process_dependent",
                      "process_independent"},
            .unknown = "invalid authentication key '{}'",
@@ -40,7 +49,7 @@ constexpr std::array policies = {
            .undefaulted = "cannot specify a default vtable pointer "
                           "authentication discriminator with no default set"},
 };
-constexpr const char *rule = "ext:clang_ptrauth_vtable_pointer";
+static constexpr const char *rule = "ext:clang_ptrauth_vtable_pointer";
 
 } // namespace
 
@@ -123,3 +132,5 @@ Checked vtable_signed(Context &context, Location at, Class of)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

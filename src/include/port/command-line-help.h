@@ -10,8 +10,8 @@
 namespace port
 {
 
-static inline void cmdlib_print_help(const char *usage,
-                                     const common::CmdlibOption *options)
+inline void cmdlib_print_help(const char *usage,
+                              const common::CmdlibOption *options)
 {
     puts(usage);
     puts("  --help\n      Show available options.");

@@ -19,7 +19,16 @@
  *         decl-specifier attribute-specifier-seq_opt
  *         decl-specifier decl-specifier-seq
  */
-#include "../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -544,7 +553,7 @@ struct TypeSpecifierCount {
 };
 } // namespace
 
-VPRIV bool is_simple_type_keyword(StandardKeyword k)
+bool is_simple_type_keyword(StandardKeyword k)
 {
     switch (k) {
     case StandardKeyword::Char:
@@ -1638,3 +1647,5 @@ NodeIndex Parser::decltype_specifier()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

@@ -12,8 +12,19 @@
  * [-Wvcc-lint-naming] whose text names the expected prefix; no fix-it, since the new name is
  * not unambiguous.
  */
+module;
+
 #include <array>
-#include "cc-internal.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -92,7 +103,7 @@ static bool lint_name_ok(const LintModule *m, const char *name, uint32_t len)
     return false;
 }
 
-CC_PRIVATE void lint_naming_report(cc::Context *c)
+void lint_naming_report(cc::Context *c)
 {
     static constexpr const char *const g[] = {"vcc-lint", nullptr};
 
@@ -157,3 +168,5 @@ CC_PRIVATE void lint_naming_report(cc::Context *c)
 }
 
 } // namespace cc
+
+} // extern "C++"

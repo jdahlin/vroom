@@ -4,11 +4,20 @@
  * what has a symbol of its own, what may be dead) it follows what the bodies
  * and signatures name.
  */
-#include "program.h"
+module;
 
 #include <algorithm>
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
+
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -1014,3 +1023,5 @@ void check_dead_code(Program &program)
 }
 
 } // namespace rust
+
+} // extern "C++"

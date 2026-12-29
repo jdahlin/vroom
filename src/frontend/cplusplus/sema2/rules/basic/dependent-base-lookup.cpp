@@ -1,8 +1,16 @@
-#include "dependent-base-lookup.h"
+module;
 
-#include "../../context/specializations.h"
-#include "../class/member-lookup.h"
-#include "../template/templates.h"
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_basic;
+import :context;
+import :rules_class;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -198,3 +206,5 @@ Analysed<LookupResult> DependentBaseLookup::called_member(Class c, Name name,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

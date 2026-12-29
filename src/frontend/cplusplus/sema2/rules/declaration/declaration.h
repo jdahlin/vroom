@@ -3,8 +3,6 @@
  */
 #pragma once
 
-#include "../../context/diagnostics.h"
-
 namespace cplusplus::sema2
 {
 

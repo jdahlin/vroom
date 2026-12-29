@@ -3,7 +3,15 @@
  * impl reuse Trait::*; reuse impl Trait for S { ... } (feature fn_delegation).
  * delegation.cpp makes the functions' signatures and bodies.
  */
-#include "parser.h"
+module;
+
+#include <stdint.h>
+
+module rust;
+
+import :internal;
+
+extern "C++" {
 
 namespace rust
 {
@@ -290,3 +298,5 @@ void expand_delegations(Unit &unit)
 }
 
 } // namespace rust
+
+} // extern "C++"

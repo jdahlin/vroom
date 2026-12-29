@@ -4,10 +4,18 @@
  * converted by a constructor, ported from sema/overload/
  * implicit-conversion-sequence.cpp's list_sequence and user_sequence.
  */
-#include "user-conversion.h"
-#include "../initialization/initialization.h"
-#include "../../context/expression-nodes.h"
-#include "../../context/restore.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_overload;
+import :rules_initialization;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -216,3 +224,5 @@ Analysed<Sequence> ConversionSequenceRules::list(Expression list, Type to)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -1,13 +1,23 @@
 /* The linker script's statements: assignments, PROVIDE, ASSERT, input and output section descriptions, SECTIONS, PHDRS, VERSION, and ld_script_parse. */
+module;
 
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
 #include "common/literal.h"
-#include "ld-internal.h"
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
 
-VPRIV uint32_t output_section_find(ld::Context *ctx, const char *name)
+uint32_t output_section_find(ld::Context *ctx, const char *name)
 {
     if (strcmp(name, "/DISCARD/"))
         for (uint32_t i = 0; i < ctx->script.sections.size(); i++)
@@ -553,7 +563,7 @@ static void script_version_parse(ld::Context *ctx)
 }
 
 /* --version-script's file: a VERSION command's nodes without the command */
-VPRIV void version_script_parse(ld::Context *ctx, const char *text, size_t len)
+void version_script_parse(ld::Context *ctx, const char *text, size_t len)
 {
     ctx->script.cursor = ctx->script.file = text;
     ctx->script.end = text + len;
@@ -565,7 +575,7 @@ VPRIV void version_script_parse(ld::Context *ctx, const char *text, size_t len)
 /* --dynamic-list's file: { name; pattern*; }; the definitions an executable
    puts in .dynsym (as -E for those alone): version nodes, from
    script.dynamic_list_first on */
-VPRIV void dynamic_list_parse(ld::Context *ctx, const char *text, size_t len)
+void dynamic_list_parse(ld::Context *ctx, const char *text, size_t len)
 {
     ctx->script.cursor = ctx->script.file = text;
     ctx->script.end = text + len;
@@ -574,7 +584,7 @@ VPRIV void dynamic_list_parse(ld::Context *ctx, const char *text, size_t len)
             return;
 }
 
-VPRIV void script_parse(ld::Context *ctx, const char *text, size_t len)
+void script_parse(ld::Context *ctx, const char *text, size_t len)
 {
     ctx->script.cursor = ctx->script.file = text;
     ctx->script.end = text + len;
@@ -621,3 +631,5 @@ VPRIV void script_parse(ld::Context *ctx, const char *text, size_t len)
 }
 
 } // namespace ld
+
+} // extern "C++"

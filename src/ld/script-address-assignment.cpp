@@ -1,8 +1,15 @@
 /* Script symbol assignments and the address-assignment passes over output sections. */
+module;
 
+#include <stdint.h>
+#include <stdio.h>
 #include "common/literal.h"
-#include "ld-internal.h"
-#include "common/span.h"
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
@@ -105,8 +112,7 @@ static bool script_symbol_assign(ld::Context *ctx, ld::Assignment *a,
 }
 
 /* assignOffsets(); returns true if the section address changed */
-VPRIV bool output_section_offsets_assign(ld::Context *ctx, uint32_t oi,
-                                         bool *symchg)
+bool output_section_offsets_assign(ld::Context *ctx, uint32_t oi, bool *symchg)
 {
     ld::OutputSection *os = &ctx->script.sections[oi];
     uint64_t saved = ctx->layout.dot;
@@ -153,7 +159,7 @@ VPRIV bool output_section_offsets_assign(ld::Context *ctx, uint32_t oi,
     return changed;
 }
 
-VPRIV bool addresses_assign(ld::Context *ctx)
+bool addresses_assign(ld::Context *ctx)
 {
     bool changed = false, symchg = false;
     if (ctx->dyn.deflayout) {
@@ -211,7 +217,7 @@ static void script_symbol_add(ld::Context *ctx, ld::Assignment *a)
                         .value = 0, .alignment = 1);
 }
 
-VPRIV void symbol_assignments_process(ld::Context *ctx)
+void symbol_assignments_process(ld::Context *ctx)
 {
     ctx->layout.dot = 0;
     ctx->layout.current_output_section = LD_OUTPUT_SECTION_AETHER;
@@ -229,3 +235,5 @@ VPRIV void symbol_assignments_process(ld::Context *ctx)
 }
 
 } // namespace ld
+
+} // extern "C++"

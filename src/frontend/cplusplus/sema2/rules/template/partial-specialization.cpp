@@ -9,19 +9,22 @@
  * arguments when its parameters are deduced from them and substituting
  * them into that template-id gives the specialization again.
  */
-#include "unexpanded-packs.h"
-#include "../basic/name-lookup.h"
-#include "../class/access.h"
-#include "../declaration/declarations.h"
-#include "specializations.h"
-#include "template-arguments.h"
-#include "templates.h"
-#include "../../context/equivalence.h"
-#include "constraint-order.h"
-#include "../overload/best-choice.h"
-#include "../overload/implicit-conversion-sequence.h"
-#include "../../context/specializations.h"
-#include "../class/classes.h"
+module;
+
+#include <ranges>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_template;
+import :rules_basic;
+import :rules_class;
+import :rules_declaration;
+import :context;
+import :rules_overload;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -1155,3 +1158,5 @@ void TemplateRules::deducible(const Context &context, Type type, uint16_t depth,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

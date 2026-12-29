@@ -21,10 +21,17 @@
  * import-keyword, module-keyword and export-keyword are made by phase 4
  * ([lex.pptoken]/4), never here.
  */
-#include <array>
-#include <stdio.h>
+module;
 
-#include "../cplusplus-internal.h"
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -456,3 +463,5 @@ const char *clang_token_name(const Lexer &l, const PreprocessingToken &token)
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

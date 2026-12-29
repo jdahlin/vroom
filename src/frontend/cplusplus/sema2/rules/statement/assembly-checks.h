@@ -4,10 +4,6 @@
  */
 #pragma once
 
-#include "../../context/context.h"
-#include "../../syntax/syntax.h"
-#include "frontend/assembly-constraint.h"
-
 namespace cplusplus::sema2
 {
 

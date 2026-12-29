@@ -3,21 +3,22 @@
  * [over.match.viable] viable functions, [over.ics.scs] the conversion
  * sequences the subset has, [over.match.best] the best viable function.
  */
-#include "../basic/written-type.h"
-#include "overload-resolution.h"
-#include "../basic/main-function.h"
-#include "../class/access.h"
-#include "../class/defaulted-comparison.h"
-#include "../class/special-members.h"
-#include "best-choice.h"
-#include "enable-if.h"
-#include "../declaration/declarations.h"
-#include "../expression/expressions.h"
-#include "../expression/decltype-operand.h"
-#include "../template/templates.h"
-#include "../declaration/placeholder-deduction.h"
-#include "../basic/available.h"
+module;
+
 #include <ranges>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_overload;
+import :rules_basic;
+import :rules_class;
+import :rules_declaration;
+import :rules_expression;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -1316,3 +1317,5 @@ Analysed<Optional<Function>> OverloadResolution::choose(Attempt &attempt)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

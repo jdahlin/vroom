@@ -102,7 +102,7 @@ bool tested_values_run(vir::Function *f, vir::PassContext *ctx)
         return false;
     for (uint32_t b = 0; b < f->block_count; b++) {
         const vir::Block &k = f->blocks[b];
-        if (k.immediate_dominator == VIR_BLOCK_NONE)
+        if (k.immediate_dominator == vir::BLOCK_NONE)
             continue;
         for (uint32_t v = k.first + k.parameter_count;
              v < k.first + k.insn_count; v++) {

@@ -24,7 +24,15 @@
  *         typeid ( expression )
  *         typeid ( type-id )
  */
-#include "../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -304,3 +312,5 @@ bool Parser::parenthesized_expression_list(const char *what,
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

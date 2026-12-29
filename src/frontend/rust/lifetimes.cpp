@@ -6,10 +6,18 @@
  * A pass over the syntax, before any type is made: E0106, E0261, E0262, E0403,
  * E0496, E0581, E0582, E0637, E0726, and how many a path has (E0107).
  */
-#include <stdio.h>
+module;
 
-#include "lifetimes.h"
-#include "lints.h"
+#include <stdint.h>
+#include <stdio.h>
+#include <utility>
+
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -1054,3 +1062,5 @@ void check_lifetimes(Program &program, const FlowBody &body,
 }
 
 } // namespace rust
+
+} // extern "C++"

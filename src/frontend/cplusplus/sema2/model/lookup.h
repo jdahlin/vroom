@@ -24,7 +24,7 @@ class LookupEntry
 
   public:
     explicit LookupEntry(Declaration introduction)
-        : home(introduction.home), at(introduction.index())
+        : home(introduction.record_storage()), at(introduction.index())
     {
     }
     Declaration introduction() const

@@ -14,7 +14,7 @@
 
 namespace port
 {
-static inline const char *x86_native_intel(unsigned family, unsigned model, X86Features features) {
+inline const char *x86_native_intel(unsigned family, unsigned model, X86Features features) {
   (void)features;
   const char *cpu = nullptr;
 
@@ -362,7 +362,7 @@ static inline const char *x86_native_intel(unsigned family, unsigned model, X86F
 
   return cpu;
 }
-static inline const char *x86_native_amd(unsigned family, unsigned model, X86Features features) {
+inline const char *x86_native_amd(unsigned family, unsigned model, X86Features features) {
   (void)features;
   const char *cpu = nullptr;
 
@@ -510,7 +510,7 @@ static inline const char *x86_native_amd(unsigned family, unsigned model, X86Fea
 
   return cpu;
 }
-static inline const char *x86_native_hygon(unsigned family, unsigned model, X86Features features) {
+inline const char *x86_native_hygon(unsigned family, unsigned model, X86Features features) {
   (void)features;
   const char *cpu = nullptr;
 
@@ -537,7 +537,7 @@ static inline const char *x86_native_hygon(unsigned family, unsigned model, X86F
 
   return cpu;
 }
-static inline X86Features x86_native_name_features(const port::X86NativeIo *io, unsigned ecx, unsigned edx, unsigned max_leaf) {
+inline X86Features x86_native_name_features(const port::X86NativeIo *io, unsigned ecx, unsigned edx, unsigned max_leaf) {
   X86Features features = {};
   unsigned eax = 0, ebx = 0;
 
@@ -668,7 +668,7 @@ static inline X86Features x86_native_name_features(const port::X86NativeIo *io, 
     features.bits[X86_FEATURE_64BIT / 64] |= UINT64_C(1) << (X86_FEATURE_64BIT % 64);
   return features;
 }
-static inline bool x86_native_values(const port::X86NativeIo *io, std::array<bool, X86_FEATURE_COUNT> &values) {
+inline bool x86_native_values(const port::X86NativeIo *io, std::array<bool, X86_FEATURE_COUNT> &values) {
   unsigned eax = 0, ebx = 0, ecx = 0, edx = 0;
   unsigned max_level{};
 

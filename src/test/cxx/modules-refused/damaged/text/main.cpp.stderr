@@ -1,0 +1,5 @@
+In file included from main.cpp:3:
+cut.pcm:1:20: error: expected '}' to close the '{' on line 1
+    1 | export int one() { ret
+      |                    ^
+1 error generated.

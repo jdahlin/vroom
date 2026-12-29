@@ -1,8 +1,16 @@
 /* Evaluation of linker-script expressions with lld's ExprValue rules. */
-#include <bit>
+module;
 
+#include <bit>
+#include <stdint.h>
+#include <string.h>
 #include "common/literal.h"
-#include "ld-internal.h"
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
@@ -41,9 +49,9 @@ static void expression_values_move_absolute_right(ld::Context *ctx,
         ld::error_report(
             ctx, "at least one side of the expression must be absolute");
 }
-VPRIV ld::ExpressionValue expression_value_add(ld::Context *ctx,
-                                               ld::ExpressionValue a,
-                                               ld::ExpressionValue b)
+ld::ExpressionValue expression_value_add(ld::Context *ctx,
+                                         ld::ExpressionValue a,
+                                         ld::ExpressionValue b)
 {
     ld::expression_values_move_absolute_right(ctx, &a, &b);
     return ld::expression_value_in_section_make(
@@ -51,9 +59,9 @@ VPRIV ld::ExpressionValue expression_value_add(ld::Context *ctx,
         ld::expression_value_section_offset(ctx, a) +
             ld::expression_value_resolve(ctx, b));
 }
-VPRIV ld::ExpressionValue expression_value_subtract(ld::Context *ctx,
-                                                    ld::ExpressionValue a,
-                                                    ld::ExpressionValue b)
+ld::ExpressionValue expression_value_subtract(ld::Context *ctx,
+                                              ld::ExpressionValue a,
+                                              ld::ExpressionValue b)
 {
     if (!ld::expression_value_is_absolute(a) &&
         !ld::expression_value_is_absolute(b))
@@ -140,7 +148,7 @@ static ld::ExpressionValue expression_binary_eval(ld::Context *ctx,
     return ld::expression_value_absolute_make(0);
 }
 
-VPRIV ld::ExpressionValue dot_expression_value(ld::Context *ctx)
+ld::ExpressionValue dot_expression_value(ld::Context *ctx)
 {
     ld::ExpressionValue v = {
         .kind = ld::LdValueKindOutputSection,
@@ -151,7 +159,7 @@ VPRIV ld::ExpressionValue dot_expression_value(ld::Context *ctx)
     return v;
 }
 
-VPRIV ld::ExpressionValue expression_eval(ld::Context *ctx, ld::Expression *e)
+ld::ExpressionValue expression_eval(ld::Context *ctx, ld::Expression *e)
 {
     ld::ExpressionValue v{};
     switch (e->operation) {
@@ -252,3 +260,5 @@ VPRIV ld::ExpressionValue expression_eval(ld::Context *ctx, ld::Expression *e)
 }
 
 } // namespace ld
+
+} // extern "C++"

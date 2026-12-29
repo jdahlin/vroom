@@ -1,11 +1,20 @@
 /* Appending the synthetic input sections (.rela.dyn, .symtab, .strtab and the like) after all files. */
+module;
 
-#include "ld-internal.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
 
-VPRIV void synthetic_sections_add(ld::Context *ctx)
+void synthetic_sections_add(ld::Context *ctx)
 {
     /* lld appends synthetic input sections after all files, in this order */
     ctx->output.comment_section = ld::input_section_create(
@@ -102,3 +111,5 @@ VPRIV void synthetic_sections_add(ld::Context *ctx)
 }
 
 } // namespace ld
+
+} // extern "C++"

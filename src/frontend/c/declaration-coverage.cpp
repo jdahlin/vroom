@@ -1,8 +1,17 @@
 /* vcc front end: VCC_DRCOV, coverage of a per-region declaration replay */
-#include <atomic>
+module;
 
-#include "cc-internal.h"
-#include "common/span.h"
+#include <atomic>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -11,12 +20,12 @@ namespace cc
 
 static int replay_coverage_on;
 
-CC_PRIVATE void replay_coverage_init()
+void replay_coverage_init()
 {
     cc::replay_coverage_on = getenv("VCC_DRCOV") != nullptr;
 }
 
-CC_PRIVATE bool replay_coverage_is_active()
+bool replay_coverage_is_active()
 {
     return cc::replay_coverage_on;
 }
@@ -26,7 +35,7 @@ static std::atomic<uint64_t> replay_coverage_tokens, replay_coverage_hits,
     replay_coverage_ok_top_level, replay_coverage_end_bad,
     replay_coverage_start_bad, replay_coverage_declarations;
 
-CC_PRIVATE void replay_coverage_boundary(cc::Context *c)
+void replay_coverage_boundary(cc::Context *c)
 {
     if (c->ntk == 1)
         c->drb.push_back(pp::token_count(c->p) - 1);
@@ -47,7 +56,7 @@ static bool replay_coverage_has_boundary(const cc::Context *c, uint64_t x)
     return lo < c->drb.size() && c->drb[lo] == x;
 }
 
-CC_PRIVATE void replay_coverage_finish(cc::Context *c)
+void replay_coverage_finish(cc::Context *c)
 {
     uint32_t n = 0;
     const pp::Hitreg *h = pp::hit_regions(c->p, &n);
@@ -102,3 +111,5 @@ void replay_coverage_statistics(char *buf, size_t n)
 }
 
 } // namespace cc
+
+} // extern "C++"

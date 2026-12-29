@@ -3,14 +3,22 @@
  * ([ext:clang_bit_cast], [bit.cast]) and offsetof ([ext:gnu_offsetof],
  * [support.types.layout]).
  */
-#include "../class/special-members.h"
-#include "constant-expression.h"
-#include "expressions.h"
-#include "../../context/expression-nodes.h"
-#include "../conversion/standard-conversions.h"
-#include "../declaration/declarations.h"
-#include "../initialization/initialization.h"
-#include "../template/templates.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_class;
+import :rules_expression;
+import :context;
+import :rules_conversion;
+import :rules_declaration;
+import :rules_initialization;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -267,3 +275,5 @@ Analysed<Expression> ExpressionRules::offset_of(Location at,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

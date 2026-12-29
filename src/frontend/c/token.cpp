@@ -1,9 +1,19 @@
 /* vcc front end: the parser's token window over pp_token_next, and the diagnostics of a missing token */
-#include "port/cpu.h"
+module;
+
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 #include "common/attributes.h"
 #include "common/literal.h"
-#include "cc-internal.h"
+#include "port/stack-guard.h"
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -12,9 +22,9 @@ uint8_t keyword_class[cc::KwEnd];
 uint16_t keyword_map_gnu[cc::KwEnd], keyword_map_c23[cc::KwEnd],
     keyword_map_iso[cc::KwEnd], keyword_map_gnu89[cc::KwEnd],
     keyword_map_c89[cc::KwEnd];
-thread_local const uint16_t *keyword_map = cc::keyword_map_gnu;
+constinit thread_local const uint16_t *keyword_map = cc::keyword_map_gnu;
 
-CC_PRIVATE void keyword_table_init()
+void keyword_table_init()
 {
     static const auto types = std::to_array<const uint16_t>({
         cc::KW_void,         cc::KW_char,          cc::KW_short,
@@ -102,7 +112,7 @@ CC_PRIVATE void keyword_table_init()
     cc::keyword_map_c89[cc::KW_inline] = 0;
 }
 
-CC_PRIVATE VNOINLINE void token_fetch_directive(cc::Context *c, pp::Ptok *t)
+VNOINLINE void token_fetch_directive(cc::Context *c, pp::Ptok *t)
 {
     do {
         if (cc::declaration_cache_is_stale(c)) [[unlikely]]
@@ -117,7 +127,7 @@ CC_PRIVATE VNOINLINE void token_fetch_directive(cc::Context *c, pp::Ptok *t)
 }
 
 /* a lazy body's next token (lazy.c), LEX_TOKEN_EOF after its '}' */
-CC_PRIVATE VNOINLINE void token_fetch_lazy(cc::Context *c, pp::Ptok *t)
+VNOINLINE void token_fetch_lazy(cc::Context *c, pp::Ptok *t)
 {
     const cc::LazyToken *z = nullptr;
 
@@ -164,7 +174,7 @@ void token_fetch_out_of_line(cc::Context *c, pp::Ptok *t)
     cc::token_fetch(c, t);
 }
 
-CC_PRIVATE pp::Ptok *token_peek(cc::Context *c, int k)
+pp::Ptok *token_peek(cc::Context *c, int k)
 {
     /* tk[0..ntk) may point into pp's tmp arena: keep it while looking ahead */
     if (c->ntk <= k) {
@@ -177,7 +187,7 @@ CC_PRIVATE pp::Ptok *token_peek(cc::Context *c, int k)
 }
 
 /* drop tk[0] with lookahead queued: fixed-size copies (a libc memmove costs more) */
-CC_PRIVATE VNOINLINE void token_next_shift(cc::Context *c)
+VNOINLINE void token_next_shift(cc::Context *c)
 {
     c->tk[0] = c->tk[1];
     if (c->ntk > 2) {
@@ -188,7 +198,7 @@ CC_PRIVATE VNOINLINE void token_next_shift(cc::Context *c)
     c->ntk--;
 }
 
-CC_PRIVATE const char *token_spelling(const pp::Ptok *t, char *buf, size_t cap)
+const char *token_spelling(const pp::Ptok *t, char *buf, size_t cap)
 {
     size_t n = 0;
     char *tmp = VALLOCA(char, t->len + 1);
@@ -208,14 +218,14 @@ CC_PRIVATE const char *token_spelling(const pp::Ptok *t, char *buf, size_t cap)
 /* clang's ExpectAndConsume: a missing punctuator is reported at the end of the
    previous token, with the insertion as a fix-it (the closers of a delimiter pair
    are cc_token_expect_match: at the token, as clang's BalancedDelimiterTracker) */
-CC_PRIVATE VNOINLINE VCOLD VNORETURN void token_expect_fail(cc::Context *c,
-                                                            const char *what)
+VNOINLINE VCOLD VNORETURN void token_expect_fail(cc::Context *c,
+                                                 const char *what)
 {
     size_t n = strlen(what);
 
     if (n >= 3 && n <= 5 && what[0] == '\'' && what[n - 1] == '\'' &&
-        c->prevloc && !(c->prevflags & pp::PpTokenFlagFromMacro)) {
-        uint32_t e = pp::token_end_find(c->p, c->prevloc);
+        c->previous.loc && !(c->previous.flags & pp::PpTokenFlagFromMacro)) {
+        uint32_t e = pp::token_end_find(c->p, c->previous.loc);
         char *s = static_cast<char *>(cc::heap_allocate(c, n - 1));
         diag::Fixit fx = {
             .b = e, .e = e, .s = s, .app = diag::ApplicabilityMaybe};
@@ -227,8 +237,8 @@ CC_PRIVATE VNOINLINE VCOLD VNORETURN void token_expect_fail(cc::Context *c,
     cc::report_fatal(c, c->tk[0].loc, "expected %s", what);
 }
 
-CC_PRIVATE VNOINLINE VCOLD VNORETURN void
-token_expect_here_fail(cc::Context *c, const char *what)
+VNOINLINE VCOLD VNORETURN void token_expect_here_fail(cc::Context *c,
+                                                      const char *what)
 {
     cc::report(c, "error", c->tk[0].loc, nullptr, 0, nullptr, 0, "expected %s",
                what);
@@ -236,8 +246,8 @@ token_expect_here_fail(cc::Context *c, const char *what)
 }
 
 /* clang's "expected '(' after 'if'": at the token, for the statements' conditions */
-CC_PRIVATE VNOINLINE VCOLD VNORETURN void
-token_expect_left_paren_fail(cc::Context *c, const char *kw)
+VNOINLINE VCOLD VNORETURN void token_expect_left_paren_fail(cc::Context *c,
+                                                            const char *kw)
 {
     cc::report(c, "error", c->tk[0].loc, nullptr, 0, nullptr, 0,
                "expected '(' after '%s'", kw);
@@ -250,7 +260,7 @@ token_expect_left_paren_fail(cc::Context *c, const char *kw)
 /* a ';' inserted after the previous token: machine-applicable at the end of a line (the next
    token starts one, and is no '{' that would begin a function's body), a guess otherwise
    ("struct s a b", "int fint x)": the mutation corpus, D6) */
-CC_PRIVATE int token_semicolon_approximate(cc::Context *c)
+int token_semicolon_approximate(cc::Context *c)
 {
     if ((c->tk[0].flags & lex::LexTokenFlagLineStart) &&
         c->tk[0].kind != lex::LexTokenLeftBrace) {
@@ -259,7 +269,7 @@ CC_PRIVATE int token_semicolon_approximate(cc::Context *c)
     return diag::ApplicabilityMaybe;
 }
 
-CC_PRIVATE bool token_expect_semicolon(cc::Context *c, const char *after)
+bool token_expect_semicolon(cc::Context *c, const char *after)
 {
     uint32_t e = 0;
     diag::Fixit fx{};
@@ -306,7 +316,7 @@ CC_PRIVATE bool token_expect_semicolon(cc::Context *c, const char *after)
         cc::next(c);
         return false;
     }
-    e = pp::token_end_find(c->p, c->prevloc);
+    e = pp::token_end_find(c->p, c->previous.loc);
     fx = VCC_LITERAL(diag::Fixit, e, e, ";",
                      (uint8_t)(cc::token_semicolon_approximate(c)));
     cc::report(c, "error", e, nullptr, 0, &fx, 1, "expected ';' %s", after);
@@ -315,7 +325,7 @@ CC_PRIVATE bool token_expect_semicolon(cc::Context *c, const char *after)
 
 /* clang's isNotExpressionStart: after a ',' this ends the expression, the ',' being a
    typo for ';' (cc_token_expect_semicolon reports it) */
-CC_PRIVATE bool token_is_not_expression_start(cc::Context *c, const pp::Ptok *t)
+bool token_is_not_expression_start(cc::Context *c, const pp::Ptok *t)
 {
     int kw = 0;
 
@@ -351,7 +361,7 @@ static bool token_might_be_declarator(cc::Context *c, const pp::Ptok *t)
 
 /* clang's ParseDeclGroup: a ',' that ends a line, followed by something that cannot
    start a declarator, was meant as ';'.  Reported and consumed: the declaration ends */
-CC_PRIVATE bool declaration_comma_typo(cc::Context *c)
+bool declaration_comma_typo(cc::Context *c)
 {
     uint32_t l = c->tk[0].loc;
     const pp::Ptok *t = nullptr;
@@ -372,3 +382,5 @@ CC_PRIVATE bool declaration_comma_typo(cc::Context *c)
 }
 
 } // namespace cc
+
+} // extern "C++"

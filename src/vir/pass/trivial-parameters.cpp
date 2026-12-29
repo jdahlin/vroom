@@ -23,7 +23,7 @@ namespace vir::trivial_parameters
 namespace
 {
 
-constexpr uint32_t NONE = VIR_BLOCK_NONE;
+constexpr uint32_t NONE = vir::BLOCK_NONE;
 /* how many parameters before one are compared with it */
 constexpr uint32_t TWIN_DISTANCE = 8;
 
@@ -155,7 +155,7 @@ bool parameters_trivial_remove(vir::Function *f, vir::PassContext *ctx)
     blocks_save(f);
     if (!arguments)
         arguments = static_cast<uint32_t *>(port::vreserve(
-            static_cast<size_t>(VIR_MAX_BPARAM) * sizeof(uint32_t),
+            static_cast<size_t>(vir::MAX_BPARAM) * sizeof(uint32_t),
             "vir: trivial parameters"));
     vir::Editor ed(f);
     uint32_t *gone = f->scratch; /* per value: 1 when the parameter goes */

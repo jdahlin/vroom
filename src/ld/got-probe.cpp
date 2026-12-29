@@ -1,7 +1,15 @@
 /* Finding out whether any relocation needs a GOT slot. */
+module;
 
-#include "ld-internal.h"
-#include "common/span.h"
+#include <atomic>
+#include <stddef.h>
+#include <stdint.h>
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
@@ -24,7 +32,7 @@ static void got_find(void *arg, size_t i)
         }
     }
 }
-VPRIV bool got_is_needed(ld::Context *ctx)
+bool got_is_needed(ld::Context *ctx)
 {
     std::atomic_store(&ctx->relocations.got_seen, false);
     if (!ctx->options.relocatable)
@@ -35,3 +43,5 @@ VPRIV bool got_is_needed(ld::Context *ctx)
 }
 
 } // namespace ld
+
+} // extern "C++"

@@ -1,10 +1,20 @@
 /* Omit an x86 leaf frame only when no emitted operation depends on it.
    Fold the decision into the existing two-address traversal: no extra scan. */
-#include "x64-internal.h"
+module;
+
+#include <stdint.h>
+
+module codegen;
+
+import :internal;
+import :x64;
+
+extern "C++" {
+
 namespace codegen
 {
 
-VPRIV bool x64_framefree_candidate(CodegenContext *e)
+bool x64_framefree_candidate(CodegenContext *e)
 {
     return e->unit->options->omit_frame_pointer &&
            !e->unit->cleanups_disabled && !e->x64_context->interrupt &&
@@ -13,7 +23,7 @@ VPRIV bool x64_framefree_candidate(CodegenContext *e)
            !e->walk_state->stack_pointer_needed && !e->has_calls;
 }
 
-VPRIV bool x64_framefree_record(CodegenContext *e, const Record *i)
+bool x64_framefree_record(CodegenContext *e, const Record *i)
 {
     RecordEffects f = x64_record_effects(e, i);
     RecordRegisterMask frame = (UINT64_C(1) << Rbp) | (UINT64_C(1) << Rsp);
@@ -30,7 +40,7 @@ VPRIV bool x64_framefree_record(CodegenContext *e, const Record *i)
  * is rbp already, Oscar's Rand).  Not with -mno-red-zone
  * (kernels, interrupt code), Windows, a realigned frame, or any record that moves rsp
  * (alloca, a call, a probe) or may (inline assembly). */
-VPRIV bool x64_frame_in_red_zone(CodegenContext *e, int64_t frame)
+bool x64_frame_in_red_zone(CodegenContext *e, int64_t frame)
 {
     X64LoweringContext *x = e->x64_context;
     constexpr int64_t red_zone_bytes = 128;
@@ -49,3 +59,5 @@ VPRIV bool x64_frame_in_red_zone(CodegenContext *e, int64_t frame)
     return true;
 }
 } // namespace codegen
+
+} // extern "C++"

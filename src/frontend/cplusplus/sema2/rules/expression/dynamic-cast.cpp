@@ -2,10 +2,17 @@
  * dynamic-cast.cpp: [expr.dynamic.cast] Dynamic cast.  Ported from the old
  * analysis's dynamic_cast rules (sema/expression/cast-expression.cpp).
  */
-#include "../../context/expression-nodes.h"
-#include "../initialization/initialization.h"
-#include "../template/templates.h"
-#include "expressions.h"
+module;
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :rules_initialization;
+import :rules_template;
+import :rules_expression;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -116,3 +123,5 @@ Analysed<Expression> ExpressionRules::dynamic_cast_value(Location at, Type to,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

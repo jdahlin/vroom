@@ -2,8 +2,8 @@
    (X64LaneOperations::shuffle, include/codegen/lane-operations.h) */
 #include <array>
 
-#include "codegen/lane-operations.h"
 #include "codegen/x86-stencil.h"
+#include "codegen/lane-operations.h"
 
 namespace codegen::gen
 {

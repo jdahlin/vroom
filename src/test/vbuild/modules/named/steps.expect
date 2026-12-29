@@ -1,0 +1,21 @@
+== build -j 1 --verify-shared
+CXX first.o
+CXX made.o
+CXX second.o
+MODULE store.o
+WRITE made.cpp
+status 0
+first.o: shared verified
+made.o: - 
+second.o: shared verified
+store.o: - 
+== build -j 1 --verify-shared
+CXX first.o
+CXX made.o
+CXX second.o
+MODULE store.o
+status 0
+first.o: shared verified
+made.o: - 
+second.o: shared verified
+store.o: - 

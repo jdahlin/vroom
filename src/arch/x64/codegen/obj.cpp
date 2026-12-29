@@ -1,15 +1,27 @@
 /* x86 records -> structured assembler operands. Encoding, relocations and
  * branch relaxation belong to the existing assembler, shared with -S input. */
-#include "common/indexed-table.h"
+module;
+
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include "common/fail.h"
 #include "common/literal.h"
-#include "x64-internal.h"
 #include "../as/operand.h" /* layering: as's own */
+
+module codegen;
+
+import :internal;
+import :x64;
+
+extern "C++" {
+
 namespace codegen
 {
 
-VPRIV bool x64_record_object_prepare(CodegenContext *e, const Record *i,
-                                     Record *out)
+bool x64_record_object_prepare(CodegenContext *e, const Record *i, Record *out)
 {
     /* a ymm or zmm load, store or copy: through the assembler's text */
     if ((i->opcode == X64OpLd || i->opcode == X64OpSt ||
@@ -94,7 +106,7 @@ VPRIV bool x64_record_object_prepare(CodegenContext *e, const Record *i,
             return false;
         break;
     case X64OpCall:
-        if (CODEGEN_IS_WIN64(e->compile_context) &&
+        if (target_is_win64(e->compile_context) &&
             codegen_symbol_needs_got(e->compile_context, i->reference))
             return false; /* (callq *__imp_f(%rip): text) */
         break;
@@ -130,7 +142,7 @@ static void x64_encode_register(as::XOp *operand, int r, int size)
 {
     memset(operand, 0, sizeof *operand);
     operand->kind = as::XkReg;
-    if (X64_REGISTER_IS_XMM(r)) {
+    if (x64_register_is_xmm(r)) {
         operand->cls = as::XrXmm;
         operand->reg = static_cast<uint8_t>(r - Xmm0);
         operand->size = 16;
@@ -214,8 +226,7 @@ static int x64_encode_instruction(CodegenCommitContext *context,
     return as::x64_insn(context->assembler, mn, o, n);
 }
 
-VPRIV int x64_function_commit(CodegenCommitContext *context, const char *p,
-                              size_t n)
+int x64_function_commit(CodegenCommitContext *context, const char *p, size_t n)
 {
     uint32_t fid = *reinterpret_cast<const uint32_t *>(p);
     const auto *in = reinterpret_cast<const Record *>(p + 8);
@@ -271,11 +282,10 @@ VPRIV int x64_function_commit(CodegenCommitContext *context, const char *p,
         }
         if (i->opcode == X64OpCall) {
             uint32_t target = codegen_commit_symbol_find(context, i->reference);
-            bool plt =
-                context->compile_context->o->pic &&
-                (CODEGEN_REFERENCE_KIND(i->reference) == CodegenReferenceName ||
-                 codegen_symbol_needs_got(context->compile_context,
-                                          i->reference));
+            bool plt = context->compile_context->o->pic &&
+                       (reference_kind(i->reference) == CodegenReferenceName ||
+                        codegen_symbol_needs_got(context->compile_context,
+                                                 i->reference));
             int selected = 0;
             if (plt) {
                 selected = as::XmPlt;
@@ -293,15 +303,15 @@ VPRIV int x64_function_commit(CodegenCommitContext *context, const char *p,
         case X64OpMov:
             x64_encode_register(&o[0], i->registers[1], sz);
             mn = "mov";
-            if (!X64_REGISTER_IS_XMM(i->registers[0]) &&
-                !X64_REGISTER_IS_XMM(i->registers[1]))
+            if (!x64_register_is_xmm(i->registers[0]) &&
+                !x64_register_is_xmm(i->registers[1]))
                 op = as::X64oMov;
-            if (X64_REGISTER_IS_XMM(i->registers[0]) &&
-                X64_REGISTER_IS_XMM(i->registers[1])) {
+            if (x64_register_is_xmm(i->registers[0]) &&
+                x64_register_is_xmm(i->registers[1])) {
                 mn = "movaps";
                 sz = 0;
-            } else if (X64_REGISTER_IS_XMM(i->registers[0]) ||
-                       X64_REGISTER_IS_XMM(i->registers[1])) {
+            } else if (x64_register_is_xmm(i->registers[0]) ||
+                       x64_register_is_xmm(i->registers[1])) {
                 if (sz == 4) {
                     mn = "movd";
                 } else {
@@ -329,7 +339,7 @@ VPRIV int x64_function_commit(CodegenCommitContext *context, const char *p,
                 x64_encode_register(&o[0], i->registers[1], sz);
             else
                 x64_encode_memory(&o[0], context, i);
-            if (X64_REGISTER_IS_XMM(i->registers[0])) {
+            if (x64_register_is_xmm(i->registers[0])) {
                 if (sz == 4) {
                     mn = "movss";
                 } else if (sz == 8) {
@@ -374,9 +384,9 @@ VPRIV int x64_function_commit(CodegenCommitContext *context, const char *p,
             mn = "mov";
             x64_encode_register(&o[0], i->registers[2], sz);
             x64_encode_memory(&o[1], context, i);
-            if (!X64_REGISTER_IS_XMM(i->registers[2]))
+            if (!x64_register_is_xmm(i->registers[2]))
                 op = as::X64oMov;
-            if (X64_REGISTER_IS_XMM(i->registers[2])) {
+            if (x64_register_is_xmm(i->registers[2])) {
                 if (sz == 4) {
                     mn = "movss";
                 } else if (sz == 8) {
@@ -645,3 +655,5 @@ VPRIV int x64_function_commit(CodegenCommitContext *context, const char *p,
     return 0;
 }
 } // namespace codegen
+
+} // extern "C++"

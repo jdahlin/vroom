@@ -6,17 +6,19 @@
  * by the base's constructor with its own parameters, and the rest as a
  * defaulted default constructor would.
  */
-#include "../expression/constant-expression.h"
-#include "../expression/source-location.h"
-#include "../../context/expression-nodes.h"
-#include "../../context/statement-nodes.h"
-#include "../../context/well-formed.h"
-#include "../expression/expressions.h"
-#include "../initialization/initialization.h"
-#include "../overload/candidate-functions.h"
-#include "../overload/overload-resolution.h"
-#include "../template/templates.h"
-#include "special-members.h"
+module;
+
+module cplusplus;
+
+import :internal;
+import :rules_expression;
+import :context;
+import :rules_initialization;
+import :rules_overload;
+import :rules_template;
+import :rules_class;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -424,3 +426,5 @@ Checked SpecialMemberRules::define_inherited(Function f)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

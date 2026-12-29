@@ -1,13 +1,22 @@
 /*
  * allocation-functions.cpp: [basic.stc.dynamic] (the header's).
  */
-#include "allocation-functions.h"
-#include "../class/access.h"
-#include "../class/member-lookup.h"
-#include "../class/special-members.h"
-#include "../expression/expressions.h"
-#include "../template/templates.h"
+module;
+
 #include <utility>
+#include <algorithm>
+#include <array>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_basic;
+import :rules_class;
+import :rules_expression;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -538,3 +547,5 @@ bool AllocationRules::new_extended(Type type) const
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -110,7 +110,7 @@ bool are_a_pair(const vir::Function *f, const LaneStore &x, const LaneStore &y,
     uint32_t low = x.insn;
     if (apart < 0)
         low = y.insn;
-    if (is_strict && VIR_INSN_FLAG_ALIGN_LOG2(f->insns[low].flags) < 4)
+    if (is_strict && vir::insn_align_log2(f->insns[low].flags) < 4)
         return false;
     if (x.vector && x.vector == y.vector && x.lane != y.lane)
         return (x.lane == 0) == (apart == 8);

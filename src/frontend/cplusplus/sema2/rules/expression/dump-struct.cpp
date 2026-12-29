@@ -2,15 +2,21 @@
  * dump-struct.cpp: [ext:clang_builtin_functions] __builtin_dump_struct, as
  * the block of the calls it makes.
  */
-#include "dump-struct.h"
-#include "../../context/expression-nodes.h"
-#include "../../context/expression-printer.h"
-#include "../../context/statement-nodes.h"
-#include "../initialization/initialization.h"
-#include "../overload/overload-resolution.h"
-#include "../template/templates.h"
-#include "constant-expression.h"
-#include "source-location.h"
+module;
+
+#include <stdint.h>
+#include <string.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_expression;
+import :context;
+import :rules_initialization;
+import :rules_overload;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -405,3 +411,5 @@ Analysed<Expression> StructDump::made()
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

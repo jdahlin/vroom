@@ -4,8 +4,16 @@
  * call, new, delete, a destructor's call, and the calls of a name that
  * qualified lookup found one function of.
  */
-#include "mangling.h"
-#include <string_view>
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :lower;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -162,3 +170,5 @@ bool Mangler::single_function_reference(Expression named)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

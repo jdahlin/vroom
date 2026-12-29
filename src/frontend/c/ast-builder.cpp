@@ -1,16 +1,21 @@
 /* ast-builder.cpp: the AST of a translation unit built by another front end
    (include/frontend/c/ast-builder.h), through C's own constructors */
-#include <algorithm>
-#include "common/keep-extremum.h"
-#include <array>
+module;
+
 #include <bit>
-#include "cc-internal.h"
-#include "arch/wasm/features.h"
-#include "frontend/c/ast-builder.h"
-#include "common/span.h"
-#include "common/hash.h"
-#include "common/hash-table.h"
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include <string_view>
+#include "common/literal.h"
 #include "port/sync.h"
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -176,21 +181,22 @@ cc::AstQualifiedType ast_builder_type_ext_vector(cc::Unit *unit,
 {
     cc::Context *c = cc::context_of(unit);
     /* clang: a vector of bool holds a bit per element (as declaration.cpp) */
-    bool bits = AST_TYPE_KIND(c, element) == cc::AstTypeBool;
+    bool bits = cc::type_kind(c, element) == cc::AstTypeBool;
     uint64_t bytes = count * cc::type_size(c, element);
     if (bits)
         bytes = (count + 7) / 8;
     uint64_t size = 1;
     while (size < bytes)
         size <<= 1;
-    cc::Ctype v = *AST_TYPE(c, cc::type_vector(c, element, (uint32_t)size));
+    cc::Ctype v = *cc::type_at(
+        c, cc::type_vector(c, element, static_cast<uint32_t>(size)));
     v.ext = static_cast<uint16_t>(count);
     if (bits) {
         v.n = static_cast<uint32_t>(count);
-        if (CC_X86_64(c))
+        if (cc::target_is_x86_64(c))
             v.align = static_cast<uint32_t>(size);
     }
-    return AST_QUALIFIED_TYPE(cc::type_intern(c, &v), 0);
+    return cc::ast_qualified_type(cc::type_intern(c, &v), 0);
 }
 
 cc::AstQualifiedType ast_builder_type_vector(cc::Unit *unit,
@@ -246,7 +252,7 @@ cc::AstQualifiedType ast_builder_type_va_list(cc::Unit *unit)
 cc::AstQualifiedType ast_builder_type_va_list_tag(cc::Unit *unit)
 {
     cc::Context *c = cc::context_of(unit);
-    return AST_QUALIFIED_TYPE(c->types.tags[c->valist_tag].ty, 0);
+    return cc::ast_qualified_type(c->types.tags[c->valist_tag].ty, 0);
 }
 
 uint64_t ast_builder_type_size(cc::Unit *unit, cc::AstQualifiedType t)
@@ -263,7 +269,7 @@ cc::AstQualifiedType ast_builder_type_record(cc::Unit *unit, const char *name,
         cc::tag_new(c, is_union ? cc::AstTypeUnion : cc::AstTypeStruct,
                     ast_builder_identifier(c, name, length), 0);
 
-    return AST_QUALIFIED_TYPE(c->types.tags[ti].ty, 0);
+    return cc::ast_qualified_type(c->types.tags[ti].ty, 0);
 }
 
 void ast_builder_type_record_complete(
@@ -273,7 +279,7 @@ void ast_builder_type_record_complete(
     const int32_t *widths, uint32_t count)
 {
     cc::Context *c = cc::context_of(unit);
-    cc::Tag *r = &c->types.tags[AST_TYPE(c, record)->aux];
+    cc::Tag *r = &c->types.tags[cc::type_at(c, record)->aux];
 
     r->nfield = count;
     r->f = static_cast<cc::Field *>(
@@ -295,20 +301,20 @@ void ast_builder_type_record_aligned(cc::Unit *unit,
                                      cc::AstQualifiedType record,
                                      uint32_t alignment)
 {
-    unit->types.tags[AST_TYPE(unit, record)->aux].maxalign = alignment;
+    unit->types.tags[cc::type_at(unit, record)->aux].maxalign = alignment;
 }
 
 void ast_builder_type_record_in_memory(cc::Unit *unit,
                                        cc::AstQualifiedType record)
 {
-    unit->types.tags[AST_TYPE(unit, record)->aux].flags |=
+    unit->types.tags[cc::type_at(unit, record)->aux].flags |=
         cc::AstRecordFlagCallsInMemory;
 }
 
 void ast_builder_type_record_no_data(cc::Unit *unit,
                                      cc::AstQualifiedType record)
 {
-    unit->types.tags[AST_TYPE(unit, record)->aux].flags |=
+    unit->types.tags[cc::type_at(unit, record)->aux].flags |=
         cc::AstRecordFlagNoData;
 }
 
@@ -316,24 +322,24 @@ uint64_t ast_builder_type_record_bit_offset(cc::Unit *unit,
                                             cc::AstQualifiedType record,
                                             uint32_t field)
 {
-    return unit->types.tags[AST_TYPE(unit, record)->aux].f[field].off;
+    return unit->types.tags[cc::type_at(unit, record)->aux].f[field].off;
 }
 
 void ast_builder_type_record_set_offset(cc::Unit *unit,
                                         cc::AstQualifiedType record,
                                         uint32_t field, uint64_t bit_offset)
 {
-    unit->types.tags[AST_TYPE(unit, record)->aux].f[field].off = bit_offset;
+    unit->types.tags[cc::type_at(unit, record)->aux].f[field].off = bit_offset;
 }
 
 void ast_builder_type_record_set_size(cc::Unit *unit,
                                       cc::AstQualifiedType record,
                                       uint64_t size, uint32_t align)
 {
-    unit->types.tags[AST_TYPE(unit, record)->aux].size = size;
-    unit->types.tags[AST_TYPE(unit, record)->aux].align = align;
-    AST_TYPE(unit, record)->size = size;
-    AST_TYPE(unit, record)->align = align;
+    unit->types.tags[cc::type_at(unit, record)->aux].size = size;
+    unit->types.tags[cc::type_at(unit, record)->aux].align = align;
+    cc::type_at(unit, record)->size = size;
+    cc::type_at(unit, record)->align = align;
 }
 
 /* ---- symbols ---- */
@@ -476,9 +482,9 @@ void ast_builder_type_record_debug_kind(cc::Unit *unit,
                                         uint32_t field, int kind,
                                         cc::AstQualifiedType base)
 {
-    unit->types.tags[AST_TYPE(unit, record)->aux].f[field].debug_kind =
+    unit->types.tags[cc::type_at(unit, record)->aux].f[field].debug_kind =
         static_cast<uint8_t>(kind);
-    unit->types.tags[AST_TYPE(unit, record)->aux].f[field].debug_base = base;
+    unit->types.tags[cc::type_at(unit, record)->aux].f[field].debug_base = base;
 }
 
 void ast_builder_symbol_debug_scope(cc::Unit *unit, uint32_t s,
@@ -500,7 +506,7 @@ void ast_builder_type_record_debug_name(cc::Unit *unit,
 
     if (!c->describe_location) /* (-g) */
         return;
-    r = &c->types.tags[AST_TYPE(c, record)->aux];
+    r = &c->types.tags[cc::type_at(c, record)->aux];
     if (length)
         r->debug_name = ast_builder_attribute_string(c, name, length);
     if (scope_length)
@@ -519,7 +525,7 @@ void ast_builder_type_record_debug_type(cc::Unit *unit,
                                         cc::AstQualifiedType record,
                                         uint32_t field, cc::AstQualifiedType t)
 {
-    unit->types.tags[AST_TYPE(unit, record)->aux].f[field].debug_type = t;
+    unit->types.tags[cc::type_at(unit, record)->aux].f[field].debug_type = t;
 }
 
 cc::AstQualifiedType ast_builder_type_debug_enum(
@@ -530,11 +536,11 @@ cc::AstQualifiedType ast_builder_type_debug_enum(
     cc::Context *c = cc::context_of(unit);
     uint32_t ti = cc::tag_new(c, cc::AstTypeEnum, 0, 0);
     cc::Tag *r = &c->types.tags[ti];
-    cc::AstQualifiedType t = AST_QUALIFIED_TYPE(r->ty, 0);
+    cc::AstQualifiedType t = cc::ast_qualified_type(r->ty, 0);
 
-    AST_TYPE(c, t)->base = underlying;
-    AST_TYPE(c, t)->size = AST_TYPE(c, underlying)->size;
-    AST_TYPE(c, t)->align = AST_TYPE(c, underlying)->align;
+    cc::type_at(c, t)->base = underlying;
+    cc::type_at(c, t)->size = cc::type_at(c, underlying)->size;
+    cc::type_at(c, t)->align = cc::type_at(c, underlying)->align;
     r->enums = cc::ast_builder_list(c, enumerators, count);
     r->nenum = count;
     r->flags |= cc::AstRecordFlagComplete;
@@ -569,7 +575,7 @@ void ast_builder_type_record_debug_virtual_bases(cc::Unit *unit,
                                                  const uint32_t *pairs,
                                                  uint32_t count)
 {
-    cc::Tag *r = &unit->types.tags[AST_TYPE(unit, record)->aux];
+    cc::Tag *r = &unit->types.tags[cc::type_at(unit, record)->aux];
 
     r->debug_virtual_bases = cc::ast_builder_list(unit, pairs, 2 * count);
     r->debug_virtual_base_count = count;
@@ -582,7 +588,7 @@ ast_builder_type_debug_character(cc::Unit *unit, const char *name,
     cc::AstQualifiedType t = ast_builder_type_debug_enum(
         unit, name, length, "", 0, underlying, nullptr, 0, false);
 
-    unit->types.tags[AST_TYPE(unit, t)->aux].flags |=
+    unit->types.tags[cc::type_at(unit, t)->aux].flags |=
         cc::AstRecordFlagCharacter;
     return t;
 }
@@ -598,7 +604,7 @@ void ast_builder_type_record_debug_children(cc::Unit *unit,
                                             const cc::AstDebugChild *children,
                                             uint32_t count)
 {
-    cc::Tag *r = &unit->types.tags[AST_TYPE(unit, record)->aux];
+    cc::Tag *r = &unit->types.tags[cc::type_at(unit, record)->aux];
 
     common::Owned<common::vector<uint32_t>> list;
     for (const cc::AstDebugChild &child : common::vspan(children, count))
@@ -1086,7 +1092,7 @@ uint32_t ast_builder_builtin_call(cc::Unit *unit, const char *name,
          b->id == cc::CcBuiltinSubOverflow ||
          b->id == cc::CcBuiltinMulOverflow) &&
         b->sig[1] != '.' && count == 3) {
-        const cc::Ctype *f = AST_TYPE(c, cc::builtin_type(c, b));
+        const cc::Ctype *f = cc::type_at(c, cc::builtin_type(c, b));
         cc::IdList typed;
         cc::id_list_init(c, &typed);
         for (uint32_t i = 0; i < count; i++) {
@@ -1124,7 +1130,7 @@ uint32_t ast_builder_builtin_call(cc::Unit *unit, const char *name,
        the arguments converted to the signature's types first */
     if (b->id == cc::CcBuiltinX86Simd || b->id == cc::CcBuiltinX86Instruction ||
         b->id == cc::CcBuiltinX86Stencil || b->id == cc::CcBuiltinX86Pcmpstr) {
-        const cc::Ctype *f = AST_TYPE(c, cc::builtin_type(c, b));
+        const cc::Ctype *f = cc::type_at(c, cc::builtin_type(c, b));
         cc::IdList typed;
         cc::id_list_init(c, &typed);
         for (uint32_t i = 0; i < count; i++) {
@@ -1167,9 +1173,9 @@ int ast_builder_x86_header_params(const char *name, size_t length)
     return cc::x86_header_body_params(name, length);
 }
 
-CC_PRIVATE uint32_t library_call_build(cc::Context *c, const char *name,
-                                       common::VspanRange<const uint32_t> args,
-                                       uint32_t loc)
+uint32_t library_call_build(cc::Context *c, const char *name,
+                            common::VspanRange<const uint32_t> args,
+                            uint32_t loc)
 {
     const cc::Builtin *b = cc::builtin_table_get();
 
@@ -1179,7 +1185,7 @@ CC_PRIVATE uint32_t library_call_build(cc::Context *c, const char *name,
     if (!b->name)
         return 0;
     cc::AstQualifiedType ft = cc::builtin_type(c, b);
-    const cc::Ctype *f = AST_TYPE(c, ft);
+    const cc::Ctype *f = cc::type_at(c, ft);
     cc::IdList typed;
 
     cc::id_list_init(c, &typed);
@@ -1192,14 +1198,14 @@ CC_PRIVATE uint32_t library_call_build(cc::Context *c, const char *name,
     c->syms[s].val = b - cc::builtin_table_get();
     uint32_t fn = cc::node_new(c, cc::AstNodeVariable, ft, loc);
 
-    AST_NODE(fn)->a = s;
+    cc::node_at(c, fn)->a = s;
     cc::AstQualifiedType result =
-        AST_QUALIFIED_TYPE_UNQUALIFIED(AST_TYPE(c, ft)->base);
+        cc::ast_type_unqualified(cc::type_at(c, ft)->base);
     uint32_t call = cc::node_new(c, cc::AstNodeCall, result, loc);
 
-    AST_NODE(call)->a = cc::conversion_decay(c, fn);
-    AST_NODE(call)->b = cc::id_list_freeze(c, &typed);
-    AST_NODE(call)->c = typed.size();
+    cc::node_at(c, call)->a = cc::conversion_decay(c, fn);
+    cc::node_at(c, call)->b = cc::id_list_freeze(c, &typed);
+    cc::node_at(c, call)->c = typed.size();
     return call;
 }
 
@@ -1256,7 +1262,7 @@ uint32_t ast_builder_integer(cc::Unit *unit, cc::AstQualifiedType t,
     cc::Context *c = cc::context_of(unit);
     /* the constant's value as C keeps it, in 128 bits: an unsigned type's
        is the 64 bits zero-extended */
-    int k = AST_TYPE_KIND(c, t);
+    int k = cc::type_kind(c, t);
     if (k == cc::AstTypeUnsignedLong || k == cc::AstTypeUnsignedLongLong ||
         k == cc::AstTypeUint128)
         return cc::node_integer_new(
@@ -1416,7 +1422,7 @@ bool ast_builder_exceptions_enabled(cc::Unit *unit)
 
 bool ast_builder_has_byte_shuffle(cc::Unit *unit, uint32_t s)
 {
-    return PP_IS_X86_64(unit->o->target) &&
+    return pp::target_is_x86_64(unit->o->target) &&
            x86_feature_has(cc::x86_features_get(unit, s), X86_FEATURE_SSSE3);
 }
 
@@ -1428,7 +1434,7 @@ bool ast_builder_has_wasm_feature(const cc::Unit *unit, uint32_t feature)
 
 uint32_t ast_builder_vector_bytes(cc::Unit *unit, uint32_t s)
 {
-    if (!PP_IS_X86_64(unit->o->target))
+    if (!pp::target_is_x86_64(unit->o->target))
         return 16;
     X86Features features = cc::x86_features_get(unit, s);
     if (x86_feature_has(features, X86_FEATURE_AVX512F))
@@ -1440,7 +1446,7 @@ uint32_t ast_builder_vector_bytes(cc::Unit *unit, uint32_t s)
 
 uint32_t ast_builder_integer_vector_bytes(cc::Unit *unit, uint32_t s)
 {
-    if (!PP_IS_X86_64(unit->o->target))
+    if (!pp::target_is_x86_64(unit->o->target))
         return 16;
     X86Features features = cc::x86_features_get(unit, s);
     if (x86_feature_has(features, X86_FEATURE_AVX512BW))
@@ -1453,3 +1459,5 @@ uint32_t ast_builder_integer_vector_bytes(cc::Unit *unit, uint32_t s)
 }
 
 } // namespace cc
+
+} // extern "C++"

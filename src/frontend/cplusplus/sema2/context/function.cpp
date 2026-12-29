@@ -5,10 +5,17 @@
  * class's records that depend on them kept in step.  Whether a function
  * may be any of these is the clause rules' to decide.
  */
-#include "context.h"
-#include "lists.h"
+module;
 
-#include <algorithm>
+#include <stddef.h>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -100,6 +107,18 @@ void Function::mark_inline(Context &context)
     if (!record.inline_)
         context.altered(*this);
     record.inline_ = true;
+}
+
+void Function::mark_defined_in_class(Context &context, bool written)
+{
+    /* (a local class's: emitted where the function around it is, which may
+       be inline and another unit's.  clang's is emitted by the unit of the
+       module, used or not) */
+    bool local = false;
+    for (Optional<Scope> in = scope(); in; in = in->enclosing())
+        local = local || in->is_block();
+    if (written || local || !context.attaches_to_module())
+        mark_inline(context);
 }
 
 void Function::mark_declared_outside(Context &context)
@@ -566,3 +585,5 @@ void Function::set_member_initializers(
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

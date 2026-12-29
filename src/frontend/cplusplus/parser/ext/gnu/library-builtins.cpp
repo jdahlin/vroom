@@ -13,11 +13,18 @@
  * is declared in the global namespace with C language linkage ([dcl.link])
  * under the library's name, which is its symbol.
  */
-#include "../../../cplusplus-internal.h"
-#include "frontend/cplusplus/c-headers.h"
-#include "frontend/cplusplus/c-builtin-fold.h"
-#include "frontend/cplusplus/c-front-end.h"
+module;
+
 #include <limits>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -49,3 +56,5 @@ bool Parser::names_compiler_builtin(uint32_t name)
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

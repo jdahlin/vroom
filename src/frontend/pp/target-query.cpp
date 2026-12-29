@@ -7,10 +7,17 @@
  * A part the triple does not write is `unknown`.  vcc has no Mac Catalyst target, so the
  * __is_target_variant_* questions are always 0.
  */
+module;
+
 #include <array>
+#include <stddef.h>
 #include <string_view>
 
-#include "pp-internal.h"
+module pp;
+
+import :internal;
+
+extern "C++" {
 
 namespace pp
 {
@@ -124,8 +131,7 @@ static TargetParts target_parts(std::string_view triple)
     return parts;
 }
 
-VPRIV int target_query_answer(const pp::Opts *options, int query,
-                              const char *operand)
+int target_query_answer(const pp::Opts *options, int query, const char *operand)
 {
     if (!options->target_triple)
         return 0;
@@ -152,3 +158,5 @@ VPRIV int target_query_answer(const pp::Opts *options, int query,
 }
 
 } // namespace pp
+
+} // extern "C++"

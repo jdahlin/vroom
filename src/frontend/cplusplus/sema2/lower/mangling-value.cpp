@@ -9,12 +9,17 @@
  * What the ABI's published text leaves open (a subobject's address, an
  * object of class type) is clang's [impl.clang], a later revision's.
  */
-#include "mangling.h"
-#include "object-elements.h"
+module;
 
-#include "../context/evaluation/subobject.h"
+#include <stdint.h>
 
-#include <bit>
+module cplusplus;
+
+import :internal;
+import :lower;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -225,3 +230,5 @@ void Mangler::parameter_object(Variable object)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

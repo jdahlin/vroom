@@ -6,26 +6,25 @@
  * so the internal error VBUG reports comes back here; no record is
  * allocated to reach the end of a table's positions.  ctest sema2-model-test.
  */
-#include "port/intern.h"
+module;
+
 #include <array>
 #include <bit>
 #include <setjmp.h>
 #include <stdint.h>
 #include <stdio.h>
-
-#include "common/fail.h"
-#include "../../frontend/cplusplus/sema2/context/analysed.h"
-#include "../../frontend/cplusplus/sema2/context/restore.h"
-#include "../../frontend/cplusplus/sema2/model/lookup.h"
-#include "../../frontend/cplusplus/sema2/storage/storage.h"
-#include "../../frontend/cplusplus/sema2/context/context.h"
-#include "../../frontend/cplusplus/sema2/context/expression-nodes.h"
-#include "frontend/cplusplus/cplusplus.h"
-#include "frontend/cplusplus/owned.h"
-#include "frontend/cplusplus/parse.h"
-#include "frontend/pp/pp.h"
 #include <string.h>
+#include "common/asan.h"
+#include "port/intern.h"
+#include "common/fail.h"
 
+module cplusplus;
+
+import :internal;
+import :model;
+import :context;
+
+extern "C++" {
 namespace cplusplus::sema2
 {
 namespace
@@ -999,7 +998,9 @@ static void released_syntax_check()
     VCHECK(unit.tree[NodeIndex(0)].kind == SyntaxKind::Count);
 }
 
-int main()
+/* (main is not a module's: [basic.start.main]/1) */
+int sema2_model_test();
+int sema2_model_test()
 {
     using namespace cplusplus::sema2;
     /* (on the heap: the unit and two storages are large) */
@@ -1093,3 +1094,5 @@ int main()
     printf("sema2-model-test: %d failures\n", failures);
     return failures != 0;
 }
+
+} // extern "C++"

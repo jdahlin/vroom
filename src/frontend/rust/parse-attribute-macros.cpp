@@ -3,7 +3,15 @@
  * (RFC 3697, RFC 3698): #[name(...)] and #[derive(name)], which are given the
  * tokens of the item behind them.
  */
-#include "parser.h"
+module;
+
+#include <stdint.h>
+
+module rust;
+
+import :internal;
+
+extern "C++" {
 
 namespace rust
 {
@@ -146,3 +154,5 @@ void Parser::item_with(const Attributes &given)
 }
 
 } // namespace rust
+
+} // extern "C++"

@@ -1,11 +1,20 @@
 /* vcc code generator: emitting records, local labels and reachability */
-#include "../../../codegen/codegen-internal.h"
+module;
+
+#include <stdint.h>
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
 /* ---------------- local labels and reachability ---------------- */
 
-VPRIV void deflabel(CodegenContext *e, uint32_t l)
+void deflabel(CodegenContext *e, uint32_t l)
 {
     if (e->label_reference_counts[l])
         e->is_reachable = true;
@@ -22,7 +31,7 @@ VPRIV void deflabel(CodegenContext *e, uint32_t l)
 }
 
 /* a loop head: the back edges come later */
-VPRIV void deflabel_loop(CodegenContext *e, uint32_t l, bool forced)
+void deflabel_loop(CodegenContext *e, uint32_t l, bool forced)
 {
     if (forced)
         a64_label_define_forced(e, l);
@@ -30,3 +39,5 @@ VPRIV void deflabel_loop(CodegenContext *e, uint32_t l, bool forced)
         deflabel(e, l);
 }
 } // namespace codegen
+
+} // extern "C++"

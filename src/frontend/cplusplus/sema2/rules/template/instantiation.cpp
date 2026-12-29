@@ -14,46 +14,27 @@
  * instantiation is analysed in the template's own scope, not the
  * user's.
  */
-#include "template-declaration.h"
-#include "../statement/thread-safety.h"
-#include "../declaration/operator-function.h"
-#include "../class/virtual-functions.h"
-#include "../basic/linkage.h"
-#include "../class/anonymous-unions.h"
-#include "../class/base-classes.h"
-#include "../class/bit-fields.h"
-#include "../class/class-completion.h"
-#include "../expression/source-location.h"
-#include "../basic/allocation-functions.h"
-#include "../class/classes.h"
-#include "../class/constructor-initializer.h"
-#include "../class/defaulted-comparison.h"
-#include "../class/abstract-classes.h"
-#include "../class/friends.h"
-#include "../class/local-class.h"
-#include "../class/access.h"
-#include "../declaration/attributes.h"
-#include "../declaration/coroutine-definition.h"
-#include "../declaration/declarations.h"
-#include "port/stack-guard.h"
-#include "templates.h"
-#include "../expression/lambda.h"
-#include "../../context/specializations.h"
-#include "../../context/overriders.h"
-#include "../../context/expression-nodes.h"
-#include "../class/special-members.h"
-#include "../declaration/declarations.h"
-#include "../initialization/initialization.h"
-#include "../statement/statements.h"
-#include "../expression/constant-expression.h"
-#include "../declaration/enumerators.h"
-#include "../declaration/function-definition.h"
-#include "../declaration/placeholder-deduction.h"
-#include "../declaration/static-assert.h"
-#include "../declaration/using-declaration.h"
-#include "../declaration/variables.h"
+module;
 
+#include <ranges>
 #include <algorithm>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_template;
+import :rules_declaration;
+import :rules_class;
+import :rules_basic;
+import :rules_expression;
+import :context;
+import :rules_initialization;
+import :rules_statement;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -100,6 +81,11 @@ Checked TemplateRules::define(Function used)
     KeptAnswer answer(context, used);
     if (Checked known = exception_needed(used); !known)
         return known;
+    if (context.body_waits(used)) {
+        DefinitionApart apart(context);
+        analyse_waiting(used);
+        return done;
+    }
     if (used.body() || used.is_deleted())
         return done;
     if (auto of = used.object_class();
@@ -162,7 +148,8 @@ Checked TemplateRules::define(Function used)
 /* [basic.def.odr]/7: the virtual functions of templates' instantiations that
    the virtual tables of `most_derived` have from the base classes of `at` no
    object is marked made of, their constructors being another unit's */
-static void inherited_virtual_functions(Class most_derived,
+static void inherited_virtual_functions(const Context &context,
+                                        Class most_derived,
                                         const SubobjectPlace &at,
                                         VirtualBasesMet &met,
                                         OwnedArray<Function> &out)
@@ -178,14 +165,15 @@ static void inherited_virtual_functions(Class most_derived,
             for (const VirtualMember &member : members) {
                 if (member.destructor || !member.function ||
                     member.function->is_pure() ||
-                    !member.function->instantiated_from())
+                    (!member.function->instantiated_from() &&
+                     !context.body_waits(*member.function)))
                     continue;
                 auto last = final_overrider(most_derived, member);
                 if (last.function == member.function)
                     out.append(*member.function);
             }
         }
-        inherited_virtual_functions(most_derived, place, met, out);
+        inherited_virtual_functions(context, most_derived, place, met, out);
     }
 }
 
@@ -204,8 +192,8 @@ void TemplateRules::define_construction_tables(Class of, Location at,
         OwnedArray<Function> inherited;
         VirtualBasesMet met;
         inherited_virtual_functions(
-            constructed, {.of = constructed, .in = none_value, .within = 0},
-            met, inherited);
+            context, constructed,
+            {.of = constructed, .in = none_value, .within = 0}, met, inherited);
         for (Function f : inherited)
             define_constructed_member(f, at);
         context.mark_constructed(constructed, at);
@@ -228,19 +216,21 @@ void TemplateRules::define_constructed_members(uint32_t &next)
         if (auto freed = made.class_.deallocation(); freed && freed->function)
             (void)use(*freed->function, made.at);
         auto key = made.class_.key_function();
-        if (made.class_.is_polymorphic() && (!key || key->body())) {
+        if (made.class_.is_polymorphic() &&
+            (!key || key->body() || made.class_.has_module_tables())) {
             VirtualBasesMet met;
             OwnedArray<Function> inherited;
             inherited_virtual_functions(
-                made.class_, {.of = made.class_, .in = none_value, .within = 0},
-                met, inherited);
+                context, made.class_,
+                {.of = made.class_, .in = none_value, .within = 0}, met,
+                inherited);
             for (Function f : inherited)
                 define_constructed_member(f, made.at);
             define_construction_tables(made.class_, made.at, tables_defined);
         }
         for (Declaration d : made.class_.members()) {
             auto f = d.as_function();
-            if (!f || !f->instantiated_from())
+            if (!f || (!f->instantiated_from() && !context.body_waits(*f)))
                 continue;
             /* [basic.def.odr]/7: "A virtual member function is odr-used if
                it is not pure"; [class.dtor]/12: a destructor, pure too */
@@ -295,6 +285,15 @@ Checked TemplateRules::use(Function used, Location at)
     Context::UsedInstantiation use{.function = used.index(),
                                    .depth = context.instantiation_depth,
                                    .at = at};
+    /* (a constant evaluation defines it when it calls it) */
+    if (context.body_waits(used)) {
+        if (!context.within.unevaluated && !context.nesting.discarded)
+            define_later(used, at);
+        return done;
+    }
+    if (context.several_module_units() && !used.body() &&
+        !context.within.unevaluated && !context.nesting.discarded)
+        context.used_undefined_yet.insert(used.index());
     if (used.is_defaulted() && !context.within.unevaluated) {
         /* ([dcl.fct.def.default]/5: a defaulted function is implicitly
            defined when it is odr-used: so are the functions it calls) */
@@ -390,6 +389,18 @@ void TemplateRules::use_of_default(Variable used, Location at)
 
 void TemplateRules::define_later(Function used, Location at)
 {
+    if (context.body_waits(used)) {
+        Context::WaitingBody &waiting =
+            context.waiting_bodies.find(used.index().hashed())->second;
+        if (!waiting.asked)
+            context.used_instantiations.append(
+                {.function = used.index(),
+                 .depth = context.instantiation_depth,
+                 .at = at,
+                 .within = context.defining_use});
+        waiting.asked = true;
+        return;
+    }
     if (used.body() || used.instantiation() != Instantiation::NotBegun ||
         (!used.specialization() && !used.instantiated_from()) ||
         of_class_pattern(used))
@@ -473,7 +484,10 @@ Checked TemplateRules::define_at(Function used, Location at)
     /* (reported once, with the use that instantiated it) */
     Instantiation before = used.instantiation();
     uint32_t errors = context.errors();
+    bool waited = context.body_waits(used);
     Checked defined = define(used);
+    if (waited)
+        return defined;
     /* (a body goes on after some errors) */
     bool diagnosed = context.errors() != errors;
     if (!defined)
@@ -628,6 +642,7 @@ TemplateRules::function_default_argument(Function used, uint32_t place,
     if (Checked room = may_nest(used.where()); !room)
         return room.failure();
     Deeper deeper(context.instantiation_depth);
+    InstantiationUnit written_in(context, used.where());
     /* [class.access]/8: "The names in a default argument are bound at the
        point of declaration, and access is checked at that point rather than
        at any points of use of the default argument" */
@@ -685,7 +700,10 @@ void TemplateRules::analyse_waiting(Function pattern)
     Restore<bool> none(context.instantiating, false);
     Restore<uint32_t> nested(context.instantiation_depth, 0);
     Restore<uint32_t> use(context.defining_use, 0);
+    InstantiationUnit written_in(context, context.location(waiting.body));
     EnteredScope in(context, waiting.around);
+    /* (where the names of its lambdas are written) */
+    Restore<SyntaxElement> analysed(context.analysed_declaration, waiting.body);
     DeclarationRules declarations(context);
     auto body = FunctionDefinitionRules(declarations)
                     .function_body(syntax::FunctionBody(waiting.body),
@@ -986,6 +1004,7 @@ Checked TemplateRules::instantiate_definition(Variable used, Variable pattern)
     if (Checked room = may_nest(at); !room)
         return room;
     Deeper deeper(context.instantiation_depth);
+    InstantiationUnit written_in(context, at);
     DefinitionApart apart(context);
     Substitution substitution(context, at);
     if (!in || !enclose(*in, substitution))
@@ -1238,6 +1257,7 @@ Checked TemplateRules::instantiate_exception(Substitution &substitution,
                                       "exceeded maximum depth of {}",
                                       context.template_depth());
         Deeper deeper(context.instantiation_depth);
+        InstantiationUnit written_in(context, pattern.where());
         DefinitionApart apart(context);
         EnteredScope template_scope(context, pattern.scope());
         OwnedArray<uint32_t> counts;
@@ -1520,6 +1540,8 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
     if (Checked room = may_nest(pattern.where()); !room)
         return room;
     Deeper deeper(context.instantiation_depth);
+    InstantiationUnit written_in(
+        context, pattern.body() ? pattern.body()->where() : pattern.where());
     /* [dcl.fct.def.default]/5: "defined at the point where it is explicitly
        defaulted", for these arguments */
     if (pattern.is_defaulted_later())
@@ -2886,6 +2908,7 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
     if (Checked room = may_nest(pattern.where()); !room)
         return room;
     Deeper deeper(context.instantiation_depth);
+    InstantiationUnit written_in(context, pattern.where());
     /* [class.pre]/2: a specialization of a final class template is final */
     if (pattern.is_final())
         context.make_final(made);
@@ -3952,3 +3975,5 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

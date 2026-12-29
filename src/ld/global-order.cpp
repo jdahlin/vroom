@@ -1,13 +1,19 @@
 /* The order of global symbols: first occurrence in file order, then script insertions. */
+module;
 
-#include "ld-internal.h"
-#include "common/span.h"
+#include <stdint.h>
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
 
 /* global order: first occurrence in file order, then script insertions */
-VPRIV void global_order_build(ld::Context *ctx)
+void global_order_build(ld::Context *ctx)
 {
     ctx->symbols.order.clear();
     for (auto *object : ctx->inputs.objects) {
@@ -26,3 +32,5 @@ VPRIV void global_order_build(ld::Context *ctx)
 }
 
 } // namespace ld
+
+} // extern "C++"

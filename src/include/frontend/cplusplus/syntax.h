@@ -773,6 +773,26 @@ template <class View> struct SyntaxExtra : SyntaxExtraBase {
     using SyntaxExtraBase::SyntaxExtraBase;
 };
 
+/* [module.import]: a declaration that imports a module unit has the unit's
+   translation-unit as its last child ({}: imported before, or not found);
+   an implementation unit's module-declaration imports its interface */
+struct SyntaxImporting : SyntaxExtraBase {
+    using SyntaxExtraBase::SyntaxExtraBase;
+    SyntaxElement imported_unit() const
+    {
+        for (SyntaxElement e : elements())
+            if (e.is(SyntaxKind::TranslationUnit))
+                return e;
+        return {};
+    }
+};
+template <> struct SyntaxExtra<ModuleImportDeclaration> : SyntaxImporting {
+    using SyntaxImporting::SyntaxImporting;
+};
+template <> struct SyntaxExtra<ModuleDeclaration> : SyntaxImporting {
+    using SyntaxImporting::SyntaxImporting;
+};
+
 /*
  * [namespace.def]/1:
  *

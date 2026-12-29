@@ -1,11 +1,19 @@
 /* vcc front end: shuffle, convertvector, lane builtins and elementwise abs; see builtin-table.c for where a builtin's other facts live */
-#include "common/nonzero-or.h"
-#include <bit>
-#include <array>
-#include "cc-internal.h"
-#include "common/span.h"
-#include "frontend/wasm-builtins.h"
+module;
+
 #include <math.h>
+#include <array>
+#include <bit>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -40,8 +48,8 @@ static uint32_t builtin_vector_temporary(cc::Context *c, uint32_t value,
     uint32_t sym = cc::symbol_new(c, cc::AstSymbolVariable, 0, t, loc);
     c->syms[sym].sc = cc::AstStorageAuto;
     uint32_t tmp = cc::node_new(c, cc::AstNodeVariable, t, loc);
-    AST_NODE(tmp)->a = sym;
-    AST_NODE(tmp)->flags = cc::AstNodeFlagLvalue;
+    cc::node_at(c, tmp)->a = sym;
+    cc::node_at(c, tmp)->flags = cc::AstNodeFlagLvalue;
     if (value)
         *init = cc::node_new_operands(c, cc::AstNodeAssign, t, loc, tmp, value);
     return tmp;
@@ -56,7 +64,7 @@ static uint32_t builtin_vector_element(cc::Context *c, uint32_t v,
         cc::cast_insert(c, cc::node_rvalue(c, v), cc::type_pointer(c, et),
                         cc::AstCastVectorAddress);
     uint32_t n = cc::node_new_operands(c, cc::AstNodeIndex, et, loc, p, index);
-    AST_NODE(n)->flags = cc::AstNodeFlagLvalue;
+    cc::node_at(c, n)->flags = cc::AstNodeFlagLvalue;
     return n;
 }
 
@@ -65,26 +73,26 @@ static uint32_t builtin_vector_element(cc::Context *c, uint32_t v,
 static uint32_t builtin_vector_mask_shuffle(cc::Context *c, uint32_t a,
                                             uint32_t mask, uint32_t loc)
 {
-    cc::AstQualifiedType at = AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(a)->ty),
+    cc::AstQualifiedType at = cc::ast_type_unqualified(cc::node_at(c, a)->ty),
                          mt =
-                             AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(mask)->ty);
+                             cc::ast_type_unqualified(cc::node_at(c, mask)->ty);
 
     if (!cc::type_is_vector(c, at) || cc::type_is_bool_vector(c, at) ||
         !cc::type_is_vector(c, mt) ||
-        !cc::type_is_integer(c, AST_TYPE(c, mt)->base) ||
-        common::nonzero_or<uint64_t>(AST_TYPE(c, at)->ext,
-                                     AST_TYPE(c, at)->n) !=
-            common::nonzero_or<uint64_t>(AST_TYPE(c, mt)->ext,
-                                         AST_TYPE(c, mt)->n)) {
+        !cc::type_is_integer(c, cc::type_at(c, mt)->base) ||
+        common::nonzero_or<uint64_t>(cc::type_at(c, at)->ext,
+                                     cc::type_at(c, at)->n) !=
+            common::nonzero_or<uint64_t>(cc::type_at(c, mt)->ext,
+                                         cc::type_at(c, mt)->n)) {
         cc::report_error(c, loc,
                          "__builtin_shufflevector with two arguments needs a "
                          "vector and an integer vector of as many elements");
         return cc::node_integer_new(c, 0, cc::type_basic(cc::AstTypeInt), loc);
     }
-    cc::AstQualifiedType et = AST_TYPE(c, at)->base,
-                         mask_et = AST_TYPE(c, mt)->base;
-    auto lanes = static_cast<uint32_t>(
-        common::nonzero_or<uint64_t>(AST_TYPE(c, at)->ext, AST_TYPE(c, at)->n));
+    cc::AstQualifiedType et = cc::type_at(c, at)->base,
+                         mask_et = cc::type_at(c, mt)->base;
+    auto lanes = static_cast<uint32_t>(common::nonzero_or<uint64_t>(
+        cc::type_at(c, at)->ext, cc::type_at(c, at)->n));
     uint32_t init_a = 0, init_m = 0;
     uint32_t source = builtin_vector_temporary(c, a, at, &init_a, loc);
     uint32_t index = builtin_vector_temporary(c, mask, mt, &init_m, loc);
@@ -117,11 +125,10 @@ static uint32_t builtin_vector_mask_shuffle(cc::Context *c, uint32_t a,
 /*
  * __builtin_shufflevector(a, b, i...): lanes of a then b picked by constant
  * indices (-1: undefined, here 0), a vector of as many lanes;
- * __builtin_convertvector(v, AST_TYPE): each lane converted to AST_TYPE's lane type.
+ * __builtin_convertvector(v, T): each lane converted to T's lane type.
  * Both lowered lane by lane in arch/<cpu>/codegen.
  */
-CC_PRIVATE uint32_t builtin_vector_build(cc::Context *c, bool shuffle,
-                                         uint32_t loc)
+uint32_t builtin_vector_build(cc::Context *c, bool shuffle, uint32_t loc)
 {
     cc::IdList args;
     uint32_t a = 0, b = 0;
@@ -130,16 +137,16 @@ CC_PRIVATE uint32_t builtin_vector_build(cc::Context *c, bool shuffle,
     cc::id_list_init(c, &args);
     cc::token_expect(c, lex::LexTokenLeftParen, "'('");
     a = cc::node_rvalue(c, cc::assignment_parse(c));
-    at = AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(a)->ty);
+    at = cc::ast_type_unqualified(cc::node_at(c, a)->ty);
     cc::token_expect(c, lex::LexTokenComma, "','");
     if (!shuffle) {
         rt = cc::type_name_parse(c);
         cc::token_expect_here(c, lex::LexTokenRightParen, "')'");
         if (!cc::type_is_vector(c, at) || !cc::type_is_vector(c, rt) ||
-            common::nonzero_or<uint64_t>(AST_TYPE(c, at)->ext,
-                                         AST_TYPE(c, at)->n) !=
-                common::nonzero_or<uint64_t>(AST_TYPE(c, rt)->ext,
-                                             AST_TYPE(c, rt)->n)) {
+            common::nonzero_or<uint64_t>(cc::type_at(c, at)->ext,
+                                         cc::type_at(c, at)->n) !=
+                common::nonzero_or<uint64_t>(cc::type_at(c, rt)->ext,
+                                             cc::type_at(c, rt)->n)) {
             cc::report_error(c, loc,
                              "first two arguments to __builtin_convertvector "
                              "must have the same number of elements");
@@ -156,7 +163,7 @@ CC_PRIVATE uint32_t builtin_vector_build(cc::Context *c, bool shuffle,
     }
     if (!cc::type_is_vector(c, at) ||
         !cc::type_is_compatible(
-            c, at, AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(b)->ty))) {
+            c, at, cc::ast_type_unqualified(cc::node_at(c, b)->ty))) {
         cc::report_error(
             c, loc,
             "first two arguments to '__builtin_shufflevector' must "
@@ -167,9 +174,9 @@ CC_PRIVATE uint32_t builtin_vector_build(cc::Context *c, bool shuffle,
         return cc::node_integer_new(c, 0, cc::type_basic(cc::AstTypeInt), loc);
     }
     {
-        cc::AstQualifiedType et = AST_TYPE(c, at)->base;
-        uint64_t n = common::nonzero_or<uint64_t>(AST_TYPE(c, at)->ext,
-                                                  AST_TYPE(c, at)->n),
+        cc::AstQualifiedType et = cc::type_at(c, at)->base;
+        uint64_t n = common::nonzero_or<uint64_t>(cc::type_at(c, at)->ext,
+                                                  cc::type_at(c, at)->n),
                  k = 0;
 
         while (cc::token_accept(c, lex::LexTokenComma)) {
@@ -178,12 +185,12 @@ CC_PRIVATE uint32_t builtin_vector_build(cc::Context *c, bool shuffle,
 
             if (!cc::constant_integer(c, ix, &v) || v < -1 ||
                 v >= static_cast<I128>(2 * n))
-                cc::report_error(c, AST_NODE(ix)->loc,
+                cc::report_error(c, cc::node_at(c, ix)->loc,
                                  "index for __builtin_shufflevector must be a "
                                  "constant integer in range");
             cc::id_list_append(&args, cc::node_integer_new(
                                           c, v, cc::type_basic(cc::AstTypeInt),
-                                          AST_NODE(ix)->loc));
+                                          cc::node_at(c, ix)->loc));
             k++;
         }
         cc::token_expect_here(c, lex::LexTokenRightParen, "')'");
@@ -204,9 +211,9 @@ CC_PRIVATE uint32_t builtin_vector_build(cc::Context *c, bool shuffle,
             uint32_t size = 1;
             while (size < (k + 7) / 8)
                 size *= 2;
-            cc::Ctype t = *AST_TYPE(c, cc::type_vector(c, et, size));
+            cc::Ctype t = *cc::type_at(c, cc::type_vector(c, et, size));
             t.ext = static_cast<uint16_t>(k), t.n = static_cast<uint32_t>(k);
-            rt = AST_QUALIFIED_TYPE(cc::type_intern(c, &t), 0);
+            rt = cc::ast_qualified_type(cc::type_intern(c, &t), 0);
         } else
             rt = cc::type_vector(
                 c, et, static_cast<uint32_t>(k * cc::type_size(c, et)));
@@ -216,9 +223,8 @@ CC_PRIVATE uint32_t builtin_vector_build(cc::Context *c, bool shuffle,
 
 /* SSE operations expressed in ordinary vector lanes, preserving argument
  * evaluation and the instruction's second-operand choice for NaNs and ties. */
-CC_PRIVATE uint32_t builtin_vector_lane(cc::Context *c, uint32_t v,
-                                        cc::AstQualifiedType et, unsigned i,
-                                        uint32_t loc)
+uint32_t builtin_vector_lane(cc::Context *c, uint32_t v,
+                             cc::AstQualifiedType et, unsigned i, uint32_t loc)
 {
     uint32_t p =
         cc::cast_insert(c, cc::node_rvalue(c, v), cc::type_pointer(c, et),
@@ -226,7 +232,7 @@ CC_PRIVATE uint32_t builtin_vector_lane(cc::Context *c, uint32_t v,
     uint32_t n =
         cc::node_new_operands(c, cc::AstNodeIndex, et, loc, p,
                               cc::node_integer_new(c, i, c->t_ptrdiff, loc));
-    AST_NODE(n)->flags = cc::AstNodeFlagLvalue;
+    cc::node_at(c, n)->flags = cc::AstNodeFlagLvalue;
     return n;
 }
 
@@ -257,8 +263,8 @@ static uint32_t builtin_elementwise_abs_lane(cc::Context *c, uint32_t a,
         uint32_t sym = cc::symbol_new(c, cc::AstSymbolVariable, 0, et, loc);
         c->syms[sym].sc = cc::AstStorageAuto;
         uint32_t tmp = cc::node_new(c, cc::AstNodeVariable, et, loc);
-        AST_NODE(tmp)->a = sym;
-        AST_NODE(tmp)->flags = cc::AstNodeFlagLvalue;
+        cc::node_at(c, tmp)->a = sym;
+        cc::node_at(c, tmp)->flags = cc::AstNodeFlagLvalue;
         uint32_t p = cc::cast_insert(
             c, cc::address_of_build(c, tmp, loc),
             cc::type_pointer(c, cc::type_basic(cc::AstTypeUnsignedShort)),
@@ -266,8 +272,8 @@ static uint32_t builtin_elementwise_abs_lane(cc::Context *c, uint32_t a,
         uint32_t bits =
             cc::node_new(c, cc::AstNodeDereference,
                          cc::type_basic(cc::AstTypeUnsignedShort), loc);
-        AST_NODE(bits)->a = p;
-        AST_NODE(bits)->flags = cc::AstNodeFlagLvalue;
+        cc::node_at(c, bits)->a = p;
+        cc::node_at(c, bits)->flags = cc::AstNodeFlagLvalue;
         uint32_t masked = cc::node_binary_new(
             c, lex::LexTokenAmpersand, cc::type_basic(cc::AstTypeUnsignedShort),
             cc::node_rvalue(c, bits),
@@ -282,8 +288,8 @@ static uint32_t builtin_elementwise_abs_lane(cc::Context *c, uint32_t a,
             cc::lowering_sequence(c, write, cc::node_rvalue(c, tmp)));
     }
     const char *name =
-        AST_TYPE_KIND(c, et) == cc::AstTypeFloat    ? "__builtin_fabsf"
-        : AST_TYPE_KIND(c, et) == cc::AstTypeDouble ? "__builtin_fabs"
+        cc::type_kind(c, et) == cc::AstTypeFloat    ? "__builtin_fabsf"
+        : cc::type_kind(c, et) == cc::AstTypeDouble ? "__builtin_fabs"
                                                     : "__builtin_fabsl";
     const cc::Builtin *b = cc::builtin_table_get();
     while (strcmp(b->name, name))
@@ -292,14 +298,14 @@ static uint32_t builtin_elementwise_abs_lane(cc::Context *c, uint32_t a,
     uint32_t sym = cc::symbol_new(c, cc::AstSymbolBuiltin, 0, ft, loc);
     c->syms[sym].val = b - cc::builtin_table_get();
     uint32_t fn = cc::node_new(c, cc::AstNodeVariable, ft, loc);
-    AST_NODE(fn)->a = sym;
+    cc::node_at(c, fn)->a = sym;
     cc::IdList args;
     cc::id_list_init(c, &args);
     cc::id_list_append(&args, a);
     uint32_t n = cc::node_new(c, cc::AstNodeCall, et, loc);
-    AST_NODE(n)->a = cc::conversion_decay(c, fn);
-    AST_NODE(n)->b = cc::id_list_freeze(c, &args);
-    AST_NODE(n)->c = 1;
+    cc::node_at(c, n)->a = cc::conversion_decay(c, fn);
+    cc::node_at(c, n)->b = cc::id_list_freeze(c, &args);
+    cc::node_at(c, n)->c = 1;
     return n;
 }
 
@@ -307,14 +313,14 @@ static uint32_t builtin_elementwise_abs_lane(cc::Context *c, uint32_t a,
  * check includes volatile/atomic reads and respects short-circuiting, while
  * leaving genuinely constant arguments free of synthetic comma expressions
  * (which would make a C23 constexpr initializer nonconstant). */
-CC_PRIVATE bool builtin_has_effects(cc::Context *c, uint32_t n, bool load)
+bool builtin_has_effects(cc::Context *c, uint32_t n, bool load)
 {
     if (!n)
         return false;
-    const cc::Node *x = AST_NODE(n);
+    const cc::Node *x = cc::node_at(c, n);
     if (load && (x->flags & cc::AstNodeFlagLvalue) &&
-        ((AST_QUALIFIED_TYPE_QUALIFIERS(x->ty) & cc::AstQualifierVolatile) ||
-         (AST_TYPE(c, x->ty)->flags & cc::AstTypeFlagAtomic)))
+        ((cc::ast_type_qualifiers(x->ty) & cc::AstQualifierVolatile) ||
+         (cc::type_at(c, x->ty)->flags & cc::AstTypeFlagAtomic)))
         return true;
     switch (x->op) {
     case cc::AstNodeNumber:
@@ -383,10 +389,10 @@ CC_PRIVATE bool builtin_has_effects(cc::Context *c, uint32_t n, bool load)
             return true;
         if (x->op == cc::AstNodeCall) {
             uint32_t fn = x->a;
-            while (AST_NODE(fn)->op == cc::AstNodeCast)
-                fn = AST_NODE(fn)->a;
-            if (AST_NODE(fn)->op != cc::AstNodeVariable ||
-                c->syms[AST_NODE(fn)->a].kind != cc::AstSymbolBuiltin)
+            while (cc::node_at(c, fn)->op == cc::AstNodeCast)
+                fn = cc::node_at(c, fn)->a;
+            if (cc::node_at(c, fn)->op != cc::AstNodeVariable ||
+                c->syms[cc::node_at(c, fn)->a].kind != cc::AstSymbolBuiltin)
                 return true;
         }
         for (uint32_t i = 0; i < x->c; i++)
@@ -399,12 +405,12 @@ CC_PRIVATE bool builtin_has_effects(cc::Context *c, uint32_t n, bool load)
     }
 }
 
-CC_PRIVATE uint32_t vector_abs(cc::Context *c, uint32_t arg, uint32_t loc)
+uint32_t vector_abs(cc::Context *c, uint32_t arg, uint32_t loc)
 {
-    cc::AstQualifiedType t = AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(arg)->ty),
-                         et = cc::type_is_vector(c, t) ? AST_TYPE(c, t)->base
+    cc::AstQualifiedType t = cc::ast_type_unqualified(cc::node_at(c, arg)->ty),
+                         et = cc::type_is_vector(c, t) ? cc::type_at(c, t)->base
                                                        : t;
-    int k = AST_TYPE_KIND(c, et);
+    int k = cc::type_kind(c, et);
     if ((!cc::type_is_float(c, et) &&
          (!cc::type_is_integer(c, et) || !cc::type_is_signed(c, et))) ||
         k == cc::AstTypeEnum || k == cc::AstTypeBool) {
@@ -447,8 +453,8 @@ CC_PRIVATE uint32_t vector_abs(cc::Context *c, uint32_t arg, uint32_t loc)
     uint32_t sym = cc::symbol_new(c, cc::AstSymbolVariable, 0, t, loc);
     c->syms[sym].sc = cc::AstStorageAuto;
     uint32_t saved = cc::node_new(c, cc::AstNodeVariable, t, loc);
-    AST_NODE(saved)->a = sym;
-    AST_NODE(saved)->flags = cc::AstNodeFlagLvalue;
+    cc::node_at(c, saved)->a = sym;
+    cc::node_at(c, saved)->flags = cc::AstNodeFlagLvalue;
     uint32_t pre =
         cc::node_new_operands(c, cc::AstNodeAssign, t, loc, saved, arg);
     if (!cc::type_is_vector(c, t))
@@ -459,8 +465,8 @@ CC_PRIVATE uint32_t vector_abs(cc::Context *c, uint32_t arg, uint32_t loc)
     sym = cc::symbol_new(c, cc::AstSymbolVariable, 0, t, loc);
     c->syms[sym].sc = cc::AstStorageAuto;
     uint32_t out = cc::node_new(c, cc::AstNodeVariable, t, loc);
-    AST_NODE(out)->a = sym;
-    AST_NODE(out)->flags = cc::AstNodeFlagLvalue;
+    cc::node_at(c, out)->a = sym;
+    cc::node_at(c, out)->flags = cc::AstNodeFlagLvalue;
     uint32_t result = cc::node_rvalue(c, out);
     for (auto i =
              static_cast<unsigned>(cc::type_size(c, t) / cc::type_size(c, et));
@@ -476,9 +482,8 @@ CC_PRIVATE uint32_t vector_abs(cc::Context *c, uint32_t arg, uint32_t loc)
     return cc::lowering_sequence(c, pre, result);
 }
 
-CC_PRIVATE uint32_t builtin_elementwise_abs_build(cc::Context *c,
-                                                  const cc::Builtin *b,
-                                                  uint32_t loc)
+uint32_t builtin_elementwise_abs_build(cc::Context *c, const cc::Builtin *b,
+                                       uint32_t loc)
 {
     cc::IdList args;
     cc::builtin_arguments_parse(c, &args);
@@ -505,9 +510,9 @@ static uint32_t vector_x86_operator(cc::Context *c, const X86LaneOperation &of,
     /* (32 bytes: one AVX2 instruction or one a half, as the function's
        features say; 64 bytes stay vector operations) */
     const uint64_t size = cc::type_size(c, vt);
-    const cc::AstQualifiedType element = AST_TYPE(c, vt)->base;
+    const cc::AstQualifiedType element = cc::type_at(c, vt)->base;
     const uint64_t lane = cc::type_size(c, element);
-    if (!CC_X86_64(c) || (size != 16 && size != 32) || lane > 2)
+    if (!cc::target_is_x86_64(c) || (size != 16 && size != 32) || lane > 2)
         return 0;
     const char *name = of.unsigned_bytes;
     if (lane == 2)
@@ -532,18 +537,18 @@ static uint32_t vector_x86_operator(cc::Context *c, const X86LaneOperation &of,
  * b ^ ((a ^ b) & (a < b)) with the comparison's -1 / 0 lanes as the mask;
  * both operands are evaluated once (floating-point lanes, whose NaN rules
  * minnum has, and scalars are not done). */
-CC_PRIVATE uint32_t vector_minmax(cc::Context *c, bool max, uint32_t a,
-                                  uint32_t b, uint32_t loc)
+uint32_t vector_minmax(cc::Context *c, bool max, uint32_t a, uint32_t b,
+                       uint32_t loc)
 {
     {
         /* scalars of one integer type: in their own type, unpromoted */
         uint32_t da = cc::conversion_decay(c, a),
                  db = cc::conversion_decay(c, b);
         cc::AstQualifiedType st =
-            AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(da)->ty);
+            cc::ast_type_unqualified(cc::node_at(c, da)->ty);
         if (!cc::type_is_vector(c, st) && cc::type_is_integer(c, st) &&
             cc::type_is_compatible(
-                c, st, AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(db)->ty))) {
+                c, st, cc::ast_type_unqualified(cc::node_at(c, db)->ty))) {
             int what = 0;
             if (max) {
                 what = 1;
@@ -554,11 +559,11 @@ CC_PRIVATE uint32_t vector_minmax(cc::Context *c, bool max, uint32_t a,
         }
     }
     a = cc::node_rvalue(c, a), b = cc::node_rvalue(c, b);
-    cc::AstQualifiedType vt = AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(a)->ty);
+    cc::AstQualifiedType vt = cc::ast_type_unqualified(cc::node_at(c, a)->ty);
     if (!cc::type_is_vector(c, vt) ||
         !cc::type_is_compatible(
-            c, vt, AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(b)->ty)) ||
-        !cc::type_is_integer(c, AST_TYPE(c, vt)->base)) {
+            c, vt, cc::ast_type_unqualified(cc::node_at(c, b)->ty)) ||
+        !cc::type_is_integer(c, cc::type_at(c, vt)->base)) {
         const char *selected = nullptr;
         if (max) {
             selected = "max";
@@ -586,8 +591,8 @@ CC_PRIVATE uint32_t vector_minmax(cc::Context *c, bool max, uint32_t a,
         uint32_t sym = cc::symbol_new(c, cc::AstSymbolVariable, 0, vt, loc);
         c->syms[sym].sc = cc::AstStorageAuto;
         saved[i] = cc::node_new(c, cc::AstNodeVariable, vt, loc);
-        AST_NODE(saved[i])->a = sym;
-        AST_NODE(saved[i])->flags = cc::AstNodeFlagLvalue;
+        cc::node_at(c, saved[i])->a = sym;
+        cc::node_at(c, saved[i])->flags = cc::AstNodeFlagLvalue;
         pre[i] = cc::node_new_operands(c, cc::AstNodeAssign, vt, loc, saved[i],
                                        values[i]);
     }
@@ -606,39 +611,38 @@ CC_PRIVATE uint32_t vector_minmax(cc::Context *c, bool max, uint32_t a,
 
 /* __builtin_reduce_{add,max,min,and,or,xor}(v): horizontal reduction across
  * the lanes of an integer vector, op = 0..5. */
-CC_PRIVATE uint32_t vector_reduce(cc::Context *c, int op, uint32_t arg,
-                                  uint32_t loc)
+uint32_t vector_reduce(cc::Context *c, int op, uint32_t arg, uint32_t loc)
 {
     arg = cc::node_rvalue(c, arg);
-    cc::AstQualifiedType vt = AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(arg)->ty);
+    cc::AstQualifiedType vt = cc::ast_type_unqualified(cc::node_at(c, arg)->ty);
     if (!cc::type_is_vector(c, vt) ||
-        !cc::type_is_integer(c, AST_TYPE(c, vt)->base))
+        !cc::type_is_integer(c, cc::type_at(c, vt)->base))
         return cc::node_error_new(c, loc);
-    cc::AstQualifiedType et = AST_TYPE(c, vt)->base;
-    uint32_t n = AST_TYPE(c, vt)->n;
+    cc::AstQualifiedType et = cc::type_at(c, vt)->base;
+    uint32_t n = cc::type_at(c, vt)->n;
     uint32_t sym = cc::symbol_new(c, cc::AstSymbolVariable, 0, vt, loc);
     c->syms[sym].sc = cc::AstStorageAuto;
     uint32_t saved = cc::node_new(c, cc::AstNodeVariable, vt, loc);
-    AST_NODE(saved)->a = sym;
-    AST_NODE(saved)->flags = cc::AstNodeFlagLvalue;
+    cc::node_at(c, saved)->a = sym;
+    cc::node_at(c, saved)->flags = cc::AstNodeFlagLvalue;
     uint32_t seq =
         cc::node_new_operands(c, cc::AstNodeAssign, vt, loc, saved, arg);
     uint32_t acc_sym = cc::symbol_new(c, cc::AstSymbolVariable, 0, et, loc);
     c->syms[acc_sym].sc = cc::AstStorageAuto;
     uint32_t acc = cc::node_new(c, cc::AstNodeVariable, et, loc);
-    AST_NODE(acc)->a = acc_sym;
-    AST_NODE(acc)->flags = cc::AstNodeFlagLvalue;
+    cc::node_at(c, acc)->a = acc_sym;
+    cc::node_at(c, acc)->flags = cc::AstNodeFlagLvalue;
     for (uint32_t i = 0; i < n; i++) {
         uint32_t idx =
             cc::node_integer_new(c, i, cc::type_basic(cc::AstTypeInt), loc);
         uint32_t lane =
             cc::node_new_operands(c, cc::AstNodeIndex, et, loc, saved, idx);
-        AST_NODE(lane)->flags = cc::AstNodeFlagLvalue;
+        cc::node_at(c, lane)->flags = cc::AstNodeFlagLvalue;
         /* (the vector's type, as a subscript has it: a vector of bool's
            lanes are bits) */
-        AST_NODE(lane)->c = vt;
+        cc::node_at(c, lane)->c = vt;
         if (cc::type_is_bool_vector(c, vt))
-            AST_NODE(lane)->aux = 1;
+            cc::node_at(c, lane)->aux = 1;
         uint32_t val = cc::node_rvalue(c, lane);
         uint32_t next = val;
         if (i > 0) {
@@ -674,9 +678,8 @@ CC_PRIVATE uint32_t vector_reduce(cc::Context *c, int op, uint32_t arg,
     return cc::lowering_sequence(c, seq, cc::node_rvalue(c, acc));
 }
 
-CC_PRIVATE uint32_t builtin_elementwise_minmax_build(cc::Context *c,
-                                                     const cc::Builtin *b,
-                                                     uint32_t loc)
+uint32_t builtin_elementwise_minmax_build(cc::Context *c, const cc::Builtin *b,
+                                          uint32_t loc)
 {
     cc::IdList args;
     cc::builtin_arguments_parse(c, &args);
@@ -684,13 +687,13 @@ CC_PRIVATE uint32_t builtin_elementwise_minmax_build(cc::Context *c,
         cc::builtin_arity_check(c, loc, 2, &args);
         return cc::node_error_new(c, loc);
     }
-    if (CC_X86_64(c) && (b->id == cc::CcBuiltinElementwiseMin ||
-                         b->id == cc::CcBuiltinElementwiseMax)) {
+    if (cc::target_is_x86_64(c) && (b->id == cc::CcBuiltinElementwiseMin ||
+                                    b->id == cc::CcBuiltinElementwiseMax)) {
         uint32_t values[2] = {cc::conversion_decay(c, args[0]),
                               cc::conversion_decay(c, args[1])};
-        cc::AstQualifiedType t = AST_NODE(values[0])->ty;
+        cc::AstQualifiedType t = cc::node_at(c, values[0])->ty;
         if (cc::type_is_vector(c, t))
-            t = AST_TYPE(c, t)->base;
+            t = cc::type_at(c, t)->base;
         if (!cc::type_is_integer(c, t))
             return cc::lane_generic_build(c, b->name, values, 2, loc);
     }
@@ -708,15 +711,15 @@ CC_PRIVATE uint32_t builtin_elementwise_minmax_build(cc::Context *c,
 
 /* WebAssembly's instruction for lanes of 8 or 16 bits of the 16-byte vectors
    `values`: the row of wasm_builtins that begins with `name`; 0: none */
-CC_PRIVATE uint32_t vector_wasm_operator(cc::Context *c, const char *name,
-                                         const uint32_t *values, uint32_t n,
-                                         cc::AstQualifiedType vt, uint32_t loc)
+uint32_t vector_wasm_operator(cc::Context *c, const char *name,
+                              const uint32_t *values, uint32_t n,
+                              cc::AstQualifiedType vt, uint32_t loc)
 {
     if (!pp::target_is_wasm(c->o->target) ||
         !(c->o->wasm_features & ::wasm::FeatureSimd128) ||
         cc::type_size(c, vt) != 16)
         return 0;
-    const cc::AstQualifiedType element = AST_TYPE(c, vt)->base;
+    const cc::AstQualifiedType element = cc::type_at(c, vt)->base;
     const char *shape = "i8x16";
     if (cc::type_size(c, element) == 2)
         shape = "i16x8";
@@ -750,8 +753,8 @@ static uint32_t vector_hold(cc::Context *c, uint32_t value,
     uint32_t sym = cc::symbol_new(c, cc::AstSymbolVariable, 0, t, loc);
     c->syms[sym].sc = cc::AstStorageAuto;
     uint32_t var = cc::node_new(c, cc::AstNodeVariable, t, loc);
-    AST_NODE(var)->a = sym;
-    AST_NODE(var)->flags = cc::AstNodeFlagLvalue;
+    cc::node_at(c, var)->a = sym;
+    cc::node_at(c, var)->flags = cc::AstNodeFlagLvalue;
     uint32_t assign =
         cc::node_new_operands(c, cc::AstNodeAssign, t, loc, var, value);
     if (*pre) {
@@ -787,23 +790,23 @@ static uint32_t vector_pick(cc::Context *c, cc::AstQualifiedType rt, uint32_t a,
 static uint32_t vector_widen_half_build(cc::Context *c, cc::AstQualifiedType rt,
                                         uint32_t node, uint32_t loc)
 {
-    const struct cc::Node *x = AST_NODE(node);
+    const struct cc::Node *x = cc::node_at(c, node);
 
-    if (!CC_X86_64(c) || x->op != cc::AstNodeBuiltin ||
+    if (!cc::target_is_x86_64(c) || x->op != cc::AstNodeBuiltin ||
         x->aux != cc::CcBuiltinShufflevector || x->c < 2)
         return 0;
     uint32_t first = c->lists[x->b];
     uint32_t second = c->lists[x->b + 1];
     uint32_t lanes = x->c - 2;
     cc::AstQualifiedType from =
-        AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(first)->ty);
+        cc::ast_type_unqualified(cc::node_at(c, first)->ty);
 
     if (!cc::type_is_vector(c, from) || !cc::type_is_vector(c, rt) ||
         cc::type_size(c, from) != 16 || cc::type_size(c, rt) != 16 ||
         cc::expression_has_side_effects(c, second))
         return 0;
-    cc::AstQualifiedType narrow = AST_TYPE(c, from)->base;
-    cc::AstQualifiedType wide = AST_TYPE(c, rt)->base;
+    cc::AstQualifiedType narrow = cc::type_at(c, from)->base;
+    cc::AstQualifiedType wide = cc::type_at(c, rt)->base;
     auto width = static_cast<uint32_t>(cc::type_size(c, narrow));
 
     if (!cc::type_is_integer(c, narrow) || !cc::type_is_integer(c, wide) ||
@@ -861,7 +864,7 @@ static uint32_t vector_widen_half_build(cc::Context *c, cc::AstQualifiedType rt,
 static uint32_t scalar_elementwise(cc::Context *c, int what, uint32_t a,
                                    uint32_t b, uint32_t loc)
 {
-    cc::AstQualifiedType et = AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(a)->ty);
+    cc::AstQualifiedType et = cc::ast_type_unqualified(cc::node_at(c, a)->ty);
     int bits = static_cast<int>(cc::type_size(c, et)) * 8;
     uint32_t pre = 0;
     uint32_t x = cc::vector_hold(c, a, et, &pre, loc);
@@ -930,18 +933,18 @@ static uint32_t scalar_elementwise(cc::Context *c, int what, uint32_t a,
  * type: the result clamped to the element's range, by vector operations
  * only.  Unsigned: a + b | (r < a), a - b & (a >= b); signed: the lanes
  * whose sign overflowed take INT_MAX or INT_MIN by a's sign. */
-CC_PRIVATE uint32_t vector_saturate(cc::Context *c, bool sub, uint32_t a,
-                                    uint32_t b, uint32_t loc)
+uint32_t vector_saturate(cc::Context *c, bool sub, uint32_t a, uint32_t b,
+                         uint32_t loc)
 {
     {
         /* scalars of one integer type: in their own type, unpromoted */
         uint32_t da = cc::conversion_decay(c, a),
                  db = cc::conversion_decay(c, b);
         cc::AstQualifiedType st =
-            AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(da)->ty);
+            cc::ast_type_unqualified(cc::node_at(c, da)->ty);
         if (!cc::type_is_vector(c, st) && cc::type_is_integer(c, st) &&
             cc::type_is_compatible(
-                c, st, AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(db)->ty))) {
+                c, st, cc::ast_type_unqualified(cc::node_at(c, db)->ty))) {
             int what = 0;
             if (sub) {
                 what = 3;
@@ -952,11 +955,11 @@ CC_PRIVATE uint32_t vector_saturate(cc::Context *c, bool sub, uint32_t a,
         }
     }
     a = cc::node_rvalue(c, a), b = cc::node_rvalue(c, b);
-    cc::AstQualifiedType vt = AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(a)->ty);
+    cc::AstQualifiedType vt = cc::ast_type_unqualified(cc::node_at(c, a)->ty);
     if (!cc::type_is_vector(c, vt) ||
         !cc::type_is_compatible(
-            c, vt, AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(b)->ty)) ||
-        !cc::type_is_integer(c, AST_TYPE(c, vt)->base)) {
+            c, vt, cc::ast_type_unqualified(cc::node_at(c, b)->ty)) ||
+        !cc::type_is_integer(c, cc::type_at(c, vt)->base)) {
         const char *selected = nullptr;
         if (sub) {
             selected = "sub";
@@ -969,7 +972,7 @@ CC_PRIVATE uint32_t vector_saturate(cc::Context *c, bool sub, uint32_t a,
                          selected);
         return cc::node_error_new(c, loc);
     }
-    cc::AstQualifiedType et = AST_TYPE(c, vt)->base;
+    cc::AstQualifiedType et = cc::type_at(c, vt)->base;
     int bits = static_cast<int>(cc::type_size(c, et)) * 8;
     const char *wasm = " add_sat_";
     if (sub)
@@ -1073,10 +1076,9 @@ static bool x86_constant(cc::Context *c, uint32_t n, const char *name,
 /* the SSE2 builtins that are shuffles, shifts and conversions: ordinary
  * vector operations (a shuffle, a shift by a splat, a converted vector), so
  * that code generation picks the instructions; true when name is one */
-CC_PRIVATE bool builtin_x86_sse2_build(cc::Context *c, const char *name,
-                                       cc::IdList *args,
-                                       cc::AstQualifiedType rt, uint32_t loc,
-                                       uint32_t *out)
+bool builtin_x86_sse2_build(cc::Context *c, const char *name, cc::IdList *args,
+                            cc::AstQualifiedType rt, uint32_t loc,
+                            uint32_t *out)
 {
     cc::AstQualifiedType bytes =
         cc::type_vector(c, cc::type_basic(cc::AstTypeChar), 16);
@@ -1136,8 +1138,8 @@ CC_PRIVATE bool builtin_x86_sse2_build(cc::Context *c, const char *name,
         uint32_t sym = cc::symbol_new(c, cc::AstSymbolVariable, 0, rt, loc);
         c->syms[sym].sc = cc::AstStorageAuto;
         uint32_t var = cc::node_new(c, cc::AstNodeVariable, rt, loc);
-        AST_NODE(var)->a = sym;
-        AST_NODE(var)->flags = cc::AstNodeFlagLvalue;
+        cc::node_at(c, var)->a = sym;
+        cc::node_at(c, var)->flags = cc::AstNodeFlagLvalue;
         *out = cc::node_rvalue(c, var);
         return true;
     }
@@ -1250,8 +1252,8 @@ CC_PRIVATE bool builtin_x86_sse2_build(cc::Context *c, const char *name,
         }
         uint32_t index = (*args)[selected];
         cc::AstQualifiedType vt =
-            AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE((*args)[0])->ty);
-        cc::AstQualifiedType et = AST_TYPE(c, vt)->base;
+            cc::ast_type_unqualified(cc::node_at(c, (*args)[0])->ty);
+        cc::AstQualifiedType et = cc::type_at(c, vt)->base;
         /* clang takes the lane modulo the lanes' number */
         if (args->size() != (set ? 3u : 2u) ||
             !cc::x86_constant(c, index, name, loc, &imm)) {
@@ -1291,12 +1293,12 @@ CC_PRIVATE bool builtin_x86_sse2_build(cc::Context *c, const char *name,
         }
         bool left = name[2] == 'l', arithmetic = name[3] == 'a';
         cc::AstQualifiedType vt =
-            AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE((*args)[0])->ty);
-        cc::AstQualifiedType et = AST_TYPE(c, vt)->base;
+            cc::ast_type_unqualified(cc::node_at(c, (*args)[0])->ty);
+        cc::AstQualifiedType et = cc::type_at(c, vt)->base;
         cc::AstQualifiedType work = vt;
         if (!arithmetic)
             work = cc::type_vector(c, cc::type_unsigned(c, et), 16);
-        cc::AstQualifiedType wet = AST_TYPE(c, work)->base;
+        cc::AstQualifiedType wet = cc::type_at(c, work)->base;
         int bits = static_cast<int>(cc::type_size(c, et)) * 8;
         int op = 0;
         if (left) {
@@ -1358,3 +1360,5 @@ CC_PRIVATE bool builtin_x86_sse2_build(cc::Context *c, const char *name,
 }
 
 } // namespace cc
+
+} // extern "C++"

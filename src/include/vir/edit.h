@@ -45,7 +45,7 @@ class Editor
   public:
     vir::Function *f;
     uint32_t *map; /* value -> the value that replaces it (itself if none) */
-    uint32_t open = VIR_BLOCK_NONE; /* the block being appended to, if any */
+    uint32_t open = vir::BLOCK_NONE; /* the block being appended to, if any */
     uint32_t changes = 0; /* instructions copied, inserted or replaced */
     /* a limit was reached: editor_finish leaves f as canon cannot run */
     bool failed = false;

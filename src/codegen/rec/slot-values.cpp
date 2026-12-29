@@ -2,12 +2,20 @@
  * Instruction mutation, register versions and control-flow discovery belong
  * to the target. This kernel allocates only reusable per-cell state.
  */
-#include "../codegen-internal.h"
-#include "common/fail.h"
+module;
+
+#include <stdint.h>
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
-VPRIV bool record_slot_values_begin(RecordSlotValues *s, uint32_t cells)
+bool record_slot_values_begin(RecordSlotValues *s, uint32_t cells)
 {
     if (!cells || cells > UINT32_MAX / 2)
         return false;
@@ -15,8 +23,8 @@ VPRIV bool record_slot_values_begin(RecordSlotValues *s, uint32_t cells)
     return true;
 }
 
-VPRIV RecordSlotValue *record_slot_value_get(RecordSlotValues *s, uint32_t cell,
-                                             uint32_t gen, bool load)
+RecordSlotValue *record_slot_value_get(RecordSlotValues *s, uint32_t cell,
+                                       uint32_t gen, bool load)
 {
     RecordSlotValue *a = &s->values[cell];
 
@@ -28,18 +36,16 @@ VPRIV RecordSlotValue *record_slot_value_get(RecordSlotValues *s, uint32_t cell,
     return a;
 }
 
-VPRIV bool record_slot_value_is_available(const RecordSlotValue *a,
-                                          uint32_t version, uint32_t memory,
-                                          bool escaped)
+bool record_slot_value_is_available(const RecordSlotValue *a, uint32_t version,
+                                    uint32_t memory, bool escaped)
 {
     return a->value != RECORD_SLOT_NO_VALUE && a->version == version &&
            (!escaped || a->memory == memory);
 }
 
-VPRIV uint32_t record_slot_value_note(RecordSlotValue *a, bool load,
-                                      bool escaped, uint32_t value,
-                                      uint32_t version, uint32_t memory,
-                                      uint32_t pos)
+uint32_t record_slot_value_note(RecordSlotValue *a, bool load, bool escaped,
+                                uint32_t value, uint32_t version,
+                                uint32_t memory, uint32_t pos)
 {
     uint32_t overwritten = RECORD_SLOT_NO_STORE;
 
@@ -61,9 +67,11 @@ VPRIV uint32_t record_slot_value_note(RecordSlotValue *a, bool load,
     return overwritten;
 }
 
-VPRIV bool record_slot_value_is_dead(const RecordSlotValues *s, uint32_t cell,
-                                     bool escaped)
+bool record_slot_value_is_dead(const RecordSlotValues *s, uint32_t cell,
+                               bool escaped)
 {
     return !escaped && !s->values[cell].loads;
 }
 } // namespace codegen
+
+} // extern "C++"

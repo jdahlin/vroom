@@ -3,9 +3,18 @@
  * alignment (evaluator.h): what the object pointed into is declared to have,
  * and no more.
  */
+module;
+
 #include <algorithm>
 #include <bit>
-#include "evaluator.h"
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -161,3 +170,5 @@ Evaluated Evaluator::assumed_aligned(Expression call)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

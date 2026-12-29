@@ -1,10 +1,18 @@
 /* vcc code generator: object backend: records -> machine code */
-#include "common/format.h"
-#include "common/indexed-table.h"
+module;
+
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 #include "common/literal.h"
-#include "../../../codegen/codegen-internal.h"
-#include "common/span.h"
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -610,7 +618,7 @@ static unsigned a64_encode_record(const A64Record *i, uint32_t *w,
 }
 
 /* an upper bound on the words record i takes (inline asm: unknown, a lot) */
-VPRIV uint32_t a64_record_word_count(const A64Record *i)
+uint32_t a64_record_word_count(const A64Record *i)
 {
     std::array<uint32_t, 16> w;
     CodegenCommitFixup f{};
@@ -703,8 +711,8 @@ a64_commit_label_state(CodegenCommitContext *context, uint32_t l)
 }
 
 /* label-relative ranges, in words: b.cond/cbz/cbnz imm19, adr 21 bits of bytes, b imm26 */
-constexpr auto A64_BRANCH_IMMEDIATE19_MAX = (1 << 18) - 1;
-constexpr auto A64_BRANCH_IMMEDIATE19_MIN = -(1 << 18);
+static constexpr auto A64_BRANCH_IMMEDIATE19_MAX = (1 << 18) - 1;
+static constexpr auto A64_BRANCH_IMMEDIATE19_MIN = -(1 << 18);
 
 /* the branch record i at (frag, off, p) to placed label L */
 static bool a64_commit_branch(CodegenCommitContext *context, uint32_t fid,
@@ -845,8 +853,8 @@ static uint32_t a64_commit_relax(common::VspanRange<const A64Record> in,
     return nl;
 }
 
-VPRIV int a64_function_commit(CodegenCommitContext *context,
-                              const CodegenCodeHeader *h)
+int a64_function_commit(CodegenCommitContext *context,
+                        const CodegenCodeHeader *h)
 {
     const auto *in = reinterpret_cast<const A64Record *>(h + 1);
     const char *raw = reinterpret_cast<const char *>(in + h->record_count);
@@ -1099,3 +1107,5 @@ VPRIV int a64_function_commit(CodegenCommitContext *context,
     return 0;
 }
 } // namespace codegen
+
+} // extern "C++"

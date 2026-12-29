@@ -9,7 +9,6 @@
 #ifndef VCC_CODEGEN_WALK_DIVISION_SIGNED_POWER_OF_TWO_H
 #define VCC_CODEGEN_WALK_DIVISION_SIGNED_POWER_OF_TWO_H
 
-#include "common/literal.h"
 namespace codegen
 {
 

@@ -22,7 +22,15 @@
  * __try, __finally and __leave are keywords; __except is an identifier
  * that only this production reads as one.
  */
-#include "../../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -75,3 +83,5 @@ NodeIndex Parser::microsoft_seh_leave_statement()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

@@ -20,7 +20,6 @@ jobs:
       matrix:
         include:
           - { name: macos26-arm64-clang23,     preset: macos }
-          - { name: macos26-arm64-apple-clang, preset: apple-clang }
     steps:
       - uses: actions/checkout@v7
       - run: .github/ci/setup-macos.sh

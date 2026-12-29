@@ -129,8 +129,7 @@ bool Merger::pays(const Pending *run, uint32_t n, uint32_t size) const
     if (size == 16 && no_vectors)
         return false;
     if (aligned_accesses &&
-        uint32_t{1} << VIR_INSN_FLAG_ALIGN_LOG2(f->insns[run[0].insn].flags) <
-            size)
+        uint32_t{1} << vir::insn_align_log2(f->insns[run[0].insn].flags) < size)
         return false;
     if (!run[0].is_constant) {
         /* (one that a loop stores each round is a vector in front of it: hoist-loop-values) */
@@ -446,9 +445,8 @@ void copied_whole(vir::Editor &ed, uint32_t at)
         {.op = vir::Op::Load,
          .type = type,
          .flags = static_cast<uint16_t>(
-             3u |
-             static_cast<uint32_t>(VIR_INSN_FLAG_SOURCE_ALIGN_LOG2(in.flags))
-                 << 4),
+             3u | static_cast<uint32_t>(vir::insn_source_align_log2(in.flags))
+                      << 4),
          .a = ed.resolve(in.b)},
         at);
     ed.insert({.op = vir::Op::Store,
@@ -465,7 +463,7 @@ const uint8_t *narrowest_loads(const vir::Function *f)
     thread_local uint8_t *narrowest;
     if (!narrowest)
         narrowest = static_cast<uint8_t *>(
-            port::vreserve(VIR_MAX_SLOT, "vir: merge-stores' loads"));
+            port::vreserve(vir::MAX_SLOT, "vir: merge-stores' loads"));
     for (uint32_t s = 0; s < f->slot_count; s++)
         narrowest[s] = UINT8_MAX;
     for (uint32_t b = 0; b < f->block_count; b++) {
@@ -497,7 +495,7 @@ bool stores_merge(vir::Function *f, vir::PassContext *ctx, bool only_private)
         merger = static_cast<Merger *>(
             port::vreserve(sizeof(Merger), "vir: merge-stores"));
         escaped = static_cast<uint8_t *>(
-            port::vreserve(VIR_MAX_SLOT, "vir: merge-stores' slots"));
+            port::vreserve(vir::MAX_SLOT, "vir: merge-stores' slots"));
     }
     if (!vir::cfg_build(f))
         return false;

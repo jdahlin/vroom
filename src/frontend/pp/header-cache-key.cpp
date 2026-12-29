@@ -1,11 +1,22 @@
 /* vcc preprocessor: header cache: option signatures, the key table and the #pragma once set */
-#include "common/hash.h"
-#include "port/sync.h"
-#include <array>
-#include "common/hash-table.h"
-#include "pp-internal.h"
+module;
 
-constexpr auto PP_HEADER_CACHE_KEY_TABLE_BITS = 16;
+#include <array>
+#include <atomic>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "port/sync.h"
+
+module pp;
+
+import :internal;
+
+extern "C++" {
+
+static constexpr auto PP_HEADER_CACHE_KEY_TABLE_BITS = 16;
 
 namespace pp
 {
@@ -78,8 +89,8 @@ static bool signature_append(char *b, size_t *n, const char *text)
 }
 
 /* base signature into *sig, prefix ids into psig[0..ndirs]; false if too long */
-VPRIV bool header_cache_signatures_get(const pp::Opts *o, uint32_t *sig,
-                                       uint32_t *psig)
+bool header_cache_signatures_get(const pp::Opts *o, uint32_t *sig,
+                                 uint32_t *psig)
 {
     char *b = static_cast<char *>(malloc(signature_capacity));
     if (!b)
@@ -118,10 +129,10 @@ VPRIV bool header_cache_signatures_get(const pp::Opts *o, uint32_t *sig,
     return ok && *sig != PP_HEADER_CACHE_NONE;
 }
 
-VPRIV pp::HeaderCacheKey *header_cache_key_get(uint32_t sig, const lex::File *f,
-                                               int32_t sdir, uint32_t nfile,
-                                               const char *spath, uint8_t sys,
-                                               bool make)
+pp::HeaderCacheKey *header_cache_key_get(uint32_t sig, const lex::File *f,
+                                         int32_t sdir, uint32_t nfile,
+                                         const char *spath, uint8_t sys,
+                                         bool make)
 {
     size_t sl = strlen(spath);
     uint64_t h = common::hash_combine(
@@ -158,7 +169,7 @@ VPRIV pp::HeaderCacheKey *header_cache_key_get(uint32_t sig, const lex::File *f,
         });
 }
 
-VPRIV int once_file_find(const pp::Context *p, const lex::File *f)
+int once_file_find(const pp::Context *p, const lex::File *f)
 {
     /* the same file by any path (symlink, hard link, a/../a): clang's FileEntry */
     for (uint32_t i = 0; i < p->once_files.size(); i++)
@@ -169,9 +180,11 @@ VPRIV int once_file_find(const pp::Context *p, const lex::File *f)
     return -1;
 }
 
-VPRIV void once_file_add(pp::Context *p, const lex::File *f)
+void once_file_add(pp::Context *p, const lex::File *f)
 {
     p->once_files.push_back(f);
 }
 
 } // namespace pp
+
+} // extern "C++"

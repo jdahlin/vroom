@@ -3,7 +3,18 @@
    types the behavior is undefined": the alias tags of loads and stores
    (SPEC-vir.md 7.2), by which a store of one type does not write what a load
    of another reads */
-#include "lowering.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :model;
+import :context;
+import :lower;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -96,3 +107,5 @@ AliasTag Lowering::alias_tag(Expression glvalue) const
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

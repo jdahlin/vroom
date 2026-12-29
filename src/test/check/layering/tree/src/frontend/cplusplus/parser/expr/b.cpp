@@ -1,4 +1,4 @@
-#include "../../cplusplus-internal.h"
+#include "../../internal.cppm"
 #include "../../lexer/tokens.inc"
   #  include "../../sema2/model/type.h"
 #include "../../sema2/sema2.h"

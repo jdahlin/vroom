@@ -1,7 +1,16 @@
 /*
  * main-function.cpp: [basic.start.main] main function.
  */
-#include "main-function.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_basic;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -82,3 +91,5 @@ Checked MainFunction::check_parameters(Location at, ParameterList parameters)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

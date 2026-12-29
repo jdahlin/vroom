@@ -15,8 +15,8 @@
 namespace common
 {
 
-static inline uint32_t utf8_decode(const unsigned char *bytes,
-                                   uint32_t available, uint32_t *code_point)
+inline uint32_t utf8_decode(const unsigned char *bytes, uint32_t available,
+                            uint32_t *code_point)
 {
     unsigned char b = bytes[0];
     uint32_t length = 0, value = 0;

@@ -7,8 +7,6 @@
 #pragma once
 
 #include "builtin-code.h"
-#include "codegen/lane-operations.h"
-#include "codegen/x86-stencil.h"
 #include "lowering.h"
 
 namespace cplusplus::sema2

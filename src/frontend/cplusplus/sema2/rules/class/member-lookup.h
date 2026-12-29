@@ -7,14 +7,8 @@
  */
 #pragma once
 
-#include "../../context/context.h"
-#include "../../syntax/syntax.h"
-#include "../../model/index-set.h"
-
 namespace cplusplus::sema2
 {
-
-class NameLookup;
 
 /* [class.member.lookup]/3: the declaration set of a lookup in a class, and
    the class of the subobjects it was found in (none when empty); `shared`:

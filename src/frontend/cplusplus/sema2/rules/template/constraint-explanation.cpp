@@ -6,15 +6,25 @@
  * Nothing is kept while constraints are checked: the one that failed is
  * checked again here, a step at a time.
  */
-#include "../basic/written-type.h"
-#include "../class/access.h"
-#include "../expression/expressions.h"
-#include "../initialization/initialization.h"
-#include "../overload/overloaded-address.h"
-#include "../../context/expression-printer.h"
-#include "../../context/specializations.h"
-#include "constraint-order.h"
-#include "templates.h"
+module;
+
+#include <string_view>
+#include <stdint.h>
+#include <stddef.h>
+#include <string.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_basic;
+import :rules_class;
+import :rules_expression;
+import :rules_initialization;
+import :rules_overload;
+import :context;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -270,3 +280,4 @@ void Substitution::explain_requirement(Expression pattern,
 }
 
 } // namespace cplusplus::sema2
+} // extern "C++"

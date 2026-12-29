@@ -6,10 +6,6 @@
  */
 #pragma once
 
-#include "../../context/context.h"
-#include "../../model/expression.h"
-#include "../expression/comparison-category.h"
-
 namespace cplusplus::sema2
 {
 

@@ -2,10 +2,21 @@
  * big-integers.cpp: BigIntegerLowering's values, arithmetic and conversions.
  * The builtins are big-integer-builtins.cpp's.
  */
-#include "big-integers.h"
-#include "complex.h"
+module;
 
+#include <algorithm>
 #include <array>
+#include <stdint.h>
+#include <stddef.h>
+#include <string.h>
+
+module cplusplus;
+
+import :internal;
+import :lower;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -19,7 +30,7 @@ using codegen::gen::Value;
 /* ---- a loop over words ---- */
 
 /* (of 512 bits) */
-constexpr uint32_t unrolled_words = 8;
+static constexpr uint32_t unrolled_words = 8;
 
 WordLoop::WordLoop(FunctionBuilder &b, uint32_t count, Order order)
     : b(b), count(count), order(order), unrolled(count <= unrolled_words)
@@ -736,3 +747,4 @@ bool BigIntegerLowering::initialize(Expression e, Value at)
 }
 
 } // namespace cplusplus::sema2
+} // extern "C++"

@@ -6,13 +6,17 @@
  * vir-build's fields_of and argument passing (layout.cpp, calls.cpp,
  * function-body.cpp).
  */
-#include "common/bytes.h"
-#include "lowering.h"
-#include "vectors.h"
-#include "../model/class.h"
-#include "complex.h"
+module;
 
-#include <algorithm>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :lower;
+import :model;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -769,3 +773,5 @@ void Lowering::initialize_unextended(Expression initializer, Value at,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -2,11 +2,20 @@
  * microsoft-arguments.cpp: template arguments in Microsoft's decorated
  * names ([msvc.template], microsoft-mangling.h).
  */
-#include "microsoft-mangling.h"
-#include "object-elements.h"
+module;
 
-#include "common/softfloat.h"
-#include "frontend/cplusplus/print.h"
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include <string_view>
+
+module cplusplus;
+
+import :internal;
+import :lower;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -410,3 +419,5 @@ void MicrosoftMangler::parameter_object(Variable object)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

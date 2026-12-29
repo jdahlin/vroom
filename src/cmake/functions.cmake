@@ -17,6 +17,67 @@ function(vcc_objects name)
   add_dependencies(${name} builtin-registrations)
 endfunction()
 
+# GCC 15 fails internally on glibc's inline functions of _FORTIFY_SOURCE, a default of some distributions, when a
+# module gives them, and on some of its own modules unless it reads them whole ("Bad file data").  It also warns of the
+# [[nodiscard]] of a class template whose specialization two partitions made.
+function(vcc_cxx_module_flags group)
+  if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    target_compile_options(${group} PRIVATE -U_FORTIFY_SOURCE -fno-module-lazy -Wno-attributes)
+  endif()
+endfunction()
+
+# FILES, the interface unit of a C++ module and its partitions, are compiled in the target `group`
+function(vcc_cxx_module_files group)
+  list(TRANSFORM ARGN PREPEND "${SRC}/" OUTPUT_VARIABLE files)
+  target_sources(${group} PUBLIC FILE_SET CXX_MODULES BASE_DIRS "${SRC}" FILES ${files})
+  # (an #include <...> after the module-declaration, in a header, was read before it already)
+  if(vcc_clang)
+    target_compile_options(${group} PRIVATE -Wno-include-angled-in-module-purview)
+  elseif(MSVC)
+    target_compile_options(${group} PRIVATE /wd5244)
+  endif()
+  vcc_cxx_module_flags(${group})
+  # (no ccache: a hit would not write the module file)
+  set_target_properties(${group} PROPERTIES CXX_STANDARD 23 CXX_SCAN_FOR_MODULES ON CXX_COMPILER_LAUNCHER "")
+endfunction()
+
+# A C++ module (doc/PLAN-modules.md, MO7): NAME_interface, the objects of NAME_interface_SRC: DIR/NAME.cppm, the
+# interface unit, and DIR/PARTITION.cppm.  The object groups USERS import it; a tool with one of those has
+# NAME_interface among its OBJECTS.
+function(vcc_cxx_module name)
+  cmake_parse_arguments(PARSE_ARGV 1 A "" "" "USERS")
+  vcc_objects(${name}_interface)
+  vcc_cxx_module_files(${name}_interface ${${name}_interface_SRC})
+  vcc_cxx_module_users(${name} ${A_USERS})
+endfunction()
+
+# The object groups ARGN import the module NAME.  Only such groups are scanned.  ccache does not hash module files by
+# itself, a changed interface would be a hit: it is told of clang's, and other compilers' importers go without it.
+function(vcc_cxx_module_users name)
+  set(written "")
+  foreach(file IN LISTS ${name}_interface_SRC)
+    get_filename_component(unit "${file}" NAME_WE)
+    if(NOT unit STREQUAL name)
+      set(unit "${name}-${unit}")
+    endif()
+    list(APPEND written "CMakeFiles/${name}_interface.dir/${unit}.pcm")
+  endforeach()
+  foreach(user IN LISTS ARGN)
+    target_link_libraries(${user} PRIVATE ${name}_interface)
+    vcc_cxx_module_flags(${user})
+    set_target_properties(${user} PROPERTIES CXX_STANDARD 23 CXX_SCAN_FOR_MODULES ON)
+    if(vcc_clang AND CMAKE_CXX_COMPILER_LAUNCHER)
+      set_property(TARGET ${user} APPEND PROPERTY VCC_MODULE_FILES ${written})
+      get_target_property(read ${user} VCC_MODULE_FILES)
+      list(JOIN read ":" read)
+      set_target_properties(${user} PROPERTIES CXX_COMPILER_LAUNCHER
+        "${CMAKE_COMMAND};-E;env;CCACHE_EXTRAFILES=${read};${CMAKE_CXX_COMPILER_LAUNCHER}")
+    else()
+      set_target_properties(${user} PROPERTIES CXX_COMPILER_LAUNCHER "")
+    endif()
+  endforeach()
+endfunction()
+
 # A tool linked with the C driver (vcc links no C++ library)
 function(vcc_tool name)
   cmake_parse_arguments(PARSE_ARGV 1 A "HOST_LIBS" "OUTPUT_NAME" "OBJECTS;LINK_FLAGS")

@@ -9,6 +9,7 @@
 //   msvc-refused        what Microsoft's ABI does in another way and is not made yet is an error (msvc-refused.cpp)
 //   msvc-one-symbol     ... and what is made defines each symbol once (msvc-one-symbol.cpp)
 //   msvc-initializers    the run-time library runs initializers in the order of the definitions (msvc-initializers.cpp)
+//   msvc-modules        a module's names are plain, its classes' tables in each unit that uses them (../modules/classes)
 //   msvc-sdk-forms      what Microsoft's headers are written with, by cl's names (msvc-sdk-forms.cpp)
 //   macho-sections      a Mach-O object's sections lie in the file as they do in memory
 //   macho-atoms         ... its symbols are atoms: a branch between two is a relocation, `used` and absolute symbols
@@ -332,6 +333,32 @@ char *msvc_initializers_judge()
     return nullptr;
 }
 
+/* [impl.clang]: a module's entities have their plain symbols, and its unit
+   registers its own initialization; the tables of a class of it are defined,
+   one of them kept, in every unit that uses them */
+char *msvc_modules_judge()
+{
+    const char *triple = "--target=x86_64-pc-windows-msvc";
+    char *file = text_format("%s/shapes.pcm", target.scratch);
+    Run unit = vxx_run({triple, "-std=c++20", "-fno-exceptions", "-S", "-o",
+                        "-", text_format("-fmodule-output=%s", file)},
+                       "src/test/cxx/modules/classes/1-shapes.cppm");
+    if (unit.status)
+        return text_format("the module: exit %d: %s", unit.status, unit.err);
+    Run user = vxx_run({triple, "-std=c++20", "-fno-exceptions", "-S", "-o",
+                        "-", text_format("-fmodule-file=shapes=%s", file)},
+                       "src/test/cxx/modules/classes/main.cpp");
+    if (user.status)
+        return text_format("its importer: exit %d: %s", user.status, user.err);
+    for (const char *text : {unit.out, user.out})
+        if (!strstr(text, R"("dr",largest,"??_7Square@@6B@")"))
+            return text_dup("Square's table is not one of several");
+    if (!strstr(unit.out, "\"?made@Square@@2HA\":") ||
+        strstr(user.out, "\"?made@Square@@2HA\":"))
+        return text_dup("Square::made is not the module's alone");
+    return nullptr;
+}
+
 /* entry NAME of a Mach-O object's symbol table, and its number; null: none */
 const char *macho_symbol(const char *bytes, size_t length, const char *name,
                          uint32_t *number)
@@ -538,7 +565,7 @@ char *asserted_judge(const char *triple, const char *source)
     return nullptr;
 }
 
-constexpr int fixed_cases = 13;
+constexpr int fixed_cases = 14;
 
 char *judge_target(void *, const Instance &instance)
 {
@@ -575,6 +602,8 @@ char *judge_target(void *, const Instance &instance)
         return macho_atoms_judge(index);
     case 12:
         return macho_unwind_judge(index);
+    case 13:
+        return msvc_modules_judge();
     default:
         return asserted_judge("--target=x86_64-pc-windows-msvc",
                               text_format("src/test/cxx/%s",
@@ -596,7 +625,7 @@ int run_target(const Host &h, const Options &o)
          {"msvc-pointer-casts", "c-msvc-model", "win64-macros", "win64-llp64",
           "coff-weak", "no-code", "macho-sections", "msvc-refused",
           "msvc-one-symbol", "msvc-initializers", "msvc-sdk-forms",
-          "macho-atoms", "macho-unwind"})
+          "macho-atoms", "macho-unwind", "msvc-modules"})
         collector.test(name);
     const std::array<const char *, 1> suffixes = {".cpp"};
     for (const char *directory : {"layout-ms", "layout-ms-random"}) {

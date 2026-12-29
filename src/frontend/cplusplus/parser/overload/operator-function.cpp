@@ -22,8 +22,16 @@
  * overloaded"; "The following operators cannot be overloaded: . .* :: ?:".
  * A template-id of an operator-function-id or literal-operator-id is P7's.
  */
-#include "../../cplusplus-internal.h"
-#include "common/span.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -187,3 +195,5 @@ NodeIndex Parser::operator_unqualified_id(bool template_keyword)
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

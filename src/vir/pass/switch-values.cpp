@@ -52,7 +52,7 @@ constexpr uint16_t ConditionUle = 7;
 
 /* where a target of the switch leads, and the values it passes: f->extra[list ...] */
 struct Destination {
-    uint32_t join = VIR_BLOCK_NONE; /* NONE: it returns */
+    uint32_t join = vir::BLOCK_NONE; /* NONE: it returns */
     uint32_t count = 0, list = 0;
 };
 
@@ -97,7 +97,7 @@ Destination destination_of(const vir::Function *f, uint32_t b)
                     .count = blocks[in.a].parameter_count,
                     .list = in.c};
         if (in.op == vir::Op::Ret && in.c)
-            return {.join = VIR_BLOCK_NONE,
+            return {.join = vir::BLOCK_NONE,
                     .count = f->extra[in.c],
                     .list = in.c + 1};
         if (in.op == vir::Op::Ret)
@@ -516,7 +516,7 @@ void switch_replace(vir::Editor &ed, uint32_t b, uint32_t t, const Plan &plan)
     for (uint32_t i = 0; i < plan.destination.count; i++)
         words[i + 1] = writer.argument(
             plan, i, f->insns[f->extra[plan.runs[0].list + i]].type);
-    if (plan.destination.join == VIR_BLOCK_NONE) {
+    if (plan.destination.join == vir::BLOCK_NONE) {
         vir::Insn ret = {.op = vir::Op::Ret, .type = vir::Type::Void};
 
         if (plan.destination.count)

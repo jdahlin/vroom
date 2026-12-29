@@ -9,11 +9,6 @@
 #ifndef VCC_FRONTEND_RUST_TYPES_H
 #define VCC_FRONTEND_RUST_TYPES_H
 
-#include <optional>
-
-#include "syntax.h"
-#include "unit.h"
-
 namespace rust
 {
 

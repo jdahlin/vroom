@@ -13,9 +13,16 @@
  * apart by the types they convert to, their return types.  Which one
  * converts an object is overload resolution's (user-conversion.h).
  */
-#include "../declaration/declarations.h"
-#include "../../context/restore.h"
-#include "conversion-functions.h"
+module;
+
+module cplusplus;
+
+import :internal;
+import :rules_declaration;
+import :context;
+import :rules_class;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -114,3 +121,5 @@ ConversionFunctionRules::conversion_specifiers(const DeclSpecifiers &specifiers,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

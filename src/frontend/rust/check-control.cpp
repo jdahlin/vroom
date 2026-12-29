@@ -2,7 +2,17 @@
  * check-control.cpp: the types of blocks, branches and loops
  * (reference.statements, .expressions.if, .match, .loop).
  */
-#include "checker.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -602,3 +612,5 @@ Type *Checker::check_jump(Expression *e)
 }
 
 } // namespace rust
+
+} // extern "C++"

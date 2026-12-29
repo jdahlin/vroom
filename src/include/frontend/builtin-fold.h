@@ -519,7 +519,7 @@ inline constexpr auto vfold_integer_rows = frontend::integer_fold_rows();
  * are in no order; a lookup is a scan, made when a builtin is declared or a
  * feature macro is asked, not per evaluation.
  */
-static inline const VfoldRow *vfold_find(const char *name, size_t length)
+inline const VfoldRow *vfold_find(const char *name, size_t length)
 {
     for (const auto &row : vfold_integer_rows)
         if (!strncmp(row.name, name, length) && !row.name[length])
@@ -536,7 +536,7 @@ static inline const VfoldRow *vfold_find(const char *name, size_t length)
  * no row (the caller says 0 for a builtin vcc implements and has no row
  * for; clang's table answers for one vcc does not implement at all).
  */
-static inline int vfold_claim(const char *name, size_t length, int cxx)
+inline int vfold_claim(const char *name, size_t length, int cxx)
 {
     const VfoldRow *row = vfold_find(name, length);
     unsigned wanted = VFOLD_C;
@@ -549,7 +549,7 @@ static inline int vfold_claim(const char *name, size_t length, int cxx)
 }
 
 /* whether the row is evaluated by the language (the gate of an evaluator) */
-static inline int vfold_in_language(const VfoldRow *row, int cxx)
+inline int vfold_in_language(const VfoldRow *row, int cxx)
 {
     unsigned wanted = VFOLD_C;
 
@@ -562,14 +562,14 @@ static inline int vfold_in_language(const VfoldRow *row, int cxx)
 
 /* ---- the integer operations, on the value's low `width` bits ----------- */
 
-static inline common::UInt128 vfold_mask(common::UInt128 value, unsigned width)
+inline common::UInt128 vfold_mask(common::UInt128 value, unsigned width)
 {
     if (width >= 128)
         return value;
     return value & (((static_cast<common::UInt128>(1)) << width) - 1);
 }
 
-static inline unsigned vfold_count_ones(common::UInt128 value)
+inline unsigned vfold_count_ones(common::UInt128 value)
 {
     return static_cast<unsigned>(
         std::popcount(static_cast<uint64_t>(value)) +
@@ -577,8 +577,7 @@ static inline unsigned vfold_count_ones(common::UInt128 value)
 }
 
 /* the leading zeros of a width-bit value (width when it is 0) */
-static inline unsigned vfold_leading_zeros(common::UInt128 value,
-                                           unsigned width)
+inline unsigned vfold_leading_zeros(common::UInt128 value, unsigned width)
 {
     common::UInt128 bits = vfold_mask(value, width);
 
@@ -589,7 +588,7 @@ static inline unsigned vfold_leading_zeros(common::UInt128 value,
 }
 
 /* the trailing zeros of a nonzero value */
-static inline unsigned vfold_trailing_zeros(common::UInt128 value)
+inline unsigned vfold_trailing_zeros(common::UInt128 value)
 {
     if (auto low = static_cast<uint64_t>(value))
         return static_cast<unsigned>(std::countr_zero(low));
@@ -604,8 +603,8 @@ static inline unsigned vfold_trailing_zeros(common::UInt128 value)
  * call's type; for absolute it is the magnitude of the width-bit value read
  * as signed.
  */
-static inline int vfold_integer(int op, common::UInt128 value, unsigned width,
-                                common::UInt128 *result)
+inline int vfold_integer(int op, common::UInt128 value, unsigned width,
+                         common::UInt128 *result)
 {
     common::UInt128 bits = vfold_mask(value, width), r = 0;
 
@@ -667,9 +666,8 @@ static inline int vfold_integer(int op, common::UInt128 value, unsigned width,
 }
 
 /* the width-bit value rotated by count (taken modulo the width) */
-static inline common::UInt128 vfold_rotate(common::UInt128 value,
-                                           unsigned width,
-                                           common::UInt128 count, int right)
+inline common::UInt128 vfold_rotate(common::UInt128 value, unsigned width,
+                                    common::UInt128 count, int right)
 {
     common::UInt128 bits = vfold_mask(value, width);
     auto amount = static_cast<unsigned>(count % width);
@@ -703,8 +701,7 @@ enum VfoldStdcKind {
 };
 
 /* the zero bits from the least significant end, width for a value with none */
-static inline unsigned vfold_trailing_zeros_of(common::UInt128 value,
-                                               unsigned width)
+inline unsigned vfold_trailing_zeros_of(common::UInt128 value, unsigned width)
 {
     if (!value)
         return width;
@@ -719,9 +716,9 @@ static inline unsigned vfold_trailing_zeros_of(common::UInt128 value,
  * when the result is not a constant.  The result is not yet converted to
  * the call's type.
  */
-static inline int vfold_stdc(int kind, common::UInt128 value, unsigned width,
-                             common::UInt128 count, int count_negative,
-                             common::UInt128 *result)
+inline int vfold_stdc(int kind, common::UInt128 value, unsigned width,
+                      common::UInt128 count, int count_negative,
+                      common::UInt128 *result)
 {
     common::UInt128 bits = vfold_mask(value, width);
     common::UInt128 inverse = vfold_mask(~bits, width);
@@ -819,9 +816,9 @@ enum VfoldAlignKind {
  * the alignment is a power of two of at most 2^(width-1) (clang: other
  * alignments are errors) and the width at most 128.
  */
-static inline int vfold_align_integer(int kind, common::UInt128 value,
-                                      common::UInt128 alignment, unsigned width,
-                                      common::UInt128 *result)
+inline int vfold_align_integer(int kind, common::UInt128 value,
+                               common::UInt128 alignment, unsigned width,
+                               common::UInt128 *result)
 {
     common::UInt128 bits = 0, mask = 0;
 

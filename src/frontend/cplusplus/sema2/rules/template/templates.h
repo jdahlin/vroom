@@ -15,12 +15,6 @@
  */
 #pragma once
 
-#include "../../context/context.h"
-#include "../../context/equivalence.h"
-#include "../../context/unexpanded.h"
-#include "../basic/written-type.h"
-#include "../expression/expressions.h"
-
 namespace cplusplus::sema2
 {
 
@@ -31,7 +25,6 @@ namespace cplusplus::sema2
 void template_argument_items(SyntaxElement list,
                              ScratchFrame<SyntaxElement> *written);
 
-class DecltypeOperand;
 class Substitution;
 
 /* a substitution's result: none, invalid with the arguments
@@ -1044,19 +1037,19 @@ class Substitution
     Substitution(Context &context, Location at, uint16_t depth,
                  CheckedSpan<const TemplateArgument> arguments)
         : context(context), instantiating(context.instantiating, true),
-          point(at), depth(depth), arguments(arguments)
+          written_in(context, at), point(at), depth(depth), arguments(arguments)
     {
     }
     Substitution(Context &context, Location at, uint16_t depth,
                  Specialization arguments)
         : context(context), instantiating(context.instantiating, true),
-          point(at), depth(depth), arguments(arguments)
+          written_in(context, at), point(at), depth(depth), arguments(arguments)
     {
     }
     /* (of no template's own arguments: enclosing() gives those) */
     Substitution(Context &context, Location at)
         : context(context), instantiating(context.instantiating, true),
-          point(at), depth(UINT16_MAX)
+          written_in(context, at), point(at), depth(UINT16_MAX)
     {
     }
     Substitution(const Substitution &) = delete;
@@ -1341,6 +1334,7 @@ class Substitution
     Substituted<Type> unexplained();
     Context &context;
     Restore<bool> instantiating;
+    InstantiationUnit written_in;
     /* Types substituted are kept (Context::substituted_types), so that one
        written again in the pattern is not substituted again: by the
        `generation` of this substitution, another once what a type made
@@ -1410,7 +1404,7 @@ class Substitution
         uint32_t count = 0;
     };
     OwnedArray<PackBinding> packs;
-    OwnedArray<Declaration> pack_variables;
+    OwnedArray<Declaration> pack_variables{};
     struct Instance {
         Class pattern, instance;
     };

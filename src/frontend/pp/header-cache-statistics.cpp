@@ -1,5 +1,16 @@
 /* vcc preprocessor: the header cache's counters and their summary line */
-#include "pp-internal.h"
+module;
+
+#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+module pp;
+
+import :internal;
+
+extern "C++" {
 
 namespace pp
 {
@@ -47,3 +58,5 @@ void header_cache_statistics_format(char *buf, size_t n)
 }
 
 } // namespace pp
+
+} // extern "C++"

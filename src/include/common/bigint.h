@@ -21,14 +21,14 @@
 
 namespace common
 {
-static inline bool vbi_nz(const uint32_t *a, size_t n)
+inline bool vbi_nz(const uint32_t *a, size_t n)
 {
     uint32_t x = 0;
     for (size_t i = 0; i < n; i++)
         x |= a[i];
     return x != 0;
 }
-static inline void vbi_norm(uint32_t *a, size_t n, unsigned bits, bool sign)
+inline void vbi_norm(uint32_t *a, size_t n, unsigned bits, bool sign)
 {
     size_t last = (bits - 1) / 32;
     unsigned used = (bits - 1) % 32 + 1;
@@ -44,8 +44,8 @@ static inline void vbi_norm(uint32_t *a, size_t n, unsigned bits, bool sign)
         }
     }
 }
-static inline void vbi_copy(uint32_t *d, size_t n, const uint32_t *a, size_t m,
-                            bool neg)
+inline void vbi_copy(uint32_t *d, size_t n, const uint32_t *a, size_t m,
+                     bool neg)
 {
     for (size_t i = 0; i < n; i++) {
         if (i < m) {
@@ -57,7 +57,7 @@ static inline void vbi_copy(uint32_t *d, size_t n, const uint32_t *a, size_t m,
         }
     }
 }
-static inline int vbi_cmp(const uint32_t *a, const uint32_t *b, size_t n)
+inline int vbi_cmp(const uint32_t *a, const uint32_t *b, size_t n)
 {
     while (n--)
         if (a[n] != b[n]) {
@@ -68,7 +68,7 @@ static inline int vbi_cmp(const uint32_t *a, const uint32_t *b, size_t n)
         }
     return 0;
 }
-static inline void vbi_neg(uint32_t *d, const uint32_t *a, size_t n)
+inline void vbi_neg(uint32_t *d, const uint32_t *a, size_t n)
 {
     uint64_t c = 1;
     for (size_t i = 0; i < n; i++) {
@@ -77,8 +77,7 @@ static inline void vbi_neg(uint32_t *d, const uint32_t *a, size_t n)
         c >>= 32;
     }
 }
-static inline void vbi_add(uint32_t *d, const uint32_t *a, const uint32_t *b,
-                           size_t n)
+inline void vbi_add(uint32_t *d, const uint32_t *a, const uint32_t *b, size_t n)
 {
     uint64_t c = 0;
     for (size_t i = 0; i < n; i++) {
@@ -87,8 +86,7 @@ static inline void vbi_add(uint32_t *d, const uint32_t *a, const uint32_t *b,
         c >>= 32;
     }
 }
-static inline void vbi_sub(uint32_t *d, const uint32_t *a, const uint32_t *b,
-                           size_t n)
+inline void vbi_sub(uint32_t *d, const uint32_t *a, const uint32_t *b, size_t n)
 {
     uint64_t borrow = 0;
     for (size_t i = 0; i < n; i++) {
@@ -98,8 +96,7 @@ static inline void vbi_sub(uint32_t *d, const uint32_t *a, const uint32_t *b,
         d[i] = static_cast<uint32_t>(r);
     }
 }
-static inline void vbi_mul(uint32_t *d, const uint32_t *a, const uint32_t *b,
-                           size_t n)
+inline void vbi_mul(uint32_t *d, const uint32_t *a, const uint32_t *b, size_t n)
 {
     memset(d, 0, n * 4);
     for (size_t i = 0; i < n; i++) {
@@ -111,8 +108,8 @@ static inline void vbi_mul(uint32_t *d, const uint32_t *a, const uint32_t *b,
         }
     }
 }
-static inline void vbi_shift(uint32_t *d, const uint32_t *a, size_t n,
-                             uint64_t shift, bool right, bool neg)
+inline void vbi_shift(uint32_t *d, const uint32_t *a, size_t n, uint64_t shift,
+                      bool right, bool neg)
 {
     auto word = static_cast<size_t>(shift / 32);
     auto bit = static_cast<unsigned>(shift % 32);
@@ -143,8 +140,8 @@ static inline void vbi_shift(uint32_t *d, const uint32_t *a, size_t n,
     }
 }
 /* Unsigned restoring division; r needs n+1 words and scratch divisor n+1. */
-static inline void vbi_div(uint32_t *q, uint32_t *r, const uint32_t *a,
-                           const uint32_t *b, size_t n, uint32_t *divisor)
+inline void vbi_div(uint32_t *q, uint32_t *r, const uint32_t *a,
+                    const uint32_t *b, size_t n, uint32_t *divisor)
 {
     memset(q, 0, n * 4);
     memset(r, 0, (n + 1) * 4);

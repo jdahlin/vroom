@@ -1,7 +1,15 @@
 /* Turning an object's section headers into input sections, and dropping .note.gnu.property. */
+module;
 
-#include "ld-internal.h"
-#include "common/span.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
@@ -22,7 +30,7 @@ static bool section_header_is_content(const ld::ElfSectionHeader *s)
     }
 }
 
-VPRIV void input_sections_fill(void *arg, size_t i)
+void input_sections_fill(void *arg, size_t i)
 {
     auto *ctx = static_cast<ld::Context *>(arg);
     ld::Object *o = ctx->inputs.objects[i];
@@ -94,7 +102,7 @@ VPRIV void input_sections_fill(void *arg, size_t i)
  * input's FEATURE_1_AND (an input without the note counts as 0).  Only the
  * common case is done: when the AND is 0 every input note is dropped, as lld
  * emits none; otherwise the inputs stay as they are (TODO: the merged note) */
-VPRIV void gnu_property_drop(ld::Context *ctx)
+void gnu_property_drop(ld::Context *ctx)
 {
     uint32_t selected = 0;
     if (ctx->inputs.x86) {
@@ -157,3 +165,5 @@ VPRIV void gnu_property_drop(ld::Context *ctx)
 }
 
 } // namespace ld
+
+} // extern "C++"

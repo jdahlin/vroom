@@ -1,13 +1,22 @@
 /* vcc front end: scopes, binding and lookup of symbols and tags */
+module;
+
+#include <stdint.h>
+#include <string.h>
 #include "common/attributes.h"
-#include "cc-internal.h"
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
 
 /* ---------------- scopes and symbols ---------------- */
 
-CC_PRIVATE uint32_t *scope_slot(cc::Context *c, uint32_t **dir, uint32_t id)
+uint32_t *scope_slot(cc::Context *c, uint32_t **dir, uint32_t id)
 {
     uint32_t **pg = &dir[id >> CC_DIRECTORY_BITS];
 
@@ -19,7 +28,7 @@ CC_PRIVATE uint32_t *scope_slot(cc::Context *c, uint32_t **dir, uint32_t id)
     return &(*pg)[id & (CC_DIRECTORY_PAGE - 1)];
 }
 
-CC_PRIVATE void scope_open(cc::Context *c)
+void scope_open(cc::Context *c)
 {
     if (c->depth >= 4095)
         cc::report_fatal(c, cc::tok(c)->loc, "scopes nested too deeply");
@@ -53,27 +62,27 @@ static inline VALWAYS_INLINE void scope_pop(cc::Context *c, bool chk)
     c->depth--;
 }
 
-CC_PRIVATE void scope_close(cc::Context *c)
+void scope_close(cc::Context *c)
 {
     cc::scope_pop(c, true);
 }
 
 /* a prototype's scope: parameters and tags, nothing to warn of */
-CC_PRIVATE void scope_close_prototype(cc::Context *c)
+void scope_close_prototype(cc::Context *c)
 {
     cc::scope_pop(c, false);
 }
 
 /* Save bindings from the defining parameter list for its function body. */
-CC_PRIVATE void scope_prototype_bindings_save(cc::Context *c, uint32_t s)
+void scope_prototype_bindings_save(cc::Context *c, uint32_t s)
 {
     if (c->in_proto != 1)
         return;
     c->prototype_tags.push_back(s);
 }
 
-CC_PRIVATE uint32_t symbol_new(cc::Context *c, int kind, uint32_t name,
-                               cc::AstQualifiedType ty, uint32_t loc)
+uint32_t symbol_new(cc::Context *c, int kind, uint32_t name,
+                    cc::AstQualifiedType ty, uint32_t loc)
 {
     uint32_t i = c->nsym++;
     cc::Sym *s = &c->syms[i];
@@ -88,7 +97,7 @@ CC_PRIVATE uint32_t symbol_new(cc::Context *c, int kind, uint32_t name,
 }
 
 /* bind s in the current scope */
-CC_PRIVATE void symbol_bind(cc::Context *c, uint32_t s)
+void symbol_bind(cc::Context *c, uint32_t s)
 {
     cc::Sym *y = &c->syms[s];
     uint32_t *slot = nullptr;
@@ -128,14 +137,14 @@ static VNOINLINE uint32_t symbol_lookup_slow(cc::Context *c, int ns,
     return s;
 }
 
-CC_PRIVATE uint32_t symbol_lookup(cc::Context *c, uint32_t id)
+uint32_t symbol_lookup(cc::Context *c, uint32_t id)
 {
     uint32_t s = cc::scope_get(c->odir, id);
 
     return (c->lz_wm | c->dr_on) ? cc::symbol_lookup_slow(c, 0, id, s) : s;
 }
 
-CC_PRIVATE uint32_t tag_lookup(cc::Context *c, uint32_t id)
+uint32_t tag_lookup(cc::Context *c, uint32_t id)
 {
     uint32_t s = cc::scope_get(c->tdir, id);
 
@@ -148,7 +157,7 @@ CC_PRIVATE uint32_t tag_lookup(cc::Context *c, uint32_t id)
  * symbol numbers of a TU without it, and with them the code generator's local names, stay as they
  * were.  Windows declares it with __builtin_va_list (translation-unit.c).
  */
-CC_PRIVATE VNOINLINE VCOLD bool ms_valist_typedef(cc::Context *c, uint32_t id)
+VNOINLINE VCOLD bool ms_valist_typedef(cc::Context *c, uint32_t id)
 {
     uint32_t s = 0;
 
@@ -165,3 +174,5 @@ CC_PRIVATE VNOINLINE VCOLD bool ms_valist_typedef(cc::Context *c, uint32_t id)
 }
 
 } // namespace cc
+
+} // extern "C++"

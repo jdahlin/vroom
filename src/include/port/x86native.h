@@ -18,9 +18,9 @@
 
 namespace port
 {
-static inline bool x86_native_detect(const port::X86NativeIo *io,
-                                     X86Features *features,
-                                     X86Features *disabled, const char **cpu)
+inline bool x86_native_detect(const port::X86NativeIo *io,
+                              X86Features *features, X86Features *disabled,
+                              const char **cpu)
 {
     unsigned max = 0, a = 0, b = 0, c = 0, d = 0;
     if (port::x86_native_cpuid0(io, 0, &max, &b, &c, &d) || max < 1)
@@ -68,23 +68,23 @@ static inline bool x86_native_detect(const port::X86NativeIo *io,
     return true;
 }
 #if defined(__x86_64__) || defined(__i386__) || defined(_M_X64)
-static inline bool x86_native_host_cpuid(void *context, unsigned leaf,
-                                         unsigned sub, unsigned *a, unsigned *b,
-                                         unsigned *c, unsigned *d)
+inline bool x86_native_host_cpuid(void *context, unsigned leaf, unsigned sub,
+                                  unsigned *a, unsigned *b, unsigned *c,
+                                  unsigned *d)
 {
     (void)context;
     port::host::x86_cpuid(leaf, sub, a, b, c, d);
     return false;
 }
-static inline bool x86_native_host_xcr0(void *context, unsigned *a, unsigned *d)
+inline bool x86_native_host_xcr0(void *context, unsigned *a, unsigned *d)
 {
     (void)context;
     port::host::x86_xgetbv0(a, d);
     return false;
 }
 #endif
-static inline bool x86_native_features(X86Features *features,
-                                       X86Features *disabled, const char **cpu)
+inline bool x86_native_features(X86Features *features, X86Features *disabled,
+                                const char **cpu)
 {
 #if defined(__x86_64__) || defined(__i386__) || defined(_M_X64)
     const port::X86NativeIo io = {.context = nullptr,

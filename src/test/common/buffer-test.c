@@ -75,5 +75,13 @@ int main(void)
 	CHECK(common::buffer_append(&sticky, "x", 1));
 	common::buffer_release(&sticky);
 	CHECK(!sticky.p && sticky.flags == common::VbufferSticky);
+
+	/* no room for a size that overflows with the NUL's byte, empty or not */
+	common::Buffer huge = VBUFFER_STICKY_INIT;
+	CHECK(!common::buffer_reserve(&huge, SIZE_MAX) && huge.failed);
+	common::Buffer some = VBUFFER_STICKY_INIT;
+	CHECK(common::buffer_append(&some, "x", 1));
+	CHECK(!common::buffer_reserve(&some, SIZE_MAX - 1) && some.failed && some.n == 1);
+	common::buffer_release(&some);
 	return check_failures;
 }

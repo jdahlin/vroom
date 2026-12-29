@@ -4,8 +4,6 @@
  */
 #pragma once
 
-#include "../model/declaration.h"
-
 namespace cplusplus::sema2
 {
 

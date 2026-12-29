@@ -14,11 +14,11 @@
 
 namespace cplusplus
 {
-/* cc.h's AST_QUALIFIED_TYPE_UNQUALIFIED, which expands to a C-style cast */
+/* cc.h's cc::ast_type_unqualified, which expands to a C-style cast */
 inline constexpr cc::AstQualifiedType
 ast_unqualified_type(cc::AstQualifiedType t)
 {
-    return AST_QUALIFIED_TYPE_UNQUALIFIED(t);
+    return cc::ast_type_unqualified(t);
 }
 } // namespace cplusplus
 #pragma GCC diagnostic pop

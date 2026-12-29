@@ -6,15 +6,22 @@
  * offset in it.  function_data_queue (codegen/vir/pipeline.cpp, behind the passes) leaves it with the
  * context, the target's function end writes it, and a function that is tried again queues its own anew.
  */
-#include "common/bytes.h"
-#include "common/literal.h"
-#include "codegen-internal.h"
+module;
 
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
 namespace codegen
 {
 
-VPRIV void function_data_queue(CodegenContext *e, uint32_t symbol,
-                               const uint32_t *words, uint32_t count)
+void function_data_queue(CodegenContext *e, uint32_t symbol,
+                         const uint32_t *words, uint32_t count)
 {
     e->function_data_symbol = symbol;
     e->function_data.clear();
@@ -22,20 +29,20 @@ VPRIV void function_data_queue(CodegenContext *e, uint32_t symbol,
         e->function_data.push_back(words[i]);
 }
 
-VPRIV void function_data_emit(CodegenContext *e)
+void function_data_emit(CodegenContext *e)
 {
     const uint32_t reference =
-        CODEGEN_REFERENCE_MAKE(CodegenReferenceTable, e->function_data_symbol);
+        reference_make(CodegenReferenceTable, e->function_data_symbol);
     const size_t length = size_t{e->function_data.size()} * 4;
 
     if (!length)
         return;
     size_t item = codegen_item_open(e, CodegenItemText);
-    if (CODEGEN_IS_WASM(e->compile_context))
+    if (target_is_wasm(e->compile_context))
         common::buffer_format_append(
             &e->out, "\t.section\t.rodata..Lswitch.values.%u,\"\",@\n",
             e->function_data_symbol);
-    else if (CODEGEN_IS_WINDOWS(e->compile_context))
+    else if (target_is_windows(e->compile_context))
         common::vtext_string_append(&e->out, "\t.section\t.rdata,\"dr\"\n");
     else
         common::vtext_string_append(&e->out,
@@ -55,7 +62,7 @@ VPRIV void function_data_emit(CodegenContext *e)
         common::vtext_string_append(&e->out, ":\n");
         for (const uint32_t word : e->function_data)
             common::buffer_format_append(&e->out, "\t.long\t0x%x\n", word);
-        if (CODEGEN_IS_WASM(e->compile_context)) {
+        if (target_is_wasm(e->compile_context)) {
             common::vtext_string_append(&e->out, "\t.size\t");
             codegen_reference_name_append(e->compile_context, &e->out,
                                           reference);
@@ -66,3 +73,4 @@ VPRIV void function_data_emit(CodegenContext *e)
 }
 
 } // namespace codegen
+} // extern "C++"

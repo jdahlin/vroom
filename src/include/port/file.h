@@ -40,7 +40,7 @@ struct FileMapping {
 };
 
 /* map an open file (st is its stat): as file_map, for a caller that opens the file itself */
-static inline bool file_map_fd(int fd, port::FileMapping *m, port::FileStat *st)
+inline bool file_map_fd(int fd, port::FileMapping *m, port::FileStat *st)
 {
     const void *p = nullptr;
 
@@ -57,8 +57,8 @@ static inline bool file_map_fd(int fd, port::FileMapping *m, port::FileStat *st)
     return true;
 }
 
-static inline VUSE VNONNULL_ALL bool
-file_map(const char *abs, port::FileMapping *m, port::FileStat *st)
+inline VUSE VNONNULL_ALL bool file_map(const char *abs, port::FileMapping *m,
+                                       port::FileStat *st)
 {
     int fd = port::file_open_read(abs);
     bool ok = false;
@@ -75,8 +75,8 @@ file_map(const char *abs, port::FileMapping *m, port::FileStat *st)
     return ok;
 }
 
-static inline VUSE VNONNULL_ALL bool
-file_map_at(port::Dir dir, const char *path, port::FileMapping *m)
+inline VUSE VNONNULL_ALL bool file_map_at(port::Dir dir, const char *path,
+                                          port::FileMapping *m)
 {
     port::FileStat st{};
     int fd = port::file_open_read_at(dir, path);
@@ -94,7 +94,7 @@ file_map_at(port::Dir dir, const char *path, port::FileMapping *m)
     return ok;
 }
 
-static inline VNONNULL_ALL void file_unmap(port::FileMapping *m)
+inline VNONNULL_ALL void file_unmap(port::FileMapping *m)
 {
     if (m->p)
         port::file_unmap_read(m->p, m->n);
@@ -113,8 +113,8 @@ struct MappedFile : FileMapping {
     }
 };
 
-static inline VUSE VNONNULL_ALL void *file_read(port::Dir dir, const char *path,
-                                                size_t *n)
+inline VUSE VNONNULL_ALL void *file_read(port::Dir dir, const char *path,
+                                         size_t *n)
 {
     int fd = port::file_open_read_at(dir, path);
     port::FileStat st{};
@@ -161,7 +161,7 @@ static inline VUSE VNONNULL_ALL void *file_read(port::Dir dir, const char *path,
     return data;
 }
 
-static inline VNONNULL(2) bool file_write_all(int fd, const void *p, size_t n)
+inline VNONNULL(2) bool file_write_all(int fd, const void *p, size_t n)
 {
     const char *c = static_cast<const char *>(p);
 
@@ -182,8 +182,8 @@ static inline VNONNULL(2) bool file_write_all(int fd, const void *p, size_t n)
     return true;
 }
 
-static inline VNONNULL_ALL bool vpath_join(const char *dir, const char *path,
-                                           char *out, size_t cap)
+inline VNONNULL_ALL bool vpath_join(const char *dir, const char *path,
+                                    char *out, size_t cap)
 {
     size_t dn = strlen(dir), pn = strlen(path);
 

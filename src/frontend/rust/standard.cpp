@@ -3,7 +3,17 @@
  * own files too, or, without the crates those need, a little text over the
  * other two.
  */
-#include "unit.h"
+module;
+
+#include <stdlib.h>
+#include <string.h>
+#include <string_view>
+
+module rust;
+
+import :internal;
+
+extern "C++" {
 
 namespace rust
 {
@@ -701,3 +711,5 @@ StandardSource standard_source(bool has_files, bool is_newer)
 }
 
 } // namespace rust
+
+} // extern "C++"

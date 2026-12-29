@@ -19,17 +19,20 @@
  * program (cmake --build --preset vcc --target vccrt puts it there).  The linker itself is the caller's: v++ spawns the vlink
  * beside it.
  */
-#include "port/path.h"
-#include "port/process.h"
-#include "port/resources.h"
-#include <array>
-#include "port/fd.h"
-#include "common/attributes.h"
-#include "driver-internal.h"
+module;
 
-#include <limits.h>
-#include "common/span.h"
-#include "port/file.h"
+#include <array>
+#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "frontend/c/cc.h"
+
+module driver;
+
+import :internal;
+
+extern "C++" {
 
 namespace driver
 {
@@ -373,3 +376,5 @@ done:
 }
 
 } // namespace driver
+
+} // extern "C++"

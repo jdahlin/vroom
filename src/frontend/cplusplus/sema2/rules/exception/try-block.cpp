@@ -17,17 +17,23 @@
  *
  * Ported from the old analysis's sema/exception/try-block.cpp.
  */
-#include "../template/unexpanded-packs.h"
-#include "../../context/expression-nodes.h"
-#include "../../context/statement-nodes.h"
-#include "../class/access.h"
-#include "../declaration/attributes.h"
-#include "../declaration/declarations.h"
-#include "../expression/constant-expression.h"
-#include "../expression/expressions.h"
-#include "../initialization/initialization.h"
-#include "../statement/statements.h"
-#include "../template/templates.h"
+module;
+
+#include <array>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_template;
+import :context;
+import :rules_class;
+import :rules_declaration;
+import :rules_expression;
+import :rules_initialization;
+import :rules_statement;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -320,3 +326,5 @@ Analysed<Statement> StatementRules::handler(syntax::Handler written, bool last)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

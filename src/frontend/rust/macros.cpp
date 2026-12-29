@@ -2,11 +2,20 @@
  * macros.cpp: what a macro's call becomes once a rule matched it, and which
  * macro a path names (reference.macros-by-example).
  */
-#include "macros.h"
+module;
 
-#include <string.h>
-
+#include <algorithm>
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include <string_view>
+
+module rust;
+
+import :internal;
+
+extern "C++" {
 
 namespace rust
 {
@@ -759,3 +768,5 @@ bool imports_macro(const Unit &unit, const Import &i)
 }
 
 } // namespace rust
+
+} // extern "C++"

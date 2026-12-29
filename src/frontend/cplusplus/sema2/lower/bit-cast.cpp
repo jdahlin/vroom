@@ -2,7 +2,14 @@
  * bit-cast.cpp: [ext:clang_bit_cast] lowered: bytes of one type read as
  * another's.
  */
-#include "lowering.h"
+module;
+
+module cplusplus;
+
+import :internal;
+import :lower;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -84,3 +91,5 @@ Value Lowering::bit_cast(Expression e, FunctionBuilder &b)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

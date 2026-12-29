@@ -4,17 +4,27 @@
  * runs of one type, which is one entry of the code section each, the most
  * read types and locals first, whose numbers are one byte.
  */
+module;
+
 #include <algorithm>
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string_view>
 
-#include "lowering-internal.h"
+module codegen;
+
+import :internal;
+import :wasm_lowering;
+
+extern "C++" {
 
 namespace codegen::wasm
 {
 
 namespace
 {
-constexpr uint32_t no_local = UINT32_MAX;
+static constexpr uint32_t no_local = UINT32_MAX;
 
 /* a local as it was numbered: how often it is read and named */
 struct Usage {
@@ -29,8 +39,7 @@ struct TypeUsage {
 };
 } // namespace
 
-VPRIV void local_line_record(Lowering *lowering, const char *text,
-                             uint64_t local)
+void local_line_record(Lowering *lowering, const char *text, uint64_t local)
 {
     constexpr std::string_view prefix = "local.";
     const auto start = static_cast<uint32_t>(lowering->out->n);
@@ -42,7 +51,7 @@ VPRIV void local_line_record(Lowering *lowering, const char *text,
                                      .operation = text[prefix.size()]});
 }
 
-VPRIV void locals_number(Lowering *lowering)
+void locals_number(Lowering *lowering)
 {
     const uint32_t parameters = lowering->parameter_count;
     const uint32_t count = lowering->local_types.size();
@@ -140,7 +149,7 @@ struct BodyCopy {
 };
 } // namespace
 
-VPRIV void body_append(const Lowering *lowering, common::Buffer *out)
+void body_append(const Lowering *lowering, common::Buffer *out)
 {
     const common::Buffer *body = lowering->out;
     BodyCopy copy = {.lowering = lowering, .out = out};
@@ -176,3 +185,5 @@ VPRIV void body_append(const Lowering *lowering, common::Buffer *out)
     copy.copy_to(body->n);
 }
 } // namespace codegen::wasm
+
+} // extern "C++"

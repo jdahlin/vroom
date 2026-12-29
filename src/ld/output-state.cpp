@@ -1,15 +1,21 @@
 /* The state of the output image: file buffer, program headers, the ids of the synthetic sections, and ld_input_section_create(). */
+module;
 
-#include "ld-internal.h"
+#include <stdint.h>
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
 
 /* ---------------- output state ---------------- */
 
-VPRIV uint32_t input_section_create(ld::Context *ctx, const char *name,
-                                    uint8_t kind, uint32_t type, uint64_t flags,
-                                    uint32_t align)
+uint32_t input_section_create(ld::Context *ctx, const char *name, uint8_t kind,
+                              uint32_t type, uint64_t flags, uint32_t align)
 {
     ld::InputSection is = {.name = name,
                            .flags = flags,
@@ -26,3 +32,5 @@ VPRIV uint32_t input_section_create(ld::Context *ctx, const char *name,
 }
 
 } // namespace ld
+
+} // extern "C++"

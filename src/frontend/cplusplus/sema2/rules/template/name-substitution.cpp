@@ -4,16 +4,21 @@
  * the value, the overload set or the pointer to member it names, and a call
  * of it.
  */
-#include "../../context/specializations.h"
-#include "templates.h"
-#include "../basic/argument-dependent-lookup.h"
-#include "../expression/lambda.h"
-#include "../../context/expression-nodes.h"
-#include "../basic/name-lookup.h"
-#include "../basic/qualified-lookup.h"
-#include "../declaration/declarations.h"
-#include "../expression/expressions.h"
-#include "../overload/overloaded-address.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :rules_template;
+import :rules_basic;
+import :rules_expression;
+import :rules_declaration;
+import :rules_overload;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -407,3 +412,5 @@ Substitution::scoped_member_address(Location at, Expression named)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

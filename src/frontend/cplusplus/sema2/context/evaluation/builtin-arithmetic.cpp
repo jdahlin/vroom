@@ -4,9 +4,18 @@
  * floating-point values classified and compared, integers aligned
  * (evaluator.h; what lower/builtins.cpp emits of run-time operands).
  */
-#include "common/softfloat.h"
-#include "frontend/builtin-fold.h"
-#include "evaluator.h"
+module;
+
+#include <array>
+#include <bit>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -497,3 +506,5 @@ Evaluated Evaluator::big_arithmetic(Expression call, BuiltinId id)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

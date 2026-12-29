@@ -3,9 +3,6 @@
  */
 #pragma once
 
-#include "../../context/context.h"
-#include "../../model/template.h"
-#include "../../syntax/syntax.h"
 #include "attributes.h"
 #include "decl-specifiers.h"
 #include "declarator-meaning.h"

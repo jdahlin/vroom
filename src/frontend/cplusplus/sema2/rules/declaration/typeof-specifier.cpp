@@ -10,10 +10,17 @@
  * Unlike decltype, an expression's value category does not add a
  * reference.
  */
-#include "../../context/restore.h"
-#include "../../model/class.h"
-#include "declarations.h"
-#include "../expression/expressions.h"
+module;
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :model;
+import :rules_declaration;
+import :rules_expression;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -49,3 +56,5 @@ DeclarationRules::typeof_specifier(SyntaxElement written,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

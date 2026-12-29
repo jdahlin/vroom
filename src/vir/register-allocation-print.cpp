@@ -22,8 +22,8 @@ void alloc_register_name(char *o, uint32_t r)
     else if (r == vir::VirRegisterScratch0 || r == vir::VirRegisterScratch1)
         snprintf(o, 8, "s%u", r == vir::VirRegisterScratch1);
     else if (r < 128)
-        snprintf(o, 8, "%c%u", VIR_REGISTER_CLASS(r) ? 'f' : 'r',
-                 VIR_REGISTER_NUMBER(r));
+        snprintf(o, 8, "%c%u", vir::register_class_of(r) ? 'f' : 'r',
+                 vir::register_number(r));
     else
         snprintf(o, 8, "?%u", r);
 }
@@ -85,8 +85,8 @@ static void alloc_print_value_name(const vir::AllocPrinter *d, char *o,
 
 static void alloc_print_location_name(char *o, size_t n, uint32_t l)
 {
-    if (l & VIR_LOCATION_SLOT)
-        snprintf(o, n, "ss%u", l & ~VIR_LOCATION_SLOT);
+    if (l & vir::LOCATION_SLOT)
+        snprintf(o, n, "ss%u", l & ~vir::LOCATION_SLOT);
     else
         vir::alloc_register_name(o, l);
 }
@@ -115,7 +115,7 @@ void alloc_print(common::Buffer *b, const vir::Unit *u, vir::Function *f,
     common::Buffer t = {.p = nullptr};
     vir::AllocPrinter d = {
         .buffer = b, .unit = u, .function = f, .out = o, .names = nullptr};
-    uint32_t blk = VIR_BLOCK_NONE, ins = 0, pos = 0, e = 0, nv = 0;
+    uint32_t blk = vir::BLOCK_NONE, ins = 0, pos = 0, e = 0, nv = 0;
     std::array<char, 48> s1;
     std::array<char, 48> s2;
     std::array<char, 48> s3;
@@ -139,7 +139,7 @@ void alloc_print(common::Buffer *b, const vir::Unit *u, vir::Function *f,
         if (j - i >= 2 && t.p[i] == 'b' && t.p[j - 1] == ':') {
             const vir::Block *k = nullptr;
 
-            if (blk == VIR_BLOCK_NONE) {
+            if (blk == vir::BLOCK_NONE) {
                 blk = 0;
             } else {
                 blk = blk + 1;
@@ -148,7 +148,7 @@ void alloc_print(common::Buffer *b, const vir::Unit *u, vir::Function *f,
             ins = k->first + k->parameter_count;
             pos = o->block_offsets[blk];
             e = o->block_offsets[f->block_count + 1 + blk];
-            if (lp && lp->inner[blk] != VIR_BLOCK_NONE &&
+            if (lp && lp->inner[blk] != vir::BLOCK_NONE &&
                 lp->loops[lp->inner[blk]].head == blk) {
                 vir::alloc_print_column_pad(b, ls, 40);
                 common::buffer_format_append(b, "; loop to b%u depth %u",
@@ -159,7 +159,7 @@ void alloc_print(common::Buffer *b, const vir::Unit *u, vir::Function *f,
                 uint8_t r = o->operand_registers[pos++];
                 uint32_t v = k->first + q;
 
-                if (!q && !(lp && lp->inner[blk] != VIR_BLOCK_NONE &&
+                if (!q && !(lp && lp->inner[blk] != vir::BLOCK_NONE &&
                             lp->loops[lp->inner[blk]].head == blk))
                     vir::alloc_print_column_pad(b, ls, 40),
                         common::buffer_string_append(b, ";");
@@ -168,7 +168,7 @@ void alloc_print(common::Buffer *b, const vir::Unit *u, vir::Function *f,
                 vir::alloc_print_value_name(&d, s1.data(), sizeof(s1), v);
                 if (r != vir::VirRegisterNone)
                     vir::alloc_register_name(s2.data(), r);
-                else if (o->slot[v] != VIR_BLOCK_NONE)
+                else if (o->slot[v] != vir::BLOCK_NONE)
                     snprintf(s2.data(), sizeof(s2), "ss%u", o->slot[v]);
                 else
                     strcpy(s2.data(), "-");
@@ -181,7 +181,7 @@ void alloc_print(common::Buffer *b, const vir::Unit *u, vir::Function *f,
                 common::buffer_format_append(b, "%s %s %s", selected, s1.data(),
                                              s2.data());
             }
-        } else if (blk != VIR_BLOCK_NONE && j - i > 2 && t.p[i] == ' ' &&
+        } else if (blk != vir::BLOCK_NONE && j - i > 2 && t.p[i] == ' ' &&
                    !vir::alloc_print_is_debug_value(t.p + i, j - i) &&
                    ins < f->blocks[blk].first + f->blocks[blk].insn_count) {
             const vir::Insn *in = &f->insns[ins];
@@ -261,7 +261,7 @@ void alloc_print(common::Buffer *b, const vir::Unit *u, vir::Function *f,
 
                 vir::alloc_register_name(s1.data(), r);
                 common::buffer_format_append(b, " -> %s", s1.data());
-                if (o->slot[ins] != VIR_BLOCK_NONE)
+                if (o->slot[ins] != vir::BLOCK_NONE)
                     common::buffer_format_append(
                         b, o->spill_defined[ins] ? " [ss%u]" : " [ss%u later]",
                         o->slot[ins]);
@@ -325,7 +325,8 @@ void alloc_print(common::Buffer *b, const vir::Unit *u, vir::Function *f,
     if (o->callee[0] | o->callee[1]) {
         common::buffer_string_append(b, "; callee-saved:");
         for (uint32_t r = 0; r < 128; r++)
-            if (o->callee[VIR_REGISTER_CLASS(r)] >> VIR_REGISTER_NUMBER(r) &
+            if (o->callee[vir::register_class_of(r)] >>
+                    vir::register_number(r) &
                 1) {
                 vir::alloc_register_name(s1.data(), r);
                 common::buffer_format_append(b, " %s (b%u)", s1.data(),

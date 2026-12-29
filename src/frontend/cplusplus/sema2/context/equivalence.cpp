@@ -11,9 +11,16 @@
  * not compared yet are neither equivalent nor different: their
  * declaration is refused, never guessed.
  */
+module;
 
-#include "equivalence.h"
-#include "restore.h"
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -714,3 +721,5 @@ Equivalence equivalent(const Context &context, TemplateArgument a,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

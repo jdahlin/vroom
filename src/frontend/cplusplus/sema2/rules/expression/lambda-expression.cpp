@@ -18,26 +18,25 @@
  * ([temp.res]/8), and instantiated by each call.  In a template the
  * closure type is the pattern of each instantiation's own.
  */
-#include "../basic/function-name.h"
-#include "../statement/thread-safety.h"
-#include "../../context/written-signature.h"
-#include "../template/unexpanded-packs.h"
-#include "../class/class-completion.h"
-#include "../declaration/coroutine-definition.h"
-#include "lambda.h"
-#include "../../context/expression-nodes.h"
-#include "../../context/unexpanded.h"
-#include "../class/special-members.h"
-#include "../declaration/attributes.h"
-#include "../overload/enable-if.h"
-#include "../initialization/initialization.h"
-#include "../statement/statements.h"
-#include "../template/constraint-expressions.h"
-#include "../template/template-parameters.h"
-#include "../template/templates.h"
-#include "../../syntax/lambda-expression.h"
-#include "../declaration/function-definition.h"
-#include "../declaration/placeholder-deduction.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_basic;
+import :context;
+import :rules_template;
+import :rules_class;
+import :rules_declaration;
+import :rules_expression;
+import :rules_overload;
+import :rules_initialization;
+import :rules_statement;
+import :syntax;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -730,3 +729,5 @@ Checked TemplateParameterRules::lambda_template_parameters(
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

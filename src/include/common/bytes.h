@@ -23,13 +23,13 @@
 #include <type_traits>
 
 /* v as stored in little-endian (big-endian) byte order, and back */
-template <class T> static inline T vbytes_little_(T v)
+template <class T> inline T vbytes_little_(T v)
 {
     if constexpr (std::endian::native == std::endian::big)
         return std::byteswap(v);
     return v;
 }
-template <class T> static inline T vbytes_big_(T v)
+template <class T> inline T vbytes_big_(T v)
 {
     if constexpr (std::endian::native == std::endian::little)
         return std::byteswap(v);
@@ -37,7 +37,7 @@ template <class T> static inline T vbytes_big_(T v)
 }
 
 /* v with its 64 bits in the opposite order (bit 0 becomes bit 63) */
-static inline uint64_t vbits_reverse_u64(uint64_t v)
+inline uint64_t vbits_reverse_u64(uint64_t v)
 {
     /* swap bits, pairs and nibbles, then the bytes: clang and gcc turn the
        idiom into the CPU's bit-reverse where there is one */
@@ -48,24 +48,24 @@ static inline uint64_t vbits_reverse_u64(uint64_t v)
 }
 
 #define VBYTES_ACCESS_(bits)                                                   \
-    static inline uint##bits##_t vbytes_load_u##bits(const void *p)            \
+    inline uint##bits##_t vbytes_load_u##bits(const void *p)                   \
     {                                                                          \
         uint##bits##_t v;                                                      \
         memcpy(&v, p, sizeof v);                                               \
         return vbytes_little_(v);                                              \
     }                                                                          \
-    static inline uint##bits##_t vbytes_load_u##bits##_be(const void *p)       \
+    inline uint##bits##_t vbytes_load_u##bits##_be(const void *p)              \
     {                                                                          \
         uint##bits##_t v;                                                      \
         memcpy(&v, p, sizeof v);                                               \
         return vbytes_big_(v);                                                 \
     }                                                                          \
-    static inline void vbytes_store_u##bits(void *p, uint##bits##_t v)         \
+    inline void vbytes_store_u##bits(void *p, uint##bits##_t v)                \
     {                                                                          \
         v = vbytes_little_(v);                                                 \
         memcpy(p, &v, sizeof v);                                               \
     }                                                                          \
-    static inline void vbytes_store_u##bits##_be(void *p, uint##bits##_t v)    \
+    inline void vbytes_store_u##bits##_be(void *p, uint##bits##_t v)           \
     {                                                                          \
         v = vbytes_big_(v);                                                    \
         memcpy(p, &v, sizeof v);                                               \
@@ -85,10 +85,15 @@ inline const uint8_t *text_bytes(const char *text)
 }
 
 /* the low n bytes of v, of any unsigned type (past its last: zeros) */
-template <class T> static inline void bytes_store(uint8_t *p, T v, int n)
+template <class T> inline void bytes_store(uint8_t *p, T v, int n)
 {
-    for (int i = 0; i < n; i++, v = static_cast<T>(v >> 8))
+    for (int i = 0; i < n; i++) {
         p[i] = static_cast<uint8_t>(v);
+        if constexpr (sizeof(T) == 1)
+            v = 0; /* (cl warns of the shift) */
+        else
+            v = static_cast<T>(v >> 8);
+    }
 }
 
 /* v rounded up to a multiple of a, a power of two */

@@ -24,8 +24,6 @@
 #ifndef VCC_CPLUSPLUS_STMT_AMBIG_H
 #define VCC_CPLUSPLUS_STMT_AMBIG_H
 
-#include "../../cplusplus-internal.h"
-
 namespace cplusplus
 {
 

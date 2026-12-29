@@ -3,9 +3,20 @@
  * they are read: a cfg's condition, the names in #[link(...)] and the like,
  * the hints of a #[repr(...)], and the lints of an #[allow(...)].
  */
-#include "parser.h"
+module;
 
 #include <algorithm>
+#include <array>
+#include <bit>
+#include <stddef.h>
+#include <stdint.h>
+#include <string_view>
+
+module rust;
+
+import :internal;
+
+extern "C++" {
 
 namespace rust
 {
@@ -615,3 +626,5 @@ void Parser::check_lint_names()
 }
 
 } // namespace rust
+
+} // extern "C++"

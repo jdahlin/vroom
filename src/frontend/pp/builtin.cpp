@@ -1,16 +1,25 @@
 /* vcc preprocessor: builtin macros and the __has_* queries */
-#include "port/cpu.h"
-#include "common/indexed-table.h"
-#include <array>
-#include "common/attributes.h"
-#include "port/fd.h"
-#include "pp-internal.h"
+module;
+
 #include "frontend/builtin-fold.h"
+#include "port/cpu.h"
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include "common/attributes.h"
+#include "frontend/pp/pp.h"
 #include "frontend/warning-group-names.h"
 #include "ppdata.h"
 #include "ppdata-x86.h"
 #include "ppdata-win64.h"
 #include "ppdata-wasm.h"
+
+module pp;
+
+import :internal;
+
+extern "C++" {
 
 namespace pp
 {
@@ -46,7 +55,7 @@ static_assert(has_table_sorted(pp::has_table_wasm));
 
 /* ---------------- builtin macros ---------------- */
 
-VPRIV const pp::PpContext *file_context_current(const pp::Context *p)
+const pp::PpContext *file_context_current(const pp::Context *p)
 {
     for (int d = p->context_depth - 1; d >= 0; d--)
         if (p->contexts[d].type == pp::PpContextFile)
@@ -122,8 +131,8 @@ static void token_unread(pp::Context *p, const pp::Ptok *t)
  * A header name after '(' (has_include) or in #include: "x" or <x> as
  * written, or else from macro-expanded tokens.  Returns false if malformed.
  */
-VPRIV bool header_name_read(pp::Context *p, char *buf, size_t cap, size_t *len,
-                            bool *angled, pp::Ptok *t)
+bool header_name_read(pp::Context *p, char *buf, size_t cap, size_t *len,
+                      bool *angled, pp::Ptok *t)
 {
     size_t n = 0;
     bool expanded = false;
@@ -197,7 +206,8 @@ static bool feature_argument_read(pp::Context *p, char *buf, size_t cap,
 
     pp::token_raw_next(p, &t);
     if (t.kind != lex::LexTokenLeftParen) {
-        PP_ERROR(p, loc, "missing '(' after feature-test macro");
+        diag::report_at(&p->diagnostics, loc, "error",
+                        "missing '(' after feature-test macro");
         return false;
     }
     for (;;) {
@@ -219,7 +229,7 @@ static bool feature_argument_read(pp::Context *p, char *buf, size_t cap,
                 bad = "too many arguments provided to function-like macro "
                       "invocation";
             if (bad)
-                PP_ERROR(p, t.loc, "%s", bad);
+                diag::report_at(&p->diagnostics, t.loc, "error", "%s", bad);
         }
         first = false;
         if (n + t.len + 1 >= cap)
@@ -280,7 +290,8 @@ static int warning_answer(pp::Context *p, const char *operand, uint32_t loc)
     size_t n = 0;
 
     if (*operand != '"') {
-        PP_ERROR(p, loc, "expected string literal in '__has_warning'");
+        diag::report_at(&p->diagnostics, loc, "error",
+                        "expected string literal in '__has_warning'");
         return 0;
     }
     for (; *operand && n + 1 < option.size(); operand++)
@@ -343,7 +354,7 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
         if (answer >= 0)
             return answer;
     }
-    if (PP_IS_X86_64(p->options->target) ||
+    if (pp::target_is_x86_64(p->options->target) ||
         pp::target_is_wasm(
             p->options
                 ->target)) { /* its own table (gen-x86data.sh, gen-win64data.sh, gen-wasmdata.sh) */
@@ -400,7 +411,8 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
     /* The frontend also knows target builtins absent from the reference tables. */
     if (b == pp::PpBuiltinHasBuiltin && pp::builtin_known) {
         const int target = p->options->target;
-        if ((!strncmp(name, "__builtin_ia32_", 15) && !PP_IS_X86_64(target)) ||
+        if ((!strncmp(name, "__builtin_ia32_", 15) &&
+             !pp::target_is_x86_64(target)) ||
             (!strncmp(name, "__builtin_arm_", 14) &&
              !pp::target_is_arm64(target)) ||
             (!strncmp(name, "__builtin_wasm_", 15) &&
@@ -430,10 +442,10 @@ static VNOINLINE VCOLD void counter_extension_warn(pp::Context *p, uint32_t loc)
 
     if (diag::warning_report(&p->diagnostics, "c2y-extensions", false, g.data(),
                              &d, "'__COUNTER__' is a C2y extension"))
-        PP_HEADER_CACHE_REGION_REJECT(p);
+        pp::header_cache_region_reject(p, __LINE__);
 }
 
-VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
+int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
 {
     uint8_t nf =
         t->flags & (lex::LexTokenFlagLineStart | lex::LexTokenFlagSpaceBefore);
@@ -470,7 +482,7 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
         break;
     }
     case pp::PpBuiltinBaseFile:
-        PP_HEADER_CACHE_REGION_REJECT(p);
+        pp::header_cache_region_reject(p, __LINE__);
         p->time_or_main_named = true;
         pp::token_string_make(p, t, p->base_file_name,
                               p->base_file_name_length);
@@ -483,8 +495,8 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
                 t->loc); /* (the kernel's __UNIQUE_ID: keep the common case one test) */
         if (p->recording.on) {
             if (p->in_directive)
-                PP_HEADER_CACHE_REGION_REJECT(
-                    p); /* the value decides something */
+                pp::header_cache_region_reject(
+                    p, __LINE__); /* the value decides something */
             pp::token_number_make(p, t, p->counter_value);
             t->ctr = pp::header_cache_counter_provenance_new(
                 p, p->counter_value, 0, t->len, 0);
@@ -518,7 +530,7 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
             now = time(nullptr);
         }
 
-        PP_HEADER_CACHE_REGION_REJECT(p);
+        pp::header_cache_region_reject(p, __LINE__);
         struct tm tm{};
         port::FileStat st{};
 
@@ -562,14 +574,16 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
         pp::token_expanded_next(p, &s);
         if (r.kind != lex::LexTokenLeftParen ||
             !pp::kind_is_string_literal(s.kind)) {
-            PP_ERROR(p, t->loc, "_Pragma takes a parenthesized string literal");
+            diag::report_at(&p->diagnostics, t->loc, "error",
+                            "_Pragma takes a parenthesized string literal");
             return 1;
         }
         if (s.ctr)
-            PP_HEADER_CACHE_REGION_REJECT(p);
+            pp::header_cache_region_reject(p, __LINE__);
         pp::token_expanded_next(p, &r);
         if (r.kind != lex::LexTokenRightParen)
-            PP_ERROR(p, t->loc, "_Pragma takes a parenthesized string literal");
+            diag::report_at(&p->diagnostics, t->loc, "error",
+                            "_Pragma takes a parenthesized string literal");
         {
             char *tmp = VALLOCA(char, s.len + 1);
 
@@ -605,13 +619,15 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
             return 1; /* runs when the result is rescanned */
         pp::token_expanded_next(p, &r);
         if (r.kind != lex::LexTokenLeftParen) {
-            PP_ERROR(p, t->loc, "expected '(' after '__pragma'");
+            diag::report_at(&p->diagnostics, t->loc, "error",
+                            "expected '(' after '__pragma'");
             return 1;
         }
         for (;;) {
             pp::token_raw_next(p, &r);
             if (r.kind == lex::LexTokenEof) {
-                PP_ERROR(p, t->loc, "unterminated __pragma");
+                diag::report_at(&p->diagnostics, t->loc, "error",
+                                "unterminated __pragma");
                 return 1;
             }
             if (r.kind == lex::LexTokenLeftParen)
@@ -623,7 +639,8 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
             const char *sp = pp::token_spell(&r, tmp, &l);
 
             if (n + l + 1 >= text.size()) {
-                PP_ERROR(p, t->loc, "__pragma is too long");
+                diag::report_at(&p->diagnostics, t->loc, "error",
+                                "__pragma is too long");
                 return 1;
             }
             if (n > 7 && (r.flags & lex::LexTokenFlagSpaceBefore))
@@ -651,18 +668,21 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
 
         pp::token_raw_next(p, &r);
         if (r.kind != lex::LexTokenLeftParen) {
-            PP_ERROR(p, t->loc, "missing '(' after __has_include");
+            diag::report_at(&p->diagnostics, t->loc, "error",
+                            "missing '(' after __has_include");
             return 1;
         }
         pp::token_raw_next(p, &r);
         if (!pp::header_name_read(p, buf.data(), sizeof(buf), &n, &angled,
                                   &r)) {
-            PP_ERROR(p, t->loc, "invalid __has_include argument");
+            diag::report_at(&p->diagnostics, t->loc, "error",
+                            "invalid __has_include argument");
             return 1;
         }
         pp::token_raw_next(p, &r);
         if (r.kind != lex::LexTokenRightParen)
-            PP_ERROR(p, t->loc, "missing ')' after __has_include");
+            diag::report_at(&p->diagnostics, t->loc, "error",
+                            "missing ')' after __has_include");
         if (p->prefix && m->builtin == pp::PpBuiltinHasIncludeNext) [[unlikely]]
             pp::prefix_asks_next(p);
         {
@@ -683,8 +703,8 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
     }
     case pp::PpBuiltinHasEmbed:
         if (!p->in_directive) {
-            PP_ERROR(
-                p, t->loc,
+            diag::report_at(
+                &p->diagnostics, t->loc, "error",
                 "'__has_embed' must be used within a preprocessing directive");
             return 1;
         }
@@ -705,7 +725,8 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
                 m->builtin != pp::PpBuiltinHasWarning,
                 m->builtin == pp::PpBuiltinHasCppAttribute ||
                     m->builtin == pp::PpBuiltinHasCAttribute)) {
-            PP_ERROR(p, t->loc, "malformed feature test");
+            diag::report_at(&p->diagnostics, t->loc, "error",
+                            "malformed feature test");
             return 1;
         }
         pp::token_answer_make(
@@ -721,3 +742,5 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
 }
 
 } // namespace pp
+
+} // extern "C++"

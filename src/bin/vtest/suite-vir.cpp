@@ -7,7 +7,6 @@
  * that rule id.  virtest itself prints the unit, parses it again and prints it a second time: print-parse-print
  * identical (SPEC 11.1).  The case `selftest` is virtest --selftest, the builder API.
  */
-#include "vir/diff-form.h"
 #include "../virtest/virtest.h"
 #include "check.h"
 #include "collector.h"
@@ -16,6 +15,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <host/posix.h>
+
+import vir;
 
 namespace vtest_suite
 {

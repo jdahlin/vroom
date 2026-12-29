@@ -3,7 +3,17 @@
  * FieldRepresentingType<T, VARIANT, FIELD> with their numbers, and the trait
  * Field that says what it is of (feature field_projections).
  */
-#include "program.h"
+module;
+
+#include <array>
+#include <stdint.h>
+
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -91,3 +101,5 @@ uint64_t Program::offset_of_field(Type &t)
 }
 
 } // namespace rust
+
+} // extern "C++"

@@ -6,10 +6,22 @@
  *
  * This file is part of ld.c's unity TU.
  */
+module;
 
+#include <atomic>
+#include <stdarg.h>
+#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include "common/attributes.h"
 #include "port/sync.h"
-#include "ld-internal.h"
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
@@ -64,7 +76,7 @@ void diagnostic_report(ld::Diagnostics *d, const char *kind, const char *fmt,
     ld::diagnostic_print(d, kind, fmt, ap);
 }
 
-VPRIV void error_report(ld::Context *ctx, const char *fmt, ...)
+void error_report(ld::Context *ctx, const char *fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);
@@ -72,7 +84,7 @@ VPRIV void error_report(ld::Context *ctx, const char *fmt, ...)
     va_end(ap);
 }
 
-VPRIV void warning_report(ld::Context *ctx, const char *fmt, ...)
+void warning_report(ld::Context *ctx, const char *fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);
@@ -84,3 +96,5 @@ VPRIV void warning_report(ld::Context *ctx, const char *fmt, ...)
 }
 
 } // namespace ld
+
+} // extern "C++"

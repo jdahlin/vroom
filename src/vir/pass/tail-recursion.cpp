@@ -55,7 +55,7 @@ uint32_t argument_value(const vir::Function *f, uint32_t call,
     uint32_t at = 0;
 
     for (uint32_t k = 0; k < f->insns[p].a; k++)
-        at += VIR_GROUP_PIECE_COUNT(sig[3 + 2 * k]);
+        at += vir::group_piece_count(sig[3 + 2 * k]);
     return f->extra[f->insns[call].c + 1 + at + f->insns[p].b];
 }
 
@@ -65,18 +65,18 @@ uint32_t argument_index(const uint32_t *sig, uint32_t group)
     uint32_t at = 0;
 
     for (uint32_t k = 0; k < group; k++)
-        at += VIR_GROUP_PIECE_COUNT(sig[3 + 2 * k]);
+        at += vir::group_piece_count(sig[3 + 2 * k]);
     return at;
 }
 
 /* the signature has only register groups and a result that is not hidden */
 bool signature_plain(const uint32_t *sig)
 {
-    if (VIR_SIGNATURE_IS_VARIADIC(sig[0]) ||
-        VIR_GROUP_KIND(sig[1]) == vir::VirGroupSret)
+    if (vir::signature_is_variadic(sig[0]) ||
+        vir::group_kind(sig[1]) == vir::VirGroupSret)
         return false;
-    for (uint32_t k = 0; k < VIR_SIGNATURE_GROUP_COUNT(sig[0]); k++)
-        if (VIR_GROUP_KIND(sig[3 + 2 * k]) != vir::VirGroupReg)
+    for (uint32_t k = 0; k < vir::signature_group_count(sig[0]); k++)
+        if (vir::group_kind(sig[3 + 2 * k]) != vir::VirGroupReg)
             return false;
     return true;
 }
@@ -121,7 +121,7 @@ bool zero_extends_word(const vir::Insn &in)
 {
     return in.op == vir::Op::Ext && in.type == vir::Type::I64 &&
            !(in.flags & vir::VirInsnFlagMs) &&
-           VIR_INSN_FLAG_WIDTH_LOG2(in.flags) == 2;
+           vir::insn_width_log2(in.flags) == 2;
 }
 
 /* The returns of a function and the operations on the result of a call to itself. */
@@ -310,7 +310,7 @@ bool signature_is_own(const vir::Function *f, const vir::Insn &in)
         callee.op != vir::Op::Symaddr || callee.a != f->symbol || callee.b ||
         callee.c || in.type == vir::Type::Multi)
         return false;
-    uint32_t words = 3 + 2 * VIR_SIGNATURE_GROUP_COUNT(f->extra[f->signature]);
+    uint32_t words = 3 + 2 * vir::signature_group_count(f->extra[f->signature]);
 
     return memcmp(&f->extra[in.b], &f->extra[f->signature], 4ul * words) == 0;
 }
@@ -432,8 +432,8 @@ bool tail_recursion_run(vir::Function *f, vir::PassContext *ctx)
     const Returns returns = {.f = f};
     const uint32_t entry_end = vir::block_terminator(f, 0);
     /* (one result, in a register: what an accumulator is combined with) */
-    const bool accumulates = VIR_GROUP_KIND(sig[1]) == vir::VirGroupReg &&
-                             VIR_GROUP_PIECE_COUNT(sig[1]) == 1 && entry_end &&
+    const bool accumulates = vir::group_kind(sig[1]) == vir::VirGroupReg &&
+                             vir::group_piece_count(sig[1]) == 1 && entry_end &&
                              f->insns[entry_end].op != vir::Op::Ret;
     const bool words = accumulates && returns.all_words();
     uint32_t operation = 0; /* the first site's */
@@ -500,7 +500,8 @@ bool tail_recursion_run(vir::Function *f, vir::PassContext *ctx)
     for (;
          i < entry.first + entry.insn_count && f->insns[i].op == vir::Op::Param;
          i++) {
-        if (f->insns[i].a == VIR_GROUP_RESULT || param_count == TAIL_PARAMETERS)
+        if (f->insns[i].a == vir::GROUP_RESULT ||
+            param_count == TAIL_PARAMETERS)
             return false;
         params[param_count++] = i;
     }
@@ -519,7 +520,7 @@ bool tail_recursion_run(vir::Function *f, vir::PassContext *ctx)
                 return false;
         }
         if (f->extra[f->insns[s.call].c] !=
-            argument_index(sig, VIR_SIGNATURE_GROUP_COUNT(sig[0])))
+            argument_index(sig, vir::signature_group_count(sig[0])))
             return false;
     }
     const uint32_t old_blocks = f->block_count;

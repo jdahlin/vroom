@@ -5,13 +5,21 @@
  * floating-point values held as binary128 bits.  Constant evaluation,
  * narrowing checks and lowering's constants all ask here.
  */
-#include "source.h"
-#include "../storage/storage.h"
+module;
 
-#include "common/constant-arithmetic.h"
-#include "common/softfloat.h"
 #include <bit>
 #include <math.h>
+#include <stdint.h>
+#include <string.h>
+#include "common/softfloat.h"
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :model;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -599,3 +607,5 @@ OperationValue SourceReader::unary_value(UnaryOperator op,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -14,7 +14,15 @@
  * typename ([temp.res]/4-5) is decided where they are
  * (decl_specifier_facts::implicit_typename, parser::type_id_only).
  */
-#include "../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -73,3 +81,5 @@ NodeIndex Parser::typename_specifier()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

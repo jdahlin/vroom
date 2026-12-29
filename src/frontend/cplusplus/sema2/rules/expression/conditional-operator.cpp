@@ -4,15 +4,20 @@
  * of the result's type and value category, so constant evaluation and
  * lowering only choose one.
  */
-#include "../../context/expression-nodes.h"
-#include "../conversion/composite-types.h"
-#include "../conversion/standard-conversions.h"
-#include "../initialization/initialization.h"
-#include "../overload/built-in-candidates.h"
-#include "../overload/implicit-conversion-sequence.h"
-#include "../overload/user-conversion.h"
-#include "../template/templates.h"
-#include "expressions.h"
+module;
+
+#include <initializer_list>
+module cplusplus;
+
+import :internal;
+import :context;
+import :rules_conversion;
+import :rules_initialization;
+import :rules_overload;
+import :rules_template;
+import :rules_expression;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -502,3 +507,5 @@ Analysed<Expression> ExpressionRules::conditional_values(
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

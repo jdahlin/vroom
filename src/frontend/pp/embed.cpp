@@ -1,13 +1,24 @@
 /* vcc preprocessor: #embed (C23) and __has_embed: parameters, search, the file's bytes as integer literals */
-#include "port/path.h"
-#include "port/sync.h"
+module;
+
+#include <setjmp.h>
+#include "port/cpu.h"
 #include <algorithm>
 #include <array>
+#include <errno.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
 #include <string_view>
 #include "common/literal.h"
-#include <errno.h>
-#include "pp-internal.h"
-#include "port/file.h"
+#include "port/sync.h"
+
+module pp;
+
+import :internal;
+
+extern "C++" {
 
 namespace pp
 {
@@ -88,7 +99,8 @@ static bool embed_tokens_read(pp::Context *p, const pp::EmbedParameters *m,
     for (;;) {
         pp::token_raw_next(p, &t);
         if (t.kind == lex::LexTokenEof) {
-            PP_ERROR(p, pp::embed_error_location(m, &t), "expected ')'");
+            diag::report_at(&p->diagnostics, pp::embed_error_location(m, &t),
+                            "error", "expected ')'");
             return false;
         }
         if (uint8_t closing = pp::bracket_closing(t.kind)) {
@@ -101,14 +113,17 @@ static bool embed_tokens_read(pp::Context *p, const pp::EmbedParameters *m,
                    t.kind == lex::LexTokenRightSquare ||
                    t.kind == lex::LexTokenRightBrace) {
             if (open.empty()) {
-                PP_ERROR(p, pp::embed_error_location(m, &t), "expected ')'");
+                diag::report_at(&p->diagnostics,
+                                pp::embed_error_location(m, &t), "error",
+                                "expected ')'");
                 return false;
             }
             EmbedBracket last = open.back();
             open.pop_back();
             if (last.closing != t.kind) {
-                PP_ERROR(p, pp::embed_error_location(m, &t), "expected '%s'",
-                         pp::bracket_spelling(last.closing));
+                diag::report_at(
+                    &p->diagnostics, pp::embed_error_location(m, &t), "error",
+                    "expected '%s'", pp::bracket_spelling(last.closing));
                 return false;
             }
             if (t.kind == lex::LexTokenRightParen)
@@ -142,26 +157,28 @@ static bool embed_integer_read(pp::Context *p, const pp::EmbedParameters *m,
         else if (t.kind == lex::LexTokenRightParen && depth-- == 0)
             break;
         else if (t.kind == lex::LexTokenIdentifier && t.id == cc::KW_defined) {
-            PP_ERROR(p, t.loc, "'defined' cannot appear within this context");
+            diag::report_at(&p->diagnostics, t.loc, "error",
+                            "'defined' cannot appear within this context");
             return false;
         }
         tokens.push_back(t);
     }
     if (tokens.empty()) {
-        PP_ERROR(p, pp::embed_error_location(m, &t),
-                 "expected value in expression");
+        diag::report_at(&p->diagnostics, pp::embed_error_location(m, &t),
+                        "error", "expected value in expression");
         return false;
     }
     if (t.kind == lex::LexTokenEof) {
-        PP_ERROR(p, pp::embed_error_location(m, &t), "expected ')'");
+        diag::report_at(&p->diagnostics, pp::embed_error_location(m, &t),
+                        "error", "expected ')'");
         return false;
     }
     if (!pp::if_tokens_evaluate(p, tokens.data(), tokens.size(), v, &negative))
         return false;
     if (negative) {
-        PP_ERROR(p, pp::embed_error_location(m, &t),
-                 "invalid value '%lld'; must be positive",
-                 static_cast<long long>(*v));
+        diag::report_at(&p->diagnostics, pp::embed_error_location(m, &t),
+                        "error", "invalid value '%lld'; must be positive",
+                        static_cast<long long>(*v));
         return false;
     }
     return true;
@@ -173,7 +190,8 @@ static bool embed_name_append(pp::Context *p, const pp::EmbedParameters *m,
                               size_t *length)
 {
     if (t->kind != lex::LexTokenIdentifier) {
-        PP_ERROR(p, pp::embed_error_location(m, t), "expected identifier");
+        diag::report_at(&p->diagnostics, pp::embed_error_location(m, t),
+                        "error", "expected identifier");
         return false;
     }
     char *spelled = VALLOCA(char, t->len + 1);
@@ -255,8 +273,9 @@ static void embed_parameters_read(pp::Context *p, pp::EmbedParameters *m,
         if (!limit && !offset && !list) {
             m->unknown = true;
             if (!paren) {
-                PP_ERROR(p, loc, "unknown embed preprocessor parameter '%s'",
-                         written.data());
+                diag::report_at(&p->diagnostics, loc, "error",
+                                "unknown embed preprocessor parameter '%s'",
+                                written.data());
                 return;
             }
             /* (__has_embed answers 0 for one, with a value or without) */
@@ -271,12 +290,14 @@ static void embed_parameters_read(pp::Context *p, pp::EmbedParameters *m,
         }
         if ((limit && m->has_limit) || (offset && offset_seen) ||
             (list && list->seen))
-            PP_ERROR(p, pp::embed_error_location(m, &t),
-                     "cannot specify parameter '%s' twice in the same '#embed' "
-                     "directive",
-                     written.data());
+            diag::report_at(
+                &p->diagnostics, pp::embed_error_location(m, &t), "error",
+                "cannot specify parameter '%s' twice in the same '#embed' "
+                "directive",
+                written.data());
         if (t.kind != lex::LexTokenLeftParen) {
-            PP_ERROR(p, pp::embed_error_location(m, &t), "expected '%s'", "(");
+            diag::report_at(&p->diagnostics, pp::embed_error_location(m, &t),
+                            "error", "expected '%s'", "(");
             return;
         }
         if (limit) {
@@ -414,8 +435,8 @@ static void embed_range_compute(uint64_t sz, const pp::EmbedParameters *m,
 }
 
 /* #embed: the file's bytes as a comma-separated list of integer literals */
-VPRIV void embed_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
-                     uint32_t loc, uint32_t nloc)
+void embed_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
+               uint32_t loc, uint32_t nloc)
 {
     std::array<char, 4096> buf{};
     size_t n = 0;
@@ -459,11 +480,12 @@ VPRIV void embed_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
     p->in_directive--;
     pp::context_pop_to(p, d);
     if (!ok) {
-        PP_ERROR(p, loc, "expected \"FILENAME\" or <FILENAME>");
+        diag::report_at(&p->diagnostics, loc, "error",
+                        "expected \"FILENAME\" or <FILENAME>");
         return;
     }
     if (!n) {
-        PP_ERROR(p, floc, "empty filename");
+        diag::report_at(&p->diagnostics, floc, "error", "empty filename");
         return;
     }
     if (m.bad || m.unknown)
@@ -570,7 +592,7 @@ VPRIV void embed_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
 }
 
 /* __has_embed( name params ): 0 not found (or an unknown parameter), 1 found, 2 empty */
-VPRIV int embed_has_query(pp::Context *p, const pp::PpContext *fc, uint32_t loc)
+int embed_has_query(pp::Context *p, const pp::PpContext *fc, uint32_t loc)
 {
     std::array<char, 4096> buf{};
     size_t n = 0;
@@ -583,12 +605,14 @@ VPRIV int embed_has_query(pp::Context *p, const pp::PpContext *fc, uint32_t loc)
 
     pp::token_raw_next(p, &r);
     if (r.kind != lex::LexTokenLeftParen) {
-        PP_ERROR(p, loc, "missing '(' after __has_embed");
+        diag::report_at(&p->diagnostics, loc, "error",
+                        "missing '(' after __has_embed");
         return 0;
     }
     pp::token_raw_next(p, &r);
     if (!pp::header_name_read(p, buf.data(), sizeof(buf), &n, &angled, &r)) {
-        PP_ERROR(p, loc, "invalid __has_embed argument");
+        diag::report_at(&p->diagnostics, loc, "error",
+                        "invalid __has_embed argument");
         return 0;
     }
     pp::embed_parameters_read(p, &m, true);
@@ -614,3 +638,5 @@ VPRIV int embed_has_query(pp::Context *p, const pp::PpContext *fc, uint32_t loc)
 }
 
 } // namespace pp
+
+} // extern "C++"

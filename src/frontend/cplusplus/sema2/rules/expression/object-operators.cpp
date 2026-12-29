@@ -4,13 +4,20 @@
  * class member access through it.  Each is a call of member functions
  * found by the operator's name.
  */
-#include "expressions.h"
-#include "../overload/candidate-functions.h"
-#include "../overload/overload-resolution.h"
-#include "../overload/user-conversion.h"
-#include "../../context/expression-nodes.h"
-#include "../class/member-lookup.h"
-#include "../template/templates.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_expression;
+import :rules_overload;
+import :context;
+import :rules_class;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -253,3 +260,5 @@ Analysed<Expression> ExpressionRules::arrow_operand(Location op,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

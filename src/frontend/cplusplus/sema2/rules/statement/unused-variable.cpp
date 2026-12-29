@@ -3,9 +3,20 @@
  * of a function's blocks that nothing names, unless making or destroying one
  * may do something.
  */
-#include "../../context/evaluation/evaluator.h"
-#include "../../model/expression.h"
-#include "statements.h"
+module;
+
+#include <stdint.h>
+#include <stddef.h>
+#include <string.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :model;
+import :rules_statement;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -117,3 +128,4 @@ void StatementRules::unused_variables(uint32_t from, uint32_t errors)
 }
 
 } // namespace cplusplus::sema2
+} // extern "C++"

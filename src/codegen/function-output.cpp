@@ -9,18 +9,27 @@
  * -fpatchable-function-entry nops on x86), as text or, in the direct object path, as an item
  * (obj.c).  Called by the backends' function finishers and by data.c.
  */
-#include "arch/wasm/features.h"
-#include "port/sync.h"
+module;
+
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include "common/fail.h"
 #include "common/literal.h"
-#include "codegen/initializer-section.h"
-#include "codegen-internal.h"
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
-VPRIV void codegen_chunk_add(CodegenContext *e, uint64_t key, size_t start)
+void codegen_chunk_add(CodegenContext *e, uint64_t key, size_t start)
 {
     CodegenUnit *unit = e->unit;
 
@@ -186,11 +195,11 @@ static bool symbol_is_grouped(cc::Unit *c, uint32_t s, const SymbolInfo &y)
            codegen_symbol_attributes(c, s)->comdat;
 }
 
-VPRIV void codegen_jump_table_section_append(cc::Unit *c, common::Buffer *b,
-                                             uint32_t s)
+void codegen_jump_table_section_append(cc::Unit *c, common::Buffer *b,
+                                       uint32_t s)
 {
     bool grouped = symbol_is_grouped(c, s, SymbolInfo::of(c, s, false));
-    if (CODEGEN_IS_WIN64(c)) {
+    if (target_is_win64(c)) {
         common::vtext_string_append(b, "\t.pushsection\t.rdata,\"dr\"");
         /* (dropped with the function: the table's words are relocations
            against its section) */
@@ -247,9 +256,9 @@ static void section_retain(common::Buffer *b, size_t directive)
  * section whole), with no flags but T for a thread-local's; no alignment
  * for a function.
  */
-VPRIV void codegen_wasm_section_append(cc::Unit *c, common::Buffer *b,
-                                       const char *defsec, uint32_t s,
-                                       const char *suffix)
+void codegen_wasm_section_append(cc::Unit *c, common::Buffer *b,
+                                 const char *defsec, uint32_t s,
+                                 const char *suffix)
 {
     const char *name = defsec + 1, *end = nullptr;
 
@@ -347,15 +356,15 @@ static void sym_header_wasm(CodegenContext *e, common::Buffer *b, uint32_t s,
     common::vtext_string_append(b, ":\n");
 }
 
-VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
-                                        uint32_t s, bool fn, const char *defsec,
-                                        uint32_t align)
+void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
+                                  uint32_t s, bool fn, const char *defsec,
+                                  uint32_t align)
 {
     cc::Unit *c = e->compile_context;
     SymbolInfo y = SymbolInfo::of(c, s, false);
     const Attrs *a = codegen_symbol_attributes(c, s);
     bool global = y.storage != cc::AstStorageStatic && !y.local && y.name_id;
-    if (CODEGEN_IS_WASM(c)) {
+    if (target_is_wasm(c)) {
         sym_header_wasm(e, b, s, fn, defsec, align);
         return;
     }
@@ -363,18 +372,18 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
        too (an A64 instruction is 4 bytes) */
     if (fn && y.align) {
         align = y.align;
-        if (!CODEGEN_IS_X64(c))
+        if (!target_is_x64(c))
             align = std::max(align, uint32_t{4});
     }
     size_t h = codegen_item_open(e, CodegenItemText);
-    bool grouped = !CODEGEN_IS_DARWIN(c) && symbol_is_grouped(c, s, y);
+    bool grouped = !target_is_darwin(c) && symbol_is_grouped(c, s, y);
     /* [ext:gnu_attributes] retain: a section of its own that --gc-sections
        keeps, as clang */
-    bool retained = !CODEGEN_IS_WINDOWS(c) && !CODEGEN_IS_DARWIN(c) &&
+    bool retained = !target_is_windows(c) && !target_is_darwin(c) &&
                     (a->flags & CcAttributeFlagRetain);
     size_t directive = b->n;
 
-    if (CODEGEN_IS_WINDOWS(c)) {
+    if (target_is_windows(c)) {
         sym_header_coff(e, b, s, fn, defsec);
     } else if (grouped && !a->section) {
         sym_section_comdat(c, b, s, defsec);
@@ -388,8 +397,7 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
         if (fn)
             flags = "ax";
         else if (!bss &&
-                 (AST_QUALIFIED_TYPE_QUALIFIERS(y.type) &
-                  cc::AstQualifierConst) &&
+                 (cc::ast_type_qualifiers(y.type) & cc::AstQualifierConst) &&
                  !strncmp(sn, ".rodata", 7))
             flags = "a";
         const char *type = "@progbits";
@@ -411,7 +419,7 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
         } else {
             common::vtext_char_append(b, '\n');
         }
-    } else if (!CODEGEN_IS_DARWIN(c) &&
+    } else if (!target_is_darwin(c) &&
                (retained || (c->o->sections & (fn ? 1 : 2)))) {
         /* -ffunction-sections / -fdata-sections: .text.NAME etc., as clang */
         static const struct {
@@ -460,13 +468,13 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
     if (retained)
         section_retain(b, directive);
     /* [ext:gnu_attributes] used: the linker may not drop it either, as clang */
-    if (CODEGEN_IS_DARWIN(c) && a->used) {
+    if (target_is_darwin(c) && a->used) {
         common::vtext_string_append(b, "\t.no_dead_strip\t");
         codegen_symbol_name_append(c, b, s);
         common::vtext_char_append(b, '\n');
     }
-    if (h != SIZE_MAX && !(fn && CODEGEN_IS_X64(c) && c->o->pfe_m) &&
-        !CODEGEN_IS_WINDOWS(
+    if (h != SIZE_MAX && !(fn && target_is_x64(c) && c->o->pfe_m) &&
+        !target_is_windows(
             c)) { /* (COFF: text for codegen_clock_seconds, WIN5) */
         CodegenSymbolHeader *sh = nullptr;
 
@@ -496,7 +504,7 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
            definition of another object replaces; vague linkage there is a
            COMDAT of external symbols (sym_header_coff) */
         if ((y.flags & cc::AstSymbolFlagWeak) &&
-            !(CODEGEN_IS_WINDOWS(c) && (y.flags & cc::AstSymbolFlagComdat))) {
+            !(target_is_windows(c) && (y.flags & cc::AstSymbolFlagComdat))) {
             selected_2 = "\t.weak\t";
         } else {
             selected_2 = "\t.globl\t";
@@ -507,7 +515,7 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
         int visibility = codegen_symbol_visibility(c, s);
 
         if (visibility != obj::StvDefault &&
-            !CODEGEN_IS_WINDOWS(c)) { /* (COFF has no symbol visibility) */
+            !target_is_windows(c)) { /* (COFF has no symbol visibility) */
             if (visibility == obj::StvHidden)
                 common::vtext_string_append(b, "\t.hidden\t");
             else
@@ -525,7 +533,7 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
     }
     common::vtext_unsigned_append(b, static_cast<uint64_t>(std::countr_zero(
                                          static_cast<unsigned>(selected_3))));
-    if (CODEGEN_IS_WINDOWS(c)) {
+    if (target_is_windows(c)) {
         common::vtext_char_append(b,
                                   '\n'); /* (COFF: the .def record, no .type) */
     } else {
@@ -545,7 +553,7 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
         }
         common::vtext_string_append(b, selected_5);
     }
-    if (fn && CODEGEN_IS_X64(c) && c->o->pfe_m) {
+    if (fn && target_is_x64(c) && c->o->pfe_m) {
         /* -fpatchable-function-entry=N,M: M nops before the entry, recorded for ftrace */
         common::vtext_string_append(b, ".Lpfe");
         common::vtext_unsigned_append(b, s);
@@ -620,18 +628,18 @@ static void wasm_constructor_entry_append(cc::Unit *c, common::Buffer *b,
     common::vtext_char_append(b, '\n');
 }
 
-VPRIV void codegen_constructor_entry_append(cc::Unit *c, common::Buffer *b,
-                                            uint32_t s, bool fini)
+void codegen_constructor_entry_append(cc::Unit *c, common::Buffer *b,
+                                      uint32_t s, bool fini)
 {
-    if (CODEGEN_IS_WASM(c)) {
+    if (target_is_wasm(c)) {
         wasm_constructor_entry_append(c, b, s, fini);
         return;
     }
     const Attrs *a = codegen_symbol_attributes(c, s);
 
-    if (CODEGEN_IS_DARWIN(c))
+    if (target_is_darwin(c))
         return; /* (a64_darwin_start_table_append's, of the whole unit) */
-    if (CODEGEN_IS_WINDOWS(c) && c->o->microsoft_abi) {
+    if (target_is_windows(c) && c->o->microsoft_abi) {
         /* MSVC: the CRT walks the tables between __xc_a/__xc_z (.CRT$XCA..XCZ, the initializers; XCU
            is the user's) and __xt_a/__xt_z (.CRT$XTA..XTZ, the terminators), as clang writes them */
         /* a priority orders the sections by their suffix: constructors (initializer_section) before XCU
@@ -662,7 +670,7 @@ VPRIV void codegen_constructor_entry_append(cc::Unit *c, common::Buffer *b,
                 "\t.quad\t__vccrt_terminators\n");
         return;
     }
-    if (CODEGEN_IS_WINDOWS(c)) {
+    if (target_is_windows(c)) {
         /* MinGW: .ctors/.dtors, a priority as .ctors.NNNNN (65535 - priority), as clang */
         const char *selected = nullptr;
         if (fini) {
@@ -701,9 +709,11 @@ VPRIV void codegen_constructor_entry_append(cc::Unit *c, common::Buffer *b,
         common::buffer_format_append(b, ",\"aw\",%s\n", type);
     }
     common::vtext_string_append(b, "\t.p2align\t3\n");
-    common::vtext_string_append(
-        b, CODEGEN_HAS_GNU_DIRECTIVES(c) ? "\t.quad\t" : "\t.xword\t");
+    common::vtext_string_append(b, has_gnu_directives(c) ? "\t.quad\t"
+                                                         : "\t.xword\t");
     codegen_symbol_name_append(c, b, s);
     common::vtext_char_append(b, '\n');
 }
 } // namespace codegen
+
+} // extern "C++"

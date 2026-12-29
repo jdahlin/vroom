@@ -54,7 +54,7 @@ using vir::snapshot::br_argument;
 using vir::snapshot::predecessor;
 using vir::snapshot::terminator;
 
-constexpr uint32_t NONE = VIR_BLOCK_NONE;
+constexpr uint32_t NONE = vir::BLOCK_NONE;
 constexpr uint32_t SELECTS_MAX = 8;
 
 bool writes(const vir::Insn *in)

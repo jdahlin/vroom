@@ -486,6 +486,101 @@ struct Parser {
         return true;
     }
 
+    // build OUT | OUTS: dyndep | INS
+    bool parse_dyndep_build(std::vector<DynamicDependency> *found)
+    {
+        std::vector<EvalString> outs, implicit_outs, ins;
+        if (!read_paths(&outs))
+            return false;
+        if (outs.size() != 1)
+            return fail("expected one explicit output");
+        if (peek() == '|') {
+            pos++;
+            if (!read_paths(&implicit_outs))
+                return false;
+        }
+        if (peek() != ':')
+            return fail("expected ':'");
+        pos++;
+        skip_spaces();
+        if (read_ident() != "dyndep")
+            return fail("expected build command name 'dyndep'");
+        skip_spaces();
+        if (peek() == '|') {
+            pos++;
+            if (!read_paths(&ins))
+                return false;
+        }
+        if (!expect_newline())
+            return false;
+        std::vector<std::pair<std::string, EvalString>> bindings;
+        if (!read_bindings(&bindings))
+            return false;
+        std::string path = canonicalize_path(evaluate(outs[0], *scope));
+        Node *out = state.find(path);
+        if (!out || !out->in_edge)
+            return fail("no build statement exists for '" + path + "'");
+        DynamicDependency one;
+        one.edge = out->in_edge;
+        for (auto &kv : bindings) {
+            if (kv.first != "restat")
+                return fail("unexpected variable '" + kv.first + "'");
+            one.edge->bindings["restat"] = evaluate(kv.second, *scope);
+        }
+        for (const EvalString &o : implicit_outs) {
+            Node *made = state.node(canonicalize_path(evaluate(o, *scope)));
+            if (made->in_edge == one.edge)
+                continue;
+            if (made->in_edge)
+                return fail("multiple rules generate " + made->path);
+            made->in_edge = one.edge;
+            one.edge->outputs.push_back(made);
+        }
+        for (const EvalString &i : ins)
+            one.inputs.push_back(
+                state.node(canonicalize_path(evaluate(i, *scope))));
+        found->push_back(std::move(one));
+        return true;
+    }
+
+    bool parse_dyndep(std::vector<DynamicDependency> *found)
+    {
+        bool versioned = false;
+        while (!at_end()) {
+            if (peek() == '\n' || peek() == '\r') {
+                line += peek() == '\n';
+                pos++;
+                continue;
+            }
+            if (peek() == '#') {
+                while (!at_end() && peek() != '\n')
+                    pos++;
+                continue;
+            }
+            std::string word = read_ident();
+            if (word == "ninja_dyndep_version") {
+                EvalString value;
+                if (!read_binding_value(&value))
+                    return false;
+                std::string version = evaluate(value, *scope);
+                if (version != "1" && version != "1.0")
+                    return fail(
+                        "unsupported 'ninja_dyndep_version = " + version + "'");
+                versioned = true;
+                continue;
+            }
+            if (!versioned)
+                return fail("expected 'ninja_dyndep_version = ...'");
+            if (word != "build")
+                return fail("unexpected '" + word + "'");
+            if (!parse_dyndep_build(found))
+                return false;
+        }
+        if (!versioned)
+            return fail("expected 'ninja_dyndep_version = ...'");
+        return true;
+    }
+
     bool parse_include(bool new_scope)
     {
         skip_spaces();
@@ -582,6 +677,21 @@ bool load_manifest(State &state, const std::string &file, std::string *err)
     ss << f.rdbuf();
     Parser p(state, &state.root, file, ss.str(), err);
     return p.parse();
+}
+
+bool load_dyndep(State &state, const std::string &file,
+                 std::vector<DynamicDependency> *found, std::string *err)
+{
+    std::ifstream f(file, std::ios::binary);
+    if (!f) {
+        *err = "loading '" + file + "': " + std::strerror(errno);
+        return false;
+    }
+    std::stringstream ss;
+    ss << f.rdbuf();
+    Scope own;
+    Parser p(state, &own, file, ss.str(), err);
+    return p.parse_dyndep(found);
 }
 
 State::State()

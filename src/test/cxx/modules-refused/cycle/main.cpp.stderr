@@ -1,0 +1,5 @@
+In file included from main.cpp:3:
+2-a.cppm:2:8: error: import of module 'B' appears within its own interface [module.import]
+    2 | export __preprocessed_import B;
+      |        ^
+1 error generated.

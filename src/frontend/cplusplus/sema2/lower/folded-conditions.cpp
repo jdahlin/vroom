@@ -5,8 +5,16 @@
  * taken is not made, nor are the functions only it names); and the objects
  * that are emitted though the value read from them was folded.
  */
-#include "linkage.h"
-#include "lowering.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :lower;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -169,3 +177,5 @@ void Lowering::objects_named(Expression folded)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

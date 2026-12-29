@@ -1,13 +1,21 @@
 /* arm64 lowering of VIR: addresses, loads and stores. */
+module;
 
+#include <stdint.h>
 #include "common/literal.h"
-#include "lowering-internal.h"
+
+module codegen;
+
+import :internal;
+import :a64_lowering;
+
+extern "C++" {
+
 namespace codegen
 {
 
 /* load or store at operand 0's address: lv for the symbol or frame cases, else base register */
-VPRIV CodegenLvalue a64_vir_address_get(A64VirContext *context, uint32_t w,
-                                        int t)
+CodegenLvalue a64_vir_address_get(A64VirContext *context, uint32_t w, int t)
 {
     CodegenLvalue l = {.kind = 0};
     uint32_t v = context->operand_values[0];
@@ -26,7 +34,7 @@ VPRIV CodegenLvalue a64_vir_address_get(A64VirContext *context, uint32_t w,
         l.kind = CodegenLvalueSymbol;
         l.reference = context->function->insns[v].a;
         l.offset = a64_vir_constant_bits(&context->function->insns[v]);
-        l.align = 1u << VIR_INSN_FLAG_ALIGN_LOG2(w);
+        l.align = 1u << vir::insn_align_log2(w);
         return l;
     }
     l.kind = CodegenLvalueRegister;
@@ -76,11 +84,11 @@ static bool a64_vir_float_memory_access(A64VirContext *context, bool load,
     return true;
 }
 
-VPRIV void a64_vir_load_lower(A64VirContext *context, uint32_t i,
-                              const vir::Insn *in, uint8_t res)
+void a64_vir_load_lower(A64VirContext *context, uint32_t i, const vir::Insn *in,
+                        uint8_t res)
 {
     CodegenContext *e = context->context;
-    int w = VIR_INSN_FLAG_WIDTH_LOG2(in->flags),
+    int w = vir::insn_width_log2(in->flags),
         fl = in->type == vir::Type::F32 || in->type == vir::Type::F64;
     int ext = 0;
     if (fl || w == 3 || !(in->flags & vir::VirInsnFlagMs)) {
@@ -179,10 +187,10 @@ VPRIV void a64_vir_load_lower(A64VirContext *context, uint32_t i,
                                        a64_vir_vector_register(res), RX16));
 }
 
-VPRIV void a64_vir_store_lower(A64VirContext *context, const vir::Insn *in)
+void a64_vir_store_lower(A64VirContext *context, const vir::Insn *in)
 {
     CodegenContext *e = context->context;
-    int w = VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
+    int w = vir::insn_width_log2(in->flags);
     uint32_t v = context->operand_values[1];
     bool xa = context->index_value &&
               context->index_value == context->operand_values[0];
@@ -295,8 +303,7 @@ static int a64_vir_memory_block_address_get(A64VirContext *context, uint32_t k,
     return a64_vir_operand_general_register(context, k, t);
 }
 
-VPRIV void a64_vir_memory_block_lower(A64VirContext *context,
-                                      const vir::Insn *in)
+void a64_vir_memory_block_lower(A64VirContext *context, const vir::Insn *in)
 {
     CodegenContext *e = context->context;
     auto n = static_cast<uint64_t>(
@@ -304,14 +311,15 @@ VPRIV void a64_vir_memory_block_lower(A64VirContext *context,
 
     if (a64_vir_insn_is_big_memory(context->function, in)) {
         e->has_calls = true;
-        a64_record_emit(e, A64OpBl)->reference = CODEGEN_FIXED_REFERENCE(
-            in->op == vir::Op::Memcpy ? CodegenLibraryMemcpy
-                                      : CodegenLibraryMemset);
+        a64_record_emit(e, A64OpBl)->reference =
+            fixed_reference(in->op == vir::Op::Memcpy ? CodegenLibraryMemcpy
+                                                      : CodegenLibraryMemset);
         return;
     }
     if (in->op == vir::Op::Memset &&
         !a64_vir_value_is_zero(context->function, in->b))
-        a64_vir_fail(context, VIRBUILD_FAILURE(memset_nonzero_byte));
+        a64_vir_fail(context,
+                     virbuild_failure(VirbuildFailureMemsetNonzeroByte));
     {
         int64_t doff = 0, soff = 0;
         int d = a64_vir_memory_block_address_get(context, 0, RX17, &doff),
@@ -320,8 +328,9 @@ VPRIV void a64_vir_memory_block_lower(A64VirContext *context,
                     : Zr;
 
         if (d == RX17 || s == RX16)
-            a64_vir_fail(context,
-                         VIRBUILD_FAILURE(memcpy_address_without_register));
+            a64_vir_fail(
+                context,
+                virbuild_failure(VirbuildFailureMemcpyAddressWithoutRegister));
         for (uint64_t o = 0; o < n;) {
             uint64_t k = 0;
             if (n - o >= 8) {
@@ -348,3 +357,5 @@ VPRIV void a64_vir_memory_block_lower(A64VirContext *context,
     }
 }
 } // namespace codegen
+
+} // extern "C++"

@@ -27,7 +27,15 @@
  * Analysed for an arithmetic, enumeration or pointer first operand; a class
  * one (converted to bool by a function) is not.
  */
-#include "../../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -47,3 +55,5 @@ NodeIndex Parser::gnu_conditional_omitted(size_t mark, TokenIndex first,
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

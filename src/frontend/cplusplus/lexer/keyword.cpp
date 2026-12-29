@@ -18,13 +18,20 @@
  * spelling is a keyword; keyword_status() is clang's reading of them
  * (IdentifierTable.cpp, getKeywordStatus).
  */
-#include <algorithm>
-#include "common/hash-table.h"
-#include "common/keep-extremum.h"
+module;
+
 #include <array>
-#include "../cplusplus-internal.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include <string_view>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 #include "keyword.h"
-#include "common/span.h"
 
 namespace cplusplus
 {
@@ -32,7 +39,8 @@ namespace cplusplus
 namespace
 {
 
-constexpr int keyword_count = static_cast<int>(keyword_descriptions.size());
+static constexpr int keyword_count =
+    static_cast<int>(keyword_descriptions.size());
 
 /* the table's entry of a keyword's id */
 constexpr const KeywordDescription &description_of(int keyword)
@@ -52,7 +60,7 @@ constexpr common::FixedHashIndex<1024> make_keyword_index()
     return index;
 }
 
-constexpr auto keyword_index = make_keyword_index();
+static constexpr auto keyword_index = make_keyword_index();
 
 /* the entry of the keyword table spelled so (-1: none) */
 int keyword_spelled(const char *spelling, size_t length)
@@ -136,8 +144,8 @@ KeywordStatus keyword_status_of(const ImplementationDefinedBehavior &b,
 
 } // namespace
 
-VPRIV int lookup_keyword(const ImplementationDefinedBehavior &behavior,
-                         const char *spelling, size_t length)
+int lookup_keyword(const ImplementationDefinedBehavior &behavior,
+                   const char *spelling, size_t length)
 {
     int index = keyword_spelled(spelling, length);
     if (index < 0)
@@ -162,23 +170,23 @@ VPRIV int lookup_keyword(const ImplementationDefinedBehavior &behavior,
 
 /* the entry of the keyword table spelled so, whatever the edition and
    extensions (the parser's table of what each entry is: parser::parser) */
-VPRIV int keyword_of_spelling(const char *spelling)
+int keyword_of_spelling(const char *spelling)
 {
     return keyword_spelled(spelling, strlen(spelling));
 }
 
-VPRIV const char *keyword_clang_name(int keyword)
+const char *keyword_clang_name(int keyword)
 {
     return description_of(keyword).clang_name;
 }
 
-VPRIV int keyword_table_size()
+int keyword_table_size()
 {
     return keyword_count;
 }
 
-VPRIV bool keyword_is_alternative_representation(int keyword,
-                                                 PreprocessingOpOrPunc *op)
+bool keyword_is_alternative_representation(int keyword,
+                                           PreprocessingOpOrPunc *op)
 {
     if (!description_of(keyword).flags.has(KeywordFlag::OperatorName))
         return false;
@@ -194,3 +202,5 @@ VPRIV bool keyword_is_alternative_representation(int keyword,
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

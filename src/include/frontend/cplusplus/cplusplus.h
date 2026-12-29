@@ -797,8 +797,8 @@ class Lexer
     OwnedArray<int16_t> keyword_by_identifier;
     /* the keywords that are literals ([lex.bool], [lex.nullptr], GNU's
        __null): their indexes in the keyword table */
-    int true_keyword, false_keyword, nullptr_keyword, null_keyword,
-        microsoft_nullptr_keyword;
+    int true_keyword = 0, false_keyword = 0, nullptr_keyword = 0,
+        null_keyword = 0, microsoft_nullptr_keyword = 0;
     /* [lex.phases]/1.5-1.6: adjacent string-literal preprocessing tokens
        (user-defined ones too) concatenated into one token */
     Token convert_string_literals(const PreprocessingToken *pieces,
@@ -823,8 +823,16 @@ class Lexer
     DiagnosticConsumer &diagnostics;
     const LexerOptions options;
 
-    /* the implementation, one file per subclause (cplusplus-internal.h) */
-    struct TranslationCharacter;
+    /* the implementation, one file per subclause */
+    /*
+ * [lex.phases]/1.1-1.2 as one step: a character of a logical source line and
+ * the number of physical source file characters it was made of: more than one
+ * for a trigraph, or when splices come before it.
+ */
+    struct TranslationCharacter {
+        unsigned char character;
+        uint32_t extent;
+    };
     TranslationCharacter peek(uint32_t at) const;
     TranslationCharacter read(uint32_t at);
     void diagnose_ignored_trigraph(uint32_t at);
@@ -849,7 +857,15 @@ class Lexer
                                               bool written_in_utf8);
     void check_extended_characters(const char *spelling, size_t n,
                                    SourceLocation at);
-    struct CChar;
+    /* the meaning of one c-char or s-char: a code unit (an escape-sequence) or a
+   code point the encoding turns into code units */
+    struct CChar {
+        uint32_t value = 0;
+        bool is_code_point = false;
+        /* bytes that are not UTF-8: value is the byte */
+        bool invalid_encoding = false;
+        bool error = false;
+    };
     CChar evaluate_c_char(const char *spelling, size_t n, size_t *i,
                           SourceLocation at, EncodingPrefix prefix);
     void convert_character_literal(const char *spelling, size_t length,
@@ -885,7 +901,27 @@ class Lexer
         code_units.clone_from(base.code_units);
         values.clone_from(base.values);
     }
-    struct PpNumberAnalysis;
+    /* a pp-number read by the grammars of [lex.icon] and [lex.fcon] */
+    struct PpNumberAnalysis {
+        const char *spelling = "";
+        size_t length = 0;
+        /* [lex.icon]/1 Table 7: the base N of the digits (10 for a decimal
+       floating-point-literal, 16 for a hexadecimal one) */
+        unsigned base = 10;
+        /* the digits without the prefix: [digits_begin, suffix_begin) */
+        size_t digits_begin = 0, suffix_begin = 0;
+        bool period = false, exponent = false, floating = false;
+        /* integer-suffix and floating-point-suffix, and clang's extensions */
+        bool unsigned_suffix = false, long_suffix = false,
+             long_long_suffix = false;
+        bool size_suffix = false, float_suffix = false, float16_suffix = false;
+        bool quad_suffix = false; /* [ext:gnu_float128] q or Q: __float128 */
+        bool imaginary = false, bit_precise_suffix = false;
+        uint8_t microsoft_integer_bits = 0;
+        /* [lex.ext]: the suffix is a ud-suffix */
+        bool ud_suffix = false;
+        bool error = false;
+    };
     bool analyze_pp_number(const char *spelling, size_t n, SourceLocation at,
                            PpNumberAnalysis &a);
     void convert_integer_literal(const PpNumberAnalysis &a, Token &out);

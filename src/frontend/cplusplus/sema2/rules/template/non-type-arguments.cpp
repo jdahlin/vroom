@@ -9,16 +9,22 @@
  * value.  Two arguments are then equivalent ([temp.type]/2) when their
  * bits are the same.
  */
-#include "../basic/written-type.h"
-#include "../declaration/declarations.h"
-#include "templates.h"
-#include "../overload/overloaded-address.h"
-#include "../../context/evaluation/subobject.h"
-#include "../../context/expression-nodes.h"
-#include "../../context/specializations.h"
-#include "../expression/constant-expression.h"
-#include "../initialization/initialization.h"
-#include "../declaration/placeholder-deduction.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_basic;
+import :rules_declaration;
+import :rules_template;
+import :rules_overload;
+import :context;
+import :rules_expression;
+import :rules_initialization;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -546,3 +552,5 @@ Expression TemplateRules::argument_expression(const TemplateArgument &argument,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

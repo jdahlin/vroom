@@ -10,17 +10,22 @@
  * templated variable or function in each instantiation.  A type-constraint
  * that depends on a template parameter is checked by each instantiation.
  */
-#include "declarations.h"
-#include "../../context/specializations.h"
-#include "../overload/overloaded-address.h"
-#include "../expression/decltype-type.h"
-#include "../expression/expressions.h"
-#include "../initialization/initialization.h"
-#include "../template/class-deduction.h"
-#include "../template/constraint-expressions.h"
-#include "../template/templates.h"
-#include "placeholder-deduction.h"
-#include "variables.h"
+module;
+
+#include <initializer_list>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_declaration;
+import :context;
+import :rules_overload;
+import :rules_expression;
+import :rules_initialization;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -796,3 +801,5 @@ Checked PlaceholderRules::return_deduced(Location at, Function f)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"
