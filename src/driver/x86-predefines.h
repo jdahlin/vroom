@@ -10,7 +10,7 @@
 #define VCC_X86PREDEFINES_H
 #include "common/buffer.h"
 #include "arch/x64/x86features.h"
-#include "x86macros-data.h"
+#include "frontend/pp/x86macros-data.h"
 
 namespace driver
 {

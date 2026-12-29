@@ -10,7 +10,7 @@ import sys
 
 clang = sys.argv[1] if len(sys.argv) > 1 else 'clang-23'
 root = pathlib.Path(__file__).resolve().parents[1]
-output = root / 'driver/predef-data-msvc.h'
+output = root / 'include/frontend/pp/predef-data-msvc.h'
 
 
 def macros(target, extra=()):

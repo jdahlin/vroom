@@ -56,7 +56,7 @@ Left:
   `CC_LLP64(c)`, `CC_LONG32(c)` the OS and data model.  The driver sets
   `target_x64` and `target_win64`; no PIE and no DWARF CFI by default.
 - **Clang's data** from `src/tools/gen-win64data.sh` (clang 23.1.6, the
-  llvm-mingw headers as query candidates): `driver/predef-data-win64.h`
+  llvm-mingw headers as query candidates): `include/frontend/pp/predef-data-win64.h`
   (predefines, `-dD` order), `frontend/pp/ppdata-win64.h` (`__has_*`) and
   `frontend/c/attrnames-win64.h`.
   The driver's deltas for Windows: `__PIC__ 2` always (no `-fpic`/`-fpie`

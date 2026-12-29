@@ -492,6 +492,67 @@ static uint32_t unary(cc::Context *c)
     return n;
 }
 
+/* clang's checkIntToPointerCast and its opposite: what an explicit cast
+   between a pointer and a narrower integer loses or makes up */
+static void pointer_integer_cast_check(cc::Context *c, uint32_t n,
+                                       cc::AstQualifiedType to, uint32_t loc)
+{
+    static constexpr std::array<const char *, 2> to_enum = {
+        "pointer-to-int-cast", nullptr};
+    static constexpr std::array<const char *, 2> void_to_int = {
+        "pointer-to-int-cast", nullptr};
+    static constexpr std::array<const char *, 4> void_to_enum = {
+        "void-pointer-to-int-cast", "pointer-to-enum-cast",
+        "pointer-to-int-cast", nullptr};
+    static constexpr std::array<const char *, 2> to_void = {
+        "int-to-pointer-cast", nullptr};
+    const cc::AstQualifiedType from = cc::node_at(c, n)->ty;
+    const bool to_pointer = cc::type_is_pointer(c, to);
+    const cc::AstQualifiedType pointer = to_pointer ? to : from,
+                               integer = to_pointer ? from : to;
+    if (c->in_body || to_pointer == cc::type_is_pointer(c, from) ||
+        !cc::type_is_pointer(c, pointer) || !cc::type_is_integer(c, integer) ||
+        cc::type_kind(c, integer) == cc::AstTypeBool ||
+        cc::type_size(c, integer) >= cc::type_size(c, pointer))
+        return;
+    const bool of_void = cc::type_is_void(c, cc::type_at(c, pointer)->base),
+               of_enum = cc::type_kind(c, integer) == cc::AstTypeEnum;
+    I128 value = 0;
+    if (to_pointer && (of_enum || cc::constant_integer(c, n, &value)))
+        return;
+    diag::Span range = {.b = loc, .e = cc::node_range(c, n).e};
+    const char *flag = nullptr;
+    const char *const *groups = nullptr;
+    c->dms = "("; /* (a macro's cast: at its invocation) */
+    if (to_pointer) {
+        flag = of_void ? "int-to-void-pointer-cast" : "int-to-pointer-cast";
+        diag::next_id = of_void ? "warn_int_to_void_pointer_cast"
+                                : "warn_int_to_pointer_cast";
+        if (of_void)
+            groups = to_void.data();
+        cc::report_warning(c, flag, true, groups, loc, &range, 1, nullptr, 0,
+                           "cast to '%s' from smaller integer type '%s'",
+                           cc::tyname(c, to), cc::tyname(c, from));
+        return;
+    }
+    if (of_enum) {
+        flag = of_void ? "void-pointer-to-enum-cast" : "pointer-to-enum-cast";
+        diag::next_id = of_void ? "warn_void_pointer_to_enum_cast"
+                                : "warn_pointer_to_enum_cast";
+        groups = of_void ? void_to_enum.data() : to_enum.data();
+    } else if (of_void) {
+        flag = "void-pointer-to-int-cast";
+        diag::next_id = "warn_void_pointer_to_int_cast";
+        groups = void_to_int.data();
+    } else {
+        flag = "pointer-to-int-cast";
+        diag::next_id = "warn_pointer_to_int_cast";
+    }
+    cc::report_warning(c, flag, true, groups, loc, &range, 1, nullptr, 0,
+                       "cast to smaller integer type '%s' from '%s'",
+                       cc::tyname(c, to), cc::tyname(c, from));
+}
+
 static uint32_t explicit_cast_build(cc::Context *c, uint32_t n,
                                     cc::AstQualifiedType to, uint32_t loc)
 {
@@ -591,6 +652,7 @@ static uint32_t explicit_cast_build(cc::Context *c, uint32_t n,
             cc::tyname(c, cc::node_at(c, n)->ty));
         return n;
     }
+    cc::pointer_integer_cast_check(c, n, to, loc);
     if (cc::type_is_integer(c, cc::node_at(c, n)->ty))
         n = cc::node_rvalue(c, n);
     k = cc::conversion_cast_kind(c, cc::node_at(c, n)->ty,
@@ -680,6 +742,7 @@ static VNOINLINE uint32_t cast_parenthesized_parse(cc::Context *c, uint32_t loc)
         int e0 = c->errors;
         cc::AstQualifiedType ty = 0;
         bool bad = false;
+        bool mac = c->previous.flags & pp::PpTokenFlagFromMacro; /* the '(' */
 
         ty = cc::type_name_parse(c);
         bad = c->errors !=
@@ -718,6 +781,8 @@ static VNOINLINE uint32_t cast_parenthesized_parse(cc::Context *c, uint32_t loc)
                 cc::node_at(c, r)->op == cc::AstNodeCast &&
                 !cc::node_at(c, r)->b)
                 cc::node_at(c, r)->b = td;
+            if (mac && r != n && cc::node_at(c, r)->op == cc::AstNodeCast)
+                cc::node_at(c, r)->flags |= cc::AstNodeFlagFromMacro;
             return cc::vla_bounds_capture(c, ty, first_bound, r, loc);
         }
     }

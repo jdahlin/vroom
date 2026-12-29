@@ -1,0 +1,261 @@
+/*
+ * clang-answers.cpp: what clang says about its toolchain, in its words.
+ *
+ * CMake, Meson and libtool read these texts, so they are clang's to the letter.
+ */
+#include <initializer_list>
+
+#include "command/clang.h"
+
+namespace command::clang
+{
+
+static void add(common::Buffer &text,
+                std::initializer_list<std::string_view> parts)
+{
+    for (const std::string_view part : parts)
+        common::buffer_append(&text, part.data(), part.size());
+}
+
+void search_directories_print(const vroom::Toolchain &toolchain,
+                              std::string_view resource_directory,
+                              common::Buffer &text)
+{
+    add(text, {"programs: =\nlibraries: =", resource_directory});
+    /* (a list of Windows paths has colons in them) */
+    const std::string_view separator =
+        resource_directory.size() > 1 && resource_directory[1] == ':' ? ";"
+                                                                      : ":";
+    for (const std::string_view directory : toolchain.library_directories)
+        add(text, {separator, directory});
+    add(text, {"\n"});
+}
+
+void version_print(std::string_view triple, common::Buffer &text)
+{
+    add(text, {"vcc clang version ", version_number,
+               " (vcc 1.0)\nTarget: ", triple, "\nThread model: posix\n"});
+}
+
+void toolchain_print(const vroom::Toolchain &toolchain, common::Buffer &text)
+{
+    for (const vroom::Candidate &candidate : toolchain.candidates)
+        if (candidate.part == vroom::ToolchainPart::Gcc &&
+            candidate.verdict != vroom::Verdict::Absent)
+            add(text,
+                {"Found candidate GCC installation: ", candidate.path, "\n"});
+    if (!toolchain.compiler_directory.empty())
+        add(text, {"Selected GCC installation: ", toolchain.compiler_directory,
+                   "\n"});
+}
+
+void file_path_print(const vroom::Toolchain &toolchain, std::string_view name,
+                     vroom::Files &files, common::Buffer &text)
+{
+    vroom::Storage storage;
+    for (const std::string_view directory : toolchain.library_directories) {
+        const std::string_view path = storage.text_join({directory, "/", name});
+        if (files.exists(path)) {
+            add(text, {path, "\n"});
+            return;
+        }
+    }
+    add(text, {name, "\n"});
+}
+
+vroom::Status inputs_check(const vroom::Invocation &invocation,
+                           vroom::Files &files, vroom::Diagnostics &diagnostics)
+{
+    vroom::Status status = vroom::Status::Ok;
+    for (const vroom::Input &input : invocation.inputs) {
+        std::string_view path;
+        if (const auto *source = std::get_if<vroom::SourceInput>(&input))
+            path = source->path;
+        else if (const auto *linked = std::get_if<vroom::LinkInput>(&input);
+                 linked && linked->kind == vroom::LinkInputKind::File)
+            path = linked->text;
+        if (path.empty() || path == "-" || files.exists(path))
+            continue;
+        status = vroom::refuse(diagnostics, vroom::Status::Failed,
+                               "err_drv_no_such_file",
+                               {"no such file or directory: '", path, "'"});
+    }
+    return status;
+}
+
+/* ---- a link as ld's command ---- */
+
+/* a word of a command, in quotes where a shell would split it */
+static void word_add(common::Buffer &text, std::string_view word)
+{
+    const bool is_plain = word.find_first_of(" \t\"'\\$") == word.npos;
+    if (is_plain) {
+        add(text, {" ", word});
+        return;
+    }
+    add(text, {" \""});
+    for (const char c : word) {
+        if (c == '"' || c == '\\' || c == '$')
+            add(text, {"\\"});
+        add(text, {{&c, 1}});
+    }
+    add(text, {"\""});
+}
+
+static std::string_view kind_option(vroom::LinkOutput kind)
+{
+    switch (kind) {
+    case vroom::LinkOutput::Executable:
+        break;
+    case vroom::LinkOutput::PositionIndependentExecutable:
+        return "-pie";
+    case vroom::LinkOutput::StaticExecutable:
+    case vroom::LinkOutput::StaticPositionIndependentExecutable:
+        return "-static";
+    case vroom::LinkOutput::SharedLibrary:
+        return "-shared";
+    case vroom::LinkOutput::Relocatable:
+        return "-r";
+    }
+    return {};
+}
+
+static std::string_view state_option(vroom::LinkInputKind kind)
+{
+    switch (kind) {
+    case vroom::LinkInputKind::File:
+    case vroom::LinkInputKind::Library:
+        break;
+    case vroom::LinkInputKind::GroupBegin:
+        return "--start-group";
+    case vroom::LinkInputKind::GroupEnd:
+        return "--end-group";
+    case vroom::LinkInputKind::WholeArchiveOn:
+        return "--whole-archive";
+    case vroom::LinkInputKind::WholeArchiveOff:
+        return "--no-whole-archive";
+    case vroom::LinkInputKind::AsNeededOn:
+        return "--as-needed";
+    case vroom::LinkInputKind::AsNeededOff:
+        return "--no-as-needed";
+    case vroom::LinkInputKind::PreferStatic:
+        return "-Bstatic";
+    case vroom::LinkInputKind::PreferShared:
+        return "-Bdynamic";
+    case vroom::LinkInputKind::DataOn:
+        return "--format=binary";
+    case vroom::LinkInputKind::DataOff:
+        return "--format=elf";
+    }
+    return {};
+}
+
+static void linked_input_print(const vroom::Plan &plan,
+                               const vroom::PlannedLinkInput &input,
+                               vroom::Storage &storage, common::Buffer &text)
+{
+    if (const auto *compiled = std::get_if<vroom::CompiledInput>(&input)) {
+        /* (which no file has: named as its source's object would be) */
+        const std::string_view source =
+            plan.compiles[compiled->compile].source.path;
+        word_add(text, storage.text_join({source, ".o"}));
+        return;
+    }
+    const auto &linked = std::get<vroom::LinkInput>(input);
+    if (linked.kind == vroom::LinkInputKind::File)
+        word_add(text, linked.text);
+    else if (linked.kind == vroom::LinkInputKind::Library)
+        word_add(text, storage.text_join({"-l", linked.text}));
+    else
+        word_add(text, state_option(linked.kind));
+}
+
+void link_print(const vroom::Plan &plan, common::Buffer &text)
+{
+    if (!plan.link)
+        return;
+    const vroom::LinkJob &job = *plan.link;
+    vroom::Storage storage;
+    add(text, {" ld.vlink"});
+    if (const std::string_view kind = kind_option(job.options.kind);
+        !kind.empty())
+        word_add(text, kind);
+    if (const auto *elf =
+            std::get_if<vroom::ElfLinkOptions>(&job.options.format)) {
+        if (!elf->soname.empty()) {
+            word_add(text, "-soname");
+            word_add(text, elf->soname);
+        }
+        const std::string_view starts = elf->dynamic_linker.empty()
+                                            ? job.dynamic_linker
+                                            : elf->dynamic_linker;
+        if (elf->interpreted && !starts.empty()) {
+            word_add(text, "-dynamic-linker");
+            word_add(text, starts);
+        }
+    }
+    word_add(text, "-o");
+    word_add(text, job.options.output);
+    for (const std::string_view directory : job.options.run_directories) {
+        word_add(text, "-rpath");
+        word_add(text, directory);
+    }
+    for (const std::string_view directory : job.options.library_directories)
+        word_add(text, storage.text_join({"-L", directory}));
+    for (const std::string_view directory : job.system_library_directories)
+        word_add(text, storage.text_join({"-L", directory}));
+    for (const vroom::PlannedLinkInput &input : job.inputs)
+        linked_input_print(plan, input, storage, text);
+    add(text, {"\n"});
+}
+
+/* the four lists a search goes through, one after the other */
+enum class SearchList : uint8_t { Quote, User, System, Last };
+static SearchList list_of(vroom::IncludeKind kind)
+{
+    switch (kind) {
+    case vroom::IncludeKind::Quote:
+        return SearchList::Quote;
+    case vroom::IncludeKind::User:
+    case vroom::IncludeKind::Framework:
+        return SearchList::User;
+    case vroom::IncludeKind::System:
+    case vroom::IncludeKind::SystemC:
+    case vroom::IncludeKind::SystemFramework:
+        return SearchList::System;
+    case vroom::IncludeKind::SystemLast:
+        break;
+    }
+    return SearchList::Last;
+}
+
+static void
+list_print(common::VspanRange<const vroom::IncludeDirectory> directories,
+           SearchList list, common::Buffer &text)
+{
+    for (const vroom::IncludeDirectory &directory : directories) {
+        if (list_of(directory.kind) != list)
+            continue;
+        const bool framework =
+            directory.kind == vroom::IncludeKind::Framework ||
+            directory.kind == vroom::IncludeKind::SystemFramework;
+        add(text, {" ", directory.path,
+                   framework ? " (framework directory)\n" : "\n"});
+    }
+}
+
+void include_directories_print(const vroom::CompileJob &job,
+                               common::Buffer &text)
+{
+    add(text, {"#include \"...\" search starts here:\n"});
+    list_print(job.preprocessor.directories, SearchList::Quote, text);
+    add(text, {"#include <...> search starts here:\n"});
+    for (const SearchList list :
+         {SearchList::User, SearchList::System, SearchList::Last}) {
+        list_print(job.preprocessor.directories, list, text);
+        list_print(job.system_directories, list, text);
+    }
+    add(text, {"End of search list.\n"});
+}
+
+} // namespace command::clang

@@ -78,7 +78,7 @@ two differ.
 | `as` | `as/`, `arch/*/as/`, `apple-dialect-translate.cpp` | obj, a64-encoder |
 | `c` | `frontend/c/`, `include/frontend/ast.h` | lex, frontend-tables, diag, pp |
 | `codegen` | `codegen/`, `arch/*/codegen/`, `arch/*/vir/` | vir, obj, frontend-tables, a64-encoder, diag, pp, as, c |
-| `cplusplus-headers` | `include/frontend/cplusplus/`, `frontend/cplusplus/internal.cppm` | lex, frontend-tables, pp, c |
+| `cplusplus-headers` | `include/frontend/cplusplus/`, `frontend/cplusplus/internal.cppm` | lex, frontend-tables, diag, pp, c |
 | `cplusplus-lexer` | `lexer/` | those of `cplusplus-headers`, and it: so every row below |
 | `cplusplus-parser` | `parser/`, `intro/`, `ext/`, `pragmas/`, `diff/` | the lexer |
 | `sema2/syntax` | `sema2/syntax/` | |
@@ -232,4 +232,4 @@ LY8 done 2026-12-25: 6 includes left, all `internal`: `driver` on 5 `ppdata-*.in
 `codegen` on the assembler's `operand.h`.
 
 2026-12-26: 1 line left.  The predefine tables the driver read out of `frontend/pp/` are its
-own headers now (`driver/predef-data*.h`); `frontend/pp/ppdata*.h` keeps the `__has_*` answers.
+own headers now (`include/frontend/pp/predef-data*.h`); `frontend/pp/ppdata*.h` keeps the `__has_*` answers.

@@ -55,65 +55,73 @@ struct Ptok {
         ctr; /* pp internal: __COUNTER__ digits in the spelling (header cache) */
 };
 
+/* a path that begins with `from` is shown with `to` in its place */
+struct PathPrefix {
+    const char *from, *to;
+};
+
 /* main: the source file ("<stdin>" with main_src) */
 struct Opts : diag::Options {
     const char *
-        main_src; /* non-NULL: the main file's bytes (stdin), main_len of them */
-    size_t main_len;
+        main_src{}; /* non-NULL: the main file's bytes (stdin), main_len of them */
+    size_t main_len{};
     const char *const
-        *dirs; /* search path: -iquote dirs, then -I, -isystem, -idirafter */
+        *dirs{}; /* search path: -iquote dirs, then -I, -isystem, -idirafter */
     /* or NULL: where each path is added that was looked at and has no file */
-    common::vector<const char *> *absent;
-    const char *const *edirs; /* --embed-dir: #embed's search path */
-    int nedirs;
-    int ndirs, nquote; /* dirs[0..nquote) only for "" includes */
-    int nsys1;         /* dirs[nsys1 - 1..) are system directories (0: none) */
-    int xc0,
-        xc1; /* dirs[xc0..xc1) are extern "C" system directories (clang's ExternCSystem) */
+    common::vector<const char *> *absent{};
+    const char *const *edirs{}; /* --embed-dir: #embed's search path */
+    int nedirs{};
+    int ndirs{}, nquote{}; /* dirs[0..nquote) only for "" includes */
+    int nsys1{}; /* dirs[nsys1 - 1..) are system directories (0: none) */
+    int xc0{},
+        xc1{}; /* dirs[xc0..xc1) are extern "C" system directories (clang's ExternCSystem) */
     const char
-        *predef; /* "<built-in>": #define/#undef/#include lines, run first */
-    const char *prefix_from, *prefix_to; /* -fmacro-prefix-map (one) */
+        *predef{}; /* "<built-in>": #define/#undef/#include lines, run first */
+    const pp::PathPrefix *shown_prefixes{}; /* -fmacro-prefix-map, for __FILE__:
+                                             the last that fits */
+    int nshown_prefixes{};
     const char *const
-        *fwdirs; /* framework dirs: <A/b.h> -> DIR/A.framework/Headers/b.h */
-    int nfwdirs;
-    int unsigned_char;
-    int asm_mode; /* assembler-with-cpp: unknown directives pass, # need not stringify */
-    int split_dollars; /* '$' is no identifier character (an assembler source without -fdollars-in-identifiers) */
-    int no_operator_names; /* C++: -fno-operator-names, `and` is an identifier */
+        *fwdirs{}; /* framework dirs: <A/b.h> -> DIR/A.framework/Headers/b.h */
+    int nfwdirs{};
+    int unsigned_char{};
+    int asm_mode{}; /* assembler-with-cpp: unknown directives pass, # need not stringify */
+    int split_dollars{}; /* '$' is no identifier character (an assembler source without -fdollars-in-identifiers) */
+    int no_operator_names{}; /* C++: -fno-operator-names, `and` is an identifier */
     /* a front end reads the tokens: a replayed header's lose which of them
        touch ([lex.pptoken]'s .* and <::) */
-    int no_header_cache;
-    int ms_pragma; /* C++ for MSVC: __pragma(...) is an operator */
+    int no_header_cache{};
+    int ms_pragma{}; /* C++ for MSVC: __pragma(...) is an operator */
     /* C++: the front end's answer to the feature query QUERY ("__has_builtin",
        ...) of OPERAND, and what of the dialect it depends on (CxxDialect) */
     long long (*cxx_feature)(const Opts *o, const char *query,
-                             const char *operand);
-    unsigned cxx_dialect;
+                             const char *operand){};
+    unsigned cxx_dialect{};
     /* ... and x86-64's features on the command line, or null */
-    const X86Features *x86_features;
-    int target; /* PP_LINUX_AARCH64, PP_DARWIN, PP_LINUX_X86_64 or PP_WIN64 (column of the feature table; x86-64: has_table_x86, Windows: has_table_win64) */
+    const X86Features *x86_features{};
+    int target{}; /* PP_LINUX_AARCH64, PP_DARWIN, PP_LINUX_X86_64 or PP_WIN64 (column of the feature table; x86-64: has_table_x86, Windows: has_table_win64) */
     const char *
-        target_triple; /* the target as written (x86_64-w64-mingw32): __is_target_arch and its like */
-    int error_limit;    /* -ferror-limit=: 0 default (20), -1 none */
-    int macro_bt_limit; /* -fmacro-backtrace-limit=: 0 default (6), -1 none */
-    int spell_limit; /* -fspell-checking-limit=: 0 default (50), -1 none; -2 -fno-spell-checking */
-    int has_epoch; /* SOURCE_DATE_EPOCH set: __DATE__/__TIME__/__TIMESTAMP__ from epoch, UTC */
-    long long epoch;
-    int trigraphs; /* strict -std (not c23) or -trigraphs: ??x replaced before lexing */
-    int c89;                /* -std=c89/-ansi: strict C89 lexing */
-    int no_digraphs;        /* strict C89/C90, excluding amendment1 (C94) */
-    int no_universal_names; /* C89, GNU's too: \u and \U name no character */
-    int dump_defines;       /* -dD: #define/#undef in the -E text */
+        target_triple{}; /* the target as written (x86_64-w64-mingw32): __is_target_arch and its like */
+    int error_limit{};    /* -ferror-limit=: 0 default (20), -1 none */
+    int macro_bt_limit{}; /* -fmacro-backtrace-limit=: 0 default (6), -1 none */
+    int spell_limit{}; /* -fspell-checking-limit=: 0 default (50), -1 none; -2 -fno-spell-checking */
+    int has_epoch{}; /* SOURCE_DATE_EPOCH set: __DATE__/__TIME__/__TIMESTAMP__ from epoch, UTC */
+    long long epoch{};
+    int trigraphs{}; /* strict -std (not c23) or -trigraphs: ??x replaced before lexing */
+    int c89{};                /* -std=c89/-ansi: strict C89 lexing */
+    int no_digraphs{};        /* strict C89/C90, excluding amendment1 (C94) */
+    int no_universal_names{}; /* C89, GNU's too: \u and \U name no character */
+    int dump_defines{};       /* -dD: #define/#undef in the -E text */
     const char *const
-        *dd_order; /* -dD: clang's order of its predefined macros */
-    int ndd_order;
-    int comments; /* -C: comments in the -E text (not in directives or macro arguments) */
-    int show_includes; /* -H: each file entered, dots for its depth, to errfd */
-    int show_skipped_includes; /* ... and the files a guard or #pragma once skips */
-    int deps; /* -M/-MD: files skipped by guard or #pragma once are dependencies too */
-    int markers; /* -E without -P: GNU line markers (# N "file" flags), 2 with -undef */
-    unsigned predef_cmdl, predef_incl; /* ... and its -imacros/-include part */
-    int imacros;
+        *dd_order{}; /* -dD: clang's order of its predefined macros */
+    int ndd_order{};
+    int comments{}; /* -C: comments in the -E text (not in directives or macro arguments) */
+    int show_includes{}; /* -H: each file entered, dots for its depth, to errfd */
+    int show_skipped_includes{}; /* ... and the files a guard or #pragma once skips */
+    int deps{}; /* -M/-MD: files skipped by guard or #pragma once are dependencies too */
+    int markers{}; /* -E without -P: GNU line markers (# N "file" flags), 2 with -undef */
+    unsigned predef_cmdl{},
+        predef_incl{}; /* ... and its -imacros/-include part */
+    int imacros{};
     /* predef has -imacros (#__include_macros): no header cache */ /* markers: where predef's command-line part (-D/-U) starts */
 };
 
@@ -317,6 +325,10 @@ diag::Engine *diagnostics(pp::Context *p);
    with -verify, how they differ from what its comments expect */
 void diagnostics_finish(pp::Context *p);
 const diag::Engine *diagnostics(const pp::Context *p);
+
+/* bytes that no pp_close() gives back: the process's, and of the lexer this
+   thread's.  May grow with the files that were read, never with the units */
+size_t memory_kept();
 
 /* is loc in a system header */
 int location_is_in_system_header(const pp::Context *p, uint32_t loc);

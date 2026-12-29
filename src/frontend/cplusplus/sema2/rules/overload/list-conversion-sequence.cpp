@@ -38,6 +38,9 @@ static Sequence user_sequence(Type to, Optional<Function> by)
 Analysed<Sequence> ConversionSequenceRules::user(Expression argument, Type to)
 {
     UserConversionRules conversions(context, explicit_too);
+    /* (the conversion functions alone: no explicit constructor makes the
+       object that is copied) */
+    conversions.by_converting_constructor = explicit_too;
     if (auto reference = to.as_reference())
         return by_user(conversions.to_reference(argument, *reference));
     if (to.as_class())

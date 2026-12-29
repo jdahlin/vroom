@@ -1,6 +1,8 @@
 /* vcc preprocessor: opening, closing and describing one translation unit (pp_open, pp_close) */
 module;
 
+#include "common/digest.h"
+
 #include <string_view>
 #include <algorithm>
 #include <array>
@@ -144,33 +146,41 @@ void text_file_lex(pp::Context *p, lex::File *f, const char *name,
     f->dialect_characters = lex::dialect_characters;
     port::job_region_release(&pp::translation_unit_regions[7],
                              VJOB_REGION_SCRATCH);
-    if (p->options->no_digraphs)
-        *f = *lex::file_without_digraphs(f);
-    *f = *lex::file_identifier_characters(
-        f, pp::identifier_characters(p->options), !p->options->no_digraphs);
-    if (pp::digit_separators(p->options))
-        *f = *lex::file_digit_separators_join(
-            f, pp::identifier_characters(p->options));
-    if (p->options->split_dollars)
-        *f = *lex::file_dollars_split(f);
+    *f = *pp::lexing_convert(p->options, f);
 }
 
-/* the main file as the options read it: trigraphs, C89 comments, ... */
-static const lex::File *main_file_convert(const pp::Opts *o, const lex::File *f)
+/* the texts of text_file_share, by their bytes, name and options */
+static port::Mutex shared_texts_lock = PORT_MUTEX_INIT;
+static common::Owned<common::unordered_map<uint64_t, const lex::File *>>
+    shared_texts;
+
+const lex::File *text_file_share(pp::Context *p, const char *name,
+                                 const char *text, size_t n)
 {
-    if (o->trigraphs)
-        f = lex::file_trigraphs_replace(f, o->cxx != 0);
-    if (o->c89)
-        f = lex::file_c89_convert(f);
-    if (o->no_digraphs)
-        f = lex::file_without_digraphs(f);
-    f = lex::file_identifier_characters(f, pp::identifier_characters(o),
-                                        !o->no_digraphs);
-    if (pp::digit_separators(o))
-        f = lex::file_digit_separators_join(f, pp::identifier_characters(o));
-    if (o->split_dollars)
-        f = lex::file_dollars_split(f);
-    return f;
+    const pp::Opts *o = p->options;
+    const uint64_t key =
+        common::hash_combine(common::hash_combine(common::digest_xxh3(text, n),
+                                                  pp::lexing_dialect(o)),
+                             common::digest_xxh3(name, strlen(name)));
+    {
+        const port::Lock lock(shared_texts_lock);
+        const auto found = shared_texts.find(key);
+        if (found != shared_texts.end())
+            return found->second;
+    }
+    /* (outside of the lock: another thread may make the same one, and one of
+       the two stays) */
+    lex::File lexed{};
+    pp::text_file_lex(p, &lexed, name, text, n);
+    const size_t size = (size_t{lexed.ntok} + 1) * sizeof(lex::Token);
+    auto *tokens = static_cast<lex::Token *>(pp::shared_allocate(size));
+    memcpy(tokens, lexed.tok, size);
+    lexed.tok = tokens;
+    auto *made =
+        static_cast<lex::File *>(pp::shared_allocate(sizeof(lex::File)));
+    *made = lexed;
+    const port::Lock lock(shared_texts_lock);
+    return shared_texts.try_emplace(key, made).first->second;
 }
 
 pp::Context *pp_open(const pp::Opts *o)
@@ -249,7 +259,7 @@ pp::Context *pp_open(const pp::Opts *o)
     }
 
     if (o->main_src) {
-        mf = pp::main_file_convert(o, pp::stdin_file_lex(p, o));
+        mf = pp::file_convert(o, pp::stdin_file_lex(p, o));
     } else {
         /* the caller's string is unpadded; lex_file_get hashes by words (ASan) */
         size_t ml = strlen(o->main);
@@ -320,8 +330,8 @@ pp::Context *pp_open(const pp::Opts *o)
     p->base_file_name_length = p->files[0].name_length;
 
     /* "<built-in>": the predefines, -D/-U and -include, on top of the main file */
-    pp::text_file_lex(p, &p->builtin_file, "<built-in>", o->predef, n);
-    pp::file_enter(p, &p->builtin_file, "<built-in>", -1);
+    p->builtin_file = pp::text_file_share(p, "<built-in>", o->predef, n);
+    pp::file_enter(p, p->builtin_file, "<built-in>", -1);
     return p;
 }
 /* the #include search path changes (a unit after a prefix) */
@@ -337,7 +347,7 @@ static void search_path_set(pp::Context *p, const pp::Opts *from)
     o->nsys1 = from->nsys1, o->xc0 = from->xc0, o->xc1 = from->xc1;
     o->edirs = from->edirs, o->nedirs = from->nedirs;
     o->fwdirs = from->fwdirs, o->nfwdirs = from->nfwdirs;
-    o->wargs = from->wargs, o->nwargs = from->nwargs;
+    o->warnings = from->warnings, o->warnings_off = from->warnings_off;
     o->cwd = from->cwd;
     pp::options_restore(p, o);
     p->search_path_signatures = static_cast<uint32_t *>(common::region_alloc(
@@ -398,7 +408,7 @@ bool main_enter(pp::Context *p, const pp::LaterMain &main)
 
         memset(f, 0, sizeof(*f));
         pp::text_file_lex(p, f, name, main.text, main.text_length);
-        mf = pp::main_file_convert(o, f);
+        mf = pp::file_convert(o, f);
     } else {
         mf = pp::path_try(o, name, n);
     }
@@ -419,12 +429,8 @@ bool main_enter(pp::Context *p, const pp::LaterMain &main)
     p->base_file_name = p->files[p->main_file_index].name;
     p->base_file_name_length = p->files[p->main_file_index].name_length;
     if (main.definitions_length) {
-        auto *f = static_cast<lex::File *>(
-            common::region_alloc(&p->permanent_region, sizeof(lex::File)));
-
-        memset(f, 0, sizeof(*f));
-        pp::text_file_lex(p, f, "<command line>", main.definitions,
-                          main.definitions_length);
+        const lex::File *f = pp::text_file_share(
+            p, "<command line>", main.definitions, main.definitions_length);
         pp::file_enter(p, f, "<command line>", -1);
         p->later_definitions = f;
     }
@@ -467,7 +473,7 @@ void file_names(const pp::Context *p, common::vector<const char *> *names,
         const char *s = p->files[i].spelled_path;
 
         /* (no spelled path: source_add's, not a dependency) */
-        if (!s || p->files[i].lex_file == &p->builtin_file ||
+        if (!s || p->files[i].lex_file == p->builtin_file ||
             (p->later_definitions &&
              p->files[i].lex_file == p->later_definitions) ||
             (nosys && p->files[i].is_system))

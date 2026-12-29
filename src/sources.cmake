@@ -23,10 +23,10 @@ set(as_SRC as/as.cpp as/symbol.cpp as/expression.cpp as/section.cpp as/data-dire
   arch/x64/as/x87.cpp arch/x64/as/sse.cpp arch/x64/as/avx.cpp arch/x64/as/intel.cpp
   arch/x64/as/intel-memory-width.cpp)
 set(common_SRC common/archive-reader.cpp common/constant-arithmetic.cpp
-  common/fail.cpp
+  common/fail.cpp common/message.cpp
   common/digest-xxh3.cpp common/digest-blake3.cpp common/digest-md5.cpp common/digest-sha256.cpp
   common/itanium-demangle.cpp common/regular-expression.cpp)
-set(port_SRC port/failure.cpp port/intern.cpp port/response-files.cpp port/reserve.cpp port/page-snapshot.cpp port/crc32c.cpp port/stack-guard.cpp port/fault.cpp port/job-regions.cpp port/task.cpp port/phase-times.cpp port/pure-virtual.cpp port/msvc-toolchain.cpp)
+set(port_SRC port/failure.cpp port/intern.cpp port/response-files.cpp port/reserve.cpp port/page-snapshot.cpp port/crc32c.cpp port/stack-guard.cpp port/fault.cpp port/job-regions.cpp port/task.cpp port/phase-times.cpp port/pure-virtual.cpp port/msvc-toolchain.cpp port/registry.cpp)
 if(CMAKE_HOST_WIN32)
   list(APPEND port_SRC port/windows/directory.cpp)
 endif()
@@ -72,6 +72,8 @@ vcc_glob(cc_SRC frontend/c/*.cpp)
 list(REMOVE_ITEM cc_SRC frontend/c/replay.cpp)
 list(APPEND cc_SRC frontend/c/replay.cpp)
 vcc_glob(driver_SRC driver/*.cpp)
+vcc_glob(vroom_SRC vroom/*.cpp)
+vcc_glob(command_SRC command/*.cpp)
 vcc_glob(pp_files frontend/pp/*.cpp)
 list(REMOVE_ITEM pp_files frontend/pp/dircache.cpp)
 set(pp_SRC ${pp_files})

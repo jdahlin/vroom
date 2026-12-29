@@ -1,6 +1,7 @@
 /* the module `diag`: what src/include/diag/diag.h declares (doc/PLAN-modules.md, MO9) */
 module;
 
+#include <string_view>
 #include <array>
 #include <setjmp.h>
 #include <stdarg.h>
@@ -14,4 +15,5 @@ export module diag;
 
 export extern "C++" {
 #include "diag/diag.h"
+#include "diag/warning-choice.h"
 }

@@ -1,5 +1,5 @@
 #!/bin/sh
-# gen-ppdata.sh LINUX_SRC   (writes frontend/pp/ppdata.h and driver/predef-data.h)
+# gen-ppdata.sh LINUX_SRC   (writes frontend/pp/ppdata.h and include/frontend/pp/predef-data.h)
 #   EXTRA_INC="dir ..."     more headers to scan for queries, e.g. a copy of a
 #                           Linux host's /usr/include (glibc), so that hosted
 #                           Linux builds get clang's answers for its queries
@@ -57,7 +57,7 @@ RESINC=$(echo "$SYS" | grep -v framework | sed 's/^ *//' | head -1)
 	echo "});"
 	echo
 	echo "} // namespace driver"
-} > "$D/../../driver/predef-data.h"
+} > "$D/../../include/frontend/pp/predef-data.h"
 
 # Candidate arguments: the literal queries, every identifier in the SDK and
 # clang's headers (they wrap queries in macros: __supports_builtin(x) ...),

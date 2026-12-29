@@ -1,6 +1,7 @@
 /* The warning state: `#pragma diagnostic`, the -W options and each warning's level. */
 module;
 
+#include <string_view>
 #include <array>
 #include <stdarg.h>
 #include <stddef.h>
@@ -158,10 +159,47 @@ int pragma_count(const diag::Engine *engine)
     return static_cast<int>(engine->pragma_transition_count);
 }
 
-const char *const *warning_arguments(const diag::Engine *engine, int *n)
+common::VspanRange<const WarningChoice>
+warning_choices(const diag::Engine *engine)
 {
-    *n = engine->options->nwargs;
-    return engine->options->wargs;
+    return engine->options->warnings;
+}
+
+bool warning_choice_read(const char *word, WarningChoice &choice)
+{
+    std::string_view group = word;
+    if (!group.starts_with("-W"))
+        return false;
+    group.remove_prefix(2);
+    const bool is_off = group.starts_with("no-");
+    if (is_off)
+        group.remove_prefix(3);
+    if (group.empty())
+        return false;
+    choice.state = is_off ? WarningState::Off : WarningState::On;
+    if (group == "error") {
+        choice.state = is_off ? WarningState::NotError : WarningState::Error;
+        group = {};
+    } else if (group.starts_with("error=")) {
+        choice.state = is_off ? WarningState::NotError : WarningState::Error;
+        group.remove_prefix(6);
+        if (group.empty())
+            return false;
+    }
+    choice.group = group;
+    return true;
+}
+
+/* whether a choice of `chosen` is one of flag, or of a group it is in */
+static bool names_flag(std::string_view chosen, const char *flag,
+                       const char *const *groups)
+{
+    if (chosen == flag)
+        return true;
+    for (int g = 0; groups && groups[g]; g++)
+        if (chosen == groups[g])
+            return true;
+    return false;
 }
 
 const uint32_t *warning_enabled_count_reference(const diag::Engine *engine)
@@ -183,56 +221,38 @@ static int warning_state_compute(const diag::Engine *engine, const char *flag,
 {
     bool err = deferr, allerr = false, noerr = false;
 
-    *w = false;
-
-    for (int i = 0; i < engine->options->nwargs; i++) {
-        const char *a = engine->options->wargs[i];
-        bool no = !strncmp(a, "-Wno-", 5);
-        const char *n = a + (no ? 5 : 2);
-        bool hit = false;
-
-        if (!strcmp(a, "-w")) {
-            if (!deferr)
+    *w = engine->options->warnings_off;
+    for (const WarningChoice &choice : engine->options->warnings) {
+        const bool is_every =
+            choice.group.empty() || choice.group == "everything";
+        switch (choice.state) {
+        case WarningState::Error:
+            if (choice.group.empty())
+                allerr = !stays_warning(flag);
+            else if (names_flag(choice.group, flag, groups))
+                err = on = true, noerr = false;
+            break;
+        case WarningState::NotError:
+            if (choice.group.empty())
+                allerr = false;
+            else if (names_flag(choice.group, flag, groups))
+                noerr = true, err = false;
+            break;
+        case WarningState::On:
+            if (is_every || names_flag(choice.group, flag, groups))
+                on = true;
+            break;
+        case WarningState::Off:
+            if (is_every || names_flag(choice.group, flag, groups)) {
                 on = false;
-            continue;
-        }
-        if (!strcmp(a, "-Werror")) {
-            allerr = !stays_warning(flag);
-            continue;
-        }
-        if (!strcmp(a, "-Wno-error")) {
-            allerr = false;
-            continue;
-        }
-        if (!strncmp(n, "error=", 6)) {
-            bool g = !strcmp(n + 6, flag);
-
-            for (int k = 0; !g && groups && groups[k];
-                 k++) /* clang: -Werror=GROUP too */
-                g = !strcmp(n + 6, groups[k]);
-            if (g) {
-                if (no)
-                    noerr = true, err = false;
-                else
-                    err = true, on = true, noerr = false;
+                if (deferr)
+                    err = false;
             }
-            continue;
-        }
-        hit = !strcmp(n, flag) || !strcmp(n, "everything");
-        for (int g = 0; !hit && groups && groups[g]; g++)
-            hit = !strcmp(n, groups[g]);
-        if (hit) {
-            on = !no;
-            if (deferr && no)
-                err = false;
+            break;
         }
     }
-    for (int i = 0; i < engine->options->nwargs; i++)
-        if (!strcmp(engine->options->wargs[i], "-w")) {
-            *w = true;
-            if (!deferr || !(err || (allerr && !noerr)))
-                return 0;
-        }
+    if (*w && (!deferr || !(err || (allerr && !noerr))))
+        return 0;
     if (!on)
         return 0;
     if (err || (allerr && !noerr)) {
@@ -298,26 +318,13 @@ int warning_error_named(const diag::Engine *engine, const char *flag,
 {
     int r = 0;
 
-    for (int i = 0; i < engine->options->nwargs; i++) {
-        const char *a = engine->options->wargs[i], *n = nullptr;
-        bool hit = false;
-
-        if (!strncmp(a, "-Werror=", 8))
-            n = a + 8;
-        else if (!strncmp(a, "-Wno-error=", 11))
-            n = a + 11;
-        else
+    for (const WarningChoice &choice : engine->options->warnings) {
+        if (choice.group.empty() || !names_flag(choice.group, flag, groups))
             continue;
-        hit = !strcmp(n, flag);
-        for (int g = 0; !hit && groups && groups[g]; g++)
-            hit = !strcmp(n, groups[g]);
-        if (hit) {
-            if (a[2] == 'e') {
-                r = 1;
-            } else {
-                r = -1;
-            }
-        }
+        if (choice.state == WarningState::Error)
+            r = 1;
+        else if (choice.state == WarningState::NotError)
+            r = -1;
     }
     return r;
 }

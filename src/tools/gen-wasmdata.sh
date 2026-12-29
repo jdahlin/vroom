@@ -1,5 +1,5 @@
 #!/bin/sh
-# gen-wasmdata.sh   (writes driver/predef-data-wasm.h, frontend/pp/ppdata-wasm.h and frontend/c/attrnames-wasm.h)
+# gen-wasmdata.sh   (writes include/frontend/pp/predef-data-wasm.h, frontend/pp/ppdata-wasm.h and frontend/c/attrnames-wasm.h)
 #
 # What clang answers for WebAssembly (wasm32- and wasm64-unknown-emscripten,
 # doc/PLAN-wasm.md W0), in files of their own as gen-win64data.sh does for
@@ -50,7 +50,7 @@ fx() { echo "--target=wasm$1-unknown-emscripten -std=gnu11 -O2 -fno-PIC"; }
 	done
 	echo
 	echo "} // namespace driver"
-} > "$D/../../driver/predef-data-wasm.h"
+} > "$D/../../include/frontend/pp/predef-data-wasm.h"
 
 Q='__has_(attribute|builtin|feature|extension|c_attribute|cpp_attribute|declspec_attribute|constexpr_builtin)'
 grep -rhoE "($Q)[[:space:]]*\\([[:space:]]*[A-Za-z_0-9:-]+" --include='*.h' $INC 2>/dev/null | tr -d ' \t' > $T/lit

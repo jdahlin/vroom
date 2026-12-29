@@ -132,6 +132,7 @@ struct Job {
     const char
         *bad_value_option; /* an option with a value clang would reject */
     const char **warning_arguments;
+    diag::WarningChoice *warning_choices; /* the same, read */
     /* the options the C++ front end reads itself, in order
        (cplusplus_compile_options): warnings, -pedantic, -w, -fms-*,
        char8_t, trigraphs, dollars, operator names, -fcxx-* */
@@ -253,6 +254,7 @@ struct Job {
     int stack_protector_guard_sysreg, stack_protector_guard_offset;
     pp::Opts pp_options;
     char *prefix_map;
+    pp::PathPrefix shown_prefix; /* prefix_map, cut at its = */
     double start_time;
     int comments, no_line_markers;
     int dump_macros, show_includes, show_skipped_includes, dump_defines,

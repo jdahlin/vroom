@@ -224,6 +224,27 @@ static void job_pp_options_prepare(driver::Job *job,
     }
 }
 
+/* the -W words as the diagnostic engine takes them */
+static void warning_choices_make(driver::Job *job)
+{
+    size_t count = 0;
+    free(job->warning_choices);
+    job->warning_choices = static_cast<diag::WarningChoice *>(
+        calloc(static_cast<size_t>(job->warning_argument_count) + 1,
+               sizeof(diag::WarningChoice)));
+    if (!job->warning_choices)
+        common::out_of_memory();
+    for (const char *word :
+         common::vspan(job->warning_arguments, job->warning_argument_count)) {
+        if (!strcmp(word, "-w"))
+            job->pp_options.warnings_off = true;
+        else if (diag::warning_choice_read(word, job->warning_choices[count]))
+            count++;
+    }
+    job->pp_options.warnings = {job->warning_choices,
+                                job->warning_choices + count};
+}
+
 /* the job is one Environment::cxx_boundary is called for: a C++ unit that
    is analysed, with no output opened before the compile */
 static bool stops_at_boundary(const driver::Job *job,
@@ -279,8 +300,12 @@ static void job_pp_options_finish(driver::Job *job,
     job->pp_options.imacros = job->include_macros_text.n != 0;
     job->pp_options.no_header_cache = job->cxx && !job->preprocess_explicit;
     if (job->cxx) {
+        cplusplus::FrontEndOptions options;
+        for (const char *word :
+             common::vspan(job->cxx_arguments, job->cxx_argument_count))
+            cplusplus::language_word_read(word, options);
         cplusplus_feature_checks(&job->pp_options, !job->strict_standard,
-                                 job->cxx_arguments, job->cxx_argument_count);
+                                 options);
         if (job->no_exceptions)
             job->pp_options.cxx_dialect |= pp::CxxDialectNoExceptions;
         if (job->no_rtti)
@@ -338,8 +363,7 @@ static void job_pp_options_finish(driver::Job *job,
     job->pp_options.error_limit = job->error_limit;
     job->pp_options.macro_bt_limit = job->macro_backtrace_limit;
     job->pp_options.spell_limit = job->spell_checking_limit;
-    job->pp_options.wargs = job->warning_arguments,
-    job->pp_options.nwargs = job->warning_argument_count;
+    driver::warning_choices_make(job);
     job->pp_options.asm_mode = job->asm_mode;
     job->pp_options.split_dollars = job->asm_mode;
     for (int i = 0; i < job->cxx_argument_count; i++)
@@ -352,8 +376,9 @@ static void job_pp_options_finish(driver::Job *job,
 
         if (eq) {
             *eq = 0;
-            job->pp_options.prefix_from = job->prefix_map;
-            job->pp_options.prefix_to = eq + 1;
+            job->shown_prefix = {.from = job->prefix_map, .to = eq + 1};
+            job->pp_options.shown_prefixes = &job->shown_prefix;
+            job->pp_options.nshown_prefixes = 1;
         }
     }
 }
@@ -1058,9 +1083,7 @@ static void job_init(driver::Job *job, const driver::Environment *env)
 #ifdef __APPLE__
         .darwin = 1,
 #endif
-#if defined(__x86_64__) && !defined(__APPLE__)
-        .gnu89_inline = -1, /* x86_64-linux-gnu */
-#endif
+        .gnu89_inline = -1, /* not said: as the standard has it */
     };
 }
 
@@ -1237,11 +1260,13 @@ static void job_cleanup(driver::Job *job)
     common::job_fail_fd = 2;
     common::job_name = nullptr;
     free(job->warning_arguments);
+    free(job->warning_choices);
     free(job->cxx_arguments);
     for (char *prefix : job->verify_prefixes)
         free(prefix);
     job->verify_prefixes.release();
     job->warning_arguments = nullptr;
+    job->warning_choices = nullptr;
     job->cxx_arguments = nullptr;
     common::buffer_release(&job->predefines);
     common::buffer_release(&job->command_line_defines);

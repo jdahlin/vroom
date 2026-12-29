@@ -61,9 +61,7 @@ int module_file_write(const Job *job, const Environment *env)
     pp::Opts options = job->pp_options;
     options.markers = 1;
     /* (its warnings were given when the unit was compiled) */
-    static constexpr std::array quiet{"-w"};
-    options.wargs = quiet.data();
-    options.nwargs = quiet.size();
+    options.warnings_off = true;
     pp::Context *p = pp::pp_open(&options);
     if (!p)
         return 1;

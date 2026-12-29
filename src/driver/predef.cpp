@@ -3,7 +3,7 @@
  * language standard and the flags.
  *
  * The per-target base (Linux arm64, Linux x86-64, Darwin) is a table generated from clang once
- * (driver/predef-data.h by gen-ppdata.sh, predef-data-x86.h by gen-x86data.sh): no clang runs
+ * (include/frontend/pp/predef-data.h by gen-ppdata.sh, predef-data-x86.h by gen-x86data.sh): no clang runs
  * here.  driver_predef_build appends it to job->predefines as `#define` lines, then what the options change:
  * __STDC_VERSION__ (the tables are for gnu11), -funsigned-char, the math flags, C23 additions,
  * assembler mode.  It also picks the order -dD prints them in (po.dd_order) and po.target.  What is
@@ -19,13 +19,13 @@ module;
 #include <string.h>
 #include <string_view>
 #include "common/attributes.h"
-#include "predef-data.h"
-#include "predef-data-x86.h"
-#include "predef-data-win64.h"
-#include "predef-data-wasm.h"
+#include "frontend/pp/predef-data.h"
+#include "frontend/pp/predef-data-x86.h"
+#include "frontend/pp/predef-data-win64.h"
+#include "frontend/pp/predef-data-wasm.h"
 #include "x86-predefines.h"
-#include "predef-data-msvc.h"
-#include "predef-data-cxx.h"
+#include "frontend/pp/predef-data-msvc.h"
+#include "frontend/pp/predef-data-cxx.h"
 
 module driver;
 

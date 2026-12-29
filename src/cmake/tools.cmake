@@ -5,6 +5,13 @@ vcc_objects(vxx_main SOURCES ${vxx_sources})
 set(vxx_ld ${vcc_ldflags} ${pthread_flag})
 vcc_tool(v++ HOST_LIBS OBJECTS vxx_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
   LINK_FLAGS ${vxx_ld})
+# vcc2 and v++2: clang's and clang++'s command line on the library (vroom/), beside v++ until it replaces it.  One
+# program: its name says which
+vcc_objects(vxx2_main SOURCES bin/v++2/v++2.cpp bin/v++2/process-line.cpp)
+vcc_tool(v++2 HOST_LIBS OBJECTS vxx2_main mod_vroom mod_command lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${LD_LIB} ld_files
+  LINK_FLAGS ${vxx_ld})
+add_custom_command(TARGET v++2 POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy
+  $<TARGET_FILE:v++2> $<TARGET_FILE_DIR:v++2>/vcc2${CMAKE_EXECUTABLE_SUFFIX})
 vcc_objects(virtest_files SOURCES bin/virtest/virtest.cpp bin/virtest/edit-test.cpp bin/virtest/gen-test.cpp
   bin/virtest/program-test.cpp bin/virtest/rule-units.cpp bin/virtest/loop-shapes.cpp)
 # vtest: compile, link (vlink) and run many tests in one process (x86-64 and arm64 Linux)
@@ -151,6 +158,34 @@ vcc_objects(sema2_model_test_main SOURCES test/cxx/sema2-model-test.cpp
   test/cxx/sema2-model-test-main.cpp)
 vcc_cxx_module_users(cplusplus sema2_model_test_main)
 vcc_tool(sema2-model-test HOST_LIBS OBJECTS sema2_model_test_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
+  LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
+# vroom-library-test: the library's planning and defaults, and that a stub says so
+vcc_objects(vroom_library_test_main SOURCES test/vroom/library-test.cpp)
+vcc_tool(vroom-library-test HOST_LIBS OBJECTS vroom_library_test_main mod_vroom mod_command lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${LD_LIB} ld_files
+  LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
+# vroom-scheduler-test: a small build on the library's public interface
+vcc_objects(vroom_scheduler_test_main SOURCES test/vroom/scheduler-test.cpp)
+vcc_tool(vroom-scheduler-test HOST_LIBS OBJECTS vroom_scheduler_test_main mod_vroom mod_command lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${LD_LIB} ld_files
+  LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
+# vroom-toolchain-test: finding a toolchain on made-up systems
+vcc_objects(vroom_toolchain_test_main SOURCES test/vroom/toolchain-test.cpp)
+vcc_tool(vroom-toolchain-test HOST_LIBS OBJECTS vroom_toolchain_test_main mod_vroom mod_command lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${LD_LIB} ld_files
+  LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
+# vroom-compile-test: the library's compile against the old driver's, byte for byte
+vcc_objects(vroom_compile_test_main SOURCES test/vroom/compile-test.cpp)
+vcc_tool(vroom-compile-test HOST_LIBS OBJECTS vroom_compile_test_main mod_vroom mod_command lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${LD_LIB} ld_files
+  LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
+# vroom-link-test: the library's link against the linkers it runs
+vcc_objects(vroom_link_test_main SOURCES test/vroom/link-test.cpp)
+vcc_tool(vroom-link-test HOST_LIBS OBJECTS vroom_link_test_main mod_vroom mod_command lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${LD_LIB} ld_files
+  LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
+# vroom-archive-test: the library's archives against llvm-ar's recorded ones
+vcc_objects(vroom_archive_test_main SOURCES test/vroom/archive-test.cpp)
+vcc_tool(vroom-archive-test HOST_LIBS OBJECTS vroom_archive_test_main mod_vroom mod_command lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${LD_LIB} ld_files
+  LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
+# clang-command-test: the clang front end's reading of a command line
+vcc_objects(clang_command_test_main SOURCES test/command/clang-command-test.cpp)
+vcc_tool(clang-command-test HOST_LIBS OBJECTS clang_command_test_main mod_vroom mod_command lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${LD_LIB} ld_files
   LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
 # task-test: the unit test of port/task.cpp
 set_source_files_properties(test/port/task-test.c PROPERTIES LANGUAGE CXX)

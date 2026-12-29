@@ -12,6 +12,7 @@
 #include <string_view>
 #include <stdint.h>
 
+#include "common/message.h"
 #include "frontend/c/cc.h"
 #include "frontend/pp/pp.h"
 
@@ -80,10 +81,12 @@ struct CompileOptions {
     bool has_ub_checks = false;    /* cfg!(ub_checks) */
     DebugFormat debug_format = DebugFormat::Full;
     bool is_msvc = false; /* cfg(target_env = "msvc") */
+    /* who takes the messages; null: they are written to errfd */
+    const common::MessageSink *messages = nullptr;
     int errfd = 2;
 };
 
-/* 0 if the crate compiled, 1 after an error (reported on errfd).  Without
+/* 0 if the crate compiled, 1 after an error (which is told).  Without
    code->emit the crate is only checked */
 int compile(const CompileOptions &options, pp::Context *p,
             const cc::Options *code);

@@ -83,7 +83,8 @@ void record_emit(diag::Engine *engine, diag::Record *d)
             diag::pending_text_flush(engine);
             engine->pending_text = d;
         }
-    } else if (engine->options->diag_format != diag::FormatSarif) {
+    } else if (engine->options->diag_format != diag::FormatSarif &&
+               engine->options->diag_format != diag::FormatRecords) {
         void (*selected)(diag::Engine *, common::Buffer *, diag::Record *) =
             nullptr;
         if (engine->options->diag_style == diag::StyleNarrated) {
@@ -161,7 +162,8 @@ void summary_print(diag::Engine *engine)
 
     diag::finish(engine);
     if (engine->options->diag_format == diag::FormatJson ||
-        engine->options->diag_format == diag::FormatSarif)
+        engine->options->diag_format == diag::FormatSarif ||
+        engine->options->diag_format == diag::FormatRecords)
         return; /* the records say it */
     if (engine->warning_count && engine->error_count)
         n = snprintf(
