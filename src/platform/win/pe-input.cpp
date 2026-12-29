@@ -1175,16 +1175,17 @@ static void pe_archive_object_index(const common::ArchiveMember &member,
             continue;
         if (!section && !is_common && symbol[16] != ImageSymClassWeakExternal)
             continue;
-        const char *name = reinterpret_cast<const char *>(symbol);
+        const uint8_t *name = symbol;
         size_t limit = 8;
         if (!vbytes_load_u32(symbol)) {
             const uint64_t offset = strings + vbytes_load_u32(symbol + 4);
             if (offset >= member.size)
                 return;
-            name = reinterpret_cast<const char *>(d) + offset;
+            name = d + offset;
             limit = member.size - offset;
         }
-        const size_t length = strnlen(name, limit);
+        const auto *end = static_cast<const uint8_t *>(memchr(name, 0, limit));
+        const size_t length = end ? static_cast<size_t>(end - name) : limit;
         auto *copy = static_cast<char *>(pe_memory.allocate_zeroed(length + 1));
         memcpy(copy, name, length);
         out->push_back({.name = copy,
