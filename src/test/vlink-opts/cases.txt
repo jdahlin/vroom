@@ -94,6 +94,8 @@ dyn-export-pie|dyn|-pie dyn/prog.o dyn/comdat.o dyn/lib.so
 dyn-export-no-pie|dyn|dyn/prog.o dyn/comdat.o dyn/lib.so
 dyn-export-library-first|dyn|-pie dyn/lib.so dyn/prog.o dyn/comdat.o
 dyn-export-no-library|dyn|-pie dyn/start.o dyn/comdat.o
+dyn-old-constructors|dyn|-pie dyn/start.o dyn/oldctors.o
+dyn-old-constructors-startup|dyn|-pie dyn/start.o dyn/crtold.o dyn/oldctors.o
 dyn-export-as-needed-used|dyn|dyn/prog.o --as-needed dyn/lib.so
 dyn-export-as-needed-dropped|dyn|dyn/start.o dyn/comdat.o --as-needed dyn/lib.so
 dyn-export-gc|dyn|-pie --gc-sections dyn/prog.o dyn/comdat.o dyn/lib.so

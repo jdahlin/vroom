@@ -1,14 +1,19 @@
 # The run-time libraries: libvcc.a and vccrt.lib.
 # ---- libvcc.a: what vcc's own link of a host program needs of GCC's libgcc and
-# crtbegin.o on x86-64 Linux (128-bit division and float conversions, __dso_handle, the unwinder), from src/runtime
-# (the sources of libvccrt.a)
+# crtbegin.o on x86-64 Linux (the helpers, __dso_handle and the destructors of a closed library, the
+# unwinder), from src/runtime.  Hidden but for the unwinder: each image has its own copy
 set(libvcc_dep "")
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
-  add_library(libvcc STATIC runtime/integer-divide.c runtime/integer-float-convert.c
-    runtime/float-rounding.c runtime/float-encoding.c runtime/linux/dso-handle.c
-    runtime/linux/unwind.c runtime/linux/unwind-x86_64.S)
-  set_target_properties(libvcc PROPERTIES OUTPUT_NAME vcc ARCHIVE_OUTPUT_DIRECTORY "${OUT}")
-  target_compile_options(libvcc PRIVATE -Wall -Wextra ${vcc_werror_flag} -O2 -ffreestanding -fno-builtin -fno-stack-protector -nostdinc)
+  add_library(libvcc STATIC runtime/integer-divide.c runtime/integer-shift.c runtime/integer-bits.c
+    runtime/integer-float-convert.c runtime/integer-power.c runtime/small-float-convert.c
+    runtime/complex-arithmetic.c runtime/real-math.c runtime/float-rounding.c runtime/float-encoding.c
+    runtime/quad-arithmetic.c runtime/quad-compare.c runtime/quad-convert.c runtime/cpu-model.c runtime/cpuid.S
+    runtime/linux/dso-handle.c runtime/linux/unwind.c runtime/linux/unwind-x86_64.S)
+  set_target_properties(libvcc PROPERTIES OUTPUT_NAME vcc ARCHIVE_OUTPUT_DIRECTORY "${OUT}"
+    POSITION_INDEPENDENT_CODE ON)
+  target_compile_options(libvcc PRIVATE -Wall -Wextra ${vcc_werror_flag} -O2 -ffreestanding -fno-builtin -fno-stack-protector -nostdinc
+    -ffp-contract=off -fvisibility=hidden)
+  set_source_files_properties(runtime/linux/unwind.c PROPERTIES COMPILE_OPTIONS -fvisibility=default)
   target_include_directories(libvcc PRIVATE runtime)
   set(libvcc_dep libvcc)
 endif()
@@ -60,7 +65,7 @@ endfunction()
 
 set(vccrt_msvc_dep "")
 if(NOT CMAKE_CROSSCOMPILING) # (it runs the v++ just built)
-  set(helpers integer-divide.c integer-shift.c integer-float-convert.c integer-power.c small-float-convert.c
+  set(helpers integer-divide.c integer-shift.c integer-bits.c integer-float-convert.c integer-power.c small-float-convert.c
     complex-arithmetic.c float-rounding.c float-encoding.c real-math.c libc-missing.c bzero.c cxa-support.c
     cpu-model.c seh-handler.c)
   if(MSVC OR CMAKE_SYSTEM_NAME STREQUAL "Linux")

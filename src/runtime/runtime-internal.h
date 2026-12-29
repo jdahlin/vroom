@@ -1,7 +1,7 @@
 /*
- * What the files of vcc's run-time support library share (src/runtime/,
- * libvccrt.a, doc/PLAN-win64.md step WIN7R): the helper functions code for
- * x86_64-w64-mingw32 calls for operations the CPU has no instruction for
+ * What the files of vcc's run-time support library share (src/runtime/:
+ * libvcc.a, vccrt.lib and libvccrt.a, README.md): the helper functions that
+ * compiled code calls for operations the CPU has no instruction for
  * (__int128 division and shifts, conversions between __int128 and floating
  * types, __float128, _Float16 and __bf16 arithmetic and conversions,
  * complex multiplication and division, integer powers) and the stack probe.
@@ -19,7 +19,7 @@
  * exception flags are raised.
  *
  * The entry points have the C ABI of the target, which is the ABI clang uses
- * when it calls them (checked with clang -S): __int128 and long double
+ * when it calls them (checked with clang -S).  On Windows: __int128 and long double
  * arguments by reference, __int128 returned in xmm0, long double and
  * __float128 returned through a hidden pointer, _Float16 and __bf16 in xmm0.
  *
@@ -96,7 +96,8 @@ typedef union {
 } vccrt_bfloat_bits;
 
 /* functions one file defines and others call: in the implementation
-   namespace (COFF has no hidden visibility) */
+   namespace (COFF has no hidden visibility; ELF's is the build's
+   -fvisibility=hidden) */
 #define VCCRT_HIDDEN
 /* the runtime builds with -nostdinc: no host headers to define this */
 #define VCCRT_INLINE static inline __attribute__((always_inline))

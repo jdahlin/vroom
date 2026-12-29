@@ -2,7 +2,7 @@
 
 Open steps with an issue: [#2064](https://github.com/jdahlin/vroom/issues/2064), [#2117](https://github.com/jdahlin/vroom/issues/2117), [#2118](https://github.com/jdahlin/vroom/issues/2118).
 
-Status (2026-12-29): OT0 is done for x86-64 (`vtest own-toolchain`), and OT1; the others are open.
+Status (2026-12-29): OT0 and OT2 are done for x86-64 (`vtest own-toolchain`), and OT1; the others are open.
 
 A program built by vroom should need nothing of an installed GCC or clang.  The compiler's
 headers, the startup objects, libgcc's helpers and the unwinder become our own, written from
@@ -49,11 +49,11 @@ More exists than the Linux link uses.  Measured on x86-64, Debian's GCC 15 and c
 | Language headers | All but `<stdatomic.h>` | `headers/freestanding/` has all of them, with libc's conventions (OT1); used for Windows and macOS, and on Linux by `vtest own-toolchain` until OT7 |
 | x86 intrinsics | All | Types, fences, MXCSR and cpuid: what `<windows.h>` reaches |
 | Arm intrinsics | What ours lack | `<arm_neon.h>` with what the kernel uses, small `<arm_acle.h>`, `<arm_sve.h>`, `<arm_sme.h>` |
-| `crtbegin*.o`, `crtend*.o` | All | `__dso_handle` alone (`runtime/linux/dso-handle.c`) |
-| libgcc | All | 96 names in the trial's archive, nearly all that the code generator calls |
+| `crtbegin*.o`, `crtend*.o` | All | What they did, in `libvcc.a` (`runtime/linux/dso-handle.c`, OT2) |
+| libgcc | All | `libvcc.a`: all that the code generator and the C and C++ libraries call (OT2) |
 | Unwinder | `libgcc_s`, `libgcc_eh` | x86-64: `runtime/linux/unwind.c`, from the specifications.  arm64: none |
 
-**A trial link.**  `src/runtime/` (but `complex-arithmetic.c`, which GCC refuses) was compiled with GCC
+**A trial link.**  `src/runtime/` (then without `complex-arithmetic.c`, which GCC refused) was compiled with GCC
 into one archive and linked by GNU ld with
 no file of GCC's.  The C++ program has a thread, a `thread_local` with a destructor, and an
 exception thrown through three frames.
@@ -64,19 +64,19 @@ exception thrown through three frames.
 | C++, libc++ static | runs, catches; needs libc and its loader only |
 | C++, libstdc++ shared | runs, catches |
 | C++, libstdc++ static | runs, catches |
-| C++, everything static | does not link: glibc's `libc.a` wants `__popcountdi2` |
+| C++, everything static | runs, catches (since OT2) |
 
-So helpers and the unwinder are close on x86-64.  With v++ and vlink (`vtest own-toolchain`, 17
-programs) 8 pass, and 9 stop at a named gap:
-- in the headers, the intrinsics;
-- in `libvcc.a`, helpers that `src/runtime/` has and the Linux archive leaves out: complex arithmetic,
-  `powi`, `_Float16` and `__float128`;
-- without `crtbeginS.o` nothing calls `__cxa_finalize`: a program that closes a C++ library crashes when
-  it ends.
+Linked by vlink the five run too, but the one with a shared libstdc++ only with the system's
+`libgcc_s.so.1` named before `libvcc.a`.  With our unwinder it crashes at the throw: GNU ld exports the
+program's `_Unwind_*` to the library, vlink and lld do not (the library asks for them by libgcc's
+versions), so two unwinders meet.  That is the second rule under "One unwinder", and OT3's to settle.
 
-**Helpers demanded.**  Of what libgcc defines and we do not, `libc.a` wants `__popcountdi2` and
-`libstdc++.a` wants `__udivmodti4`; `libm.a`, `libc++.a` and `libc++abi.a` want nothing.  229 of
-libgcc's names are decimal floating point (`__bid*`), which nothing measured asks for.
+With v++ and vlink, `vtest own-toolchain` has 19 programs: 17 pass and 2 stop at the headers' intrinsics
+(OT4).
+
+**Helpers demanded.**  `libvcc.a` has every helper that v++ calls and that `libc.a`, `libm.a`,
+`libstdc++.a`, `libc++.a` and `libc++abi.a` want.  229 of libgcc's names are decimal floating point
+(`__bid*`), which nothing measured asks for.
 
 **Intrinsics demanded**, by names in the sources, whatever the `#if` around them:
 
@@ -100,18 +100,20 @@ completeness and does not choose the order.
 gets what it calls.  It has the helpers and the unwinder.  `libvccrt.a` (MinGW) and `vccrt.lib` (MSVC)
 are the same sources under other names and stay as they are.
 
-**Startup objects are two small files**, `vccbegin.o` and `vccend.o`, or none if vlink can do the work.
-What is left of `crtbegin.o`'s job today:
-- `__dso_handle`, hidden, one for each program and shared object;
-- in a shared object, `__cxa_finalize(__dso_handle)` when it is unloaded, so that `dlclose` runs its
-  destructors.  We do not have this;
-- nothing for `.ctors`, transactional memory or frame registration: `.init_array` and
-  `.eh_frame_hdr` replaced them.  An object that still has `.ctors` is an error that says so.
+**There is no startup object.**  What is left of `crtbegin.o`'s job is in one member of `libvcc.a`
+(`runtime/linux/dso-handle.c`):
+- `__dso_handle`, hidden, one for each program and shared object.  Code that registers a destructor names
+  it, so an image that needs the member gets it, and no other does;
+- `__cxa_finalize(__dso_handle)` when the image is unloaded, so that `dlclose` runs its destructors.  It is
+  in `.fini_array.65534`: the array runs from its end, so the image's destructor functions of default
+  priority run first, as with GCC's;
+- nothing for transactional memory or frame registration: `.eh_frame_hdr` replaced it.  An object with
+  `.ctors` or `.dtors` is an error of vlink's that says so, unless a `crt*.o` in the link has them too.
 
 **One unwinder for each exception.**  An `_Unwind_Context` is private to the unwinder that made it, and
 a personality routine reads it by calling `_Unwind_GetIP` and the rest.  If those calls reach another
 unwinder the program breaks.  This happens when a program with ours loads a shared object that uses
-`libgcc_s.so.1`.  The trial worked because the program's symbols came before the library's; `dlopen`
+`libgcc_s.so.1`.  The trial worked because GNU ld exported the program's symbols, which come before the library's; `dlopen`
 with `RTLD_DEEPBIND`, hidden symbols or a shared object of ours in a program of GCC's may not.  So:
 - a program linked with libc++ statically, or with no C++ library, takes ours;
 - a link with a shared library that itself needs `libgcc_s.so.1` keeps using that one, since the
@@ -143,7 +145,7 @@ Each step lands by itself and leaves the default as it was until OT7.
 |---|---|---|
 | OT0 | **The measure**, `vtest own-toolchain`: programs compiled, linked and run with files that the suite names, which are libc's, libc++'s and ours.  The depfiles and the images are searched for any other.  What is missing is in the program that asks for it, `xfail kind=NAME` | done for x86-64, in CI at `-O0` and `-O2`; arm64 with OT5 |
 | OT1 | **Language headers for Linux**: `headers/freestanding/` with glibc and musl, the `__need_` protocol, `<unwind.h>`; `<tgmath.h>` is libc's | done: every header of C, POSIX, glibc and libc++ alone, in `vtest own-toolchain`; musl's by hand (1.2.5); values and types of the macros equal clang's in eight editions; the C and C++ suites with them in the place of clang's |
-| OT2 | **Startup and helpers, x86-64**: `vccbegin.o`, unloading, `__popcountdi2` and `__udivmodti4` with their families, complex arithmetic and the small floats in the Linux archive | the trial's five programs, built by v++ and vlink, run; a closed shared object runs its destructors |
+| OT2 | **Startup and helpers, x86-64**: unloading, `__popcountdi2` and `__udivmodti4` with their families, complex arithmetic, the small floats, `__float128` and the processor's features in the Linux archive | done: the trial's five programs, built by v++ and vlink, run (a shared libstdc++ with the `libgcc_s.so.1` it needs itself); a closed shared object runs its destructors; the helpers' results are recorded, and equal when clang, GCC or v++ builds the archive |
 | OT3 | **Unwinder, x86-64**: the cases under "One unwinder"; `_Unwind_Backtrace`, forced unwinding, signal frames; the time of a throw against libgcc's | `eh`, `cxx-run` and the new cases pass with ours; the numbers are here |
 | OT4 | **SSE to SSE4.2, then AVX, AVX2, BMI and FMA**: the table, its generator, the families the six projects name | the six projects build with our headers, but for their AVX-512 files |
 | OT5 | **arm64**: the unwinder's registers and entry points (with pointer authentication's return addresses), `long double` helpers (binary128 there), outline atomics for objects made by others | OT2's and OT3's tests pass on arm64 |
@@ -157,8 +159,8 @@ OT7 waits for #1775.
 ## Tests
 
 - **Helpers**: `src/test/vccrt`'s program gives each helper special values and random ones.  Its digests
-  are recorded and checked by a vtest suite; the comparison with compiler-rt is made by hand when a
-  helper is added.
+  are recorded (`digests.h`) and checked by `vtest own-toolchain`; the comparison with compiler-rt and
+  libgcc is made by hand when a helper is added.
 - **Intrinsics**: from the table, one case for each row, run on recorded inputs at `-O0` to `-O3`
   (`vtest x86-intrinsics` has the form).  A row for a processor the machine does not have is compiled only.
 - **Unwinder**: the `eh` suite, and call frame information made to be difficult: expressions, a frame

@@ -22,6 +22,38 @@ namespace ld
 
 static int passes_run(ld::Context *ctx);
 
+static bool old_constructor_section(const char *name)
+{
+    return !strcmp(name, ".ctors") || !strncmp(name, ".ctors.", 7) ||
+           !strcmp(name, ".dtors") || !strncmp(name, ".dtors.", 7);
+}
+
+/* .ctors and .dtors are GCC's, from before .init_array and .fini_array (System V gABI, "Initialization and
+   Termination Functions"): only a startup object that brings such a section itself reads them, and today's do
+   not.  Without one the constructors would silently never run. */
+static void old_constructors_refuse(ld::Context *ctx)
+{
+    const ld::InputSection *first = nullptr;
+    for (const auto &section : ctx->inputs.sections) {
+        if (section.object == LD_NONE || !section.size ||
+            section.output_section == LD_NONE ||
+            section.output_section == LD_OUTPUT_SECTION_DISCARD ||
+            !old_constructor_section(section.name))
+            continue;
+        const char *path = ctx->inputs.objects[section.object]->path;
+        const char *slash = strrchr(path, '/');
+        if (!strncmp(slash ? slash + 1 : path, "crt", 3))
+            return;
+        if (!first)
+            first = &section;
+    }
+    if (first)
+        ld::error_report(ctx,
+                         "%s:(%s): nothing runs the functions of this section; "
+                         "compile the file for .init_array and .fini_array",
+                         ctx->inputs.objects[first->object]->path, first->name);
+}
+
 int link_run(ld::Context *ctx, int argc, char **argv)
 {
     ld::thread_count = ld::parallel_default_width();
@@ -196,6 +228,8 @@ static int passes_run(ld::Context *ctx)
                     ld::section_commit(ctx, os, &ctx->inputs.sections[section]);
             }
     }
+    if (ctx->dyn.deflayout)
+        old_constructors_refuse(ctx);
     ld::dynamic_symbol_define(ctx);
     ld::define_reserved(ctx);
     ld::start_stop_symbols_define(ctx);

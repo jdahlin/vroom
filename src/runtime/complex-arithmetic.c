@@ -15,6 +15,10 @@
  * type with no contraction into fused multiply-adds (build.sh compiles with
  * -ffp-contract=off); for __float128 it is the library's own soft float.
  *
+ * A dividend within a few powers of two of the type's largest value is scaled
+ * down too, as a * c + b * d would overflow where the quotient does not; the
+ * example does not do so.
+ *
  * One departure from the example's text: its finite / infinite case tests
  * only that logb of the divisor's larger part is infinite, which is also
  * true (-inf) when one part is zero and the other a NaN, and would turn
@@ -26,11 +30,20 @@
  */
 #include "runtime-internal.h"
 
-#define COMPLEX_MULTIPLY(NAME, T, IS_NAN, IS_INF, COPYSIGN, INFINITY_VALUE)    \
-    _Complex T NAME(T a, T b, T c, T d)                                        \
+#ifndef VCCRT_NO_WIDE_FLOAT
+/* (GCC has no _Complex __float128) */
+#ifdef __clang__
+typedef _Complex __float128 vccrt_quad_complex;
+#else
+typedef _Complex float __attribute__((__mode__(__TC__))) vccrt_quad_complex;
+#endif
+#endif
+
+#define COMPLEX_MULTIPLY(NAME, C, T, IS_NAN, IS_INF, COPYSIGN, INFINITY_VALUE) \
+    C NAME(T a, T b, T c, T d)                                                 \
     {                                                                          \
         union {                                                                \
-            _Complex T value;                                                  \
+            C value;                                                           \
             T parts[2];                                                        \
         } result;                                                              \
         T ac = a * c, bd = b * d, ad = a * d, bc = b * c;                      \
@@ -78,12 +91,12 @@
         return result.value;                                                   \
     }
 
-#define COMPLEX_DIVIDE(NAME, T, IS_NAN, IS_INF, COPYSIGN, LOGB, SCALBN, FABS,  \
-                       INFINITY_VALUE)                                         \
-    _Complex T NAME(T a, T b, T c, T d)                                        \
+#define COMPLEX_DIVIDE(NAME, C, T, IS_NAN, IS_INF, COPYSIGN, LOGB, SCALBN,     \
+                       FABS, INFINITY_VALUE, HUGE_EXPONENT)                    \
+    C NAME(T a, T b, T c, T d)                                                 \
     {                                                                          \
         union {                                                                \
-            _Complex T value;                                                  \
+            C value;                                                           \
             T parts[2];                                                        \
         } result;                                                              \
         T abs_c = FABS(c), abs_d = FABS(d), larger, scale_exponent,            \
@@ -99,6 +112,12 @@
             scale = (int)scale_exponent;                                       \
             c = SCALBN(c, -scale);                                             \
             d = SCALBN(d, -scale);                                             \
+        }                                                                      \
+        T huge = SCALBN((T)1, HUGE_EXPONENT);                                  \
+        if (FABS(a) >= huge || FABS(b) >= huge) {                              \
+            a = SCALBN(a, -4);                                                 \
+            b = SCALBN(b, -4);                                                 \
+            scale -= 4;                                                        \
         }                                                                      \
         denominator = c * c + d * d;                                           \
         x = SCALBN((a * c + b * d) / denominator, -scale);                     \
@@ -147,34 +166,35 @@ static long double x87_fabs(long double a)
 
 #endif
 
-COMPLEX_MULTIPLY(__mulsc3, float, __vccrt_float_is_nan,
+COMPLEX_MULTIPLY(__mulsc3, _Complex float, float, __vccrt_float_is_nan,
                  __vccrt_float_is_infinite, __vccrt_float_copysign,
                  __vccrt_float_special(0, 1))
-COMPLEX_MULTIPLY(__muldc3, double, __vccrt_double_is_nan,
+COMPLEX_MULTIPLY(__muldc3, _Complex double, double, __vccrt_double_is_nan,
                  __vccrt_double_is_infinite, __vccrt_double_copysign,
                  __vccrt_double_special(0, 1))
 #ifndef VCCRT_NO_WIDE_FLOAT
-COMPLEX_MULTIPLY(__mulxc3, long double, __vccrt_x87_is_nan,
-                 __vccrt_x87_is_infinite, __vccrt_x87_copysign,
-                 __vccrt_x87_special(0, 1))
-COMPLEX_MULTIPLY(__multc3, __float128, __vccrt_quad_is_nan,
+COMPLEX_MULTIPLY(__mulxc3, _Complex long double, long double,
+                 __vccrt_x87_is_nan, __vccrt_x87_is_infinite,
+                 __vccrt_x87_copysign, __vccrt_x87_special(0, 1))
+COMPLEX_MULTIPLY(__multc3, vccrt_quad_complex, __float128, __vccrt_quad_is_nan,
                  __vccrt_quad_is_infinite, __vccrt_quad_copysign,
                  __vccrt_quad_special(0, 1))
 #endif
 
-COMPLEX_DIVIDE(__divsc3, float, __vccrt_float_is_nan, __vccrt_float_is_infinite,
-               __vccrt_float_copysign, __vccrt_float_logb, __vccrt_float_scalbn,
-               float_fabs, __vccrt_float_special(0, 1))
-COMPLEX_DIVIDE(__divdc3, double, __vccrt_double_is_nan,
+COMPLEX_DIVIDE(__divsc3, _Complex float, float, __vccrt_float_is_nan,
+               __vccrt_float_is_infinite, __vccrt_float_copysign,
+               __vccrt_float_logb, __vccrt_float_scalbn, float_fabs,
+               __vccrt_float_special(0, 1), 124)
+COMPLEX_DIVIDE(__divdc3, _Complex double, double, __vccrt_double_is_nan,
                __vccrt_double_is_infinite, __vccrt_double_copysign,
                __vccrt_double_logb, __vccrt_double_scalbn, double_fabs,
-               __vccrt_double_special(0, 1))
+               __vccrt_double_special(0, 1), 1020)
 #ifndef VCCRT_NO_WIDE_FLOAT
-COMPLEX_DIVIDE(__divxc3, long double, __vccrt_x87_is_nan,
+COMPLEX_DIVIDE(__divxc3, _Complex long double, long double, __vccrt_x87_is_nan,
                __vccrt_x87_is_infinite, __vccrt_x87_copysign, __vccrt_x87_logb,
-               __vccrt_x87_scalbn, x87_fabs, __vccrt_x87_special(0, 1))
-COMPLEX_DIVIDE(__divtc3, __float128, __vccrt_quad_is_nan,
+               __vccrt_x87_scalbn, x87_fabs, __vccrt_x87_special(0, 1), 16380)
+COMPLEX_DIVIDE(__divtc3, vccrt_quad_complex, __float128, __vccrt_quad_is_nan,
                __vccrt_quad_is_infinite, __vccrt_quad_copysign,
                __vccrt_quad_logb, __vccrt_quad_scalbn, __vccrt_quad_fabs,
-               __vccrt_quad_special(0, 1))
+               __vccrt_quad_special(0, 1), 16380)
 #endif

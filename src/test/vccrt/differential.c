@@ -19,6 +19,8 @@
  * The driver itself computes nothing on __int128 or the floating types that
  * a compiler would turn into one of the helpers under test (it works on
  * bits), so both sides see the same inputs whatever the library does.
+ * Compiled with -DRECORDED it prints nothing but the helpers whose digest is
+ * not the one of digests.h, and fails if there are any (`vtest own-toolchain`).
  * Compiled with -DNO_TRUNCXFBF2 for compiler-rt, which has no __truncxfbf2.
  */
 #include <stdio.h>
@@ -28,6 +30,12 @@
 typedef unsigned __int128 u128;
 typedef __int128 i128;
 typedef unsigned long long u64;
+/* (GCC has no _Complex __float128) */
+#ifdef __clang__
+typedef _Complex __float128 quad_complex;
+#else
+typedef _Complex float __attribute__((__mode__(__TC__))) quad_complex;
+#endif
 
 /* ---------------- the helpers under test ---------------- */
 
@@ -35,6 +43,10 @@ u128 __udivti3(u128, u128);
 u128 __umodti3(u128, u128);
 i128 __divti3(i128, i128);
 i128 __modti3(i128, i128);
+u128 __udivmodti4(u128, u128, u128 *);
+i128 __divmodti4(i128, i128, i128 *);
+int __popcountdi2(unsigned long);
+int __popcountti2(i128);
 i128 __ashlti3(i128, int);
 i128 __ashrti3(i128, int);
 i128 __lshrti3(i128, int);
@@ -54,13 +66,13 @@ __float128 __addtf3(__float128, __float128);
 __float128 __subtf3(__float128, __float128);
 __float128 __multf3(__float128, __float128);
 __float128 __divtf3(__float128, __float128);
-int __eqtf2(__float128, __float128);
-int __netf2(__float128, __float128);
-int __lttf2(__float128, __float128);
-int __letf2(__float128, __float128);
-int __gttf2(__float128, __float128);
-int __getf2(__float128, __float128);
-int __unordtf2(__float128, __float128);
+long long __eqtf2(__float128, __float128); /* (as GCC reads it) */
+long long __netf2(__float128, __float128); /* (as GCC reads it) */
+long long __lttf2(__float128, __float128); /* (as GCC reads it) */
+long long __letf2(__float128, __float128); /* (as GCC reads it) */
+long long __gttf2(__float128, __float128); /* (as GCC reads it) */
+long long __getf2(__float128, __float128); /* (as GCC reads it) */
+long long __unordtf2(__float128, __float128); /* (as GCC reads it) */
 __float128 __extendsftf2(float);
 __float128 __extenddftf2(double);
 __float128 __extendxftf2(long double);
@@ -92,11 +104,11 @@ __bf16 __trunctfbf2(__float128);
 _Complex float __mulsc3(float, float, float, float);
 _Complex double __muldc3(double, double, double, double);
 _Complex long double __mulxc3(long double, long double, long double, long double);
-_Complex __float128 __multc3(__float128, __float128, __float128, __float128);
+quad_complex __multc3(__float128, __float128, __float128, __float128);
 _Complex float __divsc3(float, float, float, float);
 _Complex double __divdc3(double, double, double, double);
 _Complex long double __divxc3(long double, long double, long double, long double);
-_Complex __float128 __divtc3(__float128, __float128, __float128, __float128);
+quad_complex __divtc3(__float128, __float128, __float128, __float128);
 float __powisf2(float, int);
 double __powidf2(double, int);
 long double __powixf2(long double, int);
@@ -314,8 +326,19 @@ static int begin(const char *name)
 	return !verbose || !strcmp(verbose, name);
 }
 
+#ifdef RECORDED
+#include "digests.h"
+static int wrong;
+#endif
+
 static void end(void)
 {
+#ifdef RECORDED
+	for (unsigned i = 0; i < sizeof recorded / sizeof recorded[0]; i++)
+		if (!strcmp(recorded[i].name, current) && recorded[i].digest == digest)
+			return;
+	wrong++;
+#endif
 	if (!verbose)
 		printf("%s %ld %016llx\n", current, calls, digest);
 }
@@ -367,6 +390,20 @@ static void integer_tests(long n)
 	DIVISION(__umodti3, u128)
 	DIVISION(__divti3, i128)
 	DIVISION(__modti3, i128)
+#define DIVISION_BOTH(NAME, T)                                           \
+	if (begin(#NAME)) {                                              \
+		for (long i = 0; i < total; i++) {                       \
+			T a = (T)integer_input(i), b = (T)integer_input(next() % total); \
+			T r[2];                                          \
+			if (!b)                                          \
+				continue;                                \
+			r[0] = NAME(a, b, &r[1]);                        \
+			RECORD2(a, b, r);                                \
+		}                                                        \
+		end();                                                   \
+	}
+	DIVISION_BOTH(__udivmodti4, u128)
+	DIVISION_BOTH(__divmodti4, i128)
 #define SHIFT(NAME)                                                      \
 	if (begin(#NAME)) {                                              \
 		for (long i = 0; i < total; i++) {                       \
@@ -389,6 +426,8 @@ static void integer_tests(long n)
 		}                                                        \
 		end();                                                   \
 	}
+	FROM_INTEGER(__popcountdi2, unsigned long, int)
+	FROM_INTEGER(__popcountti2, i128, int)
 	FROM_INTEGER(__floattisf, i128, float)
 	FROM_INTEGER(__floattidf, i128, double)
 	FROM_INTEGER(__floattixf, i128, long double)
@@ -499,13 +538,13 @@ static void quad_tests(long n)
 	BINARY(__subtf3, __float128)
 	BINARY(__multf3, __float128)
 	BINARY(__divtf3, __float128)
-	BINARY(__eqtf2, int)
-	BINARY(__netf2, int)
-	BINARY(__lttf2, int)
-	BINARY(__letf2, int)
-	BINARY(__gttf2, int)
-	BINARY(__getf2, int)
-	BINARY(__unordtf2, int)
+	BINARY(__eqtf2, long long)
+	BINARY(__netf2, long long)
+	BINARY(__lttf2, long long)
+	BINARY(__letf2, long long)
+	BINARY(__gttf2, long long)
+	BINARY(__getf2, long long)
+	BINARY(__unordtf2, long long)
 }
 
 /* a complex operand part: special values often, so that the recovery paths run */
@@ -599,5 +638,8 @@ int main(int argc, char **argv)
 	quad_tests(n);
 	complex_tests(n / 4);
 	power_tests(n / 4);
+#ifdef RECORDED
+	return wrong != 0;
+#endif
 	return 0;
 }
