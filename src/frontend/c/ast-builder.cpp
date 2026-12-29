@@ -807,6 +807,12 @@ void ast_builder_symbol_flags_add(cc::Unit *unit, uint32_t s, uint32_t flags)
     unit->syms[s].flags |= flags;
 }
 
+void ast_builder_symbol_weak(cc::Unit *unit, uint32_t s)
+{
+    unit->syms[s].flags |= AstSymbolFlagWeak;
+    ast_builder_attributes(cc::context_of(unit), s)->weak = 1;
+}
+
 void ast_builder_symbol_purity(cc::Unit *unit, uint32_t s, bool is_const)
 {
     uint8_t &pure = ast_builder_attributes(cc::context_of(unit), s)->pure;

@@ -278,8 +278,6 @@ static bool virbuild_host_symbol_owns_storage(const void *host,
     return !y.attributes->alias;
 }
 
-/* a weak definition may be replaced at link time, unless it is one of the one definition's
-   copies (the inliner's rule) */
 static bool virbuild_host_function_replaceable(const void *host,
                                                uint32_t reference)
 {
@@ -289,12 +287,7 @@ static bool virbuild_host_function_replaceable(const void *host,
         return true;
     SymbolInfo y =
         SymbolInfo::of(e->compile_context, reference_index(reference), false);
-    bool copies =
-        y.flags & (cc::AstSymbolFlagInline | cc::AstSymbolFlagLinkonce);
-
-    if (y.attributes->alias)
-        return true;
-    return (y.flags & cc::AstSymbolFlagWeak) && !copies;
+    return y.attributes->alias || y.replaceable();
 }
 
 static bool virbuild_host_constant_integers(const void *host,
@@ -344,12 +337,9 @@ bool virbuild_is_constant_object(const cc::Unit *c, uint32_t reference)
     if (reference_kind(reference) != CodegenReferenceSymbol)
         return false;
     SymbolInfo y = SymbolInfo::of(c, reference_index(reference), false);
-    const bool copies =
-        y.flags & (cc::AstSymbolFlagInline | cc::AstSymbolFlagLinkonce);
     return y.kind == cc::AstSymbolVariable && y.raw && !y.attributes->alias &&
            !y.attributes->section && !(y.flags & cc::AstSymbolFlagThread) &&
-           (!(y.flags & cc::AstSymbolFlagWeak) || copies) &&
-           codegen_type_is_all_const(c, y.type);
+           !y.replaceable() && codegen_type_is_all_const(c, y.type);
 }
 
 /* the initial value of static variable s, an expression of C's: the whole variable */

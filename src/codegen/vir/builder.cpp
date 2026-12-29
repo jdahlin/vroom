@@ -142,10 +142,10 @@ static uint32_t virbuild_slot_final(CodegenContext *e, uint32_t s)
     VirbuildSlot &k = context->slots[s];
 
     if (k.final_slot == VIRBUILD_BLOCK_NONE) {
-        uint32_t flags = 0;
+        uint32_t flags = k.holds;
 
         if (k.is_pinned)
-            flags = vir::VirSlotFlagPinned;
+            flags |= vir::VirSlotFlagPinned;
         k.final_slot =
             vir::slot_add(&context->f, k.size, k.align, flags, k.off);
         if (k.final_slot == VIRBUILD_BLOCK_NONE)

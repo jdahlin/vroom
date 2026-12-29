@@ -184,6 +184,9 @@ static constexpr uint32_t INLINE_COST_DECLARED_MAX = 80;
 static constexpr uint32_t INLINE_COST_ONCE_MAX = 2000;
 static constexpr uint32_t INLINE_COST_OPTIMIZED_MAX = 45;
 static constexpr uint32_t INLINE_COST_OPTIMIZED_DECLARED_MAX = 65;
+/* ... at -O3, as clang's 250, and its 525 for a call that a loop of a loop has */
+static constexpr uint32_t INLINE_COST_AGGRESSIVE_MAX = 50;
+static constexpr uint32_t INLINE_COST_HOT_MAX = 105;
 /* what a call saves of its callee is asked up to this many times the largest */
 static constexpr uint32_t INLINE_SITE_FACTOR = 4;
 /* ... of a call in a cold block, where only size counts: about what the call takes (clang's
@@ -200,13 +203,6 @@ static bool virbuild_inline_always(void *context, uint32_t s)
     auto *e = static_cast<CodegenContext *>(context);
     SymbolInfo y = SymbolInfo::of(e->compile_context, s, false);
     return (y.flags & cc::AstSymbolFlagAlwaysInline) != 0;
-}
-
-/* a function that may be replaced by one of its own copies at link time only,
-   as the walker's rule: `inline`, a template, a class's */
-static bool virbuild_inline_declared(const SymbolInfo &y)
-{
-    return y.flags & (cc::AstSymbolFlagInline | cc::AstSymbolFlagLinkonce);
 }
 
 /* s is written `inline`, for which more is inlined, as clang's inlinehint: not a member function defined in its
@@ -227,7 +223,7 @@ static bool virbuild_inline_unsure(const CodegenUnit *unit, const cc::Unit *c,
     const uint32_t cost = c->prebuilt_functions->inline_cost(s);
     SymbolInfo y = SymbolInfo::of(c, s, false);
     uint32_t max = INLINE_COST_MAX;
-    if (!virbuild_inline_declared(y) && (y.flags & cc::AstSymbolFlagWeak))
+    if (y.replaceable())
         return false;
     if (virbuild_inline_hinted(c, s, y))
         max = INLINE_COST_DECLARED_MAX;
@@ -249,17 +245,13 @@ static const vir::Function *virbuild_inline_callee(void *context, uint32_t s,
     if (!g)
         return nullptr;
     SymbolInfo y = SymbolInfo::of(c, s, false);
-    /* a weak definition may be replaced at link time, unless it is one of
-       the one definition's copies */
-    const bool declared = virbuild_inline_declared(y);
     /* (always_inline, noted by the front end: whatever its size and the
        level, a weak one too) */
     bool always = c->prebuilt_functions->has_always_inline() &&
                   (y.flags & cc::AstSymbolFlagAlwaysInline);
     if (!always && (e->unit->options->opt < 1 || e->vir_local_variable_max))
         return nullptr;
-    if (codegen_is_noinline(e->unit, y.flags) ||
-        (!always && !declared && (y.flags & cc::AstSymbolFlagWeak)))
+    if (codegen_is_noinline(e->unit, y.flags) || (!always && y.replaceable()))
         return nullptr;
     if (y.attributes->alias)
         return nullptr;
@@ -275,6 +267,11 @@ static const vir::Function *virbuild_inline_callee(void *context, uint32_t s,
     if (virbuild_inline_hinted(c, s, y)) {
         max = INLINE_COST_DECLARED_MAX;
         optimized_max = INLINE_COST_OPTIMIZED_DECLARED_MAX;
+    }
+    if (e->unit->options->opt >= 3) {
+        common::keep_max(optimized_max, INLINE_COST_AGGRESSIVE_MAX);
+        if (site && site->hot)
+            optimized_max = INLINE_COST_HOT_MAX;
     }
     if (e->unit->once && (e->unit->once[s] & 1) &&
         y.storage == cc::AstStorageStatic && !y.attributes->used)
@@ -309,10 +306,6 @@ static const vir::Function *virbuild_inline_callee(void *context, uint32_t s,
     }
     if (twice == 2)
         return nullptr;
-    /* (its objects become this function's, which the protector guards) */
-    if (e->unit->options->sprot && c->prebuilt_functions->stack_object(s) &&
-        !c->prebuilt_functions->unprotected(caller))
-        e->walk_state->stack_pointer_needed = true;
     return g;
 }
 
@@ -332,21 +325,6 @@ static bool virbuild_never_returns(void *context, uint32_t s)
     const SymbolInfo y = SymbolInfo::of(c, s, false);
     return !(y.flags & (cc::AstSymbolFlagWeak | cc::AstSymbolFlagLinkonce)) &&
            (y.flags & cc::AstSymbolFlagDefined) && !y.attributes->alias;
-}
-
-/* a variable's address taken, or the stack moved (alloca) */
-static bool virbuild_address_taken(const vir::Function *f)
-{
-    for (uint32_t i = f->constant_count; i < f->insn_count; i++)
-        if (f->insns[i].op == vir::Op::Alloca)
-            return true;
-    if (!f->slot_count)
-        return false;
-    common::AutoFree escaped = static_cast<uint8_t *>(malloc(f->slot_count));
-    if (!escaped)
-        return true;
-    vir::alias::slots_escaping(f, escaped);
-    return memchr(escaped, 1, f->slot_count) != nullptr;
 }
 
 /* the type_info symbols of a landingpad's clauses: referred to by the
@@ -390,14 +368,8 @@ static bool virbuild_prebuilt_load(CodegenContext *e, uint32_t s)
         return false;
     WalkState *state = codegen::virbuild_walk_state(e);
     state->function_symbol = s;
-    /* -fstack-protector*: the lowerings guard a function with a canary
-       that asks for one, as the walker's walk_local_slot_t does */
-    int protector = e->unit->options->sprot;
-    if (c->prebuilt_functions->unprotected(s))
-        protector = 0;
-    state->canary = protector != 0;
-    state->stack_pointer_needed =
-        protector == 3 || (protector && c->prebuilt_functions->stack_object(s));
+    state->canary =
+        e->unit->options->sprot && !c->prebuilt_functions->unprotected(s);
     e->top_symbol = s;
     e->is_reachable = true;
     e->callee_found = false;
@@ -546,9 +518,6 @@ static void virbuild_function_reduce(CodegenContext *e, uint32_t s)
     }
     vir::slot_places_pack(&e->vir_builder->f);
     c->prebuilt_functions->reduced_set(s, &e->vir_builder->f, cost);
-    /* (the objects of what was inlined are its own now: -fstack-protector) */
-    if (e->unit->options->sprot && e->walk_state->stack_pointer_needed)
-        c->prebuilt_functions->stack_object_note(s);
 }
 
 void virbuild_functions_reduce(CodegenContext *e)
@@ -656,10 +625,6 @@ static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
     uint32_t made = 0;
     if (!virbuild_prebuilt_inline(e, s, &made))
         return true;
-    VirbuildContext *context = e->vir_builder;
-    WalkState *state = e->walk_state;
-    if (state->canary && virbuild_address_taken(&context->f))
-        state->stack_pointer_needed = true;
     virbuild_references_note(e);
     if (virbuild_mode_get(e->unit->options) & VirbuildModeReport) {
         std::array<char, 128> name;
@@ -694,6 +659,13 @@ static bool virbuild_function_lower(CodegenContext *e, uint32_t s,
         e->vir_try = false;
         return false;
     }
+    /* -fstack-protector*: the lowerings guard a function that needs it (a naked one's
+       assembly makes its own frame) */
+    e->walk_state->stack_pointer_needed =
+        e->walk_state->canary &&
+        !codegen_function_is_naked(e->compile_context, s) &&
+        vir::needs_canary(&e->vir_builder->f, static_cast<vir::StackProtector>(
+                                                  e->unit->options->sprot));
     bool ok = false;
     if (target_is_wasm(e->compile_context))
         ok = wasm_vir_function_lower(e, s, why);

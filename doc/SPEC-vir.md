@@ -294,6 +294,12 @@ the stores that filled the copy's source).  The frame layout then gives it
 storage of its own rather than its proposed `hint`.  The flag does not change
 what a program means.
 
+6.4c **Buffer, array.** What the object a slot was made for holds, by itself or
+in a member: an `array`, and with `buffer` one of eight characters or more.  A
+function whose optimized body still uses such a slot is one the stack protector
+guards (`vir/stack-protector.h`).  A pass that lets one slot take another's
+place keeps the flags of both.  They do not change what a program means.
+
 6.5 A pointer based on the exposed set may access any exposed object and
 outside memory, and never a slot that is not exposed.
 
@@ -930,7 +936,7 @@ externdecl= "extern" SYM NL .
 func      = "func" SYM SIG { fflag } "{" NL { slotdecl } block { block } "}" NL .
 fflag     = "nofp" | "fenv" | "nullinvalid" | "noreturn" | "local" | "exposure"
           | "personality" SYM .
-slotdecl  = "slot" SLOT "size" INT "align" INT [ "hint" INT ] { "param" | "exposed" | "pinned" | "early" } NL .
+slotdecl  = "slot" SLOT "size" INT "align" INT [ "hint" INT ] { "param" | "exposed" | "pinned" | "early" | "buffer" | "array" } NL .
 block     = BLOCK [ "(" bp { "," bp } ")" ] { bflag } ":" NL { instr NL } term NL .
 bp        = VALUE ":" TYPE .
 bflag     = "loop" | "addr" | "cold" | "lpad" | "short" .

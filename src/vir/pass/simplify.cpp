@@ -1216,14 +1216,8 @@ uint32_t switch_constant_target(const vir::Function *f, const vir::Insn &in)
     uint64_t value = selector.b;
     if (selector.type == vir::Type::I64)
         value |= uint64_t{selector.c} << 32;
-    uint32_t target = in.b;
+    const uint32_t target = vir::switch_target(f, &in, value);
     const uint32_t count = vir::switch_count(f, &in);
-    for (uint32_t k = 0; k < count; k++) {
-        const vir::SwitchCase c = vir::switch_case_get(f, &in, k);
-
-        if (value >= c.lo && value <= c.hi)
-            target = c.block;
-    }
     if (target != in.b && (f->blocks[in.b].flags & vir::VirBlockFlagAddr))
         return NONE;
     for (uint32_t k = 0; k < count; k++) {

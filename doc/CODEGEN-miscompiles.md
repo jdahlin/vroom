@@ -2880,3 +2880,25 @@ Template:
 - **Class**: data whose layout depends on the type of an operand, which a rewrite of that operand changes.
 - **Structure**: the width of the cases belongs to the switch, not to its selector.
 
+
+### 2026-12-29 An inline function written weak is inlined
+- **Symptom**: none seen in a program; read in the code.  `inline __attribute__((weak)) int f()` was copied into its
+  callers, though another file may define `f` otherwise and the linker takes that one.
+- **Reduced**: `test/asm-shape/inline-explicit-instantiation.cpp`; found by asking why V8's getters are calls.
+- **Root cause**: "may another definition replace this one" was asked in three places by the flags `inline` and
+  `linkonce`, which say when a function is emitted.  So a weak `inline` was a copy of one definition, and an explicit
+  instantiation's member, which is one, was not (that half was only slow).
+- **Why nothing caught it**: no test had a weak function that is `inline`.
+- **Fix and test**: `SymbolInfo::replaceable`, by the COMDAT flag and the attribute as written.  The test fails without it.
+- **Class**: a property derived from flags that mean something else.
+- **Structure**: one predicate on the symbol, which the front end's facts decide.
+
+### 2026-12-29 C's no_stack_protector is ignored
+- **Symptom**: none seen in a program.  A C function with the attribute got a canary under `-fstack-protector`, which one that
+  sets the guard must not have.  Every level and target.
+- **Reduced**: `test/asm-shape/{a64,x64}-stack-protector-buffers-c.c`; found by comparing with clang function by function.
+- **Root cause**: the C front end knew the attribute's name and kept nothing of it.
+- **Why nothing caught it**: only C++ had a test of the attribute.
+- **Fix and test**: `CcAttributeFlagNoStackProtector`.  The tests fail without it.
+- **Class**: an attribute accepted without a word and not carried out.
+- **Structure**: an attribute's table row says who reads it, or that nobody does.

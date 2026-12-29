@@ -4,6 +4,8 @@
  */
 module;
 
+#include <stdint.h>
+
 module cplusplus;
 
 import :internal;
@@ -72,7 +74,8 @@ Value Lowering::bit_cast(Expression e, FunctionBuilder &b)
     ObjectLayout source = *context.layout(from.type());
     Value held;
     if (from.is_prvalue()) {
-        held = b.slot(source.size, source.alignment);
+        held = b.slot(source.size, source.alignment, INT64_MIN,
+                      slot_holds(from.type()));
         if (from.type().as_class() || from.type().as_vector() ||
             is_wide(from.type())) {
             initialize_object(from, held, false, b);

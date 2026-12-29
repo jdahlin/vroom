@@ -772,6 +772,9 @@ class Lowering
                                          ObjectLinkage linkage,
                                          Expression initializer);
     bool has_mutable_member(Type type) const;
+    /* the arrays in an object of the type, as -fstack-protector asks */
+    uint32_t slot_holds(Type type) const;
+    uint32_t arrays_held(Type type, bool is_member) const;
     void contents(Symbol symbol, ConstantView kept, Location at);
     Optional<Symbol> designated_symbol(ConstantAddress address, Location at);
     Optional<Symbol> temporary_symbol(uint32_t block, Location at);
@@ -1952,9 +1955,6 @@ class Lowering
     uint32_t parameters_live = 0;
     /* the next call made is a musttail return's */
     bool pending_tail = false;
-    /* an array or class object among its variables, which -fstack-protector
-       guards */
-    bool stack_object = false;
     /* [except.terminate]/1.1, /1.5: what is lowered runs while an exception
        is handled: one it throws calls std::terminate */
     bool cleaning_up = false;
@@ -2161,7 +2161,7 @@ class Lowering
     codegen::gen::Value awaiter, return_object;
     OwnedArray<codegen::gen::Label> resumptions;
     /* a slot for a variable or temporary of the innermost block */
-    codegen::gen::Value block_slot(uint64_t size, uint32_t alignment,
+    codegen::gen::Value block_slot(uint64_t size, uint32_t alignment, Type type,
                                    codegen::gen::FunctionBuilder &b);
     /* a refusal in the function being lowered */
     bool failed = false;
