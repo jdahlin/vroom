@@ -1383,6 +1383,8 @@ struct Storage {
         bool keeps_temporaries = false;
         /* Variable::is_directly_initialized */
         bool directly_initialized = false;
+        /* Variable::is_referenced */
+        bool referenced = false;
         /* Variable::is_initializer_refused */
         bool initializer_refused = false;
         /* [temp.inst]/3: such a member's definition, instantiated */

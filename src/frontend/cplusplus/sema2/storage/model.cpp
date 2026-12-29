@@ -1839,6 +1839,11 @@ Optional<Specialization> Variable::parameter_object() const
     return none_value;
 }
 
+bool Variable::is_referenced() const
+{
+    return record().referenced;
+}
+
 bool Variable::keeps_temporaries() const
 {
     return record().keeps_temporaries;

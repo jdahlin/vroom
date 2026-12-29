@@ -1220,6 +1220,11 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   before the template's definition.**  The `template int S::v<int>;` after
   that definition is refused: the specialization made by the declaration
   has to be completed.  Validate: a `cxx/run` case.
+- **C++: -Wunused-variable at namespace scope, -Wunused-const-variable and
+  -Wunused-but-set-variable.**  Only the variables of blocks are reported
+  (`rules/statement/unused-variable.cpp`); a unit's needs the names in template
+  bodies nothing instantiates, which are not analysed.  Validate: a
+  `test/diag` case with clang's text.
 - **C++: members of an `extern template` class are never inlined.**  Clang
   instantiates them above -O0 and inlines them without emitting them
   (available_externally); here a use is always a call (`TemplateRules::define`,

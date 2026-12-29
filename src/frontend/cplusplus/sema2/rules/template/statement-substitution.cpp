@@ -272,6 +272,8 @@ Analysed<Statement> Substitution::statement(Statement pattern)
         /* [basic.scope.block]: its own block scope */
         BlockScope block(context);
         uint32_t unused = context.unused_values.size();
+        uint32_t locals = context.local_variables.size();
+        uint32_t errors = context.errors();
         ScratchFrame<Statement> made(context.scratch);
         Failures failed;
         /* (past a type that is invalid, what it was to declare is missing:
@@ -313,6 +315,8 @@ Analysed<Statement> Substitution::statement(Statement pattern)
                            ScopeKind::FunctionParameters;
         if (of_function)
             StatementRules(context).unused_values(unused);
+        if (of_function)
+            StatementRules(context).unused_variables(locals, errors);
         if (of_function)
             if (Checked checked =
                     ConstantExpressionRules(context).check_addressed(
@@ -819,6 +823,7 @@ Analysed<Statement> Substitution::range_for(Statement pattern)
         if (!one_element)
             return one_element.failure();
         rename(variable, *one_element);
+        named_as(variable, *one_element);
     } else {
         if (Checked made = loop.bindings(variable.where(), **declared, names);
             !made)
@@ -873,6 +878,7 @@ Checked Substitution::bind(Statement pattern, Variable e)
     }
     Scope block = context.scope();
     Optional<Declaration> before = block.last();
+    uint32_t locals = context.local_variables.size();
     if (Checked bound = StructuredBindingRules(context).bind(
             e.where(), **declared, *initial,
             {.duration = e.storage_duration(),
@@ -896,6 +902,12 @@ Checked Substitution::bind(Statement pattern, Variable e)
     for (Declaration d : block.members_after(before))
         if (auto variable = d.as_variable(); variable && variable->binding())
             bound_here.append(*variable);
+    bool referenced = !(*e.initializer()).is_type_dependent();
+    for (Variable variable : bound)
+        referenced = referenced || variable.is_referenced();
+    if (referenced)
+        for (uint32_t i = locals; i < context.local_variables.size(); i++)
+            context.reference(context.local_variable(i));
     rename_bindings(bound, bound_here);
     return done;
 }
@@ -934,6 +946,16 @@ Checked Substitution::initialized(Variable instance, Expression value)
     return done;
 }
 
+/* -Wunused-variable: a template's definition says what no argument changes,
+   and the attributes of its variable are the instance's */
+void Substitution::named_as(Variable pattern, Variable instance)
+{
+    if (pattern.is_referenced() || !pattern.type().is_dependent() ||
+        pattern.use_advice().maybe_unused ||
+        pattern.symbol_attributes().cleanup)
+        context.reference(instance);
+}
+
 Variable Substitution::declared_instance(Variable pattern, Type type)
 {
     Variable instance =
@@ -946,7 +968,9 @@ Variable Substitution::declared_instance(Variable pattern, Type type)
                                   .thread_ = pattern.thread_storage()});
     if (pattern.keeps_temporaries())
         context.keep_temporaries(instance);
+    context.local_declared(instance);
     rename(pattern, instance);
+    named_as(pattern, instance);
     record_local(pattern, instance);
     return instance;
 }

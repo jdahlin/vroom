@@ -962,6 +962,8 @@ VariableRules::first_declared(const ObjectDeclaration &object, Type type)
          .inline_ = object.inline_,
          .constinit_ = static_cast<bool>(specifiers.constinit_),
          .thread_ = specifiers.thread_storage()});
+    if (object.block && !object.extern_)
+        context.local_declared(made);
     if (shared) {
         /* (reported: the variable is declared all the same) */
         if (object.defines)

@@ -381,6 +381,8 @@ static Optional<Context::LambdaBody &> declarator_around(Context &context)
 Analysed<Expression> LambdaRules::named(Location at, Declaration entity)
 {
     auto variable = entity.as_variable();
+    if (variable)
+        context.reference(*variable);
     /* (an array whose initializer was in error has no bound) */
     if (variable && variable->type().as_array() &&
         !variable->type().as_array()->is_variable() &&
@@ -785,6 +787,8 @@ Checked LambdaRules::explicit_capture(const syntax::CaptureParts &parts,
         return ExpressionRules(context).undeclared(parts.identifier, name);
     Declaration entity = *found->first();
     auto variable = entity.as_variable();
+    if (variable)
+        context.reference(*variable);
     /* (an enclosing lambda-expression's init-capture) */
     auto member = entity.as_data_member();
     bool enclosing_capture = member && entity.scope().owner()->as_class() &&

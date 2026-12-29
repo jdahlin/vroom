@@ -153,6 +153,8 @@ struct BoundName {
     Location where;
     /* [ext:clang_structured_binding_packs]: `... name` */
     bool pack = false;
+    /* [dcl.attr.unused]: said of the declaration */
+    bool maybe_unused = false;
 };
 
 /* the class template `name` of namespace std (none: it has none) */
@@ -559,6 +561,7 @@ class DeclarationRules
     Checked structured_binding(syntax::SimpleDeclaration written);
     template <class Written>
     Analysed<Type> bound_names(Written written, Type type, bool constrained,
+                               bool maybe_unused,
                                ScratchFrame<BoundName> *names);
     void unnamed_namespace_definition(UnnamedNamespaceDefinition written);
     void nested_namespace(const ScratchFrame<syntax::NestedNamespace> &path,

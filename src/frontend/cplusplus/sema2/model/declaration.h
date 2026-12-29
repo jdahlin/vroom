@@ -233,6 +233,9 @@ struct UseAdvice {
     /* warn_unused: a class whose temporary object, made for nothing, is
        warned of though its constructor may do something */
     bool object = false;
+    /* [dcl.attr.unused]/1: "a name or entity is possibly intentionally
+       unused" */
+    bool maybe_unused = false;
     /* [dcl.attr.deprecated]/1: "names and entities whose use is still allowed,
        but is discouraged for some reason" */
     bool deprecated = false;
@@ -240,8 +243,8 @@ struct UseAdvice {
 
     bool any() const
     {
-        return object || deprecated || discard != Discard::Unsaid ||
-               purity != Purity::Unsaid;
+        return object || maybe_unused || deprecated ||
+               discard != Discard::Unsaid || purity != Purity::Unsaid;
     }
     void merge(const UseAdvice &other)
     {
@@ -251,6 +254,7 @@ struct UseAdvice {
         }
         purity = std::max(purity, other.purity);
         object = object || other.object;
+        maybe_unused = maybe_unused || other.maybe_unused;
         if (other.deprecated) {
             deprecated = true;
             deprecated_message = other.deprecated_message;

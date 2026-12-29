@@ -1434,6 +1434,9 @@ class Context : public Diagnostics
     /* [impl.clang]: where the function being analysed discards a value, warned
        of at its end (StatementRules::unused_values) */
     OwnedArray<Location> unused_values;
+    /* ... and the variables its blocks declare, while -Wunused-variable is on
+       (StatementRules::unused_variables) */
+    OwnedArray<DeclarationIndex> local_variables;
     /* the class whose name qualifies a static data member it inherits,
        "is_same<int, char>::value": what diagnostics print */
     unordered_map<ExpressionIndex, DeclarationIndex> named_through;
@@ -1729,6 +1732,12 @@ class Context : public Diagnostics
     void refuse_initializer(Variable variable);
     void initialize_directly(Variable variable);
     void keep_temporaries(Variable variable);
+    /* Variable::is_referenced */
+    void reference(Variable variable);
+    /* `variable` is one a block declares: warned of at the end of the function
+       when nothing names it */
+    void local_declared(Variable variable);
+    Variable local_variable(uint32_t i) const;
     bool begin_constant(Variable variable);
     void end_constant(Variable variable, Optional<Optional<uint64_t>> found);
     /* [dcl.array]/7 ([basic.link]/11): a later declaration's array bound

@@ -177,6 +177,7 @@ VariableRules::initialized_variable(const NamedDeclaration &declared,
                                   .constexpr_ = declared.constexpr_,
                                   .internal = false,
                                   .defined = true});
+    context.local_declared(variable);
     if (auto destroyed = type.as_class())
         if (Checked checked = AccessRules(context).destructor_accessible(
                 declared.at, *destroyed, AccessRules::Destroyed::Variable);

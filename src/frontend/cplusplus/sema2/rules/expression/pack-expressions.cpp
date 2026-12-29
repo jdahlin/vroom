@@ -204,6 +204,7 @@ Analysed<Expression> ExpressionRules::sizeof_pack(SyntaxElement written,
         }
         auto variable = named->as_variable();
         if (variable && variable->type().as_pack_expansion()) {
+            context.reference(*variable);
             Expression value =
                 new (context) VariableName(identifier, *variable);
             return new (context) PackCount(at, size, value, value.type());

@@ -1,0 +1,49 @@
+sema2-unused-variable.cpp:20:28: warning: unused variable 'inside' [-Wunused-variable]
+   20 |   auto closure = [&] { int inside; return 1; };
+      |                            ^
+sema2-unused-variable.cpp:12:7: warning: unused variable 'called' [-Wunused-variable]
+   12 |   int called = number();
+      |       ^
+sema2-unused-variable.cpp:13:14: warning: unused variable 'kept' [-Wunused-variable]
+   13 |   static int kept = 3;
+      |              ^
+sema2-unused-variable.cpp:14:17: warning: unused variable 'constant' [-Wunused-variable]
+   14 |   constexpr int constant = 4;
+      |                 ^
+sema2-unused-variable.cpp:15:9: warning: unused variable 'object' [-Wunused-variable]
+   15 |   Plain object{1};
+      |         ^
+sema2-unused-variable.cpp:16:16: warning: unused variable 'made' [-Wunused-variable]
+   16 |   MadeConstant made(1);
+      |                ^
+sema2-unused-variable.cpp:17:9: warning: unused variable 'asked' [-Wunused-variable]
+   17 |   Asked asked;
+      |         ^
+sema2-unused-variable.cpp:18:8: warning: unused variable 'reference' [-Wunused-variable]
+   18 |   int &reference = plain;
+      |        ^
+sema2-unused-variable.cpp:20:8: warning: unused variable 'closure' [-Wunused-variable]
+   20 |   auto closure = [&] { int inside; return 1; };
+      |        ^
+sema2-unused-variable.cpp:21:8: warning: unused variable '[first, second]' [-Wunused-variable]
+   21 |   auto [first, second] = Plain{1};
+      |        ^
+sema2-unused-variable.cpp:22:11: warning: unused variable 'in' [-Wunused-variable]
+   22 |   if (int in = 1; true) {}
+      |           ^
+sema2-unused-variable.cpp:23:12: warning: unused variable 'i' [-Wunused-variable]
+   23 |   for (int i : array) {}
+      |            ^
+sema2-unused-variable.cpp:45:7: warning: unused variable 'once' [-Wunused-variable]
+   45 |   int once;
+      |       ^
+sema2-unused-variable.cpp:46:5: warning: unused variable 'dependent' [-Wunused-variable]
+   46 |   T dependent;
+      |     ^
+sema2-unused-variable.cpp:48:8: warning: unused variable '[first, second]' [-Wunused-variable]
+   48 |   auto [first, second] = T{};
+      |        ^
+sema2-unused-variable.cpp:56:13: warning: unused variable 'one' [-Wunused-variable]
+   56 |   for (auto one : several) count++;
+      |             ^
+16 warnings generated.

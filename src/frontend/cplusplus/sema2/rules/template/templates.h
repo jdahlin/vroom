@@ -1159,6 +1159,7 @@ class Substitution
     Substituted<TemplateArgument>
     substituted_argument(TemplateArgument written, ArgumentMatching matching);
     /* the variable `pattern` declared again, of `type` */
+    void named_as(Variable pattern, Variable instance);
     Variable declared_instance(Variable pattern, Type type);
     /* [class.dtor]/15: a variable's definition potentially invokes its
        destructor */

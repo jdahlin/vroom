@@ -50,6 +50,8 @@ StatementRules::compound_statement(syntax::CompoundStatement written,
     context.restrict_entry(entry);
     ScratchFrame<sema2::Statement> statements(context.scratch);
     uint32_t unused = context.unused_values.size();
+    uint32_t locals = context.local_variables.size();
+    uint32_t errors = context.errors();
     Failures failed;
     Optional<sema2::Statement> previous;
     Optional<ExpressionStatement> last;
@@ -108,6 +110,8 @@ StatementRules::compound_statement(syntax::CompoundStatement written,
         context.scope().enclosing()->kind() == ScopeKind::FunctionParameters;
     if (of_function)
         unused_values(unused);
+    if (of_function)
+        unused_variables(locals, errors);
     if (of_function)
         (void)ConstantExpressionRules(context).check_addressed(
             context.enclosing_function());

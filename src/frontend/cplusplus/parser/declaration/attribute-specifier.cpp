@@ -38,13 +38,13 @@ const char *closing_spelling(PreprocessingOpOrPunc op)
  * that looks at them: beside the thread-safety attributes, clang's
  * lifetime annotations, annotate (metadata for tools in LLVM's IR),
  * nomerge, unsafe_buffer_usage and gsl::Owner and gsl::Pointer (analyses),
- * and hints about use and optimization.
+ * and hints about optimization.
  */
 constexpr const char *ignored_by_the_parser[] = {
     "coro_lifetimebound", "coro_disable_lifetimebound", "lifetime_capture_by",
     "lifetime_capture_by_this", "annotate", "annotate_type",
     /* -Wunsafe-buffer-usage */
-    "unsafe_buffer_usage", "nomerge", "unused", "cold", "hot"};
+    "unsafe_buffer_usage", "nomerge", "cold", "hot"};
 
 bool parser_ignores(const char *name, size_t length)
 {

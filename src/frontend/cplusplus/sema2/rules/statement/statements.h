@@ -39,6 +39,10 @@ class StatementRules
        of a function's body, from the `from`th on, at its end */
     void unused_result(Expression discarded, bool before_comma = false);
     void unused_values(uint32_t from);
+    /* ... -Wunused-variable (unused-variable.cpp): of a function's variables,
+       from the `from`th on, at the end of its body, when that has no error
+       more than `errors` */
+    void unused_variables(uint32_t from, uint32_t errors);
     /* [stmt.pre]/1 */
     Analysed<Statement> statement(syntax::Statement written);
     /* [stmt.block] */

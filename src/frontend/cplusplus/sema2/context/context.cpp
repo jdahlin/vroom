@@ -2374,6 +2374,25 @@ void Context::refuse_initializer(Variable variable)
         .initializer_refused = true;
 }
 
+void Context::reference(Variable variable)
+{
+    storage
+        .variables[storage.declarations[variable.index()]
+                       .detail.variable_record()]
+        .referenced = true;
+}
+
+void Context::local_declared(Variable variable)
+{
+    if (Declaration(variable).scope().is_block() && enables("unused-variable"))
+        local_variables.append(variable.index());
+}
+
+Variable Context::local_variable(uint32_t i) const
+{
+    return *Declaration(storage, local_variables[i]).as_variable();
+}
+
 void Context::keep_temporaries(Variable variable)
 {
     storage

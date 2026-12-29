@@ -1538,6 +1538,8 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
             effects->nonnull |= nonnull_indices(context, a.arguments);
         if (effects && token.names("alloc_align") && a.arguments)
             effects->alignments |= nonnull_indices(context, a.arguments);
+        if (effects && (token.names("maybe_unused") || token.names("unused")))
+            effects->symbol.advice.maybe_unused = true;
         if (effects && token.names("lifetimebound"))
             effects->lifetimebound = true;
         return done;

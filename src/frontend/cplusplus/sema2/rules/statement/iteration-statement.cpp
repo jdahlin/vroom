@@ -66,6 +66,7 @@ StatementRules::condition_variable(SyntaxElement written)
                         .condition_variable(ConditionDeclaration(written));
     if (!variable)
         return variable.failure();
+    context.reference(*variable);
     ScratchFrame<Variable> declared(context.scratch);
     declared.append(*variable);
     return ConditionVariable{

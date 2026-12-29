@@ -127,6 +127,9 @@ class Variable : public Declaration
     /* [class.temporary]/7: a for-range-initializer's variable, for as long
        as which every temporary of its initializer lives */
     bool keeps_temporaries() const;
+    /* [impl.clang] -Wunused-variable: its name is used, in an unevaluated
+       operand too */
+    bool is_referenced() const;
     /* whether it was written with an initializer that is ill-formed, and
        reported: it has no initializer() */
     bool is_initializer_refused() const;

@@ -37,6 +37,7 @@ namespace
 struct BoundNames {
     Context &context;
     ScratchFrame<BoundName> &names;
+    bool maybe_unused = false;
     /* the `...` before the next, and the first of them */
     Optional<Location> pack, first_pack;
     Failures failed;
@@ -50,7 +51,8 @@ struct BoundNames {
             pack_named();
         names.append({.name = context.name(identifier),
                       .where = context.location(identifier),
-                      .pack = pack.has_value()});
+                      .pack = pack.has_value(),
+                      .maybe_unused = maybe_unused});
         pack = none_value;
     }
     /* [ext:clang_structured_binding_packs]: one of a declaration, in a
@@ -82,9 +84,9 @@ struct BoundNames {
    a for-range-declaration, and the type e is declared with: `type` or a
    reference to it */
 template <class Written>
-Analysed<Type> DeclarationRules::bound_names(Written written, Type type,
-                                             bool constrained,
-                                             ScratchFrame<BoundName> *names)
+Analysed<Type>
+DeclarationRules::bound_names(Written written, Type type, bool constrained,
+                              bool maybe_unused, ScratchFrame<BoundName> *names)
 {
     if (!type.is_placeholder() || constrained)
         return context.ill_formed(written, "dcl.struct.bind",
@@ -94,6 +96,7 @@ Analysed<Type> DeclarationRules::bound_names(Written written, Type type,
                                   type);
     BoundNames found{.context = context,
                      .names = *names,
+                     .maybe_unused = maybe_unused,
                      .pack = none_value,
                      .first_pack = none_value,
                      .failed = {}};
@@ -163,10 +166,15 @@ Checked DeclarationRules::structured_binding(syntax::SimpleDeclaration written)
         decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
     if (!type)
         return type.failure();
+    AttributeEffects asked;
     if (Checked checked = attributes(context, specifiers.attributes,
-                                     AttributeSubject::Declared);
+                                     AttributeSubject::Declared, asked);
         !checked)
         return checked.failure();
+    if (Checked checked = no_effects(context, asked); !checked)
+        return checked.failure();
+    bool maybe_unused = asked.symbol.advice.maybe_unused ||
+                        specifiers.effects.symbol.advice.maybe_unused;
     /* [dcl.pre]/8: "If the decl-specifier-seq contains any decl-specifier
        other than static, thread_local, auto ([dcl.spec.auto]), or
        cv-qualifiers, the program is ill-formed." */
@@ -180,8 +188,9 @@ Checked DeclarationRules::structured_binding(syntax::SimpleDeclaration written)
                                   "structured binding declaration cannot be "
                                   "declared with this specifier");
     ScratchFrame<BoundName> names(context.scratch);
-    auto declared = bound_names(
-        written, *type, static_cast<bool>(specifiers.type_constraint), &names);
+    auto declared = bound_names(written, *type,
+                                static_cast<bool>(specifiers.type_constraint),
+                                maybe_unused, &names);
     if (!declared)
         return declared.failure();
     if (!written.initializer())
@@ -223,10 +232,15 @@ DeclarationRules::range_bindings(cplusplus::ForRangeDeclaration written,
         decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
     if (!type)
         return type.failure();
+    AttributeEffects asked;
     if (Checked checked = attributes(context, specifiers.attributes,
-                                     AttributeSubject::Declared);
+                                     AttributeSubject::Declared, asked);
         !checked)
         return checked.failure();
+    if (Checked checked = no_effects(context, asked); !checked)
+        return checked.failure();
+    bool maybe_unused = asked.symbol.advice.maybe_unused ||
+                        specifiers.effects.symbol.advice.maybe_unused;
     if (Checked checked =
             only_type_specifiers(specifiers, "for-range-declaration");
         !checked)
@@ -236,7 +250,8 @@ DeclarationRules::range_bindings(cplusplus::ForRangeDeclaration written,
                                   "structured binding declaration cannot be "
                                   "declared with this specifier");
     return bound_names(written, *type,
-                       static_cast<bool>(specifiers.type_constraint), names);
+                       static_cast<bool>(specifiers.type_constraint),
+                       maybe_unused, names);
 }
 
 /* a variable of the implementation's, under a name no lookup asks for */
@@ -267,6 +282,7 @@ Checked StructuredBindingRules::bind(Location at, Type declared,
         Variable e = unnamed_variable(at, context.dependent_type(), specifics);
         context.deduced_when_instantiated(e, declared);
         context.initialize_variable(e, initial);
+        context.local_declared(e);
         Expression object = new (context) VariableName(at, e);
         for (BoundName name : names) {
             Type bound = context.dependent_type();
@@ -310,6 +326,7 @@ Checked StructuredBindingRules::bind(Location at, Type declared,
         e = unnamed_variable(at, type, specifics);
         context.initialize_variable(*e, *value);
     }
+    context.local_declared(*e);
     return bind_elements(*e, specifics, names);
 }
 
@@ -438,6 +455,9 @@ void StructuredBindingRules::declare_binding(BoundName name, Type type,
     Variable binding =
         context.declare_variable(name.where, name.name, type, specifics);
     context.bind_variable(binding, lvalue);
+    if (name.maybe_unused)
+        context.reference(binding);
+    context.local_declared(binding);
 }
 
 /* /3: "the number of elements in the identifier-list shall be equal to the

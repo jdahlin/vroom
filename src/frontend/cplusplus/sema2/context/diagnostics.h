@@ -144,6 +144,15 @@ class Diagnostics : public SourceReader
     /* ... that is off unless the options name its group (clang's
        DefaultIgnore) */
     void optional_warning(Location at, const char *group, const char *message);
+    template <typename... Arguments>
+    void optional_warning(Location at, const char *group, const char *pattern,
+                          const Arguments &...arguments)
+        requires(sizeof...(Arguments) > 0)
+    {
+        DiagnosticText message;
+        format(message, pattern, arguments...);
+        optional_warning(at, group, message.text());
+    }
     /* ... whether the command line turned it on (a pragma's region is not
        asked: for a check that reads the whole unit) */
     bool enables(const char *group) const;
