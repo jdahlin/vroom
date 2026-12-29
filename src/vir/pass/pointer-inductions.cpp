@@ -23,6 +23,7 @@
 #include <array>
 
 #include "../vir-internal.h"
+#include "natural-loop.h"
 #include "vir/alias.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
@@ -81,11 +82,9 @@ bool ptr_is_pointer(const vir::Function *f, const Loop &loop, uint32_t j)
 {
     uint32_t p = f->blocks[loop.header].first + j,
              next = ptr_argument(f, loop.latch, j);
-    const vir::Insn *a = &f->insns[next];
-    uint64_t k = 0;
+    int64_t step = 0;
 
-    return f->insns[p].type == vir::Type::Ptr && a->op == vir::Op::Ptradd &&
-           a->a == p && vir::alias::integer_constant(f, a->b, &k);
+    return f->insns[p].type == vir::Type::Ptr && loop_step(f, p, next, &step);
 }
 
 bool ptr_find(const vir::Function *f, Loop *loop)

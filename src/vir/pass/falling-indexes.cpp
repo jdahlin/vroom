@@ -47,20 +47,6 @@ struct FallingLoop {
     uint32_t count = 0;
 };
 
-/* the constant that parameter j of the header grows by each round, 0: it is no counter */
-uint64_t step_of(const vir::Function *f, const FallingLoop &loop, uint32_t j)
-{
-    const vir::Insn &br = f->insns[vir::block_terminator(f, loop.latch)];
-    const vir::Insn &next = f->insns[f->extra[br.c + j]];
-    uint64_t step = 0;
-
-    if (next.op != vir::Op::Add || next.type != vir::Type::I64 ||
-        next.a != f->blocks[loop.header].first + j ||
-        !vir::alias::integer_constant(f, next.b, &step))
-        return 0;
-    return step;
-}
-
 /* the loop of `header`: its one latch, and the differences to make counters of */
 bool falling_find(const vir::Function *f, const LoopFinder &finder,
                   uint32_t blocks, FallingLoop *loop)
@@ -91,10 +77,15 @@ bool falling_find(const vir::Function *f, const LoopFinder &finder,
                 in.b >= header.first + header.parameter_count)
                 continue;
             const uint32_t j = in.b - header.first;
-            const uint64_t step = step_of(f, *loop, j);
-            if (step && loop->count < FALLING_VALUES)
+            const vir::Insn &br =
+                f->insns[vir::block_terminator(f, loop->latch)];
+            int64_t step = 0;
+            if (loop->count < FALLING_VALUES &&
+                loop_step(f, in.b, f->extra[br.c + j], &step))
                 loop->falling[loop->count++] = {
-                    .value = v, .parameter = j, .step = step};
+                    .value = v,
+                    .parameter = j,
+                    .step = static_cast<uint64_t>(step)};
         }
     }
     return loop->count != 0;

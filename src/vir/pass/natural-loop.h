@@ -5,10 +5,27 @@
  * header alone.  Needs the dominators (vir::dominators_build).
  */
 #pragma once
+#include "vir/alias.h"
 #include "vir/vir.h"
 
 namespace vir
 {
+
+/* what a round adds to header parameter p that is `next` in the round after: a constant but 0 */
+inline bool loop_step(const vir::Function *f, uint32_t p, uint32_t next,
+                      int64_t *step)
+{
+    const vir::Insn &in = f->insns[next];
+
+    if ((in.op != vir::Op::Add && in.op != vir::Op::Ptradd &&
+         in.op != vir::Op::Sub) ||
+        in.a != p || !vir::alias::signed_constant(f, in.b, step) || !*step ||
+        *step == INT64_MIN)
+        return false;
+    if (in.op == vir::Op::Sub)
+        *step = -*step;
+    return true;
+}
 
 struct LoopFinder {
     vir::Function *f = nullptr;
