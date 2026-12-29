@@ -244,6 +244,10 @@ Over CA1 to CA3: at most 1.25 times clang's instructions in the four files (1.62
   string and streams.  `elements` had 255 calls of one accessor that returns `this`.  A function whose body has no
   `ret` never returns, and what is behind a call of it goes.  Ten files 1.32 to 1.31 times clang's instructions, calls
   1.22 to 1.20, jumps 1.45 to 1.41, at no cost in compile time.
+- **Done**: `cmov` is made over the value that dies there (a constraint flag, "over the second or third operand", that
+  the allocator follows and hints through): copies in front of a `cmov` in three files 1,366 to 197.  In `simplify`, what
+  only changes bits that a truncation or an extension drops goes (V8's cage base under a small integer), and an atomic
+  load of fewer bytes is known to be zero-extended.  Ten files 1.31 to 1.29 times clang's instructions.
 
 ### CA4: one promotion of slots
 

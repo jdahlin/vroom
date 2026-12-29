@@ -978,6 +978,11 @@ static bool alloc_liveness_sweep(vir::Allocator *a)
                     in->a && !vir::alloc_value_is_constant(f, in->a) &&
                     !ax.hint[in->a])
                     ax.hint[in->a] = ax.hint[i];
+                if ((fx.flags & vir::VirConstraintFlagOverChoice) && ax.hint[i])
+                    for (const uint32_t choice : {in->b, in->c})
+                        if (!vir::alloc_value_is_constant(f, choice) &&
+                            !ax.hint[choice])
+                            ax.hint[choice] = ax.hint[i];
                 if (fx.result != vir::VirRegisterNone && !ax.hint[i])
                     ax.hint[i] = VIR_ALLOC_HINT_REGISTER | fx.result;
             }
@@ -2961,6 +2966,31 @@ static std::array<uint64_t, 2> alloc_pending_projections(vir::Allocator *a,
     return mask;
 }
 
+/* a register for v, an instruction that is made over its second or third operand: the one of these
+   that dies here, before all the one v is hinted to.  -1: neither, or it would have to leave the
+   register at a call */
+static int alloc_choice_reuse(vir::Allocator *a, uint32_t v, uint32_t c,
+                              uint32_t n)
+{
+    const uint64_t free = ax.fr[c] & a->registers->alloc[c] &
+                          ~a->parallel_avoid[c] &
+                          ~vir::alloc_registers_barred(a, v, c);
+    const uint32_t hint =
+        ax.hint[v] ? alloc_hint_register(a, ax.hint[v]) : uint32_t{128};
+    int found = -1;
+
+    for (uint32_t j = 1; j < n; j++) {
+        const uint32_t r = a->register_bytes[j];
+        if (r == vir::VirRegisterNone || VIR_REGISTER_CLASS(r) != c ||
+            !(free >> VIR_REGISTER_NUMBER(r) & 1) ||
+            vir::alloc_hint_prefers_callee_saved(a, v, c, free, r))
+            continue;
+        if (found < 0 || r == hint)
+            found = static_cast<int>(r);
+    }
+    return found;
+}
+
 static bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i,
                               bool term)
 {
@@ -3279,7 +3309,10 @@ static bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i,
                 }
             }
         } else {
-            r = vir::alloc_register_choose(a, i, c, 0);
+            if (fx.flags & vir::VirConstraintFlagOverChoice)
+                r = alloc_choice_reuse(a, i, c, n);
+            if (r < 0)
+                r = vir::alloc_register_choose(a, i, c, 0);
             if (r < 0)
                 r = vir::alloc_register_get(a, i, c, 0, i);
         }

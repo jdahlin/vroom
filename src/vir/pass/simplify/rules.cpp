@@ -170,6 +170,8 @@ uint32_t value_zero_extended_bytes(const State *state, uint32_t v)
     int64_t k = 0;
 
     switch (in->op) {
+    case vir::Op::Aload:
+        return std::min(1U << VIR_INSN_FLAG_WIDTH_LOG2(in->flags), sz);
     case vir::Op::Load:
         if (vir::type_is_vector(in->type) || (in->flags & vir::VirInsnFlagMs))
             return sz;
@@ -870,6 +872,25 @@ static uint32_t value_low_zero_bits(const State *state, uint32_t v,
     default:
         return 0;
     }
+}
+
+/* what has v's low `kept` bits, when no more of it is read: x of `x + y`, `x - y`, `x | y` and
+   `x ^ y` when those of y are zero.  V8's `(cage base | compressed)` as an int is the compressed one */
+static uint32_t value_without_high(const State *state, uint32_t v,
+                                   uint32_t kept)
+{
+    const vir::Insn &in = state->f->insns[v];
+
+    if (in.op != vir::Op::Add && in.op != vir::Op::Sub &&
+        in.op != vir::Op::Or && in.op != vir::Op::Xor)
+        return v;
+    const uint32_t a = state->resolve(in.a);
+    const uint32_t b = state->resolve(in.b);
+    if (value_low_zero_bits(state, b, 4) >= kept)
+        return a;
+    if (in.op != vir::Op::Sub && value_low_zero_bits(state, a, 4) >= kept)
+        return b;
+    return v;
 }
 
 /* the values x of type ty (signed or unsigned, by the domain) for which
@@ -2632,9 +2653,15 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
         if (in.op == vir::Op::Ext)
             kept = 8U << VIR_INSN_FLAG_WIDTH_LOG2(in.flags);
         /* (whether an aligned address is aligned, asked with a cast) */
-        if (value_low_zero_bits(state, in.a, 4) >= kept)
+        const uint32_t whole = value_without_high(state, in.a, kept);
+        if (value_low_zero_bits(state, in.a, 4) >= kept) {
             *r = constant_integer(state, in.type, 0);
-        else if (in.op == vir::Op::Ext)
+        } else if (whole != in.a) {
+            use_count_increment(state, whole);
+            use_count_decrement(state, in.a);
+            f->insns[q].a = whole;
+            rewritten = true;
+        } else if (in.op == vir::Op::Ext)
             rewritten = ext_simplify(state, q, r);
         else
             rewritten = trunc_simplify(state, q, r);
