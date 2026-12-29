@@ -40,8 +40,8 @@ foreach(fuzzer fuzz-pp fuzz-diag)
 endforeach()
 set(fuzz_all fuzz-lex fuzz-pp fuzz-diag)
 # the unwinder's sources are C and need nothing of ours
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
-  add_executable(fuzz-unwind EXCLUDE_FROM_ALL test/fuzz/fuzz-unwind.c runtime/linux/unwind-x86_64.S ${fuzz_driver})
+if(libvcc_cpu)
+  add_executable(fuzz-unwind EXCLUDE_FROM_ALL test/fuzz/fuzz-unwind.c runtime/linux/unwind-${libvcc_cpu}.S ${fuzz_driver})
   target_include_directories(fuzz-unwind PRIVATE ${vcc_includes})
   target_compile_options(fuzz-unwind PRIVATE $<$<NOT:$<COMPILE_LANGUAGE:ASM>>:${fuzz_flags} ${fuzz_engine}>
     $<$<COMPILE_LANGUAGE:CXX>:${cxx_dialect}>)

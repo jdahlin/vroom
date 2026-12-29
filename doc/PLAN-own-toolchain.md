@@ -2,8 +2,8 @@
 
 Open steps with an issue: [#2064](https://github.com/jdahlin/vroom/issues/2064), [#2117](https://github.com/jdahlin/vroom/issues/2117), [#2118](https://github.com/jdahlin/vroom/issues/2118).
 
-Status (2026-12-29): OT0 to OT4 are done for x86-64 (`vtest own-toolchain`, `vtest x86-headers`); arm64 (OT5, OT6), the default (OT7)
-and AVX-512 (OT8) are open.
+Status (2026-12-29): OT0 to OT5 are done (`vtest own-toolchain` on both processors, `vtest x86-headers`); NEON and ACLE (OT6),
+the default (OT7) and AVX-512 (OT8) are open.
 
 A program built by vroom should need nothing of an installed GCC or clang.  The compiler's
 headers, the startup objects, libgcc's helpers and the unwinder become our own, written from
@@ -52,7 +52,7 @@ More exists than the Linux link uses.  Measured on x86-64, Debian's GCC 15 and c
 | Arm intrinsics | What ours lack | `<arm_neon.h>` with what the kernel uses, small `<arm_acle.h>`, `<arm_sve.h>`, `<arm_sme.h>` |
 | `crtbegin*.o`, `crtend*.o` | All | What they did, in `libvcc.a` (`runtime/linux/dso-handle.c`, OT2) |
 | libgcc | All | `libvcc.a`: all that the code generator and the C and C++ libraries call (OT2) |
-| Unwinder | `libgcc_s`, `libgcc_eh` | x86-64: `runtime/linux/unwind.c`, from the specifications (OT3).  arm64: none |
+| Unwinder | `libgcc_s`, `libgcc_eh` | x86-64: `runtime/linux/unwind.c`, from the specifications, for both processors (OT3, OT5) |
 
 **A trial link.**  `src/runtime/` (then without `complex-arithmetic.c`, which GCC refused) was compiled with GCC
 into one archive and linked by GNU ld with
@@ -165,12 +165,12 @@ Each step lands by itself and leaves the default as it was until OT7.
 
 | Step | What | Done when |
 |---|---|---|
-| OT0 | **The measure**, `vtest own-toolchain`: programs compiled, linked and run with files that the suite names, which are libc's, libc++'s and ours.  The depfiles and the images are searched for any other.  What is missing is in the program that asks for it, `xfail kind=NAME` | done for x86-64, in CI at `-O0` and `-O2`; arm64 with OT5 |
+| OT0 | **The measure**, `vtest own-toolchain`: programs compiled, linked and run with files that the suite names, which are libc's, libc++'s and ours.  The depfiles and the images are searched for any other.  What is missing is in the program that asks for it, `xfail kind=NAME` | done, in CI at `-O0` and `-O2` on both processors |
 | OT1 | **Language headers for Linux**: `headers/freestanding/` with glibc and musl, the `__need_` protocol, `<unwind.h>`; `<tgmath.h>` is libc's | done: every header of C, POSIX, glibc and libc++ alone, in `vtest own-toolchain`; musl's by hand (1.2.5); values and types of the macros equal clang's in eight editions; the C and C++ suites with them in the place of clang's |
 | OT2 | **Startup and helpers, x86-64**: unloading, `__popcountdi2` and `__udivmodti4` with their families, complex arithmetic, the small floats, `__float128` and the processor's features in the Linux archive | done: the trial's five programs, built by v++ and vlink, run; a closed shared object runs its destructors; the helpers' results are recorded, and equal when clang, GCC or v++ builds the archive |
 | OT3 | **Unwinder, x86-64**: the cases under "One unwinder"; `_Unwind_Backtrace`, forced unwinding, signal frames; the time of a throw against libgcc's | done: `eh` and `cxx-run` at every level, by hand with ours in libgcc's place; cancelling, two images, signals and hand-written tables in `vtest own-toolchain`; the numbers are above |
 | OT4 | **SSE to SSE4.2, then AVX, AVX2, BMI and FMA**: the table, its generator, the families the six projects name | the six projects build with our headers, but for their AVX-512 files |
-| OT5 | **arm64**: the unwinder's registers and entry points (with pointer authentication's return addresses), `long double` helpers (binary128 there), outline atomics for objects made by others | OT2's and OT3's tests pass on arm64 |
+| OT5 | **arm64**: the unwinder's registers and entry points (with pointer authentication's return addresses), `long double` helpers (binary128 there), outline atomics for objects made by others | done: OT2's and OT3's tests pass on arm64 at `-O0` to `-O3` (under qemu; `fuzz-unwind` has run on x86-64 only).  It took `-shared` for arm64 in `vlink`, and the types glibc's `<math.h>` names in sema2 |
 | OT6 | **NEON and ACLE** from the same generator, in place of the hand-made subset | the projects' arm64 builds use our headers |
 | OT7 | **Ours by default** in the library's toolchain search, GCC's only when asked for (`--rtlib=libgcc`, `--unwindlib=libgcc`).  `-lgcc`, `-lgcc_eh` and `-lgcc_s` on a command line are answered by `libvcc.a` when there is no GCC | OT0 passes with nothing missing on both processors |
 | OT8 | **AVX-512**, then what Highway still lacks | Skia, Stockfish and PostgreSQL in full; then Highway's own tests |
@@ -196,9 +196,9 @@ OT7 waits for #1775.
 - **Mixed unwinders** crash rather than misreport.  What ours cannot pass on is under "One unwinder".
 - **Headers show the front ends' gaps.**  What our builtins lack is mended in the compiler
   ([PLAN-x86-vir.md](PLAN-x86-vir.md)), not worked around in a header.
-- **Rounding modes.**  The helpers round to nearest and raise no flags (`runtime-internal.h`).  On x86-64
-  few programs see that.  On arm64 it is `long double` arithmetic, so OT5 has to read the mode and
-  set the flags.
+- **Rounding modes.**  On x86-64 the helpers round to nearest and raise no flags (`runtime-internal.h`),
+  which few programs see.  On arm64, where they are `long double` arithmetic, they follow FPCR and set FPSR
+  (`quad-environment.c`).
 - **Code copied from clang is already here**: the x86 stencils are clang's machine code
   (`arch/x64/codegen/x86-stencils.h`).  They need no clang when running, but break rule 2.  XV6 of
   PLAN-x86-vir.md deletes them.

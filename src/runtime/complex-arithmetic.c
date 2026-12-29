@@ -30,9 +30,11 @@
  */
 #include "runtime-internal.h"
 
-#ifndef VCCRT_NO_WIDE_FLOAT
+#ifndef VCCRT_NO_QUAD
 /* (GCC has no _Complex __float128) */
-#ifdef __clang__
+#if defined(VCCRT_NO_X87)
+typedef _Complex long double vccrt_quad_complex;
+#elif defined(__clang__)
 typedef _Complex __float128 vccrt_quad_complex;
 #else
 typedef _Complex float __attribute__((__mode__(__TC__))) vccrt_quad_complex;
@@ -158,7 +160,7 @@ static double double_fabs(double a)
     return __vccrt_double_copysign(a, 0.0);
 }
 
-#ifndef VCCRT_NO_WIDE_FLOAT
+#ifndef VCCRT_NO_X87
 static long double x87_fabs(long double a)
 {
     return __vccrt_x87_copysign(a, 0.0L);
@@ -172,11 +174,13 @@ COMPLEX_MULTIPLY(__mulsc3, _Complex float, float, __vccrt_float_is_nan,
 COMPLEX_MULTIPLY(__muldc3, _Complex double, double, __vccrt_double_is_nan,
                  __vccrt_double_is_infinite, __vccrt_double_copysign,
                  __vccrt_double_special(0, 1))
-#ifndef VCCRT_NO_WIDE_FLOAT
+#ifndef VCCRT_NO_X87
 COMPLEX_MULTIPLY(__mulxc3, _Complex long double, long double,
                  __vccrt_x87_is_nan, __vccrt_x87_is_infinite,
                  __vccrt_x87_copysign, __vccrt_x87_special(0, 1))
-COMPLEX_MULTIPLY(__multc3, vccrt_quad_complex, __float128, __vccrt_quad_is_nan,
+#endif
+#ifndef VCCRT_NO_QUAD
+COMPLEX_MULTIPLY(__multc3, vccrt_quad_complex, vccrt_quad, __vccrt_quad_is_nan,
                  __vccrt_quad_is_infinite, __vccrt_quad_copysign,
                  __vccrt_quad_special(0, 1))
 #endif
@@ -189,11 +193,13 @@ COMPLEX_DIVIDE(__divdc3, _Complex double, double, __vccrt_double_is_nan,
                __vccrt_double_is_infinite, __vccrt_double_copysign,
                __vccrt_double_logb, __vccrt_double_scalbn, double_fabs,
                __vccrt_double_special(0, 1), 1020)
-#ifndef VCCRT_NO_WIDE_FLOAT
+#ifndef VCCRT_NO_X87
 COMPLEX_DIVIDE(__divxc3, _Complex long double, long double, __vccrt_x87_is_nan,
                __vccrt_x87_is_infinite, __vccrt_x87_copysign, __vccrt_x87_logb,
                __vccrt_x87_scalbn, x87_fabs, __vccrt_x87_special(0, 1), 16380)
-COMPLEX_DIVIDE(__divtc3, vccrt_quad_complex, __float128, __vccrt_quad_is_nan,
+#endif
+#ifndef VCCRT_NO_QUAD
+COMPLEX_DIVIDE(__divtc3, vccrt_quad_complex, vccrt_quad, __vccrt_quad_is_nan,
                __vccrt_quad_is_infinite, __vccrt_quad_copysign,
                __vccrt_quad_logb, __vccrt_quad_scalbn, __vccrt_quad_fabs,
                __vccrt_quad_special(0, 1), 16380)

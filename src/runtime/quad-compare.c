@@ -20,7 +20,8 @@
  */
 #include "runtime-internal.h"
 
-static int compare(__float128 a, __float128 b, int unordered)
+/* signals: a quiet NaN is an invalid operand too, as of <, <=, > and >= (IEEE 754, 5.11) */
+static int compare(vccrt_quad a, vccrt_quad b, int unordered, int signals)
 {
     vccrt_quad_bits x = {.value = a}, y = {.value = b};
     int negative_a = (int)(x.words.half.high >> 63),
@@ -30,8 +31,12 @@ static int compare(__float128 a, __float128 b, int unordered)
     vccrt_u128 abs_a = x.words.all & ~sign, abs_b = y.words.all & ~sign;
     int less;
 
-    if (abs_a > infinity || abs_b > infinity)
+    if (abs_a > infinity || abs_b > infinity) {
+        if (signals || __vccrt_quad_is_signalling(a) ||
+            __vccrt_quad_is_signalling(b))
+            vccrt_raise(VCCRT_INVALID);
         return unordered;
+    }
     if (!(abs_a | abs_b))
         return 0;
     if (negative_a != negative_b)
@@ -44,39 +49,41 @@ static int compare(__float128 a, __float128 b, int unordered)
     return less ? -1 : 1;
 }
 
-vccrt_i64 __eqtf2(__float128 a, __float128 b)
+vccrt_i64 __eqtf2(vccrt_quad a, vccrt_quad b)
 {
-    return compare(a, b, 1);
+    return compare(a, b, 1, 0);
 }
 
-vccrt_i64 __netf2(__float128 a, __float128 b)
+vccrt_i64 __netf2(vccrt_quad a, vccrt_quad b)
 {
-    return compare(a, b, 1);
+    return compare(a, b, 1, 0);
 }
 
-vccrt_i64 __lttf2(__float128 a, __float128 b)
+vccrt_i64 __lttf2(vccrt_quad a, vccrt_quad b)
 {
-    return compare(a, b, 1);
+    return compare(a, b, 1, 1);
 }
 
-vccrt_i64 __letf2(__float128 a, __float128 b)
+vccrt_i64 __letf2(vccrt_quad a, vccrt_quad b)
 {
-    return compare(a, b, 1);
+    return compare(a, b, 1, 1);
 }
 
-vccrt_i64 __gttf2(__float128 a, __float128 b)
+vccrt_i64 __gttf2(vccrt_quad a, vccrt_quad b)
 {
-    return compare(a, b, -1);
+    return compare(a, b, -1, 1);
 }
 
-vccrt_i64 __getf2(__float128 a, __float128 b)
+vccrt_i64 __getf2(vccrt_quad a, vccrt_quad b)
 {
-    return compare(a, b, -1);
+    return compare(a, b, -1, 1);
 }
 
-vccrt_i64 __unordtf2(__float128 a, __float128 b)
+vccrt_i64 __unordtf2(vccrt_quad a, vccrt_quad b)
 {
     vccrt_quad_bits x = {.value = a}, y = {.value = b};
+    if (__vccrt_quad_is_signalling(a) || __vccrt_quad_is_signalling(b))
+        vccrt_raise(VCCRT_INVALID);
     vccrt_u128 sign = (vccrt_u128)1 << 127,
                infinity = (vccrt_u128)0x7fff << 112;
     return (x.words.all & ~sign) > infinity || (y.words.all & ~sign) > infinity;

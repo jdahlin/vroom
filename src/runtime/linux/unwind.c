@@ -1,17 +1,18 @@
 /*
- * unwind.c: vcc's stack unwinder for x86-64 Linux, so that a program built by
+ * unwind.c: vcc's stack unwinder for x86-64 and arm64 Linux, so that a program built by
  * vcc needs neither libgcc_eh, libgcc_s nor libunwind.
  *
  * Written from the DWARF 5 standard (call frame information, 6.4; expressions,
  * 2.5) and the Itanium C++ ABI's "Exception Handling" chapter (level I, the
  * _Unwind_* interface, which libc++abi and libstdc++ call) and the pointer
- * encodings of the Linux Standard Base's .eh_frame.  No libgcc or LLVM source.
+ * encodings of the Linux Standard Base's .eh_frame; for arm64 also from Arm's
+ * "DWARF for the Arm 64-bit Architecture" and AAPCS64.  No libgcc or LLVM source.
  *
  *   - frames come from the loaded objects' PT_GNU_EH_FRAME (dl_iterate_phdr,
  *     binary search over .eh_frame_hdr) and from __register_frame (the images
  *     vtest loads);
  *   - the call frame instructions are run for the pc, giving the rule for the
- *     CFA and for each of the 17 registers DWARF numbers on x86-64;
+ *     CFA and for each register a call may preserve;
  *   - _Unwind_RaiseException searches (phase 1: personality routines asked
  *     whether a frame handles the exception), then unwinds (phase 2: they
  *     install cleanups and the handler); _Unwind_Resume continues phase 2,
@@ -20,7 +21,7 @@
  *     wants it, this one otherwise ("two unwinders" below);
  *   - __gcc_personality_v0 runs a C frame's cleanups (-fexceptions).
  *
- * The entry points are assembly (unwind-x86_64.S): each stores the registers
+ * The entry points are assembly (unwind-x86_64.S, unwind-aarch64.S): each stores the registers
  * of its caller as they are on return into an array and calls the C function
  * here, so the unwinder never needs call frame information for itself.
  *
@@ -45,12 +46,29 @@ typedef unsigned long uptr;
 #define UNWIND_LOAD(address) (*(const uptr *)(address))
 #endif
 
-enum {
-    NREG =
-        17, /* DWARF registers 0-15 as the ABI numbers them, 16 the return address */
-    SP_REG = 7,
-    RA_REG = 16
-};
+/*
+ * The registers a context has, by their place in it; the assembly has the same
+ * ones.  register_slot: the place of the register DWARF numbers `reg`, NREG for one
+ * no caller finds preserved (what a table says of it is not read).
+ *   x86-64: DWARF's 0 to 15, and 16 the return address.
+ *   arm64: x0 to x30, sp, the pc, and d8 to d15 (DWARF's 72 to 79), of which a call
+ *   preserves the low 64 bits (AAPCS64, 6.1.2).
+ */
+#ifdef __aarch64__
+enum { NREG = 41, SP_REG = 31, RA_REG = 32 };
+static u64 register_slot(u64 reg)
+{
+    if (reg >= 72 && reg <= 79)
+        return reg - 72 + 33;
+    return reg <= RA_REG ? reg : NREG;
+}
+#else
+enum { NREG = 17, SP_REG = 7, RA_REG = 16 };
+static u64 register_slot(u64 reg)
+{
+    return reg < NREG ? reg : NREG;
+}
+#endif
 
 /* _Unwind_Reason_Code and _Unwind_Action (Itanium ABI 1.1.1, 1.2) */
 enum {
@@ -84,7 +102,7 @@ struct _Unwind_Exception {
  * The registers of one frame as they are when it is running its call (the
  * registers of the frame's caller after the callee's return), the frame's CFA
  * once its rules are known, and what its FDE says.  gr first: the assembly
- * reads and writes it by offset (rsp at 56, the return address at 128).
+ * reads and writes it by offset.
  */
 struct _Unwind_Context {
     uptr gr[NREG];
@@ -291,6 +309,7 @@ typedef struct {
     u8 fde_enc;  /* 'R' */
     u8 lsda_enc; /* 'L', 0xff when the CIE has none */
     u8 signal;   /* 'S' */
+    u8 b_key;    /* 'B': return addresses are signed with key B (arm64) */
     u8 has_z;
     const u8 *entry;    /* where it is */
     unsigned ra_column; /* the register that holds the return address */
@@ -354,6 +373,7 @@ static int cie_parse(const u8 *e, Cie *c)
     c->fde_enc = 0;
     c->lsda_enc = 0xff;
     c->signal = 0;
+    c->b_key = 0;
     c->personality = 0;
     c->code_align = take_uleb(&r);
     c->data_align = take_sleb(&r);
@@ -376,6 +396,10 @@ static int cie_parse(const u8 *e, Cie *c)
                     return 0;
             } else if (*a == 'S') {
                 c->signal = 1;
+            } else if (*a == 'B') {
+                c->b_key = 1;
+            } else if (*a == 'G') {
+                /* (its stack is tagged memory, which the frame's own code untags) */
             } else {
                 break; /* the rest is skipped through the length */
             }
@@ -804,6 +828,7 @@ static int expr_eval(Reader r, const uptr *gr, uptr initial, int has_initial,
 
             if (op == 0x92)
                 reg = take_uleb(&r);
+            reg = register_slot(reg);
             if (reg >= NREG)
                 return 0;
             PUSH(gr[reg] + (uptr)take_sleb(&r));
@@ -1017,6 +1042,7 @@ typedef struct {
     s64 value[NREG];
     u8 kind[NREG];
     u8 cfa_expr_given;
+    u8 return_signed; /* arm64: the return address is, with the CFA */
     unsigned cfa_reg;
     s64 cfa_offset;
     Reader cfa_expr;
@@ -1024,6 +1050,7 @@ typedef struct {
 
 static void rule_set(Frame *f, u64 reg, int kind, s64 value)
 {
+    reg = register_slot(reg);
     if (reg < NREG) {
         f->kind[reg] = (u8)kind;
         f->value[reg] = value;
@@ -1033,6 +1060,7 @@ static void rule_set(Frame *f, u64 reg, int kind, s64 value)
 /* DW_CFA_restore: what the CIE says, null while its own instructions run */
 static void rule_restore(Frame *f, u64 reg, const Frame *initial)
 {
+    reg = register_slot(reg);
     if (reg >= NREG)
         return;
     f->kind[reg] = initial ? initial->kind[reg] : RULE_UNSPEC;
@@ -1121,7 +1149,7 @@ static int cfi_run(Reader r, const Cie *cie, uptr pc, uptr loc, Frame *f,
         case 0x09: /* register */
             reg = take_uleb(&r);
             reg2 = take_uleb(&r);
-            rule_set(f, reg, RULE_REG, (s64)reg2);
+            rule_set(f, reg, RULE_REG, (s64)register_slot(reg2));
             break;
         case 0x0a: /* remember_state */
             if (depth == 32)
@@ -1134,12 +1162,12 @@ static int cfi_run(Reader r, const Cie *cie, uptr pc, uptr loc, Frame *f,
             *f = saved[--depth];
             break;
         case 0x0c: /* def_cfa */
-            f->cfa_reg = (unsigned)take_uleb(&r);
+            f->cfa_reg = (unsigned)register_slot(take_uleb(&r));
             f->cfa_offset = (s64)take_uleb(&r);
             f->cfa_expr_given = 0;
             break;
         case 0x0d: /* def_cfa_register */
-            f->cfa_reg = (unsigned)take_uleb(&r);
+            f->cfa_reg = (unsigned)register_slot(take_uleb(&r));
             f->cfa_expr_given = 0;
             break;
         case 0x0e: /* def_cfa_offset */
@@ -1162,7 +1190,7 @@ static int cfi_run(Reader r, const Cie *cie, uptr pc, uptr loc, Frame *f,
             rule_set(f, reg, RULE_OFFSET, off);
             break;
         case 0x12: /* def_cfa_sf */
-            f->cfa_reg = (unsigned)take_uleb(&r);
+            f->cfa_reg = (unsigned)register_slot(take_uleb(&r));
             f->cfa_offset = (s64)((u64)take_sleb(&r) * (u64)da);
             f->cfa_expr_given = 0;
             break;
@@ -1179,6 +1207,11 @@ static int cfi_run(Reader r, const Cie *cie, uptr pc, uptr loc, Frame *f,
             off = (s64)((u64)take_sleb(&r) * (u64)da);
             rule_set(f, reg, RULE_VAL_OFFSET, off);
             break;
+#ifdef __aarch64__
+        case 0x2d: /* AARCH64_negate_ra_state */
+            f->return_signed ^= 1;
+            break;
+#endif
         case 0x2e: /* GNU_args_size */
             *args_size = (s64)take_uleb(&r);
             break;
@@ -1201,12 +1234,96 @@ typedef struct {
     Frame frame;
     Frame initial;        /* the CIE's row, */
     const u8 *initial_of; /* and which CIE's: callers often share one */
+    const u8
+        *signal_frame; /* the kernel's, which no table describes, or null */
 } FrameInfo;
+
+/* ---- what differs between the processors in a frame ---- */
+
+#ifdef __aarch64__
+/*
+ * A signal handler returns into two instructions, `mov x8, #139` and `svc #0`
+ * (rt_sigreturn), of the kernel's vDSO, which gives no table for them, or of the C
+ * library.  At its stack pointer is what the kernel saved (Linux's <asm/ucontext.h>
+ * and <asm/sigcontext.h>): siginfo_t's 128 bytes, and in the ucontext_t after it, at
+ * 176, the fault's address, x0 to x30, sp and pc, and at 288 records of {magic, size,
+ * data}: FPSIMD's is {fpsr, fpcr, v0 to v31}.  Null when c is not at such a frame.
+ */
+static const u8 *signal_frame_find(const Context *c)
+{
+    const u32 *code = (const u32 *)c->gr[RA_REG];
+
+    if ((uptr)code & 3 || code[0] != 0xd2801168u || code[1] != 0xd4000001u)
+        return 0;
+    return (const u8 *)c->gr[SP_REG] + 128 + 176;
+}
+
+static void signal_frame_step(Context *c, const u8 *saved)
+{
+    enum { FPSIMD_MAGIC = 0x46508001 };
+
+    for (unsigned r = 0; r <= RA_REG; r++)
+        c->gr[r] = read64(saved + 8 + r * 8);
+    for (const u8 *record = saved + 288; read32(record);
+         record += read32(record + 4)) {
+        if (read32(record) == FPSIMD_MAGIC) {
+            for (unsigned r = 0; r < 8; r++)
+                c->gr[33 + r] = read64(record + 16 + (8 + r) * 16);
+            break;
+        }
+        if (read32(record + 4) < 8)
+            break;
+    }
+}
+
+/* a return address without its signature (Armv8.3-A pointer authentication), which was made with
+   the stack pointer at the function's entry, the CFA.  The instructions are hints: a processor
+   without them has not signed either.  A wrong signature gives an address that faults. */
+static uptr return_address_plain(uptr address, uptr cfa, const FrameInfo *fi)
+{
+    register uptr x17 __asm__("x17") = address;
+    register uptr x16 __asm__("x16") = cfa;
+
+    if (!fi->frame.return_signed)
+        return address;
+    if (fi->fde.cie.b_key)
+        __asm__("hint #14" : "+r"(x17) : "r"(x16)); /* autib1716 */
+    else
+        __asm__("hint #12" : "+r"(x17) : "r"(x16)); /* autia1716 */
+    return x17;
+}
+
+/* a function that has not stored its return address has it in x30 still */
+enum { RETURN_ADDRESS_IN_REGISTER = 1 };
+#else
+/* (x86-64's are described: the C library's function has a table, marked 'S') */
+static const u8 *signal_frame_find(const Context *c)
+{
+    (void)c;
+    return 0;
+}
+
+static void signal_frame_step(Context *c, const u8 *saved)
+{
+    (void)c;
+    (void)saved;
+}
+
+static uptr return_address_plain(uptr address, uptr cfa, const FrameInfo *fi)
+{
+    (void)cfa;
+    (void)fi;
+    return address;
+}
+
+enum { RETURN_ADDRESS_IN_REGISTER = 0 };
+#endif
 
 static void frame_info_start(FrameInfo *fi)
 {
     fi->fde.cie.entry = 0;
     fi->initial_of = 0;
+    fi->signal_frame = 0;
 }
 
 /* the rules for pc of the FDE found: runs its instructions and sets c's CFA,
@@ -1217,9 +1334,12 @@ static int frame_rules(Context *c, FrameInfo *fi, uptr pc)
 
     if (fi->initial_of != fi->fde.cie.entry) {
         fi->initial_of = 0;
-        for (int i = 0; i < NREG; i++)
-            rule_set(&fi->initial, (u64)i, RULE_UNSPEC, 0);
+        for (int i = 0; i < NREG; i++) {
+            fi->initial.kind[i] = RULE_UNSPEC;
+            fi->initial.value[i] = 0;
+        }
         fi->initial.cfa_expr_given = 0;
+        fi->initial.return_signed = 0;
         fi->initial.cfa_reg = NREG; /* (until an instruction says) */
         fi->initial.cfa_offset = 0;
         if (!cfi_run(fi->fde.cie.insn, &fi->fde.cie, ~(uptr)0, fi->fde.start,
@@ -1264,7 +1384,18 @@ static int frame_state(Context *c, FrameInfo *fi)
         return 0;
     if (!c->exact)
         pc--;
-    return fde_find(pc, &fi->fde) && frame_rules(c, fi, pc);
+    fi->signal_frame = 0;
+    const int found = fde_find(pc, &fi->fde);
+
+    /* (Linux before 5.8 has a table there, which leads to the interrupted function's caller) */
+    if (!c->exact && (!found || fi->fde.cie.signal))
+        fi->signal_frame = signal_frame_find(c);
+    if (!fi->signal_frame)
+        return found && frame_rules(c, fi, pc);
+    fi->fde.cie.entry = 0; /* (what a search leaves half read) */
+    fi->fde.cie.personality = 0;
+    c->cfa = c->gr[SP_REG];
+    return 1;
 }
 
 /* the expression of a rule, whose length is before it (cfi_run has read past it) */
@@ -1285,6 +1416,13 @@ static int frame_step(Context *c, const FrameInfo *fi)
     uptr old[NREG];
     unsigned column = fi->fde.cie.ra_column;
 
+    if (fi->signal_frame) {
+        signal_frame_step(c, fi->signal_frame);
+        c->cfa = 0;
+        c->exact = 1;
+        return c->gr[RA_REG] != 0;
+    }
+    column = (unsigned)register_slot(column);
     if (column >= NREG)
         return -1;
     for (int r = 0; r < NREG; r++)
@@ -1329,9 +1467,10 @@ static int frame_step(Context *c, const FrameInfo *fi)
     }
     if (f->kind[SP_REG] == RULE_UNSPEC || f->kind[SP_REG] == RULE_SAME)
         c->gr[SP_REG] = cfa;
-    if (f->kind[column] == RULE_UNSPEC)
+    if (f->kind[column] == RULE_UNSPEC && !RETURN_ADDRESS_IN_REGISTER)
         return 0;
-    /* (the CIE's return address column, 16 for compiler output) */
+    /* (the CIE's return address column: for compiler output 16 on x86-64, 30 on arm64) */
+    c->gr[column] = return_address_plain(c->gr[column], cfa, fi);
     c->gr[RA_REG] = c->gr[column];
     if (!c->gr[RA_REG])
         return 0;
@@ -1579,9 +1718,8 @@ uptr _Unwind_GetGR(Context *c, int index)
     if (c->owner != CONTEXT_OWNER)
         return ((uptr (*)(Context *, int))foreign_function(FOREIGN_GET_GR))(
             c, index);
-    if (index < 0 || index >= NREG)
-        return 0;
-    return c->gr[index];
+    const u64 slot = register_slot((u64)index);
+    return slot < NREG ? c->gr[slot] : 0;
 }
 
 void _Unwind_SetGR(Context *c, int index, uptr value)
@@ -1591,8 +1729,9 @@ void _Unwind_SetGR(Context *c, int index, uptr value)
             c, index, value);
         return;
     }
-    if (index >= 0 && index < NREG)
-        c->gr[index] = value;
+    const u64 slot = register_slot((u64)index);
+    if (slot < NREG)
+        c->gr[slot] = value;
 }
 
 uptr _Unwind_GetIP(Context *c)

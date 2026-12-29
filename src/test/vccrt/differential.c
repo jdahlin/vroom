@@ -30,11 +30,27 @@
 typedef unsigned __int128 u128;
 typedef __int128 i128;
 typedef unsigned long long u64;
+/* binary128: long double on arm64, which has no x87 format */
+#ifdef __aarch64__
+typedef long double quad;
+typedef _Complex long double quad_complex;
+typedef int compared;
+/* ... and converts _Float16 to and from float and double by instruction */
+#define HALF(...)
+#define X87(...)
+#define X87_BYTES 16
+#else
+typedef __float128 quad;
 /* (GCC has no _Complex __float128) */
 #ifdef __clang__
 typedef _Complex __float128 quad_complex;
 #else
 typedef _Complex float __attribute__((__mode__(__TC__))) quad_complex;
+#endif
+typedef long long compared; /* (as GCC reads it) */
+#define HALF(...) __VA_ARGS__
+#define X87(...) __VA_ARGS__
+#define X87_BYTES 10
 #endif
 
 /* ---------------- the helpers under test ---------------- */
@@ -52,67 +68,67 @@ i128 __ashrti3(i128, int);
 i128 __lshrti3(i128, int);
 float __floattisf(i128);
 double __floattidf(i128);
-long double __floattixf(i128);
+X87(long double __floattixf(i128);)
 float __floatuntisf(u128);
 double __floatuntidf(u128);
-long double __floatuntixf(u128);
+X87(long double __floatuntixf(u128);)
 i128 __fixsfti(float);
 i128 __fixdfti(double);
-i128 __fixxfti(long double);
+X87(i128 __fixxfti(long double);)
 u128 __fixunssfti(float);
 u128 __fixunsdfti(double);
-u128 __fixunsxfti(long double);
-__float128 __addtf3(__float128, __float128);
-__float128 __subtf3(__float128, __float128);
-__float128 __multf3(__float128, __float128);
-__float128 __divtf3(__float128, __float128);
-long long __eqtf2(__float128, __float128); /* (as GCC reads it) */
-long long __netf2(__float128, __float128); /* (as GCC reads it) */
-long long __lttf2(__float128, __float128); /* (as GCC reads it) */
-long long __letf2(__float128, __float128); /* (as GCC reads it) */
-long long __gttf2(__float128, __float128); /* (as GCC reads it) */
-long long __getf2(__float128, __float128); /* (as GCC reads it) */
-long long __unordtf2(__float128, __float128); /* (as GCC reads it) */
-__float128 __extendsftf2(float);
-__float128 __extenddftf2(double);
-__float128 __extendxftf2(long double);
-float __trunctfsf2(__float128);
-double __trunctfdf2(__float128);
-long double __trunctfxf2(__float128);
-__float128 __floatsitf(int);
-__float128 __floatditf(long long);
-__float128 __floattitf(i128);
-__float128 __floatunsitf(unsigned);
-__float128 __floatunditf(unsigned long long);
-__float128 __floatuntitf(u128);
-int __fixtfsi(__float128);
-long long __fixtfdi(__float128);
-i128 __fixtfti(__float128);
-unsigned __fixunstfsi(__float128);
-unsigned long long __fixunstfdi(__float128);
-u128 __fixunstfti(__float128);
-float __extendhfsf2(_Float16);
+X87(u128 __fixunsxfti(long double);)
+quad __addtf3(quad, quad);
+quad __subtf3(quad, quad);
+quad __multf3(quad, quad);
+quad __divtf3(quad, quad);
+compared __eqtf2(quad, quad);
+compared __netf2(quad, quad);
+compared __lttf2(quad, quad);
+compared __letf2(quad, quad);
+compared __gttf2(quad, quad);
+compared __getf2(quad, quad);
+compared __unordtf2(quad, quad);
+quad __extendsftf2(float);
+quad __extenddftf2(double);
+X87(quad __extendxftf2(long double);)
+float __trunctfsf2(quad);
+double __trunctfdf2(quad);
+X87(long double __trunctfxf2(quad);)
+quad __floatsitf(int);
+quad __floatditf(long long);
+quad __floattitf(i128);
+quad __floatunsitf(unsigned);
+quad __floatunditf(unsigned long long);
+quad __floatuntitf(u128);
+int __fixtfsi(quad);
+long long __fixtfdi(quad);
+i128 __fixtfti(quad);
+unsigned __fixunstfsi(quad);
+unsigned long long __fixunstfdi(quad);
+u128 __fixunstfti(quad);
+HALF(float __extendhfsf2(_Float16);)
 float __extendbfsf2(__bf16);
-_Float16 __truncsfhf2(float);
-_Float16 __truncdfhf2(double);
-_Float16 __truncxfhf2(long double);
-_Float16 __trunctfhf2(__float128);
+HALF(_Float16 __truncsfhf2(float);)
+HALF(_Float16 __truncdfhf2(double);)
+X87(_Float16 __truncxfhf2(long double);)
+_Float16 __trunctfhf2(quad);
 __bf16 __truncsfbf2(float);
 __bf16 __truncdfbf2(double);
-__bf16 __truncxfbf2(long double);
-__bf16 __trunctfbf2(__float128);
+X87(__bf16 __truncxfbf2(long double);)
+__bf16 __trunctfbf2(quad);
 _Complex float __mulsc3(float, float, float, float);
 _Complex double __muldc3(double, double, double, double);
-_Complex long double __mulxc3(long double, long double, long double, long double);
-quad_complex __multc3(__float128, __float128, __float128, __float128);
+X87(_Complex long double __mulxc3(long double, long double, long double, long double);)
+quad_complex __multc3(quad, quad, quad, quad);
 _Complex float __divsc3(float, float, float, float);
 _Complex double __divdc3(double, double, double, double);
-_Complex long double __divxc3(long double, long double, long double, long double);
-quad_complex __divtc3(__float128, __float128, __float128, __float128);
+X87(_Complex long double __divxc3(long double, long double, long double, long double);)
+quad_complex __divtc3(quad, quad, quad, quad);
 float __powisf2(float, int);
 double __powidf2(double, int);
-long double __powixf2(long double, int);
-__float128 __powitf2(__float128, int);
+X87(long double __powixf2(long double, int);)
+quad __powitf2(quad, int);
 
 /* ---------------- inputs ---------------- */
 
@@ -313,7 +329,7 @@ static void record(int count, const void *const *pieces, const int *sizes)
 #define RECORD4(a, b, c, d, r) record(5, (const void *const[]){ &(a), &(b), &(c), &(d), &(r) }, \
 	(const int[]){ sizeof_value(a), sizeof_value(b), sizeof_value(c), sizeof_value(d), sizeof_value(r) })
 /* the bytes that matter: an x87 value is 10 of its 16 */
-#define sizeof_value(x) _Generic((x), long double: 10, _Complex long double: 32, default: (int)sizeof(x))
+#define sizeof_value(x) _Generic((x), long double: X87_BYTES, _Complex long double: 32, default: (int)sizeof(x))
 
 static int begin(const char *name)
 {
@@ -346,8 +362,8 @@ static void end(void)
 /* values from bits */
 static float to_f32(u128 b) { unsigned u = (unsigned)b; float x; memcpy(&x, &u, 4); return x; }
 static double to_f64(u128 b) { u64 u = (u64)b; double x; memcpy(&x, &u, 8); return x; }
-static long double to_f80(u128 b) { long double x = 0; memcpy(&x, &b, 10); return x; }
-static __float128 to_f128(u128 b) { __float128 x; memcpy(&x, &b, 16); return x; }
+X87(static long double to_f80(u128 b) { long double x = 0; memcpy(&x, &b, 10); return x; })
+static quad to_f128(u128 b) { quad x; memcpy(&x, &b, 16); return x; }
 static _Float16 to_f16(u128 b) { unsigned short u = (unsigned short)b; _Float16 x; memcpy(&x, &u, 2); return x; }
 static __bf16 to_bf16(u128 b) { unsigned short u = (unsigned short)b; __bf16 x; memcpy(&x, &u, 2); return x; }
 
@@ -430,16 +446,16 @@ static void integer_tests(long n)
 	FROM_INTEGER(__popcountti2, i128, int)
 	FROM_INTEGER(__floattisf, i128, float)
 	FROM_INTEGER(__floattidf, i128, double)
-	FROM_INTEGER(__floattixf, i128, long double)
-	FROM_INTEGER(__floattitf, i128, __float128)
+	X87(FROM_INTEGER(__floattixf, i128, long double))
+	FROM_INTEGER(__floattitf, i128, quad)
 	FROM_INTEGER(__floatuntisf, u128, float)
 	FROM_INTEGER(__floatuntidf, u128, double)
-	FROM_INTEGER(__floatuntixf, u128, long double)
-	FROM_INTEGER(__floatuntitf, u128, __float128)
-	FROM_INTEGER(__floatsitf, int, __float128)
-	FROM_INTEGER(__floatditf, long long, __float128)
-	FROM_INTEGER(__floatunsitf, unsigned, __float128)
-	FROM_INTEGER(__floatunditf, unsigned long long, __float128)
+	X87(FROM_INTEGER(__floatuntixf, u128, long double))
+	FROM_INTEGER(__floatuntitf, u128, quad)
+	FROM_INTEGER(__floatsitf, int, quad)
+	FROM_INTEGER(__floatditf, long long, quad)
+	FROM_INTEGER(__floatunsitf, unsigned, quad)
+	FROM_INTEGER(__floatunditf, unsigned long long, quad)
 }
 
 static void conversion_tests(long n)
@@ -462,10 +478,10 @@ static void conversion_tests(long n)
 	}
 	TO_INTEGER(__fixsfti, f32, to_f32, i128, 128, 1)
 	TO_INTEGER(__fixdfti, f64, to_f64, i128, 128, 1)
-	TO_INTEGER(__fixxfti, f80, to_f80, i128, 128, 1)
+	X87(TO_INTEGER(__fixxfti, f80, to_f80, i128, 128, 1))
 	TO_INTEGER(__fixunssfti, f32, to_f32, u128, 128, 0)
 	TO_INTEGER(__fixunsdfti, f64, to_f64, u128, 128, 0)
-	TO_INTEGER(__fixunsxfti, f80, to_f80, u128, 128, 0)
+	X87(TO_INTEGER(__fixunsxfti, f80, to_f80, u128, 128, 0))
 	TO_INTEGER(__fixtfsi, f128, to_f128, int, 32, 1)
 	TO_INTEGER(__fixtfdi, f128, to_f128, long long, 64, 1)
 	TO_INTEGER(__fixtfti, f128, to_f128, i128, 128, 1)
@@ -482,22 +498,22 @@ static void conversion_tests(long n)
 		}                                                        \
 		end();                                                   \
 	}
-	CONVERT(__extendsftf2, f32, to_f32, f32, __float128)
-	CONVERT(__extenddftf2, f64, to_f64, f64, __float128)
-	CONVERT(__extendxftf2, f80, to_f80, f80, __float128)
+	CONVERT(__extendsftf2, f32, to_f32, f32, quad)
+	CONVERT(__extenddftf2, f64, to_f64, f64, quad)
+	X87(CONVERT(__extendxftf2, f80, to_f80, f80, quad))
 	CONVERT(__trunctfsf2, f128, to_f128, f32, float)
 	CONVERT(__trunctfdf2, f128, to_f128, f64, double)
-	CONVERT(__trunctfxf2, f128, to_f128, f80, long double)
-	CONVERT(__extendhfsf2, f16, to_f16, f16, float)
+	X87(CONVERT(__trunctfxf2, f128, to_f128, f80, long double))
+	HALF(CONVERT(__extendhfsf2, f16, to_f16, f16, float))
 	CONVERT(__extendbfsf2, bf16, to_bf16, bf16, float)
-	CONVERT(__truncsfhf2, f32, to_f32, f16, _Float16)
-	CONVERT(__truncdfhf2, f64, to_f64, f16, _Float16)
-	CONVERT(__truncxfhf2, f80, to_f80, f16, _Float16)
+	HALF(CONVERT(__truncsfhf2, f32, to_f32, f16, _Float16))
+	HALF(CONVERT(__truncdfhf2, f64, to_f64, f16, _Float16))
+	X87(CONVERT(__truncxfhf2, f80, to_f80, f16, _Float16))
 	CONVERT(__trunctfhf2, f128, to_f128, f16, _Float16)
 	CONVERT(__truncsfbf2, f32, to_f32, bf16, __bf16)
 	CONVERT(__truncdfbf2, f64, to_f64, bf16, __bf16)
 #ifndef NO_TRUNCXFBF2
-	CONVERT(__truncxfbf2, f80, to_f80, bf16, __bf16)
+	X87(CONVERT(__truncxfbf2, f80, to_f80, bf16, __bf16))
 #endif
 	CONVERT(__trunctfbf2, f128, to_f128, bf16, __bf16)
 }
@@ -528,23 +544,23 @@ static void quad_tests(long n)
 		for (long i = 0; i < total; i++) {                       \
 			u128 x = i < SPECIAL_FLOATS * SPECIAL_FLOATS ? float_input(f128, i / SPECIAL_FLOATS) : float_input(f128, i); \
 			u128 y = i < SPECIAL_FLOATS * SPECIAL_FLOATS ? float_input(f128, i % SPECIAL_FLOATS) : partner(f128, x, i); \
-			__float128 a = to_f128(x), b = to_f128(y);       \
+			quad a = to_f128(x), b = to_f128(y);       \
 			R r = NAME(a, b);                                \
 			RECORD2(a, b, r);                                \
 		}                                                        \
 		end();                                                   \
 	}
-	BINARY(__addtf3, __float128)
-	BINARY(__subtf3, __float128)
-	BINARY(__multf3, __float128)
-	BINARY(__divtf3, __float128)
-	BINARY(__eqtf2, long long)
-	BINARY(__netf2, long long)
-	BINARY(__lttf2, long long)
-	BINARY(__letf2, long long)
-	BINARY(__gttf2, long long)
-	BINARY(__getf2, long long)
-	BINARY(__unordtf2, long long)
+	BINARY(__addtf3, quad)
+	BINARY(__subtf3, quad)
+	BINARY(__multf3, quad)
+	BINARY(__divtf3, quad)
+	BINARY(__eqtf2, compared)
+	BINARY(__netf2, compared)
+	BINARY(__lttf2, compared)
+	BINARY(__letf2, compared)
+	BINARY(__gttf2, compared)
+	BINARY(__getf2, compared)
+	BINARY(__unordtf2, compared)
 }
 
 /* a complex operand part: special values often, so that the recovery paths run */
@@ -601,11 +617,11 @@ static void complex_tests(long n)
 	}
 	COMPLEX(__mulsc3, f32, to_f32)
 	COMPLEX(__muldc3, f64, to_f64)
-	COMPLEX(__mulxc3, f80, to_f80)
+	X87(COMPLEX(__mulxc3, f80, to_f80))
 	COMPLEX(__multc3, f128, to_f128)
 	COMPLEX(__divsc3, f32, to_f32)
 	COMPLEX(__divdc3, f64, to_f64)
-	COMPLEX(__divxc3, f80, to_f80)
+	X87(COMPLEX(__divxc3, f80, to_f80))
 	COMPLEX(__divtc3, f128, to_f128)
 }
 
@@ -625,7 +641,7 @@ static void power_tests(long n)
 	}
 	POWER(__powisf2, f32, to_f32)
 	POWER(__powidf2, f64, to_f64)
-	POWER(__powixf2, f80, to_f80)
+	X87(POWER(__powixf2, f80, to_f80))
 	POWER(__powitf2, f128, to_f128)
 }
 

@@ -4,11 +4,17 @@
 
 extern "C" void uncovered(void (*callback)());
 asm(".text\n"
-    ".type uncovered, @function\n"
+    ".type uncovered, %function\n"
     "uncovered:\n"
+#if defined(__x86_64__)
     "    sub $8, %rsp\n"
     "    call *%rdi\n"
     "    add $8, %rsp\n"
+#else
+    "    stp x29, x30, [sp, #-16]!\n"
+    "    blr x0\n"
+    "    ldp x29, x30, [sp], #16\n"
+#endif
     "    ret\n"
     ".size uncovered, . - uncovered\n");
 
