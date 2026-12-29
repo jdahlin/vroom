@@ -1147,6 +1147,11 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("dead-values", 11)},
+    /* the lowerings know a table and a row of compares, no more: behind all that reads a switch */
+    {.name = "switch-tree",
+     .run = nullptr,
+     .flags = VirbuildPassFlagEveryLevel,
+     .vir = vir::pass_find("switch-tree", 11)}, /* vir/pass/switch-tree.cpp */
     /* the reports of a library's checks, one of each.  Behind all else: in front of the inliner's
        measurements each callee would seem cheaper, and more of them would be copied */
     {.name = "merge-blocks",
@@ -1401,6 +1406,8 @@ static bool virbuild_pass_vir_run(CodegenContext *e, const VirbuildPass *p)
     ctx.no_vectorize = !on->vectorize; /* (unroll asks too) */
     ctx.no_vectors = e->unit->options->general_regs_only;
     ctx.shuffles_any_bytes = CODEGEN_IS_WASM(e->compile_context);
+    if (CODEGEN_IS_WASM(e->compile_context))
+        ctx.table_cases_min = 4;
     ctx.no_math_errno = e->unit->options->no_math_errno;
     ctx.calls_sqrt = !e->unit->options->opt && !ctx.no_math_errno;
     ctx.aligned_accesses = e->unit->options->strict_align;

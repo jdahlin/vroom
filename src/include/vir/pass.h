@@ -195,6 +195,8 @@ struct PassContext {
     bool bisect_print;
     const char *bisect_function; /* limit this function alone; NULL all */
     const char *function_name; /* the function being built, when bisect is on */
+    uint32_t
+        table_cases_min; /* a jump table has so many cases (the target's lowering); 0: 6 */
     uint8_t
         ccmp; /* -fvir-ccmp: 0 select (default), 1 all, 2 none (cc.h's CcCcmp*) */
     /* x86-64: the X86 opcode's operator code of an instruction mnemonic (the target's
@@ -391,6 +393,8 @@ bool slot_copies_run(vir::Function *f, vir::PassContext *ctx);
 /* a load of bytes stored in pieces, or inside something wider, is made of the values stored
    (vir/pass/pair-loads.cpp) */
 bool pair_loads_run(vir::Function *f, vir::PassContext *ctx);
+/* a switch that no one table does is a search over tables and single cases (vir/pass/switch-tree.cpp) */
+bool switch_tree_run(vir::Function *f, vir::PassContext *ctx);
 /* a case that does what the default does for its value goes (vir/pass/default-cases.cpp) */
 bool default_cases_run(vir::Function *f, vir::PassContext *ctx);
 /* memcpy, memmove and memset of a few bytes in place, and the checked ones unchecked where the
