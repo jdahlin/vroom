@@ -100,6 +100,13 @@ static Optional<Class> defining_instance(Function f)
     return pattern->as_function()->friend_of_instance();
 }
 
+/* `c` is a specialization of the template whose pattern `pattern` is */
+static bool specializes(Class c, Class pattern)
+{
+    auto made = c.specialization();
+    return made && made->of().pattern() == Optional<Declaration>(pattern);
+}
+
 AccessRules::Site AccessRules::here() const
 {
     if (of_declared) {
@@ -183,9 +190,11 @@ bool AccessRules::in_member_or_friend(const Site &r, Class n) const
     /* (a constructor's deduction guide has the constructor's access) */
     if (r.template_ && within_member_or_friend(r.template_->scope(), n))
         return true;
-    if (auto made = n.specialization(); r.deduced && made)
-        if (made->of().pattern() == Optional<Declaration>(*r.deduced))
-            return true;
+    if (r.deduced && specializes(n, *r.deduced))
+        return true;
+    /* (... of a specialization that is a friend) */
+    if (r.deduced && n.befriends_specialization_of(*r.deduced))
+        return true;
     /* [impl.clang] a friend declaration clang does not support, of the class
        or its pattern, befriends everything */
     for (DeclarationIndex open : context.open_classes) {
@@ -293,6 +302,10 @@ bool AccessRules::granted(const Site &r, MemberAccess access, Class n,
     if (access != MemberAccess::Protected)
         return false;
     if (r.template_ && within_derived(r.template_->scope(), n, object))
+        return true;
+    /* (a deduction guide's, of a class that a dependent base may derive from
+       `n`: the class's instantiation checks the constructor) */
+    if (r.deduced && r.deduced->dependent_base_count() != 0)
         return true;
     IndexSet<DeclarationIndex> refused;
     return within_derived(r.scope, n, object) ||
@@ -731,15 +744,17 @@ Checked AccessRules::accessible(Location at, Declaration member, Class naming,
         return done;
     }
     /* [class.friend]: a specialization of the template whose pattern this is
-       may be a friend: a member function's names are checked for each
-       specialization's definition, the pattern's others are not */
+       may be a friend, or the class A<int> that a member of A<T> names: a
+       member function's names are checked for each specialization's
+       definition, the pattern's others are not */
     auto f = context.enclosing_function();
     /* (an instance is one of them, or is not) */
     bool instance = !context.in_template();
     for (Optional<Scope> s = context.scope(); s && !instance;
          s = s->enclosing())
         if (auto c = scope_class(*s);
-            c && owner.befriends_specialization_of(*c)) {
+            c &&
+            (owner.befriends_specialization_of(*c) || specializes(owner, *c))) {
             /* (one in no function is the innermost class's, [temp.inst]/3; one
                before the declarator-id of a member function defined there is
                that function's) */
@@ -753,8 +768,8 @@ Checked AccessRules::accessible(Location at, Declaration member, Class naming,
             if (Declaration(naming).is_pattern() ||
                 !left_to_instance(at, member, naming, pattern))
                 return context.not_yet(at, "temp.friend",
-                                       "an access in a class template one of "
-                                       "whose specializations is a friend");
+                                       "an access in a class template that one "
+                                       "of its specializations may have");
             return done;
         }
     if (f && specialization_befriended(context, naming, *f) &&
@@ -921,6 +936,10 @@ Checked AccessRules::virtual_bases_accessible(Class c)
     Site inside{.scope = c.members(), .instance = none_value, .function = {}};
     Checked checked = done;
     for (BaseClass base : c.virtual_bases()) {
+        /* ([impl.clang]: not of one whose destructor does nothing) */
+        if (!base.base.has_nontrivial_destructor() &&
+            !base.base.has_restricted_destructor())
+            continue;
         if (is_base_accessible(inside, c, base.base))
             continue;
         MemberAccess effective = MemberAccess::Private;

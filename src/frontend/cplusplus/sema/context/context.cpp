@@ -3510,10 +3510,16 @@ Declaration Context::declare_type_alias(Location at, Name name, Type type)
 {
     VariableRecordIndex record = storage.variables.append(
         {.type = type.stored(), .initializer = none_value});
-    return {storage, declare(name, at,
-                             {.detail = DeclarationDetail::type_alias(record),
-                              .defined = true,
-                              .internal = false})};
+    Declaration alias{storage,
+                      declare(name, at,
+                              {.detail = DeclarationDetail::type_alias(record),
+                               .defined = true,
+                               .internal = false})};
+    /* (the first is the one the decltype is written in) */
+    if (scope().kind() == ScopeKind::Class && type.as_dependent_decltype() &&
+        !alias_naming(type))
+        named_in_alias(type, alias);
+    return alias;
 }
 
 Declaration Context::declare_unresolved_using(Location at, Name name)

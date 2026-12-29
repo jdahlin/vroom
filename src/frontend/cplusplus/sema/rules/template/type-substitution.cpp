@@ -601,6 +601,14 @@ Substituted<Type> Substitution::decltype_type(Expression operand,
     if (operand.kind() == ExpressionKind::Lambda)
         if (auto known = closure_of(*operand.lambda_type().closure()))
             return made(Type::of_class(*known).qualified(cv));
+    /* [class.access]/4: a member typedef-name's names are used where it is
+       declared, whatever class names it (that has it: not as its own class is
+       instantiated) */
+    Scope region = context.scope();
+    if (auto alias = context.alias_naming(context.dependent_decltype(operand)))
+        if (auto own = declaration(*alias); own && !(*own == *alias))
+            region = own->scope();
+    EnteredScope in_class(context, region);
     DecltypeOperand analysed(context);
     auto e = trapped(operand, analysed);
     if (!e)
@@ -764,8 +772,12 @@ Substituted<Type> Substitution::member_type(Type written)
     /* [temp.inst]/2: its members are needed */
     if (Checked complete = TemplateRules(context).complete(*c); !complete)
         return complete.failure();
+    /* [basic.lookup.elab]/1: "ignoring any non-type names" */
+    LookupFor which = LookupFor::Any;
+    if (parts->keyword != ElaboratedKeyword::None)
+        which = LookupFor::Type;
     auto found = QualifiedNameRules(context).lookup(
-        QualifiedRegion::of_class(*c), parts->name, point);
+        QualifiedRegion::of_class(*c), parts->name, point, which);
     if (!found)
         return found.failure();
     Optional<Declaration> first = found->first();

@@ -2548,8 +2548,9 @@ class Context : public Diagnostics
     };
     unordered_map<uint32_t, KeptDeclaration> kept_declarations;
     /* [class.access]/4: a dependent name `type` that a member alias
-       template's type has, whose access is that of the class of `alias`, the
-       alias template, in whatever context it is substituted */
+       template's type has, or the decltype that is a member typedef-name's:
+       the access of what it names is that of the class of `alias`, in
+       whatever context it is substituted */
     void named_in_alias(Type type, Declaration alias)
     {
         alias_namings.insert_or_assign(type.stored(), alias.index());
