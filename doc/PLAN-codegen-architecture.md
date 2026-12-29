@@ -217,6 +217,9 @@ Over CA1 to CA3: at most 1.25 times clang's instructions in the four files (1.62
   constant, `x & 0`, `x % 1`, `(x + y) - y`, `(x - y) == 0`, a tag taken off a pointer and put back.  Ten files 1.45
   to 1.37 times clang's instructions, `elements` 1.44 to 1.29; the functions that only our `elements` has went from
   25,732 instructions to 7,882.  Not yet in a table: floats, and holes whose default is somewhere else.
+- **Done**: `test`.  A masked value that only a condition reads is `test`, with a register or an immediate, where it was
+  an `and`: no copy of a value that lives on.  A field's shift goes into the mask.  Ten files 1.37 to 1.36 times
+  clang's instructions, moves 1.69 to 1.61.
 
 ### CA4: one promotion of slots
 

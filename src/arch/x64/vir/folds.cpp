@@ -1479,9 +1479,30 @@ VPRIV void x64_vir_memory_block_lower(X64VirContext *context,
     }
 }
 
+/* the `and` just emitted made `value`, which nothing reads but a condition: a test, which writes no register and
+   needs no copy of an operand that lives on */
+static void and_made_test(X64VirContext *context, uint32_t value, Record *made)
+{
+    if (context->uses[value] != 1 ||
+        context->allocation->slot[value] != VIR_BLOCK_NONE)
+        return;
+    made->registers[0] = X64RegisterNone;
+    if (made->opcode == X64OpAnd) {
+        made->opcode = X64OpTestr;
+    } else {
+        made->opcode = X64OpTesti;
+        /* (the same flags from fewer bytes, as long as the sign stays 0) */
+        if (made->immediate >= 0 && made->immediate <= INT8_MAX)
+            made->size = 1;
+        else if (made->immediate >= 0 && made->size == 8)
+            made->size = 4;
+    }
+    virbuild_value_unwritten(&context->drv, value);
+}
+
 /*
  * Whether the last record computed reg, which holds `value`, and its flags answer `reg CONDITION constant`: *condition
- * is then the condition to ask them for.  A label or an allocator's move would be the last record.
+ * is then the condition to ask them for.  Moves of other registers may be behind it, a label may not.
  *   - a bitwise operation leaves what `test reg, reg` does;
  *   - an addition or subtraction, compared with 0: equal and unequal, and an order by the sign
  *     alone (the overflow flag is the addition's), or any signed one when it cannot overflow;
@@ -1495,16 +1516,28 @@ VPRIV bool x64_vir_flags_are_of_result(X64VirContext *context, uint32_t value,
 
     if (!e->x64_context->record_count)
         return false;
-    const Record *last =
-        &e->x64_context->records[e->x64_context->record_count - 1];
+    /* (a select's constants stand between: what leaves the flags and reg alone) */
+    constexpr uint32_t BETWEEN_MAX = 4;
+    uint32_t at = e->x64_context->record_count - 1;
+    for (uint32_t passed = 0; at && passed < BETWEEN_MAX; at--, passed++) {
+        const Record &between = e->x64_context->records[at];
+        if ((between.opcode != X64OpMovi && between.opcode != X64OpMov) ||
+            between.registers[0] == reg)
+            break;
+    }
+    Record *last = &e->x64_context->records[at];
     if (last->registers[0] != reg || last->size != size)
         return false;
     const uint8_t asked = *condition;
     const bool equality = asked == X64ConditionE || asked == X64ConditionNe;
     switch (last->opcode) {
     case X64OpAnd:
-    case X64OpAndn:
     case X64OpAndi:
+        if (constant)
+            return false;
+        and_made_test(context, value, last);
+        return true;
+    case X64OpAndn:
     case X64OpOr:
     case X64OpXor:
         return !constant;

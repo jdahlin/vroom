@@ -39,12 +39,12 @@ const auto UNITS = std::to_array<Unit>({
     {.name = "preparser", .limit = 1.44},
     {.name = "json-parser", .limit = 1.43},
     {.name = "bytecode-generator", .limit = 1.23},
-    {.name = "scavenger", .limit = 1.47},
-    {.name = "mark-compact", .limit = 1.56},
-    {.name = "factory", .limit = 1.36},
-    {.name = "js-objects", .limit = 1.35},
-    {.name = "elements", .limit = 1.31},
-    {.name = "runtime-object", .limit = 1.39},
+    {.name = "scavenger", .limit = 1.46},
+    {.name = "mark-compact", .limit = 1.53},
+    {.name = "factory", .limit = 1.35},
+    {.name = "js-objects", .limit = 1.33},
+    {.name = "elements", .limit = 1.29},
+    {.name = "runtime-object", .limit = 1.38},
 });
 
 constexpr const char *FLAGS =

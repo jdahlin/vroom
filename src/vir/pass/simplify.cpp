@@ -942,6 +942,61 @@ void negated_branches_swap(State *state)
     }
 }
 
+/* the condition `v` asks only whether a field of a word is zero, (x >> k) & m: x & (m << k) says the same without
+   the shift, and a target tests x with it.  (For a mask that is an immediate everywhere) */
+void tested_field_unshift(State *state, uint32_t v)
+{
+    vir::Function *f = state->f;
+    const vir::Insn mask = f->insns[v];
+    int64_t bits = 0, count = 0;
+
+    if (mask.op != vir::Op::And || state->use_counts[v] != 1 ||
+        (mask.type != vir::Type::I32 && mask.type != vir::Type::I64) ||
+        !value_integer_constant(state, state->resolve(mask.b), &bits) ||
+        bits <= 0 || bits > INT32_MAX)
+        return;
+    /* (of the low half of a wide word too) */
+    uint32_t reader = v, shift = state->resolve(mask.a);
+    if (f->insns[shift].op == vir::Op::Trunc && state->use_counts[shift] == 1)
+        reader = shift, shift = state->resolve(f->insns[shift].a);
+    const vir::Insn field = f->insns[shift];
+    if ((field.op != vir::Op::Lshr && field.op != vir::Op::Ashr) ||
+        state->use_counts[shift] != 1 ||
+        (reader == v && field.type != mask.type) ||
+        !value_integer_constant(state, state->resolve(field.b), &count) ||
+        count <= 0 || count > 30 || bits > INT32_MAX >> count)
+        return;
+    const uint32_t moved = constant_integer(state, mask.type, bits << count);
+    if (!moved)
+        return;
+    const uint32_t word = state->resolve(field.a);
+    use_count_increment(state, word), use_count_increment(state, moved);
+    use_count_decrement(state, shift), use_count_decrement(state, mask.b);
+    f->insns[reader].a = word;
+    f->insns[v].b = moved;
+}
+
+void tested_fields_unshift(State *state)
+{
+    vir::Function *f = state->f;
+
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        for (uint32_t q = state->first[b]; q; q = state->next[q]) {
+            const vir::Insn &in = f->insns[q];
+            int64_t k = 0;
+            if (state->forward[q] != q)
+                continue;
+            if (in.op == vir::Op::Select ||
+                (in.op == vir::Op::Icmp && (in.flags & 15) < 2 &&
+                 value_integer_constant(state, state->resolve(in.b), &k) && !k))
+                tested_field_unshift(state, state->resolve(in.a));
+        }
+        const uint32_t t = vir::block_terminator(f, b);
+        if (t && f->insns[t].op == vir::Op::Brif)
+            tested_field_unshift(state, state->resolve(f->insns[t].a));
+    }
+}
+
 /* a flag that a loop's round turns over, j != 1 passed for the j that is 0 or 1, is j ^ 1: a cycle
    a round for the three of a compare, its setcc and an extension (Misc/whetstone).  Behind the
    other rules, which make the compare of what was written (`if (j == 1) j = 0; else j = 1;`) */
@@ -1297,6 +1352,7 @@ static bool simplify_once(vir::Function *f, vir::PassContext *ctx, bool *folded,
         address_offsets_fold(&state);
         repeated_branches_fold(&state);
         negated_branches_swap(&state);
+        simplify::tested_fields_unshift(&state);
         flags_flip(&state);
         dead_remove(&state, false);
         library_calls_fold(&state, has_memcmp);

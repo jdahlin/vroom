@@ -1539,6 +1539,18 @@ VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
             common::vtext_string_append(b, ", ");
             x64_register_name_append(b, i->registers[1], sz);
             break;
+        case X64OpTestr:
+            x64_mnemonic_append(b, "test", sz);
+            x64_register_name_append(b, i->registers[2], sz);
+            common::vtext_string_append(b, ", ");
+            x64_register_name_append(b, i->registers[1], sz);
+            break;
+        case X64OpTesti:
+            x64_mnemonic_append(b, "test", sz);
+            x64_immediate_append(b, i->immediate);
+            common::vtext_string_append(b, ", ");
+            x64_register_name_append(b, i->registers[1], sz);
+            break;
         case X64OpCmov:
             common::vtext_string_append(b, "\tcmov");
             common::vtext_string_append(b, x64_condition_names[i->condition]);

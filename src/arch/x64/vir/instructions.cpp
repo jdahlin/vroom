@@ -889,7 +889,8 @@ static void compare_again_drop(X64VirContext *context, uint32_t b,
     const Record &one = x->records[made - 1], &again = x->records[last];
     if (one.opcode != again.opcode || one.size != again.size ||
         (again.opcode != X64OpCmp && again.opcode != X64OpCmpi &&
-         again.opcode != X64OpTest) ||
+         again.opcode != X64OpTest && again.opcode != X64OpTestr &&
+         again.opcode != X64OpTesti) ||
         one.immediate != again.immediate)
         return;
     const bool same = one.registers[1] == again.registers[1] &&
