@@ -627,6 +627,8 @@ enum { CcCcmpSelect, CcCcmpAll, CcCcmpNone };
 struct VirAids {
     bool
         verify; /* -fvir-verify: the verifier runs on every function built; a rejected one is an internal error */
+    bool
+        reread; /* -fvir-reread: C++ and Rust: the unit is written as an object for link-time optimization has it, and code generated from what is read back */
     bool dump;  /* -fvir-dump: each function's VIR on stderr */
     bool
         report; /* -fvir-report: a line per function on stderr: built, lowered, or why not */

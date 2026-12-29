@@ -11,6 +11,7 @@
 #include "vir/inline.h"
 #include "vir/pass.h"
 #include "common/fail.h"
+#include "common/record-stream.h"
 
 namespace codegen::gen
 {
@@ -2328,6 +2329,38 @@ void PrebuiltFunctions::destroy(PrebuiltFunctions *p)
     vir::unit_free(&p->unit);
     p->~PrebuiltFunctions();
     free(p);
+}
+
+template <class Stream> void PrebuiltFunctions::records(Stream &stream)
+{
+    stream(always_inline, are_reduced);
+    stream.elements(stack_objects);
+    stream.elements(by_symbol);
+    stream.elements(inline_costs);
+    stream.elements(optimized_costs);
+    stream.elements(returns_twice);
+    stream.elements(labels);
+    stream.elements(events);
+    stream.elements(signatures);
+    stream.elements(signature_starts);
+}
+
+void PrebuiltFunctions::write(common::RecordWriter &stream)
+{
+    records(stream);
+    vir::unit_write(stream.out, &unit);
+}
+
+const char *PrebuiltFunctions::read(common::RecordReader &stream)
+{
+    records(stream);
+    if (!stream.ok)
+        return "a damaged unit";
+    vir::unit_free(&unit);
+    vir::unit_init(&unit);
+    const char *wrong = vir::unit_read(&unit, stream.at, stream.left);
+    stream.take(stream.left);
+    return wrong;
 }
 
 uint32_t PrebuiltFunctions::label_entry(uint32_t s) const

@@ -84,6 +84,8 @@ VPRIV bool optimization_option(driver::Job *job, const char *a)
     name = a + (no ? 5 : 2);
     if (!strcmp(name, "vir-verify"))
         v->verify = !no;
+    else if (!strcmp(name, "vir-reread"))
+        v->reread = !no;
     else if (!strcmp(name, "vir-dump"))
         v->dump = !no;
     else if (!strcmp(name, "vir-report"))

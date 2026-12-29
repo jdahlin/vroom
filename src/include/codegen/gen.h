@@ -24,6 +24,12 @@
 #include "vir/build.h"
 #include "vir/vir.h"
 
+namespace common
+{
+struct RecordReader;
+struct RecordWriter;
+} // namespace common
+
 namespace cc
 {
 struct Unit;
@@ -926,6 +932,9 @@ class PrebuiltFunctions
             const_cast<uint8_t &>(returns_twice[by_symbol[s] - 1]))
             .store(state, std::memory_order_relaxed);
     }
+    /* everything here as bytes; and read in place of what is here: null, or what is wrong */
+    void write(common::RecordWriter &stream);
+    const char *read(common::RecordReader &stream);
     /* loads s's function into f (the thread's context); false: none */
     bool load(uint32_t s, vir::Function *f) const;
     /* the count of labels s's function names, label k's reference, and
@@ -970,6 +979,8 @@ class PrebuiltFunctions
     }
 
   private:
+    /* what is here beside the unit's functions, written and read alike */
+    template <class Stream> void records(Stream &stream);
     vir::Unit unit{};
     bool always_inline; /* always_inline_note */
     bool are_reduced;   /* reduce_note */

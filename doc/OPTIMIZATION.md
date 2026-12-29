@@ -374,6 +374,7 @@ by v++ and vcc alike.  They work at every level.
 | Option | What it does |
 |---|---|
 | `-fvir-verify` | the verifier runs on every function built; a rejected one is an error, the verifier's messages on stderr |
+| `-fvir-reread` | C++ and Rust: the unit is written as bytes, as an object for link-time optimization has it (PLAN-lto.md), and code is generated from what is read back; the output is the same |
 | `-fvir-dump` | each function's VIR on stderr |
 | `-fvir-dump-after=PASS[@F]` | after row PASS (`canon` or a later VIR pass), each function (or F) on stderr as a unit of its own that `virtest` reads (`vtest vir-roundtrip` splits and checks them); `all`: after each row that ran, which `virtest --equiv-dump` compares row by row (`vtest vir-equiv`) |
 | `-fvir-report` | a line per function on stderr: `vir: F: lowered, N spills`, or why not |

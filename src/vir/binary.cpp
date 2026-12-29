@@ -7,11 +7,9 @@
  * checked against the bytes there are before anything is allocated.  What the functions say is not checked here:
  * vir::verify does that.
  */
-#include <bit>
-#include <type_traits>
-
 #include "common/attributes.h"
 #include "common/hash.h"
+#include "common/record-stream.h"
 #include "vir-internal.h"
 
 namespace vir
@@ -19,9 +17,6 @@ namespace vir
 
 namespace
 {
-
-static_assert(std::endian::native == std::endian::little,
-              "the records are written as they lie in memory");
 
 /* raised when a record or the order of the tables changes */
 constexpr uint32_t FORMAT = 1;
@@ -57,13 +52,6 @@ void string_write(common::Buffer *b, const char *s, size_t n)
     common::buffer_append(b, s, n);
 }
 
-template <class T> void array_write(common::Buffer *b, const T *p, uint32_t n)
-{
-    static_assert(std::has_unique_object_representations_v<T>);
-    common::buffer_value_append(b, n);
-    common::buffer_append(b, p, size_t{n} * sizeof(T));
-}
-
 void strings_write(common::Buffer *b, const char *const *strings, uint32_t n)
 {
     common::buffer_value_append(b, n);
@@ -71,8 +59,9 @@ void strings_write(common::Buffer *b, const char *const *strings, uint32_t n)
         string_write(b, strings[i], strlen(strings[i]));
 }
 
-void function_write(common::Buffer *b, const vir::Function &f, uint32_t symbol)
+void function_write(common::Buffer *b, vir::Function f, uint32_t symbol)
 {
+    common::RecordWriter stream{.out = b};
     common::buffer_value_append(b, symbol);
     common::buffer_value_append(b, f.version);
     common::buffer_value_append(b, f.target);
@@ -83,60 +72,31 @@ void function_write(common::Buffer *b, const vir::Function &f, uint32_t symbol)
     common::buffer_value_append(b, f.constant_count);
     common::buffer_value_append(b,
                                 static_cast<uint32_t>(f.debug_values_dropped));
-    array_write(b, f.insns, f.insn_count);
-    array_write(b, f.blocks, f.block_count);
-    array_write(b, f.slot, f.slot_count);
-    array_write(b, f.extra, f.extra_count);
-    array_write(b, f.locations, f.location_count);
-    array_write(b, f.debug_values, f.debug_value_count);
+    stream.array(f.insns, f.insn_count);
+    stream.array(f.blocks, f.block_count);
+    stream.array(f.slot, f.slot_count);
+    stream.array(f.extra, f.extra_count);
+    stream.array(f.locations, f.location_count);
+    stream.array(f.debug_values, f.debug_value_count);
 }
 
-/* the bytes not read yet; once something does not fit, `ok` is false and everything read is 0 */
-struct Reader {
-    const char *p;
-    size_t left;
-    bool ok = true;
-
-    const char *take(size_t n)
-    {
-        if (!ok || n > left) {
-            ok = false;
-            return nullptr;
-        }
-        const char *at = p;
-        p += n;
-        left -= n;
-        return at;
-    }
-    template <class T> T value()
-    {
-        T v{};
-        if (const char *at = take(sizeof(T)))
-            memcpy(&v, at, sizeof(T));
-        return v;
-    }
-    /* a count of things that take at least `size` bytes each */
-    uint32_t count(size_t size)
-    {
-        const auto n = value<uint32_t>();
-        if (n > left / size)
-            ok = false;
-        if (!ok)
-            return 0;
-        return n;
-    }
-};
-
-const char *string_read(Reader &r, vir::Unit *u)
+template <class T> T value(common::RecordReader &r)
 {
-    const auto n = r.value<uint64_t>();
+    T v{};
+    r(v);
+    return v;
+}
+
+const char *string_read(common::RecordReader &r, vir::Unit *u)
+{
+    const auto n = value<uint64_t>(r);
     const char *at = r.take(n);
     if (!at)
         return "";
     return vir::unit_string_copy(u, at, n);
 }
 
-template <class T> T *array_read(Reader &r, uint32_t *n)
+template <class T> T *array_read(common::RecordReader &r, uint32_t *n)
 {
     *n = r.count(sizeof(T));
     const size_t size = size_t{*n} * sizeof(T);
@@ -148,15 +108,7 @@ template <class T> T *array_read(Reader &r, uint32_t *n)
     return array;
 }
 
-template <class T> void vector_read(Reader &r, common::vector<T> &out)
-{
-    const uint32_t n = r.count(sizeof(T));
-    if (n)
-        memcpy(static_cast<void *>(out.extend(n)),
-               r.take(size_t{n} * sizeof(T)), size_t{n} * sizeof(T));
-}
-
-const char **strings_read(Reader &r, vir::Unit *u, uint32_t *n)
+const char **strings_read(common::RecordReader &r, vir::Unit *u, uint32_t *n)
 {
     *n = r.count(sizeof(uint64_t));
     auto **strings = static_cast<const char **>(
@@ -166,18 +118,18 @@ const char **strings_read(Reader &r, vir::Unit *u, uint32_t *n)
     return strings;
 }
 
-void function_read(Reader &r, vir::Unit *u)
+void function_read(common::RecordReader &r, vir::Unit *u)
 {
-    u->function_symbols.push_back(r.value<uint32_t>());
+    u->function_symbols.push_back(value<uint32_t>(r));
     vir::Function &f = u->functions.emplace_back();
-    f.version = r.value<uint32_t>();
-    f.target = r.value<vir::Target>();
-    f.symbol = r.value<uint32_t>();
-    f.signature = r.value<uint32_t>();
-    f.flags = r.value<uint32_t>();
-    f.personality = r.value<uint32_t>();
-    f.constant_count = r.value<uint32_t>();
-    f.debug_values_dropped = r.value<uint32_t>() != 0;
+    f.version = value<uint32_t>(r);
+    f.target = value<vir::Target>(r);
+    f.symbol = value<uint32_t>(r);
+    f.signature = value<uint32_t>(r);
+    f.flags = value<uint32_t>(r);
+    f.personality = value<uint32_t>(r);
+    f.constant_count = value<uint32_t>(r);
+    f.debug_values_dropped = value<uint32_t>(r) != 0;
     f.insns = array_read<vir::Insn>(r, &f.insn_count);
     f.blocks = array_read<vir::Block>(r, &f.block_count);
     f.slot = array_read<vir::Slot>(r, &f.slot_count);
@@ -204,8 +156,8 @@ void unit_write(common::Buffer *b, const vir::Unit *u)
         common::buffer_value_append(b, s.line);
         common::buffer_value_append(b, s.column);
     }
-    array_write(b, u->signatures.data(), u->signatures.size());
-    array_write(b, u->signature_words.data(), u->signature_words.size());
+    common::RecordWriter{.out = b}.elements(u->signatures);
+    common::RecordWriter{.out = b}.elements(u->signature_words);
     common::buffer_value_append(b, u->asms.size());
     for (const vir::UnitAsm &a : u->asms) {
         string_write(b, a.asm_template, strlen(a.asm_template));
@@ -239,41 +191,42 @@ void unit_write(common::Buffer *b, const vir::Unit *u)
 
 const char *unit_read(vir::Unit *u, const char *bytes, size_t n)
 {
-    Reader r = {.p = bytes, .left = n};
-    const auto header = r.value<Header>();
+    common::RecordReader r{.at = bytes, .left = n};
+    const auto header = value<Header>(r);
     if (!r.ok || header.magic != MAGIC)
         return "not VIR";
     if (header.format != FORMAT || header.opcodes != opcodes_fingerprint())
         return "VIR of another version of the compiler";
-    if (header.size != r.left || header.hash != common::hash_fnv1a(r.p, r.left))
+    if (header.size != r.left ||
+        header.hash != common::hash_fnv1a(r.at, r.left))
         return "damaged VIR";
-    u->version = r.value<uint32_t>();
-    u->target = r.value<vir::Target>();
+    u->version = value<uint32_t>(r);
+    u->target = value<vir::Target>(r);
     for (uint32_t k = r.count(sizeof(uint64_t)); k > 0 && r.ok; k--) {
         vir::UnitSymbol &s = u->symbols.emplace_back();
         s.name = string_read(r, u);
-        s.kind = static_cast<vir::SymbolKind>(r.value<uint32_t>());
-        s.align = r.value<uint32_t>();
-        s.item_count = r.value<uint32_t>();
-        s.item_first = r.value<uint32_t>();
-        s.line = r.value<uint32_t>();
-        s.column = r.value<uint32_t>();
+        s.kind = static_cast<vir::SymbolKind>(value<uint32_t>(r));
+        s.align = value<uint32_t>(r);
+        s.item_count = value<uint32_t>(r);
+        s.item_first = value<uint32_t>(r);
+        s.line = value<uint32_t>(r);
+        s.column = value<uint32_t>(r);
     }
-    vector_read(r, u->signatures);
-    vector_read(r, u->signature_words);
+    r.elements(u->signatures);
+    r.elements(u->signature_words);
     for (uint32_t k = r.count(sizeof(uint64_t)); k > 0 && r.ok; k--) {
         vir::UnitAsm &a = u->asms.emplace_back();
         a.asm_template = string_read(r, u);
-        a.labels = r.value<uint32_t>();
+        a.labels = value<uint32_t>(r);
         a.outputs = strings_read(r, u, &a.output_count);
         a.inputs = strings_read(r, u, &a.input_count);
         a.clobbers = strings_read(r, u, &a.clobber_count);
     }
     for (uint32_t k = r.count(sizeof(uint64_t)); k > 0 && r.ok; k--) {
         vir::Item &item = u->item.emplace_back();
-        item.type = static_cast<uint8_t>(r.value<uint32_t>());
-        item.symbol = r.value<uint32_t>();
-        item.value = r.value<uint64_t>();
+        item.type = static_cast<uint8_t>(value<uint32_t>(r));
+        item.symbol = value<uint32_t>(r);
+        item.value = value<uint64_t>(r);
         if (item.type != ITEM_BYTES)
             continue;
         if (const char *at = r.take(item.value))

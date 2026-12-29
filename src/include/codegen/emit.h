@@ -22,6 +22,12 @@ class PrebuiltFunctions;
 /* generate code for a unit opened with ast_builder_open, whose symbols are all made (as its options' emit
    says); returns the number of errors */
 int codegen_built_unit_emit(cc::Unit *c);
+/* the unit and its prebuilt functions as bytes, appended to out, before it is emitted; and read into a unit just
+   opened with the same options: null, or what is wrong (the unit is then only good to be closed) */
+void codegen_built_unit_write(cc::Unit *c, common::Buffer *out);
+const char *codegen_built_unit_read(cc::Unit *c, const char *bytes, size_t n);
+/* -fvir-reread: c written, closed, and read into another unit, which is returned; otherwise c */
+cc::Unit *codegen_built_unit_reread(cc::Unit *c);
 /* the unit and its prebuilt functions freed */
 void codegen_built_unit_close(cc::Unit *c);
 /* the functions built as VIR in place of their symbols' bodies, made at the first call */

@@ -32,6 +32,12 @@
 
 #include "frontend/ast.h"
 
+namespace common
+{
+struct RecordReader;
+struct RecordWriter;
+} // namespace common
+
 namespace cc
 {
 
@@ -47,6 +53,10 @@ Ast *ast_builder_ast(cc::Unit *unit);
    has made them all: the back end reads them there (SymbolInfo::of) and not in
    the parser's.  codegen_built_unit_emit (codegen/emit.h) calls it */
 void ast_builder_unit_symbols_build(cc::Unit *unit);
+/* the unit's tables as bytes, before ast_builder_unit_symbols_build; and read into a unit just opened with the
+   same options, whose `ok` says whether they fit.  codegen_built_unit_write and _read (codegen/emit.h) call them */
+void ast_builder_unit_write(cc::Unit *unit, common::RecordWriter &stream);
+void ast_builder_unit_read(cc::Unit *unit, common::RecordReader &stream);
 /* codegen_built_unit_close (codegen/emit.h) calls it */
 void ast_builder_close(cc::Unit *unit);
 
@@ -156,7 +166,7 @@ cc::AstQualifiedType ast_builder_type_qualified(cc::Unit *unit,
                                                 int qualifiers);
 cc::AstQualifiedType ast_builder_type_pointer(cc::Unit *unit,
                                               cc::AstQualifiedType to);
-/* _Atomic(value), with C11's layout */
+/* _Atomic(value), with C11's layout: a record may still be incomplete when its size is set */
 cc::AstQualifiedType ast_builder_type_atomic(cc::Unit *unit,
                                              cc::AstQualifiedType value);
 /* _Complex of a floating-point element */

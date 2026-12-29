@@ -637,6 +637,7 @@ int compile(const CompileOptions &options, pp::Context *p,
     int failed = 1;
     if (is_lowered) {
         failed = 0;
+        c = codegen::codegen_built_unit_reread(c);
         /* (-fsyntax-only: checked as it was lowered) */
         if (code->emit && codegen::codegen_built_unit_emit(c))
             failed = 1;
