@@ -481,6 +481,47 @@ static bool read_levels(Unit &unit, std::string_view rest)
     return true;
 }
 
+/* --extern-use: `NAME=CRATE`, the name that `user` has for a crate given
+   before; nothing: it uses none.  What is wrong, or null */
+static const char *read_use(Unit &unit, std::string_view text,
+                            const OwnedArray<External> &found, Module &user)
+{
+    if (!user.externs)
+        user.externs = unit.pool.make<Module>();
+    if (text.empty())
+        return nullptr;
+    const size_t end = std::min(text.find('='), text.size());
+    const std::string_view name = text.substr(0, end);
+    text.remove_prefix(end);
+    if (!is_crate_name(name) || text.size() < 2)
+        return "expected `USER=NAME=CRATE`";
+    text.remove_prefix(1);
+    for (const External &e : found)
+        if (e.name ==
+            unit.intern(unit.pool.text(text.data(), text.size(), "", 0, ""))) {
+            unit.define(user.externs, unit.intern(unit.pool.text(
+                                          name.data(), name.size(), "", 0, "")))
+                ->submodule = e.root;
+            return nullptr;
+        }
+    return "no `--extern` before it names the crate that is used";
+}
+
+/* --extern-env: `VARIABLE=VALUE` */
+static const char *read_variable(Unit &unit, const char *text, Module &of)
+{
+    const std::string_view all = text;
+    const size_t end = all.find('=');
+    if (!end || end == std::string_view::npos)
+        return "expected `NAME=VARIABLE=VALUE`";
+    OwnedArray<Variable> variables;
+    for (const Variable &v : of.variables)
+        variables.push_back(v);
+    variables.push_back({.name = all.substr(0, end), .value = text + end + 1});
+    of.variables = unit.pool.list(variables);
+    return nullptr;
+}
+
 /* the crates of --extern, and what --extern-edition and --extern-cfg say of
    them; the caller reads them */
 static bool find_externals(Unit &unit, const CompileOptions &options,
@@ -549,6 +590,20 @@ static bool find_externals(Unit &unit, const CompileOptions &options,
                 problem = "no `--extern` before it names the crate";
             else if (!read_check(value, known->checks))
                 problem = read_path_option(unit, value, *known->root);
+            break;
+        case ExternalOption::Use:
+            if (name == "crate")
+                problem = read_use(unit, value, found, *unit.root);
+            else if (known)
+                problem = read_use(unit, value, found, *known->root);
+            else
+                problem = "no `--extern` before it names the crate";
+            break;
+        case ExternalOption::Variable:
+            if (known)
+                problem = read_variable(unit, value, *known->root);
+            else
+                problem = "no `--extern` before it names the crate";
             break;
         }
         if (problem) {

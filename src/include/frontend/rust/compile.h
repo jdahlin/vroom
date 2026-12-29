@@ -32,6 +32,8 @@ enum class ExternalOption : char {
     Edition = 'e',   /* --extern-edition NAME=EDITION */
     Condition = 'c', /* --extern-cfg NAME=SPEC */
     Option = 'o',    /* --extern-option NAME=OPTION */
+    Use = 'u',       /* --extern-use USER=NAME=CRATE */
+    Variable = 'v',  /* --extern-env NAME=VARIABLE=VALUE */
 };
 
 /* ... and one of CompileOptions::levels */

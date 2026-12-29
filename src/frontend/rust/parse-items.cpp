@@ -3453,7 +3453,7 @@ void Parser::use_declaration(Visibility visible)
 /* `extern crate name as other;` at a crate's root: other in all of it */
 void Parser::name_crate(Name name, Name other)
 {
-    const Definitions *crate = unit.definitions(unit.externs_of(scope), name);
+    const Definitions *crate = unit.extern_named(scope, name);
     Module *known = nullptr;
     if (crate)
         known = crate->submodule;
@@ -3478,7 +3478,7 @@ void Parser::external_crate(Visibility visible, const Attributes &given)
     else
         i->name = identifier();
     bool is_on_demand = false;
-    if (!scope->in_core && !unit.definitions(unit.externs, named.name))
+    if (!scope->in_core && !unit.extern_named(scope, named.name))
         if (Module *known = crate_on_demand(unit, named.name)) {
             unit.define(unit.externs, named.name)->submodule = known;
             is_on_demand = true;
@@ -3517,7 +3517,7 @@ void Parser::external_crate(Visibility visible, const Attributes &given)
 /* #[macro_use] extern crate name; */
 void Parser::macro_crate(const Attributes &given, Name name, Location where)
 {
-    const Definitions *crate = unit.definitions(unit.externs_of(scope), name);
+    const Definitions *crate = unit.extern_named(scope, name);
     if (!crate || !crate->submodule || crate->submodule->in_core)
         return;
     if (scope->parent) {

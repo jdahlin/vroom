@@ -275,6 +275,12 @@ struct Condition {
     List<uint8_t> value;
 };
 
+/* what --extern-env says: a variable, and its value with a 0 behind it */
+struct Variable {
+    std::string_view name;
+    const char *value = nullptr;
+};
+
 /* what --remap-path-prefix says: what a path begins with, and what is written
    for that */
 struct Remapping {
@@ -322,6 +328,10 @@ struct Module {
     /* ... the names that `extern crate a as b;` gives crates, everywhere in it
        (reference.names.preludes.extern) */
     Module *crates = nullptr;
+    /* ... the crates that --extern-use says it uses; null: it may use all */
+    Module *externs = nullptr;
+    /* ... and what env!() has there, beside what the compiler was started with */
+    List<Variable> variables;
     uint32_t inside = 0; /* Unit::nestings */
     /* ... its #[macro_use] extern crates, the last first */
     const MacroCrate *macro_crates = nullptr;

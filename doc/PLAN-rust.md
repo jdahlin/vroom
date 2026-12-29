@@ -693,9 +693,10 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
      of their own, with the same `main`, print what they do with rustc at
      `-O1`; `miniz_oxide` with `adler2` does at every level.  bstr, crc32fast
      (with `cfg-if`), hashbrown and semver compile; no program has been run
-     with them.  Known gaps: every crate sees the names of all the others, not
-     only of those it depends on, so two versions of one crate cannot be in one
-     program.  Accepted, where rustc refuses it: an `impl` of another crate's
+     with them.  `--extern-use USER=NAME=CRATE` says
+     which crates a crate knows, and by what names (`crate` is the program's own;
+     without it, all), so that two versions of one crate may be in a program;
+     `--extern-env NAME=VARIABLE=VALUE` is what `env!()` has there.  Known gaps:  Accepted, where rustc refuses it: an `impl` of another crate's
      trait for another crate's type; an inherent `impl` for another crate's type
      (E0116); what `#[non_exhaustive]` forbids outside its crate (E0004, E0638,
      E0639).  An older edition is not followed in: `TryFrom`, `TryInto` and

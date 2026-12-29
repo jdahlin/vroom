@@ -30,6 +30,8 @@ bool link_option_takes_value(const char *a)
         "--extern-cfg",
         "--extern-edition",
         "--extern-option",
+        "--extern-use",
+        "--extern-env",
         "--remap-path-prefix",
         "--remap-path-scope",
         "--crate-type",

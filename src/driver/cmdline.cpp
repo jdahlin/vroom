@@ -555,6 +555,10 @@ bool handle_extern(Job *job, const char *a, const char *val)
         kind = rust::ExternalOption::Condition;
     else if (option.starts_with("--extern-option"))
         kind = rust::ExternalOption::Option;
+    else if (option.starts_with("--extern-use"))
+        kind = rust::ExternalOption::Use;
+    else if (option.starts_with("--extern-env"))
+        kind = rust::ExternalOption::Variable;
     const char first = static_cast<char>(kind);
     common::buffer_append(&job->rust_externals, &first, 1);
     common::buffer_append(&job->rust_externals, val, strlen(val) + 1);
@@ -1287,6 +1291,14 @@ constexpr auto option_defs = std::to_array<OptionDef>({
            "-Coverflow-checks=, -Cdebug-assertions=, -Zcontract-checks=, "
            "-Zub-checks=, --remap-path-prefix= or --remap-path-scope=.  The "
            "first four are the program's else.",
+           ArgKind::EqualsOrSeparate, handle_extern),
+    opt_fn(OptionGroup::Language, "--extern-use", "USER=NAME=CRATE",
+           "Let the crate USER, one that --extern named or `crate` for the "
+           "program's own, use the --extern crate CRATE, by the name NAME.  "
+           "USER then knows only what this option gives it; `USER=` is none.",
+           ArgKind::EqualsOrSeparate, handle_extern),
+    opt_fn(OptionGroup::Language, "--extern-env", "NAME=VARIABLE=VALUE",
+           "Set what env!() has for VARIABLE in the crate that --extern named.",
            ArgKind::EqualsOrSeparate, handle_extern),
     opt_fn(OptionGroup::Language, "--remap-path-prefix", "FROM=TO",
            "Write TO for a Rust crate's paths that begin with FROM.",

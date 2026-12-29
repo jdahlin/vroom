@@ -210,6 +210,9 @@ Expression *Parser::environment(Expression *call, TokenKind end, bool is_option)
     key.push_back('\0');
     /* (what the program asks for, not an option of the compiler's) */
     const char *value = getenv(key.data()); /* NOLINT(concurrency-mt-unsafe) */
+    for (const Variable &v : scope->root()->variables)
+        if (v.name == key.data())
+            value = v.value;
     if (value) {
         call->kind = Expression::Kind::String;
         call->text = bytes_of(unit, value);

@@ -396,12 +396,8 @@ class Unit
     /* the crate called so where scope is, or null */
     const Definitions *crate_named(const Module *scope, Name name) const;
     void write_crate(const Module &of, OwnedArray<char> &out) const;
-    const Module *externs_of(const Module *scope) const
-    {
-        if (scope->in_core)
-            return library_externs;
-        return externs;
-    }
+    /* ... whatever `extern crate a as b;` says */
+    const Definitions *extern_named(const Module *scope, Name name) const;
     uint32_t blocks_numbered = 0;
     /* the first is no expansion */
     OwnedArray<Expansion> expansions;

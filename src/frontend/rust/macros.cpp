@@ -689,7 +689,8 @@ const Module *MacroSearch::module(const Path &path, uint32_t segments)
     const Module *m = nullptr;
     uint32_t next = 1;
     if (path.is_crate) {
-        m = submodule(unit.externs_of(path.scope), first);
+        if (const Definitions *d = unit.extern_named(path.scope, first))
+            m = d->submodule;
     } else if (path.is_global) {
         /* (as Unit::resolve) */
         if (path.scope->edition == 2015)

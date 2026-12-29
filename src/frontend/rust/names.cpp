@@ -174,7 +174,22 @@ const Definitions *Unit::crate_named(const Module *scope, Name name) const
     if (top->crates)
         if (const Definitions *d = definitions(top->crates, name))
             return d;
-    return definitions(externs_of(scope), name);
+    return extern_named(scope, name);
+}
+
+const Definitions *Unit::extern_named(const Module *scope, Name name) const
+{
+    if (scope->in_core)
+        return definitions(library_externs, name);
+    const Module *own = scope->root()->externs;
+    if (own)
+        if (const Definitions *d = definitions(own, name))
+            return d;
+    const Definitions *d = definitions(externs, name);
+    /* (the library's crates are every crate's) */
+    if (d && own && d->submodule && !d->submodule->in_core)
+        return nullptr;
+    return d;
 }
 
 void Unit::add(Module *m)
@@ -286,7 +301,7 @@ Resolved Unit::resolve(const Path &path, uint32_t segments, Namespace n,
     Resolved r;
     const Name first = path.segments[0].name;
     if (path.is_crate) {
-        const Definitions *crate = definitions(externs_of(path.scope), first);
+        const Definitions *crate = extern_named(path.scope, first);
         r = {.found = crate, .next = 1};
         if (crate)
             r.in = crate->submodule;
