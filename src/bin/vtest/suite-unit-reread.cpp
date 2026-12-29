@@ -1,11 +1,14 @@
 /*
  * A unit as an object for link-time optimization holds it (doc/PLAN-lto.md, L2): each C++ program of
  * src/test/cxx/run compiled for x86-64 twice, from the unit the front end made and, with -fvir-reread, from the same
- * unit written as bytes and read back.  The two objects are the same bytes, with -g too.  The programs with
- * directives (options or conditions of their own) are left out.
+ * unit written as bytes and read back.  The two objects are the same bytes, with -g too.  So is the one that a link
+ * makes of the program's object of -flto.  The programs with directives (options or conditions of their own) are left
+ * out.
  */
 #include "check.h"
 #include "collector.h"
+#include "driver/link-time.h"
+#include <elf.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -21,7 +24,7 @@ struct Context {
     const char *intrinsics = nullptr;
 };
 
-char *compile(const Context *c, const char *flags, bool reread,
+char *compile(const Context *c, const char *flags, const char *way,
               const char *source, const char *output)
 {
     common::vector<char *> a;
@@ -41,8 +44,8 @@ char *compile(const Context *c, const char *flags, bool reread,
     a.push_back(text_format("-%.2s", flags));
     if (flags[2])
         a.push_back(text_dup(flags + 2));
-    if (reread)
-        a.push_back(text_dup("-fvir-reread"));
+    if (way)
+        a.push_back(text_dup(way));
     a.push_back(text_dup("-c"));
     a.push_back(text_dup(source));
     a.push_back(text_dup("-o"));
@@ -54,17 +57,58 @@ char *compile(const Context *c, const char *flags, bool reread,
     return nullptr;
 }
 
+/* the object of -flto at `path` replaced by what a link makes of its unit */
+char *compile_unit(const char *path)
+{
+    size_t size = 0;
+    char *bytes = file_text(path, &size);
+    if (!bytes || size < sizeof(Elf64_Ehdr))
+        return text_dup("no object of -flto");
+    Elf64_Ehdr header;
+    memcpy(&header, bytes, sizeof header);
+    common::vector<Elf64_Shdr> sections;
+    sections.resize(header.e_shnum);
+    memcpy(sections.data(), bytes + header.e_shoff,
+           sections.size() * sizeof(Elf64_Shdr));
+    const char *names = bytes + sections[header.e_shstrndx].sh_offset;
+    ld::LinkUnit unit = {.path = path};
+    for (const Elf64_Shdr &section : sections)
+        if (!strcmp(names + section.sh_name, ".vroom.unit")) {
+            unit.bytes = static_cast<const uint8_t *>(
+                static_cast<const void *>(bytes + section.sh_offset));
+            unit.size = section.sh_size;
+        }
+    if (!unit.bytes)
+        return text_dup("-flto gives an object without a unit");
+    if (!driver::link_units_compile(&unit, 1, stderr))
+        return text_dup("the unit of -flto does not compile");
+    FILE *file = fopen(path, "wb");
+    const bool is_written = file && fwrite(unit.object, 1, unit.object_size,
+                                           file) == unit.object_size;
+    if (file)
+        fclose(file);
+    free(unit.object);
+    free(bytes);
+    if (!is_written)
+        return text_format("cannot write %s", path);
+    return nullptr;
+}
+
 char *judge(void *context, const Instance &instance)
 {
     const auto *c = static_cast<const Context *>(context);
     const char *name = instance.value("program");
     const char *flags = instance.value("options");
+    const char *way = instance.value("way");
     char *source = text_format("%s/src/test/cxx/run/%s", c->root, name);
-    char *plain = text_format("%s/%s.%s.plain.o", c->work, name, flags);
-    char *reread = text_format("%s/%s.%s.reread.o", c->work, name, flags);
-    char *why = compile(c, flags, false, source, plain);
+    char *plain = text_format("%s/%s.%s%s.plain.o", c->work, name, flags, way);
+    char *reread =
+        text_format("%s/%s.%s%s.reread.o", c->work, name, flags, way);
+    char *why = compile(c, flags, nullptr, source, plain);
     if (!why)
-        why = compile(c, flags, true, source, reread);
+        why = compile(c, flags, way, source, reread);
+    if (!why && !strcmp(way, "-flto"))
+        why = compile_unit(reread);
     if (why)
         return why;
     size_t plain_size = 0, reread_size = 0;
@@ -74,7 +118,7 @@ char *judge(void *context, const Instance &instance)
         return text_dup("no object");
     if (plain_size != reread_size ||
         memcmp(plain_bytes, reread_bytes, plain_size) != 0)
-        return text_format("-fvir-reread changes the object: %s and %s", plain,
+        return text_format("%s changes the object: %s and %s", way, plain,
                            reread);
     remove(plain);
     remove(reread);
@@ -113,7 +157,8 @@ int run_suite(const Host &h, const Options &o)
     collector.test("same")
         .parametrize("program", programs.data(),
                      static_cast<int>(programs.size()))
-        .parametrize("options", {"O0", "O2-g"});
+        .parametrize("options", {"O0", "O2-g"})
+        .parametrize("way", {"-fvir-reread", "-flto"});
     return collector_run("unit-reread", collector, judge, &c, o, true);
 }
 

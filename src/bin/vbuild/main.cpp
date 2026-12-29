@@ -1,6 +1,8 @@
 // vbuild's command line: ninja's (-C, -f, -j, -k, -n, -v, -d, -t), so CMake,
 // GN and Meson can run it as their ninja.  Run as `ninja` (argv[0]) it says
 // so in --version as a ninja would.
+#include "driver/link-time.h"
+#include "ld/ld.h"
 #include "port/fd.h"
 #include "vbuild.h"
 
@@ -205,6 +207,7 @@ static int tool(State &state, const std::string &name,
 
 int main(int argc, char **argv)
 {
+    ld::units_compile = driver::link_units_compile;
     // vbuild again, as the compiler and linker of one edge (build.cpp)
     if (argc > 2 && std::strcmp(argv[1], "--compile") == 0)
         return compile_driver(argc, argv);

@@ -64,6 +64,35 @@ void diagnostic_report(ld::Diagnostics *diagnostics, const char *kind,
 int ld_main(int argc, char **argv, port::Dir dirfd, FILE *err,
             FILE *out = nullptr);
 
+/* for vlink's main: this process is a link and nothing else (thread-pool.cpp), and its mappings are left to its end
+   (region.cpp) */
+extern bool standalone;
+extern bool keep_mappings;
+
+/* a global symbol of an object that holds a unit (ld/link-units.cpp) */
+struct LinkUnitSymbol {
+    const char *name;
+    bool is_defined; /* here */
+    bool is_kept;    /* ... and this is the definition the program gets */
+};
+
+/* a unit among a link's inputs: v++ -c -flto's section of it */
+struct LinkUnit {
+    const char *path; /* for diagnostics */
+    const uint8_t *bytes;
+    size_t size;
+    const LinkUnitSymbol *symbols;
+    uint32_t symbol_count;
+    /* what the compiler makes of it: a native object, malloc'ed */
+    uint8_t *object;
+    size_t object_size;
+};
+
+/* the compiler for a link's units, set by a program that has one (null: such an object is an error);
+   false: an error, reported on err */
+using UnitsCompile = bool(ld::LinkUnit *units, uint32_t count, FILE *err);
+extern UnitsCompile *units_compile;
+
 /* arm64 Mach-O executables from MH_OBJECTs (platform/darwin/macho-linker.cpp);
    ld_main dispatches here when the first input is Mach-O */
 int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err);

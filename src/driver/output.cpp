@@ -19,6 +19,7 @@
 #include "port/sync.h"
 #include <array>
 #include "driver-internal.h"
+#include "driver/link-time.h"
 #include "port/reserve.h"
 
 namespace driver
@@ -159,20 +160,15 @@ VPRIV void object_state_release()
     port::mutex_unlock(&driver::object_state_lock);
 }
 
-/* lay out driver_object and write it to out */
-
-VPRIV int object_write(const char *cwd, const char *out, int outfd, int errfd,
-                       int macho)
+/* lay out driver_object in object_buffer: its size; 0: an error, reported */
+static size_t object_make(int errfd, int macho)
 {
-    unsigned long long t0 = driver::clock_nanoseconds();
-    port::Perf v0 = port::performance_now();
     size_t n = 0;
     if (macho) {
         n = obj::macho_finish(driver::object);
     } else {
         n = obj::elf_finish(driver::object);
     }
-    int r = 0;
 
     if (!n || driver::object->has_err) {
         const char *selected = nullptr;
@@ -182,19 +178,21 @@ VPRIV int object_write(const char *cwd, const char *out, int outfd, int errfd,
             selected = "cannot lay out the object";
         }
         dprintf(errfd, "vcc: error: %s\n", selected);
-        return 1;
+        return 0;
     }
     if (n > DRIVER_OBJECT_BUFFER_CAPACITY) {
         dprintf(errfd, "vcc: error: object too large\n");
-        return 1;
+        return 0;
     }
     if (macho)
         obj::macho_emit(driver::object, driver::object_buffer);
     else
         obj::elf_emit(driver::object, driver::object_buffer);
-    r = driver::output_write(
-        cwd, out, outfd, reinterpret_cast<const char *>(driver::object_buffer),
-        n, errfd);
+    return n;
+}
+
+static void object_buffer_trim(size_t n)
+{
     if (port::job_region_trim_scratch) {
         size_t page = port::page_size();
         size_t keep = common::align_up_power(port::job_region_keep_bytes, page);
@@ -203,10 +201,40 @@ VPRIV int object_write(const char *cwd, const char *out, int outfd, int errfd,
             port::vaddress_drop(driver::object_buffer + keep, drop);
         }
     }
+}
+
+/* lay out driver_object and write it to out */
+
+VPRIV int object_write(const char *cwd, const char *out, int outfd, int errfd,
+                       int macho)
+{
+    unsigned long long t0 = driver::clock_nanoseconds();
+    port::Perf v0 = port::performance_now();
+    const size_t n = driver::object_make(errfd, macho);
+    if (!n)
+        return 1;
+    const int r = driver::output_write(
+        cwd, out, outfd, reinterpret_cast<const char *>(driver::object_buffer),
+        n, errfd);
+    driver::object_buffer_trim(n);
     port::object_nanoseconds += driver::clock_nanoseconds() - t0;
     port::phase_add(port::Phase::Object, v0);
     driver::object_bytes += n;
     return r;
+}
+
+VPRIV int object_give(driver::LinkTimeJob *job, int errfd)
+{
+    const size_t n = driver::object_make(errfd, 0);
+    if (!n)
+        return 1;
+    job->object = static_cast<uint8_t *>(malloc(n));
+    if (!job->object)
+        common::out_of_memory();
+    memcpy(job->object, driver::object_buffer, n);
+    job->object_size = n;
+    driver::object_buffer_trim(n);
+    return 0;
 }
 
 /* the default object name: the source's basename with .o */

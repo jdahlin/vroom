@@ -952,6 +952,10 @@ class PrebuiltFunctions
     {
         return always_inline;
     }
+    /* only the functions whose symbol has a nonzero byte in `kept` stay */
+    void prune(const common::vector<uint8_t> &kept);
+    /* the source locations (the front end's numbers) that -g reads here, appended */
+    void locations_append(common::vector<uint32_t> *out) const;
     /* s's debug events (NamedBlocks); null: none, count set */
     const uint32_t *debug_events(uint32_t s, uint32_t &count) const;
     vir::Target target() const
@@ -1002,6 +1006,9 @@ class PrebuiltFunctions
     common::Owned<common::vector<uint32_t>> events;
     /* signature_note: the words, and per symbol where its start, plus 1 */
     common::Owned<common::vector<uint32_t>> signatures, signature_starts;
+    /* prune, of labels or events: entries of a symbol, a count of words and `fixed` - 2 more, then the words */
+    static void prune_entries(common::vector<uint32_t> *entries, uint32_t fixed,
+                              const common::vector<uint8_t> &kept);
     /* where s's entry starts in labels, plus 1; 0: none */
     uint32_t label_entry(uint32_t s) const;
 };

@@ -139,6 +139,10 @@ vcc_test_properties(driver-command-lines PROPERTIES LABELS "x86;fast")
 # ... an arm64 Windows program and DLL, assembled and linked in process, and their images read
 vcc_add_test(NAME driver-windows-arm64-image COMMAND ${OUT}/windows-arm64-image-test ${OUT}/windows-arm64-image)
 vcc_test_properties(driver-windows-arm64-image PROPERTIES LABELS "x86;fast")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  vcc_add_test(NAME driver-link-time COMMAND ${OUT}/link-time-test ${OUT}/link-time)
+  vcc_test_properties(driver-link-time PROPERTIES LABELS "x86;arm64;fast")
+endif()
 # ... WebAssembly's link step (driver/link-wasm.cpp): the line vlink gets, and node running what it made
 find_program(VCC_NODE node HINTS "${SRC}/../work/node/bin")
 foreach(width 32 64)

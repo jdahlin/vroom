@@ -137,6 +137,7 @@ struct Object {
     const char *archive; /* it is a member of, or null */
     const uint8_t *file_bytes;
     size_t size;
+    uint64_t ordinal; /* PendingMember::ordinal */
     const ld::ElfSectionHeader *section_headers;
     uint32_t section_header_count;
     const ld::ElfSymbol *symbols;
@@ -279,11 +280,20 @@ struct MergeSection {
 };
 
 /* an archive member or object waiting to be loaded (input-mapping.c) */
+/* the native object made of the unit in the input with this ordinal (link-units.cpp) */
+struct MadeUnit {
+    uint64_t ordinal;
+    uint8_t *object; /* malloc'ed */
+    size_t size;
+};
+
 struct PendingMember {
     const char *path;
     const char *archive; /* it is a member of, or null */
     const uint8_t *file_bytes;
     size_t size;
+    uint64_t
+        ordinal; /* the input's place, and the member's in it (pending_number) */
 };
 using PendingMemberVector = ld::Vector<ld::PendingMember>;
 
@@ -785,6 +795,9 @@ struct Context {
     FILE *out; /* standard output of the link */
     bool
         finished; /* the arguments asked for nothing to link (--version): exit status 0 */
+    bool
+        restarts; /* units were compiled: the link starts again with made_units */
+    common::vector<ld::MadeUnit> *made_units; /* the link's, over its starts */
     ld::DsoState dso;
     ld::Options options;
     ld::DynamicExecutable dyn;
@@ -865,9 +878,7 @@ inline constexpr auto DT_VERDEFNUM = 0x6ffffffdu;
 
 /* ---- process-wide state (defined in the file named) ---- */
 
-extern bool keep_mappings; /* region.c */
-extern int thread_count;   /* thread-pool.c */
-extern bool standalone;    /* thread-pool.c */
+extern int thread_count; /* thread-pool.c */
 extern const common::IndexedTable<uint8_t, 256>
     script_character_classes; /* script-lexer.c */
 
@@ -1167,6 +1178,10 @@ VPRIV void global_symbol_finish_task(void *arg, size_t i);
 VPRIV void start_stop_symbols_define(ld::Context *ctx);
 /* link-run.c */
 VPRIV int link_run(ld::Context *ctx, int argc, char **argv);
+/* link-units.cpp: the units among the resolved objects compiled into made_units; false: none, or an error */
+VPRIV bool units_replace(ld::Context *ctx);
+/* the ordinals of what input `input` added to `pending` from `from` on, and the native objects made of its units */
+VPRIV void pending_number(ld::Context *ctx, uint32_t input, uint32_t from);
 /* relocatable-link.c */
 VPRIV int relocatable_link(ld::Context *ctx);
 /* macho-probe.c */

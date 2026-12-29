@@ -44,6 +44,8 @@ struct BoundaryFiles {
     size_t absent_count;
 };
 
+struct LinkTimeJob;
+
 struct Environment {
     const char
         *cwd; /* relative paths are relative to this (NULL: process cwd) */
@@ -80,6 +82,8 @@ struct Environment {
        of its depfile.  Whether the job's result is that of the command is
        the caller's to tell from the facts */
     cplusplus::PrefixWatch *cxx_prefix_watch;
+    /* the job compiles this unit, at link time, and gives its object there; else null (driver/link-time.h) */
+    driver::LinkTimeJob *link_time;
 };
 
 /* the compile a command line asks for, one job for each input; argv[0] is ignored.  Returns the exit status. */

@@ -894,6 +894,7 @@ VPRIV bool x64_x86_shift_immediate_code(uint32_t code, uint32_t count,
                                         uint32_t *out);
 VPRIV bool x64_x86_operator_is(uint32_t code, const char *is);
 VPRIV uint32_t x64_x86_operator_code(const char *mnemonic);
+VPRIV uint64_t x64_x86_codes_fingerprint();
 VPRIV bool x64_x86_operator_of_floats(uint32_t code);
 using X64X86Shuffle = codegen::X86Shuffle;
 
@@ -1088,6 +1089,10 @@ VPRIV void *codegen_memory_reserve(size_t n);
 VPRIV bool codegen_symbol_is_root(cc::Unit *c, uint32_t s);
 /* psabi-warnings.cpp: -Wpsabi; the number that -Werror made errors */
 VPRIV int codegen_psabi_warn(cc::Unit *c);
+/* unit-emit.cpp: the unit's machine and format on obj; an error of the assembler over its text */
+VPRIV void codegen_object_target_set(cc::Unit *c, obj::ElfObj *obj);
+VPRIV VFORMAT(2, 3) void codegen_assembler_error_report(cc::Unit *c,
+                                                        const char *fmt, ...);
 /* type.c */
 /* what the type predicates read: the unit's type table, from a context (the C front end's) or
    a table alone */

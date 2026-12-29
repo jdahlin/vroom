@@ -114,6 +114,10 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
     ld::gnu_property_drop(ctx);
     ld::parallel_for(ctx->inputs.objects.size(), ld::object_symbols_resolve,
                      ctx);
+    if (ld::units_replace(ctx)) {
+        ctx->restarts = true;
+        return 0;
+    }
     ld::parallel_for(ctx->inputs.objects.size(), ld::duplicate_symbols_check,
                      ctx);
     ld::phase_time_report(ctx, "resolve symbols");

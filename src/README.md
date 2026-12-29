@@ -127,7 +127,7 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   Tests: `test/vir/` (`bad/RULE-name.vir`, `canon/`, `dom/`).
 - `ld/`: the linker `vlink` (`ld.cpp` includes its parts, files by topic
   sharing `ld-internal.h`, as one TU, a split module like `as`; `ld_SRC`,
-  main in `vlink-main.cpp`) and `vobjcopy`/`vnm`;
+  main in `bin/vlink/`) and `vobjcopy`/`vnm`;
   `dso.cpp` reads x86-64 shared objects and GNU input scripts;
   `dynamic-executable.cpp` emits PLT/GOT, versions and default executable layout.
 - `driver/`: `link-darwin.cpp`: `v++ x.cpp -o x` on macOS (compile each

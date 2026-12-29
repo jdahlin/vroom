@@ -17,7 +17,7 @@ namespace driver
 namespace
 {
 
-enum class Applies : uint8_t { Everywhere, Arm64, C };
+enum class Applies : uint8_t { Everywhere, Arm64, C, WithoutLinkUnits };
 
 struct UnimplementedOption {
     std::string_view spelling; /* alone, or with "=value" behind it */
@@ -30,10 +30,13 @@ constexpr const char *no_coverage = "no coverage is recorded";
 constexpr const char *no_profile = "no profile is recorded";
 constexpr const char *profile_unused = "the profile is not used";
 
+/* (-flto is first: link_units_wanted) */
+constexpr size_t link_time_option = 0;
 constexpr auto options = std::to_array<UnimplementedOption>({
     {.spelling = "-flto",
      .off = "-fno-lto",
-     .instead = "nothing is optimized at link time"},
+     .instead = "nothing is optimized at link time",
+     .applies = Applies::WithoutLinkUnits},
     {.spelling = "-fprofile-generate",
      .off = "-fno-profile-generate",
      .instead = no_profile},
@@ -208,6 +211,20 @@ VPRIV void unimplemented_option_note(Job *job, const char *argument)
     }
 }
 
+/* a front end that builds its unit before code is generated, and an object that vlink links as ELF */
+static bool link_units_possible(const Job *job)
+{
+    return (job->cxx || job->rust) && !job->darwin && !job->target_windows &&
+           !job->target_wasm;
+}
+
+VPRIV bool link_units_wanted(const Job *job)
+{
+    static_assert(options[link_time_option].spelling == "-flto");
+    return job->unimplemented_options[link_time_option] &&
+           link_units_possible(job);
+}
+
 VPRIV bool sanitizes_undefined(const Job *job)
 {
     return (job->unimplemented_sanitizers & 1) != 0;
@@ -223,6 +240,8 @@ VPRIV void unimplemented_options_report(const Job *job, pp::Context *p)
             applies = !job->target_x64;
         else if (options[i].applies == Applies::C)
             applies = !job->cxx; /* C++ has no tentative definitions */
+        else if (options[i].applies == Applies::WithoutLinkUnits)
+            applies = !link_units_possible(job);
         if (job->unimplemented_options[i] && applies)
             report(p, job->unimplemented_options[i], options[i].instead);
     }

@@ -1613,6 +1613,15 @@ const char *builtin_name_get(int64_t i)
 {
     return cc::builtin_table[static_cast<size_t>(i)].name;
 }
+uint64_t builtin_names_fingerprint()
+{
+    uint64_t all = common::fnv1a_seed;
+
+    for (const cc::Builtin &row : cc::builtin_table)
+        if (row.name)
+            all = common::hash_fnv1a(row.name, strlen(row.name) + 1, all);
+    return all;
+}
 int builtin_library_kind(int64_t i)
 {
     return cc::builtin_table[static_cast<size_t>(i)].flags >> 1;

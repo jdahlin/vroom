@@ -53,6 +53,7 @@
 #include "suite.h"
 #include "cli.h"
 #include "option.h"
+#include "driver/link-time.h"
 #include "fpu-state.h"
 #include "named-run.h"
 #include "test-list.h"
@@ -1888,6 +1889,7 @@ int main(int argc, char **argv)
     saved_argv = argv;
     /* (as v++: a compile here nests as deep as there, on the pool's threads too) */
     port::stack_limit_raise(16u << 20);
+    ld::units_compile = driver::link_units_compile;
     {
         int exit_code = 0;
         int translated_argc = 0;

@@ -1,0 +1,291 @@
+/*
+ * link-time-test.cpp: programs of objects that v++ -flto made (doc/PLAN-lto.md), linked by vlink in this process, in
+ * the directory it is given, and run: alone, with native objects, from an archive, whatever the number of threads;
+ * and what the link must refuse.
+ */
+#include <array>
+#include <initializer_list>
+#include <stdio.h>
+#include <string.h>
+
+#include "common/vector.h"
+#include "driver/driver.h"
+#include "driver/link-time.h"
+#include "ld/ld.h"
+#include "port/fd.h"
+#include "port/path.h"
+#include "port/process.h"
+#include "port/task.h"
+#include "../common/check.h"
+
+namespace
+{
+
+const char *directory;
+
+FILE *open_here(const char *name, const char *mode)
+{
+    std::array<char, 4096> path{};
+
+    snprintf(path.data(), path.size(), "%s/%s", directory, name);
+    return fopen(path.data(), mode);
+}
+
+void write_bytes(const char *name, const char *bytes, size_t size)
+{
+    FILE *f = open_here(name, "wb");
+
+    if (!f) {
+        CHECK(!"the test's directory can be written");
+        return;
+    }
+    fwrite(bytes, 1, size, f);
+    fclose(f);
+}
+
+using Bytes = common::Owned<common::vector<char>>;
+
+void read_bytes(const char *name, Bytes *out)
+{
+    out->clear();
+    FILE *f = open_here(name, "rb");
+    if (!f)
+        return;
+    std::array<char, 4096> part{};
+    while (size_t n = fread(part.data(), 1, part.size(), f))
+        for (size_t i = 0; i < n; i++)
+            out->push_back(part[i]);
+    fclose(f);
+}
+
+bool same_bytes(const char *a, const char *b)
+{
+    Bytes x, y;
+    read_bytes(a, &x);
+    read_bytes(b, &y);
+    return !x.empty() && x.size() == y.size() && !memcmp(x.data(), y.data(), x.size());
+}
+
+using Words = std::initializer_list<const char *>;
+
+void arguments(common::vector<char *> *argv, const char *program, Words words)
+{
+    argv->push_back(const_cast<char *>(program));
+    for (const char *word : words)
+        argv->push_back(const_cast<char *>(word)); // const_cast: the tools only read their arguments
+    argv->push_back(nullptr);
+}
+
+int compile(Words words)
+{
+    common::Owned<common::vector<char *>> argv;
+    arguments(&argv, "v++", words);
+    driver::Environment environment = {.cwd = directory, .outfd = 1, .errfd = 2};
+    return driver::job_run(static_cast<int>(argv.size()) - 1, argv.data(), &environment);
+}
+
+/* the link's status; what it says goes to the file `messages` */
+int link_here(Words words)
+{
+    common::Owned<common::vector<char *>> argv;
+    arguments(&argv, "vlink", words);
+    const port::Directory here(directory);
+    FILE *messages = open_here("messages", "wb");
+    const int status = ld::ld_main(static_cast<int>(argv.size()) - 1, argv.data(), here.dir(), messages, stdout);
+    fclose(messages);
+    return status;
+}
+
+bool said(const char *text)
+{
+    Bytes messages;
+    read_bytes("messages", &messages);
+    messages.push_back(0);
+    return strstr(messages.data(), text) != nullptr;
+}
+
+/* the program's exit status */
+int run(const char *name)
+{
+    std::array<char, 4096> path{};
+    snprintf(path.data(), path.size(), "%s/%s", directory, name);
+    std::array<char *, 2> argv = {path.data(), nullptr};
+    return port::process_run(path.data(), argv.data());
+}
+
+constexpr const char *start_source = R"(
+#ifdef __x86_64__
+asm(".globl _start\n_start:\n\tcall run\n\tmov %eax, %edi\n\tmov $60, %eax\n\tsyscall\n");
+#else
+asm(".globl _start\n_start:\n\tbl run\n\tmov x8, #93\n\tsvc #0\n");
+#endif
+)";
+
+/* a virtual call, an inline function with a static in both files, a constant table and a weak function */
+constexpr const char *main_source = R"(
+struct Shape { virtual int area() const; int side = 3; };
+struct Square : Shape { int area() const override; };
+extern const int table[4];
+extern int counter;
+int twice(int);
+int plain(int);
+[[gnu::weak]] int replaced() { return 1; }
+inline int count() { static int n; return ++n; }
+int count_there();
+static int hidden(int x) { return x + 1; }
+int visible(int x) { return hidden(x); }
+extern "C" int run()
+{
+    Square s;
+    const Shape *shape = &s;
+    int sum = shape->area() + table[2] + counter; /* 9 + 30 + 5 */
+    sum += twice(4) + plain(2);                   /* 8 + 3 */
+    sum += replaced();                            /* 2 */
+    count();
+    count_there();
+    return sum + count() + visible(0); /* 3 + 1 */
+}
+)";
+constexpr const char *other_source = R"(
+struct Shape { virtual int area() const; int side = 3; };
+struct Square : Shape { int area() const override; };
+int Shape::area() const { return 0; }
+int Square::area() const { return side * side; }
+extern const int table[4];
+const int table[4] = {10, 20, 30, 40};
+int counter = 5;
+static int hidden(int x) { return 2 * x; }
+int twice(int x) { return hidden(x); }
+int replaced() { return 2; }
+inline int count() { static int n; return ++n; }
+int count_there() { return count(); }
+)";
+constexpr const char *plain_source = "int plain(int x) { return x + 1; }\n";
+constexpr int expected = 61;
+
+void sources()
+{
+    write_bytes("start.cpp", start_source, strlen(start_source));
+    write_bytes("main.cpp", main_source, strlen(main_source));
+    write_bytes("other.cpp", other_source, strlen(other_source));
+    write_bytes("plain.cpp", plain_source, strlen(plain_source));
+    CHECK(compile({"-c", "start.cpp", "-o", "start.o"}) == 0);
+    CHECK(compile({"-c", "-O2", "plain.cpp", "-o", "plain.o"}) == 0);
+}
+
+void programs(const char *level)
+{
+    CHECK(compile({"-c", level, "-fno-pic", "-fno-rtti", "-g", "main.cpp", "-o", "main.native.o"}) == 0);
+    CHECK(compile({"-c", level, "-fno-pic", "-fno-rtti", "-g", "other.cpp", "-o", "other.native.o"}) == 0);
+    CHECK(link_here({"start.o", "main.native.o", "other.native.o", "plain.o", "-o", "native"}) == 0);
+    CHECK(run("native") == expected);
+    CHECK(compile({"-c", level, "-fno-pic", "-fno-rtti", "-g", "-flto", "main.cpp", "-o", "main.o"}) == 0);
+    CHECK(compile({"-c", level, "-fno-pic", "-fno-rtti", "-g", "-flto=thin", "other.cpp", "-o", "other.o"}) == 0);
+    /* each file compiled as if at once: one unit alone has nothing to take from another */
+    CHECK(link_here({"start.o", "main.o", "other.native.o", "plain.o", "-o", "mixed"}) == 0);
+    CHECK(run("mixed") == expected);
+    CHECK(link_here({"start.o", "main.native.o", "other.o", "plain.o", "-o", "mixed2"}) == 0);
+    CHECK(run("mixed2") == expected);
+    CHECK(same_bytes("mixed", "native") && same_bytes("mixed2", "native"));
+
+    CHECK(link_here({"start.o", "main.o", "other.o", "plain.o", "-o", "all"}) == 0);
+    CHECK(run("all") == expected);
+    /* the same bytes from any number of threads */
+    port::task_budget_set(1);
+    CHECK(link_here({"start.o", "main.o", "other.o", "plain.o", "-o", "all1"}) == 0);
+    port::task_budget_set(0);
+    CHECK(same_bytes("all", "all1"));
+    /* and -ld -r */
+    CHECK(link_here({"-r", "main.o", "other.o", "-o", "both.o"}) == 0);
+    CHECK(link_here({"start.o", "both.o", "plain.o", "-o", "relinked"}) == 0);
+    CHECK(run("relinked") == expected);
+}
+
+/* an archive of one member, as ar writes it, without an index */
+void archive_write(const char *name, const char *member)
+{
+    Bytes object, archive;
+    read_bytes(member, &object);
+    std::array<char, 80> header{};
+    snprintf(header.data(), header.size(), "!<arch>\n%-16s%-12s%-6s%-6s%-8s%-10u`\n", "m.o/", "0", "0", "0", "644",
+             object.size());
+    for (size_t i = 0; i < 68; i++)
+        archive.push_back(header[i]);
+    for (char byte : object)
+        archive.push_back(byte);
+    if (object.size() & 1)
+        archive.push_back('\n');
+    write_bytes(name, archive.data(), archive.size());
+}
+
+void archives()
+{
+    archive_write("other.a", "other.o");
+    CHECK(link_here({"start.o", "main.o", "plain.o", "other.a", "-o", "archived"}) == 0);
+    CHECK(run("archived") == expected);
+    CHECK(link_here({"start.o", "main.native.o", "plain.o", "other.a", "-o", "archived"}) == 0);
+    CHECK(run("archived") == expected);
+    /* a member that only the made code asks for (memcpy, which no symbol table named) is a unit too */
+    constexpr const char *copy = "struct Big { long at[400]; };\n"
+                                 "void copy(Big *to, const Big *from) { *to = *from; }\n"
+                                 "Big a, b;\n"
+                                 "extern \"C\" int run() { b.at[399] = 7; copy(&a, &b); return (int)a.at[399]; }\n";
+    constexpr const char *memory = "extern \"C\" void *memcpy(void *to, const void *from, unsigned long n)\n"
+                                   "{ for (unsigned long i = 0; i < n; i++)\n"
+                                   "      ((volatile char *)to)[i] = ((const char *)from)[i];\n"
+                                   "  return to; }\n";
+    write_bytes("copy.cpp", copy, strlen(copy));
+    write_bytes("memory.cpp", memory, strlen(memory));
+    CHECK(compile({"-c", "-Os", "-fno-pic", "-flto", "copy.cpp", "-o", "copy.o"}) == 0);
+    CHECK(compile({"-c", "-O1", "-fno-pic", "-flto", "-fno-builtin", "memory.cpp", "-o", "memory.o"}) == 0);
+    archive_write("memory.a", "memory.o");
+    CHECK(link_here({"start.o", "copy.o", "memory.a", "-o", "copied"}) == 0);
+    CHECK(run("copied") == 7);
+}
+
+void refused()
+{
+    CHECK(link_here({"start.o", "main.o", "plain.o", "-o", "none"}) != 0);
+    CHECK(said("undefined symbol: twice(int)") || said("undefined symbol: _Z5twicei"));
+    CHECK(link_here({"start.o", "main.o", "other.o", "other.native.o", "plain.o", "-o", "none"}) != 0);
+    CHECK(said("duplicate symbol"));
+
+    /* the unit's header begins with its magic: behind it the format, then the hash of the compiler's tables */
+    Bytes object;
+    read_bytes("other.o", &object);
+    size_t at = 0;
+    while (at + 4 < object.size() && memcmp(&object[at], "ORUL", 4) != 0)
+        at++;
+    CHECK(at + 200 < object.size());
+    for (size_t offset : {size_t{8}, size_t{150}}) {
+        const char kept = object[at + offset];
+        object[at + offset] = static_cast<char>(kept ^ 0x40);
+        write_bytes("bad.o", object.data(), object.size());
+        object[at + offset] = kept;
+        fflush(stderr);
+        CHECK(link_here({"start.o", "main.o", "bad.o", "plain.o", "-o", "none"}) != 0);
+        CHECK(said(offset == 8 ? "from another version of the compiler" : "a damaged object of -flto"));
+    }
+    /* a program without the compiler */
+    ld::UnitsCompile *const compiler = ld::units_compile;
+    ld::units_compile = nullptr;
+    CHECK(link_here({"start.o", "main.o", "other.o", "plain.o", "-o", "none"}) != 0);
+    CHECK(said("this linker has no compiler"));
+    ld::units_compile = compiler;
+}
+
+} // namespace
+
+int main(int argc, char **argv)
+{
+    CHECK(argc == 2);
+    directory = argv[1];
+    port::path_make_directory(directory); /* (it may be there) */
+    ld::units_compile = driver::link_units_compile;
+    sources();
+    for (const char *level : {"-O0", "-O1", "-O2", "-O3"})
+        programs(level);
+    archives();
+    refused();
+    return check_failures != 0;
+}

@@ -625,7 +625,6 @@ void unimplemented_options()
          "warning: -fsanitize=thread is not implemented yet: nothing is checked"},
         {"-fsanitize=undefined", "-fno-sanitize=undefined,bounds",
          "warning: -fsanitize=undefined is not implemented yet: nothing is checked"},
-        {"-flto=thin", "-fno-lto", "warning: -flto=thin is not implemented yet"},
         {"-fopenmp", "-fno-openmp", "warning: -fopenmp is not implemented yet"},
         {"-ftrapv", "-fwrapv", "warning: -ftrapv is not implemented yet"},
         {"-fprofile-use=x", "-fno-profile-use",
@@ -652,15 +651,15 @@ void unimplemented_options()
                "-fsanitize-trap", "a.c"}) == 0);
     CHECK(contains("messages", "only array bounds are checked"));
 
-    CHECK(run({LINUX, "-c", "-flto", "-Werror", "a.c"}) != 0);
-    CHECK(run({LINUX, "-c", "-flto", "-Werror",
+    CHECK(run({LINUX, "-c", "-fopenmp", "-Werror", "a.c"}) != 0);
+    CHECK(run({LINUX, "-c", "-fopenmp", "-Werror",
                "-Wno-unused-command-line-argument", "a.c"}) == 0);
     /* -Qunused-arguments is clang's way to have none of them, errors neither */
     for (const char *error : {"-Wall", "-Werror", "-Werror=unused-command-line-argument"}) {
-        CHECK(run({LINUX, "-c", error, "-Qunused-arguments", "-flto", "-fsanitize=address,bounds", "a.c"}) == 0);
+        CHECK(run({LINUX, "-c", error, "-Qunused-arguments", "-fopenmp", "-fsanitize=address,bounds", "a.c"}) == 0);
         CHECK(!contains("messages", "warning"));
     }
-    CHECK(run({LINUX, "-c", "-Werror=unused-command-line-argument", "-flto", "a.c"}) != 0);
+    CHECK(run({LINUX, "-c", "-Werror=unused-command-line-argument", "-fopenmp", "a.c"}) != 0);
     /* C++ has no tentative definitions */
     CHECK(run({LINUX, "-c", "-Werror", "-fcommon", "a.c"}) != 0);
     CHECK(run({LINUX, "-x", "c++", "-c", "-Werror", "-fcommon", "a.c"}) == 0);

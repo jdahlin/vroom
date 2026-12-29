@@ -1,11 +1,14 @@
-/* main() of the standalone tools (VLD_MAIN): vlink, vobjcopy, vnm by argv[0]. */
+/* main() of the linker's tools: vlink, vobjcopy, vnm by argv[0].  It has the compiler too, for the objects of
+   v++ -flto (doc/PLAN-lto.md). */
 
 #include "port/fd.h"
 #include "ld/options-help.h"
 #include "common/cmdlib.h"
-#include "ld-internal.h"
-
-#ifdef VLD_MAIN
+#include "driver/link-time.h"
+#include "ld/ld.h"
+#include "port/resources.h"
+#include <stdlib.h>
+#include <string.h>
 
 int main(int argc, char **argv)
 {
@@ -32,6 +35,8 @@ int main(int argc, char **argv)
     if (strstr(b, "nm") && !strstr(b, "link"))
         return ld::nm_main(argc, argv, port::CURRENT_DIR, stdout, stderr);
     ld::standalone = true;
+    ld::units_compile = driver::link_units_compile;
+    port::stack_limit_raise(16u << 20); /* (as v++: compiles recurse) */
     /* VLD_REPEAT=N: link N times in one process (for profilers) */
     const char *rep = getenv("VLD_REPEAT");
     for (int i = rep ? atoi(rep) : 1; i > 1; i--)
@@ -40,4 +45,3 @@ int main(int argc, char **argv)
     ld::keep_mappings = true;
     return ld::ld_main(argc, argv, port::CURRENT_DIR, stderr);
 }
-#endif

@@ -2402,6 +2402,65 @@ const uint32_t *PrebuiltFunctions::debug_events(uint32_t s,
     return nullptr;
 }
 
+void PrebuiltFunctions::prune_entries(common::vector<uint32_t> *entries,
+                                      uint32_t fixed,
+                                      const common::vector<uint8_t> &kept)
+{
+    uint32_t to = 0;
+    for (uint32_t i = 0; i < entries->size();) {
+        const uint32_t words = fixed + (*entries)[i + 1];
+        if (kept[(*entries)[i]]) {
+            memmove(&(*entries)[to], &(*entries)[i], words * sizeof(uint32_t));
+            to += words;
+        }
+        i += words;
+    }
+    entries->resize(to);
+}
+
+void PrebuiltFunctions::prune(const common::vector<uint8_t> &kept)
+{
+    common::Owned<common::vector<uint8_t>> kept_functions;
+    kept_functions.resize(unit.functions.size());
+    for (uint32_t s = 0; s < by_symbol.size(); s++)
+        if (by_symbol[s] && kept[s])
+            kept_functions[by_symbol[s] - 1] = 1;
+    /* the new places, plus 1 */
+    common::Owned<common::vector<uint32_t>> places;
+    places.resize(kept_functions.size());
+    uint32_t to = 0;
+    for (uint32_t i = 0; i < kept_functions.size(); i++) {
+        if (!kept_functions[i])
+            continue;
+        inline_costs[to] = inline_costs[i];
+        optimized_costs[to] = optimized_costs[i];
+        returns_twice[to] = returns_twice[i];
+        places[i] = ++to;
+    }
+    inline_costs.resize(to);
+    optimized_costs.resize(to);
+    returns_twice.resize(to);
+    for (uint32_t &function : by_symbol)
+        if (function)
+            function = places[function - 1];
+    vir::unit_functions_keep(&unit, kept_functions);
+    prune_entries(&labels, 3, kept);
+    prune_entries(&events, 2, kept);
+}
+
+void PrebuiltFunctions::locations_append(common::vector<uint32_t> *out) const
+{
+    for (const vir::Function &f : unit.functions)
+        for (uint32_t i = 0; i < f.location_count; i++)
+            out->push_back(f.locations[i].source_location);
+    for (uint32_t i = 0; i < events.size(); i += 2 + events[i + 1])
+        for (uint32_t k = 0; k < events[i + 1]; k++) {
+            const uint32_t event = events[i + 2 + k];
+            if (event >> 28 == debug_event::Position)
+                out->push_back(event & 0xfffffffU);
+        }
+}
+
 void PrebuiltFunctions::add(uint32_t s, const vir::Function *f,
                             const NamedBlocks &named)
 {

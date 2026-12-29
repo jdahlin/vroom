@@ -5,6 +5,7 @@ One directory per program's `main`.
 | Path | What |
 |---|---|
 | [v++/](v++/) | the compiler driver |
+| [vlink/](vlink/) | the linker alone, with the compiler for objects of `-flto`; also `vobjcopy` and `vnm` |
 | [vasm/](vasm/) | the assembler alone |
 | [vbuild/](vbuild/) | drop-in `ninja` ([PLAN-build](../../doc/PLAN-build.md)) |
 | [vtest/](vtest/) | the test runner ([TESTING](../../doc/TESTING.md)) |

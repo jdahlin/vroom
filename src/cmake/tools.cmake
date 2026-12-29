@@ -81,7 +81,10 @@ vcc_objects(viralloc_main SOURCES bin/viralloc/viralloc.cpp)
 vcc_objects(synthetic_target SOURCES vir/synthetic-target.cpp)
 vcc_tool(viralloc HOST_LIBS OBJECTS viralloc_main vira synthetic_target lib mod_vir
   LINK_FLAGS ${vcc_ldflags})
-vcc_tool(vlink OBJECTS ${VLINK_LD} lib ld_files)
+# (with the compiler, for the objects of v++ -flto)
+vcc_objects(vlink_main SOURCES bin/vlink/vlink.cpp)
+vcc_tool(vlink HOST_LIBS OBJECTS vlink_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${LD_LIB} ld_files
+  LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
 if(NOT MSVC)
   add_custom_command(TARGET vlink POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E create_symlink vlink "${OUT}/vobjcopy"
@@ -126,6 +129,13 @@ vcc_tool(command-lines-test HOST_LIBS OBJECTS command_lines_test_main lex lib ${
 vcc_objects(windows_arm64_image_test_main SOURCES test/driver/windows-arm64-image-test.cpp)
 vcc_tool(windows-arm64-image-test HOST_LIBS OBJECTS windows_arm64_image_test_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
   ${LD_LIB} ld_files LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
+# link-time-test: programs of -flto's objects, linked by vlink and run
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  vcc_objects(link_time_test_main SOURCES test/driver/link-time-test.cpp)
+  vcc_tool(link-time-test HOST_LIBS OBJECTS link_time_test_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
+    ${LD_LIB} ld_files LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
+  set(link_time_test_dep link-time-test)
+endif()
 # sema2-model-test: sema2's storage checks that only a failing program reaches
 vcc_objects(sema2_model_test_main SOURCES test/cxx/sema2-model-test.cpp FLAGS -fno-rtti)
 vcc_tool(sema2-model-test HOST_LIBS OBJECTS sema2_model_test_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}

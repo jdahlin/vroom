@@ -1356,6 +1356,8 @@ struct Unit {
 };
 void unit_init(vir::Unit *u);
 void unit_free(vir::Unit *u);
+/* only the functions with a nonzero byte in `kept` stay, in their order */
+void unit_functions_keep(vir::Unit *u, const common::vector<uint8_t> &kept);
 void function_save(vir::Unit *u, const vir::Function *f,
                    uint32_t sym); /* appends a malloc'ed copy */
 void function_load(

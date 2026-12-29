@@ -26,17 +26,27 @@ int ld_main(int argc, char **argv, port::Dir dirfd, FILE *err, FILE *out)
 
         port::task_mutex_lock(
             &ld::link_lock); /* (a second link waits off the CPU budget) */
-        ld::Context *ctx = ld::context_create(error_stream, dirfd);
-        if (ctx && out)
-            ctx->out = out;
-        if (ctx) {
+        common::vector<ld::MadeUnit> made_units{};
+        bool again = true;
+        while (again) {
+            again = false;
+            ld::Context *ctx = ld::context_create(error_stream, dirfd);
+            if (!ctx) {
+                fprintf(error_stream, "vld: error: out of memory\n");
+                rc = 1;
+                break;
+            }
+            if (out)
+                ctx->out = out;
+            ctx->made_units = &made_units;
             rc = ld::link_run(ctx, argc, argv);
+            again = ctx->restarts && !rc;
             ld::context_destroy(ctx);
-        } else {
-            fprintf(error_stream, "vld: error: out of memory\n");
-            rc = 1;
+            ld::regions_free();
         }
-        ld::regions_free();
+        for (const ld::MadeUnit &made : made_units)
+            free(made.object);
+        made_units.release();
         port::mutex_unlock(&ld::link_lock);
     }
     return rc;

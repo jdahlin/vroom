@@ -779,6 +779,9 @@ struct
         *obj; /* emit == 2: the object (reset first; the caller finishes it) */
     struct as::Context
         *as; /* emit == 2: the assembler bound to obj (one per thread) */
+    /* -flto: the object holds the unit in place of its code, and these words, each with its NUL, for the link
+       to compile it by (codegen/link-unit.h); null: code */
+    const common::Buffer *link_command;
 };
 
 void builtin_disable(uint64_t *bits, const char *name);

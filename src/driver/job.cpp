@@ -306,7 +306,7 @@ static void job_pp_options_finish(driver::Job *job,
         job->pp_options.main_len = 0;
         job->pp_options.absent = &job->absent;
     }
-    if (job->rust) {
+    if (job->rust || env->link_time) {
         /* (it only reports the code generator's diagnostics) */
         job->pp_options.predef = "";
         job->pp_options.main_src = "";
@@ -734,9 +734,17 @@ static void job_compile(driver::Job *job, pp::Context *p,
         unsigned long long t1 = driver::clock_nanoseconds();
         port::Perf v1 = port::performance_now();
 
-        driver::unimplemented_options_report(job, p);
-        driver::warn_of_unchecked_bounds(job, p);
-        if (job->rust)
+        if (!env->link_time) {
+            driver::unimplemented_options_report(job, p);
+            driver::warn_of_unchecked_bounds(job, p);
+            if (job->emit_assembly == 2 && driver::link_units_wanted(job)) {
+                driver::link_command_make(job, env, &job->link_command);
+                co.link_command = &job->link_command;
+            }
+        }
+        if (env->link_time)
+            job->status = driver::job_compile_link_unit(job, p, env, &co);
+        else if (job->rust)
             job->status = driver::job_compile_rust(job, p, env, co);
         else if (job->cxx)
             job->status = driver::job_compile_cplusplus(job, p, env, &co);
@@ -775,7 +783,9 @@ static void job_compile(driver::Job *job, pp::Context *p,
         free(wasm_object);
         wasm_object = nullptr;
         wasm_object_size = 0;
-    } else if (!job->status && job->emit_assembly == 2)
+    } else if (!job->status && env->link_time)
+        job->status = driver::object_give(env->link_time, job->errfd);
+    else if (!job->status && job->emit_assembly == 2)
         job->status = driver::object_write(env->cwd, job->output_file,
                                            env->outfd, job->errfd, job->darwin);
     if (!job->status && job->depfile &&
@@ -1112,7 +1122,9 @@ static bool job_resolve_mode_and_outputs(driver::Job *job,
         job->status = 1;
         return false;
     }
-    if (driver::input_read(job, env))
+    if (env->link_time)
+        driver::link_time_job_set(job);
+    else if (driver::input_read(job, env))
         return false;
     if (job->pch_build && !job->output_file) {
         if (snprintf(job->object_name_buffer, sizeof job->object_name_buffer,
@@ -1158,10 +1170,12 @@ static bool job_prepare_preprocessor(driver::Job *job,
                                      const driver::Environment *env, int argc,
                                      char **argv)
 {
-    driver::depfile_names(job);
+    if (!env->link_time)
+        driver::depfile_names(job);
     driver::job_defaults(job);
     job->pch_cwd = env->cwd;
-    driver::pch_implicit(job);
+    if (!env->link_time)
+        driver::pch_implicit(job);
     if (job->pch_path && !job->pch_ignore && driver::pch_use(job)) {
         job->status = 1;
         return false;
@@ -1209,6 +1223,7 @@ static void job_cleanup(driver::Job *job)
     job->warning_arguments = nullptr;
     job->cxx_arguments = nullptr;
     common::buffer_release(&job->predefines);
+    common::buffer_release(&job->link_command);
     common::buffer_release(&job->command_line_defines);
     common::buffer_release(&job->include_text);
     common::buffer_release(&job->include_macros_text);

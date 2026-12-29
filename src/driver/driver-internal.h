@@ -101,6 +101,7 @@ struct Job {
         include_later; /* the others (clang warns when one of them has such a file) */
     common::Buffer predefines, command_line_defines, include_text,
         include_macros_text;
+    common::Buffer link_command; /* cc::Options::link_command */
     /* no --target: the host's own userland (Darwin on a Mac, glibc aarch64 or x86-64 on Linux) */
     int darwin;
     int target_x64; /* the x86-64 CPU: x86_64-linux-gnu, or Windows x64 (with target_windows) */
@@ -311,6 +312,19 @@ VPRIV bool option_value_follows(const char *a);
 VPRIV int optimization_level(const char *s);
 VPRIV void unimplemented_option_note(driver::Job *job, const char *argument);
 VPRIV void unimplemented_options_report(const driver::Job *job, pp::Context *p);
+/* -flto, of a job whose object can hold its unit */
+VPRIV bool link_units_wanted(const driver::Job *job);
+/* link-time.cpp: cc::Options::link_command of the job; and a job at link time: its options without the files they
+   name, and its compile */
+VPRIV void link_command_make(const driver::Job *job,
+                             const driver::Environment *env,
+                             common::Buffer *out);
+VPRIV void link_time_job_set(driver::Job *job);
+VPRIV int job_compile_link_unit(const driver::Job *job, pp::Context *p,
+                                const driver::Environment *env,
+                                const cc::Options *co);
+/* output.cpp: the job's object, laid out, to the link */
+VPRIV int object_give(driver::LinkTimeJob *job, int errfd);
 VPRIV bool unimplemented_link_option_report(int argc, char **argv, int errfd,
                                             const char *option,
                                             const char *instead);

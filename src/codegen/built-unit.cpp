@@ -5,6 +5,7 @@
  */
 #include "codegen-internal.h"
 #include "codegen/gen.h"
+#include "codegen/link-unit.h"
 #include "common/record-stream.h"
 #include "frontend/c/ast-builder.h"
 
@@ -13,6 +14,8 @@ namespace codegen
 
 int codegen_built_unit_emit(cc::Unit *c)
 {
+    if (c->o->link_command)
+        return link_unit_emit(c);
     if (setjmp(c->bail))
         return c->errors + 1;
     if (c->o->emit && !c->errors)

@@ -121,6 +121,8 @@ int64_t builtin_unchecked(int64_t i);
 int64_t builtin_checked_simplify(int64_t bi, int na, bool osz_const,
                                  uint64_t osz, bool len_const, uint64_t len);
 const char *builtin_name_get(int64_t i);
+/* of all their names, in order: an id in an object means the same to a compiler with the same */
+uint64_t builtin_names_fingerprint();
 const char *builtin_library_signature(const char *name, int *clang_enc);
 uint32_t symbol_global_find(cc::Unit *unit, const char *s);
 

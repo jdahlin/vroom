@@ -543,7 +543,7 @@ VPRIV bool codegen_symbol_is_root(cc::Unit *c, uint32_t s)
 }
 
 VFORMAT(2, 3)
-static void codegen_assembler_error_report(cc::Unit *c, const char *fmt, ...)
+VPRIV void codegen_assembler_error_report(cc::Unit *c, const char *fmt, ...)
 {
     va_list ap;
 
@@ -553,7 +553,7 @@ static void codegen_assembler_error_report(cc::Unit *c, const char *fmt, ...)
 }
 
 /* the object's machine and format: x86-64 COFF for Windows (PLAN-win64.md WIN5), Mach-O, else ELF */
-static void codegen_object_target_set(cc::Unit *c, obj::ElfObj *obj)
+VPRIV void codegen_object_target_set(cc::Unit *c, obj::ElfObj *obj)
 {
     obj::elf_set_machine(obj,
                          CODEGEN_IS_X64(c) ? obj::EmX8664 : obj::EmAarch64);
