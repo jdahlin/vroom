@@ -69,8 +69,7 @@ flags (`-O3`), by a `v++` of 28 December and by clang 23.  Counted in the disass
   regular expressions and garbage collection, loses 33% of its dispatch slots to the front end of the
   processor and 29% to the back end (Zen 5).  The code has shrunk since, so this is an upper bound.
 
-**Not known:** how V8 as a whole compares with clang's in time (there is no clang build), and
-whether these four files stand for the rest.  CA0 answers both.
+How V8 as a whole compares with clang's in time is in CA0.
 
 ## Rules while this plan runs
 
@@ -87,7 +86,7 @@ The targets are proposals, set from the table above; CA0's measurements may move
 
 | Step | What | Done when | Status |
 |---|---|---|---|
-| CA0 | Measure large programs | the numbers are a `vtest` suite with limits that only go down | suite done; `d8` comparison open |
+| CA0 | Measure large programs | the numbers are a `vtest` suite with limits that only go down | done |
 | CA1 | Conditions stay conditions | zero extensions that are only tested: under 100 (1,148) | done: 110 in ten files, from 2,956 |
 | CA2 | Cold code | calls of `__libcpp_verbose_abort` at most 1.5 times clang's (10.8) | done: 1.04 over ten files |
 | CA3 | The allocator's costs | frame accesses and moves at most 1.5 times clang's (2.9 and 2.0) | not reached: 1.95 and 1.51 |
@@ -123,8 +122,33 @@ Over CA1 to CA3: at most 1.25 times clang's instructions in the four files (1.62
   The optimizer's cost more than doubled in the week the passes were added, all of it above `-O0`.  A quarter is
   `canon`, which every pass that changes something is followed by; the rest is spread over analyses that each
   pass makes again (CA5).
-- One comparison of `d8` built through the port by `v++` and by clang, on a script that stays
-  in C++ (`--jitless`), with cycles, instructions and front-end stalls.
+- **`d8` by `v++` against `d8` by clang 23**, 29 December, the same sources and flags, `--single-threaded --jitless`,
+  user mode, in millions (cycles are noisy, the machine is shared):
+
+  | script | instructions, morning | now | clang | cycles, now | clang |
+  |---|---:|---:|---:|---:|---:|
+  | parsing | 1,193 | 1,165 | 1,006 | 310 | 266 |
+  | garbage collection | 8,372 | 8,371 | 7,549 | 1,934 | 1,806 |
+  | JSON | 4,548 | 4,118 | 3,291 | 907 | 799 |
+  | runtime functions | 5,752 | 5,261 | 4,700 | 1,138 | 1,129 |
+  | Ignition | 1,355 | 1,354 | 1,350 | 178 | 176 |
+
+  JSON was 43% behind in cycles and is 13%; its misses in the instruction cache went from 16.3 to 8.1 million (clang
+  4.3).  `.text` is 47.6 MB (49.7 in the morning), clang's 34.5, or 28.7 with `--icf=all`.
+- **What the comparison found**, each one rule for all programs and none a new pass:
+  - a closure passed as an `i64` piece was not inlined where the callee has a pointer;
+  - the members of an explicitly instantiated template were taken for replaceable, and never inlined;
+  - a switch counted as one instruction for the inliner, whatever its cases;
+  - `-fstack-protector` guarded 76,614 functions where clang guards 2,312.  Fixed after the numbers above, which do
+    not have it yet.
+- **Looked at and left**:
+  - tables of addresses in `switch-values` (it makes tables of integers only): clang has them in 128 of V8's functions,
+    most of which name something for a message.  They would need a VIR instruction of their own;
+  - the large switches of Maglev's graph processors: their cases are calls of different instantiations, not equal
+    blocks, so `merge-blocks` has nothing to merge.  Most of each case was the check of the canary;
+  - an epilogue behind a last tail call that nothing reaches: 606 functions.
+- **Open**: `vlink --icf` for ELF (TODO.md), 5.8 MB of clang's `.text` and no difference in its speed; and jump tables,
+  5,301 in `d8` before the switch's cost was counted, 2,854 in clang's.
 
 ### CA1: conditions stay conditions
 
