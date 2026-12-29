@@ -1,0 +1,9 @@
+quad-patterns.rs:6:9: error: lower range bound must be less than or equal to upper [E0030]
+    6 |         1.1..=1.0 => {}
+      |         ^
+quad-patterns.rs:7:9: error: lower range bound must be less than upper [E0579]
+    7 |         0.1..0.1 => {}
+      |         ^
+quad-patterns.rs:8:9: error: lower range bound must be less than or equal to upper [E0030]
+    8 |         1.00000000000000000000001..=1.0 => {}
+      |         ^

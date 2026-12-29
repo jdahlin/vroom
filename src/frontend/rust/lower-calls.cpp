@@ -191,6 +191,8 @@ bool FunctionLowering::copy_known(Type *t, const Value *arguments)
 
 Value FunctionLowering::square_root(const Type *t, Value v)
 {
+    if (t->is_quad())
+        return call_prelude("__quad_root", &v);
     if (!t->is_half())
         return b.square_root(v);
     return half_of_float(b.square_root(single_of_half(v)), Scalar::F32);
@@ -892,6 +894,8 @@ Value FunctionLowering::absolute(Type *t, Value x)
     }
     if (t->is_half())
         return combine(Binary::And, x, b.integer(x.type, INT16_MAX));
+    if (t->is_quad())
+        return quad_with_sign(Binary::And, x);
     const Value at = spill(t, x);
     const Value bits = load_scalar(s, at);
     store_scalar(s, at, combine(Binary::And, bits, b.integer(bits.type, mask)));
@@ -1100,14 +1104,11 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
     const SignatureTypes signature_types = program.signature_of(definition);
     switch (definition->function->intrinsic) {
     case Intrinsic::WrappingAdd:
-        return integer_arithmetic(Binary::Add, t, arguments[0], arguments[1],
-                                  nullptr);
+        return lane_binary(Binary::Add, t, arguments[0], arguments[1]);
     case Intrinsic::WrappingSubtract:
-        return integer_arithmetic(Binary::Sub, t, arguments[0], arguments[1],
-                                  nullptr);
+        return lane_binary(Binary::Sub, t, arguments[0], arguments[1]);
     case Intrinsic::WrappingMultiply:
-        return integer_arithmetic(Binary::Mul, t, arguments[0], arguments[1],
-                                  nullptr);
+        return lane_binary(Binary::Mul, t, arguments[0], arguments[1]);
     case Intrinsic::AddOverflows:
         return overflowing(Binary::Add, definition, arguments, into);
     case Intrinsic::SubtractOverflows:
@@ -1156,11 +1157,9 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
             return size_constant(0);
         return size_constant(t->adt->variants.count);
     case Intrinsic::Divide:
-        return integer_arithmetic(Binary::Div, t, arguments[0], arguments[1],
-                                  nullptr);
+        return lane_binary(Binary::Div, t, arguments[0], arguments[1]);
     case Intrinsic::Remainder:
-        return integer_arithmetic(Binary::Rem, t, arguments[0], arguments[1],
-                                  nullptr);
+        return lane_binary(Binary::Rem, t, arguments[0], arguments[1]);
     case Intrinsic::ShiftLeft:
         return shift(Operator::ShiftLeft, t, arguments[0], arguments[1],
                      signature_types.parameters[1]);
@@ -1199,6 +1198,12 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
     case Intrinsic::SquareRoot:
         return square_root(program.signature_of(definition).result,
                            arguments[0]);
+    case Intrinsic::OfQuad:
+        return call_prelude(
+            quad_function({unit.text_of(definition->function->name),
+                           static_cast<size_t>(
+                               unit.length_of(definition->function->name))}),
+            arguments, into);
     case Intrinsic::FieldOffset:
         return b.integer(vir::Type::I64,
                          static_cast<int64_t>(program.offset_of_field(*t)));

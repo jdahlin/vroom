@@ -78,6 +78,8 @@ TypeTable::TypeTable(Unit &crate_unit, Program &crate_program)
     name_type("char", character);
     name_type("str", str);
     name_type("f16", f16);
+    f128 = make({.kind = Type::Kind::Float, .bits = Type::wide_bits});
+    name_type("f128", f128);
     name_type("f32", f32);
     name_type("f64", f64);
 }
@@ -929,6 +931,8 @@ void TypeTable::spell(Type *t, OwnedArray<char> &out)
     case Type::Kind::Float:
         if (t->is_half())
             write(out, "f16");
+        else if (t->is_quad())
+            write(out, "f128");
         else if (t->bits == 32)
             write(out, "f32");
         else

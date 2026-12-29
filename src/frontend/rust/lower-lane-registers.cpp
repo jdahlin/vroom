@@ -237,7 +237,7 @@ bool FunctionLowering::works_in_registers(const LaneIntrinsic &row,
     }
     const Lanes to = lanes_of(signature.result, {});
     /* (a lane of 16 bytes is no register's) */
-    if (!to.count || to.element->is_wide() ||
+    if (!to.count || to.element->is_wide() || to.element->is_quad() ||
         (to.element->is_half() && row.does != OnLanes::Splat))
         return false;
     X64LaneOperations has = lane_registers();
@@ -248,7 +248,7 @@ bool FunctionLowering::works_in_registers(const LaneIntrinsic &row,
     const Lanes from = lanes_of(signature.parameters[0], {});
     if (!from.count || from.count != to.count ||
         !is_arithmetic(*from.element) || from.element->is_half() ||
-        from.element->is_wide())
+        from.element->is_wide() || from.element->is_quad())
         return false;
     const Scalar s = scalar_of(*from.element);
     const LaneOperand x =

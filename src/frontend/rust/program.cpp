@@ -283,6 +283,15 @@ Function *Program::prelude_function(const char *name) const
     return f;
 }
 
+/* t is written at `at`: an f16 or an f128 is for who asks for it */
+void Program::require_type(const Type &t, const Module &in, Location at)
+{
+    if (t.is_half())
+        unit.require_feature(in, at, "f16", "the type `f16` is unstable");
+    if (t.is_quad())
+        unit.require_feature(in, at, "f128", "the type `f128` is unstable");
+}
+
 /* ---- the types syntax means ---- */
 
 /* A<Item = B> is for the bounds that a trait makes */
@@ -678,9 +687,8 @@ Type *Program::type_of_path(const Path &path, uint32_t segments,
             if (!t && r.next <= 1 && !path.is_global) {
                 next = 1;
                 t = types.named(path.segments[0].name);
-                if (t && t->is_half() && in.module)
-                    unit.require_feature(*in.module, path.segments[0].at, "f16",
-                                         "the type `f16` is unstable");
+                if (t && in.module)
+                    require_type(*t, *in.module, path.segments[0].at);
                 if (t)
                     refuse_arguments(path.segments[0]);
             }

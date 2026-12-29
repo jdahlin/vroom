@@ -21,6 +21,7 @@ enum class Intrinsic : uint8_t {
     LeadingZeros,
     TrailingZeros,
     SquareRoot,
+    OfQuad, /* one of an f128 that the prelude has: quad_function */
     SizeOf,
     AlignOf,
     Length,      /* a slice's or str's */
@@ -174,6 +175,10 @@ struct LaneIntrinsic {
 
 /* null: none that is known */
 const LaneIntrinsic *lanes_named(std::string_view name);
+
+/* the prelude's function that does what an intrinsic of an f128 is asked for;
+   null: it has none */
+const char *quad_function(std::string_view intrinsic);
 
 } // namespace rust
 #endif

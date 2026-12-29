@@ -1,0 +1,15 @@
+quad-floats.rs:2:11: error: the type `f128` is unstable [E0658]
+    2 | fn sum(x: f128) -> f128 {
+      |           ^
+quad-floats.rs:2:20: error: the type `f128` is unstable [E0658]
+    2 | fn sum(x: f128) -> f128 {
+      |                    ^
+quad-floats.rs:3:9: error: the type `f128` is unstable [E0658]
+    3 |     x + 1.0f128
+      |         ^
+quad-floats.rs:7:13: error: the type `f16` is unstable [E0658]
+    7 |     let _ = 1f16;
+      |             ^
+quad-floats.rs:8:18: error: mismatched types: expected `f64`, found `f128` [E0308]
+    8 |     let _: f64 = sum(1.0);
+      |                  ^

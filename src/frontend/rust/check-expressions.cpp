@@ -1587,6 +1587,8 @@ Type *Checker::check_kind(Expression *e, Type *expected)
             t = types.named(e->suffix);
         else if (expected && TypeTable::known(expected)->is(Type::Kind::Float))
             t = TypeTable::known(expected);
+        if (e->suffix && t && environment.module)
+            program.require_type(*t, *environment.module, e->at);
         if (t && t->is_number() && !t->is_integral())
             return t;
         refuse_suffix(*e, "float", "float", "f");

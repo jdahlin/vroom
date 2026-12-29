@@ -734,6 +734,8 @@ bool is_nan(Bits bits, uint32_t width)
         infinity = 0x7f800000;
     if (width == 16)
         infinity = 0x7c00;
+    if (width == Type::wide_bits)
+        infinity = Bits{0x7fff} << 112;
     const Bits sign = Bits{1} << (width - 1);
     return (bits & ~sign) > infinity;
 }
@@ -769,6 +771,7 @@ Pattern *CrateLowering::pattern_in(Type *t, uint64_t at,
         value->type = t;
         value->single = std::bit_cast<float>(static_cast<uint32_t>(bits));
         value->floating = double{value->single};
+        value->value = bits;
         if (t->is_half())
             value->floating = of_half(static_cast<uint16_t>(bits));
         else if (t->bits != 32)

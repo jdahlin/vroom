@@ -602,6 +602,7 @@ struct NewerSource {
     bool needs_library = false;
 };
 List<const NewerSource> newer_sources(bool of_alloc);
+std::string_view quad_source();
 using StandardSource = std::array<std::string_view, 4>;
 StandardSource standard_source(bool has_files, bool is_newer);
 std::string_view testing_source(); /* what runs the tests of --test */

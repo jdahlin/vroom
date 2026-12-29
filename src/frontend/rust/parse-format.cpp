@@ -354,7 +354,7 @@ static bool is_written_as(const Unit &unit, const Expression *e,
     }
     if (e->kind != Expression::Kind::Integer || e->offset ||
         unit.is_named(e->suffix, "f32") || unit.is_named(e->suffix, "f64") ||
-        unit.is_named(e->suffix, "f16"))
+        unit.is_named(e->suffix, "f16") || unit.is_named(e->suffix, "f128"))
         return false;
     append_number(out, e->value);
     return true;

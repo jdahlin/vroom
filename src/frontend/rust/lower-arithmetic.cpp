@@ -85,7 +85,7 @@ void FunctionLowering::panic_unless(Value condition, const char *function,
 
 Value FunctionLowering::number(Type *t, Bits bits)
 {
-    if (t->is_wide())
+    if (t->is_wide() || t->is_quad())
         return wide_number(bits);
     return b.integer(scalar_type(scalar_of(*t)), static_cast<int64_t>(bits));
 }
@@ -94,6 +94,8 @@ Value FunctionLowering::compare_numbers(Compare how, Type *t, Value x, Value y)
 {
     if (t->is_wide())
         return wide_compare(how, t, x, y);
+    if (t->is_quad())
+        return quad_compare(how, x, y);
     if (t->is_half())
         return b.compare(how, single_of_half(x), single_of_half(y), true);
     return b.compare(how, x, y, t->is_signed);
@@ -113,6 +115,8 @@ Value FunctionLowering::half_of_float(Value v, Scalar s)
 
 Value FunctionLowering::negate_float(const Type *t, Value v)
 {
+    if (t->is_quad())
+        return quad_with_sign(Binary::Xor, v);
     if (!t->is_half())
         return b.negate(v);
     constexpr int64_t sign = 0x8000;
@@ -123,8 +127,10 @@ Value FunctionLowering::negate_float(const Type *t, Value v)
    float to an integer */
 Value FunctionLowering::convert_number(Value v, Type *from, Type *to)
 {
-    if (from == to && from->is_half())
+    if (from == to && (from->is_half() || from->is_quad()))
         return v;
+    if (from->is_quad() || to->is_quad())
+        return quad_convert(v, from, to);
     if (from->is_half())
         return convert_number(single_of_half(v), types.f32, to);
     /* (an integer that an f64 has not is no f16 either) */
@@ -248,6 +254,10 @@ Value FunctionLowering::arithmetic(Operator op, Type *t, Value x, Value y,
     if (op == Operator::Divide || op == Operator::Remainder) {
         if (!is_float)
             return divide(op, t, x, y);
+        if (t->is_quad() && op == Operator::Divide)
+            return quad_arithmetic(Binary::Div, x, y);
+        if (t->is_quad())
+            return quad_arithmetic(Binary::Rem, x, y);
         if (op == Operator::Divide)
             return b.binary(Binary::Div, x, y, true, false);
         Scalar s = scalar_of(*t);
@@ -277,6 +287,8 @@ Value FunctionLowering::arithmetic(Operator op, Type *t, Value x, Value y,
     default:
         break;
     }
+    if (t->is_quad())
+        return quad_arithmetic(how, x, y);
     if (is_float)
         return b.binary(how, x, y, true, false);
     if (!checks_overflow)
@@ -293,6 +305,8 @@ Value FunctionLowering::float_to_integer(Value v, Type *from, Type *to)
 {
     if (from->is_half())
         return float_to_integer(single_of_half(v), types.f32, to);
+    if (from->is_quad())
+        return quad_convert(v, from, to);
     vir::Type floating = scalar_type(scalar_of(*from));
     double past = 1; /* the first power of two that is too large */
     uint32_t bits = to->bits;

@@ -386,6 +386,11 @@ struct Type {
     {
         return kind == Kind::Integer && bits == wide_bits;
     }
+    /* an f128, which is in memory as well (lower-quads.cpp) */
+    bool is_quad() const
+    {
+        return kind == Kind::Float && bits == wide_bits;
+    }
     bool is_integral() const
     {
         return kind == Kind::Integer ||
@@ -405,7 +410,7 @@ class TypeTable
     TypeTable(Unit &crate_unit, Program &crate_program);
 
     Type *boolean, *character, *str, *never, *unit_type;
-    Type *i32, *u8, *u32, *isize, *usize, *f16, *f32, *f64;
+    Type *i32, *u8, *u32, *isize, *usize, *f16, *f32, *f64, *f128;
 
     Type *integer(uint8_t bits, bool is_signed, bool is_size = false);
     /* bool, u8, f64, str, ...; null: not a type's name */

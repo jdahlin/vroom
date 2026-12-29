@@ -199,6 +199,8 @@ Value FunctionLowering::lane_binary(Binary op, Type *t, Value x, Value y)
 {
     if (!t->is(Type::Kind::Float))
         return integer_arithmetic(op, t, x, y, nullptr);
+    if (t->is_quad())
+        return quad_arithmetic(op, x, y);
     if (op == Binary::Rem)
         return arithmetic(Operator::Remainder, t, x, y, t);
     if (t->is_half())
@@ -251,6 +253,15 @@ Value FunctionLowering::lane_library(const char *name, Type *t, const Value *of,
     OwnedArray<char> symbol;
     for (const char *c = name; *c; c++)
         symbol.push_back(*c);
+    if (t->is_quad()) {
+        for (const char c : std::string_view("f128"))
+            symbol.push_back(c);
+        symbol.push_back('\0');
+        std::array<Type *, 3> parameters = {t, t, t};
+        return call(b.symbol_address(crate.c_function(symbol.data())),
+                    {.items = parameters.data(), .count = count}, t, of, {},
+                    nullptr);
+    }
     if (t->bits == single)
         symbol.push_back('f');
     symbol.push_back('\0');

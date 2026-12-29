@@ -144,6 +144,17 @@ static constexpr auto intrinsic_names = std::to_array<IntrinsicRow>({
     {.name = "maxnumf64", .is = Intrinsic::Greater},
     {.name = "forget", .is = Intrinsic::Nothing},
     {.name = "fabs", .is = Intrinsic::Absolute},
+    /* (that the order may be another is not used) */
+    {.name = "fadd_fast", .is = Intrinsic::WrappingAdd},
+    {.name = "fsub_fast", .is = Intrinsic::WrappingSubtract},
+    {.name = "fmul_fast", .is = Intrinsic::WrappingMultiply},
+    {.name = "fdiv_fast", .is = Intrinsic::Divide},
+    {.name = "frem_fast", .is = Intrinsic::Remainder},
+    {.name = "fadd_algebraic", .is = Intrinsic::WrappingAdd},
+    {.name = "fsub_algebraic", .is = Intrinsic::WrappingSubtract},
+    {.name = "fmul_algebraic", .is = Intrinsic::WrappingMultiply},
+    {.name = "fdiv_algebraic", .is = Intrinsic::Divide},
+    {.name = "frem_algebraic", .is = Intrinsic::Remainder},
     {.name = "sqrtf16", .is = Intrinsic::SquareRoot},
     {.name = "sqrtf32", .is = Intrinsic::SquareRoot},
     {.name = "sqrtf64", .is = Intrinsic::SquareRoot},
@@ -191,6 +202,8 @@ static std::string_view library_function(std::string_view intrinsic,
     suffix = "";
     if (intrinsic == "powif32")
         return "__powisf2";
+    if (intrinsic == "powif128")
+        return "__powitf2";
     if (intrinsic == "powif64" || intrinsic == "powif16")
         return "__powidf2";
     /* (it may round once or twice) */
@@ -203,9 +216,20 @@ static std::string_view library_function(std::string_view intrinsic,
     if (intrinsic == "round_ties_even_f64" ||
         intrinsic == "round_ties_even_f16")
         return "rint";
+    constexpr std::string_view quad = "f128";
     constexpr size_t digits = 3;
     if (intrinsic.size() <= digits)
         return {};
+    if (intrinsic.ends_with(quad)) {
+        intrinsic.remove_suffix(quad.size());
+        for (std::string_view name :
+             {"pow", "exp", "exp2", "log", "log2", "log10", "sin", "cos"})
+            if (intrinsic == name) {
+                suffix = quad;
+                return name;
+            }
+        return {};
+    }
     std::string_view of = intrinsic;
     of.remove_prefix(of.size() - digits);
     intrinsic.remove_suffix(digits);
@@ -238,6 +262,8 @@ static Intrinsic intrinsic_named(const Unit &unit, Name name)
     for (const IntrinsicRow &row : intrinsic_names)
         if (unit.is_named(name, row.name))
             return row.is;
+    if (quad_function(text))
+        return Intrinsic::OfQuad;
     return Intrinsic::None;
 }
 
@@ -1699,7 +1725,11 @@ bool Parser::configuration()
         if (unit.is_named(name, "target_has_atomic") ||
             unit.is_named(name, "target_has_atomic_load_store"))
             return true;
-        if (unit.is_named(name, "target_has_reliable_f16") ||
+        /* (glibc's sinf128, and its like) */
+        if (unit.is_named(name, "target_has_reliable_f128_math"))
+            return target_has(unit, unit.intern("target_os"), "linux", false);
+        if (unit.is_named(name, "target_has_reliable_f128") ||
+            unit.is_named(name, "target_has_reliable_f16") ||
             unit.is_named(name, "target_has_reliable_f16_math"))
             return true;
         if (scope->in_core)

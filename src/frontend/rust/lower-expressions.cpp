@@ -433,6 +433,8 @@ Value FunctionLowering::evaluate_number(const Expression *e)
 {
     if (!e->type->is(Type::Kind::Float))
         return number(e->type, integer_wrapped(e->value, *e->type));
+    if (e->type->is_quad())
+        return number(e->type, quad_of(*e));
     double value = e->floating;
     if (e->type->bits == 32)
         value = double{e->single};
@@ -880,7 +882,7 @@ Value FunctionLowering::evaluate_binary(Expression *e, Value into)
         left = borrow(e->left, false, {});
         right = borrow(e->right, false, {});
     } else if (form_of(t) == Form::Memory && !t->is(Type::Kind::Reference) &&
-               !t->is_wide()) {
+               !t->is_wide() && !t->is_quad()) {
         require_aligned(*e->left);
         require_aligned(*e->right);
         left = reach(e->left).address;
@@ -958,7 +960,7 @@ Value FunctionLowering::evaluate_cast(Expression *e)
             from->adt->variants[program.layout_of(from).largest].value);
         from = types.isize;
     }
-    if (form_of(to) != Form::Scalar && !to->is_wide())
+    if (form_of(to) != Form::Scalar && !to->is_wide() && !to->is_quad())
         return v;
     return cast_number(v, from, to);
 }

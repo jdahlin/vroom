@@ -288,6 +288,8 @@ pub mod f16;
 pub mod f32;
 #[path = "num/f64.rs"]
 pub mod f64;
+#[path = "num/f128.rs"]
+pub mod f128;
 #[macro_use]
 pub mod thread;
 pub mod ascii;

@@ -65,41 +65,56 @@ bool Program::known_number(Type *of, Name name, Type *&type, Bits &bits,
     }
     if (!of->is(Type::Kind::Float))
         return false;
+    constexpr Bits quad_infinity = Bits{0x7fff} << 112;
+    constexpr Bits quad_sign = Bits{1} << (Type::wide_bits - 1);
     struct FloatRow {
         const char *name;
         double f64, f32, f16;
+        Bits f128;
     };
     static constexpr auto rows = std::to_array<FloatRow>({
         {.name = "MAX",
          .f64 = DBL_MAX,
          .f32 = double{FLT_MAX},
-         .f16 = 0x1.ffcp15},
+         .f16 = 0x1.ffcp15,
+         .f128 = quad_infinity - 1},
         {.name = "MIN",
          .f64 = -DBL_MAX,
          .f32 = -double{FLT_MAX},
-         .f16 = -0x1.ffcp15},
+         .f16 = -0x1.ffcp15,
+         .f128 = quad_sign | (quad_infinity - 1)},
         {.name = "MIN_POSITIVE",
          .f64 = DBL_MIN,
          .f32 = double{FLT_MIN},
-         .f16 = 0x1p-14},
+         .f16 = 0x1p-14,
+         .f128 = Bits{1} << 112},
         {.name = "EPSILON",
          .f64 = DBL_EPSILON,
          .f32 = double{FLT_EPSILON},
-         .f16 = 0x1p-10},
-        {.name = "INFINITY", .f64 = HUGE_VAL, .f32 = HUGE_VAL, .f16 = HUGE_VAL},
+         .f16 = 0x1p-10,
+         .f128 = Bits{0x3f8f} << 112},
+        {.name = "INFINITY",
+         .f64 = HUGE_VAL,
+         .f32 = HUGE_VAL,
+         .f16 = HUGE_VAL,
+         .f128 = quad_infinity},
         {.name = "NEG_INFINITY",
          .f64 = -HUGE_VAL,
          .f32 = -HUGE_VAL,
-         .f16 = -HUGE_VAL},
+         .f16 = -HUGE_VAL,
+         .f128 = quad_sign | quad_infinity},
         {.name = "NAN",
          .f64 = std::numeric_limits<double>::quiet_NaN(),
          .f32 = std::numeric_limits<float>::quiet_NaN(),
-         .f16 = std::numeric_limits<double>::quiet_NaN()},
+         .f16 = std::numeric_limits<double>::quiet_NaN(),
+         .f128 = Bits{0xffff} << 111},
     });
     for (const FloatRow &row : rows) {
         if (!unit.is_named(name, row.name))
             continue;
         floating = row.f64;
+        if (of->is_quad())
+            bits = row.f128;
         if (of->bits == 32)
             floating = row.f32;
         if (of->is_half())
@@ -107,6 +122,23 @@ bool Program::known_number(Type *of, Name name, Type *&type, Bits &bits,
         return true;
     }
     return false;
+}
+
+/* the bits of the f128 that e, a literal or a number of the language's own,
+   is */
+Bits quad_of(const Expression &e)
+{
+    if (e.kind == Expression::Kind::Integer)
+        return common::softfloat_of_integer(static_cast<common::F128I>(e.value),
+                                            false);
+    if (e.text.empty())
+        return e.value;
+    /* (as it is written) */
+    OwnedArray<char> digits;
+    for (const uint8_t c : e.text)
+        if (c != '_')
+            digits.push_back(static_cast<char>(c));
+    return common::softfloat_parse(digits.data(), digits.size());
 }
 
 /* the f16 that is nearest, the even one of two */

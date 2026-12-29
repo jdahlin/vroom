@@ -2216,6 +2216,7 @@ pub use legacy_int_modules::{i128, u128};
 #[path = "num/f16.rs"] pub mod f16;
 #[path = "num/f32.rs"] pub mod f32;
 #[path = "num/f64.rs"] pub mod f64;
+#[path = "num/f128.rs"] pub mod f128;
 #[macro_use]
 pub mod num;
 pub mod prelude;
@@ -2371,7 +2372,8 @@ std::string_view prelude_source(Pool &pool, bool has_core, bool is_newer)
         parts = &newer_core_parts;
     else if (has_core)
         parts = &core_parts;
-    size_t size = 0;
+    const std::string_view quads = quad_source();
+    size_t size = quads.size();
     for (const std::string_view part : *parts)
         size += part.size();
     char *text = static_cast<char *>(pool.allocate(size));
@@ -2379,6 +2381,11 @@ std::string_view prelude_source(Pool &pool, bool has_core, bool is_newer)
     for (const std::string_view part : *parts) {
         memcpy(text + n, part.data(), part.size());
         n += part.size();
+        /* (in the module that basis begins) */
+        if (part.data() == basis.data()) {
+            memcpy(text + n, quads.data(), quads.size());
+            n += quads.size();
+        }
     }
     return {text, size};
 }
@@ -2444,25 +2451,32 @@ impl crate::convert::TryFrom<char> for u8 {
 )rust"},
     {.module = "cmp",
      .text = R"rust(
-/* (f16, which came with 1.78's nightly) */
-impl PartialEq for f16 { fn eq(&self, b: &f16) -> bool { *self == *b } }
-impl PartialOrd for f16 {
-    fn partial_cmp(&self, b: &f16) -> Option<Ordering> { (*self as f32).partial_cmp(&(*b as f32)) }
-    fn lt(&self, b: &f16) -> bool { *self < *b }
-    fn le(&self, b: &f16) -> bool { *self <= *b }
-    fn gt(&self, b: &f16) -> bool { *self > *b }
-    fn ge(&self, b: &f16) -> bool { *self >= *b }
-}
+/* (which came with 1.78's nightly) */
 macro_rules! half_operators {
-    ($($of:ident $does:ident $assigns:ident $sets:ident $op:tt)*) => { $(
-        impl crate::ops::$of for f16 { type Output = f16; fn $does(self, b: f16) -> f16 { self $op b } }
-        impl crate::ops::$assigns for f16 { fn $sets(&mut self, b: f16) { *self = *self $op b } }
+    ($t:ident $($of:ident $does:ident $assigns:ident $sets:ident $op:tt)*) => { $(
+        impl crate::ops::$of for $t { type Output = $t; fn $does(self, b: $t) -> $t { self $op b } }
+        impl crate::ops::$assigns for $t { fn $sets(&mut self, b: $t) { *self = *self $op b } }
     )* }
 }
-half_operators! { Add add AddAssign add_assign + Sub sub SubAssign sub_assign -
-    Mul mul MulAssign mul_assign * Div div DivAssign div_assign / Rem rem RemAssign rem_assign % }
-impl crate::ops::Neg for f16 { type Output = f16; fn neg(self) -> f16 { -self } }
-impl Clone for f16 { fn clone(&self) -> f16 { *self } }
+macro_rules! half_and_quad {
+    ($($t:ident)*) => { $(
+        impl PartialEq for $t { fn eq(&self, b: &$t) -> bool { *self == *b } }
+        impl PartialOrd for $t {
+            fn partial_cmp(&self, b: &$t) -> Option<Ordering> {
+                if *self < *b { Some(Less) } else if *self > *b { Some(Greater) } else if *self == *b { Some(Equal) } else { None }
+            }
+            fn lt(&self, b: &$t) -> bool { *self < *b }
+            fn le(&self, b: &$t) -> bool { *self <= *b }
+            fn gt(&self, b: &$t) -> bool { *self > *b }
+            fn ge(&self, b: &$t) -> bool { *self >= *b }
+        }
+        half_operators! { $t Add add AddAssign add_assign + Sub sub SubAssign sub_assign -
+            Mul mul MulAssign mul_assign * Div div DivAssign div_assign / Rem rem RemAssign rem_assign % }
+        impl crate::ops::Neg for $t { type Output = $t; fn neg(self) -> $t { -self } }
+        impl Clone for $t { fn clone(&self) -> $t { *self } }
+    )* }
+}
+half_and_quad! { f16 f128 }
 )rust",
      .needs_library = true},
 });

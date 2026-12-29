@@ -183,6 +183,7 @@ bool is_number(const Type &t);
 Bits integer_wrapped(Bits bits, const Type &type);
 /* the float that bits are, width of them */
 bool is_nan(Bits bits, uint32_t width);
+Bits quad_of(const Expression &e);
 
 class CrateLowering;
 
@@ -281,6 +282,7 @@ class Program
     bool is_in_scope(const Trait &t, const Environment &in);
     /* a unique type of a library's enum or struct */
     Type *prelude_type(const char *name, List<Type *> arguments);
+    void require_type(const Type &t, const Module &in, Location at);
     Function *prelude_function(const char *name) const;
 
     /* ---- functions ---- */

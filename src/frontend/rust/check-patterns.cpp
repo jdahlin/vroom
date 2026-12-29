@@ -891,7 +891,7 @@ Bits Checker::pattern_value(Expression *e, Type *type)
 }
 
 /* the number that a literal or a constant's literal is; false: not known here */
-static bool literal_number(const Expression *e, double &value)
+static bool literal_number(const Expression *e, Bits &value)
 {
     bool is_negated = false;
     while (e) {
@@ -908,27 +908,31 @@ static bool literal_number(const Expression *e, double &value)
     if (!e || (e->kind != Expression::Kind::Float &&
                (e->kind != Expression::Kind::Path || !e->is_known)))
         return false;
-    value = e->floating;
+    if (e->type && TypeTable::known(e->type)->is_quad())
+        value = quad_of(*e);
+    else
+        value = common::softfloat_of_double(e->floating);
     if (is_negated)
-        value = -value;
+        value ^= Bits{1} << (Type::wide_bits - 1);
     return true;
 }
 
 void Checker::check_float_range(const Pattern &p)
 {
-    double from = 0, to = 0;
-    const bool has_first = literal_number(p.first, from);
-    const bool has_last = literal_number(p.last, to);
-    if ((has_first && is_nan(std::bit_cast<uint64_t>(from), 64)) ||
-        (has_last && is_nan(std::bit_cast<uint64_t>(to), 64))) {
+    Bits first = 0, last = 0;
+    const bool has_first = literal_number(p.first, first);
+    const bool has_last = literal_number(p.last, last);
+    if ((has_first && common::softfloat_is_nan(first)) ||
+        (has_last && common::softfloat_is_nan(last))) {
         unit.error(p.at, nullptr, "cannot use NaN in patterns");
         return;
     }
     if (!has_first || !has_last)
         return;
-    if (p.excludes_last && from >= to)
+    const int order = common::softfloat_compare(first, last);
+    if (p.excludes_last && order >= 0)
         unit.error(p.at, "E0579", "lower range bound must be less than upper");
-    else if (from > to)
+    else if (order > 0)
         unit.error(p.at, "E0030",
                    "lower range bound must be less than or equal to upper");
 }
@@ -957,7 +961,9 @@ void Checker::finish_pattern(Pattern *p)
             return;
         /* (f64::MAX, whose value the compiler has) */
         if (names_constant && p->first->is_known) {
-            if (is_nan(std::bit_cast<uint64_t>(p->first->floating), 64))
+            Bits value = 0;
+            if (literal_number(p->first, value) &&
+                common::softfloat_is_nan(value))
                 unit.error(p->at, nullptr, "cannot use NaN in patterns");
             return;
         }

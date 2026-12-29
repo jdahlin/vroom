@@ -88,6 +88,10 @@ Form CrateLowering::form_of(Type *t)
         if (Program::is_plain_enum(*t) && !t->adt->has_wide_tag)
             return Form::Scalar;
         return Form::Memory;
+    case Type::Kind::Float:
+        if (t->is_quad())
+            return Form::Memory;
+        return Form::Scalar;
     default:
         return Form::Scalar;
     }
@@ -136,6 +140,12 @@ void CrateLowering::scalar_fields(Type *t, uint64_t at, OwnedArray<Field> &out)
         out.push_back({.offset = at + 8, .scalar = Scalar::U64});
         return;
     }
+    /* (all three ABIs have it where they have a vector) */
+    if (t->is_quad()) {
+        out.push_back(
+            {.offset = at, .vector = static_cast<uint8_t>(layout.size)});
+        return;
+    }
     if (t->is(Type::Kind::Reference) || t->is(Type::Kind::Pointer)) {
         out.push_back({.offset = at, .scalar = Scalar::Ptr});
         out.push_back({.offset = at + 8, .scalar = Scalar::U64});
@@ -175,6 +185,8 @@ Passing CrateLowering::passing_of(Type *t, bool is_result)
                                      .microsoft = object.is_windows()};
     if (t->is_wide())
         return rules.extended(codegen::gen::Extended::Int128, is_result);
+    if (t->is_quad())
+        return rules.extended(codegen::gen::Extended::Binary128, is_result);
     codegen::gen::Extent extent{.size = layout.size,
                                 .align = layout.align,
                                 .natural_align = layout.align};

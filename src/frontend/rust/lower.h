@@ -653,6 +653,10 @@ class FunctionLowering
     Value shift(Operator op, Type *t, Value x, Value y, Type *amount);
     Value single_of_half(Value v);
     Value half_of_float(Value v, Scalar s);
+    Value quad_arithmetic(Binary op, Value x, Value y);
+    Value quad_compare(Compare how, Value x, Value y);
+    Value quad_convert(Value v, Type *from, Type *to);
+    Value quad_with_sign(Binary op, Value v);
     Value negate_float(const Type *t, Value v);
     Value square_root(const Type *t, Value v);
     Value call_c_with_halves(Type *definition, const Value *arguments);

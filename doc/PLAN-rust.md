@@ -735,9 +735,13 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
      (by hand, with a small stand-in for the `proptest` crate).
      `f16` is its 16 bits, calculated as an `f32`; its conversions are functions of
      `prelude.cpp`, not yet F16C's or arm64's instructions.
+     `f128` is its 16 bytes, as a `u128` is (`lower-quads.cpp`); what it is
+     calculated with is Rust text (`prelude-quads.cpp`), for a program and a
+     constant alike.  By hand, its results are rustc's for 80 000 random operands,
+     on x86-64 and arm64; `sin` and its like are glibc's `sinf128`, so Linux only.
      Left out so far: an `f16` by value in an `extern "C"` function or `asm!`,
      `core::arch`'s AVX-512 and later files, `core::arch` of arm64,
-     atomics of 16 bytes (but `cmpxchg16b`), `f128`, and an async function.
+     atomics of 16 bytes (but `cmpxchg16b`), and an async function.
   3. `#[test]` and its harness (done: `--test`, `testing.cpp`).  Of rustc's
      options there are `--list`, `--exact`, `--skip`, `--ignored`,
      `--include-ignored`, `--show-output`, `--test-threads` (and

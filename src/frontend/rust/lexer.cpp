@@ -567,7 +567,8 @@ void Lexer::number(Token &made)
     suffix(made);
     bool float_suffix = unit.is_named(made.suffix, "f32") ||
                         unit.is_named(made.suffix, "f64") ||
-                        unit.is_named(made.suffix, "f16");
+                        unit.is_named(made.suffix, "f16") ||
+                        unit.is_named(made.suffix, "f128");
     if (made.kind == TokenKind::Integer && float_suffix && radix == 10)
         made.kind = TokenKind::Float;
     if (made.kind != TokenKind::Float)
