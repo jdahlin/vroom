@@ -376,18 +376,20 @@ void BigIntegerLowering::shift(Value out, Words x, Value by, bool left)
     /* (a word is shifted by one, then by the 0 to 63 left of 64) */
     Value bits = apply(Binary::And, by, word(63));
     Value rest = apply(Binary::Xor, bits, word(63));
-    Binary near = Binary::Shr;
-    Binary far = Binary::Shl;
+    Binary shift_here = Binary::Shr;
+    Binary shift_there = Binary::Shl;
     int64_t neighbour = 1;
     if (left) {
-        near = Binary::Shl;
-        far = Binary::Shr;
+        shift_here = Binary::Shl;
+        shift_there = Binary::Shr;
         neighbour = -1;
     }
     for (WordLoop i(b, count); i.next();) {
-        Value here = apply(near, load(i.at(source)), bits);
-        Value there = apply(far, load(i.at(source, neighbour)), word(1));
-        store(i.at(out), apply(Binary::Or, here, apply(far, there, rest)));
+        Value here = apply(shift_here, load(i.at(source)), bits);
+        Value there =
+            apply(shift_there, load(i.at(source, neighbour)), word(1));
+        store(i.at(out),
+              apply(Binary::Or, here, apply(shift_there, there, rest)));
     }
 }
 
