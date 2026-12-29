@@ -780,8 +780,9 @@ Value FunctionLowering::evaluate_jump(Expression *e)
     drop_leaving(target->scheduled, Leaves::Jump, target->end);
     for (size_t i = 0; i < kept.size(); i++)
         scheduled[target->scheduled + i].value = kept[i];
-    /* (a labeled block's value may be in one of its own) */
-    if (!e->is_labeled_block)
+    /* (a labeled block's value may be in one of its own, and refer to what a
+       `super let` in it binds: `break 'p Pin { pointer: &mut pinned }`) */
+    if (!target->loop->is_labeled_block)
         end_slots(target->slots);
     b.branch(target->end);
     return {};

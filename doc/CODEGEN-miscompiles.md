@@ -3041,3 +3041,17 @@ Template:
   every level (looked at in the object file: there is no C++ run time for arm64 here to run it with).
 - **Class**: a choice of two that a third type was added to.
 - **Structure**: one move of a call's result for `Call` and `Invoke`; both end in the same registers.
+
+### 2026-12-29 Rust: what `pin!` holds in an async function is not kept over an `await`
+- **Symptom**: `let a = pin!(n + 1); other().await; *a` read whatever was on the stack by then; a pinned future said that it
+  was "resumed after panicking".  With the 1.97 library, seen at `-O0`; at `-O2` the cases tried came out right by luck.
+- **Reduced**: `test/rust/run/pinned-across-an-await.rs`; found while making `async-of-another-instance.rs`.
+- **Root cause**: `pin!` is `'p: { super let mut pinned = ..; break 'p Pin { .. } }`.  A `break` says that the slots made in
+  what it leaves are over, except in a labeled block's own last one.  It asked that of the `break`, not of what is left, so an
+  explicit `break 'p` ended the pinned value's slot, and the split of the coroutine left it out of the frame.
+- **Why nothing caught it**: the tests of `super let` have no labeled block with a `break` of its own, and those of `pin!`
+  poll outside a coroutine, where slots do not end.
+- **Fix and test**: no `break` out of a labeled block ends slots.  The test fails without it at `-O0`.
+- **Class**: a flag of one node asked of another that has the same name for it.
+- **Structure**: the end of a slot belongs to the scope that owns its variable, as its destructor does, not to the jumps out of
+  it.
