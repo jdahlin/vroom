@@ -238,7 +238,7 @@ VPRIV void output_file_change(pp::Context *p, const pp::PpContext *from,
     if (p->markers_on) [[unlikely]] {
         const pp::FileEntry *e = nullptr;
 
-        if (from && from->lex_file == &p->builtin_file) {
+        if (from && from->lex_file == p->builtin_file) {
             if (!p->marker_builtin_printed)
                 pp::line_marker_builtin_block_write(p);
             /* clang's <built-in> after the command line: a line per -include, 2 per -imacros */
@@ -286,7 +286,7 @@ VPRIV void output_file_change(pp::Context *p, const pp::PpContext *from,
     else if (enter)
         return;
     if (enter) {
-        if (from->lex_file != &p->builtin_file || from->index)
+        if (from->lex_file != p->builtin_file || from->index)
             pp::output_line_move(p, l, false);
         p->output_line = 1;
     } else {

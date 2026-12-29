@@ -316,7 +316,7 @@ static const lex::File *embed_file_find(pp::Context *p,
         return pp::path_try(p->options, buf.data(), nlen);
     }
     if (!angled) {
-        if (from && from->lex_file != &p->builtin_file) {
+        if (from && from->lex_file != p->builtin_file) {
             fp = from->spelled_path;
         } else {
             fp = "./";

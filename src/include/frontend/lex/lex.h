@@ -218,6 +218,8 @@ void cache_flush(); /* only with no lookups in flight */
    (frontend/pp), which nothing restores. */
 void cache_contents_release();
 extern std::atomic<bool> contents_given_back;
+/* bytes that lasting files and their tokens take in this thread's memory */
+size_t memory_kept();
 /* f's tokens, lexed again (on any thread) when they were given back; the
    caller lets no other thread read f->tok meanwhile */
 void file_tokens_restore(const lex::File *f);

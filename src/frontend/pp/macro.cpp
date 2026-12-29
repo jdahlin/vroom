@@ -265,8 +265,11 @@ VPRIV void macro_define(pp::Context *p, pp::PpContext *c, uint32_t b,
     const pp::Macro *m = nullptr;
     const char *err = nullptr;
     uint32_t eoff = 0;
-    bool site = c->lex_file != &p->builtin_file &&
-                c->file_index != 0; /* a header: one macro per directive */
+    /* one macro per directive, for every TU that reads the file.  Not C's main
+       file (index 0) and <built-in>: those are canonical, equal in all TUs
+       whatever file defines them */
+    bool site = p->options->cxx ||
+                (c->file_index != 0 && c->lex_file != p->builtin_file);
     std::atomic<const pp::Macro *> *slot = nullptr;
     if (site) {
         slot = &const_cast<pp::Skeleton *>(c->skeleton)
@@ -301,16 +304,14 @@ VPRIV void macro_define(pp::Context *p, pp::PpContext *c, uint32_t b,
     if (!m) {
         /* a cached header's record knows a definition by its address: one
            shared by its site, or one no later TU's can have.  C makes the
-           others canonical below; C++ keeps its own (where they are written)
-           and allocates them shared */
-        bool shared = site || p->options->cxx;
+           others canonical below */
         auto *n = static_cast<pp::Macro *>(
-            shared ? pp::shared_allocate(sizeof(pp::Macro))
-                   : common::region_alloc(&p->permanent_region,
-                                          sizeof(pp::Macro)));
+            site ? pp::shared_allocate(sizeof(pp::Macro))
+                 : common::region_alloc(&p->permanent_region,
+                                        sizeof(pp::Macro)));
 
         void *(*selected)(void *, size_t) = nullptr;
-        if (shared) {
+        if (site) {
             selected = pp::memory_shared_allocate;
         } else {
             selected = pp::memory_permanent_allocate;
@@ -353,10 +354,7 @@ VPRIV void macro_define(pp::Context *p, pp::PpContext *c, uint32_t b,
                     z); /* the same definition, built by another TU */
             m = n;
         } else {
-            /* C++ keeps its own, whose text says where a token is written
-               (cxx_spelling_location) */
-            if (!p->options->cxx)
-                m = pp::macro_canonical_get(n);
+            m = pp::macro_canonical_get(n);
             if (!m)
                 m = n;
         }
@@ -378,11 +376,11 @@ VPRIV void macro_define(pp::Context *p, pp::PpContext *c, uint32_t b,
         return;
     }
     if (((m->flags & pp::PpMacroFlagVariadic) && p->options->nwargs) &&
-        c->lex_file != &p->builtin_file &&
+        c->lex_file != p->builtin_file &&
         pp::warning_is_possible(p, pp::PpWarningVariadicMacro)) [[unlikely]]
         pp::macro_named_variadic_warn(p, c, vt, b, e);
     if (p->options->cxx && p->options->nwargs &&
-        c->lex_file != &p->builtin_file &&
+        c->lex_file != p->builtin_file &&
         pp::warning_is_possible(p, pp::PpWarningKeywordMacro)) [[unlikely]]
         pp::macro_keyword_warn(p, m, c->location + vt[b].off);
     {
@@ -404,7 +402,7 @@ VPRIV void macro_define(pp::Context *p, pp::PpContext *c, uint32_t b,
                             .mlen = 0};
 
             /* (in <built-in>: the predefines are exempt, -D on the command line is not, as clang) */
-            if ((c->lex_file != &p->builtin_file ||
+            if ((c->lex_file != p->builtin_file ||
                  vt[b].off >= p->options->predef_cmdl) &&
                 diag::warning_report(&p->diagnostics, "macro-redefined", true,
                                      nullptr, &d, "'%.*s' macro redefined",
@@ -419,12 +417,12 @@ VPRIV void macro_define(pp::Context *p, pp::PpContext *c, uint32_t b,
         pp::prefix_macro_defined(p, m->name, m);
     pp::macro_define_record(p, m->name, m);
     if (c->type == pp::PpContextFile && c->file_index == p->main_file_index &&
-        c->lex_file != &p->builtin_file &&
+        c->lex_file != p->builtin_file &&
         pp::warning_is_possible(p, pp::PpWarningUnusedMacros)) [[unlikely]]
         pp::unused_macro_add(p, m->name, c->location + vt[b].off);
     if (p->options->dump_defines) [[unlikely]]
         pp::macro_define_event_record(p, m->name, m,
-                                      c->lex_file == &p->builtin_file);
+                                      c->lex_file == p->builtin_file);
 }
 
 } // namespace pp

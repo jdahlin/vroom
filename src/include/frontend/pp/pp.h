@@ -284,6 +284,10 @@ int error_count(const pp::Context *p);
 diag::Engine *diagnostics(pp::Context *p);
 const diag::Engine *diagnostics(const pp::Context *p);
 
+/* bytes that no pp_close() gives back: the process's, and of the lexer this
+   thread's.  May grow with the files that were read, never with the units */
+size_t memory_kept();
+
 /* is loc in a system header */
 int location_is_in_system_header(const pp::Context *p, uint32_t loc);
 /* is loc in the main file (not a header, not <built-in>) */

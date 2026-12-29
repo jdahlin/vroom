@@ -111,7 +111,7 @@ static void expansion_note_scan(pp::Context *p, diag::Record *top,
                   q[k - 2].kind == lex::LexTokenHash &&
                   (q[k - 2].flags & lex::LexTokenFlagLineStart) &&
                   (p->files[i].location_base + q[k].off < before ||
-                   f == &p->builtin_file))) /* <built-in> comes first */
+                   f == p->builtin_file))) /* <built-in> comes first */
                 continue;
             if (b < f->ntok && q[b].kind == lex::LexTokenLeftParen &&
                 !(q[b].flags & lex::LexTokenFlagSpaceBefore) &&

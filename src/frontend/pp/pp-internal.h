@@ -590,7 +590,7 @@ struct Context {
     const void *warning_cache_options; /* the options wc[] was computed for */
     bool warning_cache
         [pp::PpWarningCount]; /* -pedantic warnings on hot paths: on (command line) */
-    lex::File builtin_file;
+    const lex::File *builtin_file; /* "<built-in>", shared (text_file_share) */
     const char *base_file_name;
     uint32_t base_file_name_length;
     /* pp::names_time_or_main */
@@ -961,6 +961,14 @@ VPRIV void include_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
                        int kind, uint32_t loc);
 /* directive.c */
 /* translation-unit.cpp: a text of the TU's own, lexed */
+VPRIV uint32_t lexing_dialect(const pp::Opts *o);
+VPRIV const lex::File *lexing_convert(const pp::Opts *o, const lex::File *f);
+VPRIV const lex::File *file_convert(const pp::Opts *o, const lex::File *f);
+/* A text that many TUs of the process have (the predefines, the command line's
+   macros): lexed once for its bytes and the options that lexing depends on, and
+   kept, as a file of the disk is.  `name` is a literal */
+VPRIV const lex::File *text_file_share(pp::Context *p, const char *name,
+                                       const char *text, size_t n);
 VPRIV void text_file_lex(pp::Context *p, lex::File *f, const char *name,
                          const char *text, size_t n);
 VPRIV int pragma_run(pp::Context *p, const char *s, size_t n, uint32_t loc,

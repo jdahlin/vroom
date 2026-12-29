@@ -458,13 +458,13 @@ static void pragma_operands_expand(pp::Context *p, pp::Ptok *out,
     const char *const text = out->s + operands;
     uint32_t const length = out->len - operands;
     int const depth = p->context_depth;
-    lex::File lexed{};
     common::Owned<common::vector<char>> made;
 
     if (!pp::pragma_names_macro(p, text, text + length))
         return;
     PP_HEADER_CACHE_REGION_REJECT(p); /* (a replay would keep the text) */
-    pp::text_file_lex(p, &lexed, "<scratch space>", text, length);
+    const lex::File &lexed =
+        *pp::text_file_share(p, "<scratch space>", text, length);
     pp::PpContext line{};
     line.lexed_tokens = lexed.tok;
     line.source = lexed.src;
@@ -552,7 +552,7 @@ VPRIV int pragma_run(pp::Context *p, const char *s, size_t n, uint32_t loc,
             const pp::PpContext *fc =
                 sloc ? pp::file_context_current(p) : nullptr;
 
-            if (fc && fc->lex_file != &p->builtin_file &&
+            if (fc && fc->lex_file != p->builtin_file &&
                 !pp::location_is_in_main_file(p, loc)) {
                 if (!p->files[fc->file_index].is_system) {
                     p->files[fc->file_index].is_system = 1;
@@ -753,7 +753,7 @@ VPRIV int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out)
     c->next_directive++;
     if (p->output_text_mode > 1) [[unlikely]]
         pp::directive_comments_flush(p, c, d->hash_token, e);
-    if (p->markers_on && c->lex_file == &p->builtin_file &&
+    if (p->markers_on && c->lex_file == p->builtin_file &&
         c->lexed_tokens[d->hash_token].off >= p->options->predef_cmdl)
         [[unlikely]]
         pp::line_marker_builtin_count(
@@ -819,7 +819,7 @@ VPRIV int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out)
 			   not clang's: it prints the predefined macros, not how vcc builds them */
             bool shown =
                 (p->options->dump_defines) &&
-                (c->lex_file != &p->builtin_file ||
+                (c->lex_file != p->builtin_file ||
                  c->lexed_tokens[b + 1].off >= p->options->predef_cmdl ||
                  static_cast<bool>(
                      pp::macro_table_get(p, c->lexed_tokens[b + 1].id)));
@@ -832,7 +832,7 @@ VPRIV int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out)
             if (shown)
                 pp::macro_define_event_record(p, c->lexed_tokens[b + 1].id,
                                               nullptr,
-                                              c->lex_file == &p->builtin_file);
+                                              c->lex_file == p->builtin_file);
         } else
             PP_ERROR(p, loc, "macro name must be an identifier");
         return 0;
@@ -871,7 +871,7 @@ VPRIV int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out)
             loc + (c->lexed_tokens[b].off - c->lexed_tokens[b - 1].off));
         return 0;
     case pp::PpDirectiveImacros:
-        if (c->lex_file == &p->builtin_file) {
+        if (c->lex_file == p->builtin_file) {
             pp::imacros_run(p, c, b, e, loc);
             return 0;
         }

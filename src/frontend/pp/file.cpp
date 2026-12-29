@@ -45,6 +45,11 @@ VPRIV void *shared_allocate(size_t n)
     return b0 + off;
 }
 
+size_t memory_kept()
+{
+    return std::atomic_load(&pp::shared_region_used) + lex::memory_kept();
+}
+
 VPRIV const char *shared_base()
 {
     return std::atomic_ref(pp::shared_region_base)

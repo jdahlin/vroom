@@ -2137,6 +2137,12 @@ static void releasable_trim(common::Region *filled, void *p, size_t used)
     vregion_truncate(filled, start + ((used + 63) & ~static_cast<size_t>(63)));
 }
 static thread_local common::Region token_region;
+
+size_t memory_kept()
+{
+    return lex::region.used + lex::token_region.used;
+}
+
 static ReleasableMemory token_memory = {
     .chunks = {}, .count = 0, .lock = PORT_MUTEX_INIT};
 static thread_local common::Region byte_region;
