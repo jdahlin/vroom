@@ -781,6 +781,8 @@ class Context : public Diagnostics
         Location where;
     };
     OwnedArray<FileAssembly> file_assemblies;
+    /* [ext:clang_objective_c]: the classes an @interface declared */
+    OwnedArray<DeclarationIndex> objective_c_classes;
     OwnedArray<FileAssembly> assemblies_in_unit_order() const;
     /* [ext:clang_source_location]: the builtins' values, in the order of
        their nodes; and the kept blocks of __builtin_source_location()'s

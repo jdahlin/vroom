@@ -128,6 +128,8 @@ struct ImplementationDefinedBehavior {
     bool seh_try = false;
     /* [ext:clang_blocks] -fblocks, on by default on Darwin as in clang */
     bool blocks = false;
+    /* [ext:clang_objective_c] the language is Objective-C++ */
+    bool objective_c = false;
     /* [impl.clang] a -Wthread-safety option: the attributes it reads are
        parsed, not passed over */
     bool thread_safety = false;

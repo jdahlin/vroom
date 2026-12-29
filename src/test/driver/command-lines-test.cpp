@@ -321,8 +321,16 @@ void objective_cxx()
     CHECK(contains("block.o", "in_block"));
     remove_here("block.o");
     CHECK(run({LINUX, "-x", "objective-c++", "-c", "a.c"}) == 0);
-    write_text("class.mm", "@interface A\n@end\n");
-    CHECK(run({LINUX, "-c", "class.mm"}) != 0);
+    write_text("class.mm", "@interface A\n@end\nvoid f(id, A *, Class, SEL) {}\n");
+    CHECK(run({LINUX, "-c", "class.mm"}) == 0);
+    CHECK(contains("class.o", "_Z1fP11objc_objectP1AP10objc_classP13objc_selector"));
+    write_text("method.mm", "@interface A\n- (void)m;\n@end\n");
+    CHECK(run({LINUX, "-c", "method.mm"}) != 0);
+    /* (C++ has none of it) */
+    write_text("class.cpp", "@interface A\n@end\n");
+    CHECK(run({LINUX, "-c", "class.cpp"}) != 0);
+    write_text("id.cpp", "int id, Class, SEL;\n");
+    CHECK(run({LINUX, "-c", "id.cpp"}) == 0);
 }
 
 /* TEXT as verify.cpp, checked by -verify with OPTIONS: the exit status */

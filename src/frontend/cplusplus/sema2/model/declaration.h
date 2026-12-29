@@ -277,6 +277,9 @@ struct LockAttributes {
     {
         if (count && first + count == later.first)
             count += later.count;
+        /* (those of the declarator were read before the specifiers') */
+        else if (later.count && later.first + later.count == first)
+            *this = {.first = later.first, .count = later.count + count};
         else if (later.count)
             *this = later;
     }

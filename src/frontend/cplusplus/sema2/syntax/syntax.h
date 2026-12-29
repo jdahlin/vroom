@@ -4041,4 +4041,11 @@ inline SyntaxElement sole_specifier(DeclSpecifierSeq seq)
     return sole;
 }
 
+/* [ext:clang_objective_c] the name of the class, after '@' and 'interface',
+   an identifier too */
+inline SyntaxElement objective_c_class_name(ClangObjectiveCInterface interface_)
+{
+    return SyntaxRef(interface_)[2];
+}
+
 } // namespace cplusplus::sema2::syntax

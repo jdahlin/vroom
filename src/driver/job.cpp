@@ -445,6 +445,7 @@ static int job_compile_cplusplus(driver::Job *job, pp::Context *p,
     o.directory = env->cwd;
     o.edition = job->cxx;
     o.gnu = !job->strict_standard;
+    o.objective_cxx = job->objective_cxx;
     o.predefines = job->predefines.p;
     o.predefines_length = job->predefines.n - 1; /* (its '\0') */
     o.search = &job->pp_options;

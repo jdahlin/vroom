@@ -69,6 +69,7 @@ compile_behavior(const CplusplusCompileOptions *o, const cc::Options *co)
         o->search && o->search->verify_prefix_count;
     b.builtin_memcpy = cc::builtin_is_enabled(co, "memcpy", 6);
     b.builtin_alloca = o->gnu && cc::builtin_is_enabled(co, "alloca", 6);
+    b.objective_c = o->objective_cxx != 0;
     if (co->target == pp::PpDarwin) {
         b.wchar_t_is_signed = true;
         b.long_double_fraction_bits = 52;

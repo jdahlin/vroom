@@ -10,4 +10,10 @@ cxx-thread-safety-templates.cpp:44:29: warning: calling function 'need' requires
 cxx-thread-safety-templates.cpp:44:44: warning: calling function 'needp' requires holding mutex 'a.ps.mu' exclusively [-Wthread-safety-analysis]
    44 | int q(A<int> &a) { return a.need(a.rs) + a.needp(a.ps); }
       |                                            ^
-4 warnings generated.
+cxx-thread-safety-templates.cpp:49:34: warning: acquiring mutex 'm' that is already held [-Wthread-safety-analysis]
+   49 | void twice(M &m) { unchecked(m); unchecked(m); m.unlock(); }
+      |                    -             ^
+      |                    |
+      |                    mutex acquired here
+cxx-thread-safety-templates.cpp:49:20: note: mutex acquired here
+5 warnings generated.

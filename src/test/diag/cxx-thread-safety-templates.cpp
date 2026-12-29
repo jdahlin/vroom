@@ -42,3 +42,8 @@ int D::h() { return v; }
 struct E : D { int k() { SL l(mu); return v; } int n() { return v; } };
 int all(A<int> &a, E &e) { return a.plain(1) + a.plainp(1) + a.asserted(1) + a.outer(a.rs) + a.nested(a.rs) + e.k() + e.n(); }
 int q(A<int> &a) { return a.need(a.rs) + a.needp(a.ps); }
+
+/* attributes before a function and after its declarator are one list
+   (libc++'s std::lock) */
+template <class X> [[clang::no_thread_safety_analysis]] void unchecked(X &m) T(acquire_capability(m)) { m.slow(); m.slow(); }
+void twice(M &m) { unchecked(m); unchecked(m); m.unlock(); }

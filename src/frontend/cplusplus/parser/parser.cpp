@@ -115,6 +115,14 @@ Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
         names.declare_in(DeclaredNames::global_namespace,
                          tokens.files.identifiers.intern("size_t", 6) + 1,
                          NameKind::TypeName);
+    /* [ext:clang_objective_c] ... and Objective-C's */
+    if (behavior.has(Extension::ClangObjectiveC))
+        for (const char *name :
+             std::to_array<const char *const>({"id", "Class", "SEL"}))
+            names.declare_in(
+                DeclaredNames::global_namespace,
+                tokens.files.identifiers.intern(name, strlen(name)) + 1,
+                NameKind::TypeName);
     /* [ext:clang_builtin_templates] clang's predeclared templates
        (libc++'s common_type derives from the first, tuple_element uses the
        second, integer_sequence the third; V8's unions the fourth) */

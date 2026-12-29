@@ -179,6 +179,7 @@ class DeclarationRules
     Checked simple_declaration(syntax::SimpleDeclaration written);
     /* [dcl.link]: a linkage-specification */
     void linkage_specification(LinkageSpecification written);
+    void objective_c_interface(ClangObjectiveCInterface written);
     /* [dcl.typedef]/2: an alias-declaration */
     Checked alias_declaration(syntax::AliasDeclaration written,
                               Optional<DeferredMembers &> deferred = {});

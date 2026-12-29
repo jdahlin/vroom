@@ -119,6 +119,11 @@ class SourceReader
     {
         return tokens.files.behavior.has(Extension::ClangBlocks);
     }
+    /* [ext:clang_objective_c]: the language is Objective-C++ */
+    bool has_objective_c() const
+    {
+        return tokens.files.behavior.has(Extension::ClangObjectiveC);
+    }
     /* -fcheck-uninstantiated-templates */
     bool checks_uninstantiated_templates() const
     {

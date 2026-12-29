@@ -302,8 +302,9 @@ bool handle_language_x(Job *job, const char *, const char *lang)
         job->status = 1;
         return false;
     }
-    /* Objective-C++ is C++ with blocks and its macros; what is written with
-       '@' is an error of the C++ front end's */
+    /* Objective-C++ is C++ with blocks, its macros and types; what is written
+       with '@', but for an empty @interface, is an error of the C++ front
+       end's ([ext:clang_objective_c]) */
     bool objective_cxx = !strcmp(lang, "objective-c++") ||
                          !strcmp(lang, "objective-c++-cpp-output") ||
                          !strcmp(lang, "objc++-cpp-output");
