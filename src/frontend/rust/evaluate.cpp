@@ -418,19 +418,23 @@ bool CrateLowering::keep(const vir::RunMemory &memory, Type *t, uint64_t at,
             return false;
     }
     if (t->is(Type::Kind::Adt) && t->adt->is_union) {
-        /* (which field it is nothing says) */
+        /* (which field it is nothing says: a word that is an address of the
+           run's is one) */
         uint32_t with_bytes = 0;
         for (const FieldLayout &f : layout.variants[0])
             with_bytes +=
                 static_cast<uint32_t>(program.layout_of(f.type).size != 0);
-        OwnedArray<codegen::gen::Field> fields;
-        scalar_fields(t, 0, fields);
-        for (const codegen::gen::Field &f : fields)
-            if (with_bytes > 1 && f.scalar == Scalar::Ptr &&
-                memory.place(memory.run,
-                             number_at(out.bytes.data(), at + f.offset, 8))
-                        .kind != vir::RunPlace::Kind::None)
-                return false;
+        const Type &word =
+            *program.types.pointer(program.types.unit_type, false);
+        for (uint64_t offset = 0;
+             with_bytes > 1 && is_kept && offset + 8 <= layout.size;
+             offset += 8)
+            is_kept = memory.place(memory.run,
+                                   number_at(out.bytes.data(), at + offset, 8))
+                              .kind != vir::RunPlace::Kind::Frame &&
+                      keep_address(memory, word, at + offset, out, depth);
+        if (!is_kept)
+            return false;
         if (with_bytes > 1)
             return true;
     }

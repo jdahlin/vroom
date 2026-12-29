@@ -483,6 +483,13 @@ class MacroSearch
     }
     uint32_t steps = 0, depth = 0;
     OwnedArray<const Import *> followed;
+    /* what submodule() looks for among a module's `use`s now.  The way to one
+       of them may ask it again, of as many as there are each time */
+    struct Asked {
+        const Module *in = nullptr;
+        Name name;
+    };
+    OwnedArray<Asked> asked;
 };
 
 const MacroRules *MacroSearch::in_module(const Module *m, Name name)
@@ -625,6 +632,10 @@ const Module *MacroSearch::submodule(const Module *m, Name name)
     constexpr uint32_t deepest = 50;
     if (depth >= deepest)
         return nullptr;
+    for (const Asked &open : asked)
+        if (open.in == m && open.name == name)
+            return nullptr;
+    asked.push_back({.in = m, .name = name});
     depth++;
     const Module *found = nullptr;
     for (const Import *i = m->first_import; i; i = i->next_in_module)
@@ -642,6 +653,7 @@ const Module *MacroSearch::submodule(const Module *m, Name name)
         seen_from = outer;
     }
     depth--;
+    asked.pop_back();
     return found;
 }
 
