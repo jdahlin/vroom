@@ -822,7 +822,8 @@ Analysed<Statement> Substitution::range_for(Statement pattern)
         names.append({.name = binding.name(),
                       .where = binding.where(),
                       .pack = names_pack(binding),
-                      .maybe_unused = binding.is_referenced() || !awaited});
+                      .maybe_unused = binding.is_referenced() || !awaited,
+                      .advice = binding.use_advice()});
     if (names.empty()) {
         auto one_element = loop.element(again);
         if (!one_element)
@@ -877,11 +878,11 @@ Checked Substitution::bind(Statement pattern, Variable e)
         if (after && !variable.binding())
             break;
         if (after)
-            names.append(
-                {.name = variable.name(),
-                 .where = variable.where(),
-                 .pack = names_pack(variable),
-                 .maybe_unused = variable.is_referenced() || !awaited});
+            names.append({.name = variable.name(),
+                          .where = variable.where(),
+                          .pack = names_pack(variable),
+                          .maybe_unused = variable.is_referenced() || !awaited,
+                          .advice = variable.use_advice()});
         after = after || variable == e;
     }
     Scope block = context.scope();

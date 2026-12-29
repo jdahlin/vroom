@@ -290,6 +290,9 @@ inline constexpr auto extension_productions = std::to_array<ExtensionProduction>
     /* P1061R10 [dcl.pre] sb-identifier */
     {.extension = Extension::ClangStructuredBindingPacks, .nonterminal = "identifier-list", .alternative = "... identifier"},
     {.extension = Extension::ClangStructuredBindingPacks, .nonterminal = "identifier-list", .alternative = "identifier-list , ... identifier"},
+    /* P0609R3 [dcl.pre] attributed-identifier */
+    {.extension = Extension::ClangStructuredBindingAttributes, .nonterminal = "identifier-list", .alternative = "identifier attribute-specifier-seq"},
+    {.extension = Extension::ClangStructuredBindingAttributes, .nonterminal = "identifier-list", .alternative = "identifier-list , identifier attribute-specifier-seq"},
     /* N4775 [stmt.ranged] */
     {.extension = Extension::ClangForCoAwait, .nonterminal = "iteration-statement", .alternative = "for co_await ( init-statement_opt for-range-declaration : for-range-initializer ) statement"},
     {.extension = Extension::ClangGenericSelection, .nonterminal = "clang-generic-selection", .alternative = "_Generic ( assignment-expression , clang-generic-association-list )"},

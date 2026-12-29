@@ -3690,7 +3690,7 @@ Checked TemplateRules::instantiate_data_member(Substitution &substitution,
     if (!type->is_complete() && !type->is_instantiation_dependent() &&
         !type->as_array())
         return context.ill_formed(at, "class.mem",
-                                  "a data member of an incomplete type");
+                                  "field has incomplete type '{}'", *type);
     if (Checked checked =
             not_abstract(context, at, *type, AbstractUse::DataMember);
         !checked)

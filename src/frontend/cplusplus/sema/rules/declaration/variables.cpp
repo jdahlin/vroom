@@ -463,7 +463,10 @@ Analysed<Variable> VariableRules::variable_defined(
         return checked.failure();
     if (Checked checked = rules.parameter_not_redeclared(id); !checked)
         return checked.failure();
-    if (Checked checked = rules.controlling_not_redeclared(id); !checked)
+    bool automatic = object.block && !object.static_ && !object.extern_ &&
+                     !object.specifiers.thread_;
+    if (Checked checked = rules.controlling_not_redeclared(id, automatic);
+        !checked)
         return checked.failure();
     auto earlier = earlier_variable(object);
     if (!earlier)
@@ -842,8 +845,15 @@ VariableRules::earlier_variable(const ObjectDeclaration &object)
     }
     if (introduced && introduced->kind() == DeclarationKind::Using &&
         !LookupEntry(*introduced).target().as_data_member()) {
-        if (object.block && LookupEntry(*introduced).is_block_declaration())
+        if (object.block && LookupEntry(*introduced).is_block_declaration()) {
+            if (!object.static_ && !object.extern_ &&
+                !object.specifiers.thread_ &&
+                NameLookup::placeholder_again(
+                    context, object.name, context.location(id),
+                    LookupEntry(*introduced).target()))
+                return Optional<Variable>();
             return redefinition(context, id, introduced->where());
+        }
         /* [dcl.link]/7: "Two declarations for a variable with C language
            linkage with the same name ... that appear in different namespace
            scopes refer to the same variable" */

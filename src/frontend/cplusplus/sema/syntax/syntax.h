@@ -1204,7 +1204,7 @@ inline QualifiedId qualified_declarator_id(SyntaxElement d)
  * decl-specifier-seq
  */
 /* [dcl.pre]/1: a structured binding declaration (or for-range-declaration),
-   `[ identifier-list ]` (of one identifier, the identifier a token of the declaration) */
+   `[ identifier-list ]` (of one identifier without attributes, the identifier a token of the declaration) */
 template <class Written> bool structured_binding(Written d)
 {
     return d.has(SyntaxFact::StructuredBinding);
@@ -1282,6 +1282,8 @@ StructuredBindingParts structured_binding_parts(Written d, Out *out)
                 out->ellipsis(e);
             if (e.is_identifier())
                 out->append(e);
+            if (!e.is_token() && AttributeSpecifierSeq::accepts(e.kind()))
+                out->attributed(e);
         }
     return parts;
 }

@@ -85,7 +85,7 @@ sema-valid-code-limits.cpp:110:16: note: using declaration
 sema-valid-code-limits.cpp:119:5: error: no matching function for call to 'takes' [over.match.viable]
   119 |     takes(returns);
       |     ^
-sema-valid-code-limits.cpp:124:12: error: a data member of an incomplete type [class.mem]
+sema-valid-code-limits.cpp:124:12: error: field has incomplete type 'Itself<int>' [class.mem]
   124 |     Itself member;
       |            ^
   125 | };
@@ -101,6 +101,38 @@ sema-valid-code-limits.cpp:138:12: error: ambiguous conversion from derived clas
 sema-valid-code-limits.cpp:143:25: error: use 'template' keyword to treat 'Inner' as a dependent template name [temp.names]
   143 |     typename Dependent::Inner<A>::type member;
       |                         ^
+sema-valid-code-limits.cpp:153:13: warning: an attribute specifier sequence attached to a structured binding declaration is a C++2c extension [-Wc++26-extensions]
+  153 |     auto [a alignas(8), b] = p;
+      |             ^
+sema-valid-code-limits.cpp:153:13: error: 'alignas' attribute only applies to variables, data members and tag types [dcl.align]
+  153 |     auto [a alignas(8), b] = p;
+      |             ^
+sema-valid-code-limits.cpp:154:13: warning: an attribute specifier sequence attached to a structured binding declaration is a C++2c extension [-Wc++26-extensions]
+  154 |     auto [c [[no_unique_address]], d] = p;
+      |             ^
+sema-valid-code-limits.cpp:154:15: error: 'no_unique_address' attribute only applies to non-bit-field non-static data members [dcl.attr.nouniqueaddr]
+  154 |     auto [c [[no_unique_address]], d] = p;
+      |               ^
+sema-valid-code-limits.cpp:159:9: error: redefinition of '_' [basic.scope.block]
+  157 | void placeholder_again(int _)
+      |                            - previous definition is here
+  158 | {
+  159 |     int _;
+      |         ^
+sema-valid-code-limits.cpp:157:28: note: previous definition is here
+sema-valid-code-limits.cpp:164:20: error: redefinition of '_' [basic.scope.block]
+  163 |     if (int _ = counted()) {
+      |             - previous definition is here
+  164 |         static int _;
+      |                    ^
+sema-valid-code-limits.cpp:163:13: note: previous definition is here
+sema-valid-code-limits.cpp:170:9: error: redefinition of '_' [basic.scope.block]
+  167 | void placeholder_handler(int _)
+      |                              - previous definition is here
+  ...
+  170 |     int _;
+      |         ^
+sema-valid-code-limits.cpp:167:30: note: previous definition is here
 sema-valid-code-limits.cpp:22:24: error: variable 'c' cannot be implicitly captured in a lambda with no capture-default specified [expr.prim.lambda.capture]
    21 |     const int c = c1;
       |               - 'c' declared here
@@ -121,4 +153,4 @@ sema-valid-code-limits.cpp:89:18: error: variable type 'Abstract<int>' is an abs
    94 |     a->make();
       |        - in instantiation of member function 'Abstract<int>::make' requested here
 sema-valid-code-limits.cpp:94:8: note: in instantiation of member function 'Abstract<int>::make' requested here
-20 errors generated.
+2 warnings and 25 errors generated.

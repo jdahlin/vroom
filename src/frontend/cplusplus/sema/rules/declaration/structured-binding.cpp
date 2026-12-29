@@ -60,6 +60,34 @@ struct BoundNames {
                       .maybe_unused = maybe_unused});
         pack = none_value;
     }
+    /* [ext:clang_structured_binding_attributes]: of the last identifier */
+    void attributed(SyntaxElement written)
+    {
+        if (!context.has(LanguageFeature::StructuredBindingAttributes))
+            context.extension_warning(
+                context.location(written), "c++26-extensions",
+                "an attribute specifier sequence attached to a structured "
+                "binding declaration is a C++2c extension");
+        AttributeEffects asked;
+        Checked checked = attributes(context, AttributeSpecifierSeq(written),
+                                     AttributeSubject::Variable, asked);
+        if (checked && (asked.symbol.alignment || asked.symbol.alignas_))
+            checked = context.ill_formed(
+                written, "dcl.align",
+                "'alignas' attribute only applies to variables, data members "
+                "and tag types");
+        if (checked)
+            checked = no_effects(context, asked);
+        if (!checked) {
+            failed.add(checked.failure());
+            return;
+        }
+        BoundName last = names.back();
+        last.advice = asked.symbol.advice;
+        last.maybe_unused =
+            last.maybe_unused || asked.symbol.advice.maybe_unused;
+        names.set(names.size() - 1, last);
+    }
     /* [ext:clang_structured_binding_packs]: one of a declaration, in a
        template */
     void pack_named()
@@ -460,6 +488,7 @@ void StructuredBindingRules::declare_binding(BoundName name, Type type,
     Variable binding =
         context.declare_variable(name.where, name.name, type, specifics);
     context.bind_variable(binding, lvalue);
+    binding.add_advice(context, name.advice);
     if (name.maybe_unused)
         context.reference(binding);
     context.local_declared(binding);

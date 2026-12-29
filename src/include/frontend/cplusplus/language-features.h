@@ -128,6 +128,7 @@ enum class LanguageFeature : uint8_t {
     VariadicFriends,
     PlaceholderVariables,
     StructuredBindingPacks,
+    StructuredBindingAttributes,
     Count
 };
 
@@ -259,6 +260,7 @@ inline constexpr auto language_features = std::to_array<LanguageFeatureDescripti
     {.feature = LanguageFeature::VariadicFriends, .name = "variadic_friends", .since = StandardEdition::Cplusplus26, .until = StandardEdition::Never, .reference = "P2893R3: a friend-type-specifier-list, pack expansions among them"},
     {.feature = LanguageFeature::PlaceholderVariables, .name = "placeholder_variables", .since = StandardEdition::Cplusplus26, .until = StandardEdition::Never, .reference = "P2169R4: a name-independent declaration, of '_' again"},
     {.feature = LanguageFeature::StructuredBindingPacks, .name = "structured_binding_packs", .since = StandardEdition::Cplusplus26, .until = StandardEdition::Never, .reference = "P1061R10: a structured binding pack"},
+    {.feature = LanguageFeature::StructuredBindingAttributes, .name = "structured_binding_attributes", .since = StandardEdition::Cplusplus26, .until = StandardEdition::Never, .reference = "P0609R3: an attribute-specifier-seq after a structured binding's identifier"},
 });
 // clang-format on
 

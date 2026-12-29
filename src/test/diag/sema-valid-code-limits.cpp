@@ -142,3 +142,30 @@ Pure &one_of_two(const Both &c, Both &b)
 template <typename A> struct Dependent : Nothing<A> {
     typename Dependent::Inner<A>::type member;
 };
+
+/* [ext:clang_structured_binding_attributes]: what appertains to no structured
+   binding; P2169R4: _ again where only automatic variables may be */
+struct AttributedPair {
+    int first, second;
+};
+void attributed_bindings(AttributedPair p)
+{
+    auto [a alignas(8), b] = p;
+    auto [c [[no_unique_address]], d] = p;
+}
+int counted();
+void placeholder_again(int _)
+{
+    int _;
+}
+void placeholder_static()
+{
+    if (int _ = counted()) {
+        static int _;
+    }
+}
+void placeholder_handler(int _)
+try {
+} catch (...) {
+    int _;
+}
