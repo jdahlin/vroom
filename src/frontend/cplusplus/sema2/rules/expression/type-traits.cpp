@@ -285,7 +285,10 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
     case TypeTraitKind::IsPod:
         return object && is_pod(context, e);
     case TypeTraitKind::IsLiteral:
-        return is_literal(t);
+        /* (void since N3652) */
+        return is_literal(t) &&
+               !(t.is_void() &&
+                 !context.has(LanguageFeature::RelaxedConstexpr));
     /* [dcl.init.aggr]/1: an array, or a class with "no user-declared or
        inherited constructors", "no private or protected direct non-static
        data members" and "no virtual, private, or protected direct base
@@ -477,7 +480,7 @@ Analysed<Expression> ExpressionRules::trait_value(Location at,
        specialization's are instantiated when they are needed) */
     if (which == TypeTraitKind::IsConstructible && types.size() == 1 &&
         within_incomplete_class(types[0])) {
-        Class c = *types[0].unqualified().as_class();
+        Class c = *context.unqualified(types[0]).as_class();
         if (Checked made = TemplateRules(context).complete(c); !made)
             return made.failure();
         if (initializers_wait(c) && c.default_constructor_is_implicit())
@@ -500,7 +503,8 @@ Analysed<Expression> ExpressionRules::trait_value(Location at,
             TypeTraitExpression(at, result, vector->lanes(), which, types);
     }
     if (which == TypeTraitKind::StructuredBindingSize) {
-        auto size = StructuredBindingRules(context).binding_size(at, types[0]);
+        auto size = StructuredBindingRules(context).binding_size(
+            at, context.unqualified(types[0]));
         if (!size)
             return size.failure();
         if (!*size)

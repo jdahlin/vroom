@@ -164,9 +164,9 @@ bool option_takes_value(const char *a)
 
 bool link_is_source(const char *a)
 {
-    static constexpr std::array extensions{".c",  ".S",  ".s",   ".i",   ".ii",
-                                           ".cc", ".cp", ".cpp", ".cxx", ".c++",
-                                           ".C",  ".sx", ".rs"};
+    static constexpr std::array extensions{
+        ".c",   ".S",   ".s", ".i",  ".ii", ".cc", ".cp", ".cpp",
+        ".cxx", ".c++", ".C", ".sx", ".rs", ".mm", ".mii"};
 
     if (!strcmp(a, "-"))
         return true;
@@ -183,9 +183,9 @@ bool link_is_source(const char *a)
 static bool stops_before_link(const char *a)
 {
     static constexpr std::array exact{
-        "-c",      "-S",     "-E",       "-fsyntax-only", "-M",
-        "-MM",     "--cmp",  "--fix",    "-###",          "-dumpmachine",
-        "--batch", "--lint", "-emit-pch"};
+        "-c",           "-S",      "-E",     "--preprocess", "-fsyntax-only",
+        "-M",           "-MM",     "--cmp",  "--fix",        "-###",
+        "-dumpmachine", "--batch", "--lint", "-emit-pch"};
     static constexpr std::array prefixes{"--vcc-", "--explain", "-print-",
                                          "-fcxx-dump"};
 

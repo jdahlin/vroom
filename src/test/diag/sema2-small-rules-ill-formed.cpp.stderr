@@ -1,13 +1,13 @@
 sema2-small-rules-ill-formed.cpp:7:9: error: no enum named 'Missing' [temp.mem.enum]
     7 | enum N::Missing : int {};
       |         ^
-sema2-small-rules-ill-formed.cpp:11:51: error: implicit instantiation of undefined member 'Enums::Q' [temp.inst]
+sema2-small-rules-ill-formed.cpp:11:51: error: implicit instantiation of undefined member 'Enums<1>::Q' [temp.inst]
    11 | template <int I> struct Uses { using Enums<I>::Q::nothing; };
       |                                                   ^
    12 | Uses<1> uses_opaque;
       |         - in instantiation of template class 'Uses<1>' requested here
 sema2-small-rules-ill-formed.cpp:12:9: note: in instantiation of template class 'Uses<1>' requested here
-sema2-small-rules-ill-formed.cpp:13:52: error: no member named 'absent' in 'Enums::R' [namespace.udecl]
+sema2-small-rules-ill-formed.cpp:13:52: error: no member named 'absent' in 'Enums<1>::R' [namespace.udecl]
    13 | template <int I> struct Uses2 { using Enums<I>::R::absent; using Enums<I>::R::r; };
       |                                                    ^
    14 | Uses2<1> uses_absent;
@@ -35,7 +35,11 @@ sema2-small-rules-ill-formed.cpp:32:19: error: variable 'y' with type '_Atomic(a
       |                   ^
 sema2-small-rules-ill-formed.cpp:33:24: error: deduced type 'int' does not satisfy 'Never' [dcl.type.auto.deduct]
    33 |     _Atomic Never auto z = 5;
-      |                        ^
+      |                        ^ because 'int' does not satisfy 'Never'
+sema2-small-rules-ill-formed.cpp:33:24: note: because 'int' does not satisfy 'Never'
+sema2-small-rules-ill-formed.cpp:27:36: note: because 'false' evaluated to false
+   27 | template <class T> concept Never = false;
+      |                                    ^
 sema2-small-rules-ill-formed.cpp:38:15: error: too many template arguments for class template 'One' [temp.arg]
    38 | struct Many : __make_integer_seq<One, int, 3> { int m; };
       |               ^

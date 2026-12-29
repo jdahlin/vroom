@@ -8,6 +8,7 @@
  *         coroutine-return-statement
  *         goto identifier ;
  */
+#include "../initialization/dangling.h"
 #include "../template/unexpanded-packs.h"
 #include "../overload/overloaded-address.h"
 #include "../../context/statement-nodes.h"
@@ -184,6 +185,9 @@ StatementRules::returned(Location at, Optional<Expression> value, bool checked)
         return result.failure();
     if (checked)
         initialization.check_full_expression(*result);
+    if (Checked outlives = DanglingRules(context).returned(returns, *result);
+        !outlives)
+        return outlives.failure();
     return new (context) ReturnNode(at, *result);
 }
 

@@ -71,15 +71,10 @@ Evaluated Evaluator::operated(Expression at, const OperationValue &result,
         return valued(result.value);
     if (result.fault == OperationFault::NotModelled)
         return unsupported(at, "an operation of an unmodelled result");
-    /* [expr.pre]/4 (the value itself needs more than the 128 bits a note
-       shows) */
-    if (result.fault == OperationFault::Overflow &&
-        context.width(at.type().representation()) > 64)
-        return stated(at, "the value is outside the range of representable "
-                          "values of a 128-bit integer type");
     (void)violated(Violation::Operation, at);
     failure.fault = result.fault;
     failure.exact = result.exact;
+    failure.exact_type = result.exact_type;
     failure.value = operand;
     return {};
 }
@@ -177,6 +172,7 @@ static bool is_unconditional(const EvaluationResult &result)
     case Violation::CopyRemainder:
     case Violation::CopyRange:
     case Violation::CopyOverlap:
+    case Violation::AlignmentLess:
         return true;
     }
     return true;
@@ -584,7 +580,7 @@ EvaluationResult Evaluator::initialize_variable(Variable variable,
         uint32_t counted = steps;
         result = outermost(false, [&] {
             if (is_scalar_value(type) &&
-                !has_two_words(type.atomic_value().representation())) {
+                !is_held_in_object(type.atomic_value().representation())) {
                 uint32_t mark = memory.top();
                 Evaluated scalar = prvalue(init);
                 if (scalar && type.atomic_value().as_pointer() && scalar.value)

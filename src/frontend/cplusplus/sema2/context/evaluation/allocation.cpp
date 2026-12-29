@@ -59,6 +59,16 @@ Evaluator::construction_place(Expression e, ConstantAddress at, Type type)
     if (auto layout = context.layout(type); layout && place)
         memory.begin_part(at.number(), at.offset(),
                           static_cast<uint32_t>(layout->size));
+    if (FoundSubobject variant;
+        place &&
+        find_subobject(context, context.bound_type(memory[*place].block.type),
+                       at.offset(), type, none_value, variant,
+                       at.union_path()) &&
+        variant.holder && variant.holds_whole) {
+        Type holder = Type::of_class(*variant.holder);
+        memory.begin_variant(at.number(), variant.holder_offset,
+                             own_size(context, holder), class_index(holder));
+    }
     if (!ready(at, e) || !modifiable(e, at))
         return none_value;
     ConstantView in = memory.view(*place);

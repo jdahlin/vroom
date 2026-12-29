@@ -1,0 +1,6 @@
+_Z17__builtin_memmoveI4ItemKS0_EPvPT_PT0_m weak comdat
+_Z17__builtin_memmoveI4ItemS0_EPvPT_PT0_m weak comdat
+_Z17__builtin_memmoveIv4ItemEPvPT_PT0_m weak comdat
+_Z4copyI4ItemEvPT_PKS1_i weak comdat
+hijacked global
+main global

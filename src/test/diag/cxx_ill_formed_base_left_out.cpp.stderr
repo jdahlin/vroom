@@ -1,4 +1,4 @@
-cxx_ill_formed_base_left_out.cpp:5:58: error: a member typedef's type invalid with the template's arguments [temp.inst]
+cxx_ill_formed_base_left_out.cpp:5:58: error: type 'int' cannot be used prior to '::' because it has no members [basic.lookup.qual]
     5 | template<typename T> struct C { typedef typename T::type type; };
       |                                                          ^
     6 | struct D : C<int> { int x; };

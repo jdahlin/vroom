@@ -32,6 +32,8 @@ struct StorageClassSpecifier {
 struct SpecifiersPlace {
     /* a typedef-name's alignment, where another than its type's */
     Optional<AliasAlignment &> alias;
+    /* ... and what its attributes say of its uses */
+    Optional<UseAdvice &> advice;
     /* a parameter's: what GNU's attributes among them ask */
     Optional<AttributeEffects &> parameter;
     /* [dcl.spec.auto]/6: what is analysed, where a placeholder is not

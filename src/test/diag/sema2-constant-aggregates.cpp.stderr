@@ -8,6 +8,9 @@ sema2-constant-aggregates.cpp:14:15: error: constexpr function never produces a 
       |            - read of non-constexpr variable 'variable' is not allowed in a constant expression
 sema2-constant-aggregates.cpp:16:12: note: read of non-constexpr variable 'variable' is not allowed in a constant expression
 sema2-constant-aggregates.cpp:13:7: note: declared here
+sema2-constant-aggregates.cpp:20:12: warning: expression result unused [-Wunused-value]
+   20 |     origin.x;
+      |            ^
 sema2-constant-aggregates.cpp:23:15: error: constexpr variable 'a' must be initialized by a constant expression [dcl.constexpr]
    23 | constexpr int a = variable.y;
       |               ^   - read of non-constexpr variable 'variable' is not allowed in a constant expression
@@ -25,4 +28,4 @@ sema2-constant-aggregates.cpp:24:19: note: in call to 'reads()'
 sema2-constant-aggregates.cpp:13:7: note: declared here
    13 | Point variable{1, 2};
       |       ^
-3 errors generated.
+1 warning and 3 errors generated.

@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [temp.mem], [temp.expl.spec]: too many, too few and misplaced template-heads,
    each reported once, and none taken for the next declaration */
 template <class T> struct X { template <class U> void f(U); void g(); static int s; struct N; };

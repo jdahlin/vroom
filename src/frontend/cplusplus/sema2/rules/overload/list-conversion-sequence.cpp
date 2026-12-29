@@ -29,7 +29,7 @@ static Sequence user_sequence(Type to, Optional<Function> by)
 
 Analysed<Sequence> ConversionSequenceRules::user(Expression argument, Type to)
 {
-    UserConversionRules conversions(context, false);
+    UserConversionRules conversions(context, explicit_too);
     if (auto reference = to.as_reference())
         return by_user(conversions.to_reference(argument, *reference));
     if (to.as_class())

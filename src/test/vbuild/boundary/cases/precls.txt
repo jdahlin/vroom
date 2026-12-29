@@ -40,7 +40,7 @@ int f() {
     return va() + alignof(S);
 }
 //--- u4.cpp
-// shared
+// missed
 struct [[deprecated]] S;
 #include "a.h"
 int f() {

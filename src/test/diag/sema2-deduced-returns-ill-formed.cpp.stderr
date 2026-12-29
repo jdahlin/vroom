@@ -36,9 +36,12 @@ sema2-deduced-returns-ill-formed.cpp:42:39: error: non-const lvalue reference to
 sema2-deduced-returns-ill-formed.cpp:50:14: error: use of undeclared identifier 'undeclared' [basic.lookup.unqual]
    50 |     auto c = undeclared;
       |              ^
-sema2-deduced-returns-ill-formed.cpp:55:7: error: variable has incomplete type 'a<int>' [basic.def]
+sema2-deduced-returns-ill-formed.cpp:55:7: error: implicit instantiation of undefined template 'a<>' [temp.inst]
    55 |     a c;
       |       ^
+sema2-deduced-returns-ill-formed.cpp:46:31: note: template is declared here
+   46 | template <class = int> struct a;
+      |                               ^
 sema2-deduced-returns-ill-formed.cpp:60:49: error: 'int *' is not a class, namespace, or enumeration [basic.lookup.qual]
    60 | template <class V> constexpr bool of_value = V::value;
       |                                                 ^

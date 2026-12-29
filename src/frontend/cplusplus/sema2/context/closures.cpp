@@ -115,6 +115,7 @@ void Context::add_capture(Closure closure, const Capture &capture)
                          .by_copy = capture.kind.by_copy,
                          .object = capture.kind.object,
                          .declared = capture.kind.declared,
+                         .directly = capture.kind.directly,
                          .pack = capture.kind.pack,
                          .expansion = capture.kind.expansion,
                          .from = capture.kind.from};

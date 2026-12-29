@@ -43,6 +43,43 @@ enum class BuiltinTemplate : uint8_t {
 };
 inline constexpr size_t builtin_template_count = 4;
 
+/* [impl.clang] an attribute clang's thread safety analysis reads
+   (rules/statement/thread-safety.cpp) */
+struct LockAttribute {
+    enum class Role : uint8_t {
+        Capability,       /* of a class: its objects are locks */
+        ScopedCapability, /* ... hold locks as long as they live */
+        Acquire,          /* of a function: what it does to locks */
+        Release,
+        TryAcquire,
+        Requires, /* ... has them held */
+        Excludes, /* ... has them not held */
+        Assert,
+        GuardedBy, /* of a variable: the lock to hold to use it */
+        PointeeGuardedBy,
+        Unchecked, /* of a function: not analysed */
+    };
+    /* an expression that names a lock; `pack`: ... after it */
+    struct Named {
+        ExpressionIndex lock;
+        bool pack = false;
+    };
+    Role role = Role::Capability;
+    bool shared = false;
+    /* release_generic_capability: held either way */
+    bool generic = false;
+    /* its locks are looked up (Context::locks_named) */
+    bool looked_up = false;
+    /* it names no lock: *this is meant */
+    bool names_none = false;
+    /* try_acquire_capability(false): the result that says it is held */
+    bool succeeds_on_false = false;
+    /* capability("mutex") */
+    Optional<Name> kind;
+    SyntaxElement arguments;
+    uint32_t first = 0, count = 0;
+};
+
 /* analysis's state: the translation unit's source and diagnostics (its
    bases, diagnostics.h), the model it builds, and where analysis is */
 /* [dcl.enum]/5, /7, /8: what an enumeration is at its closing brace:
@@ -110,6 +147,51 @@ struct CallResult {
     Optional<ExpressionIndex> call;
 };
 
+/* [temp.deduct]/8: what makes a type invalid with a template's arguments */
+struct Invalidity {
+    enum class Cause : uint8_t {
+        Unknown,
+        /* `type` before :: is no class */
+        NoMembers,
+        /* no type `name` in the class `type` */
+        NoTypeNamed,
+        /* ... no member at all, asked for as a template's name */
+        NoMemberNamed,
+        /* [dcl.ref]/1: to `type`, cv void */
+        ReferenceToVoid,
+        VoidParameter,
+        /* [meta.trans.other]: of the enumeration `type`, incomplete */
+        UnderlyingIncomplete,
+        /* [temp.param]/6: `type`, of a non-type template parameter, is not
+           structural */
+        NotStructural,
+        /* [ext:clang_pack_indexing]: `index` past the end of the pack
+           `name`, of `count` elements */
+        PackIndex,
+        /* [ext:clang_builtin_templates]: __type_pack_element's */
+        BuiltinPackIndex,
+        /* ... __make_integer_seq's length, negative */
+        NegativeLength,
+        /* [dcl.array]: an array of `count` elements */
+        TooManyElements,
+        /* [ext:clang_atomic]: `atomic_fault` of _Atomic(`type`) */
+        NotAtomic
+    };
+    Cause cause = Cause::Unknown;
+    StoredType type{};
+    Name name = Name(0);
+    uint64_t count = 0;
+    uint64_t index = 0;
+    const char *atomic_fault = "";
+    /* whether it is the same part that is invalid */
+    bool same_part(const Invalidity &other) const
+    {
+        return cause == other.cause && type == other.type &&
+               name == other.name && count == other.count &&
+               index == other.index;
+    }
+};
+
 /* where in an expression or an initializer analysis is, and what that says
    of the names and calls met there.  A definition instantiated because
    something there needs it is in none of it: a Restore of
@@ -127,6 +209,10 @@ struct OperandState {
     /* [expr.const]: a condition that is manifestly constant-evaluated is
        being analysed */
     bool constant_condition = false;
+    /* [impl.clang]: the initializer of a constexpr variable or of a static data
+       member is being analysed, whose commas are not warned of outside a
+       function */
+    bool constant_initializer = false;
     /* [dcl.fct.default]: a default argument is being analysed */
     bool in_default_argument = false;
     /* [dcl.fct.default]: the default argument of a template's function is
@@ -138,9 +224,14 @@ struct OperandState {
     bool in_expanded_head = false;
     /* [class.base.init]: a mem-initializer is being analysed */
     bool in_mem_initializer = false;
+    /* ... of the data member declared here */
+    Optional<Location> member_initialized;
     /* [dcl.fct.default]/9: the function parameter scope whose default
        argument is being analysed, in which no parameter is evaluated */
     Optional<Scope> default_argument_of;
+    /* [temp.arg]/2: an identifier that is a whole template-argument, which
+           clang reports as an expression when it names nothing */
+    Optional<Location> type_argument;
     /* [class.mem]/10, [expr.prim.this]/2: the class whose default member
        initializer is being analysed, where `this` is of it */
     Optional<Class> initializer_class;
@@ -228,6 +319,7 @@ class Context : public Diagnostics
     Run<StatementIndex> listed(CheckedSpan<const Statement> statements);
     Run<DeclarationIndex> listed(CheckedSpan<const Variable> variables);
     Run<DeclarationIndex> listed(CheckedSpan<const Declaration> declarations);
+    Run<StoredType> listed(CheckedSpan<const Type> types);
     TypeTraitIndex asked(TypeTraitKind trait, CheckedSpan<const Type> arguments,
                          Optional<Expression> operand);
     /* [dcl.ptr]/1: "pointer to" `pointee`, interned once in the
@@ -660,6 +752,10 @@ class Context : public Diagnostics
         Optional<Declaration> entity;
         /* the region of the class it is a member of */
         Optional<Scope> region;
+        /* [over.match.class.deduct]/1: where `entity` is a constructor whose
+           deduction guide is substituted into: its class template's pattern,
+           whose specialization's members the guide names */
+        Optional<Class> deduced;
     };
     /* (set as the declaration is analysed, for the DeferredAccessCheck around
        it, which puts it back) */
@@ -686,6 +782,8 @@ class Context : public Diagnostics
         Location where;
     };
     OwnedArray<FileAssembly> file_assemblies;
+    /* [ext:clang_objective_c]: the classes an @interface declared */
+    OwnedArray<DeclarationIndex> objective_c_classes;
     OwnedArray<FileAssembly> assemblies_in_unit_order() const;
     /* [ext:clang_source_location]: the builtins' values, in the order of
        their nodes; and the kept blocks of __builtin_source_location()'s
@@ -1299,6 +1397,15 @@ class Context : public Diagnostics
     /* the literals satisfaction_value() made for UnsatisfiedByAssignment, as
        they were made: ascending */
     OwnedArray<ExpressionIndex> false_by_assignment;
+    /* ... those of concept-ids (true ones no substitution asked), with what
+       each asked: ascending */
+    struct ConceptValue {
+        ExpressionIndex value;
+        SpecializationIndex asked;
+    };
+    OwnedArray<ConceptValue> concept_values;
+    /* the concept-id whose value `value` is */
+    Optional<SpecializationIndex> concept_id_of(Expression value) const;
     /* why constraints were not satisfied, since the operation that asks
        (ConstraintFailuresSince) began: what its diagnostic says */
     struct ConstraintFailures {
@@ -1368,6 +1475,59 @@ class Context : public Diagnostics
         Location at;
     };
     OwnedArray<StatementAssertion> statement_assertions;
+    /* [impl.clang]: where the function being analysed discards a value, warned
+       of at its end (StatementRules::unused_values) */
+    OwnedArray<Location> unused_values;
+    /* ... and the variables its blocks declare, while -Wunused-variable is on
+       (StatementRules::unused_variables) */
+    OwnedArray<DeclarationIndex> local_variables;
+    /* the class whose name qualifies a static data member it inherits,
+       "is_same<int, char>::value": what diagnostics print */
+    unordered_map<ExpressionIndex, DeclarationIndex> named_through;
+    void name_through(Expression name, Class qualifying)
+    {
+        auto variable = name.named().as_variable();
+        if (variable && !(variable->scope() == qualifying.members()))
+            (void)named_through.try_emplace(name.index(), qualifying.index());
+    }
+    /* [temp.deduct]/8: why the last type a substitution found invalid is
+       (invalid_type) */
+    Invalidity invalidity;
+    /* [impl.clang]: the object of class type being initialized, where its
+       type is written: before the declarator-id `at`, or from there on (a
+       T(...)'s); for WrittenType alone.  Of a cast: how clang's errors name
+       it, and the type cast from */
+    struct Initialized {
+        Class class_;
+        Location at;
+        bool declared = false;
+        const char *cast = "";
+        Optional<Type> cast_from;
+    };
+    Optional<Initialized> initialized;
+    /* [dcl.attr.deprecated]/4: the uses of deprecated entities in the
+       declaration being analysed, warned of at its end unless it is
+       deprecated itself (DeprecatedUses) */
+    struct DeprecatedUse {
+        DeclarationIndex used;
+        Location at;
+    };
+    OwnedArray<DeprecatedUse> deprecated_uses;
+    struct DeprecatedPlace {
+        /* the uses wait, at this depth of instantiation */
+        bool waits = false;
+        uint32_t depth = 0;
+        /* what is declared has the attribute */
+        bool deprecated = false;
+    };
+    DeprecatedPlace deprecated_place;
+    /* [impl.clang]: the calls of std::move and its like, which became their
+       arguments (ExpressionRules::library_identity) */
+    struct LibraryIdentity {
+        ExpressionIndex made;
+        DeclarationIndex function;
+    };
+    OwnedArray<LibraryIdentity> library_identities;
     /* ... of the class-head being analysed, the class's once it is declared
        (DeclarationRules::class_body) */
     OwnedArray<StatementAssertion> class_head_assertions;
@@ -1415,6 +1575,12 @@ class Context : public Diagnostics
     const char *deleted_text(Function f) const;
     /* (of an ill-formed one, reported) */
     void set_parameter_type(FunctionParameters list, uint32_t i, Type type);
+    void refuse_null_argument(FunctionParameters list, uint32_t i,
+                              NullArgument how);
+    void mark_alignment_parameter(FunctionParameters list, uint32_t i);
+    /* a lambda's unnamed explicit object parameter, through which its body
+       reads what it captures: a name no program writes */
+    void name_object_parameter(FunctionParameters list);
     /* [ext:gnu_attributes]: what is asked of the function's or variable's
        symbol (Declaration::add_symbol_attributes) */
     /* some declaration asks for a visibility other than default */
@@ -1451,6 +1617,8 @@ class Context : public Diagnostics
     /* [ext:clang_diagnose_if]: a condition written in a class, analysed once
        it is complete, in its declarator's function parameter scope, `object`
        the type of `*this` there */
+    OwnedArray<LockAttribute> lock_attributes;
+    OwnedArray<LockAttribute::Named> named_locks;
     struct DeferredDiagnosis {
         EnableIfIndex condition;
         SyntaxElement arguments;
@@ -1586,7 +1754,7 @@ class Context : public Diagnostics
         get_record(of).lost_members = true;
     }
     /* [temp.static]/1: outside its class template */
-    void define_outside(Variable variable, bool initialized);
+    void define_outside(Variable variable, bool has_initializer);
     /* [dcl.pre]/11: a variable declared before (extern), defined */
     void define_variable(Variable variable, Location at, bool inline_);
     /* [dcl.inline]/5: declared inline by a later declaration;
@@ -1608,7 +1776,14 @@ class Context : public Diagnostics
        end_constant: the answer found, or none to leave it unknown */
     void refuse_constant(Variable variable);
     void refuse_initializer(Variable variable);
+    void initialize_directly(Variable variable);
     void keep_temporaries(Variable variable);
+    /* Variable::is_referenced */
+    void reference(Variable variable);
+    /* `variable` is one a block declares: warned of at the end of the function
+       when nothing names it */
+    void local_declared(Variable variable);
+    Variable local_variable(uint32_t i) const;
     bool begin_constant(Variable variable);
     void end_constant(Variable variable, Optional<Optional<uint64_t>> found);
     /* [dcl.array]/7 ([basic.link]/11): a later declaration's array bound
@@ -1630,10 +1805,12 @@ class Context : public Diagnostics
         return implicit_std;
     }
     /* [temp.local]/6: the region of a template-declaration's parameters,
-       in the current scope, its named parameters declared in it */
+       in the current scope, its named parameters declared in it
+       (`renames`: Scope::renames_parameters) */
     Scope
     template_parameter_scope(const ScratchFrame<TemplateParameter> &parameters,
-                             Optional<uint16_t> levels = none_value);
+                             Optional<uint16_t> levels = none_value,
+                             bool renames = false);
     /* [temp.mem.class]/1: the names in the members of `c`, defined outside
        its class, are looked up in `around` after it */
     void enclose_members(Class c, Scope around);
@@ -2701,6 +2878,19 @@ class Context : public Diagnostics
     void default_member_initializer(DataMember member, Expression initializer);
     /* ... one written, analysed once the outermost class is complete */
     void await_member_initializer(DataMember member);
+    /* [impl.clang] -Wthread-safety: the attributes it reads, and the locks
+       those looked up name */
+    bool checks_thread_safety() const
+    {
+        return reads_lock_attributes() && enables("thread-safety-analysis");
+    }
+    LockAttributes keep_lock_attribute(const LockAttribute &made);
+    CheckedSpan<const LockAttribute> lock_attributes_of(Declaration d) const;
+    CheckedSpan<const LockAttribute::Named>
+    locks_named(const LockAttribute &a) const;
+    /* the i-th of `of`'s is `a`, which names `found` */
+    void set_locks_named(Declaration of, uint32_t i, LockAttribute a,
+                         const ScratchFrame<LockAttribute::Named> &found);
     /* [expr.const]/13: an immediate invocation without a value in a default
        member initializer, or the name of an immediate function there:
        ill-formed where the initializer is used outside an immediate

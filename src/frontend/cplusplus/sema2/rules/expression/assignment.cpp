@@ -151,6 +151,22 @@ Failed ExpressionRules::not_modifiable(Location op, Expression left)
             return failed;
         }
     }
+    if (root.kind() == ExpressionKind::Indirection)
+        root = root.operand();
+    if (root.kind() == ExpressionKind::Call ||
+        root.kind() == ExpressionKind::MemberCall) {
+        Function called = root.called();
+        Failed failed = context.ill_formed(
+            op, "expr.ass",
+            "cannot assign to return value because function '{}' returns a "
+            "const value",
+            called.name());
+        context.note(called.where(),
+                     "function '{}' which returns const-qualified type '{}' "
+                     "declared here",
+                     called.name(), called.declared_return_type());
+        return failed;
+    }
     return context.ill_formed(op, "expr.ass", "read-only variable is not {}",
                               "assignable");
 }

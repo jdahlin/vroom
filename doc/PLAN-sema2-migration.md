@@ -358,8 +358,12 @@ Mark: [x] implemented and probed against clang; [ ] not yet.
   Linux), `va_arg`, classes, unions, exceptions, templates and mangling,
   the builtins sema1 folds or lowers, `__builtin_bit_cast`.  Refused, as
   sema1 refuses them: x87 long double on MinGW; a System V union of
-  `__float128` with an integer passed by value; vectors of long double or
-  `__float128` (the vector feature); `__builtin_*f128`.
+  `__float128` with an integer passed by value; `__builtin_*f128`.  A
+  vector of long double or `__float128` has its lanes 16 bytes apart, each
+  an object as `sizeof` counts it (`lower/vectors.cpp`, `words_*`).  clang
+  packs the x87 ones 10 bytes apart in memory and, with AVX, returns two in
+  st0 and st1: such a vector is not passed between the two compilers'
+  objects.
 - [x] F1 `_Float16`, `__bf16` (x86-64 and arm64 Linux; probed against
   clang++-23 by output bits, symbols, errors and caller/callee mixes):
   - [x] literals (`f16`, rounded once), conversions to and from every
@@ -382,7 +386,10 @@ Mark: [x] implemented and probed against clang; [ ] not yet.
     `__fp16`, a type vcc lacks; sema1 has neither); the elementwise and
     reducing vector builtins of them; on arm64 a vector of 4 bytes
   - [x] Windows x64's passing of them (I4)
-- [x] B1 `_BitInt(N)` up to 128 bits (wider ones refuse)
+- [x] B1 `_BitInt(N)` up to 128 bits and, on x86-64, up to 8388608: beyond
+  128 bits a value is an object of 64-bit words (`context/big-integer.h`,
+  `lower/big-integers.cpp`); refused: the bit-counting elementwise builtins
+  over 64 bits, enumerators of such a type
 - [x] C1 `_Complex`, imaginary literals: of every integer and
   floating-point type, through analysis, constant evaluation, lowering,
   calls (`__va_arg`, exceptions) and mangling

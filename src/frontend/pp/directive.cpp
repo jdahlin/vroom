@@ -2,6 +2,7 @@
 #include "port/cpu.h"
 #include <array>
 #include "common/attributes.h"
+#include "common/buffer.h"
 #include "pp-internal.h"
 
 namespace pp
@@ -134,6 +135,7 @@ static VNOINLINE VCOLD void directive_comments_flush(pp::Context *p,
 static void conditional_group_skip(pp::Context *p, pp::PpContext *c, uint32_t k)
 {
     const pp::DirectiveSpan *dir = c->skeleton->directives;
+    const uint32_t after = c->index ? c->index - 1 : 0;
 
     for (;;) {
         const pp::DirectiveSpan *d = &dir[k];
@@ -146,6 +148,8 @@ static void conditional_group_skip(pp::Context *p, pp::PpContext *c, uint32_t k)
             k = d->next_in_group;
             continue;
         }
+        if (p->options->verify_prefix_count) [[unlikely]]
+            pp::verify_skip(p, c, after, d->hash_token);
         c->index = d->end_token;
         c->next_directive = k + 1;
         if (p->output_text_mode > 1)
@@ -742,6 +746,26 @@ static VCOLD VNOINLINE void imacros_run(pp::Context *p, pp::PpContext *c,
                                            p->file_context_count == nfile));
 }
 
+/* [lex.phases]/2: #error's and #warning's text, its lines spliced */
+static VCOLD void append_unspliced(common::Buffer *text, const char *s,
+                                   size_t n)
+{
+    size_t kept = 0;
+    for (size_t i = 0; i < n; i++) {
+        if (s[i] != '\\')
+            continue;
+        size_t end = i + 1;
+        while (end < n && (s[end] == ' ' || s[end] == '\t' || s[end] == '\r'))
+            end++;
+        if (end == n || s[end] != '\n')
+            continue;
+        common::buffer_append(text, s + kept, i - kept);
+        kept = end + 1;
+        i = end;
+    }
+    common::buffer_append(text, s + kept, n - kept);
+}
+
 /* run the directive at c->i; 1 if it produced a token in *out */
 VPRIV int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out)
 {
@@ -786,6 +810,8 @@ VPRIV int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out)
             pp::directive_extra_tokens_check(p, c, &c->skeleton->directives[k]),
             c->skeleton->directives[k].kind != pp::PpDirectiveEndif)
             k = c->skeleton->directives[k].next_in_group;
+        if (p->options->verify_prefix_count) [[unlikely]]
+            pp::verify_skip(p, c, e - 1, c->skeleton->directives[k].hash_token);
         c->index = c->skeleton->directives[k].end_token;
         c->next_directive = k + 1;
         if (p->output_text_mode > 1) [[unlikely]]
@@ -920,20 +946,14 @@ VPRIV int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out)
 
             if (lv < 0)
                 return 0;
-            int selected = 0;
-            if (e - b > 1) {
-                selected = static_cast<int>(l->off + l->len - f->off);
-            } else {
-                selected = 0;
-            }
-            const char *selected_2 = nullptr;
-            if (e - b > 1) {
-                selected_2 = c->source + f->off;
-            } else {
-                selected_2 = "";
-            }
-            r = diag::record_begin(&p->diagnostics, lv, nloc, "%.*s", selected,
-                                   selected_2);
+            common::Buffer text{};
+            if (e - b > 1)
+                append_unspliced(&text, c->source + f->off,
+                                 l->off + l->len - f->off);
+            r = diag::record_begin(&p->diagnostics, lv, nloc, "%.*s",
+                                   static_cast<int>(text.n),
+                                   text.p ? text.p : "");
+            common::buffer_release(&text);
             if (d->kind == pp::PpDirectiveError) {
                 r->id = "err_pp_hash_error";
             } else {

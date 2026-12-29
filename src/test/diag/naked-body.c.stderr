@@ -1,0 +1,7 @@
+naked-body.c:2:61: error: non-ASM statement in naked function is not supported
+    2 | __attribute__((naked)) int returns(int a) { __asm__("nop"); return a; }
+      |                                                             ^
+naked-body.c:3:40: error: parameter references not allowed in naked functions
+    3 | __attribute__((naked)) int operand(int a) { __asm__("nop" :: "r"(a)); }
+      |                                        ^
+2 errors generated.

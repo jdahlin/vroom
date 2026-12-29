@@ -25,7 +25,7 @@ sema2-type-definitions.cpp:19:27: error: functions that differ only in their ret
 sema2-type-definitions.cpp:4:6: note: previous declaration is here
     4 | void f()
       |      ^
-sema2-type-definitions.cpp:23:1: error: a type-name that names nothing declared [basic.lookup.unqual]
+sema2-type-definitions.cpp:23:1: error: unknown type name 'C' [basic.lookup.unqual]
    23 | C *c;
       | ^
 9 errors generated.

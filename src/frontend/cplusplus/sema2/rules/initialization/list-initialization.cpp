@@ -263,6 +263,12 @@ bool InitializationRules::list_awaits_instantiation(Type destination,
             by_conversion = by_conversion ||
                             ExpressionRules(context).converts_at_instantiation(
                                 clause.type(), destination);
+    /* (`return {};` of the current instantiation's reference, which clang
+       leaves to the instantiation as it names the class) */
+    if (auto reference = destination.as_reference())
+        if (auto referred = reference->referred().as_class();
+            referred && Declaration(*referred).is_pattern())
+            return true;
     return destination.is_dependent() || by_conversion ||
            list.is_type_dependent() ||
            (later && Declaration(*later).is_pattern() &&
@@ -468,6 +474,11 @@ Analysed<Expression> InitializationRules::list_initialize(Type destination,
            value-initialized."; /3.6: "Otherwise, if T is a specialization
            of std::initializer_list<E>, the object is constructed as
            described below." */
+        if (!context.has(LanguageFeature::ListInitialization))
+            return context.ill_formed(list.where(), "dcl.init.aggr",
+                                      "non-aggregate type '{}' cannot be "
+                                      "initialized with an initializer list",
+                                      destination);
         if (auto element = initializer_list_element(destination))
             return initializer_list_object(*c, *element, list);
         return class_list_initialize(*c, list, copy);

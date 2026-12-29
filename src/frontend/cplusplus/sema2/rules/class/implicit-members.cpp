@@ -8,6 +8,7 @@
  * copied, assigned or asked about; a plain one's copies are its bytes and
  * need none of it.
  */
+#include "../basic/written-type.h"
 #include "../expression/literal-type.h"
 #include "../../context/expression-nodes.h"
 #include "../../context/statement-nodes.h"
@@ -489,7 +490,11 @@ void SpecialMemberRules::declare_copies(Class c)
           CopyMember::CopyAssignment, CopyMember::MoveAssignment}) {
         if (declared[static_cast<size_t>(kind)] || (is_move(kind) && any))
             continue;
-        declare_copy(c, kind, moves);
+        /* ([impl.clang]: before C++11, whose move members are clang's
+           extension there, they delete no copy member) */
+        declare_copy(c, kind,
+                     moves &&
+                         context.has(LanguageFeature::ImplicitlyDeletedCopies));
     }
     /* [abi:non-trivial-parameters]: a non-trivial copy or move constructor
        or destructor, or no copy or move constructor that is not deleted */
@@ -1075,9 +1080,9 @@ Failed SpecialMemberRules::deleted_used(Location at, Function f)
     CopyMember kind = *copy_member(f, c);
     Failed failed{};
     if (is_constructor(kind))
-        failed = context.ill_formed(at, "class.copy.ctor",
-                                    "call to implicitly-deleted {} of '{}'",
-                                    spelled(kind), Declaration(c));
+        failed = context.ill_formed(
+            at, "class.copy.ctor", "call to implicitly-deleted {} of {}",
+            spelled(kind), WrittenType(context, c).text());
     else
         failed = context.ill_formed(
             at, "class.copy.assign",

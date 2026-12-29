@@ -1093,6 +1093,10 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
             case cc::CcAttributeOptnone:
                 a->flags |= CcAttributeFlagOptnone;
                 break;
+            case cc::CcAttributeNaked: /* (clang inlines none either) */
+                a->flags |= CcAttributeFlagNaked;
+                a->noinline = 1;
+                break;
             case cc::CcAttributeOverloadable:
                 a->overloadable = 1;
                 break;

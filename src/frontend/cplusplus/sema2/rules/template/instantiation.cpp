@@ -15,6 +15,7 @@
  * user's.
  */
 #include "template-declaration.h"
+#include "../statement/thread-safety.h"
 #include "../declaration/operator-function.h"
 #include "../class/virtual-functions.h"
 #include "../basic/linkage.h"
@@ -452,15 +453,19 @@ void TemplateRules::note_requested(Declaration used, Location at)
     if (auto of = f->object_class();
         of && of->is_closure() && f->name().is_conversion())
         return;
-    if (f->specialization())
+    if (auto made = f->specialization()) {
+        DiagnosticText name;
+        context.append_qualified_name(name, used);
+        context.append_template_arguments(name, *made);
         context.note(at,
                      "in instantiation of function template specialization "
                      "'{}' requested here",
-                     used);
-    else
+                     name.text());
+    } else {
         context.note(at,
                      "in instantiation of member function '{}' requested here",
                      used);
+    }
 }
 
 Checked TemplateRules::define_at(Function used, Location at)
@@ -993,16 +998,15 @@ Checked TemplateRules::instantiate_definition(Variable used, Variable pattern)
     if (!type_substituted)
         return type_substituted.failure();
     if (!*type_substituted)
-        return context.ill_formed(at, "temp.inst",
-                                  "a static data member's type invalid "
-                                  "with the template's arguments");
+        return invalid_type(context, at, "temp.inst",
+                            "a static data member's type invalid "
+                            "with the template's arguments");
     Type type = **type_substituted;
     if (Checked made = complete(type); !made)
         return made.failure();
     Optional<Expression> initializer = pattern.initializer();
     if (!type.is_complete() && !(initializer && type.as_array()))
-        return context.ill_formed(at, "basic.def",
-                                  "variable has incomplete type '{}'", type);
+        return incomplete_variable_type(context, at, type);
     if (Checked checked =
             not_abstract(context, at, type, AbstractUse::Variable);
         !checked)
@@ -1192,10 +1196,14 @@ TemplateRules::named_parameters(Function used, ParameterList definition,
     for (Parameter written : definition) {
         uint32_t count = counts[i++];
         for (uint32_t k = 0; k < count; k++) {
-            context.add_parameter(named, {.type = (*made).type,
-                                          .where = written.where,
-                                          .name = written.name,
-                                          .object_size = (*made).object_size});
+            context.add_parameter(named,
+                                  {.type = (*made).type,
+                                   .where = written.where,
+                                   .name = written.name,
+                                   .object_size = (*made).object_size,
+                                   .lifetimebound = (*made).lifetimebound,
+                                   .alignment = (*made).alignment,
+                                   .null_argument = (*made).null_argument});
             ++made;
         }
     }
@@ -1340,6 +1348,11 @@ TemplateRules::initialize_subobject(Substitution &substitution, Function used,
         !once)
         return once;
     Restore<Optional<Type>> constructed(substitution.subobject_type, base);
+    Optional<Location> named;
+    if (target.as_data_member())
+        named = target.where();
+    Restore<Optional<Location>> member(context.within.member_initialized,
+                                       named);
     auto value = substitution.initializer(initializer);
     if (!value)
         return value.failure();
@@ -1459,6 +1472,28 @@ Checked TemplateRules::instantiate_body(Substitution &substitution,
     return substituted_body(substitution, used, pattern);
 }
 
+/* the types of the dynamic-exception-specification of `pattern`, before
+   C++17 */
+Checked TemplateRules::substituted_exceptions(Substitution &substitution,
+                                              Function pattern,
+                                              FunctionParameters &named)
+{
+    ParameterList written = pattern.definition_parameters();
+    OwnedArray<Type> allowed;
+    for (uint32_t i = 0; i < written.allowed_exception_count(); i++) {
+        auto made =
+            expanded(substitution, written.allowed_exception(i), allowed);
+        if (!made)
+            return made.failure();
+        if (!*made)
+            return context.ill_formed(pattern.where(), "except.spec",
+                                      "an exception specification invalid "
+                                      "with the template's arguments");
+    }
+    named.allowed_exceptions = context.listed({allowed.data(), allowed.size()});
+    return done;
+}
+
 Checked TemplateRules::substituted_body(Substitution &substitution,
                                         Function used, Function pattern)
 {
@@ -1508,6 +1543,9 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
         !counted)
         return counted;
     FunctionParameters named = named_parameters(used, definition, counts);
+    if (Checked allowed = substituted_exceptions(substitution, pattern, named);
+        !allowed)
+        return allowed;
     FunctionScope scope(context, used.return_type(), used.parameters(), used,
                         context.parameter_list(named));
     Scope parameter_scope = context.scope();
@@ -1569,7 +1607,7 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
                         InitializationRules(context).subobjects_outlive(
                             of, with_values, values.span(), used.where());
                     !outlived)
-                    return outlived;
+                    failed.add(outlived.failure());
             if (Checked bound = SourceLocationRules(context).bind_constructor(
                     used, used.where());
                 !bound)
@@ -1606,6 +1644,7 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
         !checked)
         return checked.failure();
     used.define(context, *made, named, parameter_scope);
+    ThreadSafetyRules(context).body(used);
     return PlaceholderRules(context).finish_return_deduction(used);
 }
 
@@ -2176,6 +2215,10 @@ Checked TemplateRules::complete(Class c)
     if (c.explicitly() == Explicitly::InstantiatedElsewhere)
         for (Declaration member : c.members())
             published.instantiated_elsewhere(member);
+    /* ([impl.clang]: what asked for it says no more; a later use finds the
+       class complete without what it lost) */
+    if (c.has_lost_members())
+        return Failed{Failure::Diagnosed};
     return done;
 }
 
@@ -2294,9 +2337,9 @@ Checked TemplateRules::instantiate_friends(Substitution &substitution,
         }
         Optional<FunctionParameters> parameters = *substituted;
         if (!returns || !parameters) {
-            failed.add(context.ill_formed(pattern.where(), "temp.inst",
-                                          "a friend's type invalid with the "
-                                          "template's arguments"));
+            failed.add(invalid_type(context, pattern.where(), "temp.inst",
+                                    "a friend's type invalid with the "
+                                    "template's arguments"));
             continue;
         }
         /* [temp.friend]/9: a constrained one is its class's alone */
@@ -2413,7 +2456,7 @@ Analysed<bool> TemplateRules::expanded(Substitution &substitution, Type pattern,
     return true;
 }
 
-Checked TemplateRules::instantiate_base(Substitution &substitution,
+Checked TemplateRules::instantiate_base(Substitution &substitution, Class made,
                                         Type pattern, Location where,
                                         OwnedArray<Class> &bases)
 {
@@ -2421,10 +2464,13 @@ Checked TemplateRules::instantiate_base(Substitution &substitution,
     auto valid = expanded(substitution, pattern, types);
     if (!valid)
         return valid.failure();
+    if (!*valid && context.invalidity.cause == Invalidity::Cause::Unknown)
+        if (Checked told = substitution.arguments_valid(pattern); !told)
+            return told;
     if (!*valid)
-        return context.ill_formed(where, "class.derived",
-                                  "a base class invalid with the template's "
-                                  "arguments");
+        return invalid_type(context, where, "class.derived",
+                            "a base class invalid with the template's "
+                            "arguments");
     Failures failed;
     for (Type type : types) {
         auto base = type.as_class();
@@ -2433,8 +2479,22 @@ Checked TemplateRules::instantiate_base(Substitution &substitution,
                                           "base specifier must name a class"));
             continue;
         }
-        if (Checked complete_base = complete(*base); !complete_base) {
+        Optional<Location> asked = needed_at;
+        Checked complete_base = complete(type, where);
+        needed_at = asked;
+        /* ([impl.clang]: a class whose instantiation fails is no base of the
+           one that asked, whose members are instantiated all the same) */
+        if (!complete_base && !context.is_trapping() &&
+            complete_base.failure().why == Failure::Diagnosed) {
+            context.lose_member(made);
+            continue;
+        }
+        if (!complete_base) {
             failed.add(complete_base.failure());
+            continue;
+        }
+        if (is_undefined_specialization(*base)) {
+            failed.add(incomplete_variable_type(context, where, type));
             continue;
         }
         if (!base->is_defined()) {
@@ -2453,6 +2513,9 @@ Checked TemplateRules::instantiate_base(Substitution &substitution,
             continue;
         }
         bases.append(*base);
+        /* ([impl.clang]: nor is one derived from such a class valid) */
+        if (base->has_lost_members())
+            context.lose_member(made);
     }
     if (failed)
         return failed.failed();
@@ -2557,9 +2620,9 @@ TemplateRules::instantiate_unnamed_bit_fields(Substitution &substitution,
             continue;
         }
         if (!*type) {
-            failed.add(context.ill_formed(pattern.where(), "temp.inst",
-                                          "a bit-field's type invalid with "
-                                          "the template's arguments"));
+            failed.add(invalid_type(context, pattern.where(), "temp.inst",
+                                    "a bit-field's type invalid with "
+                                    "the template's arguments"));
             continue;
         }
         field.type = **type;
@@ -2690,8 +2753,8 @@ Checked TemplateRules::instantiate_bases(Substitution &substitution,
         context.used_by.region = made.members();
         Restore<bool> of_class(substitution.names_class, true);
         Restore<Location> of_base(substitution.point, where);
-        failed.add(
-            instantiate_base(substitution, pattern_type, where, of_specifier));
+        failed.add(instantiate_base(substitution, made, pattern_type, where,
+                                    of_specifier));
         for (Class base : of_specifier)
             bases.append({.base = base,
                           .access = access,
@@ -2708,6 +2771,15 @@ void TemplateRules::note_class_requested(Class made)
     context.note(*needed_at,
                  "in instantiation of template class '{}' requested here",
                  Type::of_class(made));
+}
+
+/* (an attribute's argument is kept as one is) */
+static bool is_static_assert(Declaration member)
+{
+    auto assertion = member.as_static_assert();
+    return assertion && assertion->written &&
+           !SyntaxElement(SyntaxRef(NodeIndex(assertion->written)))
+                .is(SyntaxKind::GnuAttribute);
 }
 
 /* [temp.inst]/3: "The implicit instantiation of a class template
@@ -2730,6 +2802,7 @@ Checked TemplateRules::instantiate_members(Substitution &substitution,
     /* (each member is instantiated, after a failure too: one not made
        is refused by name, and its class may lack it) */
     Failures failed;
+    bool lost_base = made.has_lost_members();
     Optional<Location> previous;
     for (Declaration member : pattern.members()) {
         /* (an inherited constructor: made from the specialization's own
@@ -2748,10 +2821,19 @@ Checked TemplateRules::instantiate_members(Substitution &substitution,
         /* (a member enumeration's, whose redeclaration differs) */
         if (checked && context.errors() != errors && needed_at)
             note_class_requested(made);
+        /* ([impl.clang]: the members after a static_assert that fails are
+           not instantiated, and the class is complete without them) */
+        if (!checked && is_static_assert(member) && !context.is_trapping() &&
+            checked.failure().why == Failure::Diagnosed) {
+            if (needed_at)
+                note_class_requested(made);
+            context.lose_member(made);
+            break;
+        }
         if (!checked) {
             /* ([impl.clang]: a member function whose type is invalid is
                no member, and its class is complete without it) */
-            if (member.as_function() && !context.is_trapping() &&
+            if ((member.as_function() || lost_base) && !context.is_trapping() &&
                 checked.failure().why == Failure::Diagnosed) {
                 if (needed_at)
                     note_class_requested(made);
@@ -3284,9 +3366,9 @@ TemplateRules::instantiate_member_function(Substitution &substitution,
             if (op.function == *function)
                 at = op.where;
     if (!parameters)
-        return context.ill_formed(at, "temp.inst",
-                                  "a member function's type invalid "
-                                  "with the template's arguments");
+        return invalid_type(context, at, "temp.inst",
+                            "a member function's type invalid "
+                            "with the template's arguments");
     if (Checked returned = returnable(at, *returns); !returned)
         return returned;
     if (!function->trailing_requires_clause() && !member.name().is_destructor())
@@ -3466,10 +3548,10 @@ TemplateRules::instantiate_member_template(Substitution &substitution,
         parameters = *substituted;
     }
     if (!parameters)
-        return context.ill_formed(at, "temp.inst",
-                                  "a member function template's type "
-                                  "invalid with the template's "
-                                  "arguments");
+        return invalid_type(context, at, "temp.inst",
+                            "a member function template's type "
+                            "invalid with the template's "
+                            "arguments");
     if (Checked returned = returnable(at, *returns); !returned)
         return returned;
     auto explicit_ = explicit_of(substitution, pattern);
@@ -3519,9 +3601,9 @@ Checked TemplateRules::instantiate_property(Substitution &substitution,
     if (!substituted)
         return substituted.failure();
     if (!*substituted)
-        return context.ill_formed(at, "temp.inst",
-                                  "a property's type invalid with the "
-                                  "template's arguments");
+        return invalid_type(context, at, "temp.inst",
+                            "a property's type invalid with the "
+                            "template's arguments");
     Property declared = context.declare_property(
         at, member.name(), **substituted, pattern.getter(), pattern.setter());
     context.member_accessed(declared, member.member_access(),
@@ -3541,9 +3623,9 @@ Checked TemplateRules::instantiate_data_member(Substitution &substitution,
         return type_substituted.failure();
     Optional<Type> type = *type_substituted;
     if (!type)
-        return context.ill_formed(at, "temp.inst",
-                                  "a data member's type invalid with the "
-                                  "template's arguments");
+        return invalid_type(context, at, "temp.inst",
+                            "a data member's type invalid with the "
+                            "template's arguments");
     /* [temp.spec]/8: "If a function declaration acquired its function type
        through a dependent type without using the syntactic form of a function
        declarator, the program is ill-formed." */
@@ -3576,6 +3658,7 @@ Checked TemplateRules::instantiate_data_member(Substitution &substitution,
     context.member_accessed(declared, member.member_access(),
                             member.access_written());
     context.data_member_accessed(made, member.member_access());
+    declared.add_advice(context, member.symbol_attributes().advice);
     context.instantiated_from(declared, member);
     if (member.symbol_attributes().no_unique_address)
         declared.mark_overlapping(context);
@@ -3687,13 +3770,12 @@ Checked TemplateRules::instantiate_static_member(Substitution &substitution,
         type = *type_substituted;
     }
     if (!type)
-        return context.ill_formed(at, "temp.inst",
-                                  "a static data member's type invalid "
-                                  "with the template's arguments");
+        return invalid_type(context, at, "temp.inst",
+                            "a static data member's type invalid "
+                            "with the template's arguments");
     /* [basic.types]/8: void is no object type */
     if (type->is_void())
-        return context.ill_formed(at, "basic.def",
-                                  "variable has incomplete type '{}'", *type);
+        return incomplete_variable_type(context, at, *type);
     /* [temp.spec]/8 */
     if (type->as_function_type())
         return context.ill_formed(at, "temp.spec",
@@ -3801,10 +3883,11 @@ Checked TemplateRules::instantiate_member_alias(Substitution &substitution,
         return type_substituted.failure();
     Optional<Type> type = *type_substituted;
     if (!type)
-        return context.ill_formed(at, "temp.inst",
-                                  "a member typedef's type invalid with "
-                                  "the template's arguments");
+        return invalid_type(context, at, "temp.inst",
+                            "a member typedef's type invalid with "
+                            "the template's arguments");
     Declaration declared = context.declare_type_alias(at, member.name(), *type);
+    declared.add_advice(context, member.symbol_attributes().advice);
     context.member_accessed(declared, member.member_access(),
                             member.access_written());
     if (Checked aligned =

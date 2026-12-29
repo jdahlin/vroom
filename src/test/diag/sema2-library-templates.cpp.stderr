@@ -1,0 +1,242 @@
+sema2-library-templates.cpp:6:65: error: static assertion failed due to requirement 'sizeof(char) == sizeof(int)': mismatch [dcl.pre]
+    6 | template <class C, class T> struct io : base<C> { static_assert(sizeof(C) == sizeof(T), "mismatch"); virtual ~io(); };
+      |                                                                 ^         - expression evaluates to '1 == 4'
+    7 | template <class C, class T> struct is : virtual public io<C, T> { ~is() override; int other() override; int ov() override; };
+      |                                         - in instantiation of template class 'e1::io<char, int>' requested here
+sema2-library-templates.cpp:6:75: note: expression evaluates to '1 == 4'
+sema2-library-templates.cpp:7:41: note: in instantiation of template class 'e1::io<char, int>' requested here
+sema2-library-templates.cpp:7:67: error: only virtual member functions can be marked 'override' [class.virtual]
+    7 | template <class C, class T> struct is : virtual public io<C, T> { ~is() override; int other() override; int ov() override; };
+      |                                                                   ^
+sema2-library-templates.cpp:7:87: error: only virtual member functions can be marked 'override' [class.virtual]
+    7 | template <class C, class T> struct is : virtual public io<C, T> { ~is() override; int other() override; int ov() override; };
+      |                                                                                       ^
+sema2-library-templates.cpp:7:109: error: only virtual member functions can be marked 'override' [class.virtual]
+    7 | template <class C, class T> struct is : virtual public io<C, T> { ~is() override; int other() override; int ov() override; };
+      |                                                                                                             ^
+    8 | template struct is<char, int>;
+      |          - in instantiation of template class 'e1::is<char, int>' requested here
+sema2-library-templates.cpp:8:10: note: in instantiation of template class 'e1::is<char, int>' requested here
+sema2-library-templates.cpp:9:47: error: only virtual member functions can be marked 'override' [class.virtual]
+    9 | struct inc; template <class T> struct d : T { ~d() override; void f() override; }; struct pl {}; template struct d<pl>;
+      |                                               ^
+sema2-library-templates.cpp:9:67: error: only virtual member functions can be marked 'override' [class.virtual]
+    9 | struct inc; template <class T> struct d : T { ~d() override; void f() override; }; struct pl {}; template struct d<pl>;
+      |                                                                   ^                                       - in instantiation of template class 'e1::d<e1::pl>' requested here
+sema2-library-templates.cpp:9:107: note: in instantiation of template class 'e1::d<e1::pl>' requested here
+sema2-library-templates.cpp:15:69: error: non-type template argument is not a constant expression [temp.arg.nontype]
+   15 | template <class T> struct ts<en<const T, decltype(ts<T>::value)>> : ic<unsigned long, ts<T>::value> {};
+      |                                                                     ^
+sema2-library-templates.cpp:22:18: note: in instantiation of template class 'e5::ts<const e5::A>' requested here
+   22 | void f() { (void)ts<const A>::value; }
+      |                  ^
+sema2-library-templates.cpp:15:94: error: value of type 'void ()' is not implicitly convertible to 'unsigned long' [expr.const]
+   15 | template <class T> struct ts<en<const T, decltype(ts<T>::value)>> : ic<unsigned long, ts<T>::value> {};
+      |                                                                                              ^
+sema2-library-templates.cpp:23:18: note: in instantiation of template class 'e5::ts<const e5::B>' requested here
+   23 | void g() { (void)ts<const B>::value; }
+      |                  ^
+sema2-library-templates.cpp:24:31: error: implicit instantiation of undefined template 'e5::ts<const e5::C>' [temp.inst]
+   24 | void h() { (void)ts<const C>::value; }
+      |                               ^
+sema2-library-templates.cpp:13:27: note: template is declared here
+   13 | template <class T> struct ts;
+      |                           ^
+sema2-library-templates.cpp:25:31: error: implicit instantiation of undefined template 'e5::ts<const e5::D>' [temp.inst]
+   25 | void i() { (void)ts<const D>::value; }
+      |                               ^
+sema2-library-templates.cpp:13:27: note: template is declared here
+   13 | template <class T> struct ts;
+      |                           ^
+sema2-library-templates.cpp:15:94: error: invalid use of non-static data member 'value' [class.mfct.non-static]
+   15 | template <class T> struct ts<en<const T, decltype(ts<T>::value)>> : ic<unsigned long, ts<T>::value> {};
+      |                                                                                              ^
+sema2-library-templates.cpp:26:18: note: in instantiation of template class 'e5::ts<const e5::E>' requested here
+   26 | void j() { (void)ts<const E>::value; }
+      |                  ^
+sema2-library-templates.cpp:34:77: error: no matching constructor for initialization of 'H' (aka 'e6::handle<const int>') [over.match.viable]
+   29 | template <class T> struct handle { T *p; handle(T *q); handle(); };
+      |                           -              -             - candidate constructor not viable: requires 0 arguments, but 1 was provided
+      |                           |              |
+      |                           |              candidate constructor not viable: no known conversion from 'e6::handle<int>' to 'const int *' for 1st argument
+      |                           |
+      |                           candidate constructor not viable: no known conversion from 'e6::handle<int>' to 'const e6::handle<const int> &' for 1st argument
+      |                           |
+      |                           candidate constructor not viable: no known conversion from 'e6::handle<int>' to 'e6::handle<const int> &&' for 1st argument
+  ...
+   34 | struct S { using H = handle<const int>; H h; ext<int> e; S(handle<int> x) : h(x), e(x) {} };
+      |                                                                             ^
+sema2-library-templates.cpp:29:42: note: candidate constructor not viable: no known conversion from 'e6::handle<int>' to 'const int *' for 1st argument
+sema2-library-templates.cpp:29:56: note: candidate constructor not viable: requires 0 arguments, but 1 was provided
+sema2-library-templates.cpp:29:27: note: candidate constructor not viable: no known conversion from 'e6::handle<int>' to 'const e6::handle<const int> &' for 1st argument
+sema2-library-templates.cpp:29:27: note: candidate constructor not viable: no known conversion from 'e6::handle<int>' to 'e6::handle<const int> &&' for 1st argument
+sema2-library-templates.cpp:34:83: error: no matching constructor for initialization of 'ext<int>' [over.match.viable]
+   30 | template <class T> struct ext { ext(); };
+      |                           -     - candidate constructor not viable: requires 0 arguments, but 1 was provided
+      |                           |
+      |                           candidate constructor not viable: no known conversion from 'e6::handle<int>' to 'const e6::ext<int> &' for 1st argument
+      |                           |
+      |                           candidate constructor not viable: no known conversion from 'e6::handle<int>' to 'e6::ext<int> &&' for 1st argument
+  ...
+   34 | struct S { using H = handle<const int>; H h; ext<int> e; S(handle<int> x) : h(x), e(x) {} };
+      |                                                                                   ^
+sema2-library-templates.cpp:30:33: note: candidate constructor not viable: requires 0 arguments, but 1 was provided
+sema2-library-templates.cpp:30:27: note: candidate constructor not viable: no known conversion from 'e6::handle<int>' to 'const e6::ext<int> &' for 1st argument
+sema2-library-templates.cpp:30:27: note: candidate constructor not viable: no known conversion from 'e6::handle<int>' to 'e6::ext<int> &&' for 1st argument
+sema2-library-templates.cpp:42:31: warning: returning reference to local temporary object [-Wreturn-stack-address]
+   42 | const int &q(char c) { return c; } const int &q2(char c) { return (const int &)c; } int &&q3() { return 3; } 
+      |                               ^
+sema2-library-templates.cpp:42:80: warning: returning reference to local temporary object [-Wreturn-stack-address]
+   42 | const int &q(char c) { return c; } const int &q2(char c) { return (const int &)c; } int &&q3() { return 3; } 
+      |                                                                                ^
+sema2-library-templates.cpp:42:105: warning: returning reference to local temporary object [-Wreturn-stack-address]
+   42 | const int &q(char c) { return c; } const int &q2(char c) { return (const int &)c; } int &&q3() { return 3; } 
+      |                                                                                                         ^
+sema2-library-templates.cpp:53:40: error: type 'std::pair<std::string, std::string>' (aka 'e13::std::pair<e13::std::bs<char, int>, e13::std::bs<char, int>>') of non-type template parameter is not a structural type [temp.param]
+   53 | using A = t1<std::string, std::string, std::pair<std::string, std::string>{}>;
+      |                                        ^
+sema2-library-templates.cpp:54:30: error: type 'std::array<std::string, 2>' (aka 'e13::std::array<e13::std::bs<char, int>, 2>') of non-type template parameter is not a structural type [temp.param]
+   54 | using B = t2<std::string, 2, std::array<std::string, 2>{}>;
+      |                              ^
+sema2-library-templates.cpp:55:21: error: non-type template parameter has non-literal type 'e13::std::array<e13::Nl, 1UL>' [temp.param]
+   55 | using C = t2<Nl, 1, std::array<Nl, 1>{}>;
+      |                     ^
+sema2-library-templates.cpp:57:14: error: type 'std::array<std::string, 2>' of non-type template parameter is not a structural type [temp.param]
+   57 | using D = t3<std::array<std::string, 2>{}>;
+      |              ^
+sema2-library-templates.cpp:58:14: error: type 'std::array<std::string, 2>' (aka 'e13::std::array<e13::std::bs<char, int>, 2>') of non-type template parameter is not a structural type [temp.param]
+   58 | using E = t4<std::array<std::string, 2>{}>;
+      |              ^
+sema2-library-templates.cpp:59:14: error: non-type template parameter has non-literal type 'std::array<Nl, 1>' [temp.param]
+   59 | using F = t3<std::array<Nl, 1>{}>;
+      |              ^
+sema2-library-templates.cpp:60:37: error: type 'std::array<s, 2>' (aka 'e13::std::array<e13::std::bs<char, int>, 2>') of non-type template parameter is not a structural type [temp.param]
+   60 | using s = std::string; using G = t4<std::array<s, 2>{}>; using H = t1<s, int, std::pair<s, int>{}>;
+      |                                     ^
+sema2-library-templates.cpp:60:79: error: type 'std::pair<s, int>' (aka 'e13::std::pair<e13::std::bs<char, int>, int>') of non-type template parameter is not a structural type [temp.param]
+   60 | using s = std::string; using G = t4<std::array<s, 2>{}>; using H = t1<s, int, std::pair<s, int>{}>;
+      |                                                                               ^
+sema2-library-templates.cpp:61:43: error: type 'ar' (aka 'e13::std::array<e13::std::bs<char, int>, 3>') of non-type template parameter is not a structural type [temp.param]
+   61 | using ar = std::array<s, 3>; using I = t4<ar{}>; constexpr ar con{}; using J = t4<con>;
+      |                                           ^
+sema2-library-templates.cpp:61:83: error: type 'e13::std::array<e13::std::bs<char, int>, 3>' of non-type template parameter is not a structural type [temp.param]
+   61 | using ar = std::array<s, 3>; using I = t4<ar{}>; constexpr ar con{}; using J = t4<con>;
+      |                                                                                   ^
+sema2-library-templates.cpp:66:97: error: no matching constructor for initialization of 'op<e14::sp, Ptr>' (aka 'e14::op<e14::sp, int *>') [over.match.viable]
+   65 | template <class S, class P, class... A> struct op { op(S &, A...); };
+      |                                                     - candidate constructor not viable: requires 1 argument, but 2 were provided
+   66 | struct sp {}; template <class S, class... A> auto f(S &s, A &&...a) { using Ptr = int *; return op<S, Ptr, A &&...>(s, 1); }
+      |                                                                                                 ^
+   67 | template <class T> auto g(T t) { return op<T, int, int>(t); }
+   68 | void h() { sp s; f(s); f(s, 3); f(s, 3, 'c'); g(s); }
+      |                  - in instantiation of function template specialization 'e14::f<e14::sp>' requested here
+sema2-library-templates.cpp:65:53: note: candidate constructor not viable: requires 1 argument, but 2 were provided
+sema2-library-templates.cpp:68:18: note: in instantiation of function template specialization 'e14::f<e14::sp>' requested here
+sema2-library-templates.cpp:66:97: error: no matching constructor for initialization of 'op<e14::sp, Ptr, int &&, char &&>' (aka 'e14::op<e14::sp, int *, int &&, char &&>') [over.match.viable]
+   65 | template <class S, class P, class... A> struct op { op(S &, A...); };
+      |                                                     - candidate constructor not viable: requires 3 arguments, but 2 were provided
+   66 | struct sp {}; template <class S, class... A> auto f(S &s, A &&...a) { using Ptr = int *; return op<S, Ptr, A &&...>(s, 1); }
+      |                                                                                                 ^
+   67 | template <class T> auto g(T t) { return op<T, int, int>(t); }
+   68 | void h() { sp s; f(s); f(s, 3); f(s, 3, 'c'); g(s); }
+      |                                 - in instantiation of function template specialization 'e14::f<e14::sp, int, char>' requested here
+sema2-library-templates.cpp:65:53: note: candidate constructor not viable: requires 3 arguments, but 2 were provided
+sema2-library-templates.cpp:68:33: note: in instantiation of function template specialization 'e14::f<e14::sp, int, char>' requested here
+sema2-library-templates.cpp:67:41: error: no matching conversion for functional-style cast from 'e14::sp' to 'op<e14::sp, int, int>' [expr.static.cast]
+   65 | template <class S, class P, class... A> struct op { op(S &, A...); };
+      |                                                -    - candidate constructor not viable: requires 2 arguments, but 1 was provided
+      |                                                |
+      |                                                candidate constructor not viable: no known conversion from 'e14::sp' to 'const e14::op<e14::sp, int, int> &' for 1st argument
+      |                                                |
+      |                                                candidate constructor not viable: no known conversion from 'e14::sp' to 'e14::op<e14::sp, int, int> &&' for 1st argument
+   66 | struct sp {}; template <class S, class... A> auto f(S &s, A &&...a) { using Ptr = int *; return op<S, Ptr, A &&...>(s, 1); }
+   67 | template <class T> auto g(T t) { return op<T, int, int>(t); }
+      |                                         ^
+   68 | void h() { sp s; f(s); f(s, 3); f(s, 3, 'c'); g(s); }
+      |                                               - in instantiation of function template specialization 'e14::g<e14::sp>' requested here
+sema2-library-templates.cpp:65:53: note: candidate constructor not viable: requires 2 arguments, but 1 was provided
+sema2-library-templates.cpp:65:48: note: candidate constructor not viable: no known conversion from 'e14::sp' to 'const e14::op<e14::sp, int, int> &' for 1st argument
+sema2-library-templates.cpp:65:48: note: candidate constructor not viable: no known conversion from 'e14::sp' to 'e14::op<e14::sp, int, int> &&' for 1st argument
+sema2-library-templates.cpp:68:47: note: in instantiation of function template specialization 'e14::g<e14::sp>' requested here
+sema2-library-templates.cpp:33:26: error: no matching constructor for initialization of 'data_handle_type' (aka 'e6::handle<const int>') [over.match.viable]
+   29 | template <class T> struct handle { T *p; handle(T *q); handle(); };
+      |                           -              -             - candidate constructor not viable: requires 0 arguments, but 1 was provided
+      |                           |              |
+      |                           |              candidate constructor not viable: no known conversion from 'const e6::handle<int>' to 'const int *' for 1st argument
+      |                           |
+      |                           candidate constructor not viable: no known conversion from 'const e6::handle<int>' to 'const e6::handle<const int> &' for 1st argument
+      |                           |
+      |                           candidate constructor not viable: no known conversion from 'const e6::handle<int>' to 'e6::handle<const int> &&' for 1st argument
+  ...
+   33 |  md(const md<U, U> &o) : h(o.h), e(o.e) { } md(); };
+      |                          ^
+sema2-library-templates.cpp:29:42: note: candidate constructor not viable: no known conversion from 'const e6::handle<int>' to 'const int *' for 1st argument
+sema2-library-templates.cpp:29:56: note: candidate constructor not viable: requires 0 arguments, but 1 was provided
+sema2-library-templates.cpp:29:27: note: candidate constructor not viable: no known conversion from 'const e6::handle<int>' to 'const e6::handle<const int> &' for 1st argument
+sema2-library-templates.cpp:29:27: note: candidate constructor not viable: no known conversion from 'const e6::handle<int>' to 'e6::handle<const int> &&' for 1st argument
+sema2-library-templates.cpp:33:34: error: no matching constructor for initialization of 'e_t' (aka 'e6::ext<const int>') [over.match.viable]
+   30 | template <class T> struct ext { ext(); };
+      |                           -     - candidate constructor not viable: requires 0 arguments, but 1 was provided
+      |                           |
+      |                           candidate constructor not viable: no known conversion from 'const e6::ext<int>' to 'const e6::ext<const int> &' for 1st argument
+      |                           |
+      |                           candidate constructor not viable: no known conversion from 'const e6::ext<int>' to 'e6::ext<const int> &&' for 1st argument
+  ...
+   33 |  md(const md<U, U> &o) : h(o.h), e(o.e) { } md(); };
+      |                                  ^
+   34 | struct S { using H = handle<const int>; H h; ext<int> e; S(handle<int> x) : h(x), e(x) {} };
+   35 | md<int, int> m; md<const int, int> k(m);
+      |                                    - in instantiation of member function 'e6::md<const int, int>::md' requested here
+sema2-library-templates.cpp:30:33: note: candidate constructor not viable: requires 0 arguments, but 1 was provided
+sema2-library-templates.cpp:30:27: note: candidate constructor not viable: no known conversion from 'const e6::ext<int>' to 'const e6::ext<const int> &' for 1st argument
+sema2-library-templates.cpp:30:27: note: candidate constructor not viable: no known conversion from 'const e6::ext<int>' to 'e6::ext<const int> &&' for 1st argument
+sema2-library-templates.cpp:35:36: note: in instantiation of member function 'e6::md<const int, int>::md' requested here
+sema2-library-templates.cpp:38:52: warning: returning reference to local temporary object [-Wreturn-stack-address]
+   38 | template <class T, class U> T mk(U &&u) { return T(static_cast<U&&>(u)); }
+      |                                                    ^
+sema2-library-templates.cpp:38:52: warning: returning reference to local temporary object [-Wreturn-stack-address]
+   38 | template <class T, class U> T mk(U &&u) { return T(static_cast<U&&>(u)); }
+      |                                                    ^
+sema2-library-templates.cpp:38:52: warning: returning reference to local temporary object [-Wreturn-stack-address]
+   38 | template <class T, class U> T mk(U &&u) { return T(static_cast<U&&>(u)); }
+      |                                                    ^
+sema2-library-templates.cpp:39:58: warning: returning reference to local temporary object [-Wreturn-stack-address]
+   39 | template <class T> T mk2(char c) { return static_cast<T>(c); }
+      |                                                          ^
+sema2-library-templates.cpp:46:32: error: no type named 'pointer' in 'e11::al<char>' [temp.res]
+   46 | template <class T> void ch() { typedef typename al<T>::pointer A; typedef typename al<T>::cp B; typedef typename al<T>::template rebind<int>::other C; }
+      |                                ^
+sema2-library-templates.cpp:46:67: error: no type named 'cp' in 'e11::al<char>' [temp.res]
+   46 | template <class T> void ch() { typedef typename al<T>::pointer A; typedef typename al<T>::cp B; typedef typename al<T>::template rebind<int>::other C; }
+      |                                                                   ^
+sema2-library-templates.cpp:46:97: error: no member named 'rebind' in 'e11::al<char>' [temp.res]
+   46 | template <class T> void ch() { typedef typename al<T>::pointer A; typedef typename al<T>::cp B; typedef typename al<T>::template rebind<int>::other C; }
+      |                                                                                                 ^
+   47 | void g() { ch<char>(); ch<int>(); ch<void>(); }
+      |            - in instantiation of function template specialization 'e11::ch<char>' requested here
+sema2-library-templates.cpp:47:12: note: in instantiation of function template specialization 'e11::ch<char>' requested here
+sema2-library-templates.cpp:46:32: error: no type named 'pointer' in 'e11::al<int>' [temp.res]
+   46 | template <class T> void ch() { typedef typename al<T>::pointer A; typedef typename al<T>::cp B; typedef typename al<T>::template rebind<int>::other C; }
+      |                                ^
+sema2-library-templates.cpp:46:67: error: no type named 'cp' in 'e11::al<int>' [temp.res]
+   46 | template <class T> void ch() { typedef typename al<T>::pointer A; typedef typename al<T>::cp B; typedef typename al<T>::template rebind<int>::other C; }
+      |                                                                   ^
+sema2-library-templates.cpp:46:97: error: no member named 'rebind' in 'e11::al<int>' [temp.res]
+   46 | template <class T> void ch() { typedef typename al<T>::pointer A; typedef typename al<T>::cp B; typedef typename al<T>::template rebind<int>::other C; }
+      |                                                                                                 ^
+   47 | void g() { ch<char>(); ch<int>(); ch<void>(); }
+      |                        - in instantiation of function template specialization 'e11::ch<int>' requested here
+sema2-library-templates.cpp:47:24: note: in instantiation of function template specialization 'e11::ch<int>' requested here
+sema2-library-templates.cpp:46:32: error: no type named 'pointer' in 'e11::al<void>' [temp.res]
+   46 | template <class T> void ch() { typedef typename al<T>::pointer A; typedef typename al<T>::cp B; typedef typename al<T>::template rebind<int>::other C; }
+      |                                ^
+sema2-library-templates.cpp:46:67: error: no type named 'cp' in 'e11::al<void>' [temp.res]
+   46 | template <class T> void ch() { typedef typename al<T>::pointer A; typedef typename al<T>::cp B; typedef typename al<T>::template rebind<int>::other C; }
+      |                                                                   ^
+sema2-library-templates.cpp:46:97: error: no member named 'rebind' in 'e11::al<void>' [temp.res]
+   46 | template <class T> void ch() { typedef typename al<T>::pointer A; typedef typename al<T>::cp B; typedef typename al<T>::template rebind<int>::other C; }
+      |                                                                                                 ^
+   47 | void g() { ch<char>(); ch<int>(); ch<void>(); }
+      |                                   - in instantiation of function template specialization 'e11::ch<void>' requested here
+sema2-library-templates.cpp:47:35: note: in instantiation of function template specialization 'e11::ch<void>' requested here
+7 warnings and 37 errors generated.

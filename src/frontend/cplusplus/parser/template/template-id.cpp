@@ -230,8 +230,17 @@ bool Parser::less_than_operator(unsigned i)
  */
 unsigned Parser::angle_group_end(unsigned ahead)
 {
-    bool right_angles =
-        tokens.files.behavior.has(LanguageFeature::RightAngleBrackets);
+    if (tokens.files.behavior.has(LanguageFeature::RightAngleBrackets))
+        return angle_group_end(ahead, true);
+    unsigned end = angle_group_end(ahead, false);
+    /* (what only a >> read as two > ends: accept_closing_angle's error) */
+    if (!end)
+        end = angle_group_end(ahead, true);
+    return end;
+}
+
+unsigned Parser::angle_group_end(unsigned ahead, bool right_angles)
+{
     unsigned depth = 0;
     for (unsigned i = ahead;; i++) {
         if (tokens.at_end(position + i))
@@ -273,14 +282,21 @@ unsigned Parser::angle_group_end(unsigned ahead)
  * consecutive but distinct > tokens, the first of which is taken as the end
  * of the template-argument-list and completes the template-id."  A >= or >>=
  * is one token and ends no list (clang and gcc ask for a space there).
- * Before C++11 a >> is the shift operator ([diff.cpp03.temp]/1).
+ * Before C++11 a >> is the shift operator ([diff.cpp03.temp]/1), and one that
+ * is not after an expression is an error clang reads as two > too.
  */
 bool Parser::at_closing_angle()
 {
-    if (at(PreprocessingOpOrPunc::Greater))
-        return true;
-    return tokens.files.behavior.has(LanguageFeature::RightAngleBrackets) &&
+    return at(PreprocessingOpOrPunc::Greater) ||
            at(PreprocessingOpOrPunc::GreaterGreater);
+}
+
+/* ... after an expression, whose operator it could be */
+bool Parser::at_greater_as_closing_angle()
+{
+    return at(PreprocessingOpOrPunc::Greater) ||
+           (at(PreprocessingOpOrPunc::GreaterGreater) &&
+            tokens.files.behavior.has(LanguageFeature::RightAngleBrackets));
 }
 
 /*
@@ -310,6 +326,9 @@ bool Parser::accept_closing_angle()
         return accept(PreprocessingOpOrPunc::Greater);
     if (!at_closing_angle())
         return false;
+    if (!tokens.files.behavior.has(LanguageFeature::RightAngleBrackets))
+        diagnostics.issue(DiagnosticId::ErrTwoRightAngleBrackets,
+                          tokens.location(position));
     /* the first '>' of a '>>' ends the list; the second is the current
        token until it is consumed */
     Token rest = peek();

@@ -86,6 +86,29 @@ Template:
 - **Class**: A.
 - **Structure**: the lowering says which of its records reads an operand last (the row for 2026-12-24).
 
+### 2026-12-29 C++: saturating arithmetic of a narrow `_BitInt` saturates at its register's limits
+- **Symptom**: `__builtin_elementwise_add_sat` of two `_BitInt(7)` 60 is -8, not 63.  Every level and target, run time and constant
+  evaluation.
+- **Reduced**: `_BitInt(7) f(_BitInt(7) a, _BitInt(7) b) { return __builtin_elementwise_add_sat(a, b); }`; found by comparing every
+  elementwise builtin at every kind of width with clang when the wide types were added.
+- **Root cause**: the bounds were those of the scalar that carries the value (8 bits), and the sum was then cut to 7.
+- **Why nothing caught it**: the builtins' tests use `int` and vectors, whose width is their scalar's.
+- **Fix and test**: the type's own width bounds it; `test/cxx/run/bit-int-elementwise.cpp` fails without it.
+- **Class**: a value's width taken from its container.
+- **Structure**: `VectorLowering::saturated` is given the expression, not a scalar: the width is asked of the type.
+
+### 2026-12-29 C++: a constant reduction of `__int128` lanes loses the high half
+- **Symptom**: `__builtin_reduce_mul(W{-6, 7})`, `W` two lanes of `__int128`, was 0xffffffffffffffd6.  Constant evaluation, so every
+  level; the lowered one was right.
+- **Reduced**: that expression; found by the run test of vectors of `long double`, which converts them.
+- **Root cause**: the evaluator folded a reduction's lanes with `elementwise`, whose operands are one word.  The elementwise builtins
+  asked first whether the type has two; the reductions, added beside them, did not.
+- **Why nothing caught it**: no test reduces lanes wider than 64 bits.
+- **Fix and test**: `elementwise_wide` has the reductions; `test/cxx/run/vector-long-double.cpp` fails without it.
+- **Class**: a two-word value read as one word.
+- **Structure**: evaluation's operations take a `ConstantValue`, not its low word (`evaluated.value`), so that dropping the high half
+  has to be written.
+
 ### 2026-12-29 C++: `this` converted to a pointer to a virtual base in a base's initializer
 - **Symptom**: a crash, or a wrong pointer, in the constructor.  Every level, every target with the Itanium ABI.
 - **Reduced**: `struct C : virtual A, B { C() : B(this) {} };` with `B(A *)`; found by running GCC's `g++.dg` run tests.
@@ -2762,6 +2785,77 @@ Template:
 - **Fix and test**: `call_lower` gives such a call `memcpy`'s result and drops it.  The test traps without it.
 - **Class**: a builtin lowered to a library function of another type.
 - **Structure**: the type of each library function the lowering may call, beside its name, for every target.
+
+### 2026-12-28 `naked` functions have a frame
+- **Symptom**: `__attribute__((naked))` was taken without a word and ignored in C, on x86-64 and arm64: the body's assembly ran
+  behind a prologue, so its own return went to a saved register, and an argument on the stack was read from the wrong place.
+- **Reduced**: `test/vcc/naked.c`, `test/cxx/run/naked-function.cpp`; found by libunwind's `unw_resume.pass.cpp`.
+- **Root cause**: the attribute was in the list of those known and in no code.
+- **Why nothing caught it**: the kernel's arm64 code writes such functions in assembly files, and no suite has one.
+- **Fix and test**: the function is lowered to its assembly alone, with no frame, saved register or parameter; a body of
+  anything else is an error, as clang's.  Both tests stop or fail at every level without it.
+- **Class**: an attribute that is accepted and does nothing.
+- **Structure**: the attributes taken and ignored are one list, each with the reason why that changes no result.
+
+### 2026-12-28 `-fno-sized-deallocation` and `-fno-aligned-allocation` change nothing
+- **Symptom**: a program compiled with them still called `operator delete(void *, size_t)` and the aligned functions; and with
+  `-fsized-deallocation` in C++11 it did not.
+- **Reduced**: `test/cxx/run/allocation-options.cpp`, `allocation-options-none.cpp`; found by libc++'s `libcpp_deallocate.sh.cpp`.
+- **Root cause**: the driver passes an option it does not know in silence.
+- **Why nothing caught it**: every suite compiles with the edition's own rule.
+- **Fix and test**: both are options of the front end, with the feature-test macros they define or take back.  The tests return 1
+  or do not compile without it.
+- **Class**: an option that is accepted and does nothing.
+- **Structure**: an unknown option is an error, as clang's (TODO.md, "Unknown `-f` options are accepted").
+
+### 2026-12-28 A structured binding copies an object of a class not yet instantiated bytewise
+- **Symptom**: the clang built by v++ corrupted its heap on nearly every input.  `auto [Tokens, N] = std::move(v.back())` of a
+  `std::pair<SmallVector, size_t>` copied the pair's bytes, so the binding pointed into the element that was then removed.
+  Every level.
+- **Reduced**: `test/cxx/run/sema2-copy-completes-class.cpp`; found by building compiler-rt with that clang.
+- **Root cause**: a conversion between one class and itself completes no class ([temp.inst]/2: a glvalue does not need it), and
+  `class_copy` then asked a class without members whether it is plain.
+- **Why nothing caught it**: anything that names the class's object first completes it, as `std::vector`'s own use mostly does.
+- **Fix and test**: `class_copy` completes the class before it asks.  The test returns 2 without it.
+- **Class**: a question about a class's members asked of an incomplete class, where "none" is an answer.
+- **Structure**: `is_plain` and its like answer for a complete class only, and fail on another.
+
+### 2026-12-28 A default member initializer in a nested class is not run
+- **Symptom**: the clang built by v++ failed an assertion in `DIExpressionCursor` on inputs with debug information: its two
+  iterators, null by their initializers, were never set.  Every level and target.
+- **Reduced**: `test/cxx/run/sema2-nested-default-member-initializer.cpp`; found by building compiler-rt with that clang.
+- **Root cause**: `A() = default` cleared the class's "default constructor is not trivial", which the initializer written before it
+  had set.  Analysing the initializer set it again, but in a nested class that is after the classes with an `A` in them are
+  complete, and they had copied the wrong answer.
+- **Why nothing caught it**: outside a nested class, or with the constructor written first, the answer is right.
+- **Fix and test**: `= default` and `= delete` keep what the initializers said.  The test does not compile without it.
+- **Class**: a fact recorded as one flag that several declarations write, so that it depends on their order.
+- **Structure**: a class's triviality is computed once, from its members, when the class is complete.
+
+### 2026-12-29 A pure function's call is deleted though it makes the result object
+- **Symptom**: the clang built by v++ failed assertions in APFloat (`same semantics`), and 667 of LLVM's own tests failed: the
+  object a function declared `pure` returns was never made.  `-O1` and up, every target.
+- **Reduced**: `test/cxx/run/pure-function-objects-in-memory.cpp`; found by `check-llvm`.
+- **Root cause**: "nothing reads the result of a pure call" was asked of the call's value in VIR.  A class returned in memory is
+  no value but what the call writes, and an argument passed in memory may be written by the function that owns it.
+- **Why nothing caught it**: the change that deletes such calls was tested with functions that return a scalar.
+- **Fix and test**: a call with a result or an argument in memory has neither flag in VIR, and a C++ function with a parameter
+  that is the caller's object gets neither from the front end.  The test returns 1 at `-O1` to `-O3` without it;
+  `test/asm-shape/pure-calls-in-memory.cpp` has the calls.
+- **Class**: an attribute of the source language taken for a stronger promise of the intermediate one.
+- **Structure**: VIR's verifier refuses a pure or const call whose result is in memory (A5, with this fix).
+
+### 2026-12-29 Before C++17, `throw()` calls std::terminate and not std::unexpected
+- **Symptom**: with `-std=c++98` to `c++14` an exception out of a function declared `throw()` never reached the handler
+  `std::set_unexpected` had set.  A definition with `throw(T)` was refused.  Every level.
+- **Reduced**: `test/cxx/run/dynamic-exception-specification.cpp`; found by libc++'s suite in C++03.
+- **Root cause**: `throw()` was read as C++17's, where it is `noexcept`.
+- **Why nothing caught it**: the default handler of both ends the program, and no suite sets another.
+- **Fix and test**: both have a filter in their landing pads, and `__cxa_call_unexpected` behind it.  The test does not compile
+  without it.
+- **Class**: a rule of a later edition applied to an earlier one.
+- **Structure**: a construct whose meaning an edition changed is a row of `language-features.h`, and the rule asks for
+  it (`DynamicExceptionSpecifications`, `calls_unexpected`).
 
 ### 2026-12-29 The low half of a 64-bit counter becomes a counter
 - **Symptom**: none seen in a program: `(int)i * stride` with a 64-bit `i` kept growing where `i` passes 2^31.  -O1 and up.

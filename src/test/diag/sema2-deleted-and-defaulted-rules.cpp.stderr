@@ -75,7 +75,7 @@ sema2-deleted-and-defaulted-rules.cpp:62:5: error: constructor for 'Late<int>' m
       |             - declared here
   ...
    66 | Late<int> late;
-      |           - in instantiation of member function 'Late::Late' requested here
+      |           - in instantiation of member function 'Late<int>::Late' requested here
 sema2-deleted-and-defaulted-rules.cpp:63:13: note: declared here
-sema2-deleted-and-defaulted-rules.cpp:66:11: note: in instantiation of member function 'Late::Late' requested here
+sema2-deleted-and-defaulted-rules.cpp:66:11: note: in instantiation of member function 'Late<int>::Late' requested here
 16 errors generated.
