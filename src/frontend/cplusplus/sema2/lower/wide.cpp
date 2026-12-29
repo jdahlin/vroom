@@ -172,7 +172,7 @@ Value Lowering::wide_call(Runtime helper, CheckedSpan<const WideOperand> given,
                           Scalar scalar, FunctionBuilder &b)
 {
     codegen::gen::Signature call_shape;
-    if (back_end.windows())
+    if (back_end.microsoft_convention())
         call_shape.microsoft();
     call_shape.result(scalar);
     Value callee = b.symbol_address(codegen::gen::runtime_reference(helper));
@@ -185,7 +185,7 @@ void Lowering::wide_result(Runtime helper, CheckedSpan<const WideOperand> given,
                            Value out, WideKind kind, FunctionBuilder &b)
 {
     codegen::gen::Signature call_shape;
-    if (back_end.windows())
+    if (back_end.microsoft_convention())
         call_shape.microsoft();
     Passing whole = wide_passing(helper_kind(kind), true);
     call_shape.result(whole);

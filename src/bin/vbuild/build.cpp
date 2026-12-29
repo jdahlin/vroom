@@ -641,7 +641,7 @@ struct VerificationFile {
 struct Summary {
     int64_t began = now_ms();
     size_t compiles = 0, others = 0;
-    size_t shared = 0, missed = 0;
+    size_t shared = 0, shared_own = 0, missed = 0;
     int64_t cpu_ms = 0, tried_cpu_ms = 0, peak_rss_kb = 0;
     // of a miss, its reason's first word: how many files
     std::map<std::string, size_t> reasons;
@@ -657,12 +657,13 @@ struct Summary {
         }
         compiles++;
         shared += f.shared == SharedResult::Shared;
+        shared_own += f.shared_own;
         // (not one compiled alone because it was the only one, or whose
         // group had no server)
-        const bool is_missed = f.shared == SharedResult::Missed ||
-                               f.shared == SharedResult::Failed;
-        missed += is_missed;
-        if (is_missed)
+        const bool missed_all = f.shared == SharedResult::Missed ||
+                                f.shared == SharedResult::Failed;
+        missed += missed_all;
+        if (missed_all || f.shared_own)
             reasons[f.shared == SharedResult::Failed
                         ? "failed"
                         : f.why.substr(0, f.why.find(' '))]++;
@@ -686,9 +687,11 @@ struct Summary {
                         1024);
         if (!servers)
             return;
-        std::printf("vbuild: headers shared by %zu of %zu compiles, %zu tried "
-                    "and compiled alone\n",
-                    shared, compiles, missed);
+        std::printf("vbuild: headers shared by %zu of %zu compiles", shared,
+                    compiles);
+        if (shared_own)
+            std::printf(" (%zu of them only the -include file)", shared_own);
+        std::printf(", %zu tried and compiled alone\n", missed);
         std::printf("vbuild: sharing took %d servers, %.1f s of CPU time, "
                     "largest %lld MB; %.1f s more in tries not used\n",
                     servers, double(server_cpu_ms) / 1000,
@@ -755,6 +758,16 @@ struct Runner {
                                    added_prefix(edge), &key, &job,
                                    edge->imports))
                 r.shared = group->compile(cwd, job, &r);
+            if (r.shared != SharedResult::Shared && group->own) {
+                SharedJob own;
+                const std::string why = r.why;
+                if (shared_compile_key(words, cwd, sources_of(edge), "", &key,
+                                       &own))
+                    r.shared = group->own->compile(cwd, own, &r);
+                r.shared_own = r.shared == SharedResult::Shared;
+                if (r.shared_own)
+                    r.why = why;
+            }
             if (r.shared == SharedResult::Shared) {
                 if (verify)
                     verify_result(r, job, cwd, cmd, t0);
@@ -953,6 +966,7 @@ struct Builder {
         struct Command {
             std::vector<std::string> argv;
             std::string added;
+            std::string own_key; // of the group that shares its own -include
             std::vector<Edge *> edges;
         };
         std::unordered_map<
@@ -975,6 +989,10 @@ struct Builder {
                     command.argv = words;
                     if (job.added)
                         command.added = prefix;
+                    SharedJob own;
+                    if (job.own_includes)
+                        shared_compile_key(words, cwd, sources_of(e), "",
+                                           &command.own_key, &own);
                 }
                 command.edges.push_back(e);
             }
@@ -991,6 +1009,9 @@ struct Builder {
                 SharedGroup *made =
                     make_group(key, command.argv, defines, command.added);
                 add_to_group(made, command.edges);
+                if (!command.own_key.empty())
+                    made->own =
+                        make_group(command.own_key, command.argv, {}, "");
                 made->alike = command.edges.size();
                 if (command.edges.size() > most) {
                     most = command.edges.size();
@@ -1175,10 +1196,11 @@ struct Builder {
             scans, jobs, log.path.substr(0, log.path.rfind('/')), group->key);
         for (Edge *e : edges) {
             e->prefix = group->added;
-            if (group->added.empty())
+            if (group->added.empty() && !group->own)
                 group_of.erase(e);
         }
-        return !group->added.empty();
+        // (nothing beyond the commands' own file: the group shares that)
+        return !group->added.empty() || group->own;
     }
 
     SharedGroup *group(Edge *e) const
@@ -1494,12 +1516,14 @@ struct Builder {
                 entry.mtime = std::max(entry.mtime, f.started_ns);
             log.entries[o->path] = entry;
         }
+        const char *shared = shared_result_name(f.shared);
+        if (f.shared_own)
+            shared = "shared-own";
         if (report)
             std::fprintf(report, "%s\t%s\t%lld\t%lld\t%lld\t%s\t%s\n",
                          edge_kind_name(e->kind()), e->outputs[0]->path.c_str(),
                          (long long)f.duration_ms, (long long)f.cpu_ms,
-                         (long long)f.peak_rss_kb, f.why.c_str(),
-                         shared_result_name(f.shared));
+                         (long long)f.peak_rss_kb, f.why.c_str(), shared);
     }
 
     bool give_up()
@@ -1670,8 +1694,11 @@ struct Builder {
             finished++;
             ran_any = true;
             if (auto in = group_of.find(e);
-                in != group_of.end() && --in->second->unfinished == 0)
+                in != group_of.end() && --in->second->unfinished == 0) {
                 in->second->end();
+                if (in->second->own)
+                    in->second->own->end();
+            }
             summary.add(f);
             if (f.status != 0) {
                 std::string outs;

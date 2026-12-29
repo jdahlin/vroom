@@ -294,7 +294,7 @@ uint32_t declaration_bind(cc::Context *c, const cc::DeclarationSpecifiers *ds,
         /* ms_abi / sysv_abi: on the function type (through pointers), the target's own as 0 */
         int conv = 0;
         if (at.fnabi ==
-            (cc::target_is_win64(c) ? cc::CcFnabiMs : cc::CcFnabiSysv)) {
+            (cc::target_is_windows(c) ? cc::CcFnabiMs : cc::CcFnabiSysv)) {
             conv = cc::CcFnabiDefault;
         } else {
             conv = static_cast<int>(at.fnabi);

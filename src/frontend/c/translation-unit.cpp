@@ -171,7 +171,7 @@ void translation_unit_init(cc::Context *c, pp::Context *p, const cc::Options *o)
             o->emscripten)
             t.align = 8; /* emscripten: binary128, 8-byte aligned */
         if ((k == cc::AstTypeLong || k == cc::AstTypeUnsignedLong) &&
-            (o->target == pp::PpWin64 || o->target == pp::PpWasm32))
+            (pp::target_is_windows(o->target) || o->target == pp::PpWasm32))
             t.size = 4, t.align = 4; /* LLP64, ILP32 */
         c->types.ty[k] = t;
         c->types.ty[k].canon = static_cast<uint32_t>(k);
@@ -181,20 +181,20 @@ void translation_unit_init(cc::Context *c, pp::Context *p, const cc::Options *o)
          k++) /* make them findable by cc_type_intern */
         c->type_index.insert(cc::type_hash(&c->types.ty[k]), k);
     int selected = 0;
-    if (o->target == pp::PpWin64) {
+    if (pp::target_is_windows(o->target)) {
         selected = cc::AstTypeUnsignedLongLong;
     } else {
         selected = cc::AstTypeUnsignedLong;
     }
     c->t_size = cc::type_basic(selected); /* LLP64: unsigned long long */
     int selected_2 = 0;
-    if (o->target == pp::PpWin64) {
+    if (pp::target_is_windows(o->target)) {
         selected_2 = cc::AstTypeLongLong;
     } else {
         selected_2 = cc::AstTypeLong;
     }
     c->t_ptrdiff = cc::type_basic(selected_2);
-    if (o->short_wchar || o->target == pp::PpWin64) {
+    if (o->short_wchar || pp::target_is_windows(o->target)) {
         c->t_wchar = cc::type_basic(cc::AstTypeUnsignedShort);
     } else if (o->target != pp::PpLinuxAarch64) {
         c->t_wchar = cc::type_basic(cc::AstTypeInt);
@@ -225,7 +225,7 @@ void translation_unit_init(cc::Context *c, pp::Context *p, const cc::Options *o)
         uint32_t s = 0;
         cc::AstQualifiedType vl = 0;
 
-        if (o->target == pp::PpDarwin || o->target == pp::PpWin64) {
+        if (o->target == pp::PpDarwin || pp::target_is_windows(o->target)) {
             vl = cc::type_pointer(
                 c,
                 cc::type_basic(
@@ -283,8 +283,8 @@ void translation_unit_init(cc::Context *c, pp::Context *p, const cc::Options *o)
                 "__builtin_va_list\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 17),
             vl, 0);
         cc::symbol_bind(c, s);
-        if (o->target ==
-            pp::PpWin64) { /* clang: the Microsoft va_list on every x86-64 OS (Linux: ms_valist_typedef) */
+        if (pp::target_is_windows(
+                o->target)) { /* clang: the Microsoft va_list on every x86-64 OS (Linux: ms_valist_typedef) */
             s = cc::symbol_new(
                 c, cc::AstSymbolTypedef,
                 port::intern_copy(
@@ -312,7 +312,7 @@ void translation_unit_init(cc::Context *c, pp::Context *p, const cc::Options *o)
         }
         /* Clang exposes these builtin types even without +sve: libc uses them
 		   in declarations. They are distinct sizeless types, not fixed vectors. */
-        if (o->target == pp::PpLinuxAarch64 || o->target == pp::PpDarwin) {
+        if (pp::target_is_arm64(o->target)) {
             static const auto names = std::to_array<const char *const>(
                 {"__SVInt8_t", "__SVInt16_t", "__SVInt32_t", "__SVInt64_t",
                  "__SVUint8_t", "__SVUint16_t", "__SVUint32_t", "__SVUint64_t",

@@ -336,6 +336,9 @@ static int mod_kind(const char *s, size_t n)
         {.n = "tprel_g0", .k = A64ModTprelG0},
         {.n = "tprel_g0_nc", .k = A64ModTprelG0Nc},
         {.n = "tprel_hi12", .k = A64ModTprelHi12},
+        /* (COFF: a TLS offset is one in .tls, the writer's relocation) */
+        {.n = "secrel_hi12", .k = A64ModTprelHi12},
+        {.n = "secrel_lo12", .k = A64ModTprelLo12Nc},
         {.n = "tprel_lo12", .k = A64ModTprelLo12},
         {.n = "tprel_lo12_nc", .k = A64ModTprelLo12Nc},
         {.n = "dtprel_g2", .k = A64ModDtprelG2},

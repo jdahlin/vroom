@@ -19,7 +19,8 @@ namespace cc
 bool atomic_wide_type_is_wide(cc::Context *c, cc::AstQualifiedType t)
 {
     uint64_t n = cc::type_size(c, t);
-    return (c->o->target == pp::PpLinuxAarch64 || cc::target_is_x86_64(c) ||
+    return (c->o->target == pp::PpLinuxAarch64 ||
+            c->o->target == pp::PpWinArm64 || cc::target_is_x86_64(c) ||
             pp::target_is_wasm(c->o->target)) &&
            n && (n != 1 && n != 2 && n != 4 && n != 8);
 }

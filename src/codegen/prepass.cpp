@@ -60,7 +60,7 @@ bool codegen_target_supports_sve(cc::Unit *c)
     uint32_t loc = 0;
     const char *what = "an SVE argument or result";
 
-    if (c->o->target != pp::PpLinuxAarch64 && c->o->target != pp::PpDarwin)
+    if (!pp::target_is_arm64(c->o->target))
         return true;
     for (uint32_t i = 1; i < codegen_symbol_count(c) && !loc; i++) {
         const cc::Sym *s = &c->syms[i];
@@ -106,8 +106,7 @@ bool codegen_target_supports_sve(cc::Unit *c)
 bool codegen_target_supports_bitint(cc::Unit *c)
 {
     if (pp::target_is_x86_64(c->o->target) ||
-        c->o->target == pp::PpLinuxAarch64 || c->o->target == pp::PpDarwin ||
-        target_is_wasm(c))
+        pp::target_is_arm64(c->o->target) || target_is_wasm(c))
         return true;
     for (uint32_t i = 1; i < codegen_symbol_count(c); i++) {
         const cc::Sym *s = &c->syms[i];

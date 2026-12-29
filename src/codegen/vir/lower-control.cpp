@@ -98,6 +98,8 @@ int virbuild_tlsaddr(CodegenContext *e, uint32_t ref, int model)
         int r = virbuild_treg(e);
         if (target_is_darwin(e->compile_context))
             model = 3;
+        else if (target_is_winarm64(e->compile_context))
+            model = 4;
 
         virbuild_register_write(
             e, r,
@@ -107,7 +109,7 @@ int virbuild_tlsaddr(CodegenContext *e, uint32_t ref, int model)
     }
     /* Windows has one model (_tls_index and the TEB's array), as the direct
        emitter: an extern or exported variable is reached the same way. */
-    if (target_is_win64(e->compile_context))
+    if (target_is_windows(e->compile_context))
         model = 0;
     if (!target_is_x64(e->compile_context) || model > 2)
         virbuild_fail(e, virbuild_failure(VirbuildFailureThreadLocal));
@@ -169,6 +171,15 @@ CodegenValue virbuild_frame(CodegenContext *e, bool ret, uint32_t level)
         e, r, virbuild_insn_append(e, op, vir::Type::Ptr, 0, level, 0, 0));
     return VCC_LITERAL(CodegenValue, .kind = CodegenValueRegister,
                        .register_number = (uint8_t)r);
+}
+/* the frame that Windows' _setjmp is told: the one the unwinder gives this
+   function.  On arm64 that is the stack pointer at its entry ("Arm64 exception
+   handling"), above the frame record and a variadic function's registers */
+CodegenValue virbuild_jump_frame(CodegenContext *e)
+{
+    if (e->vir_builder->f.target == vir::Target::A64Windows)
+        return virbuild_frame(e, false, vir::frame_level_entry);
+    return virbuild_frame(e, false, 0);
 }
 /* alloca, VLAs and their scopes: the stack pointer as VIR's alloca, stacksave and stackrestore */
 CodegenValue virbuild_stack_allocate(CodegenContext *e, CodegenValue n)
@@ -431,6 +442,21 @@ gen::Passing virbuild_va_passing(CodegenContext *e, cc::AstQualifiedType t)
             p.pieces = 1;
             p.classes[0] = vir::VirClassInt;
         }
+        return p;
+    }
+    if (target_is_winarm64(c)) {
+        WalkArgument a = {};
+
+        virbuild_classify(e, t, &a, true);
+        virbuild_variadic_argument(e, &a);
+        p.size = a.size;
+        if (a.align >= 16)
+            p.align = 16;
+        if (a.is_in_memory)
+            p.kind = gen::Passing::Kind::Memory;
+        else
+            p.pieces = a.eightbyte_count;
+        p.classes = {vir::VirClassInt, vir::VirClassInt};
         return p;
     }
     bool apple = target_is_darwin(c);

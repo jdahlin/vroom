@@ -1169,6 +1169,8 @@ class SourceFiles
     bool pragmas_in_effect() const;
     /* what they have in effect, and what each open push would give back */
     uint64_t pragmas_hash() const;
+    /* ... but the visibility, apart */
+    uint64_t visibility_hash() const;
     /* [ext:gnu_pragmas] #pragma weak and redefine_extname, in order */
     OwnedArray<SymbolPragma> symbol_pragmas;
     /* text that is not a file: the predefined macros, the command line's,
@@ -1186,6 +1188,10 @@ class SourceFiles
        one, or a line marker's flag 3 made the lines after it one ([GNU cpp
        manual 9, Preprocessor Output]) */
     bool in_system_header(SourceLocation location) const;
+    /* the file's name is part of what the unit is (pp::prefix_path_read) */
+    void prefix_path_read(SourceLocation location) const;
+    /* a diagnostic there goes by the pragmas (pp::prefix_diagnostics_read) */
+    void prefix_diagnostics_read(SourceLocation location) const;
     /* pp::prefix_file_at: the path of the file `location` is in when it is
        one of those before a boundary, hidden from the unit until it
        includes them; else none */

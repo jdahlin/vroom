@@ -201,6 +201,18 @@ inline bool target_is_win64(const cc::Unit *c)
 {
     return c->o->target == pp::PpWin64;
 }
+/* Windows, either CPU: what is the OS's and not the CPU's (COFF, LLP64, the
+ * CRT's tables); the calling convention and frames of the two differ */
+inline bool target_is_windows(const cc::Unit *c)
+{
+    return pp::target_is_windows(c->o->target);
+}
+/* Windows on arm64 (doc/PLAN-win-arm64.md): AAPCS64 with variadic arguments
+ * in the general registers and on the stack, x18 the TEB's */
+inline bool target_is_winarm64(const cc::Unit *c)
+{
+    return c->o->target == pp::PpWinArm64;
+}
 /* WebAssembly, either width (doc/PLAN-wasm.md): arch/wasm/vir/ lowers VIR to
  * the assembler's text; where the walker asks "not x86-64" it gets arm64's
  * answers unless this is asked first */
@@ -218,7 +230,7 @@ inline int dwarf_version(const cc::Unit *c)
 {
     if (c->o->dbg_version)
         return c->o->dbg_version;
-    return target_is_win64(c) ? 4 : 5;
+    return target_is_windows(c) ? 4 : 5;
 }
 
 /*
@@ -229,12 +241,20 @@ inline int dwarf_version(const cc::Unit *c)
  * visibility, its address through the GOT under -fPIE and -fPIC.
  */
 /* a symbol offset the relocation itself can carry: ELF RELA 32 bits here, a
- * Mach-O ARM64_RELOC_ADDEND 24 bits signed (clang adds the rest in code) */
+ * Mach-O ARM64_RELOC_ADDEND 24 bits signed, arm64 COFF the 21 bits of adrp's
+ * own field (clang adds the rest in code) */
+constexpr int64_t codegen_symbol_offset_bits(bool darwin, bool windows_arm64)
+{
+    if (darwin)
+        return 24;
+    if (windows_arm64)
+        return 21;
+    return 32;
+}
 inline bool symbol_offset_fits(const cc::Unit *c, int64_t offset)
 {
-    if (target_is_darwin(c))
-        return offset >= -(1 << 23) && offset < (1 << 23);
-    return offset >= INT32_MIN && offset <= INT32_MAX;
+    const int64_t above = offset >> (codegen_symbol_offset_bits(target_is_darwin(c), target_is_winarm64(c)) - 1);
+    return above == 0 || above == -1;
 }
 
 } // namespace codegen
@@ -832,6 +852,9 @@ struct CodegenContext {
     uint32_t result_registers;
     bool
         discarded_scalar; /* lowering exposed an already-emitted unused scalar result */
+    /* arm64: from x29 to the arguments on the stack: past the frame record,
+       and Windows' 64 bytes of a variadic function's register words */
+    int32_t incoming_arguments_offset;
     int64_t variadic_register_save_slot; /* variadic register save area */
     int named_general_register_count,
         named_stack_bytes; /* variadic: named GPR args, named stack bytes */

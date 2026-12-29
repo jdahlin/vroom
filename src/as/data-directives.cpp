@@ -359,6 +359,24 @@ int directive_data(as::Context *a, const char *p, const char *e, int size)
                 v.c += k;
             }
         }
+        if (a->is_coff && a->object->machine == obj::EmAarch64 && p < e &&
+            *p == '@') { /* sym@IMGREL */
+            const char *m = ++p;
+            while (p < e &&
+                   as::char_is_identifier(static_cast<unsigned char>(*p)))
+                p++;
+            as::Text w = {.text = m, .length = static_cast<uint32_t>(p - m)};
+            if (size != 4 || !as::text_equals(w, "IMGREL"))
+                return as::error_report(a, "invalid variant '%.*s'",
+                                        static_cast<int>(w.length), w.text);
+            as::data_relocation_type = RVccCoffImgrel32;
+            p = as::whitespace_skip(p, e);
+            int64_t k = 0;
+            if (p < e && (*p == '+' || *p == '-') &&
+                as::expression_absolute_parse(a, &p, e, &k))
+                return -1;
+            v.c += k;
+        }
         if (a->object->format == obj::ObjMachO && p < e && *p == '@') {
             /* sym@GOT-. (or a label here, as clang writes it): the distance to the symbol's GOT entry */
             constexpr std::string_view specifier = "@GOT-";

@@ -786,7 +786,7 @@ void Lowering::thunk_body(const ThunkBody &body)
     FunctionBuilder b = body_builder(built, abi.signature);
     OwnedArray<Value> arguments;
     bool aggregate =
-        abi.has_result && abi.result.aggregate && !abi.result_after_object;
+        abi.has_result && abi.result.aggregate && !abi.result_is_parameter;
     if (aggregate && abi.result.passing.kind == Passing::Kind::Result)
         arguments.append(b.result_pointer());
     uint32_t object = arguments.size();
@@ -806,7 +806,7 @@ void Lowering::thunk_body(const ThunkBody &body)
         b.return_pieces(abi.result.passing, pieces.data());
     } else {
         Scalar scalar = Scalar::I32;
-        if (abi.result_after_object)
+        if (abi.result_is_parameter)
             scalar = Scalar::Ptr;
         else if (abi.has_result)
             scalar = abi.result.scalar;

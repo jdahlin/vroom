@@ -416,7 +416,7 @@ static bool attribute_is_known(cc::Context *c, int scope, const char *s,
             return cc::attribute_x86_is_known(cc::attribute_c_wasm_names.data(),
                                               cc::attribute_c_wasm_names.size(),
                                               k.data(), static_cast<size_t>(l));
-        if (cc::target_is_win64(c))
+        if (cc::target_is_windows(c))
             return cc::attribute_x86_is_known(
                 cc::attribute_c_win64_names.data(),
                 cc::attribute_c_win64_names.size(), k.data(),
@@ -442,7 +442,7 @@ static bool attribute_is_known(cc::Context *c, int scope, const char *s,
         return cc::attribute_x86_is_known(cc::attribute_gnu_wasm_names.data(),
                                           cc::attribute_gnu_wasm_names.size(),
                                           s, n);
-    if (cc::target_is_win64(c))
+    if (cc::target_is_windows(c))
         return cc::attribute_x86_is_known(cc::attribute_gnu_win64_names.data(),
                                           cc::attribute_gnu_win64_names.size(),
                                           s, n);
@@ -863,7 +863,7 @@ VNOINLINE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
                 cc::token_expect(c, lex::LexTokenRightParen, "')'");
                 /* x86's segments (%gs, %fs, %ss) and pointer sizes: another access,
                    not one to drop; any other number is as no attribute */
-                if ((cc::target_is_x86_64(c) || cc::target_is_win64(c)) &&
+                if (cc::target_is_x86_64(c) &&
                     ((space >= 256 && space <= 258) ||
                      (space >= 270 && space <= 272)))
                     cc::report_error(c, loc,
@@ -1025,7 +1025,7 @@ VNOINLINE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
             case cc::CcAttributeThiscall:
             case cc::CcAttributePascal:
                 /* x86-64: 32-bit conventions; Windows ignores all but pascal silently (clang) */
-                if (an == cc::CcAttributePascal || !cc::target_is_win64(c)) {
+                if (an == cc::CcAttributePascal || !cc::target_is_windows(c)) {
                     const port::Vident *nm = &port::intern_ents[tid];
                     diag::Span r = {.b = loc,
                                     .e = pp::token_end_find(c->p, loc)};
@@ -1068,7 +1068,7 @@ VNOINLINE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
                 break;
             case cc::CcAttributePreserveMost:
             case cc::CcAttributePreserveAll:
-                if (cc::target_is_win64(c)) {
+                if (cc::target_is_windows(c)) {
                     cc::report_error(
                         c, loc, "'%s' is not supported for this target",
                         cc::attribute_names[static_cast<size_t>(an)]);

@@ -1572,7 +1572,7 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
     case AttributeMeaning::Fallthrough:
         return done;
     case AttributeMeaning::MayAlias:
-        context.has_may_alias = true;
+        context.may_alias.append(context.location(a.name));
         return done;
     case AttributeMeaning::PreferredName:
         if (effects)

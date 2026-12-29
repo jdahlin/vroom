@@ -444,8 +444,8 @@ uint32_t builtin_atomic_lock_free_apply(cc::Context *c, const cc::Builtin *b,
     args.clear();
     cc::id_list_append(&args, size);
     cc::id_list_append(&args, pointer);
-    if (c->o->target == pp::PpLinuxAarch64 || cc::target_is_x86_64(c) ||
-        pp::target_is_wasm(c->o->target))
+    if (c->o->target == pp::PpLinuxAarch64 || c->o->target == pp::PpWinArm64 ||
+        cc::target_is_x86_64(c) || pp::target_is_wasm(c->o->target))
         return cc::atomic_wide_lock_free_runtime_build(c, &args, loc);
     return cc::builtin_node_new(c, cc::CcBuiltinAtomicLockFree,
                                 cc::type_basic(cc::AstTypeBool), loc, &args);

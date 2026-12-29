@@ -185,8 +185,8 @@ static bool declarator_parameter_list_parse(cc::Context *c,
 
                 if (fa) [[unlikely]] {
                     int conv = 0;
-                    if (fa == (cc::target_is_win64(c) ? cc::CcFnabiMs
-                                                      : cc::CcFnabiSysv)) {
+                    if (fa == (cc::target_is_windows(c) ? cc::CcFnabiMs
+                                                        : cc::CcFnabiSysv)) {
                         conv = cc::CcFnabiDefault;
                     } else {
                         conv = static_cast<int>(fa);

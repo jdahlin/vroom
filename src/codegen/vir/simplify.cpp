@@ -119,7 +119,7 @@ static bool virbuild_memcmp_callee(CodegenContext *e, const vir::Insn *fn)
     const cc::Ctype *ft = ast_type(c, y.type);
     auto size_kind = cc::AstTypeUnsignedLong;
 
-    if (target_is_win64(c))
+    if (target_is_windows(c))
         size_kind = cc::AstTypeUnsignedLongLong;
     return ft->kind == cc::AstTypeFunction && ft->n == 3 &&
            !(ft->flags &

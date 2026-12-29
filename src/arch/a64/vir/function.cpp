@@ -351,10 +351,9 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
     *why = nullptr;
     /* Keep the allocation policy the same with and without CFI at -O0 and
      * -O1. The unwinder cannot yet describe saved d registers. */
-    a64_vir_registers_describe(&regs, target_is_darwin(c),
-                               e->unit->options->opt >= 2 &&
-                                   !e->unit->options->cfi &&
-                                   !a64_vir_vectors_cross_call(f));
+    a64_vir_registers_describe(
+        &regs, e->unit->options->opt >= 2 && !e->unit->options->cfi &&
+                   !target_is_winarm64(c) && !a64_vir_vectors_cross_call(f));
     if (!vir::loops_build(f, &context->loops)) {
         *why = virbuild_failure(VirbuildFailureLoopAnalysis);
         return false;
@@ -413,7 +412,8 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
             (f->flags & vir::VirFunctionFlagVariadic) && !target_is_darwin(c);
         if (e->unit->options->optimize.shrink_wrap &&
             !e->unit->cleanups_disabled && !variadic_saves &&
-            !(e->unit->options->cfi && !target_is_darwin(c))) {
+            !(e->unit->options->cfi && !target_is_darwin(c)) &&
+            !target_is_winarm64(c)) {
             memset(a64_vir_thread_state_instance.needs_fallthrough.data(), 0,
                    f->insn_count);
             for (uint32_t b = 0; b < f->block_count; b++)
@@ -527,8 +527,8 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
     e->eh_site_count = e->eh_node_count = e->eh_terminate_pad = 0;
     memset(&e->eh_lsda, 0, sizeof e->eh_lsda);
     e->eh_cleanup_limit = INT32_MAX;
-    e->eh_function =
-        (f->flags & vir::VirFunctionFlagEh) && e->unit->options->cfi;
+    e->eh_function = (f->flags & vir::VirFunctionFlagEh) &&
+                     (e->unit->options->cfi || e->compile_context->o->ms_eh);
     /* (vtest: what a refusal does, before anything is lowered) */
     if ((f->flags & vir::VirFunctionFlagEh) &&
         (!e->eh_function || getenv("VCC_TEST_EXCEPTIONS_LOWERING") != nullptr))
@@ -565,6 +565,9 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
         if (f->insns[k].op == vir::Op::Alloca ||
             f->insns[k].op == vir::Op::Stackrestore)
             e->dynamic_frame = true;
+    /* Windows: a landing pad runs below what threw (runtime/seh-handler.c) */
+    if (target_is_winarm64(e->compile_context) && e->eh_function)
+        e->dynamic_frame = true;
     /* over-aligned slots: the prologue realigns sp (a64_function_finish); with sp moving too
        the realigned frame's base is x28, which the allocation must have left alone */
     for (uint32_t k = 0; k < f->slot_count; k++)
@@ -610,8 +613,14 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
     bool starts_va_list = false;
     for (uint32_t v = f->constant_count; v < f->insn_count; v++)
         starts_va_list |= f->insns[v].op == vir::Op::VaStart;
-    if (e->is_variadic && !target_is_darwin(c) && starts_va_list)
+    e->incoming_arguments_offset = 16;
+    if (e->is_variadic && starts_va_list && f->target == vir::Target::A64Linux)
         a64::vir_variadic_save_areas_store(&a64_vir_context);
+    if (e->is_variadic && starts_va_list &&
+        f->target == vir::Target::A64Windows) {
+        e->incoming_arguments_offset = 16 + 64;
+        a64::vir_variadic_words_store(&a64_vir_context);
+    }
     a64_vir_function_body_lower(&a64_vir_context);
     codegen::debug_ranges_make(e, f, a64_vir_context.slot_offsets,
                                a64_vir_context.spill_offsets,

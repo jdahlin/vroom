@@ -126,8 +126,7 @@ const cc::BodyBinding *builtin_body_find(const cc::Context *c,
 
         if (strcmp(k->spelling, b->name))
             continue;
-        if (k->a64_native && (c->o->target == pp::PpLinuxAarch64 ||
-                              c->o->target == pp::PpDarwin))
+        if (k->a64_native && pp::target_is_arm64(c->o->target))
             return nullptr;
         return k;
     }
@@ -808,7 +807,10 @@ uint32_t thread_pointer_body_build(cc::Context *c, cc::AstQualifiedType result,
     if (c->o->target == pp::PpLinuxX8664)
         text = "({ void *__r; __asm__(\"movq %%fs:0, %0\" : \"=r\"(__r)); "
                "__r; })";
-    else if (c->o->target == pp::PpLinuxAarch64 || c->o->target == pp::PpDarwin)
+    else if (c->o->target == pp::PpWinArm64) /* (the TEB) */
+        text = "({ void *__r; __asm__(\"mov %0, x18\" : \"=r\"(__r)); "
+               "__r; })";
+    else if (pp::target_is_arm64(c->o->target))
         text = "({ void *__r; __asm__(\"mrs %0, TPIDR_EL0\" : \"=r\"(__r)); "
                "__r; })";
     if (pp::target_is_wasm(c->o->target))

@@ -1003,6 +1003,9 @@ class Context : public Diagnostics
            not say what the operand converts to */
         uint32_t operand_count = 0;
         std::array<Optional<Type>, 2> operands = {};
+        /* (storage.watch) the operands, a call's too: searched_with's number,
+           0 when they are not told */
+        uint32_t with = 0;
         bool operator==(const EarlyLookup &) const = default;
     };
     /* [impl.sema2] prefix-fact.h, storage.watch: what it asks */
@@ -1350,10 +1353,17 @@ class Context : public Diagnostics
     bool has_trivial_abi = false;
     /* [ext:gnu_attributes]: alias("symbol") was written */
     bool has_alias = false;
-    /* [ext:gnu_attributes]: may_alias was written, of anything but a union
-       (no access of a union's member has a type's alias tag as it is): the
-       types do not keep it, so no access of the unit has one */
-    bool has_may_alias = false;
+    /* [ext:gnu_attributes]: where may_alias was written, of anything but a
+       union (no access of a union's member has a type's alias tag as it is):
+       the types do not keep it, so no access of the unit has one */
+    OwnedArray<Location> may_alias;
+    bool has_may_alias() const
+    {
+        for (Location at : may_alias)
+            if (!is_beyond_unit(at))
+                return true;
+        return false;
+    }
     /* [abi:non-trivial-parameters]: the classes passed or returned that
        were not complete yet: how each is passed is settled once it is, at
        the latest before the lowering asks */

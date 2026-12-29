@@ -41,7 +41,7 @@ void vir_variadic_save_areas_store(A64VirContext *context)
     int32_t stk = 0;
     uint32_t ngr = 0, nfr = 0;
 
-    a64_vir_arguments_assign(false, &f->extra[f->signature],
+    a64_vir_arguments_assign(f->target, &f->extra[f->signature],
                              common::vspan(&none, 0), &stk, &ngr, &nfr);
     e->named_general_register_count = static_cast<int>(ngr);
     e->named_stack_bytes = stk;
@@ -105,6 +105,21 @@ uint32_t vir_parameter_word(const vir::Function *f, const vir::Insn *in)
         word += a64_vir_group_word_count(w[3 + 2 * g]);
     return word + in->b;
 }
+/* arm64 Windows: the register words a va_list reaches, in the 64 bytes the
+   prologue left below the arguments on the stack (a64_function_finish) */
+void vir_variadic_words_store(A64VirContext *context)
+{
+    CodegenContext *e = context->context;
+    vir::Function *f = context->function;
+    A64VirArgument none{};
+    int32_t stk = 0;
+    uint32_t ngr = 0;
+
+    a64_vir_arguments_assign(f->target, &f->extra[f->signature],
+                             common::vspan(&none, 0), &stk, &ngr);
+    for (int r = static_cast<int>(ngr); r < 8; r++)
+        a64_record_emit_memory(e, A64OpSt, 3, 0, r, RFp, 16 + 8 * r);
+}
 } // namespace a64
 
 /*
@@ -115,13 +130,19 @@ uint32_t vir_parameter_word(const vir::Function *f, const vir::Insn *in)
  * Apple) or all on the stack once they do not fit, a record in memory as its
  * copy's address.  Returns the word count, *stk the bytes of stack arguments.
  */
-uint32_t a64_vir_arguments_assign(bool darwin, const uint32_t *w,
+uint32_t a64_vir_arguments_assign(vir::Target target, const uint32_t *w,
                                   common::VspanRange<A64VirArgument> out,
                                   int32_t *stk, uint32_t *named_general,
                                   uint32_t *named_float)
 {
     uint32_t ng = vir::signature_group_count(w[0]), ngr = 0, nfr = 0, nw = 0;
     int32_t s = 0;
+    const bool darwin = target == vir::Target::A64Darwin;
+    /* arm64 Windows, a variadic function (Microsoft's "ARM64 ABI
+       conventions", addendum: variadic functions): the words of an imaginary
+       stack, the first 64 bytes of which are in x0-x7 */
+    const bool words = target == vir::Target::A64Windows &&
+                       vir::signature_is_variadic(w[0]) != 0;
     auto put = [&](A64VirArgument a) {
         if (nw < out.size())
             out[nw] = a;
@@ -182,6 +203,27 @@ uint32_t a64_vir_arguments_assign(bool darwin, const uint32_t *w,
                 s += static_cast<int32_t>(piece * n);
                 if (!exact)
                     s = (s + 7) & ~7;
+                continue;
+            }
+            if (words) {
+                if (vir::group_align_log2(w1) >= 4) {
+                    if (ngr < 8)
+                        ngr += ngr & 1;
+                    else
+                        s = (s + 15) & ~15;
+                }
+                for (uint32_t j = 0; j < n; j++) {
+                    A64VirArgument word = {.reg = vir::VirRegisterNone,
+                                           .size = 8,
+                                           .stack_offset = 0};
+                    if (ngr < 8) {
+                        word.reg = vir::register_make(0, ngr++);
+                    } else {
+                        word.stack_offset = s;
+                        s += 8;
+                    }
+                    put(word);
+                }
                 continue;
             }
             if (vir::group_align_log2(w1) >= 4) {
@@ -328,10 +370,9 @@ bool a64_vir_insn_is_big_memory(const vir::Function *f, const vir::Insn *in)
 }
 
 static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
-                                        vir::RegisterConstraint *x, void *ctx)
+                                        vir::RegisterConstraint *x, void *)
 {
     const vir::Insn *in = &f->insns[v];
-    bool darwin = ctx != nullptr;
     std::array<A64VirArgument, vir::REGISTER_CONSTRAINT_MAX> arg;
     int32_t stk = 0;
 
@@ -345,7 +386,7 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
 
         if (!a || word >= nw)
             return;
-        a64_vir_arguments_assign(darwin, &f->extra[f->signature],
+        a64_vir_arguments_assign(f->target, &f->extra[f->signature],
                                  common::vspan(a, nw), &stk);
         x->result = a[word].reg;
         return;
@@ -374,7 +415,7 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
     case vir::Op::Call:
     case vir::Op::Invoke: {
         uint32_t n = a64_vir_arguments_assign(
-            darwin, &f->extra[in->b],
+            f->target, &f->extra[in->b],
             common::vspan(arg.data(), vir::REGISTER_CONSTRAINT_MAX - 1), &stk);
 
         x->operand_count =
@@ -559,7 +600,7 @@ static constexpr auto a64_vir_operand_fixes =
          {std::to_underlying(vir::Op::Axadd), 1},
          {std::to_underlying(vir::Op::Acas), 1}});
 
-void a64_vir_registers_describe(vir::TargetRegisters *r, bool darwin, bool fcs)
+void a64_vir_registers_describe(vir::TargetRegisters *r, bool fcs)
 {
     *r = VCC_LITERAL(vir::TargetRegisters, 0);
     r->alloc[0] = A64_VIR_ALLOCATABLE_INTEGER;
@@ -572,11 +613,7 @@ void a64_vir_registers_describe(vir::TargetRegisters *r, bool darwin, bool fcs)
         r->callee[1] = 0;
     }
     r->fixed = a64_vir_fixed_registers_get;
-    if (darwin) {
-        r->context = reinterpret_cast<void *>(1);
-    } else {
-        r->context = nullptr;
-    }
+    r->context = nullptr;
     r->operand_fixes = a64_vir_operand_fixes.data();
 }
 } // namespace codegen

@@ -389,7 +389,7 @@ void searchpath_build(driver::Job *job, const driver::Environment *env)
 	   sysroot leaves to the compiler), never clang's resource directory
 	   unless -resource-dir names one (then DIR/include, as clang); -nobuiltininc drops them.
 	   None of them is an extern "C" directory. */
-    if (job->target_win64 && !job->no_standard_includes) {
+    if (job->target_windows && !job->no_standard_includes) {
         char (*win)[4200] = job->sysroot_directories;
 
         if (job->no_builtin_includes)
@@ -399,7 +399,11 @@ void searchpath_build(driver::Job *job, const driver::Environment *env)
             ADD(win[3]);
         } else {
             ADD(own_headers_part("freestanding", win[3]));
-            ADD(own_headers_part("x86", win[4]));
+            /* (arm64's own, arm_neon.h and the rest, are at the top) */
+            if (job->target_x64)
+                ADD(own_headers_part("x86", win[4]));
+            else
+                ADD(own_headers());
         }
         if (job->target_msvc) {
             /* cl's: INCLUDE (set by vcvars), else the installed Visual Studio and Windows SDK (the registry) */

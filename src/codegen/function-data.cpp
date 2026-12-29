@@ -42,7 +42,7 @@ void function_data_emit(CodegenContext *e)
         common::buffer_format_append(
             &e->out, "\t.section\t.rodata..Lswitch.values.%u,\"\",@\n",
             e->function_data_symbol);
-    else if (target_is_win64(e->compile_context))
+    else if (target_is_windows(e->compile_context))
         common::vtext_string_append(&e->out, "\t.section\t.rdata,\"dr\"\n");
     else
         common::vtext_string_append(&e->out,

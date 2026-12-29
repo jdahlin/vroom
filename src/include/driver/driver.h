@@ -30,6 +30,10 @@ struct BoundaryFiles {
        job's command line defines macros otherwise than this one's.  They are
        run before the main file, as its command line's */
     const char *definitions;
+    /* the lines the compile began with for the command line's -include-pch
+       and -include (not to change): #include lines, the last -include's
+       last */
+    const char *includes;
     /* the files read so far, as spelled (not to change): what the analysis
        at the boundary is the analysis of */
     const char *const *read;

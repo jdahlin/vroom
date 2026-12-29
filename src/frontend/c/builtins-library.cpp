@@ -145,7 +145,8 @@ uint32_t builtin_fp_sign_build(cc::Context *c, const char *name, size_t len,
     }
     if (letter == 'D')
         return 0;
-    if (!cc::target_is_x86_64(c) && c->o->target != pp::PpLinuxAarch64)
+    if (!cc::target_is_x86_64(c) && c->o->target != pp::PpLinuxAarch64 &&
+        c->o->target != pp::PpWinArm64)
         return 0;
     if (cc::target_is_x86_64(c)
             ? !x86_feature_has(cc::x86_features_get(c, c->fn),
@@ -216,7 +217,8 @@ uint32_t builtin_fast_math_build(cc::Context *c, const char *name, size_t len,
                                  const cc::IdList *args, uint32_t loc)
 {
     if (!c->o->fast_math ||
-        (!cc::target_is_x86_64(c) && c->o->target != pp::PpLinuxAarch64))
+        (!cc::target_is_x86_64(c) && c->o->target != pp::PpLinuxAarch64 &&
+         c->o->target != pp::PpWinArm64))
         return 0;
     bool power = len == 3 && !memcmp(name, "pow", 3);
     bool root = (len == 4 && !memcmp(name, "sqrt", 4)) ||

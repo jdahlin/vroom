@@ -147,7 +147,7 @@ static uint32_t debug_address_bytes(const cc::Unit *c)
 /* a debug section's flags and type, of an assembly file's .section */
 static const char *debug_section_flags(const cc::Unit *c)
 {
-    if (target_is_win64(c))
+    if (target_is_windows(c))
         return "\"dr\"";
     if (target_is_wasm(c))
         return "\"\",@";
@@ -341,7 +341,7 @@ static void debug_die_write(DebugWriter *w, const DebugDie *d)
                                              dwarf::DW_OP_form_tls_address);
                 break;
             }
-            if (!target_is_win64(w->c))
+            if (!target_is_windows(w->c))
                 common::vtext_string_append(b, "@DTPOFF");
             common::buffer_format_append(b, "\n\t.byte\t%u\n",
                                          dwarf::DW_OP_GNU_push_tls_address);
@@ -1625,7 +1625,7 @@ static void debug_location_description_append(common::Buffer *b,
                                               bool two_byte_length,
                                               const char *half)
 {
-    std::array<uint8_t, 16> bytes;
+    std::array<uint8_t, 16> bytes{};
     uint32_t n = 0;
 
     auto sleb = [&](int64_t v) {
@@ -1878,7 +1878,7 @@ void codegen_debug_compile_unit_append(cc::Unit *c, common::Buffer *tail,
 			   offset, 4's (and 2's, 3's) after it; below 4 the line table's offset is data4 and the
 			   high pc an address */
     /* (x86: .word is 2 bytes there, so .short/.long/.quad; COFF: "dr" sections, section-relative offsets) */
-    bool x = has_gnu_directives(c), w = target_is_win64(c);
+    bool x = has_gnu_directives(c), w = target_is_windows(c);
     int v = dwarf_version(c);
     const char *half = x ? "short" : "hword", *word = x ? "long" : "word",
                *quad = x ? "quad" : "xword";

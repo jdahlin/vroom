@@ -591,6 +591,25 @@ void a64_record_print(cc::Unit *c, common::Buffer *b, const A64Record *i,
             return;
         }
     case A64OpLdgot:
+        if (target_is_windows(c)) { /* a pointer: __imp_NAME, .refptr.NAME */
+            uint32_t s =
+                codegen_symbol_canonical(c, reference_index(i->reference));
+            const char *prefix = ".refptr.";
+            if (sym_win64_indirect(c, i->reference) == Win64Imp)
+                prefix = "__imp_";
+            common::vtext_string_append(b, "\tadrp\t");
+            a64_register_name_append(b, i->rd, 1);
+            common::vtext_string_append(b, ", ");
+            codegen_symbol_name_append(c, b, s, prefix);
+            common::vtext_string_append(b, "\n\tldr\t");
+            a64_register_name_append(b, i->rd, 1);
+            common::vtext_string_append(b, ", [");
+            a64_register_name_append(b, i->rd, 1);
+            common::vtext_string_append(b, ", :lo12:");
+            codegen_symbol_name_append(c, b, s, prefix);
+            common::vtext_string_append(b, "]\n");
+            return;
+        }
         common::vtext_string_append(b, "\tadrp\t");
         a64_register_name_append(b, i->rd, 1);
         common::vtext_string_append(b, ", :got:");
@@ -732,6 +751,18 @@ void a64_record_print(cc::Unit *c, common::Buffer *b, const A64Record *i,
         common::vtext_char_append(b, '\n');
         return;
     case A64OpTlv: {
+        if (i->condition == A64TlsWindows) {
+            common::vtext_string_append(b, "\tadrp\tx0, _tls_index\n"
+                                           "\tldr\tw0, [x0, :lo12:_tls_index]\n"
+                                           "\tldr\tx1, [x18, #88]\n"
+                                           "\tldr\tx0, [x1, x0, lsl #3]\n"
+                                           "\tadd\tx0, x0, :secrel_hi12:");
+            codegen_reference_name_append(c, b, i->reference);
+            common::vtext_string_append(b, "\n\tadd\tx0, x0, :secrel_lo12:");
+            codegen_reference_name_append(c, b, i->reference);
+            common::vtext_char_append(b, '\n');
+            return;
+        }
         /* ELF: the sequences of obj.c; x0 = the address */
         static constexpr const char *const seq[4][7] = {
             {"\tadrp\tx0, :vcc_tlvp:", "\n\tldr\tx0, [x0, :vcc_tlvp_lo12:",

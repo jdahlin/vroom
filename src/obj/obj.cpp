@@ -679,12 +679,14 @@ void elf_code_slow(obj::ElfObj *o, uint32_t frag)
     } /* (no mapping symbols, no minimum alignment) */
     s->map = 1;
     s->align = std::max<uint32_t>(s->align, 2);
+    if (o->format == obj::ObjCoff) /* (mapping symbols are ELF's) */
+        return;
     mapsym(o, frag, "$x");
 }
 void elf_data_slow(obj::ElfObj *o, uint32_t frag)
 {
     obj::elf_sec(o, obj::elf_frag(o, frag)->sec)->map = 2;
-    if (o->machine == obj::EmX8664)
+    if (o->machine == obj::EmX8664 || o->format == obj::ObjCoff)
         return;
     mapsym(o, frag, "$d");
 }

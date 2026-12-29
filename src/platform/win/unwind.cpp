@@ -74,6 +74,9 @@ const char *coff_seh_proc(obj::ElfObj *o, uint32_t function_sym, uint32_t label)
     f->begin_address = label;
     f->section = coff_seh_section_of(o, label);
     f->first = c->codes.size();
+    if (o->machine == obj::EmAarch64)
+        f->first = c->arm64_codes.size();
+    f->first_epilogue = c->arm64_epilogues.size();
     f->frame_code = -1;
     c->current = static_cast<int32_t>(c->frames.size() - 1);
     return nullptr;
@@ -208,7 +211,6 @@ const char *coff_seh_end_prologue(obj::ElfObj *o, uint32_t label)
 const char *coff_seh_epilogue(obj::ElfObj *o, int start, uint32_t label)
 {
     obj::CoffSehFrame *f = coff_seh_frame(o);
-    (void)label;
     if (!f)
         return SEH_NO_FRAME;
     obj::ElfSym *fn = obj::elf_symp(o, f->function);
@@ -228,6 +230,11 @@ const char *coff_seh_epilogue(obj::ElfObj *o, int start, uint32_t label)
             return o->coff->message;
         }
         f->in_epilogue = 1;
+        if (o->machine == obj::EmAarch64)
+            o->coff->arm64_epilogues.push_back(
+                {.label = label,
+                 .first = o->coff->arm64_codes.size(),
+                 .count = 0});
         return nullptr;
     }
     if (!f->in_epilogue) {
@@ -360,6 +367,17 @@ static void coff_unwind_info_write(obj::ElfObj *o, obj::CoffSehFrame *f)
     obj::elf_data(o, frag);
     obj::elf_align(o, frag, 2, 0, 0, 0);
     f->unwind_data = obj::coff_label_here(o, frag);
+    if (o->machine == obj::EmAarch64) {
+        /* (.seh_handlerdata is before .seh_endproc, after the code) */
+        uint32_t end =
+            obj::coff_label_here(o, obj::coff_fragment_latest(o, f->section));
+        if (const char *bad =
+                obj::coff_arm64_unwind_info_write(o, f, frag, end))
+            obj::elf_error(o, "%s", bad);
+        if (f->handles_unwind || f->handles_except)
+            coff_seh_rva(o, frag, f->exception_handler);
+        return;
+    }
     constexpr unsigned version = 1;
     unsigned flags = 0, count_of_codes = 0; /* in 16-bit slots */
     if (f->handles_unwind)
@@ -493,9 +511,10 @@ void coff_pdata_write(obj::ElfObj *o)
         obj::elf_data(o, frag);
         obj::elf_align(o, frag, 2, 0, 0, 0);
         coff_seh_rva(o, frag, f->begin_address);
-        coff_seh_rva(
-            o, frag,
-            f->end_address); /* begin@IMGREL + (end - begin): the same relocation */
+        if (o->machine != obj::EmAarch64)
+            coff_seh_rva(
+                o, frag,
+                f->end_address); /* begin@IMGREL + (end - begin): the same relocation */
         coff_seh_rva(o, frag, f->unwind_data);
     }
 }

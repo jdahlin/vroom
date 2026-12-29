@@ -227,7 +227,7 @@ inline void elf_set_machine(obj::ElfObj *o, int m)
 {
     o->machine = static_cast<uint16_t>(m);
 } /* kept across elf_reset */
-/* The file format the object is written in.  OBJ_COFF (x86-64 only, the Windows x64 target): elf_finish,
+/* The file format the object is written in.  OBJ_COFF (Windows, x64 and arm64): elf_finish,
  * elf_emit and elf_write_file write a COFF object (platform/win/coff.cpp) and the model's sections and
  * symbols carry COFF meanings, see "COFF" below. */
 enum { ObjElf = 0, ObjCoff = 1, ObjMachO = 2 };
@@ -515,6 +515,10 @@ const char *coff_seh_save_reg(obj::ElfObj *o, uint32_t label, unsigned reg,
 const char *coff_seh_save_xmm(obj::ElfObj *o, uint32_t label, unsigned reg,
                               uint64_t offset);
 const char *coff_seh_push_frame(obj::ElfObj *o, uint32_t label, int code);
+/* arm64 (platform/win/unwind-arm64.cpp): the unwind code, 1 to 4 bytes, of the
+   instruction before it, in the prologue or an open epilogue */
+const char *coff_seh_arm64_code(obj::ElfObj *o, const uint8_t *bytes,
+                                uint32_t length);
 const char *coff_seh_end_prologue(obj::ElfObj *o, uint32_t label);
 const char *
 coff_seh_epilogue(obj::ElfObj *o, int start,

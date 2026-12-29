@@ -67,6 +67,7 @@ What is open is in [TODO.md](../TODO.md); the source tree is described in [src/R
 - [PLAN-wasm.md](PLAN-wasm.md): WebAssembly as a target: wasm32 and wasm64, C and C++ (steps W0-W12)
 - [PLAN-win64.md](PLAN-win64.md): Windows x64 as a target: MinGW-w64 (`x86_64-w64-mingw32`)
 - [PLAN-msvc.md](PLAN-msvc.md): Windows x64 MSVC target and self-hosting
+- [PLAN-win-arm64.md](PLAN-win-arm64.md): Windows on arm64 (`aarch64-pc-windows-msvc`): the ABI, exceptions, what is left
 - [PLAN-msvc-host.md](PLAN-msvc-host.md): Building vcc with MSVC (host port)
 - [SPEC-wasm-linker.md](SPEC-wasm-linker.md): what the WebAssembly linker does, from public sources and wasm-ld's observed behaviour
 - [SPEC-msvc-mangling.md](SPEC-msvc-mangling.md): Microsoft x64 C++ mangling: implemented rules

@@ -1,6 +1,7 @@
 /* vcc arm64 code generator: frame slots, addresses and typed loads and stores that VIR's lowering shares with the walker */
 module;
 
+#include <atomic>
 #include <algorithm>
 #include <stdint.h>
 #include "common/literal.h"
@@ -98,6 +99,12 @@ void a64_reference_address_emit(CodegenContext *e, int rd, uint32_t ref,
 
     codegen_reference_note(e, ref);
     if (codegen_symbol_needs_got(c, ref)) {
+        if (target_is_windows(c) && e->unit->refptr &&
+            sym_win64_indirect(c, ref) == Win64Refptr)
+            std::atomic_store_explicit(
+                &e->unit->refptr[codegen_symbol_canonical(
+                    c, reference_index(ref))],
+                1, std::memory_order_relaxed);
         a64_record_emit_symbol(e, A64OpLdgot, 1, 0, rd, 0, ref, 0);
         if (off)
             a64_record_emit_immediate(e, A64OpAddi, 1, rd, rd, off);

@@ -1,0 +1,27 @@
+the commands' own -include file has no guard and defines a variable: read again, only it can be shared
+//--- own.h
+#include "a.h"
+#define TWICE(x) ((x) * 2)
+static int counted;
+//--- all.h
+#include "a.h"
+#include "b.h"
+//--- a.h
+#pragma once
+inline int one() { return 1; }
+//--- b.h
+#pragma once
+inline int two() { return TWICE(one()); }
+//--- u1.cpp
+// shared-own
+#include "b.h"
+int f() { return two() + counted; }
+//--- u2.cpp
+// shared-own
+#include "a.h"
+int g() { return one(); }
+//--- u3.cpp
+// shared-own
+#include "a.h"
+#include "b.h"
+int h() { return two() + counted++; }

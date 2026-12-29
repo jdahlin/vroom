@@ -885,7 +885,7 @@ CodegenValue virbuild_soft_cvt(CodegenContext *e, CodegenValue v,
     int fk = ast_type_kind(c, from), tk = ast_type_kind(c, to);
 
     /* (Windows x64's long double, x87's by reference: not yet) */
-    if (target_is_win64(c) &&
+    if (target_is_windows(c) &&
         (fk == cc::AstTypeLongDouble || tk == cc::AstTypeLongDouble))
         virbuild_fail(e,
                       virbuild_failure(VirbuildFailureUnsupportedFloatingType));

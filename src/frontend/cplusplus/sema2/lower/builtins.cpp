@@ -727,6 +727,8 @@ Value Lowering::variadic_argument(Expression e, FunctionBuilder &b,
         return none;
     }
     Passing how = codegen::gen::PassingRules::unnamed(passed.passing);
+    if (passed.aggregate)
+        how = passing_rules().variadic(how);
     if (!passed.aggregate) {
         uint32_t size = codegen::gen::scalar_size(passed.scalar);
         if (passed.scalar == Scalar::Ptr)
@@ -839,7 +841,7 @@ Value Lowering::thread_pointer(Expression e, FunctionBuilder &b)
         text = "mrs %0, TPIDR_EL0";
     /* [impl.clang] "Target OS doesn't support __builtin_thread_pointer()":
        Windows' thread block is elsewhere */
-    if (back_end.windows()) {
+    if (back_end.windows() && back_end.target() != vir::Target::A64Windows) {
         refuse(e.where(), "expr.call", "the thread pointer of this target");
         return b.integer(vir::Type::Ptr, 0);
     }

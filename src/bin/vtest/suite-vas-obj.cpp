@@ -1,7 +1,7 @@
 /*
  * The vas-obj suite: whole-object parity of the assembler with clang -c on small .s files
  * (src/test/vas-obj).  Each NAME.s (NAME.S: preprocessed first) is assembled in process for its target (x86-*.s: x86-64 ELF,
- * win64-*.s: x86_64-w64-mingw32 COFF, the rest: arm64 ELF); NAME.s.object holds clang's object's
+ * win64-*.s: x86_64-w64-mingw32 COFF, winarm64-*.s: aarch64-pc-windows-msvc COFF, the rest: arm64 ELF); NAME.s.object holds clang's object's
  * SHA-256 and size, or `failed` and the FILE:LINE of the errors clang reported (the assembler
  * must fail at the same lines).  `# vas-obj-flags:` lines of the source are clang's target features.
  */
@@ -44,6 +44,8 @@ void collect_vas_obj(const Host &h, const Options &o, Collected *out)
             target = "--target=x86_64-linux-gnu";
         if (!strncmp(name, "win64-", 6))
             target = "--target=x86_64-w64-mingw32";
+        if (!strncmp(name, "winarm64-", 9))
+            target = "--target=aarch64-pc-windows-msvc";
         char *expect = text_format("%s.object", path);
         char *debug_expect = text_format("%s.g.object", path);
         /* (a source whose object names the current directory has the -g object alone) */

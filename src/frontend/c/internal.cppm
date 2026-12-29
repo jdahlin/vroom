@@ -1330,14 +1330,14 @@ VNOINLINE void attribute_list_parse_slow(cc::Context *c, Attrs *a);
 inline void attribute_list_parse(cc::Context *c, Attrs *a);
 inline bool attribute_is_empty(const Attrs *a);
 /* the data model: LP64, but ILP32 for wasm32 (long and pointers 4 bytes) and
-   LLP64 for Windows x64 (long 4 bytes, pointers 8: size_t is unsigned long long) */
+   LLP64 for Windows (long 4 bytes, pointers 8: size_t is unsigned long long) */
 inline bool target_is_ilp32(const cc::Unit *c)
 {
     return c->o->target == pp::PpWasm32;
 }
 inline bool target_is_llp64(const cc::Unit *c)
 {
-    return c->o->target == pp::PpWin64;
+    return pp::target_is_windows(c->o->target);
 }
 inline bool long_is_4_bytes(const cc::Unit *c)
 {
@@ -1372,9 +1372,9 @@ inline bool target_is_x86_64(const cc::Unit *c)
     return pp::target_is_x86_64(c->o->target);
 }
 /* Windows x64 (MinGW-w64): the OS and its ABI defaults (ms_abi, MS bit-fields, va_list char *) */
-inline bool target_is_win64(const cc::Unit *c)
+inline bool target_is_windows(const cc::Unit *c)
 {
-    return c->o->target == pp::PpWin64;
+    return pp::target_is_windows(c->o->target);
 }
 void attribute_merge(Attrs *to, const Attrs *from);
 /* flow.c: reach.c */

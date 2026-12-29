@@ -103,7 +103,7 @@ Value Lowering::atomic_sixteen(const char *name,
                                FunctionBuilder &b)
 {
     codegen::gen::Signature shape;
-    if (back_end.windows())
+    if (back_end.microsoft_convention())
         shape.microsoft();
     Optional<WideKind> whole;
     if (out) {

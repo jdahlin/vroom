@@ -563,6 +563,24 @@ void virbuild_classify(CodegenContext *e, cc::AstQualifiedType t,
         codegen_type_is_float(c, t) ? WalkArgumentSse : WalkArgumentInteger;
 }
 
+void virbuild_variadic_argument(const CodegenContext *e, WalkArgument *a)
+{
+    if (!target_is_winarm64(e->compile_context) || a->is_in_memory ||
+        !a->eightbyte_count || a->bool_lane_count)
+        return;
+    if (a->classes[0] != WalkArgumentInteger)
+        a->is_record = true; /* (its bytes, whatever they are) */
+    a->is_vector = false;
+    a->piece_bytes = 0;
+    a->eightbyte_count = static_cast<uint8_t>((a->size + 7) / 8);
+    for (auto &piece_class : a->classes)
+        piece_class = WalkArgumentInteger;
+    if (a->size > 16) {
+        a->is_in_memory = true;
+        a->eightbyte_count = 0;
+    }
+}
+
 /* AAPCS64 (clang): a vector result of up to 4 bytes is in v0 the way LLVM
    legalizes it, each of its n lanes (es bytes) widened to stride = 8 / n
    bytes of d0; a single lane is in s0 as it is (arch/a64/codegen/abi.cpp) */
@@ -1812,6 +1830,20 @@ void virbuild_params(CodegenContext *e, WalkArgument *a, int n,
         } else {
             next += a[k].eightbyte_count;
         }
+        /* (arm64 Windows: a variadic function's floating-point parameter, in
+           a general register) */
+        if (target_is_winarm64(c) && codegen_type_is_float(c, ty) &&
+            a[k].classes[0] == WalkArgumentInteger) {
+            pc = vir::VirClassF64;
+            vir::Type type = vir::Type::F64;
+            uint32_t bits = v;
+            if (a[k].size <= 4) {
+                pc = vir::VirClassF32;
+                type = vir::Type::F32;
+                bits = virbuild_value_convert(e, v, vir::Type::I32);
+            }
+            v = virbuild_insn_append(e, vir::Op::Bitcast, type, 0, bits, 0, 0);
+        }
         if (!a[k].is_in_memory && !a[k].eightbyte_count)
             continue;
         CodegenLvalue home{};
@@ -2018,7 +2050,7 @@ void virbuild_params(CodegenContext *e, WalkArgument *a, int n,
         context->function_signature = virbuild_call_signature_make(
             e, groups, count, variadic, e->walk_state->return_type, &rpc);
     }
-    if (target_is_win64(c) && !c->o->microsoft_abi &&
+    if (target_is_windows(c) && !c->o->microsoft_abi &&
         SymbolInfo::of(c, e->walk_state->function_symbol, false).storage !=
             cc::AstStorageStatic &&
         codegen_identifier_is(

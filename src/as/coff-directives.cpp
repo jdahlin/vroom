@@ -498,12 +498,222 @@ static int coff_seh_result(as::Context *a, const char *message)
     return 0;
 }
 
+/* arm64: .seh_* of one instruction, as LLVM spells them, to its unwind code
+   ("ARM64 exception handling", "Unwind codes": #X, #Z its fields); 1 if d is
+   one, with *rc */
+static int coff_seh_arm64(as::Context *a, as::Text d, const char *p,
+                          const char *e, int *rc)
+{
+    /* what a directive takes and its code: `bits` bits of the offset below
+       the register's, less one unit when pre-indexed */
+    struct Save {
+        const char *name;
+        char file; /* x, d, or 0: fp and lr */
+        uint8_t first, last;
+        uint16_t opcode;
+        uint8_t bits;
+        bool is_indexed;
+    };
+    static constexpr std::array<Save, 11> saves = {{
+        {.name = "save_fplr",
+         .file = 0,
+         .first = 0,
+         .last = 0,
+         .opcode = 0x40,
+         .bits = 6,
+         .is_indexed = false},
+        {.name = "save_fplr_x",
+         .file = 0,
+         .first = 0,
+         .last = 0,
+         .opcode = 0x80,
+         .bits = 6,
+         .is_indexed = true},
+        {.name = "save_regp",
+         .file = 'x',
+         .first = 19,
+         .last = 28,
+         .opcode = 0xc800,
+         .bits = 6,
+         .is_indexed = false},
+        {.name = "save_regp_x",
+         .file = 'x',
+         .first = 19,
+         .last = 28,
+         .opcode = 0xcc00,
+         .bits = 6,
+         .is_indexed = true},
+        {.name = "save_reg",
+         .file = 'x',
+         .first = 19,
+         .last = 30,
+         .opcode = 0xd000,
+         .bits = 6,
+         .is_indexed = false},
+        {.name = "save_reg_x",
+         .file = 'x',
+         .first = 19,
+         .last = 30,
+         .opcode = 0xd400,
+         .bits = 5,
+         .is_indexed = true},
+        {.name = "save_lrpair",
+         .file = 'x',
+         .first = 19,
+         .last = 27,
+         .opcode = 0xd600,
+         .bits = 6,
+         .is_indexed = false},
+        {.name = "save_fregp",
+         .file = 'd',
+         .first = 8,
+         .last = 14,
+         .opcode = 0xd800,
+         .bits = 6,
+         .is_indexed = false},
+        {.name = "save_fregp_x",
+         .file = 'd',
+         .first = 8,
+         .last = 14,
+         .opcode = 0xda00,
+         .bits = 6,
+         .is_indexed = true},
+        {.name = "save_freg",
+         .file = 'd',
+         .first = 8,
+         .last = 15,
+         .opcode = 0xdc00,
+         .bits = 6,
+         .is_indexed = false},
+        {.name = "save_freg_x",
+         .file = 'd',
+         .first = 8,
+         .last = 15,
+         .opcode = 0xde00,
+         .bits = 5,
+         .is_indexed = true},
+    }};
+    std::array<uint8_t, 4> bytes{};
+    uint32_t length = 1;
+    const Save *save = nullptr;
+    for (const Save &one : saves)
+        if (as::text_equals(d, one.name))
+            save = &one;
+    *rc = -1;
+    if (save) {
+        int64_t reg = save->first, offset = 0;
+        if (save->file) {
+            p = as::whitespace_skip(p, e);
+            as::Text name = as::coff_word(p, e);
+            reg = -1;
+            if (as::text_equals(name, "lr")) {
+                reg = 30;
+            } else if (name.length >= 2 && name.length <= 3 &&
+                       name.text[0] == save->file) {
+                reg = 0;
+                for (uint32_t i = 1; i < name.length; i++)
+                    reg = reg * 10 + (name.text[i] - '0');
+            }
+            if (reg < save->first || reg > save->last) {
+                as::error_report(a, "invalid register name");
+                return 1;
+            }
+            p = as::whitespace_skip(p + name.length, e);
+            if (p >= e || *p != ',') {
+                as::error_report(a, "you must specify an offset on the stack");
+                return 1;
+            }
+            p++;
+        }
+        if (as::expression_absolute_parse(a, &p, e, &offset) ||
+            as::coff_end_check(a, p, e))
+            return 1;
+        int64_t field = offset / 8;
+        if (save->is_indexed)
+            field--;
+        if (offset % 8 || field < 0 || field >> save->bits) {
+            as::error_report(a, "invalid save offset");
+            return 1;
+        }
+        int64_t number = reg - save->first;
+        if (as::text_equals(d, "save_lrpair")) {
+            if (number % 2) {
+                as::error_report(a, "invalid register name");
+                return 1;
+            }
+            number /= 2;
+        }
+        const auto code =
+            static_cast<uint32_t>(save->opcode | number << save->bits | field);
+        if (save->file) {
+            length = 2;
+            bytes[0] = static_cast<uint8_t>(code >> 8);
+        }
+        bytes[length - 1] = static_cast<uint8_t>(code);
+    } else if (as::text_equals(d, "stackalloc")) {
+        int64_t size = 0;
+        if (as::expression_absolute_parse(a, &p, e, &size) ||
+            as::coff_end_check(a, p, e))
+            return 1;
+        const int64_t units = size / 16;
+        if (size <= 0 || size % 16 || units >> 24) {
+            as::error_report(a, "invalid stack allocation size");
+            return 1;
+        }
+        if (units < 32) { /* alloc_s */
+            bytes[0] = static_cast<uint8_t>(units);
+        } else if (units < 2048) { /* alloc_m */
+            length = 2;
+            bytes[0] = static_cast<uint8_t>(0xc0 | units >> 8);
+            bytes[1] = static_cast<uint8_t>(units);
+        } else { /* alloc_l */
+            length = 4;
+            bytes[0] = 0xe0;
+            bytes[1] = static_cast<uint8_t>(units >> 16);
+            bytes[2] = static_cast<uint8_t>(units >> 8);
+            bytes[3] = static_cast<uint8_t>(units);
+        }
+    } else if (as::text_equals(d, "add_fp")) {
+        int64_t offset = 0;
+        if (as::expression_absolute_parse(a, &p, e, &offset) ||
+            as::coff_end_check(a, p, e))
+            return 1;
+        if (offset < 0 || offset % 8 || offset / 8 > 255) {
+            as::error_report(a, "invalid frame pointer offset");
+            return 1;
+        }
+        length = 2;
+        bytes[0] = 0xe2;
+        bytes[1] = static_cast<uint8_t>(offset / 8);
+    } else {
+        if (as::text_equals(d, "set_fp"))
+            bytes[0] = 0xe1;
+        else if (as::text_equals(d, "nop"))
+            bytes[0] = 0xe3;
+        else if (as::text_equals(d, "save_next"))
+            bytes[0] = 0xe6;
+        else if (as::text_equals(d, "pac_sign_lr"))
+            bytes[0] = 0xfc;
+        else
+            return 0;
+        if (as::coff_end_check(a, p, e))
+            return 1;
+    }
+    *rc = as::coff_seh_result(
+        a, obj::coff_seh_arm64_code(a->object, bytes.data(), length));
+    return 1;
+}
+
 /* d: the directive after ".seh_" */
 static int coff_seh(as::Context *a, as::Text d, const char *p, const char *e)
 {
     obj::ElfObj *o = a->object;
     const char *bad = nullptr;
 #define SEH_IS(x) (d.length == sizeof(x) - 1 && !memcmp(d.text, x, d.length))
+    int arm64_result = 0;
+    if (o->machine == obj::EmAarch64 &&
+        as::coff_seh_arm64(a, d, p, e, &arm64_result))
+        return arm64_result;
     if (SEH_IS("proc")) {
         as::Text n{};
         if (as::coff_identifier(a, &p, e, &n))
@@ -758,8 +968,9 @@ int directive_coff(as::Context *a, as::Text w, const char *p, const char *e,
     if (IS("size") || IS("hidden") || IS("protected") || IS("internal") ||
         IS("local") || IS("symver") || IS("weakref") || IS("ident") ||
         IS("subsection") || IS("previous") || IS("rodata") ||
-        IS("tlsdesccall") || IS("variant_pcs") || IS("inst") || IS("ltorg") ||
-        IS("pool")) {
+        IS("tlsdesccall") || IS("variant_pcs") ||
+        ((IS("inst") || IS("ltorg") || IS("pool")) &&
+         a->object->machine == obj::EmX8664)) {
         *rc = as::error_report(a, "unknown directive");
         return 1;
     }

@@ -17,6 +17,13 @@
 // then, a file reached otherwise than a unit alone reaches it, or anything
 // printed, and the child's result is not the compile's.
 //
+// A command that names an -include file of its own may be given more behind
+// it.  To the compiler both are files the unit may not include, and the unit
+// begins with the #include lines of the command's (own_include_lines): what
+// the command has is then what the unit reaches, as for any other file.  A
+// compile that misses there still has a server of the command's own file
+// (SharedGroup::own).
+//
 // The other half is what vbuild does with a group (SharedCompiles): which
 // compiles are one, starting and ending its server, a job sent and its
 // result read.  A job whose child did not end as the compile alone would
@@ -349,6 +356,17 @@ const char *name_or_none(const std::string &name)
     return name.c_str();
 }
 
+// The lines of the command's own -include files, and of the header that its
+// -include-pch was made from: all but the added file's, which is the last
+std::string own_include_lines(const std::string &all)
+{
+    size_t last =
+        all.size() < 2 ? std::string::npos : all.rfind('\n', all.size() - 2);
+    if (last == std::string::npos)
+        return std::string();
+    return all.substr(0, last + 1);
+}
+
 // A child, from the fork on: the job's output is its own, with what the
 // compile printed so far
 void become_job(Request &request, driver::BoundaryFiles *files)
@@ -385,6 +403,8 @@ void become_job(Request &request, driver::BoundaryFiles *files)
     files->output_file = name_or_none(server.names[1]);
     files->depfile = name_or_none(server.names[2]);
     files->depfile_target = name_or_none(server.names[3]);
+    if (server.added)
+        server.names[4] += own_include_lines(files->includes);
     files->definitions = name_or_none(server.names[4]);
 }
 
@@ -636,10 +656,12 @@ bool shared_compile_key(const std::vector<std::string> &argv,
                         SharedJob *job, const std::string &imports)
 {
     *key = cwd;
-    bool includes = false, depends = false, debug = false;
+    bool depends = false, debug = false, macros_alone = false;
+    bool includes = false;
     for (const std::string &word : argv) {
-        includes = includes || word == "-include";
         debug = debug || (word.rfind("-g", 0) == 0 && word != "-g0");
+        macros_alone = macros_alone || word.rfind("-imacros", 0) == 0;
+        includes = includes || word == "-include" || word == "-include-pch";
     }
     // (-g: the line table's list has the files in the order they are read)
     if (!imports.empty()) {
@@ -648,10 +670,13 @@ bool shared_compile_key(const std::vector<std::string> &argv,
         includes = true;
         *key += std::string(1, '\0') + "<imports>" + imports;
     }
-    // (-g: the files an added one reads are in the line table's list)
-    job->added = !includes && !prefix.empty() && !debug;
-    if (job->added)
+    // (-g: the files an added one reads are in the line table's list;
+    // -imacros is read before the -include files, not after)
+    job->added = imports.empty() && !prefix.empty() && !debug &&
+                 !(includes && macros_alone);
+    if (job->added && !includes)
         defines_from(argv, job);
+    job->own_includes = job->added && includes;
     size_t mains = 0;
     std::string defined, value;
     std::array<char, 4096> target = {};
@@ -1002,7 +1027,7 @@ SharedResult SharedGroup::ask(const std::string &cwd, const SharedJob &job,
             r->why = "ended";
     }
     if (child.missed || child.status != 0) {
-        r->tried_cpu_ms = child.cpu_ms;
+        r->tried_cpu_ms += child.cpu_ms;
         // nothing of the child's is the compile's: what it printed, and
         // what it may have written
         r->output.clear();

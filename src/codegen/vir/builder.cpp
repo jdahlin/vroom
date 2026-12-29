@@ -75,6 +75,8 @@ void virbuild_function_start(CodegenContext *e)
         target = vir::Target::X8664linux;
     else if (target_is_darwin(c))
         target = vir::Target::A64Darwin;
+    else if (target_is_winarm64(c))
+        target = vir::Target::A64Windows;
     else if (target_is_wasm(c))
         target = c->o->target == pp::PpWasm32 ? vir::Target::Wasm32
                                               : vir::Target::Wasm64;

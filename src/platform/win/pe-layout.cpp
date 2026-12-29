@@ -455,6 +455,24 @@ static void pe_create_sections()
     memcpy(pe_outputs.data(), sorted, n * sizeof *sorted);
 }
 
+/* a relocation of type t writes a 64-bit address */
+static bool pe_is_address64(uint16_t t)
+{
+    if (pe_arm64())
+        return t == ImageRelArm64Addr64;
+    return t == ImageRelAmd64Addr64;
+}
+
+/* ... a 32-bit field a pseudo relocation can adjust */
+static bool pe_is_address32(uint16_t t)
+{
+    if (pe_arm64())
+        return t == ImageRelArm64Addr32 || t == ImageRelArm64Addr32nb ||
+               t == ImageRelArm64Rel32;
+    return t == ImageRelAmd64Addr32 || t == ImageRelAmd64Addr32nb ||
+           (t >= ImageRelAmd64Rel32 && t <= ImageRelAmd64Rel325);
+}
+
 static void pe_append_import_thunks()
 {
     for (auto *f : pe_imports) {
@@ -495,12 +513,9 @@ static void pe_runtime_pseudo_relocs()
                     continue;
                 uint16_t type = vbytes_load_u16(rel + 8);
                 int bits = 0;
-                if (type == ImageRelAmd64Addr64) {
+                if (pe_is_address64(type)) {
                     bits = 64;
-                } else if ((type == ImageRelAmd64Addr32 ||
-                            type == ImageRelAmd64Addr32nb ||
-                            (type >= ImageRelAmd64Rel32 &&
-                             type <= ImageRelAmd64Rel325))) {
+                } else if (pe_is_address32(type)) {
                     bits = 32;
                 } else {
                     bits = 0;
@@ -825,7 +840,7 @@ static void pe_add_baserels()
             for (uint32_t r = 0; r < c->nrelocs; r++) {
                 const uint8_t *rel =
                     c->relocs + static_cast<size_t>(r) * CoffRelocationSize;
-                if (vbytes_load_u16(rel + 8) != ImageRelAmd64Addr64)
+                if (!pe_is_address64(vbytes_load_u16(rel + 8)))
                     continue;
                 uint32_t ix = vbytes_load_u32(rel + 4);
                 ld::PeSymbol *t = nullptr;

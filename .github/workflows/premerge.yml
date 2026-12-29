@@ -10,7 +10,7 @@
 # main.  Pushes to main run the jobs too (a merged PR), which is what fills
 # the caches (arm64.yml) every new PR starts from.
 #
-# One reusable workflow per target (arm64.yml, x86.yml, musl.yml, macos.yml, windows.yml, msvc.yml; win64.yml
+# One reusable workflow per target (arm64.yml, x86.yml, musl.yml, macos.yml, windows.yml, msvc.yml, windows-arm64.yml; win64.yml
 # is manual-only): a new target is its own file plus a line under jobs and
 # a required check.
 name: premerge
@@ -67,4 +67,8 @@ jobs:
     uses: ./.github/workflows/msvc.yml
     with:
       image: ${{ needs.image.outputs.tag }}
+  # aarch64-pc-windows-msvc: msvc's cross-compiled programs, run on arm64 Windows by windows' vtest
+  windows-arm64:
+    needs: [msvc, windows]
+    uses: ./.github/workflows/windows-arm64.yml
   # win64.yml (Windows x64 under Wine) is manual-only since 2026-12-02

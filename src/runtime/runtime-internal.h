@@ -39,9 +39,9 @@
 #ifndef VCCRT_RUNTIME_INTERNAL_H
 #define VCCRT_RUNTIME_INTERNAL_H
 
-/* Apple's arm64: long double is double and there is no __float128, so no
-   x87 or quad entry points (libvcc.a there carries the small-float helpers) */
-#if defined(__APPLE__)
+/* arm64 of Apple and Windows: long double is double and there is no
+   __float128, so no x87 or quad entry points */
+#if defined(__APPLE__) || (defined(_WIN32) && defined(__aarch64__))
 #define VCCRT_NO_WIDE_FLOAT 1
 #endif
 

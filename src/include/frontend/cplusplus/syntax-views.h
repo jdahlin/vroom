@@ -16,13 +16,13 @@ struct AbstractDeclarator : SyntaxExtra<AbstractDeclarator> {
     using SyntaxExtra<AbstractDeclarator>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     AbstractDeclarator(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<AbstractDeclarator>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     AbstractDeclarator(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<AbstractDeclarator>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -47,13 +47,13 @@ struct AdditiveExpression : SyntaxExtra<AdditiveExpression> {
     using SyntaxExtra<AdditiveExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     AdditiveExpression(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<AdditiveExpression>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     AdditiveExpression(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<AdditiveExpression>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -79,13 +79,13 @@ struct AdditiveOperation : SyntaxExtra<AdditiveOperation> {
     AdditiveOperation() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     AdditiveOperation(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<AdditiveOperation>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     AdditiveOperation(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<AdditiveOperation>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -101,13 +101,13 @@ struct AliasDeclaration : SyntaxExtra<AliasDeclaration> {
     AliasDeclaration() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     AliasDeclaration(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<AliasDeclaration>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     AliasDeclaration(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<AliasDeclaration>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -124,13 +124,13 @@ struct AlignmentSpecifier : SyntaxExtra<AlignmentSpecifier> {
     AlignmentSpecifier() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     AlignmentSpecifier(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<AlignmentSpecifier>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     AlignmentSpecifier(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<AlignmentSpecifier>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -148,13 +148,13 @@ struct AndExpression : SyntaxExtra<AndExpression> {
     using SyntaxExtra<AndExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     AndExpression(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<AndExpression>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     AndExpression(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<AndExpression>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -180,13 +180,13 @@ struct AndOperation : SyntaxExtra<AndOperation> {
     AndOperation() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     AndOperation(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<AndOperation>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     AndOperation(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<AndOperation>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -202,13 +202,13 @@ struct AnnotatedBaseSpecifier : SyntaxExtra<AnnotatedBaseSpecifier> {
     AnnotatedBaseSpecifier() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     AnnotatedBaseSpecifier(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<AnnotatedBaseSpecifier>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     AnnotatedBaseSpecifier(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<AnnotatedBaseSpecifier>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -225,13 +225,13 @@ struct AsmDeclaration : SyntaxExtra<AsmDeclaration> {
     AsmDeclaration() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     AsmDeclaration(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<AsmDeclaration>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     AsmDeclaration(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<AsmDeclaration>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -247,13 +247,13 @@ struct Assignment : SyntaxExtra<Assignment> {
     Assignment() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     Assignment(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<Assignment>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     Assignment(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<Assignment>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -266,13 +266,13 @@ struct AssignmentExpression : SyntaxExtra<AssignmentExpression> {
     using SyntaxExtra<AssignmentExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     AssignmentExpression(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<AssignmentExpression>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     AssignmentExpression(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<AssignmentExpression>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -297,13 +297,13 @@ struct Attribute : SyntaxExtra<Attribute> {
     using SyntaxExtra<Attribute>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     Attribute(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<Attribute>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     Attribute(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<Attribute>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -329,13 +329,13 @@ struct AttributeArgumentClause : SyntaxExtra<AttributeArgumentClause> {
     AttributeArgumentClause() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     AttributeArgumentClause(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<AttributeArgumentClause>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     AttributeArgumentClause(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<AttributeArgumentClause>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -352,13 +352,13 @@ struct AttributeDeclaration : SyntaxExtra<AttributeDeclaration> {
     AttributeDeclaration() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     AttributeDeclaration(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<AttributeDeclaration>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     AttributeDeclaration(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<AttributeDeclaration>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -372,13 +372,13 @@ struct AttributeList : SyntaxExtra<AttributeList> {
     using SyntaxExtra<AttributeList>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     AttributeList(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<AttributeList>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     AttributeList(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<AttributeList>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -404,13 +404,13 @@ struct AttributeScopedToken : SyntaxExtra<AttributeScopedToken> {
     AttributeScopedToken() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     AttributeScopedToken(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<AttributeScopedToken>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     AttributeScopedToken(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<AttributeScopedToken>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -423,13 +423,13 @@ struct AttributeSpecifier : SyntaxExtra<AttributeSpecifier> {
     using SyntaxExtra<AttributeSpecifier>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     AttributeSpecifier(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<AttributeSpecifier>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     AttributeSpecifier(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<AttributeSpecifier>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -454,13 +454,13 @@ struct AttributeSpecifierSeq : SyntaxExtra<AttributeSpecifierSeq> {
     using SyntaxExtra<AttributeSpecifierSeq>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     AttributeSpecifierSeq(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<AttributeSpecifierSeq>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     AttributeSpecifierSeq(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<AttributeSpecifierSeq>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -486,13 +486,13 @@ struct AttributeSpecifiers : SyntaxExtra<AttributeSpecifiers> {
     AttributeSpecifiers() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     AttributeSpecifiers(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<AttributeSpecifiers>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     AttributeSpecifiers(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<AttributeSpecifiers>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -506,13 +506,13 @@ struct AttributeUsingPrefix : SyntaxExtra<AttributeUsingPrefix> {
     AttributeUsingPrefix() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     AttributeUsingPrefix(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<AttributeUsingPrefix>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     AttributeUsingPrefix(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<AttributeUsingPrefix>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -527,13 +527,13 @@ struct AttributeWithArguments : SyntaxExtra<AttributeWithArguments> {
     AttributeWithArguments() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     AttributeWithArguments(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<AttributeWithArguments>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     AttributeWithArguments(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<AttributeWithArguments>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -550,13 +550,13 @@ struct AttributedStatement : SyntaxExtra<AttributedStatement> {
     AttributedStatement() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     AttributedStatement(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<AttributedStatement>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     AttributedStatement(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<AttributedStatement>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -577,13 +577,13 @@ struct Attributes : SyntaxExtra<Attributes> {
     Attributes() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     Attributes(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<Attributes>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     Attributes(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<Attributes>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -597,13 +597,13 @@ struct AwaitExpression : SyntaxExtra<AwaitExpression> {
     AwaitExpression() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     AwaitExpression(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<AwaitExpression>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     AwaitExpression(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<AwaitExpression>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -619,13 +619,13 @@ struct BalancedToken : SyntaxExtra<BalancedToken> {
     BalancedToken() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     BalancedToken(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<BalancedToken>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     BalancedToken(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<BalancedToken>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -640,13 +640,13 @@ struct BalancedTokenSeq : SyntaxExtra<BalancedTokenSeq> {
     using SyntaxExtra<BalancedTokenSeq>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     BalancedTokenSeq(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<BalancedTokenSeq>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     BalancedTokenSeq(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<BalancedTokenSeq>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -673,13 +673,13 @@ struct BalancedTokens : SyntaxExtra<BalancedTokens> {
     BalancedTokens() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     BalancedTokens(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<BalancedTokens>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     BalancedTokens(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<BalancedTokens>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -693,13 +693,13 @@ struct BaseClause : SyntaxExtra<BaseClause> {
     BaseClause() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     BaseClause(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<BaseClause>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     BaseClause(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<BaseClause>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -714,13 +714,13 @@ struct BaseSpecifier : SyntaxExtra<BaseSpecifier> {
     using SyntaxExtra<BaseSpecifier>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     BaseSpecifier(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<BaseSpecifier>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     BaseSpecifier(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<BaseSpecifier>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -745,13 +745,13 @@ struct BaseSpecifierList : SyntaxExtra<BaseSpecifierList> {
     using SyntaxExtra<BaseSpecifierList>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     BaseSpecifierList(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<BaseSpecifierList>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     BaseSpecifierList(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<BaseSpecifierList>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -777,13 +777,13 @@ struct BaseSpecifiers : SyntaxExtra<BaseSpecifiers> {
     BaseSpecifiers() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     BaseSpecifiers(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<BaseSpecifiers>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     BaseSpecifiers(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<BaseSpecifiers>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -796,13 +796,13 @@ struct BlockDeclaration : SyntaxExtra<BlockDeclaration> {
     using SyntaxExtra<BlockDeclaration>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     BlockDeclaration(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<BlockDeclaration>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     BlockDeclaration(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<BlockDeclaration>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -827,13 +827,13 @@ struct BraceOrEqualInitializer : SyntaxExtra<BraceOrEqualInitializer> {
     using SyntaxExtra<BraceOrEqualInitializer>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     BraceOrEqualInitializer(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<BraceOrEqualInitializer>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     BraceOrEqualInitializer(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<BraceOrEqualInitializer>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -859,13 +859,13 @@ struct BracedInitList : SyntaxExtra<BracedInitList> {
     BracedInitList() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     BracedInitList(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<BracedInitList>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     BracedInitList(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<BracedInitList>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -882,13 +882,13 @@ struct Capture : SyntaxExtra<Capture> {
     using SyntaxExtra<Capture>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     Capture(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<Capture>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     Capture(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<Capture>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -913,13 +913,13 @@ struct CaptureList : SyntaxExtra<CaptureList> {
     using SyntaxExtra<CaptureList>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     CaptureList(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<CaptureList>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     CaptureList(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<CaptureList>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -946,13 +946,13 @@ struct Captures : SyntaxExtra<Captures> {
     Captures() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     Captures(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<Captures>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     Captures(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<Captures>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -965,13 +965,13 @@ struct CastExpression : SyntaxExtra<CastExpression> {
     using SyntaxExtra<CastExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     CastExpression(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<CastExpression>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     CastExpression(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<CastExpression>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -997,13 +997,13 @@ struct CastNotation : SyntaxExtra<CastNotation> {
     CastNotation() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     CastNotation(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<CastNotation>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     CastNotation(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<CastNotation>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -1022,13 +1022,13 @@ struct ClangAtomicTypeSpecifier : SyntaxExtra<ClangAtomicTypeSpecifier> {
     ClangAtomicTypeSpecifier() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ClangAtomicTypeSpecifier(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ClangAtomicTypeSpecifier>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ClangAtomicTypeSpecifier(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ClangAtomicTypeSpecifier>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -1043,13 +1043,13 @@ struct ClangBitCastExpression : SyntaxExtra<ClangBitCastExpression> {
     ClangBitCastExpression() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ClangBitCastExpression(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ClangBitCastExpression>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ClangBitCastExpression(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ClangBitCastExpression>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -1066,13 +1066,13 @@ struct ClangBitIntTypeSpecifier : SyntaxExtra<ClangBitIntTypeSpecifier> {
     ClangBitIntTypeSpecifier() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ClangBitIntTypeSpecifier(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ClangBitIntTypeSpecifier>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ClangBitIntTypeSpecifier(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ClangBitIntTypeSpecifier>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -1088,13 +1088,13 @@ struct ClangBlockLiteral : SyntaxExtra<ClangBlockLiteral> {
     ClangBlockLiteral() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ClangBlockLiteral(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ClangBlockLiteral>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ClangBlockLiteral(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ClangBlockLiteral>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -1111,13 +1111,13 @@ struct ClangConvertvectorExpression : SyntaxExtra<ClangConvertvectorExpression> 
     ClangConvertvectorExpression() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ClangConvertvectorExpression(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ClangConvertvectorExpression>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ClangConvertvectorExpression(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ClangConvertvectorExpression>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -1134,13 +1134,13 @@ struct ClangFriendTypeDeclaration : SyntaxExtra<ClangFriendTypeDeclaration> {
     ClangFriendTypeDeclaration() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ClangFriendTypeDeclaration(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ClangFriendTypeDeclaration>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ClangFriendTypeDeclaration(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ClangFriendTypeDeclaration>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -1155,13 +1155,13 @@ struct ClangGenericAssociation : SyntaxExtra<ClangGenericAssociation> {
     ClangGenericAssociation() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ClangGenericAssociation(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ClangGenericAssociation>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ClangGenericAssociation(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ClangGenericAssociation>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -1178,13 +1178,13 @@ struct ClangGenericSelection : SyntaxExtra<ClangGenericSelection> {
     ClangGenericSelection() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ClangGenericSelection(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ClangGenericSelection>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ClangGenericSelection(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ClangGenericSelection>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -1202,13 +1202,13 @@ struct ClangObjectiveCInterface : SyntaxExtra<ClangObjectiveCInterface> {
     ClangObjectiveCInterface() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ClangObjectiveCInterface(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ClangObjectiveCInterface>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ClangObjectiveCInterface(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ClangObjectiveCInterface>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -1223,13 +1223,13 @@ struct ClangPackIndexExpression : SyntaxExtra<ClangPackIndexExpression> {
     ClangPackIndexExpression() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ClangPackIndexExpression(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ClangPackIndexExpression>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ClangPackIndexExpression(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ClangPackIndexExpression>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -1244,13 +1244,13 @@ struct ClangPackIndexSpecifier : SyntaxExtra<ClangPackIndexSpecifier> {
     ClangPackIndexSpecifier() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ClangPackIndexSpecifier(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ClangPackIndexSpecifier>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ClangPackIndexSpecifier(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ClangPackIndexSpecifier>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -1265,13 +1265,13 @@ struct ClangPtrauthQualifier : SyntaxExtra<ClangPtrauthQualifier> {
     ClangPtrauthQualifier() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ClangPtrauthQualifier(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ClangPtrauthQualifier>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ClangPtrauthQualifier(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ClangPtrauthQualifier>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -1287,13 +1287,13 @@ struct ClangSourceLocationExpression : SyntaxExtra<ClangSourceLocationExpression
     ClangSourceLocationExpression() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ClangSourceLocationExpression(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ClangSourceLocationExpression>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ClangSourceLocationExpression(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ClangSourceLocationExpression>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -1306,13 +1306,13 @@ struct ClangTypeTraitArgument : SyntaxExtra<ClangTypeTraitArgument> {
     using SyntaxExtra<ClangTypeTraitArgument>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     ClangTypeTraitArgument(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ClangTypeTraitArgument>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ClangTypeTraitArgument(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ClangTypeTraitArgument>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -1337,13 +1337,13 @@ struct ClangTypeTraitArgumentList : SyntaxExtra<ClangTypeTraitArgumentList> {
     using SyntaxExtra<ClangTypeTraitArgumentList>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     ClangTypeTraitArgumentList(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ClangTypeTraitArgumentList>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ClangTypeTraitArgumentList(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ClangTypeTraitArgumentList>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -1369,13 +1369,13 @@ struct ClangTypeTraitExpression : SyntaxExtra<ClangTypeTraitExpression> {
     ClangTypeTraitExpression() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ClangTypeTraitExpression(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ClangTypeTraitExpression>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ClangTypeTraitExpression(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ClangTypeTraitExpression>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -1390,13 +1390,13 @@ struct ClangTypeTransformation : SyntaxExtra<ClangTypeTransformation> {
     ClangTypeTransformation() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ClangTypeTransformation(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ClangTypeTransformation>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ClangTypeTransformation(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ClangTypeTransformation>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -1411,13 +1411,13 @@ struct ClassHead : SyntaxExtra<ClassHead> {
     ClassHead() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ClassHead(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ClassHead>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ClassHead(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ClassHead>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -1434,13 +1434,13 @@ struct ClassHeadName : SyntaxExtra<ClassHeadName> {
     using SyntaxExtra<ClassHeadName>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     ClassHeadName(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ClassHeadName>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ClassHeadName(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ClassHeadName>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -1465,13 +1465,13 @@ struct ClassOrDecltype : SyntaxExtra<ClassOrDecltype> {
     using SyntaxExtra<ClassOrDecltype>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     ClassOrDecltype(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ClassOrDecltype>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ClassOrDecltype(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ClassOrDecltype>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -1497,13 +1497,13 @@ struct ClassSpecifier : SyntaxExtra<ClassSpecifier> {
     ClassSpecifier() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ClassSpecifier(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ClassSpecifier>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ClassSpecifier(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ClassSpecifier>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -1519,13 +1519,13 @@ struct CommaExpression : SyntaxExtra<CommaExpression> {
     CommaExpression() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     CommaExpression(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<CommaExpression>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     CommaExpression(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<CommaExpression>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -1540,13 +1540,13 @@ struct CompareExpression : SyntaxExtra<CompareExpression> {
     using SyntaxExtra<CompareExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     CompareExpression(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<CompareExpression>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     CompareExpression(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<CompareExpression>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -1572,13 +1572,13 @@ struct CompoundRequirement : SyntaxExtra<CompoundRequirement> {
     CompoundRequirement() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     CompoundRequirement(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<CompoundRequirement>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     CompoundRequirement(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<CompoundRequirement>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -1597,13 +1597,13 @@ struct CompoundStatement : SyntaxExtra<CompoundStatement> {
     CompoundStatement() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     CompoundStatement(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<CompoundStatement>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     CompoundStatement(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<CompoundStatement>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -1618,13 +1618,13 @@ struct ConceptDefinition : SyntaxExtra<ConceptDefinition> {
     ConceptDefinition() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ConceptDefinition(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ConceptDefinition>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ConceptDefinition(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ConceptDefinition>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -1639,13 +1639,13 @@ struct Condition : SyntaxExtra<Condition> {
     using SyntaxExtra<Condition>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     Condition(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<Condition>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     Condition(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<Condition>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -1671,13 +1671,13 @@ struct ConditionDeclaration : SyntaxExtra<ConditionDeclaration> {
     ConditionDeclaration() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ConditionDeclaration(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ConditionDeclaration>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ConditionDeclaration(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ConditionDeclaration>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -1695,13 +1695,13 @@ struct ConditionalExpression : SyntaxExtra<ConditionalExpression> {
     using SyntaxExtra<ConditionalExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     ConditionalExpression(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ConditionalExpression>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ConditionalExpression(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ConditionalExpression>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -1727,13 +1727,13 @@ struct ConditionalOperation : SyntaxExtra<ConditionalOperation> {
     ConditionalOperation() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ConditionalOperation(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ConditionalOperation>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ConditionalOperation(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ConditionalOperation>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -1748,13 +1748,13 @@ struct ConstantExpression : SyntaxExtra<ConstantExpression> {
     using SyntaxExtra<ConstantExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     ConstantExpression(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ConstantExpression>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ConstantExpression(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ConstantExpression>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -1780,13 +1780,13 @@ struct ConstraintConjunction : SyntaxExtra<ConstraintConjunction> {
     ConstraintConjunction() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ConstraintConjunction(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ConstraintConjunction>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ConstraintConjunction(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ConstraintConjunction>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -1802,13 +1802,13 @@ struct ConstraintDisjunction : SyntaxExtra<ConstraintDisjunction> {
     ConstraintDisjunction() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ConstraintDisjunction(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ConstraintDisjunction>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ConstraintDisjunction(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ConstraintDisjunction>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -1823,13 +1823,13 @@ struct ConstraintExpression : SyntaxExtra<ConstraintExpression> {
     using SyntaxExtra<ConstraintExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     ConstraintExpression(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ConstraintExpression>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ConstraintExpression(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ConstraintExpression>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -1854,13 +1854,13 @@ struct ConstraintLogicalAndExpression : SyntaxExtra<ConstraintLogicalAndExpressi
     using SyntaxExtra<ConstraintLogicalAndExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     ConstraintLogicalAndExpression(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ConstraintLogicalAndExpression>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ConstraintLogicalAndExpression(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ConstraintLogicalAndExpression>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -1885,13 +1885,13 @@ struct ConstraintLogicalOrExpression : SyntaxExtra<ConstraintLogicalOrExpression
     using SyntaxExtra<ConstraintLogicalOrExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     ConstraintLogicalOrExpression(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ConstraintLogicalOrExpression>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ConstraintLogicalOrExpression(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ConstraintLogicalOrExpression>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -1916,13 +1916,13 @@ struct ConversionDeclarator : SyntaxExtra<ConversionDeclarator> {
     using SyntaxExtra<ConversionDeclarator>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     ConversionDeclarator(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ConversionDeclarator>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ConversionDeclarator(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ConversionDeclarator>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -1948,13 +1948,13 @@ struct ConversionFunctionId : SyntaxExtra<ConversionFunctionId> {
     ConversionFunctionId() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ConversionFunctionId(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ConversionFunctionId>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ConversionFunctionId(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ConversionFunctionId>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -1968,13 +1968,13 @@ struct ConversionTypeId : SyntaxExtra<ConversionTypeId> {
     using SyntaxExtra<ConversionTypeId>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     ConversionTypeId(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ConversionTypeId>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ConversionTypeId(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ConversionTypeId>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -2000,13 +2000,13 @@ struct ConversionTypeWithDeclarator : SyntaxExtra<ConversionTypeWithDeclarator> 
     ConversionTypeWithDeclarator() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ConversionTypeWithDeclarator(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ConversionTypeWithDeclarator>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ConversionTypeWithDeclarator(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ConversionTypeWithDeclarator>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -2022,13 +2022,13 @@ struct CoroutineReturnStatement : SyntaxExtra<CoroutineReturnStatement> {
     CoroutineReturnStatement() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     CoroutineReturnStatement(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<CoroutineReturnStatement>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     CoroutineReturnStatement(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<CoroutineReturnStatement>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -2044,13 +2044,13 @@ struct CtorInitializer : SyntaxExtra<CtorInitializer> {
     CtorInitializer() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     CtorInitializer(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<CtorInitializer>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     CtorInitializer(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<CtorInitializer>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -2065,13 +2065,13 @@ struct CvQualifierSeq : SyntaxExtra<CvQualifierSeq> {
     CvQualifierSeq() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     CvQualifierSeq(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<CvQualifierSeq>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     CvQualifierSeq(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<CvQualifierSeq>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -2085,13 +2085,13 @@ struct DeclSpecifier : SyntaxExtra<DeclSpecifier> {
     using SyntaxExtra<DeclSpecifier>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     DeclSpecifier(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<DeclSpecifier>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     DeclSpecifier(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<DeclSpecifier>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -2117,13 +2117,13 @@ struct DeclSpecifierSeq : SyntaxExtra<DeclSpecifierSeq> {
     DeclSpecifierSeq() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     DeclSpecifierSeq(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<DeclSpecifierSeq>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     DeclSpecifierSeq(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<DeclSpecifierSeq>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -2138,13 +2138,13 @@ struct Declaration : SyntaxExtra<Declaration> {
     using SyntaxExtra<Declaration>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     Declaration(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<Declaration>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     Declaration(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<Declaration>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -2169,13 +2169,13 @@ struct DeclarationSeq : SyntaxExtra<DeclarationSeq> {
     using SyntaxExtra<DeclarationSeq>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     DeclarationSeq(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<DeclarationSeq>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     DeclarationSeq(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<DeclarationSeq>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -2201,13 +2201,13 @@ struct DeclarationStatement : SyntaxExtra<DeclarationStatement> {
     using SyntaxExtra<DeclarationStatement>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     DeclarationStatement(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<DeclarationStatement>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     DeclarationStatement(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<DeclarationStatement>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -2233,13 +2233,13 @@ struct Declarations : SyntaxExtra<Declarations> {
     Declarations() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     Declarations(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<Declarations>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     Declarations(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<Declarations>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -2252,13 +2252,13 @@ struct Declarator : SyntaxExtra<Declarator> {
     using SyntaxExtra<Declarator>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     Declarator(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<Declarator>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     Declarator(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<Declarator>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -2283,13 +2283,13 @@ struct DeclaratorId : SyntaxExtra<DeclaratorId> {
     using SyntaxExtra<DeclaratorId>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     DeclaratorId(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<DeclaratorId>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     DeclaratorId(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<DeclaratorId>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -2315,13 +2315,13 @@ struct DeclaratorWithInitializer : SyntaxExtra<DeclaratorWithInitializer> {
     DeclaratorWithInitializer() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     DeclaratorWithInitializer(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<DeclaratorWithInitializer>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     DeclaratorWithInitializer(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<DeclaratorWithInitializer>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -2339,13 +2339,13 @@ struct DecltypeSpecifier : SyntaxExtra<DecltypeSpecifier> {
     DecltypeSpecifier() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     DecltypeSpecifier(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<DecltypeSpecifier>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     DecltypeSpecifier(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<DecltypeSpecifier>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -2363,13 +2363,13 @@ struct DeductionGuide : SyntaxExtra<DeductionGuide> {
     DeductionGuide() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     DeductionGuide(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<DeductionGuide>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     DeductionGuide(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<DeductionGuide>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -2389,13 +2389,13 @@ struct DefaultAndCaptures : SyntaxExtra<DefaultAndCaptures> {
     DefaultAndCaptures() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     DefaultAndCaptures(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<DefaultAndCaptures>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     DefaultAndCaptures(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<DefaultAndCaptures>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -2411,13 +2411,13 @@ struct DefiningTypeId : SyntaxExtra<DefiningTypeId> {
     DefiningTypeId() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     DefiningTypeId(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<DefiningTypeId>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     DefiningTypeId(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<DefiningTypeId>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -2432,13 +2432,13 @@ struct DefiningTypeSpecifier : SyntaxExtra<DefiningTypeSpecifier> {
     using SyntaxExtra<DefiningTypeSpecifier>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     DefiningTypeSpecifier(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<DefiningTypeSpecifier>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     DefiningTypeSpecifier(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<DefiningTypeSpecifier>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -2464,13 +2464,13 @@ struct DefiningTypeSpecifierSeq : SyntaxExtra<DefiningTypeSpecifierSeq> {
     DefiningTypeSpecifierSeq() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     DefiningTypeSpecifierSeq(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<DefiningTypeSpecifierSeq>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     DefiningTypeSpecifierSeq(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<DefiningTypeSpecifierSeq>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -2488,13 +2488,13 @@ struct DeleteExpression : SyntaxExtra<DeleteExpression> {
     DeleteExpression() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     DeleteExpression(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<DeleteExpression>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     DeleteExpression(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<DeleteExpression>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -2510,13 +2510,13 @@ struct DesignatedInitializerClause : SyntaxExtra<DesignatedInitializerClause> {
     DesignatedInitializerClause() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     DesignatedInitializerClause(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<DesignatedInitializerClause>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     DesignatedInitializerClause(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<DesignatedInitializerClause>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -2531,13 +2531,13 @@ struct DesignatedInitializerList : SyntaxExtra<DesignatedInitializerList> {
     using SyntaxExtra<DesignatedInitializerList>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     DesignatedInitializerList(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<DesignatedInitializerList>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     DesignatedInitializerList(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<DesignatedInitializerList>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -2564,13 +2564,13 @@ struct DesignatedInitializers : SyntaxExtra<DesignatedInitializers> {
     DesignatedInitializers() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     DesignatedInitializers(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<DesignatedInitializers>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     DesignatedInitializers(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<DesignatedInitializers>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -2584,13 +2584,13 @@ struct Designator : SyntaxExtra<Designator> {
     Designator() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     Designator(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<Designator>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     Designator(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<Designator>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -2604,13 +2604,13 @@ struct DestructorTypeId : SyntaxExtra<DestructorTypeId> {
     DestructorTypeId() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     DestructorTypeId(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<DestructorTypeId>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     DestructorTypeId(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<DestructorTypeId>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -2629,13 +2629,13 @@ struct DynamicExceptionSpecification : SyntaxExtra<DynamicExceptionSpecification
     DynamicExceptionSpecification() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     DynamicExceptionSpecification(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<DynamicExceptionSpecification>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     DynamicExceptionSpecification(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<DynamicExceptionSpecification>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -2649,13 +2649,13 @@ struct ElaboratedClassSpecifier : SyntaxExtra<ElaboratedClassSpecifier> {
     ElaboratedClassSpecifier() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ElaboratedClassSpecifier(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ElaboratedClassSpecifier>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ElaboratedClassSpecifier(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ElaboratedClassSpecifier>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -2677,13 +2677,13 @@ struct ElaboratedEnumSpecifier : SyntaxExtra<ElaboratedEnumSpecifier> {
     ElaboratedEnumSpecifier() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ElaboratedEnumSpecifier(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ElaboratedEnumSpecifier>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ElaboratedEnumSpecifier(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ElaboratedEnumSpecifier>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -2700,13 +2700,13 @@ struct ElaboratedTypeSpecifier : SyntaxExtra<ElaboratedTypeSpecifier> {
     using SyntaxExtra<ElaboratedTypeSpecifier>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     ElaboratedTypeSpecifier(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ElaboratedTypeSpecifier>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ElaboratedTypeSpecifier(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ElaboratedTypeSpecifier>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -2732,13 +2732,13 @@ struct EmptyDeclaration : SyntaxExtra<EmptyDeclaration> {
     EmptyDeclaration() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     EmptyDeclaration(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<EmptyDeclaration>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     EmptyDeclaration(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<EmptyDeclaration>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -2752,13 +2752,13 @@ struct EnclosingNamespaceSpecifier : SyntaxExtra<EnclosingNamespaceSpecifier> {
     EnclosingNamespaceSpecifier() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     EnclosingNamespaceSpecifier(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<EnclosingNamespaceSpecifier>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     EnclosingNamespaceSpecifier(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<EnclosingNamespaceSpecifier>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -2773,13 +2773,13 @@ struct EnumBase : SyntaxExtra<EnumBase> {
     EnumBase() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     EnumBase(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<EnumBase>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     EnumBase(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<EnumBase>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -2794,13 +2794,13 @@ struct EnumHead : SyntaxExtra<EnumHead> {
     EnumHead() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     EnumHead(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<EnumHead>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     EnumHead(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<EnumHead>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -2819,13 +2819,13 @@ struct EnumHeadName : SyntaxExtra<EnumHeadName> {
     EnumHeadName() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     EnumHeadName(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<EnumHeadName>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     EnumHeadName(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<EnumHeadName>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -2841,13 +2841,13 @@ struct EnumKey : SyntaxExtra<EnumKey> {
     EnumKey() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     EnumKey(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<EnumKey>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     EnumKey(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<EnumKey>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -2861,13 +2861,13 @@ struct EnumSpecifier : SyntaxExtra<EnumSpecifier> {
     EnumSpecifier() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     EnumSpecifier(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<EnumSpecifier>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     EnumSpecifier(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<EnumSpecifier>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -2884,13 +2884,13 @@ struct Enumerator : SyntaxExtra<Enumerator> {
     Enumerator() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     Enumerator(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<Enumerator>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     Enumerator(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<Enumerator>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -2905,13 +2905,13 @@ struct EnumeratorDefinition : SyntaxExtra<EnumeratorDefinition> {
     using SyntaxExtra<EnumeratorDefinition>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     EnumeratorDefinition(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<EnumeratorDefinition>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     EnumeratorDefinition(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<EnumeratorDefinition>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -2936,13 +2936,13 @@ struct EnumeratorList : SyntaxExtra<EnumeratorList> {
     using SyntaxExtra<EnumeratorList>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     EnumeratorList(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<EnumeratorList>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     EnumeratorList(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<EnumeratorList>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -2969,13 +2969,13 @@ struct EnumeratorWithValue : SyntaxExtra<EnumeratorWithValue> {
     EnumeratorWithValue() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     EnumeratorWithValue(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<EnumeratorWithValue>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     EnumeratorWithValue(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<EnumeratorWithValue>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -2993,13 +2993,13 @@ struct Enumerators : SyntaxExtra<Enumerators> {
     Enumerators() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     Enumerators(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<Enumerators>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     Enumerators(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<Enumerators>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -3013,13 +3013,13 @@ struct EqualInitializer : SyntaxExtra<EqualInitializer> {
     EqualInitializer() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     EqualInitializer(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<EqualInitializer>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     EqualInitializer(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<EqualInitializer>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -3034,13 +3034,13 @@ struct EqualityExpression : SyntaxExtra<EqualityExpression> {
     using SyntaxExtra<EqualityExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     EqualityExpression(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<EqualityExpression>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     EqualityExpression(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<EqualityExpression>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -3066,13 +3066,13 @@ struct EqualityOperation : SyntaxExtra<EqualityOperation> {
     EqualityOperation() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     EqualityOperation(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<EqualityOperation>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     EqualityOperation(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<EqualityOperation>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -3088,13 +3088,13 @@ struct Erroneous : SyntaxExtra<Erroneous> {
     Erroneous() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     Erroneous(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<Erroneous>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     Erroneous(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<Erroneous>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -3108,13 +3108,13 @@ struct ExceptionDeclaration : SyntaxExtra<ExceptionDeclaration> {
     ExceptionDeclaration() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ExceptionDeclaration(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ExceptionDeclaration>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ExceptionDeclaration(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ExceptionDeclaration>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -3132,13 +3132,13 @@ struct ExclusiveOrExpression : SyntaxExtra<ExclusiveOrExpression> {
     using SyntaxExtra<ExclusiveOrExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     ExclusiveOrExpression(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ExclusiveOrExpression>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ExclusiveOrExpression(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ExclusiveOrExpression>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -3164,13 +3164,13 @@ struct ExclusiveOrOperation : SyntaxExtra<ExclusiveOrOperation> {
     ExclusiveOrOperation() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ExclusiveOrOperation(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ExclusiveOrOperation>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ExclusiveOrOperation(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ExclusiveOrOperation>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -3186,13 +3186,13 @@ struct ExplicitInstantiation : SyntaxExtra<ExplicitInstantiation> {
     ExplicitInstantiation() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ExplicitInstantiation(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ExplicitInstantiation>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ExplicitInstantiation(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ExplicitInstantiation>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -3207,13 +3207,13 @@ struct ExplicitSpecialization : SyntaxExtra<ExplicitSpecialization> {
     ExplicitSpecialization() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ExplicitSpecialization(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ExplicitSpecialization>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ExplicitSpecialization(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ExplicitSpecialization>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -3228,13 +3228,13 @@ struct ExplicitSpecifier : SyntaxExtra<ExplicitSpecifier> {
     ExplicitSpecifier() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ExplicitSpecifier(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ExplicitSpecifier>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ExplicitSpecifier(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ExplicitSpecifier>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -3250,13 +3250,13 @@ struct ExportDeclaration : SyntaxExtra<ExportDeclaration> {
     ExportDeclaration() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ExportDeclaration(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ExportDeclaration>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ExportDeclaration(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ExportDeclaration>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -3269,13 +3269,13 @@ struct ExprOrBracedInitList : SyntaxExtra<ExprOrBracedInitList> {
     using SyntaxExtra<ExprOrBracedInitList>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     ExprOrBracedInitList(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ExprOrBracedInitList>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ExprOrBracedInitList(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ExprOrBracedInitList>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -3300,13 +3300,13 @@ struct Expression : SyntaxExtra<Expression> {
     using SyntaxExtra<Expression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     Expression(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<Expression>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     Expression(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<Expression>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -3331,13 +3331,13 @@ struct ExpressionList : SyntaxExtra<ExpressionList> {
     using SyntaxExtra<ExpressionList>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     ExpressionList(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ExpressionList>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ExpressionList(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ExpressionList>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -3363,13 +3363,13 @@ struct ExpressionStatement : SyntaxExtra<ExpressionStatement> {
     ExpressionStatement() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ExpressionStatement(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ExpressionStatement>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ExpressionStatement(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ExpressionStatement>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -3385,13 +3385,13 @@ struct FoldExpression : SyntaxExtra<FoldExpression> {
     FoldExpression() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     FoldExpression(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<FoldExpression>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     FoldExpression(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<FoldExpression>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -3411,13 +3411,13 @@ struct ForRangeDeclaration : SyntaxExtra<ForRangeDeclaration> {
     ForRangeDeclaration() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ForRangeDeclaration(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ForRangeDeclaration>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ForRangeDeclaration(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ForRangeDeclaration>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -3435,13 +3435,13 @@ struct ForRangeInitializer : SyntaxExtra<ForRangeInitializer> {
     using SyntaxExtra<ForRangeInitializer>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     ForRangeInitializer(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ForRangeInitializer>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ForRangeInitializer(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ForRangeInitializer>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -3466,13 +3466,13 @@ struct FunctionBody : SyntaxExtra<FunctionBody> {
     using SyntaxExtra<FunctionBody>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     FunctionBody(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<FunctionBody>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     FunctionBody(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<FunctionBody>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -3498,13 +3498,13 @@ struct FunctionDefinition : SyntaxExtra<FunctionDefinition> {
     FunctionDefinition() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     FunctionDefinition(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<FunctionDefinition>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     FunctionDefinition(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<FunctionDefinition>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -3524,13 +3524,13 @@ struct FunctionTryBlock : SyntaxExtra<FunctionTryBlock> {
     FunctionTryBlock() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     FunctionTryBlock(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<FunctionTryBlock>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     FunctionTryBlock(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<FunctionTryBlock>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -3547,13 +3547,13 @@ struct GlobalModuleFragment : SyntaxExtra<GlobalModuleFragment> {
     GlobalModuleFragment() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     GlobalModuleFragment(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GlobalModuleFragment>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     GlobalModuleFragment(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GlobalModuleFragment>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -3568,13 +3568,13 @@ struct GnuAsmLabel : SyntaxExtra<GnuAsmLabel> {
     GnuAsmLabel() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     GnuAsmLabel(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuAsmLabel>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     GnuAsmLabel(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuAsmLabel>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -3589,13 +3589,13 @@ struct GnuAsmOperand : SyntaxExtra<GnuAsmOperand> {
     GnuAsmOperand() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     GnuAsmOperand(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuAsmOperand>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     GnuAsmOperand(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuAsmOperand>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -3611,13 +3611,13 @@ struct GnuAsmStatement : SyntaxExtra<GnuAsmStatement> {
     GnuAsmStatement() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     GnuAsmStatement(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuAsmStatement>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     GnuAsmStatement(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuAsmStatement>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -3633,13 +3633,13 @@ struct GnuAttribute : SyntaxExtra<GnuAttribute> {
     GnuAttribute() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     GnuAttribute(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuAttribute>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     GnuAttribute(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuAttribute>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -3653,13 +3653,13 @@ struct GnuAttributeArguments : SyntaxExtra<GnuAttributeArguments> {
     using SyntaxExtra<GnuAttributeArguments>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     GnuAttributeArguments(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuAttributeArguments>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     GnuAttributeArguments(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuAttributeArguments>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -3684,13 +3684,13 @@ struct GnuAttributeList : SyntaxExtra<GnuAttributeList> {
     using SyntaxExtra<GnuAttributeList>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     GnuAttributeList(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuAttributeList>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     GnuAttributeList(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuAttributeList>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -3716,13 +3716,13 @@ struct GnuAttributeSpecifier : SyntaxExtra<GnuAttributeSpecifier> {
     GnuAttributeSpecifier() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     GnuAttributeSpecifier(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuAttributeSpecifier>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     GnuAttributeSpecifier(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuAttributeSpecifier>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -3738,13 +3738,13 @@ struct GnuAttributes : SyntaxExtra<GnuAttributes> {
     GnuAttributes() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     GnuAttributes(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuAttributes>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     GnuAttributes(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuAttributes>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -3758,13 +3758,13 @@ struct GnuCompoundLiteral : SyntaxExtra<GnuCompoundLiteral> {
     GnuCompoundLiteral() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     GnuCompoundLiteral(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuCompoundLiteral>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     GnuCompoundLiteral(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuCompoundLiteral>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -3780,13 +3780,13 @@ struct GnuComputedGoto : SyntaxExtra<GnuComputedGoto> {
     GnuComputedGoto() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     GnuComputedGoto(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuComputedGoto>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     GnuComputedGoto(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuComputedGoto>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -3802,13 +3802,13 @@ struct GnuDeclarator : SyntaxExtra<GnuDeclarator> {
     GnuDeclarator() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     GnuDeclarator(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuDeclarator>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     GnuDeclarator(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuDeclarator>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -3821,13 +3821,13 @@ struct GnuDesignation : SyntaxExtra<GnuDesignation> {
     using SyntaxExtra<GnuDesignation>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     GnuDesignation(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuDesignation>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     GnuDesignation(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuDesignation>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -3853,13 +3853,13 @@ struct GnuExtensionDeclaration : SyntaxExtra<GnuExtensionDeclaration> {
     GnuExtensionDeclaration() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     GnuExtensionDeclaration(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuExtensionDeclaration>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     GnuExtensionDeclaration(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuExtensionDeclaration>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -3873,13 +3873,13 @@ struct GnuExtensionExpression : SyntaxExtra<GnuExtensionExpression> {
     GnuExtensionExpression() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     GnuExtensionExpression(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuExtensionExpression>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     GnuExtensionExpression(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuExtensionExpression>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -3893,13 +3893,13 @@ struct GnuInitializerClauses : SyntaxExtra<GnuInitializerClauses> {
     GnuInitializerClauses() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     GnuInitializerClauses(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuInitializerClauses>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     GnuInitializerClauses(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuInitializerClauses>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -3913,13 +3913,13 @@ struct GnuInitializerList : SyntaxExtra<GnuInitializerList> {
     using SyntaxExtra<GnuInitializerList>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     GnuInitializerList(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuInitializerList>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     GnuInitializerList(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuInitializerList>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -3945,13 +3945,13 @@ struct GnuLabelAddress : SyntaxExtra<GnuLabelAddress> {
     GnuLabelAddress() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     GnuLabelAddress(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuLabelAddress>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     GnuLabelAddress(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuLabelAddress>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -3966,13 +3966,13 @@ struct GnuLocalLabelDeclaration : SyntaxExtra<GnuLocalLabelDeclaration> {
     GnuLocalLabelDeclaration() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     GnuLocalLabelDeclaration(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuLocalLabelDeclaration>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     GnuLocalLabelDeclaration(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuLocalLabelDeclaration>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -3987,13 +3987,13 @@ struct GnuOffsetofExpression : SyntaxExtra<GnuOffsetofExpression> {
     GnuOffsetofExpression() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     GnuOffsetofExpression(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuOffsetofExpression>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     GnuOffsetofExpression(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuOffsetofExpression>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -4010,13 +4010,13 @@ struct GnuOldDesignation : SyntaxExtra<GnuOldDesignation> {
     GnuOldDesignation() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     GnuOldDesignation(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuOldDesignation>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     GnuOldDesignation(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuOldDesignation>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -4031,13 +4031,13 @@ struct GnuScopedAttribute : SyntaxExtra<GnuScopedAttribute> {
     using SyntaxExtra<GnuScopedAttribute>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     GnuScopedAttribute(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuScopedAttribute>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     GnuScopedAttribute(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuScopedAttribute>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -4062,13 +4062,13 @@ struct GnuScopedAttributeList : SyntaxExtra<GnuScopedAttributeList> {
     using SyntaxExtra<GnuScopedAttributeList>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     GnuScopedAttributeList(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuScopedAttributeList>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     GnuScopedAttributeList(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuScopedAttributeList>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -4094,13 +4094,13 @@ struct GnuTypeofSpecifier : SyntaxExtra<GnuTypeofSpecifier> {
     GnuTypeofSpecifier() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     GnuTypeofSpecifier(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuTypeofSpecifier>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     GnuTypeofSpecifier(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuTypeofSpecifier>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -4117,13 +4117,13 @@ struct GnuVaArgExpression : SyntaxExtra<GnuVaArgExpression> {
     GnuVaArgExpression() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     GnuVaArgExpression(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuVaArgExpression>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     GnuVaArgExpression(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<GnuVaArgExpression>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -4140,13 +4140,13 @@ struct Handler : SyntaxExtra<Handler> {
     Handler() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     Handler(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<Handler>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     Handler(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<Handler>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -4161,13 +4161,13 @@ struct HandlerSeq : SyntaxExtra<HandlerSeq> {
     using SyntaxExtra<HandlerSeq>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     HandlerSeq(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<HandlerSeq>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     HandlerSeq(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<HandlerSeq>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -4193,13 +4193,13 @@ struct Handlers : SyntaxExtra<Handlers> {
     Handlers() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     Handlers(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<Handlers>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     Handlers(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<Handlers>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -4212,13 +4212,13 @@ struct IdExpression : SyntaxExtra<IdExpression> {
     using SyntaxExtra<IdExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     IdExpression(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<IdExpression>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     IdExpression(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<IdExpression>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -4244,13 +4244,13 @@ struct IdentifierList : SyntaxExtra<IdentifierList> {
     IdentifierList() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     IdentifierList(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<IdentifierList>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     IdentifierList(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<IdentifierList>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -4264,13 +4264,13 @@ struct InclusiveOrExpression : SyntaxExtra<InclusiveOrExpression> {
     using SyntaxExtra<InclusiveOrExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     InclusiveOrExpression(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<InclusiveOrExpression>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     InclusiveOrExpression(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<InclusiveOrExpression>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -4296,13 +4296,13 @@ struct InclusiveOrOperation : SyntaxExtra<InclusiveOrOperation> {
     InclusiveOrOperation() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     InclusiveOrOperation(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<InclusiveOrOperation>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     InclusiveOrOperation(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<InclusiveOrOperation>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -4318,13 +4318,13 @@ struct InitCapture : SyntaxExtra<InitCapture> {
     InitCapture() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     InitCapture(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<InitCapture>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     InitCapture(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<InitCapture>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -4339,13 +4339,13 @@ struct InitDeclarator : SyntaxExtra<InitDeclarator> {
     using SyntaxExtra<InitDeclarator>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     InitDeclarator(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<InitDeclarator>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     InitDeclarator(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<InitDeclarator>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -4370,13 +4370,13 @@ struct InitDeclaratorList : SyntaxExtra<InitDeclaratorList> {
     using SyntaxExtra<InitDeclaratorList>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     InitDeclaratorList(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<InitDeclaratorList>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     InitDeclaratorList(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<InitDeclaratorList>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -4403,13 +4403,13 @@ struct InitDeclarators : SyntaxExtra<InitDeclarators> {
     InitDeclarators() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     InitDeclarators(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<InitDeclarators>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     InitDeclarators(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<InitDeclarators>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -4422,13 +4422,13 @@ struct InitStatement : SyntaxExtra<InitStatement> {
     using SyntaxExtra<InitStatement>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     InitStatement(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<InitStatement>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     InitStatement(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<InitStatement>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -4453,13 +4453,13 @@ struct Initializer : SyntaxExtra<Initializer> {
     using SyntaxExtra<Initializer>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     Initializer(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<Initializer>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     Initializer(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<Initializer>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -4484,13 +4484,13 @@ struct InitializerClause : SyntaxExtra<InitializerClause> {
     using SyntaxExtra<InitializerClause>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     InitializerClause(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<InitializerClause>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     InitializerClause(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<InitializerClause>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -4516,13 +4516,13 @@ struct InitializerClauses : SyntaxExtra<InitializerClauses> {
     InitializerClauses() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     InitializerClauses(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<InitializerClauses>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     InitializerClauses(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<InitializerClauses>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -4535,13 +4535,13 @@ struct InitializerList : SyntaxExtra<InitializerList> {
     using SyntaxExtra<InitializerList>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     InitializerList(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<InitializerList>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     InitializerList(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<InitializerList>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -4567,13 +4567,13 @@ struct IterationStatement : SyntaxExtra<IterationStatement> {
     IterationStatement() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     IterationStatement(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<IterationStatement>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     IterationStatement(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<IterationStatement>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -4588,13 +4588,13 @@ struct Jump : SyntaxExtra<Jump> {
     Jump() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     Jump(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<Jump>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     Jump(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<Jump>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -4609,13 +4609,13 @@ struct JumpStatement : SyntaxExtra<JumpStatement> {
     using SyntaxExtra<JumpStatement>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     JumpStatement(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<JumpStatement>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     JumpStatement(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<JumpStatement>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -4641,13 +4641,13 @@ struct LabeledStatement : SyntaxExtra<LabeledStatement> {
     LabeledStatement() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     LabeledStatement(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<LabeledStatement>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     LabeledStatement(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<LabeledStatement>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -4664,13 +4664,13 @@ struct LambdaCapture : SyntaxExtra<LambdaCapture> {
     using SyntaxExtra<LambdaCapture>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     LambdaCapture(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<LambdaCapture>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     LambdaCapture(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<LambdaCapture>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -4696,13 +4696,13 @@ struct LambdaDeclarator : SyntaxExtra<LambdaDeclarator> {
     LambdaDeclarator() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     LambdaDeclarator(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<LambdaDeclarator>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     LambdaDeclarator(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<LambdaDeclarator>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -4722,13 +4722,13 @@ struct LambdaExpression : SyntaxExtra<LambdaExpression> {
     LambdaExpression() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     LambdaExpression(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<LambdaExpression>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     LambdaExpression(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<LambdaExpression>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -4748,13 +4748,13 @@ struct LambdaIntroducer : SyntaxExtra<LambdaIntroducer> {
     LambdaIntroducer() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     LambdaIntroducer(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<LambdaIntroducer>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     LambdaIntroducer(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<LambdaIntroducer>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -4770,13 +4770,13 @@ struct LinkageSpecification : SyntaxExtra<LinkageSpecification> {
     LinkageSpecification() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     LinkageSpecification(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<LinkageSpecification>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     LinkageSpecification(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<LinkageSpecification>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -4791,13 +4791,13 @@ struct LiteralOperatorId : SyntaxExtra<LiteralOperatorId> {
     LiteralOperatorId() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     LiteralOperatorId(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<LiteralOperatorId>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     LiteralOperatorId(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<LiteralOperatorId>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -4812,13 +4812,13 @@ struct LogicalAndExpression : SyntaxExtra<LogicalAndExpression> {
     using SyntaxExtra<LogicalAndExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     LogicalAndExpression(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<LogicalAndExpression>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     LogicalAndExpression(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<LogicalAndExpression>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -4844,13 +4844,13 @@ struct LogicalAndOperation : SyntaxExtra<LogicalAndOperation> {
     LogicalAndOperation() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     LogicalAndOperation(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<LogicalAndOperation>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     LogicalAndOperation(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<LogicalAndOperation>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -4865,13 +4865,13 @@ struct LogicalOrExpression : SyntaxExtra<LogicalOrExpression> {
     using SyntaxExtra<LogicalOrExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     LogicalOrExpression(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<LogicalOrExpression>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     LogicalOrExpression(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<LogicalOrExpression>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -4897,13 +4897,13 @@ struct LogicalOrOperation : SyntaxExtra<LogicalOrOperation> {
     LogicalOrOperation() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     LogicalOrOperation(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<LogicalOrOperation>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     LogicalOrOperation(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<LogicalOrOperation>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -4919,13 +4919,13 @@ struct MemInitializer : SyntaxExtra<MemInitializer> {
     MemInitializer() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     MemInitializer(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<MemInitializer>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     MemInitializer(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<MemInitializer>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -4942,13 +4942,13 @@ struct MemInitializerId : SyntaxExtra<MemInitializerId> {
     using SyntaxExtra<MemInitializerId>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     MemInitializerId(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<MemInitializerId>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     MemInitializerId(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<MemInitializerId>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -4973,13 +4973,13 @@ struct MemInitializerList : SyntaxExtra<MemInitializerList> {
     using SyntaxExtra<MemInitializerList>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     MemInitializerList(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<MemInitializerList>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     MemInitializerList(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<MemInitializerList>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -5005,13 +5005,13 @@ struct MemInitializers : SyntaxExtra<MemInitializers> {
     MemInitializers() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     MemInitializers(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<MemInitializers>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     MemInitializers(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<MemInitializers>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -5024,13 +5024,13 @@ struct MemberDeclaration : SyntaxExtra<MemberDeclaration> {
     using SyntaxExtra<MemberDeclaration>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     MemberDeclaration(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<MemberDeclaration>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     MemberDeclaration(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<MemberDeclaration>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -5055,13 +5055,13 @@ struct MemberDeclarator : SyntaxExtra<MemberDeclarator> {
     using SyntaxExtra<MemberDeclarator>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     MemberDeclarator(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<MemberDeclarator>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     MemberDeclarator(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<MemberDeclarator>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -5086,13 +5086,13 @@ struct MemberDeclaratorList : SyntaxExtra<MemberDeclaratorList> {
     using SyntaxExtra<MemberDeclaratorList>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     MemberDeclaratorList(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<MemberDeclaratorList>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     MemberDeclaratorList(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<MemberDeclaratorList>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -5119,13 +5119,13 @@ struct MemberDeclaratorWithParts : SyntaxExtra<MemberDeclaratorWithParts> {
     MemberDeclaratorWithParts() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     MemberDeclaratorWithParts(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<MemberDeclaratorWithParts>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     MemberDeclaratorWithParts(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<MemberDeclaratorWithParts>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -5143,13 +5143,13 @@ struct MemberDeclarators : SyntaxExtra<MemberDeclarators> {
     MemberDeclarators() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     MemberDeclarators(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<MemberDeclarators>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     MemberDeclarators(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<MemberDeclarators>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -5163,13 +5163,13 @@ struct MemberSimpleDeclaration : SyntaxExtra<MemberSimpleDeclaration> {
     MemberSimpleDeclaration() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     MemberSimpleDeclaration(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<MemberSimpleDeclaration>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     MemberSimpleDeclaration(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<MemberSimpleDeclaration>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -5188,13 +5188,13 @@ struct MemberSpecification : SyntaxExtra<MemberSpecification> {
     MemberSpecification() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     MemberSpecification(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<MemberSpecification>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     MemberSpecification(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<MemberSpecification>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -5210,13 +5210,13 @@ struct MicrosoftSehHandler : SyntaxExtra<MicrosoftSehHandler> {
     MicrosoftSehHandler() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     MicrosoftSehHandler(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<MicrosoftSehHandler>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     MicrosoftSehHandler(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<MicrosoftSehHandler>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -5233,13 +5233,13 @@ struct MicrosoftSehLeaveStatement : SyntaxExtra<MicrosoftSehLeaveStatement> {
     MicrosoftSehLeaveStatement() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     MicrosoftSehLeaveStatement(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<MicrosoftSehLeaveStatement>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     MicrosoftSehLeaveStatement(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<MicrosoftSehLeaveStatement>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -5253,13 +5253,13 @@ struct MicrosoftSehTryStatement : SyntaxExtra<MicrosoftSehTryStatement> {
     MicrosoftSehTryStatement() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     MicrosoftSehTryStatement(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<MicrosoftSehTryStatement>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     MicrosoftSehTryStatement(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<MicrosoftSehTryStatement>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -5275,13 +5275,13 @@ struct MicrosoftUuidofExpression : SyntaxExtra<MicrosoftUuidofExpression> {
     MicrosoftUuidofExpression() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     MicrosoftUuidofExpression(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<MicrosoftUuidofExpression>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     MicrosoftUuidofExpression(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<MicrosoftUuidofExpression>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -5298,13 +5298,13 @@ struct ModuleDeclaration : SyntaxExtra<ModuleDeclaration> {
     ModuleDeclaration() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ModuleDeclaration(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ModuleDeclaration>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ModuleDeclaration(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ModuleDeclaration>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -5322,13 +5322,13 @@ struct ModuleImportDeclaration : SyntaxExtra<ModuleImportDeclaration> {
     ModuleImportDeclaration() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ModuleImportDeclaration(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ModuleImportDeclaration>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ModuleImportDeclaration(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ModuleImportDeclaration>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -5346,13 +5346,13 @@ struct ModuleName : SyntaxExtra<ModuleName> {
     ModuleName() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ModuleName(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ModuleName>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ModuleName(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ModuleName>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -5368,13 +5368,13 @@ struct ModuleNameQualifier : SyntaxExtra<ModuleNameQualifier> {
     ModuleNameQualifier() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ModuleNameQualifier(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ModuleNameQualifier>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ModuleNameQualifier(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ModuleNameQualifier>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -5390,13 +5390,13 @@ struct ModulePartition : SyntaxExtra<ModulePartition> {
     ModulePartition() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ModulePartition(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ModulePartition>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ModulePartition(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ModulePartition>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -5411,13 +5411,13 @@ struct MultiplicativeExpression : SyntaxExtra<MultiplicativeExpression> {
     using SyntaxExtra<MultiplicativeExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     MultiplicativeExpression(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<MultiplicativeExpression>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     MultiplicativeExpression(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<MultiplicativeExpression>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -5443,13 +5443,13 @@ struct MultiplicativeOperation : SyntaxExtra<MultiplicativeOperation> {
     MultiplicativeOperation() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     MultiplicativeOperation(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<MultiplicativeOperation>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     MultiplicativeOperation(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<MultiplicativeOperation>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -5465,13 +5465,13 @@ struct NamedNamespaceDefinition : SyntaxExtra<NamedNamespaceDefinition> {
     NamedNamespaceDefinition() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     NamedNamespaceDefinition(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<NamedNamespaceDefinition>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     NamedNamespaceDefinition(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<NamedNamespaceDefinition>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -5487,13 +5487,13 @@ struct NamespaceAliasDefinition : SyntaxExtra<NamespaceAliasDefinition> {
     NamespaceAliasDefinition() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     NamespaceAliasDefinition(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<NamespaceAliasDefinition>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     NamespaceAliasDefinition(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<NamespaceAliasDefinition>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -5507,13 +5507,13 @@ struct NamespaceBody : SyntaxExtra<NamespaceBody> {
     using SyntaxExtra<NamespaceBody>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     NamespaceBody(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<NamespaceBody>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     NamespaceBody(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<NamespaceBody>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -5538,13 +5538,13 @@ struct NamespaceDefinition : SyntaxExtra<NamespaceDefinition> {
     using SyntaxExtra<NamespaceDefinition>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     NamespaceDefinition(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<NamespaceDefinition>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     NamespaceDefinition(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<NamespaceDefinition>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -5570,13 +5570,13 @@ struct NestedNameSpecifier : SyntaxExtra<NestedNameSpecifier> {
     NestedNameSpecifier() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     NestedNameSpecifier(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<NestedNameSpecifier>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     NestedNameSpecifier(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<NestedNameSpecifier>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -5593,13 +5593,13 @@ struct NestedNamespaceDefinition : SyntaxExtra<NestedNamespaceDefinition> {
     NestedNamespaceDefinition() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     NestedNamespaceDefinition(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<NestedNamespaceDefinition>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     NestedNamespaceDefinition(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<NestedNamespaceDefinition>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -5615,13 +5615,13 @@ struct NestedRequirement : SyntaxExtra<NestedRequirement> {
     NestedRequirement() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     NestedRequirement(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<NestedRequirement>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     NestedRequirement(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<NestedRequirement>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -5636,13 +5636,13 @@ struct NewDeclarator : SyntaxExtra<NewDeclarator> {
     using SyntaxExtra<NewDeclarator>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     NewDeclarator(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<NewDeclarator>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     NewDeclarator(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<NewDeclarator>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -5668,13 +5668,13 @@ struct NewExpression : SyntaxExtra<NewExpression> {
     NewExpression() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     NewExpression(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<NewExpression>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     NewExpression(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<NewExpression>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -5691,13 +5691,13 @@ struct NewInitializer : SyntaxExtra<NewInitializer> {
     using SyntaxExtra<NewInitializer>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     NewInitializer(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<NewInitializer>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     NewInitializer(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<NewInitializer>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -5723,13 +5723,13 @@ struct NewPlacement : SyntaxExtra<NewPlacement> {
     NewPlacement() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     NewPlacement(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<NewPlacement>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     NewPlacement(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<NewPlacement>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -5745,13 +5745,13 @@ struct NewTypeId : SyntaxExtra<NewTypeId> {
     NewTypeId() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     NewTypeId(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<NewTypeId>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     NewTypeId(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<NewTypeId>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -5767,13 +5767,13 @@ struct NoexceptExpression : SyntaxExtra<NoexceptExpression> {
     NoexceptExpression() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     NoexceptExpression(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<NoexceptExpression>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     NoexceptExpression(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<NoexceptExpression>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -5789,13 +5789,13 @@ struct NoexceptSpecifier : SyntaxExtra<NoexceptSpecifier> {
     NoexceptSpecifier() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     NoexceptSpecifier(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<NoexceptSpecifier>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     NoexceptSpecifier(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<NoexceptSpecifier>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -5811,13 +5811,13 @@ struct NoptrAbstractDeclarator : SyntaxExtra<NoptrAbstractDeclarator> {
     NoptrAbstractDeclarator() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     NoptrAbstractDeclarator(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<NoptrAbstractDeclarator>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     NoptrAbstractDeclarator(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<NoptrAbstractDeclarator>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -5834,13 +5834,13 @@ struct NoptrDeclarator : SyntaxExtra<NoptrDeclarator> {
     using SyntaxExtra<NoptrDeclarator>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     NoptrDeclarator(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<NoptrDeclarator>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     NoptrDeclarator(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<NoptrDeclarator>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -5866,13 +5866,13 @@ struct NoptrNewDeclarator : SyntaxExtra<NoptrNewDeclarator> {
     NoptrNewDeclarator() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     NoptrNewDeclarator(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<NoptrNewDeclarator>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     NoptrNewDeclarator(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<NoptrNewDeclarator>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -5889,13 +5889,13 @@ struct OpaqueEnumDeclaration : SyntaxExtra<OpaqueEnumDeclaration> {
     OpaqueEnumDeclaration() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     OpaqueEnumDeclaration(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<OpaqueEnumDeclaration>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     OpaqueEnumDeclaration(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<OpaqueEnumDeclaration>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -5914,13 +5914,13 @@ struct OperatorFunctionId : SyntaxExtra<OperatorFunctionId> {
     OperatorFunctionId() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     OperatorFunctionId(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<OperatorFunctionId>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     OperatorFunctionId(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<OperatorFunctionId>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -5934,13 +5934,13 @@ struct OperatorTemplateId : SyntaxExtra<OperatorTemplateId> {
     OperatorTemplateId() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     OperatorTemplateId(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<OperatorTemplateId>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     OperatorTemplateId(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<OperatorTemplateId>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -5955,13 +5955,13 @@ struct OrdinaryFunctionBody : SyntaxExtra<OrdinaryFunctionBody> {
     OrdinaryFunctionBody() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     OrdinaryFunctionBody(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<OrdinaryFunctionBody>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     OrdinaryFunctionBody(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<OrdinaryFunctionBody>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -5978,13 +5978,13 @@ struct PackDeclaratorId : SyntaxExtra<PackDeclaratorId> {
     PackDeclaratorId() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     PackDeclaratorId(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<PackDeclaratorId>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     PackDeclaratorId(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<PackDeclaratorId>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -6000,13 +6000,13 @@ struct ParameterClause : SyntaxExtra<ParameterClause> {
     ParameterClause() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ParameterClause(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ParameterClause>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ParameterClause(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ParameterClause>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -6021,13 +6021,13 @@ struct ParameterDeclaration : SyntaxExtra<ParameterDeclaration> {
     ParameterDeclaration() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ParameterDeclaration(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ParameterDeclaration>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ParameterDeclaration(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ParameterDeclaration>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -6043,13 +6043,13 @@ struct ParameterDeclarationClause : SyntaxExtra<ParameterDeclarationClause> {
     using SyntaxExtra<ParameterDeclarationClause>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     ParameterDeclarationClause(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ParameterDeclarationClause>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ParameterDeclarationClause(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ParameterDeclarationClause>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -6074,13 +6074,13 @@ struct ParameterDeclarationList : SyntaxExtra<ParameterDeclarationList> {
     using SyntaxExtra<ParameterDeclarationList>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     ParameterDeclarationList(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ParameterDeclarationList>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ParameterDeclarationList(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ParameterDeclarationList>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -6107,13 +6107,13 @@ struct ParameterDeclarations : SyntaxExtra<ParameterDeclarations> {
     ParameterDeclarations() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ParameterDeclarations(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ParameterDeclarations>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ParameterDeclarations(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ParameterDeclarations>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -6127,13 +6127,13 @@ struct ParametersAndQualifiers : SyntaxExtra<ParametersAndQualifiers> {
     ParametersAndQualifiers() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ParametersAndQualifiers(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ParametersAndQualifiers>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ParametersAndQualifiers(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ParametersAndQualifiers>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -6151,13 +6151,13 @@ struct ParenthesizedInitializer : SyntaxExtra<ParenthesizedInitializer> {
     ParenthesizedInitializer() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ParenthesizedInitializer(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ParenthesizedInitializer>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ParenthesizedInitializer(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ParenthesizedInitializer>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -6173,13 +6173,13 @@ struct ParenthesizedNewInitializer : SyntaxExtra<ParenthesizedNewInitializer> {
     ParenthesizedNewInitializer() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ParenthesizedNewInitializer(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ParenthesizedNewInitializer>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ParenthesizedNewInitializer(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ParenthesizedNewInitializer>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -6195,13 +6195,13 @@ struct ParenthesizedOrThis : SyntaxExtra<ParenthesizedOrThis> {
     ParenthesizedOrThis() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ParenthesizedOrThis(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ParenthesizedOrThis>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ParenthesizedOrThis(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ParenthesizedOrThis>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -6222,13 +6222,13 @@ struct PlaceholderTypeSpecifier : SyntaxExtra<PlaceholderTypeSpecifier> {
     PlaceholderTypeSpecifier() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     PlaceholderTypeSpecifier(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<PlaceholderTypeSpecifier>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     PlaceholderTypeSpecifier(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<PlaceholderTypeSpecifier>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -6243,13 +6243,13 @@ struct PmExpression : SyntaxExtra<PmExpression> {
     using SyntaxExtra<PmExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     PmExpression(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<PmExpression>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     PmExpression(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<PmExpression>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -6275,13 +6275,13 @@ struct PointerAbstractDeclarator : SyntaxExtra<PointerAbstractDeclarator> {
     PointerAbstractDeclarator() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     PointerAbstractDeclarator(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<PointerAbstractDeclarator>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     PointerAbstractDeclarator(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<PointerAbstractDeclarator>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -6295,13 +6295,13 @@ struct PointerConversionDeclarator : SyntaxExtra<PointerConversionDeclarator> {
     PointerConversionDeclarator() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     PointerConversionDeclarator(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<PointerConversionDeclarator>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     PointerConversionDeclarator(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<PointerConversionDeclarator>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -6315,13 +6315,13 @@ struct PointerDeclarator : SyntaxExtra<PointerDeclarator> {
     PointerDeclarator() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     PointerDeclarator(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<PointerDeclarator>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     PointerDeclarator(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<PointerDeclarator>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -6338,13 +6338,13 @@ struct PointerNewDeclarator : SyntaxExtra<PointerNewDeclarator> {
     PointerNewDeclarator() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     PointerNewDeclarator(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<PointerNewDeclarator>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     PointerNewDeclarator(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<PointerNewDeclarator>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -6358,13 +6358,13 @@ struct PointerToMemberOperation : SyntaxExtra<PointerToMemberOperation> {
     PointerToMemberOperation() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     PointerToMemberOperation(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<PointerToMemberOperation>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     PointerToMemberOperation(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<PointerToMemberOperation>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -6379,13 +6379,13 @@ struct PostfixExpression : SyntaxExtra<PostfixExpression> {
     using SyntaxExtra<PostfixExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     PostfixExpression(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<PostfixExpression>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     PostfixExpression(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<PostfixExpression>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -6411,13 +6411,13 @@ struct PostfixOperation : SyntaxExtra<PostfixOperation> {
     PostfixOperation() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     PostfixOperation(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<PostfixOperation>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     PostfixOperation(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<PostfixOperation>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -6446,13 +6446,13 @@ struct PrimaryExpression : SyntaxExtra<PrimaryExpression> {
     using SyntaxExtra<PrimaryExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     PrimaryExpression(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<PrimaryExpression>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     PrimaryExpression(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<PrimaryExpression>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -6478,13 +6478,13 @@ struct PrivateModuleFragment : SyntaxExtra<PrivateModuleFragment> {
     PrivateModuleFragment() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     PrivateModuleFragment(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<PrivateModuleFragment>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     PrivateModuleFragment(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<PrivateModuleFragment>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -6498,13 +6498,13 @@ struct PtrAbstractDeclarator : SyntaxExtra<PtrAbstractDeclarator> {
     using SyntaxExtra<PtrAbstractDeclarator>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     PtrAbstractDeclarator(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<PtrAbstractDeclarator>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     PtrAbstractDeclarator(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<PtrAbstractDeclarator>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -6529,13 +6529,13 @@ struct PtrDeclarator : SyntaxExtra<PtrDeclarator> {
     using SyntaxExtra<PtrDeclarator>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     PtrDeclarator(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<PtrDeclarator>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     PtrDeclarator(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<PtrDeclarator>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -6561,13 +6561,13 @@ struct PtrOperator : SyntaxExtra<PtrOperator> {
     PtrOperator() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     PtrOperator(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<PtrOperator>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     PtrOperator(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<PtrOperator>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -6584,13 +6584,13 @@ struct PureSpecifier : SyntaxExtra<PureSpecifier> {
     PureSpecifier() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     PureSpecifier(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<PureSpecifier>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     PureSpecifier(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<PureSpecifier>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -6604,13 +6604,13 @@ struct QualifiedClassHeadName : SyntaxExtra<QualifiedClassHeadName> {
     QualifiedClassHeadName() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     QualifiedClassHeadName(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<QualifiedClassHeadName>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     QualifiedClassHeadName(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<QualifiedClassHeadName>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -6627,13 +6627,13 @@ struct QualifiedClassName : SyntaxExtra<QualifiedClassName> {
     QualifiedClassName() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     QualifiedClassName(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<QualifiedClassName>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     QualifiedClassName(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<QualifiedClassName>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -6649,13 +6649,13 @@ struct QualifiedId : SyntaxExtra<QualifiedId> {
     QualifiedId() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     QualifiedId(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<QualifiedId>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     QualifiedId(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<QualifiedId>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -6674,13 +6674,13 @@ struct QualifiedNamespaceSpecifier : SyntaxExtra<QualifiedNamespaceSpecifier> {
     QualifiedNamespaceSpecifier() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     QualifiedNamespaceSpecifier(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<QualifiedNamespaceSpecifier>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     QualifiedNamespaceSpecifier(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<QualifiedNamespaceSpecifier>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -6695,13 +6695,13 @@ struct RelationalExpression : SyntaxExtra<RelationalExpression> {
     using SyntaxExtra<RelationalExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     RelationalExpression(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<RelationalExpression>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     RelationalExpression(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<RelationalExpression>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -6727,13 +6727,13 @@ struct RelationalOperation : SyntaxExtra<RelationalOperation> {
     RelationalOperation() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     RelationalOperation(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<RelationalOperation>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     RelationalOperation(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<RelationalOperation>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -6748,13 +6748,13 @@ struct Requirement : SyntaxExtra<Requirement> {
     using SyntaxExtra<Requirement>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     Requirement(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<Requirement>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     Requirement(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<Requirement>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -6780,13 +6780,13 @@ struct RequirementBody : SyntaxExtra<RequirementBody> {
     RequirementBody() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     RequirementBody(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<RequirementBody>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     RequirementBody(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<RequirementBody>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -6803,13 +6803,13 @@ struct RequirementParameterList : SyntaxExtra<RequirementParameterList> {
     RequirementParameterList() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     RequirementParameterList(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<RequirementParameterList>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     RequirementParameterList(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<RequirementParameterList>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -6823,13 +6823,13 @@ struct RequirementSeq : SyntaxExtra<RequirementSeq> {
     using SyntaxExtra<RequirementSeq>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     RequirementSeq(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<RequirementSeq>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     RequirementSeq(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<RequirementSeq>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -6856,13 +6856,13 @@ struct Requirements : SyntaxExtra<Requirements> {
     Requirements() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     Requirements(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<Requirements>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     Requirements(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<Requirements>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -6876,13 +6876,13 @@ struct RequiresClause : SyntaxExtra<RequiresClause> {
     RequiresClause() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     RequiresClause(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<RequiresClause>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     RequiresClause(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<RequiresClause>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -6900,13 +6900,13 @@ struct RequiresExpression : SyntaxExtra<RequiresExpression> {
     RequiresExpression() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     RequiresExpression(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<RequiresExpression>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     RequiresExpression(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<RequiresExpression>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -6924,13 +6924,13 @@ struct ReturnTypeRequirement : SyntaxExtra<ReturnTypeRequirement> {
     ReturnTypeRequirement() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ReturnTypeRequirement(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ReturnTypeRequirement>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ReturnTypeRequirement(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ReturnTypeRequirement>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -6948,13 +6948,13 @@ struct SelectionStatement : SyntaxExtra<SelectionStatement> {
     SelectionStatement() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     SelectionStatement(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<SelectionStatement>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     SelectionStatement(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<SelectionStatement>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -6969,13 +6969,13 @@ struct ShiftExpression : SyntaxExtra<ShiftExpression> {
     using SyntaxExtra<ShiftExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     ShiftExpression(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ShiftExpression>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ShiftExpression(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ShiftExpression>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -7001,13 +7001,13 @@ struct ShiftOperation : SyntaxExtra<ShiftOperation> {
     ShiftOperation() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ShiftOperation(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ShiftOperation>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ShiftOperation(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ShiftOperation>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -7023,13 +7023,13 @@ struct SimpleCapture : SyntaxExtra<SimpleCapture> {
     SimpleCapture() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     SimpleCapture(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<SimpleCapture>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     SimpleCapture(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<SimpleCapture>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -7044,13 +7044,13 @@ struct SimpleDeclaration : SyntaxExtra<SimpleDeclaration> {
     SimpleDeclaration() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     SimpleDeclaration(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<SimpleDeclaration>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     SimpleDeclaration(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<SimpleDeclaration>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -7070,13 +7070,13 @@ struct SimpleRequirement : SyntaxExtra<SimpleRequirement> {
     SimpleRequirement() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     SimpleRequirement(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<SimpleRequirement>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     SimpleRequirement(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<SimpleRequirement>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -7094,13 +7094,13 @@ struct SimpleTemplateId : SyntaxExtra<SimpleTemplateId> {
     SimpleTemplateId() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     SimpleTemplateId(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<SimpleTemplateId>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     SimpleTemplateId(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<SimpleTemplateId>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -7117,13 +7117,13 @@ struct SimpleTypeName : SyntaxExtra<SimpleTypeName> {
     SimpleTypeName() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     SimpleTypeName(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<SimpleTypeName>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     SimpleTypeName(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<SimpleTypeName>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -7138,13 +7138,13 @@ struct SimpleTypeSpecifier : SyntaxExtra<SimpleTypeSpecifier> {
     using SyntaxExtra<SimpleTypeSpecifier>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     SimpleTypeSpecifier(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<SimpleTypeSpecifier>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     SimpleTypeSpecifier(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<SimpleTypeSpecifier>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -7170,13 +7170,13 @@ struct StandardAttributeSpecifier : SyntaxExtra<StandardAttributeSpecifier> {
     StandardAttributeSpecifier() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     StandardAttributeSpecifier(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<StandardAttributeSpecifier>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     StandardAttributeSpecifier(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<StandardAttributeSpecifier>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -7192,13 +7192,13 @@ struct Statement : SyntaxExtra<Statement> {
     using SyntaxExtra<Statement>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     Statement(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<Statement>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     Statement(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<Statement>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -7223,13 +7223,13 @@ struct StatementSeq : SyntaxExtra<StatementSeq> {
     using SyntaxExtra<StatementSeq>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     StatementSeq(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<StatementSeq>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     StatementSeq(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<StatementSeq>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -7256,13 +7256,13 @@ struct Statements : SyntaxExtra<Statements> {
     Statements() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     Statements(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<Statements>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     Statements(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<Statements>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -7276,13 +7276,13 @@ struct StaticAssertDeclaration : SyntaxExtra<StaticAssertDeclaration> {
     StaticAssertDeclaration() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     StaticAssertDeclaration(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<StaticAssertDeclaration>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     StaticAssertDeclaration(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<StaticAssertDeclaration>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -7299,13 +7299,13 @@ struct SuffixedDeclarator : SyntaxExtra<SuffixedDeclarator> {
     SuffixedDeclarator() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     SuffixedDeclarator(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<SuffixedDeclarator>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     SuffixedDeclarator(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<SuffixedDeclarator>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -7319,13 +7319,13 @@ struct TemplateArgument : SyntaxExtra<TemplateArgument> {
     using SyntaxExtra<TemplateArgument>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     TemplateArgument(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<TemplateArgument>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     TemplateArgument(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<TemplateArgument>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -7350,13 +7350,13 @@ struct TemplateArgumentList : SyntaxExtra<TemplateArgumentList> {
     using SyntaxExtra<TemplateArgumentList>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     TemplateArgumentList(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<TemplateArgumentList>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     TemplateArgumentList(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<TemplateArgumentList>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -7382,13 +7382,13 @@ struct TemplateArguments : SyntaxExtra<TemplateArguments> {
     TemplateArguments() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     TemplateArguments(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<TemplateArguments>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     TemplateArguments(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<TemplateArguments>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -7402,13 +7402,13 @@ struct TemplateDeclaration : SyntaxExtra<TemplateDeclaration> {
     TemplateDeclaration() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     TemplateDeclaration(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<TemplateDeclaration>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     TemplateDeclaration(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<TemplateDeclaration>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -7425,13 +7425,13 @@ struct TemplateHead : SyntaxExtra<TemplateHead> {
     TemplateHead() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     TemplateHead(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<TemplateHead>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     TemplateHead(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<TemplateHead>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -7446,13 +7446,13 @@ struct TemplateId : SyntaxExtra<TemplateId> {
     using SyntaxExtra<TemplateId>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     TemplateId(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<TemplateId>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     TemplateId(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<TemplateId>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -7477,13 +7477,13 @@ struct TemplateParameter : SyntaxExtra<TemplateParameter> {
     using SyntaxExtra<TemplateParameter>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     TemplateParameter(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<TemplateParameter>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     TemplateParameter(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<TemplateParameter>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -7508,13 +7508,13 @@ struct TemplateParameterList : SyntaxExtra<TemplateParameterList> {
     using SyntaxExtra<TemplateParameterList>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     TemplateParameterList(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<TemplateParameterList>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     TemplateParameterList(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<TemplateParameterList>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -7541,13 +7541,13 @@ struct TemplateParameters : SyntaxExtra<TemplateParameters> {
     TemplateParameters() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     TemplateParameters(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<TemplateParameters>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     TemplateParameters(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<TemplateParameters>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -7561,13 +7561,13 @@ struct ThreeWayComparison : SyntaxExtra<ThreeWayComparison> {
     ThreeWayComparison() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ThreeWayComparison(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ThreeWayComparison>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ThreeWayComparison(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ThreeWayComparison>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -7583,13 +7583,13 @@ struct ThrowExpression : SyntaxExtra<ThrowExpression> {
     ThrowExpression() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     ThrowExpression(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ThrowExpression>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     ThrowExpression(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<ThrowExpression>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -7605,13 +7605,13 @@ struct TrailingAbstractDeclarator : SyntaxExtra<TrailingAbstractDeclarator> {
     TrailingAbstractDeclarator() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     TrailingAbstractDeclarator(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<TrailingAbstractDeclarator>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     TrailingAbstractDeclarator(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<TrailingAbstractDeclarator>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -7628,13 +7628,13 @@ struct TrailingReturnDeclarator : SyntaxExtra<TrailingReturnDeclarator> {
     TrailingReturnDeclarator() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     TrailingReturnDeclarator(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<TrailingReturnDeclarator>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     TrailingReturnDeclarator(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<TrailingReturnDeclarator>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -7653,13 +7653,13 @@ struct TrailingReturnType : SyntaxExtra<TrailingReturnType> {
     TrailingReturnType() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     TrailingReturnType(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<TrailingReturnType>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     TrailingReturnType(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<TrailingReturnType>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -7674,13 +7674,13 @@ struct TranslationUnit : SyntaxExtra<TranslationUnit> {
     TranslationUnit() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     TranslationUnit(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<TranslationUnit>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     TranslationUnit(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<TranslationUnit>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -7698,13 +7698,13 @@ struct TryBlock : SyntaxExtra<TryBlock> {
     TryBlock() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     TryBlock(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<TryBlock>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     TryBlock(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<TryBlock>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -7720,13 +7720,13 @@ struct TypeConstraint : SyntaxExtra<TypeConstraint> {
     TypeConstraint() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     TypeConstraint(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<TypeConstraint>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     TypeConstraint(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<TypeConstraint>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -7744,13 +7744,13 @@ struct TypeId : SyntaxExtra<TypeId> {
     TypeId() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     TypeId(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<TypeId>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     TypeId(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<TypeId>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -7766,13 +7766,13 @@ struct TypeIdList : SyntaxExtra<TypeIdList> {
     TypeIdList() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     TypeIdList(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<TypeIdList>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     TypeIdList(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<TypeIdList>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -7786,13 +7786,13 @@ struct TypeParameter : SyntaxExtra<TypeParameter> {
     TypeParameter() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     TypeParameter(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<TypeParameter>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     TypeParameter(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<TypeParameter>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -7810,13 +7810,13 @@ struct TypeRequirement : SyntaxExtra<TypeRequirement> {
     TypeRequirement() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     TypeRequirement(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<TypeRequirement>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     TypeRequirement(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<TypeRequirement>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -7832,13 +7832,13 @@ struct TypeSpecifier : SyntaxExtra<TypeSpecifier> {
     using SyntaxExtra<TypeSpecifier>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     TypeSpecifier(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<TypeSpecifier>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     TypeSpecifier(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<TypeSpecifier>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -7864,13 +7864,13 @@ struct TypeSpecifierSeq : SyntaxExtra<TypeSpecifierSeq> {
     TypeSpecifierSeq() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     TypeSpecifierSeq(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<TypeSpecifierSeq>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     TypeSpecifierSeq(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<TypeSpecifierSeq>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -7888,13 +7888,13 @@ struct TypenameSpecifier : SyntaxExtra<TypenameSpecifier> {
     TypenameSpecifier() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     TypenameSpecifier(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<TypenameSpecifier>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     TypenameSpecifier(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<TypenameSpecifier>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -7912,13 +7912,13 @@ struct UnaryExpression : SyntaxExtra<UnaryExpression> {
     using SyntaxExtra<UnaryExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     UnaryExpression(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<UnaryExpression>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     UnaryExpression(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<UnaryExpression>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -7944,13 +7944,13 @@ struct UnaryOperation : SyntaxExtra<UnaryOperation> {
     UnaryOperation() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     UnaryOperation(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<UnaryOperation>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     UnaryOperation(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<UnaryOperation>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -7978,13 +7978,13 @@ struct UnnamedNamespaceDefinition : SyntaxExtra<UnnamedNamespaceDefinition> {
     UnnamedNamespaceDefinition() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     UnnamedNamespaceDefinition(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<UnnamedNamespaceDefinition>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     UnnamedNamespaceDefinition(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<UnnamedNamespaceDefinition>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -7999,13 +7999,13 @@ struct Unparsed : SyntaxExtra<Unparsed> {
     Unparsed() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     Unparsed(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<Unparsed>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     Unparsed(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<Unparsed>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -8018,13 +8018,13 @@ struct UnqualifiedId : SyntaxExtra<UnqualifiedId> {
     using SyntaxExtra<UnqualifiedId>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     UnqualifiedId(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<UnqualifiedId>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     UnqualifiedId(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<UnqualifiedId>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -8050,13 +8050,13 @@ struct UsingDeclaration : SyntaxExtra<UsingDeclaration> {
     UsingDeclaration() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     UsingDeclaration(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<UsingDeclaration>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     UsingDeclaration(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<UsingDeclaration>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -8071,13 +8071,13 @@ struct UsingDeclarator : SyntaxExtra<UsingDeclarator> {
     UsingDeclarator() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     UsingDeclarator(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<UsingDeclarator>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     UsingDeclarator(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<UsingDeclarator>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -8093,13 +8093,13 @@ struct UsingDeclaratorList : SyntaxExtra<UsingDeclaratorList> {
     using SyntaxExtra<UsingDeclaratorList>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
     UsingDeclaratorList(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<UsingDeclaratorList>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     UsingDeclaratorList(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<UsingDeclaratorList>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -8125,13 +8125,13 @@ struct UsingDeclarators : SyntaxExtra<UsingDeclarators> {
     UsingDeclarators() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     UsingDeclarators(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<UsingDeclarators>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     UsingDeclarators(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<UsingDeclarators>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -8146,13 +8146,13 @@ struct UsingDirective : SyntaxExtra<UsingDirective> {
     UsingDirective() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     UsingDirective(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<UsingDirective>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     UsingDirective(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<UsingDirective>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -8169,13 +8169,13 @@ struct UsingEnumDeclaration : SyntaxExtra<UsingEnumDeclaration> {
     UsingEnumDeclaration() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     UsingEnumDeclaration(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<UsingEnumDeclaration>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     UsingEnumDeclaration(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<UsingEnumDeclaration>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -8190,13 +8190,13 @@ struct VirtSpecifierSeq : SyntaxExtra<VirtSpecifierSeq> {
     VirtSpecifierSeq() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     VirtSpecifierSeq(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<VirtSpecifierSeq>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     VirtSpecifierSeq(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<VirtSpecifierSeq>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
@@ -8212,13 +8212,13 @@ struct YieldExpression : SyntaxExtra<YieldExpression> {
     YieldExpression() = default;
     /* a node of one of its kinds, as this view: the kind is checked */
     YieldExpression(const SyntaxRef &r,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<YieldExpression>(r)
     {
         narrow(!r || accepts(r.kind()), at);
     }
     YieldExpression(const SyntaxElement &e,
-        std::source_location at = std::source_location::current())
+        SyntaxPlace at = SyntaxPlace::current())
         : SyntaxExtra<YieldExpression>(e)
     {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);

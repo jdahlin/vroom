@@ -187,6 +187,8 @@ class BackEnd final : public codegen::gen::LaneTables
                     const OwnedArray<InstructionOperand> &operands,
                     Symbol function);
     bool windows() const;
+    /* Windows x64's calling convention (arm64's is AAPCS64) */
+    bool microsoft_convention() const;
     /* [basic.stc.thread]: the run-time support of thread_local variables is
        the Itanium ABI's, not Windows' */
     bool thread_runtime() const;

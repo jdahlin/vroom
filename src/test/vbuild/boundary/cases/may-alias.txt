@@ -1,0 +1,24 @@
+may_alias written in a header the unit does not include: its own accesses are of types that do not alias
+//--- all.h
+#include "a.h"
+#include "b.h"
+//--- a.h
+#pragma once
+typedef int Any __attribute__((may_alias));
+//--- b.h
+#pragma once
+inline int stored(int *a, long *b) { *a = 1; *b = 2; return *a; }
+//--- beyond.cpp
+// shared
+#include "b.h"
+int f(int *a, long *b) { return stored(a, b) + *a; }
+//--- reached.cpp
+// shared
+#include "b.h"
+#include "a.h"
+int f(int *a, long *b) { return stored(a, b) + *a; }
+//--- own.cpp
+// shared
+#include "b.h"
+typedef long Own __attribute__((may_alias));
+int f(int *a, long *b) { return stored(a, b) + *a; }

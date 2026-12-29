@@ -1,5 +1,5 @@
 # x86_64-pc-windows-msvc (doc/PLAN-msvc.md): vcc compiled by vcc for the MSVC target and run on a real Windows,
-# MSVC's own tools as the linker.  Three jobs:
+# MSVC's own tools as the linker.  The cross job also compiles the programs windows-arm64.yml runs.  The jobs:
 #   headers  windows-2025: the MSVC and Windows SDK headers of the runner's Visual Studio, as a one-day artifact
 #            (not redistributable: never committed, never kept)
 #   cross    Linux (the CI image): builds v++, cross-compiles vcc's sources and the unit tests with

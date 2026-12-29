@@ -67,8 +67,7 @@ uint32_t cast_insert(cc::Context *c, uint32_t n, cc::AstQualifiedType to,
                 v.ld ? cc::node_float128_new(c, v.q, to, cc::node_at(c, n)->loc)
                      : cc::node_float_new(c, v.f, to, cc::node_at(c, n)->loc);
         } else {
-            if (cc::target_is_x86_64(c) || c->o->target == pp::PpLinuxAarch64 ||
-                c->o->target == pp::PpDarwin)
+            if (cc::target_is_x86_64(c) || pp::target_is_arm64(c->o->target))
                 return cc::bitint_float_cast_build(c, n, to);
         }
     }

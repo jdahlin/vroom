@@ -140,7 +140,15 @@ inline lex::IdentifierCharacters identifier_characters(const pp::Opts *o)
             .universal_names = !o->no_universal_names};
 }
 
-enum { PpLinuxAarch64, PpDarwin, PpLinuxX8664, PpWin64, PpWasm32, PpWasm64 };
+enum {
+    PpLinuxAarch64,
+    PpDarwin,
+    PpLinuxX8664,
+    PpWin64,
+    PpWasm32,
+    PpWasm64,
+    PpWinArm64
+};
 /* WebAssembly, either width (wasm32 is ILP32, wasm64 LP64; doc/PLAN-wasm.md) */
 constexpr bool target_is_wasm(int target)
 {
@@ -151,6 +159,18 @@ constexpr bool target_is_wasm(int target)
 constexpr bool target_is_x86_64(int target)
 {
     return target == PpLinuxX8664 || target == PpWin64;
+}
+/* the arm64 CPU, any OS */
+constexpr bool target_is_arm64(int target)
+{
+    return target == PpLinuxAarch64 || target == PpDarwin ||
+           target == PpWinArm64;
+}
+/* Windows, either CPU: LLP64, COFF, 16-bit wchar_t (PP_WIN_ARM64:
+   aarch64-pc-windows-msvc alone; doc/PLAN-win-arm64.md) */
+constexpr bool target_is_windows(int target)
+{
+    return target == PpWin64 || target == PpWinArm64;
 }
 
 /* set by the front end (a constructor): __has_builtin is 1 for a name it implements */
@@ -185,16 +205,22 @@ void prefix_track(Context *p);
 struct PrefixWithin {
     uint64_t in_effect = 0; /* equal numbers: the same */
     uint32_t tokens = 0;    /* made so far */
-    bool c_linkage = false; /* apart: it is nothing to many files */
+    /* apart, as they are nothing to many files: */
+    bool c_linkage = false;
+    uint64_t visibility = 0;  /* #pragma GCC visibility */
+    uint64_t diagnostics = 0; /* the preprocessor's: #pragma diagnostic */
     /* the preprocessor's: where the file was found, from which its
        #include_next goes on */
     int32_t search_directory = 0;
 };
+/* which of them the declarations of a file go by */
+struct PrefixDeclares {
+    bool linkage, visibility;
+};
 struct PrefixAround {
     PrefixWithin (*within)(void *context);
-    /* the tokens made since `tokens` declare something that has a language
-       linkage */
-    bool (*has_linkage)(void *context, uint32_t tokens);
+    /* ... of the tokens made since `tokens` */
+    PrefixDeclares (*declares)(void *context, uint32_t tokens);
     void *context;
 };
 /* from prefix_track on */
@@ -211,6 +237,14 @@ bool pragmas_in_effect(const Context *p);
 /* a typedef at `loc` is in a namespace or another scope: when its #ifndef's
    macro is the one another file declares it by, the name is not that one's */
 void prefix_declared_in_scope(const Context *p, uint32_t loc);
+/* the name of the file `loc` is in is made part of the unit (__FILE__).  A
+   file read before the unit has the path the unit reaches it by only until
+   then: prefix_path_misread, null when it is so of each */
+void prefix_path_read(const Context *p, uint32_t loc);
+const char *prefix_path_misread(const Context *p);
+/* a diagnostic at `loc`, in a system header, goes by the #pragma diagnostic
+   around the file: it hides the others whatever they say */
+void prefix_diagnostics_read(const Context *p, uint32_t loc);
 /* the first use of a hidden macro, "" if none */
 const char *prefix_hidden_macro(Context *p);
 /* a macro that a shown file read otherwise than a unit reading the shown

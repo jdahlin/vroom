@@ -344,9 +344,9 @@ constexpr auto io_headers = std::to_array<const char *>(
 
 /* where no target is named, and the names */
 constexpr const char *shared_passes = "src/vir/pass/";
-constexpr auto target_words =
-    std::to_array<const char *>({"A64Darwin", "A64Linux", "Wasm32", "Wasm64",
-                                 "X8664linux", "target_is_wasm"});
+constexpr auto target_words = std::to_array<const char *>(
+    {"A64Darwin", "A64Linux", "A64Windows", "Wasm32", "Wasm64", "X8664linux",
+     "target_is_wasm"});
 
 Module module_of(const char *path)
 {

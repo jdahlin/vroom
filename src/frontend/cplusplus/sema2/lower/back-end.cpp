@@ -33,6 +33,8 @@ vir::Target BackEnd::target() const
         return vir::Target::X8664linux;
     case pp::PpDarwin:
         return vir::Target::A64Darwin;
+    case pp::PpWinArm64:
+        return vir::Target::A64Windows;
     case pp::PpWasm32:
         return vir::Target::Wasm32;
     case pp::PpWasm64:
@@ -103,13 +105,18 @@ BackEnd::ExceptionSymbols BackEnd::exception_symbols()
 
 bool BackEnd::windows() const
 {
+    return pp::target_is_windows(cc::ast_builder_options(&unit)->target);
+}
+
+bool BackEnd::microsoft_convention() const
+{
     return cc::ast_builder_options(&unit)->target == pp::PpWin64;
 }
 
 bool BackEnd::thread_runtime() const
 {
     int target = cc::ast_builder_options(&unit)->target;
-    return target != pp::PpWin64;
+    return !pp::target_is_windows(target);
 }
 
 bool BackEnd::hides_thread_objects() const
@@ -629,7 +636,7 @@ void BackEnd::in_group(Symbol member, const char *name, size_t length)
 bool BackEnd::elf() const
 {
     int target = cc::ast_builder_options(&unit)->target;
-    return target != pp::PpDarwin && target != pp::PpWin64;
+    return target != pp::PpDarwin && !pp::target_is_windows(target);
 }
 
 void BackEnd::named(Symbol object)

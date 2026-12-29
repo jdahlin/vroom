@@ -39,7 +39,8 @@ struct PrintState {
 };
 
 static std::array<const char *const, vir::target_count> target_names = {
-    "none", "x86_64-linux", "arm64-linux", "arm64-darwin", "wasm32", "wasm64"};
+    "none",          "x86_64-linux", "arm64-linux", "arm64-darwin",
+    "arm64-windows", "wasm32",       "wasm64"};
 
 const char *target_name(vir::Target t)
 {

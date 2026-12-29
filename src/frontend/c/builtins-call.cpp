@@ -569,8 +569,7 @@ uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b, uint32_t loc)
             cc::builtin_arity_check(c, loc, np, &args);
         if (b->id == cc::CcBuiltinArmFp16Add ||
             b->id == cc::CcBuiltinArmFp16Sub) {
-            if (c->o->target != pp::PpLinuxAarch64 &&
-                c->o->target != pp::PpDarwin) {
+            if (!pp::target_is_arm64(c->o->target)) {
                 cc::report_error(c, loc, "builtin '%s' requires AArch64",
                                  b->name);
                 return cc::node_error_new(c, loc);

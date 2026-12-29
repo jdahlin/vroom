@@ -41,7 +41,8 @@ int codegen_symbol_visibility(cc::Unit *c, uint32_t s)
             return obj::StvProtected;
         return obj::StvDefault;
     }
-    if (!c->o->default_visibility || target_is_darwin(c) || target_is_win64(c))
+    if (!c->o->default_visibility || target_is_darwin(c) ||
+        target_is_windows(c))
         return obj::StvDefault;
     /* (an alias is defined here) */
     if (a && a->alias)
@@ -57,7 +58,7 @@ bool codegen_symbol_needs_got(cc::Unit *c, uint32_t ref)
         return target_is_darwin(c);
     if (reference_kind(ref) != CodegenReferenceSymbol)
         return false;
-    if (target_is_win64(c))
+    if (target_is_windows(c))
         return sym_win64_indirect(c, ref) != 0;
     {
         SymbolInfo y = SymbolInfo::of(
