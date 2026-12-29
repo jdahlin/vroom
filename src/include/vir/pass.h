@@ -320,6 +320,7 @@ bool factor_sums_run(vir::Function *f, vir::PassContext *ctx);
 bool group_invariants_run(vir::Function *f, vir::PassContext *ctx);
 bool vector_scalars_run(vir::Function *f, vir::PassContext *ctx);
 bool loop_bases_run(vir::Function *f, vir::PassContext *ctx);
+bool strided_indexes_run(vir::Function *f, vir::PassContext *ctx);
 bool thread_branches_run(vir::Function *f, vir::PassContext *ctx);
 bool switch_values_run(vir::Function *f, vir::PassContext *ctx);
 bool wide_products_run(vir::Function *f, vir::PassContext *ctx);

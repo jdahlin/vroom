@@ -203,6 +203,7 @@ last unmarked one changed the function.
 | `carry-placement` | `-O1` | a carry or borrow test right behind its addition, whose flags the lowering reads |
 | `wide-stores` | `-O1` | x86-64 with AVX, behind `hoist-loop-values`: a loop that stores one 16-byte vector twice side by side stores 32 bytes |
 | `group-invariants` | `-O1` | the terms of a sum, a product or a bitwise operation that a loop does not change are one value, which `hoist-loop-values` then computes once |
+| `strided-indexes` | `-O1` | `p[i * stride + k]`, with a stride from in front of the loop, has a counter that grows by the stride; also makes a number of 32 bits one of 64 |
 | `hoist-loop-loads-early`, `hoist-loop-values`, `pointer-inductions`, `loop-bases`, `induction-offsets`, `dead-params-again`* | `-O1` | one counter where several move together; what a loop does not change of an index goes to the base |
 | `sink-loop-stores`, `promote-sunk`*, `trivial-sunk`*, `if-conversion-sunk`*, `simplify-sunk`* | `-O1` | a variable in memory that every round of a loop stores is a value in the loop, stored once at each way out; not where a round may store nothing, or another access may touch the bytes |
 | `steady-parameters`, `simplify-steady`* | `-O1` | a loop's variables that every round leaves with the constant they entered with, alone or together, are those constants (Misc/whetstone's integer module) |

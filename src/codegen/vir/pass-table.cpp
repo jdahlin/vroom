@@ -992,6 +992,12 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
      .vir = vir::pass_find("trivial", 7)},
+    /* a loop's counter times a number from in front of it, which the hoisters above have moved there
+       (vir/pass/strided-indexes.cpp); the counter is often left to the loop's test, for the next row */
+    {.name = "strided-indexes",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("strided-indexes", 15)},
     {.name = "count-down",
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,

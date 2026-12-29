@@ -295,14 +295,18 @@ too early; when those are found, the second run can go.
 The passes read an integer constant (`alias::integer_constant`, `alias::signed_constant`) and what a round adds
 to a header's parameter (`loop_step`) in one way each.  The second found an empty loop that `new char[n]()` left behind.
 
-Left: the forest under a bit of `f->valid`, slot escape beside it, and counters whose step is any value from
-outside the loop.  `tramp3d-v4` at `-O2` needs the last: its hot loops store to `p[i * stride + k]` with a
-stride that is loaded in front of the loop.  clang asks once whether the stride is 1 and has a vector loop for that, and
-else adds the stride each round; here `induction-offsets` knows constant steps only, and every round multiplies and
-extends.  Two such functions are 20% of the program's instructions, which are 1.29 times clang's.
+Counters whose step is any value from outside the loop: `strided-indexes` makes `p[i * stride + k]` an addition a round.
+It is a pass of its own, on the shared `LoopFinder` and `loop_step`; `induction-offsets` keeps the constant scales, whose
+question is what an address can multiply by itself.  `tramp3d-v4` runs 9% fewer instructions at `-O1` and `-O2` (0.90 and
+1.17 times clang's, from 0.99 and 1.29), and its limits go down to 0.91 and 1.18.  The other speed programs, the V8 files and
+SQLite are as they were; compiling SQLite costs 0.2% more.  Its cycles are not measured: the machine was busy.
 
-The limit of `tramp3d-v4` at `-O1` goes from 0.96 to 0.99 for `65f367ff53`, which said so of `-O2` only.  The program
-runs 2.1% more instructions and has 13% less code.
+Which block holds a value, whether one dominates another and whether a value is from outside the loop are asked in one
+way each too (`vir::block_holding`, `vir::block_dominates`, `LoopFinder::is_outside`; twelve copies went).
+
+Left: the forest under a bit of `f->valid`, and slot escape beside it.  In `tramp3d-v4` the vectorizer still misses the
+loops that clang runs as vectors where the stride is 1: it asks that question itself, but the stride is loaded in the loop
+when it does, and leaves it only in `hoist-loop-values-again`.
 
 ### CA6: one pass for lanes
 
