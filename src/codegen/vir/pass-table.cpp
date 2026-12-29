@@ -268,6 +268,12 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("loop-entry-fold", 15)},
+    /* an address computed as an integer is a pointer and what is added to it, which the simplifier
+       puts in front of each access (vir/pass/integer-addresses.cpp) */
+    {.name = "integer-addresses",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("integer-addresses", 17)},
     /* the simplifier (vir/pass/simplify.cpp): algebraic rules, value numbering, loads forwarded,
        dead code removed */
     {.name = "simplify",

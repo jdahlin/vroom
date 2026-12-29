@@ -210,7 +210,8 @@ bool uses_count(State *state)
             if (!has_memcmp && in->op == vir::Op::Call && state->host)
                 has_memcmp = state->host->named_memcmp(state->host->host,
                                                        &f->insns[in->a]);
-            if (in->op == vir::Op::I2p)
+            if (in->op == vir::Op::I2p &&
+                !(in->flags & vir::VirInsnFlagExposed))
                 pointer_copies[in->a]++;
             if (!q)
                 break;
@@ -307,7 +308,8 @@ void address_offsets_fold(State *state)
             uint32_t w = 1u << VIR_INSN_FLAG_WIDTH_LOG2(in.flags);
             int64_t k = 0;
 
-            if ((in.op != vir::Op::Load && in.op != vir::Op::Store) ||
+            if ((in.op != vir::Op::Load && in.op != vir::Op::Store &&
+                 in.op != vir::Op::Aload && in.op != vir::Op::Astore) ||
                 q >= state->value_count || state->resolve(q) != q ||
                 (in.op == vir::Op::Load && !state->use_counts[q] &&
                  !(in.flags & vir::VirInsnFlagVol)))

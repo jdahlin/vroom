@@ -502,7 +502,22 @@ struct Writer {
                     text.data(), offset);
             text = value_named(next_value++);
         }
+        if (chance(10))
+            text = integer_address(text);
         return text;
+    }
+    /* the same address by way of an integer, as a tagged pointer's field */
+    Operand integer_address(const Operand &pointer)
+    {
+        const size_t tag = 1 + random.below(16);
+        fprintf(out,
+                "  v%d:ptr = ptradd %s, %zu:i64\n  v%d:i64 = p2i v%d\n"
+                "  v%d:i64 = sub v%d, %zu:i64\n  v%d:ptr = i2p v%d\n",
+                next_value, pointer.data(), tag, next_value + 1, next_value,
+                next_value + 2, next_value + 1, tag, next_value + 3,
+                next_value + 2);
+        next_value += 4;
+        return value_named(next_value - 1);
     }
     void load(Values *values)
     {
@@ -922,6 +937,8 @@ struct Writer {
             counted_accesses(i, counter, fixed, &inside);
         if (chance(20))
             load_beside_store(&inside);
+        if (fixed && chance(20))
+            load_of_row(fixed, &inside);
         statements(depth + 1, random.below(5), &inside);
         const int next = next_value++;
         fprintf(out, "  v%d:%s = add v%d, %lld:%s%s\n", next, type, i, by, type,
@@ -941,6 +958,18 @@ struct Writer {
             *values = outside;
         else if (behind && chance(50))
             *values = inside; /* (its blocks are on the way here) */
+    }
+    /* a load of a row that the loop does not change: its address is made again in each round */
+    void load_of_row(int row, Values *values)
+    {
+        fprintf(out,
+                "  v%d:i64 = ext.4u v%d\n  v%d:i64 = mul v%d, 4:i64\n"
+                "  v%d:ptr = ptradd %s, v%d\n  v%d:i64 = load.4u v%d\n",
+                next_value, row, next_value + 1, next_value, next_value + 2,
+                base_any().data(), next_value + 1, next_value + 3,
+                next_value + 2);
+        values->add(I64, next_value + 3);
+        next_value += 4;
     }
     /* one place read, and another written that may have bytes of it: what a loop cannot do once in front */
     void load_beside_store(Values *values)

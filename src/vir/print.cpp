@@ -444,6 +444,10 @@ static void print_flags_append(vir::PrintState *p, const vir::Insn *in)
             vir::print_append_format(p, " align %u",
                                      1u << VIR_INSN_FLAG_ALIGN_LOG2(fl));
         break;
+    case vir::Op::I2p:
+        if (fl & vir::VirInsnFlagExposed)
+            vir::print_append(p, " exposed");
+        break;
     case vir::Op::Clz:
     case vir::Op::Ctz:
         if (fl & vir::VirInsnFlagNz)

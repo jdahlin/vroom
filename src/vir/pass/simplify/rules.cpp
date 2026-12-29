@@ -2348,6 +2348,8 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
         }
         vir::Op inverse = vir::Op::I2p;
 
+        if (in.op == vir::Op::I2p && (in.flags & vir::VirInsnFlagExposed))
+            break;
         if (in.op == vir::Op::I2p)
             inverse = vir::Op::P2i;
         /* (wasm32: an integer of more than 32 bits is not its pointer's

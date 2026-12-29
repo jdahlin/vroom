@@ -385,6 +385,8 @@ enum {
     VirInsnFlagNarrowHalf = 2,
     /* param: a pointer that is not null (a reference); bits 4-7: the log2 of its alignment */
     VirInsnFlagNonnull = 0x100,
+    /* i2p: based on the exposed set, also when the integer is a pointer's address (SPEC-vir 6.7) */
+    VirInsnFlagExposed = 1,
     /* aload, astore: atomic, and no order between it and other accesses is asked for; astore: what
        was written before it is seen by who reads it, and no more (neither: sequentially consistent) */
     VirInsnFlagRelaxed = 4,

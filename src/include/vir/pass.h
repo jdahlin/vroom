@@ -272,6 +272,7 @@ bool known_bits_compute(vir::Function *f, vir::PassContext *ctx, uint32_t *out);
 bool address_clone_run(vir::Function *f, vir::PassContext *ctx);
 /* a constant added in front of an index is added behind it (vir/pass/row-offsets.cpp) */
 bool row_offsets_run(vir::Function *f, vir::PassContext *ctx);
+bool integer_addresses_run(vir::Function *f, vir::PassContext *ctx);
 bool address_offsets_run(vir::Function *f, vir::PassContext *ctx);
 bool address_sink_run(vir::Function *f, vir::PassContext *ctx);
 bool slot_halves_run(vir::Function *f, vir::PassContext *ctx);

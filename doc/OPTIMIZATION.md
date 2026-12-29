@@ -191,6 +191,7 @@ last unmarked one changed the function.
 | `x86-operators`, `lane-moves-joined`* | `-O1` | x86-64's own operator rules (`arch/x64/vir/operators.cpp`), and `lane-moves` over the joins they make |
 | `wasm-operators` | `-O1` | WebAssembly's own operator rules (`arch/wasm/vir/operators.cpp`): `extmul`, `andnot`, a splat of bytes |
 | `lane-division` | `-O1` | x86-64: 16-bit lanes divided by a constant as a product (the lowering has no other way) |
+| `integer-addresses` | `-O1` | an address computed as an integer (`*(int *)(tagged - 1 + 8)`) is a pointer and an offset, which every access then folds |
 | `address-clone`, `row-offsets`, `address-offsets` | `-O1` | x86-64: accesses fold a shared address as their displacement, and the constant in front of or in an index |
 | `fused-chains` | `-O1` | x86-64 with FMA, on a CPU whose addition is faster than an fma (`fused_addend_waits`, `include/arch/x64/tuning.h`): a sum that a loop carries is a product and an addition again |
 | `multiply-steps` | `-O1`, not `-Oz` | x86-64: a product by a constant that two of `lea`, `shl`, `add` and `sub` make (24, 45, 31, 33) is those |

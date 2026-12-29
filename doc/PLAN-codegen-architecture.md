@@ -190,6 +190,22 @@ Over CA1 to CA3: at most 1.25 times clang's instructions in the four files (1.62
   `scavenger` 153,965 to 146,419: 5% less, for as many instructions.  The frame accesses that
   are left are spills and slots, 2.10 times clang's.  (Functions with landing pads keep a frame from
   `rbp` and store.)  The text is still 1.45 to 1.9 times clang's.
+- **Counted**: what the code has more of than clang's, over the functions that both have in `elements` (234,307
+  and 164,492 instructions).  It is not mainly the allocator:
+  | kind | v++ | clang | why |
+  |---|---|---|---|
+  | moves between registers | 34,459 | 18,037 | calls' arguments, edges, two-address operands |
+  | a constant to a register | 12,029 | 2,127 | a `switch` whose cases only choose a number: clang has a table |
+  | `jmp` | 16,499 | 7,570 | the same |
+  | `sub` | 8,873 | 859 | addresses computed as integers (done, below) |
+  | `and` | 7,798 | 3,326 | `x & 1` for a branch into a register, where `test` does |
+  | `or` | 5,676 | 1,812 | `base \| offset`, which V8 states is a sum (`V8_ASSUME` in an accessor: `assumptions` drops it before the accessor is inlined) |
+
+  And 724 functions (27,759 instructions) are only in ours: clang inlined them.  Moves whose target has the
+  value already are 251 of 263,080, so a pass for them is not worth it.
+- **Done**: `integer-addresses`.  `i2p (x + c)` is `ptradd (i2p x exposed), c`, so that every pass and lowering
+  that folds addresses sees V8's tagged pointers.  Ten files 1.51 to 1.49 times clang's instructions, `js-objects`
+  1.42 to 1.36.
 
 ### CA4: one promotion of slots
 

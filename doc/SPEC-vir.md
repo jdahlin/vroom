@@ -318,6 +318,10 @@ the distance to another object, gives a pointer based on the exposed set: no pas
 make `i2p(p2i q + i)` a `ptradd q, i`. LLVM folds the same round trips and keeps the same
 sum.
 
+`i2p v exposed` has no exception: its result is based on the exposed set whatever `v` is. So
+`i2p (v + n)` is `ptradd (i2p v exposed), n`, which `integer-addresses` makes of it, and stays
+so when `v` turns out to be a `p2i`.
+
 A `p2i` that nothing uses exposes nothing: a pass may drop it (LLVM does too).
 The same goes for one used only by a round trip that folds: the slot is no longer
 exposed after the fold. What is exposed is thus asked of the function as it is
@@ -361,6 +365,7 @@ terminator.
 | `add sub mul shl neg` | 0 `NSW`, 1 `NUW` | Signed / unsigned overflow is immediate UB |
 | `sdiv udiv lshr ashr` | 2 `EXACT` | A nonzero remainder or shifted-out bit is immediate UB |
 | `clz ctz` | 3 `NZ` | A zero operand is immediate UB |
+| `i2p` | 0 `EXPOSED`: based on the exposed set, no round trip (6.7) |
 | `ptradd` | 4 `INB` | Reserved, must be 0 in 1.0 |
 | `load store` and atomics | 0-1 `W`: log2 of the width in bytes; 2 `S`: sign-extend (load); 4-7 log2 of the alignment; 8 `VOL` volatile |
 | `ext` | 0-1 log2 of the source width in bytes (1, 2, 4, 8); 2 `S` |
@@ -1159,7 +1164,8 @@ change is inconclusive).
 - `virtest --equiv` takes every NaN that arithmetic makes for the same one
   (`RunOptions::one_nan`), since 7.4.2 leaves its sign and payload open.  Arithmetic
   on another NaN (of a `bitcast`, or from memory) ends the run as unsupported:
-  `x * 1` may be `x` or that one NaN.
+  `x * 1` may be `x` or that one NaN.  So does `fmin` or `fmax` of `+0` and `-0`:
+  C leaves open which one it gives (F.10.9.2).
 - Memory is one 64-bit space of 4 KiB pages.  Each slot is an object of its
   own (an access outside `[0, size)` is UB; bytes nobody wrote are drawn from
   the seed), each `alloca` too (at most 1 MiB).  Everything else, symbols

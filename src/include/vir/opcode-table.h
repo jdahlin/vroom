@@ -224,7 +224,7 @@ inline constexpr std::array opcode_rows{
     VIR_OPCODE_ROW(vir::Op::P2i, "p2i", vir::VirFormStd, vir::VirTypeMaskI64,
                    Ptr, None, None, 0, vir::VirEffectP),
     VIR_OPCODE_ROW(vir::Op::I2p, "i2p", vir::VirFormStd, vir::VirTypeMaskPtr,
-                   I64, None, None, 0, vir::VirEffectP),
+                   I64, None, None, vir::VirInsnFlagExposed, vir::VirEffectP),
     VIR_OPCODE_ROW(vir::Op::Load, "load", vir::VirFormLoad,
                    vir::VirTypeMaskAny | vir::VirTypeMaskVec |
                        vir::VirTypeMaskI16x8 | vir::VirTypeMaskWide |
