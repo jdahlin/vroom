@@ -95,7 +95,7 @@ The targets are proposals, set from the table above; CA0's measurements may move
 | CA5 | One loop analysis | no pass finds a counter by itself | done but for one point |
 | CA6 | One pass for lanes | four of the five passes are deleted | done |
 | CA7 | Target costs behind one interface | no `f->target` in `src/vir/pass/` | done |
-| CA8 | Profiles and link-time optimization | decided on, after CA3 | open |
+| CA8 | Profiles and link-time optimization | decided on, after CA3 | proposed below; the owner decides |
 
 Over CA1 to CA3: at most 1.25 times clang's instructions in the four files (1.62).
 
@@ -398,10 +398,35 @@ files for arm64, 416 for WebAssembly.
 
 ### CA8: profiles and link-time optimization
 
-Chromium's release builds use both.  They come last: a profile tells the inliner, allocator and
-layout which code is hot, which needs CA2 and CA3 to read it; and link-time inlining multiplies whatever
-size a function has.  To decide after CA3, with CA0's numbers.  Calls through virtual tables
-belong here too (a class with one implementation in the program).
+Chromium's release builds use both.
+
+**Counted** in nine of the ten files of `vtest code-size` at `-O2` (without `json-parser`, which
+needs `-msse3`), 523,497 instructions with 24,803 calls:
+
+| calls | | |
+|---|---:|---:|
+| to a function in the same file | 6,403 | 26 % |
+| to one in another file | 16,056 | 65 % |
+| ... of at most 64 bytes | 1,166 | 5 % |
+| ... of at most 128 bytes | 3,089 | 12 % |
+| through a pointer or a virtual table | 1,703 | 7 % |
+
+The sizes are of a V8 built on 2 December with little optimization, so the small ones are too few.  The commonest
+callees elsewhere are cold or large: `V8_Fatal`, `ExtendAndCreateHandle`, the write barrier's slow path.  Counted are
+places in the code, not how often they run; no profile has been taken, and nothing here says what either would gain in
+time.
+
+**Proposed**, in this order:
+
+1. **Profiles first**, after CA3.  A third of the processor's slots were lost fetching instructions, which is what a
+   profile's layout is for, and there is one place to read it: `vir/block-frequency.cpp`, whose estimate the inliner,
+   the allocator and `switch-tree` ask already.  Before any of it is written: `perf` on a `d8`, to see how much of the
+   time is in code that the estimate calls cold.
+2. **No link-time optimization now.**  Inlining across files reaches 5 to 12 % of the calls, and it costs what vroom
+   sells: compiling in parallel, one file at a time.  `JSTypedArray`'s and `MemoryChunk`'s small members (539 and 324
+   calls) show that it is not nothing.  To take up again when V8 is within 1.1 times clang's instructions without it.
+3. **Virtual calls: nothing beyond a file.**  Those of a `final` class or function are direct already.  A class with one implementation in the program needs the program, so it
+   comes with 2.
 
 ## Order
 
