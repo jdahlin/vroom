@@ -282,7 +282,8 @@ Value FunctionBuilder::next_argument(Value list, const Passing &p)
         return next_argument_darwin(list, p);
     if (x86_64)
         return next_argument_x64(list, p);
-    if (f->target == vir::Target::A64Darwin)
+    if (f->target == vir::Target::A64Darwin ||
+        f->target == vir::Target::A64Windows)
         return next_argument_darwin(list, p);
     if (aapcs_list)
         return next_argument_a64(list, p);
@@ -646,6 +647,13 @@ void FunctionBuilder::fence()
 Value FunctionBuilder::frame_address(uint32_t level)
 {
     return emit<vir::Op::Frameaddr>(0, level);
+}
+
+Value FunctionBuilder::jump_frame()
+{
+    if (f->target == vir::Target::A64Windows)
+        return frame_address(vir::frame_level_entry);
+    return frame_address(0);
 }
 
 Value FunctionBuilder::return_address(uint32_t level)
@@ -1783,6 +1791,8 @@ Value FunctionBuilder::thread_address(uint32_t symbol, int model)
         auto m = static_cast<uint32_t>(model);
         if (f->target == vir::Target::A64Darwin)
             m = 3;
+        else if (f->target == vir::Target::A64Windows)
+            m = 4;
         return emit<vir::Op::Tlsaddr>(0, vir::SymbolRef{symbol}, m);
     }
     /* x86-64: the walker's references to a symbol's TLS forms

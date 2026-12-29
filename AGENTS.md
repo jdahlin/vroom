@@ -124,7 +124,8 @@ builds the fuzz targets and replays `test/fuzz/regress` (`cmake --build --preset
 Windows x64 is no longer paused (2026-12-17).  The MSVC host build
 (`windows.yml`) and the x86_64-pc-windows-msvc target (`msvc.yml`) run in
 premerge, with `msvc.yml`'s self-hosting (`cross`, and `windows` and
-`judge` after it: vcc's sources compiled by v++, linked and run).  The MinGW-w64 target's jobs in `win64.yml` are still `if: false`
+`judge` after it: vcc's sources compiled by v++, linked and run), and
+`windows-arm64.yml` for aarch64-pc-windows-msvc (`doc/PLAN-win-arm64.md`).  The MinGW-w64 target's jobs in `win64.yml` are still `if: false`
 (manual only; VIR has no MinGW long double yet), its CI steps are gone from
 src/ci-tests.cmake, and `libvccrt.a` is only built with `-DVCC_WIN64=ON`, so
 the MinGW harnesses and commands in this file do not run in CI.  How those
@@ -164,7 +165,8 @@ argument in the thread.
   in `suite.cpp`) or a CMake cache option; `getenv` in new code is rejected in
   review.  The existing `VTEST_*`/`VCC_*` variables stay until ported.
 - **No test runs clang** (the compiler, clang-tidy, clang-query, clang-format): reference outputs are checked in; clang-tidy and clang-format run in the pre-commit hook only, never as a test or CI unit.  doc/PLAN-no-clang-in-tests.md.
-- **No new harnesses in Python or shell.**  A test is a self-checking program
+- **No new harnesses in Python, shell or PowerShell** (`.py`, `.sh`, `.ps1`), and none that is
+  there grows: what it lacks goes into `vtest`.  A test is a self-checking program
   (exit status) built and run by vtest, listed as a `vcc_test()` line in
   `src/tests.cmake`; the glue is CMake and C++, not a script.  (The Python that is
   left stays until it is ported: `src/scripts/README.md`.)

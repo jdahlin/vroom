@@ -45,6 +45,8 @@ namespace vir
 /* a landingpad clause word with this bit is a filter: the low bits its type count, the next words its
    types' symbols + 1 (SPEC-vir.md 8.8); the clause count counts words */
 constexpr uint32_t LANDINGPAD_FILTER = 0x80000000u;
+/* frameaddr's level for the stack pointer at the function's entry (arm64 Windows) */
+constexpr uint32_t frame_level_entry = UINT32_MAX;
 
 /* ---- 4: types ---- */
 enum class Type : uint8_t {
@@ -499,10 +501,13 @@ enum class Target : uint32_t {
     X8664linux,
     A64Linux,
     A64Darwin,
+    /* arm64 Windows: AAPCS64, but a variadic function's arguments are all
+       integer words and its va_list is a pointer (doc/PLAN-win-arm64.md) */
+    A64Windows,
     Wasm32,
     Wasm64
 };
-inline constexpr uint32_t target_count = 6;
+inline constexpr uint32_t target_count = 7;
 /* WebAssembly: no registers (a value is a local), structured control flow */
 constexpr bool target_is_wasm(Target target)
 {

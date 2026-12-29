@@ -95,9 +95,8 @@ VPRIV bool a64_vir_call_is_sibling_candidate(A64VirContext *context, uint32_t b,
     auto *a = VALLOCA(A64VirArgument, ng + 1);
     int32_t stk = 0;
 
-    a64_vir_arguments_assign(
-        CODEGEN_IS_DARWIN(context->context->compile_context),
-        &f->extra[f->insns[i].b], common::vspan(a, ng), &stk);
+    a64_vir_arguments_assign(f->target, &f->extra[f->insns[i].b],
+                             common::vspan(a, ng), &stk);
     return !stk &&
            virbuild_call_is_sibling(context->context, context->function,
                                     context->ret32, context->tail, b, i);

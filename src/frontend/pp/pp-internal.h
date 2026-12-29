@@ -247,6 +247,8 @@ struct FileEntry {
     const char *
         comment_position; /* -C: its comments before here are printed or dropped (NULL: none yet) */
     uint32_t
+        comments_checked; /* -Winvalid-utf8: read up to here (comment-encoding.cpp) */
+    uint32_t
         prefix_file; /* its index + 1 among a hidden prefix's files, 0: none */
 };
 
@@ -320,6 +322,7 @@ enum {
     PpWarningKeywordMacro,
     PpWarningUndef,
     PpWarningUnusedMacros,
+    PpWarningInvalidUtf8,
     PpWarningCount
 };
 
@@ -412,11 +415,17 @@ struct PrefixFile {
     /* prefix_within where the record was read, and the `sys` of that */
     pp::PrefixWithin within;
     uint8_t within_system;
-    /* it goes by the language linkage around it; it has a pop_macro of what
+    /* what of it it goes by; it has a pop_macro of what
        it did not push; it has an #include_next */
-    uint8_t has_linkage, pops, asks_next;
-    uint8_t shown_c_linkage; /* the unit's around it */
-    uint32_t pushed;         /* how many macros were pushed before it */
+    pp::PrefixDeclares declares;
+    uint8_t pops, asks_next;
+    uint8_t only_macros;       /* it made no token */
+    uint8_t reads_diagnostics; /* a system header (prefix_diagnostics_read) */
+    pp::PrefixWithin shown_within; /* the unit's around it */
+    uint8_t names_path;            /* something of it says what its path is */
+    const char *shown_path;        /* shown: as the unit spells it there */
+    uint8_t other_path;            /* ... and it is or was not `path` */
+    uint32_t pushed;               /* how many macros were pushed before it */
 };
 /* a record read a macro: what it was then (null: not defined), and how many
    #include lines the record had run by then */
@@ -469,6 +478,9 @@ struct PrefixMacroBefore {
 template <typename T>
 using PermanentVector = common::vector<T, common::RegionAllocator>;
 struct PrefixState {
+    uint32_t tokens_seen; /* by prefix_declares */
+    /* a file whose path was named, and is another to the unit; or null */
+    const char *path_misread;
     pp::PermanentVector<pp::PrefixFile> files;
     pp::PermanentVector<pp::PrefixLink> links;
     uint32_t last_file; /* the one found last */
@@ -686,6 +698,15 @@ struct Context {
     } while (0)
 
 VPRIV void warning_cache_fill(pp::Context *p);
+
+/* comment-encoding.cpp: -Winvalid-utf8 for the comments of c's file that were
+   not read yet and begin before `to`; the next time begins at `next` */
+VPRIV void comment_encoding_check(pp::Context *p, const pp::PpContext *c,
+                                  uint32_t to, uint32_t next);
+/* ... before the group that is skipped after the token `after`, up to the
+   directive at the token `before` */
+VPRIV void comment_encoding_skip(pp::Context *p, const pp::PpContext *c,
+                                 uint32_t after, uint32_t before);
 
 /* macro.cpp: called while there are unused_macros */
 VPRIV void unused_macro_used(pp::Context *p, uint32_t id);

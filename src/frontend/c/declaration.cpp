@@ -284,7 +284,7 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
     if (at.fnabi) [[unlikely]] {
         /* ms_abi / sysv_abi: on the function type (through pointers), the target's own as 0 */
         int conv = 0;
-        if (at.fnabi == (CC_WIN64(c) ? cc::CcFnabiMs : cc::CcFnabiSysv)) {
+        if (at.fnabi == (CC_WINDOWS(c) ? cc::CcFnabiMs : cc::CcFnabiSysv)) {
             conv = cc::CcFnabiDefault;
         } else {
             conv = static_cast<int>(at.fnabi);

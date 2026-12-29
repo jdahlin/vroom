@@ -2920,7 +2920,8 @@ bool parse(vir::Unit *u, const char *src, size_t n, vir::ParseError *err)
         if (tg == vir::Target::None)
             VIR_PARSE_ERROR(
                 &p, a,
-                "unknown target (x86_64-linux, arm64-linux, arm64-darwin)");
+                "unknown target (x86_64-linux, arm64-linux, arm64-darwin, "
+                "arm64-windows)");
         u->target = tg;
         p.position = static_cast<uint32_t>(b - p.tokens.data());
     }

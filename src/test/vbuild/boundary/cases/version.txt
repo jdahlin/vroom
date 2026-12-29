@@ -1,0 +1,60 @@
+a file read for its macros alone, each time, which go by what is defined by then (libstdc++'s bits/version.h)
+//--- all.h
+#include "a.h"
+#include "b.h"
+//--- version.h
+#ifndef has_a
+#define feature_a 1
+#ifdef want_a
+#define has_a 1
+#endif
+#endif
+#undef want_a
+#ifndef has_b
+#define feature_b 1
+#ifdef want_b
+#define has_b 1
+#endif
+#endif
+#undef want_b
+//--- a.h
+#pragma once
+#define want_a
+#include "version.h"
+#ifdef has_a
+inline int a() { return feature_a; }
+#endif
+//--- b.h
+#pragma once
+#define want_b
+#include "version.h"
+#ifdef has_b
+inline int b() { return feature_b; }
+#endif
+//--- first.cpp
+// shared
+#include "a.h"
+#ifdef has_b
+#error
+#endif
+int first() { return a(); }
+//--- second.cpp
+// shared
+#include "b.h"
+#if defined has_a || !defined feature_a
+#error
+#endif
+int second() { return b() + feature_a; }
+//--- turned.cpp
+// shared
+#include "b.h"
+#include "a.h"
+#if !defined has_a || !defined has_b
+#error
+#endif
+int turned() { return a() + b(); }
+//--- own.cpp
+// missed
+#define has_b 7
+#include "b.h"
+int own() { return has_b; }

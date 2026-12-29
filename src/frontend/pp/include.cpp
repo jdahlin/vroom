@@ -918,6 +918,7 @@ VPRIV void file_enter(pp::Context *p, const lex::File *f, const char *path,
         pp::prefix_reached(p, f, path, sys, sdir, false);
     }
     p->files[c->file_index].comment_position = f->src;
+    p->files[c->file_index].comments_checked = 0;
     p->files[c->file_index].is_system = sys;
     p->files[c->file_index].guard_open =
         fi->guard_macro && !pp::macro_guard_is_defined(p, fi->guard_macro);
@@ -1067,6 +1068,9 @@ VPRIV void include_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
     }
     if (site && ie)
         std::atomic_store_explicit(site, ie, std::memory_order_release);
+    /* (its path begins as one beside the file does) */
+    if (p->prefix && port::path_is_absolute(buf)) [[unlikely]]
+        pp::prefix_path_read(p, floc);
     pp::file_enter(p, f, path, sd);
 }
 

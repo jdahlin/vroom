@@ -268,7 +268,7 @@ static bool convention_not_had(const pp::Context *p, const char *name)
         return true;
     if (strncmp(name, "most", 4) && strncmp(name, "all", 3))
         return false;
-    return p->options->target == pp::PpWin64 ||
+    return pp::target_is_windows(p->options->target) ||
            pp::target_is_wasm(p->options->target);
 }
 
@@ -372,6 +372,10 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
         }
         lo = hi; /* not in the shared table either */
     }
+    /* (Windows on arm64: arm64 Linux's column, the nearest of those the table has) */
+    auto column = static_cast<size_t>(p->options->target);
+    if (p->options->target == pp::PpWinArm64)
+        column = pp::PpLinuxAarch64;
     /* the table holds the nonzero answers, sorted by (query, name) */
     while (lo < hi) {
         size_t mid = (lo + hi) / 2;
@@ -380,8 +384,7 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
         if (!c)
             c = strcmp(pp::has_table[mid].name, name);
         if (!c) {
-            return pp::has_table[mid]
-                .v[static_cast<size_t>(p->options->target)];
+            return pp::has_table[mid].v[column];
         }
         if (c < 0)
             lo = mid + 1;
@@ -399,7 +402,7 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
         const int target = p->options->target;
         if ((!strncmp(name, "__builtin_ia32_", 15) && !PP_IS_X86_64(target)) ||
             (!strncmp(name, "__builtin_arm_", 14) &&
-             target != pp::PpLinuxAarch64 && target != pp::PpDarwin) ||
+             !pp::target_is_arm64(target)) ||
             (!strncmp(name, "__builtin_wasm_", 15) &&
              !pp::target_is_wasm(target)))
             return 0;
@@ -450,6 +453,8 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
                       p->files[fc->file_index].lex_file->size)
             loc = p->files[fc->file_index].location_base +
                   fc->lexed_tokens[fc->index ? fc->index - 1 : 0].off;
+        if (p->prefix) [[unlikely]]
+            pp::prefix_path_read(p, loc);
         s = pp::location_presumed_name(p, fc->file_index, loc, &l);
         pp::token_string_make(p, t, s, l);
         break;

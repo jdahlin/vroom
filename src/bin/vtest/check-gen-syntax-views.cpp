@@ -1795,15 +1795,13 @@ int generate(Context &c)
         w(o, "    /* a node of one of its kinds, as this view: the kind is "
              "checked */");
         wf(o, "    %s(const SyntaxRef &r,", t);
-        w(o,
-          "        std::source_location at = std::source_location::current())");
+        w(o, "        SyntaxPlace at = SyntaxPlace::current())");
         wf(o, "        : SyntaxExtra<%s>(r)", t);
         w(o, "    {");
         w(o, "        narrow(!r || accepts(r.kind()), at);");
         w(o, "    }");
         wf(o, "    %s(const SyntaxElement &e,", t);
-        w(o,
-          "        std::source_location at = std::source_location::current())");
+        w(o, "        SyntaxPlace at = SyntaxPlace::current())");
         wf(o, "        : SyntaxExtra<%s>(e)", t);
         w(o, "    {");
         w(o, "        narrow(!e.is_token() && (!e || accepts(e.kind())), at);");

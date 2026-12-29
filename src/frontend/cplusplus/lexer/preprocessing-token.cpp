@@ -247,8 +247,8 @@ PreprocessingToken Lexer::lex(bool header_name_permitted)
         }
         if (t.character >= 0x80) {
             uint32_t code_point = 0,
-                     n = decode_utf8(p + start + t.extent - 1,
-                                     file.size - start, &code_point);
+                     n = common::utf8_decode(p + start + t.extent - 1,
+                                             file.size - start, &code_point);
             /* [ext:clang_unicode_white_space] */
             if (n && is_unicode_white_space(code_point) &&
                 !options.preprocessed_input &&
@@ -281,8 +281,8 @@ PreprocessingToken Lexer::lex(bool header_name_permitted)
 
     if (c == '\\')
         ucn = scan_universal_character_name(start, &code_point, false);
-    else if (c >= 0x80 && !decode_utf8(p + start + t.extent - 1,
-                                       file.size - start, &code_point))
+    else if (c >= 0x80 && !common::utf8_decode(p + start + t.extent - 1,
+                                               file.size - start, &code_point))
         code_point = 0xFFFD + 1; /* not UTF-8: no identifier */
 
     if (header_name_permitted && (c == '<' || c == '"')) {
@@ -346,8 +346,8 @@ PreprocessingToken Lexer::lex(bool header_name_permitted)
         token.kind = PreprocessingTokenKind::OtherCharacter;
         uint32_t n = 0;
         if (c >= 0x80)
-            n = decode_utf8(p + start + t.extent - 1, file.size - start,
-                            &code_point);
+            n = common::utf8_decode(p + start + t.extent - 1, file.size - start,
+                                    &code_point);
         end = start + t.extent;
         if (n)
             end += n - 1;

@@ -1,0 +1,40 @@
+a file reached by another path than the -include file has it by: what names the path, and what does not
+//--- all.h
+#include "../case-path/a.h"
+//--- a.h
+#pragma once
+#include "b.h"
+#include "c.h"
+inline int a() { return b() + 1; }
+//--- b.h
+#pragma once
+inline int b() { return 1; }
+inline const char *last() { return __FILE_NAME__; }
+template <class T> const char *place(T) { return __builtin_FILE(); }
+template <class T> const char *closure(T) {
+    auto l = [] { return __PRETTY_FUNCTION__; };
+    return l();
+}
+//--- c.h
+#pragma once
+inline const char *here() { return __FILE__; }
+//--- plain.cpp
+// shared
+#include "b.h"
+int plain() { return b() + *last(); }
+//--- same.cpp
+// shared
+#include "../case-path/a.h"
+const char *same() { return place(a()); }
+//--- file.cpp
+// missed
+#include "a.h"
+const char *file() { return here(); }
+//--- builtin.cpp
+// missed
+#include "b.h"
+const char *builtin() { return place(1); }
+//--- pretty.cpp
+// missed
+#include "b.h"
+const char *pretty() { return closure(1); }

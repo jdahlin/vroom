@@ -29,7 +29,23 @@ static bool pe_msvc; /* the command line is link.exe's */
 static common::vector<const char *>
     pe_msvc_lib_env; /* LIB's directories, after /LIBPATH's */
 static const char *
-    pe_machine_name; /* -m other than i386pep: the machine every x64 input conflicts with */
+    pe_machine_name; /* -m of a machine not linked for: every input conflicts with it */
+static uint16_t
+    pe_machine; /* the image's: -m, /machine:, else the first object's; 0 until known */
+
+static bool pe_arm64()
+{
+    return pe_machine == ImageFileMachineArm64;
+}
+
+static const char *pe_machine_text()
+{
+    if (pe_machine_name)
+        return pe_machine_name;
+    if (pe_arm64())
+        return "arm64";
+    return "x64";
+}
 
 /* matches -NAME / --NAME exactly */
 static bool pe_flag(const char *a, const char *name)
@@ -146,6 +162,26 @@ static bool pe_file_exists(const char *p)
     port::FileStat st{};
     return port::path_stat_at(pe_dirfd, p, &st) == 0 &&
            port::mode_is_regular(st.st_mode);
+}
+
+/* the machine of the first input that is an object, else x64 */
+static uint16_t pe_inputs_machine()
+{
+    for (const PeInputArg &input : pe_inputs) {
+        if (!input.path)
+            continue;
+        int fd = port::file_open_read_at(pe_dirfd, input.path);
+        if (fd < 0)
+            continue;
+        std::array<uint8_t, 2> bytes{};
+        const bool is_read = port::file_read_bytes(fd, bytes.data(), 2) == 2;
+        port::file_close(fd);
+        const uint16_t machine = vbytes_load_u16(bytes.data());
+        if (is_read && (machine == ImageFileMachineAmd64 ||
+                        machine == ImageFileMachineArm64))
+            return machine;
+    }
+    return ImageFileMachineAmd64;
 }
 
 static const char *pe_path_join(const char *dir, const char *name)
@@ -902,6 +938,12 @@ static bool pe_options_parse(int argc, char **argv)
         }
         pe_error("unknown argument: %s", a);
     }
+    if (have_m && !strcmp(m, "arm64pe"))
+        pe_machine = ImageFileMachineArm64;
+    else if (have_m)
+        pe_machine = ImageFileMachineAmd64;
+    if (!pe_machine)
+        pe_machine = pe_inputs_machine();
     if (pe_msvc)
         pe_msvc_runtime_add();
     if (build_id < 0) {
@@ -911,13 +953,13 @@ static bool pe_options_parse(int argc, char **argv)
     }
 
     if (have_m && strcmp(m, "i386pep")) {
-        /* other machines are known to lld; their inputs then conflict with x64 objects */
+        /* other machines are known to lld; every input then conflicts with them */
         if (!strcmp(m, "i386pe"))
             pe_machine_name = "x86";
         else if (!strcmp(m, "thumb2pe"))
             pe_machine_name = "arm";
         else if (!strcmp(m, "arm64pe"))
-            pe_machine_name = "arm64";
+            pe_machine = ImageFileMachineArm64;
         else if (!strcmp(m, "arm64ecpe"))
             pe_machine_name = "arm64ec";
         else if (!strcmp(m, "arm64xpe"))

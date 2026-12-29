@@ -103,8 +103,8 @@ uint32_t Lexer::scan_pp_number(uint32_t at, bool *spelling_differs)
             continue;
         } else if (c >= 0x80) {
             uint32_t code_point = 0,
-                     n = decode_utf8(p + at + t.extent - 1, file.size - at,
-                                     &code_point);
+                     n = common::utf8_decode(p + at + t.extent - 1,
+                                             file.size - at, &code_point);
             if (!n || !is_identifier_continue(code_point))
                 return at;
             at += t.extent - 1 + n;

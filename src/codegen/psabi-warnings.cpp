@@ -380,7 +380,7 @@ static bool codegen_psabi_has_wide_vector(cc::Unit *c)
 VPRIV int codegen_psabi_warn(cc::Unit *c)
 {
     /* a TU without a vector over 16 bytes has nothing to warn about */
-    if (!CODEGEN_IS_X64(c) || CODEGEN_IS_WIN64(c) ||
+    if (!CODEGEN_IS_X64(c) || CODEGEN_IS_WINDOWS(c) ||
         !codegen_psabi_has_wide_vector(c))
         return 0;
     CodegenPsabi psabi = {.c = c,

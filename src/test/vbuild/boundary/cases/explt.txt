@@ -27,7 +27,7 @@ template <class T> int e(W<T>) { return 2; }
 #include "a.h"
 int f() { return go(); }
 //--- u2.cpp
-// missed
+// shared
 #include "a.h"
 #include "c.h"
 int f() { return go(); }

@@ -98,10 +98,12 @@ bool Lowering::held_in_memory(Type type) const
            is_wide(type) || points_to_member_function(type);
 }
 
-/* [abi:member-pointers]: ARM's variant marks a virtual function in adj */
+/* [abi:member-pointers]: ARM's variant marks a virtual function in adj
+   (Microsoft's points to a thunk) */
 bool Lowering::marks_adjustment() const
 {
-    return back_end.target() != vir::Target::X8664linux;
+    return !context.microsoft_layout() &&
+           back_end.target() != vir::Target::X8664linux;
 }
 
 Scalar Lowering::data_member_scalar() const

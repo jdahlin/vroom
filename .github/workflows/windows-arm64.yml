@@ -1,0 +1,30 @@
+# aarch64-pc-windows-msvc (doc/PLAN-win-arm64.md): the cxx/run programs that msvc.yml's cross job compiled with
+# v++ --target=aarch64-pc-windows-msvc, linked by the arm64 link.exe with vccrt-arm64.lib, run and judged on a real
+# arm64 Windows by one command, vtest --msvc-run run.  That vtest.exe is the one windows.yml built, an x64 program
+# that Windows on arm64 emulates; what it starts is native.  Both workflows run before this one, in the same run.
+name: windows-arm64
+on:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  test:
+    name: windows11-arm64
+    runs-on: windows-11-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: msvc-cross
+          path: msvc-out
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-vtest
+          path: tools
+      # (vcvarsarm64.bat puts the arm64 link.exe first on PATH, and its libraries on LIB)
+      - shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvarsarm64.bat" || exit /b 1
+          mkdir run || exit /b 1
+          "%SystemRoot%\System32\tar.exe" -xzf msvc-out/runtests-arm64.tgz -C run || exit /b 1
+          for %%i in (link.exe) do tools\vtest.exe --msvc-run run run "%%~$PATH:i" msvc-out/vccrt-arm64.lib -j %NUMBER_OF_PROCESSORS%

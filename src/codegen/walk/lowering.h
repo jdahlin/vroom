@@ -156,6 +156,7 @@ VPRIV void virbuild_barrier(
     CodegenContext *e); /* compiler barrier: no machine instruction */
 VPRIV CodegenValue virbuild_set_jump(CodegenContext *e, int rbuf);
 VPRIV void virbuild_long_jump(CodegenContext *e, int rbuf);
+VPRIV CodegenValue virbuild_jump_frame(CodegenContext *e);
 VPRIV CodegenValue virbuild_frame(
     CodegenContext *e, bool ret,
     uint32_t level); /* the return address (ret) or the frame address */
@@ -198,6 +199,9 @@ VPRIV void virbuild_named(
 /* calls: the arguments are in frame slots (8 bytes each, extended); ref: a direct callee, else fn */
 VPRIV void virbuild_classify(CodegenContext *e, cc::AstQualifiedType t,
                              WalkArgument *a, bool unnamed);
+/* arm64 Windows: a, classified, as an argument of a variadic function, named
+   or not: its bytes in general registers, or by reference when over 16 */
+VPRIV void virbuild_variadic_argument(const CodegenContext *e, WalkArgument *a);
 /* r: a record result (its slot receives it), NULL otherwise; retsize/retsgn: a scalar result */
 VPRIV CodegenValue virbuild_call(CodegenContext *e, uint32_t ref,
                                  CodegenValue *fn, const WalkArgument *a, int n,

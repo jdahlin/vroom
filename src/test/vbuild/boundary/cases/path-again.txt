@@ -1,0 +1,27 @@
+a file read at each of its inclusions, by one path and by another: what it includes is a dependency by both
+//--- all.h
+#include "a.h"
+#include "b.h"
+//--- a.h
+#ifndef A_H
+#define A_H
+inline int a() { return 1; }
+#endif
+#include "c.h"
+//--- b.h
+#pragma once
+#include "../case-path-again/a.h"
+inline int b() { return a() + c(); }
+//--- c.h
+#pragma once
+inline int c() { return 1; }
+//--- one.cpp
+// failed: a.h goes on behind its guard, so the unit reads it itself, and has a() twice
+#include "a.h"
+#include "../case-path-again/a.h"
+int one() { return a() + c(); }
+//--- other.cpp
+// shared
+#include "b.h"
+#include "a.h"
+int other() { return b(); }

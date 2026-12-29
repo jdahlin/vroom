@@ -494,8 +494,12 @@ FunctionBuilder Lowering::body_builder(vir::Function &built,
                                        codegen::gen::Signature &signature)
 {
     debug.begin(*building, !lowered || !asked_of(*lowered).no_debug.asked);
-    return {&built,    back_end.target(),  (*building).reference(),
-            signature, back_end.windows(), back_end.signed_wraps()};
+    return {&built,
+            back_end.target(),
+            (*building).reference(),
+            signature,
+            back_end.microsoft_convention(),
+            back_end.signed_wraps()};
 }
 
 void Lowering::place_local(Declaration v, Value at)
@@ -831,12 +835,12 @@ void Lowering::function(Function f, Optional<Symbol> as)
     /* (SPEC-vir.md 9.3: the sret pointer read first, with the parameters) */
     result_in_memory =
         result.aggregate && result.passing.kind == Passing::Kind::Result;
-    if (result_in_memory && !abi.result_after_object)
+    if (result_in_memory && !abi.result_is_parameter)
         result_object = b.result_pointer();
     OwnedArray<Value> incoming;
     incoming_pieces(abi, incoming, b);
-    if (abi.result_after_object) {
-        result_object = incoming[result_group];
+    if (abi.result_is_parameter) {
+        result_object = incoming[abi.result_group];
         returned_object = result_object;
     }
     if (member)
@@ -2678,12 +2682,12 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
         if (!into)
             destination = temporary(shape.returns, b);
         if (result.passing.kind == Passing::Kind::Result &&
-            !abi.result_after_object)
+            !abi.result_is_parameter)
             arguments.append(destination);
     }
     if (object_pointer)
         arguments.append(b.to_piece(*object_pointer, Scalar::Ptr));
-    if (abi.result_after_object)
+    if (abi.result_is_parameter)
         arguments.append(b.to_piece(destination, Scalar::Ptr));
     using Hidden = CallShape::Hidden;
     bool hidden_last = shape.hidden == Hidden::MostDerived && !shape.variadic;
@@ -2705,7 +2709,7 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
     if (hidden_last)
         arguments.append(hidden_argument(shape.hidden, base, b));
     if (sets_jump)
-        arguments.append(b.to_piece(b.frame_address(0), Scalar::Ptr));
+        arguments.append(b.to_piece(b.jump_frame(), Scalar::Ptr));
     hand_over(mark);
     /* [except.spec]/6.1: the function called, or the pointer's type */
     bool may_throw = true;
@@ -2729,7 +2733,7 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
     }
     if (has_result && result.aggregate) {
         std::array<Value, 4> pieces{};
-        if (abi.result_after_object)
+        if (abi.result_is_parameter)
             (void)b.call(callee, abi.signature, arguments.data(),
                          arguments.size(), Scalar::Ptr, true);
         else
@@ -2788,8 +2792,12 @@ void Lowering::pass_argument(Expression argument, Type type, const Passed &p,
                              OwnedArray<Value> &arguments, FunctionBuilder &b)
 {
     if (!p.aggregate) {
-        arguments.append(
-            b.to_piece(initial_value(type, argument, b), p.scalar));
+        Value value = initial_value(type, argument, b);
+        if (p.as_integer && p.scalar == Scalar::F32)
+            value = b.bitcast(value, vir::Type::I32);
+        else if (p.as_integer)
+            value = b.bitcast(value, vir::Type::I64);
+        arguments.append(b.to_piece(value, piece_scalar(p)));
         return;
     }
     if (argument.kind() == ExpressionKind::Forwarded) {

@@ -213,7 +213,7 @@ Analysed<Expression> SourceLocationRules::make(SourceLocationKind which,
                                                Location written, Location at,
                                                Optional<DeclarationIndex> in)
 {
-    SourcePosition p = context.position(context.invocation_end(at));
+    SourcePosition p = context.named_position(context.invocation_end(at));
     Analysed<Expression> made = Failed{Failure::Diagnosed};
     switch (which) {
     case SourceLocationKind::Line:

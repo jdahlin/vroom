@@ -43,7 +43,7 @@ set(VIRA_SRC vir/dying-reloads.cpp vir/register-allocation.cpp
   vir/register-allocation-check.cpp vir/debug-locations.cpp
   vir/register-allocation-print.cpp)
 set(obj_SRC obj/obj.cpp arch/a64/obj/fixup.cpp arch/x64/obj/fixup.cpp platform/linux/elf.cpp
-  platform/win/coff.cpp platform/win/unwind.cpp)
+  platform/win/coff.cpp platform/win/unwind.cpp platform/win/unwind-arm64.cpp)
 vcc_glob(cc_SRC frontend/c/*.cpp)
 list(REMOVE_ITEM cc_SRC frontend/c/replay.cpp)
 list(APPEND cc_SRC frontend/c/replay.cpp)

@@ -714,7 +714,7 @@ VPRIV void codegen_data_object_emit(CodegenContext *e, uint32_t s)
     zero = e->relocation_count == 0;
     for (uint64_t i = 0; zero && i < e->data.n; i++)
         zero = !e->data.p[i];
-    if (CODEGEN_IS_WIN64(c)) {
+    if (CODEGEN_IS_WINDOWS(c)) {
         /* COFF (clang's sections): .data, .bss, .rdata; thread-locals in .tls$, which the
 		   linker puts between the CRT's __tls_start and __tls_end; no .type or .size.  -c: the
 		   same text, as items the TU's assembler reads in place (codegen_item_open) */
@@ -1047,7 +1047,8 @@ VPRIV void codegen_string_literal_emit(CodegenContext *e, uint32_t i)
         }
     }
     if (codegen_context_is_direct(e) &&
-        !CODEGEN_IS_WIN64(c)) { /* (COFF: the text below, assembled in place) */
+        !CODEGEN_IS_WINDOWS(
+            c)) { /* (COFF: the text below, assembled in place) */
         size_t h = 0;
         uint32_t ref = CODEGEN_REFERENCE_MAKE(CodegenReferenceString, i);
         bool asciz = s->esz == 1 && !nul;
@@ -1099,7 +1100,7 @@ VPRIV void codegen_string_literal_emit(CodegenContext *e, uint32_t i)
     if (CODEGEN_IS_WASM(c))
         common::buffer_format_append(
             b, "\t.section\t.rodata..L.str.%u,\"\",@\n", i);
-    else if (CODEGEN_IS_WIN64(c))
+    else if (CODEGEN_IS_WINDOWS(c))
         common::vtext_string_append(b, "\t.section\t.rdata,\"dr\"\n");
     else if (nul)
         common::vtext_string_append(b, "\t.section\t.rodata,\"a\",@progbits\n");
