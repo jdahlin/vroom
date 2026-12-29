@@ -2802,6 +2802,11 @@ void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                 name = "pslld";
             else if (i->op == vir::Op::Lshr)
                 name = "psrld";
+            if (i->type == vir::Type::I64x2) {
+                name = "psrlq"; /* (SSE has no psraq, and nothing makes one) */
+                if (i->op == vir::Op::Shl)
+                    name = "psllq";
+            }
             snprintf(text.data(), sizeof text, "\t%s\t$%d, %%xmm%d\n", name,
                      static_cast<int>(count), d - Xmm0);
             x64_vir_text_append(context, text.data());
@@ -3505,6 +3510,11 @@ void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             equal = "pcmpeqw";
             greater = "pcmpgtw";
             sign_bits = "psllw $15";
+        }
+        if (i->type == vir::Type::I64x2) { /* (SSE4.2, or nothing makes one) */
+            equal = "pcmpeqq";
+            greater = "pcmpgtq";
+            sign_bits = "psllq $63";
         }
         if (cc >= 6) {
             /* ult ule ugt uge: slt sle sgt sge of the operands with their

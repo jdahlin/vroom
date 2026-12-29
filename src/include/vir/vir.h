@@ -389,6 +389,9 @@ enum {
        (vpcompress), or with b's first lanes where c names them (vpexpand) */
     VirInsnFlagDotCompress = 1 << 10,
     VirInsnFlagDotExpand = 1 << 11,
+    /* ... with _FMA, whose lanes bits 8-9 say (doubles: _QWORDS): the product, the addend negated */
+    VirInsnFlagDotFmaNegativeProduct = 1 << 10,
+    VirInsnFlagDotFmaNegativeAddend = 1 << 11,
     /* x86gather, x86gathermask: the scale's log2 in the low two bits; lanes of 8 bytes, not 4; the instruction
        of floats */
     VirInsnFlagGatherScale = 3,
@@ -468,7 +471,9 @@ enum {
     VirBlockFlagLpad =
         8, /* a landing pad: reached by unwind edges only (8.8) */
     VirBlockFlagShort =
-        16 /* a loop's header: few rounds, the rest of a loop that takes several at a time */
+        16, /* a loop's header: few rounds, the rest of a loop that takes several at a time */
+    VirBlockFlagWideRest =
+        32 /* such a loop left by vectors wider than 128 bits: up to a wide vector of rounds or more */
 };
 enum {
     VirSlotFlagParam = 1,

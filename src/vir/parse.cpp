@@ -2194,6 +2194,9 @@ static void parse_block_header(vir::ParseState *p)
         else if (vir::parse_token_is_identifier(t, "short"))
             p->parsed_block[p->parsed_block.size() - 1].flags |=
                 vir::VirBlockFlagShort;
+        else if (vir::parse_token_is_identifier(t, "widerest"))
+            p->parsed_block[p->parsed_block.size() - 1].flags |=
+                vir::VirBlockFlagWideRest;
         else
             break;
         p->position++;

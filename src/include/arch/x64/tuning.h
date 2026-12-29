@@ -26,6 +26,9 @@ struct Tuning {
     /* a fused multiply-add takes longer from its addend to its result than an addition does: a sum
        that a loop carries is an addition */
     int fused_addend_waits;
+    /* the register a vector loop uses, in bytes, where the features have it (16, 32 or 64): a CPU may
+       run 512 bits as two halves, or slower clocked */
+    int loop_vector_bytes;
 };
 
 struct CpuTuning {
@@ -36,7 +39,8 @@ struct CpuTuning {
 inline constexpr Tuning generic_tuning = {.sum_accumulators = 2,
                                           .fence_by_lock = 1,
                                           .scan_waits_for_destination = 0,
-                                          .fused_addend_waits = 0};
+                                          .fused_addend_waits = 0,
+                                          .loop_vector_bytes = 32};
 
 inline constexpr auto cpu_tunings = std::to_array<CpuTuning>({
     /* Measured on a Ryzen 7 9700X, against AMD's guide 58455 (1.00).  A vector addition takes 2
@@ -45,12 +49,15 @@ inline constexpr auto cpu_tunings = std::to_array<CpuTuning>({
        0.38 with the xor (2.9.9); an fma is 4 cycles from any operand, an addition 2.  A `mov a, b` is one operation with the add, and, shift, ... of a
        right behind it (2.9.4: eight pairs 1.39 cycles, taken apart 2.50), which needs no property
        here: the two-address pass makes the copy there (GCC's torture tests at -O2: 5122 pairs,
-       53 taken apart). */
+       53 taken apart).  Two loads and a store of 64 bytes start in a cycle or two: y[i] += a * x[i] takes
+       0.24 cycles for 16 bytes on zmm, 0.41 on ymm and 0.82 on xmm registers in the first level cache,
+       0.49, 0.60 and 0.80 in the second. */
     {.cpu = "znver5",
      .tuning = {.sum_accumulators = 4,
                 .fence_by_lock = 1,
                 .scan_waits_for_destination = 1,
-                .fused_addend_waits = 1}},
+                .fused_addend_waits = 1,
+                .loop_vector_bytes = 64}},
 });
 
 constexpr Tuning tuning_of(std::string_view cpu)

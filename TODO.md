@@ -1140,7 +1140,7 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   existing
   `test/vcc/bitint_constants.c`, `bitint_runtime.c`,
   `bitint_compound_padding.c` and `test/abi/bitint/`.
-- [ ] **x86-64: loops clang and gcc run 2 to 16 times faster**: 256-bit vectors, conversions and counts of bits in lanes, a 16-byte `memcmp` (`doc/RESEARCH-x86-tuning.md` has all of them, by gain).
+- [ ] **x86-64: loops clang and gcc run 2 to 16 times faster**: wide vectors of 8- and 16-bit lanes, conversions and counts of bits in lanes, a 16-byte `memcmp` (`doc/RESEARCH-x86-tuning.md` has all of them, by gain).
   Validated by: that document's kernels timed again, and an `asm-shape` test for each.
 - [ ] **arm64: the largest and smallest of an array stay scalar**: if-conversion leaves a maximum kept in a
   loop parameter a branch there (TSVC s314, s316), so the vectorizer never sees its select; `smax`,
