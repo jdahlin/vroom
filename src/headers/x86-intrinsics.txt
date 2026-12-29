@@ -669,8 +669,8 @@ __m128i _mm_aeskeygenassist_si128(__m128i a, imm8 k) = __builtin_ia32_aeskeygena
 @target pclmul
 __m128i _mm_clmulepi64_si128(__m128i a, __m128i b, imm5 k) = __builtin_ia32_pclmulqdq128((__v2di)a, (__v2di)b, k)
 
-@header x86gprintrin.h
-The intrinsics on general registers: BMI, BMI2, LZCNT, ADX, the time-stamp counter, XGETBV
+@header bmiintrin.h
+BMI
 
 @target bmi
 unsigned int _bextr_u32(unsigned int a, unsigned int start, unsigned int len) = __builtin_ia32_bextr_u32(a, (start & 0xff) | (len & 0xff) << 8)
@@ -707,6 +707,9 @@ long long _mm_tzcnt_64(unsigned long long a) = (long long)__builtin_ia32_tzcnt_u
 #define __tzcnt_u16(a) _tzcnt_u16(a)
 @end
 
+@header bmi2intrin.h
+BMI2
+
 @target bmi2
 unsigned int _bzhi_u32(unsigned int a, unsigned int index) = __builtin_ia32_bzhi_si(a, index)
 unsigned long long _bzhi_u64(unsigned long long a, unsigned int index) = __builtin_ia32_bzhi_di(a, index)
@@ -717,6 +720,9 @@ unsigned long long _pext_u64(unsigned long long a, unsigned long long mask) = __
 unsigned int _mulx_u32(unsigned int a, unsigned int b, unsigned int *hi) = { unsigned long long __product = (unsigned long long)a * b; *hi = (unsigned int)(__product >> 32); return (unsigned int)__product; }
 unsigned long long _mulx_u64(unsigned long long a, unsigned long long b, unsigned long long *hi) = { unsigned __int128 __product = (unsigned __int128)a * b; *hi = (unsigned long long)(__product >> 64); return (unsigned long long)__product; }
 
+@header lzcntintrin.h
+LZCNT
+
 @target lzcnt
 unsigned int _lzcnt_u32(unsigned int a) = __builtin_ia32_lzcnt_u32(a)
 unsigned long long _lzcnt_u64(unsigned long long a) = __builtin_ia32_lzcnt_u64(a)
@@ -724,6 +730,15 @@ unsigned long long _lzcnt_u64(unsigned long long a) = __builtin_ia32_lzcnt_u64(a
 @text
 #define __lzcnt32(a) _lzcnt_u32(a)
 #define __lzcnt64(a) _lzcnt_u64(a)
+@end
+
+@header x86gprintrin.h
+The intrinsics on general registers: BMI, BMI2, LZCNT, ADX, the time-stamp counter, XGETBV
+
+@text
+#include <bmiintrin.h>
+#include <bmi2intrin.h>
+#include <lzcntintrin.h>
 @end
 
 @target adx
@@ -745,13 +760,11 @@ unsigned char _subborrow_u64(unsigned char c_in, unsigned long long a, unsigned 
 #define _rdtsc() __rdtsc()
 @end
 
-@header immintrin.h
-Every intrinsic there is here, and AVX, AVX2, FMA and F16C
+@header avxintrin.h
+AVX
 
 @text
 #include <nmmintrin.h>
-#include <wmmintrin.h>
-#include <x86gprintrin.h>
 
 typedef float __m256 __attribute__((__vector_size__(32), __aligned__(32), __may_alias__));
 typedef double __m256d __attribute__((__vector_size__(32), __aligned__(32), __may_alias__));
@@ -998,6 +1011,13 @@ __m256 _mm256_loadu2_m128(const float *hiaddr, const float *loaddr) = _mm256_set
 __m256d _mm256_loadu2_m128d(const double *hiaddr, const double *loaddr) = _mm256_set_m128d(_mm_loadu_pd(hiaddr), _mm_loadu_pd(loaddr))
 __m256i _mm256_loadu2_m128i(const __m128i *hiaddr, const __m128i *loaddr) = _mm256_set_m128i(_mm_loadu_si128(hiaddr), _mm_loadu_si128(loaddr))
 
+@header avx2intrin.h
+AVX2
+
+@text
+#include <avxintrin.h>
+@end
+
 @target avx2
 int _mm256_extract_epi8(__m256i a, imm5 index) = (int)(unsigned char)__builtin_ia32_vec_ext_v32qi((__v32qi)a, index & 31)
 int _mm256_extract_epi16(__m256i a, imm4 index) = (int)(unsigned short)__builtin_ia32_vec_ext_v16hi((__v16hi)a, index & 15)
@@ -1193,6 +1213,13 @@ __m256i _mm256_srlv_epi32(__m256i a, __m256i count) = __builtin_ia32_psrlv8si((_
 __m128i _mm_srlv_epi64(__m128i a, __m128i count) = __builtin_ia32_psrlv2di((__v2di)a, (__v2di)count)
 __m256i _mm256_srlv_epi64(__m256i a, __m256i count) = __builtin_ia32_psrlv4di((__v4di)a, (__v4di)count)
 
+@header fmaintrin.h
+FMA
+
+@text
+#include <avxintrin.h>
+@end
+
 @target fma
 __m128d _mm_fmadd_pd(__m128d a, __m128d b, __m128d c) = __builtin_elementwise_fma((__v2df)a, (__v2df)b, (__v2df)c)
 __m256d _mm256_fmadd_pd(__m256d a, __m256d b, __m256d c) = __builtin_elementwise_fma((__v4df)a, (__v4df)b, (__v4df)c)
@@ -1227,7 +1254,12 @@ __m256 _mm256_fnmsub_ps(__m256 a, __m256 b, __m256 c) = __builtin_elementwise_fm
 __m128d _mm_fnmsub_sd(__m128d a, __m128d b, __m128d c) = { a[0] = __builtin_elementwise_fma(-a[0], b[0], -c[0]); return a; }
 __m128 _mm_fnmsub_ss(__m128 a, __m128 b, __m128 c) = { a[0] = __builtin_elementwise_fma(-a[0], b[0], -c[0]); return a; }
 
+@header f16cintrin.h
+F16C
+
 @text
+#include <avxintrin.h>
+
 typedef _Float16 __v4hf __attribute__((__vector_size__(8)));
 typedef _Float16 __v8hf __attribute__((__vector_size__(16)));
 @end
@@ -1237,6 +1269,45 @@ __m256 _mm256_cvtph_ps(__m128i a) = __builtin_convertvector((__v8hf)a, __v8sf)
 __m128i _mm256_cvtps_ph(__m256 a, imm3 k) = __builtin_ia32_vcvtps2ph256((__v8sf)a, k)
 __m128 _mm_cvtph_ps(__m128i a) = __builtin_convertvector((__v4hf)__builtin_shufflevector((__v8hi)a, (__v8hi)a, 0, 1, 2, 3), __v4sf)
 __m128i _mm_cvtps_ph(__m128 a, imm3 k) = __builtin_ia32_vcvtps2ph((__v4sf)a, k)
+
+@header avx512fintrin.h
+AVX-512's types.  Its intrinsics are not here yet, and to use one is an error.
+
+@text
+#include <avx2intrin.h>
+
+typedef float __m512 __attribute__((__vector_size__(64), __aligned__(64), __may_alias__));
+typedef double __m512d __attribute__((__vector_size__(64), __aligned__(64), __may_alias__));
+typedef long long __m512i __attribute__((__vector_size__(64), __aligned__(64), __may_alias__));
+typedef float __m512_u __attribute__((__vector_size__(64), __aligned__(1), __may_alias__));
+typedef double __m512d_u __attribute__((__vector_size__(64), __aligned__(1), __may_alias__));
+typedef long long __m512i_u __attribute__((__vector_size__(64), __aligned__(1), __may_alias__));
+
+typedef unsigned char __mmask8;
+typedef unsigned short __mmask16;
+typedef unsigned int __mmask32;
+typedef unsigned long long __mmask64;
+@end
+
+@header avx512dqintrin.h
+AVX-512's types, as in <avx512fintrin.h>
+
+@text
+#include <avx512fintrin.h>
+@end
+
+@header immintrin.h
+Every intrinsic there is here
+
+@text
+#include <nmmintrin.h>
+#include <wmmintrin.h>
+#include <x86gprintrin.h>
+#include <avx2intrin.h>
+#include <fmaintrin.h>
+#include <f16cintrin.h>
+#include <avx512fintrin.h>
+@end
 
 @header x86intrin.h
 The same as <immintrin.h>
