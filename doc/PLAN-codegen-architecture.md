@@ -92,7 +92,7 @@ The targets are proposals, set from the table above; CA0's measurements may move
 | CA2 | Cold code | calls of `__libcpp_verbose_abort` at most 1.5 times clang's (10.8) | done: 1.04 over ten files |
 | CA3 | The allocator's costs | frame accesses and moves at most 1.5 times clang's (2.9 and 2.0) | open |
 | CA4 | One promotion of slots | the preparing passes are deleted | open |
-| CA5 | One loop analysis | no pass finds a counter by itself | started |
+| CA5 | One loop analysis | no pass finds a counter by itself | done but for one point |
 | CA6 | One pass for lanes | four of the five passes are deleted | open |
 | CA7 | Target costs behind one interface | no `f->target` in `src/vir/pass/` | open |
 | CA8 | Profiles and link-time optimization | decided on, after CA3 | open |
@@ -304,7 +304,13 @@ SQLite are as they were; compiling SQLite costs 0.2% more.  Its cycles are not m
 Which block holds a value, whether one dominates another and whether a value is from outside the loop are asked in one
 way each too (`vir::block_holding`, `vir::block_dominates`, `LoopFinder::is_outside`; twelve copies went).
 
-Left: the forest under a bit of `f->valid`, and slot escape beside it.  In `tramp3d-v4` the vectorizer still misses the
+Not done, by measurement: the forest under a bit of `f->valid`, and slot escape beside it.  All of the finding of loops
+is 0.7% of the instructions that compile SQLite at `-O2` and 0.25% for `elements`, slot escape 1.6% and 1.0%, of which a
+cache saves a part and needs rules for when it is dropped.  `canon` was 23% for SQLite: 22,480 runs over 20.6 M VIR
+instructions, nearly all behind a real change, at 257 machine instructions each.  A quarter of that looked up source
+locations for each instruction, which it does at the start of a run of them now (SQLite 1.4% less).
+
+Left: in `tramp3d-v4` the vectorizer still misses the
 loops that clang runs as vectors where the stride is 1: it asks that question itself, but the stride is loaded in the loop
 when it does, and leaves it only in `hoist-loop-values-again`.
 

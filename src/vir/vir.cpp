@@ -1100,7 +1100,13 @@ static bool canon_sweep(vir::Function *f, const uint32_t *replaced,
 
     k = nc;
     {
+        const vir::Location *const locations = f->locations;
+        uint32_t location_count = f->location_count;
+        if (!nl)
+            location_count = 0;
         uint32_t nnl = 0;
+        /* the runs of locations that begin at or before the last instruction looked at */
+        uint32_t run = 0;
 
         for (uint32_t i = 0; i < nord; i++) {
             const vir::Block *kb = &f->blocks[order[i]];
@@ -1113,22 +1119,28 @@ static bool canon_sweep(vir::Function *f, const uint32_t *replaced,
             o->first = first;
             o->parameter_count = 0;
             o->predecessor_count = o->predecessor_first = 0;
-            /* the run that holds the block's first instruction, then followed forward: a
-               block's instructions are in order */
-            uint32_t run = 0;
+            /* the run that holds the block's first instruction: where the block in front of it ended, most often;
+               then followed forward, as a block's instructions are in order.  location_at: where the next
+               begins, or the block's own does */
+            uint32_t location_at = VIR_BLOCK_NONE;
 
-            if (f->location_count) {
-                uint32_t lo = 0, hi = f->location_count;
+            if (location_count) {
+                if ((run && locations[run - 1].first > kb->first) ||
+                    (run < location_count &&
+                     locations[run].first <= kb->first)) {
+                    uint32_t lo = 0, hi = location_count;
 
-                while (lo < hi) {
-                    uint32_t m = (lo + hi) / 2;
+                    while (lo < hi) {
+                        uint32_t m = (lo + hi) / 2;
 
-                    if (f->locations[m].first <= kb->first)
-                        lo = m + 1;
-                    else
-                        hi = m;
+                        if (locations[m].first <= kb->first)
+                            lo = m + 1;
+                        else
+                            hi = m;
+                    }
+                    run = lo;
                 }
-                run = lo;
+                location_at = kb->first;
             }
             /* the debug values in the block's range, each before the first instruction kept
                from its own on that is not a parameter */
@@ -1166,14 +1178,16 @@ static bool canon_sweep(vir::Function *f, const uint32_t *replaced,
                 if (z.op == vir::Op::Bparam && o->parameter_count == k - first)
                     o->parameter_count++;
                 tmp[q] = k;
-                if (f->location_count && nl) {
-                    while (run < f->location_count &&
-                           f->locations[run].first <= q)
+                if (q >= location_at) {
+                    while (run < location_count && locations[run].first <= q)
                         run++;
+                    location_at = VIR_BLOCK_NONE;
+                    if (run < location_count)
+                        location_at = locations[run].first;
                     uint32_t l = 0xffffffffu;
 
                     if (run)
-                        l = f->locations[run - 1].source_location;
+                        l = locations[run - 1].source_location;
 
                     if (l != 0xffffffffu &&
                         (!nnl || nl[nnl - 1].source_location != l) &&
