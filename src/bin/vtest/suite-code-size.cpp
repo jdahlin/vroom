@@ -115,8 +115,7 @@ bool operand_is_register(std::string_view operand)
 
 bool operand_is_frame(std::string_view operand)
 {
-    return operand.find("(%rsp") != std::string_view::npos ||
-           operand.find("(%rbp") != std::string_view::npos;
+    return operand.contains("(%rsp") || operand.contains("(%rbp");
 }
 
 void count(Counts *counts, Kind kind)
@@ -147,7 +146,7 @@ void line_count(const Line &line, std::string_view *extended, Counts *counts)
     if (name.starts_with("call")) {
         count(counts, Kind::Calls);
         for (std::string_view abort : ABORTS)
-            if (line.operands.find(abort) != std::string_view::npos)
+            if (line.operands.contains(abort))
                 count(counts, Kind::Aborts);
         return;
     }

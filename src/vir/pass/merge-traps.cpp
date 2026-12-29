@@ -47,7 +47,7 @@ uint64_t operand_name(const vir::Block &k, uint32_t v)
 /* the instruction without the operands that are values, and those in order; false: its lists are not
    ones this knows */
 struct Shape {
-    vir::Insn insn;
+    vir::Insn insn = {};
     std::array<uint64_t, 16> operand = {};
     uint32_t count = 0;
     const uint32_t *signature = nullptr; /* a call's */
@@ -59,12 +59,9 @@ struct Shape {
         if (insn.op == vir::Op::Invoke || insn.op == vir::Op::Asm)
             return false;
         vir::Insn direct = insn;
-        const auto *begin = reinterpret_cast<const char *>(&insn);
         vir::OperandIterator it = vir::operand_iterator(f, &insn, false);
 
         while (const uint32_t *p = vir::operand_iterator_next(&it)) {
-            const auto *at = reinterpret_cast<const char *>(p);
-
             if (count == operand.size())
                 return false;
             operand[count++] = operand_name(k, *p);
@@ -74,8 +71,7 @@ struct Shape {
                 direct.b = 0;
             else if (p == &insn.c)
                 direct.c = 0;
-            else if (insn.op != vir::Op::Call ||
-                     (at >= begin && at < begin + sizeof insn))
+            else if (insn.op != vir::Op::Call)
                 return false;
         }
         /* (a call has a list and a signature of its own: how many operands it has is in `count`) */
