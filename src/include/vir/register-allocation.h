@@ -35,6 +35,9 @@ enum {
     VirRegisterScratch0 = 0xfe,
     VirRegisterScratch1 = 0xfd
 };
+/* the most value operands an instruction may have: a call of more arguments
+   is refused */
+inline constexpr uint32_t OPERANDS_MAX = 1024;
 /* 0 integer, 1 float (not for VirRegisterNone and the scratch registers) */
 constexpr uint8_t register_class_of(std::integral auto r)
 {

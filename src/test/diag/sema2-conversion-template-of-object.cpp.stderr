@@ -4,7 +4,7 @@ sema2-conversion-template-of-object.cpp:9:61: error: cannot assign to variable '
       |                                                    |
       |                                                    variable 'x' declared const here
    10 | void g(X3 a, X3 b) { a.operator const int*(); }
-      |                        - in instantiation of function template specialization 'X3::operator const int *' requested here
+      |                        - in instantiation of function template specialization 'X3::operator const int *<const int>' requested here
 sema2-conversion-template-of-object.cpp:9:52: note: variable 'x' declared const here
-sema2-conversion-template-of-object.cpp:10:24: note: in instantiation of function template specialization 'X3::operator const int *' requested here
+sema2-conversion-template-of-object.cpp:10:24: note: in instantiation of function template specialization 'X3::operator const int *<const int>' requested here
 1 error generated.

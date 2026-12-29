@@ -7,6 +7,7 @@
  */
 #include "collect.h"
 #include "collector.h"
+#include "gcc-directives.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -48,7 +49,8 @@ void collect_directory(const Host &h, const Options &o, Collected *out,
                          .native({}, false)
                          .settings_from_source();
         for (char *flag : flags)
-            test.native_flag(flag);
+            if (!is_gcc_option(flag))
+                test.native_flag(flag);
         test.xfail(spec, h, o);
         free(source);
         free(stem); /* (the test keeps NAME and PATH) */

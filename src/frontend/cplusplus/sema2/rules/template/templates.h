@@ -378,6 +378,20 @@ class TemplateRules
        false by performing an assignment again: of its conjuncts the first
        false one is a concept-id false by one */
     bool explained_by_assignment(Expression failed);
+    /* [impl.clang]: the notes that say why a constraint is not satisfied
+       (constraint-explanation.cpp) */
+    Expression concept_value(Location at, Satisfaction found, Template concept_,
+                             CheckedSpan<const TemplateArgument> arguments);
+    /* the concept-id whose value, false, `value` is */
+    Optional<Specialization> unmet_concept(Expression value) const;
+    Specialization concept_id(Template concept_,
+                              CheckedSpan<const TemplateArgument> arguments);
+    /* (`written`: the concept-id as it is spelled, or nothing) */
+    void explain_concept(Specialization asked, Location at, const char *because,
+                         std::string_view written = {});
+    void explain_constraint(Expression constraint, Template of,
+                            Specialization arguments);
+    void append_compared(DiagnosticText &out, Expression e);
     /* clang's errors of the assignments recorded from `start` on
        (context.constraint_failures.assignments), forgotten then */
     void explain_assignments(uint32_t start);
@@ -627,6 +641,9 @@ class TemplateRules
        of a specialization, is instantiated from (else `of`): its
        constraints and partial specializations are that one's */
     static Template origin(Template of);
+    /* [temp.deduct]/8: what names the members that `of`, substituted into,
+       does */
+    Context::UsedBy substituted_use(Template of) const;
     /* friend-template.cpp */
     Checked instantiate_friend_template(Substitution &substitution,
                                         Template friend_, Class made);
@@ -655,7 +672,7 @@ class TemplateRules
     Checked dependent_value_converts(Type type, Expression value, Location at);
     Expression argument_expression(const TemplateArgument &argument,
                                    Location at);
-    Checked structural(Type type, Location at);
+    Checked structural(Type type, Location at, StructuralPlace place = {});
     Checked designated(ConstantAddress address, Type type, Location at);
     bool designates_templated_local(ConstantAddress address) const;
     Analysed<Variable> parameter_object(Type type, uint32_t block,
@@ -768,6 +785,8 @@ class TemplateRules
     uint32_t specified_elements(const TemplateArgument &pattern,
                                 const ScratchFrame<Deduced> &deduced) const;
     Checked complete_argument(Type parameter, Expression argument);
+    Optional<Type> specified_alias_type(Type parameter,
+                                        const ScratchFrame<Deduced> &deduced);
     /* deduce_from_argument, the argument's class complete where its bases are
        asked for */
     Analysed<bool> deduce_completing(Type parameter, Expression argument,
@@ -818,8 +837,9 @@ class TemplateRules
                             OwnedArray<Type> &types);
 
   private:
-    Checked instantiate_base(Substitution &substitution, Type pattern,
-                             Location where, OwnedArray<Class> &bases);
+    Checked instantiate_base(Substitution &substitution, Class made,
+                             Type pattern, Location where,
+                             OwnedArray<Class> &bases);
     Checked instantiate_bases(Substitution &substitution, Class pattern,
                               Class made, OwnedArray<InstantiatedBase> &bases);
     Checked instantiate_members(Substitution &substitution, Class pattern,
@@ -888,6 +908,8 @@ class TemplateRules
     /* [temp.inst]/4: a function's body from its pattern's */
     Checked instantiate_body(Substitution &substitution, Function used,
                              Function pattern);
+    Checked substituted_exceptions(Substitution &substitution, Function pattern,
+                                   FunctionParameters &named);
     Checked substituted_body(Substitution &substitution, Function used,
                              Function pattern);
     /* [temp.deduct.partial]/3.2: the return type of the conversion function
@@ -992,6 +1014,17 @@ class TemplateRules
    class template whose injected-class-name it is */
 Optional<Template> injected_template(Declaration found);
 
+/* the error of a type a substitution found invalid at `at`: why, where that
+   is known, else `otherwise` */
+Failed invalid_type(Context &context, Location at, const char *subclause,
+                    const char *otherwise);
+
+/* the error of a variable at `at` of incomplete type `type`, in clang's words */
+Failed incomplete_variable_type(Context &context, Location at, Type type);
+
+/* whether `d` is a specialization of a class template that has no definition */
+bool is_undefined_specialization(Declaration d);
+
 /* [temp.inst]: one instantiation's substitution of `arguments` for the
    parameters of a template of `depth` (an outer template's are kept) */
 class Substitution
@@ -1055,6 +1088,7 @@ class Substitution
        whose constrained aliases' checks are made first
        (Context::initializer_check) */
     Analysed<Expression> initializer(Expression pattern);
+    Checked implied_types_valid(Statement pattern, Expression held);
     /* ... a property named left unread (an operand written or
        subscripted) */
     Analysed<Expression> place(Expression pattern);
@@ -1063,6 +1097,8 @@ class Substitution
     /* [temp.constr.constr]: whether `constraint` is satisfied by these
        arguments (requirements.cpp) */
     Analysed<Satisfaction> satisfied(Expression constraint);
+    /* ... the notes of why it is not */
+    void explain(Expression constraint, const char *because);
     /* [expr.prim.req]/6: whether the requirements of the
        requires-expression `pattern` hold with these arguments */
     Analysed<Satisfaction> requirements(Expression pattern);
@@ -1088,6 +1124,11 @@ class Substitution
     /* what failed in the declaration-statement last made: initializers
        alone, its variables declared */
     bool only_initializers = false;
+    /* the invalid types the block being instantiated has been told of: an
+       alias of one is not another */
+    OwnedArray<Invalidity> told;
+    /* the statement substituted next is the value of a statement expression */
+    bool keeps_value = false;
     /* a sizeof... stays as the pattern writes it
        (TemplateRules::alias_as_written) */
     bool keeps_pack_counts = false;
@@ -1095,9 +1136,14 @@ class Substitution
        nothing, `mixed` set, instead of being refused */
     bool partial = false;
     bool mixed = false;
+    /* pack_element(): the index was past the pack's end */
+    Optional<Invalidity> past_pack;
     /* the member alias template whose type is substituted: the names in it
        are its class's own ([class.access]/4) */
     Optional<Declaration> member_alias;
+    /* the alias template whose type is substituted: a deprecated name in it
+       is warned of there, not where the alias is named */
+    Optional<Location> alias_place;
     /* [ext:gnu_zero_length_array]: an array of no elements may be made, as
        in a member's declaration or a body (else substituting it is a deduction failure,
        clang's) */
@@ -1111,6 +1157,7 @@ class Substitution
     Substituted<TemplateArgument>
     substituted_argument(TemplateArgument written, ArgumentMatching matching);
     /* the variable `pattern` declared again, of `type` */
+    void named_as(Variable pattern, Variable instance);
     Variable declared_instance(Variable pattern, Type type);
     /* [class.dtor]/15: a variable's definition potentially invokes its
        destructor */
@@ -1278,7 +1325,13 @@ class Substitution
         return elements.argument(*element);
     }
 
+    /* [temp.arg.nontype]: `pattern`, a template-id that is invalid with the
+       arguments: the error of the first of its own that is */
+    Checked arguments_valid(Type pattern);
+
   private:
+    Substituted<Type> invalid(const Invalidity &why);
+    Substituted<Type> unexplained();
     Context &context;
     Restore<bool> instantiating;
     InstantiationUnit written_in;
@@ -1468,6 +1521,16 @@ class Substitution
        constraint may (else one that does cannot be decided) */
     bool requirement_waits = false;
     bool may_wait = false;
+    /* why the requirement that fails does is noted */
+    bool explains_requirements = false;
+    void explain_type(Location at, const Diagnostics::Trapped &why);
+    /* the arguments of the template whose constraint is explained */
+    Optional<Specialization> explained_with;
+    /* the template-id `id` as it is written, with those (a type-constraint's
+       after `first`); nothing where they do not say */
+    void written_id(DiagnosticText &out, Expression id, Optional<Type> first);
+    void explain_requirement(Expression pattern,
+                             const Diagnostics::Trapped &why);
     /* a nested-requirement's constraint is being checked */
     bool in_nested_requirement = false;
     /* a requires-expression around this one is being rebuilt */

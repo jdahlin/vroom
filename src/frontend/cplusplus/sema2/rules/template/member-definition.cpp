@@ -315,7 +315,7 @@ Scope TemplateDeclarationRules::head_scope(Scope target)
         levels = std::max(levels,
                           static_cast<uint16_t>(parameter.position.depth + 1));
     EnteredScope in_class(context, target);
-    return context.template_parameter_scope(visible, levels);
+    return context.template_parameter_scope(visible, levels, true);
 }
 
 } // namespace cplusplus::sema2

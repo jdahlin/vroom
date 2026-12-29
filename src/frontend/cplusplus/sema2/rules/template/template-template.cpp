@@ -243,9 +243,9 @@ TemplateRules::matched_non_type(const TemplateParameter &mine, Template a,
             return to.failure();
     }
     if (!*from || !*to)
-        return context.ill_formed(where, "temp.arg.template",
-                                  "a template parameter's type invalid with "
-                                  "the arguments before it");
+        return invalid_type(context, where, "temp.arg.template",
+                            "a template parameter's type invalid with "
+                            "the arguments before it");
     TemplateArgument argument = named_parameter(mine, **from);
     Type stripped = context.unqualified(**from);
     if (auto reference = stripped.as_reference())

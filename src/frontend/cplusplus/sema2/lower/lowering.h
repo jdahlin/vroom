@@ -42,6 +42,8 @@ enum class WideKind : uint8_t {
     /* [ext:clang_bit_int]: a _BitInt of 65 to 128 bits */
     SignedBits,
     UnsignedBits,
+    /* ... of more, as many words as its type has (big-integers.h) */
+    Big,
 };
 inline bool is_int128(WideKind kind)
 {
@@ -51,6 +53,10 @@ inline bool is_int128(WideKind kind)
 inline bool is_signed_wide(WideKind kind)
 {
     return kind == WideKind::Signed128 || kind == WideKind::SignedBits;
+}
+inline bool is_big(WideKind kind)
+{
+    return kind == WideKind::Big;
 }
 /* ... a floating-point one (extended-floating.cpp) */
 inline bool is_extended(WideKind kind)
@@ -76,6 +82,7 @@ enum class DeletingFlag : uint8_t {
 
 inline uint32_t wide_bytes(WideKind kind)
 {
+    VCHECK(!is_big(kind));
     if (is_half(kind))
         return 2;
     return 16;
@@ -210,6 +217,7 @@ class Lowering
     /* [ext:gnu_vector_size] (vectors.cpp) */
     friend class VectorLowering;
     friend class TwoWordBuiltin;
+    friend class BigIntegerLowering;
     friend class ComplexLowering;
     friend class X86Builtins;
     friend class WasmBuiltins;
@@ -479,6 +487,8 @@ class Lowering
     Optional<Declaration> definition_named(Scope region,
                                            std::string_view symbol);
     void function(Function f, Optional<Symbol> as = none_value);
+    void naked_function(Function f, Statement body);
+    void key_function_tables(Class c, Function f);
     /* [class.base.init]/13: the bases, then the members, of the object of
        class `c` at `at`, initialized by `constructor`'s mem-initializers
        or as default-initialization does; `complete`: its virtual bases
@@ -550,6 +560,9 @@ class Lowering
                           codegen::gen::Value at, WideKind to,
                           codegen::gen::FunctionBuilder &b);
     codegen::gen::Value wide_to_scalar(codegen::gen::Value from, WideKind kind,
+                                       codegen::gen::Scalar to,
+                                       codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value wide_to_scalar(codegen::gen::Value from, Type type,
                                        codegen::gen::Scalar to,
                                        codegen::gen::FunctionBuilder &b);
     void wide_convert(codegen::gen::Value out, WideKind to,
@@ -763,6 +776,8 @@ class Lowering
     codegen::gen::Value initial_value(Type type, Expression initializer,
                                       codegen::gen::FunctionBuilder &b);
     Optional<int64_t> constant(Expression e);
+    /* ... which calls of constexpr functions may give */
+    Optional<int64_t> initializer_constant(Expression e);
     /* `e` is a constant pointer to a function */
     bool designates_function(Expression e);
     Optional<int64_t> modelled_value(Expression e,
@@ -916,8 +931,22 @@ class Lowering
     codegen::gen::Value
     packed_bit_field_value(DataMember field, codegen::gen::Value at,
                            bool is_volatile, codegen::gen::FunctionBuilder &b);
-    /* a bit-field of an __int128: its value in the object at `out`, and
-       the object at `from` stored in it */
+    /* `width` bits, 64 at most, from bit `shift` below 8 of an address */
+    struct BitSpan {
+        uint32_t shift = 0;
+        uint32_t width = 0;
+        bool is_signed = false;
+    };
+    codegen::gen::Value bits_value(codegen::gen::Value at, BitSpan bits,
+                                   bool is_volatile,
+                                   codegen::gen::FunctionBuilder &b);
+    void store_bits(codegen::gen::Value at, BitSpan bits,
+                    codegen::gen::Value value, bool is_volatile,
+                    codegen::gen::FunctionBuilder &b);
+    /* a bit-field of an integer of several words: its value in the object
+       at `out`, and the object at `from` stored in it */
+    bool wide_constant_read(Expression e, codegen::gen::Value at,
+                            codegen::gen::FunctionBuilder &b);
     void load_wide_bit_field(DataMember field, codegen::gen::Value at,
                              bool is_volatile, codegen::gen::Value out,
                              codegen::gen::FunctionBuilder &b);
@@ -1898,6 +1927,11 @@ class Lowering
     /* [except.spec]/5: an exception leaving the function calls
        std::terminate */
     bool function_terminates = false;
+    /* [diff.cpp14.except]/1, before C++17: ... one that is of none of these
+       types calls std::unexpected */
+    bool function_filters = false;
+    OwnedArray<uint32_t> allowed_exceptions;
+    Optional<codegen::gen::Label> filter_pad;
     /* the parameters' entries of `live`: not destroyed before that call
        ([impl.clang]; [except.terminate]/2 leaves it to the implementation) */
     uint32_t parameters_live = 0;
@@ -1918,6 +1952,11 @@ class Lowering
     Optional<BackEnd::ExceptionSymbols> exception_symbols;
     /* a function's state above and the objects', made empty for the next */
     void begin_unwinding(bool terminates);
+    [[nodiscard]] bool filters_exceptions(Function f) const;
+    void allow_exceptions(Function f);
+    void receive_exception(codegen::gen::Label pad,
+                           const OwnedArray<uint32_t> &types, bool cleanup,
+                           bool caught, codegen::gen::FunctionBuilder &b);
     /* -finstrument-functions: the hooks around the body begun, of symbol
        `self` */
     void instrument(Symbol self, codegen::gen::FunctionBuilder &b);

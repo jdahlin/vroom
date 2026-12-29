@@ -114,6 +114,12 @@ class OverloadResolution
     {
         listed = c;
     }
+    /* [over.match.copy]/1.2: the constructors of `c` are called to
+       direct-initialize one with one argument, before C++17 */
+    void directly_initializes(Class c)
+    {
+        direct_copy = c;
+    }
     /* [impl.clang]: the constructor that copies a subobject for its class's
        is found without user-defined conversions of the argument */
     void no_user_conversions()
@@ -156,6 +162,11 @@ class OverloadResolution
     Optional<Expression> implied() const
     {
         return object;
+    }
+    /* a template named beside the candidates gives none for the call */
+    void refused_template()
+    {
+        any_refused = true;
     }
     bool has_candidates() const
     {
@@ -317,11 +328,13 @@ class OverloadResolution
     Analysed<ConversionSequence> to_parameter(Expression argument,
                                               Type parameter, bool first);
     /* `parameter` is `listed` or a reference to it */
-    bool takes_listed(Type parameter) const;
+    static bool takes(Type parameter, Optional<Class> c);
     Optional<Class> listed;
+    Optional<Class> direct_copy;
     bool converts_by_user = true;
     Optional<Expression> object;
     bool objectless = false;
+    bool any_refused = false;
     Optional<Location> closing;
     const ScratchFrame<SyntaxElement> *written_arguments = {};
     bool operator_form = false;

@@ -915,6 +915,12 @@ TemplateRules::partial_matches(Template of, Template partial,
     Optional<Expression> constraint = partial.constraint();
     if (!constraint)
         return true;
+    /* ([class.friend]/2: a constraint names what the template's
+       specializations may) */
+    Restore<Context::UsedBy> used_by(context.used_by, substituted_use(of));
+    /* (/1: a class may befriend this specialization alone) */
+    if (auto made = Specializations(context).find(of, actual))
+        context.used_by.entity = made->declaration();
     auto satisfied = constraint_satisfied(
         *constraint, partial, arguments_of(deduced), partial.where(), of);
     if (!satisfied)

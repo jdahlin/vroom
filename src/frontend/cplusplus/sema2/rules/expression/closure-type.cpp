@@ -67,7 +67,7 @@ LambdaRules::instantiated_capture(const Capture &capture, Expression value,
         if (type->completed.is_dependent() || value.is_value_dependent())
             held = Captured{.type = type->completed, .value = value};
         else
-            held = initialized(where, type->completed, value);
+            held = initialized(where, type->completed, value, kind.directly);
     } else if (kind.object && !kind.by_copy) {
         held = Captured{.type = value.type(), .value = value};
     } else if (kind.object) {

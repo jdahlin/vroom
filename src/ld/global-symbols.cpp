@@ -99,6 +99,21 @@ uint32_t global_name_intern(ld::Context *ctx, const char *name)
         }
     }
 }
+/* .symver f, name@@V: the default version is what `name` alone names, as lld's
+   SymbolTable::insert (with -r the names go to the output as they are) */
+const char *resolved_name(const ld::Context *ctx, const char *name)
+{
+    const char *version = strchr(name, '@');
+    if (!version) [[likely]]
+        return name;
+    if (version[1] != '@' || version == name || ctx->options.relocatable)
+        return name;
+    auto length = static_cast<size_t>(version - name);
+    char *stem = static_cast<char *>(ld::region_alloc(length + 1));
+    memcpy(stem, name, length);
+    return stem;
+}
+
 uint32_t global_name_find(ld::Context *ctx, const char *name)
 {
     size_t n = strlen(name);

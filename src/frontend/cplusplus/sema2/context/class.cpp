@@ -168,9 +168,16 @@ void Context::mark_constructed(Class c, Location at, ObjectUse use)
     /* (the subobjects with the first; a constructor or destructor defined
        later marks them itself: where one is another unit's, the other alone
        does here) */
-    if (made && !c.is_constructed_elsewhere())
-        mark_subobjects(c, ObjectUse::MadeAndDestroyed);
-    else if (destroyed && !trivially_destroyed && !c.is_destroyed_elsewhere())
+    if (made && !c.is_constructed_elsewhere()) {
+        /* ([class.base.init]/12: a constructor destroys them where it throws;
+           one that nothing here is known to call, as in the copy elision of
+           a member's `T T::make()`, does not: flang's IntrinsicProcTable,
+           whose destructor alone sees its unique_ptr's class) */
+        ObjectUse of_subobjects = ObjectUse::MadeAndDestroyed;
+        if (c.is_destroyed_elsewhere())
+            of_subobjects = ObjectUse::Made;
+        mark_subobjects(c, of_subobjects);
+    } else if (destroyed && !trivially_destroyed && !c.is_destroyed_elsewhere())
         mark_subobjects(c, ObjectUse::Destroyed);
 }
 
@@ -230,7 +237,7 @@ void Context::mark_default_constructor_used(Class c, Location at)
         return;
     get_record(c).default_constructor_used = true;
     /* (mark_constructed goes on where `c` declares no other constructor) */
-    if (c.is_constructed_elsewhere())
+    if (c.is_constructed_elsewhere() || c.is_destroyed_elsewhere())
         mark_subobjects(c, ObjectUse::MadeAndDestroyed);
     mark_subobjects_defaulted(c);
 }

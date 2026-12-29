@@ -144,7 +144,8 @@ class Mangler
                             bool names_template = false);
     void write_parameter(TemplateParameterPosition position);
     void non_type_parameter_type(const TemplateParameter &parameter);
-    bool same_template_head(Closure a, Closure b) const;
+    bool same_signature(Closure a, Closure b) const;
+    void lambda_signature(Closure closure);
     void template_param_decl(const TemplateParameter &parameter);
     bool same_constraint(Optional<Expression> a, Optional<Expression> b) const;
     Optional<Expression>

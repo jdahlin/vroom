@@ -25,8 +25,9 @@ class VectorLowering
     /* the vector prvalue `e` stored at `at`, aligned as its type is; false:
        `e` is not of a kind only vectors have */
     bool half_scalar(Expression e, Value at);
-    /* ... of long double scalars in x87's format */
-    bool x87_scalar(Expression e, Value at);
+    /* ... of a scalar of two words: a reduction, or an elementwise
+       builtin */
+    bool words_scalar(Expression e, Value at);
     bool initialize(Expression e, Value at);
     /* a VectorOperation of scalar type: a reduction, or an elementwise
        builtin of scalars */
@@ -66,7 +67,8 @@ class VectorLowering
         bool packed = false;
         /* _Float16 or __bf16 lanes, held as their bits */
         WideKind half = WideKind::None;
-        /* [ext:gnu_int128] lanes of __int128, each an object of two words */
+        /* lanes of __int128 or of a 16-byte floating-point type, each an
+           object of two words */
         WideKind words = WideKind::None;
         /* a scalar in every lane: no object yet (object()) */
         Value every;
@@ -83,6 +85,13 @@ class VectorLowering
         {
             return has_scalar_lanes() && align >= 8;
         }
+        /* what a lane that is no scalar is */
+        WideKind wide() const
+        {
+            if (half != WideKind::None)
+                return half;
+            return words;
+        }
     };
     using Binary = codegen::gen::Binary;
     using Compare = codegen::gen::Compare;
@@ -94,11 +103,23 @@ class VectorLowering
     Optional<Vector> operand_or_splat(Expression e);
     Vector object(const Vector &x, Type type);
     void fill_lanes(const Vector &out, Value v);
+    Value nonzero(const Vector &x, uint32_t i);
+    void pack(const Vector &out, const Vector &from);
+    void unpack(const Vector &out, const Vector &from);
     /* (the function's target's) */
     codegen::gen::LaneOperations &operations();
     codegen::gen::X64LaneOperations x64_operations() const;
     bool refuse(Expression e, const char *what);
     Value lane_value(Expression lane, const Vector &out);
+    /* an elementwise builtin of `given`, objects of `kind`, made at `at`;
+       false: it is not lowered */
+    bool words_elementwise(VectorOperator which, WideKind kind, Value at,
+                           CheckedSpan<const Value> given);
+    bool integer_elementwise(VectorOperator which, WideKind kind, Value at,
+                             Value x, Value y);
+    bool long_double_elementwise(VectorOperator which, WideKind kind, Value at,
+                                 CheckedSpan<const Value> given);
+    bool words_reduction(Expression e, const Vector &x, Value at);
     Value float_lanes(Expression e, const Vector &shape);
     Value float_lane(Value slot, uint32_t i);
     bool half_binary(Expression e, const Vector &out);
@@ -120,7 +141,7 @@ class VectorLowering
     bool words_unary(Expression e, const Vector &out, const Vector &x);
     bool words_binary(Expression e, const Vector &out, const Vector &x,
                       const Vector &y);
-    bool words_convert(const Vector &out, const Vector &from, Expression e);
+    void words_convert(const Vector &out, const Vector &from);
     bool list(Expression e, const Vector &out);
     bool splat(Expression e, const Vector &out);
     bool convert(const Vector &out, const Vector &from, Expression e);
@@ -151,7 +172,7 @@ class VectorLowering
     Value math_call(VectorOperator op, Scalar s, Value x, Value y);
     Optional<Value> elementwise(Expression e, Scalar s, Value x, Value y,
                                 Value z, uint32_t count);
-    Value saturated(bool subtract, Scalar s, Value x, Value y);
+    Value saturated(Expression e, Scalar s, Value x, Value y);
     Value funnel(bool right, Scalar s, Value x, Value y, Value z);
     Value word(uint64_t value);
     Value op(Binary o, Value x, Value y);

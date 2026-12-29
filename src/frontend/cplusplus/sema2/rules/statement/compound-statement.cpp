@@ -53,10 +53,13 @@ StatementRules::compound_statement(syntax::CompoundStatement written,
         return context.not_yet(kept, "stmt.block",
                                "statements the parser kept as tokens");
     }
+    DeprecatedUses at_once(context, false);
     BlockScope block(context);
     context.restrict_entry(entry);
     ScratchFrame<sema2::Statement> statements(context.scratch);
-    uint32_t operators = context.binary_count();
+    uint32_t unused = context.unused_values.size();
+    uint32_t locals = context.local_variables.size();
+    uint32_t errors = context.errors();
     Failures failed;
     Optional<sema2::Statement> previous;
     Optional<ExpressionStatement> last;
@@ -114,6 +117,10 @@ StatementRules::compound_statement(syntax::CompoundStatement written,
     bool of_function =
         context.scope().enclosing()->kind() == ScopeKind::FunctionParameters;
     if (of_function)
+        unused_values(unused);
+    if (of_function)
+        unused_variables(locals, errors);
+    if (of_function)
         (void)ConstantExpressionRules(context).check_addressed(
             context.enclosing_function());
     if (failed) {
@@ -134,16 +141,14 @@ StatementRules::compound_statement(syntax::CompoundStatement written,
             (void)fallthrough_not_last(*previous);
         return failed.failed();
     }
-    if (context.binary_count() != operators)
-        unused_values(statements);
     if (last) {
         auto analysed = value_statement(*last);
         if (!analysed)
             return analysed.failure();
         statements.append(*analysed);
     }
-    Statement compound =
-        new (context) CompoundNode(context.location(written), statements);
+    Statement compound = new (context) CompoundNode(
+        context.location(written), statements, context.last_token(written));
     if (Checked checked = fallthrough_precedes_label(compound, false); !checked)
         return checked.failure();
     /* (the function's body, directly in its parameters' scope) */

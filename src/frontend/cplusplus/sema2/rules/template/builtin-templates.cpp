@@ -24,6 +24,19 @@ extern "C++" {
 namespace cplusplus::sema2
 {
 
+/* the arguments give no type because of `cause`: the error, kept for the
+   substitution that answers for a trapped one */
+static Failed inapplicable(Context &context, Location at,
+                           Invalidity::Cause cause)
+{
+    context.invalidity = Invalidity{.cause = cause};
+    Failed failed = invalid_type(context, at, "ext:clang_builtin_templates",
+                                 "invalid template arguments");
+    if (context.is_trapping())
+        context.invalidity = Invalidity{.cause = cause};
+    return failed;
+}
+
 Analysed<Type>
 TemplateRules::builtin_template_type(BuiltinTemplate which, Template of,
                                      ScratchFrame<TemplateArgument> &given,
@@ -69,9 +82,8 @@ TemplateRules::builtin_template_type(BuiltinTemplate which, Template of,
         if (!index)
             return index.failure();
         if (*index >= given.size() - 1)
-            return context.ill_formed(at, "temp.arg",
-                                      "a pack element of an index out of "
-                                      "range");
+            return inapplicable(context, at,
+                                Invalidity::Cause::BuiltinPackIndex);
         TemplateArgument element = given[static_cast<uint32_t>(*index) + 1];
         if (element.kind != TemplateArgumentKind::Type)
             return context.ill_formed(at, "temp.arg.type",
@@ -98,6 +110,8 @@ TemplateRules::builtin_template_type(BuiltinTemplate which, Template of,
     auto count = builtin_count(element, given[2], at);
     if (!count)
         return count.failure();
+    if (static_cast<int64_t>(*count) < 0)
+        return inapplicable(context, at, Invalidity::Cause::NegativeLength);
     /* (clang's limit of an expansion) */
     if (*count > 1u << 20)
         return context.not_yet(at, "temp.names",
@@ -308,9 +322,6 @@ TemplateRules::builtin_count(Type type, TemplateArgument argument, Location at)
                                   "template argument for non-type template "
                                   "parameter must be an expression");
     uint64_t value = context.value_of(argument).low;
-    if (static_cast<int64_t>(value) < 0)
-        return context.ill_formed(at, "temp.arg.nontype",
-                                  "a negative length or index");
     return value;
 }
 

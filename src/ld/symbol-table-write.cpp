@@ -168,6 +168,9 @@ void symbol_table_build(ld::Context *ctx)
     }
     /* local indices */
     uint64_t idx = 1, str = 1;
+    /* --emit-relocs: the output sections' symbols, each at its section's index */
+    if (ctx->options.emit_relocations)
+        idx += ctx->layout.output_sections.size();
     auto *hnext = static_cast<uint32_t *>(
         ld::region_alloc((ctx->inputs.objects.size() + 1) * sizeof(uint32_t)));
     for (uint32_t i = 0; i < ctx->inputs.objects.size(); i++) {
@@ -236,6 +239,9 @@ void symbol_table_build(ld::Context *ctx)
                         .index = (uint32_t)(idx++), .string_offset = so);
     }
     ctx->symbol_table.symbol_count = idx;
+    for (const auto &global : common::vspan(ctx->symbol_table.globals,
+                                            ctx->symbol_table.global_count))
+        ctx->symbols.globals[global.global_symbol].output_index = global.index;
     uint64_t tstr = gstr;
     for (const auto &thunk : ctx->relocations.thunks)
         tstr += strlen(thunk.name) + 1 + 3;
@@ -266,6 +272,8 @@ void symbol_table_fill(ld::Context *ctx)
                 ctx, ctx->output.strtab_section)]
             .offset +
         ctx->inputs.sections[ctx->output.strtab_section].offset;
+    if (ctx->options.emit_relocations)
+        ld::section_symbols_write(ctx);
     uint64_t so = ctx->symbol_table.first_thunk_string;
     for (uint32_t t = 0; t < ctx->relocations.thunks.size(); t++) {
         ld::A64LdThunk *th = &ctx->relocations.thunks[t];

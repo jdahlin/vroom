@@ -222,8 +222,12 @@ TemplateRules::parameter_type(Template of, uint32_t i,
     Diagnostics::Trap trap(context);
     Checked allowed = structural(**made, at);
     if (!allowed && allowed.failure().why == Failure::Diagnosed &&
-        trap.sprung())
+        trap.sprung()) {
+        context.invalidity =
+            Invalidity{.cause = Invalidity::Cause::NotStructural,
+                       .type = (**made).stored()};
         return Optional<Type>();
+    }
     if (!allowed)
         return allowed.failure();
     return made;
@@ -757,9 +761,10 @@ Checked TemplateArgumentRules::braced_template_argument(
     if (!type)
         return type.failure();
     if (!*type)
-        return context.ill_formed(argument, "temp.arg.nontype",
-                                  "a non-type template parameter's type "
-                                  "invalid with the arguments before it");
+        return invalid_type(context, context.location(argument),
+                            "temp.arg.nontype",
+                            "a non-type template parameter's type "
+                            "invalid with the arguments before it");
     Type to = **type;
     InitializationRules initialization(
         context,
@@ -889,9 +894,11 @@ Checked TemplateArgumentRules::template_argument(
         BoundsCollector bounds(context);
         if (member)
             type = *member;
-        else if (argument.is_token())
+        else if (argument.is_token()) {
+            Restore<Optional<Location>> whole(context.within.type_argument,
+                                              context.location(argument));
             type = rules.simple_type_specifier(argument);
-        else
+        } else
             type = rules.type_id(argument);
         if (!type)
             return type.failure();
@@ -932,9 +939,10 @@ Checked TemplateArgumentRules::template_argument(
         if (!type)
             return type.failure();
         if (!*type)
-            return context.ill_formed(argument, "temp.arg.nontype",
-                                      "a non-type template parameter's type "
-                                      "invalid with the arguments before it");
+            return invalid_type(context, context.location(argument),
+                                "temp.arg.nontype",
+                                "a non-type template parameter's type "
+                                "invalid with the arguments before it");
         auto made = templates.non_type_argument(**type, *value, where);
         if (!made)
             return made.failure();
@@ -1064,6 +1072,7 @@ Substituted<Type> TemplateRules::aliased_type(
         return Optional<Type>();
     Substitution substitution(context, at, of.depth(), arguments);
     substitution.empty_arrays = !context.is_trapping();
+    substitution.alias_place = Declaration(of).where();
     (void)enclose(of, substitution);
     if (of_class)
         substitution.enclosing(static_cast<uint16_t>(of.depth() - 1),
@@ -1245,6 +1254,10 @@ Analysed<Type> TemplateArgumentRules::template_id_type(
             return context.not_yet(written, "temp.alias",
                                    "an alias template's argument of a "
                                    "typedef-name of another alignment");
+        if (Checked usable =
+                available(context, context.location(written), *pattern);
+            !usable)
+            return usable.failure();
         AliasAlignment named;
         auto aliased = TemplateRules(context).aliased_type(
             of, analysed.span(), context.location(written), named);
@@ -1254,9 +1267,12 @@ Analysed<Type> TemplateArgumentRules::template_id_type(
             return aliased.failure();
         /* (clang's place: the type-id that is invalid) */
         if (!*aliased) {
-            Failed failed = context.ill_formed(
-                Declaration(of).where(), "temp.alias",
-                "'{}' invalid with these template arguments", of.name());
+            DiagnosticText otherwise;
+            context.format(otherwise,
+                           "'{}' invalid with these template arguments",
+                           of.name());
+            Failed failed = invalid_type(context, Declaration(of).where(),
+                                         "temp.alias", otherwise.text());
             context.note(context.location(written),
                          "in instantiation of template type alias '{}' "
                          "requested here",
@@ -1291,12 +1307,21 @@ Analysed<Type> TemplateArgumentRules::template_id_type(
             return checked.failure();
         return Specializations(context).written(of, analysed.span());
     }
-    if (TemplateRules(context).is_dependent(of, analysed))
-        return TemplateRules(context).dependent_class(of, analysed.span());
+    uint16_t left_out = defaulted_arguments(of, items);
+    if (TemplateRules(context).is_dependent(of, analysed)) {
+        Type named =
+            TemplateRules(context).dependent_class(of, analysed.span());
+        Specializations(context).left_out(named, left_out);
+        return named;
+    }
     auto made = TemplateRules(context).class_specialization(
         of, analysed.span(), context.location(written));
     if (!made)
         return made.failure();
+    if (Checked usable = available(context, context.location(written), *made);
+        !usable)
+        return usable.failure();
+    Specializations(context).left_out(Type::of_class(*made), left_out);
     return Type::of_class(*made);
 }
 

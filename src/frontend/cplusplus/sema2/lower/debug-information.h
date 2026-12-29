@@ -60,6 +60,7 @@ class DebugInformation
     struct RecordedClass {
         RecordedType type = 0;
         bool completed = false;
+        bool awaited = false;
     };
     void event(uint32_t kind, uint32_t payload);
     /* the variable's symbol: its name, its type and what it refers to */
@@ -79,25 +80,42 @@ class DebugInformation
         int32_t bit_width = -1;
     };
 
+    /* what is said of a class: all, after the one being described, or its
+       name alone, unless another says more */
+    enum class Described : uint8_t { Now, Later, Named };
+
     /* a class or enumeration, of the name it has in its namespace */
     void append_member_name(DiagnosticText &out, Declaration entity) const;
     void append_name(DiagnosticText &out, Declaration entity) const;
     void append_namespaces(DiagnosticText &out, Declaration entity) const;
 
+    void append_arguments(DiagnosticText &out, Specialization of) const;
+
     /* `type`, every class it names completed */
     RecordedType recorded(Type type);
     void complete_named();
-    /* `behind`: behind a pointer, where a class is named and completed
-       later: it may have the one being completed as a member */
-    RecordedType type_of(Type type, bool behind);
-    RecordedType unqualified_type(Type type, bool behind);
+    /* (behind a pointer a class is described later: it may have the one
+       being completed as a member) */
+    RecordedType type_of(Type type, Described how);
+    RecordedType unqualified_type(Type type, Described how);
     RecordedType fundamental(FundamentalType which);
     RecordedType bytes(uint64_t count);
-    RecordedType class_type(Class c, bool behind);
+    RecordedType character(uint32_t which, std::string_view name,
+                           FundamentalType type);
+    RecordedType represented(FundamentalType which);
+    RecordedType class_type(Class c, Described how);
     RecordedType enumeration_type(Enumeration e);
     /* `object`: the type of `this`, a member function's first parameter */
     RecordedType function_type(FunctionType function,
-                               Optional<RecordedType> object);
+                               Optional<RecordedType> object, Described how);
+    uint32_t string(const DiagnosticText &text);
+    uint32_t string(Name name);
+    void template_arguments(OwnedArray<cc::AstDebugChild> &out,
+                            Specialization s);
+    void template_argument(OwnedArray<cc::AstDebugChild> &out, Specialization s,
+                           uint32_t i, uint32_t name);
+    void describe_children(Class c, RecordedType made, bool whole);
+    cc::AstDebugChild static_member(Variable v);
     RecordedType member_function_pointer();
     void complete(Class c);
     Member data_member(DataMember member, Name name);
@@ -115,6 +133,7 @@ class DebugInformation
     Table<DeclarationIndex, RecordedType> enumerations;
     OwnedArray<Class> named_only{};
     RecordedType pair_of_words = 0;
+    std::array<RecordedType, 4> characters{};
 
     /* of the function being built */
     Optional<Symbol> building;

@@ -44,20 +44,21 @@ inline constexpr auto alternate_keywords = std::to_array<AlternateKeyword>({
     {.keyword = StandardKeyword::Char16T, .spelling = "__char16_t", .from = Extension::ClangCharTypeKeywords},
     {.keyword = StandardKeyword::Char32T, .spelling = "__char32_t", .from = Extension::ClangCharTypeKeywords},
 
-    /* [ext:microsoft_type_keywords] the fixed-width types and __nullptr */
+    /* [ext:microsoft_type_keywords] the fixed-width types */
     {.keyword = StandardKeyword::Char, .spelling = "__int8", .from = Extension::MicrosoftTypeKeywords},
     {.keyword = StandardKeyword::Short, .spelling = "__int16", .from = Extension::MicrosoftTypeKeywords},
     {.keyword = StandardKeyword::Int, .spelling = "__int32", .from = Extension::MicrosoftTypeKeywords},
     {.keyword = StandardKeyword::Char, .spelling = "_int8", .from = Extension::MicrosoftTypeKeywords},
     {.keyword = StandardKeyword::Short, .spelling = "_int16", .from = Extension::MicrosoftTypeKeywords},
     {.keyword = StandardKeyword::Int, .spelling = "_int32", .from = Extension::MicrosoftTypeKeywords},
-    {.keyword = StandardKeyword::Nullptr, .spelling = "__nullptr", .from = Extension::MicrosoftTypeKeywords},
     /* (inline; its always_inline is a hint) */
     {.keyword = StandardKeyword::Inline, .spelling = "__forceinline", .from = Extension::MicrosoftTypeKeywords},
     /* [ext:clang_c11_keywords] */
     {.keyword = StandardKeyword::StaticAssert, .spelling = "_Static_assert", .from = Extension::ClangC11Keywords},
     {.keyword = StandardKeyword::Alignas, .spelling = "_Alignas", .from = Extension::ClangC11Keywords},
     {.keyword = StandardKeyword::Alignof, .spelling = "_Alignof", .from = Extension::ClangC11Keywords},
+    /* [ext:clang_nullptr] */
+    {.keyword = StandardKeyword::Nullptr, .spelling = "__nullptr", .from = Extension::ClangNullptr},
     /* [ext:clang_decltype] */
     {.keyword = StandardKeyword::Decltype, .spelling = "__decltype", .from = Extension::ClangDecltype},
     /* [ext:gnu_auto_type] */

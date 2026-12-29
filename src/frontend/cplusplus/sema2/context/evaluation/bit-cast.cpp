@@ -96,7 +96,7 @@ bool Evaluator::castable(Expression at, Type type, bool from)
 static uint32_t place_size(const Context &context, const ValuePlace &place)
 {
     if (place.kind == ValuePlace::Kind::BitField)
-        return (place.member->bit_shift() + place.member->bit_width() + 7) / 8;
+        return bit_field_bytes(*place.member);
     return static_cast<uint32_t>(context.layout(place.type)->size *
                                  place.count);
 }
@@ -118,11 +118,7 @@ static uint8_t value_bits(const Context &context, const ValuePlace &place,
         return 0;
     if (place.kind != ValuePlace::Kind::BitField)
         return 0xff;
-    uint32_t first = place.member->bit_shift();
-    uint64_t bits = (uint64_t{2} << (place.member->bit_width() - 1)) - 1;
-    if (i * 8 >= first)
-        return static_cast<uint8_t>(bits >> (i * 8 - first));
-    return static_cast<uint8_t>(bits << first >> (i * 8));
+    return bit_field_mask(*place.member, i);
 }
 
 /* [bit.cast]/2: whether an indeterminate value may be produced of the type,

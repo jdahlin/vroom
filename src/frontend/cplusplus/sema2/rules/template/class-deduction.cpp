@@ -574,8 +574,9 @@ Checked ClassDeduction::constructor_guide(Template of, Type written,
     /* (a member template's, of a specialization whose arguments make a
        parameter's type invalid) */
     if (!*list && !substitution.names_member) {
-        Failed failed = context.ill_formed(
-            at, "temp.inst", "a type invalid with the template's arguments");
+        Failed failed =
+            invalid_type(context, at, "temp.inst",
+                         "a type invalid with the template's arguments");
         return failed;
     }
     if (substitution.names_member)

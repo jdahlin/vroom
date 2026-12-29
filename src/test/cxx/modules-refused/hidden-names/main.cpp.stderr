@@ -4,10 +4,10 @@ main.cpp:4:9: error: use of undeclared identifier 'module_only' [basic.lookup.un
 main.cpp:5:9: error: use of undeclared identifier 'internal' [basic.lookup.unqual]
     5 | int c = internal();
       |         ^
-main.cpp:7:1: error: a type-name that names nothing declared [basic.lookup.unqual]
+main.cpp:7:1: error: unknown type name 'Hidden' [basic.lookup.unqual]
     7 | Hidden e;
       | ^
-main.cpp:8:1: error: a type-name that names nothing declared [basic.lookup.unqual]
+main.cpp:8:1: error: unknown type name 'Global' [basic.lookup.unqual]
     8 | Global f;
       | ^
 main.cpp:9:9: error: use of undeclared identifier 'global_function' [basic.lookup.unqual]

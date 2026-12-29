@@ -267,6 +267,17 @@ void symver_finish(as::Context *a)
                                             obj::EsymNosymtab);
             continue;
         }
+        /* (written again: glibc-style macros name the default version beside
+           each older one, as LLVM's OpenMP runtime does) */
+        bool again = false;
+        for (const auto &earlier : a->symvers) {
+            if (&earlier == &symver)
+                break;
+            again = again || (earlier.orig == yo && earlier.ver == yv &&
+                              earlier.rm == symver.rm);
+        }
+        if (again)
+            continue;
         int def = (s->flags & obj::EsymDefined) != 0,
             rm = static_cast<int>(symver.rm);
         const char *at =

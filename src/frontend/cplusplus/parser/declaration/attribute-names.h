@@ -104,7 +104,7 @@ static bool one_of(const char *name, size_t length,
 }
 
 /* the thread-safety attributes (libc++'s _LIBCPP_CAPABILITY, ...):
-   checked only under -Wthread-safety, which vcc does not do */
+   checked only under -Wthread-safety (sema2/rules/statement/thread-safety.cpp) */
 inline constexpr const char *thread_safety[] = {"capability",
                                                 "lockable",
                                                 "scoped_lockable",

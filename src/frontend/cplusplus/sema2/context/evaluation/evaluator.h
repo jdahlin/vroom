@@ -107,6 +107,9 @@ enum class Violation : uint8_t {
     CopyRemainder,
     CopyRange,
     CopyOverlap,
+    /* ... __builtin_assume_aligned: `at`, whose object is aligned to `low`
+       bytes, less than the `high` asserted */
+    AlignmentLess,
 };
 
 /* what is done with an object that does not allow it */
@@ -131,7 +134,8 @@ struct EvaluationResult {
        OperationValue: every evaluation's rules hold two of these results,
        on the stack of each level of an instantiation) */
     OperationFault fault{};
-    common::Int128 exact = 0;
+    ConstantValue exact{};
+    FundamentalType exact_type = FundamentalType::Int128;
     /* an EnumerationRange's values */
     uint64_t low = 0, high = 0;
     /* the types a memory function's violation is about */
@@ -491,7 +495,7 @@ class Evaluator
        applied on an object under construction", [class.dtor]/5: nor "under
        destruction" */
     bool under_construction(ConstantAddress at, Class c) const;
-    bool in_const_part(ConstantAddress at, Type root) const;
+    bool in_const_part(ConstantAddress at, Type root, Type made) const;
     /* `to` may be modified (/5.16), by `at` */
     bool modifiable(Expression at, ConstantAddress to, uint32_t size = 1);
     /* [bit.cast]: the object at `place` given __builtin_bit_cast's value */
@@ -628,6 +632,8 @@ class Evaluator
     Evaluated vector_scalar(Expression e);
     Optional<uint64_t> elementwise(VectorOperator op, Type element, uint64_t x,
                                    uint64_t y, uint64_t z) const;
+    Evaluated elementwise_wide(Expression at, Type type, ConstantValue left,
+                               ConstantValue right);
     Evaluated elementwise(Expression at, Type element, uint64_t x, uint64_t y,
                           uint64_t z);
     Evaluated assign_vector(Expression e);
@@ -691,6 +697,8 @@ class Evaluator
     arithmetic_builtin(Expression call, BuiltinId id,
                        CheckedSpan<const common::UInt128> operands,
                        CheckedSpan<const common::UInt128> floats) const;
+    /* ... of a _BitInt wider than 128 bits */
+    Evaluated big_arithmetic(Expression call, BuiltinId id);
     Evaluated signed_magnitude(Expression call, BuiltinId id);
     /* a call of `f` for the object `object`, with the arguments of
        `call` when it has them; `bound`: the parameters made already */
@@ -698,7 +706,7 @@ class Evaluator
                      ConstantAddress into, bool arguments,
                      Optional<uint32_t> bound = {});
     bool bind_parameters(Expression call, Function f);
-    bool bind_parameter(Expression call, Function f, Type type,
+    bool bind_parameter(Expression call, const Parameter &parameter,
                         Expression argument);
     Optional<Function> member_pointer_callee(Expression call,
                                              ConstantAddress &object);

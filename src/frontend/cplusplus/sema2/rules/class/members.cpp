@@ -102,6 +102,7 @@ void MemberRules::member_specification(syntax::MemberSpecification written,
             context.lose_member(defined);
             continue;
         }
+        DeprecatedUses uses(context);
         MemberDeclaration(e).visit(Overloaded{
             [&](MemberDeclaration d) {
                 /* (the parser's error: the class is analysed without it) */
@@ -443,6 +444,9 @@ void MemberRules::data_member_declarator(
         member_declared->add_symbol_attributes(context, asked);
     } else if (member_declared && asked.asks(SymbolRequest::Unavailable)) {
         member_declared->add_symbol_attributes(context, asked);
+    } else if (member_declared) {
+        member_declared->add_symbol_attributes(
+            context, {.locks = asked.locks, .advice = asked.advice});
     }
     if (member_declared && overlapping)
         member_declared->mark_overlapping(context);
@@ -764,10 +768,6 @@ Checked BitFieldRules::check_bit_field(Location at, Name name, Type type,
                                   "the size of its type ({} bits)",
                                   name, *width, common::Int128{bits});
     }
-    /* (a value's bits are counted in a byte: of a _BitInt alone more) */
-    if (std::min(asked, bits) > UINT8_MAX)
-        return context.not_yet(at, "class.bit",
-                               "a bit-field of more than 255 bits of value");
     return done;
 }
 
@@ -1458,7 +1458,9 @@ Analysed<DataMember> MemberRules::data_member(SyntaxElement id, Type type,
     /* [class.mem]/5: "A member shall not be declared twice in the
        member-specification" */
     if (auto earlier = context.scope().find(name);
-        earlier && !earlier->as_class() && !earlier->as_enumeration())
+        earlier && !earlier->as_class() && !earlier->as_enumeration() &&
+        !NameLookup::placeholder_again(context, name, context.location(id),
+                                       *earlier))
         return context.ill_formed(id, "class.mem", "a member declared twice");
     return context.declare_data_member(context.location(id), name, type,
                                        mutable_);

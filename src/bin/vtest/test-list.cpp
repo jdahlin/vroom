@@ -56,13 +56,14 @@ struct Preset {
     const char *exclude; /* null: none */
     int jobs;
 };
-constexpr const char *vcc_exclude =
-    "^(arm64|generic|asan|tsan|musl|macos|msvc|gcc|packages)$";
-constexpr std::array<Preset, 18> presets = {{
+constexpr const char *vcc_exclude = "^(arm64|generic|asan|tsan|musl|macos|msvc|"
+                                    "gcc|packages|nightly|"
+                                    "nightly-wasm)$";
+constexpr std::array<Preset, 20> presets = {{
     {.name = "vcc", .include = nullptr, .exclude = vcc_exclude, .jobs = 4},
     {.name = "windows",
      .include = nullptr,
-     .exclude = "^(asan|tsan|musl|macos|msvc)$",
+     .exclude = "^(asan|tsan|musl|macos|msvc|nightly|nightly-wasm)$",
      .jobs = 4},
     {.name = "x86", .include = "x86", .exclude = vcc_exclude, .jobs = 4},
     {.name = "vtest", .include = "vtest", .exclude = vcc_exclude, .jobs = 4},
@@ -89,6 +90,11 @@ constexpr std::array<Preset, 18> presets = {{
      .exclude = nullptr,
      .jobs = 4},
     {.name = "gcc", .include = "^gcc$", .exclude = nullptr, .jobs = 1},
+    {.name = "nightly", .include = "^nightly$", .exclude = nullptr, .jobs = 1},
+    {.name = "nightly-wasm",
+     .include = "^nightly-wasm$",
+     .exclude = nullptr,
+     .jobs = 1},
 }};
 
 struct Filters {

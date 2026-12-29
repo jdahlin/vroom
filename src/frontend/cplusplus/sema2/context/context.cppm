@@ -21,6 +21,7 @@ import :syntax;
 
 extern "C++" {
 #include "analysed.h"
+#include "big-integer.h"
 #include "block-entities.h"
 #include "case-match.h"
 #include "class-layout.h"

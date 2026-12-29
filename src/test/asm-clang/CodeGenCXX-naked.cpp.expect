@@ -1,4 +1,3 @@
 clang: accept
-vcc: reject
-verdict: we-reject
-error: vcc does not analyse the attribute 'naked' yet [dcl.attr.grammar]
+vcc: accept
+verdict: agree

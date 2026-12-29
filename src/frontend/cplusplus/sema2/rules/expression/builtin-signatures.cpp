@@ -182,7 +182,12 @@ Analysed<Type> BuiltinSignatures::bit_function()
     if (builtin.id == BuiltinId::Bswapg && of->is_integral() &&
         is_bit_int(of->fundamental_type())) {
         uint32_t width = context.width(of->representation());
-        if (width != 1 && width != 8 && width % 16)
+        bool swaps = width == 1 || width == 8 || width % 16 == 0;
+        /* (clang does not ask of a template's: said unless an error, a
+           failed static assertion before it, has been) */
+        if (!swaps && context.instantiation_depth && context.errors())
+            return Failed{Failure::Diagnosed};
+        if (!swaps)
             return context.ill_formed(
                 place, "ext:clang_bit_int",
                 "_BitInt type '{}' ({} bits) must be a multiple of 16 bits "
@@ -368,6 +373,14 @@ Analysed<Type> BuiltinSignatures::object_pointer()
     auto object = pointee(0, wanted);
     if (!object)
         return object.failure();
+    if (builtin.id == BuiltinId::Launder && object->is_void())
+        return context.ill_formed(place, "ptr.launder",
+                                  "void pointer argument to "
+                                  "'__builtin_launder' is not allowed");
+    if (builtin.id == BuiltinId::Launder && object->as_function_type())
+        return context.ill_formed(place, "ptr.launder",
+                                  "function pointer argument to "
+                                  "'__builtin_launder' is not allowed");
     if (object->is_void() || object->as_function_type())
         return wrong(0, wanted);
     /* [ptr.launder]/2: "T is neither a function type nor cv void", and

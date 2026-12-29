@@ -43,6 +43,10 @@ static Analysed<Namespace> namespace_name(Context &context,
     if (found->empty())
         return context.ill_formed(identifier, "namespace.udir",
                                   "expected namespace name");
+    if (Checked usable =
+            available(context, context.location(identifier), *found->first());
+        !usable)
+        return usable.failure();
     return *found->first()->as_namespace();
 }
 

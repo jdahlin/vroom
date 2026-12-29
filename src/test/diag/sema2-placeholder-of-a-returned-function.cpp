@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [dcl.fct]/18: auto invents a template parameter in the parameters of the
    function alone, not in those of the function type it returns */
 void (*f(auto x))(auto y) { return nullptr; }

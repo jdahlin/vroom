@@ -177,6 +177,11 @@ inline bool Scope::is_template_parameters() const
     return kind() == ScopeKind::TemplateParameters;
 }
 
+inline bool Scope::renames_parameters() const
+{
+    return home->scopes[slot].renames_parameters;
+}
+
 inline ScopeKind Scope::kind() const
 {
     return home->scopes[slot].kind;

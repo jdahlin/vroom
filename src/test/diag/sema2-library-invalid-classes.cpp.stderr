@@ -1,0 +1,279 @@
+sema2-library-invalid-classes.cpp:6:55: error: static assertion failed due to requirement 'ok<int>': bad E [dcl.pre]
+    6 | template <class T, class E> struct ex { static_assert(ok<E>, "bad E"); explicit ex(tag, T &); ex(sp &); ex(int); };
+      |                                                       ^
+    7 | template <class T, class G> auto tr(bool b, T &t) { if (b) return ex<T, G>(tag(), t); if (!b) return ex<T, G>(tag{}, t); return ex<T, G>(1); }
+      |                                                                   - in instantiation of template class 'm10::ex<int, int>' requested here
+sema2-library-invalid-classes.cpp:7:67: note: in instantiation of template class 'm10::ex<int, int>' requested here
+sema2-library-invalid-classes.cpp:7:129: error: no matching conversion for functional-style cast from 'int' to 'ex<int, int>' [expr.static.cast]
+    7 | template <class T, class G> auto tr(bool b, T &t) { if (b) return ex<T, G>(tag(), t); if (!b) return ex<T, G>(tag{}, t); return ex<T, G>(1); }
+      |                                                                                                                                 ^
+  ...
+   11 | void g() { int i = 0; sp s; tr<int, int>(true, i); f<sp, long>(s); f<sp, long>(s, 1); f<sp, long>(s); br<sp, long>(s); loc<sp, long>(s); }
+      |                             - in instantiation of function template specialization 'm10::tr<int, int>' requested here
+sema2-library-invalid-classes.cpp:11:29: note: in instantiation of function template specialization 'm10::tr<int, int>' requested here
+sema2-library-invalid-classes.cpp:6:55: error: static assertion failed due to requirement 'ok<long>': bad E [dcl.pre]
+    6 | template <class T, class E> struct ex { static_assert(ok<E>, "bad E"); explicit ex(tag, T &); ex(sp &); ex(int); };
+      |                                                       ^
+    7 | template <class T, class G> auto tr(bool b, T &t) { if (b) return ex<T, G>(tag(), t); if (!b) return ex<T, G>(tag{}, t); return ex<T, G>(1); }
+    8 | template <class S, class G, class... A> auto f(S &s, A &&...a) { using P = G; return ex<S, P>(s, static_cast<A &&>(a)...); }
+      |                                                                                      - in instantiation of template class 'm10::ex<m10::sp, long>' requested here
+  ...
+   11 | void g() { int i = 0; sp s; tr<int, int>(true, i); f<sp, long>(s); f<sp, long>(s, 1); f<sp, long>(s); br<sp, long>(s); loc<sp, long>(s); }
+      |                                                    -               -                                  - in instantiation of function template specialization 'm10::br<m10::sp, long>' requested here
+      |                                                    |               |
+      |                                                    |               in instantiation of function template specialization 'm10::f<m10::sp, long, int>' requested here
+      |                                                    |
+      |                                                    in instantiation of function template specialization 'm10::f<m10::sp, long>' requested here
+sema2-library-invalid-classes.cpp:8:86: note: in instantiation of template class 'm10::ex<m10::sp, long>' requested here
+sema2-library-invalid-classes.cpp:11:52: note: in instantiation of function template specialization 'm10::f<m10::sp, long>' requested here
+sema2-library-invalid-classes.cpp:11:68: note: in instantiation of function template specialization 'm10::f<m10::sp, long, int>' requested here
+sema2-library-invalid-classes.cpp:11:103: note: in instantiation of function template specialization 'm10::br<m10::sp, long>' requested here
+sema2-library-invalid-classes.cpp:6:55: error: static assertion failed due to requirement 'ok<char>': bad E [dcl.pre]
+    6 | template <class T, class E> struct ex { static_assert(ok<E>, "bad E"); explicit ex(tag, T &); ex(sp &); ex(int); };
+      |                                                       ^
+sema2-library-invalid-classes.cpp:12:15: note: in instantiation of template class 'm10::ex<int, char>' requested here
+   12 | ex<int, char> v1(3); ex<int, char> v2(3); ex<int, char> v3; void h(ex<int, char>); void k() { h(4); (void)ex<int, char>(5); (void)static_cast<ex<int, char>>(5); }
+      |               ^
+sema2-library-invalid-classes.cpp:12:95: error: no matching function for call to 'h' [over.match.viable]
+   12 | ex<int, char> v1(3); ex<int, char> v2(3); ex<int, char> v3; void h(ex<int, char>); void k() { h(4); (void)ex<int, char>(5); (void)static_cast<ex<int, char>>(5); }
+      |                                                                                               ^
+sema2-library-invalid-classes.cpp:12:107: error: no matching conversion for functional-style cast from 'int' to 'ex<int, char>' [expr.static.cast]
+   12 | ex<int, char> v1(3); ex<int, char> v2(3); ex<int, char> v3; void h(ex<int, char>); void k() { h(4); (void)ex<int, char>(5); (void)static_cast<ex<int, char>>(5); }
+      |                                                                                                           ^
+sema2-library-invalid-classes.cpp:12:131: error: no matching conversion for static_cast from 'int' to 'm10::ex<int, char>' [expr.static.cast]
+   12 | ex<int, char> v1(3); ex<int, char> v2(3); ex<int, char> v3; void h(ex<int, char>); void k() { h(4); (void)ex<int, char>(5); (void)static_cast<ex<int, char>>(5); }
+      |                                                                                                                                   ^
+sema2-library-invalid-classes.cpp:20:1: error: static assertion failed due to requirement 'ok<int &>': result [dcl.pre]
+   20 | X(a, , , ok<E>, ex();)
+      | ^
+sema2-library-invalid-classes.cpp:20:10: error: static assertion failed due to requirement 'ok<int &>': bad [dcl.pre]
+   20 | X(a, , , ok<E>, ex();)
+      | -        ^
+      | |
+      | in instantiation of template class 'm12::a::ex<int, int &>' requested here
+      | |
+      | in instantiation of function template specialization 'm12::a::o<int>::tr<int &(&)(int &)>' requested here
+sema2-library-invalid-classes.cpp:20:1: note: in instantiation of template class 'm12::a::ex<int, int &>' requested here
+sema2-library-invalid-classes.cpp:20:1: note: in instantiation of function template specialization 'm12::a::o<int>::tr<int &(&)(int &)>' requested here
+sema2-library-invalid-classes.cpp:20:1: error: static assertion failed due to requirement 'ok<m12::un>': result [dcl.pre]
+   20 | X(a, , , ok<E>, ex();)
+      | ^
+sema2-library-invalid-classes.cpp:20:10: error: static assertion failed due to requirement 'ok<m12::un>': bad [dcl.pre]
+   20 | X(a, , , ok<E>, ex();)
+      | -        ^
+      | |
+      | in instantiation of template class 'm12::a::ex<int, m12::un>' requested here
+      | |
+      | in instantiation of function template specialization 'm12::a::o<int>::tr<m12::un (&)(int &)>' requested here
+sema2-library-invalid-classes.cpp:20:1: note: in instantiation of template class 'm12::a::ex<int, m12::un>' requested here
+sema2-library-invalid-classes.cpp:20:1: note: in instantiation of function template specialization 'm12::a::o<int>::tr<m12::un (&)(int &)>' requested here
+sema2-library-invalid-classes.cpp:21:1: error: static assertion failed due to requirement 'ok<int &>': result [dcl.pre]
+   21 | X(b, : base<T>, , ok<E>, ex();)
+      | ^
+sema2-library-invalid-classes.cpp:21:19: error: static assertion failed due to requirement 'ok<int &>': bad [dcl.pre]
+   21 | X(b, : base<T>, , ok<E>, ex();)
+      | -                 ^
+      | |
+      | in instantiation of template class 'm12::b::ex<int, int &>' requested here
+sema2-library-invalid-classes.cpp:21:1: note: in instantiation of template class 'm12::b::ex<int, int &>' requested here
+sema2-library-invalid-classes.cpp:21:1: error: no matching constructor for initialization of 'ex<int, G>' (aka 'm12::b::ex<int, int &>') [over.match.viable]
+   21 | X(b, : base<T>, , ok<E>, ex();)
+      | ^ in instantiation of function template specialization 'm12::b::o<int>::tr<int &(&)(int &)>' requested here
+sema2-library-invalid-classes.cpp:21:1: note: in instantiation of function template specialization 'm12::b::o<int>::tr<int &(&)(int &)>' requested here
+sema2-library-invalid-classes.cpp:21:1: error: static assertion failed due to requirement 'ok<m12::un>': result [dcl.pre]
+   21 | X(b, : base<T>, , ok<E>, ex();)
+      | ^
+sema2-library-invalid-classes.cpp:21:19: error: static assertion failed due to requirement 'ok<m12::un>': bad [dcl.pre]
+   21 | X(b, : base<T>, , ok<E>, ex();)
+      | -                 ^
+      | |
+      | in instantiation of template class 'm12::b::ex<int, m12::un>' requested here
+sema2-library-invalid-classes.cpp:21:1: note: in instantiation of template class 'm12::b::ex<int, m12::un>' requested here
+sema2-library-invalid-classes.cpp:21:1: error: no matching constructor for initialization of 'ex<int, G>' (aka 'm12::b::ex<int, m12::un>') [over.match.viable]
+   21 | X(b, : base<T>, , ok<E>, ex();)
+      | ^ in instantiation of function template specialization 'm12::b::o<int>::tr<m12::un (&)(int &)>' requested here
+sema2-library-invalid-classes.cpp:21:1: note: in instantiation of function template specialization 'm12::b::o<int>::tr<m12::un (&)(int &)>' requested here
+sema2-library-invalid-classes.cpp:22:1: error: static assertion failed due to requirement 'ok<int &>': result [dcl.pre]
+   22 | X(c, , using t = T;, ok<E>, ex();)
+      | ^
+sema2-library-invalid-classes.cpp:22:22: error: static assertion failed due to requirement 'ok<int &>': bad [dcl.pre]
+   22 | X(c, , using t = T;, ok<E>, ex();)
+      | -                    ^
+      | |
+      | in instantiation of template class 'm12::c::ex<int, int &>' requested here
+      | |
+      | in instantiation of function template specialization 'm12::c::o<int>::tr<int &(&)(int &)>' requested here
+sema2-library-invalid-classes.cpp:22:1: note: in instantiation of template class 'm12::c::ex<int, int &>' requested here
+sema2-library-invalid-classes.cpp:22:1: note: in instantiation of function template specialization 'm12::c::o<int>::tr<int &(&)(int &)>' requested here
+sema2-library-invalid-classes.cpp:22:1: error: static assertion failed due to requirement 'ok<m12::un>': result [dcl.pre]
+   22 | X(c, , using t = T;, ok<E>, ex();)
+      | ^
+sema2-library-invalid-classes.cpp:22:22: error: static assertion failed due to requirement 'ok<m12::un>': bad [dcl.pre]
+   22 | X(c, , using t = T;, ok<E>, ex();)
+      | -                    ^
+      | |
+      | in instantiation of template class 'm12::c::ex<int, m12::un>' requested here
+      | |
+      | in instantiation of function template specialization 'm12::c::o<int>::tr<m12::un (&)(int &)>' requested here
+sema2-library-invalid-classes.cpp:22:1: note: in instantiation of template class 'm12::c::ex<int, m12::un>' requested here
+sema2-library-invalid-classes.cpp:22:1: note: in instantiation of function template specialization 'm12::c::o<int>::tr<m12::un (&)(int &)>' requested here
+sema2-library-invalid-classes.cpp:23:1: error: static assertion failed due to requirement 'ok<int &>': result [dcl.pre]
+   23 | X(d, , int m; , ok<E>, ex();)
+      | ^
+sema2-library-invalid-classes.cpp:23:17: error: static assertion failed due to requirement 'ok<int &>': bad [dcl.pre]
+   23 | X(d, , int m; , ok<E>, ex();)
+      | -               ^
+      | |
+      | in instantiation of template class 'm12::d::ex<int, int &>' requested here
+sema2-library-invalid-classes.cpp:23:1: note: in instantiation of template class 'm12::d::ex<int, int &>' requested here
+sema2-library-invalid-classes.cpp:23:1: error: no matching constructor for initialization of 'ex<int, G>' (aka 'm12::d::ex<int, int &>') [over.match.viable]
+   23 | X(d, , int m; , ok<E>, ex();)
+      | ^ in instantiation of function template specialization 'm12::d::o<int>::tr<int &(&)(int &)>' requested here
+sema2-library-invalid-classes.cpp:23:1: note: in instantiation of function template specialization 'm12::d::o<int>::tr<int &(&)(int &)>' requested here
+sema2-library-invalid-classes.cpp:23:1: error: static assertion failed due to requirement 'ok<m12::un>': result [dcl.pre]
+   23 | X(d, , int m; , ok<E>, ex();)
+      | ^
+sema2-library-invalid-classes.cpp:23:17: error: static assertion failed due to requirement 'ok<m12::un>': bad [dcl.pre]
+   23 | X(d, , int m; , ok<E>, ex();)
+      | -               ^
+      | |
+      | in instantiation of template class 'm12::d::ex<int, m12::un>' requested here
+sema2-library-invalid-classes.cpp:23:1: note: in instantiation of template class 'm12::d::ex<int, m12::un>' requested here
+sema2-library-invalid-classes.cpp:23:1: error: no matching constructor for initialization of 'ex<int, G>' (aka 'm12::d::ex<int, m12::un>') [over.match.viable]
+   23 | X(d, , int m; , ok<E>, ex();)
+      | ^ in instantiation of function template specialization 'm12::d::o<int>::tr<m12::un (&)(int &)>' requested here
+sema2-library-invalid-classes.cpp:23:1: note: in instantiation of function template specialization 'm12::d::o<int>::tr<m12::un (&)(int &)>' requested here
+sema2-library-invalid-classes.cpp:24:1: error: static assertion failed due to requirement 'ok<int &>': result [dcl.pre]
+   24 | X(e, , , ok<E>, )
+      | ^
+sema2-library-invalid-classes.cpp:24:10: error: static assertion failed due to requirement 'ok<int &>': bad [dcl.pre]
+   24 | X(e, , , ok<E>, )
+      | -        ^
+      | |
+      | in instantiation of template class 'm12::e::ex<int, int &>' requested here
+      | |
+      | in instantiation of function template specialization 'm12::e::o<int>::tr<int &(&)(int &)>' requested here
+sema2-library-invalid-classes.cpp:24:1: note: in instantiation of template class 'm12::e::ex<int, int &>' requested here
+sema2-library-invalid-classes.cpp:24:1: note: in instantiation of function template specialization 'm12::e::o<int>::tr<int &(&)(int &)>' requested here
+sema2-library-invalid-classes.cpp:24:1: error: static assertion failed due to requirement 'ok<m12::un>': result [dcl.pre]
+   24 | X(e, , , ok<E>, )
+      | ^
+sema2-library-invalid-classes.cpp:24:10: error: static assertion failed due to requirement 'ok<m12::un>': bad [dcl.pre]
+   24 | X(e, , , ok<E>, )
+      | -        ^
+      | |
+      | in instantiation of template class 'm12::e::ex<int, m12::un>' requested here
+      | |
+      | in instantiation of function template specialization 'm12::e::o<int>::tr<m12::un (&)(int &)>' requested here
+sema2-library-invalid-classes.cpp:24:1: note: in instantiation of template class 'm12::e::ex<int, m12::un>' requested here
+sema2-library-invalid-classes.cpp:24:1: note: in instantiation of function template specialization 'm12::e::o<int>::tr<m12::un (&)(int &)>' requested here
+sema2-library-invalid-classes.cpp:25:1: error: static assertion failed due to requirement 'ok<int &>': result [dcl.pre]
+   25 | X(f, , , ok<E>, ex() noexcept(sizeof(T) > 1) requires (sizeof(T) > 1);)
+      | ^
+sema2-library-invalid-classes.cpp:25:10: error: static assertion failed due to requirement 'ok<int &>': bad [dcl.pre]
+   25 | X(f, , , ok<E>, ex() noexcept(sizeof(T) > 1) requires (sizeof(T) > 1);)
+      | -        ^
+      | |
+      | in instantiation of template class 'm12::f::ex<int, int &>' requested here
+      | |
+      | in instantiation of function template specialization 'm12::f::o<int>::tr<int &(&)(int &)>' requested here
+sema2-library-invalid-classes.cpp:25:1: note: in instantiation of template class 'm12::f::ex<int, int &>' requested here
+sema2-library-invalid-classes.cpp:25:1: note: in instantiation of function template specialization 'm12::f::o<int>::tr<int &(&)(int &)>' requested here
+sema2-library-invalid-classes.cpp:25:1: error: static assertion failed due to requirement 'ok<m12::un>': result [dcl.pre]
+   25 | X(f, , , ok<E>, ex() noexcept(sizeof(T) > 1) requires (sizeof(T) > 1);)
+      | ^
+sema2-library-invalid-classes.cpp:25:10: error: static assertion failed due to requirement 'ok<m12::un>': bad [dcl.pre]
+   25 | X(f, , , ok<E>, ex() noexcept(sizeof(T) > 1) requires (sizeof(T) > 1);)
+      | -        ^
+      | |
+      | in instantiation of template class 'm12::f::ex<int, m12::un>' requested here
+      | |
+      | in instantiation of function template specialization 'm12::f::o<int>::tr<m12::un (&)(int &)>' requested here
+sema2-library-invalid-classes.cpp:25:1: note: in instantiation of template class 'm12::f::ex<int, m12::un>' requested here
+sema2-library-invalid-classes.cpp:25:1: note: in instantiation of function template specialization 'm12::f::o<int>::tr<m12::un (&)(int &)>' requested here
+sema2-library-invalid-classes.cpp:29:66: error: static assertion failed due to requirement 'ok<m13::sp>': bad [dcl.pre]
+   29 | template <class S, class P, class... A> class op { static_assert(ok<S>, "bad"); public: explicit op(S &, A...); private: S &s; P p = P(); };
+      |                                                                  ^
+   30 | template <class P = void, class S, class... A> [[nodiscard]] auto f(S &s, A &&...a) { using Q = int *; return op<S, Q, A &&...>(s, static_cast<A &&>(a)...); }
+      |                                                                                                               - in instantiation of template class 'm13::op<m13::sp, int *>' requested here
+  ...
+   33 | void t() { sp s; f(s); f<int *>(s); g<char>(s); h<char>(s); }
+      |                  - in instantiation of function template specialization 'm13::f<void, m13::sp>' requested here
+sema2-library-invalid-classes.cpp:30:111: note: in instantiation of template class 'm13::op<m13::sp, int *>' requested here
+sema2-library-invalid-classes.cpp:33:18: note: in instantiation of function template specialization 'm13::f<void, m13::sp>' requested here
+sema2-library-invalid-classes.cpp:30:111: error: no matching conversion for functional-style cast from 'm13::sp' to 'op<m13::sp, Q>' (aka 'm13::op<m13::sp, int *>') [expr.static.cast]
+   30 | template <class P = void, class S, class... A> [[nodiscard]] auto f(S &s, A &&...a) { using Q = int *; return op<S, Q, A &&...>(s, static_cast<A &&>(a)...); }
+      |                                                                                                               ^
+  ...
+   33 | void t() { sp s; f(s); f<int *>(s); g<char>(s); h<char>(s); }
+      |                        - in instantiation of function template specialization 'm13::f<int *, m13::sp>' requested here
+sema2-library-invalid-classes.cpp:33:24: note: in instantiation of function template specialization 'm13::f<int *, m13::sp>' requested here
+sema2-library-invalid-classes.cpp:31:58: error: no matching conversion for functional-style cast from 'm13::sp' to 'op<m13::sp, int *>' [expr.static.cast]
+   31 | template <class P = void, class S> auto g(S &s) { return op<S, int *>(s); }
+      |                                                          ^
+   32 | template <class P = void, class S> void h(S &s) { (void)op<S, int *>(s); }
+   33 | void t() { sp s; f(s); f<int *>(s); g<char>(s); h<char>(s); }
+      |                                     - in instantiation of function template specialization 'm13::g<char, m13::sp>' requested here
+sema2-library-invalid-classes.cpp:33:37: note: in instantiation of function template specialization 'm13::g<char, m13::sp>' requested here
+sema2-library-invalid-classes.cpp:37:45: error: static assertion failed due to requirement 'ok<m15::sp>': bad [dcl.pre]
+   37 | template <class S> class op { static_assert(ok<S>, "bad"); public: explicit op(S &); private: S &s; };
+      |                                             ^
+  ...
+   41 | void t() { sp s; (void)op<sp>(s); (void)op<sp>(s); h(s); h2(s); h3(s); }
+      |                        - in instantiation of template class 'm15::op<m15::sp>' requested here
+sema2-library-invalid-classes.cpp:41:24: note: in instantiation of template class 'm15::op<m15::sp>' requested here
+sema2-library-invalid-classes.cpp:41:41: error: no matching conversion for functional-style cast from 'm15::sp' to 'op<sp>' [expr.static.cast]
+   41 | void t() { sp s; (void)op<sp>(s); (void)op<sp>(s); h(s); h2(s); h3(s); }
+      |                                         ^
+sema2-library-invalid-classes.cpp:47:68: error: no matching constructor for initialization of 'hh' (aka 'm16::nc<const int>') [over.match.viable]
+   44 | template <class T> struct nc { nc(); explicit nc(T *); }; template <class T> struct dl { using e = T; }; 
+      |                           -    -              - candidate constructor not viable: no known conversion from 'const m16::nc<int>' to 'const int *' for 1st argument
+      |                           |    |
+      |                           |    candidate constructor not viable: requires 0 arguments, but 1 was provided
+      |                           |
+      |                           candidate constructor not viable: no known conversion from 'const m16::nc<int>' to 'const m16::nc<const int> &' for 1st argument
+      |                           |
+      |                           candidate constructor not viable: no known conversion from 'const m16::nc<int>' to 'm16::nc<const int> &&' for 1st argument
+  ...
+   47 |  template <class T2, class A2> constexpr ms(const ms<T2, A2> &o) : p(o.p), r(o.r) { static_assert(__is_constructible(hh, const typename A2::h &), "handle"); }
+      |                                                                    ^
+sema2-library-invalid-classes.cpp:44:32: note: candidate constructor not viable: requires 0 arguments, but 1 was provided
+sema2-library-invalid-classes.cpp:44:47: note: candidate constructor not viable: no known conversion from 'const m16::nc<int>' to 'const int *' for 1st argument
+sema2-library-invalid-classes.cpp:44:27: note: candidate constructor not viable: no known conversion from 'const m16::nc<int>' to 'const m16::nc<const int> &' for 1st argument
+sema2-library-invalid-classes.cpp:44:27: note: candidate constructor not viable: no known conversion from 'const m16::nc<int>' to 'm16::nc<const int> &&' for 1st argument
+sema2-library-invalid-classes.cpp:47:99: error: static assertion failed due to requirement '__is_constructible(m16::nc<const int>, const m16::nc<int> &)': handle [dcl.pre]
+   47 |  template <class T2, class A2> constexpr ms(const ms<T2, A2> &o) : p(o.p), r(o.r) { static_assert(__is_constructible(hh, const typename A2::h &), "handle"); }
+      |                                                                                                   ^
+   48 |  private: [[no_unique_address]] hh p{}; int r; template <class, class> friend class ms; };
+   49 | void a() { ms<int, ac<int>> m; [[maybe_unused]] ms<const int, ac<const int>> n(m); }
+      |                                                                              - in instantiation of function template specialization 'm16::ms<const int, m16::ac<const int>>::ms<int, m16::ac<int>>' requested here
+sema2-library-invalid-classes.cpp:49:78: note: in instantiation of function template specialization 'm16::ms<const int, m16::ac<const int>>::ms<int, m16::ac<int>>' requested here
+sema2-library-invalid-classes.cpp:10:74: error: no viable conversion from 'm10::sp' to 'm10::ex<m10::sp, long>' [dcl.init]
+   10 | template <class S, class G> void loc(S &s) { ex<S, G> a(s); ex<S, G> b = s; ex<S, G> c; }
+      |                                                                          ^
+   11 | void g() { int i = 0; sp s; tr<int, int>(true, i); f<sp, long>(s); f<sp, long>(s, 1); f<sp, long>(s); br<sp, long>(s); loc<sp, long>(s); }
+      |                                                                                                                        - in instantiation of function template specialization 'm10::loc<m10::sp, long>' requested here
+sema2-library-invalid-classes.cpp:11:120: note: in instantiation of function template specialization 'm10::loc<m10::sp, long>' requested here
+sema2-library-invalid-classes.cpp:32:57: error: no matching conversion for functional-style cast from 'm13::sp' to 'op<m13::sp, int *>' [expr.static.cast]
+   32 | template <class P = void, class S> void h(S &s) { (void)op<S, int *>(s); }
+      |                                                         ^
+   33 | void t() { sp s; f(s); f<int *>(s); g<char>(s); h<char>(s); }
+      |                                                 - in instantiation of function template specialization 'm13::h<char, m13::sp>' requested here
+sema2-library-invalid-classes.cpp:33:49: note: in instantiation of function template specialization 'm13::h<char, m13::sp>' requested here
+sema2-library-invalid-classes.cpp:38:41: error: no matching conversion for functional-style cast from 'm15::sp' to 'op<m15::sp>' [expr.static.cast]
+   38 | template <class S> void h(S &s) { (void)op<S>(s); }
+      |                                         ^
+  ...
+   41 | void t() { sp s; (void)op<sp>(s); (void)op<sp>(s); h(s); h2(s); h3(s); }
+      |                                                    -     - in instantiation of function template specialization 'm15::h2<m15::sp>' requested here
+      |                                                    |
+      |                                                    in instantiation of function template specialization 'm15::h<m15::sp>' requested here
+sema2-library-invalid-classes.cpp:41:52: note: in instantiation of function template specialization 'm15::h<m15::sp>' requested here
+sema2-library-invalid-classes.cpp:41:58: note: in instantiation of function template specialization 'm15::h2<m15::sp>' requested here
+sema2-library-invalid-classes.cpp:40:46: error: no matching conversion for functional-style cast from 'm15::sp' to 'op<m15::sp>' [expr.static.cast]
+   40 | template <class S> void h3(S &s) { op<S> a = op<S>(s); }
+      |                                              ^
+   41 | void t() { sp s; (void)op<sp>(s); (void)op<sp>(s); h(s); h2(s); h3(s); }
+      |                                                                 - in instantiation of function template specialization 'm15::h3<m15::sp>' requested here
+sema2-library-invalid-classes.cpp:41:65: note: in instantiation of function template specialization 'm15::h3<m15::sp>' requested here
+46 errors generated.

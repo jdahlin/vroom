@@ -1490,6 +1490,10 @@ inline uint32_t codegen_label_count(const cc::Unit *c)
     return c->nlabel;
 }
 const Attrs *codegen_symbol_attributes(const cc::Unit *c, uint32_t s);
+inline bool codegen_function_is_naked(const cc::Unit *c, uint32_t s)
+{
+    return (codegen_symbol_attributes(c, s)->flags & CcAttributeFlagNaked) != 0;
+}
 /* the scope symbol's handlers: (type symbol or 0, label) pairs; NULL when s is not a catch scope */
 inline const uint32_t *codegen_catch_scope(cc::Unit *c, uint32_t s,
                                                   uint32_t *count)
@@ -1835,6 +1839,9 @@ void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
                                         uint32_t align);
 void codegen_constructor_entry_append(cc::Unit *c, common::Buffer *b,
                                             uint32_t s, bool fini);
+/* the .pushsection of function s's jump tables */
+void codegen_jump_table_section_append(cc::Unit *c, common::Buffer *b,
+                                             uint32_t s);
 /* arch/a64/codegen/darwin.cpp */
 void a64_darwin_start_table_append(cc::Unit *c, common::Buffer *b,
                                          const CodegenUnit &unit);

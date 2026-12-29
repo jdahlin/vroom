@@ -1348,6 +1348,14 @@ static constexpr auto builtin_rows_after_integer = std::to_array<cc::Builtin>(
       .id = cc::CcBuiltinLibrary,
       .flags = (cc::CcLibraryKindFabsl << 1) | 1,
       .sig = "DD"},
+     {.name = "__builtin_fabsf128",
+      .id = cc::CcBuiltinLibrary,
+      .flags = 1,
+      .sig = "qq"},
+     {.name = "__builtin_copysignf128",
+      .id = cc::CcBuiltinLibrary,
+      .flags = 1,
+      .sig = "qqq"},
      {.name = "__builtin_copysign",
       .id = cc::CcBuiltinLibrary,
       .flags = 1,
@@ -1729,6 +1737,8 @@ cc::AstQualifiedType builtin_signature_type(cc::Context *c, char ch)
         return cc::type_vector(c, cc::type_basic(cc::AstTypeUnsignedShort), 16);
     case 'D':
         return cc::type_basic(cc::AstTypeLongDouble);
+    case 'q': /* x86-64's, a long double elsewhere (float128_builtin_name) */
+        return cc::type_basic(cc::AstTypeFloat128);
     case 'r': /* __externref_t */
         return cc::type_externref(c);
     case 'y': /* __fp16 in frontend/wasm-builtins.h */

@@ -70,7 +70,9 @@ void record_emit(diag::Engine *engine, diag::Record *d)
     engine->source->expansion_notes_adjust(engine->source_context, top, d);
     if (top->dup)
         return; /* a note of a left-out warning */
-    if (engine->options->diag_format == diag::FormatJson) {
+    if (engine->options->verify_prefix_count) {
+        /* kept for pp::diagnostics_finish */
+    } else if (engine->options->diag_format == diag::FormatJson) {
         /* a record is written when it is complete: at the next one or at the end */
         if (d == top)
             diag::json_record_flush(engine), engine->pending_structured = d;

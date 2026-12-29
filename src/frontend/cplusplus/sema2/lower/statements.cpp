@@ -495,7 +495,7 @@ void Lowering::decided_switch(Statement s, uint64_t known, uint32_t mark,
     FundamentalType type = s.loop_condition()->type().representation();
     CaseMatch match{.context = context,
                     .type = type,
-                    .known = context.integer_of(ConstantValue::of(known), type),
+                    .known = ConstantValue::of(known),
                     .matched = none_value,
                     .fallback = none_value};
     each_case(s.body(), match);
@@ -540,20 +540,13 @@ void Lowering::wide_dispatch(Value value, Type type,
         /* (a range is above its first and then not above its last) */
         if (!(ends == *begins))
             first = Compare::Ge;
-        store_wide(
-            bound, b.integer(vir::Type::I64, static_cast<int64_t>(begins->low)),
-            b.integer(vir::Type::I64, static_cast<int64_t>(begins->high)),
-            false, b);
+        store_wide_constant(bound, *begins, type, b);
         Value matched = wide_compare(first, value, bound, type, b);
         if (first == Compare::Ge) {
             Label above = b.label();
             b.branch_if(matched, above, next);
             b.place(above);
-            store_wide(
-                bound,
-                b.integer(vir::Type::I64, static_cast<int64_t>(ends.low)),
-                b.integer(vir::Type::I64, static_cast<int64_t>(ends.high)),
-                false, b);
+            store_wide_constant(bound, ends, type, b);
             matched = wide_compare(Compare::Le, value, bound, type, b);
         }
         b.branch_if(matched, case_labels[i].at, next);

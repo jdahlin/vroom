@@ -320,6 +320,9 @@ bool AssemblyLowering::input_kind(const char *constraint,
     if (scalar && *scalar != Scalar::Ptr &&
         !codegen::gen::scalar_is_float(*scalar)) {
         auto held = lowering.constant(made.expression);
+        /* (what must be a constant: of a constexpr function's call too) */
+        if (!held && !classes.in_register && classes.immediate)
+            held = lowering.initializer_constant(made.expression);
         if (held) {
             const bool taken = codegen::gen::asm_immediate(
                 target, constraint, *held,

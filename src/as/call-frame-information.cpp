@@ -26,6 +26,7 @@ module;
 #include <string.h>
 #include <string_view>
 #include "common/literal.h"
+#include "common/fail.h"
 
 module as;
 
@@ -149,6 +150,66 @@ static as::CfiInstruction *cfi_instruction_push(as::Context *a, uint8_t op)
     return c;
 }
 
+/* an encoding .cfi_personality and .cfi_lsda take, as MC's: a format of a
+   fixed size, absolute or relative to its place, DW_EH_PE_indirect or not */
+static bool pointer_encoding_is_valid(int64_t encoding)
+{
+    if (encoding & ~int64_t{0xff})
+        return false;
+    switch (encoding & 0x0f) {
+    case dwarf::DW_EH_PE_absptr:
+    case dwarf::DW_EH_PE_udata2:
+    case dwarf::DW_EH_PE_udata4:
+    case dwarf::DW_EH_PE_udata8:
+    case dwarf::DW_EH_PE_signed:
+    case dwarf::DW_EH_PE_sdata2:
+    case dwarf::DW_EH_PE_sdata4:
+    case dwarf::DW_EH_PE_sdata8:
+        break;
+    default:
+        return false;
+    }
+    int64_t application = encoding & 0x70;
+    return application == dwarf::DW_EH_PE_absptr ||
+           application == dwarf::DW_EH_PE_pcrel;
+}
+
+static uint32_t encoded_pointer_size(uint8_t encoding)
+{
+    switch (encoding & 0x0f) {
+    case dwarf::DW_EH_PE_udata2:
+    case dwarf::DW_EH_PE_sdata2:
+        return 2;
+    case dwarf::DW_EH_PE_udata4:
+    case dwarf::DW_EH_PE_sdata4:
+        return 4;
+    default:
+        return 8;
+    }
+}
+
+/* ELF's relocation of a pointer of `size` bytes */
+static uint32_t pointer_relocation(bool x86, uint32_t size, bool relative)
+{
+    struct Row {
+        uint32_t size;
+        bool relative;
+        uint32_t x64, a64;
+    };
+    static constexpr auto rows = std::to_array<Row>({
+        {.size = 2, .relative = false, .x64 = RX866416, .a64 = RAarch64Abs16},
+        {.size = 2, .relative = true, .x64 = RX8664Pc16, .a64 = RAarch64Prel16},
+        {.size = 4, .relative = false, .x64 = RX866432, .a64 = RAarch64Abs32},
+        {.size = 4, .relative = true, .x64 = RX8664Pc32, .a64 = RAarch64Prel32},
+        {.size = 8, .relative = false, .x64 = RX866464, .a64 = RAarch64Abs64},
+        {.size = 8, .relative = true, .x64 = RX8664Pc64, .a64 = RAarch64Prel64},
+    });
+    for (const Row &row : rows)
+        if (row.size == size && row.relative == relative)
+            return x86 ? row.x64 : row.a64;
+    VBUG("a pointer encoding's size");
+}
+
 /* the .cfi_ directives: https://sourceware.org/binutils/docs/as/CFI-directives.html */
 int directive_cfi(as::Context *a, as::Text w, const char *p, const char *e)
 {
@@ -212,25 +273,29 @@ int directive_cfi(as::Context *a, as::Text w, const char *p, const char *e)
     }
     if (AS_CFI_DIRECTIVE_IS("cfi_personality") ||
         AS_CFI_DIRECTIVE_IS("cfi_lsda")) {
-        /* .cfi_personality ENCODING, SYMBOL and .cfi_lsda ENCODING, SYMBOL: DW_EH_PE_pcrel | DW_EH_PE_sdata4, the
-		   personality DW_EH_PE_indirect too */
+        /* .cfi_personality ENCODING, SYMBOL and .cfi_lsda ENCODING, SYMBOL */
         int is_lsda = AS_CFI_DIRECTIVE_IS("cfi_lsda");
         int64_t enc = 0;
         as::Value v;
         if (as::expression_absolute_parse(a, &p, e, &enc))
             return -1;
+        if (enc == dwarf::DW_EH_PE_omit)
+            return 0;
         p = as::whitespace_skip(p, e);
         if (p >= e || *p != ',')
             return as::error_report(a, "expected a comma");
         p = as::whitespace_skip(p + 1, e);
         if (as::expression_value_parse(a, &p, e, &v))
             return -1;
-        bool wide = is_lsda && a->object->format == obj::ObjMachO &&
-                    enc == dwarf::DW_EH_PE_pcrel;
-        if (!wide &&
-            (enc & 0x7f) != (dwarf::DW_EH_PE_pcrel | dwarf::DW_EH_PE_sdata4))
-            return as::error_report(
-                a, "unsupported pointer encoding (only pc-relative sdata4)");
+        if (a->object->format == obj::ObjMachO) {
+            bool wide = is_lsda && enc == dwarf::DW_EH_PE_pcrel;
+            if (!wide && (enc & 0x7f) !=
+                             (dwarf::DW_EH_PE_pcrel | dwarf::DW_EH_PE_sdata4))
+                return as::error_report(a, "unsupported pointer encoding (only "
+                                           "pc-relative sdata4)");
+        } else if (!pointer_encoding_is_valid(enc)) {
+            return as::error_report(a, "unsupported encoding");
+        }
         if (is_lsda)
             f->has_lsda = 1, f->lsda_encoding = static_cast<uint8_t>(enc),
             f->lsda = v;
@@ -388,15 +453,20 @@ void eh_frame_emit(as::Context *a)
         std::max<uint32_t>(obj::elf_sec(o, sec)->align, 3);
     obj::elf_data(o, fr);
     as::fragment_offsets_cache(o);
+    /* (at most one a frame description) */
     struct {
         uint32_t key, off, personality;
         uint8_t has_personality, has_lsda;
-    } cies[8];
+        uint8_t personality_encoding, lsda_encoding;
+    } *cies = static_cast<decltype(cies)>(common::region_push(
+        &a->definitions,
+        sizeof *cies * static_cast<size_t>(a->frame_descriptions.size()), 8));
     uint32_t ncie = 0;
     struct {
         size_t off;
         as::Value v;
         uint32_t size;
+        bool relative; /* to its place */
     } *ptrs = static_cast<decltype(ptrs)>(common::region_push(
         &a->definitions,
         sizeof *ptrs *
@@ -405,8 +475,8 @@ void eh_frame_emit(as::Context *a)
     uint32_t nptrs = 0;
     size_t cap = 64;
     for (uint32_t i = 0; i < a->frame_descriptions.size(); i++) {
-        cap += 80 + 16 * static_cast<size_t>(
-                             a->frame_descriptions[i].instruction_count);
+        cap += 128 + 16 * static_cast<size_t>(
+                              a->frame_descriptions[i].instruction_count);
         if ((coff || dbg) && (a->frame_descriptions[i].has_personality ||
                               a->frame_descriptions[i].has_lsda)) {
             as::error_report(a, ".cfi_personality and .cfi_lsda are not "
@@ -436,18 +506,23 @@ void eh_frame_emit(as::Context *a)
         &a->definitions, sizeof(uint32_t) * a->frame_descriptions.size(), 8));
     auto *rank = static_cast<uint64_t *>(common::region_push(
         &a->definitions, sizeof(uint64_t) * a->frame_descriptions.size(), 8));
-    decltype(a->frame_descriptions[0].personality.add) personalities[8];
+    auto *personalities =
+        static_cast<decltype(a->frame_descriptions[0].personality.add) *>(
+            common::region_push(
+                &a->definitions,
+                sizeof(a->frame_descriptions[0].personality.add) *
+                    a->frame_descriptions.size(),
+                8));
     uint32_t npersonalities = 0;
     for (uint32_t i = 0; i < a->frame_descriptions.size(); i++) {
         as::FrameDescription *f = &a->frame_descriptions[i];
-        /* 0 none, else 1 + the personality's index among the distinct ones
-           (at most 8: one CIE each) */
+        /* 0 none, else 1 + the personality's index among the distinct ones */
         uint64_t personality = 0;
         if (f->has_personality) {
             uint32_t j = 0;
             while (j < npersonalities && personalities[j] != f->personality.add)
                 j++;
-            if (j == npersonalities && npersonalities < 8)
+            if (j == npersonalities)
                 personalities[npersonalities++] = f->personality.add;
             personality = static_cast<uint64_t>(j) + 1;
         }
@@ -478,18 +553,18 @@ void eh_frame_emit(as::Context *a)
             if (cies[ci].key == key &&
                 cies[ci].has_personality == f->has_personality &&
                 cies[ci].has_lsda == f->has_lsda &&
+                (!f->has_lsda || cies[ci].lsda_encoding == f->lsda_encoding) &&
                 (!f->has_personality ||
-                 cies[ci].personality == f->personality.add))
+                 (cies[ci].personality == f->personality.add &&
+                  cies[ci].personality_encoding == f->personality_encoding)))
                 break;
         if (ci == ncie) {
-            if (ncie == 8) {
-                as::error_report(a, "too many distinct CIEs");
-                return;
-            }
             cies[ncie].key = key;
             cies[ncie].off = static_cast<uint32_t>(b.n);
             cies[ncie].has_personality = f->has_personality;
             cies[ncie].has_lsda = f->has_lsda;
+            cies[ncie].personality_encoding = f->personality_encoding;
+            cies[ncie].lsda_encoding = f->lsda_encoding;
             if (f->has_personality) {
                 cies[ncie].personality = f->personality.add;
             } else {
@@ -528,16 +603,20 @@ void eh_frame_emit(as::Context *a)
             b.p[b.n++] = static_cast<uint8_t>(f->return_address_register);
             if (!dbg) {
                 /* augmentation_data_length, augmentation_data */
-                as::leb128_unsigned_append(&b,
-                                           1u + (f->has_personality ? 5 : 0) +
-                                               (f->has_lsda ? 1 : 0));
+                uint32_t personality_size =
+                    encoded_pointer_size(f->personality_encoding);
+                as::leb128_unsigned_append(
+                    &b, 1u + (f->has_personality ? 1 + personality_size : 0) +
+                            (f->has_lsda ? 1 : 0));
                 if (f->has_personality) { /* P: its encoding, then the pointer */
                     b.p[b.n++] = f->personality_encoding;
                     ptrs[nptrs].off = b.n;
-                    ptrs[nptrs].size = 4;
+                    ptrs[nptrs].size = personality_size;
+                    ptrs[nptrs].relative =
+                        (f->personality_encoding & dwarf::DW_EH_PE_pcrel) != 0;
                     ptrs[nptrs++].v = f->personality;
-                    memset(b.p + b.n, 0, 4);
-                    b.n += 4;
+                    memset(b.p + b.n, 0, personality_size);
+                    b.n += personality_size;
                 }
                 if (f->has_lsda)
                     b.p[b.n++] = f->lsda_encoding; /* L */
@@ -588,19 +667,19 @@ void eh_frame_emit(as::Context *a)
         }
         memset(b.p + b.n, 0, selected);
         b.n += selected; /* initial_location, address_range: fixups */
-        uint64_t selected_2 = 0;
-        if (f->has_lsda && f->lsda_encoding == dwarf::DW_EH_PE_pcrel)
-            selected_2 = 8;
-        else if (f->has_lsda)
-            selected_2 = 4;
+        uint32_t lsda_size = 0;
+        if (f->has_lsda)
+            lsda_size = encoded_pointer_size(f->lsda_encoding);
         if (!dbg)
-            as::leb128_unsigned_append(&b, selected_2);
+            as::leb128_unsigned_append(&b, lsda_size);
         if (f->has_lsda) { /* the augmentation data: the LSDA's address */
             ptrs[nptrs].off = b.n;
-            ptrs[nptrs].size = static_cast<uint32_t>(selected_2);
+            ptrs[nptrs].size = lsda_size;
+            ptrs[nptrs].relative =
+                (f->lsda_encoding & dwarf::DW_EH_PE_pcrel) != 0;
             ptrs[nptrs++].v = f->lsda;
-            memset(b.p + b.n, 0, selected_2);
-            b.n += selected_2;
+            memset(b.p + b.n, 0, lsda_size);
+            b.n += lsda_size;
         }
         int64_t cfa = 0;
         if (x86 && !f->is_simple) {
@@ -832,8 +911,7 @@ void eh_frame_emit(as::Context *a)
         }
         for (const auto &ptr : common::vspan(ptrs, nptrs))
             fix[n].off = ptr.off,
-            fix[n].type = x86 ? static_cast<uint32_t>(RX8664Pc32)
-                              : static_cast<uint32_t>(RAarch64Prel32),
+            fix[n].type = pointer_relocation(x86, ptr.size, ptr.relative),
             fix[n++].v = ptr.v;
         for (uint32_t i = 1; i < n; i++) {
             uint32_t k = i;

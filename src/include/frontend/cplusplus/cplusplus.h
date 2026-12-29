@@ -128,6 +128,11 @@ struct ImplementationDefinedBehavior {
     bool seh_try = false;
     /* [ext:clang_blocks] -fblocks, on by default on Darwin as in clang */
     bool blocks = false;
+    /* [ext:clang_objective_c] the language is Objective-C++ */
+    bool objective_c = false;
+    /* [impl.clang] a -Wthread-safety option: the attributes it reads are
+       parsed, not passed over */
+    bool thread_safety = false;
     /* [ext:clang_matrix_type] -fenable-matrix */
     bool enable_matrix = false;
     /* [ext:microsoft_declspec] -fdeclspec: __declspec a keyword without
@@ -145,10 +150,14 @@ struct ImplementationDefinedBehavior {
        poisoned padding between a class's members (clang's
        mayInsertExtraPadding), which analysis does not lay out */
     bool address_field_padding = false;
-    /* -faligned-new, -fno-aligned-new: whether a type's alignment chooses the
+    /* -faligned-allocation, -faligned-new and their -fno- forms: whether a type's alignment chooses the
        allocation and deallocation functions ([expr.new]/14); the edition's
        rule when neither is given */
     Optional<bool> aligned_new;
+    /* -fsized-deallocation, -fno-sized-deallocation: whether a
+       delete-expression passes the size ([expr.delete]/10); the edition's
+       rule when neither is given */
+    Optional<bool> sized_deallocation;
     /* [lex.phases]/1.1: trigraphs are part of the phase 1 mapping before C++17 */
     bool trigraphs = false;
     /* [lex.digraph]/2: and, or, ... are alternative tokens (clang's
@@ -577,7 +586,6 @@ struct LexerOptions {
 /* [ext:clang_bit_int]: a _BitInt(N) of sema2's is a value past Count that
    holds its width and signedness, so that what asks a type's width is
    answered like any other's (the old front end has BitPreciseInt) */
-inline constexpr unsigned widest_bit_int = 128;
 constexpr FundamentalType bit_int_type(unsigned width, bool is_unsigned)
 {
     return static_cast<FundamentalType>(

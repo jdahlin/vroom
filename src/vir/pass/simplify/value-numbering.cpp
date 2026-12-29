@@ -95,13 +95,17 @@ void operands_use_decrement(State *state, uint32_t q)
         vir::operand_iterator(state->f, &state->f->insns[q], false);
     for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
         use_count_decrement(state, *o);
+    if (const vir::Insn &in = state->f->insns[q]; in.op == vir::Op::Trunc)
+        conversion_release(state, in.a);
 }
 
 /* q is replaced by r: r takes q's uses */
 void value_forward(State *state, uint32_t q, uint32_t r)
 {
-    if (!state->is_constant(r))
-        state->use_counts[r] += state->use_counts[q];
+    if (!state->is_constant(r) && state->use_counts[q]) {
+        use_count_increment(state, r);
+        state->use_counts[r] += state->use_counts[q] - 1;
+    }
     operands_use_decrement(state, q);
     state->use_counts[q] = 0;
     state->forward[q] = r;

@@ -606,15 +606,16 @@ static bool include_guard_is_known(const pp::Context *p, const lex::File *f)
     return seen;
 }
 
-/* -H: ". path" with a dot per level, as clang (files -include names are not shown) */
-static void include_show(pp::Context *p, const char *path)
+/* -H: ". path" with a dot per level, as clang (files -include names are not shown); `skipped`: a file its
+ * guard or #pragma once leaves out, which has no context */
+static void include_show(pp::Context *p, const char *path, bool skipped)
 {
-    uint32_t d = 0;
+    int depth = p->context_depth + static_cast<int>(skipped);
+    auto d = static_cast<uint32_t>(skipped);
 
     for (int i = 0; i < p->context_depth; i++) {
         if (p->contexts[i].type == pp::PpContextFile &&
-            p->contexts[i].lex_file == &p->builtin_file &&
-            i + 1 < p->context_depth - 1)
+            p->contexts[i].lex_file == &p->builtin_file && i + 1 < depth - 1)
             return; /* inside an -include'd file */
         d += p->contexts[i].type == pp::PpContextFile &&
              p->contexts[i].lex_file != &p->builtin_file;
@@ -641,6 +642,15 @@ static void include_show(pp::Context *p, const char *path)
         port::file_write_bytes(
             __fd, line.data(),
             std::min(static_cast<size_t>(len), line.size() - 1));
+}
+
+/* -H -fshow-skipped-includes */
+static void skipped_include_show(pp::Context *p, const pp::PpContext *from,
+                                 const char *path)
+{
+    if (p->options->show_includes && p->options->show_skipped_includes &&
+        from && from->lex_file != &p->builtin_file)
+        pp::include_show(p, path, true);
 }
 
 /* is a header found in search directory sdir a system header (-1: the includer's
@@ -828,6 +838,7 @@ void file_enter(pp::Context *p, const lex::File *f, const char *path,
         if (!p->unused_macros.empty() && !pp::include_guard_is_known(p, f))
             [[unlikely]]
             pp::unused_macro_used(p, fi->guard_macro);
+        pp::skipped_include_show(p, from, path);
         return;
     }
     oi = -1;
@@ -845,6 +856,7 @@ void file_enter(pp::Context *p, const lex::File *f, const char *path,
             pp::prefix_reached(p, f, path, sys, sdir, true);
         if (p->options->deps)
             pp::dependency_add(p, path, sys);
+        pp::skipped_include_show(p, from, path);
         return;
     }
     if (p->output_text_mode && f != &p->builtin_file) [[unlikely]]
@@ -906,7 +918,7 @@ void file_enter(pp::Context *p, const lex::File *f, const char *path,
     p->file_context_count++;
     if (p->options->show_includes && from && f != &p->builtin_file &&
         from->lex_file != &p->builtin_file) [[unlikely]]
-        pp::include_show(p, path);
+        pp::include_show(p, path, false);
     pp::file_entry_add(p, c, f, path);
     if (p->prefix && from && f != &p->builtin_file) [[unlikely]] {
         pp::prefix_entered(p, c);

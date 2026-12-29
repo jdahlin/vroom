@@ -37,7 +37,7 @@ class StructuredBindingRules
     Checked as_many_names(Location at, Type type, uint64_t count,
                           const ScratchFrame<BoundName> &written,
                           ScratchFrame<BoundName> &each);
-    Checked known_bindings(Location at, Expression initial,
+    Checked known_bindings(Location at, Type declared, Expression initial,
                            const ScratchFrame<BoundName> &names);
     Checked bind_elements(Variable e, const VariableSpecifics &specifics,
                           const ScratchFrame<BoundName> &names);

@@ -55,11 +55,20 @@ Failed Diagnostics::ill_formed(SyntaxElement at, const char *rule,
     return ill_formed(location(at), rule, message);
 }
 
+void Diagnostics::trap(Location at, const char *message)
+{
+    trapped_count++;
+    if (!explained || explained->where || trapping != 1)
+        return;
+    explained->where = at;
+    explained->message.append(message);
+}
+
 Failed Diagnostics::ill_formed(Location at, const char *rule,
                                const char *message)
 {
     if (trapping) {
-        trapped_count++;
+        trap(at, message);
         return {Failure::Diagnosed};
     }
     notes_dropped = false;
@@ -123,7 +132,7 @@ Checked Diagnostics::extension_error(Location at, const char *group,
                                      const char *message)
 {
     if (trapping) {
-        trapped_count++;
+        trap(at, message);
         return Failed{Failure::Diagnosed};
     }
     warn(at,
@@ -241,19 +250,18 @@ void Diagnostics::append_argument(DiagnosticText &out,
 static void spell_arguments(const Diagnostics &d, DiagnosticText &out,
                             Specialization s, Optional<bool> pack_typed);
 
-WideInteger Diagnostics::shown_integer(ConstantValue value,
-                                       FundamentalType type) const
-{
-    return {.value = static_cast<common::UInt128>(integer_of(value, type)),
-            .is_signed = is_signed(type)};
-}
-
 void Diagnostics::append_value(DiagnosticText &out, ConstantValue value,
                                FundamentalType type) const
 {
     if (Type::fundamental(type).is_floating_point()) {
         out.append_floating(
             common::softfloat_to_double(binary128_of(value, type)), 6);
+        return;
+    }
+    if (is_big_integer(type)) {
+        OwnedBuffer digits;
+        big_integer_of(value, type).append_decimal(digits);
+        out.append(digits.data(), digits.size());
         return;
     }
     if (!has_two_words(type)) {
@@ -351,6 +359,13 @@ void Diagnostics::append_integral_argument(DiagnosticText &out,
                                            bool typed) const
 {
     FundamentalType which = type.representation();
+    if (type.as_enumeration() && debug_names) {
+        out.append("(");
+        append_type(out, type.unqualified());
+        out.append(")");
+        append_value(out, value, which);
+        return;
+    }
     if (auto enumeration = type.as_enumeration()) {
         for (Enumerator e : enumeration->enumerators())
             if (e.value() == value) {
@@ -558,7 +573,10 @@ static void spell_argument(const Diagnostics &d, DiagnosticText &out,
         spell(d, out, s.argument_type(i), DiagnosticText());
         break;
     case TemplateArgumentKind::Template:
-        d.append_qualified_name(out, s.argument_template(i));
+        if (d.naming)
+            d.naming->append(out, s.argument_template(i));
+        else
+            d.append_qualified_name(out, s.argument_template(i));
         break;
     /* (its elements among the others, or as one: "<int, char>") */
     case TemplateArgumentKind::Pack:
@@ -571,14 +589,16 @@ static void spell_argument(const Diagnostics &d, DiagnosticText &out,
 
 /* (`pack_typed`: `s` is a pack's elements: whether typed) */
 static void spell_list(const Diagnostics &d, DiagnosticText &out,
-                       Specialization s, bool &first, Optional<bool> pack_typed)
+                       Specialization s, uint32_t count, bool &first,
+                       Optional<bool> pack_typed)
 {
-    for (uint32_t i = 0; i < s.argument_count(); i++) {
+    for (uint32_t i = 0; i < count; i++) {
         bool typed = pack_typed.value_or(false);
         if (!pack_typed)
             typed = s.typed_argument(i);
         if (s.argument(i).kind == TemplateArgumentKind::Pack) {
-            spell_list(d, out, s.elements(i), first, typed);
+            Specialization pack = s.elements(i);
+            spell_list(d, out, pack, pack.argument_count(), first, typed);
             continue;
         }
         if (!first)
@@ -592,14 +612,33 @@ static void spell_list(const Diagnostics &d, DiagnosticText &out,
 static void spell_arguments(const Diagnostics &d, DiagnosticText &out,
                             Specialization s, Optional<bool> pack_typed)
 {
+    /* (in debug information too: each level of A<B<C, C>, B<C, C>> doubles the text) */
     if (out.size() > Diagnostics::name_bound) {
         out.append("<...>");
         return;
     }
     out.append("<");
     bool first = true;
-    spell_list(d, out, s, first, pack_typed);
+    uint32_t count = s.argument_count();
+    if (d.shown && !pack_typed)
+        count = d.shown->count(s);
+    spell_list(d, out, s, count, first, pack_typed);
+    if (d.debug_names && out.text()[out.size() - 1] == '>')
+        out.append(" ");
     out.append(">");
+}
+
+void Diagnostics::append_typed_class(DiagnosticText &out, Class c) const
+{
+    append_qualified_name(out, c);
+    if (auto made = c.specialization())
+        spell_arguments(*this, out, *made, true);
+}
+
+void Diagnostics::append_template_argument(DiagnosticText &out,
+                                           Specialization s, uint32_t i) const
+{
+    spell_argument(*this, out, s, i, false);
 }
 
 void Diagnostics::append_template_arguments(DiagnosticText &out,
@@ -803,8 +842,7 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
         d.naming->append(out, *named);
     } else if (class_) {
         d.append_qualified_name(out, *class_);
-        if (auto s = class_->specialization())
-            spell_arguments(d, out, *s, none_value);
+        d.append_class_arguments(out, *class_);
     } else if (auto written = type.dependent_specialization()) {
         d.append_qualified_name(out, written->of());
         spell_arguments(d, out, *written, none_value);
@@ -837,12 +875,30 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
     out.append(decl);
 }
 
+/* [impl.clang]: the owner of `d` as it is named before `d`: an inline
+   namespace is left out where the name alone finds the same declarations in
+   the namespace around it */
+static Optional<Declaration> named_owner(Declaration d)
+{
+    auto owner = d.scope().owner();
+    Name name = d.name();
+    while (owner && !(name == Name(0))) {
+        auto space = owner->as_namespace();
+        if (!space || !space->is_inline() || owner->scope().find(name))
+            break;
+        owner = owner->scope().owner();
+    }
+    return owner;
+}
+
 void Diagnostics::append_qualified_name(DiagnosticText &out,
                                         Declaration d) const
 {
-    if (auto owner = d.scope().owner()) {
+    if (auto owner = named_owner(d)) {
         if (owner->as_namespace() || owner->as_class()) {
             append_qualified_name(out, *owner);
+            if (auto c = owner->as_class())
+                append_class_arguments(out, *c);
             out.append("::");
         }
     }
@@ -858,6 +914,26 @@ void Diagnostics::append_qualified_name(DiagnosticText &out,
     }
     append_name(out, d.name());
     append_conversion_type(out, d);
+}
+
+void Diagnostics::append_argument(DiagnosticText &out, Declaration d) const
+{
+    append_qualified_name(out, d);
+    if (auto c = d.as_class())
+        append_class_arguments(out, *c);
+}
+
+void Diagnostics::append_class_arguments(DiagnosticText &out, Class c) const
+{
+    auto made = c.specialization();
+    if (!made)
+        return;
+    DiagnosticText written;
+    if (c.explicitly() == Explicitly::Specialized &&
+        written_arguments(Declaration(c).where(), written))
+        out.append(written);
+    else
+        append_template_arguments(out, *made);
 }
 
 void Diagnostics::append_unnamed(DiagnosticText &out, Declaration d) const

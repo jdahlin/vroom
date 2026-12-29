@@ -344,8 +344,8 @@ Analysed<Expression> ExpressionRules::variable_template_id(
             *of, given.span(), context.location(written));
         if (!satisfied)
             return satisfied.failure();
-        return context.satisfaction_value(context.location(written),
-                                          *satisfied);
+        return TemplateRules(context).concept_value(
+            context.location(written), *satisfied, *of, given.span());
     }
     /* [temp.dep.expr]: a specialization may have another type */
     if (dependent) {
@@ -360,6 +360,10 @@ Analysed<Expression> ExpressionRules::variable_template_id(
         *of, given.span(), context.location(written));
     if (!variable)
         return variable.failure();
+    if (Checked usable =
+            available(context, context.location(written), *variable);
+        !usable)
+        return usable.failure();
     return new (context) VariableName(written, *variable);
 }
 
@@ -535,6 +539,10 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
        (*this).name, named in the object's class ([class.access.base]/5,
        [class.protected]/1) */
     if (auto data_member = found.first()->as_data_member()) {
+        if (Checked usable =
+                available(context, context.location(identifier), *data_member);
+            !usable)
+            return usable.failure();
         /* (an init-capture, the member of a closure type) */
         if (auto of = data_member->scope().owner()->as_class();
             of && of->is_closure())
@@ -582,6 +590,12 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
             return checked.failure();
     auto variable = found.first()->as_variable();
     if (variable) {
+        /* [impl.clang]: a variable of a class that was not instantiated
+           whole, which was reported, is invalid, and its uses are silent */
+        if (auto c = variable->type().element_type().as_class();
+            c && c->specialization() && c->has_lost_members() &&
+            !context.is_trapping())
+            return Failed{Failure::Diagnosed};
         /* [dcl.fct.default]/9: "A parameter shall not appear as a
            potentially-evaluated expression in a default argument." */
         if (context.within.default_argument_of && !context.within.unevaluated &&
@@ -629,8 +643,13 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
     }
     /* [expr.prim.id.unqual]/2: an enumerator's name is a prvalue (none of
        the lvalue entities) */
-    if (auto enumerator = found.first()->as_enumerator())
+    if (auto enumerator = found.first()->as_enumerator()) {
+        if (Checked usable =
+                available(context, context.location(identifier), *enumerator);
+            !usable)
+            return usable.failure();
         return new (context) EnumeratorName(identifier, *enumerator);
+    }
     /* a function's name, the only declaration found ([over.over]: the
        address of an overload set is chosen by its target) */
     auto function = found.first()->as_function();
@@ -820,7 +839,7 @@ Analysed<Expression> ExpressionRules::overload_set(
         /* [temp.dep.expr]/3: a template-id of a member template of the
            current instantiation with a placeholder in its return type */
         if (written && function->has_undeduced_return() &&
-            function->is_templated())
+            d.scope().is_templated())
             if (auto owner = d.scope().owner())
                 dependent = dependent || owner->as_class().has_value();
         candidates.append(d);
@@ -1088,7 +1107,10 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
             return data_member_access(place, base, *data_member, false);
         }
     }
-    return named_entity(identifier, *found, named->written);
+    auto value = named_entity(identifier, *found, named->written);
+    if (value && qualifying && value->kind() == ExpressionKind::Name)
+        context.name_through(*value, *qualifying);
+    return value;
 }
 
 /* clang: "use of undeclared identifier 'x'" */

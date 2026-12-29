@@ -253,8 +253,9 @@ bool Parser::call_of_undeclared_name(unsigned ahead)
         bool befriended = false;
         for (uint32_t declared : friend_names)
             befriended = befriended || declared == name;
-        /* (a function's name, whatever its arguments) */
-        return befriended;
+        /* (a function's name, whatever its arguments; so a name no
+           declaration has, which one in an argument's namespace may) */
+        return befriended || undeclared_for_certain(name, true);
     }
     for (unsigned i = ahead + 2;; i += 2) {
         unsigned length = 0;

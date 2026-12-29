@@ -57,7 +57,8 @@ Optional<VectorLowering::Vector> VectorLowering::vector(Type type, Value at)
                       .step = 2,
                       .size = layout->size,
                       .half = half};
-    if (WideKind words = lowering.wide_kind(shape->element()); is_int128(words))
+    if (WideKind words = lowering.wide_kind(shape->element());
+        is_int128(words) || is_extended(words))
         return Vector{.at = at,
                       .align = layout->alignment,
                       .lane = Scalar::I64,
@@ -439,30 +440,79 @@ void VectorLowering::fill_lanes(const Vector &out, Value v)
         store(out, i, v);
 }
 
+/* whether lane `i` is not zero: 0 or 1 */
+VectorLowering::Value VectorLowering::nonzero(const Vector &x, uint32_t i)
+{
+    if (is_extended(x.words))
+        return lowering.float_truth(lane_at(x, i), x.words, b);
+    if (x.words != WideKind::None) {
+        Value low = lowering.wide_word(lane_at(x, i), 0, false, b);
+        Value high = lowering.wide_word(lane_at(x, i), 1, false, b);
+        return b.compare(Compare::Ne, op(Binary::Or, low, high), word(0),
+                         false);
+    }
+    Value v = load(x, i);
+    /* (-0.0 is zero) */
+    if (x.half != WideKind::None)
+        v = op(Binary::And, v, b.integer(v.type, 0x7fff));
+    return b.compare(Compare::Ne, v, constant(x.lane, 0), false);
+}
+
+/* [ext:clang_ext_vector_type] to a boolean vector: a bit per lane, set where
+   it is not zero */
+void VectorLowering::pack(const Vector &out, const Vector &from)
+{
+    for (uint32_t i = 0; i < out.size; i++) {
+        Value byte = b.integer(vir::Type::I32, 0);
+        for (uint32_t k = 0; k < 8 && i * 8 + k < out.lanes; k++)
+            byte = op(Binary::Or, byte,
+                      op(Binary::Shl, nonzero(from, i * 8 + k),
+                         b.integer(vir::Type::I32, k)));
+        store(out, i, byte);
+    }
+}
+
+/* ... from one: each lane 0 or 1 */
+void VectorLowering::unpack(const Vector &out, const Vector &from)
+{
+    for (uint32_t i = 0; i < out.lanes; i++) {
+        Value byte = load(from, i / 8);
+        Value bit = op(Binary::And,
+                       op(Binary::Shr, byte, b.integer(vir::Type::I32, i % 8)),
+                       b.integer(vir::Type::I32, 1));
+        if (out.words != WideKind::None)
+            lowering.wide_from_scalar(bit, Scalar::I32, lane_at(out, i),
+                                      out.words, b);
+        else if (out.half != WideKind::None)
+            lowering.half_from_integer(lane_at(out, i), out.half, bit,
+                                       Scalar::I32, b);
+        else
+            store(out, i, b.convert(bit, Scalar::I32, out.lane));
+    }
+}
+
 /* [ext:clang_convertvector]: each lane converted */
 bool VectorLowering::convert(const Vector &out, const Vector &from,
                              Expression e)
 {
-    if (from.packed)
-        return refuse(e, "lowering the conversion of a boolean vector");
-    if (from.words != WideKind::None || out.words != WideKind::None)
-        return words_convert(out, from, e);
-    if (from.half != WideKind::None || out.half != WideKind::None)
-        return half_convert_lanes(out, from, e);
+    if (from.lanes != out.lanes)
+        return refuse(e, "lowering this conversion of a vector");
+    if (out.packed && from.packed)
+        return copy_bytes(out.at, from.at, out.size);
     if (out.packed) {
-        /* a bit per lane, set where it is not zero */
-        for (uint32_t i = 0; i < out.size; i++) {
-            Value byte = b.integer(vir::Type::I32, 0);
-            for (uint32_t k = 0; k < 8 && i * 8 + k < out.lanes; k++) {
-                Value set = b.compare(Compare::Ne, load(from, i * 8 + k),
-                                      constant(from.lane, 0), false);
-                byte = op(Binary::Or, byte,
-                          op(Binary::Shl, set, b.integer(vir::Type::I32, k)));
-            }
-            store(out, i, byte);
-        }
+        pack(out, from);
         return true;
     }
+    if (from.packed) {
+        unpack(out, from);
+        return true;
+    }
+    if (from.words != WideKind::None || out.words != WideKind::None) {
+        words_convert(out, from);
+        return true;
+    }
+    if (from.half != WideKind::None || out.half != WideKind::None)
+        return half_convert_lanes(out, from, e);
     if (out.align >= std::min<uint64_t>(8, uint64_t{out.lanes} * out.step) &&
         from.align >= std::min<uint64_t>(8, uint64_t{out.lanes} * from.step) &&
         operations().convert(out.lane_operand(), out.lane, out.lanes,
@@ -537,25 +587,20 @@ static codegen::gen::Compare compared(BinaryOperator op)
     }
 }
 
-/* [ext:clang_convertvector] to or from lanes of __int128 */
-bool VectorLowering::words_convert(const Vector &out, const Vector &from,
-                                   Expression e)
+/* [ext:clang_convertvector] to or from lanes of two words */
+void VectorLowering::words_convert(const Vector &out, const Vector &from)
 {
-    if (out.packed || out.lanes != from.lanes || out.half != WideKind::None ||
-        from.half != WideKind::None)
-        return refuse(e, "lowering this conversion of a vector");
+    WideKind to = out.wide(), of = from.wide();
     for (uint32_t i = 0; i < out.lanes; i++) {
-        if (from.words != WideKind::None && out.words != WideKind::None)
-            copy_lane(out, i, lane_at(from, i));
-        else if (from.words != WideKind::None)
+        if (of != WideKind::None && to != WideKind::None)
+            lowering.wide_convert(lane_at(out, i), to, lane_at(from, i), of, b);
+        else if (of != WideKind::None)
             store(out, i,
-                  lowering.wide_to_scalar(lane_at(from, i), from.words,
-                                          out.lane, b));
+                  lowering.wide_to_scalar(lane_at(from, i), of, out.lane, b));
         else
             lowering.wide_from_scalar(load(from, i), from.lane, lane_at(out, i),
-                                      out.words, b);
+                                      to, b);
     }
-    return true;
 }
 
 bool VectorLowering::words_unary(Expression e, const Vector &out,
@@ -570,13 +615,18 @@ bool VectorLowering::words_unary(Expression e, const Vector &out,
             copy_lane(out, i, from);
             continue;
         }
-        Value low = lowering.wide_word(from, 0, false, b);
-        Value high = lowering.wide_word(from, 1, false, b);
-        if (which == UnaryOperator::Not) {
-            Value any = op(Binary::Or, low, high);
-            fill_lane(out, i, b.compare(Compare::Eq, any, word(0), false));
+        if (which == UnaryOperator::Minus && is_extended(x.words)) {
+            lowering.float_negate(lane_at(out, i), from, x.words, b);
             continue;
         }
+        if (which == UnaryOperator::Not) {
+            fill_lane(out, i,
+                      b.compare(Compare::Eq, nonzero(x, i),
+                                b.integer(vir::Type::I32, 0), false));
+            continue;
+        }
+        Value low = lowering.wide_word(from, 0, false, b);
+        Value high = lowering.wide_word(from, 1, false, b);
         Value all = word(~uint64_t{0});
         Value inverted_low = op(Binary::Xor, low, all);
         Value inverted_high = op(Binary::Xor, high, all);
@@ -613,6 +663,8 @@ bool VectorLowering::words_binary(Expression e, const Vector &out,
                       lowering.wide_compare(
                           compared(which), l, r,
                           e.left().type().as_vector()->element(), b));
+        } else if (is_extended(x.words)) {
+            lowering.float_arithmetic(which, x.words, lane_at(out, i), l, r, b);
         } else if (which == BinaryOperator::ShiftLeft ||
                    which == BinaryOperator::ShiftRight) {
             Value count = b.convert(lowering.wide_word(r, 0, false, b),
@@ -632,8 +684,6 @@ bool VectorLowering::words_binary(Expression e, const Vector &out,
 bool VectorLowering::half_convert_lanes(const Vector &out, const Vector &from,
                                         Expression e)
 {
-    if (out.packed || out.lanes != from.lanes)
-        return refuse(e, "lowering this conversion of a vector");
     for (uint32_t i = 0; i < out.lanes; i++) {
         Value at = b.offset(from.at,
                             b.integer(vir::Type::I64, int64_t{i} * from.step));
@@ -1131,9 +1181,21 @@ bool VectorLowering::operation(Expression e, const Vector &out)
     if (packed)
         return refuse(e, "lowering this operation of a boolean vector");
     if (out.words != WideKind::None || from[0].words != WideKind::None) {
-        if (which != VectorOperator::Select || out.words == WideKind::None ||
-            from[0].words == WideKind::None)
-            return refuse(e, "lowering this elementwise builtin of __int128");
+        if (out.words == WideKind::None || from[0].words == WideKind::None)
+            return refuse(e, "lowering this elementwise builtin of 16-byte "
+                             "lanes");
+        for (uint32_t i = 0; which != VectorOperator::Select && i < out.lanes;
+             i++) {
+            std::array<Value, 3> given{};
+            for (uint32_t k = 0; k < count; k++)
+                given[k] = lane_at(from[k], i);
+            if (!words_elementwise(which, out.words, lane_at(out, i),
+                                   {given.data(), count}))
+                return refuse(e, "lowering this elementwise builtin of 16-byte "
+                                 "lanes");
+        }
+        if (which != VectorOperator::Select)
+            return true;
         bool by_sign =
             (*e.arguments().begin()).type().as_vector()->is_extended();
         for (uint32_t i = 0; i < out.lanes; i++) {
@@ -1354,14 +1416,18 @@ bool VectorLowering::elementwise_instruction(VectorOperator which,
     return true;
 }
 
-VectorLowering::Value VectorLowering::saturated(bool subtract, Scalar s,
-                                                Value x, Value y)
+VectorLowering::Value VectorLowering::saturated(Expression e, Scalar s, Value x,
+                                                Value y)
 {
+    bool subtract = e.vector_operator() == VectorOperator::SubtractSaturated;
     Binary o = Binary::Add;
     if (subtract)
         o = Binary::Sub;
     bool is_signed = scalar_is_signed(s);
+    /* ([ext:clang_bit_int]: one's own width) */
     uint32_t width = 8 * scalar_bytes(s);
+    if (!e.type().as_vector())
+        width = lowering.padded_width(e.type()).value_or(width);
     if (width < 64) {
         /* exact in 64 bits, then clamped to the type's range */
         Value wide = b.binary(o, b.convert(x, s, Scalar::I64),
@@ -1439,11 +1505,155 @@ static std::string_view math_function(VectorOperator op)
                      static_cast<size_t>(VectorOperator::Floor)];
 }
 
-/* an elementwise builtin of long doubles in x87's format, made at `at`;
-   false: it is not lowered */
-bool VectorLowering::x87_scalar(Expression e, Value at)
+/* the least or the greatest of the __int128 (`kind`) at x and y, or their
+   saturated sum or difference, made at `at`; false: another operation */
+bool VectorLowering::integer_elementwise(VectorOperator which, WideKind kind,
+                                         Value at, Value x, Value y)
 {
-    VectorOperator which = e.vector_operator();
+    bool is_signed = kind == WideKind::Signed128;
+    std::array<Value, 2> l, r, made;
+    for (uint32_t k = 0; k < 2; k++) {
+        l[k] = lowering.wide_word(x, k, false, b);
+        r[k] = lowering.wide_word(y, k, false, b);
+    }
+    if (which == VectorOperator::Minimum || which == VectorOperator::Maximum) {
+        Compare chooses = Compare::Lt;
+        if (which == VectorOperator::Maximum)
+            chooses = Compare::Gt;
+        Type integer = Type::fundamental(FundamentalType::UnsignedInt128);
+        if (is_signed)
+            integer = Type::fundamental(FundamentalType::Int128);
+        Value first = lowering.wide_compare(chooses, x, y, integer, b);
+        lowering.store_wide(at, choose(first, l[0], r[0]),
+                            choose(first, l[1], r[1]), false, b);
+        return true;
+    }
+    bool adds = which == VectorOperator::AddSaturated;
+    if (!adds && which != VectorOperator::SubtractSaturated)
+        return false;
+    /* (the carry or the borrow of the low words) */
+    Binary o = Binary::Sub;
+    if (adds)
+        o = Binary::Add;
+    made[0] = op(o, l[0], r[0]);
+    Value carried = b.compare(Compare::Lt, l[0], r[0], false);
+    if (adds)
+        carried = b.compare(Compare::Lt, made[0], l[0], false);
+    made[1] =
+        op(o, op(o, l[1], r[1]), b.convert(carried, Scalar::U32, Scalar::U64));
+    std::array<Value, 2> end;
+    Value passes;
+    if (is_signed) {
+        /* (past the end on the first operand's side: its sign repeated is
+           the low word, that with the sign bit turned over the high one) */
+        Value changed = op(Binary::And, op(Binary::Xor, l[1], made[1]),
+                           op(Binary::Xor, l[1], r[1]));
+        if (adds)
+            changed = op(Binary::And, op(Binary::Xor, l[1], made[1]),
+                         op(Binary::Xor, r[1], made[1]));
+        passes = b.compare(Compare::Lt, changed, word(0), true);
+        Value sign =
+            b.negate(b.convert(b.compare(Compare::Lt, l[1], word(0), true),
+                               Scalar::U32, Scalar::I64));
+        end[0] = op(Binary::Xor, sign, word(~uint64_t{0}));
+        end[1] = op(Binary::Xor, sign, word(~uint64_t{0} >> 1));
+    } else {
+        /* (the high words decide unless they are equal) */
+        Value equal = b.compare(Compare::Eq, l[1], r[1], false);
+        Value low = carried;
+        passes = b.compare(Compare::Lt, l[1], r[1], false);
+        end[0] = end[1] = word(0);
+        if (adds) {
+            equal = b.compare(Compare::Eq, made[1], l[1], false);
+            passes = b.compare(Compare::Lt, made[1], l[1], false);
+            /* (the high words' sum is the first one's: the second is zero,
+               or all ones and a carry) */
+            low = b.compare(Compare::Ne, r[1], word(0), false);
+            end[0] = end[1] = word(~uint64_t{0});
+        }
+        passes = op(Binary::Or, passes, op(Binary::And, equal, low));
+    }
+    lowering.store_wide(at, choose(passes, end[0], made[0]),
+                        choose(passes, end[1], made[1]), false, b);
+    return true;
+}
+
+bool VectorLowering::words_elementwise(VectorOperator which, WideKind kind,
+                                       Value at, CheckedSpan<const Value> given)
+{
+    if (kind == WideKind::X87 ||
+        (kind == WideKind::Binary128 &&
+         lowering.context.float_format(FundamentalType::LongDouble) ==
+             common::FloatFormat::Binary128))
+        return long_double_elementwise(which, kind, at, given);
+    return is_int128(kind) && given.size() == 2 &&
+           integer_elementwise(which, kind, at, given[0], given[1]);
+}
+
+bool VectorLowering::words_scalar(Expression e, Value at)
+{
+    std::array<Value, 3> given{};
+    uint32_t count = 0;
+    for (Expression argument : e.arguments()) {
+        if (argument.type().as_vector()) {
+            auto x = operand(argument);
+            return !x || words_reduction(e, *x, at);
+        }
+        given[count++] = lowering.expression(argument, b);
+    }
+    return words_elementwise(e.vector_operator(), lowering.wide_kind(e.type()),
+                             at, {given.data(), count});
+}
+
+/* __builtin_reduce_add and the others: the first lane, then each of the rest
+   with what is made so far */
+bool VectorLowering::words_reduction(Expression e, const Vector &x, Value at)
+{
+    VectorOperator lane = VectorOperator::Minimum;
+    BinaryOperator which = BinaryOperator::Add;
+    switch (e.vector_operator()) {
+    case VectorOperator::ReduceAdd:
+        break;
+    case VectorOperator::ReduceMultiply:
+        which = BinaryOperator::Multiply;
+        break;
+    case VectorOperator::ReduceAnd:
+        which = BinaryOperator::BitAnd;
+        break;
+    case VectorOperator::ReduceOr:
+        which = BinaryOperator::BitOr;
+        break;
+    case VectorOperator::ReduceXor:
+        which = BinaryOperator::BitXor;
+        break;
+    case VectorOperator::ReduceMaximum:
+        lane = VectorOperator::Maximum;
+        [[fallthrough]];
+    case VectorOperator::ReduceMinimum:
+        which = BinaryOperator::Less;
+        break;
+    default:
+        return false;
+    }
+    Value made = b.slot(16, 16);
+    b.copy(at, 16, x.at, 16, 16);
+    for (uint32_t i = 1; i < x.lanes; i++) {
+        std::array<Value, 2> given{at, lane_at(x, i)};
+        if (which != BinaryOperator::Less)
+            lowering.wide_operation(e, which, false, made, given[0], given[1],
+                                    x.words, b);
+        else if (!words_elementwise(lane, x.words, made, {given.data(), 2}))
+            return false;
+        b.copy(at, 16, made, 16, 16);
+    }
+    return true;
+}
+
+/* ... of long doubles, in x87's format or in binary128 */
+bool VectorLowering::long_double_elementwise(VectorOperator which,
+                                             WideKind kind, Value at,
+                                             CheckedSpan<const Value> given)
+{
     std::string_view function;
     if (which >= VectorOperator::Floor && which < VectorOperator::Canonicalize)
         function = math_function(which);
@@ -1453,23 +1663,23 @@ bool VectorLowering::x87_scalar(Expression e, Value at)
         function = "fmin";
     else if (which == VectorOperator::Maximum)
         function = "fmax";
-    else if (which != VectorOperator::SquareRoot &&
-             which != VectorOperator::Absolute)
+    else if (which == VectorOperator::SquareRoot)
+        function = "sqrt";
+    else if (which != VectorOperator::Absolute)
         return false;
-    OwnedArray<Lowering::WideOperand> given;
-    for (Expression argument : e.arguments())
-        given.append(
-            {.kind = WideKind::X87, .value = lowering.expression(argument, b)});
-    if (which == VectorOperator::SquareRoot) {
-        b.x87(vir::Type::Void, at, given[0].value,
+    if (which == VectorOperator::SquareRoot && kind == WideKind::X87) {
+        b.x87(vir::Type::Void, at, given[0],
               vir::x87_operand(vir::X87Op::SquareRoot));
         return true;
     }
     if (which == VectorOperator::Absolute) {
-        /* (the sign is bit 15 of the second word) */
-        Value x = given[0].value;
+        /* (the sign is bit 15 of the second word, binary128's bit 63) */
+        uint64_t rest = 0x7fff;
+        if (kind == WideKind::Binary128)
+            rest = INT64_MAX;
+        Value x = given[0];
         Value high =
-            op(Binary::And, lowering.wide_word(x, 1, false, b), word(0x7fff));
+            op(Binary::And, lowering.wide_word(x, 1, false, b), word(rest));
         lowering.store_wide(at, lowering.wide_word(x, 0, false, b), high, false,
                             b);
         return true;
@@ -1478,12 +1688,15 @@ bool VectorLowering::x87_scalar(Expression e, Value at)
     memcpy(name.data(), function.data(), function.size());
     name[function.size()] = 'l';
     codegen::gen::Signature signature;
-    signature.result(lowering.wide_passing(WideKind::X87, true));
+    signature.result(lowering.wide_passing(kind, true));
     Symbol library =
         lowering.back_end.declared_function(name.data(), function.size() + 1);
+    OwnedArray<Lowering::WideOperand> operands;
+    for (Value x : given)
+        operands.append({.kind = kind, .value = x});
     (void)lowering.helper_call(b.symbol_address(library.reference()),
-                               {given.data(), given.size()}, signature,
-                               none_value, WideKind::X87, at, b);
+                               {operands.data(), operands.size()}, signature,
+                               none_value, kind, at, b);
     return true;
 }
 
@@ -1578,9 +1791,8 @@ Optional<VectorLowering::Value> VectorLowering::elementwise(Expression e,
         return op(Binary::Sub, op(Binary::Xor, x, sign), sign);
     }
     case VectorOperator::AddSaturated:
-        return saturated(false, s, x, y);
     case VectorOperator::SubtractSaturated:
-        return saturated(true, s, x, y);
+        return saturated(e, s, x, y);
     /* (a narrow lane wraps in its own width) */
     case VectorOperator::ReduceAdd:
     case VectorOperator::ReduceMultiply: {
@@ -1752,6 +1964,20 @@ bool Lowering::vector_passed_as(VectorType vector, bool atomic, bool result,
     auto layout = context.layout(vector.type());
     if (!layout)
         return false;
+    /* [impl.clang]: one long double is passed as itself; more, which LLVM
+       puts in the x87 stack where AVX is on, in memory always here */
+    if (WideKind kind = wide_kind(vector.element());
+        is_extended(kind) && !atomic) {
+        if (layout->size == 16)
+            out = wide_passing(kind, result);
+        else
+            out = codegen::gen::PassingRules::in_memory(
+                {.size = layout->size,
+                 .align = layout->alignment,
+                 .natural_align = layout->alignment},
+                result);
+        return true;
+    }
     auto scalar = scalar_of(vector.element());
     Lane lane = Lane::Integer;
     if (is_bool_vector(vector))

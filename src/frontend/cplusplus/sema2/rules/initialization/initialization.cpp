@@ -12,6 +12,7 @@ module;
 module cplusplus;
 
 import :internal;
+import :rules_basic;
 import :rules_initialization;
 import :rules_template;
 import :context;
@@ -116,6 +117,8 @@ InitializationRules::direct_initialize(Type destination, Location at,
     auto form = DependentConstruct::Parenthesized;
     if (entity.kind == InitializedEntity::Kind::Base)
         form = DependentConstruct::Subobject;
+    if (*entity.cast)
+        form = DependentConstruct::Cast;
     /* [temp.dep.expr]: T(args) of a dependent T, or of as many arguments as
        a pack has elements, made at instantiation; so the constructor of a
        class for a type-dependent argument */
@@ -268,8 +271,8 @@ Analysed<Expression> InitializationRules::parenthesized_aggregate(
         if (values[0].type().is_void() && values[0].is_value_dependent())
             return ExpressionRules(context).made_dependent(
                 at, DependentForm::Construct,
-                static_cast<uint8_t>(DependentConstruct::Parenthesized),
-                values.span(), Type::of_class(c));
+                static_cast<uint8_t>(DependentConstruct::Cast), values.span(),
+                Type::of_class(c));
         bool converts = !elements.empty();
         if (converts) {
             auto sequence = ConversionSequenceRules(context).implicit(
@@ -285,6 +288,8 @@ Analysed<Expression> InitializationRules::parenthesized_aggregate(
                                       entity.cast, values[0].type(),
                                       Type::of_class(c));
     }
+    if (values.size() > elements.size() && c.has_lost_members())
+        return Failed{Failure::Diagnosed};
     if (values.size() > elements.size())
         return context.ill_formed(at, "dcl.init",
                                   "excess elements in struct initializer");
@@ -387,6 +392,8 @@ Analysed<Expression> InitializationRules::value_initialize(Type destination,
         auto form = DependentConstruct::Parenthesized;
         if (entity.kind == InitializedEntity::Kind::Base)
             form = DependentConstruct::Subobject;
+        if (*entity.cast)
+            form = DependentConstruct::Cast;
         return ExpressionRules(context).made_dependent(
             at, DependentForm::Construct, static_cast<uint8_t>(form), {},
             destination);
@@ -815,6 +822,10 @@ Analysed<Expression> InitializationRules::class_copy(Class c, Expression from)
             from.where(), DependentForm::Initialize,
             static_cast<uint8_t>(entity.kind),
             CheckedSpan<const Expression>(&from, 1), Type::of_class(c));
+    /* [temp.inst]/2: its constructors decide whether it is plain, and a glvalue
+       of the class did not need it complete */
+    if (Checked made = TemplateRules(context).complete(c); !made)
+        return made.failure();
     if (SpecialMemberRules(context).is_plain(c) && !from.type().is_volatile() &&
         !from.type().qualifiers().space)
         return new (context) LvalueToRvalue{from};
@@ -994,6 +1005,21 @@ InitializationRules::converted_value(Type destination, Expression initializer)
     return **converted;
 }
 
+Failed drops_qualifiers(Context &context, Location at, const char *subclause,
+                        Type referred, Type value)
+{
+    CvQualifiers to = referred.qualifiers(), from = value.qualifiers();
+    CvQualifiers dropped{.const_ = from.const_ && !to.const_,
+                         .volatile_ = from.volatile_ && !to.volatile_};
+    const char *noun = "qualifier";
+    if (dropped.const_ && dropped.volatile_)
+        noun = "qualifiers";
+    return context.ill_formed(at, subclause,
+                              "binding reference of type '{}' to value of "
+                              "type '{}' drops '{}' {}",
+                              referred, value, cv_spelling(dropped), noun);
+}
+
 /* [impl.clang] clang's messages: "cannot initialize a variable of type
    'D' with an lvalue of type 'S'" at the declarator-id, "cannot
    initialize return object of type ..." at the operand, and of a call's
@@ -1004,43 +1030,52 @@ InitializationRules::converted_value(Type destination, Expression initializer)
 Failed InitializationRules::no_conversion(Type destination,
                                           Expression initializer)
 {
-    if (entity.kind == InitializedEntity::Kind::Argument && !entity.written)
+    /* (no overload resolution is asked of the only member function) */
+    bool argument =
+        entity.kind == InitializedEntity::Kind::Argument && !entity.of_member;
+    if (argument && !entity.written)
         return context.ill_formed(*entity.place, "over.match.viable",
                                   "no matching function for call");
-    if (entity.kind == InitializedEntity::Kind::Argument)
+    if (argument)
         return context.ill_formed(entity.written, "over.match.viable",
                                   "no matching function for call to '{}'",
                                   context.name(entity.written));
     if (entity.kind == InitializedEntity::Kind::ConstructorArgument)
-        return context.ill_formed(entity_place(initializer),
-                                  "over.match.viable",
-                                  "no matching constructor for "
-                                  "initialization of '{}'",
-                                  Declaration(*entity.constructed));
+        return context.ill_formed(
+            entity_place(initializer), "over.match.viable",
+            "no matching constructor for "
+            "initialization of {}",
+            WrittenType(context, *entity.constructed).text());
     if (entity.kind == InitializedEntity::Kind::Assignment)
         return incompatible_assignment(destination, initializer);
+    /* (a class that lost members may have lost its conversion functions) */
+    if (auto from = initializer.type().as_class();
+        from && from->has_lost_members())
+        return Failed{Failure::Diagnosed};
     Location at = initializer.where();
     const char *object = "return object";
-    if (entity.kind != InitializedEntity::Kind::Return) {
+    if (entity.kind != InitializedEntity::Kind::Return && !entity.of_member) {
         at = entity_place(initializer);
         object = "a variable";
     }
-    if (entity.kind == InitializedEntity::Kind::Parameter)
+    if (entity.kind == InitializedEntity::Kind::Parameter || entity.of_member)
         object = "a parameter";
     if (entity.subobject)
         object = "a member subobject";
-    if (destination.as_class())
-        return context.ill_formed(at, "dcl.init",
-                                  "no viable conversion from '{}' to '{}'",
-                                  initializer.type(), destination);
     /* [dcl.init]/17.7 */
-    if (initializer.type().as_class() &&
-        entity.kind == InitializedEntity::Kind::Return)
+    bool of_class = destination.as_class() || initializer.type().as_class();
+    if (of_class && entity.kind == InitializedEntity::Kind::Return)
         return context.ill_formed(at, "dcl.init",
                                   "no viable conversion from returned value of "
                                   "type '{}' to function return type '{}'",
                                   initializer.type(), destination);
-    if (initializer.type().as_class())
+    /* /17.6.2: direct-initialization calls a constructor */
+    if (direct && !of_reference && destination.as_class() && !*entity.cast)
+        return context.ill_formed(
+            at, "over.match.viable",
+            "no matching constructor for initialization of '{}'",
+            destination.unqualified());
+    if (of_class)
         return context.ill_formed(at, "dcl.init",
                                   "no viable conversion from '{}' to '{}'",
                                   initializer.type(), destination);
@@ -1160,6 +1195,15 @@ void InitializationRules::function_mismatch(DiagnosticText &message,
         message.append(": different exception specifications");
 }
 
+/* whether `width` bits hold `value`, one of a signed or an unsigned type */
+static bool keeps_low_bits(ConstantValue value, bool is_signed, uint32_t width)
+{
+    if (is_signed)
+        return static_cast<common::Int128>(value.bits()) < 0 &&
+               ~value.bits() >> (width - 1) == 0;
+    return value.bits() >> width == 0;
+}
+
 /* [impl.clang] -Wconstant-conversion: clang warns when an integral
    conversion ([conv.integral]) to a narrower type changes a constant's
    value (not a conversion to bool, [conv.bool]; a change of sign at the
@@ -1213,7 +1257,7 @@ void InitializationRules::warn_changed_value(Type destination,
         return;
     }
     if (converted.conversion() != ConversionKind::Integral ||
-        entity.constant_context)
+        entity.constant_context || context.nesting.discarded)
         return;
     auto known = constants.evaluate(converted.operand(),
                                     ConstantExpressionRules::Report::Nothing);
@@ -1232,6 +1276,12 @@ void InitializationRules::warn_changed_value(Type destination,
     if (converted.operand().kind() == ExpressionKind::Literal && to_signed &&
         context.writes_bits(converted.operand().where()) &&
         !(before.bits() >> context.width(to)))
+        return;
+    /* (nor of a change of the sign alone, which -Wsign-conversion is for:
+       of a negative value `to`'s width holds, and an unsigned one) */
+    ConstantValue extended =
+        context.converted_value(before, from, FundamentalType::Int128).value;
+    if (keeps_low_bits(extended, context.is_signed(from), context.width(to)))
         return;
     context.warning(initializer.where(), "constant-conversion",
                     "implicit conversion from '{}' to '{}' changes value "
@@ -1273,10 +1323,8 @@ void InitializationRules::warn_literal_conversion(Type destination,
     }
     double before =
         common::softfloat_to_double(context.binary128_of(**known, from));
-    common::Int128 made = context.integer_of(value.value, to);
-    auto after = static_cast<double>(made);
-    if (!context.is_signed(to))
-        after = static_cast<double>(static_cast<common::UInt128>(made));
+    double after = common::softfloat_to_double(context.binary128_of(
+        context.converted_value(value.value, to, from).value, from));
     if (before == after)
         return;
     const char *pattern =
@@ -1699,10 +1747,8 @@ InitializationRules::bind_reference(ReferenceType reference,
         return unbound_reference(t1, initializer, related);
     if (related &&
         ((cv2.const_ && !cv1.const_) || (cv2.volatile_ && !cv1.volatile_)))
-        return context.ill_formed(initializer.where(), "dcl.init.ref",
-                                  "binding reference of type '{}' to value "
-                                  "of type '{}' drops qualifiers",
-                                  t1, t2);
+        return drops_qualifiers(context, initializer.where(), "dcl.init.ref",
+                                t1, t2);
     return temporary_bound(t1, initializer, !reference.is_lvalue());
 }
 
@@ -1724,6 +1770,7 @@ InitializationRules::temporary_bound(Type referred, Expression initializer,
                                   "an {} of type '{}'",
                                   referred, category, initializer.type());
     }
+    Restore<bool> binds(of_reference, true);
     if (referred.as_function_type() || referred.as_array())
         return no_conversion(referred, initializer);
     /* 5.4.1: "The result of the call to the conversion function, as described
@@ -1852,6 +1899,33 @@ InitializationRules::convert_argument(Type parameter, Expression argument,
     return converted;
 }
 
+bool InitializationRules::is_direct(SyntaxElement initializer)
+{
+    return initializer && !initializer.is_token() &&
+           !EqualInitializer::accepts(initializer.kind());
+}
+
+Analysed<Expression> InitializationRules::initialize_deduced(Type deduced,
+                                                             Expression value,
+                                                             bool directly)
+{
+    if (auto c = deduced.as_class()) {
+        /* (a call's result becomes the variable, which is destroyed here:
+           nothing else says so where the call was made before its class was
+           instantiated, as one of a local class's later member) */
+        if (Checked made = TemplateRules(context).complete(deduced); !made)
+            return made.failure();
+        if (value.is_prvalue())
+            if (Checked made = object_made(value.where(), *c, true); !made)
+                return made.failure();
+    }
+    if (!directly || !deduced.as_class())
+        return copy_initialize(deduced, value);
+    ScratchFrame<Expression> values(context.scratch);
+    values.append(value);
+    return direct_initialize(deduced, value.where(), values);
+}
+
 /* [expr.const]/11: "A constant expression is either a glvalue core
    constant expression that refers to an entity that is a permitted result
    of a constant expression ..., or a prvalue core constant expression";
@@ -1915,6 +1989,13 @@ InitializationRules::converted_constant(Type destination, Expression value,
         return context.ill_formed(value.where(), "expr.const",
                                   "conversion from '{}' to '{}' is not "
                                   "allowed in a converted constant expression",
+                                  from, to);
+    /* (no conversion of [conv] gives an integer of an address) */
+    if (to.is_integral() && to != Type::fundamental(FundamentalType::Bool) &&
+        (from.as_function_type() || from.as_pointer() || from.as_array()))
+        return context.ill_formed(value.where(), "expr.const",
+                                  "value of type '{}' is not implicitly "
+                                  "convertible to '{}'",
                                   from, to);
     /* (narrowing judged on the value before it is converted, so the
        conversion's own change-of-value warning is not given too) */

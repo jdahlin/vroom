@@ -282,15 +282,57 @@ void predef_build(driver::Job *job)
         common::buffer_string_append(&job->predefines,
                                      "#define __EXCEPTIONS 1\n");
     if (job->cxx && !job->undefine_predefined) {
-        bool aligned_new = true;
+        /* (the last of an option's spellings decides; none: the edition's
+           rows) */
+        const char *aligned_new = "";
+        const char *sized_deallocation = "";
         const auto arguments =
             common::vspan(job->cxx_arguments, job->cxx_argument_count);
-        for (const char *a : arguments)
-            if (!strcmp(a, "-faligned-new") || !strcmp(a, "-fno-aligned-new"))
-                aligned_new = a[2] == 'a';
-        if (!aligned_new)
-            common::buffer_string_append(&job->predefines,
-                                         "#undef __cpp_aligned_new\n");
+        for (const char *a : arguments) {
+            if (!strcmp(a, "-faligned-new") ||
+                !strcmp(a, "-faligned-allocation"))
+                aligned_new = "#undef __cpp_aligned_new\n"
+                              "#define __cpp_aligned_new 201606L\n";
+            else if (!strcmp(a, "-fno-aligned-new") ||
+                     !strcmp(a, "-fno-aligned-allocation"))
+                aligned_new = "#undef __cpp_aligned_new\n";
+            else if (!strcmp(a, "-fsized-deallocation"))
+                sized_deallocation =
+                    "#undef __cpp_sized_deallocation\n"
+                    "#define __cpp_sized_deallocation 201309L\n";
+            else if (!strcmp(a, "-fno-sized-deallocation"))
+                sized_deallocation = "#undef __cpp_sized_deallocation\n";
+        }
+        /* (clang's -Wno-deprecated takes back what <ext/hash_map> and the like
+           ask before they warn) */
+        const char *deprecated = "";
+        for (const char *a : common::vspan(job->warning_arguments,
+                                           job->warning_argument_count)) {
+            if (!strcmp(a, "-Wno-deprecated"))
+                deprecated = "#undef __DEPRECATED\n";
+            else if (!strcmp(a, "-Wdeprecated"))
+                deprecated = "";
+        }
+        common::buffer_string_append(&job->predefines, deprecated);
+        common::buffer_string_append(&job->predefines, aligned_new);
+        common::buffer_string_append(&job->predefines, sized_deallocation);
+        if (job->objective_cxx)
+            common::buffer_string_append(
+                &job->predefines,
+                "#define __OBJC__ 1\n"
+                "#define OBJC_NEW_PROPERTIES 1\n"
+                "#define IBAction void)__attribute__((ibaction)\n"
+                "#define IBInspectable\n"
+                "#define IBOutlet __attribute__((iboutlet))\n"
+                "#define IBOutletCollection(ClassName) "
+                "__attribute__((iboutletcollection(ClassName)))\n"
+                "#define IB_DESIGNABLE\n"
+                "#define __autoreleasing "
+                "__attribute__((objc_ownership(autoreleasing)))\n"
+                "#define __strong __attribute__((objc_ownership(strong)))\n"
+                "#define __unsafe_unretained "
+                "__attribute__((objc_ownership(none)))\n"
+                "#define __weak __attribute__((objc_ownership(weak)))\n");
     }
     job->pp_options.ms_pragma = job->cxx && job->target_msvc;
     /* (after C++'s rows: a wasm OS changes some of them) */

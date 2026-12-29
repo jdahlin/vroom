@@ -2974,6 +2974,16 @@ inline SyntaxElement noexcept_operand(NoexceptExpression e)
     return {};
 }
 
+/* [diff.cpp17.except]/1: `spec` is throw ( ) */
+inline bool is_empty_throw(SyntaxElement spec)
+{
+    if (spec.is_token())
+        return false;
+    for (SyntaxElement element : spec.elements())
+        return element.is(StandardKeyword::Throw);
+    return false;
+}
+
 /* C++14's [except.spec]/1: a dynamic-exception-specification's type-ids,
    each with whether an ellipsis follows it */
 struct ExceptionType {
@@ -4037,6 +4047,13 @@ inline SyntaxElement sole_specifier(DeclSpecifierSeq seq)
         sole = specifier;
     }
     return sole;
+}
+
+/* [ext:clang_objective_c] the name of the class, after '@' and 'interface',
+   an identifier too */
+inline SyntaxElement objective_c_class_name(ClangObjectiveCInterface interface_)
+{
+    return SyntaxRef(interface_)[2];
 }
 
 } // namespace cplusplus::sema2::syntax

@@ -1,6 +1,8 @@
 /* -shared output: symbol versions, .dynsym, .dynstr, hash tables, .dynamic. */
 module;
 
+#include <algorithm>
+#include <string_view>
 #include <array>
 #include <stddef.h>
 #include <stdint.h>
@@ -91,6 +93,84 @@ static uint16_t symbol_version(ld::Context *ctx, ld::PatternSubject *subject)
     return 1;
 }
 
+/* whether the script's local names hide the versioned symbol `subject`, as lld:
+   name@V by any pattern of the node V, name@@V by an exact name of any node */
+static bool version_is_local(const ld::Context *ctx, const ld::VersionNode *own,
+                             bool is_default, ld::PatternSubject *subject)
+{
+    for (const auto &node : ctx->script.version_nodes)
+        for (const auto &pattern : node.locals) {
+            bool applies = &node == own;
+            if (is_default)
+                applies = pattern.kind == ld::NameKind::Exact;
+            if (applies && ld::name_pattern_match(pattern, subject))
+                return true;
+        }
+    return false;
+}
+
+/* .symver's name@V and name@@V of `o`: the symbol is `name` in the output, of
+   the version V whatever the script's patterns say (lld's parseSymbolVersion) */
+static void object_versions_assign(ld::Context *ctx, const ld::Object *o,
+                                   ld::PatternSubject *subject)
+{
+    for (uint32_t s = o->first_global_index; s < o->symbol_count; s++) {
+        const char *name = o->string_table + o->symbols[s].st_name;
+        const char *at = strchr(name, '@');
+        if (!at || at == name) [[likely]]
+            continue;
+        uint32_t g = o->global_slots[s - o->first_global_index];
+        ld::GlobalSymbol *symbol = &ctx->symbols.globals[g];
+        if (symbol->state != ld::LdSymbolStateObject ||
+            ctx->inputs.objects[symbol->object] != o ||
+            o->symbols[s].st_shndx == ld::ShnUndef)
+            continue;
+        bool is_default = at[1] == '@';
+        const char *version = at + 1 + is_default;
+        if (!is_default) {
+            auto length = static_cast<size_t>(at - name);
+            char *stem = static_cast<char *>(ld::region_alloc(length + 1));
+            memcpy(stem, name, length);
+            ctx->symbols.names[g] = stem;
+        }
+        const ld::VersionNode *node = nullptr;
+        for (const auto &one : ctx->script.version_nodes)
+            if (*one.name && !strcmp(one.name, version))
+                node = &one;
+        ld::pattern_subject_set(subject, ld::global_name(ctx, g));
+        if (ld::version_is_local(ctx, node, is_default, subject)) {
+            symbol->version = 0;
+        } else if (node) {
+            symbol->version = node->index;
+            if (!is_default)
+                symbol->version |= ld::SymbolVersionHidden;
+        } else if (ctx->options.shared) {
+            /* (an executable may define a shared object's version) */
+            ld::error_report(ctx, "%s: symbol %s has undefined version %s",
+                             o->path, name, version);
+        }
+    }
+}
+
+/* --exclude-libs: an archive's file name, or ALL, is in one of the lists, whose
+   names a comma or a colon ends */
+static bool archive_is_excluded(ld::Context *ctx, const char *archive)
+{
+    const char *slash = strrchr(archive, '/');
+    std::string_view file(archive);
+    if (slash)
+        file = slash + 1;
+    for (std::string_view list : ctx->options.excluded_archives)
+        while (!list.empty()) {
+            size_t length = std::min(list.find_first_of(",:"), list.size());
+            std::string_view name = list.substr(0, length);
+            if (name == file || name == "ALL")
+                return true;
+            list.remove_prefix(std::min(length + 1, list.size()));
+        }
+    return false;
+}
+
 void symbol_versions_assign(ld::Context *ctx)
 {
     ld::PatternSubject subject{};
@@ -104,7 +184,20 @@ void symbol_versions_assign(ld::Context *ctx)
                                 ld::global_name(ctx, ctx->symbols.order[i]));
         s->version = ld::symbol_version(ctx, &subject);
     }
+    for (const ld::Object *o : ctx->inputs.objects)
+        if (o->versioned)
+            ld::object_versions_assign(ctx, o, &subject);
     ld::pattern_subject_free(&subject);
+    if (ctx->options.excluded_archives.empty())
+        return;
+    for (uint32_t g : ctx->symbols.order) {
+        ld::GlobalSymbol *s = &ctx->symbols.globals[g];
+        if (s->state != ld::LdSymbolStateObject)
+            continue;
+        const char *archive = ctx->inputs.objects[s->object]->archive;
+        if (archive && ld::archive_is_excluded(ctx, archive))
+            s->version = 0;
+    }
 }
 
 bool input_section_is_live(ld::Context *ctx, uint32_t isec)

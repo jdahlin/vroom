@@ -55,6 +55,12 @@ sema2-half.cpp:29:7: error: invalid operands to binary expression ('_Float16' an
 sema2-half.cpp:30:5: error: statement requires expression of integer type ('__bf16' invalid) [stmt.switch]
    30 |     switch (b) {
       |     ^
+sema2-half.cpp:34:7: warning: expression result unused [-Wunused-value]
+   34 |     h + b;
+      |       ^
+sema2-half.cpp:35:13: warning: expression result unused [-Wunused-value]
+   35 |     t ? h : b;
+      |             ^
 sema2-half.cpp:41:5: error: call to 'o' is ambiguous [over.match.best]
    37 | void o(float);
       |      - candidate function
@@ -75,4 +81,4 @@ sema2-half.cpp:42:5: error: call to 'o' is ambiguous [over.match.best]
       |     ^
 sema2-half.cpp:37:6: note: candidate function
 sema2-half.cpp:38:6: note: candidate function
-19 errors generated.
+2 warnings and 19 errors generated.

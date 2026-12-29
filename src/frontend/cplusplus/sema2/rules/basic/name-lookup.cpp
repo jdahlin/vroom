@@ -205,8 +205,41 @@ Analysed<LookupResult> NameLookup::resolved(Context &context,
         auto position = first->template_parameter_position();
         if ((position && position->pack) || names_pack(*first))
             context.pack_named = true;
+        auto second = found->begin();
+        ++second;
+        if (second != found->end() && is_name_independent(*first) &&
+            is_name_independent(*second) && name == context.name_of("_")) {
+            Failed failed = context.ill_formed(
+                at, "basic.lookup",
+                "ambiguous reference to placeholder '_', which is defined "
+                "multiple times");
+            for (Declaration d : *found)
+                context.note(d.where(), "placeholder declared here");
+            return failed;
+        }
     }
     return found;
+}
+
+/* P2169R4 (C++26, clang's extension before it): a variable with automatic
+   storage duration, structured binding, init-capture or non-static data
+   member of the name _ may be declared again; no use may then name it */
+bool NameLookup::is_name_independent(Declaration d)
+{
+    return d.as_variable() || d.as_data_member();
+}
+
+bool NameLookup::placeholder_again(Context &context, Name name, Location at,
+                                   Optional<Declaration> earlier)
+{
+    if (!(name == context.name_of("_")) ||
+        (earlier && !is_name_independent(*earlier)))
+        return false;
+    if (!context.has(LanguageFeature::PlaceholderVariables))
+        context.extension_warning(
+            at, "c++26-extensions",
+            "placeholder variables are a C++2c extension");
+    return true;
 }
 
 /* (what a using-declaration in a block brought was looked for there without
@@ -234,8 +267,14 @@ void NameLookup::tell_brought(const LookupResult &found, Name name) const
 Analysed<LookupResult> NameLookup::unqualified(Name name, Location at)
 {
     Nominations nominated(context.scratch);
+    bool renamed = false;
     for (Optional<Scope> region = context.scope(); region;
          region = region->enclosing()) {
+        if (region->is_template_parameters()) {
+            if (renamed)
+                continue;
+            renamed = region->renames_parameters();
+        }
         /* /10: "a name used in the function declarator and not part
            of a template-argument in the declarator-id is first looked up in the
            scope of the member function's class" (clang: of a namespace's

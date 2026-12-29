@@ -28,6 +28,7 @@ class FunctionDefinitionRules
     Analysed<Function> function_definition(syntax::FunctionDefinition written);
     /* [dcl.fct.def.general]/2: a definition's parameters are complete */
     Checked parameters_complete(Function function);
+    Checked assembly_alone(Statement body);
     /* [dcl.fct.def.delete]/1: `function` defined as deleted */
     Analysed<Function> deleted_definition(syntax::FunctionBody written,
                                           Function function, bool redeclared);

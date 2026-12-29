@@ -541,8 +541,32 @@ Checked VirtualFunctionRules::instantiated(Function f, Class of,
     OwnedArray<Function> overridden;
     if (auto hidden = overridden_functions(f, of, overridden))
         return hides_by_ref_qualifier(context, f, *hidden);
-    if (!pattern.is_virtual() && overridden.empty())
-        return done;
+    /* (`pattern` may be virtual only because what it is marked with makes it
+       an overrider: undecided until here) */
+    if (overridden.empty()) {
+        const char *marked = "";
+        if (pattern.is_override_written())
+            marked = "override";
+        else if (pattern.is_final())
+            marked = "final";
+        if (pattern.is_override_written() && pattern.is_virtual_written())
+            return context.ill_formed(f.where(), "class.virtual",
+                                      "'{}' marked 'override' but does not "
+                                      "override any member functions",
+                                      f.name());
+        if (!pattern.is_virtual_written() && *marked)
+            return context.ill_formed(f.where(), "class.virtual",
+                                      "only virtual member functions can be "
+                                      "marked '{}'",
+                                      marked);
+        if (!pattern.is_virtual_written() && pattern.is_pure())
+            return context.ill_formed(f.where(), "class.abstract",
+                                      "'{}' is not virtual and cannot be "
+                                      "declared pure",
+                                      f.name());
+        if (!pattern.is_virtual_written())
+            return done;
+    }
     if (Checked checked = unconstrained(context, pattern); !checked)
         return checked;
     if (Checked checked = overrides(context, f, of, pattern.is_deleted());
@@ -569,10 +593,15 @@ Checked VirtualFunctionRules::declared(SyntaxElement id, Function f, Class of,
         return hides_by_ref_qualifier(context, f, *hidden);
     /* [class.virtual]/2: "then Derived::vf overrides Base::vf" and is
        virtual whether or not it is so declared ([temp.dep]/3: a function
-       of a dependent base is found where the class is instantiated) */
-    bool dependent = of.dependent_base_count() != 0;
-    bool virtual_ = virtuals.virtual_ || !overridden.empty() ||
-                    (dependent && (virtuals.override_ || virtuals.final_));
+       of a dependent base is found where the class is instantiated, and one
+       of the type `f` has there) */
+    bool dependent =
+        of.dependent_base_count() != 0 || f.return_type().is_dependent();
+    for (Parameter parameter : f.parameters())
+        dependent = dependent || parameter.type.is_dependent();
+    bool marked = virtuals.override_ || virtuals.final_ || virtuals.pure;
+    bool virtual_ =
+        virtuals.virtual_ || !overridden.empty() || (dependent && marked);
     /* [class.virtual]/5: "If a virtual function is marked with the
        virt-specifier override and does not override a member function of
        a base class, the program is ill-formed"; clang's messages (of a

@@ -74,6 +74,11 @@ CACHE = '${PKG_BUILD}/emscripten/cache'
   vcc_test_properties(packages.libreoffice.${pkg_arch}-linux-vcc PROPERTIES TIMEOUT 36000)
   # (every Boost library's tests: 160 directories, hours on six processors)
   vcc_test_properties(packages.boost-tests.${pkg_arch}-linux-vcc PROPERTIES TIMEOUT 36000)
+  # the whole of LLVM 23 (clang, lld, lldb, mlir, flang, polly, bolt and the runtimes) and its tests; it runs lit in the
+  # install
+  package_install(llvm llvm-tests ${pkg_arch}-linux-vcc)
+  # (12,700 steps and the runtimes' 3,000, then every test)
+  vcc_test_properties(packages.llvm.${pkg_arch}-linux-vcc PROPERTIES TIMEOUT 86400)
   # the ffmpeg program is a feature (the default ones are the libraries)
   package_install(ffmpeg "ffmpeg[ffmpeg]" ${pkg_arch}-linux-vcc)
   # (hours on the nightly job's four processors: webkit-wpe is 2,900 files and its libraries)

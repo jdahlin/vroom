@@ -14,6 +14,10 @@ reviewing rules, model changes and measurements.
 - `rules/CLAUSE/`: the rules, a class per clause, a file per subclause; each
   follows the standard's words and cites `[label]/paragraph` (n4861).
   What has no rule yet is a stub that refuses, naming its subclause.
+  clang's warnings about a whole body are files of their own:
+  `rules/statement/unused-variable.cpp`, `unused-result.cpp` and
+  `thread-safety.cpp` (`-Wthread-safety`: the locks held at each point of a
+  function; its attributes are only kept when the option is given).
 - `model/`: what the program means: `Type`, `Expression`, `Statement`,
   `Declaration`, `Function`, ...: one class a header, handles on storage.
 - `context/`: what a rule may ask: diagnostics, the lexer's answers, the

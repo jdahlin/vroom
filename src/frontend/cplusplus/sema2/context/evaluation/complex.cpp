@@ -82,20 +82,198 @@ static ConstantValue zero_of(Type part)
     return ConstantValue::of(0);
 }
 
-/* whether a floating-point part is zero or of a magnitude between 2^-30 and
-   2^30, where Annex G's scaling and its recovery of infinities change no
-   product or quotient */
-static bool moderate(ConstantValue x, FundamentalType type)
+/* [ext:gnu_complex]: the parts of a product or a quotient in the format of
+   their type, held as binary128: Annex G of C, as clang folds it
+   ([impl.clang]).  No NaN or infinity on the way is an error */
+class ComplexArithmetic
 {
-    uint64_t exponent = x.low >> 52 & 0x7ff;
-    uint64_t bias = 0x3ff;
-    bool zero = !(x.low << 1);
-    if (has_two_words(type)) {
-        exponent = x.high >> 48 & 0x7fff;
-        bias = 0x3fff;
-        zero = !(x.high << 1) && !x.low;
+  public:
+    struct Value {
+        common::UInt128 real;
+        common::UInt128 imag;
+    };
+    explicit ComplexArithmetic(common::FloatFormat format) : format(format)
+    {
     }
-    return zero || (exponent >= bias - 30 && exponent <= bias + 30);
+    /* whether each operation is one of this format */
+    bool folded = true;
+    Value product(Value x, Value y);
+    Value quotient(Value x, Value y);
+    /* ... by a real value, each part's */
+    Value each(common::FloatOperation op, Value x, common::UInt128 y)
+    {
+        return {.real = operate(op, x.real, y), .imag = operate(op, x.imag, y)};
+    }
+
+  private:
+    common::FloatFormat format;
+    static constexpr common::UInt128 sign = common::UInt128{1} << 127;
+    static constexpr common::UInt128 infinity = common::UInt128{0x7fff} << 112;
+    static constexpr int bias = 16383;
+
+    common::UInt128 operate(common::FloatOperation op, common::UInt128 x,
+                            common::UInt128 y)
+    {
+        common::FloatResult result = common::float_operate(
+            op, format, common::FloatRounding::NearestEven, x, y);
+        folded = folded && result.folded;
+        return result.value;
+    }
+    common::UInt128 times(common::UInt128 x, common::UInt128 y)
+    {
+        return operate(common::FloatOperation::Multiply, x, y);
+    }
+    common::UInt128 plus(common::UInt128 x, common::UInt128 y)
+    {
+        return operate(common::FloatOperation::Add, x, y);
+    }
+    common::UInt128 minus(common::UInt128 x, common::UInt128 y)
+    {
+        return operate(common::FloatOperation::Subtract, x, y);
+    }
+    static bool is_infinite(Value x)
+    {
+        return common::softfloat_is_infinity(x.real) ||
+               common::softfloat_is_infinity(x.imag);
+    }
+    static bool is_finite(Value x)
+    {
+        return (x.real & infinity) != infinity &&
+               (x.imag & infinity) != infinity;
+    }
+    static bool is_nan(Value x)
+    {
+        return common::softfloat_is_nan(x.real) &&
+               common::softfloat_is_nan(x.imag);
+    }
+    /* an infinity as 1, any other value as 0, of its sign */
+    static common::UInt128 boxed(common::UInt128 x)
+    {
+        if (common::softfloat_is_infinity(x))
+            return (x & sign) | power(0);
+        return x & sign;
+    }
+    static Value boxed(Value x)
+    {
+        return {.real = boxed(x.real), .imag = boxed(x.imag)};
+    }
+    static common::UInt128 without_nan(common::UInt128 x)
+    {
+        if (common::softfloat_is_nan(x))
+            return x & sign;
+        return x;
+    }
+    static Value without_nan(Value x)
+    {
+        return {.real = without_nan(x.real), .imag = without_nan(x.imag)};
+    }
+    static common::UInt128 power(int exponent)
+    {
+        return static_cast<common::UInt128>(exponent + bias) << 112;
+    }
+    static int exponent_of(common::UInt128 x);
+    common::UInt128 scaled(common::UInt128 x, int by);
+};
+
+/* the exponent of a finite `x`, zero's 0 */
+int ComplexArithmetic::exponent_of(common::UInt128 x)
+{
+    int negative = 0, exponent = 0;
+    common::UInt128 significand = 0;
+    if (!common::softfloat_is_nonzero(x))
+        return 0;
+    common::softfloat_unpack(x, &negative, &exponent, &significand);
+    common::softfloat_normalize(&exponent, &significand);
+    return exponent - bias;
+}
+
+/* x * 2^by, rounded once: a power beyond binary128's own takes two steps,
+   the first of which is exact or leaves nothing for the second */
+common::UInt128 ComplexArithmetic::scaled(common::UInt128 x, int by)
+{
+    if (by < 1 - bias || by > bias) {
+        x = times(x, power(by / 2));
+        by -= by / 2;
+    }
+    return times(x, power(by));
+}
+
+ComplexArithmetic::Value ComplexArithmetic::product(Value x, Value y)
+{
+    common::UInt128 ac = times(x.real, y.real);
+    common::UInt128 bd = times(x.imag, y.imag);
+    common::UInt128 ad = times(x.real, y.imag);
+    common::UInt128 bc = times(x.imag, y.real);
+    Value made{.real = minus(ac, bd), .imag = plus(ad, bc)};
+    if (!is_nan(made))
+        return made;
+    bool recovers = is_infinite(x) || is_infinite(y);
+    if (is_infinite(x)) {
+        x = boxed(x);
+        y = without_nan(y);
+    }
+    if (is_infinite(y)) {
+        y = boxed(y);
+        x = without_nan(x);
+    }
+    if (!recovers && (is_infinite({.real = ac, .imag = bd}) ||
+                      is_infinite({.real = ad, .imag = bc}))) {
+        x = without_nan(x);
+        y = without_nan(y);
+        recovers = true;
+    }
+    if (!recovers)
+        return made;
+    return {.real = times(infinity,
+                          minus(times(x.real, y.real), times(x.imag, y.imag))),
+            .imag = times(infinity,
+                          plus(times(x.real, y.imag), times(x.imag, y.real)))};
+}
+
+ComplexArithmetic::Value ComplexArithmetic::quotient(Value x, Value y)
+{
+    /* (the larger part of the divisor; of one NaN, the other) */
+    common::UInt128 largest = y.real & ~sign;
+    common::UInt128 other = y.imag & ~sign;
+    if (common::softfloat_is_nan(largest) ||
+        (!common::softfloat_is_nan(other) && other > largest))
+        largest = other;
+    bool finite = (largest & infinity) != infinity;
+    int by = 0;
+    if (finite) {
+        by = -exponent_of(largest);
+        y = {.real = scaled(y.real, by), .imag = scaled(y.imag, by)};
+    }
+    common::UInt128 divisor =
+        plus(times(y.real, y.real), times(y.imag, y.imag));
+    auto over = [&] {
+        return Value{.real = plus(times(x.real, y.real), times(x.imag, y.imag)),
+                     .imag =
+                         minus(times(x.imag, y.real), times(x.real, y.imag))};
+    };
+    Value made = over();
+    made.real =
+        scaled(operate(common::FloatOperation::Divide, made.real, divisor), by);
+    made.imag =
+        scaled(operate(common::FloatOperation::Divide, made.imag, divisor), by);
+    if (!is_nan(made))
+        return made;
+    if (divisor == 0 && !is_nan(x)) {
+        common::UInt128 signed_infinity = infinity | (y.real & sign);
+        return {.real = times(signed_infinity, x.real),
+                .imag = times(signed_infinity, x.imag)};
+    }
+    common::UInt128 factor = 0;
+    if (is_infinite(x) && is_finite(y)) {
+        x = boxed(x);
+        factor = infinity;
+    } else if (common::softfloat_is_infinity(largest) && is_finite(x)) {
+        y = boxed(y);
+    } else {
+        return made;
+    }
+    made = over();
+    return {.real = times(factor, made.real), .imag = times(factor, made.imag)};
 }
 
 /* [ext:gnu_complex] *, /: a real operand multiplies or divides each part */
@@ -106,6 +284,36 @@ bool Evaluator::complex_product(Expression e, Type part,
 {
     BinaryOperator op = e.binary_operator();
     bool divides = op == BinaryOperator::Divide;
+    if (part.is_floating_point()) {
+        FundamentalType type = part.representation();
+        ComplexArithmetic::Value left{
+            .real = context.binary128_of(x.real, type),
+            .imag = context.binary128_of(x.imag.value_or(zero_of(part)), type)};
+        ComplexArithmetic::Value right{
+            .real = context.binary128_of(y.real, type),
+            .imag = context.binary128_of(y.imag.value_or(zero_of(part)), type)};
+        ComplexArithmetic in_format(context.float_format(type));
+        ComplexArithmetic::Value made{};
+        if (!y.imag && divides)
+            made = in_format.each(common::FloatOperation::Divide, left,
+                                  right.real);
+        else if (!y.imag)
+            made = in_format.each(common::FloatOperation::Multiply, left,
+                                  right.real);
+        else if (divides)
+            made = in_format.quotient(left, right);
+        else if (!x.imag)
+            made = in_format.each(common::FloatOperation::Multiply, right,
+                                  left.real);
+        else
+            made = in_format.product(left, right);
+        if (!in_format.folded)
+            return static_cast<bool>(
+                unsupported(e, "an operation of an unmodelled result"));
+        real = context.floating_value(made.real, type);
+        imag = context.floating_value(made.imag, type);
+        return true;
+    }
     if (!y.imag)
         return part_operation(e, op, part, x.real, y.real, real) &&
                part_operation(e, op, part, *x.imag, y.real, imag);
@@ -116,12 +324,6 @@ bool Evaluator::complex_product(Expression e, Type part,
     ConstantValue b = x.imag.value_or(zero_of(part));
     ConstantValue c = y.real;
     ConstantValue d = *y.imag;
-    if (part.is_floating_point())
-        for (ConstantValue each : {a, b, c, d})
-            if (!moderate(each, part.representation()))
-                return static_cast<bool>(
-                    unsupported(e, "this product or quotient of complex "
-                                   "values"));
     auto times = [&](ConstantValue l, ConstantValue r, ConstantValue &out) {
         return part_operation(e, BinaryOperator::Multiply, part, l, r, out);
     };

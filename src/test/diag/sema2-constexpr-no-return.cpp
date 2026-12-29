@@ -10,3 +10,7 @@ struct S{constexpr int f(){} constexpr S(){} constexpr ~S(){} };
 constexpr int f6(){ for(;;); }
 constexpr void f7(){}
 constexpr auto f8(){}
+/* a class template's own class is a dependent type ([temp.dep.type]/9) */
+template<class T> struct R{ constexpr R f(){throw 1;} constexpr R*p(){throw 1;}
+  constexpr R&r(){throw 1;} constexpr T t(){throw 1;} constexpr int i(){throw 1;} };
+void h(R<int> a){ a.f(); a.p(); a.r(); a.t(); a.i(); }

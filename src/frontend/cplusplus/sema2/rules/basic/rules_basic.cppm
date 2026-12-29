@@ -16,6 +16,7 @@ import :model;
 extern "C++" {
 #include "allocation-functions.h"
 #include "argument-dependent-lookup.h"
+#include "available.h"
 #include "dependent-base-lookup.h"
 #include "function-name.h"
 #include "linkage.h"
@@ -24,4 +25,5 @@ extern "C++" {
 #include "qualified-lookup.h"
 #include "translation-unit.h"
 #include "usual-deallocation.h"
+#include "written-type.h"
 } // extern "C++"

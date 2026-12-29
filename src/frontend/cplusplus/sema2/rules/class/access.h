@@ -177,6 +177,7 @@ class AccessRules
         Optional<Scope> instance;
         Optional<Function> function;
         Optional<Declaration> template_ = none_value;
+        Optional<Class> deduced = none_value;
     };
     bool use_allowed(const Site &site,
                      const Context::DeferredAccess &use) const;

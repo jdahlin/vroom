@@ -51,6 +51,16 @@ bool Context::is_false_by_assignment(Expression e) const
     return i && false_by_assignment[i - 1] == e.index();
 }
 
+Optional<SpecializationIndex> Context::concept_id_of(Expression value) const
+{
+    uint32_t i = concept_values.size();
+    while (i && value.index().precedes(concept_values[i - 1].value))
+        i--;
+    if (i && concept_values[i - 1].value == value.index())
+        return concept_values[i - 1].asked;
+    return none_value;
+}
+
 void Context::parenthesized(Expression e)
 {
     uint8_t &count = storage.expressions[e.index()].parentheses;
@@ -936,19 +946,24 @@ Run<ExpressionIndex> Context::listed(CheckedSpan<const Expression> expressions)
     return run;
 }
 
+Run<StoredType> Context::listed(CheckedSpan<const Type> types)
+{
+    Run<StoredType> run{.first = storage.listed_types.next(),
+                        .count = types.size()};
+    for (Type type : types)
+        storage.listed_types.append(type.stored());
+    return run;
+}
+
 TypeTraitIndex Context::asked(TypeTraitKind trait,
                               CheckedSpan<const Type> arguments,
                               Optional<Expression> operand)
 {
-    Run<StoredType> run{.first = storage.trait_arguments.next(),
-                        .count = arguments.size()};
-    for (Type argument : arguments)
-        storage.trait_arguments.append(argument.stored());
     Optional<ExpressionIndex> held;
     if (operand)
         held = operand->index();
     return storage.type_traits.append(
-        {.arguments = run, .trait = trait, .operand = held});
+        {.arguments = listed(arguments), .trait = trait, .operand = held});
 }
 
 void *StagedNode::operator new(size_t size, Context &context)
@@ -1850,7 +1865,13 @@ void Context::add_parameter(FunctionParameters &list, Parameter parameter)
                            .alias_alignment = parameter.alias_alignment,
                            .written_by_alias = parameter.written_by_alias,
                            .adjustment = parameter.adjustment,
-                           .explicit_object = parameter.explicit_object};
+                           .explicit_object = parameter.explicit_object,
+                           .lifetimebound = parameter.lifetimebound,
+                           .alignment = parameter.alignment,
+                           .null_argument = parameter.null_argument};
+    list.lifetimebound = list.lifetimebound || record.lifetimebound;
+    list.null_arguments = list.null_arguments || record.alignment ||
+                          record.null_argument != NullArgument::Unsaid;
     if (parameter.default_argument)
         record.default_argument = parameter.default_argument->index();
     storage.parameters.append(record);
@@ -1921,6 +1942,25 @@ void Context::set_parameter_type(FunctionParameters list, uint32_t i, Type type)
 {
     check_element(i < list.count);
     storage.parameters[list.first.after(i)].type = type.stored();
+}
+
+void Context::refuse_null_argument(FunctionParameters list, uint32_t i,
+                                   NullArgument how)
+{
+    check_element(i < list.count);
+    storage.parameters[list.first.after(i)].null_argument = how;
+}
+
+void Context::name_object_parameter(FunctionParameters list)
+{
+    check_element(list.count > 0);
+    storage.parameters[list.first].name = name_of("this");
+}
+
+void Context::mark_alignment_parameter(FunctionParameters list, uint32_t i)
+{
+    check_element(i < list.count);
+    storage.parameters[list.first.after(i)].alignment = true;
 }
 
 void Context::drop_parameters(FunctionParameters list)
@@ -2550,12 +2590,39 @@ void Context::refuse_constant(Variable variable)
         .constant = ConstantState::Refused;
 }
 
+void Context::initialize_directly(Variable variable)
+{
+    storage
+        .variables[storage.declarations[variable.index()]
+                       .detail.variable_record()]
+        .directly_initialized = true;
+}
+
 void Context::refuse_initializer(Variable variable)
 {
     storage
         .variables[storage.declarations[variable.index()]
                        .detail.variable_record()]
         .initializer_refused = true;
+}
+
+void Context::reference(Variable variable)
+{
+    storage
+        .variables[storage.declarations[variable.index()]
+                       .detail.variable_record()]
+        .referenced = true;
+}
+
+void Context::local_declared(Variable variable)
+{
+    if (Declaration(variable).scope().is_block() && enables("unused-variable"))
+        local_variables.append(variable.index());
+}
+
+Variable Context::local_variable(uint32_t i) const
+{
+    return *Declaration(storage, local_variables[i]).as_variable();
 }
 
 void Context::keep_temporaries(Variable variable)
@@ -2616,12 +2683,12 @@ void Context::forget_definition(Variable variable)
     storage.variables[d.detail.variable_record()].initializer = none_value;
 }
 
-void Context::define_outside(Variable variable, bool initialized)
+void Context::define_outside(Variable variable, bool has_initializer)
 {
     auto &record = storage.variables[storage.declarations[variable.index()]
                                          .detail.variable_record()];
     record.defined_outside = true;
-    record.initialized_outside = initialized;
+    record.initialized_outside = has_initializer;
 }
 
 void Context::declare_inline(Variable variable, bool inline_)
@@ -2740,12 +2807,13 @@ void Context::enclose_members(Class c, Scope around)
 
 Scope Context::template_parameter_scope(
     const ScratchFrame<TemplateParameter> &parameters,
-    Optional<uint16_t> levels)
+    Optional<uint16_t> levels, bool renames)
 {
     Scope region(storage,
                  this->region(none_value, ScopeKind::TemplateParameters));
     storage.scopes[region.index()].template_levels =
         levels.value_or(current.template_levels() + 1);
+    storage.scopes[region.index()].renames_parameters = renames;
     Restore<Scope> entered(current, region);
     for (TemplateParameter parameter : parameters) {
         if (!parameter.name)
@@ -3191,7 +3259,7 @@ DataMember Context::declare_data_member(Location at, Name name, Type type,
 /* [class.bit]/1: its value has no more bits than its type */
 void Context::make_bit_field(DataMember member, uint32_t declared)
 {
-    uint64_t width = std::min<uint32_t>(declared, UINT8_MAX);
+    uint64_t width = std::min<uint32_t>(declared, 0xffffff);
     if (!member.type().is_dependent())
         if (auto natural = layout(member.type()))
             width = std::min(width, natural->size * 8);
@@ -3200,7 +3268,7 @@ void Context::make_bit_field(DataMember member, uint32_t declared)
     storage
         .variables[storage.declarations[member.index()]
                        .detail.variable_record()]
-        .bit_width = static_cast<uint8_t>(width);
+        .bit_width = static_cast<uint32_t>(width) & 0xffffff;
 }
 
 bool Context::lays_out_bit_fields() const
@@ -3732,6 +3800,39 @@ void Context::set_conditions(Function function, EnableIfIndex first)
     record.definition_parameters.conditions = first;
 }
 
+LockAttributes Context::keep_lock_attribute(const LockAttribute &made)
+{
+    lock_attributes.append(made);
+    return {.first = lock_attributes.size() - 1, .count = 1};
+}
+
+CheckedSpan<const LockAttribute>
+Context::lock_attributes_of(Declaration d) const
+{
+    LockAttributes of = d.symbol_attributes().locks;
+    if (!of.count)
+        return {};
+    return {&lock_attributes[of.first], of.count};
+}
+
+CheckedSpan<const LockAttribute::Named>
+Context::locks_named(const LockAttribute &a) const
+{
+    if (!a.count)
+        return {};
+    return {&named_locks[a.first], a.count};
+}
+
+void Context::set_locks_named(Declaration of, uint32_t i, LockAttribute a,
+                              const ScratchFrame<LockAttribute::Named> &found)
+{
+    a.first = named_locks.size();
+    a.count = found.size();
+    for (LockAttribute::Named named : found)
+        named_locks.append(named);
+    lock_attributes[of.symbol_attributes().locks.first + i] = a;
+}
+
 void Context::set_diagnoses(Function function, EnableIfIndex first)
 {
     Storage::FunctionRecord &record = get_record(function);
@@ -3756,6 +3857,9 @@ void Context::set_symbol_attributes(Declaration entity,
             storage.symbol_attributes.append(asked);
     else if (entity.kind() == DeclarationKind::Enumeration)
         storage.enumerations[detail.enumeration_record()].attributes =
+            storage.symbol_attributes.append(asked);
+    else if (entity.kind() == DeclarationKind::Enumerator)
+        storage.enumerators[detail.enumerator_record()].attributes =
             storage.symbol_attributes.append(asked);
     else if (entity.kind() == DeclarationKind::Namespace)
         storage.namespaces[detail.namespace_record()].attributes =

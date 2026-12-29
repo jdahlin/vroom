@@ -37,8 +37,9 @@ struct ObjectLayout {
 struct OperationValue {
     ConstantValue value;
     OperationFault fault{};
-    /* an Overflow's mathematical value */
-    common::Int128 exact = 0;
+    /* an Overflow's mathematical value, and a type that holds it */
+    ConstantValue exact{};
+    FundamentalType exact_type = FundamentalType::Int128;
 };
 
 /* constant-arithmetic.h's name of an operator (one that is no comparison) */
@@ -93,10 +94,20 @@ class SourceReader
     /* [cfenv.syn], [impl.clang]: the rounding mode the pragmas leave at
        `at`; none seen: the default */
     SourceFiles::FloatingRoundingMode rounding_at(Location at) const;
+    /* [impl.clang]: a -Wthread-safety option */
+    bool reads_lock_attributes() const
+    {
+        return tokens.files.behavior.thread_safety;
+    }
     /* [ext:clang_blocks]: -fblocks */
     bool blocks_enabled() const
     {
         return tokens.files.behavior.has(Extension::ClangBlocks);
+    }
+    /* [ext:clang_objective_c]: the language is Objective-C++ */
+    bool has_objective_c() const
+    {
+        return tokens.files.behavior.has(Extension::ClangObjectiveC);
     }
     /* -fcheck-uninstantiated-templates */
     bool checks_uninstantiated_templates() const
@@ -138,12 +149,21 @@ class SourceReader
         return tokens.files.behavior.aligned_new.value_or(
             has(LanguageFeature::AlignedAllocation));
     }
+    /* [expr.delete]/10, since C++14; [impl.clang]: or as
+       -fsized-deallocation says */
+    bool sized_deallocation() const
+    {
+        return tokens.files.behavior.sized_deallocation.value_or(
+            has(LanguageFeature::SizedDeallocation));
+    }
     void severities_from(DiagnosticConsumer &consumer)
     {
         severities = consumer;
     }
     Location location(SyntaxElement written) const;
     Location location(SyntaxRef written) const;
+    /* the last token of `written` */
+    Location last_token(SyntaxElement written) const;
     /* [cpp.pragma]: those `written` begins under */
     LayoutPragmas layout_pragmas(SyntaxElement written) const;
     LayoutPragmas layout_pragmas(Location at) const;
@@ -183,6 +203,13 @@ class SourceReader
     SourceLocation source_location(Location at) const;
     /* [basic.pre]/4: the name an identifier is a use of */
     Name name(SyntaxElement identifier);
+    /* [expr.sizeof]/5: T, of the sizeof...(T) at `at` */
+    Name counted_pack_name(Location at)
+    {
+        return name(SyntaxElement::from_token(at.token + 3));
+    }
+    /* [ext:clang_pack_indexing]: T, of the T...[N] whose N is at `index` */
+    Name indexed_pack_name(Location index);
     /* ... the name spelled `spelled`: a declaration the compiler makes */
     Name name_of(const char *spelled);
     /* [over.literal]/1: the name of the literal operators of `suffix` */
@@ -239,6 +266,22 @@ class SourceReader
     /* [impl.clang]: whether a macro of a system header has the token (a left
        parenthesis or `register`) */
     bool in_system_macro(Location at) const;
+    /* a macro's expansion made the token: of its replacement list or of an
+       invocation's argument */
+    bool from_macro(Location at) const;
+    /* TokenStream::in_macro_body */
+    bool in_macro_body(Location at) const;
+    /* [expr.prim.id.qual]: where the qualified-id starts whose last name is
+       at `name` (`name`: of an unqualified one) */
+    Location qualified_start(Location name) const;
+    /* [stmt.ambig]: the qualified name whose last is at `name` starts a
+       statement that would declare something of the type it named: N::a(b);
+       or N::a *b; */
+    bool reads_as_declaration(Location name) const;
+    /* the ) or } that ends the list the token at `inside` is in */
+    Location list_end(Location inside) const;
+    /* TokenStream::invocation_end */
+    SourceLocation invocation_end(Location at) const;
     /* [ext:gnu_asm_labels]: whether `name` is a register of the target */
     bool names_register(Name name) const;
     /* ... the number of the one the target calls `name`, if it is a general
@@ -247,6 +290,20 @@ class SourceReader
     /* [ext:clang_predefined_names]: the names the preferred_name attributes
        of the translation unit give */
     CheckedSpan<const Name> preferred_names();
+    /* [impl.clang]: the type of what the declarator-id at `id` declares, as
+       written, into `out`; false when a declarator is around it, or no name
+       of a type is there (`auto`) */
+    bool written_type_before(Location id, DiagnosticText &out);
+    /* ... that of the T(...), T{...} or new-expression that starts at
+       `first`; `braced`: of a T{...} alone, a T(...) being a call maybe */
+    bool written_type_from(Location first, DiagnosticText &out,
+                           bool braced = false);
+    /* ... the template-argument-list after the template-name at `name` */
+    bool written_arguments(Location name, DiagnosticText &out) const;
+    /* ... the requirement that starts at `first`: its expression or type,
+       and the token after it, or after the } around it */
+    Location written_requirement(Location first, DiagnosticText &out) const;
+    bool opens_arguments(TokenIndex t) const;
     /* the identifier is spelled `text` */
     bool spells(SyntaxElement identifier, const char *text);
     /* [ext:clang_nullability]: _Nullable between the class-key `written`
@@ -265,6 +322,8 @@ class SourceReader
     Type integer_literal_type(SyntaxElement literal);
     bool integer_literal_known(SyntaxElement literal);
     uint64_t integer_literal_value(SyntaxElement literal);
+    /* ... of any size, from its digits */
+    BigInteger integer_literal_number(SyntaxElement literal) const;
     /* [lex.string]: a string-literal's character type (none when the
        lexer refused it) and its code units, its pieces concatenated; the
        i-th of those units */
@@ -327,8 +386,16 @@ class SourceReader
        number */
     bool same_number(ConstantValue a, FundamentalType from, ConstantValue b,
                      FundamentalType to) const;
-    /* an integral or enumeration type's value as the number it is */
+    /* an integral or enumeration type's value as the number it is, or
+       (is_big_integer) the nearest one 128 bits hold */
     common::Int128 integer_of(ConstantValue value, FundamentalType type) const;
+    /* ... whatever its size, and the value of `type` congruent to one */
+    BigInteger big_integer_of(ConstantValue value, FundamentalType type) const;
+    ConstantValue kept_big_integer(const BigInteger &number,
+                                   FundamentalType type) const;
+    /* an Overflow of `exact`, which is kept as `value` */
+    OperationValue overflowed(ConstantValue value,
+                              const BigInteger &exact) const;
     /* [basic.fundamental]/1-/3: the target's width in bits of an integral
        type, and whether it is signed ([impl.defined]: char's signedness,
        wchar_t's and long's widths) */
@@ -429,6 +496,13 @@ class SourceReader
     OwnedArray<Name> preferred;
     bool preferred_found = false;
     Optional<DiagnosticConsumer &> severities;
+    /* (what the values asked for are is not changed by keeping them) */
+    mutable BigIntegers big_integers;
+    OperationValue big_binary(BinaryOperator op, ConstantValue left,
+                              FundamentalType left_type, ConstantValue right,
+                              FundamentalType right_type) const;
+    OperationValue big_truncated(common::UInt128 value,
+                                 FundamentalType to) const;
 };
 
 } // namespace cplusplus::sema2

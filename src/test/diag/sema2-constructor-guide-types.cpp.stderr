@@ -1,4 +1,4 @@
-sema2-constructor-guide-types.cpp:4:33: error: a type invalid with the template's arguments [temp.inst]
+sema2-constructor-guide-types.cpp:4:33: error: type 'int' cannot be used prior to '::' because it has no members [basic.lookup.qual]
     4 |     template <class> struct I { I(typename A::F) {} };
       |                                 ^
 sema2-constructor-guide-types.cpp:6:16: error: no viable constructor or deduction guide for deduction of template arguments of 'I' [over.match.viable]

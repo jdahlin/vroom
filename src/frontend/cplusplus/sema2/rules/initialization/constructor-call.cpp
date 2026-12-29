@@ -4,12 +4,14 @@
  */
 module;
 
+#include <initializer_list>
 #include <ranges>
 #include <stdint.h>
 
 module cplusplus;
 
 import :internal;
+import :rules_basic;
 import :rules_expression;
 import :rules_overload;
 import :rules_template;
@@ -72,7 +74,7 @@ static bool copies_through_base(Function constructor, Class constructed)
    type, as a function return type, or as the type of an explicit
    conversion"; /2: "no objects of an abstract class can be created except
    as subobjects of a class derived from it" */
-Checked InitializationRules::object_made(Location at, Class c)
+Checked InitializationRules::object_made(Location at, Class c, bool elided)
 {
     /* ([expr.new]: a new-expression destroys no object; a constructor
        declared by the class makes its subobjects where it is defined) */
@@ -87,6 +89,10 @@ Checked InitializationRules::object_made(Location at, Class c)
        initializes, which its caller has ([impl.clang]) */
     if (allocated || (entity.returned && *entity.returned == c))
         use = ObjectUse::Made;
+    if (elided && use == ObjectUse::Made)
+        elsewhere = true;
+    if (elided)
+        use = ObjectUse::Destroyed;
     if (!context.within.unevaluated && !elsewhere && !member)
         context.mark_constructed(c, at, use);
     /* [class.dtor]/15: a temporary's destructor is accessible and not
@@ -170,11 +176,13 @@ bool InitializationRules::constructed_in_instances(
 }
 
 /* [class.conv.fct]/2, CWG2327: a conversion function of the argument's class
-   may make the object */
+   may make the object (clang: since C++17, where no constructor is called
+   after it) */
 Analysed<Optional<Expression>> InitializationRules::construct_by_conversion(
     Type type, const ScratchFrame<Expression> &arguments)
 {
-    if (arguments.size() == 1 && arguments[0].type().as_class() &&
+    if (context.has(LanguageFeature::GuaranteedCopyElision) &&
+        arguments.size() == 1 && arguments[0].type().as_class() &&
         !of_class(arguments[0].type(), *type.as_class()) &&
         !derived_to_base(arguments[0].type(), type)) {
         UserConversionRules conversions(context, true);
@@ -190,6 +198,20 @@ Analysed<Optional<Expression>> InitializationRules::construct_by_conversion(
         }
     }
     return Optional<Expression>();
+}
+
+/* [over.match.list]/1: copy-list-initialization by an explicit constructor;
+   of an argument, clang's function is then not viable */
+Failed InitializationRules::explicit_chosen(Location at)
+{
+    if (entity.kind == InitializedEntity::Kind::Argument && entity.written &&
+        !entity.of_member)
+        return context.ill_formed(entity.written, "over.match.viable",
+                                  "no matching function for call to '{}'",
+                                  context.name(entity.written));
+    return context.ill_formed(at, "over.match.list",
+                              "chosen constructor is explicit in "
+                              "copy-initialization");
 }
 
 /* T({x}): a copy of what the copy constructor's parameter is bound to, made
@@ -330,7 +352,38 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
                                bool list_arguments)
 {
     Type type = Type::of_class(c);
-    if (Checked checked = object_made(at, c); !checked)
+    Restore<Optional<Context::Initialized>> named(context.initialized,
+                                                  initialized_as(c, at));
+    if (*entity.cast && arguments.size() == 1 && context.initialized)
+        context.initialized =
+            Context::Initialized{.class_ = c,
+                                 .at = at,
+                                 .declared = false,
+                                 .cast = entity.cast,
+                                 .cast_from = arguments[0].type()};
+    bool elided = arguments.size() == 1 && arguments[0].is_prvalue() &&
+                  arguments[0].kind() != ExpressionKind::BracedList &&
+                  of_class(arguments[0].type(), c);
+    if (Checked whole = TemplateRules(context).complete(type, at); !whole)
+        return whole.failure();
+    /* (what its instantiation did not make, which was reported, may be the
+       constructor; clang still reports a cast) */
+    if (c.has_lost_members() && !elided && !context.is_trapping()) {
+        if (*entity.cast && arguments.size() == 1)
+            return context.ill_formed(at, "expr.static.cast",
+                                      "no matching conversion for {} from "
+                                      "'{}' to {}",
+                                      entity.cast, arguments[0].type(),
+                                      WrittenType(context, c).text());
+        /* (an aggregate once its constructors are lost: quietly) */
+        if (!c.specialization() || c.is_aggregate() || arguments.empty())
+            return Failed{Failure::Diagnosed};
+        return context.ill_formed(at, "over.match.viable",
+                                  "no matching constructor for "
+                                  "initialization of {}",
+                                  WrittenType(context, c).text());
+    }
+    if (Checked checked = object_made(at, c, elided); !checked)
         return checked.failure();
     SpecialMemberRules special(context);
     if (arguments.size() == 1)
@@ -340,6 +393,8 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
         auto form = DependentConstruct::Parenthesized;
         if (entity.kind == InitializedEntity::Kind::Base)
             form = DependentConstruct::Subobject;
+        if (*entity.cast)
+            form = DependentConstruct::Cast;
         return ExpressionRules(context).made_dependent(
             at, DependentForm::Construct, static_cast<uint8_t>(form),
             arguments.span(), type);
@@ -363,7 +418,7 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
        constructor that is a better candidate) */
     bool copies = arguments.size() == 1 && arguments[0].type().as_class();
     /* ([dcl.init]/17.6.2.2: an aggregate's first element otherwise) */
-    if (c.is_aggregate())
+    if (c.is_aggregate() && context.has(LanguageFeature::GuaranteedCopyElision))
         copies = copies && (of_class(arguments[0].type(), c) ||
                             derived_to_base(arguments[0].type(), type));
     if (copies)
@@ -383,6 +438,9 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
         resolution.nested_list_for(c);
     if (entity.copied_subobject)
         resolution.no_user_conversions();
+    if (direct && arguments.size() == 1 &&
+        !context.has(LanguageFeature::GuaranteedCopyElision))
+        resolution.directly_initializes(c);
     if (Checked found = consider_constructors(resolution, at, c, arguments);
         !found)
         return found.failure();
@@ -397,11 +455,42 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
         if (!*viable)
             return copy_of_listed(type, arguments[0]);
     }
+    /* [over.match.viable]/4 of the call it is an argument of */
+    if (entity.kind == InitializedEntity::Kind::Argument && entity.written &&
+        !entity.of_member) {
+        auto viable = resolution.any_viable(attempt);
+        if (!viable)
+            return viable.failure();
+        if (!*viable)
+            return context.ill_formed(entity.written, "over.match.viable",
+                                      "no matching function for call to '{}'",
+                                      context.name(entity.written));
+    }
     auto best = resolution.best_viable_function(attempt);
     if (!best)
         return best.failure();
-    return constructor_call(written, at, c, *best, arguments, attempt.sequences,
-                            list_arguments);
+    auto made = constructor_call(written, at, c, *best, arguments,
+                                 attempt.sequences, list_arguments);
+    if (!made)
+        return made;
+    return without_copy(*made, c);
+}
+
+/* [class.copy.elision]/1.3 before C++17: "when a temporary class object that
+   has not been bound to a reference would be copied/moved to a class object
+   with the same cv-unqualified type", what a conversion function returned: the
+   value of `made`, a call of one of the constructors of `c`, made in place */
+Expression InitializationRules::without_copy(Expression made, Class c) const
+{
+    if (entity.kind == InitializedEntity::Kind::Base ||
+        made.kind() != ExpressionKind::Construct || made.argument_count() != 1)
+        return made;
+    Expression argument = made.argument(0);
+    if (argument.kind() != ExpressionKind::Materialize ||
+        !of_class(argument.operand().type(), c) ||
+        !copy_member(made.called(), c))
+        return made;
+    return argument.operand();
 }
 
 /* [dcl.fct.default]/5: the parameters after the first `given` of a
@@ -427,6 +516,17 @@ void InitializationRules::initialize_defaults(Location at, Class c,
     }
 }
 
+/* [over.match.copy]/1.2 before C++17: what the one argument is converted by
+   may be explicit, where `constructor` copies or moves it */
+bool InitializationRules::copies_directly(
+    Function constructor, Class c,
+    const ScratchFrame<Expression> &arguments) const
+{
+    return direct && arguments.size() == 1 &&
+           !context.has(LanguageFeature::GuaranteedCopyElision) &&
+           copy_member(constructor, c);
+}
+
 Analysed<Expression> InitializationRules::constructor_call(
     SyntaxElement written, Location at, Class c, Function constructor,
     const ScratchFrame<Expression> &arguments,
@@ -448,7 +548,17 @@ Analysed<Expression> InitializationRules::constructor_call(
     if (constructor.is_defaulted() && constructor.is_trivial() &&
         !arguments.empty() && !call_measured(constructor)) {
         Type parameter = (*constructor.parameters().begin()).type;
-        InitializationRules binding(context, entity);
+        InitializedEntity bound_to = entity;
+        /* (another class's object, which no conversion function converts) */
+        Type given = arguments[0].type();
+        if (arguments[0].kind() != ExpressionKind::BracedList &&
+            !of_class(given, c) && !derived_to_base(given, Type::of_class(c)))
+            bound_to = {.kind = InitializedEntity::Kind::ConstructorArgument,
+                        .written = written,
+                        .place = at,
+                        .constructed = c};
+        InitializationRules binding(context, bound_to);
+        binding.direct = copies_directly(constructor, c, arguments);
         /* ([over.ics.list]: a list makes the temporary bound) */
         Analysed<Expression> bound = Failed{Failure::Diagnosed};
         if (arguments[0].kind() != ExpressionKind::BracedList)
@@ -475,6 +585,7 @@ Analysed<Expression> InitializationRules::constructor_call(
                   .constructed = c,
                   .from_list = list_arguments});
     initialization.tried = tried;
+    initialization.direct = copies_directly(constructor, c, arguments);
     ScratchFrame<Expression> converted(context.scratch);
     /* a refused initialization says nothing of the others'; a diagnosed one
        makes the function not viable, reported once ([over.match.viable]/4) */
@@ -1241,9 +1352,7 @@ InitializationRules::class_list_initialize(Class c, Expression list, bool copy)
             constructor = c.default_constructor();
         /* [over.match.list]/1, as below */
         if (copy && constructor && constructor->is_explicit())
-            return context.ill_formed(at, "over.match.list",
-                                      "chosen constructor is explicit in "
-                                      "copy-initialization");
+            return explicit_chosen(at);
         if (constructor || c.default_constructor_is_implicit() ||
             SpecialMemberRules(context).chooses_deleted_default(c))
             return value_initialize(Type::of_class(c), at);
@@ -1266,8 +1375,8 @@ InitializationRules::class_list_initialize(Class c, Expression list, bool copy)
     if (from_list->function) {
         if (from_list->function->is_deleted())
             return context.ill_formed(at, "dcl.fct.def.delete",
-                                      "call to deleted constructor of '{}'",
-                                      Declaration(c));
+                                      "call to deleted constructor of {}",
+                                      WrittenType(context, c).text());
         if (Checked checked = object_made(at, c); !checked)
             return checked.failure();
         if (Checked defined = use_constructor(*from_list->function, at);
@@ -1280,6 +1389,7 @@ InitializationRules::class_list_initialize(Class c, Expression list, bool copy)
     } else {
         for (Expression clause : list.arguments())
             arguments.append(clause);
+        Restore<bool> directly(direct, !copy);
         made = construct(written, at, c, arguments, true);
     }
     if (!made || made->kind() != ExpressionKind::Construct)
@@ -1288,12 +1398,8 @@ InitializationRules::class_list_initialize(Class c, Expression list, bool copy)
        chosen, the initialization is ill-formed." */
     bool elided =
         !from_list->function && arguments.size() == 1 && *made == arguments[0];
-    if (copy && !elided && made->called().is_explicit()) {
-        Failed failed = context.ill_formed(at, "over.match.list",
-                                           "chosen constructor is explicit in "
-                                           "copy-initialization");
-        return failed;
-    }
+    if (copy && !elided && made->called().is_explicit())
+        return explicit_chosen(at);
     if (from_list->function)
         return made;
     /* [dcl.init.list]/3.7: "If a narrowing conversion (see below) is
@@ -1337,10 +1443,21 @@ Analysed<Optional<Expression>>
 InitializationRules::default_initialize(SyntaxElement written, Location at,
                                         Class c)
 {
-    if (Checked checked = object_made(at, c); !checked)
-        return checked.failure();
     if (Checked known = initializers_known(at, Type::of_class(c)); !known)
         return known.failure();
+    Restore<Optional<Context::Initialized>> named(context.initialized,
+                                                  initialized_as(c, at));
+    SpecialMemberRules special(context);
+    bool deleted = c.default_constructor_is_implicit() &&
+                   !special.default_constructible(c);
+    /* (what its instantiation did not make, which was reported) */
+    if (c.has_lost_members() && !context.is_trapping())
+        return Failed{Failure::Diagnosed};
+    /* (no object is made, nor destroyed: what its destructor's
+       instantiation would report is not) */
+    if (!deleted || c.is_abstract())
+        if (Checked checked = object_made(at, c); !checked)
+            return checked.failure();
     /* [class.protected]/1: a base's protected one is called for the base
        subobject */
     auto declared = c.default_constructor();
@@ -1356,12 +1473,14 @@ InitializationRules::default_initialize(SyntaxElement written, Location at,
             return made.failure();
         return Optional<Expression>(*made);
     }
-    SpecialMemberRules special(context);
-    if (!special.default_constructible(c)) {
+    if (deleted) {
+        /* (its own constructor may be one of those) */
+        if (c.has_lost_members())
+            return Failed{Failure::Diagnosed};
         Failed failed = context.ill_formed(at, "class.default.ctor",
                                            "call to implicitly-deleted default "
-                                           "constructor of '{}'",
-                                           Declaration(c));
+                                           "constructor of {}",
+                                           WrittenType(context, c).text());
         special.deleted_default_constructor_because(c);
         return failed;
     }

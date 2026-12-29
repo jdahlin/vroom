@@ -539,9 +539,9 @@ Checked TemplateRules::instantiate_friend_template(Substitution &substitution,
     if (!parameters)
         return parameters.failure();
     if (!*returns || !*parameters)
-        return context.ill_formed(friend_.where(), "temp.inst",
-                                  "a friend's type invalid with the "
-                                  "template's arguments");
+        return invalid_type(context, friend_.where(), "temp.inst",
+                            "a friend's type invalid with the "
+                            "template's arguments");
     Scope region = friend_.scope();
     Function function = context.declare_hidden_function(
         region, friend_.where(), friend_.name(), **returns, **parameters,

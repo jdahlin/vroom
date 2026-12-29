@@ -32,6 +32,18 @@ void keep_template_declarator(Context &context, Function pattern,
 /* (of an implicit constructor: `in` is its class) */
 void append_function_name(Context &context, DiagnosticText &out,
                           Declaration in);
+/* the names diagnostics print, "vector<int>": clang's */
+class DefaultsLeftOut final : public ShownArguments
+{
+  public:
+    explicit DefaultsLeftOut(Context &context) : context(context)
+    {
+    }
+    uint32_t count(Specialization s) const override;
+
+  private:
+    Context &context;
+};
 /* which spelling of a function's name: clang's __PRETTY_FUNCTION__, or
    Microsoft's __FUNCSIG__ (the calling convention, "(void)") and __FUNCTION__
    (the qualified name, a template argument's class or enumeration with its

@@ -3,6 +3,7 @@
    descriptors in builder.cppm); the allocator put the values there. */
 module;
 
+#include <utility>
 #include <algorithm>
 #include <array>
 #include <stddef.h>

@@ -130,6 +130,9 @@ void Lowering::deallocate(const Deallocation &d, FunctionBuilder &b)
     OwnedArray<Value> given;
     given.append(d.storage);
     if (d.placement) {
+        /* (its alignment, which the new-expression passed unwritten) */
+        if (d.function.parameters().size() == d.count + 2)
+            given.append(word(d.alignment, b));
         for (uint32_t i = 0; i < d.count; i++)
             given.append(deallocation_arguments[d.first + i]);
         (void)call_with(d.function, given, b);

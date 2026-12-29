@@ -71,6 +71,13 @@ class Writer
         } while (magnitude);
         common::buffer_append(out, digits.data() + at, digits.size() - at);
     }
+    /* ... of any size, its decimal digits */
+    void value_number(bool negative, const char *digits, size_t length)
+    {
+        if (negative)
+            write(Terminal::NNegative);
+        common::buffer_append(out, digits, length);
+    }
     void signed_number(int64_t n)
     {
         auto magnitude = static_cast<uint64_t>(n);

@@ -109,6 +109,7 @@ Always through vcpkg ports in `packages/` ([HOWTO-project-bringup.md](HOWTO-proj
 | PostgreSQL 18.6 | built at `-O2` with assertions; 663 regression and isolation tests pass (2026-12-24) |
 | LibreOffice 27.2.0.1 | the office without a desktop, Java or Python, and the libraries it bundles, at `-O2`; its `make unitcheck slowcheck`: all 628 test programs of the port pass (2026-12-27) |
 | V8 15.9.135 | all 2,079 C++ files; its `mjsunit`: 9,415 of 9,416 (2026-12-23) |
+| LLVM 23.1.7's libc++, libc++abi, libunwind | built by `v++` (the `llvm-tests` port's runtimes); no test of their suites fails, libc++'s in its default, C++03 to C++23 and the debug and extensive hardening modes (default: 10,403 pass, 32 expected failures; 2026-12-29) |
 | WebKit (WPE 2.54.6) | JavaScriptCore alone and the whole engine; `jsc` runs a script and a headless view shows a page; web-platform-tests started, not yet compared with a clang build (T13a) (2026-12-25) |
 | SQLite, FFmpeg, Stockfish, OpenTTD, nlohmann/json | ports exist; not rerun for this review |
 | Daniel Lemire's 13 libraries (simdjson, simdutf, ada, fast_float, CRoaring, ...) | their own tests pass (CRoaring 27, ada 463, simdutf 95), simdjson's but one of 180: it wants `-Wuninitialized`, which C++ does not have (2026-12-27) |

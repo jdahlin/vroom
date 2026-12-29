@@ -491,11 +491,12 @@ Checked EnumerationDefinition::declare(SyntaxElement written)
     }
     /* [dcl.enum]/2: "The optional attribute-specifier-seq in an
        enumerator appertains to that enumerator" */
+    AttributeEffects effects;
     if (!id.is_token()) {
         cplusplus::Enumerator with(id);
         if (Checked checked =
                 attributes(context, with.attribute_specifier_seq(),
-                           AttributeSubject::Enumerator);
+                           AttributeSubject::Enumerator, effects);
             !checked)
             return checked;
         id = with.identifier();
@@ -521,6 +522,8 @@ Checked EnumerationDefinition::declare(SyntaxElement written)
     auto declared = declare(context.location(id), context.name(id), value, at);
     if (!declared)
         return declared.failure();
+    if (effects.symbol.advice.any())
+        declared->add_symbol_attributes(context, effects.symbol);
     return done;
 }
 
@@ -1029,6 +1032,7 @@ EnumerationRules::enumeration_head(const syntax::EnumHeadParts &head,
     SymbolAttributes given;
     given.packed = effects.symbol.packed;
     given.guid = effects.symbol.guid;
+    given.advice = effects.symbol.advice;
     if (head.qualified)
         return context.not_yet(head.name, "dcl.enum",
                                "an enum-head-name with a "

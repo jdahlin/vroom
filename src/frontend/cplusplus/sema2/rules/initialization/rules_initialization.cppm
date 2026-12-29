@@ -13,5 +13,6 @@ import :rules_overload;
 import :syntax;
 
 extern "C++" {
+#include "dangling.h"
 #include "initialization.h"
 } // extern "C++"

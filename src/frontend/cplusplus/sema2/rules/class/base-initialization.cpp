@@ -313,6 +313,11 @@ Checked ConstructorInitializerRules::mem_initializer(
         type = Type::of_class(*target->as_class());
     InitializerChecks checks(context);
     Restore<bool> initializing(context.within.in_mem_initializer, true);
+    Optional<Location> data_member;
+    if (target->as_data_member())
+        data_member = target->where();
+    Restore<Optional<Location>> member(context.within.member_initialized,
+                                       data_member);
     auto value = subobject_initializer(type, parts, !target->as_data_member());
     if (!value)
         return value.failure();

@@ -35,7 +35,8 @@ auto &Function::mutable_rare(Context &context)
 void Declaration::add_symbol_attributes(Context &context,
                                         const SymbolAttributes &added) const
 {
-    if (added == SymbolAttributes() && !added.no_debug.asked)
+    if (added == SymbolAttributes() && !added.no_debug.asked &&
+        !added.locks.count && !added.advice.any())
         return;
     const SymbolAttributes before = symbol_attributes();
     SymbolAttributes merged = before;
@@ -47,6 +48,13 @@ void Declaration::add_symbol_attributes(Context &context,
     if (added.asks(SymbolRequest::InternalLinkage) &&
         (as_function() || as_variable()))
         mark_internal(context);
+}
+
+void Declaration::add_advice(Context &context, const UseAdvice &added) const
+{
+    SymbolAttributes asked;
+    asked.advice = added;
+    add_symbol_attributes(context, asked);
 }
 
 void Declaration::add_pragma_visibility(Context &context, Location at) const
@@ -208,10 +216,44 @@ void Function::mark_not_constexpr(Context &context)
     mutable_record(context).constexpr_kind = ConstexprKind::None;
 }
 
-void Function::mark_nonnull(Context &context)
+void Function::mark_nonnull(Context &context, uint64_t indices)
 {
     auto &record = mutable_record(context);
-    record.nonnull_ = true;
+    uint32_t before = is_called_on_object() && !has_explicit_object();
+    auto how = NullArgument::Named;
+    if (indices == every_pointer)
+        how = NullArgument::Every;
+    uint32_t i = 0;
+    for (Parameter parameter : parameters()) {
+        uint32_t position = i++;
+        Type type = parameter.type.without_reference();
+        if (position + before >= 64 ||
+            !((indices >> (position + before)) & 1) ||
+            (!type.as_pointer() && !type.is_dependent()))
+            continue;
+        context.refuse_null_argument(record.parameters, position, how);
+        record.parameters.null_arguments = true;
+    }
+}
+
+void Function::mark_null_argument(Context &context, uint32_t i,
+                                  NullArgument how)
+{
+    auto &record = mutable_record(context);
+    context.refuse_null_argument(record.parameters, i, how);
+    record.parameters.null_arguments = true;
+}
+
+void Function::mark_alignment(Context &context, uint64_t indices)
+{
+    auto &record = mutable_record(context);
+    uint32_t position = is_called_on_object() && !has_explicit_object();
+    for (uint32_t i = 0; i < parameters().size(); i++, position++) {
+        if (position >= 64 || !((indices >> position) & 1))
+            continue;
+        context.mark_alignment_parameter(record.parameters, i);
+        record.parameters.null_arguments = true;
+    }
 }
 
 void Function::mark_static_member(Context &context)
@@ -336,7 +378,7 @@ void Function::mark_deleted(Context &context, Optional<Name> message)
         if (name().is_destructor())
             owner.nontrivial_destructor = is_virtual();
         if (is_constructor() && parameters().empty() && !is_ineligible())
-            owner.nontrivial_default_constructor = false;
+            owner.nontrivial_default_constructor = owner.member_initialized;
     }
     /* [dcl.fct.def.delete]/4: "A deleted function is implicitly an inline
        function" */
@@ -463,8 +505,12 @@ void Function::mark_defaulted_in(Context &context, Class of)
     }
     if (!is_constructor())
         return;
+    /* [class.default.ctor]/3.3: a default member initializer before it keeps
+       it from being trivial (a nested class's initializer is analysed later
+       than the classes that have such a member are complete) */
+    auto &owner = context.get_record(of);
     if (parameters().empty() && !is_ineligible())
-        context.get_record(of).nontrivial_default_constructor = false;
+        owner.nontrivial_default_constructor = owner.member_initialized;
 }
 
 void Function::mark_implicit(Context &context, bool constructor)

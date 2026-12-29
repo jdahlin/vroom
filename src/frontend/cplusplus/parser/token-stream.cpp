@@ -274,6 +274,8 @@ void TokenStream::make_more_c(TokenIndex i)
                 pp::location_is_in_system_header(&*c_source, spelled))
                 system_spelled.append(TokenIndex{tokens.size()});
         }
+        if (pieces[0].expansion)
+            note_argument(pieces[0]);
         if (kind >= lex::LexTokenString && kind <= lex::LexTokenUtf32String) {
             /* [lex.phases]/1.6 */
             for (;;) {
@@ -299,7 +301,8 @@ void TokenStream::make_more_c(TokenIndex i)
         SourceLocation made_by = pieces[0].expansion;
         if (made_by != last_expansion) {
             expansion_runs.append({.first = TokenIndex{(tokens.size() - 1)},
-                                   .expansion = made_by});
+                                   .expansion = made_by,
+                                   .end = pieces[0].expansion_end});
             last_expansion = made_by;
         }
         if (pieces.size() > 1) {
@@ -419,36 +422,62 @@ PreprocessingToken TokenStream::preprocessing(TokenIndex i)
     return rebuild(i);
 }
 
+bool TokenStream::in_order(const OwnedArray<TokenIndex> &listed,
+                           TokenIndex i) const
+{
+    size_t first = 0, last = listed.size();
+    while (first < last) {
+        size_t middle = first + (last - first) / 2;
+        if (listed[middle] < i)
+            first = middle + 1;
+        else
+            last = middle;
+    }
+    return first < listed.size() && listed[first] == i;
+}
+
+/* the token about to be appended, of a macro's invocation: at the macro's
+   name, or where it is written among the arguments (as clang) */
+void TokenStream::note_argument(pp::CxxToken &t)
+{
+    t.token.loc = t.expansion;
+    if (files.in_system_header(t.expansion))
+        return;
+    /* (an argument is written after the macro's name, in its file) */
+    uint32_t spelled = pp::cxx_spelling_location(&*c_source, &t);
+    if (spelled > t.expansion &&
+        pp::locations_share_file(&*c_source, spelled, t.expansion)) {
+        argument_tokens.append(TokenIndex{tokens.size()});
+        t.token.loc = spelled;
+    }
+}
+
 bool TokenStream::spelled_in_system_header(TokenIndex i)
 {
     make_through(i);
-    if (c_source) {
-        /* (in token order) */
-        size_t first = 0, last = system_spelled.size();
-        while (first < last) {
-            size_t middle = first + (last - first) / 2;
-            if (system_spelled[middle] < i)
-                first = middle + 1;
-            else
-                last = middle;
-        }
-        return first < system_spelled.size() && system_spelled[first] == i;
-    }
+    if (c_source)
+        return in_order(system_spelled, i);
     return files.in_system_header((*this)[i].location);
 }
 
-SourceLocation TokenStream::expansion(TokenIndex i)
+bool TokenStream::in_macro_body(TokenIndex i)
+{
+    return expansion(i) && !in_order(argument_tokens, i);
+}
+
+Optional<const TokenStream::ExpansionRun &>
+TokenStream::expansion_run(TokenIndex i)
 {
     make_through(i);
     if (i.index() >= tokens.size())
         i = TokenIndex{(tokens.size() - 1)};
     size_t runs = expansion_runs.size();
     if (!runs || i < expansion_runs[0].first)
-        return 0;
+        return none_value;
     size_t k = last_run;
     if (k < runs && expansion_runs[k].first <= i &&
         (k + 1 == runs || i < expansion_runs[k + 1].first))
-        return expansion_runs[k].expansion;
+        return expansion_runs[k];
     size_t low = 0, high = runs;
     while (low < high) {
         size_t middle = low + (high - low) / 2;
@@ -458,13 +487,27 @@ SourceLocation TokenStream::expansion(TokenIndex i)
             high = middle;
     }
     last_run = low - 1;
-    return expansion_runs[low - 1].expansion;
+    return expansion_runs[low - 1];
+}
+
+SourceLocation TokenStream::expansion(TokenIndex i)
+{
+    auto run = expansion_run(i);
+    return run ? run->expansion : 0;
+}
+
+SourceLocation TokenStream::invocation_end(TokenIndex i)
+{
+    auto run = expansion_run(i);
+    return run && run->end ? run->end : location(i);
 }
 
 SourceLocation TokenStream::location(TokenIndex i)
 {
-    if (SourceLocation e = expansion(i))
-        return e;
+    /* (an argument's is where it is written) */
+    SourceLocation invocation = expansion(i);
+    if (invocation && !in_order(argument_tokens, i))
+        return invocation;
     const Token &t = (*this)[i];
     /* the end has no place of its own: the last token's */
     if (t.kind == TokenKind::EndOfFile && tokens.size() > 1)
@@ -581,6 +624,7 @@ void TokenStream::share_from(const TokenStream &base)
     floating_change_to.clone_from(base.floating_change_to);
     floating_pragma_before = base.floating_pragma_before;
     system_spelled.clone_from(base.system_spelled);
+    argument_tokens.clone_from(base.argument_tokens);
     c_spellings.clone_from(base.c_spellings);
     c_piece_end.clone_from(base.c_piece_end);
     c_token_end.clone_from(base.c_token_end);

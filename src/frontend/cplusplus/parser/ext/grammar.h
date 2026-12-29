@@ -57,6 +57,9 @@ inline constexpr auto extension_productions = std::to_array<ExtensionProduction>
     /* clang, P2173R1 (C++23): attributes after the lambda-introducer or its
        template-parameter-list */
     {.extension = Extension::ClangLambdaAttributes, .nonterminal = "lambda-expression", .alternative = "lambda-introducer attribute-specifier-seq lambda-declarator_opt compound-statement"},
+    {.extension = Extension::ClangObjectiveC, .nonterminal = "declaration", .alternative = "clang-objective-c-interface"},
+    {.extension = Extension::ClangObjectiveC, .nonterminal = "clang-objective-c-interface", .alternative = "@ interface identifier @ end"},
+    {.extension = Extension::ClangObjectiveC, .nonterminal = "clang-objective-c-interface", .alternative = "@ interface identifier ; @ end"},
     {.extension = Extension::ClangLambdaAttributes, .nonterminal = "lambda-expression", .alternative = "lambda-introducer < template-parameter-list > requires-clause_opt attribute-specifier-seq lambda-declarator_opt compound-statement"},
 
     /* ---- GCC's attributes (GCC manual 6.39, Attribute Syntax) ---- */

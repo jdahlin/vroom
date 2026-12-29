@@ -12,6 +12,7 @@
  */
 module;
 
+#include <bit>
 #include <algorithm>
 #include <array>
 #include <stddef.h>
@@ -438,7 +439,7 @@ static void debug_children_end(DebugWriter *w)
     common::vtext_string_append(w->b, "\t.byte\t0\n");
 }
 
-/* opens the namespace entries of scope ("a::b", an unnamed one "?"; 0: none), returning how many
+/* opens the namespace entries of scope ("a::b", an unnamed one "?", an inline one "+b"; 0: none), returning how many
    to close after the entry inside them
    DWARF5 3.2.2: DW_TAG_namespace entries; an unnamed one has no DW_AT_name */
 static uint32_t debug_namespace_open(DebugWriter *w, uint32_t scope)
@@ -457,8 +458,16 @@ static uint32_t debug_namespace_open(DebugWriter *w, uint32_t scope)
             length = static_cast<size_t>(end - p);
         DebugDie d = debug_die_new(dwarf::DW_TAG_namespace, true);
 
+        bool inline_ = *p == '+';
+        if (inline_) {
+            p++;
+            length--;
+        }
         if (!(length == 1 && *p == '?'))
             debug_die_text(&d, dwarf::DW_AT_name, p, length);
+        if (inline_)
+            debug_die_number(&d, dwarf::DW_AT_export_symbols,
+                             dwarf::DW_FORM_flag, 1);
         debug_die_write(w, &d);
         depth++;
         p += length;
@@ -641,8 +650,10 @@ static void debug_base_type_write(DebugWriter *w, cc::AstQualifiedType t)
     /* plain char is unsigned on Linux arm64 */
     if (y->kind == cc::AstTypeChar && w->c->o->target == pp::PpLinuxAarch64)
         encoding = dwarf::DW_ATE_unsigned_char;
-    debug_die_text(&d, dwarf::DW_AT_name, base[y->kind].name,
-                   strlen(base[y->kind].name));
+    const char *name = base[y->kind].name;
+    if (y->kind == cc::AstTypeBool && w->c->describe_location)
+        name = "bool"; /* C++'s */
+    debug_die_text(&d, dwarf::DW_AT_name, name, strlen(name));
     debug_die_number(&d, dwarf::DW_AT_encoding, dwarf::DW_FORM_udata,
                      static_cast<uint64_t>(encoding));
     debug_die_number(&d, dwarf::DW_AT_byte_size, dwarf::DW_FORM_udata, y->size);
@@ -734,6 +745,104 @@ static void debug_member_note(DebugWriter *w, uint32_t s,
     debug_type_label(w, debug_class, 0);
 }
 
+/* DWARF5 5.1: a character type that is another integer type's in C: UTF's, or wchar_t, of the
+   encoding its representation has */
+static void debug_character_type_write(DebugWriter *w, cc::AstQualifiedType t)
+{
+    const cc::Unit *c = w->c;
+    const cc::Ctype *y = ast_type(c, t);
+    const char *name = c->strs[c->types.tags[y->aux].debug_name - 1].s;
+    DebugDie d = debug_die_new(dwarf::DW_TAG_base_type, false);
+    int encoding = dwarf::DW_ATE_UTF;
+    int kind = ast_type(c, y->base)->kind;
+
+    if (!strcmp(name, "wchar_t")) {
+        encoding = dwarf::DW_ATE_signed;
+        if (kind == cc::AstTypeUnsignedShort || kind == cc::AstTypeUnsignedInt)
+            encoding = dwarf::DW_ATE_unsigned;
+    }
+    debug_die_text(&d, dwarf::DW_AT_name, name, strlen(name));
+    debug_die_number(&d, dwarf::DW_AT_encoding, dwarf::DW_FORM_udata,
+                     static_cast<uint64_t>(encoding));
+    debug_die_number(&d, dwarf::DW_AT_byte_size, dwarf::DW_FORM_udata, y->size);
+    debug_die_write(w, &d);
+}
+
+static void debug_die_string(const cc::Unit *c, DebugDie *d, int attribute,
+                             uint32_t string)
+{
+    if (string)
+        debug_die_text(d, attribute, c->strs[string - 1].s,
+                       strlen(c->strs[string - 1].s));
+}
+
+/* whether the member called `name` is one this unit defines */
+static bool debug_is_defined(cc::Unit *c,
+                             common::VspanRange<const DebugMember> defined,
+                             uint32_t name)
+{
+    for (const DebugMember &member : defined) {
+        const Attrs *a = codegen_symbol_attributes(c, member.symbol);
+        if (a->debug_name &&
+            !strcmp(c->strs[a->debug_name - 1].s, c->strs[name - 1].s))
+            return true;
+    }
+    return false;
+}
+
+/* DWARF5 2.23: the template arguments of a class, [ext:gnu_dwarf] a pack's and a template's, and
+   5.3: the typedefs that are its members */
+static void
+debug_class_children_write(DebugWriter *w, const cc::Tag *r,
+                           common::VspanRange<const DebugMember> defined)
+{
+    static constexpr auto tags = std::to_array<uint16_t>(
+        {dwarf::DW_TAG_template_type_parameter,
+         dwarf::DW_TAG_template_value_parameter,
+         dwarf::DW_TAG_template_value_parameter,
+         dwarf::DW_TAG_GNU_template_template_param,
+         dwarf::DW_TAG_GNU_template_parameter_pack, 0, dwarf::DW_TAG_typedef,
+         dwarf::DW_TAG_variable, dwarf::DW_TAG_variable});
+    cc::Unit *c = w->c;
+
+    for (uint32_t i = 0; i < r->debug_child_count; i++) {
+        cc::AstDebugChildWords words{};
+        for (uint32_t k = 0; k < words.size(); k++)
+            words[k] = c->lists[r->debug_children + i * words.size() + k];
+        auto child = std::bit_cast<cc::AstDebugChild>(words);
+        if (child.kind == cc::AstDebugChildKind::PackEnd) {
+            debug_children_end(w);
+            continue;
+        }
+        bool static_ = child.kind >= cc::AstDebugChildKind::StaticMember;
+        if (static_ && debug_is_defined(c, defined, child.name))
+            continue;
+        int tag = tags[static_cast<size_t>(child.kind)];
+        if (static_ && w->version < 5)
+            tag = dwarf::DW_TAG_member;
+        DebugDie d =
+            debug_die_new(tag, child.kind == cc::AstDebugChildKind::PackBegin);
+
+        debug_die_string(c, &d, dwarf::DW_AT_name, child.name);
+        debug_die_string(c, &d, dwarf::DW_AT_GNU_template_name,
+                         child.template_name);
+        if (child.kind != cc::AstDebugChildKind::PackBegin &&
+            child.kind != cc::AstDebugChildKind::TemplateParameter)
+            debug_die_type(w, &d, child.type, 0);
+        if (static_) {
+            debug_die_number(&d, dwarf::DW_AT_declaration, dwarf::DW_FORM_flag,
+                             1);
+            debug_die_number(&d, dwarf::DW_AT_external, dwarf::DW_FORM_flag, 1);
+        }
+        if (child.kind == cc::AstDebugChildKind::ValueParameter ||
+            child.kind == cc::AstDebugChildKind::StaticConstant)
+            debug_die_number(&d, dwarf::DW_AT_const_value, dwarf::DW_FORM_sdata,
+                             static_cast<uint64_t>(child.high) << 32 |
+                                 child.low);
+        debug_die_write(w, &d);
+    }
+}
+
 /* DWARF5 5.7.1: DW_TAG_structure_type and DW_TAG_union_type; 5.7.3 inheritance, 5.7.6 data
    members (DW_AT_data_member_location, DW_AT_data_bit_offset) */
 static void debug_structure_or_union_type_write(DebugWriter *w,
@@ -747,7 +856,7 @@ static void debug_structure_or_union_type_write(DebugWriter *w,
     if (r->flags & cc::AstRecordFlagUnion)
         kind = dwarf::DW_TAG_union_type;
     /* 5.7.1: DW_AT_name, DW_AT_byte_size; an incomplete type has DW_AT_declaration (2.13.1) */
-    DebugDie d = debug_die_new(kind, complete);
+    DebugDie d = debug_die_new(kind, complete || r->debug_child_count);
 
     if (r->debug_name)
         debug_die_text(&d, dwarf::DW_AT_name, c->strs[r->debug_name - 1].s,
@@ -760,8 +869,29 @@ static void debug_structure_or_union_type_write(DebugWriter *w,
     else
         debug_die_number(&d, dwarf::DW_AT_declaration, dwarf::DW_FORM_flag, 1);
     debug_die_write(w, &d);
-    if (!complete)
+    /* (members are sorted by class: this one's start where the search
+       says) */
+    uint32_t of = cc::ast_type_index(t), low = 0, high = w->members.size();
+
+    while (low < high) {
+        uint32_t middle = low + (high - low) / 2;
+
+        if (w->members[middle].type < of)
+            low = middle + 1;
+        else
+            high = middle;
+    }
+    uint32_t end = low;
+    while (end < w->members.size() && w->members[end].type == of)
+        end++;
+    auto defined = common::vspan(
+        static_cast<const DebugMember *>(w->members.data()) + low, end - low);
+    debug_class_children_write(w, r, defined);
+    if (!complete) {
+        if (r->debug_child_count)
+            debug_children_end(w);
         return;
+    }
     /* 5.7.6 members and 5.7.3 bases: DW_AT_data_member_location in bytes, a bit field's
        DW_AT_bit_size and DW_AT_data_bit_offset */
     for (const auto &entry : r->fields_range()) {
@@ -806,20 +936,8 @@ static void debug_structure_or_union_type_write(DebugWriter *w,
         debug_die_number(&v, dwarf::DW_AT_virtuality, dwarf::DW_FORM_udata, 1);
         debug_die_write(w, &v);
     }
-    /* (members are sorted by class: this one's start where the search
-       says) */
-    uint32_t of = cc::ast_type_index(t), low = 0, high = w->members.size();
-
-    while (low < high) {
-        uint32_t middle = low + (high - low) / 2;
-
-        if (w->members[middle].type < of)
-            low = middle + 1;
-        else
-            high = middle;
-    }
-    while (low < w->members.size() && w->members[low].type == of)
-        debug_member_write(w, w->members[low++].symbol);
+    for (const DebugMember &member : defined)
+        debug_member_write(w, member.symbol);
     debug_children_end(w);
 }
 
@@ -1003,6 +1121,9 @@ static void debug_type_write(DebugWriter *w, cc::AstQualifiedType t,
         debug_complex_write(w, t);
     } else if (y->kind == cc::AstTypeStruct || y->kind == cc::AstTypeUnion) {
         debug_structure_or_union_type_write(w, t);
+    } else if (y->kind == cc::AstTypeEnum &&
+               (c->types.tags[y->aux].flags & cc::AstRecordFlagCharacter)) {
+        debug_character_type_write(w, t);
     } else if (y->kind == cc::AstTypeEnum) {
         debug_enumeration_type_write(w, t);
     } else if (y->kind <= cc::AstTypeFloat128) {

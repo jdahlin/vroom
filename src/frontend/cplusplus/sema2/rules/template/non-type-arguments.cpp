@@ -16,6 +16,7 @@ module;
 module cplusplus;
 
 import :internal;
+import :rules_basic;
 import :rules_declaration;
 import :rules_template;
 import :rules_overload;
@@ -112,7 +113,7 @@ class ObjectValues
 
 /* /6: "A non-type template-parameter shall have one of the following
    (possibly cv-qualified) types: a structural type ..." */
-Checked TemplateRules::structural(Type type, Location at)
+Checked TemplateRules::structural(Type type, Location at, StructuralPlace place)
 {
     if (type.is_dependent() || type.has_placeholder())
         return done;
@@ -141,12 +142,13 @@ Checked TemplateRules::structural(Type type, Location at)
     if (!c->is_literal())
         return context.ill_formed(
             at, "temp.param",
-            "non-type template parameter has non-literal type '{}'", type);
+            "non-type template parameter has non-literal type {}",
+            WrittenType(context, type, place).text());
     if (!c->is_structural())
         return context.ill_formed(at, "temp.param",
-                                  "type '{}' of non-type template parameter "
+                                  "type {} of non-type template parameter "
                                   "is not a structural type",
-                                  type);
+                                  WrittenType(context, type, place).text());
     return done;
 }
 
@@ -315,7 +317,11 @@ Analysed<Type> TemplateRules::placeholder_argument_type(Type type,
             "non-type template parameter with type '{}' has incompatible "
             "initializer of type '{}'",
             type, value.type());
-    if (Checked checked = structural(*completed, at); !checked)
+    StructuralPlace place{.how = StructuralPlace::How::Placeholder,
+                          .argument = at};
+    if (type.as_deduced_class())
+        place.how = StructuralPlace::How::Deduced;
+    if (Checked checked = structural(*completed, at, place); !checked)
         return checked.failure();
     return *completed;
 }

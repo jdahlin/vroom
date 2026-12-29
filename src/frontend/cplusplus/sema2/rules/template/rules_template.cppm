@@ -2,6 +2,7 @@
    module's files (doc/PLAN-modules.md, MO9) */
 module;
 
+#include <string_view>
 #include <array>
 #include <stddef.h>
 #include <stdint.h>
@@ -12,6 +13,7 @@ module;
 module cplusplus:rules_template;
 
 import :internal;
+import :rules_basic;
 import :rules_declaration;
 import :context;
 import :rules_expression;

@@ -131,6 +131,11 @@ conditional_sequence(Context &context, Expression from, Expression to)
         if (made->form == ConversionSequence::Form::User && to.is_lvalue() &&
             !(made->by && yields_lvalue(*made->by)))
             direct = false;
+        /* ([impl.clang]: nor to an xvalue's the prvalue a conversion function
+           returns) */
+        if (made->form == ConversionSequence::Form::User && made->by &&
+            !made->by->return_type().as_reference())
+            direct = false;
         if (direct || (made->ambiguous && class_))
             return ConditionalSequence{.parameter = reference,
                                        .ambiguous = made->ambiguous};

@@ -1,6 +1,7 @@
 /* x86-64 lowering of VIR: register names and sizes, constants, the allocator's edits, edge copies, labels and jumps. */
 module;
 
+#include <utility>
 #include <algorithm>
 #include <array>
 #include <stddef.h>

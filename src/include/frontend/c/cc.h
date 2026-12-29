@@ -27,6 +27,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include <array>
+
 #include "frontend/pp/pp.h"
 #include "arch/x64/tuning.h"
 #include "arch/x64/x86features.h"
@@ -196,7 +198,33 @@ enum {
     AstRecordFlagNoData =
         32768, /* C++'s empty class: its one byte holds no value, which
                   x86-64's classification passes in no register */
+    AstRecordFlagCharacter =
+        65536, /* -g, C++: no enumeration but a character type of its own
+                  (char32_t), of the underlying type's representation */
 };
+
+/* -g, C++: what a class's entry has besides its members */
+enum class AstDebugChildKind : uint32_t {
+    TypeParameter,
+    ValueParameter,    /* its value a constant */
+    ReferentParameter, /* ... an address, which is not told */
+    TemplateParameter, /* its name's template after it */
+    PackBegin,         /* the next ones are the pack's elements */
+    PackEnd,
+    Typedef,
+    StaticMember,   /* a declaration, its definition elsewhere */
+    StaticConstant, /* ... of a constant value */
+};
+struct AstDebugChild {
+    cc::AstDebugChildKind kind;
+    uint32_t name; /* string index, 0: none */
+    uint32_t type;
+    uint32_t template_name; /* string index */
+    uint32_t low, high;     /* a value's halves */
+};
+/* ... as the words of lists */
+using AstDebugChildWords =
+    std::array<uint32_t, sizeof(AstDebugChild) / sizeof(uint32_t)>;
 
 struct Tag {
     uint32_t name; /* identifier id, 0 if anonymous */
@@ -221,6 +249,9 @@ struct Tag {
        lists (the base's struct, how far below the virtual table's address
        point its offset is) */
     uint32_t debug_virtual_bases, debug_virtual_base_count;
+    /* ... its template arguments and member typedefs: AstDebugChild records
+       of lists */
+    uint32_t debug_children, debug_child_count;
 
     /* the nfield elements at f */
     auto fields_range() const

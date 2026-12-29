@@ -11,6 +11,7 @@
  * the open .def (a->coff_symbol_definition), reset by as_begin. */
 module;
 
+#include <limits>
 #include <array>
 #include <stddef.h>
 #include <stdint.h>

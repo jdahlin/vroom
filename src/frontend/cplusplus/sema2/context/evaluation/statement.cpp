@@ -151,13 +151,12 @@ Evaluator::Flow Evaluator::switched(Statement s)
             flow = failed();
         } else {
             FundamentalType type = s.loop_condition()->type().representation();
-            CaseMatch match{
-                .context = context,
-                .type = type,
-                .known = context.integer_of(
-                    held(condition, s.loop_condition()->type()), type),
-                .matched = none_value,
-                .fallback = none_value};
+            CaseMatch match{.context = context,
+                            .type = type,
+                            .known =
+                                held(condition, s.loop_condition()->type()),
+                            .matched = none_value,
+                            .fallback = none_value};
             each_case(s.body(), match);
             Optional<Statement> matched = match.target();
             if (matched) {

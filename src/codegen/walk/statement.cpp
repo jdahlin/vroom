@@ -2577,11 +2577,15 @@ static void walk_function_emit_t(CodegenContext *e, uint32_t s)
     const cc::Ctype *ft = ast_type(c, y->ty);
     const cc::Node *body = ast_node(c, y->body);
     WalkState *state = walk_state_get_t<Target>(e);
+    /* (a naked function's parameters are where its caller left them) */
+    const bool naked = codegen_function_is_naked(c, s);
+    const uint32_t parameter_count = naked ? 0 : body->aux;
     /* NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init): filled per parameter before it is read */
     std::array<WalkArgument, 256> pabuf;
     auto *pa = static_cast<WalkArgument *>(
-        body->aux > pabuf.size()
-            ? malloc(static_cast<size_t>(body->aux) * sizeof(WalkArgument))
+        parameter_count > pabuf.size()
+            ? malloc(static_cast<size_t>(parameter_count) *
+                     sizeof(WalkArgument))
             : pabuf.data());
 
     codegen_function_prepass_request(e, s);
@@ -2615,13 +2619,13 @@ static void walk_function_emit_t(CodegenContext *e, uint32_t s)
     Target::op_begin(e, s);
     if (!pa)
         codegen_fatal_report(e, y->loc, "out of memory");
-    if (e->unit->options->sprot) {
+    if (e->unit->options->sprot && !naked) {
         state->canary =
             static_cast<int32_t>(walk_slot_temporary_t<Target>(e, 8, 8));
     } else {
         state->canary = 0;
     }
-    state->stack_pointer_needed = e->unit->options->sprot == 3;
+    state->stack_pointer_needed = e->unit->options->sprot == 3 && !naked;
     if (ast_type_kind(c, state->return_type) != cc::AstTypeVoid) {
         int k = ast_type_kind(c, state->return_type);
 
@@ -2634,14 +2638,16 @@ static void walk_function_emit_t(CodegenContext *e, uint32_t s)
     state->return_label = walk_label_new_t<Target>(e);
     Target::op_locals_begin(e, s);
     em_abi(e, y->ty);
-    if (walk_type_is_in_memory_t<Target>(e, state->return_type)) {
+    const bool result_in_memory =
+        !naked && walk_type_is_in_memory_t<Target>(e, state->return_type);
+    if (result_in_memory) {
         Target::op_classify(e, state->return_type, &state->return_record,
                             false);
         state->return_record.slot = walk_slot_temporary_t<Target>(
             e, 8, 8); /* (memory: the hidden pointer's slot) */
     }
     /* Parameters: slots unless the lowering selected a persistent register home. */
-    for (uint32_t i = 0; i < body->aux; i++) {
+    for (uint32_t i = 0; i < parameter_count; i++) {
         uint32_t p = c->lists[body->a + i];
         cc::AstQualifiedType pt = c->syms[p].ty;
         int k = ast_type_kind(c, pt);
@@ -2670,12 +2676,10 @@ static void walk_function_emit_t(CodegenContext *e, uint32_t s)
         } /* (sdepth is 0: walk_slot_temporary was walk_slot_permanent) */
     }
     em_abi(e, y->ty);
-    Target::op_params(e, pa, static_cast<int>(body->aux),
-                      walk_type_is_in_memory_t<Target>(e, state->return_type)
-                          ? &state->return_record
-                          : nullptr,
-                      (ft->flags & cc::AstTypeFlagVariadic) != 0);
-    for (uint32_t i = 0; i < body->aux; i++) {
+    Target::op_params(e, pa, static_cast<int>(parameter_count),
+                      result_in_memory ? &state->return_record : nullptr,
+                      !naked && (ft->flags & cc::AstTypeFlagVariadic) != 0);
+    for (uint32_t i = 0; i < parameter_count; i++) {
         uint32_t p = c->lists[body->a + i];
 
         state->symbol_generations[p] = state->generation;
@@ -2705,7 +2709,8 @@ static void walk_function_emit_t(CodegenContext *e, uint32_t s)
             Target::op_tfree(e, r);
         }
     }
-    for (uint32_t i = 0; i < body->aux; i++) { /* int (*a)[n]: n as on entry */
+    for (uint32_t i = 0; i < parameter_count;
+         i++) { /* int (*a)[n]: n as on entry */
         cc::AstQualifiedType pt = c->syms[c->lists[body->a + i]].ty;
 
         if (codegen_type_is_variably_modified(c, pt)) [[unlikely]]
@@ -2731,8 +2736,10 @@ static void walk_function_emit_t(CodegenContext *e, uint32_t s)
                    c->eh_resume_sym;
     em_tail_sites_find(e, s);
     walk_statement_emit_t<Target>(e, y->body);
-    if (walk_function_is_main_t<Target>(c, s) &&
-        ast_type_kind(c, state->return_type) == cc::AstTypeInt) {
+    if (naked) /* (the assembly has returned) */
+        Target::op_trap(e);
+    else if (walk_function_is_main_t<Target>(c, s) &&
+             ast_type_kind(c, state->return_type) == cc::AstTypeInt) {
         CodegenValue z = codegen_value_constant(0);
 
         Target::op_ret(

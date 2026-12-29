@@ -1113,7 +1113,7 @@ primary_implicit_call_report(cc::Context *c, uint32_t id, uint32_t loc)
     diag::record_emit(pp::diagnostics(c->p), d);
 }
 
-/* WebAssembly's __float128 is a long double here: __builtin_NAMEf128 is
+/* WebAssembly's and arm64 Linux's __float128 is a long double here: __builtin_NAMEf128 is
    __builtin_NAMEl */
 static uint32_t float128_builtin_name(cc::Context *c, uint32_t id)
 {
@@ -1123,8 +1123,9 @@ static uint32_t float128_builtin_name(cc::Context *c, uint32_t id)
                                 static_cast<size_t>(cc::identifier_length(id)));
     std::array<char, 64> renamed{};
 
-    if (!cc::target_is_wasm(c) || !name.starts_with(prefix) ||
-        !name.ends_with(suffix) || name.size() >= renamed.size())
+    if ((!cc::target_is_wasm(c) && c->o->target != pp::PpLinuxAarch64) ||
+        !name.starts_with(prefix) || !name.ends_with(suffix) ||
+        name.size() >= renamed.size())
         return id;
     const size_t stem = name.size() - suffix.size();
     memcpy(renamed.data(), name.data(), stem);

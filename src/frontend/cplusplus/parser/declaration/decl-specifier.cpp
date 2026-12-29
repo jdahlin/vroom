@@ -931,6 +931,13 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                 break;
             unsigned length = 0;
             NameClass c = classify_name(0, &length);
+            /* [impl.clang] before C++11: a class template's name alone is no
+               type, so in `auto less` it is the declarator-id and auto is
+               C++11's placeholder */
+            bool declares_template_name =
+                storage_auto && length == 1 &&
+                names.lookup_unqualified(tokens.identifier(position)) ==
+                    NameKind::TemplateName;
             if (pack_index_follows() &&
                 (c == NameClass::Type || c == NameClass::Unknown)) {
                 /* [ext:clang_pack_indexing] a simple-type-specifier */
@@ -967,31 +974,33 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                 facts.has_defining_type_specifier = true;
                 facts.placeholder = true;
                 k = StandardKeyword::Auto;
-            } else if (c == NameClass::Type ||
-                       (c == NameClass::Dependent && facts.implicit_typename) ||
-                       (c == NameClass::Unknown &&
-                        (facts.alias_type_id ||
-                         (facts.implicit_typename && length > 1) ||
-                         /* (a qualified name and then an identifier: no
+            } else if (!declares_template_name &&
+                       (c == NameClass::Type ||
+                        (c == NameClass::Dependent &&
+                         facts.implicit_typename) ||
+                        (c == NameClass::Unknown &&
+                         (facts.alias_type_id ||
+                          (facts.implicit_typename && length > 1) ||
+                          /* (a qualified name and then an identifier: no
                             expression or declarator-id, so the type-name,
                             N::T x;, whose lookup is analysis's; or a
                             cv-qualifier, N::T const) */
-                         (length > 1 &&
-                          (at_identifier(length) ||
-                           at(StandardKeyword::Const, length) ||
-                           at(StandardKeyword::Volatile, length))) ||
-                         (facts.count > 0 && length > 1 &&
-                          (facts.type_specifier_seq ||
-                           !at(PreprocessingOpOrPunc::LeftParenthesis,
-                               length))) ||
-                         (facts.type_specifier_seq && length > 1 &&
-                          (at(PreprocessingOpOrPunc::Star, length) ||
-                           at(PreprocessingOpOrPunc::Ampersand, length) ||
-                           at(PreprocessingOpOrPunc::AmpersandAmpersand,
-                              length)))) &&
-                        !facts.has_defining_type_specifier &&
-                        !at(PreprocessingOpOrPunc::Less, length) &&
-                        !at(PreprocessingOpOrPunc::ColonColon, length))) {
+                          (length > 1 &&
+                           (at_identifier(length) ||
+                            at(StandardKeyword::Const, length) ||
+                            at(StandardKeyword::Volatile, length))) ||
+                          (facts.count > 0 && length > 1 &&
+                           (facts.type_specifier_seq ||
+                            !at(PreprocessingOpOrPunc::LeftParenthesis,
+                                length))) ||
+                          (facts.type_specifier_seq && length > 1 &&
+                           (at(PreprocessingOpOrPunc::Star, length) ||
+                            at(PreprocessingOpOrPunc::Ampersand, length) ||
+                            at(PreprocessingOpOrPunc::AmpersandAmpersand,
+                               length)))) &&
+                         !facts.has_defining_type_specifier &&
+                         !at(PreprocessingOpOrPunc::Less, length) &&
+                         !at(PreprocessingOpOrPunc::ColonColon, length)))) {
                 last_type_region = 0;
                 simple_type_specifier_with_name();
                 if (failed())
@@ -1110,9 +1119,7 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                             "basic.lookup.unqual", position);
                     /* [temp.names]/2: N::B<int> with N::B no template */
                     if (length > 1 && at(PreprocessingOpOrPunc::Less, length))
-                        return violates("a declarator after a type-name that "
-                                        "names no template",
-                                        "temp.names", position + length);
+                        return no_template_named(position, length);
                     return beyond_this_step();
                 }
                 break;
@@ -1439,9 +1446,7 @@ NodeIndex Parser::elaborated_or_class_specifier(DeclSpecifierFacts &facts)
         if (qualifier && !facts.friend_)
             finish_node(SyntaxKind::ClassHeadName, name_mark, name_first);
         if (final_) {
-            /* N3272 (C++11); before it [ext.clang] clang's extension: P9 */
-            if (!tokens.files.behavior.has(LanguageFeature::OverrideControl))
-                return beyond_this_step();
+            virt_specifier_extension();
             add_token();
         }
         /* the class's region: in the namespace or class a

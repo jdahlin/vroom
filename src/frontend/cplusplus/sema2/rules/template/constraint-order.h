@@ -67,7 +67,6 @@ class ConstraintOrder
     Optional<uint32_t> map(Expression e, uint16_t depth,
                            Optional<uint32_t> mapping);
     bool identical(const Form &a, const Form &b);
-    bool same_implied(const Form &a, const Form &b);
     bool subsumes(uint32_t p, uint32_t q);
     uint32_t atom_number(const Form &atom);
     enum class Truth : uint8_t { Unknown, False, True };

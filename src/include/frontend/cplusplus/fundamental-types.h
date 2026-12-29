@@ -12,8 +12,9 @@
 namespace cplusplus
 {
 
-/* the ones a literal can have first */
-enum class FundamentalType : uint16_t {
+/* the ones a literal can have first; (a _BitInt's width and signedness are
+   in the value: cplusplus.h's bit_int_type) */
+enum class FundamentalType : uint32_t {
     None,
     Bool,
     Char,

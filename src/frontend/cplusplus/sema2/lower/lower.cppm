@@ -52,6 +52,7 @@ extern "C++" {
 #include "obj/obj.h"
 #include "back-end.h"
 #include "basic-type.h"
+#include "big-integers.h"
 #include "bit-field-units.h"
 #include "builtin-code.h"
 #include "complex.h"

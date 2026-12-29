@@ -28,7 +28,8 @@ namespace cplusplus::sema2
 
 /* [dcl.typedef]/1, /2: `id` declared as a typedef-name of `type` */
 static Checked declare_typedef_name(Context &context, SyntaxElement id,
-                                    Type type, AliasAlignment alias = {});
+                                    Type type, AliasAlignment alias,
+                                    const UseAdvice &advice);
 
 Checked DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
 {
@@ -285,7 +286,8 @@ Checked DeclarationRules::typedef_name(SyntaxElement written, Type type,
             return function.failure();
         type = *function;
     }
-    return declare_typedef_name(context, meaning->id, type, alias);
+    return declare_typedef_name(context, meaning->id, type, alias,
+                                asked.advice);
 }
 
 /* [dcl.typedef]/2: "A typedef-name can also be introduced by an
@@ -297,12 +299,14 @@ DeclarationRules::alias_declaration(syntax::AliasDeclaration written,
                                     Optional<DeferredMembers &> deferred)
 {
     AliasAlignment alias;
-    auto type = alias_type(written, {.alias = alias, .deferred = deferred});
+    UseAdvice advice;
+    auto type = alias_type(
+        written, {.alias = alias, .advice = advice, .deferred = deferred});
     if (!type)
         return type.failure();
     SyntaxElement id = written.identifier();
     redeclared_parameter(context, context.location(id), context.name(id));
-    return declare_typedef_name(context, id, *type, alias);
+    return declare_typedef_name(context, id, *type, alias, advice);
 }
 
 /* [dcl.typedef]/2: the type an alias-declaration's defining-type-id
@@ -319,6 +323,8 @@ Analysed<Type> DeclarationRules::alias_type(syntax::AliasDeclaration written,
         return checked.failure();
     AttributeEffects::VectorSize vector = effects.take_vector();
     AttributeEffects::AddressSpace space = effects.take_space();
+    if (place.advice)
+        *place.advice = effects.symbol.advice;
     /* [ext:gnu_attributes] aligned: the typedef-name's (a template's alias
        takes none yet) */
     AliasAlignment own{.bytes = effects.symbol.alignment,
@@ -367,17 +373,19 @@ Analysed<Type> DeclarationRules::alias_type(syntax::AliasDeclaration written,
 }
 
 /* what the typedef-name's symbol records of `alias` */
-static SymbolAttributes aliased(AliasAlignment alias)
+static SymbolAttributes aliased(AliasAlignment alias, const UseAdvice &advice)
 {
     SymbolAttributes asked;
     asked.alias_alignment = alias.bytes;
     asked.dependent_alignment = alias.dependent;
     asked.dependent_of_alias = static_cast<bool>(alias.dependent);
+    asked.advice = advice;
     return asked;
 }
 
 static Checked declare_typedef_name(Context &context, SyntaxElement id,
-                                    Type type, AliasAlignment alias)
+                                    Type type, AliasAlignment alias,
+                                    const UseAdvice &advice)
 {
     Name name = context.name(id);
     if (context.watch() && !context.scope().is_global()) [[unlikely]]
@@ -403,7 +411,7 @@ static Checked declare_typedef_name(Context &context, SyntaxElement id,
             context.name_for_linkage(*class_, name);
         }
         context.declare_type_alias(context.location(id), name, type)
-            .add_symbol_attributes(context, aliased(alias));
+            .add_symbol_attributes(context, aliased(alias, advice));
         return done;
     }
     Optional<Type> earlier = previous->as_type_alias();
@@ -443,8 +451,8 @@ static Checked declare_typedef_name(Context &context, SyntaxElement id,
         return context.not_yet(id, "ext:gnu_attributes",
                                "a second declaration of a typedef-name of a "
                                "dependent alignment");
-    if (alias.bytes > before.bytes)
-        previous->add_symbol_attributes(context, aliased(alias));
+    if (alias.bytes > before.bytes || advice.any())
+        previous->add_symbol_attributes(context, aliased(alias, advice));
     /* [dcl.typedef]/4: "In a given class scope, a typedef specifier can be
        used to redeclare any class-name declared in that scope that is not
        also a typedef-name"; /3: in a non-class scope, any type's name */

@@ -15,7 +15,7 @@ extern "C++" {
 namespace codegen
 {
 
-inline constexpr auto A64_VIR_OPERAND_MAX = 512;
+inline constexpr auto A64_VIR_OPERAND_MAX = vir::OPERANDS_MAX;
 
 struct A64VirArgument {
     uint8_t reg;

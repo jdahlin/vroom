@@ -7,6 +7,7 @@
  * as_error_report.  The bytes must equal LLVM MC's: src/scripts/vas-enc.py checks them. */
 module;
 
+#include <utility>
 #include <algorithm>
 #include <array>
 #include <stddef.h>

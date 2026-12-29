@@ -55,6 +55,7 @@
 #include "string-merge.cpp"
 #include "../arch/a64/ld/relocation-scan.cpp"
 #include "../arch/a64/ld/thunk-creation.cpp"
+#include "emitted-relocations.cpp"
 #include "file-layout.cpp"
 #include "symbol-table-locals.cpp"
 #include "../arch/a64/ld/relocation-apply.cpp"

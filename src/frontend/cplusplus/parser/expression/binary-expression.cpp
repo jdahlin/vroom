@@ -188,7 +188,7 @@ NodeIndex Parser::binary_expression(unsigned lowest_level)
             break;
         /* [temp.names]/3: in a template-argument-list the first
            non-nested > ends it (and a >> from C++11 on) */
-        if (!greater_is_operator && at_closing_angle())
+        if (!greater_is_operator && at_greater_as_closing_angle())
             break;
         /* [expr.prim.fold]/1: a fold-expression is parenthesized */
         if (at(PreprocessingOpOrPunc::Ellipsis, 1))

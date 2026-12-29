@@ -15,6 +15,7 @@
  */
 module;
 
+#include <initializer_list>
 #include <algorithm>
 #include <array>
 #include <stddef.h>
@@ -858,10 +859,6 @@ Analysed<Type> DeclarationRules::bit_int_of_width(Expression value,
             at, "ext:clang_bit_int",
             "{} _BitInt of bit sizes greater than {} not supported", signedness,
             context.bit_int_maximum());
-    /* (x86-64 takes wider ones, whose words the lowering does not carry) */
-    if (bits > widest_bit_int)
-        return context.not_yet(at, "ext:clang_bit_int",
-                               "a _BitInt wider than 128 bits");
     return Type::fundamental(
         bit_int_type(static_cast<unsigned>(bits), is_unsigned));
 }
@@ -1276,8 +1273,12 @@ Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier,
     if (!found) {
         if (!context.is_trapping())
             context.unnamed_types.unknown++;
-        return context.ill_formed(identifier, "basic.lookup.unqual",
-                                  "a type-name that names nothing declared");
+        const char *unknown = "unknown type name '{}'";
+        if (context.within.type_argument &&
+            *context.within.type_argument == context.location(identifier))
+            unknown = "use of undeclared identifier '{}'";
+        return context.ill_formed(identifier, "basic.lookup.unqual", unknown,
+                                  context.name(identifier));
     }
     if (Checked checked =
             AccessRules(context).accessible_found(identifier, *looked_up);
@@ -1295,7 +1296,7 @@ Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier,
                                     !c->members().encloses(context.scope()))
         if (auto of = Specializations(context).template_of(*c))
             return template_as_type(identifier, *of, deduces);
-    if (found->as_class())
+    if (found->as_class() || found->as_type_alias() || found->as_enumeration())
         if (Checked usable =
                 available(context, context.location(identifier), *found);
             !usable)
@@ -1570,6 +1571,11 @@ Analysed<Type> DeclarationRules::type_named_in(
     if (!found->as_template() && found->scope().is_template_parameters())
         return context.not_yet(identifier, "temp.dep.type",
                                "a type of a template");
+    if (found->as_class() || found->as_type_alias() || found->as_enumeration())
+        if (Checked usable =
+                available(context, context.location(identifier), *found);
+            !usable)
+            return usable.failure();
     return found_type(identifier, *found, alias, in_context.deduces);
 }
 
@@ -1998,6 +2004,61 @@ static Optional<AliasAlignment> pointee_alias(const Context &context,
     return own;
 }
 
+/* the function parameter of a template's specialization, or of its pattern,
+   that `variable` is was declared as a template parameter alone: its type is
+   the template argument */
+static bool of_template_argument(Variable variable)
+{
+    if (variable.type().without_reference().as_template_parameter())
+        return true;
+    /* (one of a declaration being substituted, whose function is not made) */
+    if (auto from = Declaration(variable).instantiated_from())
+        if (auto declared = from->as_variable())
+            return static_cast<bool>(
+                declared->type().without_reference().as_template_parameter());
+    Scope scope = Declaration(variable).scope();
+    auto made = scope.function();
+    if (!made)
+        return false;
+    auto from = Declaration(*made).instantiated_from();
+    if (auto special = made->specialization())
+        from = special->of().definition().pattern();
+    Optional<Function> pattern;
+    if (from)
+        pattern = from->as_function();
+    if (!pattern || !pattern->parameter_scope())
+        return false;
+    /* (the same named parameters in both scopes, but for a pack's) */
+    auto written = pattern->parameter_scope()->begin();
+    for (Declaration parameter : scope) {
+        if (written == pattern->parameter_scope()->end())
+            return false;
+        auto declared = (*written).as_variable();
+        if (!declared || declared->type().as_pack_expansion())
+            return false;
+        if (parameter == Declaration(variable))
+            return static_cast<bool>(
+                declared->type().without_reference().as_template_parameter());
+        ++written;
+    }
+    return false;
+}
+
+/* [impl.clang] a template argument's type is without its typedef-names: the
+   result of a call of `callee`, of such a type, is of none */
+static bool called_through_argument(Expression callee)
+{
+    while (
+        callee.kind() == ExpressionKind::LvalueToRvalue ||
+        callee.kind() == ExpressionKind::Indirection ||
+        (callee.kind() == ExpressionKind::Conversion && !callee.is_explicit()))
+        callee = callee.operand();
+    if (callee.kind() != ExpressionKind::Name)
+        return false;
+    auto variable = callee.named().as_variable();
+    return variable && of_template_argument(*variable);
+}
+
 Optional<AliasAlignment> expression_alias(const Context &context, Expression e)
 {
     if (!context.has_realigned(e.type()))
@@ -2057,6 +2118,10 @@ Optional<AliasAlignment> expression_alias(const Context &context, Expression e)
         if (e.operand().type().unqualified() == e.type().unqualified())
             return expression_alias(context, e.operand());
         return AliasAlignment{};
+    case ExpressionKind::IndirectCall:
+        if (called_through_argument(e.callee()))
+            return AliasAlignment{};
+        return none_value;
     case ExpressionKind::Call:
     case ExpressionKind::MemberCall:
         if (context.carries_alignment(e.type(), Context::Carried::Result))

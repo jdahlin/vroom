@@ -811,6 +811,7 @@ def generate_sema2(reader):
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 
 namespace cplusplus::sema2
@@ -849,8 +850,13 @@ struct BuiltinDescriptor {{
     BuiltinType returns = {{}};
     std::array<BuiltinType, {SEMA2_MOST_PARAMETERS}> parameters = {{}};
     /* its arguments: more than `least` are passed to an ellipsis */
+    static constexpr uint8_t Unlimited = 255;
     uint8_t least = 0;
     uint8_t most = 0;
+    constexpr bool takes(size_t arguments) const
+    {{
+        return arguments >= least && (arguments <= most || most == Unlimited);
+    }}
     bool nothrow = false;
     bool constexpr_ = false;
     bool custom_checked = false;

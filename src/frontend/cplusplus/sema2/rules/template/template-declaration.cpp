@@ -88,7 +88,7 @@ static Checked template_default_arguments(Context &context,
 static Checked template_redeclared(Context &context, SyntaxElement id,
                                    Template declared, Function pattern,
                                    const DeclSpecifiers &specifiers,
-                                   bool first);
+                                   FunctionParameters parameters, bool first);
 
 void TemplateDeclarationRules::template_declaration(
     syntax::TemplateDeclaration written)
@@ -246,8 +246,10 @@ void TemplateDeclarationRules::alias_template(
         return;
     AliasAlignment alias;
     context.alias_named = none_value;
-    auto aliased =
-        rules.alias_type(written, {.alias = alias, .deferred = place.deferred});
+    UseAdvice advice;
+    auto aliased = rules.alias_type(
+        written,
+        {.alias = alias, .advice = advice, .deferred = place.deferred});
     if (!aliased)
         return;
     Optional<DeclarationIndex> through = context.alias_named;
@@ -281,8 +283,11 @@ void TemplateDeclarationRules::alias_template(
     Declaration pattern = context.declare_type_alias(
         context.location(written.identifier()),
         context.name(written.identifier()), *aliased);
+    SymbolAttributes asked;
+    asked.advice = advice;
+    if (!alias)
+        pattern.add_symbol_attributes(context, asked);
     if (alias) {
-        SymbolAttributes asked;
         asked.alias_alignment = alias.bytes;
         pattern.add_symbol_attributes(context, asked);
         rules.carry_alias(*aliased, alias);
@@ -950,7 +955,7 @@ static Checked explicitly_instantiated_of(Context &context, Declaration member,
     if (!f || f->explicitly() == Explicitly::Specialized)
         return done;
     if (!from || !from->as_function() ||
-        (!from->as_function()->body() &&
+        (definition && !from->as_function()->body() &&
          !from->as_function()->is_defaulted_later()))
         return done;
     /* [temp.explicit]/10: "... those members that ... satisfy the
@@ -1012,33 +1017,25 @@ static Checked explicitly_instantiated_class(Context &context, Class c,
                                              SyntaxElement at, bool definition)
 {
     TemplateRules templates(context);
-    /* [temp.explicit]/12: the class instantiated first */
-    if (definition) {
-        uint32_t errors = context.errors();
-        context.explicitly_instantiated_at = context.location(at);
-        Checked made = templates.complete(c);
-        context.explicitly_instantiated_at = none_value;
-        /* [temp.explicit]/5: "A definition of a class template ... shall
-           precede an explicit instantiation of that entity unless ...
-           preceded by an explicit specialization" */
-        if (made && !c.is_defined() &&
-            c.explicitly() != Explicitly::Specialized)
-            return undefined_class(context, c, at);
-        if (context.errors() != errors)
-            context.note(context.location(at),
-                         "in instantiation of template class '{}' requested "
-                         "here",
-                         Type::of_class(c));
-        if (!made)
-            return made.failure();
-    }
-    /* (a class not needed complete yet: its members when it is) */
-    if (!definition && c.instantiation() == Instantiation::NotBegun &&
-        c.explicitly() == Explicitly::No) {
-        Specializations(context).explicitly(c,
-                                            Explicitly::InstantiatedElsewhere);
-        return done;
-    }
+    /* [temp.explicit]/10, /12: the class instantiated first ([impl.clang]:
+       by a declaration too, which other classes may be instantiated in the
+       order of) */
+    uint32_t errors = context.errors();
+    context.explicitly_instantiated_at = context.location(at);
+    Checked made = templates.complete(c);
+    context.explicitly_instantiated_at = none_value;
+    /* [temp.explicit]/5: "A definition of a class template ... shall
+       precede an explicit instantiation of that entity unless ...
+       preceded by an explicit specialization" */
+    if (made && !c.is_defined() && c.explicitly() != Explicitly::Specialized)
+        return undefined_class(context, c, at);
+    if (context.errors() != errors)
+        context.note(context.location(at),
+                     "in instantiation of template class '{}' requested "
+                     "here",
+                     Type::of_class(c));
+    if (!made)
+        return made.failure();
     /* (each member's errors are its own) */
     Failures failed;
     for (Declaration member : c.members())
@@ -1292,10 +1289,12 @@ Checked TemplateParameterRules::parameters_distinct(
             }
         if (!parameter.name)
             continue;
-        for (Optional<Scope> around = context.scope().enclosing(); around;
-             around = around->enclosing()) {
+        bool renamed = false;
+        for (Optional<Scope> around = context.scope().enclosing();
+             around && !renamed; around = around->enclosing()) {
             if (!around->is_template_parameters())
                 continue;
+            renamed = around->renames_parameters();
             auto outer = around->find(*parameter.name);
             if (outer && outer->as_template_parameter()) {
                 failed.add(context.ill_formed(
@@ -1665,9 +1664,12 @@ Checked TemplateParameterRules::non_type_parameter(
     }
     if (parts.default_argument)
         parameter.default_argument = context.location(parts.default_argument);
+    StructuralPlace named;
+    if (id)
+        named.id = parameter.where;
     /* /6 */
     if (Checked checked =
-            TemplateRules(context).structural(*type, parameter.where);
+            TemplateRules(context).structural(*type, parameter.where, named);
         !checked)
         return checked.failure();
     parameter.type_written_dependent = context.alias_folded;
@@ -1797,7 +1799,7 @@ void TemplateDeclarationRules::templated_simple_declaration(
         Function pattern = function_pattern(*declared, *meaning,
                                             specifiers.constexpr_.kind, false);
         if (!template_redeclared(context, meaning->id, *declared, pattern,
-                                 specifiers, first))
+                                 specifiers, meaning->parameters, first))
             return;
         /* [dcl.inline]/2: and so each specialization */
         if (specifiers.inline_)
@@ -1954,8 +1956,11 @@ Checked TemplateDeclarationRules::function_template_storage(
    [dcl.constexpr]/1: and the same constexpr or consteval */
 static Checked template_redeclared(Context &context, SyntaxElement id,
                                    Template declared, Function pattern,
-                                   const DeclSpecifiers &specifiers, bool first)
+                                   const DeclSpecifiers &specifiers,
+                                   FunctionParameters parameters, bool first)
 {
+    if (!first)
+        merge_null_arguments(context, pattern, parameters);
     if (!first && pattern.constexpr_kind() != specifiers.constexpr_.kind)
         return same_constexpr(context, id, pattern, specifiers.constexpr_.kind);
     if (specifiers.storage.kind != StorageClass::Static ||
@@ -2493,7 +2498,7 @@ void TemplateDeclarationRules::function_template_definition(
     Function pattern =
         function_pattern(*declared, *meaning, specifiers.constexpr_.kind, true);
     if (!template_redeclared(context, meaning->id, *declared, pattern,
-                             specifiers, first))
+                             specifiers, meaning->parameters, first))
         return;
     if (pattern.member_of())
         pattern.mark_declared_outside(context);
@@ -2949,6 +2954,8 @@ Analysed<Template> TemplateDeclarationRules::function_template_named(
                 parameters);
             context.friend_templates.append(made->index());
         } else {
+            if (around.is_global())
+                declare_builtin(context, name, context.location(id));
             made =
                 context.declare_template(context.location(id), name,
                                          DeclarationKind::Function, parameters);

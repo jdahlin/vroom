@@ -1,0 +1,47 @@
+sema2-library-lost-bases.cpp:6:52: error: static assertion failed due to requirement '__is_destructible(n2::X)': non-destructible [dcl.pre]
+    6 | template <class T> struct O : D<T> { static_assert(__is_destructible(T), "non-destructible"); constexpr O() noexcept {} };
+      |                                                    ^
+    7 | int run() { { O<X> a; } }
+      |                    - in instantiation of template class 'n2::O<n2::X>' requested here
+sema2-library-lost-bases.cpp:7:20: note: in instantiation of template class 'n2::O<n2::X>' requested here
+sema2-library-lost-bases.cpp:11:73: error: static assertion failed due to requirement 'sizeof(char) == sizeof(int)': same [dcl.pre]
+   11 | template <class C, class T> struct bi : public ios_base { static_assert(sizeof(C) == sizeof(T), "same"); ~bi() override; };
+      |                                                                         ^         - expression evaluates to '1 == 4'
+   12 | template <class C, class T> struct ot : virtual public bi<C, T> { ~ot() override; };
+      |                                         - in instantiation of template class 'n3::bi<char, int>' requested here
+sema2-library-lost-bases.cpp:11:83: note: expression evaluates to '1 == 4'
+sema2-library-lost-bases.cpp:12:41: note: in instantiation of template class 'n3::bi<char, int>' requested here
+sema2-library-lost-bases.cpp:12:67: error: only virtual member functions can be marked 'override' [class.virtual]
+   12 | template <class C, class T> struct ot : virtual public bi<C, T> { ~ot() override; };
+      |                                                                   ^
+   13 | struct u : public ot<char, int> {};
+      |                   - in instantiation of template class 'n3::ot<char, int>' requested here
+sema2-library-lost-bases.cpp:13:19: note: in instantiation of template class 'n3::ot<char, int>' requested here
+sema2-library-lost-bases.cpp:22:12: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+   22 | void f() { indices(5); i2(3); i3(4); }
+      |            ^
+sema2-library-lost-bases.cpp:22:24: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+   22 | void f() { indices(5); i2(3); i3(4); }
+      |                        ^
+sema2-library-lost-bases.cpp:22:31: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+   22 | void f() { indices(5); i2(3); i3(4); }
+      |                               ^
+sema2-library-lost-bases.cpp:29:52: warning: null passed to a callee that requires a non-null argument [-Wnonnull]
+   29 | void f(S<char> s, R r) { (void)(s == (const char *)0); (void)(s < (const char *)0); (void)(r > nullptr); }
+      |                                                    ^
+sema2-library-lost-bases.cpp:29:81: warning: null passed to a callee that requires a non-null argument [-Wnonnull]
+   29 | void f(S<char> s, R r) { (void)(s == (const char *)0); (void)(s < (const char *)0); (void)(r > nullptr); }
+      |                                                                                 ^
+sema2-library-lost-bases.cpp:29:96: warning: null passed to a callee that requires a non-null argument [-Wnonnull]
+   29 | void f(S<char> s, R r) { (void)(s == (const char *)0); (void)(s < (const char *)0); (void)(r > nullptr); }
+      |                                                                                                ^
+sema2-library-lost-bases.cpp:37:65: warning: null passed to a callee that requires a non-null argument [-Wnonnull]
+   37 | void f(S<char> s) { const char *const np = nullptr; (void)(s == np); h<char>(np); k(np); }
+      |                                                                 ^
+sema2-library-lost-bases.cpp:37:78: warning: null passed to a callee that requires a non-null argument [-Wnonnull]
+   37 | void f(S<char> s) { const char *const np = nullptr; (void)(s == np); h<char>(np); k(np); }
+      |                                                                              ^
+sema2-library-lost-bases.cpp:37:85: warning: null passed to a callee that requires a non-null argument [-Wnonnull]
+   37 | void f(S<char> s) { const char *const np = nullptr; (void)(s == np); h<char>(np); k(np); }
+      |                                                                                     ^
+9 warnings and 3 errors generated.

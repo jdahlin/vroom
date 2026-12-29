@@ -103,7 +103,14 @@ void input_section_write(void *arg, size_t j)
                 if (uint64_t plt = ld::ifunc_plt_global(ctx, g))
                     v = plt; /* an ifunc: its address is its PLT entry */
             }
-            vbytes_store_u64(dst + 8 * k, v);
+            /* (a shared object's own thread-local variable: the dynamic linker
+               adds where it puts the TLS block to its place there) */
+            const bool own_tls = ctx->dyn.shlib && !undef &&
+                                 ctx->symbols.globals[g].type == ld::SttTls &&
+                                 !ld::got_slot_is_symbolic(ctx, g);
+            if (own_tls)
+                v -= ctx->layout.tls_start;
+            vbytes_store_u64(dst + 8 * k, own_tls ? 0 : v);
             if (ld::got_slot_is_symbolic(ctx, g)) {
                 dyn[nd].r_offset = ld::input_section_address(ctx, si, 8 * k);
                 auto kind = ld::DynRelocKind::GlobDat;
@@ -118,8 +125,9 @@ void input_section_write(void *arg, size_t j)
             } else if (ctx->relocations.pic && !undef &&
                        !ld::global_symbol_is_absolute(ctx, g)) {
                 dyn[nd].r_offset = ld::input_section_address(ctx, si, 8 * k);
-                dyn[nd].r_info =
-                    ld::dyn_reloc_type(ctx, ld::DynRelocKind::Relative);
+                dyn[nd].r_info = ld::dyn_reloc_type(
+                    ctx, own_tls ? ld::DynRelocKind::TpOffset
+                                 : ld::DynRelocKind::Relative);
                 dyn[nd].r_addend = static_cast<int64_t>(v);
                 nd++;
             }
@@ -144,11 +152,16 @@ void input_section_write(void *arg, size_t j)
             uint64_t at =
                 8 * (static_cast<uint64_t>(ctx->output.got_symbols.size()) + k);
 
-            vbytes_store_u64(dst + at, v);
+            const bool own_tls =
+                ctx->dyn.shlib && !abs && (y->st_info & 15) == ld::SttTls;
+            if (own_tls)
+                v -= ctx->layout.tls_start;
+            vbytes_store_u64(dst + at, own_tls ? 0 : v);
             if (ctx->relocations.pic && !abs) {
                 dyn[nd].r_offset = ld::input_section_address(ctx, si, at);
-                dyn[nd].r_info =
-                    ld::dyn_reloc_type(ctx, ld::DynRelocKind::Relative);
+                dyn[nd].r_info = ld::dyn_reloc_type(
+                    ctx, own_tls ? ld::DynRelocKind::TpOffset
+                                 : ld::DynRelocKind::Relative);
                 dyn[nd].r_addend = static_cast<int64_t>(v);
                 nd++;
             }

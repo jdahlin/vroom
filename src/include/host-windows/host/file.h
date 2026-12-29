@@ -492,7 +492,7 @@ inline void file_temporary_close(int fd, const char *path)
 
 } // namespace port
 
-/* POSIX's dprintf: formatted text to a descriptor */
+/* POSIX's dprintf: formatted text to a descriptor, of any length */
 inline int dprintf(int fd, const char *format, ...)
 {
     char text[4096];
@@ -501,10 +501,21 @@ inline int dprintf(int fd, const char *format, ...)
     va_start(args, format);
     int n = vsnprintf(text, sizeof text, format, args);
     va_end(args);
-    if (n < 0)
-        return n;
-    if (n >= static_cast<int>(sizeof text))
-        n = sizeof text - 1;
-    return _write(fd, text, static_cast<unsigned>(n));
+    if (n < static_cast<int>(sizeof text)) {
+        if (n < 0)
+            return n;
+        return _write(fd, text, static_cast<unsigned>(n));
+    }
+    const size_t size = static_cast<size_t>(n) + 1;
+    auto *longer = static_cast<char *>(malloc(size));
+    if (!longer)
+        return -1;
+    va_start(args, format);
+    n = vsnprintf(longer, size, format, args);
+    va_end(args);
+    if (n > 0)
+        n = _write(fd, longer, static_cast<unsigned>(n));
+    free(longer);
+    return n;
 }
 #endif

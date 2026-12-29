@@ -103,7 +103,7 @@ endfunction()
 cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL vcc_test_list_write)
 
 # `cmake --build --preset tests-NAME` (the last step of `cmake --workflow --preset NAME`): vtest --tests --preset NAME
-foreach(preset vcc windows x86 vtest vir fast arm64 generic checks passes wasm musl msvc macos asan tsan packages gcc)
+foreach(preset vcc windows x86 vtest vir fast arm64 generic checks passes wasm musl msvc macos asan tsan packages gcc nightly nightly-wasm)
   # (LeakSanitizer off, as for every vtest process: its arenas stay mapped at exit)
   add_custom_target(vtest-${preset} COMMAND ${CMAKE_COMMAND} -E env ASAN_OPTIONS=detect_leaks=0
     "$<TARGET_FILE:vtest>" --tests --preset ${preset}

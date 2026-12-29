@@ -96,6 +96,7 @@ Checked LambdaRules::body(syntax::CompoundStatement written, LambdaBody &lambda,
     if (Checked checked = special.parameters_destroyed(call); !checked)
         return checked.failure();
     call.define(context, *analysed, parameters, parameter_scope);
+    ThreadSafetyRules(context).body(call);
     if (lambda.constexpr_ && has_result &&
         call.constexpr_kind() == ConstexprKind::Constexpr)
         (void)ConstantExpressionRules(context).definition(call, *analysed);
@@ -108,8 +109,9 @@ Checked LambdaRules::static_lambda(const syntax::LambdaSpecifiers &specifiers,
                                    bool captures)
 {
     Location at = context.location(specifiers.static_);
-    context.extension_warning(at, "c++23-extensions",
-                              "static lambdas are a C++23 extension");
+    if (!context.has(LanguageFeature::StaticCallOperator))
+        context.extension_warning(at, "c++23-extensions",
+                                  "static lambdas are a C++23 extension");
     if (captures)
         return context.ill_formed(at, "expr.prim.lambda",
                                   "a static lambda cannot have any captures");
@@ -312,15 +314,6 @@ Checked LambdaRules::declarator_specifiers(LambdaDeclarator declared,
         context.closure_written_constexpr(closure);
     }
     lambda.mutable_ = static_cast<bool>(specifiers.mutable_);
-    if (specifiers.throws) {
-        FunctionParameters thrown;
-        DeclarationRules rules(context);
-        rules.dynamic_exceptions(specifiers.throws, thrown);
-        if (Checked checked = rules.unexpected_exceptions(
-                context.location(specifiers.throws), thrown);
-            !checked)
-            return checked;
-    }
     if (specifiers.static_)
         if (Checked checked =
                 static_lambda(specifiers, closure.has_lambda_capture());
@@ -354,10 +347,18 @@ LambdaRules::object_parameter(LambdaExpression written, Closure closure,
     ParameterList of_call = context.parameter_list(list);
     bool explicit_object =
         !of_call.empty() && (*of_call.begin()).explicit_object;
-    if (explicit_object && closure.has_lambda_capture())
-        return context.not_yet(written, "expr.prim.lambda.closure",
-                               "a lambda with captures and an explicit object "
-                               "parameter");
+    if (explicit_object && closure.has_lambda_capture() &&
+        !(*of_call.begin()).name)
+        context.name_object_parameter(list);
+    /* (what `this` is then depends on the parameter's constness) */
+    if (explicit_object)
+        for (Optional<CaptureIndex> at = closure.first_capture(); at;
+             at = closure.next_capture(*at))
+            if (Capture one = closure.capture(*at);
+                one.kind.object && one.kind.by_copy)
+                return context.not_yet(written, "expr.prim.lambda.closure",
+                                       "a copy of *this in a lambda with an "
+                                       "explicit object parameter");
     if (explicit_object && (specifiers.mutable_ || specifiers.static_))
         return context.ill_formed(written, "expr.prim.lambda.general",
                                   "a lambda with an explicit object parameter "
@@ -424,6 +425,8 @@ lambda_parameters(DeclarationRules &declarations, LambdaDeclarator written,
         syntax::noexcept_argument(written.noexcept_specifier());
     if (!argument) {
         list.non_throwing = true;
+        list.dynamic_exceptions =
+            declarations.calls_unexpected(written.noexcept_specifier());
         return list;
     }
     auto found = declarations.exception_specification(argument);
@@ -539,6 +542,8 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
         if (!clause)
             return clause.failure();
         list = *clause;
+        if (specifiers.throws)
+            declarations.dynamic_exceptions(specifiers.throws, list);
         context.closures_before(inner, closure);
         if (Checked checked = captures_not_shadowed(closure, list, parameters);
             !checked)
@@ -596,6 +601,7 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
     SymbolAttributes by_pragma;
     by_pragma.target = context.target_features(written, effects.symbol.target);
     by_pragma.coroutine_wrapper = effects.symbol.coroutine_wrapper;
+    by_pragma.advice = effects.symbol.advice;
     call.add_symbol_attributes(context, by_pragma);
     if (specifiers.static_)
         call.mark_static_member(context);
@@ -669,6 +675,8 @@ Analysed<Expression> LambdaRules::block(ClangBlockLiteral written)
         if (!clause)
             return clause.failure();
         list = *clause;
+        if (specifiers.throws)
+            declarations.dynamic_exceptions(specifiers.throws, list);
     }
     list.object_cv = {.const_ = true};
     declare_operator(lambda, none, Type::placeholder(), list,

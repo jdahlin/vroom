@@ -136,7 +136,7 @@ bool Evaluator::fold_part(Expression e, Type type, uint64_t offset,
         EvaluationResult bits = fold_leaf(element);
         if (bits.status != EvaluationStatus::Value)
             return false;
-        set_bit_field_bits(made.bytes.data() + at, *member, bits.value.bits());
+        set_bit_field(context, made.bytes.data() + at, *member, bits.value);
     }
     return true;
 }
@@ -223,7 +223,7 @@ bool Evaluator::fold_value(Expression e, Type type, uint64_t offset,
                            StaticBytes &made)
 {
     if (!is_scalar_value(type) ||
-        has_two_words(type.atomic_value().representation()) ||
+        is_held_in_object(type.atomic_value().representation()) ||
         type.as_member_pointer())
         return false;
     auto size = static_cast<uint32_t>(context.layout(type)->size);

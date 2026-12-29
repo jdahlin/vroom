@@ -321,7 +321,17 @@ Analysed<Expression> InitializationRules::empty_list_initialize(Type type,
     if (auto atomic = type.as_atomic(); atomic && !atomic->value().as_class())
         return value_initialize(type, at);
     ScratchFrame<Expression> none(context.scratch);
-    return list_initialize(type, new (context) BracedListNode(at, none), true);
+    Expression list = new (context) BracedListNode(at, none);
+    /* (C++03's /7, value-initialized: nobody wrote the list) */
+    if (auto c = type.as_class();
+        c && !type.is_dependent() &&
+        !context.has(LanguageFeature::ListInitialization)) {
+        if (Checked made = complete(type); !made)
+            return made.failure();
+        if (!c->is_aggregate())
+            return class_list_initialize(*c, list, true);
+    }
+    return list_initialize(type, list, true);
 }
 
 /* [class.union.anon]/1: the member `name` is `member`, or one of the
@@ -360,12 +370,13 @@ Analysed<uint32_t> InitializationRules::designated_member(
                               designator.member, Type::of_class(c));
 }
 
-/* [impl.clang] `{1}` for a scalar element or parameter (-Wbraced-scalar-init) */
+/* [impl.clang] `{1}` for a scalar element or parameter (-Wbraced-scalar-init);
+   not in an instantiation, whose template may have been given a class */
 void InitializationRules::braced_scalar(Type type, Expression list)
 {
     if (type.is_scalar() && list.argument_count() == 1 &&
         list.argument(0).kind() != ExpressionKind::BracedList &&
-        !context.errors_trapped())
+        !context.errors_trapped() && !context.instantiation_depth)
         context.warning(list.where(), "braced-scalar-init",
                         "braces around scalar initializer");
 }
@@ -460,6 +471,8 @@ InitializationRules::aggregate_class(Class c, ListCursor &cursor, bool elided)
     if (c.key() == ClassKey::Union)
         return aggregate_union(c, cursor, elided);
     Location at = cursor.list.where();
+    Restore<Optional<Context::Initialized>> written_as(
+        context.initialized, initialized_as(c, entity_place(cursor.list)));
     ScratchFrame<Declaration> elements(context.scratch);
     class_elements(c, &elements);
     /* (clang's words) */
@@ -569,7 +582,8 @@ InitializationRules::aggregate_class(Class c, ListCursor &cursor, bool elided)
     /* /7: "An initializer-list is ill-formed if the number of
        initializer-clauses exceeds the number of elements of the
        aggregate." (clang's words) */
-    if (!elided && !cursor.done() && c.lacks_subobject())
+    if (!elided && !cursor.done() &&
+        (c.lacks_subobject() || c.has_lost_members()))
         return Failed{Failure::Diagnosed};
     if (!elided && !cursor.done())
         return context.ill_formed(cursor.clause().where(), "dcl.init.aggr",

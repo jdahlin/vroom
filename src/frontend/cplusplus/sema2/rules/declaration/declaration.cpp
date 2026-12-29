@@ -78,6 +78,7 @@ void DeclarationRules::declaration(syntax::Declaration written)
         if (repeatable && *repeatable == ModuleRules::repeated)
             return;
     }
+    DeprecatedUses uses(context);
     DeclarationIndex first = context.next_declaration();
     analyse_declaration(written);
     if (repeatable)
@@ -153,6 +154,7 @@ void DeclarationRules::analyse_declaration(syntax::Declaration written)
                 {.text = context.string_literal_units(d.string_literal()),
                  .where = context.location(d)});
         },
+        [&](ClangObjectiveCInterface d) { objective_c_interface(d); },
         [&](LinkageSpecification d) { linkage_specification(d); },
         [&](NamedNamespaceDefinition d) { named_namespace_definition(d); },
         [&](UnnamedNamespaceDefinition d) { unnamed_namespace_definition(d); },
@@ -209,6 +211,40 @@ void DeclarationRules::analyse_declaration(syntax::Declaration written)
 
 namespace cplusplus::sema2
 {
+
+/* [ext:clang_objective_c]: the class is one of an unknown layout, as those of
+   the runtime are: its objects are used through pointers.  The messages are
+   clang's */
+void DeclarationRules::objective_c_interface(ClangObjectiveCInterface written)
+{
+    const SyntaxElement identifier = syntax::objective_c_class_name(written);
+    const Name name = context.name(identifier);
+    if (context.scope() != context.global_scope()) {
+        context.ill_formed(identifier, "ext.clang",
+                           "Objective-C declarations may only appear in global "
+                           "scope");
+        return;
+    }
+    if (auto before = context.scope().find(name)) {
+        bool same_kind = false;
+        for (DeclarationIndex c : context.objective_c_classes)
+            same_kind = same_kind || c == before->index();
+        if (same_kind)
+            context.ill_formed(written, "ext.clang",
+                               "duplicate interface definition for class '{}'",
+                               name);
+        else
+            context.ill_formed(identifier, "ext.clang",
+                               "redefinition of '{}' as different kind of "
+                               "symbol",
+                               name);
+        context.note(before->where(), "previous definition is here");
+        return;
+    }
+    const Class declared = context.declare_class(context.location(identifier),
+                                                 name, ClassKey::Struct);
+    context.objective_c_classes.append(declared.index());
+}
 
 /* [dcl.link]/3: "Every implementation shall provide for linkage to
    functions written in the C programming language, "C", and linkage to

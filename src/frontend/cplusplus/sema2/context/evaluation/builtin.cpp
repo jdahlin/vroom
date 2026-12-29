@@ -556,50 +556,6 @@ Evaluated Evaluator::copied_bytes(Expression call, bool overlapping,
     return to;
 }
 
-/* a number as sign and magnitude; carried: its magnitude has more than 128
-   bits, of which the low ones are kept */
-struct Exact {
-    bool negative = false;
-    bool carried = false;
-    common::UInt128 magnitude = 0;
-};
-
-static Exact signed_operand(const Context &context, ConstantValue v, Type type)
-{
-    FundamentalType which = type.representation();
-    auto bits = static_cast<common::UInt128>(context.integer_of(v, which));
-    if (context.is_signed(which) && bits >> 127)
-        return {.negative = true, .magnitude = 0 - bits};
-    return {.magnitude = bits};
-}
-
-static Exact combined(BuiltinId id, Exact x, Exact y)
-{
-    Exact made;
-    if (id == BuiltinId::MulOverflow) {
-        made.negative = x.negative != y.negative;
-        made.carried =
-            x.magnitude && y.magnitude > ~common::UInt128{0} / x.magnitude;
-        made.magnitude = x.magnitude * y.magnitude;
-    } else {
-        bool other = y.negative != (id == BuiltinId::SubOverflow);
-        if (x.negative == other) {
-            made.negative = other;
-            made.magnitude = x.magnitude + y.magnitude;
-            made.carried = made.magnitude < x.magnitude;
-        } else if (x.magnitude >= y.magnitude) {
-            made.negative = x.negative;
-            made.magnitude = x.magnitude - y.magnitude;
-        } else {
-            made.negative = other;
-            made.magnitude = y.magnitude - x.magnitude;
-        }
-    }
-    if (!made.carried && !made.magnitude)
-        made.negative = false;
-    return made;
-}
-
 /* [impl.clang]: whether the sum, difference or product, of infinite precision,
    is none of the result's type, which gets it wrapped */
 Evaluated Evaluator::overflowing(Expression call, BuiltinId id)
@@ -612,48 +568,36 @@ Evaluated Evaluator::overflowing(Expression call, BuiltinId id)
     Evaluated left = prvalue(a);
     if (!left)
         return left;
-    Exact x = signed_operand(context, left.constant(), a.type());
+    BigInteger x =
+        context.big_integer_of(left.constant(), a.type().representation());
     Evaluated right = prvalue(b);
     if (!right)
         return right;
-    Exact y = signed_operand(context, right.constant(), b.type());
+    BigInteger y =
+        context.big_integer_of(right.constant(), b.type().representation());
     Evaluated to = prvalue(result);
     if (!to)
         return to;
-    Exact exact = combined(id, x, y);
+    BigInteger exact;
+    if (id == BuiltinId::MulOverflow)
+        exact = x.times(y);
+    else if (id == BuiltinId::SubOverflow)
+        exact = x.minus(y);
+    else
+        exact = x.plus(y);
     Type type = result.type().as_pointer()->pointee();
-    bool negative = exact.negative;
-    common::UInt128 product = exact.magnitude;
     FundamentalType which = type.representation();
-    unsigned width = context.width(which);
-    common::UInt128 limit = 0;
-    if (context.is_signed(which)) {
-        limit = (static_cast<common::UInt128>(1) << (width - 1)) - 1;
-        if (negative)
-            limit++;
-    } else if (!negative) {
-        limit = ~common::UInt128{0} >> (128 - width);
-    }
-    bool overflows = exact.carried || product > limit;
-    common::UInt128 stored = product;
-    if (negative)
-        stored = 0 - stored;
     if (!modifiable(call, to.address()))
         return {};
-    auto wrapped = ConstantValue::of_bits(stored);
     /* ([impl.clang] a bool keeps the lowest bit) */
-    if (which == FundamentalType::Bool)
-        wrapped = ConstantValue::of(static_cast<uint64_t>(stored & 1));
-    else if (has_two_words(which))
-        wrapped = ConstantValue::of_bits(
-            static_cast<common::UInt128>(common::integer_extend(
-                {.bits = width, .is_signed = context.is_signed(which)},
-                stored)));
-    else
-        wrapped = ConstantValue::of(context.integral_value(wrapped.low, which));
+    ConstantValue wrapped =
+        ConstantValue::of(static_cast<uint64_t>(exact.limb(0) & 1));
+    if (which != FundamentalType::Bool)
+        wrapped = context.kept_big_integer(exact, which);
     if (!store(call, to.address(), type, wrapped))
         return {};
-    return value(static_cast<uint64_t>(overflows));
+    return value(static_cast<uint64_t>(
+        !exact.fits(context.width(which), context.is_signed(which))));
 }
 
 /* [impl.clang]: __builtin_addc and __builtin_subc: of one unsigned type, the
@@ -715,6 +659,9 @@ Evaluated Evaluator::signed_magnitude(Expression call, BuiltinId id)
    */
 Evaluated Evaluator::arithmetic(Expression call, BuiltinId id)
 {
+    for (Expression argument : call.arguments())
+        if (is_big_integer(argument.type().representation()))
+            return big_arithmetic(call, id);
     std::array<common::UInt128, 6> operands = {};
     /* (the floating operands, in binary128's form) */
     std::array<common::UInt128, 6> floats = {};
@@ -724,8 +671,7 @@ Evaluated Evaluator::arithmetic(Expression call, BuiltinId id)
         Type type = argument.type();
         bool two_words =
             !type.is_floating_point() && has_two_words(type.representation());
-        if ((is_wide(type) && !two_words && !type.is_floating_point()) ||
-            argument.type().as_pointer() || count == operands.size())
+        if (type.as_pointer() || count == operands.size())
             return unsupported(call, "the constant evaluation of this "
                                      "builtin");
         Evaluated operand = prvalue(argument);

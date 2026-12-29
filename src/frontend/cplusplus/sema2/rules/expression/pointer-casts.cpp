@@ -399,9 +399,16 @@ Analysed<Expression> ExpressionRules::reference_cast(Location at,
     /* a function: itself, or the lvalue *reinterpret_cast<T2 *>(p) of
        [expr.reinterpret.cast]/11 */
     if (referred.as_function_type() || from.as_function_type()) {
-        if (same)
+        /* [expr.static.cast]/4, [dcl.init.ref]/4: a function that does not
+           throw is reference-compatible with one that may */
+        if (same || (by_static && from.as_function_type() &&
+                     reference_compatible(context, referred, from)))
             return glvalue_cast(at, to, operand, ConversionKind::Identity,
                                 kinds);
+        /* (a pointer to it, [conv.func]) */
+        if (by_static && binds_rvalue && !referred.as_function_type() &&
+            direct_binds(at, to, operand))
+            return converted_temporary(at, to, operand, kinds);
         if (!by_reinterpret || operand.is_prvalue())
             return no_reference_cast(at, kinds, operand, to);
         return glvalue_cast(at, to, operand, ConversionKind::Pointer, kinds);
@@ -464,11 +471,8 @@ Analysed<Expression> ExpressionRules::reference_cast(Location at,
             if (kinds == WrittenCast::Reinterpret)
                 return casts_away(at, kinds, from, to.type());
             if (to.is_lvalue())
-                return context.ill_formed(
-                    at, "expr.static.cast",
-                    "binding reference of type '{}' to value of type '{}' "
-                    "drops qualifiers",
-                    referred, from);
+                return drops_qualifiers(context, at, "expr.static.cast",
+                                        referred, from);
             return context.ill_formed(
                 at, "expr.static.cast",
                 "cannot cast from lvalue of type '{}' to rvalue reference "
@@ -505,22 +509,11 @@ Analysed<Expression> ExpressionRules::reference_cast(Location at,
             return glvalue_cast(at, to, operand, ConversionKind::BaseToDerived,
                                 kinds);
         }
-        /* [expr.static.cast]/4: "T t(E);": a temporary of the converted
-           value, a class's explicit conversion function too (there is no
-           temporary of an incomplete class) */
+        /* (there is no temporary of an incomplete class) */
         if (binds_rvalue && !referred.as_array() &&
             !(referred.as_class() && !referred.is_complete()) &&
-            direct_binds(at, to, operand)) {
-            /* ([expr.static.cast]/1: "If T is an lvalue reference type or an
-               rvalue reference to function type, the result is an lvalue":
-               the temporary's glvalue as one) */
-            auto bound = direct_bound(at, to, operand);
-            if (!bound || !to.is_lvalue() ||
-                bound->category() == ValueCategory::Lvalue)
-                return bound;
-            return glvalue_cast(at, to, *bound, ConversionKind::Identity,
-                                kinds);
-        }
+            direct_binds(at, to, operand))
+            return converted_temporary(at, to, operand, kinds);
         if (kinds == WrittenCast::Static)
             return no_reference_cast(at, kinds, operand, to);
     }
@@ -534,6 +527,22 @@ Analysed<Expression> ExpressionRules::reference_cast(Location at,
         casts_away_constness(pointer_type(from), pointer_type(referred)))
         return casts_away(at, kinds, from, to.type());
     return glvalue_cast(at, to, operand, ConversionKind::Pointer, kinds);
+}
+
+/* [expr.static.cast]/4: "T t(E);" of a reference `to` that binds `operand`
+   directly initialized: a temporary of the converted value, a class's
+   explicit conversion function's too.  /1: "If T is an lvalue reference type
+   or an rvalue reference to function type, the result is an lvalue": the
+   temporary's glvalue as one */
+Analysed<Expression> ExpressionRules::converted_temporary(Location at,
+                                                          ReferenceType to,
+                                                          Expression operand,
+                                                          WrittenCast kinds)
+{
+    auto bound = direct_bound(at, to, operand);
+    if (!bound || !to.is_lvalue() || bound->category() == ValueCategory::Lvalue)
+        return bound;
+    return glvalue_cast(at, to, *bound, ConversionKind::Identity, kinds);
 }
 
 /* [expr.static.cast]/4: `operand`, of a class, by a conversion function to

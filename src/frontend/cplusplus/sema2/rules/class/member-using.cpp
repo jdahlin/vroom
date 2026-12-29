@@ -51,6 +51,9 @@ static Checked is_base(Context &context, Location at, Class of, Class base)
     if (Declaration(of) == Declaration(base))
         return context.ill_formed(at, "namespace.udecl",
                                   "using declaration refers to its own class");
+    /* (the base may be what its instantiation left out, which was reported) */
+    if (!of.derives_from(base) && of.has_lost_members())
+        return Failed{Failure::Diagnosed};
     if (!of.derives_from(base))
         return context.ill_formed(at, "namespace.udecl",
                                   "using declaration refers into '{}', which "
@@ -258,14 +261,6 @@ Checked UsingRules::member_using_declarator(UsingDeclarator written,
                                 access.access, access.written);
         return done;
     }
-    /* [class.mem]/5: "A member shall not be declared twice in the
-       member-specification" (clang's words, of the same qualifier) */
-    LookupResult here = context.declarations_here(name);
-    for (auto it = here.begin(); it != here.end(); ++it)
-        if (it.entry().is_using() && (*it).scope() == base->members() &&
-            !conversion && !(*it).as_enumerator())
-            return context.ill_formed(at, "class.mem",
-                                      "redeclaration of using declaration");
     /* (of a dependent type, introduced at instantiation alone) */
     if (!conversion || !converts_to->is_dependent())
         if (Checked introduced = introduce_members(

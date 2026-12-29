@@ -369,7 +369,8 @@ Lowering::StaticInitialization Lowering::static_object(Variable v,
         }
     }
     if (scalar && *scalar != Scalar::Ptr &&
-        !(initializer && has_two_words(type.atomic_value().representation()))) {
+        !(initializer &&
+          is_held_in_object(type.atomic_value().representation()))) {
         int64_t value = zero_value(type);
         if (initializer)
             value = held_value(type, v.constant_value());
@@ -412,7 +413,7 @@ Lowering::StaticInitialization Lowering::static_object(Variable v,
         naming_linkage = linkage;
     if (type.atomic_value().as_class() || type.as_array() || type.as_vector() ||
         type.atomic_value().as_complex() ||
-        has_two_words(type.atomic_value().representation())) {
+        is_held_in_object(type.atomic_value().representation())) {
         contents(
             symbol,
             context.constants.kept(static_cast<uint32_t>(v.constant_value())),

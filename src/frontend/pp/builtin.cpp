@@ -9,6 +9,7 @@ module;
 #include <string.h>
 #include "common/attributes.h"
 #include "frontend/pp/pp.h"
+#include "frontend/warning-group-names.h"
 #include "ppdata.h"
 #include "ppdata-x86.h"
 #include "ppdata-win64.h"
@@ -281,6 +282,29 @@ static bool convention_not_had(const pp::Context *p, const char *name)
            pp::target_is_wasm(p->options->target);
 }
 
+/* [ext:clang_feature_checks] __has_warning: whether `operand`, the string
+   literals as spelled, is "-W" and one of clang's warning groups */
+static int warning_answer(pp::Context *p, const char *operand, uint32_t loc)
+{
+    std::array<char, 128> option{};
+    size_t n = 0;
+
+    if (*operand != '"') {
+        diag::report_at(&p->diagnostics, loc, "error",
+                        "expected string literal in '__has_warning'");
+        return 0;
+    }
+    for (; *operand && n + 1 < option.size(); operand++)
+        if (*operand != '"' && *operand != ' ')
+            option[n++] = *operand;
+    if (option[0] != '-' || option[1] != 'W')
+        return 0;
+    for (const char *group : frontend::warning_group_names)
+        if (!strcmp(group, option.data() + 2))
+            return 1;
+    return 0;
+}
+
 static int feature_query_answer(pp::Context *p, int b, const char *name,
                                 uint32_t loc)
 {
@@ -319,6 +343,8 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
         return 0;
     if (b == pp::PpBuiltinBuildingModule)
         return 0; /* no modules */
+    if (b == pp::PpBuiltinHasWarning)
+        return pp::warning_answer(p, name, loc);
     if (b >= pp::PpBuiltinIsTargetArchitecture &&
         b <= pp::PpBuiltinIsTargetVariantEnvironment)
         return pp::target_query_answer(p->options, b, name);

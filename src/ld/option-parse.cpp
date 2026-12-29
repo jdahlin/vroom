@@ -205,7 +205,7 @@ bool arguments_parse(ld::Context *ctx, int argc, char **argv)
             continue;
         }
         if (LD_ARGUMENT_IS("--emit-relocs") || LD_ARGUMENT_IS("-q")) {
-            ld::error_report(ctx, "--emit-relocs is not supported");
+            ctx->options.emit_relocations = true;
             continue;
         }
         if ((v = LD_ARGUMENT_VALUE("-m")) ||
@@ -339,6 +339,11 @@ bool arguments_parse(ld::Context *ctx, int argc, char **argv)
             path_append(ctx->options.dynamic_lists, v);
             continue;
         }
+        if ((v = LD_ARGUMENT_VALUE("--exclude-libs")) ||
+            (v = LD_ARGUMENT_VALUE("-exclude-libs"))) {
+            path_append(ctx->options.excluded_archives, v);
+            continue;
+        }
         if ((v = LD_ARGUMENT_VALUE("--export-dynamic-symbol"))) {
             path_append(ctx->options.dynamic_symbols, v);
             continue;
@@ -454,6 +459,8 @@ bool arguments_parse(ld::Context *ctx, int argc, char **argv)
                 ctx->options.no_relro = false;
             else if (!strcmp(v, "now"))
                 ctx->options.znow = true;
+            else if (!strcmp(v, "nodelete"))
+                ctx->options.znodelete = true;
             else if (!strcmp(v, "lazy"))
                 ctx->options.znow = false;
             else if (!strcmp(v, "max-page-size") ||

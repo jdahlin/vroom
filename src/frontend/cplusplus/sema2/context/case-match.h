@@ -15,7 +15,7 @@ namespace cplusplus::sema2
 struct CaseMatch {
     const Context &context;
     FundamentalType type = FundamentalType::None;
-    common::Int128 known = 0;
+    ConstantValue known;
     Optional<Statement> matched, fallback;
 
     void operator()(Statement label)
@@ -26,12 +26,13 @@ struct CaseMatch {
         }
         ConstantValue low = *label.case_value();
         ConstantValue high = label.case_last().value_or(low);
-        bool is_signed = context.is_signed(type);
-        if (common::integer_compare(common::Comparison::LessEqual, is_signed,
-                                    context.integer_of(low, type), known) &&
-            common::integer_compare(common::Comparison::LessEqual, is_signed,
-                                    known, context.integer_of(high, type)))
+        if (at_most(low, known) && at_most(known, high))
             matched = label;
+    }
+    bool at_most(ConstantValue x, ConstantValue y) const
+    {
+        return context.binary_value(BinaryOperator::LessEqual, x, type, y, type)
+                   .value.low != 0;
     }
     /* where control goes; none: past the switch */
     Optional<Statement> target() const

@@ -46,20 +46,19 @@ const char *closing_spelling(PreprocessingOpOrPunc op)
  * that looks at them: beside the thread-safety attributes, clang's
  * lifetime annotations, annotate (metadata for tools in LLVM's IR),
  * nomerge, unsafe_buffer_usage and gsl::Owner and gsl::Pointer (analyses),
- * and hints about use and optimization.
+ * and hints about optimization.
  */
 static constexpr const char *ignored_by_the_parser[] = {
-    "lifetimebound", "coro_lifetimebound", "coro_disable_lifetimebound",
-    "lifetime_capture_by", "lifetime_capture_by_this", "annotate",
-    "annotate_type",
+    "coro_lifetimebound", "coro_disable_lifetimebound", "lifetime_capture_by",
+    "lifetime_capture_by_this", "annotate", "annotate_type",
     /* -Wunsafe-buffer-usage */
-    "unsafe_buffer_usage", "nomerge", "unused", "warn_unused_result",
-    "warn_unused", "cold", "hot"};
+    "unsafe_buffer_usage", "nomerge", "cold", "hot"};
 
-bool parser_ignores(const char *name, size_t length)
+/* (`checked`: -Wthread-safety reads the attributes it has) */
+bool parser_ignores(const char *name, size_t length, bool checked)
 {
     return one_of(name, length, ignored_by_the_parser) ||
-           one_of(name, length, thread_safety);
+           (!checked && one_of(name, length, thread_safety));
 }
 
 } // namespace
@@ -148,8 +147,10 @@ bool Parser::at_ignored_attribute_specifier()
         bool vendor = ns_length && (name_is(ns, ns_length, "clang") ||
                                     name_is(ns, ns_length, "_Clang") ||
                                     name_is(ns, ns_length, "gnu"));
-        bool ignored = vendor && parser_ignores(name, length) &&
-                       !at_annotation(i, {name, length});
+        bool ignored =
+            vendor &&
+            parser_ignores(name, length, tokens.files.behavior.thread_safety) &&
+            !at_annotation(i, {name, length});
         if (!ignored && ns_length && name_is(ns, ns_length, "gsl"))
             ignored = name_is(name, length, "Owner") ||
                       name_is(name, length, "Pointer");
@@ -229,7 +230,8 @@ bool Parser::at_ignored_gnu_attribute_specifier()
         attribute_name(spelling, &name, &length);
         if (at_annotation(i, {name, length}) ||
             at_named_lock(i, {name, length}) ||
-            (!parser_ignores(name, length) &&
+            (!parser_ignores(name, length,
+                             tokens.files.behavior.thread_safety) &&
              gnu_attribute_analysed(tokens.files.behavior, name, length)))
             return false;
         any = true;

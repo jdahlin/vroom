@@ -103,6 +103,9 @@ NodeIndex Parser::base_specifier(ScopeIndex derived)
         names.add_base(derived, base, concrete, dependent);
     if (!base && !concrete)
         names.set_dependent_base(derived);
+    if (!base && position == name_first + 1 &&
+        tokens[name_first].kind == TokenKind::Identifier)
+        record_default_base(derived, name_first);
 
     /* [class.member.lookup]: the specialization M<C> of such a template has
        C's members; the parser does not instantiate, so the classes its
@@ -113,11 +116,29 @@ NodeIndex Parser::base_specifier(ScopeIndex derived)
        a dependent base: the classes among its arguments are searched too */
     if (!base || names.has_unresolved_base(base)) {
         add_argument_bases(derived, name_first, concrete);
+        for (const DefaultBase &d : default_bases)
+            if (d.primary == base && base)
+                names.add_base(derived, d.argument, concrete);
         names.set_unknown_base(derived);
     }
     if (pending.size() == mark + 1)
         return 0;
     return finish_node(SyntaxKind::BaseSpecifier, mark, first);
+}
+
+/* `derived` has the type-parameter at `first` as its base */
+void Parser::record_default_base(ScopeIndex derived, TokenIndex first)
+{
+    OwnedArray<ScopeIndex> classes;
+    for (size_t i = default_types.size(); i-- > 0;) {
+        const DefaultType type = default_types[i];
+        if (type.name != tokens.identifier(first))
+            continue;
+        collect_argument_classes(type.first, type.end, classes, true);
+        break;
+    }
+    for (ScopeIndex each : classes)
+        default_bases.append({.primary = derived, .argument = each});
 }
 
 void Parser::add_argument_bases(ScopeIndex derived, TokenIndex first,
@@ -151,7 +172,8 @@ void Parser::record_alias_arguments(uint32_t name, ScopeIndex region,
 }
 
 void Parser::collect_argument_classes(TokenIndex first, TokenIndex end,
-                                      OwnedArray<ScopeIndex> &classes)
+                                      OwnedArray<ScopeIndex> &classes,
+                                      bool outermost)
 {
     const TokenIndex here = position;
     bool arguments = false;
@@ -222,7 +244,7 @@ void Parser::collect_argument_classes(TokenIndex first, TokenIndex end,
                         a.primary == found)
                         classes.append(a.argument);
             /* (outside the arguments is the specialization itself) */
-            if (!depth)
+            if (!depth && !outermost)
                 continue;
             classes.append(found);
             if (kind == NameKind::TemplateName && depth == searched &&

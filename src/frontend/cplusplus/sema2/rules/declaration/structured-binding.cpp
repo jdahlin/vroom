@@ -42,6 +42,7 @@ namespace
 struct BoundNames {
     Context &context;
     ScratchFrame<BoundName> &names;
+    bool maybe_unused = false;
     /* the `...` before the next, and the first of them */
     Optional<Location> pack, first_pack;
     Failures failed;
@@ -55,16 +56,18 @@ struct BoundNames {
             pack_named();
         names.append({.name = context.name(identifier),
                       .where = context.location(identifier),
-                      .pack = pack.has_value()});
+                      .pack = pack.has_value(),
+                      .maybe_unused = maybe_unused});
         pack = none_value;
     }
     /* [ext:clang_structured_binding_packs]: one of a declaration, in a
        template */
     void pack_named()
     {
-        context.extension_warning(*pack, "c++26-extensions",
-                                  "structured binding packs are a C++2c "
-                                  "extension ");
+        if (!context.has(LanguageFeature::StructuredBindingPacks))
+            context.extension_warning(*pack, "c++26-extensions",
+                                      "structured binding packs are a C++2c "
+                                      "extension ");
         if (first_pack) {
             failed.add(context.ill_formed(*pack, "dcl.struct.bind",
                                           "multiple packs in structured "
@@ -86,9 +89,9 @@ struct BoundNames {
    a for-range-declaration, and the type e is declared with: `type` or a
    reference to it */
 template <class Written>
-Analysed<Type> DeclarationRules::bound_names(Written written, Type type,
-                                             bool constrained,
-                                             ScratchFrame<BoundName> *names)
+Analysed<Type>
+DeclarationRules::bound_names(Written written, Type type, bool constrained,
+                              bool maybe_unused, ScratchFrame<BoundName> *names)
 {
     if (!type.is_placeholder() || constrained)
         return context.ill_formed(written, "dcl.struct.bind",
@@ -98,6 +101,7 @@ Analysed<Type> DeclarationRules::bound_names(Written written, Type type,
                                   type);
     BoundNames found{.context = context,
                      .names = *names,
+                     .maybe_unused = maybe_unused,
                      .pack = none_value,
                      .first_pack = none_value,
                      .failed = {}};
@@ -118,10 +122,13 @@ Analysed<Type> DeclarationRules::bound_names(Written written, Type type,
     for (uint32_t i = 0; i < names->size(); i++) {
         BoundName bound = (*names)[i];
         /* [basic.scope.declarative]/4: one entity of a name in the region */
-        bool again = static_cast<bool>(context.scope().find(bound.name));
+        auto earlier = context.scope().find(bound.name);
+        bool again = static_cast<bool>(earlier);
         for (uint32_t k = 0; k < i; k++)
             again = again || (*names)[k].name == bound.name;
-        if (again)
+        if (again && !(context.scope().is_block() &&
+                       NameLookup::placeholder_again(context, bound.name,
+                                                     bound.where, earlier)))
             failed.add(context.ill_formed(bound.where,
                                           "basic.scope.declarative",
                                           "redefinition of '{}'", bound.name));
@@ -164,10 +171,15 @@ Checked DeclarationRules::structured_binding(syntax::SimpleDeclaration written)
         decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
     if (!type)
         return type.failure();
+    AttributeEffects asked;
     if (Checked checked = attributes(context, specifiers.attributes,
-                                     AttributeSubject::Declared);
+                                     AttributeSubject::Declared, asked);
         !checked)
         return checked.failure();
+    if (Checked checked = no_effects(context, asked); !checked)
+        return checked.failure();
+    bool maybe_unused = asked.symbol.advice.maybe_unused ||
+                        specifiers.effects.symbol.advice.maybe_unused;
     /* [dcl.pre]/8: "If the decl-specifier-seq contains any decl-specifier
        other than static, thread_local, auto ([dcl.spec.auto]), or
        cv-qualifiers, the program is ill-formed." */
@@ -181,8 +193,9 @@ Checked DeclarationRules::structured_binding(syntax::SimpleDeclaration written)
                                   "structured binding declaration cannot be "
                                   "declared with this specifier");
     ScratchFrame<BoundName> names(context.scratch);
-    auto declared = bound_names(
-        written, *type, static_cast<bool>(specifiers.type_constraint), &names);
+    auto declared = bound_names(written, *type,
+                                static_cast<bool>(specifiers.type_constraint),
+                                maybe_unused, &names);
     if (!declared)
         return declared.failure();
     if (!written.initializer())
@@ -224,10 +237,15 @@ DeclarationRules::range_bindings(cplusplus::ForRangeDeclaration written,
         decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
     if (!type)
         return type.failure();
+    AttributeEffects asked;
     if (Checked checked = attributes(context, specifiers.attributes,
-                                     AttributeSubject::Declared);
+                                     AttributeSubject::Declared, asked);
         !checked)
         return checked.failure();
+    if (Checked checked = no_effects(context, asked); !checked)
+        return checked.failure();
+    bool maybe_unused = asked.symbol.advice.maybe_unused ||
+                        specifiers.effects.symbol.advice.maybe_unused;
     if (Checked checked =
             only_type_specifiers(specifiers, "for-range-declaration");
         !checked)
@@ -237,7 +255,8 @@ DeclarationRules::range_bindings(cplusplus::ForRangeDeclaration written,
                                   "structured binding declaration cannot be "
                                   "declared with this specifier");
     return bound_names(written, *type,
-                       static_cast<bool>(specifiers.type_constraint), names);
+                       static_cast<bool>(specifiers.type_constraint),
+                       maybe_unused, names);
 }
 
 /* a variable of the implementation's, under a name no lookup asks for */
@@ -262,11 +281,13 @@ Checked StructuredBindingRules::bind(Location at, Type declared,
     auto enclosing = context.enclosing_function();
     if ((enclosing && enclosing->is_templated()) ||
         initial.type().is_dependent()) {
-        if (Checked counted = known_bindings(at, initial, names); !counted)
+        if (Checked counted = known_bindings(at, declared, initial, names);
+            !counted)
             return counted;
         Variable e = unnamed_variable(at, context.dependent_type(), specifics);
         context.deduced_when_instantiated(e, declared);
         context.initialize_variable(e, initial);
+        context.local_declared(e);
         Expression object = new (context) VariableName(at, e);
         for (BoundName name : names) {
             Type bound = context.dependent_type();
@@ -310,13 +331,15 @@ Checked StructuredBindingRules::bind(Location at, Type declared,
         e = unnamed_variable(at, type, specifics);
         context.initialize_variable(*e, *value);
     }
+    context.local_declared(*e);
     return bind_elements(*e, specifics, names);
 }
 
 /* [temp.res]/8: in a template, the names bound to `initial` of a type that
    does not depend on its parameters are counted already */
 Checked
-StructuredBindingRules::known_bindings(Location at, Expression initial,
+StructuredBindingRules::known_bindings(Location at, Type declared,
+                                       Expression initial,
                                        const ScratchFrame<BoundName> &names)
 {
     Type type = initial.type();
@@ -324,6 +347,8 @@ StructuredBindingRules::known_bindings(Location at, Expression initial,
         return done;
     if (auto c = type.as_class(); c && c->is_pattern())
         return done;
+    /* (/1: E has the declaration's cv-qualifiers) */
+    type = context.qualified(type, declared.without_reference().qualifiers());
     auto count = binding_size(at, type);
     if (!count)
         return count.failure();
@@ -435,6 +460,9 @@ void StructuredBindingRules::declare_binding(BoundName name, Type type,
     Variable binding =
         context.declare_variable(name.where, name.name, type, specifics);
     context.bind_variable(binding, lvalue);
+    if (name.maybe_unused)
+        context.reference(binding);
+    context.local_declared(binding);
 }
 
 /* /3: "the number of elements in the identifier-list shall be equal to the
@@ -684,7 +712,7 @@ Analysed<Optional<uint64_t>> StructuredBindingRules::binding_size(Location at,
         return none;
     if (Checked made = TemplateRules(context).complete(*class_); !made)
         return made.failure();
-    auto size = tuple_size(at, type.unqualified());
+    auto size = tuple_size(at, type);
     if (!size || *size)
         return size;
     if (!type.is_complete()) {
@@ -766,19 +794,25 @@ Analysed<Optional<uint64_t>> StructuredBindingRules::tuple_size(Location at,
         return member.failure();
     if (!*member)
         return none;
-    auto variable = (*member)->as_variable();
-    if (!variable)
-        return context.not_yet(at, "dcl.struct.bind",
-                               "a std::tuple_size whose value is no static "
-                               "data member");
-    Expression read =
-        new (context) LvalueToRvalue(new (context) VariableName(at, *variable));
+    if ((*member)->as_type_alias() || (*member)->as_class() ||
+        (*member)->as_enumeration())
+        return context.ill_formed(at, "dcl.struct.bind",
+                                  "unexpected type name 'value': expected "
+                                  "expression");
     Optional<ConstantValue> known;
-    if (read.type().is_integral()) {
+    Type read_as = Type::fundamental(context.size_type());
+    if (auto enumerator = (*member)->as_enumerator()) {
+        known = enumerator->value();
+        read_as = enumerator->type();
+    } else if (auto variable = (*member)->as_variable();
+               variable && variable->type().without_reference().is_integral()) {
+        Expression read = new (context)
+            LvalueToRvalue(new (context) VariableName(at, *variable));
         auto value = InitializationRules(context).constant_value(read);
         if (!value)
             return value.failure();
         known = *value;
+        read_as = read.type();
     }
     if (!known)
         return context.ill_formed(at, "dcl.struct.bind",
@@ -786,8 +820,7 @@ Analysed<Optional<uint64_t>> StructuredBindingRules::tuple_size(Location at,
                                   "'std::tuple_size<{}>::value' is not a valid "
                                   "integral constant expression",
                                   type);
-    common::Int128 size =
-        context.integer_of(*known, read.type().representation());
+    common::Int128 size = context.integer_of(*known, read_as.representation());
     if (size < 0 || size >= common::Int128{UINT32_MAX})
         return context.ill_formed(at, "dcl.struct.bind",
                                   "cannot bind this type; "

@@ -10,6 +10,7 @@
  * operand parser to as_value_emit.  Bad operands fail the assembly through as_error_report. */
 module;
 
+#include <limits>
 #include <math.h>
 
 #include <algorithm>

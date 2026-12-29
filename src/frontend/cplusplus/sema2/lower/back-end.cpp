@@ -695,13 +695,15 @@ void BackEnd::requests(Symbol symbol, const SymbolAttributes &asked)
     for (const Row &row : rows)
         if (asked.asks(row.request))
             flags |= row.flag;
+    if (asked.naked)
+        flags |= CcAttributeFlagNaked;
     if (flags)
         cc::ast_builder_symbol_attribute_flags_add(&unit, symbol.reference(),
                                                    flags);
     if (asked.pure || asked.const_)
         cc::ast_builder_symbol_purity(&unit, symbol.reference(), asked.const_);
-    /* ([impl.clang]: optnone is not inlined either) */
-    if (asked.asks(SymbolRequest::Noinline) ||
+    /* ([impl.clang]: optnone and naked are not inlined either) */
+    if (asked.asks(SymbolRequest::Noinline) || asked.naked ||
         asked.asks(SymbolRequest::Optnone))
         cc::ast_builder_symbol_flags_add(&unit, symbol.reference(),
                                          cc::AstSymbolFlagNoinline);

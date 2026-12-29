@@ -192,6 +192,9 @@ StatementRules::returned(Location at, Optional<Expression> value, bool checked)
         return result.failure();
     if (checked)
         initialization.check_full_expression(*result);
+    if (Checked outlives = DanglingRules(context).returned(returns, *result);
+        !outlives)
+        return outlives.failure();
     return new (context) ReturnNode(at, *result);
 }
 

@@ -1395,8 +1395,13 @@ int macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
         p->owed_spacing = 0;
         return 2;
     }
+    bool in_file = p->contexts[p->context_depth - 1].type == pp::PpContextFile;
     if (!pp::macro_arguments_collect(p, m, t, &a, &rp))
         return pp::macro_arguments_collect_fail(t, &rp);
+    if (in_file) {
+        p->invocation_name = t->loc;
+        p->invocation_end = rp.loc;
+    }
     if (p->output_text_mode > 1) [[unlikely]]
         pp::comments_skip_to(
             p, &rp); /* -C: comments in macro arguments are dropped */

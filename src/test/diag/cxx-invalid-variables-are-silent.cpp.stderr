@@ -1,0 +1,24 @@
+cxx-invalid-variables-are-silent.cpp:8:15: error: no matching constructor for initialization of 'NoDefault' [over.match.viable]
+    4 | struct NoDefault { NoDefault(int); };
+      |                    - candidate constructor not viable: requires 1 argument, but 0 were provided
+  ...
+    8 |     NoDefault a;
+      |               ^
+cxx-invalid-variables-are-silent.cpp:4:20: note: candidate constructor not viable: requires 1 argument, but 0 were provided
+cxx-invalid-variables-are-silent.cpp:9:7: error: no member named 'x' in 'NoDefault' [expr.ref]
+    9 |     a.x = 1;
+      |       ^
+cxx-invalid-variables-are-silent.cpp:10:5: error: unknown type name 'Unknown' [basic.lookup.unqual]
+   10 |     Unknown b;
+      |     ^
+cxx-invalid-variables-are-silent.cpp:12:14: error: use of undeclared identifier 'undeclared' [basic.lookup.unqual]
+   12 |     auto c = undeclared;
+      |              ^
+cxx-invalid-variables-are-silent.cpp:5:50: error: static assertion failed due to requirement 'sizeof(int) == 0': no [dcl.pre]
+    5 | template <class T> struct Broken { static_assert(sizeof(T) == 0, "no"); T value; };
+      |                                                  ^         - expression evaluates to '4 == 0'
+cxx-invalid-variables-are-silent.cpp:5:60: note: expression evaluates to '4 == 0'
+cxx-invalid-variables-are-silent.cpp:14:17: note: in instantiation of template class 'Broken<int>' requested here
+   14 |     Broken<int> d;
+      |                 ^
+5 errors generated.

@@ -6,6 +6,11 @@
 namespace cplusplus::sema2
 {
 
+/* the error of a reference to `referred` bound to a value of type `value`,
+   which has a cv-qualifier that is not in it, in clang's words */
+Failed drops_qualifiers(Context &context, Location at, const char *subclause,
+                        Type referred, Type value);
+
 /* [dcl.init]/15: what copy-initialization initializes: a variable, a
    function's return object or a parameter from a call's argument, which
    names it in the diagnostic when no conversion exists: the
@@ -34,6 +39,8 @@ struct InitializedEntity {
     /* [temp.inst]: an instantiation's, which has no syntax: where it is
        (when `written` is empty) */
     Optional<Location> place;
+    /* ... that of a variable's declarator-id */
+    bool declared = false;
     Optional<Class> constructed;
     /* [class.copy.ctor]: a subobject its class's copy or move constructor
        copies */
@@ -59,6 +66,8 @@ struct InitializedEntity {
     const char *cast = "";
     /* an aggregate's element made from a parenthesized list's */
     bool subobject = false;
+    /* of an Argument: the function called is a member */
+    bool of_member = false;
 };
 
 /* [dcl.init.aggr]: the clauses of a BracedList given to an aggregate's
@@ -90,7 +99,8 @@ class InitializationRules
   public:
     /* an object of class `c` is initialized at `at`: not of an abstract
        class, but as a base class subobject */
-    Checked object_made(Location at, Class c);
+    /* (`elided`: a prvalue that another made is the object, [dcl.init]/17.6.1) */
+    Checked object_made(Location at, Class c, bool elided = false);
     explicit InitializationRules(Context &context)
         : context(context), constants(context)
     {
@@ -103,6 +113,31 @@ class InitializationRules
         if (entity.written)
             return context.location(entity.written);
         return entity.place.value_or(initializer.where());
+    }
+    /* what Context::initialized is while the entity, of class `c`, is
+       initialized at `at` */
+    Optional<Context::Initialized> initialized_as(Class c, Location at) const
+    {
+        /* (a subobject's initialization is the whole object's: not the type
+           that was written) */
+        if (context.initialized && context.initialized->at == at)
+            return context.initialized;
+        if (entity.kind == InitializedEntity::Kind::Variable &&
+            context.within.member_initialized)
+            return Context::Initialized{.class_ = c,
+                                        .at =
+                                            *context.within.member_initialized,
+                                        .declared = true};
+        /* (without an identifier, no declaration has it) */
+        if (entity.kind == InitializedEntity::Kind::Variable &&
+            !entity.written && !entity.declared)
+            return none_value;
+        bool declared = entity.kind == InitializedEntity::Kind::Variable;
+        if (!declared && entity.kind != InitializedEntity::Kind::Temporary &&
+            entity.kind != InitializedEntity::Kind::Allocated)
+            return none_value;
+        return Context::Initialized{
+            .class_ = c, .at = at, .declared = declared};
     }
     /* [stmt.return]/2: the result of type `returns`, initialized from a
        return statement's operand */
@@ -165,6 +200,11 @@ class InitializationRules
     converted_constant(Type destination, Expression value, const char *what);
     Analysed<Expression> copy_initialize(Type destination,
                                          Expression initializer);
+    /* an object of the type deduced from `value`: [dcl.init]/16, whether the
+       initializer is written x(value) or x{value} */
+    Analysed<Expression> initialize_deduced(Type deduced, Expression value,
+                                            bool directly);
+    static bool is_direct(SyntaxElement initializer);
     /* [ext:clang_atomic] */
     Analysed<Expression> atomic_initialize(Type destination,
                                            Expression initializer);
@@ -221,6 +261,9 @@ class InitializationRules
     Analysed<Optional<Expression>>
     construct_by_conversion(Type type,
                             const ScratchFrame<Expression> &arguments);
+    Expression without_copy(Expression made, Class c) const;
+    bool copies_directly(Function constructor, Class c,
+                         const ScratchFrame<Expression> &arguments) const;
     Analysed<Expression>
     construct_implicitly(SyntaxElement written, Location at, Class c,
                          const ScratchFrame<Expression> &arguments,
@@ -334,6 +377,9 @@ class InitializationRules
     /* [dcl.init]/16: direct-initialization, which an explicit conversion
        function converts for too ([class.conv.fct]/2) */
     bool direct = false;
+    /* [dcl.init.ref]/5.4: what is initialized is the temporary a reference
+       binds, which a conversion makes */
+    bool of_reference = false;
     /* [dcl.init.ref]/5.4: what is initialized is a reference's temporary */
     bool reference_temporary = false;
     /* [over.match.ctor]/1: copy-initialization, for which "the candidate
@@ -524,6 +570,7 @@ class InitializationRules
        initializer to the destination type, diagnosed as clang does */
     [[gnu::cold, gnu::noinline]] Failed
     incompatible_assignment(Type destination, Expression initializer);
+    [[gnu::cold, gnu::noinline]] Failed explicit_chosen(Location at);
     [[gnu::cold, gnu::noinline]] Failed no_conversion(Type destination,
                                                       Expression initializer);
     [[gnu::cold, gnu::noinline]] void

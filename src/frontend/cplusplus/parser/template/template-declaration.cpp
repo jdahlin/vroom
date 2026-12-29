@@ -113,6 +113,7 @@ NodeIndex Parser::template_declaration(NodeIndex (Parser::*declaration)())
     DeclarativeRegion parameters(names, ScopeKind::TemplateParameter);
     TemplateParametersInEffect in_effect(names, names.current());
     undeclared_constraint = none_value;
+    const size_t outer_defaults = default_types.size();
     template_head();
     if (failed())
         return 0;
@@ -143,6 +144,7 @@ NodeIndex Parser::template_declaration(NodeIndex (Parser::*declaration)())
             "a declared name in a requires-clause, not an undeclared name",
             "basic.lookup.unqual", *undeclared);
     }
+    default_types.truncate(outer_defaults);
     if (failed())
         return 0;
     return finish_node(SyntaxKind::TemplateDeclaration, mark, first);

@@ -37,9 +37,14 @@ void DeclarationRules::dynamic_exceptions(SyntaxElement written,
     Type truth = Type::fundamental(FundamentalType::Bool);
     Optional<Expression> thrown;
     ScratchFrame<syntax::ExceptionType> types(context.scratch);
+    OwnedArray<Type> allowed;
     syntax::exception_types(written, &types);
     for (syntax::ExceptionType one : types) {
         auto type = type_id(one.type);
+        if (type && one.pack)
+            allowed.append(context.pack_expansion(*type));
+        else if (type)
+            allowed.append(*type);
         if (!type || one.pack)
             continue;
         if (!expanded(context, *type, context.location(one.type),
@@ -58,11 +63,12 @@ void DeclarationRules::dynamic_exceptions(SyntaxElement written,
                 LogicalExpression(one.type, true, *thrown, potentially);
         thrown = potentially;
     }
-    /* (a potentially throwing function: its definition, which calls
-       std::unexpected, is refused by unexpected_exceptions) */
+    /* (throw ( ... ), Microsoft's, allows every type) */
     if (context.has(LanguageFeature::DynamicExceptionSpecifications)) {
         list.noexcept_written = true;
-        list.dynamic_exceptions = true;
+        list.dynamic_exceptions = !types.empty();
+        list.allowed_exceptions =
+            context.listed({allowed.data(), allowed.size()});
         return;
     }
     if (thrown)
@@ -74,16 +80,12 @@ void DeclarationRules::dynamic_exceptions(SyntaxElement written,
                        "specifications");
 }
 
-/* [diff.cpp14.except]/1: before C++17 a function calls std::unexpected for
-   an exception its dynamic-exception-specification does not allow */
-Checked DeclarationRules::unexpected_exceptions(Location at,
-                                                const FunctionParameters &list)
+/* [diff.cpp14.except]/1: throw ( ) as before C++17, where an exception it
+   does not allow calls std::unexpected */
+bool DeclarationRules::calls_unexpected(SyntaxElement written) const
 {
-    if (!list.dynamic_exceptions)
-        return done;
-    return context.not_yet(at, "except.spec",
-                           "a definition with a dynamic exception "
-                           "specification that names types");
+    return context.has(LanguageFeature::DynamicExceptionSpecifications) &&
+           syntax::is_empty_throw(written);
 }
 
 /* [except.spec]/2: "The noexcept-specifier noexcept without a
@@ -101,6 +103,7 @@ Checked DeclarationRules::noexcept_specifier(SyntaxElement written,
     SyntaxElement argument = syntax::noexcept_argument(written);
     if (!argument) {
         list.non_throwing = true;
+        list.dynamic_exceptions = calls_unexpected(written);
         return done;
     }
     Scope region = *context.parameter_list(list).declarator_scope();
@@ -271,7 +274,7 @@ ExpressionRules::exception_specification(Location at, Expression argument,
        one, unless its value fits) */
     ConstantValue v = **value;
     if (type.representation() != FundamentalType::Bool && v.bits() > 1) {
-        WideInteger shown = context.shown_integer(v, type.representation());
+        ShownInteger shown = context.shown_integer(v, type.representation());
         return context.ill_formed(at, "except.spec",
                                   "{} evaluates to {}, which cannot be "
                                   "narrowed to type '{}'",

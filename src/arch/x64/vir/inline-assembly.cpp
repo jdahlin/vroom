@@ -4,6 +4,7 @@
    template is printed as the direct emitter's (x64_asm_template_append). */
 module;
 
+#include <utility>
 #include <algorithm>
 #include <array>
 #include <stddef.h>

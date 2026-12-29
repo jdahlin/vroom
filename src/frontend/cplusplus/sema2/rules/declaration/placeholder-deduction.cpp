@@ -12,6 +12,7 @@
  */
 module;
 
+#include <initializer_list>
 #include <stdint.h>
 
 module cplusplus;
@@ -631,11 +632,18 @@ Checked PlaceholderRules::placeholder_constraint_holds(Location at,
                                                          arguments.span(), at);
     if (!held)
         return held.failure();
-    if (!holds(*held))
-        return context.ill_formed(at, "dcl.type.auto.deduct",
-                                  "deduced type '{}' does not satisfy '{}'",
-                                  deduced, written.of().name());
-    return done;
+    if (holds(*held))
+        return done;
+    Failed failed = context.ill_formed(
+        at, "dcl.type.auto.deduct", "deduced type '{}' does not satisfy '{}'",
+        deduced, written.of().name());
+    if (!context.is_trapping()) {
+        TemplateRules templates(context);
+        templates.explain_concept(
+            templates.concept_id(written.of(), arguments.span()), at,
+            "because");
+    }
+    return failed;
 }
 
 /* [dcl.type.auto.deduct]/4, /6 */

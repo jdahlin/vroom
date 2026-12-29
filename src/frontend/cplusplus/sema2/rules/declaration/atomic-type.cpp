@@ -35,6 +35,8 @@ Analysed<Optional<const char *>> atomic_value_fault(Context &context,
         return Fault("_Atomic cannot be applied to qualified type '{}'");
     if (value.is_dependent())
         return Fault();
+    if (is_bit_int(value.representation()))
+        return Fault("_Atomic cannot be applied to integer type '{}'");
     if (value.as_class())
         if (Checked made = TemplateRules(context).complete(value); !made)
             return made.failure();

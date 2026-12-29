@@ -148,7 +148,8 @@ DeclarationRules::range_declaration(cplusplus::ForRangeDeclaration written)
         .id = meaning->id,
         .type = meaning->type,
         .placeholder = static_cast<bool>(specifiers.placeholder),
-        .constexpr_ = specifiers.constexpr_.kind == ConstexprKind::Constexpr};
+        .constexpr_ = specifiers.constexpr_.kind == ConstexprKind::Constexpr,
+        .maybe_unused = meaning->effects.symbol.advice.maybe_unused};
 }
 
 /* [stmt.ranged]/1: for-range-declaration = *begin: the variable `name` of
@@ -175,14 +176,16 @@ VariableRules::initialized_variable(const NamedDeclaration &declared,
     if (Checked made = TemplateRules(context).complete(type); !made)
         return made.failure();
     if (!type.is_complete() && !type.is_instantiation_dependent())
-        return context.ill_formed(declared.at, "basic.def",
-                                  "variable has incomplete type '{}'", type);
+        return incomplete_variable_type(context, declared.at, type);
     Variable variable =
         context.declare_variable(declared.at, declared.name, type,
                                  {.duration = StorageDuration::Automatic,
                                   .constexpr_ = declared.constexpr_,
                                   .internal = false,
                                   .defined = true});
+    if (declared.maybe_unused)
+        context.reference(variable);
+    context.local_declared(variable);
     if (auto destroyed = type.as_class())
         if (Checked checked = AccessRules(context).destructor_accessible(
                 declared.at, *destroyed, AccessRules::Destroyed::Variable);

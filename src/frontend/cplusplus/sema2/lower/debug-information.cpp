@@ -6,6 +6,7 @@
  */
 module;
 
+#include <string_view>
 #include <array>
 #include <stddef.h>
 #include <stdint.h>
@@ -22,6 +23,56 @@ namespace cplusplus::sema2
 
 using codegen::gen::FunctionBuilder;
 using codegen::gen::Value;
+
+/* the names in a name's template arguments: with every scope, and an inline
+   namespace's, as clang's */
+class DebugNaming final : public TypeNaming
+{
+  public:
+    explicit DebugNaming(const Context &context) : context(context)
+    {
+    }
+    void append(DiagnosticText &out, Declaration named) const override
+    {
+        if (auto owner = named.scope().outside_template_parameters().owner())
+            append_scope_before(out, *owner);
+        if (named.name() == Name(0) && !named.as_namespace())
+            context.append_unnamed(out, named);
+        else
+            context.append_name(out, named.name());
+        if (auto c = named.as_class())
+            if (auto made = c->specialization())
+                context.append_template_arguments(out, *made);
+    }
+    void append_scope(DiagnosticText &out, Declaration scope) const override
+    {
+        append(out, scope);
+    }
+    void append_referent(DiagnosticText &out, Type type, ConstantValue,
+                         Declaration named, bool) const override
+    {
+        if (!type.as_reference())
+            out.append("&");
+        append(out, named);
+    }
+
+  private:
+    const Context &context;
+    void append_scope_before(DiagnosticText &out, Declaration owner) const
+    {
+        auto space = owner.as_namespace();
+        if (!space && !owner.as_class())
+            return;
+        if (space && space->is_unnamed()) {
+            if (auto around = owner.scope().owner())
+                append_scope_before(out, *around);
+            out.append("(anonymous namespace)");
+        } else {
+            append(out, owner);
+        }
+        out.append("::");
+    }
+};
 
 DebugInformation::DebugInformation(Context &context, BackEnd &back_end)
     : context(context), unit(back_end.unit),
@@ -52,8 +103,7 @@ void DebugInformation::append_name(DiagnosticText &out,
     if (!made)
         return;
     DiagnosticText arguments;
-    Restore<bool> whole(context.object_arguments_whole, true);
-    context.append_template_arguments(arguments, *made);
+    append_arguments(arguments, *made);
     auto c = entity.as_class();
     if (!c || arguments.size() <= Diagnostics::name_bound) {
         out.append(arguments);
@@ -67,6 +117,17 @@ void DebugInformation::append_name(DiagnosticText &out,
     out.append(">");
 }
 
+void DebugInformation::append_arguments(DiagnosticText &out,
+                                        Specialization of) const
+{
+    DebugNaming names(context);
+    Restore<bool> whole(context.object_arguments_whole, true);
+    Restore<Optional<const ShownArguments &>> all(context.shown, none_value);
+    Restore<bool> as_debug_names(context.debug_names, true);
+    Restore<Optional<const TypeNaming &>> naming(context.naming, names);
+    context.append_template_arguments(out, of);
+}
+
 void DebugInformation::append_member_name(DiagnosticText &out,
                                           Declaration entity) const
 {
@@ -78,7 +139,8 @@ void DebugInformation::append_member_name(DiagnosticText &out,
     append_name(out, entity);
 }
 
-/* the namespaces around it, outermost first, "a::b", an unnamed one "?" */
+/* the namespaces around it, outermost first, "a::b", an unnamed one "?", an
+   inline one "+b" */
 void DebugInformation::append_namespaces(DiagnosticText &out,
                                          Declaration entity) const
 {
@@ -91,7 +153,9 @@ void DebugInformation::append_namespaces(DiagnosticText &out,
             out.append("::");
         if (owner->as_namespace()->is_unnamed())
             out.append("?");
-        else
+        if (owner->as_namespace()->is_inline())
+            out.append("+");
+        if (!owner->as_namespace()->is_unnamed())
             context.append_name(out, owner->name());
         return;
     }
@@ -101,7 +165,7 @@ void DebugInformation::append_namespaces(DiagnosticText &out,
 
 DebugInformation::RecordedType DebugInformation::recorded(Type type)
 {
-    RecordedType made = type_of(type, false);
+    RecordedType made = type_of(type, Described::Now);
     complete_named();
     return made;
 }
@@ -115,9 +179,10 @@ void DebugInformation::complete_named()
     }
 }
 
-DebugInformation::RecordedType DebugInformation::type_of(Type type, bool behind)
+DebugInformation::RecordedType DebugInformation::type_of(Type type,
+                                                         Described how)
 {
-    RecordedType made = unqualified_type(type, behind);
+    RecordedType made = unqualified_type(type, how);
     int qualifiers = 0;
     /* (an array's are its elements') */
     if (type.is_const() && !type.as_array())
@@ -130,28 +195,31 @@ DebugInformation::RecordedType DebugInformation::type_of(Type type, bool behind)
 }
 
 DebugInformation::RecordedType DebugInformation::unqualified_type(Type type,
-                                                                  bool behind)
+                                                                  Described how)
 {
+    /* (what is behind a pointer) */
+    Described behind = Described::Later;
+    if (how == Described::Named)
+        behind = how;
     if (auto c = type.as_class())
-        return class_type(*c, behind);
+        return class_type(*c, how);
     if (auto e = type.as_enumeration())
         return enumeration_type(*e);
     if (auto pointer = type.as_pointer())
-        return cc::ast_builder_type_pointer(&unit,
-                                            type_of(pointer->pointee(), true));
+        return cc::ast_builder_type_pointer(
+            &unit, type_of(pointer->pointee(), behind));
     if (type.as_reference())
         return cc::ast_builder_type_pointer(
-            &unit, type_of(type.without_reference(), true));
+            &unit, type_of(type.without_reference(), behind));
     if (auto array = type.as_array()) {
         uint64_t bound = 0;
         if (array->has_bound())
             bound = array->bound();
-        return cc::ast_builder_type_array(&unit,
-                                          type_of(array->element(), behind),
+        return cc::ast_builder_type_array(&unit, type_of(array->element(), how),
                                           bound, array->has_bound());
     }
     if (auto function = type.as_function_type())
-        return function_type(*function, none_value);
+        return function_type(*function, none_value, behind);
     if (auto member = type.as_member_pointer()) {
         if (points_to_member_function(type))
             return member_function_pointer();
@@ -159,16 +227,16 @@ DebugInformation::RecordedType DebugInformation::unqualified_type(Type type,
     }
     if (auto complex = type.as_complex())
         return cc::ast_builder_type_complex(&unit,
-                                            type_of(complex->part(), false));
+                                            type_of(complex->part(), how));
     if (auto vector = type.as_vector()) {
-        RecordedType element = type_of(vector->element(), false);
+        RecordedType element = type_of(vector->element(), how);
         if (vector->is_extended())
             return cc::ast_builder_type_ext_vector(&unit, element,
                                                    vector->lanes());
         return cc::ast_builder_type_vector(&unit, element, vector->lanes());
     }
     if (auto atomic = type.as_atomic()) {
-        RecordedType value = type_of(atomic->value(), false);
+        RecordedType value = type_of(atomic->value(), how);
         /* (the back end's types have no _Atomic vector: described as the
            vector) */
         if (atomic->value().as_vector())
@@ -189,7 +257,36 @@ DebugInformation::RecordedType DebugInformation::bytes(uint64_t count)
 }
 
 DebugInformation::RecordedType
+DebugInformation::character(uint32_t which, std::string_view name,
+                            FundamentalType type)
+{
+    if (!characters[which])
+        characters[which] = cc::ast_builder_type_debug_character(
+            &unit, name.data(), name.size(), represented(type));
+    return characters[which];
+}
+
+DebugInformation::RecordedType
 DebugInformation::fundamental(FundamentalType which)
+{
+    /* (types of their own, which C's are other names of) */
+    switch (which) {
+    case FundamentalType::Char8T:
+        return character(0, "char8_t", which);
+    case FundamentalType::Char16T:
+        return character(1, "char16_t", which);
+    case FundamentalType::Char32T:
+        return character(2, "char32_t", which);
+    case FundamentalType::WcharT:
+        return character(3, "wchar_t", which);
+    default:
+        return represented(which);
+    }
+}
+
+/* the C type that `which` is represented as */
+DebugInformation::RecordedType
+DebugInformation::represented(FundamentalType which)
 {
     /* by BasicType */
     static constexpr auto kinds =
@@ -247,16 +344,16 @@ DebugInformation::fundamental(FundamentalType which)
 
 DebugInformation::RecordedType
 DebugInformation::function_type(FunctionType function,
-                                Optional<RecordedType> object)
+                                Optional<RecordedType> object, Described how)
 {
     OwnedArray<RecordedType> given;
     if (object)
         given.append(*object);
     for (Type parameter : function.parameter_types())
-        given.append(type_of(parameter, true));
+        given.append(type_of(parameter, how));
     return cc::ast_builder_type_function(
-        &unit, type_of(function.return_type(), true), given.data(),
-        given.size(), function.is_variadic());
+        &unit, type_of(function.return_type(), how), given.data(), given.size(),
+        function.is_variadic());
 }
 
 /* [abi:member-function-pointers]: ptr and adj */
@@ -298,7 +395,7 @@ DebugInformation::RecordedType DebugInformation::enumeration_type(Enumeration e)
 }
 
 DebugInformation::RecordedType DebugInformation::class_type(Class c,
-                                                            bool behind)
+                                                            Described how)
 {
     classes.resize_zeroed(context.next_declaration());
     if (!classes[c.index()].type) {
@@ -316,10 +413,13 @@ DebugInformation::RecordedType DebugInformation::class_type(Class c,
                                                name.size(), namespaces.text(),
                                                namespaces.size());
         classes[c.index()].type = made;
-        if (behind)
-            named_only.append(c);
+        describe_children(c, made, false);
     }
-    if (!behind)
+    if (how == Described::Later && !classes[c.index()].awaited) {
+        classes[c.index()].awaited = true;
+        named_only.append(c);
+    }
+    if (how == Described::Now)
         complete(c);
     return classes[c.index()].type;
 }
@@ -337,13 +437,13 @@ static int reference_kind(Type type)
 DebugInformation::Member DebugInformation::data_member(DataMember member,
                                                        Name name)
 {
-    Member made{.type = type_of(member.type(), false),
+    Member made{.type = type_of(member.type(), Described::Now),
                 .kind = reference_kind(member.type()),
                 .bit_offset = member.offset() * 8 + member.bit_shift()};
     if (!(name == Name(0)))
         made.name = context.spelling(name, &made.length);
     if (member.bit_width())
-        made.bit_width = member.bit_width();
+        made.bit_width = static_cast<int32_t>(member.bit_width());
     return made;
 }
 
@@ -373,7 +473,7 @@ void DebugInformation::complete(Class c)
     OwnedArray<Member> members;
     for (BaseClass base : c.bases())
         if (!base.virtual_)
-            members.append({.type = class_type(base.base, false),
+            members.append({.type = class_type(base.base, Described::Now),
                             .kind = cc::AstDebugBase,
                             .bit_offset = base.offset * 8});
     if (auto closure = c.closure()) {
@@ -389,6 +489,129 @@ void DebugInformation::complete(Class c)
     }
     lay_out(made, members, *layout);
     virtual_bases(c, made);
+    describe_children(c, made, true);
+}
+
+uint32_t DebugInformation::string(const DiagnosticText &text)
+{
+    return cc::ast_builder_debug_string(&unit, text.text(), text.size());
+}
+
+uint32_t DebugInformation::string(Name name)
+{
+    size_t length = 0;
+    const char *text = context.spelling(name, &length);
+    return cc::ast_builder_debug_string(&unit, text, length);
+}
+
+/* `name`: its parameter's, 0: none, as a pack's elements */
+void DebugInformation::template_argument(OwnedArray<cc::AstDebugChild> &out,
+                                         Specialization s, uint32_t i,
+                                         uint32_t name)
+{
+    cc::AstDebugChild made{.kind = cc::AstDebugChildKind::TypeParameter,
+                           .name = name};
+    switch (s.argument(i).kind) {
+    case TemplateArgumentKind::Type:
+        made.type = type_of(s.argument_type(i), Described::Named);
+        break;
+    case TemplateArgumentKind::Value: {
+        Type type = s.argument_type(i);
+        made.type = type_of(type, Described::Named);
+        made.kind = cc::AstDebugChildKind::ReferentParameter;
+        if (type.is_integral() || type.as_enumeration()) {
+            made.kind = cc::AstDebugChildKind::ValueParameter;
+            uint64_t value = s.argument_value(i).low;
+            made.low = static_cast<uint32_t>(value);
+            made.high = static_cast<uint32_t>(value >> 32);
+        }
+        break;
+    }
+    case TemplateArgumentKind::Template: {
+        made.kind = cc::AstDebugChildKind::TemplateParameter;
+        DiagnosticText named;
+        DebugNaming(context).append(named, s.argument_template(i));
+        made.template_name = string(named);
+        break;
+    }
+    case TemplateArgumentKind::Pack: {
+        made.kind = cc::AstDebugChildKind::PackBegin;
+        out.append(made);
+        Specialization elements = s.elements(i);
+        for (uint32_t k = 0; k < elements.argument_count(); k++)
+            template_argument(out, elements, k, 0);
+        out.append({.kind = cc::AstDebugChildKind::PackEnd});
+        return;
+    }
+    case TemplateArgumentKind::Expression:
+    case TemplateArgumentKind::DependentTemplate:
+        return;
+    }
+    out.append(made);
+}
+
+void DebugInformation::template_arguments(OwnedArray<cc::AstDebugChild> &out,
+                                          Specialization s)
+{
+    Template of = s.of();
+    for (uint32_t i = 0; i < s.argument_count(); i++) {
+        uint32_t name = 0;
+        if (i < of.parameter_count())
+            if (auto written = of.parameter(i).name)
+                name = string(*written);
+        template_argument(out, s, i, name);
+    }
+}
+
+/* DWARF5 5.7.7: a static data member, with its value where the program made it
+   a constant */
+cc::AstDebugChild DebugInformation::static_member(Variable v)
+{
+    cc::AstDebugChild made{.kind = cc::AstDebugChildKind::StaticMember,
+                           .name = string(v.name()),
+                           .type = type_of(v.type(), Described::Named)};
+    if (!v.type().is_integral() && !v.type().as_enumeration())
+        return made;
+    Optional<uint64_t> value;
+    if (v.constant_state() == ConstantState::Constant) {
+        value = v.constant_value();
+    } else if (v.constant_state() == ConstantState::Unknown &&
+               v.is_potentially_constant() && v.initializer()) {
+        EvaluationResult found =
+            Evaluator(context, {}).evaluate(*v.initializer());
+        if (found.status == EvaluationStatus::Value)
+            value = found.value.low;
+    }
+    if (value) {
+        made.kind = cc::AstDebugChildKind::StaticConstant;
+        made.low = static_cast<uint32_t>(*value);
+        made.high = static_cast<uint32_t>(*value >> 32);
+    }
+    return made;
+}
+
+/* DWARF5 2.23, 5.3: its template arguments and (`whole`) once it is
+   described, its typedefs and static data members, whose classes are only
+   named by them */
+void DebugInformation::describe_children(Class c, RecordedType made, bool whole)
+{
+    OwnedArray<cc::AstDebugChild> children;
+    if (auto s = c.specialization())
+        template_arguments(children, *s);
+    if (whole) {
+        for (Declaration d : c.members()) {
+            auto alias = d.as_type_alias();
+            if (alias && !alias->is_dependent())
+                children.append({.kind = cc::AstDebugChildKind::Typedef,
+                                 .name = string(d.name()),
+                                 .type = type_of(*alias, Described::Named)});
+            if (auto v = d.as_variable(); v && !v->type().is_dependent())
+                children.append(static_member(*v));
+        }
+    }
+    if (!children.empty())
+        cc::ast_builder_type_record_debug_children(&unit, made, children.data(),
+                                                   children.size());
 }
 
 /* a direct virtual base is where the virtual table says
@@ -399,7 +622,7 @@ void DebugInformation::virtual_bases(Class c, RecordedType made)
     for (BaseClass base : c.bases()) {
         if (!base.virtual_)
             continue;
-        places.append(class_type(base.base, false));
+        places.append(class_type(base.base, Described::Now));
         places.append(static_cast<uint32_t>(-vbase_entry(
             c, base.base,
             static_cast<uint32_t>(context.pointer_layout().size))));
@@ -601,7 +824,8 @@ void DebugInformation::define(Function f, Location where)
     name_and_scope(*building, f);
     cc::ast_builder_symbol_debug_type(
         &unit, symbol,
-        function_type(*context.type_of(f).as_function_type(), this_type));
+        function_type(*context.type_of(f).as_function_type(), this_type,
+                      Described::Later));
     complete_named();
     /* (a body for the calls here alone, whose symbol is another unit's, is
        not defined) */

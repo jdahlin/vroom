@@ -72,6 +72,9 @@ struct State {
     uint32_t *
         inserted_before; /* per value: a ptradd the pass put in front of it, 0 none */
     uint32_t *use_counts; /* uses per value */
+    /* per value: a conversion without uses whose operand is not counted as
+       used by it (conversion_release) */
+    uint8_t *released;
     uint32_t *
         stack; /* shared by passes over loops, dominators and dead instructions */
     uint8_t *
@@ -176,6 +179,7 @@ void debug_values_forget(const State *state, uint32_t v);
 void debug_values_widen(const State *state, uint32_t v);
 void debug_values_narrow(const State *state, uint32_t v);
 void use_count_decrement(State *s, uint32_t v);
+void conversion_release(State *state, uint32_t v);
 bool value_integer_constant(const State *s_state, uint32_t v, int64_t *k);
 void constant_seed(State *state, uint32_t v);
 uint32_t constant_make(State *state, vir::Op op, vir::Type ty, uint32_t a,

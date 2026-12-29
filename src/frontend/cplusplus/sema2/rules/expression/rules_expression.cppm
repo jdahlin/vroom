@@ -3,6 +3,7 @@
 module;
 
 #include <array>
+#include <string_view>
 #include <stddef.h>
 #include <stdint.h>
 

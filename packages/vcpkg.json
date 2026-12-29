@@ -34,6 +34,7 @@
     "webkit-jsc",
     "webkit-wpe",
     "chromium",
-    "libreoffice"
+    "libreoffice",
+    "llvm-tests"
   ]
 }

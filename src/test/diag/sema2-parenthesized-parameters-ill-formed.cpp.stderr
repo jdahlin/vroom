@@ -10,7 +10,7 @@ sema2-parenthesized-parameters-ill-formed.cpp:10:10: error: no matching function
 sema2-parenthesized-parameters-ill-formed.cpp:10:25: error: no matching function for call to 'a' [over.match.viable]
    10 | int e1 = s(three), e2 = a(array);
       |                         ^
-sema2-parenthesized-parameters-ill-formed.cpp:13:23: error: a data member's type invalid with the template's arguments [temp.inst]
+sema2-parenthesized-parameters-ill-formed.cpp:13:23: error: type 'double' cannot be used prior to '::' because it has no members [basic.lookup.qual]
    13 |     typename T::error e;
       |                       ^
   ...

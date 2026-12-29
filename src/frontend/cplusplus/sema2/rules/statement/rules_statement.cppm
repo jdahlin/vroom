@@ -15,4 +15,5 @@ extern "C++" {
 #include "assembly-checks.h"
 #include "range-for.h"
 #include "statements.h"
+#include "thread-safety.h"
 } // extern "C++"

@@ -96,6 +96,8 @@ bool DiagnosticOptions::parse(const char *argument)
         pedantic = pedantic_errors = true;
     else if (!strcmp(argument, "-Werror"))
         warnings_as_errors = true;
+    else if (!strcmp(argument, "-Wno-error"))
+        warnings_as_errors = false;
     else if (!strcmp(argument, "-w"))
         no_warnings = true;
     else if (!strncmp(argument, "-Werror=", 8))

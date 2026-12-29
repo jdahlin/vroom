@@ -19,6 +19,7 @@
 #include "frontend/cplusplus/hash-table.h"
 #include "frontend/cplusplus/stable-array.h"
 #include "frontend/cplusplus/optional.h"
+#include "frontend/cplusplus/owned.h"
 #include "frontend/cplusplus/table-index.h"
 #include "frontend/cplusplus/cplusplus.h"
 #include "frontend/cplusplus/flags.h"
@@ -117,10 +118,16 @@ class TokenStream
     PreprocessingToken preprocessing(TokenIndex i);
     /* the token's preprocessing_token::expansion */
     SourceLocation expansion(TokenIndex i);
+    /* where the macro invocation that made the token ends, as __LINE__ has it;
+       of another token, its place */
+    SourceLocation invocation_end(TokenIndex i);
     /* whether the token is spelled in a system header: written there, or in
        a macro defined there (clang issues no -Wold-style-cast for MAP_FAILED);
        answered for a left parenthesis and `register` only, when the C preprocessor reads */
     bool spelled_in_system_header(TokenIndex i);
+    /* the token is of a macro's replacement list, not of the text around the
+       invocation or of its arguments (in a system header: any macro's) */
+    bool in_macro_body(TokenIndex i);
 
     Preprocessor &pp;
     SourceFiles &files;
@@ -169,6 +176,11 @@ class TokenStream
     /* the left parentheses and `register`s the C preprocessor read from a system header's
        macro, in token order */
     OwnedArray<TokenIndex> system_spelled;
+    /* the tokens of macro arguments, where the invocation is not a system
+       header's (in_macro_body), in token order */
+    OwnedArray<TokenIndex> argument_tokens;
+    bool in_order(const OwnedArray<TokenIndex> &listed, TokenIndex i) const;
+    void note_argument(pp::CxxToken &t);
     /* the tokens at which source_files::layout_pragma changed, and what it
        changed to */
     OwnedArray<TokenIndex> layout_change_at;
@@ -220,7 +232,9 @@ class TokenStream
     struct ExpansionRun {
         TokenIndex first = 0;
         SourceLocation expansion = 0;
+        SourceLocation end = 0;
     };
+    Optional<const ExpansionRun &> expansion_run(TokenIndex i);
     OwnedArray<ExpansionRun> expansion_runs;
     SourceLocation last_expansion = 0;
     /* the preprocessing token rebuilt from a token: pieces()'s answer for
@@ -1713,6 +1727,11 @@ class Parser
     /* the tokens are the grammar but break a rule on its form (quoted, of
        subclause), at token at; returns 0 */
     NodeIndex violates(const char *rule, const char *subclause, TokenIndex at);
+    /* ... for the qualified-id of `length` tokens at `first`, before a '<',
+       whose name lookup finds and no template has */
+    NodeIndex no_template_named(TokenIndex first, uint32_t length);
+    /* (its message, which the failure state names) */
+    OwnedBuffer unnamed_template;
     /* the name before a '<' is dependent and not written template */
     bool type_argument_follows();
     /* [ext:gnu_auto_type]: __auto_type is a variable's type only */
@@ -1866,6 +1885,7 @@ class Parser
     bool initializer_after_pack_index();
     NodeIndex clang_pack_index(SyntaxKind kind);
     NodeIndex clang_block_literal();
+    NodeIndex clang_objective_c_interface();
     /* ---- ext/gnu/asm-label.cpp: declarator asm ( "name" ) attributes */
     bool gnu_declarator_suffix_follows(const DeclaratorFacts &facts);
     NodeIndex gnu_declarator_suffix(size_t mark, TokenIndex first,
@@ -1988,7 +2008,23 @@ class Parser
     /* the classes among the template arguments of the type-id at
        [first, end), appended to classes */
     void collect_argument_classes(TokenIndex first, TokenIndex end,
-                                  OwnedArray<ScopeIndex> &classes);
+                                  OwnedArray<ScopeIndex> &classes,
+                                  bool outermost = false);
+    /* the default type-ids of the type-parameters whose template is read */
+    struct DefaultType {
+        uint32_t name;
+        TokenIndex first, end;
+    };
+    OwnedArray<DefaultType> default_types;
+    /* a class template with a type-parameter as its base: a class the
+       parameter's default names, a base of what derives from a
+       specialization */
+    struct DefaultBase {
+        ScopeIndex primary;
+        ScopeIndex argument;
+    };
+    OwnedArray<DefaultBase> default_bases;
+    void record_default_base(ScopeIndex derived, TokenIndex first);
     /* a typedef-name of a specialization whose bases the parser does not
        know (using X = Helper<Base>, Helper deriving from its parameter):
        a class among its arguments, a base of what derives from X */
@@ -2014,6 +2050,7 @@ class Parser
                                 size_t mark, TokenIndex first, bool first_one,
                                 bool *definition, bool &placeholder_parameter);
     /* virt-specifier-seq_opt: 0 when there is none */
+    void virt_specifier_extension();
     NodeIndex virt_specifier_seq();
     bool at_virt_specifier(unsigned ahead = 0);
     /* an identifier with the special meaning word ([lex.name]/2 Table 4) */
@@ -2074,9 +2111,13 @@ class Parser
         /* the scope's declarations when the part was skipped */
         size_t declarations = 0;
         Optional<ScopeIndex> template_scope;
+        /* the template heads around it, in deferred_heads
+           (DeclaredNames::template_parameters_in_effect) */
+        size_t heads = 0, head_count = 0;
     };
     bool deferring = false;
     OwnedArray<Deferred> deferred;
+    OwnedArray<ScopeIndex> deferred_heads;
     void defer(DeferredKind kind, NodeIndex node, TokenIndex first,
                bool has_parameters = false, ScopeIndex parameters = {});
     bool parse_deferred(const Deferred &d);
@@ -2282,6 +2323,7 @@ class Parser
                                                      uint32_t member);
     bool names_dependent(unsigned first, unsigned end);
     unsigned angle_group_end(unsigned ahead);
+    unsigned angle_group_end(unsigned ahead, bool right_angles);
     /* angle_group_end of the current token, then a ( or a :: */
     bool angle_group_follows_call();
     bool angle_group_compares();
@@ -2340,6 +2382,7 @@ class Parser
     /* the token ends a template-argument-list: '>', or '>>', '>=', '>>='
        of which the first '>' does ([temp.names]/3) */
     bool at_closing_angle();
+    bool at_greater_as_closing_angle();
     bool accept_closing_angle();
     /* template-declaration, explicit-specialization or
        explicit-instantiation at template (or extern template); declaration

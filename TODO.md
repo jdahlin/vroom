@@ -524,15 +524,14 @@ by its effect, whoever found it and however sure it is.
 - [ ] **R24-197 vbuild on macOS.**  It has never built there (`pipe2`, `/proc/self/exe`, `st_mtim`; no job builds the
   target); header sharing adds `memfd_create`, `SOCK_SEQPACKET` and `/proc/self/status`.  *Validate:* the target in
   `macos.yml`, `vtest vbuild-boundary` there.
-- [ ] **R24-162 Rules of C++98 to C++17 that sema2 lacks.**  Refused: the definition of a function whose dynamic exception
-  specification names types (`std::unexpected` is not called; a declaration is fine), C++98's implicit copies,
+- [ ] **R24-162 Rules of C++98 to C++17 that sema2 lacks.**  Refused: C++98's implicit copies,
   value-initialization and explicit instantiation in another namespace, `auto int x = 3;`, a constant conversion in a
   bit-field's width.  `noexcept(p())` of a `noexcept` function pointer is false before C++17 (clang: true).  Accepted though ill-formed: return type deduction and generic lambdas in C++11.  `__is_pod` of a class
   with a base is true in C++98 too (libstdc++'s `_Rb_tree_impl<..., false>` is `true` in our names).  Of every tenth program
   of `cxx/run` with `-fsyntax-only`, 318 of 411 were taken as C++11 (the first analysis: 352), 336 as C++14 (354), 343 as
   C++17 (359), before `std::pair`'s constructors were.  *Validate:* the tests removed with the first analysis: in
-  `289b103f21`, `src/test/cxx/run/{*cxx98*,*cxx03*,*cxx11*,vir-direct-exception-specification,vir-direct-many-handlers,
-  explicit-instantiation-other-scope,bit-field-width-folded-new}.cpp`, `src/test/eh/cxx_dynamic_spec*.cpp` and the
+  `289b103f21`, `src/test/cxx/run/{*cxx98*,*cxx03*,*cxx11*,vir-direct-many-handlers,
+  explicit-instantiation-other-scope,bit-field-width-folded-new}.cpp` and the
   `-std=c++98` to `c++17` cases of `src/test/diag/cxx*`.
 - [ ] **R24-163 C++ warnings that are not given**: `-Wpsabi` of vectors over 16 bytes, and extension warnings before C++11 and
   C++20.  *Validate:* `src/test/diag/{psabi_x86_vector_cxx*,cxx_new_array_class_bound,cxx_new_array_const_class_bound,
@@ -929,6 +928,10 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   the function type, so a pointer of one convention to a function of the other
   is not diagnosed, and a caller does not keep values in the kept registers.
   *Validate:* `vtest abi` (`preserve_most`, done).
+- [ ] **arm64: boolean vectors at calls** [C++].  An argument of up to 32 bits
+  is built for Linux.  Not yet: for Apple (packed on the stack), a larger one,
+  and a result (clang returns a lane to a register).
+  *Validate:* `cxx-run/vector-to-boolean-vector` without its `__APPLE__`.
 - [ ] **Windows x64: packed boolean vectors at calls** [C].  clang passes an
   `ext_vector_type` `_Bool` vector of N lanes on the Microsoft convention one
   lane per argument position (results through a hidden pointer, the bits
@@ -944,11 +947,6 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   by the former `vcc-win64.py` (gone; a vtest suite to be written).
   *Validate:* the Windows x64 run of `tcc/95_bitfields_ms` passes without the
   `skip` line of its source.
-- [ ] **x86-64: `naked` functions** [C].  `__attribute__((naked))` is not
-  implemented for x86-64: the body gets a frame, so the asm's `retq` sits
-  inside it; on Windows the epilogue checker (`vcc-win64.py --seh`, gone) flags
-  `vcc/dead_results` (`XFAIL`, stage seh; the function is never called).
-  *Validate:* the Windows epilogue check of `vcc/dead_results` XPASSes.
 - [ ] **Windows x64: `-c` without text for the frame and sections** [P].
   `v++ -c` for the target encodes records directly but hands the `.def`
   records, sections/COMDAT, `.seh_*`, data and strings to the TU's assembler
@@ -1233,6 +1231,18 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   before the template's definition.**  The `template int S::v<int>;` after
   that definition is refused: the specialization made by the declaration
   has to be completed.  Validate: a `cxx/run` case.
+- **C++: -Wunused-variable at namespace scope, -Wunused-const-variable and
+  -Wunused-but-set-variable.**  Only the variables of blocks are reported
+  (`rules/statement/unused-variable.cpp`); a unit's needs the names in template
+  bodies nothing instantiates, which are not analysed.  Validate: a
+  `test/diag` case with clang's text.
+- **C++: members of an `extern template` class are never inlined.**  Clang
+  instantiates them above -O0 and inlines them without emitting them
+  (available_externally); here a use is always a call (`TemplateRules::define`,
+  `Lowering::variant_symbol`), so libc++'s `std::string` members are too.  The
+  back end has the notion already (`codegen_symbol_is_inline_only`).
+  Validate: an `asm-shape` case at -O2 whose call is gone and whose symbol
+  is not defined, and compile time before and after.
 - **C++: a compound literal of a class is an lvalue here, a prvalue in
   clang** (`S &r = (S){1};` accepted, `S &&r = (S){1};` rejected).  The
   prvalue needs `constexpr int *n = X{1, 2}.a;` refused first (accepted
@@ -1413,7 +1423,7 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   test with vlink: 1750/1750; with `VCC_LDCMP=1` each test is linked by both
   and vlink's loaded image (objcopy -O binary) must equal lld's: 1750/1750.)
   *Validate:* T8 cases `no-script`, `discard-comment`.
-- [ ] **vlink options**: left `--emit-relocs`, `-rpath`/`DT_RUNPATH`, `--sysroot`.  *Validate:* `vtest vlink-opts` per option.
+- [ ] **vlink options**: left `-rpath`/`DT_RUNPATH`, `--sysroot`.  *Validate:* `vtest vlink-opts` per option.
 - [ ] **vlink dynamic output**: executables and `-shared` work on x86-64 (`vtest vlink-dyn`).  Left: `-shared` on arm64,
   which `v++` refuses (`driver-link-shared-a64`) and vlink without a script writes a file with no `.dynsym` and exits 0 (lld makes a library), so that
   `vlink-dyn/interposed_imported.x86_64.c` is x86-64's alone; general- and
@@ -1459,14 +1469,21 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
 - [ ] **Options accepted and ignored** [P] (`driver/cmdline.cpp`): those of clang's that change the result
   (`-fsanitize=*`, `-flto`, `-ftrapv`, `-coverage`, `-fopenmp`, ...) are warned about
   (`driver/unimplemented-options.cpp`); `-mcmodel=large`, `-mretpoline`, `-fsanitize-coverage=`,
-  `-fsplit-stack`, `-falign-functions=` and unknown `-f` and `-W` are still silent.  Every option is implemented, ignored with a written reason, or an
+  `-fsplit-stack` and `-falign-functions=` are still silent (an unknown `-f` is an error and an unknown `-W` a
+  warning, as clang's: `driver/clang-options.h`).  Every option is implemented, ignored with a written reason, or an
   error.  *Validate:* T11, with a table made from clang's option list.
+- [ ] **Vectors of `long double`** [P]: clang keeps the lanes 10 bytes apart (LLVM's `<2 x x86_fp80>`), GCC 16; v++ refuses a
+  lane, and a class that holds one as a parameter or a result.  libc++'s `experimental/simd` tests need them.
+  *Validate:* the port `llvm-tests`' check-cxx: `experimental/simd`.
 - [ ] **Unknown `-f` options are accepted**: `-fno-enforce-eh-specs` (GCC's) and `-fnonsense` compile without a word;
   clang refuses them ("unknown argument"), and configure scripts ask that way what a compiler has (LibreOffice's
   takes the first for supported).  *Validate:* T11 rows, exit status 1.
-- [ ] **`-Xclang -verify` is ignored**: LibreOffice's three CompilerTests (`o3tl/qa/compile-*.cxx`,
-  `sal/qa/rtl/strings/compile-oustring.cxx`) are left out of `packages/ports/libreoffice` for it; v++ reports the
-  errors their `expected-error` comments name, on those lines.  *Validate:* the port with them in.
+- [ ] **`-Xclang -verify`** works in both languages (`frontend/pp/verify.cpp`), with `-verify=PREFIX,...` and
+  `-verify-ignore-unexpected[=LEVELS]`; its own reports are clang's words.  Of libc++'s 613 `.verify.cpp` tests 237
+  passed at first: the rest want clang's wording of a message, or a warning vcc does not have (`nodiscard`,
+  `deprecated`).  LibreOffice's three CompilerTests (`o3tl/qa/compile-*.cxx`,
+  `sal/qa/rtl/strings/compile-oustring.cxx`) are still left out of `packages/ports/libreoffice`.
+  *Validate:* libc++'s tests in `packages/ports/llvm-tests`, and that port with them in.
 - [ ] **Missing**: `-save-temps`, and the queries that need no input: `-dumpmachine`, `-dumpversion`,
   `-print-search-dirs`, `-print-prog-name=`, `-print-file-name=` ("no input file"; libtool's configure
   asks for the third and then uses its own list).  (`-v`, `-###`, `-shared`,
@@ -1668,6 +1685,10 @@ Refused with an error, not miscompiled; clang and gcc compile them.  The generat
   `ext_vector_type` is 16 (x86-64: 64).  `bit-int-type` and `ext-vector-type-alias` in
   `src/test/cxx/run` assert AArch64's layout (`cxx-run-requires: cpu=aarch64`: not collected on x86-64).
   Validated by: the same asserts with x86-64's values (clang's), compiled on x86-64 without the requirement.
+- [ ] **-g: every name is written out in `.debug_info`.**  A class's name with its template arguments
+  (`DW_FORM_string`) is there once per place that says it; clang's are in `.debug_str`, once.  Our `.debug_info` for
+  libc++'s gdb test is 823 KB, clang's 339 KB.  Nested classes are entries of their namespace ("A::B"), not of their
+  class, and a member function's declaration has no template arguments.  Validated by: `debug-values`, and that size.
 - [ ] **-O1 debug info: a loop counter that `induction-offsets` strength-reduces has no value.**  The pass
   (`vir/pass/induction-offsets.cpp`) replaces `i` by the byte offset `i * 4`; debug info has no expression
   that says `offset / 4`, so gdb prints `<optimized out>` for `i` at -O1 (and -O2 when the pass fires).

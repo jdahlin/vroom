@@ -128,6 +128,14 @@ Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
         names.declare_in(DeclaredNames::global_namespace,
                          tokens.files.identifiers.intern("size_t", 6) + 1,
                          NameKind::TypeName);
+    /* [ext:clang_objective_c] ... and Objective-C's */
+    if (behavior.has(Extension::ClangObjectiveC))
+        for (const char *name :
+             std::to_array<const char *const>({"id", "Class", "SEL"}))
+            names.declare_in(
+                DeclaredNames::global_namespace,
+                tokens.files.identifiers.intern(name, strlen(name)) + 1,
+                NameKind::TypeName);
     /* [ext:clang_builtin_templates] clang's predeclared templates
        (libc++'s common_type derives from the first, tuple_element uses the
        second, integer_sequence the third; V8's unions the fourth) */
@@ -220,6 +228,28 @@ NodeIndex Parser::violates(const char *rule, const char *subclause,
         failure.id = DiagnosticId::ParseViolation;
     }
     return 0;
+}
+
+/* [impl.clang]: "no template named 'B' in namespace 'N'" at the name, of
+   N::B with N a namespace of the innermost scopes */
+NodeIndex Parser::no_template_named(TokenIndex first, uint32_t length)
+{
+    TokenIndex name = first + length - 1;
+    bool of_namespace = length == 3 &&
+                        tokens[first].kind == TokenKind::Identifier &&
+                        names.lookup_unqualified(tokens.identifier(first)) ==
+                            NameKind::NamespaceName;
+    if (failure.failed || !of_namespace)
+        return violates("a declarator after a type-name that names no template",
+                        "temp.names", first + length);
+    unnamed_template.clear();
+    common::Buffer *text = unnamed_template.get();
+    buffer_string_append(text, "no template named '");
+    tokens.spelling(name, text);
+    buffer_string_append(text, "' in namespace '");
+    tokens.spelling(first, text);
+    buffer_append(text, "'", 2);
+    return violates(unnamed_template.data(), "temp.names", name);
 }
 
 void Parser::violation(const char *rule, const char *subclause, TokenIndex at)
@@ -360,6 +390,13 @@ bool Parser::unparsed_may_declare(uint32_t name) const
     for (NodeIndex node : tree.unparsed()) {
         const SyntaxNode &s = tree[node];
         if (s.kind != SyntaxKind::Unparsed)
+            continue;
+        /* (a member function's body, put off to its class's end, declares
+           nothing outside it) */
+        if (is_operator(tokens[s.first_token],
+                        PreprocessingOpOrPunc::LeftBrace) ||
+            is_operator(tokens[s.first_token], PreprocessingOpOrPunc::Colon) ||
+            keyword_of(tokens[s.first_token]) == StandardKeyword::Try)
             continue;
         for (TokenIndex t = s.first_token; t < s.end_token; t++) {
             const Token &k = tokens[t];

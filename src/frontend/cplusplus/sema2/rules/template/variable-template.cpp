@@ -224,6 +224,10 @@ Checked VariableTemplateRules::variable_template(
                       .specialized_template(id, DeclarationKind::Variable);
         if (!of)
             return of.failure();
+        if (Checked checked = SpecializationRules(rules, place)
+                                  .may_specialize(id.template_id().name(), *of);
+            !checked)
+            return checked;
         declared =
             SpecializationRules(rules, place)
                 .partial_specialization(*of, id, parameters, constraints);
@@ -287,6 +291,13 @@ Checked VariableTemplateRules::variable_template(
             pattern->add_symbol_attributes(
                 context,
                 {.requests = static_cast<uint16_t>(SymbolRequest::Imported)});
+        pattern->add_advice(context, meaning.effects.symbol.advice);
+        SymbolAttributes asked;
+        asked.no_specializations = meaning.effects.symbol.no_specializations;
+        asked.no_specializations_message =
+            meaning.effects.symbol.no_specializations_message;
+        if (asked.no_specializations)
+            pattern->add_symbol_attributes(context, asked);
         declared->set_pattern(context, *pattern);
         if (pattern->has_internal_linkage())
             declared->mark_internal(context);
@@ -300,6 +311,8 @@ Checked VariableTemplateRules::variable_template(
             return checked.failure();
     if (deduced_later) {
         context.deduced_when_instantiated(*pattern, *deduced_later);
+        if (InitializationRules::is_direct(initializer))
+            context.initialize_directly(*pattern);
         context.initialize_variable(*pattern, *deducing_from);
         return done;
     }
@@ -308,7 +321,8 @@ Checked VariableTemplateRules::variable_template(
         {.kind = InitializedEntity::Kind::Variable, .written = meaning.id});
     Analysed<Expression> value = Failed{Failure::Diagnosed};
     if (deducing_from)
-        value = initialization.copy_initialize(type, *deducing_from);
+        value = initialization.initialize_deduced(
+            type, *deducing_from, InitializationRules::is_direct(initializer));
     else
         value = initialization.initialize(type, initializer);
     if (!value)
@@ -368,6 +382,10 @@ Checked VariableTemplateRules::explicit_variable_specialization(
                   .specialized_template(id, DeclarationKind::Variable);
     if (!of)
         return of.failure();
+    if (Checked checked = SpecializationRules(rules, place)
+                              .may_specialize(id.template_id().name(), *of);
+        !checked)
+        return checked;
     if (Checked counted = SpecializationRules(rules, place)
                               .template_headers(of->scope(), true, id);
         !counted)
@@ -540,7 +558,8 @@ Checked VariableTemplateRules::explicit_variable(
         {.kind = InitializedEntity::Kind::Variable, .written = meaning.id});
     Analysed<Expression> value = Failed{Failure::Diagnosed};
     if (deducing_from)
-        value = initialization.copy_initialize(type, *deducing_from);
+        value = initialization.initialize_deduced(
+            type, *deducing_from, InitializationRules::is_direct(initializer));
     else
         value = initialization.initialize(type, initializer);
     if (!value)
@@ -726,15 +745,13 @@ Analysed<Variable> TemplateRules::instantiate_variable(
         if (!type_substituted)
             return type_substituted.failure();
         if (!*type_substituted)
-            return context.ill_formed(at, "temp.inst",
-                                      "a variable template's type invalid with "
-                                      "its arguments");
+            return invalid_type(context, at, "temp.inst",
+                                "a variable template's type invalid with "
+                                "its arguments");
         type = **type_substituted;
         /* [basic.types]/8: void is no object type */
         if (type.is_void())
-            return context.ill_formed(pattern.where(), "basic.def",
-                                      "variable has incomplete type '{}'",
-                                      type);
+            return incomplete_variable_type(context, pattern.where(), type);
         /* [temp.spec]/8 */
         if (type.as_function_type())
             return context.ill_formed(pattern.where(), "temp.spec",
