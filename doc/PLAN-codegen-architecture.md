@@ -519,6 +519,9 @@ explained.  A step here is not judged by what it gains in the output.
    were divided), as `slot-address-loads` behind it can only choose between slots whose copies are.  160 rows, from 162.
    The output differs in little: ten V8 files 570,830 to 570,596 instructions, 14,322 functions of Skia 646,451 to 646,631.
 5. The rows that repeat a pass: the reason for each goes, then the row.
+   - `slot-forwarding-joined`, `dead-stores-joined`: **gone** (158 rows).  They brought a pointer kept in a slot to its load once
+     the blocks of inlined calls were joined; `promote-simplified` runs there now and takes such a slot whole.  Six V8 files
+     454,712 to 454,773 instructions, 14,384 functions of Skia 658,558 to 658,565.
 
 ## Order
 

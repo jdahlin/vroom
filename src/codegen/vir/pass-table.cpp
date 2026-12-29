@@ -358,18 +358,6 @@ static const VirbuildPass virbuild_passes[] = {
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("slot-address-loads",
                            18)}, /* vir/pass/slot-address-loads.cpp */
-    /* the stores that the blocks joined since bring to their loads (a pointer kept in a
-       std::initializer_list, behind its size's assertion) */
-    {.name = "slot-forwarding-joined",
-     .run = nullptr,
-     .flags = VirbuildPassFlagFromO1,
-     .vir = vir::pass_find("slot-forwarding", 15)},
-    /* and the slots those loads were the only readers of: an address kept there escapes no
-       more, so the rows below see what the slot it is of holds */
-    {.name = "dead-stores-joined",
-     .run = virbuild_pass_slots_drop_unused,
-     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
-     .vir = vir::pass_find("dead-stores", 11)},
     /* a constructor's stores that the copy assigned over the object overwrites: the slot has
        one width then (vir/pass/overwritten-stores.cpp) */
     {.name = "overwritten-stores-early",
