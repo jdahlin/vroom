@@ -248,7 +248,8 @@ last unmarked one changed the function.
 | `merge-blocks` | `-O1` | equal blocks that end in a trap, a return, or a jump to one place with the same values are one: the reports of a library's checks after inlining, `return false` in many places |
 | `cold-blocks` | `-O1` | blocks from which every path traps and landing pads are marked `cold`; the layout puts them behind the others |
 
-After the table: register allocation (`vir/register-allocation.cpp`,
+After the table: register allocation (`vir/register-allocation.cpp` and
+`vir/register-allocation/`,
 SPEC-vir.md 15; a constant that both ways out of a branch make, and the moves
 for a loop's next round, go in front of the compare), the lowering (`arch/*/vir/`: block layout, loop rotation,
 shrink-wrapping) and the clean-ups on records.  `-g` changes no code.

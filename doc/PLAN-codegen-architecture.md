@@ -1,6 +1,6 @@
 # Code generation: fewer, more general mechanisms, and large C++ programs
 
-Status (2026-12-28): a proposal; no step has started.
+Status (2026-12-29): CA0 to CA7 have run; what is left is the clean-up in [Order](#order), and the decision on CA8.
 
 Two goals that turn out to need the same work:
 
@@ -89,11 +89,12 @@ The targets are proposals, set from the table above; CA0's measurements may move
 | CA0 | Measure large programs | the numbers are a `vtest` suite with limits that only go down | done |
 | CA1 | Conditions stay conditions | zero extensions that are only tested: under 100 (1,148) | done: 110 in ten files, from 2,956 |
 | CA2 | Cold code | calls of `__libcpp_verbose_abort` at most 1.5 times clang's (10.8) | done: 1.04 over ten files |
-| CA3 | The allocator's costs | frame accesses and moves at most 1.5 times clang's (2.9 and 2.0) | not reached: 1.95 and 1.51 |
+| CA3 | The allocator's costs | frame accesses and moves at most 1.5 times clang's (2.9 and 2.0) | stopped at 1.95 and 1.51; what is left would be more rules for one loop |
 | CA4 | One promotion of slots | the preparing passes are deleted | done, but for the rows below |
 | CA5 | One loop analysis | no pass finds a counter by itself | done; the forest is not cached, by measurement |
 | CA6 | One pass for lanes | four of the five passes are deleted | done |
 | CA7 | Target costs behind one interface | no `f->target` in `src/vir/pass/` | done |
+| CA9 | The code itself | fewer lines, one owner for each job, the same output | in progress |
 | CA8 | Profiles and link-time optimization | decided on, after CA3 | proposed below; the owner decides |
 
 Over CA1 to CA3: at most 1.25 times clang's instructions in the four files (1.62).
@@ -339,9 +340,10 @@ fewer rows, and comes after the steps that are for the output.
   | `slot-copies-simplified` | -1,329 | copies seen after inlining: `SkM44` 206 shorter, `SkMaskBlurFilter` 1,610 longer |
   | `overwritten-stores-early` | +2,572 | a constructor's stores under a copy of the whole object; 123 files |
 
-  So the aim of two rows of `promote` is not reached: three are left, and three of `slot-copies`, which divides a
-  `memcpy` by the fields of its two ends in front of promotion, where LLVM's SROA does it inside.  Moving it inside
-  would save the rows and no output, and is not worth its risk now.
+  Three rows of `promote` are left, not two, and three of `slot-copies`, which divides a `memcpy` by the fields of its two
+  ends in front of promotion, where LLVM's SROA does it inside.  This plan said that moving it inside was not worth
+  the risk, since it saves no output.  That was the wrong test: two passes decide how a slot is divided, and each has to
+  know what the other leaves.  It moves (CA9).
 
 ### CA5: one loop analysis
 
@@ -476,7 +478,7 @@ time.
 
 **Proposed**, in this order:
 
-1. **Profiles first**, after CA3.  A third of the processor's slots were lost fetching instructions, which is what a
+1. **Profiles first**: the owner's decision, and the measurement above took away the reason given here for it.  It was: a third of the processor's slots were lost fetching instructions, which is what a
    profile's layout is for, and there is one place to read it: `vir/block-frequency.cpp`, whose estimate the inliner,
    the allocator and `switch-tree` ask already.  Before any of it is written: `perf` on a `d8`, to see how much of the
    time is in code that the estimate calls cold.
@@ -486,7 +488,28 @@ time.
 3. **Virtual calls: nothing beyond a file.**  Those of a `final` class or function are direct already.  A class with one implementation in the program needs the program, so it
    comes with 2.
 
+### CA9: the code itself
+
+The branch that did CA0 to CA7 made the output better and the code larger: from `03ddbb23d8` to `b4dad3da48` the passes went
+from 99 files to 98 and from 168 rows to 162, but `src/vir`, `src/codegen`, `src/arch` and `src/include` grew by about 1,460
+lines, `slp.cpp` from 1,266 to 2,461, `slot-promotion.cpp` from 1,332 to 1,769, `register-allocation.cpp` from 4,644 to 4,864.
+
+**The test for this step**: fewer lines and clearer ownership, with the generated code unchanged or each difference
+explained.  A step here is not judged by what it gains in the output.
+
+1. CA3 stops: no more rules in the allocator for frame accesses.
+2. `register-allocation.cpp` and `slp.cpp` become parts with one responsibility each.
+   - **Done** for the allocator: the driver and eleven parts in `vir/register-allocation/`, none above 625 lines, with what
+     they share in `state.h`.  It is 245 lines more (headers and declarations), so it is ownership that it buys, not
+     size.  The same objects, byte for byte: four V8 files, and SQLite at `-O0` to `-O3` on arm64 and `-O0` to `-O3` on x86-64.
+     Compiling SQLite takes 0.3 % more instructions.
+3. One jump threading: done under CA1.
+4. `slot-copies` moves into promotion.
+5. The rows that repeat a pass: the reason for each goes, then the row.
+
 ## Order
+
+Now: CA9, in its order.  Before it:
 
 CA0 first.  CA1, CA2 and CA3 are what V8 needs and come next, in that order: each makes the next
 one's numbers easier to read.  CA5 can go beside them, since it touches the loop passes only.  CA4 follows CA1, and CA6
