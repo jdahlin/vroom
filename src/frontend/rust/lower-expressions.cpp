@@ -20,30 +20,43 @@ extern "C++" {
 namespace rust
 {
 
+/* e is written in ( ): not what is_parenthesized only because a macro made it or
+   was given it */
+static bool has_opened(const Expression &e)
+{
+    return e.is_parenthesized && e.opened.at;
+}
+
 /* where a panic of e's own is: an operator's is at its left operand, a call's
-   at what is called.  What is in parentheses begins with them, but for a method,
-   whose name it is */
+   at what is called; but at the operator, if a macro wrote that around an operand
+   it was given.  What is in parentheses begins with them, but for a method, whose
+   name it is */
 static Location place_of(const Expression &e)
 {
     using Kind = Expression::Kind;
-    if (e.is_parenthesized && e.kind != Kind::MethodCall)
+    if (has_opened(e) && e.kind != Kind::MethodCall)
         return e.opened;
     const bool is_operator =
         e.kind == Kind::Binary || e.kind == Kind::CompoundAssign;
     if (!is_operator && e.kind != Kind::Call && e.kind != Kind::Index)
         return e.at;
     const Expression *from = e.left;
-    while (from && from->left && !from->is_parenthesized &&
+    while (from && from->left && !has_opened(*from) &&
            (from->kind == Kind::Binary || from->kind == Kind::MethodCall ||
             from->kind == Kind::Field || from->kind == Kind::Try ||
             from->kind == Kind::Cast || from->kind == Kind::Call ||
             from->kind == Kind::Index))
         from = from->left;
-    if (from && from->is_parenthesized)
-        return from->opened;
-    if (is_operator)
-        return from->at;
-    return e.at;
+    if (!from)
+        return e.at;
+    Location first = from->at;
+    if (has_opened(*from))
+        first = from->opened;
+    else if (!is_operator)
+        return e.at;
+    if (e.at.expansion && e.at.expansion != first.expansion)
+        return e.at;
+    return first;
 }
 
 using codegen::gen::scalar_is_signed;
@@ -950,7 +963,7 @@ Value FunctionLowering::evaluate_cast(Expression *e)
 Location first_place(const Expression &e)
 {
     const Expression *from = &e;
-    while (from->left && !from->is_parenthesized &&
+    while (from->left && !has_opened(*from) &&
            (from->kind == Expression::Kind::Binary ||
             from->kind == Expression::Kind::CompoundAssign ||
             from->kind == Expression::Kind::Assign ||
@@ -960,7 +973,7 @@ Location first_place(const Expression &e)
             from->kind == Expression::Kind::Try ||
             from->kind == Expression::Kind::Cast))
         from = from->left;
-    if (from != &e && from->is_parenthesized)
+    if (from != &e && has_opened(*from))
         return from->opened;
     return from->at;
 }

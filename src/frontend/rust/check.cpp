@@ -1386,24 +1386,31 @@ bool Checker::may_be_said(const Type *t, const Path &bound,
     }
 }
 
-/* a `where` that names no parameter says what is not so */
-bool Checker::is_impossible(const Environment &in)
+/* a `where` says what is not so.  as_written: it names no parameter, and it is an
+   error if that can be seen */
+bool Checker::is_impossible(const Environment &in, bool as_written)
 {
     if (in.outer.predicates.empty() && in.inner.predicates.empty())
         return false;
-    program.scope = nullptr;
+    auto *const outer = std::exchange(program.scope, nullptr);
+    bool found = false;
     for (const Generics *generics : {&in.outer, &in.inner})
         for (const Predicate &p : generics->predicates)
             for (const Path *bound : p.bounds) {
+                if (found || (p.has_binder && !as_written))
+                    continue;
                 Unmet missing;
                 Type *t = program.convert(*p.type, in);
                 if (program.bound_holds(*bound, t, in, missing))
                     continue;
-                if (!p.has_binder && !may_be_said(t, *bound, *in.module))
+                if (as_written && !p.has_binder &&
+                    !may_be_said(t, *bound, *in.module))
                     unsatisfied(p.type->at, missing);
-                return true;
+                found = true;
             }
-    return false;
+    if (!as_written)
+        program.scope = outer;
+    return found;
 }
 
 /* what one of the others that fail says too: T: Copy, of T: Clone */

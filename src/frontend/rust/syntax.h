@@ -783,7 +783,7 @@ struct Expression {
     bool is_unsafe = false;  /* unsafe { } */
     bool is_inclusive = false;
     bool is_parenthesized = false;
-    Location opened;             /* ... where its ( is */
+    Location opened;             /* ... where its ( is, if it has one */
     bool is_arm = false;         /* all that a match's arm does */
     bool is_move = false;        /* a closure's */
     bool is_constant = false;    /* ... `const || a` */

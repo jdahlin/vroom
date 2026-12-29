@@ -158,7 +158,7 @@ class Checker
     /* false: errors were reported */
     bool check_function(Type *of);
     /* a `where` of in's that names no parameter does not hold */
-    bool is_impossible(const Environment &in);
+    bool is_impossible(const Environment &in, bool as_written);
     bool check_constant(Constant &c);
     /* ... whose value is written where the names are in's */
     bool check_value(Constant &c, const Environment &in);

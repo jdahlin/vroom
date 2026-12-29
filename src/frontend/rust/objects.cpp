@@ -569,6 +569,9 @@ Symbol CrateLowering::table_symbol(Type *of, Type *as)
             checks = outer;
             return 0;
         }
+        /* (no one can call it: its `where` does not hold) */
+        if (own && checker.is_impossible(program.environment_of(own), false))
+            continue;
         Symbol symbol = 0;
         if (own && functions[i]->function->is_tracked)
             symbol = called_symbol(own);

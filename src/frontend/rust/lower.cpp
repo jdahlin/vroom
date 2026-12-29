@@ -897,7 +897,7 @@ Type *CrateLowering::next_pending()
 void CrateLowering::make_later(Function &f)
 {
     Type *definition = program.types.definition(&f, {});
-    if (!checker.is_impossible(program.environment_of(definition)))
+    if (!checker.is_impossible(program.environment_of(definition), true))
         called_symbol(definition);
 }
 
@@ -961,7 +961,8 @@ bool CrateLowering::run()
         if (!a->module->in_core && a->generics.empty()) {
             Type *t = program.types.adt(a, {});
             if (!checker.is_impossible(
-                    {.outer = a->generics, .self = t, .module = a->module}))
+                    {.outer = a->generics, .self = t, .module = a->module},
+                    true))
                 program.layout_of(t);
         }
     program.wants_shapes = false;
