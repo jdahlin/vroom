@@ -354,7 +354,7 @@ src/scripts/fetch-testsuites.sh [NAME]    # external suites -> work/testsuites (
 src/scripts/vcc-builtins.py [-v]          # clang builtins unknown to vcc, __has_builtin differences (<1 s)
 build/linux/src/vtest builtin-consistency # vcc only: per builtin in the C table, __has_builtin, a typed call, -c at -O0..2 and constant folding in C and C++ on arm64 and x86-64; no violation beyond the suite's `known_gaps` (~1.5 s)
 src/scripts/clangdiag.py fetch|stats      # clang's Diagnostic*.td -> work/clang-td/VER/ (once); counts per language
-src/tools/gen-explain.py [--check]      # driver/explain-pages.h from doc/diag/*.md (vcc --explain ID)
+src/tools/gen-explain.py [--check]      # command/clang-explain-pages.h from doc/diag/*.md (vcc --explain ID)
 build/linux/src/viralloc --sweep F.vir # VIR register allocation (vir/register-allocation.cpp) on a synthetic target: dump + counters, checker at every register count
 build/linux/src/vtest bflayout   # bit-field record layouts: v++'s --vcc-layout-checks claims (clang-verified once, checked in: src/test/bflayout, <0.1 s)
 build/linux/src/vtest ldconst    # long double literals and folds: the arrays' bytes = clang's (checked in: src/test/ldconst; aarch64 and x86-64 Linux, <0.1 s; the mingw -S text variant is gone)

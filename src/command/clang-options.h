@@ -526,6 +526,11 @@ static constexpr OptionTable options(
         Row::flag("print-target-triple", ask<Question::Target>).either_dash(),
         Row::flag("dumpmachine", ask<Question::Target>),
         Row::flag("dumpversion", ask<Question::VersionNumber>),
+        /* (no comment names the compiler; paths are as they were given) */
+        Row::flag("Qn", nullptr),
+        Row::flag("Qy", nullptr),
+        Row::flag("canonical-prefixes", nullptr),
+        Row::flag("no-canonical-prefixes", nullptr),
         Row::flag("pipe", nullptr)
             .either_dash(), /* there are no processes to connect */
 

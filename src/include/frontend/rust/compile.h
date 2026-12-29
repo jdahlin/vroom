@@ -1,5 +1,5 @@
 /*
- * compile.h: one Rust crate compiled for the driver (driver/job.cpp): lexed,
+ * compile.h: one Rust crate compiled for the library (vroom/compile.cpp): lexed,
  * parsed, type checked and lowered to VIR by frontend/rust, then compiled by
  * the shared code generator.  What of the language it covers is in
  * doc/PLAN-rust.md.

@@ -11,6 +11,7 @@
 #include "clang-machine.h"
 #include "clang-options.h"
 #include "clang-reading.h"
+#include "clang-unseen.h"
 #include "rust-options.h"
 #include "target-triple.h"
 #include "text.h"
@@ -82,6 +83,9 @@ static constexpr OptionTable ignored_features("-f", ignored_rows());
 static_assert(!features.shares_with(ignored_features));
 static_assert(!features.shares_with(developer_features));
 static_assert(!ignored_features.shares_with(developer_features));
+static_assert(!unseen_features.shares_with(features));
+static_assert(!unseen_features.shares_with(ignored_features));
+static_assert(!unseen_features.shares_with(developer_features));
 static_assert(!options.shares_with(rust_options));
 static_assert(!options.shares_with(developer_options));
 static_assert(!rust_options.shares_with(developer_options));
@@ -94,6 +98,9 @@ static OptionMatch<Reading> option_match(Reading &reading,
         const OptionMatch<Reading> feature = features.match(word);
         if (feature.option)
             return feature;
+        const OptionMatch<Reading> unseen = unseen_features.match(word);
+        if (unseen.option)
+            return unseen;
         const OptionMatch<Reading> ignored = ignored_features.match(word);
         return ignored.option ? ignored : developer_features.match(word);
     }

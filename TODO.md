@@ -12,13 +12,13 @@ move from `.c` to `.cpp`; search for the function the item names.  Items that
 name the direct emitter or a fallback to it predate its removal (2026-12-03)
 and need rechecking against VIR.
 
-## Left by vcc's build with vcc2 (2026-12-29)
+## Left by vcc's build with itself (2026-12-29)
 
 - [ ] **[P] `if (a.empty()) return a; return a.substr(1);` keeps `substr`'s check** (`string_view`, `-O2`): the object refers to
   `std::__throw_out_of_range_fmt`, clang's does not.  A program of C++ that is linked as C then needs `-lstdc++`: vcc's own
-  build with `CMAKE_C_COMPILER=vcc2` (`v++` always links as C++).  Validated by a shape test without the call.
-- [ ] **`-ffile-prefix-map` and `-fdebug-prefix-map`**: `v++` ignores both in silence; `v++2` has the macro half and warns
-  that debug information keeps the paths.  Validated by the `.file` lines of `-g -S`.
+  build with `CMAKE_C_COMPILER=vcc` (`v++` always links as C++).  Validated by a shape test without the call.
+- [ ] **`-ffile-prefix-map` and `-fdebug-prefix-map`**: the macro half is there; debug information keeps the paths, which
+  is warned about with `-g`.  Validated by the `.file` lines of `-g -S`.
 
 ## Without GCC and clang
 
@@ -480,7 +480,7 @@ by its effect, whoever found it and however sure it is.
   and `1/ *"\1"`.  `#pragma init_seg` before a variable that code initializes is refused.
   A `__ptr32` pointer is named, sized, laid out and mangled as cl's; every expression with one in its type is refused,
   but for a null initializer and the casts of `<basetsd.h>`'s inline functions; C defines the word
-  away (`driver/predef.cpp`), so its size is wrong there.  The `_Interlocked*` intrinsics (`<winnt.h>`) are not
+  away (`vroom/predefined-macros.cpp`), so its size is wrong there.  The `_Interlocked*` intrinsics (`<winnt.h>`) are not
   built in, so a program that calls one does not link.  `__declspec(dllexport)`, and `__declspec(dllimport)` of a whole
   class (`_CRTIMP2_PURE_IMPORT` with `/MD`), are refused, as is `[uuid("...")]` before a class. and
   `__declspec(uuid("..."))` of an explicit specialization without a body.
@@ -1399,7 +1399,7 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   *Validate:* a vtest suite, `v++ -dM -E` against clang's recorded answers for targets and flags.
 - [ ] **Hard-coded paths**: Homebrew LLVM 23.1.4 resource dir
   (`src/include/frontend/pp/predef-data.h`, line numbers moved), CommandLineTools
-  SDK (same file), multiarch dir (`src/driver/searchpath.cpp`).  Discover at run time (`xcrun --show-sdk-path` once,
+  SDK (same file), multiarch dir (`src/vroom/toolchain-linux.cpp`).  Discover at run time (`xcrun --show-sdk-path` once,
   cached; resource dir relative to the vcc binary).
   *Validate:* T11 on a machine/CI image with only Xcode, and after moving
   the install prefix.
@@ -1487,34 +1487,25 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   `dwarfdump` / lldb line lookup; `-mmacosx-version-min=14.0` in
   `otool -l`); `vtest abi` for `pragma_weak` on the host (its xfail goes).
 
-### Driver (`driver/`)
+### Driver (`command/`, `vroom/`)
 - [ ] **Real projects by the link drivers**: `v++ x.cpp -o x` works on Linux,
-  macOS (`link-darwin.cpp`) and Windows, and CMake accepts `v++`.
+  macOS (`toolchain-darwin.cpp`) and Windows, and CMake accepts `v++`.
   *Validate:* T11: an autoconf project (e.g. GNU hello) configures and builds
   with `CC=v++`, tests pass, on aarch64 Linux and macOS.
-- [ ] **Options accepted and ignored** [P] (`driver/cmdline.cpp`): those of clang's that change the result
-  (`-fsanitize=*`, `-flto`, `-ftrapv`, `-coverage`, `-fopenmp`, ...) are warned about
-  (`driver/unimplemented-options.cpp`); `-mcmodel=large`, `-mretpoline`, `-fsanitize-coverage=`,
-  `-fsplit-stack` and `-falign-functions=` are still silent (an unknown `-f` is an error and an unknown `-W` a
-  warning, as clang's: `driver/clang-options.h`).  Every option is implemented, ignored with a written reason, or an
-  error.  *Validate:* T11, with a table made from clang's option list.
+- [ ] **Options of clang's that are refused** [P]: those that change the result and are taken without it are warned about
+  (`command/clang-unimplemented.h`); others have no row and are errors: `-falign-functions=`, `-fno-threadsafe-statics`,
+  `-fno-access-control`, `-fno-elide-constructors`, `-fshort-enums`, `-fpack-struct=`, `-nostdlibinc`, `--gcc-toolchain=`,
+  `-gz=`, `-fsplit-stack`, ...  *Validate:* rows of `command-lines-test.cpp`, against clang's `--help-hidden`.
 - [ ] **Vectors of `long double`** [P]: clang keeps the lanes 10 bytes apart (LLVM's `<2 x x86_fp80>`), GCC 16; v++ refuses a
   lane, and a class that holds one as a parameter or a result.  libc++'s `experimental/simd` tests need them.
   *Validate:* the port `llvm-tests`' check-cxx: `experimental/simd`.
-- [ ] **Unknown `-f` options are accepted**: `-fno-enforce-eh-specs` (GCC's) and `-fnonsense` compile without a word;
-  clang refuses them ("unknown argument"), and configure scripts ask that way what a compiler has (LibreOffice's
-  takes the first for supported).  *Validate:* T11 rows, exit status 1.
 - [ ] **`-Xclang -verify`** works in both languages (`frontend/pp/verify.cpp`), with `-verify=PREFIX,...` and
   `-verify-ignore-unexpected[=LEVELS]`; its own reports are clang's words.  Of libc++'s 613 `.verify.cpp` tests 237
   passed at first: the rest want clang's wording of a message, or a warning vcc does not have (`nodiscard`,
   `deprecated`).  LibreOffice's three CompilerTests (`o3tl/qa/compile-*.cxx`,
   `sal/qa/rtl/strings/compile-oustring.cxx`) are still left out of `packages/ports/libreoffice`.
   *Validate:* libc++'s tests in `packages/ports/llvm-tests`, and that port with them in.
-- [ ] **Missing**: `-save-temps`, and the queries that need no input: `-dumpmachine`, `-dumpversion`,
-  `-print-search-dirs`, `-print-prog-name=`, `-print-file-name=` ("no input file"; libtool's configure
-  asks for the third and then uses its own list).  (`-v`, `-###`, `-shared`,
-  `-l`/`-L` and `-Wl,` are in `src/driver/link-linux.cpp` and `cmdline.cpp`.)
-  *Validate:* T11 rows.
+- [ ] **Missing**: `-save-temps` (warned about).  *Validate:* T11 rows.
 
 ## Tier 4: quality
 
@@ -1679,7 +1670,7 @@ Refused with an error, not miscompiled; clang and gcc compile them.  The generat
   *Validate:* `f(1, 2, 3, 4, 5, 6, (unsigned long)&x + 0x4000000000000000UL)` compiles and runs.
 
 - [ ] **x86-64: the `Yk` constraint** (a mask register other than `k0`).
-- [ ] **`-falign-functions=N` has no effect** (`driver/cmdline.cpp`): functions stay aligned to 16.
+- [ ] **`-falign-functions=N` is refused**: functions stay aligned to 16.
   *Validate:* the `.p2align` before a function in `vtest asm-shape`.
 
 ## g++ as the host compiler and as the reference for headers (2026-12-14)
@@ -1870,7 +1861,7 @@ listed operations "only", which 7.5.1c and the opcode table contradict.
   not interoperate with cl or clang (decorated name `f@@48`, xmm0-xmm5 for six floats).  Needs the convention in the
   function type, argument lowering and the symbol name.  *Validate:* a vcc test calling a `__vectorcall` function of
   six float parameters against clang's object.
-- Drive-relative output paths (`C:out.s`) count as absolute in `path_is_absolute` (driver/job.cpp, diag/report.cpp:181):
+- Drive-relative output paths (`C:out.s`) count as absolute in `path_is_absolute` (port/):
   with batch `-C` they are written under the process's directory on that drive, not the job's.  *Validate:* a batch
   job with `-C C:\project -S -o C:out.s`.
 - `__va_start(p, n)` with a `char **` variable instead of `&ap` fails in the walker (frontend/c/builtins-call.cpp:

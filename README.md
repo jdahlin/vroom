@@ -373,7 +373,8 @@ Jobs run in the image built by [ci-image](.github/workflows/ci-image.yml) from [
 | `src/codegen/`, `src/vir/` | code generation from the AST, and VIR, the SSA IR every level goes through |
 | `src/as/`, `src/obj/`, `src/ld/` | assembler, in-memory object, linker |
 | `src/diag/` | the diagnostics engine |
-| `src/driver/` | compile jobs |
+| `src/vroom/` | the toolchain as a library: typed compile, link and archive jobs |
+| `src/command/` | command lines to those jobs: clang's and GNU ld's |
 | `src/bin/<prog>/` | each program's `main`: `v++`, `vasm`, `vbuild`, `vtest`, `virtest`, `viralloc`, `lextest` |
 | `src/include/` | the headers modules share, at their module's path (`common/region.h`, `frontend/pp/pp.h`) |
 | `src/common/`, `src/port/` | shared data structures; host-specific code |

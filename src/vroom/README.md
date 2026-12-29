@@ -1,9 +1,8 @@
 # vroom: the toolchain as a library
 
-Compile, link and archive by typed requests instead of command lines.  New code
-beside `driver/`, which it will replace: the interface is whole, planning, compiling,
-linking and archiving are written; what is not answers `Status::Unimplemented`.  `vcc2` and
-`v++2` (`bin/v++2/`) are clang's command line on it; `v++`, `vlink` and `vbuild` do not use it yet.
+Compile, link and archive by typed requests instead of command lines.  What is
+not written answers `Status::Unimplemented`.  `vcc` and `v++` (`bin/v++/`) and `vtest` are
+clang's command line on it; `vlink` and `vbuild` do not use it yet.
 
 ```
 command/            words -> Invocation, diagnostics -> text
@@ -42,15 +41,13 @@ A distribution that puts things elsewhere is a table entry there, not code.
 
 Rules:
 
-- Nothing here includes `command/` or `driver/` (`vtest --check layering`).
+- Nothing here includes `command/` (`vtest --check layering`).
 - No `getenv`, no `getcwd`, no clock, no stream, no `exit`: input comes in the request, output goes out
   in the result.
 - Raw choices and made choices are different types (`CodegenRequest`,
   `CodegenOptions`); one function goes between them.
 - A stub calls `unimplemented()`, so `grep -rn unimplemented src/vroom src/command`
   is the list of what is left.
-- Each part is replaced on its own, compared with what `driver/` does for the same
-  command, and reviewed.
 
 ## Who keeps what alive
 
@@ -171,16 +168,15 @@ and of 32-bit ELF and Mach-O files.  Arm64EC's table of its own symbols is not w
 - `vroom-toolchain-test` holds each system to clang's recorded answers
   (`src/test/vroom/toolchain-systems.h`).  `--show TARGET clang++ x.cc` prints what this machine has.
 
-## Open, before the old driver goes
+## Open
 
 - The resource directory has no `immintrin.h` and the like, so a compile for x86-64 has to name a
   clang's directory with `-resource-dir`.
 - A C library without its headers (Debian without `libc6-dev`) is not said to be missing when
   another directory of its kind is there; the link then says that `crt1.o` is.
-- `-framework NAME` is no input of a link yet.
+- macOS: `-g` writes no `.dSYM`: the objects of a command that links are never files, and `dsymutil`
+  reads files.
 - `-fms-runtime-lib` is not read: a link for MSVC takes the static C library, as clang's default.
-- `toolchain_headers_missing` and `command/clang-answers.cpp` are to be called by the program
-  around a compile, when it is written.
 - Keeping a toolchain from one run of `vbuild` to the next: its `dependencies` say when it is stale.
 
 - Which defaults are the language's or the target's, and which are clang's manners: the resolvers

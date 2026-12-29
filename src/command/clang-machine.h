@@ -197,6 +197,12 @@ static constexpr OptionTable machine(
                     "No unaligned access"),
         Row::flag("general-regs-only", general_registers_only,
                   "Use no vector or floating-point register"),
+        /* (atomics are inline instructions, and a leaf function has no frame) */
+        Row::toggle("outline-atomics", nullptr),
+        Row::toggle("omit-leaf-frame-pointer", nullptr),
+        /* (branches are not padded: an old processor's defect) */
+        Row::flag("branches-within-32B-boundaries", nullptr),
+        Row::flag("relax-all", nullptr),
         Row::toggle("red-zone",
                     toggle<&R::settings, &CodegenSettings::red_zone>,
                     "Functions use the red zone"),

@@ -737,6 +737,8 @@ static constexpr OptionTable features(
             "openmp",
             not_implemented_one_of<Unimplemented::OpenMp, openmp_runtimes>)
             .or_off(),
+        Row::equals("sanitize-coverage",
+                    not_implemented<Unimplemented::Coverage>),
         Row::toggle("trapv", not_implemented<Unimplemented::TrappingOverflow>),
         Row::toggle("stack-clash-protection",
                     not_implemented<Unimplemented::StackClashProtection>),

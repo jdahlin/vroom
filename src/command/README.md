@@ -72,7 +72,7 @@ effect is for what is so anyway (`-pipe`, `-m64`).
 
 | What | Where |
 |---|---|
-| arguments, environment, directory, clock, standard input, the streams, the exit status | the program (`bin/v++2/`): it alone asks the process |
+| arguments, environment, directory, clock, standard input, the streams, the exit status | the program (`bin/v++/`): it alone asks the process |
 | `@FILE`, quoting | here, before the parser, reading through `vroom::Files` |
 | what an option or a variable means; the words of an answer or a message | here, one front end each |
 | whether a combination is possible, where a system's parts are, which jobs there are | `vroom/` |
@@ -81,8 +81,7 @@ effect is for what is so anyway (`-pipe`, `-m64`).
 A gap is closed where it belongs in this table, not where it is met: a program has no
 workaround for a front end, and a front end none for the library.
 
-Not there yet: `C_INCLUDE_PATH` and its like, linker options of Mach-O and
-PE, and options of clang's that the old driver has no row for either and took in silence:
-`-fno-plt`, `-fno-ident`, `-fno-semantic-interposition`, `-falign-functions=`,
-`-fno-access-control`, ...  An option without a row is an error, never ignored.  Left out on
-purpose: `-fvcc-kernel`, and what gcc has and clang refuses.
+Not there yet: `C_INCLUDE_PATH` and its like, linker options of PE, and options of clang's
+that no row has: `-falign-functions=`, `-fno-access-control`, `-fshort-enums`,
+`-nostdlibinc`, ...  What no one can see the lack of is in `clang-unseen.h`.  An option
+without a row is an error, never ignored.  Left out on purpose: `-fvcc-kernel`, and what gcc has and clang refuses.

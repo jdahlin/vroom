@@ -132,7 +132,7 @@ Done.
 
 **LY4. C no longer calls code generation.**
 - `translation_unit_run` takes the generator as a function argument, which
-  `driver/job.cpp` passes.  The call stays at the same point, between the last
+  `vroom/compile.cpp` passes.  The call stays at the same point, between the last
   check and the end of the replay region, so no state changes lifetime.
 - What the C++ and the Rust front end asked of code generation through the AST
   builder (emit, the prebuilt functions, close) is `codegen/built-unit.cpp`, once

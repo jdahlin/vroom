@@ -244,7 +244,7 @@ source has instead of those that ten have (495 shared for 513).
 |---|---|
 | `src/bin/vbuild/` | the server and the jobs, the choice, the rules; about 2,500 lines |
 | `src/frontend/pp/translation-unit.cpp` | the record and replay of macros and includes, 900 |
-| `src/frontend/cplusplus/`, `src/driver/` | the stop, and the calls that tell a fact, 2,100 |
+| `src/frontend/cplusplus/`, `src/vroom/` | the stop, and the calls that tell a fact, 2,100 |
 
 The front end's part is larger than was wanted.  What is in it has to be: the replay needs the
 preprocessor's tables, and only the analysis knows what it looked up.

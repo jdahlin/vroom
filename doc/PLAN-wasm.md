@@ -325,7 +325,7 @@ out and a `throw` calls the library, as with clang.
 - 2026-12-27: plan written.  clang 23.1.8, wasm-ld and compiler-rt for both
   widths installed on the development machine; the tree builds and nothing
   of wasm exists in it beyond the "unsupported target" errors
-  (`driver/cmdline.cpp:524`, `bin/vasm/vasm.cpp:212`).  No step started.
+  (`command/target-triple.cpp`, `bin/vasm/vasm.cpp:212`).  No step started.
 - 2026-12-27, **W3: done except for vlink** (it links with `--linker
   wasm-ld` until W2's `-m wasm32|wasm64`).
   - **Runtime decided: emscripten's standalone mode covers both widths**;
@@ -504,7 +504,7 @@ out and a `throw` calls the library, as with clang.
   test build.  `Python/emscripten_syscalls.c` was compiled by clang: it needs
   `__externref_t`, which `v++` has not.  FFmpeg with threads and `-msimd128`:
   2,320 of FATE's 3,059 tests started and none failed, then stopped.  `v++`
-  links a module itself (`driver/link-wasm.cpp`), and has `-mgc`'s
+  links a module itself (`vroom/toolchain-wasm.cpp`), and has `-mgc`'s
   `__builtin_wasm_test_function_pointer_signature` in C, not in C++.
   Left then: the two ports, `__externref_t`, `vlink -shared` (loadable modules).
 - 2026-12-27, **W15: Skia for wasm32.**  `packages/ports/skia` takes the

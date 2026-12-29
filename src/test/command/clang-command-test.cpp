@@ -369,6 +369,10 @@ void not_implemented()
           Words{"-c", "a.cc", "-finput-charset=utf-8", "-fno-strict-enums"},
           Words{"-c", "a.cc", "-finput-charset=UTF-8", "-fstrict-enums"},
           Words{"-c", "a.c", "-fexcess-precision=standard"},
+          Words{"-c", "a.c", "-fintegrated-as", "-fno-crash-diagnostics",
+                "-fmessage-length=0", "-no-canonical-prefixes", "-Qn"},
+          Words{"-c", "a.c", "-mno-outline-atomics", "-faddrsig",
+                "-fsanitize-recover=all", "-momit-leaf-frame-pointer"},
           Words{"-c", "a.c", "-fexcess-precision=fast"},
           Words{"-c", "a.c", "-fsanitize=address,null", "-fno-sanitize=all"},
           Words{"-c", "a.cc", "-fsanitize=array-bounds", "-fsanitize-trap"}})

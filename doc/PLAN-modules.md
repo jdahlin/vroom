@@ -185,7 +185,7 @@ CMake goes from 3.25 to 3.28 at least, for `FILE_SET CXX_MODULES`.
 - MO5: done.  The real project is {fmt} 12.2.1 (`packages/ports/fmt-tests`): its module `fmt`, twenty of the library's
   headers in the global module fragment, by `FILE_SET CXX_MODULES`; its 22 test programs, `module-test` among them, pass,
   built by Ninja and by `vbuild`.  vcpkg's toolchain file names v++ as the scanner.  The scan is
-  `v++ -format=p1689 -- COMPILER ARGUMENTS` (`driver/module-scan.cpp`): the same bytes as
+  `v++ -format=p1689 -- COMPILER ARGUMENTS` (`vroom/module-units.cpp`): the same bytes as
   `clang-scan-deps`'s on the test modules.  A CMake project with a `FILE_SET CXX_MODULES`
   builds with v++ alone, by Ninja and by `vbuild` (`dyndep`): clean, after an edit of an
   implementation and of an interface, with an interface that does not compile, and after the
