@@ -7,8 +7,8 @@
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O1 -O2
- * NO-MATCH: total: \timulq\t[^\n]*\n\taddsd
- * MATCH: total: \tleaq\t\(%r[a-z0-9]+,%rdx,1\), %r[a-z0-9]+\n[^\n]*\n\taddsd
+ * NO-MATCH: total: \timulq\t.*\n(#.*\n)*\taddsd
+ * MATCH: total: \tleaq\t\(%r\w+,%rdx,1\), .*\n(.*:\n)?(#.*\n)*\taddsd
  */
 extern "C" double total(const double *p, int n, int stride, int k)
 {
