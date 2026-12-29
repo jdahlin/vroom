@@ -314,6 +314,9 @@ const char *object_unsupported(const char *path)
             const char *n = names + sh[i].sh_name;
             if (sh[i].sh_flags & SHF_TLS)
                 reason = "thread-local storage";
+            /* (the sections the link makes are not to be seen yet) */
+            if (!strcmp(n, ".vroom.unit"))
+                reason = "an object of -flto";
             if (!strncmp(n, ".ctors", 6) || !strncmp(n, ".dtors", 6))
                 reason = "constructor priorities (.ctors)";
         }

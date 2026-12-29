@@ -244,8 +244,8 @@ VPRIV void link_command_make(const Job *job, const Environment *env,
     }
 }
 
-/* the words but the source's name, where headers are, macros and warnings: two units may differ in those and still
-   take each other's functions */
+/* the words but the source's name, where headers are, macros, warnings and the language's edition: two units may differ
+   in those, and one be C and the other C++, and still take each other's functions */
 VPRIV uint64_t link_options_hash(const Job *job)
 {
     uint64_t hash = common::fnv1a_seed;
@@ -264,7 +264,8 @@ VPRIV uint64_t link_options_hash(const Job *job)
                 i += word == option;
                 break;
             }
-        if (is_where || word.starts_with("-W") || link_is_source(word.data()))
+        if (is_where || word.starts_with("-W") || word.starts_with("-std=") ||
+            link_is_source(word.data()))
             continue;
         hash = common::hash_fnv1a(word.data(), word.size() + 1, hash);
     }

@@ -569,6 +569,11 @@ VPRIV void virbuild_retrec(CodegenContext *e, int raddr, const WalkArgument *r,
         else if (r->size == 64)
             ty = vir::Type::I64x8;
         uint32_t v = virbuild_vector_load(e, ty, 8, raddr, 0);
+        /* (a copy inlined gives its caller's operation the operand in memory) */
+        vir::Insn &load = e->vir_builder->f.insns[v];
+        if (e->copied_vector && load.op == vir::Op::Load)
+            load.flags = static_cast<uint16_t>(virbuild_memory_flags_make(
+                8, std::max(8U, e->copied_from_align), false));
         virbuild_variable_write(e,
                                 static_cast<uint32_t>(VIRBUILD_RESULT_VARIABLE),
                                 e->vir_builder->current_block, v);

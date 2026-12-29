@@ -319,7 +319,7 @@ template <class Stream> struct UnitRecords {
                c->t_valist, c->eh_resume_sym, c->eh_end_catch_sym,
                c->eh_begin_catch_sym, c->eh_terminate_sym,
                c->eh_personality_sym, c->may_alias_count,
-               c->floating_environment);
+               c->floating_environment, c->from_ast_builder, c->has_no_bodies);
         personality();
         bindings();
         psabi_sites();

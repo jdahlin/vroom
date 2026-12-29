@@ -280,7 +280,7 @@ VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
     }
     if (w->dump_after_all && dumps)
         codegen::virbuild_dump_slots_unnumber(e);
-    if (!measures)
+    if (!measures && !e->saves_functions)
         virbuild_data_place(e);
     return true;
 }

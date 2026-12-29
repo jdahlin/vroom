@@ -641,7 +641,7 @@ static void debug_base_type_write(DebugWriter *w, cc::AstQualifiedType t)
     if (y->kind == cc::AstTypeChar && w->c->o->target == pp::PpLinuxAarch64)
         encoding = dwarf::DW_ATE_unsigned_char;
     const char *name = base[y->kind].name;
-    if (y->kind == cc::AstTypeBool && w->c->describe_location)
+    if (y->kind == cc::AstTypeBool && w->c->from_ast_builder)
         name = "bool"; /* C++'s */
     debug_die_text(&d, dwarf::DW_AT_name, name, strlen(name));
     debug_die_number(&d, dwarf::DW_AT_encoding, dwarf::DW_FORM_udata,
@@ -1589,7 +1589,7 @@ static void debug_abstract_instance_write(DebugWriter *w, uint32_t function)
     const Attrs *a = codegen_symbol_attributes(c, function);
     DebugDie d = debug_die_new(dwarf::DW_TAG_subprogram, false);
 
-    if (!c->describe_location) {
+    if (!c->from_ast_builder) {
         debug_die_identifier(&d, y.name_id);
     } else {
         if (a->debug_name)
@@ -1751,7 +1751,7 @@ static void debug_subprogram_write(DebugWriter *w, uint32_t function,
     cc::Unit *c = w->c;
     SymbolInfo y = SymbolInfo::of(c, function, false);
     const Attrs *a = codegen_symbol_attributes(c, function);
-    bool other = c->describe_location != nullptr;
+    bool other = c->from_ast_builder;
     uint32_t parameters = 0;
 
     parameters = y.parameter_count(c);
@@ -1949,7 +1949,7 @@ VPRIV void codegen_debug_compile_unit_append(
        DW_AT_low_pc, then DW_AT_high_pc or DW_AT_ranges */
     int language = dwarf::DW_LANG_C11;
 
-    if (c->describe_location)
+    if (c->from_ast_builder)
         language = dwarf::DW_LANG_C_plus_plus_14;
     common::buffer_format_append(
         tail, "\t.byte\t1\n\t.asciz\t\"vcc\"\n\t.%s\t%d\n\t.asciz\t", half,

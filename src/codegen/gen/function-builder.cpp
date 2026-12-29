@@ -2343,6 +2343,8 @@ template <class Stream> void PrebuiltFunctions::records(Stream &stream)
     stream.elements(events);
     stream.elements(signatures);
     stream.elements(signature_starts);
+    stream.elements(debug_words);
+    stream.elements(debug_starts);
 }
 
 void PrebuiltFunctions::write(common::RecordWriter &stream)
@@ -2446,6 +2448,18 @@ void PrebuiltFunctions::prune(const common::vector<uint8_t> &kept)
     vir::unit_functions_keep(&unit, kept_functions);
     prune_entries(&labels, 3, kept);
     prune_entries(&events, 2, kept);
+    for (uint32_t s = 0; s < debug_starts.size(); s++)
+        if (!kept[s])
+            debug_starts[s] = 0;
+}
+
+void PrebuiltFunctions::debug_state_set(uint32_t s,
+                                        const common::vector<uint32_t> &words)
+{
+    if (debug_starts.size() <= s)
+        debug_starts.resize(s + 1);
+    debug_starts[s] = debug_words.size() + 1;
+    debug_words.append_range(words);
 }
 
 void PrebuiltFunctions::locations_append(common::vector<uint32_t> *out) const
@@ -2483,7 +2497,8 @@ void PrebuiltFunctions::add(uint32_t s, const vir::Function *f,
         stack_objects.push_back(0);
     stack_objects[s] = static_cast<uint8_t>(
         (stack_objects[s] & 4U) | static_cast<unsigned>(named.stack_object) |
-        static_cast<unsigned>(named.unprotected) << 1);
+        static_cast<unsigned>(named.unprotected) << 1 |
+        static_cast<unsigned>(named.stays) << 3);
     vir::function_save(&unit, f, s);
     by_symbol[s] = unit.functions.size();
     returns_twice.push_back(0);

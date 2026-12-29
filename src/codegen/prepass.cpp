@@ -370,7 +370,8 @@ static void codegen_prepass_assignment_note(CodegenPrepassState *state,
  * Every node counts, unevaluated ones and those of functions never emitted too,
  * so a count only errs high (no inlining).
  */
-VPRIV uint8_t *codegen_function_once_flags(cc::Unit *c)
+VPRIV uint8_t *
+codegen_function_once_flags(cc::Unit *c, const common::vector<uint8_t> *in_data)
 {
     auto *r = static_cast<uint8_t *>(
         calloc(static_cast<size_t>(codegen_symbol_count(c)) + 64,
@@ -378,7 +379,15 @@ VPRIV uint8_t *codegen_function_once_flags(cc::Unit *c)
 
     if (!r)
         return nullptr;
-    for (uint32_t n = 1; n < c->nnode; n++) {
+    /* (C's functions, saved as VIR: that is what is copied) */
+    uint32_t nodes = c->nnode;
+    if (in_data) {
+        nodes = 0;
+        for (uint32_t s = 0; s < codegen_symbol_count(c); s++)
+            if ((*in_data)[s])
+                r[s] = 3;
+    }
+    for (uint32_t n = 1; n < nodes; n++) {
         const cc::Node *x = &c->nodes[n];
         uint32_t s = 0;
 
@@ -699,8 +708,11 @@ static void codegen_inline_search(CodegenUnit *unit, cc::Unit *c, uint32_t r)
                                     unit, c, t, edge.call));
                     }
                 }
-                if (take)
+                if (take) {
                     z = std::min(z + codegen_copy_size(unit, c, t), 65535u);
+                    unit->function_flags[s] |=
+                        unit->function_flags[t] & CodegenNodeNeedsSource;
+                }
             }
             if (z > 65535) {
                 unit->inline_sizes[s] = 65535;
@@ -732,6 +744,24 @@ VPRIV uint32_t codegen_inline_size(CodegenUnit *unit, cc::Unit *c, uint32_t s)
 {
     codegen_inline_sizes_ensure(unit, c, s);
     return unit->inline_sizes[s];
+}
+
+VPRIV bool codegen_function_stays(CodegenUnit *unit, cc::Unit *c, uint32_t s)
+{
+    if (c->syms[s].flags & cc::AstSymbolFlagAlwaysInline)
+        return false;
+    return codegen_math_function(unit, c, s) ||
+           (unit->symbol_flags[s] & CodegenSymbolNoInline) ||
+           (unit->function_flags[s] & CodegenNodeLabelAddress) ||
+           (codegen_body_flags(c, s) & cc::AstBodyFlagFenvAccess) ||
+           codegen::inline_frame_too_large(unit, c, s);
+}
+
+VPRIV bool codegen_inline_needs_source(CodegenUnit *unit, cc::Unit *c,
+                                       uint32_t s)
+{
+    codegen_inline_sizes_ensure(unit, c, s);
+    return unit->function_flags[s] & CodegenNodeNeedsSource;
 }
 
 VPRIV uint32_t codegen_recursion_group(CodegenUnit *unit, cc::Unit *c,
@@ -1095,7 +1125,9 @@ static int codegen_prepass_node_walk(CodegenPrepassState *state, uint32_t n)
                 state->unit->once[state->fn] |= 2;
         }
         if (callee && codegen_symbol_attributes(c, callee)->error_fn)
-            state->unit->symbol_flags[state->fn] |= CodegenSymbolMustFold;
+            state->unit->symbol_flags[state->fn] |= CodegenSymbolMustFold,
+                state->unit->function_flags[state->fn] |=
+                CodegenNodeNeedsSource;
         if (callee)
             codegen_prepass_call_edge(state, callee, n);
         lab = codegen_prepass_node_walk(state, x->a);
@@ -1106,6 +1138,11 @@ static int codegen_prepass_node_walk(CodegenPrepassState *state, uint32_t n)
             (x->aux == cc::CcBuiltinAlloca ||
              x->aux == cc::CcBuiltinAllocaUninitialized))
             state->unit->function_flags[state->fn] |= CodegenNodeHasAlloca;
+        if (x->op == cc::AstNodeBuiltin &&
+            (x->aux == cc::CcBuiltinConstantP ||
+             x->aux == cc::CcBuiltinObjectSize ||
+             x->aux == cc::CcBuiltinDynamicObjectSize))
+            state->unit->function_flags[state->fn] |= CodegenNodeNeedsSource;
         if (x->op == cc::AstNodeBuiltin && x->aux == cc::CcBuiltinSetjmp)
             state->unit->function_flags[state->fn] |=
                 CodegenNodeCallsSetjmp | CodegenNodeBuiltinSetjmp;
@@ -1303,6 +1340,14 @@ static int codegen_prepass_node_walk(CodegenPrepassState *state, uint32_t n)
                      codegen_symbol_is_local_variable(c, N(a->ops[i].expr)->a))
                 state->unit->local_needs_memory[N(a->ops[i].expr)->a] =
                     1; /* may become a memory operand */
+            /* (an immediate, or what may be one) */
+            cc::Value immediate{};
+            if (i >= a->nout &&
+                strpbrk(c->strs[a->ops[i].constraint - 1].s,
+                        "insIJKLMNOPSZe") &&
+                !cc::eval(c, a->ops[i].expr, &immediate))
+                state->unit->function_flags[state->fn] |=
+                    CodegenNodeNeedsSource;
             lab |= codegen_prepass_node_walk(state, a->ops[i].expr);
         }
         for (auto entry : a->labels_range())

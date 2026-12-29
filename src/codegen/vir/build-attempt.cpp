@@ -29,6 +29,7 @@
 #include "vir/inline.h"
 #include "builder.h"
 #include "pass-table.h"
+#include "debug-saved.h"
 #include "lowering-driver.h"
 #include "port/performance-counters.h"
 #include "common/span.h"
@@ -264,7 +265,10 @@ static const vir::Function *virbuild_inline_callee(void *context, uint32_t s,
     if (codegen_is_noinline(e->unit, y.flags) ||
         (!always && !declared && (y.flags & cc::AstSymbolFlagWeak)))
         return nullptr;
-    if (y.attributes->alias)
+    if (y.attributes->alias || c->prebuilt_functions->stays(s))
+        return nullptr;
+    const common::vector<uint8_t> *circles = e->unit->circles;
+    if (!always && circles && s < circles->size() && (*circles)[s])
         return nullptr;
     /* an always_inline function is in all its callers, and what it calls is asked about there, where it is known how
        often that is: as LLVM, which inlines all of those first.  V8's Visit has one for each kind of object */
@@ -369,7 +373,7 @@ static void virbuild_clause_references_note(CodegenContext *e,
 static bool virbuild_walk_allowed(CodegenContext *e, uint32_t s)
 {
     cc::Unit *c = e->compile_context;
-    if (!c->from_ast_builder)
+    if (!c->from_ast_builder && !c->has_no_bodies)
         return true;
     if (virbuild_mode_get(e->unit->options) & VirbuildModeReport) {
         std::array<char, 128> name;
@@ -378,6 +382,8 @@ static bool virbuild_walk_allowed(CodegenContext *e, uint32_t s)
     }
     virbuild_context_get(e);
     e->vir_failure_reason = "a C++ function of the C lowering";
+    if (c->has_no_bodies)
+        e->vir_failure_reason = "a function that its object has no VIR of";
     return false;
 }
 
@@ -407,7 +413,8 @@ static bool virbuild_prebuilt_load(CodegenContext *e, uint32_t s)
     e->has_calls = false;
     e->current_location = SymbolInfo::of(c, s, false).location;
     e->debug_rows.clear();
-    codegen::debug_prebuilt_locals(e, s);
+    if (!debug_function_load(e, s))
+        codegen::debug_prebuilt_locals(e, s);
     /* (location 0: the function's own, the prologue's) */
     for (auto &l :
          common::vspan(context->f.locations, context->f.location_count))
@@ -459,6 +466,9 @@ static bool virbuild_calls_inline(CodegenContext *e, uint32_t s, uint32_t *made)
                                 .caller_max = INLINE_CALLER_MAX,
                                 .caller_always_max = INLINE_CALLER_ALWAYS_MAX,
                                 .rounds = INLINE_ROUNDS};
+        DebugCopy copy(e);
+        if (e->unit->debug_inline_trees)
+            host.locations = &copy;
         uint32_t inlined = vir::inline_calls(&context->f, host);
         if (vir::is_failed()) {
             e->vir_failure_reason = VIRBUILD_FAILURE(build_failed);
@@ -548,12 +558,53 @@ static void virbuild_function_reduce(CodegenContext *e, uint32_t s)
     }
     vir::slot_places_pack(&e->vir_builder->f);
     c->prebuilt_functions->reduced_set(s, &e->vir_builder->f, cost);
+    debug_function_save(e, s);
     /* (the objects of what was inlined are its own now: -fstack-protector) */
     if (e->unit->options->sprot && e->walk_state->stack_pointer_needed)
         c->prebuilt_functions->stack_object_note(s);
 }
 
-VPRIV void virbuild_functions_reduce(CodegenContext *e)
+/* whether a call of C's function s may be inlined at all, whatever the site: else it is optimized once, when it is
+   compiled.  (Optimized, one far above the limits does not come below them) */
+static bool virbuild_may_be_copied(const CodegenContext *e, uint32_t s)
+{
+    const cc::Unit *c = e->compile_context;
+    const gen::PrebuiltFunctions &functions = *c->prebuilt_functions;
+    const SymbolInfo y = SymbolInfo::of(c, s, false);
+    if (y.flags & cc::AstSymbolFlagAlwaysInline)
+        return true;
+    const common::vector<uint8_t> *circles = e->unit->circles;
+    if (codegen_is_noinline(e->unit, y.flags) || functions.stays(s) ||
+        (circles && s < circles->size() && (*circles)[s]) ||
+        (!virbuild_inline_declared(y) && (y.flags & cc::AstSymbolFlagWeak)))
+        return false;
+    const bool once = e->unit->once && (e->unit->once[s] & 1) &&
+                      y.storage == cc::AstStorageStatic;
+    uint32_t most = INLINE_COST_MEASURED_MAX;
+    if (once)
+        most = 2 * INLINE_COST_ONCE_MAX;
+    return functions.inline_cost(s) <= most;
+}
+
+/* by symbol, whether a function of the unit names it, and may have a copy of it */
+static void virbuild_copied_find(const CodegenContext *e,
+                                 common::vector<uint8_t> *copied)
+{
+    const gen::PrebuiltFunctions &functions =
+        *e->compile_context->prebuilt_functions;
+    copied->resize(functions.symbol_span());
+    for (uint32_t s = 0; s < functions.symbol_span(); s++) {
+        const vir::Function *f = functions.find(s);
+        for (uint32_t k = 1; f && k < f->constant_count; k++) {
+            const vir::Insn &in = f->insns[k];
+            if (in.op == vir::Op::Symaddr && in.a < copied->size() &&
+                in.a != s && functions.find(in.a) && !(*copied)[in.a])
+                (*copied)[in.a] = virbuild_may_be_copied(e, in.a);
+        }
+    }
+}
+
+VPRIV void virbuild_functions_reduce(CodegenContext *e, bool all)
 {
     const codegen::gen::PrebuiltFunctions &functions =
         *e->compile_context->prebuilt_functions;
@@ -568,6 +619,9 @@ VPRIV void virbuild_functions_reduce(CodegenContext *e)
     common::AutoFree seen = static_cast<uint8_t *>(calloc(size_t{span} + 1, 1));
     if (!way || !seen)
         common::out_of_memory();
+    common::Owned<common::vector<uint8_t>> copied;
+    if (!all)
+        virbuild_copied_find(e, &copied);
     e->vir_try = e->measures_inline_cost = e->reduces_functions = true;
     for (uint32_t root = 0; root < span; root++) {
         uint32_t depth = 0;
@@ -592,7 +646,8 @@ VPRIV void virbuild_functions_reduce(CodegenContext *e)
             }
             /* (once: a unit is emitted in several rounds) */
             e->vir_failure_reason = nullptr;
-            if (functions.optimized_cost(at.symbol) == UINT32_MAX)
+            if ((all || copied[at.symbol]) &&
+                functions.optimized_cost(at.symbol) == UINT32_MAX)
                 virbuild_function_reduce(e, at.symbol);
             depth--;
         }
@@ -652,8 +707,53 @@ VPRIV bool virbuild_pass_inline_found(CodegenContext *e)
     return made != 0;
 }
 
+/* the function the walker left: canonical, what a copy is made of, and what the state says of it that VIR does not */
+static void virbuild_walked_keep(CodegenContext *e, uint32_t s)
+{
+    cc::Unit *c = e->compile_context;
+    VirbuildContext *context = e->vir_builder;
+    const WalkState *state = e->walk_state;
+    auto *functions = codegen_prebuilt_functions(c, context->f.target);
+    gen::NamedBlocks named;
+    for (const auto &label : context->indirect_targets)
+        named.references.push_back(label.reference);
+    named.dispatches = context->indirect_dispatch != VIRBUILD_BLOCK_NONE;
+    named.stack_object = state->stack_pointer_needed;
+    named.unprotected = codegen_function_is_naked(c, s);
+    named.stays = codegen_function_stays(e->unit, c, s);
+    vir::slot_places_share(&context->f);
+    functions->add(s, &context->f, named);
+    debug_function_save(e, s);
+    if (SymbolInfo::of(c, s, false).flags & cc::AstSymbolFlagAlwaysInline)
+        functions->always_inline_note();
+}
+
+VPRIV bool virbuild_function_save(CodegenContext *e, uint32_t s)
+{
+    const int untag_depth = e->volatile_untag_depth;
+
+    e->vir_try = e->saves_functions = true;
+    e->vir_failure_reason = nullptr;
+    virbuild_eh_function_begin(e);
+    virbuild_walk_function_emit(e, s);
+    const bool built =
+        !e->vir_failure_reason && !vir::is_failed() && !e->unit->errors;
+    if (built)
+        virbuild_walked_keep(e, s);
+    e->volatile_untag_depth = untag_depth;
+    e->copy_reads_volatile = false;
+    e->copy_writes_volatile = false;
+    e->vir_failure_reason = nullptr;
+    e->vir_try = e->saves_functions = false;
+    return built;
+}
+
 static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
 {
+    /* (C's function that failed is walked again, with most of its locals in their slots) */
+    if (e->vir_local_variable_max && !e->compile_context->from_ast_builder &&
+        !e->compile_context->has_no_bodies)
+        return false;
     if (!virbuild_prebuilt_load(e, s))
         return false;
     uint32_t made = 0;
@@ -661,7 +761,8 @@ static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
         return true;
     VirbuildContext *context = e->vir_builder;
     WalkState *state = e->walk_state;
-    if (state->canary && virbuild_address_taken(&context->f))
+    if (state->canary && e->compile_context->from_ast_builder &&
+        virbuild_address_taken(&context->f))
         state->stack_pointer_needed = true;
     virbuild_references_note(e);
     if (virbuild_mode_get(e->unit->options) & VirbuildModeReport) {

@@ -1971,7 +1971,13 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
                 Target::op_tfree(e, r);
                 r = rt;
             }
+            /* (r is v's own address still where v knows what it is aligned to) */
+            if (codegen_type_is_vector(c, state->return_type) &&
+                state->cleanups.empty() && !is_volatile)
+                codegen_copied_vector_set(e, state->return_type, v.align_log2,
+                                          16);
             Target::op_retrec(e, r, &state->return_record, state->return_label);
+            e->copied_vector = 0;
         } else if (x->a && KIND(c, state->return_type) != cc::AstTypeVoid) {
             CodegenValue v = walk_value_emit_t<Target>(e, x->a);
 
@@ -2172,6 +2178,13 @@ bool walk_call_can_inline_t(CodegenContext *e, uint32_t s, uint32_t call)
         uint32_t lim = WALK_INLINE_NODE_MAX;
 
         if (!e->unit->options->opt)
+            return false;
+        /* (the others are inlined on VIR.  A function that needs its source may ask of what a call of it returns:
+           __builtin_constant_p(f(1))) */
+        if (e->saves_functions && !wide &&
+            !codegen_inline_needs_source(e->unit, c, s) &&
+            !codegen_inline_needs_source(e->unit, c,
+                                         e->walk_state->function_symbol))
             return false;
         if (codegen_is_noinline(e->unit, y->flags))
             return false;

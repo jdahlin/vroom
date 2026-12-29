@@ -224,7 +224,8 @@ bool LinkExports::Collector::is_offered(uint32_t s) const
         a.alias || a.x86_target || a.section || a.noinline || a.interrupt ||
         a.preserve != AstPreserve{} || codegen_function_is_naked(c, s) ||
         (f->flags & vir::VirFunctionFlagVariadic) ||
-        c->prebuilt_functions->label_count(s))
+        c->prebuilt_functions->label_count(s) ||
+        c->prebuilt_functions->stays(s))
         return false;
     return (y.flags & cc::AstSymbolFlagAlwaysInline) ||
            c->prebuilt_functions->optimized_cost(s) <= EXPORT_COST_MAX;

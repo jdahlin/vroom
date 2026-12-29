@@ -31,6 +31,7 @@
 #include "common/literal.h"
 #include "codegen-internal.h"
 #include "codegen/gen.h"
+#include "codegen/link-unit.h"
 #include "common/buffer.h"
 #include "common/scoped-cleanup.h"
 #include "port/buffer-regions.h"
@@ -367,6 +368,18 @@ struct CodegenMeasureSlot {
     CodegenMeasures *measures;
     CodegenContext *context;
 };
+
+struct CodegenSaves {
+    CodegenContext *context = nullptr;
+    common::vector<uint8_t> *in_data = nullptr;
+    bool all = false;
+};
+
+static void codegen_saves_run(void *arg)
+{
+    auto *saves = static_cast<CodegenSaves *>(arg);
+    saves->all = codegen_functions_save(saves->context, saves->in_data);
+}
 
 static void codegen_measures_run(void *arg)
 {
@@ -959,12 +972,34 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
 	 * a function nests as deep, and compiles the same, on any of them; their
 	 * thread-local scratch (optimizer, VIR) lives as long as they do instead of
 	 * being leaked by a thread per round. */
+    /* C's functions, which its front end left as the AST: built once, and inlined as C++'s and Rust's are */
+    common::Owned<common::vector<uint8_t>> in_data;
+    bool all_saved = false;
+    if (!c->from_ast_builder && o->opt >= 1 && o->optimize.inlining) {
+        codegen::CodegenSaves saves = {.context = &ctx[0], .in_data = &in_data};
+        codegen_slot_run(&unit, codegen_saves_run, &saves);
+        all_saved = saves.all;
+        c->has_all_functions = all_saved;
+        if (c->prebuilt_functions)
+            c->prebuilt_functions->reduce_note();
+        free(unit.once);
+        unit.once =
+            codegen_function_once_flags(c, all_saved ? &in_data : nullptr);
+    }
+    common::Owned<common::vector<uint8_t>> circles;
+    if (c->prebuilt_functions && o->opt >= 1 && o->optimize.inlining) {
+        virbuild_circles_find(c, &circles);
+        unit.circles = &circles;
+    }
     if (c->prebuilt_functions && c->prebuilt_functions->reduces() &&
         o->opt >= 1 && o->optimize.inlining) {
-        codegen::virbuild_functions_reduce(&ctx[0]);
+        /* (C++'s small functions gain from the passes a second time) */
+        codegen::virbuild_functions_reduce(&ctx[0],
+                                           only_reduces || c->from_ast_builder);
         /* (a function called once may be called from the copies of its caller) */
         free(unit.once);
-        unit.once = codegen_function_once_flags(c);
+        unit.once =
+            codegen_function_once_flags(c, all_saved ? &in_data : nullptr);
         /* (and a static that only what is dead now wrote is a constant) */
         if (unit.unwritten_statics && !only_reduces) {
             common::Owned<common::vector<uint8_t>> reached;
@@ -1375,6 +1410,12 @@ int codegen_unit_emit(cc::Unit *c, const cc::Options *o)
 {
     if (!codegen_target_supports_sve(c) || !codegen_target_supports_bitint(c))
         return 1;
+    /* (C's, whose front end comes here; where a function cannot be saved the object has the unit's code) */
+    if (o->link_command && o->opt >= 1 && o->optimize.inlining) {
+        const int link_errors = codegen_unit_reduce(c);
+        if (link_errors || c->has_all_functions)
+            return link_errors ? link_errors : link_unit_write(c);
+    }
     int psabi_errors = codegen_psabi_warn(c);
 
     if (psabi_errors)
@@ -1413,6 +1454,11 @@ int codegen_unit_emit(cc::Unit *c, const cc::Options *o)
     }
     codegen_keep_free(keep.data());
     codegen_keep_free(&keep[1]);
+    /* (C's, made here; another front end's are its unit's: codegen_built_unit_close) */
+    if (!c->from_ast_builder) {
+        gen::PrebuiltFunctions::destroy(c->prebuilt_functions);
+        c->prebuilt_functions = nullptr;
+    }
     port::job_region_release(mfr, codegen_symbol_count(c) + 64);
     port::job_region_pool_give(&mfpool, mfr);
     port::emit_nanoseconds +=
@@ -1424,8 +1470,10 @@ int codegen_unit_emit(cc::Unit *c, const cc::Options *o)
 VPRIV int codegen_unit_reduce(cc::Unit *c)
 {
     const cc::Options *o = c->o;
-    if (!c->prebuilt_functions || !c->prebuilt_functions->reduces() ||
-        o->opt < 1 || !o->optimize.inlining)
+    const bool is_reduced =
+        c->prebuilt_functions && c->prebuilt_functions->reduces();
+    if ((c->from_ast_builder && !is_reduced) || o->opt < 1 ||
+        !o->optimize.inlining)
         return 0;
     common::Owned<common::vector<uint8_t>> marked;
     marked.resize(codegen_symbol_count(c) + 64);

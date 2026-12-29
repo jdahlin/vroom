@@ -860,12 +860,6 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   `always_inline`) when the direct builder inlined only such calls; the VIR
   inliner now inlines small plain `static inline` ones.  Validate: the test
   passes with those attributes removed.
-- [ ] **The VIR inliner ignores recursion groups**
-  (`virbuild_inline_callee` rejects only the caller itself), against
-  `doc/PLAN-vir-inline.md`'s "no inlining within a group"; a prebuilt
-  function has no AST body for `codegen_recursion_group`, so the groups come
-  from the saved VIR.  Validate: two small mutually recursive functions keep
-  their calls to each other (`src/test/vir-shape`).
 - [ ] **-fno-inline does not stop the VIR inliner** (clang's option).
   Validate: `src/test/vir-shape/inline-direct.cpp`'s calls stay with it.
 - [ ] **C++: a cast between variably modified pointer types skips the bounds
@@ -1479,7 +1473,7 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   *Validate:* T11: an autoconf project (e.g. GNU hello) configures and builds
   with `CC=v++`, tests pass, on aarch64 Linux and macOS.
 - [ ] **Options accepted and ignored** [P] (`driver/cmdline.cpp`): those of clang's that change the result
-  (`-fsanitize=*`, `-flto`, `-ftrapv`, `-coverage`, `-fopenmp`, ...) are warned about
+  (`-fsanitize=*`, `-flto` for Mach-O, COFF and WebAssembly, `-ftrapv`, `-coverage`, `-fopenmp`, ...) are warned about
   (`driver/unimplemented-options.cpp`); `-mcmodel=large`, `-mretpoline`, `-fsanitize-coverage=`,
   `-fsplit-stack` and `-falign-functions=` are still silent (an unknown `-f` is an error and an unknown `-W` a
   warning, as clang's: `driver/clang-options.h`).  Every option is implemented, ignored with a written reason, or an

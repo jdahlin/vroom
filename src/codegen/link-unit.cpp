@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "codegen-internal.h"
+#include "vir/builder.h"
 #include "codegen/emit.h"
 #include "codegen/gen.h"
 #include "common/hash.h"
@@ -28,7 +29,7 @@ namespace
 {
 
 constexpr uint32_t MAGIC = 0x4c55524fU; /* "ORUL" */
-constexpr uint32_t FORMAT = 2;
+constexpr uint32_t FORMAT = 3;
 
 struct Header {
     uint32_t magic, format;
@@ -81,7 +82,22 @@ void locations_collect(const cc::Unit *c, common::vector<uint32_t> *out)
         out->push_back(c->nodes[i].loc);
     if (c->prebuilt_functions)
         c->prebuilt_functions->locations_append(out);
+    debug_saved_locations_append(c, out);
     std::sort(out->begin(), out->end(), is_before);
+}
+
+/* C's locations are the preprocessor's */
+bool location_describe(const cc::Unit *c, uint32_t location, const char **name,
+                       uint32_t *length, uint32_t *line, uint32_t *column)
+{
+    if (!c->describe_location)
+        return pp::location_describe(c->p, location, name, length, line,
+                                     column);
+    if (!c->describe_location(c->describe_location_context, location, name,
+                              line, column))
+        return false;
+    *length = static_cast<uint32_t>(strlen(*name));
+    return true;
 }
 
 /* each location's file, line and column; the files' names behind them */
@@ -89,23 +105,25 @@ void places_write(const cc::Unit *c, common::Buffer *out)
 {
     common::vector<uint32_t> locations{};
     common::vector<LinkUnitPlace> table{};
-    common::vector<const char *> files{};
-    if (c->describe_location)
+    common::vector<std::string_view> files{};
+    if (c->describe_location || c->o->debug)
         locations_collect(c, &locations);
     uint32_t last = 0;
     for (uint32_t location : locations) {
         const char *name = nullptr;
-        uint32_t line = 0, column = 0;
+        uint32_t length = 0, line = 0, column = 0;
         if (location == last ||
-            !c->describe_location(c->describe_location_context, location, &name,
-                                  &line, &column))
+            (location & CODEGEN_DEBUG_INLINE_LOCATION) ==
+                CODEGEN_DEBUG_INLINE_LOCATION ||
+            !location_describe(c, location, &name, &length, &line, &column))
             continue;
         last = location;
         uint32_t file = 0;
-        while (file < files.size() && strcmp(files[file], name) != 0)
+        while (file < files.size() &&
+               files[file] != std::string_view{name, length})
             file++;
         if (file == files.size())
-            files.push_back(name);
+            files.push_back({name, length});
         table.push_back({.location = location,
                          .file = file,
                          .line = line,
@@ -115,8 +133,10 @@ void places_write(const cc::Unit *c, common::Buffer *out)
     stream.elements(table);
     uint32_t count = files.size();
     stream(count);
-    for (const char *name : files)
-        common::buffer_append(out, name, strlen(name) + 1);
+    for (std::string_view name : files) {
+        common::buffer_append(out, name.data(), name.size());
+        common::vtext_char_append(out, '\0');
+    }
     files.release();
     table.release();
     locations.release();
@@ -126,7 +146,9 @@ void places_write(const cc::Unit *c, common::Buffer *out)
 class LinkSymbols
 {
   public:
-    explicit LinkSymbols(cc::Unit *unit) : c(unit)
+    /* walker: C's functions are saved as VIR as they are found (codegen_functions_save) */
+    explicit LinkSymbols(cc::Unit *unit, CodegenContext *walker = nullptr)
+        : c(unit), saves(walker)
     {
         seen.resize(codegen_symbol_count(c) + 1);
     }
@@ -136,6 +158,9 @@ class LinkSymbols
         work.release();
     }
     void find();
+    /* what C's data names */
+    common::vector<uint8_t> *in_data = nullptr;
+    bool is_saved = true;
     void print(common::Buffer *out);
     const common::vector<uint8_t> &reached() const
     {
@@ -154,6 +179,7 @@ class LinkSymbols
   private:
     static constexpr uint8_t Referred = 1, Emitted = 2;
     cc::Unit *c;
+    CodegenContext *saves;
     common::vector<uint8_t> seen;
     common::vector<uint32_t> work;
 
@@ -204,7 +230,54 @@ class LinkSymbols
         }
     }
     void function(const vir::Function &f);
+    void initializer(uint32_t n);
 };
+
+/* what the initial value n of one of C's variables names */
+void LinkSymbols::initializer(uint32_t n)
+{
+    if (!n)
+        return;
+    const cc::Node &x = c->nodes[n];
+    switch (x.op) {
+    case cc::AstNodeVariable:
+        if (in_data && x.a < codegen_symbol_count(c))
+            (*in_data)[codegen_symbol_canonical(c, x.a)] = 1;
+        refer(x.a);
+        break;
+    case cc::AstNodeCompoundLiteral: /* (b: the object it makes) */
+        refer(x.b);
+        initializer(x.a);
+        break;
+    case cc::AstNodeInitializer:
+        for (uint32_t i = 0; i < x.c; i++)
+            if (x.aux == 1)
+                initializer(c->lists[x.b + 3 * i + 2]);
+            else
+                initializer(c->lists[x.b + i]);
+        break;
+    case cc::AstNodeConditional:
+        initializer(x.c);
+        [[fallthrough]];
+    case cc::AstNodeIndex:
+    case cc::AstNodeBinary:
+    case cc::AstNodeLogicalAnd:
+    case cc::AstNodeLogicalOr:
+    case cc::AstNodeComma:
+    case cc::AstNodeComplex:
+        initializer(x.b);
+        [[fallthrough]];
+    case cc::AstNodeMember:
+    case cc::AstNodeUnary:
+    case cc::AstNodeCast:
+    case cc::AstNodeAddress:
+    case cc::AstNodeDereference:
+        initializer(x.a);
+        break;
+    default:
+        break;
+    }
+}
 
 void LinkSymbols::function(const vir::Function &f)
 {
@@ -241,6 +314,13 @@ void LinkSymbols::find()
     while (!work.empty()) {
         const uint32_t s = work.back();
         work.pop_back();
+        const SymbolInfo y = SymbolInfo::of(c, s, false);
+        if (!c->from_ast_builder && y.kind == cc::AstSymbolVariable)
+            initializer(y.body);
+        if (saves && y.kind == cc::AstSymbolFunction && y.has_body &&
+            (y.flags & cc::AstSymbolFlagDefined) &&
+            !(c->prebuilt_functions && c->prebuilt_functions->find(s)))
+            is_saved = virbuild_function_save(saves, s) && is_saved;
         if (c->prebuilt_functions)
             if (const vir::Function *f = c->prebuilt_functions->find(s))
                 function(*f);
@@ -328,6 +408,16 @@ void LinkSymbols::print(common::Buffer *out)
 
 } // namespace
 
+VPRIV bool codegen_functions_save(CodegenContext *e,
+                                  common::vector<uint8_t> *in_data)
+{
+    LinkSymbols symbols(e->compile_context, e);
+    in_data->resize(codegen_symbol_count(e->compile_context) + 1);
+    symbols.in_data = in_data;
+    symbols.find();
+    return symbols.is_saved;
+}
+
 VPRIV void codegen_symbols_reached(cc::Unit *c, common::vector<uint8_t> *out)
 {
     LinkSymbols symbols(c);
@@ -338,7 +428,6 @@ VPRIV void codegen_symbols_reached(cc::Unit *c, common::vector<uint8_t> *out)
 
 int link_unit_emit(cc::Unit *c)
 {
-    const cc::Options *o = c->o;
     if (setjmp(c->bail))
         return c->errors + 1;
     if (c->errors)
@@ -348,6 +437,158 @@ int link_unit_emit(cc::Unit *c)
        then, and what was inlined everywhere is not kept */
     if (const int errors = codegen_unit_reduce(c))
         return errors;
+    return link_unit_write(c);
+}
+
+/* the syntax tree that the initial values of C's variables need */
+class InitialNodes
+{
+  public:
+    explicit InitialNodes(const cc::Unit *of) : c(of)
+    {
+        kept.resize(c->nnode);
+    }
+    void keep(uint32_t n)
+    {
+        if (!n || n >= c->nnode || kept[n])
+            return;
+        kept[n] = 1;
+        work.push_back(n);
+    }
+    void find()
+    {
+        while (!work.empty()) {
+            const cc::Node &x = c->nodes[work.back()];
+            work.pop_back();
+            children_keep(x);
+        }
+    }
+    bool has(uint32_t n) const
+    {
+        return kept[n] != 0;
+    }
+
+  private:
+    const cc::Unit *c;
+    common::Owned<common::vector<uint8_t>> kept;
+    common::Owned<common::vector<uint32_t>> work;
+
+    void list_keep(uint32_t first, uint64_t count)
+    {
+        const uint64_t end = std::min<uint64_t>(first + count, c->nlist);
+        for (uint64_t i = first; i < end; i++)
+            keep(c->lists[i]);
+    }
+    void children_keep(const cc::Node &x);
+};
+
+void InitialNodes::children_keep(const cc::Node &x)
+{
+    switch (x.op) {
+    case cc::AstNodeNumber:
+    case cc::AstNodeFloatNumber:
+    case cc::AstNodeBitintNumber:
+    case cc::AstNodeString:
+    case cc::
+        AstNodeVariable: /* (its own value, if it is asked for, is a root: LinkSymbols::initializer) */
+    case cc::AstNodeLabelAddress:
+    case cc::AstNodeZero:
+        break;
+    case cc::AstNodeMember:
+    case cc::AstNodeCast:
+    case cc::AstNodeUnary:
+    case cc::AstNodeAddress:
+    case cc::AstNodeDereference:
+    case cc::AstNodeCompoundLiteral:
+        keep(x.a);
+        break;
+    case cc::AstNodeConditional:
+        keep(x.c);
+        [[fallthrough]];
+    case cc::AstNodeIndex:
+    case cc::AstNodeBinary:
+    case cc::AstNodeLogicalAnd:
+    case cc::AstNodeLogicalOr:
+    case cc::AstNodeComma:
+    case cc::AstNodeComplex:
+        keep(x.a);
+        keep(x.b);
+        break;
+    case cc::AstNodeBuiltin:
+        list_keep(x.b, x.c);
+        break;
+    case cc::AstNodeInitializer:
+        if (x.aux != 1) {
+            list_keep(x.b, x.c);
+            break;
+        }
+        for (uint32_t i = 0; i < x.c; i++)
+            keep(c->lists[x.b + 3 * i + 2]);
+        break;
+    default: /* not seen in one: each field that may be a node is taken for one */
+        keep(x.a);
+        keep(x.b);
+        keep(x.c);
+        list_keep(x.b, x.c);
+        break;
+    }
+}
+
+/* the builtin calls whose code is made from the call itself (VIR_ASM_STENCIL) */
+static void stencils_keep(const cc::Unit *c, InitialNodes *needed)
+{
+    const gen::PrebuiltFunctions *functions = c->prebuilt_functions;
+    for (uint32_t s = 0; functions && s < functions->symbol_span(); s++) {
+        const vir::Function *f = functions->find(s);
+        for (uint32_t i = 0; f && i < f->insn_count; i++)
+            if (f->insns[i].op == vir::Op::Asm &&
+                (f->insns[i].a & VIR_ASM_STENCIL))
+                needed->keep(f->insns[i].a & ~VIR_ASM_STENCIL);
+    }
+}
+
+/* C's functions are in VIR: their bodies go, of which only the options are asked (codegen_body_flags) */
+static void bodies_drop(cc::Unit *c, const common::vector<uint8_t> &reached)
+{
+    InitialNodes needed(c);
+    for (uint32_t i = 0; i < c->ntlasm; i++)
+        needed.keep(c->tlasm[i]);
+    for (uint32_t s = 1; s < c->nsym; s++)
+        if (reached[s] && c->syms[s].kind == cc::AstSymbolVariable)
+            needed.keep(c->syms[s].body);
+    stencils_keep(c, &needed);
+    needed.find();
+    /* an asm's operands are in its instruction, but for their types */
+    for (uint32_t i = 0; i < c->nasm; i++)
+        for (uint32_t k = 0; k < c->asms[i].nout + c->asms[i].nin; k++) {
+            AstAsmOperand &operand = c->asms[i].ops[k];
+            if (operand.expr)
+                operand.type = c->nodes[operand.expr].ty;
+            operand.expr = 0;
+        }
+    common::Owned<common::vector<uint8_t>> bodies;
+    bodies.resize(c->nnode);
+    for (uint32_t s = 1; s < c->nsym; s++) {
+        const cc::Sym &y = c->syms[s];
+        if (y.kind == cc::AstSymbolFunction && y.body)
+            bodies[y.body] = 1;
+    }
+    /* (-g has the places of statements, and what an array's size is) */
+    for (uint32_t n = 1; n < c->nnode && !c->o->debug; n++) {
+        cc::Node &x = c->nodes[n];
+        if (needed.has(n))
+            continue;
+        if (bodies[n])
+            x.a = x.b = x.c = 0;
+        else
+            x = {};
+    }
+    c->has_no_bodies = true;
+}
+
+int link_unit_write(cc::Unit *c)
+{
+    const cc::Options *o = c->o;
     LinkSymbols symbols(c);
     symbols.find();
     symbols.prune_functions();
@@ -368,6 +609,8 @@ int link_unit_emit(cc::Unit *c)
     LinkExports exports;
     exports.collect(c, common::hash_fnv1a(text.p, text.n));
     symbols.clear_symbols();
+    if (!c->from_ast_builder)
+        bodies_drop(c, symbols.reached());
     codegen_built_unit_write(c, &records);
     header.unit_size = records.n - header.places_size;
     common::Buffer offered{};

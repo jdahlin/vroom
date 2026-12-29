@@ -45,6 +45,10 @@ struct Unit : Ast {
     /* the AST was made by another front end (ast_builder_open): it has no source
        locations and no typedef names */
     bool from_ast_builder{};
+    /* prebuilt_functions has every function of C's that is compiled (codegen_functions_save) */
+    bool has_all_functions{};
+    /* ... and nothing else has: the unit was read from an object of -flto */
+    bool has_no_bodies{};
     /* C++'s diagnostics, for -Wpsabi (ast_builder_psabi_reporter) */
     bool (*psabi_report)(void *context, uint32_t location, const char *text){};
     void *psabi_context{};

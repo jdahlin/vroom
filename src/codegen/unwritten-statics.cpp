@@ -134,7 +134,7 @@ bool could_qualify(cc::Unit *c, uint32_t s)
     const SymbolInfo y = SymbolInfo::of(c, s, false);
 
     return y.storage == cc::AstStorageStatic && is_plain_scalar(c, y) &&
-           (y.raw || !c->prebuilt_functions) &&
+           (y.raw || !c->from_ast_builder) &&
            !(y.flags & (cc::AstSymbolFlagAddressTaken |
                         cc::AstSymbolFlagAttributeUsed)) &&
            !y.attributes->used;
@@ -146,8 +146,8 @@ bool is_constant(cc::Unit *c, uint32_t s)
 {
     const SymbolInfo y = SymbolInfo::of(c, s, false);
 
-    return y.body && !y.raw && !c->prebuilt_functions &&
-           is_plain_scalar(c, y) && !codegen_symbol_is_local_variable(c, s) &&
+    return y.body && !y.raw && !c->from_ast_builder && is_plain_scalar(c, y) &&
+           !codegen_symbol_is_local_variable(c, s) &&
            (AST_QUALIFIED_TYPE_QUALIFIERS(y.type) & cc::AstQualifierConst);
 }
 

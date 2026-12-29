@@ -81,8 +81,8 @@ branch it is the register allocator that refuses the function.
 ## Optimization
 
 `-O0` to `-O3` all go through VIR; [OPTIMIZATION.md](OPTIMIZATION.md) lists what runs at
-each.  C inlines in its walker, C++ on VIR.  Link-time optimization (`-flto`,
-[PLAN-lto.md](PLAN-lto.md)) inlines across files for C++ and Rust on ELF targets, not yet for C; there is no
+each.  C and C++ inline on VIR.  Link-time optimization (`-flto`,
+[PLAN-lto.md](PLAN-lto.md)) inlines across files for C, C++ and Rust on ELF targets; there is no
 profile-guided optimization, and `-fsanitize=` is accepted and ignored.
 
 ## Test results

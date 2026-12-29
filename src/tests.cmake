@@ -555,6 +555,12 @@ if(vtest_dep)
                   -d ${OUT}/vtest-out/${suite}-verify-O${level})
     endforeach()
   endforeach()
+  # the C and C++ programs compiled at link time (-flto): each a unit written and read back
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    foreach(suite vcc gcc tcc cxx-run)
+      vtest_suite(${suite}-link-time "checks;vtest" ${suite} -O 2 --vflags "-flto" -d ${OUT}/vtest-out/${suite}-link-time)
+    endforeach()
+  endif()
   # the C++ programs, exceptions through both languages, random inline asm
   foreach(suite cxx-run eh asm-random)
     if(MSVC)

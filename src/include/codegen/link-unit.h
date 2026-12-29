@@ -81,6 +81,8 @@ class LinkUnit
 /* c, which the front end has built, as an object for the link (Options::link_command) in place of its code: the
    errors */
 int link_unit_emit(cc::Unit *c);
+/* ... of a unit that codegen_unit_reduce is done with */
+int link_unit_write(cc::Unit *c);
 
 } // namespace codegen
 

@@ -1,12 +1,10 @@
 # Inlining on VIR
 
-Status (2026-12-24): C++ inlines on VIR (`vir/inline.cpp`); C still inlines in
-the walker.  I2 is done for C++, I1 for the walker; I0, I3 and I4 for C, and the
-rest of I5 are open.
+Status (2026-12-29): C and C++ inline on VIR (`vir/inline.cpp`); I1 to I5 are done.  Constant arguments in the cost are open.
 
 ## What is built
 
-- The callee is the saved VIR of a C++ function of the same unit, optimized once,
+- The callee is the saved VIR of a function of the same unit, optimized once,
   callees before callers, on one thread before the unit's code generation starts
   (`virbuild_functions_reduce`; the rows marked `VirbuildPassFlagOwnForm` are left
   to the caller).  `tramp3d-v4` at `-O2` (2026-12-28): 378 to 23 G instructions to
@@ -36,18 +34,31 @@ rest of I5 are open.
   `va_arg`, `alloca`, `setjmp`, `musttail`.
 - A round leaves the function uncanonical; `canon` runs once after the last one.
 - `-fvir-passes` neither names nor skips it: it runs before the pass table.
-- Open: constant arguments in the cost.  A callee of the caller's recursion
-  group is not rejected (TODO.md).  `sites_find` and `expanded_size` are computed
+- A function that calls others in a circle which comes back to it is never inlined (`virbuild_circles_find`); one that calls only
+  itself is copied once.
+- Open: constant arguments in the cost.  `sites_find` and `expanded_size` are computed
   again per call site and round.
 
-## C today
+## C
 
-Inlining happens while the walker reads the AST (`walk_call_can_inline`,
-`walk_call_inline` in `codegen/walk/statement.cpp`): each copy is walked again
-into the caller, and the passes then work on the whole.  A callee's size is its
-AST node count with what it inlines itself (`codegen_inline_size`,
-`codegen/prepass.cpp`): 150, 600 with a constant argument, 4000 for a static
-function called once.
+At `-O1` and up every function that something reaches is walked to VIR, up to `canon`, before any code is made
+(`codegen_functions_save` in `codegen/link-unit.cpp`, `virbuild_function_save`), and from there it is a C++ function's way.  Only
+functions that may be copied into another are optimized first.  A function that cannot be kept is walked when it is emitted.
+
+The walker still inlines (`walk_call_inline` in `codegen/walk/statement.cpp`) `always_inline` functions, those that pass 32-byte vectors, and those that
+need an argument as source.  Its other limits are gone.
+
+A pointer is an integer to the walker, and an argument's signature may differ from C++'s in its alignment, or be larger through a
+declaration without parameters: `is_same_word` and `signature_fits` in `vir/inline.cpp`.
+
+| 2026-12-29, SQLite amalgamation `-O2 -c` | text | compile, G instructions |
+|---|---|---|
+| inlined in the walker | 1,403,511 | 22.8 |
+| on VIR | 1,184,343 | 21.0 |
+| clang 23 | 1,101,190 | |
+| gcc 15 | 1,026,728 | |
+
+`vtest speed` is as before but for n-body, whose `advance` is called now, as by clang: 3% more instructions, the same cycles.
 
 ## What gcc and clang do
 
@@ -163,7 +174,7 @@ of the callee's VIR.
   becomes an invoke of the caller's landing pad; the callee's own pads chain
   to it.
 - **Debug information**: today's line rows come from the walker; the snapshot
-  must carry each instruction's location (no inline records exist today).
+  must carry each instruction's location.
 - **Facts the walker takes from the call site** (parameter constants,
   address constants, unread arguments not evaluated): the simplifier has to
   recover each, or the copy is worse than today's.
@@ -177,9 +188,9 @@ of the callee's VIR.
 | I0 | A measurement (to be written): the tables above for Stockfish, SQLite, zlib, PostgreSQL (speed, text, compile instructions) at a given policy | numbers reproduced |
 | I1 (done; the loop-depth limit is gone again: clang has none, and Stanford/Towers ran at 1.4 times its cycles with it) | Tune the walker's policy: a limit for `inline` and one for others, loop depth of the call site | no benchmark slower, SQLite text not larger; a table in this file |
 | I2 (done for C++) | Snapshot and splice for leaf, straight-line callees, behind `-fvir-passes`; verifier after every splice | suites green with `-fvir-verify -fvir-check`; output identical for every `-j` |
-| I3 | Any control flow, loops, slots, calls (bottom-up) | I2's gate, `inline` suite |
-| I4 | Cost model on snapshots; the walker keeps only the list above | speed no worse on every benchmark, SQLite text and compile instructions lower than today |
-| I5 | Exceptions, debug rows | `vcc-eh`, `vcc-dwarf`, `cxx-run` |
+| I3 (done) | Any control flow, loops, slots, calls (bottom-up) | I2's gate, `inline` suite |
+| I4 (done) | Cost model on snapshots; the walker keeps only the list above | speed no worse on every benchmark, SQLite text and compile instructions lower than today |
+| I5 (done: an inlined call has its record and its own places, `codegen/vir/debug-saved.cpp`) | Exceptions, debug rows | `vcc-eh`, `vcc-dwarf`, `cxx-run` |
 
 Stop after I2 if the splice's compile cost is not clearly below the walker's
 second walk of the same callee.

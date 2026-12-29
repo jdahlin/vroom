@@ -1613,6 +1613,8 @@ bool chain_run(Chain *c, const char *pass, const char *text, size_t length,
     if (ok) {
         vir::Function f{};
         vir::function_load(&f, &u, 0);
+        /* (what the compiler takes for granted: null-checks removes the tests behind an access) */
+        f.flags |= vir::VirFunctionFlagNullinvalid;
         uint32_t *symbols = chain_symbols_number(c, u);
         uint32_t *slots = chain_slots_number(text + strlen(SLOTS_LINE), f);
         if (!slots) {

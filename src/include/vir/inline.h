@@ -22,27 +22,45 @@ struct CallSite {
     bool cold = false;
 };
 
+/* the source locations of a copy's instructions: a debugger shows the call as one the callee is in */
+class CopyLocations
+{
+  public:
+    CopyLocations() = default;
+    CopyLocations(const CopyLocations &) = delete;
+    CopyLocations &operator=(const CopyLocations &) = delete;
+    /* a copy of symbol is made for the call at call_location */
+    virtual void begin(uint32_t symbol, uint32_t call_location) = 0;
+    /* what the callee's location is in the copy begun last */
+    virtual uint32_t location(uint32_t of_callee) = 0;
+
+  protected:
+    ~CopyLocations() = default;
+};
+
 struct InlineHost {
-    void *context;
+    void *context = nullptr;
     /* the function to copy for a direct call of symbol, or null to keep the
        call; `site` is the call, null when no one call is meant */
     const vir::Function *(*callee)(void *context, uint32_t symbol,
-                                   const vir::CallSite *site);
+                                   const vir::CallSite *site) = nullptr;
     /* whether symbol is always_inline: inlined through a musttail call, and
        with musttail calls of its own (LLVM inlines both: the copy leaves no
        frame to tail call from) */
-    bool (*always)(void *context, uint32_t symbol);
+    bool (*always)(void *context, uint32_t symbol) = nullptr;
     /* f's own */
-    uint32_t symbol;
+    uint32_t symbol = 0;
     /* whether no call of symbol returns, by its body: every way through it
        ends in a trap or another such call, or throws */
-    bool (*never_returns)(void *context, uint32_t symbol);
+    bool (*never_returns)(void *context, uint32_t symbol) = nullptr;
     /* a caller stops growing at this many instructions */
-    uint32_t caller_max;
+    uint32_t caller_max = 0;
     /* ... and those it is to inline whatever its size */
-    uint32_t caller_always_max;
+    uint32_t caller_always_max = 0;
     /* calls inside an inlined copy are inlined too, to this depth */
-    uint32_t rounds;
+    uint32_t rounds = 0;
+    /* null: a copy's instructions are all at the call's location */
+    CopyLocations *locations = nullptr;
 };
 
 /* g has no `ret`: each way through it ends in a trap, a throw or a loop */
@@ -70,6 +88,10 @@ void unwinds_resume(vir::Function *f);
    slots at one place stay at their distances, others stay apart.  A copy of f takes no more of its
    caller's frame then than it uses, and those made at different calls overlie each other */
 void slot_places_pack(vir::Function *f);
+
+/* ... of a function whose slots are placed below a frame's base, as C's walker has them: the same places from 0 up.
+   (One at a negative place has storage of its own in each copy) */
+void slot_places_share(vir::Function *f);
 
 /* f canonical, canonical again afterwards; the number of calls replaced.
    A failure (vir::is_failed) leaves f unusable */

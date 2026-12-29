@@ -211,11 +211,10 @@ VPRIV void unimplemented_option_note(Job *job, const char *argument)
     }
 }
 
-/* a front end that builds its unit before code is generated, and an object that vlink links as ELF */
+/* an object that vlink links as ELF */
 static bool link_units_possible(const Job *job)
 {
-    return (job->cxx || job->rust) && !job->darwin && !job->target_windows &&
-           !job->target_wasm;
+    return !job->darwin && !job->target_windows && !job->target_wasm;
 }
 
 VPRIV bool link_units_wanted(const Job *job)

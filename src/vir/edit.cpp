@@ -8,8 +8,6 @@
 namespace vir
 {
 
-constexpr auto EDIT_NO_LOCATION = 0xffffffffu;
-
 Editor::Editor(vir::Function *function)
     : f(function), map(vir::context_get()->auxiliary),
       old_insn_count(function->insn_count),

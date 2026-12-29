@@ -63,7 +63,8 @@ bool same_bytes(const char *a, const char *b)
     Bytes x, y;
     read_bytes(a, &x);
     read_bytes(b, &y);
-    return !x.empty() && x.size() == y.size() && !memcmp(x.data(), y.data(), x.size());
+    return !x.empty() && x.size() == y.size() &&
+           !memcmp(x.data(), y.data(), x.size());
 }
 
 using Words = std::initializer_list<const char *>;
@@ -72,7 +73,8 @@ void arguments(common::vector<char *> *argv, const char *program, Words words)
 {
     argv->push_back(const_cast<char *>(program));
     for (const char *word : words)
-        argv->push_back(const_cast<char *>(word)); // const_cast: the tools only read their arguments
+        argv->push_back(const_cast<char *>(
+            word)); // const_cast: the tools only read their arguments
     argv->push_back(nullptr);
 }
 
@@ -80,8 +82,10 @@ int compile(Words words)
 {
     common::Owned<common::vector<char *>> argv;
     arguments(&argv, "v++", words);
-    driver::Environment environment = {.cwd = directory, .outfd = 1, .errfd = 2};
-    return driver::job_run(static_cast<int>(argv.size()) - 1, argv.data(), &environment);
+    driver::Environment environment = {
+        .cwd = directory, .outfd = 1, .errfd = 2};
+    return driver::job_run(static_cast<int>(argv.size()) - 1, argv.data(),
+                           &environment);
 }
 
 /* the link's status; what it says goes to the file `messages` */
@@ -91,7 +95,8 @@ int link_here(Words words)
     arguments(&argv, "vlink", words);
     const port::Directory here(directory);
     FILE *messages = open_here("messages", "wb");
-    const int status = ld::ld_main(static_cast<int>(argv.size()) - 1, argv.data(), here.dir(), messages, stdout);
+    const int status = ld::ld_main(static_cast<int>(argv.size()) - 1,
+                                   argv.data(), here.dir(), messages, stdout);
     fclose(messages);
     return status;
 }
@@ -165,24 +170,33 @@ constexpr int expected = 61;
 
 void programs(const char *level)
 {
-    CHECK(compile({"-c", level, "-fno-pic", "-fno-rtti", "-g", "main.cpp", "-o", "main.native.o"}) == 0);
-    CHECK(compile({"-c", level, "-fno-pic", "-fno-rtti", "-g", "other.cpp", "-o", "other.native.o"}) == 0);
-    CHECK(link_here({"start.o", "main.native.o", "other.native.o", "plain.o", "-o", "native"}) == 0);
+    CHECK(compile({"-c", level, "-fno-pic", "-fno-rtti", "-g", "main.cpp", "-o",
+                   "main.native.o"}) == 0);
+    CHECK(compile({"-c", level, "-fno-pic", "-fno-rtti", "-g", "other.cpp",
+                   "-o", "other.native.o"}) == 0);
+    CHECK(link_here({"start.o", "main.native.o", "other.native.o", "plain.o",
+                     "-o", "native"}) == 0);
     CHECK(run("native") == expected);
-    CHECK(compile({"-c", level, "-fno-pic", "-fno-rtti", "-g", "-flto", "main.cpp", "-o", "main.o"}) == 0);
-    CHECK(compile({"-c", level, "-fno-pic", "-fno-rtti", "-g", "-flto=thin", "other.cpp", "-o", "other.o"}) == 0);
+    CHECK(compile({"-c", level, "-fno-pic", "-fno-rtti", "-g", "-flto",
+                   "main.cpp", "-o", "main.o"}) == 0);
+    CHECK(compile({"-c", level, "-fno-pic", "-fno-rtti", "-g", "-flto=thin",
+                   "other.cpp", "-o", "other.o"}) == 0);
     /* each file compiled as if at once: one unit alone has nothing to take from another */
-    CHECK(link_here({"start.o", "main.o", "other.native.o", "plain.o", "-o", "mixed"}) == 0);
+    CHECK(link_here({"start.o", "main.o", "other.native.o", "plain.o", "-o",
+                     "mixed"}) == 0);
     CHECK(run("mixed") == expected);
-    CHECK(link_here({"start.o", "main.native.o", "other.o", "plain.o", "-o", "mixed2"}) == 0);
+    CHECK(link_here({"start.o", "main.native.o", "other.o", "plain.o", "-o",
+                     "mixed2"}) == 0);
     CHECK(run("mixed2") == expected);
     CHECK(same_bytes("mixed", "native") && same_bytes("mixed2", "native"));
 
-    CHECK(link_here({"start.o", "main.o", "other.o", "plain.o", "-o", "all"}) == 0);
+    CHECK(link_here({"start.o", "main.o", "other.o", "plain.o", "-o", "all"}) ==
+          0);
     CHECK(run("all") == expected);
     /* the same bytes from any number of threads */
     port::task_budget_set(1);
-    CHECK(link_here({"start.o", "main.o", "other.o", "plain.o", "-o", "all1"}) == 0);
+    CHECK(link_here(
+              {"start.o", "main.o", "other.o", "plain.o", "-o", "all1"}) == 0);
     port::task_budget_set(0);
     CHECK(same_bytes("all", "all1"));
     /* and -ld -r */
@@ -197,8 +211,9 @@ void archive_write(const char *name, const char *member)
     Bytes object, archive;
     read_bytes(member, &object);
     std::array<char, 80> header{};
-    snprintf(header.data(), header.size(), "!<arch>\n%-16s%-12s%-6s%-6s%-8s%-10u`\n", "m.o/", "0", "0", "0", "644",
-             object.size());
+    snprintf(header.data(), header.size(),
+             "!<arch>\n%-16s%-12s%-6s%-6s%-8s%-10u`\n", "m.o/", "0", "0", "0",
+             "644", object.size());
     for (size_t i = 0; i < 68; i++)
         archive.push_back(header[i]);
     for (char byte : object)
@@ -309,66 +324,171 @@ constexpr int thrown = 77;
 
 void across(const char *level)
 {
-    const auto unit = [level](const char *source, const char *object, const char *mode, const char *define) {
-        return compile({"-c", level, "-fno-pic", mode, define, "-Dexpected=77", source, "-o", object}) == 0;
+    const auto unit = [level](const char *source, const char *object,
+                              const char *mode, const char *define) {
+        return compile({"-c", level, "-fno-pic", mode, define, "-Dexpected=77",
+                        source, "-o", object}) == 0;
     };
     CHECK(unit("taker.cpp", "taker.n.o", "-fno-lto", "-DPLAIN"));
     CHECK(unit("given.cpp", "given.n.o", "-fno-lto", "-DPLAIN"));
     CHECK(unit("third.cpp", "third.n.o", "-fno-lto", "-DPLAIN"));
-    CHECK(link_here({"start.o", "taker.n.o", "given.n.o", "third.n.o", "-o", "apart"}) == 0);
+    CHECK(link_here({"start.o", "taker.n.o", "given.n.o", "third.n.o", "-o",
+                     "apart"}) == 0);
     CHECK(run("apart") == thrown);
     CHECK(unit("taker.cpp", "taker.o", "-flto", "-DPLAIN"));
     CHECK(unit("given.cpp", "given.o", "-flto", "-DPLAIN"));
     CHECK(unit("third.cpp", "third.o", "-flto", "-DPLAIN"));
-    CHECK(link_here({"start.o", "taker.o", "given.o", "third.o", "-o", "across"}) == 0);
+    CHECK(link_here({"start.o", "taker.o", "given.o", "third.o", "-o",
+                     "across"}) == 0);
     CHECK(run("across") == thrown);
-    CHECK(link_here({"start.o", "third.o", "given.o", "taker.o", "-o", "across"}) == 0);
+    CHECK(link_here({"start.o", "third.o", "given.o", "taker.o", "-o",
+                     "across"}) == 0);
     CHECK(run("across") == thrown);
-    CHECK(link_here({"start.o", "taker.n.o", "given.o", "third.o", "-o", "across"}) == 0);
+    CHECK(link_here({"start.o", "taker.n.o", "given.o", "third.o", "-o",
+                     "across"}) == 0);
     CHECK(run("across") == thrown);
     /* a member from which everything was taken stays, for what the copies name in it */
     archive_write("given.a", "given.o");
-    CHECK(link_here({"start.o", "taker.o", "third.o", "given.a", "-o", "across"}) == 0);
+    CHECK(link_here({"start.o", "taker.o", "third.o", "given.a", "-o",
+                     "across"}) == 0);
     CHECK(run("across") == thrown);
     /* units compiled in different ways take nothing from each other */
-    CHECK(compile({"-c", "-Os", "-fno-pic", "-flto", "given.cpp", "-o", "given.s.o"}) == 0);
-    CHECK(link_here({"start.o", "taker.o", "given.s.o", "third.o", "-o", "across"}) == 0);
+    CHECK(compile({"-c", "-Os", "-fno-pic", "-flto", "given.cpp", "-o",
+                   "given.s.o"}) == 0);
+    CHECK(link_here({"start.o", "taker.o", "given.s.o", "third.o", "-o",
+                     "across"}) == 0);
     CHECK(run("across") == thrown);
     if (!strcmp(level, "-O0"))
         return;
     /* the shape: a call that is only gone if the functions of two other files were inlined */
     CHECK(unit("taker.cpp", "taker.i.o", "-flto", "-DINLINED"));
-    CHECK(link_here({"start.o", "taker.i.o", "given.o", "third.o", "-o", "across"}) == 0);
+    CHECK(link_here({"start.o", "taker.i.o", "given.o", "third.o", "-o",
+                     "across"}) == 0);
     CHECK(run("across") == thrown);
     port::task_budget_set(1);
-    CHECK(link_here({"start.o", "taker.i.o", "given.o", "third.o", "-o", "across1"}) == 0);
+    CHECK(link_here({"start.o", "taker.i.o", "given.o", "third.o", "-o",
+                     "across1"}) == 0);
     port::task_budget_set(0);
     CHECK(same_bytes("across", "across1"));
     CHECK(unit("taker.cpp", "taker.n.o", "-fno-lto", "-DINLINED"));
-    CHECK(link_here({"start.o", "taker.n.o", "given.n.o", "third.n.o", "-o", "none"}) != 0);
+    CHECK(link_here({"start.o", "taker.n.o", "given.n.o", "third.n.o", "-o",
+                     "none"}) != 0);
     CHECK(said("not_there"));
+}
+
+/* C's functions and C++'s, each taken by the other: a store of one and a load of the other of the same double are of
+   one alias tag (`last` and `old` are the same object, which neither file can see) */
+constexpr const char *cxx_source = R"(
+extern "C" {
+double exchange(double *p, double v);
+int sum(const int *p, int n);
+int next(void);
+const char *name(int k);
+int narrow(int);
+extern int (*const table[2])(int);
+double from_cxx(double *p) { double was = *p; *p = was + 1; return was; }
+int c_side(double *p, double *q);
+void not_there();
+double object = 1;
+double *volatile last = &object, *volatile old = &object;
+int run()
+{
+    double *p = last, *q = old;
+    const double before = *p;
+    if (exchange(q, 5) != before || *p != 5)
+        return 1;
+    const int values[] = {1, 2, 3, 4};
+    if (sum(values, 4) != 10)
+        return 2;
+    if (next() != 1 || next() != 2)
+        return 3;
+    if (name(1)[0] != 'o' || table[1](4) != 8)
+        return 4;
+    if (narrow(257) != 1)
+        return 5;
+#ifdef INLINED
+    /* gone only when C's functions are inlined here, the one that narrows its argument too */
+    if (sum(values, 0) != 0 || narrow(256) != 0)
+        not_there();
+#endif
+    return c_side(p, q) ? expected : 6;
+}
+}
+)";
+constexpr const char *c_source = R"(
+double exchange(double *p, double v) { double was = *p; *p = v; return was; }
+int sum(const int *p, int n) { int s = 0; for (int i = 0; i < n; i++) s += p[i]; return s; }
+static int calls;
+int next(void) { return ++calls; }
+const char *name(int k) { static const char *const names[] = {"zero", "one"}; return names[k]; }
+static int same(int x) { return x; }
+static int twice(int x) { return 2 * x; }
+extern int (*const table[2])(int);
+int (*const table[2])(int) = {same, twice};
+int narrow(c) unsigned char c; { return c; }
+double from_cxx(double *p);
+int c_side(double *p, double *q)
+{
+    const double before = *p;
+    return from_cxx(q) == before && *p == before + 1;
+}
+)";
+
+void languages(const char *level)
+{
+    write_bytes("cxx.cpp", cxx_source, strlen(cxx_source));
+    write_bytes("c.c", c_source, strlen(c_source));
+    const auto unit = [level](const char *source, const char *object,
+                              const char *mode, const char *define) {
+        /* (what the language is does not make two units different) */
+        const char *edition = source[1] == '.' ? "-std=gnu17" : "-std=c++20";
+        return compile({"-c", level, "-fno-pic", "-w", edition, mode, define,
+                        "-Dexpected=77", source, "-o", object}) == 0;
+    };
+    CHECK(unit("cxx.cpp", "cxx.n.o", "-fno-lto", "-DPLAIN"));
+    CHECK(unit("c.c", "c.n.o", "-fno-lto", "-DPLAIN"));
+    CHECK(unit("cxx.cpp", "cxx.o", "-flto", "-DPLAIN"));
+    CHECK(unit("c.c", "c.o", "-flto", "-DPLAIN"));
+    for (const char *a : {"cxx.n.o", "cxx.o"})
+        for (const char *b : {"c.n.o", "c.o"}) {
+            CHECK(link_here({"start.o", a, b, "-o", "languages"}) == 0);
+            CHECK(run("languages") == thrown);
+        }
+    if (!strcmp(level, "-O0"))
+        return;
+    CHECK(unit("cxx.cpp", "cxx.i.o", "-flto", "-DINLINED"));
+    CHECK(link_here({"start.o", "cxx.i.o", "c.o", "-o", "languages"}) == 0);
+    CHECK(run("languages") == thrown);
 }
 
 void archives()
 {
     archive_write("other.a", "other.o");
-    CHECK(link_here({"start.o", "main.o", "plain.o", "other.a", "-o", "archived"}) == 0);
+    CHECK(link_here({"start.o", "main.o", "plain.o", "other.a", "-o",
+                     "archived"}) == 0);
     CHECK(run("archived") == expected);
-    CHECK(link_here({"start.o", "main.native.o", "plain.o", "other.a", "-o", "archived"}) == 0);
+    CHECK(link_here({"start.o", "main.native.o", "plain.o", "other.a", "-o",
+                     "archived"}) == 0);
     CHECK(run("archived") == expected);
     /* a member that only the made code asks for (memcpy, which no symbol table named) is a unit too */
-    constexpr const char *copy = "struct Big { long at[400]; };\n"
-                                 "void copy(Big *to, const Big *from) { *to = *from; }\n"
-                                 "Big a, b;\n"
-                                 "extern \"C\" int run() { b.at[399] = 7; copy(&a, &b); return (int)a.at[399]; }\n";
-    constexpr const char *memory = "extern \"C\" void *memcpy(void *to, const void *from, unsigned long n)\n"
-                                   "{ for (unsigned long i = 0; i < n; i++)\n"
-                                   "      ((volatile char *)to)[i] = ((const char *)from)[i];\n"
-                                   "  return to; }\n";
+    constexpr const char *copy =
+        "struct Big { long at[400]; };\n"
+        "void copy(Big *to, const Big *from) { *to = *from; }\n"
+        "Big a, b;\n"
+        "extern \"C\" int run() { b.at[399] = 7; copy(&a, &b); return "
+        "(int)a.at[399]; }\n";
+    constexpr const char *memory =
+        "extern \"C\" void *memcpy(void *to, const void *from, unsigned long "
+        "n)\n"
+        "{ for (unsigned long i = 0; i < n; i++)\n"
+        "      ((volatile char *)to)[i] = ((const char *)from)[i];\n"
+        "  return to; }\n";
     write_bytes("copy.cpp", copy, strlen(copy));
     write_bytes("memory.cpp", memory, strlen(memory));
-    CHECK(compile({"-c", "-Os", "-fno-pic", "-flto", "copy.cpp", "-o", "copy.o"}) == 0);
-    CHECK(compile({"-c", "-O1", "-fno-pic", "-flto", "-fno-builtin", "memory.cpp", "-o", "memory.o"}) == 0);
+    CHECK(compile({"-c", "-Os", "-fno-pic", "-flto", "copy.cpp", "-o",
+                   "copy.o"}) == 0);
+    CHECK(compile({"-c", "-O1", "-fno-pic", "-flto", "-fno-builtin",
+                   "memory.cpp", "-o", "memory.o"}) == 0);
     archive_write("memory.a", "memory.o");
     CHECK(link_here({"start.o", "copy.o", "memory.a", "-o", "copied"}) == 0);
     CHECK(run("copied") == 7);
@@ -383,12 +503,14 @@ void included_bytes()
     write_bytes("included.bin", data.data(), data.size());
     std::array<char, 8192> source{};
     snprintf(source.data(), source.size(),
-             "asm(\".data\\n.globl included\\nincluded:\\n.incbin \\\"%s/included.bin\\\"\\n.text\\n\");\n"
+             "asm(\".data\\n.globl included\\nincluded:\\n.incbin "
+             "\\\"%s/included.bin\\\"\\n.text\\n\");\n"
              "extern \"C\" const char included[];\n"
              "extern \"C\" int run() { return included[99999]; }\n",
              directory);
     write_bytes("included.cpp", source.data(), strlen(source.data()));
-    CHECK(compile({"-c", "-O2", "-fno-pic", "-flto", "included.cpp", "-o", "included.o"}) == 0);
+    CHECK(compile({"-c", "-O2", "-fno-pic", "-flto", "included.cpp", "-o",
+                   "included.o"}) == 0);
     Bytes object;
     read_bytes("included.o", &object);
     CHECK(!object.empty() && object.size() < 20000);
@@ -399,8 +521,10 @@ void included_bytes()
 void refused()
 {
     CHECK(link_here({"start.o", "main.o", "plain.o", "-o", "none"}) != 0);
-    CHECK(said("undefined symbol: twice(int)") || said("undefined symbol: _Z5twicei"));
-    CHECK(link_here({"start.o", "main.o", "other.o", "other.native.o", "plain.o", "-o", "none"}) != 0);
+    CHECK(said("undefined symbol: twice(int)") ||
+          said("undefined symbol: _Z5twicei"));
+    CHECK(link_here({"start.o", "main.o", "other.o", "other.native.o",
+                     "plain.o", "-o", "none"}) != 0);
     CHECK(said("duplicate symbol"));
 
     /* the unit's header begins with its magic: behind it the format, then the hash of the compiler's tables */
@@ -416,13 +540,16 @@ void refused()
         write_bytes("bad.o", object.data(), object.size());
         object[at + offset] = kept;
         fflush(stderr);
-        CHECK(link_here({"start.o", "main.o", "bad.o", "plain.o", "-o", "none"}) != 0);
-        CHECK(said(offset == 8 ? "from another version of the compiler" : "a damaged object of -flto"));
+        CHECK(link_here({"start.o", "main.o", "bad.o", "plain.o", "-o",
+                         "none"}) != 0);
+        CHECK(said(offset == 8 ? "from another version of the compiler"
+                               : "a damaged object of -flto"));
     }
     /* a program without the compiler */
     ld::UnitsCompile *const compiler = ld::units_compile;
     ld::units_compile = nullptr;
-    CHECK(link_here({"start.o", "main.o", "other.o", "plain.o", "-o", "none"}) != 0);
+    CHECK(link_here(
+              {"start.o", "main.o", "other.o", "plain.o", "-o", "none"}) != 0);
     CHECK(said("this linker has no compiler"));
     ld::units_compile = compiler;
 }
@@ -439,6 +566,7 @@ int main(int argc, char **argv)
     for (const char *level : {"-O0", "-O1", "-O2", "-O3"}) {
         programs(level);
         across(level);
+        languages(level);
     }
     archives();
     included_bytes();

@@ -82,6 +82,11 @@ enum class AliasTag : uint8_t {
     Double,
     LongDouble,
     Pointer,
+    /* C's walker alone: C++ has Anything for them */
+    Int128,
+    Bfloat16,
+    Float16,
+    Float128,
 };
 
 /* a place in memory: an address and what is there */
@@ -128,6 +133,8 @@ struct NamedBlocks {
     bool stack_object = false;
     /* no_stack_protector */
     bool unprotected = false;
+    /* no call of it is inlined: what the front end knows, and its VIR does not say */
+    bool stays = false;
     /* -g: what the debug records need of the body, in order: a block entered
        (DebugEnter), left (DebugLeave), a variable declared (DebugLocal: its
        symbol), a statement at a location (DebugPosition), each as
@@ -878,6 +885,11 @@ class PrebuiltFunctions
         stack_objects[s] |= 1;
     }
     bool unprotected(uint32_t s) const;
+    /* NamedBlocks::stays */
+    bool stays(uint32_t s) const
+    {
+        return s < stack_objects.size() && (stack_objects[s] & 8);
+    }
     /* s is written `inline`: larger ones are inlined than of others */
     void inline_written_note(uint32_t s);
     bool inline_written(uint32_t s) const;
@@ -958,6 +970,15 @@ class PrebuiltFunctions
     void locations_append(common::vector<uint32_t> *out) const;
     /* s's debug events (NamedBlocks); null: none, count set */
     const uint32_t *debug_events(uint32_t s, uint32_t &count) const;
+    /* -g: what the code generator keeps of s's function beside its VIR, in words of its own
+       (codegen/vir/debug-saved.cpp); null: nothing */
+    void debug_state_set(uint32_t s, const common::vector<uint32_t> &words);
+    const uint32_t *debug_state(uint32_t s) const
+    {
+        if (s >= debug_starts.size() || !debug_starts[s])
+            return nullptr;
+        return &debug_words[debug_starts[s] - 1];
+    }
     vir::Target target() const
     {
         return unit.target;
@@ -990,7 +1011,8 @@ class PrebuiltFunctions
     bool are_reduced;   /* reduce_note */
     common::Owned<common::vector<uint8_t>>
         stack_objects; /* by symbol: 1 an object, 2
-                                     no_stack_protector, 4 inline_written_note */
+                                     no_stack_protector, 4 inline_written_note,
+                                     8 stays */
     common::Owned<common::vector<uint32_t>>
         by_symbol; /* symbol -> function + 1 */
     common::Owned<common::vector<uint32_t>>
@@ -1004,6 +1026,8 @@ class PrebuiltFunctions
     common::Owned<common::vector<uint32_t>> labels;
     /* the debug events: symbol, count, then the events */
     common::Owned<common::vector<uint32_t>> events;
+    /* debug_state: the words, and by symbol where its start, plus 1 */
+    common::Owned<common::vector<uint32_t>> debug_words, debug_starts;
     /* signature_note: the words, and per symbol where its start, plus 1 */
     common::Owned<common::vector<uint32_t>> signatures, signature_starts;
     /* prune, of labels or events: entries of a symbol, a count of words and `fixed` - 2 more, then the words */
