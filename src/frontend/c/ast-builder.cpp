@@ -600,7 +600,7 @@ void ast_builder_type_record_debug_children(cc::Unit *unit,
 {
     cc::Tag *r = &unit->types.tags[AST_TYPE(unit, record)->aux];
 
-    common::vector<uint32_t> list;
+    common::Owned<common::vector<uint32_t>> list;
     for (const cc::AstDebugChild &child : common::vspan(children, count))
         for (uint32_t word : std::bit_cast<cc::AstDebugChildWords>(child))
             list.push_back(word);

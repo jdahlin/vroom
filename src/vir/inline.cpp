@@ -305,7 +305,7 @@ class PlaceEnds
     }
 
   private:
-    common::vector<int64_t> ends;
+    common::Owned<common::vector<int64_t>> ends;
 };
 
 /* The places in f of a copy's slots, behind those in use at the call: another copy's
@@ -1353,8 +1353,8 @@ void unwinds_resume(vir::Function *f)
 void slot_places_pack(vir::Function *f)
 {
     constexpr uint32_t place_align = 64;
-    common::vector<uint32_t> placed;
-    common::vector<uint8_t> used;
+    common::Owned<common::vector<uint32_t>> placed;
+    common::Owned<common::vector<uint8_t>> used;
     used.resize(f->slot_count);
     for (uint32_t k = 1; k < f->constant_count; k++)
         if (f->insns[k].op == vir::Op::Slotaddr)

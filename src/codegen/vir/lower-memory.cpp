@@ -125,8 +125,8 @@ void virbuild_slots_place(CodegenContext *e, vir::Function *f, int64_t *offsets,
                                   f->slot[k].align);
         return;
     }
-    common::vector<uint8_t> apart, alone;
-    common::vector<uint64_t> packed_offsets;
+    common::Owned<common::vector<uint8_t>> apart, alone;
+    common::Owned<common::vector<uint64_t>> packed_offsets;
     apart.resize(n);
     alone.resize(n);
     packed_offsets.resize(n);
@@ -145,7 +145,7 @@ void virbuild_slots_place(CodegenContext *e, vir::Function *f, int64_t *offsets,
      * each run of overlapping ranges as one object.  (A retargeted copy's
      * destination is written before the walker gave it its range, while an
      * earlier owner of those bytes may still be live: its own object) */
-    common::vector<uint32_t> order;
+    common::Owned<common::vector<uint32_t>> order;
     for (uint32_t k = 0; k < n; k++)
         if (alone[k] && !apart[k] &&
             !(f->slot[k].flags &

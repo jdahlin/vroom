@@ -20,7 +20,9 @@ int main()
     volatile double one = 1, big = 1e300, infinite = inf;
     C a = C{big, big} / C{big, big};
     C b = C{one, one} / C{infinite, infinite};
-    if (re(a) != re(scaled) || im(a) != im(scaled) || re(b) != 0 || im(b) != 0)
+    /* (a run-time function may round otherwise: Apple's does) */
+    if (__builtin_fabs(re(a) - re(scaled)) > 1e-15 ||
+        __builtin_fabs(im(a) - im(scaled)) > 1e-15 || re(b) != 0 || im(b) != 0)
         return 1;
     return 0;
 }

@@ -929,6 +929,10 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   the function type, so a pointer of one convention to a function of the other
   is not diagnosed, and a caller does not keep values in the kept registers.
   *Validate:* `vtest abi` (`preserve_most`, done).
+- [ ] **arm64: boolean vectors at calls** [C++].  An argument of up to 32 bits
+  is built for Linux.  Not yet: for Apple (packed on the stack), a larger one,
+  and a result (clang returns a lane to a register).
+  *Validate:* `cxx-run/vector-to-boolean-vector` without its `__APPLE__`.
 - [ ] **Windows x64: packed boolean vectors at calls** [C].  clang passes an
   `ext_vector_type` `_Bool` vector of N lanes on the Microsoft convention one
   lane per argument position (results through a hidden pointer, the bits
