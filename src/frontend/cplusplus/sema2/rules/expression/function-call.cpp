@@ -1522,6 +1522,9 @@ Checked ExpressionRules::explicit_arguments(
                 if (!checked && checked.failure().why == Failure::Unsupported)
                     return checked.failure();
                 if (!checked) {
+                    /* (of a template-id that is itself an argument read for
+                       several templates: no error of theirs) */
+                    trap.answered();
                     ends.append(invalid_arguments | given.size());
                     continue;
                 }
