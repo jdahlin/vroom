@@ -686,13 +686,11 @@ static void line_directive_run(pp::Context *p, pp::PpContext *c, uint32_t b,
         return;
     }
     v = pp::number_parse(p, &n);
-    if (p->line_mark_count == 65536) {
+    m = pp::line_mark_add(p, c->file_index, last->off + last->len);
+    if (!m) {
         pp::context_pop_to(p, d);
         return;
     }
-    m = &p->line_marks[p->line_mark_count++];
-    m->file = c->file_index;
-    m->offset = last->off + last->len;
     m->physical_line =
         pp::file_line_of_offset(c->lex_file, c->skeleton, m->offset) + 1;
     m->line = static_cast<uint32_t>(v.v);

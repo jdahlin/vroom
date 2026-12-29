@@ -44,20 +44,73 @@ uint32_t location_included_from(const pp::Context *p, uint32_t loc)
     return e->included_from;
 }
 
+/* a mark of the file from `offset` on, which is not before its others;
+   nullptr: there is no room */
+pp::LineMark *line_mark_add(pp::Context *p, uint32_t file, uint32_t offset)
+{
+    if (p->line_mark_count == LINE_MARKS_MAX)
+        return nullptr;
+    pp::LineMark *m = &p->line_marks[p->line_mark_count++];
+    uint32_t &last = p->files[file].last_line_mark;
+
+    memset(m, 0, sizeof *m);
+    m->file = file;
+    m->offset = offset;
+    m->previous = last;
+    if (last) {
+        const pp::LineMark *before = &p->line_marks[last - 1];
+        /* (as far back again as its two jumps are, when these are alike) */
+        const pp::LineMark *far = before, *further = before;
+        if (before->jump)
+            far = &p->line_marks[before->jump - 1];
+        if (far->jump)
+            further = &p->line_marks[far->jump - 1];
+        m->depth = before->depth + 1;
+        m->jump = last;
+        if (far->jump &&
+            before->depth - far->depth == far->depth - further->depth)
+            m->jump = far->jump;
+    }
+    last = p->line_mark_count;
+    return m;
+}
+
+/* the last mark of the file at or before the offset, or nullptr */
+static const pp::LineMark *line_mark_at(const pp::Context *p,
+                                        const pp::FileEntry *e, uint32_t offset)
+{
+    uint32_t at = e->last_line_mark;
+
+    while (at) {
+        const pp::LineMark *m = &p->line_marks[at - 1];
+        if (m->offset <= offset)
+            return m;
+        at = m->previous;
+        if (m->jump && p->line_marks[m->jump - 1].offset > offset)
+            at = m->jump;
+    }
+    return nullptr;
+}
+
+static const pp::LineMark *line_mark_before(const pp::Context *p,
+                                            const pp::LineMark *m)
+{
+    if (!m->previous)
+        return nullptr;
+    return &p->line_marks[m->previous - 1];
+}
+
 uint32_t location_line(const pp::Context *p, uint32_t loc)
 {
     const pp::FileEntry *e = pp::location_file_entry(p, loc);
-    uint32_t l = 0, fe = 0;
+    uint32_t l = 0;
 
     if (!e)
         return 0;
     l = pp::file_line_of_offset(e->lex_file, e->skeleton,
                                 loc - e->location_base);
-    fe = static_cast<uint32_t>(e - p->files);
-    for (uint32_t i = p->line_mark_count; i-- > 0;)
-        if (p->line_marks[i].file == fe &&
-            p->line_marks[i].offset <= loc - e->location_base)
-            return p->line_marks[i].line + (l - p->line_marks[i].physical_line);
+    if (const auto *m = pp::line_mark_at(p, e, loc - e->location_base))
+        return m->line + (l - m->physical_line);
     return l;
 }
 
@@ -67,12 +120,11 @@ const char *location_presumed_name(const pp::Context *p, uint32_t fe,
 {
     const pp::FileEntry *e = &p->files[fe];
 
-    for (uint32_t i = p->line_mark_count; i-- > 0;)
-        if (p->line_marks[i].file == fe &&
-            p->line_marks[i].offset <= loc - e->location_base &&
-            p->line_marks[i].name) {
-            *len = p->line_marks[i].name_length;
-            return p->line_marks[i].name;
+    for (const auto *m = pp::line_mark_at(p, e, loc - e->location_base); m;
+         m = pp::line_mark_before(p, m))
+        if (m->name) {
+            *len = m->name_length;
+            return m->name;
         }
     *len = e->name_length;
     return e->name;
@@ -84,16 +136,11 @@ int location_is_in_system_header(const pp::Context *p, uint32_t loc)
 
     if (!e || loc - e->location_base > e->lex_file->size)
         return 0;
-    /* the last line marker before loc says, if one does; backwards, as the
-       one in effect is mostly the latest */
-    auto file = static_cast<uint32_t>(e - p->files);
-    for (uint32_t i = p->line_mark_count; i-- > 0;) {
-        const pp::LineMark *m = &p->line_marks[i];
-
-        if (m->file == file && m->system != pp::LineMarkSystem::None &&
-            m->offset <= loc - e->location_base)
+    /* the last line marker before loc says, if one does */
+    for (const auto *m = pp::line_mark_at(p, e, loc - e->location_base); m;
+         m = pp::line_mark_before(p, m))
+        if (m->system != pp::LineMarkSystem::None)
             return m->system == pp::LineMarkSystem::System;
-    }
     return e->is_system;
 }
 

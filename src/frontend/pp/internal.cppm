@@ -256,6 +256,7 @@ struct FileEntry {
     uint32_t
         prefix_file; /* its index + 1 among a hidden prefix's files, 0: none */
     bool module_file; /* a module file's text (module_text_enter) */
+    uint32_t last_line_mark; /* its number + 1, 0: none */
 };
 
 inline constexpr auto PP_CONTEXT_MAX = 1u << 15;
@@ -775,7 +776,13 @@ struct LineMark {                 /* #line / GNU line markers */
     /* a line marker with a file name: its lines are a system header's (flag 3)
        or not; None: as before it (#line) */
     pp::LineMarkSystem system;
+    /* OPTIMIZATION: a module file's text has thousands, and each declaration
+       of it asks for its file.  The mark before this one in its file, one
+       further back, and how many there are before it: line_mark_at finds one
+       in a logarithm of steps (a mark's number + 1, 0: none) */
+    uint32_t previous, jump, depth;
 };
+inline constexpr uint32_t LINE_MARKS_MAX = 1u << 20;
 
 struct MacroDefineRecord;
 /* -Wunused-macros: a macro of the main file that nothing has used yet */
@@ -1157,6 +1164,7 @@ const char *location_presumed_name(const pp::Context *p, uint32_t fe,
 bool location_is_object_macro(pp::Context *p, uint32_t loc);
 void directive_extra_token_warn(pp::Context *p, const pp::PpContext *c,
                                       uint32_t name, uint32_t i);
+pp::LineMark *line_mark_add(pp::Context *p, uint32_t file, uint32_t offset);
 const pp::FileEntry *location_file_entry(const pp::Context *p,
                                                uint32_t loc);
 bool location_is_valid(const pp::Context *p, uint32_t loc,

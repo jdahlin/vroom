@@ -224,9 +224,9 @@ pp::Context *pp_open(const pp::Opts *o)
     p->pushed_macros =
         static_cast<decltype(p->pushed_macros)>(common::region_alloc(
             &p->permanent_region, 4096 * sizeof(*p->pushed_macros)));
-    p->line_marks = static_cast<pp::LineMark *>(
-        port::job_region_acquire(&pp::translation_unit_regions[6],
-                                 65536 * sizeof(*p->line_marks), "pp.lm"));
+    p->line_marks = static_cast<pp::LineMark *>(port::job_region_acquire(
+        &pp::translation_unit_regions[6],
+        LINE_MARKS_MAX * sizeof(*p->line_marks), "pp.lm"));
     {
         static port::Once once = PORT_ONCE_INIT;
 

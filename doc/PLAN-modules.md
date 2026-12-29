@@ -223,6 +223,12 @@ CMake goes from 3.25 to 3.28 at least, for `FILE_SET CXX_MODULES`.
   | {fmt}'s module and eight importers, Ninja | 58.3 G | 39.9 G |
   | the same, `vbuild` | 14.5 G | 14.4 G |
 
+  A declaration's file is found by skip links between the line markers of a module's text, not from the last one
+  back (2026-12-29): `import fmt;` 3.13 G, with one `fmt::print` 3.69 G; of vcc's own files, compiled alone, a small one
+  10.8 to 8.8 G and a larger one 16.2 to 13.4 G.  In the small one the parse is 54 % now, that of function
+  bodies alone 20 %, and the analysis of the imported units 10 %: not to parse an unused body is worth
+  more than the analysis's tables, which without the tokens and the tree save little.
+
   Objects are byte for byte those with every body analysed (`-fcheck-uninstantiated-templates`)
   for `cxx-modules` and {fmt}'s module test, whose 37 tests pass at each level.
 

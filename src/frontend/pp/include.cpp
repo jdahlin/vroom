@@ -571,13 +571,11 @@ uint32_t source_add(pp::Context *p, const char *name, const char *text,
 void source_line_mark(pp::Context *p, uint32_t base, uint32_t offset,
                       uint32_t physical_line, uint32_t line, const char *name)
 {
-    if (p->line_mark_count == 65536)
-        return;
     const pp::FileEntry *e = pp::location_file_entry(p, base);
-    pp::LineMark *m = &p->line_marks[p->line_mark_count++];
-
-    m->file = static_cast<uint32_t>(e - p->files);
-    m->offset = offset;
+    pp::LineMark *m =
+        pp::line_mark_add(p, static_cast<uint32_t>(e - p->files), offset);
+    if (!m)
+        return;
     m->physical_line = physical_line;
     m->line = line;
     m->name = nullptr;
