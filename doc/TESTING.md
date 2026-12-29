@@ -236,6 +236,7 @@ The pre-commit hook and CI's `format-lint` job run them on changed files.
 | C programs | `vcc` (ours), `gcc`, `gcc-dg`, `gcc-execute`, `tcc`, `inline`, `alias`, `bitint`, `atomic`, `volatile`, `stress` |
 | C++ | `cxx-run`, `sema2`, `sema2-growth`, `cxx-spec`, `cxx-abi`, `cxx-mangle`, `cxx-mangle-unit`, `cxx-depfile`, `cxx-include-guard`, `cxx-debug-lines`, `cxx-target` |
 | ABI and exceptions | `abi`, `cxx-abi`, `eh`, `eh-lsda`, `bflayout`, `ldconst` |
+| Run-time library and headers | `own-toolchain` |
 | VIR and optimization | `vir`, `vir-shape`, `vir-vectorize`, `vir-equiv`, `vir-equiv-a64`, `vir-roundtrip`, `vir-run-check`, `vir-mutate`, `vir-slots`, `vir-random`, `asm-shape`, `asm-random`, `opt-debug` |
 | x86-64 | `x86-intrinsics`, `x86-intrinsics-cxx`, `x86features`, `x86target`, `x86-leaf-frame`, `vir-x86`, `interrupt`, `host-dispatch` |
 | Assembler and linker | `vas-obj`, `vas-obj-wasm`, `vlink-dyn`, `vlink-opts`, `vlink-bad`, `vlink-pe-bad`, `vlink-wasm`, `vlink-msvc-cmdline`, `pic` |
@@ -324,6 +325,7 @@ build/linux/src/vtest debug-values   # the values gdb prints from -g programs (s
 build/linux/src/vtest debug-coverage   # how much of its function -g -O2 locates each variable for (src/test/debug-coverage floors, llvm-dwarfdump; <0.1 s)
 build/linux/src/vtest cxx-debug-lines   # C++ -g line tables: the marked lines of src/test/cxx/debug-lines have rows (also -fvir-cxx=only), functions = subprograms, dwarfdump --verify (llvm-dwarfdump; <0.1 s)
 build/linux/src/vtest cxx-mangle-unit [-k PAT] # the mangler's unit tests (src/test/cxx/mangle, a file per ABI section): every `// MANGLE: SYMBOL` in v++ -c's object (<2 s)
+build/linux/src/vtest own-toolchain [-O L]   # a system without GCC and clang: programs compiled, linked and run with libc, libc++ and our own headers and libvcc.a alone; ends with what is not ours yet (x86-64 Linux; needs libc++.a; <1 s)
 build/linux/src/vtest cxx-mangle   # clang's Itanium mangling tests, the passing files, against clang's symbols (src/test/cxx/mangle-clang; needs fetch-testsuites.sh llvm)
 vtest --check syntax-audit [--casts]  # each reinterpret_cast/const_cast of the front end has a "name: why" comment (--casts: only that, as in CI); clang-tidy custom checks (src/frontend/cplusplus/syntax-audit.clang-tidy): an element's index() as a condition, a view stored in a field, a child read by position (n[0]) in the mangler (~2 s; the net behind them is -DVCC_CHECK_SYNTAX_VIEWS in cxx-run)
 vtest --check spec-refs [--rules CLAUSE]   # citations, quoted grammar, [abi:...] labels, [ext:NAME] and ext/grammar.h's productions; rules quoted per clause (<1 s)
