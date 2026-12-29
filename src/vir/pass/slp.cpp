@@ -19,7 +19,9 @@
  *     and one branch, where the processor guessed each,
  *   - two numbers that a loop carries round, the bounds of points or a sum of each coordinate
  *     (below), and
- *   - the terms of a sum of doubles (`s + f(x) + f(y)`: the sum itself keeps its order),
+ *   - the terms of a sum of doubles (`s + f(x) + f(y)`: the sum itself keeps its order), and
+ *   - the terms of a sum of integers, which has none (`v[0] + v[1] + ... + v[7]`, a round of an
+ *     unrolled loop): the vectors are added, their lanes and what is left at the end,
  * and goes from their values back to the operands.  Each set of values, one a lane, is a group:
  *   - one operation, or additions in some lanes and subtractions in the others (a - b is a + -b,
  *     and the signs are one xor),
@@ -85,16 +87,21 @@ constexpr uint32_t LANES_MAX = 4, GROUPS_MAX = 512, STARTS_MAX = 64,
 constexpr uint32_t NONE = ~uint32_t{0}, NOT_ALIKE = NONE - 1;
 /* what a graph has to save: the move out of the upper lane of a sum's term is on the way to the
    result, where the scalar was there at once */
-constexpr int GAIN_LEAST = 1, GAIN_LEAST_SUM = 3, NOT_MADE = INT32_MIN;
+constexpr uint32_t TERMS_MAX = 128;
+constexpr int GAIN_LEAST = 1, GAIN_LEAST_SUM = 3, GAIN_LEAST_REDUCED = 4,
+              NOT_MADE = INT32_MIN;
 
 using Lanes = std::array<uint32_t, LANES_MAX>;
+using Terms = std::array<uint32_t, TERMS_MAX>;
 
 enum class GroupKind : uint8_t {
     Operation,
     Load,
     Store,
     Join, /* the instructions that join two floats to 8 bytes; the last is that value */
-    Test, /* the compare of a chain, or two and what joins them */
+    Test,    /* the compare of a chain, or two and what joins them */
+    Sum,     /* of the lanes of one vector and of what is in none */
+    Partial, /* the addition of two vectors for a sum; no lane is a value */
     Gather
 };
 
@@ -333,6 +340,15 @@ struct Slp {
                groups[group(chain.first)].kind == GroupKind::Test;
     }
     void chain_end(vir::Editor *ed) const;
+
+    bool is_partial(uint32_t v, vir::Type type) const;
+    uint32_t terms_find(uint32_t root, Terms *terms, uint32_t mark) const;
+    uint32_t load_of(uint32_t v) const;
+    void sums_start();
+    bool sum_build(uint32_t root);
+    bool is_in_sum(uint32_t v, const Group &sum) const;
+    int sum_gain(const Group &g) const;
+    uint32_t sum_make(vir::Editor *ed, const Group &g) const;
     bool starts_build(uint32_t start, uint32_t count);
     bool starts_judge();
     void starts_try_alone();
@@ -752,6 +768,140 @@ uint32_t Slp::compares_build(const Lanes &selects, uint32_t count,
     return g;
 }
 
+/* v is an addition that only another one of the sum reads */
+bool Slp::is_partial(uint32_t v, vir::Type type) const
+{
+    return in_region(v) && f->insns[v].op == vir::Op::Add &&
+           f->insns[v].type == type && uses[v] == 1;
+}
+
+/* the terms of the sum, in order, and `mark` as the group of its additions; how many, 0: too many */
+uint32_t Slp::terms_find(uint32_t root, Terms *terms, uint32_t mark) const
+{
+    const vir::Type type = f->insns[root].type;
+    Terms stack = {root};
+    uint32_t top = 1, count = 0;
+
+    while (top) {
+        const uint32_t v = stack[--top];
+        group_of[v - first] = mark;
+        for (const uint32_t o : {f->insns[v].b, f->insns[v].a}) {
+            if (top == TERMS_MAX || count == TERMS_MAX)
+                return 0;
+            if (is_partial(o, type))
+                stack[top++] = o;
+            else
+                (*terms)[count++] = o;
+        }
+    }
+    return count;
+}
+
+/* the first load that v is computed from, NONE */
+uint32_t Slp::load_of(uint32_t v) const
+{
+    for (uint32_t depth = 0; depth < SCORE_DEPTH + 2; depth++) {
+        if (!in_region(v))
+            return NONE;
+        const vir::Insn &in = f->insns[v];
+        if (in.op == vir::Op::Load)
+            return v;
+        if (!has_lanes(in.op, in.type))
+            return NONE;
+        v = in.a;
+    }
+    return NONE;
+}
+
+/* the terms in the order of what they are and load, four (or two) alike as a vector, and all of
+   those added; false: too large */
+bool Slp::sum_build(uint32_t root)
+{
+    struct Term {
+        uint32_t value = 0, access = 0;
+    };
+    const vir::Type type = f->insns[root].type;
+    const uint32_t lane_count = 16 / vir::type_size(type);
+    Terms terms;
+    std::array<Term, TERMS_MAX> sorted;
+    const uint32_t g = group_add(
+        {.kind = GroupKind::Sum, .type = type, .count = 1, .lanes = {root}});
+
+    if (g == NONE)
+        return false;
+    const uint32_t count = terms_find(root, &terms, g);
+    uint32_t sorted_count = 0;
+    for (uint32_t i = 0; i < count; i++) {
+        const uint32_t load = load_of(terms[i]);
+        if (load != NONE && uses[terms[i]] == 1 && group(terms[i]) == NONE)
+            sorted[sorted_count++] = {.value = terms[i],
+                                      .access = access_of[load - first]};
+    }
+    std::sort(sorted.begin(), sorted.begin() + sorted_count,
+              [this](const Term &x, const Term &y) {
+                  const vir::Op p = f->insns[x.value].op,
+                                q = f->insns[y.value].op;
+                  if (p != q)
+                      return p < q;
+                  if (x.access != y.access) {
+                      const Bytes &a = accesses[x.access].bytes,
+                                  &b = accesses[y.access].bytes;
+                      if (a.root != b.root)
+                          return a.root < b.root;
+                      if (a.offset != b.offset)
+                          return a.offset < b.offset;
+                  }
+                  return x.value < y.value;
+              });
+    uint32_t total = NONE;
+    for (uint32_t i = 0; i + lane_count <= sorted_count;) {
+        Lanes lanes = {};
+        uint8_t negated = 0;
+        for (uint32_t k = 0; k < lane_count; k++)
+            lanes[k] = sorted[i + k].value;
+        if (!operation_match(lanes, lane_count, &negated) &&
+            (!are_beside(lanes, lane_count) || was_stored(lanes, lane_count))) {
+            i++;
+            continue;
+        }
+        i += lane_count;
+        const uint32_t made = build(lanes, lane_count, 0);
+        if (made == NONE)
+            return false;
+        if (total == NONE) {
+            total = made;
+            continue;
+        }
+        total = group_add({.kind = GroupKind::Partial,
+                           .type = groups[made].type,
+                           .lanes = {root},
+                           .operands = {total, made, NONE}});
+        if (total == NONE)
+            return false;
+    }
+    groups[g].operands[0] = total;
+    return true;
+}
+
+/* the sum reads v as a lane */
+bool Slp::is_in_sum(uint32_t v, const Group &sum) const
+{
+    for (uint32_t g = sum.operands[0]; g != NONE;) {
+        const bool is_partial = groups[g].kind == GroupKind::Partial;
+        uint32_t vector = g;
+        if (is_partial)
+            vector = groups[g].operands[1];
+        const Group &of = groups[vector];
+        if (std::find(of.lanes.begin(), of.lanes.begin() + of.count, v) !=
+            of.lanes.begin() + of.count)
+            return true;
+        if (!is_partial)
+            return false;
+        g = groups[g].operands[0];
+    }
+    return false;
+}
+
 bool Slp::test_build(const Start &start)
 {
     uint32_t second = start.lanes[1];
@@ -797,6 +947,8 @@ bool Slp::start_build(const Start &start)
     }
     if (low.op == vir::Op::Fcmp)
         return test_build(start);
+    if (start.count == 1)
+        return sum_build(start.lanes[0]);
     if (low.op != vir::Op::Store)
         return build(start.lanes, start.count, 0) != NONE;
     Lanes values = {};
@@ -828,6 +980,7 @@ bool Slp::shuffle_find(const Group &g, std::array<uint32_t, 2> *from,
         const uint32_t source = group(g.lanes[i]);
         if (source == NONE || groups[source].kind == GroupKind::Join ||
             groups[source].kind == GroupKind::Test ||
+            groups[source].kind == GroupKind::Sum ||
             groups[source].op == vir::Op::Vfcmp)
             return false;
         uint32_t side = 0;
@@ -928,6 +1081,24 @@ bool Slp::still_read(uint32_t v) const
     return !pairs_grow && uses[v] > in_lanes[v - first];
 }
 
+/* the additions there were, less those there are.  (A load that an addition takes from memory
+   counts as an instruction all the same: they wait for each other, and that is what takes the
+   time) */
+int Slp::sum_gain(const Group &g) const
+{
+    Terms terms;
+    const uint32_t count = terms_find(g.lanes[0], &terms, group(g.lanes[0]));
+    int saved = static_cast<int>(count) - 1;
+
+    if (g.operands[0] == NONE)
+        return NOT_MADE / 2;
+    for (uint32_t i = 0; i < count; i++)
+        saved -= !is_in_sum(terms[i], g);
+    if (g.type == vir::Type::I32)
+        return saved - 5;
+    return saved - 3;
+}
+
 /* how many instructions the group saves */
 int Slp::gain(const Group &g) const
 {
@@ -937,7 +1108,11 @@ int Slp::gain(const Group &g) const
     if (g.kind == GroupKind::Store)
         return count - 1;
     if (g.kind == GroupKind::Join)
-        return 1;                  /* (the unpcklps) */
+        return 1; /* (the unpcklps) */
+    if (g.kind == GroupKind::Partial)
+        return -1;
+    if (g.kind == GroupKind::Sum)
+        return sum_gain(g);
     if (g.kind == GroupKind::Test) /* (cmpps, movq and cmp; the branches) */
         return -folded_loads(g);
     const vir::Type lane = f->insns[g.lanes[0]].type;
@@ -1187,6 +1362,26 @@ void Slp::join_start(uint32_t v)
         start_add({splat, insert, cast, v}, 4);
 }
 
+/* the sums of integers with terms for two vectors, last first: an addition inside one is none */
+void Slp::sums_start()
+{
+    Terms terms;
+
+    for (uint32_t v = end; v-- > first;) {
+        const vir::Insn &in = f->insns[v];
+        if (in.op != vir::Op::Add || group(v) != NONE ||
+            (in.type != vir::Type::I32 && in.type != vir::Type::I64))
+            continue;
+        const uint32_t count = terms_find(v, &terms, 0);
+        uint32_t loaded = 0;
+        for (uint32_t i = 0; i < count; i++)
+            loaded += load_of(terms[i]) != NONE;
+        if (loaded >= 32 / vir::type_size(in.type))
+            start_add({v}, 1);
+    }
+    std::fill(group_of, group_of + (end - first), NONE);
+}
+
 void Slp::starts_find()
 {
     start_count = 0;
@@ -1236,6 +1431,7 @@ void Slp::starts_find()
     }
     chain_start();
 
+    sums_start();
     /* two terms added one after the other */
     for (uint32_t v = first; v < end; v++) {
         const vir::Insn &sum = f->insns[v];
@@ -1283,6 +1479,11 @@ void Slp::starts_find()
 
 void Slp::clear()
 {
+    Terms terms;
+
+    for (uint32_t g = 0; g < group_count; g++)
+        if (groups[g].kind == GroupKind::Sum)
+            terms_find(groups[g].lanes[0], &terms, NONE);
     for (uint32_t g = 0; g < group_count; g++)
         for (uint32_t i = 0; i < groups[g].count; i++)
             if (in_region(groups[g].lanes[i])) {
@@ -1322,6 +1523,8 @@ bool Slp::starts_judge()
             groups[g].kind == GroupKind::Join ||
             groups[g].kind == GroupKind::Test)
             least[part] = GAIN_LEAST;
+        else if (groups[g].kind == GroupKind::Sum && least[part] != GAIN_LEAST)
+            least[part] = GAIN_LEAST_REDUCED;
     }
     bool loses = false;
     for (uint32_t s = 0; s < start_count; s++) {
@@ -1491,6 +1694,13 @@ bool Slp::group_place(vir::Editor *ed, uint32_t number)
     for (const uint32_t source : g->operands)
         if (source != NONE && !group_place(ed, source))
             return false;
+    if (g->kind == GroupKind::Sum) {
+        Terms terms;
+        const uint32_t count = terms_find(g->lanes[0], &terms, number);
+        for (uint32_t i = 0; i < count; i++)
+            if (!is_in_sum(terms[i], *g) && !value_place(ed, terms[i]))
+                return false;
+    }
     if (g->kind == GroupKind::Load || g->kind == GroupKind::Store) {
         if (!value_place(ed, f->insns[g->lanes[0]].a))
             return false;
@@ -1628,6 +1838,26 @@ void Slp::chain_end(vir::Editor *ed) const
               vir::extra_add(f, passed.data(), count));
 }
 
+/* the lanes added up, then what is in none; a value that a loop carries comes last, one addition a
+   round */
+uint32_t Slp::sum_make(vir::Editor *ed, const Group &g) const
+{
+    const uint32_t root = g.lanes[0];
+    const LaneBuilder make = {.ed = ed, .at = root};
+    Terms terms;
+    const uint32_t count = terms_find(root, &terms, group(root));
+    uint32_t total =
+        make.insn(vir::Op::Vreduce, g.type, groups[g.operands[0]].value);
+
+    for (const bool is_last : {false, true})
+        for (uint32_t i = 0; i < count; i++)
+            if ((f->insns[terms[i]].op == vir::Op::Bparam) == is_last &&
+                !is_in_sum(terms[i], g))
+                total = make.insn(vir::Op::Add, g.type, total,
+                                  ed->resolve(terms[i]));
+    return total;
+}
+
 /* the vector of scalars, or of lanes of other groups */
 uint32_t Slp::gathered(vir::Editor *ed, const Group &g) const
 {
@@ -1745,6 +1975,15 @@ void Slp::group_make(vir::Editor *ed, Group *g)
             g->value = make.insn(vir::Op::Vbitsel, g->type, c, a, b);
         else
             g->value = make.insn(g->op, g->type, a, b, c, flags);
+    } else if (g->kind == GroupKind::Partial) {
+        g->value =
+            make.insn(vir::Op::Add, g->type, groups[g->operands[0]].value,
+                      groups[g->operands[1]].value);
+        return;
+    } else if (g->kind == GroupKind::Sum) {
+        g->value = sum_make(ed, *g);
+        ed->replace(g->lanes[0], g->value);
+        return;
     } else if (g->kind == GroupKind::Test) {
         g->value = test_make(make, *g);
         if (g->count == 3)

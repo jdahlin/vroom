@@ -1,4 +1,4 @@
-; PASSES: canon,load-sums
+; PASSES: canon,slp
 ; CHANGES: no
 ; EQUIV: @f 3
 ; four: adding up the lanes costs more than the three additions

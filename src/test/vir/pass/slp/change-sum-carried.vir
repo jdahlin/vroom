@@ -1,4 +1,4 @@
-; PASSES: canon,load-sums
+; PASSES: canon,slp
 ; CHANGES: yes
 ; EQUIV: @f 3 2
 ; an unrolled loop's round: the value it carries is added last
@@ -58,10 +58,10 @@ b0:
 b1(v2:i64, v3:i32):
   v4:i64 = mul v2, 32
   v5:ptr = ptradd v0, v4
-  v6:ptr = ptradd v5, 16
-  v7:i32x4 = load.4 v5
-  v8:i32x4 = load.4 v6
-  v9:i32x4 = add v7, v8
+  v6:i32x4 = load.4 v5
+  v7:ptr = ptradd v5, 16
+  v8:i32x4 = load.4 v7
+  v9:i32x4 = add v6, v8
   v10:i32 = vreduce v9
   v11:i32 = add v10, v3
   v12:i64 = add v2, 1
@@ -73,4 +73,4 @@ b3:
   v14:i64 = ext.4s v11
   ret v14
 }
-; pass load-sums @f: changed, 1 instructions
+; pass slp @f: changed, 4 instructions

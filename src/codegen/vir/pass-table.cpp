@@ -679,13 +679,6 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagTargetX64,
      .vir = vir::pass_find("float-extremes", 14)},
-    /* doubles, floats and integers that straight code computes alike are lanes (vir/pass/slp.cpp);
-       pair-stores then stores two pairs of floats at once */
-    {.name = "slp",
-     .run = nullptr,
-     .flags = VirbuildPassFlagTargetX64,
-     .vir = vir::pass_find("slp", 3),
-     .option = &cc::Optimizations::slp_vectorize},
     /* a number put together from bytes loaded side by side is one load (vir/pass/byte-loads.cpp) */
     {.name = "byte-loads",
      .run = nullptr,
@@ -696,11 +689,6 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("merge-stores", 12)},
-    /* a vector stored by its two lanes is stored at once (vir/pass/pair-stores.cpp) */
-    {.name = "pair-stores",
-     .run = nullptr,
-     .flags = VirbuildPassFlagFromO1,
-     .vir = vir::pass_find("pair-stores", 11)},
     /* a store that a later one to the same address overwrites, nothing reading between, goes */
     {.name = "overwritten-stores",
      .run = nullptr,
@@ -716,12 +704,18 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
      .vir = vir::pass_find("simplify", 8)},
-    /* ... and the neighbours in memory that a sum adds up are lanes (vir/pass/load-sums.cpp) */
-    {.name = "load-sums",
+    /* doubles, floats and integers that straight code computes alike are lanes (vir/pass/slp.cpp);
+       pair-stores then stores two pairs of floats at once */
+    {.name = "slp",
      .run = nullptr,
      .flags = VirbuildPassFlagTargetX64,
-     .vir = vir::pass_find("load-sums", 9),
+     .vir = vir::pass_find("slp", 3),
      .option = &cc::Optimizations::slp_vectorize},
+    /* a vector stored by its two lanes is stored at once (vir/pass/pair-stores.cpp) */
+    {.name = "pair-stores",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("pair-stores", 11)},
     /* x86-64's rules on its vector operators (pmaxsw from a compare and select, a reassociated
        difference, pand with all ones, a shift by an immediate), once the blocks are joined (a sum
        and the difference it reads in one block) */
