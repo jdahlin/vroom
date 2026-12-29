@@ -176,6 +176,8 @@ vcc_add_test(NAME vroom-compile COMMAND ${OUT}/vroom-compile-test ${SRC}/test/vr
 vcc_test_properties(vroom-compile PROPERTIES LABELS "x86;fast")
 vcc_add_test(NAME vroom-link COMMAND ${OUT}/vroom-link-test ${SRC}/test ${OUT}/vroom-link)
 vcc_test_properties(vroom-link PROPERTIES LABELS "x86;fast")
+vcc_add_test(NAME vroom-archive COMMAND ${OUT}/vroom-archive-test ${SRC}/test ${OUT}/vroom-archive)
+vcc_test_properties(vroom-archive PROPERTIES LABELS "x86;fast")
 vcc_add_test(NAME clang-command COMMAND ${OUT}/clang-command-test)
 vcc_test_properties(clang-command PROPERTIES LABELS "x86;fast")
 vcc_add_test(NAME sema2-model-test COMMAND ${OUT}/sema2-model-test)

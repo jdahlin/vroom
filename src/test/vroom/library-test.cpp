@@ -464,8 +464,6 @@ void stubs_say_so()
     const vroom::LinkResult link = session.link({}, {});
     check(link.status == vroom::Status::Failed && link.diagnostics.has_error(),
           "a link of nothing is an error");
-    check(session.archive({}, {}).status == vroom::Status::Unimplemented,
-          "an archive is unimplemented");
     const command::ParsedCommand parsed =
         command::parse(command::Dialect::Msvc, {});
     check(parsed.status == vroom::Status::Unimplemented &&

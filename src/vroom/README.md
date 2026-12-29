@@ -1,9 +1,8 @@
 # vroom: the toolchain as a library
 
 Compile, link and archive by typed requests instead of command lines.  New code
-beside `driver/`, which it will replace: the interface is whole, planning, compiling and
-linking are written, archiving is a stub that answers `Status::Unimplemented`.  No tool
-uses it yet.
+beside `driver/`, which it will replace: the interface is whole, planning, compiling,
+linking and archiving are written; what is not answers `Status::Unimplemented`.  No tool uses it yet.
 
 ```
 command/            words -> Invocation, diagnostics -> text
@@ -22,7 +21,7 @@ frontend/ codegen/ as/ ld/
 | `files.h` | the only way to read a file | knows no include path | written |
 | `toolchain.h` | finds headers, startup files, libraries; says which a source or a link gets | the only place that looks; reads no environment | written |
 | `plan.h` | cuts an invocation into jobs | decides, does nothing | written |
-| `session.h` | runs jobs, holds what they share | nothing in it changes a result | `run`, `compile` and `link` written, `archive` a stub |
+| `session.h` | runs jobs, holds what they share | nothing in it changes a result | written |
 | `staged-link.h` | a link that is given its objects as they are compiled | their order changes nothing | written; the work is still all in `finish` |
 | `stop.h` | asks running work to end | an argument of a call, never in a job | written |
 | `executor.h` | many compiles, in this process or in workers | knows no graph or priority | this process written, workers a stub |
@@ -132,6 +131,22 @@ position-independent program; a shared library for arm64 Linux without a linker 
 - The `.tbd` files that another one re-exports are not among the dependencies.
 - `--hash-style` changes nothing: vlink writes both tables.
 - A `StopFlag` is looked at before the link, not in it.
+
+## How an archive is made
+
+`archive.cpp` lays it out and writes it; `object-symbols.cpp` reads which names a member defines (ELF,
+Mach-O, COFF with its large objects and imports, WebAssembly).
+
+- The bytes are those of `llvm-ar qcsD`, in GNU's, macOS' and Microsoft's format: no times, owners or
+  modes.  It is always a new archive, and members of one name all stay, in the job's order.
+- With no output named, the result has the bytes, which a link takes as a given file.
+- A thin archive names its members from its own directory.
+- A damaged object is an error; a file that is no object is a member without symbols.
+- `vroom-archive-test` holds it to digests of llvm-ar's archives, cuts objects off at each byte, and links
+  with what it made.  `--make FORMAT DIR OUT FILE...` makes one to compare by hand.
+
+What it does not do yet, and says: 4 GiB or more; an archive in a thin one; symbols of LLVM's own objects
+and of 32-bit ELF and Mach-O files.  Arm64EC's table of its own symbols is not written, nor said to be missing.
 
 ## How a toolchain is found
 

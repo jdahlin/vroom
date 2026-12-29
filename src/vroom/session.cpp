@@ -1,6 +1,6 @@
 /*
  * session.cpp: the session and its jobs (vroom/session.h).
- * run(), compile() and link() are written; the archive is a stub.
+ * run(), compile(), link() and archive() are written.
  */
 #include "vroom/session.h"
 
@@ -8,6 +8,7 @@
 
 #include "compile.h"
 #include "frontend/lex/lex.h"
+#include "archive.h"
 #include "link.h"
 #include "vroom/kept.h"
 #include "vroom/prefix.h"
@@ -71,14 +72,13 @@ LinkResult Session::link(const LinkJob &job,
     return result;
 }
 
-ArchiveResult Session::archive(const ArchiveJob & /*job*/, const StopFlag *stop)
+ArchiveResult Session::archive(const ArchiveJob &job, const StopFlag *stop)
 {
     ArchiveResult result;
     result.status = refused(stop);
     if (result.status != Status::Ok)
         return result;
-    result.status = unimplemented(result.diagnostics, "archiving");
-    return result;
+    return archive_run(job, stop);
 }
 
 /* a path of the request that means another file in another directory */

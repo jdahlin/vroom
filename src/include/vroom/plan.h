@@ -78,12 +78,23 @@ struct LinkJob {
     std::string_view dynamic_linker;
 };
 
-/* Files to one archive (vbuild's edges; no compiler command asks for one) */
+/* whose linkers read the archive */
+enum class ArchiveFormat : uint8_t {
+    Gnu,      /* also MinGW's and WebAssembly's */
+    Darwin,   /* members at multiples of 8, as ld64 asks */
+    Microsoft /* GNU's with a second symbol table, as lib.exe */
+};
+
+/* Files to one archive (vbuild's edges; no compiler command asks for one).
+   A new archive each time: what was in the output before is gone */
 struct ArchiveJob {
     JobPlace place;
-    std::string_view output;
+    ArchiveFormat format = ArchiveFormat::Gnu;
+    std::string_view output; /* empty: the result has the bytes */
+    /* in their order; one that a compile left in memory is a given file */
     common::VspanRange<const std::string_view> members;
-    bool thin = false; /* names of the members in place of their bytes */
+    /* names of the members in place of their bytes; Gnu alone has it */
+    bool thin = false;
 };
 
 /* The jobs of one invocation.  Owns the lists of jobs and link inputs.  All

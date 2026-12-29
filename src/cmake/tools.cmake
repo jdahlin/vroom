@@ -146,6 +146,10 @@ vcc_tool(vroom-compile-test HOST_LIBS OBJECTS vroom_compile_test_main mod_vroom 
 vcc_objects(vroom_link_test_main SOURCES test/vroom/link-test.cpp)
 vcc_tool(vroom-link-test HOST_LIBS OBJECTS vroom_link_test_main mod_vroom mod_command lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${LD_LIB} ld_files
   LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
+# vroom-archive-test: the library's archives against llvm-ar's recorded ones
+vcc_objects(vroom_archive_test_main SOURCES test/vroom/archive-test.cpp)
+vcc_tool(vroom-archive-test HOST_LIBS OBJECTS vroom_archive_test_main mod_vroom mod_command lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${LD_LIB} ld_files
+  LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
 # clang-command-test: the clang front end's reading of a command line
 vcc_objects(clang_command_test_main SOURCES test/command/clang-command-test.cpp)
 vcc_tool(clang-command-test HOST_LIBS OBJECTS clang_command_test_main mod_vroom mod_command lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${LD_LIB} ld_files

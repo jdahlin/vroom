@@ -57,6 +57,9 @@ struct LinkResult {
 struct ArchiveResult {
     Status status = Status::Failed;
     Diagnostics diagnostics;
+    Dependencies dependencies;
+    /* the archive, when the job named no file for it */
+    common::Owned<common::vector<uint8_t>> output;
 };
 
 } // namespace vroom
