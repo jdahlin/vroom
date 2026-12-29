@@ -96,8 +96,8 @@ static thread_local struct Actx {
     /* sweep 5 */
     uint32_t *stk, *ostk, *pool, *lin_off, *lin_n, *soff, *succ, *bmark;
     /* per loop */
-    uint8_t *
-        lcall; /* a call outside cold blocks in the loop (the loops inside included) */
+    uint8_t
+        *lcall; /* calls outside cold blocks run on most of the loop's rounds */
     uint32_t *loop_walk, *loop_of; /* per loop, per block (alloc_loop_depths) */
     uint8_t *
         eff; /* per block: the depth of the innermost loop it runs on each round of */
@@ -258,6 +258,8 @@ struct Allocator {
     vir::Function *function;
     const vir::Loops *loops;
     const vir::TargetRegisters *registers;
+    uint64_t *frequency;  /* per block: block_frequencies */
+    uint64_t *loop_calls; /* per loop: how often its blocks with a call run */
     const vir::AllocOptions *options;
     vir::AllocOut *out;
     uint64_t pool_maximum;
@@ -752,25 +754,6 @@ static void alloc_loop_depths(vir::Allocator *a)
     }
 }
 
-/* block b runs on every round of loop l: it dominates each of the loop's back edges.  A call
- * in a block that does not (a refill of a buffer, an error path) leaves the loop's values in
- * registers, caller-saved ones too, spilled around that call only (lcall) */
-static bool alloc_runs_every_round(const vir::Allocator *a, uint32_t b,
-                                   uint32_t l)
-{
-    const vir::Function *f = a->function;
-    uint32_t head = a->loops->loops[l].head;
-    const vir::Block *h = &f->blocks[head];
-
-    for (uint32_t j = 0; j < h->predecessor_count; j++) {
-        uint32_t p = f->extra[h->predecessor_first + j];
-
-        if (p >= head && !vir::block_dominates(f, b, p))
-            return false;
-    }
-    return true;
-}
-
 /* the registers of class c that an instruction with constraint x writes or wants an operand in */
 static uint64_t alloc_constraint_registers(const vir::RegisterConstraint &x,
                                            uint32_t c)
@@ -879,6 +862,7 @@ static bool alloc_liveness_sweep(vir::Allocator *a)
     uint32_t wn = 0;
     std::array<uint32_t, 2> cnt = {0, 0};
     uint32_t lastcall = 0;
+    uint32_t calls_from = VIR_BLOCK_NONE; /* the last block with a call */
     bool callloop = false;
 
     memset(ax.nu, 0, static_cast<size_t>(f->insn_count) * 4);
@@ -891,6 +875,7 @@ static bool alloc_liveness_sweep(vir::Allocator *a)
     memset(ax.vfl, 0, f->insn_count);
     memset(ax.maxp, 0, static_cast<size_t>(lp->count) * 8);
     memset(ax.lcall, 0, lp->count);
+    memset(a->loop_calls, 0, lp->count * sizeof(uint64_t));
     memset(ax.loop_fixed, 0, static_cast<size_t>(lp->count) * 16);
     memset(ax.loop_homes, 0, static_cast<size_t>(lp->count) * 16);
     memset(ax.loop_sole, 0, lp->count * sizeof(LoopSoleOperand));
@@ -989,8 +974,16 @@ static bool alloc_liveness_sweep(vir::Allocator *a)
             if (vir::op_is_call(in->op) && !cold) {
                 lastcall = i;
                 callloop = li != VIR_BLOCK_NONE;
-                if (callloop && alloc_runs_every_round(a, b, li))
-                    ax.lcall[li] = 1;
+                if (callloop && calls_from != b) {
+                    /* on five of eight rounds, in this block or in one of several.  A rarer call (a
+                       refill of a buffer, an error path) leaves the loop's values in registers,
+                       caller-saved ones too, spilled around that call only (lcall) */
+                    calls_from = b;
+                    a->loop_calls[li] += a->frequency[b];
+                    if (a->loop_calls[li] / 5 >=
+                        a->frequency[lp->loops[li].head] / 8)
+                        ax.lcall[li] = 1;
+                }
                 if (!a->linear) /* the values live after it (W, before its operands join) */
                     for (uint32_t j = 0; j < wn; j++)
                         ax.vfl[ax.wd[j]] |=
@@ -1171,7 +1164,9 @@ static bool alloc_liveness_sweep(vir::Allocator *a)
                 ax.maxp[2 * p + static_cast<uint32_t>(c)] =
                     std::max(ax.maxp[2 * l + static_cast<uint32_t>(c)],
                              ax.maxp[2 * p + static_cast<uint32_t>(c)]);
-            ax.lcall[p] |= ax.lcall[l];
+            a->loop_calls[p] += a->loop_calls[l];
+            if (a->loop_calls[p] / 5 >= a->frequency[lp->loops[p].head] / 8)
+                ax.lcall[p] = 1;
             alloc_loop_sole_join(a, p, l);
             for (size_t c = 0; c < 2; c++)
                 ax.loop_fixed[2 * static_cast<size_t>(p) + c] |=
@@ -2584,6 +2579,60 @@ static void alloc_loop_room_make(vir::Allocator *a, uint32_t b, uint32_t l,
     }
 }
 
+/* at b, the header of loop l, which calls: the loop's own values that live across a call want the
+   registers that a call keeps, where each would else be stored and read again on every round.
+   A value from before the loop that is read less often than that leaves one of them, and is read
+   from its slot */
+static void alloc_loop_kept_leave(vir::Allocator *a, uint32_t b, uint32_t l,
+                                  uint32_t c)
+{
+    vir::Function *f = a->function;
+    const vir::Block &header = f->blocks[b];
+    const uint64_t kept = a->registers->alloc[c] & a->registers->callee[c];
+    const uint64_t taken = kept & ~ax.fr[c];
+    auto wanted = -std::popcount(kept & ax.fr[c]);
+
+    for (uint32_t q = header.first; q < header.first + header.parameter_count;
+         q++)
+        wanted += vir::alloc_value_class(f, q) == c &&
+                  !(ax.vfl[q] & vir::VirAllocFlagDead) &&
+                  (ax.vfl[q] & vir::VirAllocFlagCrossesCall);
+    if (wanted <= 0 || !taken)
+        return;
+    std::array<uint64_t, 64> reads{};
+    uint64_t calls = 0;
+    for (uint32_t x = b; x <= a->loops->loops[l].end; x++) {
+        const vir::Block &block = f->blocks[x];
+        for (uint32_t i = block.first + block.parameter_count;
+             i < block.first + block.insn_count; i++) {
+            vir::Insn &in = f->insns[i];
+            if (vir::op_is_call(in.op))
+                common::keep_max(calls, a->frequency[x]);
+            vir::OperandIterator it = vir::operand_iterator(f, &in, false);
+            while (const uint32_t *v = vir::operand_iterator_next(&it)) {
+                const uint32_t r = ax.reg[*v];
+                if (r < 128 && VIR_REGISTER_CLASS(r) == c && ax.regval[r] == *v)
+                    reads[VIR_REGISTER_NUMBER(r)] += a->frequency[x];
+            }
+        }
+    }
+    for (; wanted > 0; wanted--) {
+        uint32_t best = 0;
+        uint64_t least = 2 * std::min(calls, a->frequency[b]);
+        for (uint64_t m = kept & ~ax.fr[c]; m; m &= m - 1) {
+            const auto n = static_cast<uint32_t>(std::countr_zero(m));
+            const uint32_t v = ax.regval[VIR_REGISTER_MAKE(c, n)];
+            if (v && reads[n] < least) {
+                least = reads[n];
+                best = VIR_REGISTER_MAKE(c, n);
+            }
+        }
+        if (!best)
+            return;
+        evict(a, best, VIR_ALLOC_NO_POSITION);
+    }
+}
+
 /* at b, a loop's header with a call: what the call takes the register of before anything reads it
    enters the loop in its slot, not in a register that each back edge would load again (none of
    the registers a call keeps is free: Skia's edge walkers hold a dozen pointers) */
@@ -2607,6 +2656,81 @@ static void alloc_loop_call_leave(vir::Allocator *a, uint32_t b, uint32_t c)
             (!ax.nu[v] || ax.nu[v] > call))
             evict(a, r, VIR_ALLOC_NO_POSITION);
     }
+}
+
+/* The entry state of join b is that of one predecessor.  A value of it that the others have in its
+   slot costs a reload on each of their edges: it enters b in its slot, when these run more often
+   than the stores it then needs and its next use.  Whether one did */
+static bool alloc_join_values_leave(vir::Allocator *a, uint32_t b)
+{
+    constexpr uint32_t near_blocks = 16;
+    const vir::Function *f = a->function;
+    const vir::Block &block = f->blocks[b];
+    std::array<uint64_t, 128> held{}, unstored{};
+    uint64_t total = 0;
+    bool left = false;
+
+    if (block.predecessor_count < 2)
+        return false;
+    for (uint32_t j = 0; j < block.predecessor_count; j++) {
+        const uint32_t p = f->extra[block.predecessor_first + j];
+        if (p >= b)
+            return false;
+        const uint64_t runs = std::min(a->frequency[p], a->frequency[b]);
+        total += runs;
+        for (uint32_t x = ax.end_off[p]; x < ax.end_off[p] + ax.end_n[p]; x++) {
+            const uint32_t r = ax.reg[ax.pv[x]];
+            if (r >= held.size() || ax.regval[r] != ax.pv[x])
+                continue;
+            held[r] += runs;
+            if (!ax.ps[x])
+                unstored[r] += runs;
+        }
+    }
+    for (uint32_t c = 0; c < 2; c++)
+        for (uint64_t m = a->registers->alloc[c] & ~ax.fr[c]; m; m &= m - 1) {
+            const uint32_t r =
+                VIR_REGISTER_MAKE(c, vir::alloc_mask_lowest_bit(m));
+            const uint32_t v = ax.regval[r];
+            if (!v || ax.reg[v] != r || vir::alloc_value_is_constant(f, v) ||
+                held[r] >= total)
+                continue;
+            uint32_t at = b;
+            while (at < f->block_count && at < b + near_blocks &&
+                   ax.nu[v] > vir::alloc_block_last(f, at))
+                at++;
+            uint64_t use = a->frequency[b] / 2;
+            if (at < f->block_count && at < b + near_blocks)
+                use = std::min(a->frequency[b], a->frequency[at]);
+            if (total - held[r] <= unstored[r] + use)
+                continue;
+            evict(a, r, VIR_ALLOC_NO_POSITION);
+            vir::alloc_value_stored_mark(a, v);
+            left = true;
+        }
+    return left;
+}
+
+/* br passes q to a parameter of a later block that is read there or behind it, before any call: a
+   store and a load at once if q were in its slot */
+static bool alloc_passed_on_and_read(vir::Allocator *a, const vir::Insn &br,
+                                     uint32_t q)
+{
+    vir::Function *f = a->function;
+    const vir::Block &to = f->blocks[br.a];
+
+    for (uint32_t j = 0; j < to.parameter_count; j++) {
+        const uint32_t parameter = to.first + j;
+        if (f->extra[br.c + j] != q || parameter < q ||
+            (ax.vfl[parameter] & vir::VirAllocFlagCallFirst))
+            continue;
+        const uint32_t next = ax.nu[parameter];
+        if (next && next < vir::alloc_block_last(f, br.a))
+            return true;
+        if (vir::alloc_value_is_read_next(a, br.a, parameter))
+            return true;
+    }
+    return false;
 }
 
 static void alloc_block_enter(vir::Allocator *a, uint32_t b)
@@ -2689,6 +2813,9 @@ static void alloc_block_enter(vir::Allocator *a, uint32_t b)
             }
         }
     }
+    const bool left = best != VIR_BLOCK_NONE && !loop_header &&
+                      !(k->flags & vir::VirBlockFlagLpad) &&
+                      alloc_join_values_leave(a, b);
     if (k->flags & vir::VirBlockFlagLpad)
         vir::alloc_landing_pad_enter(a, b);
     if (a->options && a->options->entry)
@@ -2700,6 +2827,9 @@ static void alloc_block_enter(vir::Allocator *a, uint32_t b)
     if (loop_header && !a->linear)
         for (uint32_t c = 0; c < 2; c++)
             alloc_loop_call_leave(a, b, c);
+    if (loop_header && ax.lcall[l] && !a->linear)
+        for (uint32_t c = 0; c < 2; c++)
+            alloc_loop_kept_leave(a, b, l, c);
     if (loop_header)
         alloc_loop_fixed_leave(a, b, l);
     /* block parameters */
@@ -2836,7 +2966,8 @@ static void alloc_block_enter(vir::Allocator *a, uint32_t b)
                             break;
                         }
                 } else if ((ax.vfl[q] & vir::VirAllocFlagCrossesCall) &&
-                           (late || (u == e && t->op == vir::Op::Br)) &&
+                           (late || (u == e && t->op == vir::Op::Br &&
+                                     !alloc_passed_on_and_read(a, *t, q))) &&
                            !(l != VIR_BLOCK_NONE && !loop_header &&
                              !(ax.vfl[q] & vir::VirAllocFlagCallFirst) &&
                              r == static_cast<int>(h)) &&
@@ -2896,9 +3027,9 @@ static void alloc_block_enter(vir::Allocator *a, uint32_t b)
                     g) /* bmark doubles as the "done" stamp after sweep 5 */
                 continue;
             ax.bmark[p] = g;
-            /* Live-ins keep best's locations. Only parameters and loop headers
+            /* Live-ins keep best's locations. Only parameters, loop headers and values left
              * can change their placement before the entry snapshot above. */
-            if (p == best && !k->parameter_count && !loop_header)
+            if (p == best && !k->parameter_count && !loop_header && !left)
                 continue;
             for (uint32_t s = ax.soff[p]; s < ax.soff[p + 1]; s++)
                 if (ax.succ[s] == b)
@@ -4151,8 +4282,6 @@ bool alloc_stores_hoist(Allocator *a)
 
     if (!a->spill_count)
         return true;
-    const common::AutoFree frequencies =
-        static_cast<uint64_t *>(malloc(nb * sizeof(uint64_t)));
     const common::AutoFree places = static_cast<StorePlace *>(
         malloc(static_cast<size_t>(f->insn_count) * sizeof(StorePlace)));
     const common::AutoFree first =
@@ -4160,12 +4289,10 @@ bool alloc_stores_hoist(Allocator *a)
     StorePlace *place = places;
     uint32_t *stored = first; /* per block: the values stored at its end */
 
-    uint64_t *frequency = frequencies;
+    const uint64_t *frequency = a->frequency;
 
-    if (!place || !stored || !frequency)
+    if (!place || !stored)
         return false;
-    if (!block_frequencies(a->function, frequency))
-        return alloc_failure_set(a, "bad control-flow graph");
     for (uint32_t b = 0; b < nb; b++) {
         const Block *k = &f->blocks[b];
 
@@ -4502,7 +4629,14 @@ bool alloc(vir::Function *f, const vir::Loops *lp,
     a->pool_maximum = opt && opt->pool ? opt->pool : VIR_MAX_INS;
     if (!nb || !vir::alloc_preconditions_check(a))
         return false;
-    if (!vir::cfg_build(f) || !vir::dominators_build(f))
+    const common::AutoFree frequencies =
+        static_cast<uint64_t *>(malloc((nb + lp->count) * sizeof(uint64_t)));
+    if (!frequencies)
+        return false;
+    a->frequency = frequencies;
+    a->loop_calls = a->frequency + nb;
+    if (!vir::cfg_build(f) || !vir::dominators_build(f) ||
+        !block_frequencies(f, a->frequency))
         return vir::alloc_failure_set(a, "bad control-flow graph");
     /* successors (CSR), loop end positions, blocks with no earlier predecessor */
     for (uint32_t b = 0; b < nb; b++) {

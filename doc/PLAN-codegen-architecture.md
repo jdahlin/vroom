@@ -248,6 +248,13 @@ Over CA1 to CA3: at most 1.25 times clang's instructions in the four files (1.62
   the allocator follows and hints through): copies in front of a `cmov` in three files 1,366 to 197.  In `simplify`, what
   only changes bits that a truncation or an extension drops goes (V8's cage base under a small integer), and an atomic
   load of fewer bytes is known to be zero-extended.  Ten files 1.31 to 1.29 times clang's instructions.
+- **Done**: loops that call.  "The loop calls" asked for one call that dominates the back edges, so a loop with a call
+  in each arm of a branch counted as one without; it now asks the block frequencies (five rounds of eight).  At such a
+  loop's head, values from before it that are read less often than a store and a load a round leave the registers
+  that a call keeps to what the loop changes.  A join's entry state drops what most ways would have to load, and a
+  merged value that the next join only passes on to a reader stays in its register.  Frame accesses 2.14 to 2.01 times
+  clang's, moves 1.50, instructions 1.29.  What is left is in slots with several stores and a load in many places: the
+  marking loop inlined whole (a sixth of `mark-compact`), and slots that clang promotes (CA4).
 
 ### CA4: one promotion of slots
 
