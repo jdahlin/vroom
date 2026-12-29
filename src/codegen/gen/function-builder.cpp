@@ -8,9 +8,9 @@
 #include <string.h>
 
 #include "codegen/gen.h"
-#include "vir/inline.h"
-#include "vir/pass.h"
 #include "common/fail.h"
+
+import vir;
 
 namespace codegen::gen
 {
@@ -103,11 +103,11 @@ void Signature::group(common::Owned<common::vector<uint32_t>> &out, Scalar s,
         piece = vir::VirClassF64;
     else if (s == Scalar::Externref)
         piece = vir::VirClassExternref;
-    out.push_back(VIR_GROUP_WORD0(vir::VirGroupReg, 1, piece, 0, 0, 0, flags));
+    out.push_back(vir::group_word0(vir::VirGroupReg, 1, piece, 0, 0, 0, flags));
     /* (the size and alignment its stack slot takes when the registers run
        out: Apple's arm64 packs scalars by them) */
     uint32_t size = scalar_size(s);
-    out.push_back(VIR_GROUP_WORD1(size, log2_of(size)));
+    out.push_back(vir::group_word1(size, log2_of(size)));
 }
 
 void Signature::group(common::Owned<common::vector<uint32_t>> &out,
@@ -121,19 +121,20 @@ void Signature::group(common::Owned<common::vector<uint32_t>> &out,
             flags |= vir::GROUP_SIMD;
         if (p.pieces == 1 && p.offsets[0])
             flags |= vir::GROUP_SECOND_WORD;
-        out.push_back(VIR_GROUP_WORD0(vir::VirGroupReg, p.pieces, p.classes[0],
-                                      p.classes[1], p.classes[2], p.classes[3],
-                                      flags));
+        out.push_back(vir::group_word0(vir::VirGroupReg, p.pieces, p.classes[0],
+                                       p.classes[1], p.classes[2], p.classes[3],
+                                       flags));
         /* (no pieces: an empty group, which has no size) */
         if (!p.pieces) {
-            out.push_back(VIR_GROUP_WORD1(0, 0));
+            out.push_back(vir::group_word1(0, 0));
             return;
         }
         /* (a record on the stack takes whole words) */
         uint64_t size = (p.size + 7) & ~static_cast<uint64_t>(7);
         if (p.exact_size)
             size = p.size;
-        out.push_back(VIR_GROUP_WORD1(size, log2_of(p.align)));
+        out.push_back(
+            vir::group_word1(static_cast<uint32_t>(size), log2_of(p.align)));
         return;
     }
     case Passing::Kind::Memory:
@@ -141,8 +142,9 @@ void Signature::group(common::Owned<common::vector<uint32_t>> &out,
         uint32_t kind = vir::VirGroupMem;
         if (result)
             kind = vir::VirGroupSret;
-        out.push_back(VIR_GROUP_WORD0(kind, 0, 0, 0, 0, 0, flags));
-        out.push_back(VIR_GROUP_WORD1(p.size, log2_of(p.align)));
+        out.push_back(vir::group_word0(kind, 0, 0, 0, 0, 0, flags));
+        out.push_back(
+            vir::group_word1(static_cast<uint32_t>(p.size), log2_of(p.align)));
         return;
     }
     }
@@ -169,7 +171,7 @@ void Signature::parameter(const Passing &p, bool unnamed)
 {
     uint32_t flags = 0;
     if (unnamed)
-        flags = VIR_GROUP_UNNAMED;
+        flags = vir::GROUP_UNNAMED;
     group(argument_words, p, false, flags);
     groups++;
 }
@@ -178,7 +180,7 @@ void Signature::parameter(Scalar s, bool unnamed)
 {
     uint32_t flags = 0;
     if (unnamed)
-        flags = VIR_GROUP_UNNAMED;
+        flags = vir::GROUP_UNNAMED;
     group(argument_words, s, flags);
     if (s == Scalar::Ptr)
         pointers.push_back(groups);
@@ -188,21 +190,21 @@ void Signature::parameter(Scalar s, bool unnamed)
 const uint32_t *Signature::words(uint32_t *count, uint32_t pointer_bytes)
 {
     built.clear();
-    built.push_back(VIR_SIGNATURE_HEADER(groups, is_variadic));
+    built.push_back(vir::signature_header(groups, is_variadic));
     if (is_microsoft)
-        built[0] |= vir::VIR_SIGNATURE_MS;
+        built[0] |= vir::SIGNATURE_MS;
     if (has_result) {
         built.push_back(result_words[0]);
         built.push_back(result_words[1]);
     } else {
-        built.push_back(VIR_GROUP_WORD0(vir::VirGroupNone, 0, 0, 0, 0, 0, 0));
+        built.push_back(vir::group_word0(vir::VirGroupNone, 0, 0, 0, 0, 0, 0));
         built.push_back(0);
     }
     for (unsigned int argument_word : argument_words)
         built.push_back(argument_word);
     if (pointer_bytes != 8) {
         const uint32_t size =
-            VIR_GROUP_WORD1(pointer_bytes, log2_of(pointer_bytes));
+            vir::group_word1(pointer_bytes, log2_of(pointer_bytes));
 
         /* (after the header two words of the result, two a parameter) */
         if (has_result && result_is_pointer)
@@ -282,7 +284,8 @@ Value FunctionBuilder::next_argument(Value list, const Passing &p)
         return next_argument_darwin(list, p);
     if (x86_64)
         return next_argument_x64(list, p);
-    if (f->target == vir::Target::A64Darwin)
+    if (f->target == vir::Target::A64Darwin ||
+        f->target == vir::Target::A64Windows)
         return next_argument_darwin(list, p);
     if (aapcs_list)
         return next_argument_a64(list, p);
@@ -646,6 +649,13 @@ void FunctionBuilder::fence()
 Value FunctionBuilder::frame_address(uint32_t level)
 {
     return emit<vir::Op::Frameaddr>(0, level);
+}
+
+Value FunctionBuilder::jump_frame()
+{
+    if (f->target == vir::Target::A64Windows)
+        return frame_address(vir::frame_level_entry);
+    return frame_address(0);
 }
 
 Value FunctionBuilder::return_address(uint32_t level)
@@ -1782,10 +1792,12 @@ Value FunctionBuilder::thread_address(uint32_t symbol, int model)
         auto m = static_cast<uint32_t>(model);
         if (f->target == vir::Target::A64Darwin)
             m = 3;
+        else if (f->target == vir::Target::A64Windows)
+            m = 4;
         return emit<vir::Op::Tlsaddr>(0, vir::SymbolRef{symbol}, m);
     }
     /* x86-64: the walker's references to a symbol's TLS forms
-       (CodegenReferenceTls*, codegen-internal.h), the kind in the top bits,
+       (CodegenReferenceTls*, internal.cppm), the kind in the top bits,
        as virbuild_tlsaddr makes them */
     auto reference = [](uint32_t kind, uint32_t s) {
         return (kind << 28) | (s & 0x0fffffffU);

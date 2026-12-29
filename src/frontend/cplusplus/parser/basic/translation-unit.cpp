@@ -8,7 +8,15 @@
  * [basic.link]/1: "A translation unit consists of a sequence of
  * declarations."
  */
-#include "../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -23,6 +31,19 @@ void Parser::prefix_declarations(OwnedArray<NodeIndex> *out)
     for (size_t i = unit_mark; i < pending.size(); i++)
         if (!pending[i].is_token())
             out->append(pending[i].node());
+}
+
+void Parser::units_ahead(OwnedArray<NodeIndex> *out)
+{
+    size_t mark = begin_node();
+    if (at_module_declaration())
+        recover_declaration(&Parser::module_declaration);
+    while (!at_end())
+        declaration();
+    for (size_t i = mark; i < pending.size(); i++)
+        if (!pending[i].is_token())
+            out->append(pending[i].node());
+    pending.resize(mark);
 }
 
 NodeIndex Parser::translation_unit()
@@ -40,6 +61,14 @@ NodeIndex Parser::translation_unit()
     }
     size_t mark = begin_node();
     TokenIndex first = position;
+    translation_unit_declarations();
+    tree.root = finish_node(SyntaxKind::TranslationUnit, mark, first);
+    pending.resize(mark);
+    return tree.root;
+}
+
+void Parser::translation_unit_declarations()
+{
     /* the second alternative: a module unit ([module.unit]), from C++20 */
     if (tokens.files.behavior.has(LanguageFeature::Modules) &&
         (at_module_declaration() ||
@@ -48,9 +77,8 @@ NodeIndex Parser::translation_unit()
         module_unit_rest(!at_module_declaration());
     else
         declaration_seq(false);
-    tree.root = finish_node(SyntaxKind::TranslationUnit, mark, first);
-    pending.resize(mark);
-    return tree.root;
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

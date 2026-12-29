@@ -1,7 +1,17 @@
 /*
  * complex.cpp: [ext:gnu_complex] complex values to VIR (complex.h).
  */
-#include "complex.h"
+module;
+
+#include <array>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :lower;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -209,7 +219,7 @@ void ComplexLowering::runtime(Expression e, const Part &p, const Pair &x,
         return;
     }
     codegen::gen::Signature shape;
-    if (lowering.back_end.windows())
+    if (lowering.back_end.microsoft_convention())
         shape.microsoft();
     shape.result(result.passing);
     OwnedArray<Value> words;
@@ -548,3 +558,5 @@ Value Lowering::assign_complex(Expression e, codegen::gen::FunctionBuilder &b)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

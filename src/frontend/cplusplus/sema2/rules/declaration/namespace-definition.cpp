@@ -6,7 +6,16 @@
  *         unnamed-namespace-definition
  *         nested-namespace-definition
  */
-#include "declarations.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_declaration;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -99,6 +108,9 @@ namespace_named(Context &context, SyntaxElement identifier, bool inline_)
 {
     Name name = context.name(identifier);
     Location at = context.location(identifier);
+    /* ([basic.link]/8: another module unit's is the same namespace) */
+    if (context.several_module_units())
+        context.share_name(name);
     /* [namespace.def]/2: "If the identifier, when looked up, refers to a
        namespace-name (but not a namespace-alias) that was introduced in the
        namespace in which the named-namespace-definition appears or that
@@ -162,3 +174,5 @@ void DeclarationRules::namespace_body(
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

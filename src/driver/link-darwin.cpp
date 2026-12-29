@@ -13,17 +13,20 @@
  * information of a program linked straight from sources is in temporary objects, so with -g dsymutil collects it
  * in OUT.dSYM before they go, as in clang's driver.  -v prints the line.  The linker is the caller's, as for MinGW.
  */
-#include "common/block-arena.h"
-#include "common/vector.h"
-#include "driver-internal.h"
-#include "port/fd.h"
-#include "port/file.h"
-#include "port/path.h"
-#include "port/process.h"
-#include "port/response-files.h"
+module;
 
-#include <array>
 #include <limits.h>
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+module driver;
+
+import :internal;
+
+extern "C++" {
 
 namespace driver
 {
@@ -399,3 +402,5 @@ int darwin_link_run(int argc, char **argv, const driver::Environment *env,
 }
 
 } // namespace driver
+
+} // extern "C++"

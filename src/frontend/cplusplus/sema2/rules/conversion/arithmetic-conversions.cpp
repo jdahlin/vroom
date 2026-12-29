@@ -3,8 +3,16 @@
  * conversions, of integral, floating-point and unscoped enumeration
  * operands (the model has no long double values yet).
  */
-#include "standard-conversions.h"
-#include "../../context/expression-nodes.h"
+module;
+
+#include <initializer_list>
+module cplusplus;
+
+import :internal;
+import :rules_conversion;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -220,3 +228,5 @@ Analysed<Type> ConversionRules::usual_arithmetic(Expression &left,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

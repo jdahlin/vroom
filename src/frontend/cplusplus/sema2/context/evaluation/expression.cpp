@@ -1,8 +1,18 @@
 /*
  * expression.cpp: the evaluation of prvalues (evaluator.h).
  */
-#include "port/stack-guard.h"
-#include "evaluator.h"
+module;
+
+#include <initializer_list>
+#include <stdint.h>
+#include "common/fail.h"
+
+module cplusplus;
+
+import :internal;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -844,3 +854,5 @@ Evaluated Evaluator::elementwise(Expression e)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

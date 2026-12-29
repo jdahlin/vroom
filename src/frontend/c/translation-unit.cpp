@@ -1,9 +1,23 @@
 /* vcc front end: the per-TU tables and the entry points (cc_translation_unit_init, cc_translation_unit_run, cc_translation_unit_free), the translation unit */
-#include "port/sync.h"
-#include <array>
-#include <atomic>
+module;
 
-#include "cc-internal.h"
+#include "port/jump.h"
+#include <array>
+#include <setjmp.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include "common/asan.h"
+#include "common/fail.h"
+#include "port/job-regions.h"
+#include "port/sync.h"
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -33,12 +47,12 @@ static void heap_poison_ahead(cc::Context *c, char *end)
 #endif
 }
 
-CC_PRIVATE void *heap_allocate(cc::Context *c, size_t n)
+void *heap_allocate(cc::Context *c, size_t n)
 {
     char *r = nullptr;
     n = (n + 15) & ~static_cast<size_t>(15);
     if (c->hp + n > c->hend) [[unlikely]]
-        cc::report_fatal(c, c->prevloc,
+        cc::report_fatal(c, c->previous.loc,
                          "translation unit too large (front-end heap full)");
     r = c->hp;
     c->hp += n;
@@ -62,8 +76,7 @@ void *HeapTableAllocator::allocate_zeroed(size_t bytes) const
 
 /* ---------------- driver ---------------- */
 
-CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
-                                      const cc::Options *o)
+void translation_unit_init(cc::Context *c, pp::Context *p, const cc::Options *o)
 {
     memset(static_cast<void *>(c), 0, sizeof(*c));
     c->ptr_lo = 1;
@@ -158,7 +171,7 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
             o->emscripten)
             t.align = 8; /* emscripten: binary128, 8-byte aligned */
         if ((k == cc::AstTypeLong || k == cc::AstTypeUnsignedLong) &&
-            (o->target == pp::PpWin64 || o->target == pp::PpWasm32))
+            (pp::target_is_windows(o->target) || o->target == pp::PpWasm32))
             t.size = 4, t.align = 4; /* LLP64, ILP32 */
         c->types.ty[k] = t;
         c->types.ty[k].canon = static_cast<uint32_t>(k);
@@ -168,20 +181,20 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
          k++) /* make them findable by cc_type_intern */
         c->type_index.insert(cc::type_hash(&c->types.ty[k]), k);
     int selected = 0;
-    if (o->target == pp::PpWin64) {
+    if (pp::target_is_windows(o->target)) {
         selected = cc::AstTypeUnsignedLongLong;
     } else {
         selected = cc::AstTypeUnsignedLong;
     }
     c->t_size = cc::type_basic(selected); /* LLP64: unsigned long long */
     int selected_2 = 0;
-    if (o->target == pp::PpWin64) {
+    if (pp::target_is_windows(o->target)) {
         selected_2 = cc::AstTypeLongLong;
     } else {
         selected_2 = cc::AstTypeLong;
     }
     c->t_ptrdiff = cc::type_basic(selected_2);
-    if (o->short_wchar || o->target == pp::PpWin64) {
+    if (o->short_wchar || pp::target_is_windows(o->target)) {
         c->t_wchar = cc::type_basic(cc::AstTypeUnsignedShort);
     } else if (o->target != pp::PpLinuxAarch64) {
         c->t_wchar = cc::type_basic(cc::AstTypeInt);
@@ -212,7 +225,7 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
         uint32_t s = 0;
         cc::AstQualifiedType vl = 0;
 
-        if (o->target == pp::PpDarwin || o->target == pp::PpWin64) {
+        if (o->target == pp::PpDarwin || pp::target_is_windows(o->target)) {
             vl = cc::type_pointer(
                 c,
                 cc::type_basic(
@@ -240,7 +253,7 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
             cc::layout_record(c, r, nullptr, nullptr);
             r->flags |= cc::AstRecordFlagComplete;
             c->valist_tag = ti;
-            vl = cc::type_array(c, AST_QUALIFIED_TYPE(r->ty, 0), 1, 0);
+            vl = cc::type_array(c, cc::ast_qualified_type(r->ty, 0), 1, 0);
         } else {
             /* struct __va_list { void *__stack, *__gr_top, *__vr_top; int __gr_offs, __vr_offs; } */
             uint32_t ti =
@@ -261,7 +274,7 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
             cc::layout_record(c, r, nullptr, nullptr);
             r->flags |= cc::AstRecordFlagComplete;
             c->valist_tag = ti;
-            vl = AST_QUALIFIED_TYPE(r->ty, 0);
+            vl = cc::ast_qualified_type(r->ty, 0);
         }
         c->t_valist = vl;
         s = cc::symbol_new(
@@ -270,8 +283,8 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
                 "__builtin_va_list\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 17),
             vl, 0);
         cc::symbol_bind(c, s);
-        if (o->target ==
-            pp::PpWin64) { /* clang: the Microsoft va_list on every x86-64 OS (Linux: ms_valist_typedef) */
+        if (pp::target_is_windows(
+                o->target)) { /* clang: the Microsoft va_list on every x86-64 OS (Linux: ms_valist_typedef) */
             s = cc::symbol_new(
                 c, cc::AstSymbolTypedef,
                 port::intern_copy(
@@ -299,7 +312,7 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
         }
         /* Clang exposes these builtin types even without +sve: libc uses them
 		   in declarations. They are distinct sizeless types, not fixed vectors. */
-        if (o->target == pp::PpLinuxAarch64 || o->target == pp::PpDarwin) {
+        if (pp::target_is_arm64(o->target)) {
             static const auto names = std::to_array<const char *const>(
                 {"__SVInt8_t", "__SVInt16_t", "__SVInt32_t", "__SVInt64_t",
                  "__SVUint8_t", "__SVUint16_t", "__SVUint32_t", "__SVUint64_t",
@@ -332,7 +345,7 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
 
                 s = cc::symbol_new(
                     c, cc::AstSymbolTypedef, name,
-                    AST_QUALIFIED_TYPE(cc::type_intern(c, &t), 0), 0);
+                    cc::ast_qualified_type(cc::type_intern(c, &t), 0), 0);
                 cc::symbol_bind(c, s);
             }
         }
@@ -340,7 +353,7 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
 }
 
 /* the tables back to the thread, zeroed up to what the TU used (+ one element) */
-CC_PRIVATE void translation_unit_free(cc::Context *c)
+void translation_unit_free(cc::Context *c)
 {
 #define CC_TRANSLATION_UNIT_USED_BYTES(n, a) (((size_t)(n) + 2) * sizeof(*(a)))
     port::job_region_release(&cc::regions[0], CC_TRANSLATION_UNIT_USED_BYTES(
@@ -424,8 +437,7 @@ void tables_ready()
 
 /* a translation unit's tables for a front end that builds the AST itself
    (frontend/c/ast-builder.cpp): no tokens, no parse */
-CC_PRIVATE cc::Context *translation_unit_open(pp::Context *p,
-                                              const cc::Options *o)
+cc::Context *translation_unit_open(pp::Context *p, const cc::Options *o)
 {
     auto *c = static_cast<cc::Context *>(malloc(sizeof(cc::Context)));
 
@@ -437,7 +449,7 @@ CC_PRIVATE cc::Context *translation_unit_open(pp::Context *p,
     return c;
 }
 
-CC_PRIVATE void translation_unit_close(cc::Context *c)
+void translation_unit_close(cc::Context *c)
 {
     cc::translation_unit_free(c);
     free(c->tyb);
@@ -490,16 +502,16 @@ int translation_unit_run(pp::Context *p, const cc::Options *o,
                   cc::AstSymbolFlagInvalid)) == cc::AstSymbolFlagTentative &&
                 y->kind == cc::AstSymbolVariable &&
                 (cc::type_is_record(c, y->ty) ||
-                 AST_TYPE_KIND(c, y->ty) == cc::AstTypeEnum) &&
+                 cc::type_kind(c, y->ty) == cc::AstTypeEnum) &&
                 !cc::type_complete(c, y->ty) &&
                 cc::symbol_lookup(c, y->name) == i) {
                 cc::report_error(c, y->loc,
                                  "tentative definition has type '%s' that is "
                                  "never completed",
                                  cc::tyname(c, y->ty));
-                cc::report_note(c, c->types.tags[AST_TYPE(c, y->ty)->aux].loc,
-                                "forward declaration of '%s'",
-                                cc::tyname(c, y->ty));
+                cc::report_note(
+                    c, c->types.tags[cc::type_at(c, y->ty)->aux].loc,
+                    "forward declaration of '%s'", cc::tyname(c, y->ty));
             }
         }
         cc::unused_statics_report(c);
@@ -525,11 +537,12 @@ int translation_unit_run(pp::Context *p, const cc::Options *o,
 
 /* ---------------- translation unit ---------------- */
 
-CC_PRIVATE void translation_unit_parse(cc::Context *c)
+void translation_unit_parse(cc::Context *c)
 {
     cc::RecoveryPoint r{};
 
-    if (CC_RECOVERY_ARM(c, &r))
+    cc::recovery_save(c, &r);
+    if (VSETJMP(r.jb))
         cc::recovery_restore(
             c, &r,
             cc::CcRecoveryTopLevel); /* after a parse error: on with the next declaration */
@@ -545,10 +558,9 @@ CC_PRIVATE void translation_unit_parse(cc::Context *c)
         if (cc::token_is(c, lex::LexTokenEof))
             break;
         if (cc::token_is(c, lex::LexTokenSemicolon)) {
-            CC_REPORT_EXTENSION_DELETE(c, ";", cc::tok(c)->flags, "extra-semi",
-                                       cc::warning_group_pedantic,
-                                       cc::tok(c)->loc,
-                                       "extra ';' outside of a function");
+            cc::report_extension(cc::at_removable_token(c, ";"), "extra-semi",
+                                 cc::warning_group_pedantic, cc::tok(c)->loc,
+                                 "extra ';' outside of a function");
             cc::next(c);
             continue;
         }
@@ -571,7 +583,9 @@ CC_PRIVATE void translation_unit_parse(cc::Context *c)
         c->in_extension = 0;
         c->ndops = 0;
     }
-    CC_RECOVERY_POP(c, &r);
+    cc::recovery_pop(c, &r);
 }
 
 } // namespace cc
+
+} // extern "C++"

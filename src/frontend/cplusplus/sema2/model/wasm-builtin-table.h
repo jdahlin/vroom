@@ -5,9 +5,6 @@
  */
 #pragma once
 
-#include "frontend/sema2-builtins.h"
-#include "frontend/wasm-builtins.h"
-
 namespace cplusplus::sema2
 {
 

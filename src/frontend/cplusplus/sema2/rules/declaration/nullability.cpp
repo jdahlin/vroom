@@ -1,12 +1,20 @@
 /*
  * nullability.cpp: [ext:clang_nullability] (nullability.h).
  */
-#include "nullability.h"
-
-#include "../template/templates.h"
-#include "type-transformation.h"
+module;
 
 #include <algorithm>
+#include <array>
+#include <stddef.h>
+#include <string_view>
+
+module cplusplus;
+
+import :internal;
+import :rules_declaration;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -90,3 +98,5 @@ Checked Nullability::qualifies(Type type)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

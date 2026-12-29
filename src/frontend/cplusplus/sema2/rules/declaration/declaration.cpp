@@ -19,19 +19,22 @@
  * (the parse gives block-declaration's and namespace-definition's
  * alternatives themselves)
  */
-#include "declarations.h"
-#include "../expression/constant-expression.h"
-#include "enumerations.h"
-#include "function-definition.h"
-#include "../module/modules.h"
-#include "static-assert.h"
-#include "symbol-pragmas.h"
-#include "../basic/qualified-lookup.h"
-#include "../template/specializations.h"
-#include "../template/template-declaration.h"
-#include "../template/unexpanded-packs.h"
-#include "using-declaration.h"
-#include "../basic/available.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+#include <string_view>
+
+module cplusplus;
+
+import :internal;
+import :rules_declaration;
+import :rules_expression;
+import :rules_module;
+import :rules_basic;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -68,8 +71,18 @@ void DeclarationRules::declaration(syntax::Declaration written)
     Optional<Declaration> last = context.scope().last();
     PackNames own(context);
     SymbolPragmaRules(context).before(written);
+    Optional<uint32_t> repeatable;
+    if (context.several_module_units() && !holds &&
+        context.scope().kind() == ScopeKind::Namespace) {
+        repeatable = ModuleRules(context).repeats(written);
+        if (repeatable && *repeatable == ModuleRules::repeated)
+            return;
+    }
     DeprecatedUses uses(context);
+    DeclarationIndex first = context.next_declaration();
     analyse_declaration(written);
+    if (repeatable)
+        context.repeated_declares(*repeatable, first);
     (void)ConstantExpressionRules(context).check_invocations(
         context.enclosing_function());
     if (holds)
@@ -254,16 +267,26 @@ void DeclarationRules::linkage_specification(LinkageSpecification written)
     syntax::LinkageBody body = syntax::linkage_body(written);
     if (!body.contained)
         return;
-    LinkageSpecified specified(context, c, !body.braced, true);
-    if (!body.braced) {
-        declaration(syntax::Declaration(body.contained));
-        return;
+    bool attached = context.attaches_to_module();
+    {
+        LinkageSpecified specified(context, c, !body.braced, true);
+        /* (what is instantiated from here is attached as this is) */
+        if (attached)
+            context.enter_module_text(SyntaxRef(written).first_token());
+        if (!body.braced) {
+            declaration(syntax::Declaration(body.contained));
+        } else {
+            for (syntax::Declaration d :
+                 DeclarationSeq(body.contained).declarations()) {
+                context.begins(context.location(d));
+                declaration(d);
+            }
+        }
     }
-    for (syntax::Declaration d :
-         DeclarationSeq(body.contained).declarations()) {
-        context.begins(context.location(d));
-        declaration(d);
-    }
+    if (attached)
+        context.enter_module_text(SyntaxRef(written).end_token());
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -13,40 +13,24 @@
  * is refused, as every name sema2 cannot look up yet).  Nothing is
  * instantiated yet.
  */
-#include "../basic/function-name.h"
-#include "../class/deferred-members.h"
-#include "../declaration/attributes.h"
-#include "../basic/qualified-lookup.h"
-#include "../declaration/declarations.h"
-#include "../expression/expressions.h"
-#include "../initialization/initialization.h"
-#include "../basic/name-lookup.h"
-#include "../class/classes.h"
-#include "../class/conversion-functions.h"
-#include "../class/friends.h"
-#include "../class/local-class.h"
-#include "../class/access.h"
-#include "../class/defaulted-comparison.h"
-#include "constraint-expressions.h"
-#include "specializations.h"
-#include "template-arguments.h"
-#include "template-declaration.h"
-#include "template-parameters.h"
-#include "templates.h"
-#include "../../context/equivalence.h"
-#include "../../context/unexpanded.h"
-#include "class-deduction.h"
-#include "../class/access.h"
-#include "../../context/specializations.h"
-#include "unexpanded-packs.h"
-#include "../class/members.h"
-#include "variable-template.h"
-#include "../declaration/enumerations.h"
-#include "../declaration/function-definition.h"
-#include "../declaration/functions.h"
-#include "../declaration/variables.h"
-#include <algorithm>
+module;
+
 #include <ranges>
+#include <stdint.h>
+#include "common/fail.h"
+
+module cplusplus;
+
+import :internal;
+import :rules_basic;
+import :rules_class;
+import :rules_declaration;
+import :rules_expression;
+import :rules_initialization;
+import :rules_template;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -3161,3 +3145,5 @@ Equivalence TemplateDeclarationRules::same_template_head(
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

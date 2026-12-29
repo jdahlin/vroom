@@ -6,11 +6,6 @@
  */
 #pragma once
 
-#include <cstdint>
-
-#include "frontend/cplusplus/optional.h"
-#include "frontend/cplusplus/standard-iterator.h"
-
 namespace cplusplus::sema2
 {
 
@@ -32,7 +27,10 @@ class Positions
         }
         Value operator*() const
         {
-            return ((*owner).*Get)(at);
+            /* (through a variable: GCC 14 fails on a call of a template
+               argument that another unit of the module names) */
+            Value (Owner::*get)(uint32_t) const = Get;
+            return ((*owner).*get)(at);
         }
         Iterator &operator++()
         {
@@ -67,7 +65,8 @@ class Positions
     }
     [[nodiscard]] uint32_t size() const
     {
-        return (owner.*Count)();
+        uint32_t (Owner::*count)() const = Count;
+        return (owner.*count)();
     }
     [[nodiscard]] bool empty() const
     {

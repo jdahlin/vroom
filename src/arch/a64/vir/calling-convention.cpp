@@ -1,12 +1,19 @@
 /* arm64 lowering of VIR: the ABI (AAPCS64, Apple's), the fixed operands of calls, parameters and returns, and the registers offered to the allocator. */
+module;
 
-#include "common/bytes.h"
-#include "common/indexed-table.h"
 #include <array>
+#include <stdint.h>
+#include <utility>
 #include "common/literal.h"
-#include "lowering-internal.h"
-#include "common/span.h"
-#include "port/cpu.h"
+#include "port/stack-guard.h"
+
+module codegen;
+
+import :internal;
+import :a64_lowering;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -16,9 +23,9 @@ namespace
    copy's address) for a record in memory */
 uint32_t a64_vir_group_word_count(uint32_t w0)
 {
-    if (VIR_GROUP_KIND(w0) == vir::VirGroupMem)
+    if (vir::group_kind(w0) == vir::VirGroupMem)
         return 1;
-    return VIR_GROUP_PIECE_COUNT(w0);
+    return vir::group_piece_count(w0);
 }
 } // namespace
 
@@ -26,7 +33,7 @@ namespace a64
 {
 /* as the direct emitter (arch/a64/codegen/func.cpp): x(ngrn)-x7 in a 64-byte area, v(nsrn)-v7
    16 bytes each in a 128-byte one (none under -mgeneral-regs-only, as clang: __vr_offs 0) */
-VPRIV void vir_variadic_save_areas_store(A64VirContext *context)
+void vir_variadic_save_areas_store(A64VirContext *context)
 {
     CodegenContext *e = context->context;
     vir::Function *f = context->function;
@@ -34,7 +41,7 @@ VPRIV void vir_variadic_save_areas_store(A64VirContext *context)
     int32_t stk = 0;
     uint32_t ngr = 0, nfr = 0;
 
-    a64_vir_arguments_assign(false, &f->extra[f->signature],
+    a64_vir_arguments_assign(f->target, &f->extra[f->signature],
                              common::vspan(&none, 0), &stk, &ngr, &nfr);
     e->named_general_register_count = static_cast<int>(ngr);
     e->named_stack_bytes = stk;
@@ -56,8 +63,7 @@ VPRIV void vir_variadic_save_areas_store(A64VirContext *context)
 
 /* the va_list at base+offset (t a scratch register): __stack, __gr_top, __vr_top,
    __gr_offs, __vr_offs, as va_start_ in arch/a64/codegen/builtin.cpp */
-VPRIV void vir_va_list_initialise(CodegenContext *e, int base, int64_t offset,
-                                  int t)
+void vir_va_list_initialise(CodegenContext *e, int base, int64_t offset, int t)
 {
     a64_record_emit_immediate(e, A64OpAddi, 1, t, RFp,
                               16 + e->named_stack_bytes);
@@ -78,26 +84,41 @@ VPRIV void vir_va_list_initialise(CodegenContext *e, int base, int64_t offset,
 
 /* the operand words of a call of signature w: the result's address first when
    the result is in memory, then each group's words */
-VPRIV uint32_t vir_signature_word_count(const uint32_t *w)
+uint32_t vir_signature_word_count(const uint32_t *w)
 {
-    uint32_t n = VIR_GROUP_KIND(w[1]) == vir::VirGroupSret;
+    uint32_t n = vir::group_kind(w[1]) == vir::VirGroupSret;
 
-    for (uint32_t g = 0; g < VIR_SIGNATURE_GROUP_COUNT(w[0]); g++)
+    for (uint32_t g = 0; g < vir::signature_group_count(w[0]); g++)
         n += a64_vir_group_word_count(w[3 + 2 * g]);
     return n;
 }
 
 /* the operand word of parameter in (group in->a, piece in->b) of f */
-VPRIV uint32_t vir_parameter_word(const vir::Function *f, const vir::Insn *in)
+uint32_t vir_parameter_word(const vir::Function *f, const vir::Insn *in)
 {
     const uint32_t *w = &f->extra[f->signature];
-    uint32_t word = VIR_GROUP_KIND(w[1]) == vir::VirGroupSret;
+    uint32_t word = vir::group_kind(w[1]) == vir::VirGroupSret;
 
-    if (in->a == VIR_GROUP_RESULT)
+    if (in->a == vir::GROUP_RESULT)
         return 0;
     for (uint32_t g = 0; g < in->a; g++)
         word += a64_vir_group_word_count(w[3 + 2 * g]);
     return word + in->b;
+}
+/* arm64 Windows: the register words a va_list reaches, in the 64 bytes the
+   prologue left below the arguments on the stack (a64_function_finish) */
+void vir_variadic_words_store(A64VirContext *context)
+{
+    CodegenContext *e = context->context;
+    vir::Function *f = context->function;
+    A64VirArgument none{};
+    int32_t stk = 0;
+    uint32_t ngr = 0;
+
+    a64_vir_arguments_assign(f->target, &f->extra[f->signature],
+                             common::vspan(&none, 0), &stk, &ngr);
+    for (int r = static_cast<int>(ngr); r < 8; r++)
+        a64_record_emit_memory(e, A64OpSt, 3, 0, r, RFp, 16 + 8 * r);
 }
 } // namespace a64
 
@@ -109,37 +130,43 @@ VPRIV uint32_t vir_parameter_word(const vir::Function *f, const vir::Insn *in)
  * Apple) or all on the stack once they do not fit, a record in memory as its
  * copy's address.  Returns the word count, *stk the bytes of stack arguments.
  */
-VPRIV uint32_t a64_vir_arguments_assign(bool darwin, const uint32_t *w,
-                                        common::VspanRange<A64VirArgument> out,
-                                        int32_t *stk, uint32_t *named_general,
-                                        uint32_t *named_float)
+uint32_t a64_vir_arguments_assign(vir::Target target, const uint32_t *w,
+                                  common::VspanRange<A64VirArgument> out,
+                                  int32_t *stk, uint32_t *named_general,
+                                  uint32_t *named_float)
 {
-    uint32_t ng = VIR_SIGNATURE_GROUP_COUNT(w[0]), ngr = 0, nfr = 0, nw = 0;
+    uint32_t ng = vir::signature_group_count(w[0]), ngr = 0, nfr = 0, nw = 0;
     int32_t s = 0;
+    const bool darwin = target == vir::Target::A64Darwin;
+    /* arm64 Windows, a variadic function (Microsoft's "ARM64 ABI
+       conventions", addendum: variadic functions): the words of an imaginary
+       stack, the first 64 bytes of which are in x0-x7 */
+    const bool words = target == vir::Target::A64Windows &&
+                       vir::signature_is_variadic(w[0]) != 0;
     auto put = [&](A64VirArgument a) {
         if (nw < out.size())
             out[nw] = a;
         nw++;
     };
 
-    if (VIR_GROUP_KIND(w[1]) == vir::VirGroupSret)
+    if (vir::group_kind(w[1]) == vir::VirGroupSret)
         put(A64VirArgument{
-            .reg = VIR_REGISTER_MAKE(0, 8), .size = 8, .stack_offset = 0});
+            .reg = vir::register_make(0, 8), .size = 8, .stack_offset = 0});
     for (uint32_t g = 0; g < ng; g++) {
         uint32_t w0 = w[3 + 2 * g], w1 = w[4 + 2 * g],
-                 pc = VIR_GROUP_CLASS(w0, 0), size = VIR_GROUP_SIZE(w1);
+                 pc = vir::group_class(w0, 0), size = vir::group_size(w1);
         bool in_registers =
-            !(darwin && (VIR_GROUP_FLAGS(w0) & VIR_GROUP_UNNAMED));
+            !(darwin && (vir::group_flags(w0) & vir::GROUP_UNNAMED));
 
-        if (VIR_GROUP_KIND(w0) == vir::VirGroupReg &&
-            !VIR_GROUP_PIECE_COUNT(w0))
+        if (vir::group_kind(w0) == vir::VirGroupReg &&
+            !vir::group_piece_count(w0))
             continue; /* (an empty record: nothing) */
-        if (VIR_GROUP_KIND(w0) == vir::VirGroupMem) {
+        if (vir::group_kind(w0) == vir::VirGroupMem) {
             pc = vir::VirClassInt;
             size = 8;
         }
         if (a64_vir_group_word_count(w0) > 1) {
-            uint32_t n = VIR_GROUP_PIECE_COUNT(w0), al = 8;
+            uint32_t n = vir::group_piece_count(w0), al = 8;
 
             if (pc != vir::VirClassInt) {
                 /* a homogeneous floating-point aggregate: consecutive v
@@ -154,7 +181,7 @@ VPRIV uint32_t a64_vir_arguments_assign(bool darwin, const uint32_t *w,
                     piece = 2;
                 if (in_registers && nfr + n <= 8) {
                     for (uint32_t j = 0; j < n; j++)
-                        put(A64VirArgument{.reg = VIR_REGISTER_MAKE(1, nfr++),
+                        put(A64VirArgument{.reg = vir::register_make(1, nfr++),
                                            .size = static_cast<uint8_t>(piece),
                                            .stack_offset = 0});
                     continue;
@@ -164,7 +191,7 @@ VPRIV uint32_t a64_vir_arguments_assign(bool darwin, const uint32_t *w,
                 bool exact = darwin && in_registers;
                 if (exact)
                     al = piece;
-                else if (VIR_GROUP_ALIGN_LOG2(w1) >= 4 || piece == 16)
+                else if (vir::group_align_log2(w1) >= 4 || piece == 16)
                     al = 16;
                 s = static_cast<int32_t>(
                     common::align_up_power(static_cast<uint32_t>(s), al));
@@ -178,14 +205,35 @@ VPRIV uint32_t a64_vir_arguments_assign(bool darwin, const uint32_t *w,
                     s = (s + 7) & ~7;
                 continue;
             }
-            if (VIR_GROUP_ALIGN_LOG2(w1) >= 4) {
+            if (words) {
+                if (vir::group_align_log2(w1) >= 4) {
+                    if (ngr < 8)
+                        ngr += ngr & 1;
+                    else
+                        s = (s + 15) & ~15;
+                }
+                for (uint32_t j = 0; j < n; j++) {
+                    A64VirArgument word = {.reg = vir::VirRegisterNone,
+                                           .size = 8,
+                                           .stack_offset = 0};
+                    if (ngr < 8) {
+                        word.reg = vir::register_make(0, ngr++);
+                    } else {
+                        word.stack_offset = s;
+                        s += 8;
+                    }
+                    put(word);
+                }
+                continue;
+            }
+            if (vir::group_align_log2(w1) >= 4) {
                 al = 16;
                 if (!darwin && (ngr & 1) && in_registers)
                     ngr++;
             }
             if (in_registers && ngr + n <= 8) {
                 for (uint32_t j = 0; j < n; j++)
-                    put(A64VirArgument{.reg = VIR_REGISTER_MAKE(0, ngr++),
+                    put(A64VirArgument{.reg = vir::register_make(0, ngr++),
                                        .size = 8,
                                        .stack_offset = 0});
                 continue;
@@ -210,13 +258,13 @@ VPRIV uint32_t a64_vir_arguments_assign(bool darwin, const uint32_t *w,
             size = 8;
         if (in_registers) {
             if (pc == vir::VirClassInt && ngr < 8)
-                a.reg = VIR_REGISTER_MAKE(0, ngr++);
+                a.reg = vir::register_make(0, ngr++);
             else if (pc != vir::VirClassInt && nfr < 8)
-                a.reg = VIR_REGISTER_MAKE(1, nfr++);
+                a.reg = vir::register_make(1, nfr++);
         }
         if (a.reg == vir::VirRegisterNone) {
             uint32_t al = 0;
-            if (darwin && !(VIR_GROUP_FLAGS(w0) & VIR_GROUP_UNNAMED)) {
+            if (darwin && !(vir::group_flags(w0) & vir::GROUP_UNNAMED)) {
                 al = size;
             } else if (size == 16) {
                 al = 16;
@@ -253,25 +301,25 @@ namespace
 /* the register of piece j of result group w0: x0-x3 for its integer pieces, v0-v3 for the others */
 uint8_t a64_vir_result_register(uint32_t w0, uint32_t j)
 {
-    bool fp = VIR_GROUP_CLASS(w0, j) != vir::VirClassInt;
+    bool fp = vir::group_class(w0, j) != vir::VirClassInt;
     uint32_t k = 0;
 
     for (uint32_t i = 0; i < j; i++)
-        k += (VIR_GROUP_CLASS(w0, i) != vir::VirClassInt) == fp;
+        k += (vir::group_class(w0, i) != vir::VirClassInt) == fp;
     if (fp)
-        return VIR_REGISTER_MAKE(1, k);
-    return VIR_REGISTER_MAKE(0, k);
+        return vir::register_make(1, k);
+    return vir::register_make(0, k);
 }
 } // namespace
 
 static uint8_t a64_vir_return_register(vir::Type ty)
 {
     if (ty == vir::Type::F32 || ty == vir::Type::F64 || vir::type_is_vector(ty))
-        return VIR_REGISTER_MAKE(1, 0);
-    return VIR_REGISTER_MAKE(0, 0);
+        return vir::register_make(1, 0);
+    return vir::register_make(0, 0);
 }
 
-VPRIV uint32_t a64_vir_result_registers(const vir::Function *f)
+uint32_t a64_vir_result_registers(const vir::Function *f)
 {
     uint32_t mask = 0;
 
@@ -281,19 +329,20 @@ VPRIV uint32_t a64_vir_result_registers(const vir::Function *f)
             continue;
         uint32_t n = f->extra[in->c];
         for (uint32_t j = 0; j < n; j++) {
-            uint8_t r = VIR_REGISTER_MAKE(0, 0);
+            uint8_t r = vir::register_make(0, 0);
             if (n == 1)
                 r = a64_vir_return_register(f->insns[f->extra[in->c + 1]].type);
             else
                 r = a64_vir_result_register(f->extra[f->signature + 1], j);
-            if (VIR_REGISTER_CLASS(r) == 0)
-                mask |= 1u << VIR_REGISTER_NUMBER(r);
+            if (vir::register_class_of(r) == 0)
+                mask |= 1u << vir::register_number(r);
         }
     }
     return mask;
 }
 
-constexpr auto A64_VIR_CALLER_SAVED_INTEGER = (1ull << 16) - 1; /* x0-x15 */
+static constexpr auto A64_VIR_CALLER_SAVED_INTEGER =
+    (1ull << 16) - 1; /* x0-x15 */
 
 #define A64_VIR_ALLOCATABLE_INTEGER                                            \
     (A64_VIR_CALLER_SAVED_INTEGER |                                            \
@@ -305,8 +354,7 @@ constexpr auto A64_VIR_CALLER_SAVED_INTEGER = (1ull << 16) - 1; /* x0-x15 */
 #define A64_VIR_CALLEE_SAVED_FLOAT_LOW                                         \
     0xff00ull /* v8-v15: a call keeps their low 64 bits */
 
-VPRIV bool a64_vir_insn_is_big_memory(const vir::Function *f,
-                                      const vir::Insn *in)
+bool a64_vir_insn_is_big_memory(const vir::Function *f, const vir::Insn *in)
 {
     uint64_t n = 0;
     if (a64_vir_value_is_constant(f, in->c)) {
@@ -322,11 +370,10 @@ VPRIV bool a64_vir_insn_is_big_memory(const vir::Function *f,
 }
 
 static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
-                                        vir::RegisterConstraint *x, void *ctx)
+                                        vir::RegisterConstraint *x, void *)
 {
     const vir::Insn *in = &f->insns[v];
-    bool darwin = ctx != nullptr;
-    std::array<A64VirArgument, VIR_REGISTER_CONSTRAINT_MAX> arg;
+    std::array<A64VirArgument, vir::REGISTER_CONSTRAINT_MAX> arg;
     int32_t stk = 0;
 
     switch (in->op) {
@@ -339,7 +386,7 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
 
         if (!a || word >= nw)
             return;
-        a64_vir_arguments_assign(darwin, &f->extra[f->signature],
+        a64_vir_arguments_assign(f->target, &f->extra[f->signature],
                                  common::vspan(a, nw), &stk);
         x->result = a[word].reg;
         return;
@@ -347,7 +394,7 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
     case vir::Op::
         Proj: /* a landing pad's exception and selector: x0, x1; a call's result pieces */
         if (f->insns[in->a].op == vir::Op::Landingpad)
-            x->result = VIR_REGISTER_MAKE(0, in->b ? 1 : 0);
+            x->result = vir::register_make(0, in->b ? 1 : 0);
         else if (f->insns[in->a].op == vir::Op::Call ||
                  f->insns[in->a].op == vir::Op::Invoke)
             x->result =
@@ -368,12 +415,13 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
     case vir::Op::Call:
     case vir::Op::Invoke: {
         uint32_t n = a64_vir_arguments_assign(
-            darwin, &f->extra[in->b],
-            common::vspan(arg.data(), VIR_REGISTER_CONSTRAINT_MAX - 1), &stk);
+            f->target, &f->extra[in->b],
+            common::vspan(arg.data(), vir::REGISTER_CONSTRAINT_MAX - 1), &stk);
 
-        x->operand_count = static_cast<uint8_t>(
-            n + 1 < VIR_REGISTER_CONSTRAINT_MAX ? n + 1
-                                                : VIR_REGISTER_CONSTRAINT_MAX);
+        x->operand_count =
+            static_cast<uint8_t>(n + 1 < vir::REGISTER_CONSTRAINT_MAX
+                                     ? n + 1
+                                     : vir::REGISTER_CONSTRAINT_MAX);
         for (uint32_t i = 1; i < x->operand_count; i++) {
             x->operands[i] = arg[i - 1].reg;
             if (arg[i - 1].reg == vir::VirRegisterNone)
@@ -393,14 +441,14 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
     }
     case vir::Op::
         Setjmp: /* 0 or 1 in x0; a longjmp back leaves no register as it was */
-        x->result = VIR_REGISTER_MAKE(0, 0);
+        x->result = vir::register_make(0, 0);
         x->clobbered[0] = A64_VIR_ALLOCATABLE_INTEGER;
         x->clobbered[1] =
             A64_VIR_ALLOCATABLE_FLOAT | A64_VIR_CALLEE_SAVED_FLOAT_LOW;
         return;
     case vir::Op::
         Tlsaddr: /* A64_OP_TLV: the address in x0, x1 written (TLSDESC: a call) */
-        x->result = VIR_REGISTER_MAKE(0, 0);
+        x->result = vir::register_make(0, 0);
         x->clobbered[0] = 3;
         return;
     case vir::Op::Axchg:
@@ -425,9 +473,9 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
     case vir::Op::Memset:
         if (a64_vir_insn_is_big_memory(f, in)) {
             x->operand_count = 3;
-            x->operands[0] = VIR_REGISTER_MAKE(0, 0),
-            x->operands[1] = VIR_REGISTER_MAKE(0, 1),
-            x->operands[2] = VIR_REGISTER_MAKE(0, 2);
+            x->operands[0] = vir::register_make(0, 0),
+            x->operands[1] = vir::register_make(0, 1),
+            x->operands[2] = vir::register_make(0, 2);
             x->clobbered[0] = A64_VIR_CALLER_SAVED_INTEGER;
             x->clobbered[1] = A64_VIR_ALLOCATABLE_FLOAT;
             return;
@@ -501,9 +549,8 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
     case vir::Op::Trunc:
     case vir::Op::Ext:
         /* copies (or nearly): in the operand's register when it dies here */
-        if (in->op != vir::Op::Ext ||
-            VIR_INSN_FLAG_WIDTH_LOG2(in->flags) == 3 ||
-            (VIR_INSN_FLAG_WIDTH_LOG2(in->flags) == 2 &&
+        if (in->op != vir::Op::Ext || vir::insn_width_log2(in->flags) == 3 ||
+            (vir::insn_width_log2(in->flags) == 2 &&
              !(in->flags & vir::VirInsnFlagMs)))
             x->flags |= vir::VirConstraintFlagTied;
         return;
@@ -553,8 +600,7 @@ static constexpr auto a64_vir_operand_fixes =
          {std::to_underlying(vir::Op::Axadd), 1},
          {std::to_underlying(vir::Op::Acas), 1}});
 
-VPRIV void a64_vir_registers_describe(vir::TargetRegisters *r, bool darwin,
-                                      bool fcs)
+void a64_vir_registers_describe(vir::TargetRegisters *r, bool fcs)
 {
     *r = VCC_LITERAL(vir::TargetRegisters, 0);
     r->alloc[0] = A64_VIR_ALLOCATABLE_INTEGER;
@@ -567,11 +613,9 @@ VPRIV void a64_vir_registers_describe(vir::TargetRegisters *r, bool darwin,
         r->callee[1] = 0;
     }
     r->fixed = a64_vir_fixed_registers_get;
-    if (darwin) {
-        r->context = reinterpret_cast<void *>(1);
-    } else {
-        r->context = nullptr;
-    }
+    r->context = nullptr;
     r->operand_fixes = a64_vir_operand_fixes.data();
 }
 } // namespace codegen
+
+} // extern "C++"

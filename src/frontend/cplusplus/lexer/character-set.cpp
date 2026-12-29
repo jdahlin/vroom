@@ -3,19 +3,23 @@
  * and UTF-8, the encoding in which this implementation reads physical source
  * files ([lex.phases]/1.1 leaves the mapping implementation-defined).
  */
-#include <algorithm>
-#include "common/format.h"
-#include "common/keep-extremum.h"
-#include <array>
-#include <stdio.h>
+module;
 
-#include "../cplusplus-internal.h"
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
 
-VPRIV bool code_point_in(const CodePointRange *ranges, size_t count,
-                         uint32_t code_point)
+bool code_point_in(const CodePointRange *ranges, size_t count,
+                   uint32_t code_point)
 {
     size_t lo = 0, hi = count;
     while (lo < hi) {
@@ -28,41 +32,6 @@ VPRIV bool code_point_in(const CodePointRange *ranges, size_t count,
             return true;
     }
     return false;
-}
-
-/* the well-formed UTF-8 sequences of Unicode Table 3-7: no overlong forms,
-   no surrogates, nothing above U+10FFFF */
-VPRIV uint32_t decode_utf8(const unsigned char *bytes, uint32_t available,
-                           uint32_t *code_point)
-{
-    unsigned char b = bytes[0];
-    uint32_t length = 0, value = 0;
-    if (b < 0x80) {
-        *code_point = b;
-        return 1;
-    }
-    if (b >= 0xC2 && b <= 0xDF)
-        length = 2, value = b & 0x1F;
-    else if (b >= 0xE0 && b <= 0xEF)
-        length = 3, value = b & 0x0F;
-    else if (b >= 0xF0 && b <= 0xF4)
-        length = 4, value = b & 0x07;
-    else
-        return 0;
-    if (length > available)
-        return 0;
-    for (uint32_t i = 1; i < length; i++) {
-        if ((bytes[i] & 0xC0) != 0x80)
-            return 0;
-        value = value << 6 | (bytes[i] & 0x3F);
-    }
-    static constexpr auto minimum =
-        std::to_array<uint32_t>({0, 0, 0x80, 0x800, 0x10000});
-    if (value < minimum[length] || value > 0x10FFFF ||
-        (value >= 0xD800 && value <= 0xDFFF))
-        return 0;
-    *code_point = value;
-    return length;
 }
 
 /*
@@ -116,7 +85,7 @@ uint32_t Lexer::scan_universal_character_name(uint32_t at, uint32_t *code_point,
         }
         uint32_t value = UINT32_MAX;
         if (length)
-            value = code_point_of_unicode_name(name, length);
+            value = lex::code_point_of_unicode_name(name, length);
         if (issue) {
             if (value == UINT32_MAX)
                 diagnostics.issue(DiagnosticId::ErrInvalidUcnName, at)
@@ -196,7 +165,7 @@ uint32_t Lexer::scan_universal_character_name(uint32_t at, uint32_t *code_point,
  * implementation, take it as white space after a warning, an extension
  * ([intro.compliance]/8) that changes only ill-formed programs.
  */
-VPRIV bool is_unicode_white_space(uint32_t code_point)
+bool is_unicode_white_space(uint32_t code_point)
 {
     static constexpr CodePointRange white_space[] = {
         {.first = 0x0085, .last = 0x0085}, {.first = 0x00A0, .last = 0x00A0},
@@ -210,3 +179,5 @@ VPRIV bool is_unicode_white_space(uint32_t code_point)
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

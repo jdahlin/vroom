@@ -3,15 +3,24 @@
  * returned must be a tail call.  The rules are clang's (SemaStmt's checkMustTailAttr); code
  * generation guarantees the jump or gives an error (codegen/musttail.cpp).
  */
+module;
+
 #include <array>
-#include "cc-internal.h"
-#include "frontend/c/ast-builder.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
 
 /* after the attribute list a, in a statement: musttail applies to the return statement that follows */
-CC_PRIVATE void musttail_attribute_note(cc::Context *c, const Attrs *a)
+void musttail_attribute_note(cc::Context *c, const Attrs *a)
 {
     if (!a->musttail)
         return;
@@ -30,14 +39,14 @@ CC_PRIVATE void musttail_attribute_note(cc::Context *c, const Attrs *a)
 static bool musttail_types_similar(cc::Context *c, cc::AstQualifiedType a,
                                    cc::AstQualifiedType b)
 {
-    a = AST_QUALIFIED_TYPE_UNQUALIFIED(a);
-    b = AST_QUALIFIED_TYPE_UNQUALIFIED(b);
+    a = cc::ast_type_unqualified(a);
+    b = cc::ast_type_unqualified(b);
     if (a == b)
         return true;
-    if (AST_TYPE_KIND(c, a) == cc::AstTypePointer &&
-        AST_TYPE_KIND(c, b) == cc::AstTypePointer)
-        return cc::musttail_types_similar(c, AST_TYPE(c, a)->base,
-                                          AST_TYPE(c, b)->base);
+    if (cc::type_kind(c, a) == cc::AstTypePointer &&
+        cc::type_kind(c, b) == cc::AstTypePointer)
+        return cc::musttail_types_similar(c, cc::type_at(c, a)->base,
+                                          cc::type_at(c, b)->base);
     return cc::type_is_compatible(c, a, b);
 }
 
@@ -64,7 +73,7 @@ static bool musttail_signature_differs(cc::Context *c,
                                        cc::AstQualifiedType callee, char *note,
                                        size_t capacity)
 {
-    const cc::Ctype *x = AST_TYPE(c, caller), *y = AST_TYPE(c, callee);
+    const cc::Ctype *x = cc::type_at(c, caller), *y = cc::type_at(c, callee);
     std::array<char, 256> expected;
 
     if (!cc::musttail_types_similar(c, x->base, y->base)) {
@@ -117,21 +126,21 @@ static bool musttail_cleanup_in_scope(cc::Context *c, uint32_t *loc)
 }
 
 /* the operand e of a return statement with musttail at attribute_loc: checked, and its call marked */
-CC_PRIVATE void musttail_return_check(cc::Context *c, uint32_t e, uint32_t loc,
-                                      uint32_t attribute_loc)
+void musttail_return_check(cc::Context *c, uint32_t e, uint32_t loc,
+                           uint32_t attribute_loc)
 {
     uint32_t cleanup_loc = 0;
 
-    if (e && AST_NODE_IS_ERROR(e))
+    if (e && cc::node_is_error(c, e))
         return;
-    if (e && AST_NODE(e)->op == cc::AstNodeBuiltin) {
+    if (e && cc::node_at(c, e)->op == cc::AstNodeBuiltin) {
         cc::report_error(
             c, loc,
             "'musttail' attribute: cannot guarantee a tail call to "
             "a builtin function");
         return;
     }
-    if (!e || AST_NODE(e)->op != cc::AstNodeCall) {
+    if (!e || cc::node_at(c, e)->op != cc::AstNodeCall) {
         cc::report_error(
             c, loc,
             "'musttail' attribute requires that the return value is "
@@ -141,16 +150,17 @@ CC_PRIVATE void musttail_return_check(cc::Context *c, uint32_t e, uint32_t loc,
     if (!c->fn)
         return;
 
-    uint32_t function = AST_NODE(e)->a;
-    cc::AstQualifiedType callee = AST_NODE(function)->ty;
+    uint32_t function = cc::node_at(c, e)->a;
+    cc::AstQualifiedType callee = cc::node_at(c, function)->ty;
     cc::AstQualifiedType caller = c->syms[c->fn].ty;
 
-    if (AST_TYPE_KIND(c, callee) == cc::AstTypePointer)
-        callee = AST_TYPE(c, callee)->base;
-    if (AST_TYPE_KIND(c, callee) != cc::AstTypeFunction)
+    if (cc::type_kind(c, callee) == cc::AstTypePointer)
+        callee = cc::type_at(c, callee)->base;
+    if (cc::type_kind(c, callee) != cc::AstTypeFunction)
         return;
 
-    uint32_t flags = AST_TYPE(c, caller)->flags | AST_TYPE(c, callee)->flags;
+    uint32_t flags =
+        cc::type_at(c, caller)->flags | cc::type_at(c, callee)->flags;
 
     if (flags & cc::AstTypeFlagVariadic) {
         cc::report_error(
@@ -175,11 +185,11 @@ CC_PRIVATE void musttail_return_check(cc::Context *c, uint32_t e, uint32_t loc,
 
     uint32_t named = function, target = 0;
 
-    while (AST_NODE(named)->op == cc::AstNodeCast ||
-           AST_NODE(named)->op == cc::AstNodeDereference)
-        named = AST_NODE(named)->a;
-    if (AST_NODE(named)->op == cc::AstNodeVariable)
-        target = AST_NODE(named)->a;
+    while (cc::node_at(c, named)->op == cc::AstNodeCast ||
+           cc::node_at(c, named)->op == cc::AstNodeDereference)
+        named = cc::node_at(c, named)->a;
+    if (cc::node_at(c, named)->op == cc::AstNodeVariable)
+        target = cc::node_at(c, named)->a;
 
     std::array<char, 640> note;
     std::array<char, 256> name;
@@ -187,7 +197,8 @@ CC_PRIVATE void musttail_return_check(cc::Context *c, uint32_t e, uint32_t loc,
     snprintf(name.data(), sizeof name, "function");
     if (target)
         snprintf(name.data(), sizeof name, "function '%.*s'",
-                 CC_IDENTIFIER(c->syms[target].name));
+                 cc::identifier_length(c->syms[target].name),
+                 cc::identifier_string(c->syms[target].name));
     if (target && c->syms[target].kind == cc::AstSymbolBuiltin) {
         cc::report_error(
             c, loc,
@@ -218,7 +229,9 @@ CC_PRIVATE void musttail_return_check(cc::Context *c, uint32_t e, uint32_t loc,
                         "tail call required by 'musttail' attribute here");
         return;
     }
-    AST_NODE(e)->aux = cc::AstCallMusttail;
+    cc::node_at(c, e)->aux = cc::AstCallMusttail;
 }
 
 } // namespace cc
+
+} // extern "C++"

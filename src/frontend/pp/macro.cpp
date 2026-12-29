@@ -1,12 +1,21 @@
 /* vcc preprocessor: the macro table, #define, content-canonical macros */
-#include "common/hash.h"
+module;
+
+#include <atomic>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 #include "common/attributes.h"
-#include "common/hash-table.h"
-#include "pp-internal.h"
+
+module pp;
+
+import :internal;
+
+extern "C++" {
 
 /* ---- content-canonical macros (definitions in the main file and <built-in>) ---- */
 
-constexpr auto PP_MACRO_CANONICAL_TABLE_BITS = 18;
+static constexpr auto PP_MACRO_CANONICAL_TABLE_BITS = 18;
 
 namespace pp
 {
@@ -37,7 +46,7 @@ static uint32_t macro_hash(const pp::Macro *m)
     return static_cast<uint32_t>(h);
 }
 
-VPRIV bool macro_is_same(const pp::Macro *a, const pp::Macro *b)
+bool macro_is_same(const pp::Macro *a, const pp::Macro *b)
 {
     if (a->name != b->name || a->kind != b->kind || a->flags != b->flags ||
         a->parameter_count != b->parameter_count ||
@@ -148,8 +157,8 @@ static VNOINLINE VCOLD void macro_named_variadic_warn(pp::Context *p,
             if (diag::warning_report(
                     &p->diagnostics, "variadic-macros", false, g, &d,
                     "named variadic macros are a GNU extension"))
-                PP_HEADER_CACHE_REGION_REJECT(
-                    p); /* (a replay would not say it) */
+                pp::header_cache_region_reject(
+                    p, __LINE__); /* (a replay would not say it) */
             return;
         }
 }
@@ -165,8 +174,8 @@ static bool va_opt_check(pp::Context *p, const pp::PpContext *c,
         if (t[i].kind != lex::LexTokenIdentifier || t[i].id != cc::KwVaOpt)
             continue;
         if (i + 1 >= m->body_count || t[i + 1].kind != lex::LexTokenLeftParen) {
-            PP_ERROR(p, c->location + t[i].off,
-                     "missing '(' following __VA_OPT__");
+            diag::report_at(&p->diagnostics, c->location + t[i].off, "error",
+                            "missing '(' following __VA_OPT__");
             return false;
         }
         uint32_t e = i + 2, depth = 0;
@@ -174,9 +183,10 @@ static bool va_opt_check(pp::Context *p, const pp::PpContext *c,
         for (; e < m->body_count; e++) {
             if (t[e].kind == lex::LexTokenIdentifier &&
                 t[e].id == cc::KwVaOpt) {
-                PP_ERROR(p, c->location + t[e].off,
-                         "__VA_OPT__ cannot be nested within its own "
-                         "replacement tokens");
+                diag::report_at(&p->diagnostics, c->location + t[e].off,
+                                "error",
+                                "__VA_OPT__ cannot be nested within its own "
+                                "replacement tokens");
                 return false;
             }
             if (t[e].kind == lex::LexTokenLeftParen)
@@ -185,17 +195,20 @@ static bool va_opt_check(pp::Context *p, const pp::PpContext *c,
                 break;
         }
         if (e >= m->body_count) {
-            PP_ERROR(p, c->location + name, "unterminated __VA_OPT__ argument");
+            diag::report_at(&p->diagnostics, c->location + name, "error",
+                            "unterminated __VA_OPT__ argument");
             return false;
         }
         if (e > i + 2 && t[i + 2].kind == lex::LexTokenHashHash) {
-            PP_ERROR(p, c->location + t[i + 2].off,
-                     "'##' cannot appear at start of __VA_OPT__ argument");
+            diag::report_at(
+                &p->diagnostics, c->location + t[i + 2].off, "error",
+                "'##' cannot appear at start of __VA_OPT__ argument");
             return false;
         }
         if (e > i + 2 && t[e - 1].kind == lex::LexTokenHashHash) {
-            PP_ERROR(p, c->location + t[e - 1].off,
-                     "'##' cannot appear at end of __VA_OPT__ argument");
+            diag::report_at(&p->diagnostics, c->location + t[e - 1].off,
+                            "error",
+                            "'##' cannot appear at end of __VA_OPT__ argument");
             return false;
         }
         i = e;
@@ -238,18 +251,18 @@ static void unused_macro_warn(pp::Context *p, uint32_t loc)
                          "macro is not used");
 }
 
-VPRIV VNOINLINE void unused_macro_used(pp::Context *p, uint32_t id)
+VNOINLINE void unused_macro_used(pp::Context *p, uint32_t id)
 {
     pp::unused_macro_take(p, id);
 }
 
-VPRIV VNOINLINE void unused_macro_end(pp::Context *p, uint32_t id)
+VNOINLINE void unused_macro_end(pp::Context *p, uint32_t id)
 {
     if (uint32_t loc = pp::unused_macro_take(p, id))
         pp::unused_macro_warn(p, loc);
 }
 
-VPRIV VNOINLINE VCOLD void unused_macros_report(pp::Context *p)
+VNOINLINE VCOLD void unused_macros_report(pp::Context *p)
 {
     auto unused = p->unused_macros;
 
@@ -258,8 +271,7 @@ VPRIV VNOINLINE VCOLD void unused_macros_report(pp::Context *p)
         pp::unused_macro_warn(p, macro.loc);
 }
 
-VPRIV void macro_define(pp::Context *p, pp::PpContext *c, uint32_t b,
-                        uint32_t e)
+void macro_define(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e)
 {
     const lex::Token *vt = c->lexed_tokens;
     const pp::Macro *m = nullptr;
@@ -276,13 +288,13 @@ VPRIV void macro_define(pp::Context *p, pp::PpContext *c, uint32_t b,
     }
 
     if (b >= e || vt[b].kind != lex::LexTokenIdentifier) {
-        PP_ERROR(p, c->location + vt[b - 1].off,
-                 "macro name must be an identifier");
+        diag::report_at(&p->diagnostics, c->location + vt[b - 1].off, "error",
+                        "macro name must be an identifier");
         return;
     }
     if (vt[b].id == cc::KW_defined) {
-        PP_ERROR(p, c->location + vt[b].off,
-                 "'defined' cannot be used as a macro name");
+        diag::report_at(&p->diagnostics, c->location + vt[b].off, "error",
+                        "'defined' cannot be used as a macro name");
         return;
     }
     if (pp::alternative_token_macro_name(p, vt[b].id, c->location + vt[b].off))
@@ -320,12 +332,12 @@ VPRIV void macro_define(pp::Context *p, pp::PpContext *c, uint32_t b,
         if (err) {
             /* pp_define_parse's two messages, each a format of its own (its id) */
             if (err[0] == '\'')
-                PP_ERROR(
-                    p, c->location + vt[eoff].off,
+                diag::report_at(
+                    &p->diagnostics, c->location + vt[eoff].off, "error",
                     "'##' cannot appear at either end of a macro expansion");
             else
-                PP_ERROR(p, c->location + vt[eoff].off,
-                         "invalid macro parameter list");
+                diag::report_at(&p->diagnostics, c->location + vt[eoff].off,
+                                "error", "invalid macro parameter list");
             return;
         }
         if ((n->flags & pp::PpMacroFlagVaOpt) &&
@@ -339,8 +351,9 @@ VPRIV void macro_define(pp::Context *p, pp::PpContext *c, uint32_t b,
             /* clang points after the '#' */
             if (eoff + 1 < e)
                 eoff++;
-            PP_ERROR(p, c->location + vt[eoff].off,
-                     "'#' is not followed by a macro parameter");
+            diag::report_at(&p->diagnostics, c->location + vt[eoff].off,
+                            "error",
+                            "'#' is not followed by a macro parameter");
             return;
         }
         if (site) {
@@ -372,9 +385,10 @@ VPRIV void macro_define(pp::Context *p, pp::PpContext *c, uint32_t b,
                    m->body[j + 1].kind == lex::LexTokenIdentifier &&
                    m->body[j + 1].id == cc::KwVaOpt)))
             j++;
-        PP_ERROR(p,
-                 c->location + (j < m->body_count ? m->body[j].off : vt[b].off),
-                 "'#' is not followed by a macro parameter");
+        diag::report_at(&p->diagnostics,
+                        c->location +
+                            (j < m->body_count ? m->body[j].off : vt[b].off),
+                        "error", "'#' is not followed by a macro parameter");
         return;
     }
     if (((m->flags & pp::PpMacroFlagVariadic) && p->options->nwargs) &&
@@ -428,3 +442,5 @@ VPRIV void macro_define(pp::Context *p, pp::PpContext *c, uint32_t b,
 }
 
 } // namespace pp
+
+} // extern "C++"

@@ -28,19 +28,26 @@
  * with what the replay would have written (stderr: "drcheck:").
  * VCC_DR_MAX_MB caps the entries' memory (default 512).
  */
+module;
+
 #include <array>
-#include "common/hash.h"
-#include "common/attributes.h"
-#include "common/literal.h"
-#include "port/sync.h"
 #include <atomic>
 #include <stddef.h>
-
-#include "cc-internal.h"
-#include "common/span.h"
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "common/attributes.h"
 #include "common/fail.h"
-#include "common/hash-table.h"
-#include "common/vector.h"
+#include "common/literal.h"
+#include "frontend/lex/keywords.h"
+#include "port/sync.h"
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -85,7 +92,8 @@ enum {
     KBad,    /* not supported */
 };
 
-constexpr auto LK_IMM = 0xff; /* (list element marks: a value, explicitly) */
+static constexpr auto LK_IMM =
+    0xff; /* (list element marks: a value, explicitly) */
 #define LK_DEAD                                                                \
     0xfe /* a list nothing in the state refers to (declarator scratch): copied as is */
 
@@ -468,7 +476,7 @@ struct Xrec {
     } u;
 }; /* a write: W position,
 											   changed fields */
-constexpr auto XF_F = 1u << 31; /* tag.f changed */
+static constexpr auto XF_F = 1u << 31; /* tag.f changed */
 
 /*
  * Own records are kept in A's indices; apply copies them and fixes only the
@@ -572,8 +580,8 @@ struct Drent {
     size_t bytes;
 };
 
-constexpr auto DR_NB = 65536;
-constexpr auto DR_VARIANTS = 8;
+static constexpr auto DR_NB = 65536;
+static constexpr auto DR_VARIANTS = 8;
 static std::array<std::atomic<Drent *>, DR_NB> dr_tab;
 static std::atomic<uint64_t> dr_mem, dr_max;
 static int dr_mode =
@@ -583,10 +591,10 @@ static uint32_t dr_gain =
     10; /* VCC_DR_GAIN: publish if the estimated saving is at least gain/10 of the cost */
 /* (estimated instructions: parsing a token; per W record, own record and try of a replay, recording included;
    fitted so that gain 10 is best on PG and the kernel) */
-constexpr auto DR_TOKCOST = 270;
-constexpr auto DR_WCOST = 1200;
-constexpr auto DR_OWNCOST = 320;
-constexpr auto DR_FIXCOST = 24000;
+static constexpr auto DR_TOKCOST = 270;
+static constexpr auto DR_WCOST = 1200;
+static constexpr auto DR_OWNCOST = 320;
+static constexpr auto DR_FIXCOST = 24000;
 
 static uint64_t region_hash(const void *he, unsigned ctr, uint32_t pack,
                             uint64_t sig)
@@ -635,9 +643,9 @@ enum {
     SFull,
     SnCount
 };
-constexpr auto NEVER_N = 65536;
-constexpr auto NEVER_AFTER = 2;
-constexpr auto DR_SEEN = 2;
+static constexpr auto NEVER_N = 65536;
+static constexpr auto NEVER_AFTER = 2;
+static constexpr auto DR_SEEN = 2;
 static struct Never {
     std::atomic<uint64_t> key;
     std::atomic<uint32_t> n, seen;
@@ -841,7 +849,7 @@ static inline char *replay_content_bytes(Tcont *p)
     return reinterpret_cast<char *>(p + 1);
 }
 
-constexpr auto TC_NB = 65536;
+static constexpr auto TC_NB = 65536;
 static std::array<std::atomic<Tcont *>, TC_NB> tc_tab;
 static port::Mutex tc_mu = PORT_MUTEX_INIT;
 static std::atomic<uint64_t> tc_bytes, tc_n;
@@ -994,7 +1002,7 @@ static void w_refs(cc::Context *c, const void *rec,
             w_tag(c, static_cast<uint32_t>(v));
             break;
         case cc::KType:
-            w_ty(c, AST_QUALIFIED_TYPE_INDEX((uint32_t)v), false);
+            w_ty(c, cc::ast_type_index(static_cast<uint32_t>(v)), false);
             break;
         case cc::KTidx:
             w_ty(c, static_cast<uint32_t>(v), false);
@@ -1065,8 +1073,7 @@ static void w_drain(cc::Context *c)
             if (s.body && s.kind == cc::AstSymbolVariable)
                 r->fail |= 1u << cc::FBody;
             if (s.psyms) {
-                const cc::Ctype *t =
-                    &c->types.ty[AST_QUALIFIED_TYPE_INDEX(s.ty)];
+                const cc::Ctype *t = &c->types.ty[cc::ast_type_index(s.ty)];
 
                 if (t->kind != cc::AstTypeFunction)
                     r->fail |= 1u << cc::FUnmapped;
@@ -1099,7 +1106,7 @@ static void w_drain(cc::Context *c)
                 r->fail |= 1u << cc::FUnmapped;
             if (w.t.kind == cc::AstTypeFunction)
                 for (uint32_t i = 0; i < w.t.n; i++)
-                    w_ty(c, AST_QUALIFIED_TYPE_INDEX(r->wp[w.po + i]), false);
+                    w_ty(c, cc::ast_type_index(r->wp[w.po + i]), false);
             break;
         }
         case cc::WAttr: {
@@ -1119,8 +1126,8 @@ static bool dr_pays(uint64_t tok, uint64_t lzt, uint64_t nw, uint64_t own);
 static uint64_t w_count(const struct Drrec *r);
 
 /* a name lookup (ns 0: ordinary, 1: tag) gave s */
-CC_PRIVATE VNOINLINE void replay_symbol_read(cc::Context *c, int ns,
-                                             uint32_t id, uint32_t s)
+VNOINLINE void replay_symbol_read(cc::Context *c, int ns, uint32_t id,
+                                  uint32_t s)
 {
     Drrec *r = c->dr;
 
@@ -1162,8 +1169,7 @@ CC_PRIVATE VNOINLINE void replay_symbol_read(cc::Context *c, int ns,
  * the region interns: its type log.  cc_type_pointer's
  * cache ignores pointer types from before the region (ptr_lo).
  */
-CC_PRIVATE VNOINLINE uint32_t replay_type_intern(cc::Context *c,
-                                                 const cc::Ctype *t)
+VNOINLINE uint32_t replay_type_intern(cc::Context *c, const cc::Ctype *t)
 {
     Drrec *r = c->dr;
     uint32_t hash = cc::type_hash(t);
@@ -1182,7 +1188,7 @@ CC_PRIVATE VNOINLINE uint32_t replay_type_intern(cc::Context *c,
     return i;
 }
 
-CC_PRIVATE VNOINLINE cc::AstQualifiedType
+VNOINLINE cc::AstQualifiedType
 replay_type_function(cc::Context *c, cc::AstQualifiedType ret,
                      const cc::AstQualifiedType *par, uint32_t n, int flags)
 {
@@ -1195,29 +1201,29 @@ replay_type_function(cc::Context *c, cc::AstQualifiedType ret,
     Drop o = {.op = cc::OpFunc, .a = 0, .po = r->opar.size(), .t = {.kind = 0}};
 
     if (known != common::no_index)
-        return AST_QUALIFIED_TYPE(known, 0);
+        return cc::ast_qualified_type(known, 0);
     c->dr_on = 0;
     q = cc::type_function(c, ret, par, n, flags);
     c->dr_on = 1;
-    r->function_types.insert(hash, AST_QUALIFIED_TYPE_INDEX(q));
-    o.a = AST_QUALIFIED_TYPE_INDEX(q);
+    r->function_types.insert(hash, cc::ast_type_index(q));
+    o.a = cc::ast_type_index(q);
     o.t.kind = cc::AstTypeFunction, o.t.flags = static_cast<uint8_t>(flags),
     o.t.ext = static_cast<uint16_t>(flags >> 8), o.t.base = ret, o.t.n = n;
     if (n) /* par may be NULL (implicit, unprototyped): memcpy(_, NULL, 0) is UB */
         memcpy(r->opar.extend(n), par, n * sizeof(cc::AstQualifiedType));
     r->ops.push_back(o);
-    if (AST_QUALIFIED_TYPE_INDEX(q) < r->y0)
-        w_ty(c, AST_QUALIFIED_TYPE_INDEX(q), true);
+    if (cc::ast_type_index(q) < r->y0)
+        w_ty(c, cc::ast_type_index(q), true);
     return q;
 }
 
-CC_PRIVATE VNOINLINE void replay_type_new_log(cc::Context *c, uint32_t idx)
+VNOINLINE void replay_type_new_log(cc::Context *c, uint32_t idx)
 {
     c->dr->ops.push_back(
         VCC_LITERAL(Drop, cc::OpNew, idx, 0, c->types.ty[idx]));
 }
 
-CC_PRIVATE VNOINLINE void replay_pragma_log(cc::Context *c, int kind)
+VNOINLINE void replay_pragma_log(cc::Context *c, int kind)
 {
     Drrec *r = c->dr;
 
@@ -1227,7 +1233,7 @@ CC_PRIVATE VNOINLINE void replay_pragma_log(cc::Context *c, int kind)
 }
 
 /* CC_REPLAY_TAG_WRITE_LOG: tag ti is written by the code being parsed */
-CC_PRIVATE VNOINLINE void replay_tag_write_log(cc::Context *c, uint32_t ti)
+VNOINLINE void replay_tag_write_log(cc::Context *c, uint32_t ti)
 {
     Drrec *r = c->dr;
 
@@ -1427,8 +1433,8 @@ static uint64_t tr(Trx *x, int k, uint64_t v64)
         x->bad = true;
         return 0;
     case cc::KType:
-        return AST_QUALIFIED_TYPE(tr_ty(x, AST_QUALIFIED_TYPE_INDEX(v)),
-                                  AST_QUALIFIED_TYPE_QUALIFIERS(v));
+        return cc::ast_qualified_type(tr_ty(x, cc::ast_type_index(v)),
+                                      cc::ast_type_qualifiers(v));
     case cc::KTidx:
         return tr_ty(x, v);
     case cc::KNode:
@@ -1578,7 +1584,7 @@ static uint64_t opt_sig(const cc::Options *o)
                    static_cast<uint64_t>(!!o->ms_extensions) << 32;
     for (auto disabled_builtin : o->disabled_builtins)
         sig = common::hash_combine(sig, disabled_builtin);
-    if (PP_IS_X86_64(o->target)) {
+    if (pp::target_is_x86_64(o->target)) {
         auto sets = std::to_array<const X86Features *>(
             {&o->x86_features, &o->x86_disabled, &o->x86_raw,
              &o->x86_override_on, &o->x86_override_off});
@@ -1669,7 +1675,7 @@ static inline VALWAYS_INLINE bool rel_one(const Drent *e, Relset *rl,
     case cc::KType:
     case cc::KTidx: {
         if (k == cc::KType) {
-            ix = AST_QUALIFIED_TYPE_INDEX(v);
+            ix = cc::ast_type_index(v);
         } else {
             ix = v;
         }
@@ -1928,12 +1934,14 @@ static void rel_apply(const Trx *x, char *base, int a)
             v = r->slot[q->wk][q->arg];
             break;
         case cc::RoTyown:
-            v = AST_QUALIFIED_TYPE(r->tymap[q->arg],
-                                   AST_QUALIFIED_TYPE_QUALIFIERS((uint32_t)v));
+            v = cc::ast_qualified_type(
+                r->tymap[q->arg],
+                cc::ast_type_qualifiers(static_cast<uint32_t>(v)));
             break;
         case cc::RoTyw:
-            v = AST_QUALIFIED_TYPE(r->slot[cc::WTy][q->arg] - 1,
-                                   AST_QUALIFIED_TYPE_QUALIFIERS((uint32_t)v));
+            v = cc::ast_qualified_type(
+                r->slot[cc::WTy][q->arg] - 1,
+                cc::ast_type_qualifiers(static_cast<uint32_t>(v)));
             break;
         case cc::RoTiown:
             v = r->tymap[q->arg];
@@ -2210,7 +2218,7 @@ static void rec_close(cc::Context *c, uint64_t endpos)
     e->f0 = r->f0, e->f1 = c->nfpool, e->r0 = r->st0, e->r1 = c->nstr,
     e->a0 = r->a0, e->a1 = c->nattr;
     e->ntok = tok;
-    e->prevloc = c->prevloc, e->prevflags = c->prevflags;
+    e->prevloc = c->previous.loc, e->prevflags = c->previous.flags;
     e->rd = static_cast<Drread *>(
         xdup(r->rds.data(), r->rds.size() * sizeof(Drread))),
     e->nrd = r->rds.size();
@@ -2267,11 +2275,12 @@ static void rec_close(cc::Context *c, uint64_t endpos)
         uint64_t v_ = rd((rec), f_);                                           \
         if (f_.kind == cc::KType || f_.kind == cc::KTidx) {                    \
             uint32_t ix_ = f_.kind == cc::KType                                \
-                               ? AST_QUALIFIED_TYPE_INDEX((uint32_t)v_)        \
+                               ? cc::ast_type_index(static_cast<uint32_t>(v_)) \
                                : (uint32_t)v_;                                 \
             if (ix_ >= r->nty_bi)                                              \
                 v_ = f_.kind == cc::KType                                      \
-                         ? AST_QUALIFIED_TYPE_QUALIFIERS((uint32_t)v_) |       \
+                         ? static_cast<uint64_t>(cc::ast_type_qualifiers(      \
+                               static_cast<uint32_t>(v_))) |                   \
                                1ull << 40                                      \
                          : 1ull << 40;                                         \
         } else {                                                               \
@@ -2287,12 +2296,14 @@ static void rec_close(cc::Context *c, uint64_t endpos)
             if (k_ == cc::KLoc || k_ == cc::KShadow)                           \
                 continue;                                                      \
             if (k_ == cc::KType || k_ == cc::KTidx) {                          \
-                uint32_t ix_ = k_ == cc::KType                                 \
-                                   ? AST_QUALIFIED_TYPE_INDEX((uint32_t)v_)    \
-                                   : (uint32_t)v_;                             \
+                uint32_t ix_ =                                                 \
+                    k_ == cc::KType                                            \
+                        ? cc::ast_type_index(static_cast<uint32_t>(v_))        \
+                        : (uint32_t)v_;                                        \
                 if (ix_ >= r->nty_bi)                                          \
                     v_ = k_ == cc::KType                                       \
-                             ? AST_QUALIFIED_TYPE_QUALIFIERS((uint32_t)v_) |   \
+                             ? static_cast<uint64_t>(cc::ast_type_qualifiers(  \
+                                   static_cast<uint32_t>(v_))) |               \
                                    1ull << 40                                  \
                              : 1ull << 40;                                     \
             } else if (k_ != cc::KImm) {                                       \
@@ -2510,7 +2521,7 @@ static void rec_close(cc::Context *c, uint64_t endpos)
         const cc::Sym *s = &c->syms[e->s0 + i];
 
         if (s->psyms) {
-            const cc::Ctype *t = &c->types.ty[AST_QUALIFIED_TYPE_INDEX(s->ty)];
+            const cc::Ctype *t = &c->types.ty[cc::ast_type_index(s->ty)];
 
             if (t->kind != cc::AstTypeFunction)
                 x.bad = true;
@@ -2536,7 +2547,7 @@ static void rec_close(cc::Context *c, uint64_t endpos)
         const cc::Sym *s = &c->syms[item.a];
 
         if (s->psyms && s->psyms - 1 >= e->l0) {
-            const cc::Ctype *t = &c->types.ty[AST_QUALIFIED_TYPE_INDEX(s->ty)];
+            const cc::Ctype *t = &c->types.ty[cc::ast_type_index(s->ty)];
 
             if (t->kind != cc::AstTypeFunction)
                 x.bad = true;
@@ -2809,7 +2820,7 @@ static bool refs_rest(Un *u, const void *a, const void *b,
             continue;
         v = rd(a, entry);
         if (k == cc::KType
-                ? AST_QUALIFIED_TYPE_INDEX((uint32_t)v) < u->e->nty_bi
+                ? cc::ast_type_index(static_cast<uint32_t>(v)) < u->e->nty_bi
             : k == cc::KTidx ? v < u->e->nty_bi
                              : !v)
             continue;
@@ -2866,7 +2877,7 @@ static bool tag_known(Un *u, const Wtag *w, uint32_t b, bool *ok)
     for (uint32_t i = 0; i < w->t.nfield && w->t.f; i++) {
         cc::AstQualifiedType a = e->wf[w->fo + i].ty;
 
-        if (AST_QUALIFIED_TYPE_INDEX(a) >= e->nty_bi &&
+        if (cc::ast_type_index(a) >= e->nty_bi &&
             !pair(u, cc::KType, a, bt->f[i].ty))
             return true;
     }
@@ -2886,7 +2897,7 @@ static bool tag_known(Un *u, const Wtag *w, uint32_t b, bool *ok)
             if (sp == UINT32_MAX || !slot_set(u, cc::WSym, sp, bl[i]))
                 return true;
             a = e->ws[sp].s.ty; /* (the rest of an enumerator: values, or 0) */
-            if (AST_QUALIFIED_TYPE_INDEX(a) >= e->nty_bi &&
+            if (cc::ast_type_index(a) >= e->nty_bi &&
                 !pair(u, cc::KType, a, u->c->syms[bl[i]].ty))
                 return true;
         }
@@ -2924,10 +2935,9 @@ static bool pair(Un *u, int k, uint64_t a64, uint64_t b64)
             return false;
         return found || (a < e->ntag_bi && a == b);
     case cc::KType:
-        if (AST_QUALIFIED_TYPE_QUALIFIERS(a) !=
-            AST_QUALIFIED_TYPE_QUALIFIERS(b))
+        if (cc::ast_type_qualifiers(a) != cc::ast_type_qualifiers(b))
             return false;
-        a = AST_QUALIFIED_TYPE_INDEX(a), b = AST_QUALIFIED_TYPE_INDEX(b);
+        a = cc::ast_type_index(a), b = cc::ast_type_index(b);
         [[fallthrough]];
     case cc::KTidx:
         if (a < e->nty_bi || b < e->nty_bi)
@@ -3277,8 +3287,9 @@ static void apply(cc::Context *c, const Drent *e, uint32_t base_b)
             for (uint32_t k = 0; k < o->t.n; k++)
                 r->tpar[k] = static_cast<cc::AstQualifiedType>(
                     tr(&x, cc::KType, e->opar[o->po + k]));
-            b = AST_QUALIFIED_TYPE_INDEX(cc::type_function(
-                c, (cc::AstQualifiedType)tr(&x, cc::KType, o->t.base),
+            b = cc::ast_type_index(cc::type_function(
+                c,
+                static_cast<cc::AstQualifiedType>(tr(&x, cc::KType, o->t.base)),
                 r->tpar.data(), o->t.n, o->t.flags | o->t.ext << 8));
         } else {
             cc::Ctype t = o->t;
@@ -3453,8 +3464,8 @@ static void apply(cc::Context *c, const Drent *e, uint32_t base_b)
         c->lzf[c->nlzf++] = lz_tr(e, &function, x.ds, x.dl, lb, c->nlzt);
     if (e->nlz)
         cc::lazy_body_replayed(common::vspan(e->lz, e->nlz));
-    c->prevloc = static_cast<uint32_t>(tr(&x, cc::KLoc, e->prevloc));
-    c->prevflags = e->prevflags;
+    c->previous.loc = static_cast<uint32_t>(tr(&x, cc::KLoc, e->prevloc));
+    c->previous.flags = e->prevflags;
 }
 
 /* ---------------- VCC_DRCHECK: replay against parse ---------------- */
@@ -3469,7 +3480,7 @@ static void chk_report(cc::Context *c, const char *what, uint32_t i, int field,
 
     if (std::atomic_fetch_add(&st_chkbad, 1) > 100000)
         return;
-    pp::location_describe(c->p, c->prevloc, &nm, &nl, &line, &col);
+    pp::location_describe(c->p, c->previous.loc, &nm, &nl, &line, &col);
     fprintf(stderr,
             "drcheck: %.*s:%u: %s %u field %d: replay %#llx, parse %#llx\n",
             static_cast<int>(nl), nm, line, what, i, field,
@@ -3734,7 +3745,7 @@ static void drcheck(cc::Context *c)
 /* ---------------- boundaries ---------------- */
 
 /* at a file-scope declaration boundary, before the declaration cache: a recording whose region ends here */
-CC_PRIVATE void replay_region_close(cc::Context *c)
+void replay_region_close(cc::Context *c)
 {
     Drrec *r = c->dr;
     uint64_t pos = 0, b = 0;
@@ -3773,7 +3784,7 @@ CC_PRIVATE void replay_region_close(cc::Context *c)
 }
 
 /* after the declaration cache: replay a region starting at tk[0], or record it; true if replayed */
-CC_PRIVATE bool replay_boundary(cc::Context *c)
+bool replay_boundary(cc::Context *c)
 {
     Drrec *r = c->dr;
     uint64_t pos = 0, b = 0;
@@ -3992,7 +4003,7 @@ static void dr_env()
     dr_max.store(megabytes << 20);
 }
 
-CC_PRIVATE void replay_region_begin(cc::Context *c)
+void replay_region_begin(cc::Context *c)
 {
     static port::Once once = PORT_ONCE_INIT;
 
@@ -4006,7 +4017,7 @@ CC_PRIVATE void replay_region_begin(cc::Context *c)
     c->dr->ntag_bi = c->types.ntag;
 }
 
-CC_PRIVATE void replay_region_end(cc::Context *c)
+void replay_region_end(cc::Context *c)
 {
     Drrec *r = c->dr;
 
@@ -4103,3 +4114,5 @@ void replay_statistics(char *buf, size_t n)
 }
 
 } // namespace cc
+
+} // extern "C++"

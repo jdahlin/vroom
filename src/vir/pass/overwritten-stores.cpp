@@ -125,7 +125,7 @@ bool overwritten_stores_run(vir::Function *f, vir::PassContext *ctx)
 
     if (!escaped)
         escaped = static_cast<uint8_t *>(
-            port::vreserve(VIR_MAX_SLOT, "vir: overwritten-stores' slots"));
+            port::vreserve(vir::MAX_SLOT, "vir: overwritten-stores' slots"));
     vir::alias::slots_escaping(f, escaped, true);
     for (uint32_t b = 0; b < f->block_count; b++) {
         const vir::Block *k = &f->blocks[b];

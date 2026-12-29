@@ -15,12 +15,20 @@
  * dropped later counts if it may have a value, and for the regions its
  * destructor may look at (RegionTable::dropped).
  */
-#include <stdio.h>
+module;
 
 #include <algorithm>
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
 
-#include "flow.h"
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -833,3 +841,5 @@ void check_loans(Program &program, const Flow &flow, RegionTable &regions,
 }
 
 } // namespace rust
+
+} // extern "C++"

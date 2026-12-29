@@ -152,6 +152,9 @@ struct Edge {
     int64_t path_weight = 0; // longest weight from here to a wanted output
     // the file vbuild chose for the edge's group (choose-prefix.cpp), or empty
     std::string prefix;
+    // the module- and import-declarations of its source, a line each, that its
+    // compile shares the analysis of (share-imports.cpp)
+    std::string imports;
 
     std::string get(const std::string &var) const; // edge, rule, scope
     std::string command() const
@@ -180,6 +183,18 @@ struct State {
 
 // Reads FILE (and its include/subninja files) into state; false with *err.
 bool load_manifest(State &state, const std::string &file, std::string *err);
+
+// What a dyndep file (ninja's, version 1) says of one edge: outputs and inputs
+// only known once its sources were scanned.
+struct DynamicDependency {
+    Edge *edge = nullptr;
+    std::vector<Node *> inputs;
+};
+
+// Reads the dyndep file: its outputs are added to their edges; the inputs, in
+// *found, are for the caller, who knows what is built already.
+bool load_dyndep(State &state, const std::string &file,
+                 std::vector<DynamicDependency> *found, std::string *err);
 
 std::string canonicalize_path(const std::string &path);
 
@@ -250,14 +265,20 @@ struct Finished {
     // a compile of a group: how it went as a child of the group's server
     SharedResult shared;
     std::string why; // missed: the reason, for the report
-    // the CPU time of a child whose result was not taken (not in cpu_ms)
+    // shared by the server of the command's own -include file alone, `why`:
+    // what the one with more files missed for (SharedGroup::own)
+    bool shared_own = false;
+    // the CPU time of children whose result was not taken (not in cpu_ms)
     int64_t tried_cpu_ms = 0;
+    int64_t started_ns = 0; // the time files changed then have
 };
 
 struct SharedJob {
     std::string main_file, output, depfile, depfile_target;
-    // the group's -include file is `prefix`, which the command does not name
+    // the group's server reads `prefix`, which the command does not name
     bool added = false;
+    // added: the command has an -include or -include-pch of its own
+    bool own_includes = false;
     // added: the macros of its -D options that are not in the key, by name
     std::map<std::string, std::string> defines;
 };
@@ -268,7 +289,11 @@ bool shared_compile_key(const std::vector<std::string> &argv,
                         const std::string &cwd,
                         const std::vector<std::string> &sources,
                         const std::string &prefix, std::string *key,
-                        SharedJob *job);
+                        SharedJob *job, const std::string &imports = {});
+// The module-declaration and the import-declarations of named modules that the
+// source at `path` has before anything but directives, one each.  Empty: none
+// (share-imports.cpp)
+std::vector<std::string> leading_imports(const std::string &path);
 // an edge's vbuild_prefix, as a path that names it from anywhere
 std::string added_prefix(const Edge *edge);
 
@@ -294,6 +319,9 @@ struct SharedGroup {
     // empty: a child's result is the compile's only if the unit has of the
     // file just what it includes itself (boundary-server.cpp, "added")
     std::string added;
+    // the import-declarations each of its sources begins with (Edge::imports):
+    // the server reads them before the boundary
+    std::string imports;
     // the command the server runs, one of the group's, and its -D options
     // that others of the group may not have (SharedJob::defines)
     std::vector<std::string> argv;
@@ -304,7 +332,10 @@ struct SharedGroup {
     // `added` is vbuild's to choose, when the group's first compile starts
     bool choose = false;
     bool chosen = false; // ... and it was
-    int dropped = 0;     // lines of it that did not compile
+    // added, and the commands have an -include file of their own: the group
+    // that shares that alone, for the compiles that miss in this one
+    SharedGroup *own = nullptr;
+    int dropped = 0; // lines of it that did not compile
 
     ~SharedGroup();
     SharedResult compile(const std::string &cwd, const SharedJob &job,

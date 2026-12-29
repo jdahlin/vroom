@@ -18,13 +18,23 @@
  * two properties.  An extended character written in UTF-8 is, by
  * [lex.phases]/1.1, the universal-character-name that designates it.
  */
+module;
+
 #include <algorithm>
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
-
-#include "../cplusplus-internal.h"
-#include "identifier.h"
+#include <string.h>
+#include <string_view>
 #include "simd-search.h"
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
+#include "identifier.h"
 
 namespace cplusplus
 {
@@ -126,7 +136,7 @@ static constexpr struct Homoglyph {
 };
 
 /* the code point as clang names it in a diagnostic: <U+XXXX> */
-VPRIV size_t format_code_point(uint32_t code_point, char out[12])
+size_t format_code_point(uint32_t code_point, char out[12])
 {
     return static_cast<size_t>(snprintf(out, 12, "%04X", code_point));
 }
@@ -197,8 +207,9 @@ void Lexer::check_extended_characters(const char *spelling, size_t n,
         size_t length = 0;
         bool utf8 = static_cast<unsigned char>(spelling[i]) >= 0x80;
         if (utf8)
-            length = decode_utf8(bytes_of(spelling + i),
-                                 static_cast<uint32_t>(n - i), &code_point);
+            length =
+                common::utf8_decode(bytes_of(spelling + i),
+                                    static_cast<uint32_t>(n - i), &code_point);
         else if (spelling[i] == '\\')
             length = universal_character_name(spelling, n, i, &code_point);
         auto where = static_cast<SourceLocation>(at + i);
@@ -307,8 +318,8 @@ uint32_t Lexer::scan_identifier(uint32_t at, bool *spelling_differs)
             continue;
         } else if (t.character >= 0x80) {
             uint32_t code_point = 0,
-                     n = decode_utf8(p + at + t.extent - 1, file.size - at,
-                                     &code_point);
+                     n = common::utf8_decode(p + at + t.extent - 1,
+                                             file.size - at, &code_point);
             if (!n || !accept_extended_identifier_character(code_point, first,
                                                             at, true))
                 return at;
@@ -328,3 +339,5 @@ uint32_t Lexer::scan_identifier(uint32_t at, bool *spelling_differs)
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

@@ -2,13 +2,21 @@
  * await-expression.cpp: [expr.await] Await, and [expr.yield] Yielding a
  * value, which is an await-expression of p.yield_value(e).
  */
-#include "../declaration/coroutine-definition.h"
+module;
 
-#include "../../context/expression-nodes.h"
-#include "../class/member-lookup.h"
-#include "../initialization/initialization.h"
-#include "../template/templates.h"
-#include "expressions.h"
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_declaration;
+import :context;
+import :rules_class;
+import :rules_initialization;
+import :rules_template;
+import :rules_expression;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -365,3 +373,5 @@ Analysed<Expression> CoroutineRules::yield_value(Expression value)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

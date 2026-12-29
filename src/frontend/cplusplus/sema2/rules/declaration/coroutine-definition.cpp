@@ -8,22 +8,24 @@
  * (Context::CoroutineParts).  A template's coroutine has no promise: each
  * instantiation looks its own up.
  */
-#include "coroutine-definition.h"
-
-#include "../../context/exception-specification.h"
-#include "../../context/expression-nodes.h"
-#include "../../context/statement-nodes.h"
-#include "../basic/allocation-functions.h"
-#include "../basic/usual-deallocation.h"
-#include "../basic/qualified-lookup.h"
-#include "../class/member-lookup.h"
-#include "../expression/expressions.h"
-#include "../initialization/initialization.h"
-#include "../overload/candidate-functions.h"
-#include "../overload/overload-resolution.h"
-#include "../template/templates.h"
+module;
 
 #include <array>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_declaration;
+import :context;
+import :rules_basic;
+import :rules_class;
+import :rules_expression;
+import :rules_initialization;
+import :rules_overload;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -113,6 +115,7 @@ Checked CoroutineRules::allowed(Function function)
 Analysed<Optional<Declaration>>
 CoroutineRules::library_declaration(const char *name)
 {
+    ReachableNames reachable(context);
     auto library =
         context.lookup_in(context.global_scope(), context.name_of("std"))
             .first();
@@ -882,3 +885,5 @@ Checked CoroutineRules::finish(Context &context, Function function,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

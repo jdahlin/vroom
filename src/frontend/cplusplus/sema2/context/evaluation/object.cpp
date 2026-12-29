@@ -2,9 +2,18 @@
  * object.cpp: the objects glvalues designate, their reads and their
  * modification (evaluator.h).
  */
-#include "common/softfloat.h"
-#include <bit>
-#include "evaluator.h"
+module;
+
+#include <algorithm>
+#include <stdint.h>
+#include <string.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -1937,3 +1946,5 @@ Evaluated Evaluator::kept_value(ConstantAddress place, Type type, Expression at,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

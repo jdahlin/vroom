@@ -39,12 +39,14 @@ As of 2026-12-27. Checked by compiling for each target with `main`, and against 
 | **Linux arm64** | ✅ | ✅ | ✅ | ✅ | all suites, run natively; ASan, TSan and the optimizer's equivalence tests run on x86-64 only |
 | **macOS arm64** | ✅ | ✅ | ✅ | ✅ | C and C++ programs, run natively, and `v++` building itself |
 | **Windows x86-64**, MSVC ABI | ✅ | ✅ | ✅ | ❌ | v++ compiles its own sources; the result builds 157 C++ programs, and all pass |
+| **Windows arm64**, MSVC ABI | ✅ | ✅ | ✅ | ❌ | C++ programs compiled on Linux, linked by `link.exe` and run on Windows on arm64 |
 | **Windows x86-64**, MinGW | ✅ | ❌ | ❌ | ✅ | no |
 | **WebAssembly**, wasm32 and wasm64 | ✅ | ✅ | ✅ | ❌ | C and C++ programs, run under Node.js |
 
 Where `v++` does not link, compile with `-c` and use the platform's linker.
 
 - **MSVC ABI:** the Windows SDK's `<windows.h>` compiles. Microsoft's own `<vector>`, `<string>`, `<memory>` and `<type_traits>` do not yet; CI uses libc++'s headers.
+- **Windows arm64:** new. Compiled code runs under Wine as well, and calls clang's and is called by it. `vlink` links the programs; see [PLAN-win-arm64.md](doc/PLAN-win-arm64.md) for the ABI and what is left.
 - **Linux arm64:** `v++` links programs, but not shared libraries (`-shared`) yet.
 - **macOS:** `v++` links against the installed SDK with vroom's own linker: libraries, frameworks, static archives and `-rpath`. It makes programs, dynamic libraries (`-dynamiclib`) and bundles (`-bundle`), with `-g` for lldb and `dsymutil`. It builds itself, and the result builds identical objects. Not yet: `-r`, and `-dead_strip` removes nothing.
 - **WebAssembly:** for Emscripten, with `v++` in clang's place and `vlink`, which links WebAssembly, in `wasm-ld`'s. That way Emscripten's C and C++ libraries build, and small programs with iostreams, exceptions and threads run on both targets.
@@ -52,7 +54,7 @@ Where `v++` does not link, compile with `-c` and use the platform's linker.
   - Exceptions need `-fwasm-exceptions`; those through JavaScript are refused.
   - The 128-bit SIMD instructions (`-msimd128`) work as builtins, through `<wasm_simd128.h>` and as the operators of vector types, and loops are vectorized with them.
   - SQLite, zlib, liblzma, lzo and libpng build through vcpkg, and SQLite's `fuzzcheck` passes on both targets.
-- **Not supported:** macOS on Intel, Windows on arm64 and RISC-V.
+- **Not supported:** macOS on Intel and RISC-V.
 
 vroom itself builds on Linux (glibc and musl), macOS arm64 and Windows x86-64, with clang, GCC, Apple's clang or MSVC.
 
@@ -236,7 +238,7 @@ All code goes through VIR, vroom's own intermediate representation in SSA form. 
 
 ## Build and try it
 
-You need CMake 3.25 or later, Ninja, Python 3 and a C++23 compiler; clang 23 is what CI mostly uses.
+You need CMake 3.28 or later, Ninja, Python 3 and a C++23 compiler; clang 23 is what CI mostly uses.
 
 ```sh
 (cd src && cmake --preset vcc && cmake --build --preset vcc)
@@ -266,18 +268,19 @@ vbuild --share-headers
 A build ends with a short summary, which `--quiet` leaves out: the wall and CPU time, the largest process, how many files shared headers, what the sharing itself took, and the most frequent reasons why a file did not share. For example, Skia:
 
 ```
-vbuild: 551 compiles and 0 other commands in 10.9 s, 40.7 s of CPU time; largest process 263 MB
-vbuild: headers shared by 447 of 551 compiles, 97 tried and compiled alone
-vbuild: sharing took 6 servers, 2.1 s of CPU time, largest 187 MB; 2.5 s more in tries not used
-vbuild: not shared because of searched-before (48), depends-on (20), altered (15), included-within (8)
+vbuild: 551 compiles and 0 other commands in 18.8 s, 42.5 s of CPU time; largest process 262 MB
+vbuild: headers shared by 451 of 551 compiles, 93 tried and compiled alone
+vbuild: sharing took 6 servers, 2.5 s of CPU time, largest 187 MB; 2.7 s more in tries not used
+vbuild: not shared because of searched-before (45), altered (18), depends-on (16), included-within (8)
 ```
 
-Cold builds at `-O3` with six jobs, on a loaded x86-64 machine:
+Cold builds with six jobs, on a loaded x86-64 machine (vcc at `-O2`, the others at `-O3`):
 
 | Project | Instructions, plain | Shared | Fewer | Wall time | Files that shared |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Skia (`libskia`) | 1,199 G | 449 G | **2.7×** | 23 s → 11 s | 447 of 551 |
-| Stockfish 17.1 | 85.6 G | 61.4 G | **1.4×** | 1.7 s → 1.4 s | 18 of 23 |
+| Skia (`libskia`) | 1,199 G | 441 G | **2.7×** | 43 s → 19 s | 451 of 551 |
+| Stockfish 17.1 | 85.5 G | 59.9 G | **1.4×** | 3.2 s → 2.4 s | 18 of 23 |
+| vcc itself | 3,504 G | 1,312 G | **2.7×** | 87 s → 41 s | 1,003 of 1,210 |
 
 Every object equals the plain compile's. [doc/PLAN-header-sharing.md](doc/PLAN-header-sharing.md) has the rules, more measurements and what is open.
 
@@ -299,7 +302,7 @@ What has to be installed, each on `PATH` (CI's `windows-2025` runner has all fou
 | Tool | Version | Why |
 | --- | --- | --- |
 | Visual Studio or Build Tools with the C++ x64 tools (`Microsoft.VisualStudio.Component.VC.Tools.x86.x64`) | VS 2022 or later; 14.52 (VS 18) is what we test | `cl`, `link`, the Windows SDK; found through `vswhere` |
-| CMake | 3.25 or later | the build (presets, workflow presets) |
+| CMake | 3.28 or later | the build (presets, workflow presets) |
 | Ninja | any recent | the generator the presets name |
 | Python 3 | 3.9 or later | generates the builtin tables (`tools/gen-builtin-registrations.py`) |
 
@@ -346,7 +349,7 @@ For sanitizer builds, use `cmake --build --preset vcc-asan` or `vcc-tsan`. The [
 
 ## Continuous integration
 
-Every pull request runs [`premerge`](.github/workflows/premerge.yml), one reusable workflow per target.  Every job is a required check on `main`, except the macOS ones and `msvc / judge`.
+Every pull request runs [`premerge`](.github/workflows/premerge.yml), one reusable workflow per target.  Every job is a required check on `main`, except the macOS ones, `msvc / judge` and the one for Windows on arm64 (`windows-arm64 / windows11-arm64`).
 
 | Workflow | Runner | What it checks |
 | --- | --- | --- |
@@ -356,6 +359,7 @@ Every pull request runs [`premerge`](.github/workflows/premerge.yml), one reusab
 | [musl](.github/workflows/musl.yml) | ubuntu-24.04 | a musl host |
 | [windows](.github/workflows/windows.yml) | windows-2025 | vcc built with MSVC, its tests |
 | [msvc](.github/workflows/msvc.yml) | windows-2025 + Linux | the `x86_64-pc-windows-msvc` target: v++ compiled by itself, run on Windows |
+| [windows-arm64](.github/workflows/windows-arm64.yml) | windows-11-arm | the `aarch64-pc-windows-msvc` target: C++ programs compiled on Linux, linked and run on Windows on arm64 |
 | [nightly](.github/workflows/nightly.yml) | ubuntu-24.04 | `vtest asm-random` with new seeds |
 
 Jobs run in the image built by [ci-image](.github/workflows/ci-image.yml) from [.github/ci/Dockerfile](.github/ci/Dockerfile). Latest runs: [actions](https://github.com/jdahlin/vroom/actions).

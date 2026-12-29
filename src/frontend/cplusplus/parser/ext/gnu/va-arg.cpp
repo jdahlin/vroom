@@ -10,7 +10,15 @@
  *     gnu-va-arg-expression:
  *         __builtin_va_arg ( assignment-expression , type-id )
  */
-#include "../../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -38,3 +46,5 @@ NodeIndex Parser::gnu_va_arg_expression()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

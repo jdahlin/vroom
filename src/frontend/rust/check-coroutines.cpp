@@ -2,7 +2,14 @@
  * check-coroutines.cpp: `.await` and `yield`
  * (reference.expressions.await).
  */
-#include "checker.h"
+module;
+
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -67,3 +74,5 @@ Type *Checker::check_yield(Expression *e)
 }
 
 } // namespace rust
+
+} // extern "C++"

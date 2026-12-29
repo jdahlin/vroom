@@ -1,11 +1,19 @@
 /* Macro backtraces: a location inside an expansion, its notes and the fix-it mapped out of a macro. */
+module;
+
 #include <algorithm>
 #include <array>
-#include "common/literal.h"
-#include "pp-internal.h"
-#include "common/buffer.h"
 #include <ctype.h>
-#include <errno.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include "common/literal.h"
+
+module pp;
+
+import :internal;
+
+extern "C++" {
 
 namespace pp
 {
@@ -73,7 +81,7 @@ static const pp::Macro *expansion_find(pp::Context *p, uint32_t loc,
 }
 
 /* loc is in the expansion of an object-like macro (-Wexpansion-to-defined) */
-VPRIV bool location_is_object_macro(pp::Context *p, uint32_t loc)
+bool location_is_object_macro(pp::Context *p, uint32_t loc)
 {
     uint32_t b = 0, ee = 0;
     const pp::FileEntry *e = nullptr;
@@ -601,7 +609,7 @@ static void expansion_note_add(pp::Context *p, diag::Record *top,
     }
 }
 
-VPRIV bool fixit_is_in_macro(const pp::Context *p, uint32_t b, uint32_t e)
+bool fixit_is_in_macro(const pp::Context *p, uint32_t b, uint32_t e)
 {
     const pp::FileEntry *f = nullptr;
     const char *s = nullptr;
@@ -630,8 +638,7 @@ VPRIV bool fixit_is_in_macro(const pp::Context *p, uint32_t b, uint32_t e)
     }
 }
 
-VPRIV void expansion_notes_adjust(pp::Context *p, diag::Record *top,
-                                  diag::Record *d)
+void expansion_notes_adjust(pp::Context *p, diag::Record *top, diag::Record *d)
 {
     const pp::Macro *xm = nullptr;
     uint32_t b = 0, ee = 0;
@@ -662,3 +669,5 @@ VPRIV void expansion_notes_adjust(pp::Context *p, diag::Record *top,
 }
 
 } // namespace pp
+
+} // extern "C++"

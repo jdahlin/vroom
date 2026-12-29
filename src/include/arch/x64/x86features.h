@@ -9,18 +9,18 @@
 #include <string.h>
 /* arch/'s users are not in its namespace yet and keep the prefixed name */
 using X86Features = x64::FeatureSet;
-static inline bool x86_feature_has(X86Features f, unsigned bit)
+inline bool x86_feature_has(X86Features f, unsigned bit)
 {
     return (f.bits[bit / 64] >> (bit % 64)) & 1;
 }
-static inline int x86_feature_find(const char *name)
+inline int x86_feature_find(const char *name)
 {
     for (unsigned i = 0; i < X86_FEATURE_COUNT; i++)
         if (!strcmp(name, x86_feature_names[i]))
             return static_cast<int>(i);
     return -1;
 }
-static inline bool x86_cpu_features(const char *name, X86Features *out)
+inline bool x86_cpu_features(const char *name, X86Features *out)
 {
     for (const auto &x86_cpu : x86_cpus)
         if (!strcmp(name, x86_cpu.name)) {
@@ -34,7 +34,7 @@ static inline bool x86_cpu_features(const char *name, X86Features *out)
         }
     return false;
 }
-static inline bool x86_features_subset(X86Features need, X86Features have)
+inline bool x86_features_subset(X86Features need, X86Features have)
 {
     for (unsigned i = 0; i < X86_FEATURE_WORDS; i++)
         if (need.bits[i] & ~have.bits[i])
@@ -60,7 +60,7 @@ constexpr void feature_mark(FeatureSet *set, unsigned bit, bool present)
 }
 } // namespace x64
 /* Frontend aliases expand as ordered primitive feature changes. */
-static inline X86Features x86_feature_change(unsigned bit, bool enable)
+inline X86Features x86_feature_change(unsigned bit, bool enable)
 {
     X86Features change = x64::feature_dependency(bit, enable);
     if (bit == X86_FEATURE_APXF) {
@@ -76,7 +76,7 @@ static inline X86Features x86_feature_change(unsigned bit, bool enable)
     }
     return change;
 }
-static inline void x86_feature_apply(X86Features *f, unsigned bit, bool enable)
+inline void x86_feature_apply(X86Features *f, unsigned bit, bool enable)
 {
     X86Features change = x86_feature_change(bit, enable);
     for (unsigned i = 0; i < X86_FEATURE_WORDS; i++) {
@@ -87,7 +87,7 @@ static inline void x86_feature_apply(X86Features *f, unsigned bit, bool enable)
     }
 }
 /* Frontend-only weak implications, applied after explicit options and strong dependencies. */
-static inline void x86_features_finish(X86Features *f, X86Features disabled)
+inline void x86_features_finish(X86Features *f, X86Features disabled)
 {
     struct Weak {
         unsigned feature;

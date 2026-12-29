@@ -3,10 +3,20 @@
  * the expression of the association whose type is the controlling
  * expression's (C11 6.5.1.1/3).
  */
-#include "../declaration/declarations.h"
-#include "../initialization/initialization.h"
-#include "../template/templates.h"
-#include "expressions.h"
+module;
+
+#include <array>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_declaration;
+import :rules_initialization;
+import :rules_template;
+import :rules_expression;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -153,3 +163,5 @@ ExpressionRules::generic_selection(Location at, Type control,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

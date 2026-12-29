@@ -158,7 +158,7 @@ bool SunkStores::find(uint32_t h, uint32_t slots)
     count = loop->find(h, &before);
     if (!count || !hoist_writers_collect(loop, count) || !loop->writer_count)
         return false;
-    uint32_t without = VIR_BLOCK_NONE;
+    uint32_t without = vir::BLOCK_NONE;
     if (loop_first_round_runs(loop, h, before))
         without = h;
     return cells_find(slots, without) && exits_find();

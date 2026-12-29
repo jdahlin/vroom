@@ -79,15 +79,15 @@ template <typename T> void reserve(T *&p, uint64_t n)
 
 void state_reserve()
 {
-    reserve(state.forward, VIR_MAX_INS);
-    reserve(state.before, VIR_MAX_INS);
-    reserve(state.after, VIR_MAX_INS);
-    reserve(state.next, VIR_MAX_INS);
-    reserve(state.last, VIR_MAX_INS);
-    reserve(state.block_of, VIR_MAX_INS);
-    reserve(state.rebuild, VIR_MAX_BLK);
-    reserve(state.chain, VIR_MAX_BLK);
-    reserve(state.uses, VIR_MAX_SLOT);
+    reserve(state.forward, vir::MAX_INS);
+    reserve(state.before, vir::MAX_INS);
+    reserve(state.after, vir::MAX_INS);
+    reserve(state.next, vir::MAX_INS);
+    reserve(state.last, vir::MAX_INS);
+    reserve(state.block_of, vir::MAX_INS);
+    reserve(state.rebuild, vir::MAX_BLK);
+    reserve(state.chain, vir::MAX_BLK);
+    reserve(state.uses, vir::MAX_SLOT);
 }
 
 struct Pass {
@@ -117,7 +117,7 @@ struct Pass {
     {
         uint32_t v = f->insn_count;
 
-        if (v >= VIR_MAX_INS) {
+        if (v >= vir::MAX_INS) {
             failed = true;
             return 0;
         }
@@ -219,7 +219,7 @@ void record_copy_replace(Pass *pass, uint32_t q, const RecordInit *init)
         pass->make(vir::Insn{.op = vir::Op::Store,
                              .type = vir::Type::Void,
                              .flags = static_cast<uint16_t>(
-                                 VIR_INSN_FLAG_WIDTH_LOG2(store.flags)),
+                                 vir::insn_width_log2(store.flags)),
                              .a = addr,
                              .b = store.b},
                    q, true);
@@ -235,8 +235,7 @@ bool record_word_forward(Pass *pass, uint32_t q, uint32_t slot, int64_t size,
     vir::Insn load = f->insns[q];
     vir::Insn address = f->insns[load.a];
 
-    if (load.type != vir::Type::I64 ||
-        VIR_INSN_FLAG_WIDTH_LOG2(load.flags) != 3 ||
+    if (load.type != vir::Type::I64 || vir::insn_width_log2(load.flags) != 3 ||
         (load.flags & vir::VirInsnFlagVol) || address.op != vir::Op::Slotaddr ||
         address.a != slot || address.c ||
         (f->slot[slot].flags & vir::VirSlotFlagPinned) ||
@@ -247,7 +246,7 @@ bool record_word_forward(Pass *pass, uint32_t q, uint32_t slot, int64_t size,
     for (uint32_t i = 0; i < init->count; i++) {
         vir::Insn store = f->insns[init->fields[i]];
         uint32_t off = f->insns[store.a].b;
-        uint32_t lg = VIR_INSN_FLAG_WIDTH_LOG2(store.flags);
+        uint32_t lg = vir::insn_width_log2(store.flags);
 
         if (off >= address.b + 8 || off + (1u << lg) <= address.b)
             continue;
@@ -294,7 +293,7 @@ bool result_address(const Pass *pass, uint32_t v)
 
     while (in->op == vir::Op::Ptradd && pass->integer_constant(in->b, &k))
         in = &pass->f->insns[pass->resolve(in->a)];
-    return in->op == vir::Op::Param && in->a == VIR_GROUP_RESULT;
+    return in->op == vir::Op::Param && in->a == vir::GROUP_RESULT;
 }
 
 /* A wrapper returning a callee's memory result can pass its own ABI result buffer.  Count uses
@@ -357,11 +356,11 @@ bool record_call_forward(Pass *pass, uint32_t call_id, uint32_t copy_id)
     vir::Function *f = pass->f;
     vir::Insn copy = f->insns[copy_id], call = f->insns[call_id];
     vir::Insn dst = f->insns[copy.a], src = f->insns[copy.b];
-    bool returning = dst.op == vir::Op::Param && dst.a == VIR_GROUP_RESULT;
+    bool returning = dst.op == vir::Op::Param && dst.a == vir::GROUP_RESULT;
 
     if ((!returning && (dst.op != vir::Op::Slotaddr || dst.b || dst.c)) ||
         src.op != vir::Op::Slotaddr || src.b || src.c ||
-        VIR_GROUP_KIND(f->extra[call.b + 1]) != vir::VirGroupSret ||
+        vir::group_kind(f->extra[call.b + 1]) != vir::VirGroupSret ||
         pass->resolve(f->extra[call.c + 1]) != copy.b)
         return false;
     uint32_t callee = f->extra[call.b + 2];
@@ -369,17 +368,17 @@ bool record_call_forward(Pass *pass, uint32_t call_id, uint32_t copy_id)
 
     /* (a copy of no bytes, as the text form's sret of unknown size, says nothing of the call) */
     if (!pass->integer_constant(copy.c, &bytes) || bytes <= 0 ||
-        bytes != VIR_GROUP_SIZE(callee))
+        bytes != vir::group_size(callee))
         return false;
     if (returning) {
         uint32_t result = f->extra[f->signature + 2];
 
-        if (VIR_GROUP_SIZE(result) != bytes ||
-            VIR_GROUP_ALIGN_LOG2(result) < VIR_GROUP_ALIGN_LOG2(callee))
+        if (vir::group_size(result) != bytes ||
+            vir::group_align_log2(result) < vir::group_align_log2(callee))
             return false;
     } else if (dst.a == src.a ||
                f->slot[dst.a].size < static_cast<uint64_t>(bytes) ||
-               f->slot[dst.a].align < (1u << VIR_GROUP_ALIGN_LOG2(callee))) {
+               f->slot[dst.a].align < (1u << vir::group_align_log2(callee))) {
         return false;
     }
     if (!pass->uses_counted)
@@ -439,7 +438,7 @@ bool retarget_points_in(const Pass *pass, const Retarget *r, uint32_t value,
         *offset += k;
         in = &pass->f->insns[pass->resolve(in->a)];
     }
-    return in->op == vir::Op::Param && in->a == VIR_GROUP_RESULT;
+    return in->op == vir::Op::Param && in->a == vir::GROUP_RESULT;
 }
 
 /* whether instruction q, with an operand pointing at offset in D's object, leaves D's bytes
@@ -649,11 +648,11 @@ bool temporary_retarget(Pass *pass, uint32_t count, uint32_t copy)
             dst = f->insns[r.destination];
         }
         r.base = static_cast<uint64_t>(offset);
-        if (dst.op == vir::Op::Param && dst.a != VIR_GROUP_RESULT && !offset &&
+        if (dst.op == vir::Op::Param && dst.a != vir::GROUP_RESULT && !offset &&
             dst.type == vir::Type::Ptr) {
             /* a pointer parameter: defined before every use of $S */
             r.pointer = true;
-        } else if (dst.op != vir::Op::Param || dst.a != VIR_GROUP_RESULT ||
+        } else if (dst.op != vir::Op::Param || dst.a != vir::GROUP_RESULT ||
                    pass->result_escaped) {
             return false;
         }
@@ -662,13 +661,13 @@ bool temporary_retarget(Pass *pass, uint32_t count, uint32_t copy)
         auto offset = static_cast<int64_t>(r.base);
         uint32_t result = f->extra[f->signature + 2];
 
-        int64_t size = VIR_GROUP_SIZE(result);
+        int64_t size = vir::group_size(result);
 
         /* (offset + bytes could overflow) */
         if (bytes > size || offset > size - bytes)
             return false;
         r.base = static_cast<uint64_t>(offset);
-        r.align = 1u << VIR_GROUP_ALIGN_LOG2(result);
+        r.align = 1u << vir::group_align_log2(result);
     }
     if (r.base)
         r.align =
@@ -697,7 +696,7 @@ bool temporary_retarget(Pass *pass, uint32_t count, uint32_t copy)
         uint32_t limit = low_bit_log2(known);
         vir::Insn *access = &f->insns[q];
 
-        if (VIR_INSN_FLAG_ALIGN_LOG2(access->flags) > limit)
+        if (vir::insn_align_log2(access->flags) > limit)
             access->flags = static_cast<uint16_t>(
                 (access->flags & ~(15u << 4)) | limit << 4);
         offset += r.base;
@@ -815,7 +814,7 @@ void step(Pass *pass, Scan *scan, uint32_t q)
                address.op == vir::Op::Slotaddr && address.a == scan->slot &&
                !address.c &&
                static_cast<int64_t>(address.b) +
-                       (1 << VIR_INSN_FLAG_WIDTH_LOG2(in.flags)) <=
+                       (1 << vir::insn_width_log2(in.flags)) <=
                    scan->size &&
                scan->init.count < 4) {
         scan->init.fields[scan->init.count++] = q;

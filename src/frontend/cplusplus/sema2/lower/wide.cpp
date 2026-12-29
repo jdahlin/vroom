@@ -7,10 +7,17 @@
  * division and the floating-point conversions are compiler-rt's (libgcc's)
  * functions.
  */
-#include "lowering.h"
-#include "big-integers.h"
-#include "complex.h"
-#include "vectors.h"
+module;
+
+#include <array>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :lower;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -165,7 +172,7 @@ Value Lowering::wide_call(Runtime helper, CheckedSpan<const WideOperand> given,
                           Scalar scalar, FunctionBuilder &b)
 {
     codegen::gen::Signature call_shape;
-    if (back_end.windows())
+    if (back_end.microsoft_convention())
         call_shape.microsoft();
     call_shape.result(scalar);
     Value callee = b.symbol_address(codegen::gen::runtime_reference(helper));
@@ -178,7 +185,7 @@ void Lowering::wide_result(Runtime helper, CheckedSpan<const WideOperand> given,
                            Value out, WideKind kind, FunctionBuilder &b)
 {
     codegen::gen::Signature call_shape;
-    if (back_end.windows())
+    if (back_end.microsoft_convention())
         call_shape.microsoft();
     Passing whole = wide_passing(helper_kind(kind), true);
     call_shape.result(whole);
@@ -723,3 +730,5 @@ bool Lowering::wide_value(Expression e, Value at, FunctionBuilder &b)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

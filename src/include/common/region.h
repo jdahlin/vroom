@@ -39,7 +39,7 @@ struct Region {
 
 #if VCC_ASAN
 /* keep at least half a window poisoned past end */
-static inline void vregion_asan_extend(common::Region *r, size_t end)
+inline void vregion_asan_extend(common::Region *r, size_t end)
 {
     size_t stop;
 
@@ -57,8 +57,8 @@ static inline void vregion_asan_extend(common::Region *r, size_t end)
 #endif
 
 /* an empty region over [base, base + cap) */
-static inline void region_init(common::Region *r, void *base, size_t cap,
-                               const char *full)
+inline void region_init(common::Region *r, void *base, size_t cap,
+                        const char *full)
 {
     r->base = static_cast<uint8_t *>(base);
     r->used = 0;
@@ -72,7 +72,7 @@ static inline void region_init(common::Region *r, void *base, size_t cap,
 
 /* back to used bytes (used <= r->used): what was allocated past it is gone */
 #if VCC_ASAN
-static inline void vregion_truncate(common::Region *r, size_t used)
+inline void vregion_truncate(common::Region *r, size_t used)
 {
     if (r->poisoned > used)
         common::asan_poison(r->base + used, r->poisoned - used);
@@ -81,25 +81,29 @@ static inline void vregion_truncate(common::Region *r, size_t used)
     r->used = used;
 }
 #else
-/* the plain store: an inline function changes the code clang makes around it */
-#define vregion_truncate(r, u) ((void)((r)->used = (u)))
+inline void vregion_truncate(common::Region *r, size_t used)
+{
+    r->used = used;
+}
 #endif
 
 /* the whole reservation addressable again, before it is unmapped or handed back */
 #if VCC_ASAN
-static inline void vregion_unpoison(common::Region *r)
+inline void vregion_unpoison(common::Region *r)
 {
     if (r->poisoned)
         common::asan_unpoison(r->base, r->poisoned);
     r->poisoned = 0;
 }
 #else
-#define vregion_unpoison(r) ((void)(r))
+inline void vregion_unpoison(common::Region *)
+{
+}
 #endif
 
 /* the n bytes at offset u (aligned, u + n <= cap checked by the caller) */
-static inline VUSE VRETNONNULL VNONNULL(1) void *region_take(common::Region *r,
-                                                             size_t u, size_t n)
+inline VUSE VRETNONNULL VNONNULL(1) void *region_take(common::Region *r,
+                                                      size_t u, size_t n)
 {
     r->used = u + n;
 #if VCC_ASAN
@@ -110,9 +114,8 @@ static inline VUSE VRETNONNULL VNONNULL(1) void *region_take(common::Region *r,
 }
 
 /* n bytes aligned to al (a power of two); a full region fails the job */
-static inline VUSE VRETNONNULL VNONNULL(1) void *region_push(common::Region *r,
-                                                             size_t n,
-                                                             size_t al)
+inline VUSE VRETNONNULL VNONNULL(1) void *region_push(common::Region *r,
+                                                      size_t n, size_t al)
 {
     size_t u = common::align_up_power(r->used, al);
 
@@ -123,8 +126,8 @@ static inline VUSE VRETNONNULL VNONNULL(1) void *region_push(common::Region *r,
 
 /* n bytes of a region used in 8-byte granules, as the preprocessor does (its
    marks are multiples of 8) */
-static inline VUSE VRETNONNULL VNONNULL(1) void *region_alloc(common::Region *a,
-                                                              size_t n)
+inline VUSE VRETNONNULL VNONNULL(1) void *region_alloc(common::Region *a,
+                                                       size_t n)
 {
     return common::region_push(a, (n + 7) & ~static_cast<size_t>(7), 1);
 }

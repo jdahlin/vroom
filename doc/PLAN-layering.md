@@ -78,7 +78,7 @@ two differ.
 | `as` | `as/`, `arch/*/as/`, `apple-dialect-translate.cpp` | obj, a64-encoder |
 | `c` | `frontend/c/`, `include/frontend/ast.h` | lex, frontend-tables, diag, pp |
 | `codegen` | `codegen/`, `arch/*/codegen/`, `arch/*/vir/` | vir, obj, frontend-tables, a64-encoder, diag, pp, as, c |
-| `cplusplus-headers` | `include/frontend/cplusplus/`, `cplusplus-internal.h` | lex, frontend-tables, pp, c |
+| `cplusplus-headers` | `include/frontend/cplusplus/`, `frontend/cplusplus/internal.cppm` | lex, frontend-tables, pp, c |
 | `cplusplus-lexer` | `lexer/` | those of `cplusplus-headers`, and it: so every row below |
 | `cplusplus-parser` | `parser/`, `intro/`, `ext/`, `pragmas/`, `diff/` | the lexer |
 | `sema2/syntax` | `sema2/syntax/` | |
@@ -184,7 +184,7 @@ before `main`; a failure before that ends with its status and no message.
 
 ## C++20 modules afterwards
 
-Not a step.  What was measured (clang 18, x86-64, 2026-12-25): `sema.h` as a
+Their own plan: [PLAN-modules.md](PLAN-modules.md).  What was measured (clang 18, x86-64, 2026-12-25): `sema.h` as a
 header unit compiles as fast as the precompiled header (10 `sema/` files at
 `-O2`: 4.45 s and 4.43 s of CPU), so build time is no reason for them.  Named
 modules were not measured.  What they would add is that a name not exported

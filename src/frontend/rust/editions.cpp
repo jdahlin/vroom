@@ -2,9 +2,16 @@
  * editions.cpp: the lints about what a later edition reads in another way:
  * names that are its keywords, and paths from a crate's root.
  */
-#include "lints.h"
-#include "macros.h"
-#include "program.h"
+module;
+
+#include <stdint.h>
+
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -120,3 +127,5 @@ void Unit::check_rooted(const Path &p)
 }
 
 } // namespace rust
+
+} // extern "C++"

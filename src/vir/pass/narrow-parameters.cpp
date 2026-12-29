@@ -74,7 +74,7 @@ void narrow_find(vir::Function *f, Narrow *narrow)
                 if (in.op == vir::Op::Trunc && in.type == vir::Type::I32)
                     continue;
                 if (in.op == vir::Op::Store && in.b == *o && in.a != *o &&
-                    VIR_INSN_FLAG_WIDTH_LOG2(in.flags) == 2)
+                    vir::insn_width_log2(in.flags) == 2)
                     continue;
                 if (in.op == vir::Op::Br) {
                     /* (p passed to its own slot of its own block) */

@@ -1,7 +1,16 @@
 /*
  * object-elements.cpp: see object-elements.h.
  */
-#include "object-elements.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :lower;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -69,3 +78,5 @@ bool ObjectElements::is_zero(Type type, uint32_t &next)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

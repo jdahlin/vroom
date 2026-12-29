@@ -1,10 +1,17 @@
 /* arm64 lowering of VIR: calls, sibling calls and parameters. */
+module;
 
 #include <algorithm>
+#include <stdint.h>
+#include "port/stack-guard.h"
 
-#include "common/attributes.h"
-#include "lowering-internal.h"
-#include "port/cpu.h"
+module codegen;
+
+import :internal;
+import :a64_lowering;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -33,8 +40,25 @@ int a64_vir_float_size_log2(vir::Type ty)
 }
 } // namespace
 
-VPRIV void a64_vir_call_lower(A64VirContext *context, uint32_t b, uint32_t i,
-                              const vir::Insn *in)
+/* Windows: a callee named directly but reached through a pointer (dllimport, or
+   weak and perhaps at address 0, which no branch reaches): its address in x17.
+   false: a branch to its name does */
+static bool a64_vir_callee_load(A64VirContext *context, const vir::Insn *in)
+{
+    CodegenContext *e = context->context;
+    const vir::Insn *k = &context->function->insns[in->a];
+
+    if (!target_is_winarm64(e->compile_context) ||
+        context->operand_registers[0] != vir::VirRegisterNone ||
+        k->op != vir::Op::Symaddr || k->b || k->c ||
+        !codegen_symbol_needs_got(e->compile_context, k->a))
+        return false;
+    a64_reference_address_emit(e, RX17, k->a, 0);
+    return true;
+}
+
+void a64_vir_call_lower(A64VirContext *context, uint32_t b, uint32_t i,
+                        const vir::Insn *in)
 {
     CodegenContext *e = context->context;
     const vir::Function *f = context->function;
@@ -43,7 +67,7 @@ VPRIV void a64_vir_call_lower(A64VirContext *context, uint32_t b, uint32_t i,
     int32_t stk = 0;
 
     if (ng + 1 > context->operand_count)
-        a64_vir_fail(context, VIRBUILD_FAILURE(call_operands));
+        a64_vir_fail(context, virbuild_failure(VirbuildFailureCallOperands));
     a = VALLOCA(A64VirArgument, ng + 1);
     uint8_t gm = 0; /* the x registers the arguments are in */
     bool reads_all =
@@ -51,19 +75,20 @@ VPRIV void a64_vir_call_lower(A64VirContext *context, uint32_t b, uint32_t i,
     /* (past the register constraint's operands: in memory, and loaded last) */
     bool late = false;
 
-    a64_vir_arguments_assign(CODEGEN_IS_DARWIN(e->compile_context),
-                             &f->extra[in->b], common::vspan(a, ng), &stk);
+    a64_vir_arguments_assign(f->target, &f->extra[in->b], common::vspan(a, ng),
+                             &stk);
     for (uint32_t k = 0; k < ng; k++) {
         uint8_t r = context->operand_registers[1 + k];
 
         if (a[k].reg != vir::VirRegisterNone) {
-            if (1 + k >= VIR_REGISTER_CONSTRAINT_MAX) {
+            if (1 + k >= vir::REGISTER_CONSTRAINT_MAX) {
                 late = true;
                 r = a[k].reg;
             }
             if (r != a[k].reg)
-                a64_vir_fail(context,
-                             VIRBUILD_FAILURE(argument_not_in_register));
+                a64_vir_fail(
+                    context,
+                    virbuild_failure(VirbuildFailureArgumentNotInRegister));
             if (!a64_vir_register_is_float(r) &&
                 a64_vir_general_register(r) < 8)
                 gm |= static_cast<uint8_t>(1u << a64_vir_general_register(r));
@@ -77,7 +102,7 @@ VPRIV void a64_vir_call_lower(A64VirContext *context, uint32_t b, uint32_t i,
             uint32_t value = context->operand_values[1 + k];
             if (r == vir::VirRegisterNone && a[k].size == 16 &&
                 !a64_vir_value_is_constant(f, value) &&
-                context->allocation->slot[value] != VIR_BLOCK_NONE) {
+                context->allocation->slot[value] != vir::BLOCK_NONE) {
                 /* a spilled vector: its 16 bytes, a word at a time */
                 int64_t from =
                     context->spill_offsets[context->allocation->slot[value]];
@@ -90,8 +115,9 @@ VPRIV void a64_vir_call_lower(A64VirContext *context, uint32_t b, uint32_t i,
                 continue;
             }
             if (r == vir::VirRegisterNone && a[k].size == 16)
-                a64_vir_fail(context,
-                             VIRBUILD_FAILURE(operand_without_location));
+                a64_vir_fail(
+                    context,
+                    virbuild_failure(VirbuildFailureOperandWithoutLocation));
             if (r != vir::VirRegisterNone && a64_vir_register_is_float(r) &&
                 a[k].size == 16) {
                 a64_vir_q_access(e, false, a64_vir_vector_register(r), Sp,
@@ -122,7 +148,7 @@ VPRIV void a64_vir_call_lower(A64VirContext *context, uint32_t b, uint32_t i,
 
     if (musttail &&
         (stk || late || e->canary_needed)) /* the direct emitter says why */
-        a64_vir_fail(context, VIRBUILD_FAILURE(musttail));
+        a64_vir_fail(context, virbuild_failure(VirbuildFailureMusttail));
     if (musttail ||
         (!stk &&
          !(e->canary_needed &&
@@ -145,15 +171,20 @@ VPRIV void a64_vir_call_lower(A64VirContext *context, uint32_t b, uint32_t i,
         a64_vir_callee_saved_float_save(context, true, selected);
         if (e->canary_needed) /* (a direct callee: x16 and x17 are free) */
             codegen::a64_canary_check_emit(e);
+        const bool through_pointer = a64_vir_callee_load(context, in);
         t = a64_record_emit(e, A64OpTail);
         t->shift = context->is_before_save_point;
 
-        if (context->operand_registers[0] == vir::VirRegisterNone) {
+        if (through_pointer) {
+            t->condition = 3;
+            t->rn = RX17;
+        } else if (context->operand_registers[0] == vir::VirRegisterNone) {
             const vir::Insn *k = &f->insns[in->a];
 
             if (k->op != vir::Op::Symaddr || k->b || k->c)
-                a64_vir_fail(context, VIRBUILD_FAILURE(
-                                          indirect_callee_without_register));
+                a64_vir_fail(context,
+                             virbuild_failure(
+                                 VirbuildFailureIndirectCalleeWithoutRegister));
             t->condition = 2;
             t->reference = f->insns[in->a].a;
             codegen_reference_note(e, t->reference);
@@ -174,21 +205,27 @@ VPRIV void a64_vir_call_lower(A64VirContext *context, uint32_t b, uint32_t i,
         callee = a64_vir_general_register(context->operand_registers[0]);
     if (late) {
         if (context->operand_registers[0] != vir::VirRegisterNone) {
-            a64_vir_register_copy(context, VIR_REGISTER_MAKE(0, RX17),
-                                  context->operand_registers[0]);
+            a64_vir_register_copy(
+                context, vir::register_make(0u, static_cast<unsigned>(RX17)),
+                context->operand_registers[0]);
             callee = RX17;
         }
-        for (uint32_t k = VIR_REGISTER_CONSTRAINT_MAX - 1; k < ng; k++)
+        for (uint32_t k = vir::REGISTER_CONSTRAINT_MAX - 1; k < ng; k++)
             if (a[k].reg != vir::VirRegisterNone)
                 a64_vir_register_load(context, a[k].reg,
                                       context->operand_values[1 + k], RX16);
     }
-    if (context->operand_registers[0] == vir::VirRegisterNone) {
+    const bool through_pointer = a64_vir_callee_load(context, in);
+    if (through_pointer)
+        callee = RX17;
+    if (context->operand_registers[0] == vir::VirRegisterNone &&
+        !through_pointer) {
         const vir::Insn *k = &f->insns[in->a];
 
         if (k->op != vir::Op::Symaddr || k->b || k->c)
-            a64_vir_fail(context,
-                         VIRBUILD_FAILURE(indirect_callee_without_register));
+            a64_vir_fail(
+                context,
+                virbuild_failure(VirbuildFailureIndirectCalleeWithoutRegister));
         codegen_reference_note(e, k->a);
         A64Record *c = a64_record_emit(e, A64OpBl);
 
@@ -204,8 +241,8 @@ VPRIV void a64_vir_call_lower(A64VirContext *context, uint32_t b, uint32_t i,
     }
 }
 
-VPRIV void a64_vir_parameter_lower(A64VirContext *context, const vir::Insn *in,
-                                   uint8_t res)
+void a64_vir_parameter_lower(A64VirContext *context, const vir::Insn *in,
+                             uint8_t res)
 {
     CodegenContext *e = context->context;
     const vir::Function *f = context->function;
@@ -215,29 +252,34 @@ VPRIV void a64_vir_parameter_lower(A64VirContext *context, const vir::Insn *in,
     int32_t stk = 0;
 
     if (ng > A64_VIR_OPERAND_MAX || word >= ng)
-        a64_vir_fail(context, VIRBUILD_FAILURE(lowering_parameter));
+        a64_vir_fail(context,
+                     virbuild_failure(VirbuildFailureLoweringParameter));
     a = VALLOCA(A64VirArgument, ng);
-    a64_vir_arguments_assign(CODEGEN_IS_DARWIN(e->compile_context),
-                             &f->extra[f->signature], common::vspan(a, ng),
-                             &stk);
+    a64_vir_arguments_assign(f->target, &f->extra[f->signature],
+                             common::vspan(a, ng), &stk);
     if (a[word].reg != vir::VirRegisterNone) {
         if (res != vir::VirRegisterNone && res != a[word].reg)
-            a64_vir_fail(context, VIRBUILD_FAILURE(parameter_not_in_register));
+            a64_vir_fail(context, virbuild_failure(
+                                      VirbuildFailureParameterNotInRegister));
         return;
     }
     if (res == vir::VirRegisterNone)
         return;
     if (a64_vir_register_is_float(res) && vir::type_is_vector(in->type)) {
         a64_vir_q_access(e, true, a64_vir_vector_register(res), RFp,
-                         16 + a[word].stack_offset);
+                         e->incoming_arguments_offset + a[word].stack_offset);
     } else if (a64_vir_register_is_float(res)) {
         a64_record_emit_memory(e, A64OpLdf, a64_vir_float_size_log2(in->type),
                                0, a64_vir_vector_register(res), RFp,
-                               16 + a[word].stack_offset);
+                               e->incoming_arguments_offset +
+                                   a[word].stack_offset);
     } else {
         a64_record_emit_memory(e, A64OpLd, a64_size_log2(a[word].size), 0,
                                a64_vir_general_register(res), RFp,
-                               16 + a[word].stack_offset);
+                               e->incoming_arguments_offset +
+                                   a[word].stack_offset);
     }
 }
 } // namespace codegen
+
+} // extern "C++"

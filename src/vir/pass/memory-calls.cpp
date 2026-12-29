@@ -228,7 +228,7 @@ void Rewriter::call_unchecked(const MemoryCall &call) const
     std::array<uint32_t, 9> shorter = {};
 
     std::copy_n(signature, shorter.size(), shorter.begin());
-    shorter[0] = VIR_SIGNATURE_HEADER(3, 0);
+    shorter[0] = vir::signature_header(3, false);
     in.a = insn(vir::Op::Symaddr, vir::Type::Ptr, call.callee);
     in.b = vir::extra_add(f, shorter.data(), shorter.size());
     in.c = vir::extra_add(f, arguments.data(), arguments.size());

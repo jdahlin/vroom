@@ -127,7 +127,7 @@ template <size_t Bytes, typename Next = HeapAllocator> class InlineAllocator
 /* whether the container's first entries are in the container itself: a move of
    the handle would point into the one it came from */
 template <typename Container>
-constexpr bool container_is_inline =
+inline constexpr bool container_is_inline =
     requires { Container::allocator_type::inline_bytes; };
 
 /* a container that gives its memory back at the end of its scope */

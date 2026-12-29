@@ -8,12 +8,20 @@
  * one place.  A value that does not fit its field, a difference across sections, or an undefined
  * symbol in a subtraction is an error recorded in o->err (first one wins), never an abort.  The
  * rules mirror MC byte for byte: src/scripts/vas-obj.py compares objects with clang's. */
-#include "../../../obj/objimpl.h"
+module;
+
+#include <stdint.h>
+
+module obj;
+
+import :internal;
+
+extern "C++" {
 
 namespace obj
 {
 
-static int is_pcrel(uint32_t t)
+int a64_pcrel(uint32_t t)
 {
     switch (t) {
     case RAarch64Prel64:
@@ -151,7 +159,7 @@ void elf_patch(obj::ElfObj *o, obj::ElfFix *x, int64_t v)
     common::bytes_store(p, w, 4);
 }
 
-VPRIV void elf_resolve(obj::ElfObj *o, Out *w, obj::ElfFix *x)
+void elf_resolve(obj::ElfObj *o, Out *w, obj::ElfFix *x)
 {
     if (o->machine == obj::EmX8664) {
         obj::x64_resolve(o, w, x);
@@ -231,7 +239,7 @@ VPRIV void elf_resolve(obj::ElfObj *o, Out *w, obj::ElfFix *x)
             obj::elf_patch(o, x, c);
             return;
         }
-        if (is_pcrel(type) && obj::insec(a) && obj::symsec(o, a) == s &&
+        if (a64_pcrel(type) && obj::insec(a) && obj::symsec(o, a) == s &&
             a->bind == obj::StbLocal && a->type != obj::SttGnuIfunc) {
             obj::elf_patch(o, x,
                            static_cast<int64_t>(obj::symoff(o, a)) + c -
@@ -243,3 +251,5 @@ VPRIV void elf_resolve(obj::ElfObj *o, Out *w, obj::ElfFix *x)
 }
 
 } // namespace obj
+
+} // extern "C++"

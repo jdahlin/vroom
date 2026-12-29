@@ -7,11 +7,20 @@
  * -fdiagnostics-show-id prints it, `[id]`.  Output goes to env->outfd, an unknown id's error to
  * env->errfd.
  */
+module;
+
 #include <array>
+#include <stddef.h>
+#include <stdio.h>
+#include <string.h>
 #include "common/attributes.h"
-#include "driver-internal.h"
 #include "explain-pages.h"
-#include "port/file.h"
+
+module driver;
+
+import :internal;
+
+extern "C++" {
 
 namespace driver
 {
@@ -19,8 +28,8 @@ namespace driver
 /* vcc --explain [ID]: the page of a diagnostic id (doc/diag, compiled in), or the
    list of ids; -1 when the command line has no --explain */
 
-VPRIV VNOINLINE VCOLD int explain_run(int argc, char **argv,
-                                      const driver::Environment *env)
+VNOINLINE VCOLD int explain_run(int argc, char **argv,
+                                const driver::Environment *env)
 {
     const char *id = nullptr;
     bool any = false;
@@ -74,3 +83,5 @@ VPRIV VNOINLINE VCOLD int explain_run(int argc, char **argv,
 }
 
 } // namespace driver
+
+} // extern "C++"

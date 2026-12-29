@@ -12,8 +12,19 @@
  *   :lo12:x+k  :got:x  :got_lo12:x  adrp x   x@PAGEOFF+k  x@GOTPAGE  ...
  *   .Lname                                   Lname (Mach-O's assembler-local)
  */
-#include "../../../codegen/codegen-internal.h"
+module;
+
 #include <algorithm>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -159,8 +170,7 @@ static void a64_darwin_section_translate(common::Buffer *o, const char *p,
     }
 }
 
-VPRIV void a64_darwin_text_translate(common::Buffer *o, const char *t,
-                                     size_t tn)
+void a64_darwin_text_translate(common::Buffer *o, const char *t, size_t tn)
 {
     static const struct {
         const char *from, *to;
@@ -266,8 +276,8 @@ VPRIV void a64_darwin_text_translate(common::Buffer *o, const char *t,
    priority first and those without one last.  A destructor is registered at the
    start by __cxa_atexit, as clang does: a program's exit runs them from the
    last to the first */
-VPRIV void a64_darwin_start_table_append(cc::Unit *c, common::Buffer *b,
-                                         const CodegenUnit &unit)
+void a64_darwin_start_table_append(cc::Unit *c, common::Buffer *b,
+                                   const CodegenUnit &unit)
 {
     struct Entry {
         uint32_t priority;
@@ -328,3 +338,5 @@ VPRIV void a64_darwin_start_table_append(cc::Unit *c, common::Buffer *b,
     entries.release();
 }
 } // namespace codegen
+
+} // extern "C++"

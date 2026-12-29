@@ -11,6 +11,15 @@
  *
  * coroutine-return-statement is coroutine-return-statement.cpp's.
  */
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 #include "ambiguity-resolution.h"
 
 namespace cplusplus
@@ -49,3 +58,5 @@ NodeIndex Parser::jump_statement()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

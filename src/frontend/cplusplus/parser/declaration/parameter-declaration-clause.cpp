@@ -6,7 +6,16 @@
  *         ( parameter-declaration-clause ) cv-qualifier-seq_opt
  *             ref-qualifier_opt noexcept-specifier_opt attribute-specifier-seq_opt
  */
-#include "../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -320,3 +329,5 @@ NodeIndex Parser::parameter_declaration(Optional<bool &> placeholder)
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

@@ -233,7 +233,7 @@ static void pe_mini_object(common::Buffer *out, PeMiniSection *secs,
         off += secs[i].nrel * CoffRelocationSize;
     }
     uint32_t symoff = off;
-    common::buffer_value_append<uint16_t>(out, ImageFileMachineAmd64);
+    common::buffer_value_append<uint16_t>(out, pe_machine);
     common::buffer_value_append<uint16_t>(out, static_cast<uint16_t>(nsec));
     common::buffer_value_append<uint32_t>(out, 0);
     common::buffer_value_append<uint32_t>(out, symoff);
@@ -373,6 +373,9 @@ static bool pe_implib_write(const char *path)
             static_cast<uint8_t *>(pe_memory.allocate_zeroed(dn + (dn & 1)));
         memcpy(name, dll, dn);
         static constexpr uint8_t dir[20] = {0};
+        uint16_t rva = ImageRelAmd64Addr32nb;
+        if (pe_arm64())
+            rva = ImageRelArm64Addr32nb;
         PeMiniSection secs[2] = {
             {.name = ".idata$2",
              .chars = static_cast<uint32_t>(ImageScnAlign4bytes |
@@ -380,9 +383,9 @@ static bool pe_implib_write(const char *path)
                                             ImageScnMemRead | ImageScnMemWrite),
              .data = dir,
              .size = 20,
-             .rel = {{.off = 12, .sym = 2, .type = ImageRelAmd64Addr32nb},
-                     {.off = 0, .sym = 3, .type = ImageRelAmd64Addr32nb},
-                     {.off = 16, .sym = 4, .type = ImageRelAmd64Addr32nb}},
+             .rel = {{.off = 12, .sym = 2, .type = rva},
+                     {.off = 0, .sym = 3, .type = rva},
+                     {.off = 16, .sym = 4, .type = rva}},
              .nrel = 3},
             {.name = ".idata$6",
              .chars = static_cast<uint32_t>(ImageScnAlign2bytes |
@@ -501,7 +504,7 @@ static bool pe_implib_write(const char *path)
         common::buffer_value_append<uint16_t>(&mem.body, 0);
         common::buffer_value_append<uint16_t>(&mem.body, 0xffff);
         common::buffer_value_append<uint16_t>(&mem.body, 0);
-        common::buffer_value_append<uint16_t>(&mem.body, ImageFileMachineAmd64);
+        common::buffer_value_append<uint16_t>(&mem.body, pe_machine);
         common::buffer_value_append<uint32_t>(&mem.body, 0);
         common::buffer_value_append<uint32_t>(
             &mem.body, static_cast<uint32_t>(ln + 1 + dn + 1));

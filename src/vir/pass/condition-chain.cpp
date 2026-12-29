@@ -60,8 +60,7 @@ bool chain_value(const vir::Function *f, const Chain &chain, int64_t *value)
         } else if (in.op == vir::Op::Trunc) {
             *value = static_cast<int32_t>(a);
         } else if (in.op == vir::Op::Ext) {
-            const uint32_t shift =
-                64 - (8U << VIR_INSN_FLAG_WIDTH_LOG2(in.flags));
+            const uint32_t shift = 64 - (8U << vir::insn_width_log2(in.flags));
             const uint64_t high = static_cast<uint64_t>(a) << shift;
 
             *value = static_cast<int64_t>(high >> shift);

@@ -16,7 +16,15 @@
  * type is never a reference), and a type-id gives its type with the
  * qualifiers it has.
  */
-#include "../../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -45,3 +53,5 @@ NodeIndex Parser::gnu_typeof_specifier()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

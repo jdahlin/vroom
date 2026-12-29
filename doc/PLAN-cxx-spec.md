@@ -10,7 +10,7 @@ preprocessor (`src/frontend/pp/`); the state of the rest is in [STATUS.md](STATU
   parser is under `parser/`, its analysis under `sema/` and `sema2/`.  A subclause too small
   for a file goes into its parent's.  Shared declarations: the public
   `src/include/frontend/cplusplus/cplusplus.h`, the internal
-  `cplusplus-internal.h`.
+  `internal.cppm`.
 - **Names are the standard's terms.**  Types and enumerators
   are CamelCase, functions and variables lower case ([STYLE.md](STYLE.md)).
   clang's names appear only as data (diagnostic ids, `clang_token_name`).

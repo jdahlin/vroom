@@ -37,11 +37,22 @@
  *
  * What the rewrites leave unused goes through vir::dead_values_remove.
  */
+module;
+
+#include <utility>
+#include <algorithm>
 #include <array>
-#include "lowering-internal.h"
-#include "vir/edit.h"
-#include "vir/pass.h"
-#include "../../../codegen/vir/pass-table.h"
+#include <stddef.h>
+#include <stdint.h>
+
+module codegen;
+
+import :internal;
+import :x64_lowering;
+import :builder;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -69,14 +80,14 @@ bool replace(Operators &operators, uint32_t q, uint32_t v)
     return true;
 }
 
-/* v's block, VIR_BLOCK_NONE for a constant (a canonical function's blocks hold consecutive
+/* v's block, vir::BLOCK_NONE for a constant (a canonical function's blocks hold consecutive
    ranges in block order) */
 uint32_t block_of(const vir::Function *f, uint32_t v)
 {
     uint32_t low = 0, high = f->block_count;
 
     if (v < f->constant_count)
-        return VIR_BLOCK_NONE;
+        return vir::BLOCK_NONE;
     while (high - low > 1) {
         uint32_t middle = low + (high - low) / 2;
 
@@ -232,16 +243,16 @@ struct LaneOrder {
     bool is_unsigned = false;
 };
 
-constexpr auto LANE_GREATER =
+static constexpr auto LANE_GREATER =
     std::to_array<const char *>({"pcmpgtb", "pcmpgtw", "pcmpgtd"});
-constexpr auto LANE_EQUAL =
+static constexpr auto LANE_EQUAL =
     std::to_array<const char *>({"pcmpeqb", "pcmpeqw", "pcmpeqd"});
 /* [unsigned][log2 of the lane's size] */
-constexpr std::array<std::array<const char *, 3>, 2> LANE_MIN = {
+static constexpr std::array<std::array<const char *, 3>, 2> LANE_MIN = {
     {{"pminsb", "pminsw", "pminsd"}, {"pminub", "pminuw", "pminud"}}};
-constexpr std::array<std::array<const char *, 3>, 2> LANE_MAX = {
+static constexpr std::array<std::array<const char *, 3>, 2> LANE_MAX = {
     {{"pmaxsb", "pmaxsw", "pmaxsd"}, {"pmaxub", "pmaxuw", "pmaxud"}}};
-constexpr std::array<uint64_t, 3> LANE_SIGNS = {
+static constexpr std::array<uint64_t, 3> LANE_SIGNS = {
     0x8080808080808080, 0x8000800080008000, 0x8000000080000000};
 
 /* v fills its lanes with the 64 bits *k */
@@ -1000,8 +1011,8 @@ bool blend_by_lanes(Operators &operators, uint32_t q)
                               integer_constant(f, from.b, &k) &&
                               (k & 0xffff) == 0xffff;
         /* (an ext of 8 bits clears lanes 8 to 15) */
-        const bool widened = from.op == vir::Op::Ext &&
-                             VIR_INSN_FLAG_WIDTH_LOG2(from.flags) >= 1;
+        const bool widened =
+            from.op == vir::Op::Ext && vir::insn_width_log2(from.flags) >= 1;
         if (!low_bits && from.op != vir::Op::Trunc && !widened)
             break;
         mask = from.a;
@@ -1319,7 +1330,7 @@ static bool joins_float_bits(const vir::Function *f, const uint32_t *uses,
     return false;
 }
 
-constexpr uint32_t FLOAT_BITS_DEPTH = 3; /* (copysign's is two) */
+static constexpr uint32_t FLOAT_BITS_DEPTH = 3; /* (copysign's is two) */
 
 /* the bits v in the low lane of a vector, for the reader q */
 static uint32_t float_bits_make(vir::Function *f, vir::Editor &ed,
@@ -1438,7 +1449,7 @@ static bool symbol_offset(cc::Unit *c, const vir::Function *f,
         return false;
     const vir::Insn &symbol = f->insns[in.a];
     if (symbol.op != vir::Op::Symaddr ||
-        CODEGEN_REFERENCE_KIND(symbol.a) >= CodegenReferenceTlsLe ||
+        reference_kind(symbol.a) >= CodegenReferenceTlsLe ||
         codegen_symbol_needs_got(c, symbol.a))
         return false;
     const int64_t from = x64_vir_constant_bits(&symbol);
@@ -1587,8 +1598,8 @@ static bool operators_combine(vir::Function *f, bool sse41, uint64_t *changes)
 }
 
 /* the pass (pass-table.cpp's x86-operators row); whether it changed f */
-VPRIV bool x64_vir_operators_combine(cc::Unit *c, vir::Function *f, bool sse41,
-                                     uint64_t *changes)
+bool x64_vir_operators_combine(cc::Unit *c, vir::Function *f, bool sse41,
+                               uint64_t *changes)
 {
     const uint32_t constants = constants_broadcast(f);
     const uint32_t floats = float_bits_join(f, f->scratch);
@@ -1601,3 +1612,5 @@ VPRIV bool x64_vir_operators_combine(cc::Unit *c, vir::Function *f, bool sse41,
     return combined || constants || floats || lanes || halves || symbols;
 }
 } // namespace codegen
+
+} // extern "C++"

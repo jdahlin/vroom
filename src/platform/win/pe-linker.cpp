@@ -261,7 +261,7 @@ int pe_link(int argc, char **argv, port::Dir dirfd, FILE *err)
     return rc;
 }
 
-/* the first input is a COFF x86-64 object (or an archive of them), or -m i386pep is given */
+/* the first input is a COFF object for x64 or arm64, or -m i386pep or arm64pe is given */
 bool pe_link_wanted(int argc, char **argv, port::Dir dirfd)
 {
     if (pe_msvc_style(argc, argv))
@@ -269,8 +269,9 @@ bool pe_link_wanted(int argc, char **argv, port::Dir dirfd)
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
         if (!strcmp(a, "-m") && i + 1 < argc)
-            return !strcmp(argv[i + 1], "i386pep");
-        if (!strcmp(a, "-mi386pep"))
+            return !strcmp(argv[i + 1], "i386pep") ||
+                   !strcmp(argv[i + 1], "arm64pe");
+        if (!strcmp(a, "-mi386pep") || !strcmp(a, "-marm64pe"))
             return true;
     }
     for (int i = 1; i < argc; i++) {
@@ -288,8 +289,9 @@ bool pe_link_wanted(int argc, char **argv, port::Dir dirfd)
         if (fd < 0)
             return false;
         uint8_t m[4] = {0};
-        bool r = port::file_read_bytes(fd, m, 4) == 4 && m[0] == 0x64 &&
-                 m[1] == 0x86;
+        bool r =
+            port::file_read_bytes(fd, m, 4) == 4 &&
+            ((m[0] == 0x64 && m[1] == 0x86) || (m[0] == 0x64 && m[1] == 0xaa));
         port::file_close(fd);
         return r;
     }

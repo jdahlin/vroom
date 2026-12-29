@@ -1,6 +1,14 @@
 /* vcc front end: -finstrument-functions and -pg calls inserted into a body */
+module;
+
 #include <array>
-#include "cc-internal.h"
+#include <stdint.h>
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -29,7 +37,7 @@ static uint32_t instrument_call_new(cc::Context *c, const char *name,
     c->syms[f].flags |= cc::AstSymbolFlagUsed;
     cc::id_list_init(c, &args);
     v = cc::node_new(c, cc::AstNodeVariable, c->syms[fn].ty, loc);
-    AST_NODE(v)->a = fn;
+    cc::node_at(c, v)->a = fn;
     c->syms[fn].flags |= cc::AstSymbolFlagUsed | cc::AstSymbolFlagAddressTaken;
     cc::id_list_append(&args, cc::cast_insert(c, cc::node_rvalue(c, v), vp,
                                               cc::AstCastPointerToPointer));
@@ -45,11 +53,11 @@ static uint32_t instrument_call_new(cc::Context *c, const char *name,
             cc::builtin_node_new(c, cc::CcBuiltinReturnAddress, vp, loc, &ra));
     }
     v = cc::node_new(c, cc::AstNodeVariable, c->syms[f].ty, loc);
-    AST_NODE(v)->a = f;
+    cc::node_at(c, v)->a = f;
     n = cc::node_new(c, cc::AstNodeCall, cc::type_basic(cc::AstTypeVoid), loc);
-    AST_NODE(n)->a = cc::node_rvalue(c, v);
-    AST_NODE(n)->b = cc::id_list_freeze(c, &args);
-    AST_NODE(n)->c = args.size();
+    cc::node_at(c, n)->a = cc::node_rvalue(c, v);
+    cc::node_at(c, n)->b = cc::id_list_freeze(c, &args);
+    cc::node_at(c, n)->c = args.size();
     return n;
 }
 
@@ -60,7 +68,7 @@ static void instrument_returns(cc::Context *c, uint32_t fn, uint32_t st)
 
     if (!st)
         return;
-    x = AST_NODE(st);
+    x = cc::node_at(c, st);
     switch (x->op) {
     case cc::AstNodeBlock:
         for (uint32_t i = 0; i < x->c; i++)
@@ -88,8 +96,8 @@ static void instrument_returns(cc::Context *c, uint32_t fn, uint32_t st)
                                               x->loc),
                  e = x->a;
 
-        if (!e || cc::type_is_void(c, AST_NODE(e)->ty)) {
-            AST_NODE(st)->a =
+        if (!e || cc::type_is_void(c, cc::node_at(c, e)->ty)) {
+            cc::node_at(c, st)->a =
                 e ? cc::node_new_operands(c, cc::AstNodeComma,
                                           cc::type_basic(cc::AstTypeVoid),
                                           x->loc, e, ex)
@@ -102,23 +110,24 @@ static void instrument_returns(cc::Context *c, uint32_t fn, uint32_t st)
             if (!pre) {
                 uint32_t s = cc::symbol_new(
                     c, cc::AstSymbolVariable, 0,
-                    AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(e)->ty), x->loc);
+                    cc::ast_type_unqualified(cc::node_at(c, e)->ty), x->loc);
 
                 c->syms[s].sc = cc::AstStorageAuto;
                 t = cc::node_new(
                     c, cc::AstNodeVariable,
-                    AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(e)->ty), x->loc);
-                AST_NODE(t)->a = s;
-                AST_NODE(t)->flags = cc::AstNodeFlagLvalue;
+                    cc::ast_type_unqualified(cc::node_at(c, e)->ty), x->loc);
+                cc::node_at(c, t)->a = s;
+                cc::node_at(c, t)->flags = cc::AstNodeFlagLvalue;
                 pre = cc::node_new_operands(
                     c, cc::AstNodeAssign,
-                    AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(e)->ty), x->loc, t,
+                    cc::ast_type_unqualified(cc::node_at(c, e)->ty), x->loc, t,
                     e);
             }
-            AST_NODE(st)->a = cc::node_new_operands(
-                c, cc::AstNodeComma, AST_NODE(t)->ty, x->loc, pre,
-                cc::node_new_operands(c, cc::AstNodeComma, AST_NODE(t)->ty,
-                                      x->loc, ex, cc::node_rvalue(c, t)));
+            cc::node_at(c, st)->a = cc::node_new_operands(
+                c, cc::AstNodeComma, cc::node_at(c, t)->ty, x->loc, pre,
+                cc::node_new_operands(c, cc::AstNodeComma,
+                                      cc::node_at(c, t)->ty, x->loc, ex,
+                                      cc::node_rvalue(c, t)));
         }
         break;
     }
@@ -127,11 +136,10 @@ static void instrument_returns(cc::Context *c, uint32_t fn, uint32_t st)
     }
 }
 
-CC_PRIVATE uint32_t instrument_functions(cc::Context *c, uint32_t fn,
-                                         uint32_t body)
+uint32_t instrument_functions(cc::Context *c, uint32_t fn, uint32_t body)
 {
     cc::IdList items;
-    uint32_t loc = AST_NODE(body)->loc;
+    uint32_t loc = cc::node_at(c, body)->loc;
 
     cc::instrument_returns(c, fn, body);
     cc::id_list_init(c, &items);
@@ -140,8 +148,8 @@ CC_PRIVATE uint32_t instrument_functions(cc::Context *c, uint32_t fn,
                                   cc::instrument_call_new(
                                       c, "__cyg_profile_func_enter", fn, loc),
                                   0, 0));
-    for (uint32_t i = 0; i < AST_NODE(body)->c; i++)
-        cc::id_list_append(&items, c->lists[AST_NODE(body)->b + i]);
+    for (uint32_t i = 0; i < cc::node_at(c, body)->c; i++)
+        cc::id_list_append(&items, c->lists[cc::node_at(c, body)->b + i]);
     cc::id_list_append(
         &items, cc::statement_new(c, cc::AstNodeExpression, loc,
                                   cc::instrument_call_new(
@@ -152,3 +160,5 @@ CC_PRIVATE uint32_t instrument_functions(cc::Context *c, uint32_t fn,
 }
 
 } // namespace cc
+
+} // extern "C++"

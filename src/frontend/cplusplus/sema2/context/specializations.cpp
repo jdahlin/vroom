@@ -2,9 +2,18 @@
  * specializations.cpp: the specializations as they are published
  * (specializations.h).
  */
-#include "specializations.h"
-#include "expression-nodes.h"
-#include "../storage/specialization-keys.h"
+module;
+
+#include <array>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :model;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -286,6 +295,11 @@ void Specializations::declare_explicitly(Declaration of, Explicitly &kind,
     if (declared != Explicitly::InstantiatedElsewhere || !owner ||
         !owner->as_class() || owner->as_class()->explicitly() != declared)
         context.altered_explicitly(of);
+    /* (whose object has it) */
+    if (defined_here && context.storage.module_units.several)
+        context.storage.module_units.share(
+            of.index(), context.storage.module_units.current(),
+            context.exports());
     if (defined_here && !was)
         context.made_explicitly(of);
 }
@@ -303,3 +317,5 @@ void Specializations::explicitly(Class c, Explicitly declared)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

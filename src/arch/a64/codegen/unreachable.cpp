@@ -1,6 +1,15 @@
 /* arm64 flow classification and debug adapter for shared unreachable-record cleanup. */
-#include "common/indexed-table.h"
-#include "../../../codegen/codegen-internal.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -16,7 +25,7 @@ static void a64_unreachable_remap(void *ctx, uint32_t old, uint32_t next)
     codegen_debug_rows_remap(d->context, &d->cursor, old, next);
 }
 
-VPRIV void a64_unreachable_remove(CodegenContext *e)
+void a64_unreachable_remove(CodegenContext *e)
 {
     /* Every understood ordinary record is explicit. New opcodes default
 	 * to entry barriers, as do raw text and encoded instructions. BRK is
@@ -81,3 +90,5 @@ VPRIV void a64_unreachable_remove(CodegenContext *e)
         offsetof(A64Record, opcode), flow.data(), flow.size(), remap, &d);
 }
 } // namespace codegen
+
+} // extern "C++"

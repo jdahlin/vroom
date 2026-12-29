@@ -24,7 +24,16 @@
  *     concept-definition:
  *         concept concept-name attribute-specifier-seq = constraint-expression ;
  */
-#include "../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -155,3 +164,5 @@ NodeIndex Parser::deduction_guide()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

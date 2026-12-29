@@ -1,0 +1,5 @@
+VCCPCM 1
+language 20 1
+module damaged
+text 400
+export __preprocessed_module damaged;

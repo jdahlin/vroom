@@ -5,12 +5,18 @@
  * __vccxx_handler (runtime/seh-handler.c), which reads the call-site tables
  * of exceptions.cpp's landing pads and these handler types.
  */
-#include "lowering.h"
-#include "microsoft-mangling.h"
-#include "microsoft-tables.h"
-#include "symbol-name.h"
+module;
 
-#include "frontend/cplusplus/print.h"
+#include <array>
+#include <stdint.h>
+#include <string_view>
+
+module cplusplus;
+
+import :internal;
+import :lower;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -340,3 +346,5 @@ void Lowering::end_microsoft_handler(const LiveObject &handled,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

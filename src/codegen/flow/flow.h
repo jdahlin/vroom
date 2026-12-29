@@ -4,9 +4,6 @@
  */
 #ifndef VCC_EMIT_FLOW_H
 #define VCC_EMIT_FLOW_H
-#include "common/attributes.h"
-#include <stdbool.h>
-#include <stdint.h>
 namespace codegen
 {
 
@@ -36,17 +33,16 @@ struct EmFlowLive {
 
 /* IDs are dense [0,blocks). Duplicates and self edges are legal. Failure
  * invalidates the graph; no previously built adjacency may then be used. */
-VPRIV bool em_flow_build(EmFlowGraph *g, uint32_t blocks,
-                         const EmFlowEdge *edges, uint32_t count,
-                         bool predecessors);
+bool em_flow_build(EmFlowGraph *g, uint32_t blocks, const EmFlowEdge *edges,
+                   uint32_t count, bool predecessors);
 /* out[b] = exit[b] | union(in[successors]); in[b] = use[b] | (out[b]&~def[b]).
  * Valid only after convergence. Work counts each block evaluation and each
  * successor/predecessor visited, including a queued predecessor. Budget zero
  * disables analysis. A failed analysis must never authorize a transformation.
  */
-VPRIV bool em_flow_liveness(const EmFlowGraph *g, const EmFlowTransfer *t,
-                            EmFlowLive *live, uint32_t budget);
-VPRIV void em_flow_graph_free(EmFlowGraph *g) VUNUSED;
-VPRIV void em_flow_live_free(EmFlowLive *live) VUNUSED;
+bool em_flow_liveness(const EmFlowGraph *g, const EmFlowTransfer *t,
+                      EmFlowLive *live, uint32_t budget);
+void em_flow_graph_free(EmFlowGraph *g) VUNUSED;
+void em_flow_live_free(EmFlowLive *live) VUNUSED;
 } // namespace codegen
 #endif

@@ -1,13 +1,20 @@
 /*
  * size-of.cpp: [expr.sizeof] Sizeof and [expr.alignof] Alignof.
  */
-#include "../../context/restore.h"
-#include "expressions.h"
-#include "../template/template-arguments.h"
-#include "../template/templates.h"
-#include "../../context/expression-nodes.h"
-#include "../declaration/declarations.h"
-#include "../../context/class-layout.h"
+module;
+
+#include <algorithm>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :rules_expression;
+import :rules_template;
+import :rules_declaration;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -265,3 +272,5 @@ Failed ExpressionRules::incomplete_operand(Location at, const char *label,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -4,10 +4,6 @@
  */
 #pragma once
 
-#include "../model/index.h"
-#include "frontend/cplusplus/owned.h"
-#include <ranges>
-
 namespace cplusplus::sema2
 {
 

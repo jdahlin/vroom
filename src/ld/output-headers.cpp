@@ -1,14 +1,22 @@
 /* The section name table, the ELF and section headers, synthetic contents and the build id. */
+module;
 
-#include "ld-internal.h"
-#include "common/span.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
 
 /* ---------------- output ---------------- */
 
-VPRIV void section_name_table_build(ld::Context *ctx)
+void section_name_table_build(ld::Context *ctx)
 {
     /* deduplicated, in section header order (StringTableBuilder in insertion order) */
     size_t cap = 1;
@@ -48,7 +56,7 @@ VPRIV void section_name_table_build(ld::Context *ctx)
     ctx->inputs.sections[ctx->output.shstrtab_section].size = n;
 }
 
-VPRIV void headers_write(ld::Context *ctx)
+void headers_write(ld::Context *ctx)
 {
     auto *eh = reinterpret_cast<ld::ElfFileHeader *>(ctx->output.image);
     memcpy(eh->e_ident, "\177ELF\2\1\1", 7);
@@ -136,7 +144,7 @@ VPRIV void headers_write(ld::Context *ctx)
         ctx, sh + ctx->layout.output_sections.size() + 1);
 }
 
-VPRIV void synthetic_sections_write(ld::Context *ctx)
+void synthetic_sections_write(ld::Context *ctx)
 {
     /* .rela.dyn, .symtab and .strtab were written in place */
     ld::InputSection *is = &ctx->inputs.sections[ctx->output.shstrtab_section];
@@ -150,7 +158,7 @@ VPRIV void synthetic_sections_write(ld::Context *ctx)
 }
 
 /* --build-id: lld's "sha1"/"tree" ids are a BLAKE3 tree over 1 MiB chunks */
-VPRIV void build_id_write(ld::Context *ctx)
+void build_id_write(ld::Context *ctx)
 {
     if (ctx->output.build_id_section == LD_NONE)
         return;
@@ -191,3 +199,5 @@ VPRIV void build_id_write(ld::Context *ctx)
 }
 
 } // namespace ld
+
+} // extern "C++"

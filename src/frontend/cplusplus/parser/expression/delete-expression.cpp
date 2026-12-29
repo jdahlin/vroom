@@ -5,7 +5,15 @@
  *         ::_opt delete cast-expression
  *         ::_opt delete [ ] cast-expression
  */
-#include "../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -34,3 +42,5 @@ NodeIndex Parser::delete_expression()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

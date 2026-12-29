@@ -1,0 +1,43 @@
+invalid-utf8-comment.c:2:36: warning: invalid UTF-8 in comment [-Winvalid-utf8]
+    2 | // one warning for bytes in a row: ÿş then ÿ
+      |                                    ^
+invalid-utf8-comment.c:2:44: warning: invalid UTF-8 in comment [-Winvalid-utf8]
+    2 | // one warning for bytes in a row: ÿş then ÿ
+      |                                            ^
+invalid-utf8-comment.c:3:25: warning: invalid UTF-8 in comment [-Winvalid-utf8]
+    3 | /* a sequence cut short â‚
+      |                         ^
+invalid-utf8-comment.c:4:4: warning: invalid UTF-8 in comment [-Winvalid-utf8]
+    4 |    ÿ on the next line */
+      |    ^
+invalid-utf8-comment.c:6:16: warning: invalid UTF-8 in comment [-Winvalid-utf8]
+    6 | /* a surrogate í € */ // too large ô€€ overlong À€
+      |                ^
+invalid-utf8-comment.c:6:36: warning: invalid UTF-8 in comment [-Winvalid-utf8]
+    6 | /* a surrogate í € */ // too large ô€€ overlong À€
+      |                                  ^
+invalid-utf8-comment.c:6:50: warning: invalid UTF-8 in comment [-Winvalid-utf8]
+    6 | /* a surrogate í € */ // too large ô€€ overlong À€
+      |                                             ^
+invalid-utf8-comment.c:7:19: warning: invalid UTF-8 in comment [-Winvalid-utf8]
+    7 | #define BODY 1 // ÿ in a directive
+      |                   ^
+invalid-utf8-comment.c:8:19: warning: invalid UTF-8 in comment [-Winvalid-utf8]
+    8 | #if 0          // ÿ in the directive that skips
+      |                   ^
+invalid-utf8-comment.c:10:12: warning: invalid UTF-8 in comment [-Winvalid-utf8]
+   10 | #elif 1 // ÿ taken
+      |            ^
+invalid-utf8-comment.c:11:4: warning: invalid UTF-8 in comment [-Winvalid-utf8]
+   11 | // ÿ in the group
+      |    ^
+invalid-utf8-comment.c:12:10: warning: invalid UTF-8 in comment [-Winvalid-utf8]
+   12 | #else // ÿ of the directive that skips
+      |          ^
+invalid-utf8-comment.c:14:11: warning: invalid UTF-8 in comment [-Winvalid-utf8]
+   14 | #endif // ÿ after it
+      |           ^
+invalid-utf8-comment.c:18:11: error: invalid UTF-8 in comment [-Werror,-Winvalid-utf8]
+   18 | int x; // ÿ an error
+      |           ^
+13 warnings and 1 error generated.

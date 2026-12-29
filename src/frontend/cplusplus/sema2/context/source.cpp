@@ -1,23 +1,25 @@
 /*
  * source.cpp: the translation unit as written: the lexer's answers.
  */
-#include "common/format.h"
-#include "source.h"
-#include "../storage/storage.h"
-#include "../syntax/syntax.h"
+module;
 
-#include "../../cplusplus-internal.h"
-
-#include "common/constant-arithmetic.h"
-#include "common/softfloat.h"
+#include <algorithm>
+#include <array>
 #include <bit>
 #include <math.h>
-
-#include <array>
+#include <stddef.h>
+#include <stdint.h>
 #include <string.h>
+#include <string_view>
 
-#include "common/buffer.h"
-#include "frontend/assembly-constraint.h"
+module cplusplus;
+
+import :context;
+import :model;
+import :syntax;
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -48,6 +50,7 @@ DiagnosticSeverity SourceReader::severity(const DiagnosticNature &d,
 {
     if (!severities)
         return DiagnosticSeverity::Warning;
+    tokens.files.prefix_diagnostics_read(tokens.location(at.token));
     return severities->severity_at_token(d, at.token.index());
 }
 
@@ -209,6 +212,18 @@ SourceFiles::FloatingRoundingMode SourceReader::rounding_at(Location at) const
 SourcePosition SourceReader::position(Location at) const
 {
     return tokens.position(at.token);
+}
+
+SourcePosition SourceReader::named_position(Location at) const
+{
+    tokens.files.prefix_path_read(tokens.location(at.token));
+    return position(at);
+}
+
+SourcePosition SourceReader::named_position(SourceLocation at) const
+{
+    tokens.files.prefix_path_read(at);
+    return position(at);
 }
 
 SourcePosition SourceReader::position(SourceLocation at) const
@@ -1375,3 +1390,5 @@ CheckedSpan<const Name> SourceReader::preferred_names()
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

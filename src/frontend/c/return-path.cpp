@@ -1,9 +1,20 @@
 /* vcc front end: -Wreturn-type, can control reach the end of a body, and the path that explains it */
+module;
+
 #include <algorithm>
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include "common/attributes.h"
-#include "cc-internal.h"
-#include "common/span.h"
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -60,15 +71,15 @@ static bool expression_is_noreturn(cc::Context *c, uint32_t n, bool reach,
 
     if (!n)
         return false;
-    x = AST_NODE(n);
+    x = cc::node_at(c, n);
     switch (x->op) {
     case cc::AstNodeCast:
         return cc::expression_is_noreturn(c, x->a, reach, f);
     case cc::AstNodeCall: {
-        const cc::Node *g = AST_NODE(x->a);
+        const cc::Node *g = cc::node_at(c, x->a);
 
         while (g->op == cc::AstNodeCast)
-            g = AST_NODE(g->a);
+            g = cc::node_at(c, g->a);
         if (g->op == cc::AstNodeVariable &&
             (c->syms[g->a].flags & cc::AstSymbolFlagNoreturn))
             return true;
@@ -112,9 +123,9 @@ static int condition_value(cc::Context *c, uint32_t n)
     }
     /* clang's CFG (tryEvaluateBool): one decided side of || / &&, and a const variable
 	   with a constant initializer ("static const bool f = false;") */
-    x = AST_NODE(n);
+    x = cc::node_at(c, n);
     while (x->op == cc::AstNodeCast)
-        x = AST_NODE(x->a);
+        x = cc::node_at(c, x->a);
     switch (x->op) {
     case cc::AstNodeLogicalOr:
     case cc::AstNodeLogicalAnd: {
@@ -145,7 +156,7 @@ static int condition_value(cc::Context *c, uint32_t n)
         const cc::Sym *y = &c->syms[x->a];
 
         if (y->kind == cc::AstSymbolVariable &&
-            (AST_QUALIFIED_TYPE_QUALIFIERS(y->ty) & cc::AstQualifierConst) &&
+            (cc::ast_type_qualifiers(y->ty) & cc::AstQualifierConst) &&
             y->body && cc::type_is_integer(c, y->ty) &&
             cc::eval(c, y->body, &v) && v.kind == cc::CcValueInteger)
             return v.i != 0;
@@ -164,7 +175,7 @@ static void switch_case_values(cc::Context *c, uint32_t n, I128 *v,
 
     if (!n)
         return;
-    x = AST_NODE(n);
+    x = cc::node_at(c, n);
     switch (x->op) {
     case cc::AstNodeCase:
         if (c->ipool[x->a] == c->ipool[x->b] && *nv < max)
@@ -204,7 +215,7 @@ static bool switch_has_default(cc::Context *c, uint32_t n)
 
     if (!n)
         return false;
-    x = AST_NODE(n);
+    x = cc::node_at(c, n);
     switch (x->op) {
     case cc::AstNodeDefault:
         return true;
@@ -230,18 +241,18 @@ static bool switch_has_default(cc::Context *c, uint32_t n)
 }
 
 /* clang's CFG: a switch on an enum whose cases name every enumerator has no edge past it */
-CC_PRIVATE bool switch_is_enum_covered(cc::Context *c, const cc::Node *sw)
+bool switch_is_enum_covered(cc::Context *c, const cc::Node *sw)
 {
-    const cc::Node *x = AST_NODE(sw->a);
+    const cc::Node *x = cc::node_at(c, sw->a);
     const cc::Tag *g = nullptr;
     std::array<I128, 256> v;
     uint32_t nv = 0;
 
     while (x->op == cc::AstNodeCast)
-        x = AST_NODE(x->a);
-    if (AST_TYPE_KIND(c, x->ty) != cc::AstTypeEnum)
+        x = cc::node_at(c, x->a);
+    if (cc::type_kind(c, x->ty) != cc::AstTypeEnum)
         return false;
-    g = &c->types.tags[AST_TYPE(c, x->ty)->aux];
+    g = &c->types.tags[cc::type_at(c, x->ty)->aux];
     if (!g->nenum)
         return false;
     cc::switch_case_values(c, sw->b, v.data(), &nv, 256);
@@ -281,7 +292,7 @@ static bool return_path_reach(cc::Context *c, uint32_t n, bool reach,
 
     if (!n)
         return reach;
-    x = AST_NODE(n);
+    x = cc::node_at(c, n);
     switch (x->op) {
     case cc::AstNodeBlock:
         for (uint32_t i = 0; i < x->c; i++)
@@ -354,7 +365,7 @@ static bool return_path_reach(cc::Context *c, uint32_t n, bool reach,
     case cc::AstNodeFor: {
         const cc::Node *init = nullptr;
         if (x->a) {
-            init = AST_NODE(x->a);
+            init = cc::node_at(c, x->a);
         } else {
             init = nullptr;
         }
@@ -459,7 +470,7 @@ static bool return_path_walk(cc::Context *c, uint32_t n, bool reach, bool brk,
 static bool return_path_self_entry(cc::Context *c, uint32_t n,
                                    const cc::ReturnPathReachState *f)
 {
-    const cc::Node *x = AST_NODE(n);
+    const cc::Node *x = cc::node_at(c, n);
 
     return ((x->op == cc::AstNodeCase || x->op == cc::AstNodeDefault) &&
             f->sw) ||
@@ -514,7 +525,7 @@ static bool return_path_walk(cc::Context *c, uint32_t n, bool reach, bool brk,
         return reach && !brk;
     if (path->fail)
         return false;
-    x = AST_NODE(n);
+    x = cc::node_at(c, n);
     switch (x->op) {
     case cc::AstNodeBlock: {
         bool in = reach;
@@ -603,8 +614,8 @@ static bool return_path_walk(cc::Context *c, uint32_t n, bool reach, bool brk,
             return false; /* (a break inside is this loop's) */
         k = cc::condition_value(c, cnd);
         if (x->op == cc::AstNodeFor && x->a &&
-            (AST_NODE(x->a)->op == cc::AstNodeBlock ||
-             AST_NODE(x->a)->op == cc::AstNodeDeclaration) &&
+            (cc::node_at(c, x->a)->op == cc::AstNodeBlock ||
+             cc::node_at(c, x->a)->op == cc::AstNodeDeclaration) &&
             !cc::return_path_end_of(c, x->a, true, path->f, nullptr))
             return false;
         if (k != 1 && x->op != cc::AstNodeDo) { /* the first test fails */
@@ -713,7 +724,8 @@ static void return_path_report(cc::Context *c, uint32_t body,
         }
     }
     snprintf(buf.data(), sizeof buf, "(%d) '%.*s' ends here without a return",
-             i + 1, CC_IDENTIFIER(y->name));
+             i + 1, cc::identifier_length(y->name),
+             cc::identifier_string(y->name));
     diag::record_label_add(pp::diagnostics(c->p), d, rbrace, rbrace + 1,
                            buf.data());
 }
@@ -721,9 +733,8 @@ static void return_path_report(cc::Context *c, uint32_t body,
 /* clang's -Wreturn-type at the body's closing brace (flow.c decides: k 1 "in all control
    paths", 2 no return reached); with returns on some paths, one path that has none is
    shown as numbered steps */
-CC_PRIVATE VNOINLINE void return_type_check(cc::Context *c, uint32_t s,
-                                            uint32_t body, uint32_t rbrace,
-                                            uint32_t lab0, int k)
+VNOINLINE void return_type_check(cc::Context *c, uint32_t s, uint32_t body,
+                                 uint32_t rbrace, uint32_t lab0, int k)
 {
     const cc::Sym *y = &c->syms[s];
     uint8_t small[64];
@@ -759,11 +770,14 @@ CC_PRIVATE VNOINLINE void return_type_check(cc::Context *c, uint32_t s,
     }
     diag::record_help_set(pp::diagnostics(c->p), d,
                           "'%.*s' returns '%s': end it with a return statement",
-                          CC_IDENTIFIER(y->name),
-                          cc::tyname(c, AST_TYPE(c, y->ty)->base));
+                          cc::identifier_length(y->name),
+                          cc::identifier_string(y->name),
+                          cc::tyname(c, cc::type_at(c, y->ty)->base));
     diag::record_emit(pp::diagnostics(c->p), d);
     if (f.lab != small)
         free(f.lab);
 }
 
 } // namespace cc
+
+} // extern "C++"

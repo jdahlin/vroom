@@ -6,9 +6,17 @@
  * trait if all it is made of have it; what is in itself has it if the rest
  * has.  The library's own bodies are taken to be right.
  */
-#include "program.h"
+module;
 
-#include "checker.h"
+#include <stddef.h>
+#include <stdint.h>
+
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -221,3 +229,5 @@ Match Program::search_auto(const TraitRef &wanted, Type *t, bool commits)
 }
 
 } // namespace rust
+
+} // extern "C++"

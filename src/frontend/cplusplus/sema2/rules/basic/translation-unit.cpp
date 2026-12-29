@@ -5,13 +5,21 @@
  *         declaration-seq_opt
  *         global-module-fragment_opt module-declaration declaration-seq_opt private-module-fragment_opt
  */
-#include "../declaration/symbol-pragmas.h"
-#include "../expression/constant-expression.h"
-#include "../module/modules.h"
-#include "linkage.h"
-#include "translation-unit.h"
-#include "../declaration/declarations.h"
-#include "../template/templates.h"
+module;
+
+#include <array>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_declaration;
+import :rules_expression;
+import :rules_module;
+import :rules_basic;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -69,6 +77,8 @@ void analyse_leading_declarations(Context &context,
 {
     if (parsed.empty())
         return;
+    if (context.module_imports().unit_count() > 1)
+        context.follow_module_units();
     const SyntaxElement first{SyntaxRef(parsed[0])};
     predeclare_size_t(context, first);
     predeclare_objective_c(context, first);
@@ -77,13 +87,36 @@ void analyse_leading_declarations(Context &context,
         sequence_declaration(context, declarations, syntax::Declaration(node));
 }
 
+bool analyse_units_ahead(Context &context, const OwnedArray<NodeIndex> &parsed)
+{
+    if (parsed.empty())
+        return false;
+    context.follow_module_units();
+    context.units_ahead = true;
+    const SyntaxElement first{SyntaxRef(parsed[0])};
+    predeclare_size_t(context, first);
+    predeclare_objective_c(context, first);
+    for (NodeIndex node : parsed)
+        if (!ModuleRules(context).ahead(SyntaxElement(SyntaxRef(node))))
+            return false;
+    return true;
+}
+
 void analyse_translation_unit(Context &context, syntax::TranslationUnit written,
                               uint32_t leading)
 {
-    if (!leading) {
+    if (context.module_imports().unit_count() > 1)
+        context.follow_module_units();
+    if (!leading && !context.units_ahead) {
         predeclare_size_t(context, written);
         predeclare_objective_c(context, written);
     }
+    analyse_module_unit(context, written, leading);
+}
+
+void analyse_module_unit(Context &context, syntax::TranslationUnit written,
+                         uint32_t leading)
+{
     DeclarationRules declarations(context);
     /* [module.global.frag]/1: its declarations are attached to the global
        module; the module-declaration it needs is after it (clang's words) */
@@ -115,6 +148,8 @@ void analyse_translation_unit(Context &context, syntax::TranslationUnit written,
 void end_of_translation_unit(Context &context)
 {
     SymbolPragmaRules(context).finish();
+    if (context.module_name() || context.several_module_units())
+        ModuleRules(context).define_tables(context.global_scope());
     TemplateRules(context).define_used();
     (void)ConstantExpressionRules(context).check_addressed(none_value);
     ConstantExpressionRules(context).check_awaited();
@@ -122,3 +157,5 @@ void end_of_translation_unit(Context &context)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

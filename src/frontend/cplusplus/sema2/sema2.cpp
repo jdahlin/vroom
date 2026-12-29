@@ -4,16 +4,24 @@
  * (lower/).  The
  * only file that names both.
  */
-#include "sema2.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
-#include "lower/back-end.h"
-#include "lower/lowering.h"
-#include "rules/class/special-members.h"
-#include "rules/basic/argument-dependent-lookup.h"
-#include "rules/basic/function-name.h"
-#include "rules/basic/translation-unit.h"
-#include "rules/expression/lambda-escape.h"
-#include "rules/template/templates.h"
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :sema2;
+import :lower;
+import :rules_class;
+import :rules_basic;
+import :rules_expression;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -41,22 +49,28 @@ struct Analysis::State {
     /* what one of them asked for that had no definition: one that the
        translation unit defines may give another answer */
     OwnedArray<DeclarationIndex> undefined_early;
+    /* what the context has the rules do.  (Members, not static functions:
+       GCC 14 fails internally on those, where a module's inline functions
+       are.) */
+    static Checked define_function(Context &context, Function function);
+    static bool is_trivially_copyable(Context &context, Class c);
+    static Checked define_initializer(Context &context, Variable variable);
 };
 
 /* Context::define_function */
-static Checked define_function(Context &context, Function function)
+Checked Analysis::State::define_function(Context &context, Function function)
 {
     return TemplateRules(context).define(function);
 }
 
 /* Context::is_trivially_copyable */
-static bool is_trivially_copyable(Context &context, Class c)
+bool Analysis::State::is_trivially_copyable(Context &context, Class c)
 {
     return SpecialMemberRules(context).is_trivially_copyable(c);
 }
 
 /* Context::define_initializer */
-static Checked define_initializer(Context &context, Variable variable)
+Checked Analysis::State::define_initializer(Context &context, Variable variable)
 {
     return TemplateRules(context).define(variable);
 }
@@ -65,9 +79,9 @@ Analysis::Analysis(const Parser &parser, DiagnosticSink &sink, Options options)
     : state(parser, sink, options)
 {
     Context &context = (*state).context;
-    context.define_function = define_function;
-    context.define_initializer = define_initializer;
-    context.is_trivially_copyable = is_trivially_copyable;
+    context.define_function = State::define_function;
+    context.define_initializer = State::define_initializer;
+    context.is_trivially_copyable = State::is_trivially_copyable;
 }
 
 Analysis::~Analysis() = default;
@@ -89,6 +103,16 @@ static void settle_class_passing(Context &context)
 
 void Analysis::leading_declarations(const OwnedArray<NodeIndex> &parsed)
 {
+    leading_step(parsed, false);
+}
+
+void Analysis::units_ahead(const OwnedArray<NodeIndex> &parsed)
+{
+    leading_step(parsed, true);
+}
+
+void Analysis::leading_step(const OwnedArray<NodeIndex> &parsed, bool units)
+{
     State &s = *state;
     Context &context = s.context;
     context.severities_from(s.parser.diagnostics);
@@ -96,8 +120,15 @@ void Analysis::leading_declarations(const OwnedArray<NodeIndex> &parsed)
     /* (the parser goes on after this step: the views are this step's) */
     const SyntaxContext syntax(s.parser.tree, s.parser.tokens, s.parser);
     SyntaxScope views(syntax);
-    analyse_leading_declarations(context, parsed);
-    s.leading = parsed.size();
+    context.leading = true;
+    bool found = true;
+    if (units) {
+        found = analyse_units_ahead(context, parsed);
+    } else {
+        analyse_leading_declarations(context, parsed);
+        s.leading = parsed.size();
+    }
+    context.leading = false;
     /* [temp.point]/7: the end of the translation unit is a point of
        instantiation of each specialization used so far; so is where it was
        used, and here, after that, they are defined once for whatever the
@@ -117,7 +148,7 @@ void Analysis::leading_declarations(const OwnedArray<NodeIndex> &parsed)
         if (!context.declaration(asked).is_defined())
             s.undefined_early.append(asked);
     context.early_end = context.next_declaration();
-    s.early_errors = context.errors() != errors;
+    s.early_errors = !found || context.errors() != errors;
     s.names_waiting =
         context.watch() &&
         (!context.symbol_pragmas_waiting.empty() ||
@@ -185,13 +216,6 @@ void Analysis::lower(cc::Unit &unit, const char *main_path)
     Context &context = s.context;
     const SyntaxContext syntax(s.parser.tree, s.parser.tokens, s.parser);
     SyntaxScope views(syntax);
-    /* [impl.sema2]: the names of a module unit's entities carry its module's
-       (clang's W1X in _ZW1X1fv), and it has an initializer of its own */
-    if (context.module_name()) {
-        context.not_yet(context.translation_unit, "module.unit",
-                        "the code of a module unit");
-        return;
-    }
     context.lowering_begins();
     settle_class_passing(context);
     BackEnd back_end(unit);
@@ -232,3 +256,5 @@ void Analysis::write_claims(Claims wanted, common::Buffer *out)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -1,0 +1,27 @@
+flags = -std=c++20 -O2
+rule module
+  command = v++ $flags -c -x c++-module $in -o $out -fmodule-output=$module $uses
+  description = MODULE $out
+rule cxx
+  command = v++ $flags $uses -MD -MF $out.d -c $in -o $out
+  depfile = $out.d
+  deps = gcc
+  description = CXX $out
+
+build list.o | list.pcm: module list.cppm
+  module = list.pcm
+build node.o | node.pcm: module node.cppm
+  module = node.pcm
+build sort.o | sort.pcm: module sort.cppm | node.pcm
+  module = sort.pcm
+  uses = -fmodule-file=list:node=node.pcm
+
+interface = -fmodule-file=list=list.pcm -fmodule-file=list:node=node.pcm
+build add.o: cxx add.cpp | list.pcm node.pcm
+  uses = $interface
+build size.o: cxx size.cpp | list.pcm node.pcm
+  uses = $interface
+build order.o: cxx order.cpp | list.pcm node.pcm sort.pcm
+  uses = $interface -fmodule-file=list:sort=sort.pcm
+build chosen.o: cxx chosen.cpp | list.pcm node.pcm
+  uses = $interface

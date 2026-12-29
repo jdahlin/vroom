@@ -3,12 +3,25 @@
  * constant.cpp does: a function of it is made, and VIR's interpreter runs it
  * with the functions it calls (vir/interpret.h; reference.const-eval).
  */
-#include <stdio.h>
-#include <string.h>
+module;
 
 #include <algorithm>
+#include <bit>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <string_view>
+#include <utility>
+#include "common/fail.h"
 
-#include "lower.h"
+module rust;
+
+import :internal;
+import :check;
+import :lower;
+
+extern "C++" {
 
 namespace rust
 {
@@ -982,3 +995,5 @@ Evaluation Program::evaluate_whole(Expression &e, Type *type,
 }
 
 } // namespace rust
+
+} // extern "C++"

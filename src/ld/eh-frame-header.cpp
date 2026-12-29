@@ -2,11 +2,17 @@
    fde_count_enc, table_enc, eh_frame_ptr, fde_count and the binary search table of (initial
    location, FDE address): Linux Standard Base Core, "The .eh_frame_hdr section",
    https://refspecs.linuxfoundation.org/LSB_5.0.0/LSB-Core-generic/LSB-Core-generic/ehframechpt.html */
+module;
 
 #include <algorithm>
-#include "ld-internal.h"
-#include "common/dwarf.h"
-#include "common/span.h"
+#include <stdint.h>
+#include <string.h>
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
@@ -15,7 +21,7 @@ namespace ld
  * sdata4, fde_count udata4, a table datarel sdata4 of (initial location,
  * FDE) sorted by location, duplicate locations dropped; read from the
  * relocated FDEs */
-VPRIV void eh_frame_header_write(ld::Context *ctx)
+void eh_frame_header_write(ld::Context *ctx)
 {
     if (ctx->output.eh_frame_header_section == LD_NONE)
         return;
@@ -90,3 +96,5 @@ VPRIV void eh_frame_header_write(ld::Context *ctx)
 }
 
 } // namespace ld
+
+} // extern "C++"

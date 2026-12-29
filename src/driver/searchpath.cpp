@@ -12,16 +12,20 @@
  * Darwin this also finds SDKSettings.json, which clang lists first among the dependencies.  Windows
  * (MinGW-w64) takes its system directories from --sysroot, as clang's MinGW toolchain does.
  */
+module;
+
 #include <array>
-
+#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include "common/attributes.h"
-#include "port/fd.h"
-#include "driver-internal.h"
-#include "common/span.h"
 
-#include "port/msvc-toolchain.h"
-#include "port/path.h"
-#include "port/process.h"
+module driver;
+
+import :internal;
+
+extern "C++" {
 
 namespace driver
 {
@@ -148,8 +152,8 @@ static VNOINLINE int searchpath_environment_split(const char *v,
 
 /* each list holds at most argc entries, all of them plus the defaults: one
    per-thread allocation, grown to the longest command line seen */
-VPRIV void searchpath_alloc(driver::Job *job, int argc,
-                            const driver::Environment *env)
+void searchpath_alloc(driver::Job *job, int argc,
+                      const driver::Environment *env)
 {
     static thread_local const char **dirv;
     static thread_local size_t dircap;
@@ -213,7 +217,7 @@ static VNOINLINE void searchpath_add(driver::Job *job, const char *d)
     job->search_directories[job->search_count++] = d;
 }
 
-VPRIV const char *darwin_sdk(const char *named, const driver::Environment *env)
+const char *darwin_sdk(const char *named, const driver::Environment *env)
 {
     if (named && *named)
         return named;
@@ -290,7 +294,7 @@ static const char *own_headers_part(const char *part, char (&out)[4200])
     return out;
 }
 
-VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env)
+void searchpath_build(driver::Job *job, const driver::Environment *env)
 {
     /* search path: -iquote, -I, -isystem, -idirafter; duplicates dropped (searchpath_add) */
     for (const auto *quote_directory :
@@ -385,7 +389,7 @@ VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env)
 	   sysroot leaves to the compiler), never clang's resource directory
 	   unless -resource-dir names one (then DIR/include, as clang); -nobuiltininc drops them.
 	   None of them is an extern "C" directory. */
-    if (job->target_win64 && !job->no_standard_includes) {
+    if (job->target_windows && !job->no_standard_includes) {
         char (*win)[4200] = job->sysroot_directories;
 
         if (job->no_builtin_includes)
@@ -395,7 +399,11 @@ VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env)
             ADD(win[3]);
         } else {
             ADD(own_headers_part("freestanding", win[3]));
-            ADD(own_headers_part("x86", win[4]));
+            /* (arm64's own, arm_neon.h and the rest, are at the top) */
+            if (job->target_x64)
+                ADD(own_headers_part("x86", win[4]));
+            else
+                ADD(own_headers());
         }
         if (job->target_msvc) {
             /* cl's: INCLUDE (set by vcvars), else the installed Visual Studio and Windows SDK (the registry) */
@@ -525,3 +533,5 @@ VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env)
 }
 
 } // namespace driver
+
+} // extern "C++"

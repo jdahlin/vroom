@@ -39,7 +39,9 @@
 #define VCC_CPLUSPLUS_SYNTAX_H
 
 #include <array>
+#ifdef VCC_CHECK_SYNTAX_VIEWS
 #include <source_location>
+#endif
 
 #include "common/fail.h"
 #include "frontend/cplusplus/parse.h"
@@ -48,6 +50,19 @@
 
 namespace cplusplus
 {
+
+/* where a view was asked for, for -DVCC_CHECK_SYNTAX_VIEWS alone to say:
+   nothing otherwise, as every conversion to a view has one */
+#ifdef VCC_CHECK_SYNTAX_VIEWS
+using SyntaxPlace = std::source_location;
+#else
+struct SyntaxPlace {
+    static constexpr SyntaxPlace current()
+    {
+        return {};
+    }
+};
+#endif
 
 /* what a view reads: the tree, its tokens, and the parser's keyword
    table (parser::keyword_of) */
@@ -324,12 +339,11 @@ class SyntaxElement : public SyntaxRef
        index, which would silently be 0 where the old child index was the
        token's */
 #ifdef VCC_CHECK_SYNTAX_VIEWS
-    NodeIndex
-    index(std::source_location at = std::source_location::current()) const
+    NodeIndex index(SyntaxPlace at = SyntaxPlace::current()) const
     {
         if (c.is_token())
-            vbug(at.file_name(), static_cast<int>(at.line()),
-                 "SyntaxElement::index() of a token: use token()");
+            common::vbug(at.file_name(), static_cast<int>(at.line()),
+                         "SyntaxElement::index() of a token: use token()");
         return SyntaxRef::index();
     }
 #else
@@ -743,13 +757,13 @@ class SyntaxExtraBase : public SyntaxRef
     }
 
   protected:
-    void narrow(bool accepted, std::source_location at)
+    void narrow(bool accepted, [[maybe_unused]] SyntaxPlace at)
     {
         if (accepted)
             return;
 #ifdef VCC_CHECK_SYNTAX_VIEWS
-        vbug(at.file_name(), static_cast<int>(at.line()),
-             "a node converted to a view of another kind");
+        common::vbug(at.file_name(), static_cast<int>(at.line()),
+                     "a node converted to a view of another kind");
 #endif
         n = 0;
     }
@@ -757,6 +771,26 @@ class SyntaxExtraBase : public SyntaxRef
 
 template <class View> struct SyntaxExtra : SyntaxExtraBase {
     using SyntaxExtraBase::SyntaxExtraBase;
+};
+
+/* [module.import]: a declaration that imports a module unit has the unit's
+   translation-unit as its last child ({}: imported before, or not found);
+   an implementation unit's module-declaration imports its interface */
+struct SyntaxImporting : SyntaxExtraBase {
+    using SyntaxExtraBase::SyntaxExtraBase;
+    SyntaxElement imported_unit() const
+    {
+        for (SyntaxElement e : elements())
+            if (e.is(SyntaxKind::TranslationUnit))
+                return e;
+        return {};
+    }
+};
+template <> struct SyntaxExtra<ModuleImportDeclaration> : SyntaxImporting {
+    using SyntaxImporting::SyntaxImporting;
+};
+template <> struct SyntaxExtra<ModuleDeclaration> : SyntaxImporting {
+    using SyntaxImporting::SyntaxImporting;
 };
 
 /*

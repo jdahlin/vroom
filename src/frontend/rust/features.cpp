@@ -1,9 +1,15 @@
 /* features.cpp: the names of instruction sets (features.h) */
-#include "features.h"
-
-#include <stddef.h>
+module;
 
 #include <array>
+#include <stddef.h>
+#include <string_view>
+
+module rust;
+
+import :internal;
+
+extern "C++" {
 
 namespace rust
 {
@@ -127,3 +133,5 @@ void write_features(Features of, common::Owned<common::vector<char>> &out)
 }
 
 } // namespace rust
+
+} // extern "C++"

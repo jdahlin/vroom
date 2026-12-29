@@ -20,8 +20,16 @@
  * Unicode: UTF-8 for char and char8_t, UTF-16 for char16_t, UTF-32 for
  * char32_t and the 32-bit wchar_t (UTF-16 for a 16-bit one).
  */
-#include "common/format.h"
-#include "../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -33,8 +41,8 @@ static unsigned escape_digit_value(unsigned char h)
 }
 
 /* the largest value one code unit of an encoding holds */
-VPRIV uint32_t largest_code_unit(const ImplementationDefinedBehavior &b,
-                                 EncodingPrefix prefix)
+uint32_t largest_code_unit(const ImplementationDefinedBehavior &b,
+                           EncodingPrefix prefix)
 {
     switch (prefix) {
     case EncodingPrefix::Utf16:
@@ -114,7 +122,7 @@ Lexer::CChar Lexer::evaluate_c_char(const char *s, size_t n, size_t *i,
         /* a member of the basic source character set, or an extended
            character: [lex.phases]/1.1 made it a universal-character-name */
         uint32_t code_point = 0;
-        uint32_t length = decode_utf8(
+        uint32_t length = common::utf8_decode(
             bytes_of(s + start), static_cast<uint32_t>(n - start), &code_point);
         if (!length) {
             /* not UTF-8: the byte as it is, as clang (with a warning for an
@@ -255,7 +263,8 @@ Lexer::CChar Lexer::evaluate_c_char(const char *s, size_t n, size_t *i,
             c.error = true;
             return c;
         }
-        uint32_t value = code_point_of_unicode_name(s + j + 1, close - j - 1);
+        uint32_t value =
+            lex::code_point_of_unicode_name(s + j + 1, close - j - 1);
         if (value == UINT32_MAX) {
             /* at the name, after \N{ */
             d.issue(DiagnosticId::ErrInvalidUcnName,
@@ -499,3 +508,5 @@ void Lexer::convert_character_literal(const char *spelling, size_t length,
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

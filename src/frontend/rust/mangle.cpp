@@ -3,12 +3,21 @@
  * references, which only make a name shorter, and without a crate's
  * disambiguator, which rustc hashes from what cargo tells it.
  */
-#include <stdio.h>
+module;
 
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string_view>
 
-#include "common/digest.h"
-#include "lower.h"
+module rust;
+
+import :internal;
+import :check;
+import :lower;
+
+extern "C++" {
 
 namespace rust
 {
@@ -417,3 +426,5 @@ void mangle_static(Program &program, const Constant &c, OwnedArray<char> &out)
 }
 
 } // namespace rust
+
+} // extern "C++"

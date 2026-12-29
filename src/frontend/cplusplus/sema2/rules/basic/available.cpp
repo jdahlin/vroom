@@ -3,7 +3,19 @@
  * attributes deprecated ([dcl.attr.deprecated]) and unavailable
  * ([ext:gnu_attributes]).
  */
-#include "available.h"
+module;
+
+#include <stdint.h>
+#include <stddef.h>
+#include <string.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_basic;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -140,3 +152,4 @@ Checked available(Context &context, Location at, Declaration used)
 }
 
 } // namespace cplusplus::sema2
+} // extern "C++"

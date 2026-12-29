@@ -3,7 +3,7 @@
  * as LLVM MC's Win64EH writes it for x86_64-w64-mingw32 (UNWIND_INFO version 1).
  *
  * The caller (the assembler for .seh_*, or a code generator directly) defines a temporary label where a
- * directive stands and passes it; a frame keeps its labels and unwind codes (CoffState in objimpl.h).
+ * directive stands and passes it; a frame keeps its labels and unwind codes (CoffState in obj/internal.cppm).
  * At .seh_endproc (or .seh_handlerdata) the frame's UNWIND_INFO goes to the end of its .xdata section:
  *
  *   align 4 | Version 1 + Flags << 3 | SizeOfProlog | CountOfCodes | FrameRegister + FrameOffset |
@@ -21,9 +21,18 @@
  * The structures and their fields: Microsoft, "x64 exception handling",
  *   https://learn.microsoft.com/en-us/cpp/build/exception-handling-x64
  */
+module;
+
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
 #include "common/literal.h"
-#include "../../obj/objimpl.h"
-#include "common/span.h"
+
+module obj;
+
+import :internal;
+
+extern "C++" {
 
 #define SEH_NO_FRAME ".seh_ directive must appear within an active frame"
 
@@ -65,6 +74,9 @@ const char *coff_seh_proc(obj::ElfObj *o, uint32_t function_sym, uint32_t label)
     f->begin_address = label;
     f->section = coff_seh_section_of(o, label);
     f->first = c->codes.size();
+    if (o->machine == obj::EmAarch64)
+        f->first = c->arm64_codes.size();
+    f->first_epilogue = c->arm64_epilogues.size();
     f->frame_code = -1;
     c->current = static_cast<int32_t>(c->frames.size() - 1);
     return nullptr;
@@ -199,7 +211,6 @@ const char *coff_seh_end_prologue(obj::ElfObj *o, uint32_t label)
 const char *coff_seh_epilogue(obj::ElfObj *o, int start, uint32_t label)
 {
     obj::CoffSehFrame *f = coff_seh_frame(o);
-    (void)label;
     if (!f)
         return SEH_NO_FRAME;
     obj::ElfSym *fn = obj::elf_symp(o, f->function);
@@ -219,6 +230,11 @@ const char *coff_seh_epilogue(obj::ElfObj *o, int start, uint32_t label)
             return o->coff->message;
         }
         f->in_epilogue = 1;
+        if (o->machine == obj::EmAarch64)
+            o->coff->arm64_epilogues.push_back(
+                {.label = label,
+                 .first = o->coff->arm64_codes.size(),
+                 .count = 0});
         return nullptr;
     }
     if (!f->in_epilogue) {
@@ -351,6 +367,17 @@ static void coff_unwind_info_write(obj::ElfObj *o, obj::CoffSehFrame *f)
     obj::elf_data(o, frag);
     obj::elf_align(o, frag, 2, 0, 0, 0);
     f->unwind_data = obj::coff_label_here(o, frag);
+    if (o->machine == obj::EmAarch64) {
+        /* (.seh_handlerdata is before .seh_endproc, after the code) */
+        uint32_t end =
+            obj::coff_label_here(o, obj::coff_fragment_latest(o, f->section));
+        if (const char *bad =
+                obj::coff_arm64_unwind_info_write(o, f, frag, end))
+            obj::elf_error(o, "%s", bad);
+        if (f->handles_unwind || f->handles_except)
+            coff_seh_rva(o, frag, f->exception_handler);
+        return;
+    }
     constexpr unsigned version = 1;
     unsigned flags = 0, count_of_codes = 0; /* in 16-bit slots */
     if (f->handles_unwind)
@@ -464,7 +491,7 @@ const char *coff_seh_end(obj::ElfObj *o, uint32_t label, uint32_t *section)
 }
 
 /* "struct RUNTIME_FUNCTION": the .pdata entries, image-relative */
-VPRIV void coff_pdata_write(obj::ElfObj *o)
+void coff_pdata_write(obj::ElfObj *o)
 {
     obj::CoffState *c = o->coff;
     if (c->current >= 0) {
@@ -484,11 +511,14 @@ VPRIV void coff_pdata_write(obj::ElfObj *o)
         obj::elf_data(o, frag);
         obj::elf_align(o, frag, 2, 0, 0, 0);
         coff_seh_rva(o, frag, f->begin_address);
-        coff_seh_rva(
-            o, frag,
-            f->end_address); /* begin@IMGREL + (end - begin): the same relocation */
+        if (o->machine != obj::EmAarch64)
+            coff_seh_rva(
+                o, frag,
+                f->end_address); /* begin@IMGREL + (end - begin): the same relocation */
         coff_seh_rva(o, frag, f->unwind_data);
     }
 }
 
 } // namespace obj
+
+} // extern "C++"

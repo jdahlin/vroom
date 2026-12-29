@@ -1,0 +1,4 @@
+main.cpp:3:1: error: precompiled file 'cut.pcm' cannot be loaded due to a configuration mismatch with the current compilation [module.import]
+    3 | import cut;
+      | ^
+1 error generated.

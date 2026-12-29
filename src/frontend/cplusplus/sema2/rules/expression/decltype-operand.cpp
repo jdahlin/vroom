@@ -1,9 +1,18 @@
 /*
  * decltype-operand.cpp: [dcl.type.decltype] (the header's).
  */
-#include "decltype-operand.h"
-#include "../class/access.h"
-#include "../template/templates.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_expression;
+import :rules_class;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -107,3 +116,5 @@ Checked DecltypeOperand::finish(Expression e)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

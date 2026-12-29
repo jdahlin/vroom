@@ -4,12 +4,22 @@
  * clobbers against the operands' registers.  The rules of the strings are the
  * C front end's too (frontend/assembly-constraint.h).
  */
-#include "assembly-checks.h"
-#include "../../model/variable.h"
-#include "../expression/constant-expression.h"
-#include "frontend/cplusplus/owned.h"
+module;
 
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
 #include <string.h>
+#include "common/fail.h"
+
+module cplusplus;
+
+import :internal;
+import :rules_statement;
+import :model;
+import :rules_expression;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -351,3 +361,5 @@ Checked AssemblyChecks::immediate(Context &context, Expression input,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -7,10 +7,18 @@
  * generics that nothing is given for as generics of the new function, and the
  * body made: the call, whose first argument is the block that was written.
  */
-#include "unit.h"
+module;
 
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
+
+module rust;
+
+import :internal;
+
+extern "C++" {
 
 namespace rust
 {
@@ -950,3 +958,5 @@ void resolve_delegations(Unit &unit)
 }
 
 } // namespace rust
+
+} // extern "C++"

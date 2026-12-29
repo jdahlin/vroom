@@ -2,12 +2,20 @@
  * parse-builtin-macros.cpp: the macros that the language has of its own, those
  * of tokens and places.  The others are the library's (prelude.cpp).
  */
-#include <stdlib.h>
-#include <string.h>
+module;
 
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <string_view>
 
-#include "parser.h"
+module rust;
+
+import :internal;
+
+extern "C++" {
 
 namespace rust
 {
@@ -484,3 +492,5 @@ Expression *Parser::built_in_macro(Path *name)
 }
 
 } // namespace rust
+
+} // extern "C++"

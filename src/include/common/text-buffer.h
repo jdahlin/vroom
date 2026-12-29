@@ -21,33 +21,32 @@
 namespace common
 {
 
-static inline VNONNULL(1) void vtext_need(common::Buffer *b, size_t n)
+inline VNONNULL(1) void vtext_need(common::Buffer *b, size_t n)
 {
     if (b->n + n > b->cap) [[unlikely]]
         if (!common::buffer_make_room(b, n))
             VBUG("vtext_* append to a sticky buffer");
 }
 
-static inline VNONNULL(1) void vtext_append(common::Buffer *b, const char *s,
-                                            size_t n)
+inline VNONNULL(1) void vtext_append(common::Buffer *b, const char *s, size_t n)
 {
     common::vtext_need(b, n);
     memcpy(b->p + b->n, s, n);
     b->n += n;
 }
 
-static inline VNONNULL(1) void vtext_char_append(common::Buffer *b, char ch)
+inline VNONNULL(1) void vtext_char_append(common::Buffer *b, char ch)
 {
     common::vtext_need(b, 1);
     b->p[b->n++] = ch;
 }
 
-static inline void vtext_string_append(common::Buffer *b, const char *s)
+inline void vtext_string_append(common::Buffer *b, const char *s)
 {
     common::vtext_append(b, s, strlen(s));
 }
 
-static inline void vtext_unsigned_append_slow(common::Buffer *b, uint64_t v)
+inline void vtext_unsigned_append_slow(common::Buffer *b, uint64_t v)
 {
     char t[24];
     int i = 24;
@@ -58,7 +57,7 @@ static inline void vtext_unsigned_append_slow(common::Buffer *b, uint64_t v)
     common::vtext_append(b, t + i, static_cast<size_t>(24 - i));
 }
 
-static inline void vtext_unsigned_append(common::Buffer *b, uint64_t v)
+inline void vtext_unsigned_append(common::Buffer *b, uint64_t v)
 {
     if (v < 10) [[likely]] {
         common::vtext_char_append(b, static_cast<char>('0' + v));
@@ -72,7 +71,7 @@ static inline void vtext_unsigned_append(common::Buffer *b, uint64_t v)
     }
 }
 
-static inline void vtext_signed_append(common::Buffer *b, int64_t v)
+inline void vtext_signed_append(common::Buffer *b, int64_t v)
 {
     if (v < 0) {
         common::vtext_char_append(b, '-');
@@ -84,7 +83,7 @@ static inline void vtext_signed_append(common::Buffer *b, int64_t v)
 }
 
 /* lower-case hex digits, no prefix: label numbers */
-static inline void vtext_hex_digits_append(common::Buffer *b, uint32_t v)
+inline void vtext_hex_digits_append(common::Buffer *b, uint32_t v)
 {
     int n = 0;
     if (v) {
@@ -102,7 +101,7 @@ static inline void vtext_hex_digits_append(common::Buffer *b, uint32_t v)
 }
 
 /* 0x and lower-case hex digits */
-static inline void vtext_hex_prefixed_append(common::Buffer *b, uint64_t v)
+inline void vtext_hex_prefixed_append(common::Buffer *b, uint64_t v)
 {
     char t[20];
     int i = 20;
@@ -116,7 +115,7 @@ static inline void vtext_hex_prefixed_append(common::Buffer *b, uint64_t v)
 }
 
 /* a name from a char[8] table: one 8-byte copy, the length from the first zero byte */
-static inline void vtext_name_append(common::Buffer *b, const char s[8])
+inline void vtext_name_append(common::Buffer *b, const char s[8])
 {
     uint64_t w = 0, z = 0;
 

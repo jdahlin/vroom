@@ -7,7 +7,6 @@
  */
 #pragma once
 
-#include "../template/templates.h"
 #include "overload-resolution.h"
 
 namespace cplusplus::sema2

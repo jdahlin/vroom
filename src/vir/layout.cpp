@@ -37,7 +37,7 @@ static bool layout_block_is_lone_branch(const vir::Function *f,
             o->block_offsets[f->block_count + 2 + t])
         return false;
     uint32_t g = o->edge_indices[o->slot_offsets[t]];
-    return g == VIR_BLOCK_NONE || !o->edge[g].count;
+    return g == vir::BLOCK_NONE || !o->edge[g].count;
 }
 
 /* The target of every block; in a cycle of lone brs the block the walk reaches twice stays */
@@ -129,11 +129,11 @@ static void layout_order_range(vir::LayoutState *state, uint32_t lo,
         uint32_t l = state->rotation[b], at = *n, last = 0;
         const vir::Insn *t = nullptr;
 
-        if (l == VIR_BLOCK_NONE || !b || state->loops->loops[l].end <= b ||
+        if (l == vir::BLOCK_NONE || !b || state->loops->loops[l].end <= b ||
             state->loops->loops[l].end > hi ||
             !vir::layout_block_is_rotatable(f, b) ||
             !vir::layout_header_leaves(*state, b, state->loops->loops[l].end)) {
-            state->rotation[b] = VIR_BLOCK_NONE;
+            state->rotation[b] = vir::BLOCK_NONE;
             state->order[(*n)++] = b++;
             continue;
         }
@@ -155,7 +155,7 @@ static void layout_order_range(vir::LayoutState *state, uint32_t lo,
             memmove(&state->order[at + 1], &state->order[at],
                     static_cast<size_t>(*n - at) * sizeof *state->order);
             state->order[at] = b;
-            state->rotation[b] = VIR_BLOCK_NONE;
+            state->rotation[b] = vir::BLOCK_NONE;
             ++*n;
         }
         b = state->loops->loops[l].end + 1;
@@ -200,7 +200,7 @@ static void layout_step_first(const vir::LayoutState &state,
     uint32_t other = 0;
     bool unlikely = false;
 
-    if (!head || state.rotation[head] != VIR_BLOCK_NONE)
+    if (!head || state.rotation[head] != vir::BLOCK_NONE)
         return;
     for (uint32_t p = first; p <= last; p++) {
         const uint32_t b = state.order[p];
@@ -260,13 +260,13 @@ void layout_order(const vir::Function *f, const vir::Loops *lp,
     uint32_t n = 0;
 
     for (uint32_t b = 0; b < f->block_count; b++)
-        rotation[b] = VIR_BLOCK_NONE;
+        rotation[b] = vir::BLOCK_NONE;
     /* Bound recursion as in the original ARM lowering. */
     if (rotate && f->block_count < 60000)
         for (uint32_t l = 0; l < lp->count; l++) {
             uint32_t h = lp->loops[l].head;
 
-            if (rotation[h] == VIR_BLOCK_NONE ||
+            if (rotation[h] == vir::BLOCK_NONE ||
                 lp->loops[rotation[h]].end < lp->loops[l].end)
                 rotation[h] = l;
         }
@@ -300,7 +300,7 @@ bool layout_duplicate(const vir::Function *f, const vir::Loops *lp,
 {
     if (to == vir_parse_token_next || to == from)
         return false;
-    if (rotation[to] != VIR_BLOCK_NONE && depth < 8 &&
+    if (rotation[to] != vir::BLOCK_NONE && depth < 8 &&
         (from < to || from > lp->loops[rotation[to]].end))
         return true;
     const vir::Block *k = &f->blocks[to];

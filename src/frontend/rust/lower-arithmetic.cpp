@@ -5,9 +5,19 @@
  * Overflow is checked at -O0 and wraps at -O1 and up, as in rustc's debug
  * and release builds.  A division by zero always panics.
  */
+module;
+
+#include <array>
+#include <stdint.h>
 #include <stdio.h>
 
-#include "lower.h"
+module rust;
+
+import :internal;
+import :check;
+import :lower;
+
+extern "C++" {
 
 namespace rust
 {
@@ -377,3 +387,5 @@ Value FunctionLowering::compares(Operator op, Type *t, Value x, Value y)
 }
 
 } // namespace rust
+
+} // extern "C++"

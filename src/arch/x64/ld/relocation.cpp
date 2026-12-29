@@ -1,7 +1,7 @@
 /*
  * x86-64 relocations for vlink (static executables, as ld.lld -static): the
  * scan (GOT slots, what is supported), relaxations and the application.
- * Part of ld/ld.cpp (#included there, after arm64's).  lld's decisions:
+ * Part of the ELF linker.  lld's decisions:
  *   - PLT32 and PC32 resolve directly (no PLT in a static link, but for an
  *     ifunc's entry: ld/ifunc.cpp);
  *   - [REX_]GOTPCRELX with addend -4 against a defined, non-absolute
@@ -14,9 +14,19 @@
  *     the thread pointer is the TLS block's end rounded to its alignment
  *     (variant 2): tpoff = va - tls_thread_pointer, dtpoff = va - the block's start.
  */
+module;
 
-#include "../../../ld/ld-internal.h"
-#include "common/span.h"
+#include <array>
+#include <atomic>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
@@ -84,7 +94,7 @@ static bool x64_ld_relocation_needs_got(ld::Context *ctx, const ld::Object *o,
     return !x64_ld_got_relaxation_kind(ctx, o, is, rl, &t);
 }
 
-VPRIV void x64_ld_got_find(void *arg, size_t i)
+void x64_ld_got_find(void *arg, size_t i)
 {
     auto *ctx = static_cast<ld::Context *>(arg);
     const ld::InputSection *is = &ctx->inputs.sections[i];
@@ -101,7 +111,7 @@ VPRIV void x64_ld_got_find(void *arg, size_t i)
         }
 }
 
-VPRIV void x64_ld_relocation_scan(void *arg, size_t i)
+void x64_ld_relocation_scan(void *arg, size_t i)
 {
     auto *ctx = static_cast<ld::Context *>(arg);
     ld::InputSection *is = &ctx->inputs.sections[i];
@@ -224,8 +234,7 @@ VPRIV void x64_ld_relocation_scan(void *arg, size_t i)
     is->dynamic_relocation_count = nd;
 }
 
-VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
-                                         uint8_t *buf)
+void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si, uint8_t *buf)
 {
     ld::InputSection *is = &ctx->inputs.sections[si];
     ld::Object *o = ctx->inputs.objects[is->object];
@@ -565,3 +574,5 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
 }
 
 } // namespace ld
+
+} // extern "C++"

@@ -1,11 +1,19 @@
 /* ld_input_sections_assign: matching input sections to the script's output sections, orphans, and the order within each. */
+module;
 
 #include <algorithm>
-#include "common/keep-extremum.h"
-
+#include <ctype.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
 #include "common/literal.h"
-#include "ld-internal.h"
-#include "common/span.h"
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
@@ -150,7 +158,7 @@ static void orphans_sort(ld::Context *ctx)
         ctx->layout.orphans[i] = v[i].section;
 }
 
-VPRIV void input_sections_assign(ld::Context *ctx)
+void input_sections_assign(ld::Context *ctx)
 {
     for (uint32_t i = 0; i < ctx->inputs.sections.size(); i++) {
         ld::InputSection *is = &ctx->inputs.sections[i];
@@ -400,3 +408,5 @@ VPRIV void input_sections_assign(ld::Context *ctx)
 }
 
 } // namespace ld
+
+} // extern "C++"

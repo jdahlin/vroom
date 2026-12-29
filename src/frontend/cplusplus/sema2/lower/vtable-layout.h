@@ -10,9 +10,6 @@
  */
 #pragma once
 
-#include "../context/context.h"
-#include "../context/overriders.h"
-
 namespace cplusplus::sema2
 {
 
@@ -121,7 +118,7 @@ class VtableLayout
                           const VirtualMember &chosen) const;
 
     VtableRequest asked;
-    OwnedArray<Class> primary_virtual, visited;
+    OwnedArray<Class> primary_virtual{}, visited{};
 };
 
 /* [abi:vtable-components]: where the virtual table of a class holds the

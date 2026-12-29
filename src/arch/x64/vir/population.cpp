@@ -7,10 +7,17 @@
  * _popcnt64, in a function for Haswell).  In front of the simplifier, so that a masked or
  * constant operand folds, and at every level: the lowering has no other way.
  */
-#include "../../../codegen/walk/walk.h"
-#include "../../../codegen/vir/builder.h"
-#include "../../../codegen/vir/pass-table.h"
-#include "vir/edit.h"
+module;
+
+#include <stdint.h>
+
+module codegen;
+
+import :internal;
+import :walk;
+import :builder;
+
+extern "C++" {
 
 namespace codegen
 {
@@ -55,7 +62,7 @@ uint32_t sums(vir::Editor &ed, uint32_t v)
 } // namespace
 
 /* the x86-population row; whether it changed f */
-VPRIV bool x64_vir_population_expand(vir::Function *f)
+bool x64_vir_population_expand(vir::Function *f)
 {
     vir::Editor ed(f);
 
@@ -80,3 +87,5 @@ VPRIV bool x64_vir_population_expand(vir::Function *f)
     return ed.changes && ed.finish();
 }
 } // namespace codegen
+
+} // extern "C++"

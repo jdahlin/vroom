@@ -1,6 +1,6 @@
 /*
- * Shared objects as inputs (x86-64 and arm64 dynamic executables): part of ld/ld.cpp
- * (#included there, before symbol resolution).
+ * Shared objects as inputs (x86-64 and arm64 dynamic executables): part of the ELF linker,
+ * run before symbol resolution.
  *
  *   - an ELF ET_DYN input is read for its .dynsym (defined globals, their
  *     version from .gnu.version and .gnu.version_d) and DT_SONAME; it adds no
@@ -12,17 +12,26 @@
  *   - a text input is a GNU ld script: GROUP, INPUT and AS_NEEDED name files
  *     (absolute paths or -lNAME), as glibc's libc.so does.
  */
+module;
 
 #include <algorithm>
-
-#include "port/fd.h"
+#include <ctype.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
 #include "common/literal.h"
-#include "ld-internal.h"
 
-constexpr auto sht_gnu_verdef = 0x6ffffffdu;
-constexpr auto sht_gnu_versym = 0x6fffffffu;
-constexpr auto sht_dynsym = 11u;
-constexpr auto sht_dynamic = 6u;
+module ld;
+
+import :internal;
+
+extern "C++" {
+
+static constexpr auto sht_gnu_verdef = 0x6ffffffdu;
+static constexpr auto sht_gnu_versym = 0x6fffffffu;
+static constexpr auto sht_dynsym = 11u;
+static constexpr auto sht_dynamic = 6u;
 
 namespace ld
 {
@@ -34,7 +43,7 @@ static void dso_tab_put(ld::Context *ctx, const char *name, uint32_t d,
     ctx->dso.symbols.try_emplace(ld::name_key(name), {.dso = d, .idx = idx});
 }
 
-VPRIV const ld::DsoSym *dso_lookup(ld::Context *ctx, const char *name)
+const ld::DsoSym *dso_lookup(ld::Context *ctx, const char *name)
 {
     if (ctx->dso.symbols.empty())
         return nullptr;
@@ -45,7 +54,7 @@ VPRIV const ld::DsoSym *dso_lookup(ld::Context *ctx, const char *name)
 }
 
 /* a defined, exported .dynsym entry of its default version */
-VPRIV bool dso_sym_def(const ld::Dso *d, uint32_t k)
+bool dso_sym_def(const ld::Dso *d, uint32_t k)
 {
     const ld::ElfSymbol *y = &d->dsym[k];
     uint8_t bind = y->st_info >> 4;
@@ -63,13 +72,13 @@ VPRIV bool dso_sym_def(const ld::Dso *d, uint32_t k)
 }
 
 /* an undefined .dynsym entry that names no version (`f@V` is another name to lld) */
-VPRIV bool dso_sym_undefined(const ld::Dso *d, uint32_t k)
+bool dso_sym_undefined(const ld::Dso *d, uint32_t k)
 {
     return d->dsym[k].st_shndx == ld::ShnUndef &&
            (!d->versym || d->versym[k] <= 1);
 }
 
-VPRIV const char *dso_vername(const ld::Dso *d, uint32_t k)
+const char *dso_vername(const ld::Dso *d, uint32_t k)
 {
     if (!d->versym)
         return nullptr;
@@ -199,8 +208,8 @@ static bool dso_read(ld::Context *ctx, ld::Dso *d)
 #undef DBAD
 }
 
-VPRIV void dso_add(ld::Context *ctx, const char *path, const uint8_t *buf,
-                   size_t size, bool as_needed)
+void dso_add(ld::Context *ctx, const char *path, const uint8_t *buf,
+             size_t size, bool as_needed)
 {
     auto *d = static_cast<ld::Dso *>(ld::region_alloc(sizeof(ld::Dso)));
 
@@ -404,8 +413,8 @@ static void expand_script(ld::Context *ctx, ld::InputVector *outv,
     }
 }
 
-VPRIV void input_expand(ld::Context *ctx, ld::InputVector *outv,
-                        ld::InputArgument in, int depth)
+void input_expand(ld::Context *ctx, ld::InputVector *outv, ld::InputArgument in,
+                  int depth)
 {
     size_t n = 0;
     uint8_t *b = ld::file_map(ctx, in.path, &n);
@@ -429,3 +438,5 @@ VPRIV void input_expand(ld::Context *ctx, ld::InputVector *outv,
 }
 
 } // namespace ld
+
+} // extern "C++"

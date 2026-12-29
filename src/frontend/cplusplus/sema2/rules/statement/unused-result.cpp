@@ -3,9 +3,22 @@
  * -Wunused-value and -Wunused-comparison ([impl.clang]): what a
  * discarded-value expression leaves unused.
  */
-#include "../../model/expression.h"
-#include "statements.h"
-#include "../../context/expression-printer.h"
+module;
+
+#include <array>
+#include <string_view>
+#include <stdint.h>
+#include <stddef.h>
+#include <string.h>
+
+module cplusplus;
+
+import :internal;
+import :model;
+import :rules_statement;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -377,3 +390,4 @@ void StatementRules::unused_values(uint32_t from)
 }
 
 } // namespace cplusplus::sema2
+} // extern "C++"

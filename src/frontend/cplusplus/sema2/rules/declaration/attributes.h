@@ -5,13 +5,6 @@
 #ifndef VCC_CPLUSPLUS_SEMA2_RULES_ATTRIBUTES_H
 #define VCC_CPLUSPLUS_SEMA2_RULES_ATTRIBUTES_H
 
-#include "../../context/context.h"
-#include "../../syntax/syntax.h"
-
-#include <algorithm>
-#include <array>
-#include <utility>
-
 namespace cplusplus::sema2
 {
 

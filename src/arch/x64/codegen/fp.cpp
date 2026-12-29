@@ -1,11 +1,21 @@
 /* vcc code generator, x86-64: the x87 instruction record that VIR's lowering
- * of long double uses (x64-internal.h). */
-#include "x64-internal.h"
+ * of long double uses (x64.cppm). */
+module;
+
+#include <stdint.h>
+
+module codegen;
+
+import :internal;
+import :x64;
+
+extern "C++" {
+
 namespace codegen
 {
 
 /* an x87 instruction, with its memory operand l (NULL: none) */
-VPRIV void x64_x87(CodegenContext *e, int xf, const CodegenLvalue *l, int sz)
+void x64_x87(CodegenContext *e, int xf, const CodegenLvalue *l, int sz)
 {
     x64_nofp(e);
     if (l && (l->offset < INT32_MIN || l->offset > INT32_MAX)) {
@@ -38,3 +48,5 @@ VPRIV void x64_x87(CodegenContext *e, int xf, const CodegenLvalue *l, int sz)
     }
 }
 } // namespace codegen
+
+} // extern "C++"

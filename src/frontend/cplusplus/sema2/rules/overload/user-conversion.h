@@ -8,8 +8,6 @@
 #pragma once
 
 #include "implicit-conversion-sequence.h"
-#include "../../model/index-set.h"
-#include "frontend/cplusplus/hash-table.h"
 
 namespace cplusplus::sema2
 {
@@ -123,7 +121,7 @@ class UserConversionRules
         };
         IndexSet<DeclarationIndex> without;
         unordered_map<DeclarationIndex, Run> runs;
-        OwnedArray<Declaration> declared;
+        OwnedArray<Declaration> declared{};
     };
     Checked visible(Class c, OwnedArray<Declaration> &out,
                     BaseConversions &known);

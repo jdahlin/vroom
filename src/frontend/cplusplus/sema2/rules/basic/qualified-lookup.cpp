@@ -13,17 +13,23 @@
  * template-id's with its arguments); the lookup of its members waits for
  * the instantiation ([temp.res]/5).
  */
-#include "argument-dependent-lookup.h"
-#include "dependent-base-lookup.h"
-#include "qualified-lookup.h"
-#include "name-lookup.h"
-#include "../class/access.h"
-#include "../class/member-lookup.h"
-#include "../expression/expressions.h"
-#include "../declaration/declarations.h"
-#include "../template/template-arguments.h"
-#include "../template/templates.h"
-#include "available.h"
+module;
+
+#include <string_view>
+#include <initializer_list>
+#include <array>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_basic;
+import :rules_class;
+import :rules_expression;
+import :rules_declaration;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -879,3 +885,5 @@ Failed not_found_in(Context &context, SyntaxElement id, QualifiedRegion region,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

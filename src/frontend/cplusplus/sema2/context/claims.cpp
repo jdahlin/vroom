@@ -4,10 +4,18 @@
  * have their claims.  What no row can say (a class's type by name, a
  * template's pattern) has none.
  */
-#include "../context/context.h"
-#include "../model/class.h"
-#include "../model/variable.h"
-#include "frontend/cplusplus/print.h"
+module;
+
+#include <initializer_list>
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :model;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -411,3 +419,5 @@ void Context::write_layout_claims(common::Buffer *out)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

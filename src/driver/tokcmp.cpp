@@ -12,14 +12,20 @@
  * the token copies are freed: do not keep pointers into them.  The token hash covers kind, spacing
  * flags, location, spelling and the file names (VXX_TOKCOUNT=1 only counts).
  */
-#include "common/hash.h"
-#include "port/file.h"
+module;
+
 #include <array>
-#include "port/memory.h"
-#include "port/fd.h"
-#include "common/literal.h"
-#include "driver-internal.h"
-#include "common/span.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+module driver;
+
+import :internal;
+
+extern "C++" {
 
 #define ST_MTIME_NS(st)                                                        \
     ((unsigned long long)(st)->st_mtim.tv_sec * 1000000000ull +                \
@@ -260,8 +266,8 @@ static int tokens_compare_buffers(const lex::File *pa, const lex::File *pb,
 }
 
 /* --vcc-tokhash: a hash of what pp_token_next hands the parser */
-VPRIV void tokens_hash_run(driver::Job *job, pp::Context *p,
-                           const driver::Environment *env)
+void tokens_hash_run(driver::Job *job, pp::Context *p,
+                     const driver::Environment *env)
 {
     {
         /* a hash of what pp_token_next hands the parser: kind, SOL/SPACE, spelling, id, file:line:col, sys */
@@ -317,3 +323,5 @@ VPRIV void tokens_hash_run(driver::Job *job, pp::Context *p,
 }
 
 } // namespace driver
+
+} // extern "C++"

@@ -4,10 +4,21 @@
  * checks in infinite precision, the bit functions, the rotations and the
  * alignments (wide-builtins.cpp has those of two words).
  */
-#include "big-integers.h"
-#include "builtin-code.h"
+module;
 
+#include <algorithm>
 #include <array>
+#include <stdint.h>
+#include <stddef.h>
+#include <string.h>
+
+module cplusplus;
+
+import :internal;
+import :lower;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -443,3 +454,4 @@ Value BigIntegerLowering::builtin(Expression call, Optional<Value> into)
 }
 
 } // namespace cplusplus::sema2
+} // extern "C++"

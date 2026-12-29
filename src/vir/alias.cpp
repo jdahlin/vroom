@@ -27,7 +27,7 @@ uint32_t access_bytes(const vir::Function *f, const vir::Insn *in)
         type = f->insns[in->b].type;
     if (vir::type_is_vector(type))
         return vir::type_size(type);
-    return 1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
+    return 1u << vir::insn_width_log2(in->flags);
 }
 
 uint32_t without_constants(const vir::Function *f, uint32_t v, uint64_t *offset)
@@ -110,7 +110,7 @@ const uint8_t *slots_escaping(const vir::Function *f)
 
     if (!escaped)
         escaped = static_cast<uint8_t *>(
-            port::vreserve(VIR_MAX_SLOT, "vir: escaping slots"));
+            port::vreserve(vir::MAX_SLOT, "vir: escaping slots"));
     slots_escaping(f, escaped);
     return escaped;
 }
@@ -171,7 +171,7 @@ Pointers pointers_describe(const vir::Function *f,
 
     if (!exposed)
         exposed = static_cast<uint8_t *>(
-            port::vreserve(VIR_MAX_SLOT, "vir: exposed slots"));
+            port::vreserve(vir::MAX_SLOT, "vir: exposed slots"));
     memset(exposed, 0, f->slot_count);
     pointers.exposed = exposed;
     for (uint32_t v = entry.first; v < entry.first + entry.insn_count; v++)

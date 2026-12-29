@@ -6,11 +6,6 @@
  */
 #pragma once
 
-#include "../../context/analysed.h"
-#include "frontend/cplusplus/optional.h"
-
-#include <cstdint>
-
 namespace cplusplus::sema2
 {
 

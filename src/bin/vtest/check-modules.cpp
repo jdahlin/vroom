@@ -8,6 +8,8 @@
  *   above      an #include of a module that this one may not use
  *   internal   an #include of another module's own header, one outside src/include/; the
  *              C++ front end's modules share theirs
+ *   import     `import NAME;` counts as an #include of the module's interface unit, and
+ *              `import :PARTITION;` as one of the partition, or of what it stands for
  *   io         I/O in common/: a stdio stream or a header of the system's I/O (port/ does it)
  *   target     a pass of src/vir/pass/ that asks which target it is for: it asks for a fact of
  *              vir/target-traits.h
@@ -284,7 +286,7 @@ constexpr auto places = std::to_array<Place>({
 
     {.start = "src/include/frontend/cplusplus/",
      .module = Module::CplusplusHeaders},
-    {.start = "src/frontend/cplusplus/cplusplus-internal.h",
+    {.start = "src/frontend/cplusplus/internal.cppm",
      .module = Module::CplusplusHeaders},
     {.start = "src/frontend/cplusplus/lexer/",
      .module = Module::CplusplusLexer},
@@ -327,7 +329,7 @@ constexpr auto outside = std::to_array<const char *>(
     {"src/cmake/", "src/headers/", "src/runtime/", "src/scripts/", "src/test/",
      "src/third_party/", "src/tools/"});
 constexpr auto suffixes =
-    std::to_array<const char *>({".cpp", ".h", ".inc", ".c"});
+    std::to_array<const char *>({".cpp", ".cppm", ".h", ".inc", ".c"});
 
 /* the streams of <stdio.h>, and its functions that use one unnamed; the header itself is
    allowed, for snprintf */
@@ -342,9 +344,9 @@ constexpr auto io_headers = std::to_array<const char *>(
 
 /* where no target is named, and the names */
 constexpr const char *shared_passes = "src/vir/pass/";
-constexpr auto target_words =
-    std::to_array<const char *>({"A64Darwin", "A64Linux", "Wasm32", "Wasm64",
-                                 "X8664linux", "target_is_wasm"});
+constexpr auto target_words = std::to_array<const char *>(
+    {"A64Darwin", "A64Linux", "A64Windows", "Wasm32", "Wasm64", "X8664linux",
+     "target_is_wasm"});
 
 Module module_of(const char *path)
 {
@@ -404,11 +406,21 @@ bool path_less(const char *a, const char *b)
     return strcmp(a, b) < 0;
 }
 
-/* the paths of the tree, to tell which file an #include means */
+/* what an import of the unit counts as an #include of.  sema2's model and its storage are one
+   partition, above both; importers get it for the model */
+const char *stands_for(const char *unit)
+{
+    if (!strcmp(unit, "src/frontend/cplusplus/sema2/model.cppm"))
+        return "src/frontend/cplusplus/sema2/model/";
+    return unit;
+}
+
+/* the paths of the tree, to tell which file an #include or import means */
 struct Paths {
     common::vector<const char *> sorted;
+    ModuleUnits units;
 
-    explicit Paths(const Context &c)
+    explicit Paths(const Context &c) : units(c)
     {
         for (const SourceFile &f : c.tree)
             sorted.push_back(f.path);
@@ -494,7 +506,7 @@ struct Scan {
         }
         if (in_cplusplus(from) && in_cplusplus(to))
             return;
-        if (!starts_with(target, "src/include/"))
+        if (!starts_with(target, "src/include/") && !ends_with(target, ".cppm"))
             add("internal", f.path, target,
                 vtest_suite::text_format(
                     "%s:%d: %s is %s's own (a header others use is in "
@@ -618,8 +630,15 @@ struct Scan {
         Include inc;
         IncludeLines lines(f);
         while (lines.next(&inc)) {
-            char *target = paths.resolve(f.path, inc);
             size_t before = found.size();
+            if (inc.open == import_mark) {
+                if (const Unit *unit = paths.units.named_by(f, inc))
+                    include(f, from, stands_for(unit->file->path),
+                            lines.number);
+                excuse(c, f, inc, lines.number, before);
+                continue;
+            }
+            char *target = paths.resolve(f.path, inc);
             if (target)
                 include(f, from, target, lines.number);
             else if (from == Module::Common)

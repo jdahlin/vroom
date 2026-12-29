@@ -6,9 +6,18 @@
  * so is the impl, with what its `[const]` bounds ask for; of a type parameter
  * the bounds say it.
  */
-#include "checker.h"
+module;
 
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -421,3 +430,5 @@ void Checker::check_constant_use(const Expression &e)
 }
 
 } // namespace rust
+
+} // extern "C++"

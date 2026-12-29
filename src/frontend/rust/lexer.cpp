@@ -4,16 +4,24 @@
  * Errors are reported where they are found and the lexer goes on: the parser
  * always gets a token array that ends in TokenKind::End.
  */
-#include <errno.h>
-#include <stdlib.h>
-#include <string.h>
+module;
 
 #include <algorithm>
 #include <array>
+#include <errno.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
 #include <string_view>
+#include <utility>
+#include "common/fail.h"
 
-#include "escapes.h"
-#include "unit.h"
+module rust;
+
+import :internal;
+
+extern "C++" {
 
 namespace rust
 {
@@ -1068,3 +1076,5 @@ void tokenize(Unit &unit, const SourceText &source, OwnedArray<Token> &out,
 }
 
 } // namespace rust
+
+} // extern "C++"

@@ -9,7 +9,7 @@ namespace vir
 {
 
 /* the entry's; a block that runs on no more than every hundredth call still has some thousands */
-constexpr uint64_t BLOCK_FREQUENCY_ENTRY = uint64_t{1} << 20;
+inline constexpr uint64_t BLOCK_FREQUENCY_ENTRY = uint64_t{1} << 20;
 
 /* frequency[b], of f's block_count: BLOCK_FREQUENCY_ENTRY times how often block b runs on a call.  A loop
    takes 32 rounds; a branch goes each way as often, but seldom out of a loop or to a cold block, and a

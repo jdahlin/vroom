@@ -3,12 +3,16 @@
  * std::views take them; reverse needs the bidirectional ones.  (Here, not in
  * model/: some of their accessors are in line in model-inline.h.)
  */
-#include "storage.h"
-#include "../model/expression.h"
-#include "../model/lookup.h"
-#include "../model/statement.h"
-#include "../model/type.h"
+module;
+
 #include <ranges>
+
+module cplusplus;
+
+import :internal;
+import :model;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -28,3 +32,5 @@ static_assert(std::ranges::forward_range<Scope>);
 static_assert(std::ranges::forward_range<Scope::MembersAfter>);
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

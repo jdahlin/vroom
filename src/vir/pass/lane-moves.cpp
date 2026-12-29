@@ -234,7 +234,7 @@ struct Follower {
     /* the bytes of a scalar loaded through a pointer */
     Origins read(const vir::Insn &in)
     {
-        const uint16_t width = VIR_INSN_FLAG_WIDTH_LOG2(in.flags);
+        const uint16_t width = vir::insn_width_log2(in.flags);
         const uint32_t size = vir::type_size(in.type);
         Origins out;
         uint64_t added = 0;
@@ -294,7 +294,7 @@ struct Follower {
             return of(in.a);
         case vir::Op::Ext: {
             const Origins a = of(in.a);
-            const uint32_t width = 1u << VIR_INSN_FLAG_WIDTH_LOG2(in.flags);
+            const uint32_t width = 1u << vir::insn_width_log2(in.flags);
             for (uint32_t k = 0; k < size; k++) {
                 if (k < width)
                     out[k] = a[k];
@@ -850,9 +850,9 @@ bool lane_moves_run(vir::Function *f, vir::PassContext *ctx)
         values = static_cast<Origins *>(
             port::vreserve(VALUES * sizeof(Origins), "vir: values' bytes"));
         slots = static_cast<SlotBytes *>(port::vreserve(
-            VIR_MAX_SLOT * sizeof(SlotBytes), "vir: slots' bytes"));
+            vir::MAX_SLOT * sizeof(SlotBytes), "vir: slots' bytes"));
         escaped = static_cast<uint8_t *>(
-            port::vreserve(VIR_MAX_SLOT, "vir: lane-moves' slots"));
+            port::vreserve(vir::MAX_SLOT, "vir: lane-moves' slots"));
     }
     for (uint32_t s = 0; s < f->slot_count; s++)
         slots[s].round = 0;

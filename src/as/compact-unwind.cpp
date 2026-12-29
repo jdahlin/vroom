@@ -9,27 +9,35 @@
  *
  * The encodings: UNWIND_ARM64_* of
  *   https://github.com/llvm/llvm-project/blob/main/libunwind/include/mach-o/compact_unwind_encoding.h */
+module;
+
 #include <array>
+#include <stdint.h>
+#include <string.h>
 #include <string_view>
-#include "as-internal.h"
-#include "common/dwarf.h"
+
+module as;
+
+import :internal;
+
+extern "C++" {
 
 namespace as
 {
 
-constexpr uint32_t CompactFrameless =
+static constexpr uint32_t CompactFrameless =
     0x02000000; /* | the frame's size / 16 << 12 */
-constexpr uint32_t CompactDwarf = 0x03000000;
-constexpr uint32_t CompactFrame = 0x04000000;
-constexpr uint32_t CompactHasLsda = 0x40000000;
-constexpr uint32_t CompactPairX19 =
+static constexpr uint32_t CompactDwarf = 0x03000000;
+static constexpr uint32_t CompactFrame = 0x04000000;
+static constexpr uint32_t CompactHasLsda = 0x40000000;
+static constexpr uint32_t CompactPairX19 =
     0x001; /* x19 and x20; each pair's bit is twice the last */
-constexpr uint32_t CompactPairD8 = 0x100;
+static constexpr uint32_t CompactPairD8 = 0x100;
 
-constexpr uint32_t DwarfFramePointer = 29;
-constexpr uint32_t DwarfLinkRegister = 30;
-constexpr uint32_t DwarfSp = 31;
-constexpr uint32_t DwarfD8 = 72;
+static constexpr uint32_t DwarfFramePointer = 29;
+static constexpr uint32_t DwarfLinkRegister = 30;
+static constexpr uint32_t DwarfSp = 31;
+static constexpr uint32_t DwarfD8 = 72;
 
 namespace
 {
@@ -130,7 +138,7 @@ static uint32_t compact_encoding(const as::Context *a,
 
 /* the entries of every frame; those DWARF describes are left in
    frame_descriptions */
-VPRIV void compact_unwind_emit(as::Context *a)
+void compact_unwind_emit(as::Context *a)
 {
     if (a->in_frame_description) {
         as::error_report(a, "unfinished frame");
@@ -175,3 +183,5 @@ VPRIV void compact_unwind_emit(as::Context *a)
 }
 
 } // namespace as
+
+} // extern "C++"

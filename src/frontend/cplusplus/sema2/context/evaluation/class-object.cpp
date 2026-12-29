@@ -3,9 +3,21 @@
  * copies, constructors and calls ([dcl.init]), and their destruction
  * ([class.dtor]) (evaluator.h).
  */
+module;
+
+#include <algorithm>
 #include <ranges>
-#include "../../model/subobject-initializers.h"
-#include "evaluator.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+module cplusplus;
+
+import :internal;
+import :model;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -898,3 +910,5 @@ Evaluator::Flow Evaluator::leave(uint32_t mark, Flow flow)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

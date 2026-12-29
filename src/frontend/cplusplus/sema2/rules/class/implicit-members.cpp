@@ -8,17 +8,23 @@
  * copied, assigned or asked about; a plain one's copies are its bytes and
  * need none of it.
  */
-#include "../basic/written-type.h"
-#include "../expression/literal-type.h"
-#include "../../context/expression-nodes.h"
-#include "../../context/statement-nodes.h"
-#include "../../context/well-formed.h"
-#include "../expression/decltype-operand.h"
-#include "../expression/expressions.h"
-#include "../initialization/initialization.h"
-#include "access.h"
-#include "special-members.h"
-#include "../template/templates.h"
+module;
+
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_basic;
+import :rules_expression;
+import :context;
+import :rules_initialization;
+import :rules_class;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -1209,3 +1215,5 @@ void SpecialMemberRules::deleted_copy_because(Class c, CopyMember kind,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

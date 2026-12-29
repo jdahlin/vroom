@@ -1,11 +1,17 @@
 /*
  * stability.cpp: whether a crate may use what the library has (stability.h).
  */
-#include "stability.h"
-#include "macros.h"
-#include "unit.h"
+module;
 
 #include <algorithm>
+#include <stddef.h>
+#include <stdint.h>
+
+module rust;
+
+import :internal;
+
+extern "C++" {
 
 namespace rust
 {
@@ -230,3 +236,5 @@ void Unit::check_stable(const Path &path, const Resolved &r, Namespace n)
 }
 
 } // namespace rust
+
+} // extern "C++"

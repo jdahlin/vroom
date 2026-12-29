@@ -6,9 +6,6 @@
  */
 #pragma once
 
-#include "../../context/context.h"
-#include "../declaration/declarator-meaning.h"
-
 namespace cplusplus::sema2
 {
 

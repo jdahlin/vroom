@@ -1,5 +1,14 @@
 /* basic-type.cpp: the basic machine type of a fundamental type, from the analysis and the target alone (basic-type.h) */
-#include "basic-type.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :lower;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -103,3 +112,5 @@ BasicType bit_int_basic_type(uint64_t bound, bool is_unsigned)
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

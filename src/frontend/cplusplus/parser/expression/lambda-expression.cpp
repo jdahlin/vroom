@@ -59,7 +59,16 @@
  * evaluated in the context where the lambda-expression appears"), so the
  * name is declared after it.
  */
-#include "../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -415,3 +424,5 @@ NodeIndex Parser::lambda_declarator(ScopeIndex *parameters)
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

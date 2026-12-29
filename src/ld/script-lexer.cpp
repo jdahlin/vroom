@@ -1,8 +1,17 @@
 /* The linker script's character scanner: skipping, tokens, names and patterns. */
+module;
 
-#include "common/indexed-table.h"
 #include <array>
-#include "ld-internal.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
@@ -33,7 +42,7 @@ extern constexpr common::IndexedTable<uint8_t, 256> script_character_classes =
          {'.', LD_CHARACTER_ALPHANUMERIC},
          {'$', ld::LdCharacterIdentifier}});
 
-VPRIV void script_whitespace_skip(ld::Context *ctx)
+void script_whitespace_skip(ld::Context *ctx)
 {
     for (;;) {
         while (ctx->script.cursor < ctx->script.end &&
@@ -61,17 +70,17 @@ VPRIV void script_whitespace_skip(ld::Context *ctx)
         break;
     }
 }
-VPRIV bool script_is_at_end(ld::Context *ctx)
+bool script_is_at_end(ld::Context *ctx)
 {
     ld::script_whitespace_skip(ctx);
     return ctx->script.cursor >= ctx->script.end;
 }
-VPRIV bool script_character_peek(ld::Context *ctx, char c)
+bool script_character_peek(ld::Context *ctx, char c)
 {
     ld::script_whitespace_skip(ctx);
     return ctx->script.cursor < ctx->script.end && *ctx->script.cursor == c;
 }
-VPRIV bool script_character_consume(ld::Context *ctx, char c)
+bool script_character_consume(ld::Context *ctx, char c)
 {
     if (ld::script_character_peek(ctx, c)) {
         ctx->script.cursor++;
@@ -79,7 +88,7 @@ VPRIV bool script_character_consume(ld::Context *ctx, char c)
     }
     return false;
 }
-VPRIV void script_error_report(ld::Context *ctx, const char *what)
+void script_error_report(ld::Context *ctx, const char *what)
 {
     int line = 1;
     for (const char *p = ctx->script.file; p < ctx->script.cursor; p++)
@@ -87,7 +96,7 @@ VPRIV void script_error_report(ld::Context *ctx, const char *what)
     ld::error_report(ctx, "linker script line %d: %s near '%.20s'", line, what,
                      ctx->script.cursor);
 }
-VPRIV void script_character_expect(ld::Context *ctx, char c)
+void script_character_expect(ld::Context *ctx, char c)
 {
     if (!ld::script_character_consume(ctx, c)) {
         std::array<char, 32> m;
@@ -96,7 +105,7 @@ VPRIV void script_character_expect(ld::Context *ctx, char c)
         ctx->script.cursor = ctx->script.end;
     }
 }
-VPRIV char *script_text_duplicate(const char *b, const char *e)
+char *script_text_duplicate(const char *b, const char *e)
 {
     char *p =
         static_cast<char *>(ld::region_alloc(static_cast<size_t>(e - b + 1)));
@@ -105,7 +114,7 @@ VPRIV char *script_text_duplicate(const char *b, const char *e)
     return p;
 }
 /* statement-level name: up to whitespace or one of (){}:;,= */
-VPRIV char *script_name_parse(ld::Context *ctx)
+char *script_name_parse(ld::Context *ctx)
 {
     ld::script_whitespace_skip(ctx);
     const char *b = ctx->script.cursor;
@@ -129,7 +138,7 @@ VPRIV char *script_name_parse(ld::Context *ctx)
     return ld::script_text_duplicate(b, ctx->script.cursor);
 }
 /* name inside a pattern list or ADDR(): up to whitespace or parens */
-VPRIV char *script_pattern_name_parse(ld::Context *ctx)
+char *script_pattern_name_parse(ld::Context *ctx)
 {
     ld::script_whitespace_skip(ctx);
     const char *b = ctx->script.cursor;
@@ -142,3 +151,5 @@ VPRIV char *script_pattern_name_parse(ld::Context *ctx)
 }
 
 } // namespace ld
+
+} // extern "C++"

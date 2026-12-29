@@ -82,12 +82,19 @@ inline constexpr std::array<TargetTraits, vir::target_count> all_target_traits =
       x64_traits,
       {},
       {},
+      {},
       {.pointers_are_integers = false,
        .keeps_nan_signs = false,
        .pointer_bytes = 4},
       {.pointers_are_integers = false, .keeps_nan_signs = false}}};
 
-constexpr const TargetTraits &target_traits(const vir::Function *f)
+/* (a target added in the middle moves the rows behind it) */
+static_assert(all_target_traits[std::to_underlying(vir::Target::A64Windows)]
+                      .pointer_bytes == 8 &&
+              all_target_traits[std::to_underlying(vir::Target::Wasm32)]
+                      .pointer_bytes == 4);
+
+inline constexpr const TargetTraits &target_traits(const vir::Function *f)
 {
     return all_target_traits[std::to_underlying(f->target)];
 }

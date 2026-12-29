@@ -8,15 +8,24 @@
  * `native`, which here is an Apple core) has LSE.  The result becomes a predefined macro and the code
  * generator's atomics choice, so a wrong answer changes generated code, not just a macro.
  */
+module;
+
 #include <array>
-#include "driver-internal.h"
+#include <stddef.h>
+#include <string.h>
+
+module driver;
+
+import :internal;
+
+extern "C++" {
 
 namespace driver
 {
 
 /* does -march=/-mcpu= name a target with LSE atomics (as clang's
    __ARM_FEATURE_ATOMICS)?  -1: no opinion (keep the previous answer) */
-VPRIV int target_lse_detect(const char *v, bool cpu)
+int target_lse_detect(const char *v, bool cpu)
 {
     const char *plus = strchr(v, '+');
     size_t n = 0;
@@ -60,3 +69,5 @@ VPRIV int target_lse_detect(const char *v, bool cpu)
 }
 
 } // namespace driver
+
+} // extern "C++"

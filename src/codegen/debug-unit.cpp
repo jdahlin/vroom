@@ -10,15 +10,24 @@
  * abbreviations, 7.5.4 attributes, 7.5.6 forms, 2.5 expressions, 2.6 location descriptions and
  * lists, 2.17 address ranges.  The names (dwarf::DW_*) are the specification's, in common/dwarf.h.
  */
-#include "common/leb128.h"
-#include "common/indexed-table.h"
+module;
+
+#include <bit>
 #include <algorithm>
 #include <array>
-#include <bit>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include "common/fail.h"
 #include "common/literal.h"
-#include "codegen-internal.h"
-#include "common/dwarf.h"
-#include "common/span.h"
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -138,9 +147,9 @@ static uint32_t debug_address_bytes(const cc::Unit *c)
 /* a debug section's flags and type, of an assembly file's .section */
 static const char *debug_section_flags(const cc::Unit *c)
 {
-    if (CODEGEN_IS_WIN64(c))
+    if (target_is_windows(c))
         return "\"dr\"";
-    if (CODEGEN_IS_WASM(c))
+    if (target_is_wasm(c))
         return "\"\",@";
     return "\"\",@progbits";
 }
@@ -152,18 +161,17 @@ static void debug_function_end_append(const cc::Unit *c, common::Buffer *b,
 {
     const char *end = ".Lfe";
 
-    if (CODEGEN_IS_X64(c))
+    if (target_is_x64(c))
         end = ".Lfunc_end";
     common::buffer_format_append(b, "%s%u", end, s);
 }
 
 /* DWARF5 2.17: the address a DW_AT_low_pc or a range starts at */
-VPRIV void function_begin_append(const cc::Unit *c, common::Buffer *b,
-                                 uint32_t s)
+void function_begin_append(const cc::Unit *c, common::Buffer *b, uint32_t s)
 {
     const char *begin = ".Lfb";
 
-    if (CODEGEN_IS_X64(c))
+    if (target_is_x64(c))
         begin = ".Lfunc_begin";
     common::buffer_format_append(b, "%s%u", begin, s);
 }
@@ -243,7 +251,7 @@ static uint32_t debug_abbreviation_declaration_find(DebugWriter *w,
    and COFF relocate against the label */
 static const char *debug_section_start(const cc::Unit *c, const char *text)
 {
-    if (CODEGEN_IS_DARWIN(c))
+    if (target_is_darwin(c))
         return text;
     return "";
 }
@@ -308,7 +316,7 @@ static void debug_die_write(DebugWriter *w, const DebugDie *d)
             common::vtext_char_append(b, '\n');
             break;
         case DebugFormFrameRegister: /* DW_OP_reg0 + n, or the CFA */
-            if (CODEGEN_IS_WASM(w->c))
+            if (target_is_wasm(w->c))
                 /* DW_OP_WASM_location, a local; DW_OP_stack_value */
                 common::buffer_format_append(
                     b, "\t.byte\t4, 237, 0, %llu, 159\n",
@@ -327,13 +335,13 @@ static void debug_die_write(DebugWriter *w, const DebugDie *d)
             common::buffer_format_append(b, "\t.%s\t", w->quad);
             codegen_symbol_name_append(w->c, b,
                                        static_cast<uint32_t>(a->number));
-            if (CODEGEN_IS_DARWIN(w->c)) {
+            if (target_is_darwin(w->c)) {
                 /* (the address of its descriptor) */
                 common::buffer_format_append(b, "\n\t.byte\t%u\n",
                                              dwarf::DW_OP_form_tls_address);
                 break;
             }
-            if (!CODEGEN_IS_WIN64(w->c))
+            if (!target_is_windows(w->c))
                 common::vtext_string_append(b, "@DTPOFF");
             common::buffer_format_append(b, "\n\t.byte\t%u\n",
                                          dwarf::DW_OP_GNU_push_tls_address);
@@ -503,9 +511,10 @@ static const cc::Ctype *debug_function_type(cc::Unit *c, uint32_t s)
 {
     const Attrs *a = codegen_symbol_attributes(c, s);
 
-    if (a->debug_type && T(c, a->debug_type)->kind == cc::AstTypeFunction)
-        return T(c, a->debug_type);
-    return T(c, SymbolInfo::of(c, s, false).type);
+    if (a->debug_type &&
+        ast_type(c, a->debug_type)->kind == cc::AstTypeFunction)
+        return ast_type(c, a->debug_type);
+    return ast_type(c, SymbolInfo::of(c, s, false).type);
 }
 
 /* the type a debugger is told function s returns */
@@ -513,7 +522,8 @@ static cc::AstQualifiedType debug_result_type(cc::Unit *c, uint32_t s)
 {
     const Attrs *a = codegen_symbol_attributes(c, s);
 
-    if (a->debug_type && T(c, a->debug_type)->kind != cc::AstTypeFunction)
+    if (a->debug_type &&
+        ast_type(c, a->debug_type)->kind != cc::AstTypeFunction)
         return a->debug_type;
     return debug_function_type(c, s)->base;
 }
@@ -535,9 +545,9 @@ static uint32_t debug_type_label(DebugWriter *w, cc::AstQualifiedType t,
     /* the labels by type, and by typedef name */
     uint32_t *slot = &w->type_labels[t];
 
-    if (!tdef && !AST_QUALIFIED_TYPE_QUALIFIERS(t) &&
-        T(c, t)->kind == cc::AstTypeVoid &&
-        !(T(c, t)->flags & cc::AstTypeFlagAtomic))
+    if (!tdef && !cc::ast_type_qualifiers(t) &&
+        ast_type(c, t)->kind == cc::AstTypeVoid &&
+        !(ast_type(c, t)->flags & cc::AstTypeFlagAtomic))
         return 0;
     if (tdef)
         slot = &w->typedef_labels[tdef];
@@ -554,7 +564,7 @@ static void debug_die_declared(DebugWriter *w, DebugDie *d,
 
     if ((kind == cc::AstDebugReference ||
          kind == cc::AstDebugRvalueReference) &&
-        T(w->c, t)->kind == cc::AstTypePointer)
+        ast_type(w->c, t)->kind == cc::AstTypePointer)
         label = debug_type_queue(
             w,
             &w->reference_labels[2 * static_cast<size_t>(t) +
@@ -633,7 +643,7 @@ static void debug_base_type_write(DebugWriter *w, cc::AstQualifiedType t)
           {.name = "long double", .encoding = dwarf::DW_ATE_float}},
          {cc::AstTypeFloat128,
           {.name = "__float128", .encoding = dwarf::DW_ATE_float}}});
-    const cc::Ctype *y = T(w->c, t);
+    const cc::Ctype *y = ast_type(w->c, t);
     DebugDie d = debug_die_new(dwarf::DW_TAG_base_type, false);
     int encoding = base[y->kind].encoding;
 
@@ -656,11 +666,11 @@ static void debug_base_type_write(DebugWriter *w, cc::AstQualifiedType t)
 static void debug_complex_write(DebugWriter *w, cc::AstQualifiedType t)
 {
     const cc::Unit *c = w->c;
-    const cc::Tag *r = &c->types.tags[T(c, t)->aux];
+    const cc::Tag *r = &c->types.tags[ast_type(c, t)->aux];
     DebugDie d = debug_die_new(dwarf::DW_TAG_base_type, false);
     int encoding = dwarf::DW_ATE_complex_float;
 
-    if (T(c, r->f[0].ty)->kind < cc::AstTypeBfloat16)
+    if (ast_type(c, r->f[0].ty)->kind < cc::AstTypeBfloat16)
         encoding = dwarf::DW_ATE_lo_user; /* clang's integer complex */
     debug_die_text(&d, dwarf::DW_AT_name, "complex", 7);
     debug_die_number(&d, dwarf::DW_AT_encoding, dwarf::DW_FORM_udata,
@@ -731,7 +741,7 @@ static void debug_member_note(DebugWriter *w, uint32_t s,
                               cc::AstQualifiedType debug_class)
 {
     w->members.push_back(
-        VCC_LITERAL(DebugMember, AST_QUALIFIED_TYPE_INDEX(debug_class), s));
+        VCC_LITERAL(DebugMember, cc::ast_type_index(debug_class), s));
     debug_type_label(w, debug_class, 0);
 }
 
@@ -740,11 +750,11 @@ static void debug_member_note(DebugWriter *w, uint32_t s,
 static void debug_character_type_write(DebugWriter *w, cc::AstQualifiedType t)
 {
     const cc::Unit *c = w->c;
-    const cc::Ctype *y = T(c, t);
+    const cc::Ctype *y = ast_type(c, t);
     const char *name = c->strs[c->types.tags[y->aux].debug_name - 1].s;
     DebugDie d = debug_die_new(dwarf::DW_TAG_base_type, false);
     int encoding = dwarf::DW_ATE_UTF;
-    int kind = T(c, y->base)->kind;
+    int kind = ast_type(c, y->base)->kind;
 
     if (!strcmp(name, "wchar_t")) {
         encoding = dwarf::DW_ATE_signed;
@@ -839,7 +849,7 @@ static void debug_structure_or_union_type_write(DebugWriter *w,
                                                 cc::AstQualifiedType t)
 {
     cc::Unit *c = w->c;
-    const cc::Tag *r = &c->types.tags[T(c, t)->aux];
+    const cc::Tag *r = &c->types.tags[ast_type(c, t)->aux];
     bool complete = r->flags & cc::AstRecordFlagComplete;
     int kind = dwarf::DW_TAG_structure_type;
 
@@ -861,8 +871,7 @@ static void debug_structure_or_union_type_write(DebugWriter *w,
     debug_die_write(w, &d);
     /* (members are sorted by class: this one's start where the search
        says) */
-    uint32_t of = AST_QUALIFIED_TYPE_INDEX(t), low = 0,
-             high = w->members.size();
+    uint32_t of = cc::ast_type_index(t), low = 0, high = w->members.size();
 
     while (low < high) {
         uint32_t middle = low + (high - low) / 2;
@@ -936,7 +945,7 @@ static void debug_structure_or_union_type_write(DebugWriter *w,
 static void debug_enumeration_type_write(DebugWriter *w, cc::AstQualifiedType t)
 {
     cc::Unit *c = w->c;
-    const cc::Ctype *y = T(c, t);
+    const cc::Ctype *y = ast_type(c, t);
     const cc::Tag *r = &c->types.tags[y->aux];
     DebugDie d = debug_die_new(dwarf::DW_TAG_enumeration_type, true);
     bool negative = false;
@@ -976,13 +985,13 @@ static void debug_array_type_write(DebugWriter *w, cc::AstQualifiedType t)
     cc::AstQualifiedType element = t;
     DebugDie d = debug_die_new(dwarf::DW_TAG_array_type, true);
 
-    while (T(c, element)->kind == cc::AstTypeArray)
-        element = T(c, element)->base;
+    while (ast_type(c, element)->kind == cc::AstTypeArray)
+        element = ast_type(c, element)->base;
     debug_die_type(w, &d, element, 0);
     debug_die_write(w, &d);
-    for (cc::AstQualifiedType a = t; T(c, a)->kind == cc::AstTypeArray;
-         a = T(c, a)->base) {
-        const cc::Ctype *y = T(c, a);
+    for (cc::AstQualifiedType a = t; ast_type(c, a)->kind == cc::AstTypeArray;
+         a = ast_type(c, a)->base) {
+        const cc::Ctype *y = ast_type(c, a);
         DebugDie r = debug_die_new(dwarf::DW_TAG_subrange_type, false);
 
         if (!(y->flags & (cc::AstTypeFlagIncomplete | cc::AstTypeFlagVla)))
@@ -997,7 +1006,7 @@ static void debug_array_type_write(DebugWriter *w, cc::AstQualifiedType t)
    where its lanes do not fill it; one of bool, a bit a lane, as its bytes */
 static void debug_vector_type_write(DebugWriter *w, cc::AstQualifiedType t)
 {
-    const cc::Ctype *y = T(w->c, t);
+    const cc::Ctype *y = ast_type(w->c, t);
     DebugDie d = debug_die_new(dwarf::DW_TAG_array_type, true);
     DebugDie r = debug_die_new(dwarf::DW_TAG_subrange_type, false);
     uint64_t lanes = y->n;
@@ -1006,12 +1015,12 @@ static void debug_vector_type_write(DebugWriter *w, cc::AstQualifiedType t)
 
     if (y->ext)
         lanes = y->ext;
-    if (T(w->c, y->base)->kind == cc::AstTypeBool) {
-        lane = AST_QUALIFIED_TYPE(cc::AstTypeChar, 0);
+    if (ast_type(w->c, y->base)->kind == cc::AstTypeBool) {
+        lane = cc::ast_qualified_type(cc::AstTypeChar, 0);
         lanes = y->size;
     }
     debug_die_number(&d, dwarf::DW_AT_GNU_vector, dwarf::DW_FORM_flag, 1);
-    if (lanes * T(w->c, lane)->size != y->size)
+    if (lanes * ast_type(w->c, lane)->size != y->size)
         debug_die_number(&d, dwarf::DW_AT_byte_size, dwarf::DW_FORM_udata,
                          y->size);
     debug_die_type(w, &d, lane, 0);
@@ -1025,7 +1034,7 @@ static void debug_vector_type_write(DebugWriter *w, cc::AstQualifiedType t)
 static void debug_subroutine_type_write(DebugWriter *w, cc::AstQualifiedType t)
 {
     cc::Unit *c = w->c;
-    const cc::Ctype *y = T(c, t);
+    const cc::Ctype *y = ast_type(c, t);
     DebugDie d = debug_die_new(dwarf::DW_TAG_subroutine_type, true);
 
     debug_die_type(w, &d, y->base, 0);
@@ -1068,8 +1077,8 @@ static void debug_type_write(DebugWriter *w, cc::AstQualifiedType t,
                              uint32_t tdef)
 {
     cc::Unit *c = w->c;
-    const cc::Ctype *y = T(c, t);
-    int q = AST_QUALIFIED_TYPE_QUALIFIERS(t);
+    const cc::Ctype *y = ast_type(c, t);
+    int q = cc::ast_type_qualifiers(t);
 
     if (w->types[w->writing].reference) {
         int kind = dwarf::DW_TAG_reference_type;
@@ -1094,10 +1103,10 @@ static void debug_type_write(DebugWriter *w, cc::AstQualifiedType t,
             0);
     } else if (q & cc::AstQualifierRestrict) {
         debug_type_modifier_write(w, dwarf::DW_TAG_restrict_type,
-                                  AST_QUALIFIED_TYPE_UNQUALIFIED(t), 0, 0);
+                                  cc::ast_type_unqualified(t), 0, 0);
     } else if (y->flags & cc::AstTypeFlagAtomic) {
         debug_type_modifier_write(w, dwarf::DW_TAG_atomic_type,
-                                  AST_QUALIFIED_TYPE(y->n, 0), 0, 0);
+                                  cc::ast_qualified_type(y->n, 0), 0, 0);
     } else if (y->kind == cc::AstTypePointer) {
         debug_type_modifier_write(w, dwarf::DW_TAG_pointer_type, y->base, 0,
                                   y->size);
@@ -1136,7 +1145,7 @@ static void debug_die_storage(DebugWriter *w, DebugDie *d, uint32_t s)
 
     if (!(SymbolInfo::of(c, s, false).flags & cc::AstSymbolFlagThread))
         debug_die_number(d, dwarf::DW_AT_location, DebugFormSymbol, s);
-    else if (CODEGEN_IS_X64(c) || CODEGEN_IS_DARWIN(c))
+    else if (target_is_x64(c) || target_is_darwin(c))
         debug_die_number(d, dwarf::DW_AT_location, DebugFormThread, s);
 }
 
@@ -1155,9 +1164,9 @@ static void debug_global_write(DebugWriter *w, uint32_t s, bool coff)
     DebugDie d = debug_die_new(dwarf::DW_TAG_variable, false);
 
     const Attrs *a = codegen_symbol_attributes(c, s);
-    bool member =
-        a->debug_class && (c->types.tags[T(c, a->debug_class)->aux].flags &
-                           cc::AstRecordFlagComplete);
+    bool member = a->debug_class &&
+                  (c->types.tags[ast_type(c, a->debug_class)->aux].flags &
+                   cc::AstRecordFlagComplete);
     uint32_t depth = 0;
 
     if (member) {
@@ -1183,11 +1192,11 @@ static void debug_types_write(DebugWriter *w)
     for (uint32_t i = 0; i < w->types.size(); i++) {
         DebugType t = w->types[i];
 
-        const cc::Ctype *y = T(w->c, t.type);
+        const cc::Ctype *y = ast_type(w->c, t.type);
         uint32_t depth = 0;
 
         /* (a class's entry is in its namespaces, its label on the entry) */
-        if (!t.reference && !t.tdef && !AST_QUALIFIED_TYPE_QUALIFIERS(t.type) &&
+        if (!t.reference && !t.tdef && !cc::ast_type_qualifiers(t.type) &&
             !(y->flags & cc::AstTypeFlagAtomic) &&
             (y->kind == cc::AstTypeStruct || y->kind == cc::AstTypeUnion ||
              y->kind == cc::AstTypeEnum))
@@ -1324,7 +1333,7 @@ static bool debug_is_parameter(const cc::Unit *c, uint32_t function, uint32_t s)
 static bool debug_is_structor(cc::Unit *c, uint32_t s)
 {
     const Attrs *a = codegen_symbol_attributes(c, s);
-    const cc::Tag *r = &c->types.tags[T(c, a->debug_class)->aux];
+    const cc::Tag *r = &c->types.tags[ast_type(c, a->debug_class)->aux];
     const char *name = nullptr;
 
     if (!a->debug_name)
@@ -1616,7 +1625,7 @@ static void debug_location_description_append(common::Buffer *b,
                                               bool two_byte_length,
                                               const char *half)
 {
-    std::array<uint8_t, 16> bytes;
+    std::array<uint8_t, 16> bytes{};
     uint32_t n = 0;
 
     auto sleb = [&](int64_t v) {
@@ -1769,7 +1778,7 @@ static void debug_subprogram_write(DebugWriter *w, uint32_t function,
        inlined calls */
     /* (a class's member: declared in it, which this definition completes) */
     bool member = a->debug_class &&
-                  (c->types.tags[T(c, a->debug_class)->aux].flags &
+                  (c->types.tags[ast_type(c, a->debug_class)->aux].flags &
                    cc::AstRecordFlagComplete) &&
                   !debug_is_structor(c, function);
 
@@ -1857,10 +1866,11 @@ static void debug_subprogram_write(DebugWriter *w, uint32_t function,
 
 /* DWARF5 7.5.1.1: the unit header (unit_length, version, unit_type, address_size,
    debug_abbrev_offset), then the DW_TAG_compile_unit entry (3.1.1) */
-VPRIV void codegen_debug_compile_unit_append(
-    cc::Unit *c, common::Buffer *tail, const CodegenChunk *chunks,
-    uint32_t chunk_count, CodegenDebugFrame *const *frames,
-    codegen::DebugInlineTree *const *inlines)
+void codegen_debug_compile_unit_append(cc::Unit *c, common::Buffer *tail,
+                                       const CodegenChunk *chunks,
+                                       uint32_t chunk_count,
+                                       CodegenDebugFrame *const *frames,
+                                       codegen::DebugInlineTree *const *inlines)
 {
     const cc::Options *o = c->o;
     /* one compile unit over .text: producer, C11, name, its line table, dir, pc range;
@@ -1868,8 +1878,8 @@ VPRIV void codegen_debug_compile_unit_append(
 			   offset, 4's (and 2's, 3's) after it; below 4 the line table's offset is data4 and the
 			   high pc an address */
     /* (x86: .word is 2 bytes there, so .short/.long/.quad; COFF: "dr" sections, section-relative offsets) */
-    bool x = CODEGEN_HAS_GNU_DIRECTIVES(c), w = CODEGEN_IS_WIN64(c);
-    int v = CODEGEN_DWARF_VERSION(c);
+    bool x = has_gnu_directives(c), w = target_is_windows(c);
+    int v = dwarf_version(c);
     const char *half = x ? "short" : "hword", *word = x ? "long" : "word",
                *quad = x ? "quad" : "xword";
     /* the bytes of an address (a wasm32 one is a .long) */
@@ -1888,7 +1898,7 @@ VPRIV void codegen_debug_compile_unit_append(
 			   (a debugger finds the unit of an address by its ranges); not below DWARF 3.  ELF: so
                does a function in a COMDAT group (C++ vague linkage); Mach-O: one with a section
        attribute.  WebAssembly: a section each, and an address is one within a function */
-    bool ranges = CODEGEN_IS_WASM(c) && v >= 3;
+    bool ranges = target_is_wasm(c) && v >= 3;
 
     for (uint32_t i = 0; v >= 3 && i < chunk_count && !ranges; i++) {
         auto s = static_cast<uint32_t>(chunks[i].key >> 1);
@@ -1898,7 +1908,7 @@ VPRIV void codegen_debug_compile_unit_append(
         if (w)
             ranges =
                 (o->sections & 1) || codegen_symbol_attributes(c, s)->section;
-        else if (CODEGEN_IS_DARWIN(c))
+        else if (target_is_darwin(c))
             ranges = codegen_symbol_attributes(c, s)->section;
         else
             ranges =
@@ -1975,7 +1985,7 @@ VPRIV void codegen_debug_compile_unit_append(
         common::buffer_format_append(
             tail, "\n\t.%s\t0\n\t.%s\t.Ldbg_ranges%s\n", quad, offset,
             debug_section_start(c, "-.Lsection_ranges"));
-    } else if (v >= 4 && CODEGEN_IS_DARWIN(c))
+    } else if (v >= 4 && target_is_darwin(c))
         /* (a constant by its name: the difference reaches over many atoms) */
         common::buffer_format_append(
             tail,
@@ -2007,12 +2017,12 @@ VPRIV void codegen_debug_compile_unit_append(
         common::out_of_memory();
     writer.version = v;
     writer.type_labels = static_cast<uint32_t *>(
-        calloc(static_cast<size_t>(AST_QUALIFIED_TYPE(c->types.nty, 0)),
+        calloc(static_cast<size_t>(cc::ast_qualified_type(c->types.nty, 0)),
                sizeof(uint32_t)));
     writer.typedef_labels = static_cast<uint32_t *>(
         calloc(codegen_symbol_count(c), sizeof(uint32_t)));
     writer.reference_labels = static_cast<uint32_t *>(
-        calloc(2 * static_cast<size_t>(AST_QUALIFIED_TYPE(c->types.nty, 0)),
+        calloc(2 * static_cast<size_t>(cc::ast_qualified_type(c->types.nty, 0)),
                sizeof(uint32_t)));
     if (!writer.type_labels || !writer.typedef_labels ||
         !writer.reference_labels)
@@ -2126,3 +2136,5 @@ VPRIV void codegen_debug_compile_unit_append(
         debug_section_flags(c), debug_section_start(c, ".Lsection_line:\n"));
 }
 } // namespace codegen
+
+} // extern "C++"

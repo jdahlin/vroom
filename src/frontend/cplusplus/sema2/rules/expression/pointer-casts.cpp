@@ -10,15 +10,20 @@
  * is used": the branches are in that order, each asked for by the casts
  * `kinds` may perform.
  */
-#include "expressions.h"
-#include "../../context/expression-nodes.h"
-#include "../class/access.h"
-#include "../conversion/standard-conversions.h"
-#include "../conversion/composite-types.h"
-#include "../initialization/initialization.h"
-#include "../overload/implicit-conversion-sequence.h"
-#include "../overload/user-conversion.h"
-#include "../template/templates.h"
+module;
+
+module cplusplus;
+
+import :internal;
+import :rules_expression;
+import :context;
+import :rules_class;
+import :rules_conversion;
+import :rules_initialization;
+import :rules_overload;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -626,3 +631,5 @@ Failed ExpressionRules::no_reference_cast(Location at, WrittenCast kinds,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

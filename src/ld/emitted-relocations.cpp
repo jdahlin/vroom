@@ -2,14 +2,23 @@
    (BOLT).  As lld's: a .rela.X of no segment for each output section X, its records with the types as read, their
    places as addresses.  A local symbol the output has none of is its section's plus an offset. */
 
+module;
+
 #include "common/literal.h"
-#include "common/span.h"
-#include "ld-internal.h"
+#include <stdint.h>
+#include <stddef.h>
+#include <string.h>
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
 
-VPRIV void emitted_relocations_collect(ld::Context *ctx)
+void emitted_relocations_collect(ld::Context *ctx)
 {
     for (auto output_section : ctx->layout.output_sections) {
         const ld::OutputSection *os = &ctx->script.sections[output_section];
@@ -37,7 +46,7 @@ VPRIV void emitted_relocations_collect(ld::Context *ctx)
     }
 }
 
-VPRIV uint64_t emitted_relocations_place(ld::Context *ctx, uint64_t offset)
+uint64_t emitted_relocations_place(ld::Context *ctx, uint64_t offset)
 {
     for (auto &emitted : ctx->output.emitted) {
         emitted.offset = valign_up(offset, 8);
@@ -46,8 +55,8 @@ VPRIV uint64_t emitted_relocations_place(ld::Context *ctx, uint64_t offset)
     return offset;
 }
 
-VPRIV void emitted_relocations_headers_write(ld::Context *ctx,
-                                             ld::ElfSectionHeader *d)
+void emitted_relocations_headers_write(ld::Context *ctx,
+                                       ld::ElfSectionHeader *d)
 {
     uint32_t symtab = ld::symbol_section_index_of_input_section(
         ctx, ctx->output.symtab_section);
@@ -62,7 +71,7 @@ VPRIV void emitted_relocations_headers_write(ld::Context *ctx,
             .sh_addralign = 8, .sh_entsize = sizeof(ld::ElfRela));
 }
 
-VPRIV void section_symbols_write(ld::Context *ctx)
+void section_symbols_write(ld::Context *ctx)
 {
     auto *symbols = static_cast<ld::ElfSymbol *>(
         static_cast<void *>(ctx->symbol_table.symtab));
@@ -141,7 +150,7 @@ static void output_symbol_set(ld::Context *ctx, const ld::Object *o,
     }
 }
 
-VPRIV void emitted_relocations_write(void *arg, size_t j)
+void emitted_relocations_write(void *arg, size_t j)
 {
     auto *ctx = static_cast<ld::Context *>(arg);
     const ld::EmittedJob job = ctx->output.emitted_jobs[j];
@@ -161,3 +170,4 @@ VPRIV void emitted_relocations_write(void *arg, size_t j)
 }
 
 } // namespace ld
+} // extern "C++"

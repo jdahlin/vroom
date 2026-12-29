@@ -5,8 +5,6 @@
  */
 #pragma once
 
-#include "../../context/unexpanded.h"
-
 namespace cplusplus::sema2
 {
 

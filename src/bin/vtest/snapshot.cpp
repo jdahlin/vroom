@@ -381,6 +381,8 @@ char *first_difference(const char *path, const char *want, const char *got)
 
 } // namespace
 
+} // namespace
+
 bool snapshot_compare(const Options &o, const char *path, const char *got,
                       char **detail)
 {
@@ -406,6 +408,9 @@ bool snapshot_compare(const Options &o, const char *path, const char *got,
     free(want);
     return false;
 }
+
+namespace
+{
 
 /* a line of a diagnostic: FILE:LINE:COL: error|warning|note|...: text */
 bool is_head(const char *line, const char *end)

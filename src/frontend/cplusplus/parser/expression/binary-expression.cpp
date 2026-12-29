@@ -61,10 +61,17 @@
  *         logical-and-expression
  *         logical-or-expression || logical-and-expression
  */
-#include <array>
-#include "../../cplusplus-internal.h"
+module;
 
+#include <array>
 #include <math.h>
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -83,7 +90,7 @@ struct BinaryProduction {
     unsigned operator_count;
 };
 
-constexpr auto binary_productions = std::to_array<BinaryProduction>({
+static constexpr auto binary_productions = std::to_array<BinaryProduction>({
     {.kind = SyntaxKind::LogicalOrExpression,
      .operators = {PreprocessingOpOrPunc::BarBar},
      .operator_count = 1},
@@ -127,7 +134,8 @@ constexpr auto binary_productions = std::to_array<BinaryProduction>({
                    PreprocessingOpOrPunc::ArrowStar},
      .operator_count = 2},
 });
-constexpr unsigned binary_production_count = std::size(binary_productions);
+static constexpr unsigned binary_production_count =
+    std::size(binary_productions);
 
 /* the level whose operator the token is; binary_production_count if it is none */
 unsigned level_of_operator(const Token &t);
@@ -241,3 +249,5 @@ NodeIndex Parser::constant_expression()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

@@ -6,11 +6,21 @@
  * and passing in registers.  The old analysis's ext/clang/class-traits.cpp,
  * over sema2's members.
  */
-#include "class-traits.h"
-#include "expressions.h"
-#include "../class/special-members.h"
-#include "../template/templates.h"
-#include "../../context/expression-nodes.h"
+module;
+
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_expression;
+import :rules_class;
+import :rules_template;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -568,3 +578,5 @@ Analysed<bool> ExpressionRules::class_query(Location at, TypeTraitKind trait,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

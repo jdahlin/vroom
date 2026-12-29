@@ -1,9 +1,18 @@
 /* Writing the output file, and the parallel build-id hash chunk. */
+module;
 
-#include "port/file.h"
-#include "port/memory.h"
-#include "port/fd.h"
-#include "ld-internal.h"
+#include <atomic>
+#include <errno.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
@@ -16,7 +25,7 @@ namespace ld
  * Where it cannot be made or mapped, and for an output that is a device or a pipe,
  * anonymous memory as before.
  */
-VPRIV uint8_t *output_image_map(ld::Context *ctx, uint64_t size)
+uint8_t *output_image_map(ld::Context *ctx, uint64_t size)
 {
     static std::atomic<uint32_t> serial;
     ctx->output.image_mapped = false;
@@ -49,7 +58,7 @@ VPRIV uint8_t *output_image_map(ld::Context *ctx, uint64_t size)
 }
 
 /* a failed link's mapped image: its temporary file removed */
-VPRIV void output_image_discard(ld::Context *ctx)
+void output_image_discard(ld::Context *ctx)
 {
     if (!ctx->output.image_mapped)
         return;
@@ -61,7 +70,7 @@ VPRIV void output_image_discard(ld::Context *ctx)
     ctx->output.image = nullptr;
 }
 
-VPRIV int output_file_write(ld::Context *ctx)
+int output_file_write(ld::Context *ctx)
 {
     if (ctx->output.image_mapped) {
         ctx->output.image_mapped = false;
@@ -109,7 +118,7 @@ VPRIV int output_file_write(ld::Context *ctx)
     return 0;
 }
 
-VPRIV void build_id_chunk_hash(void *arg, size_t i)
+void build_id_chunk_hash(void *arg, size_t i)
 {
     const auto *job = static_cast<const ld::BuildIdJob *>(arg);
     uint64_t b = static_cast<uint64_t>(i) << 20,
@@ -118,3 +127,5 @@ VPRIV void build_id_chunk_hash(void *arg, size_t i)
 }
 
 } // namespace ld
+
+} // extern "C++"

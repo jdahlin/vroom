@@ -1,9 +1,16 @@
 /* The parser's source-text queries: limits, include point, token text and extent, `defined`. */
+module;
+
 #include <array>
-#include "pp-internal.h"
-#include "common/buffer.h"
-#include <ctype.h>
-#include <errno.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+module pp;
+
+import :internal;
+
+extern "C++" {
 
 namespace pp
 {
@@ -201,3 +208,5 @@ int macro_id_is_defined(pp::Context *p, uint32_t id)
 }
 
 } // namespace pp
+
+} // extern "C++"

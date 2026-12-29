@@ -8,10 +8,17 @@
  * Where a condition is known, nothing is said of the branch not taken: `if N !=
  * 0 { a / N }` is right for every N.
  */
+module;
+
+#include <stdint.h>
 #include <utility>
 
-#include "checker.h"
-#include "flow.h"
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -326,3 +333,5 @@ void check_known_panics(Program &program, const FlowBody &body)
 }
 
 } // namespace rust
+
+} // extern "C++"

@@ -1,0 +1,4 @@
+main.cpp:4:48: warning: use of old-style cast [-Wold-style-cast]
+    4 | int main() { return cast(1.5) + cast_of(2.5) - (int)3.5; }
+      |                                                ^
+1 warning generated.

@@ -10,7 +10,6 @@
 #include "statement.h"
 #include "iterator.h"
 #include "instantiation.h"
-#include "frontend/sema2-builtins.h"
 
 namespace cplusplus::sema2
 {
@@ -340,7 +339,11 @@ class ParameterList
        the presence or absence of the ellipsis ... is the function's
        parameter-type-list": the two lists are the same, and the implicit
        object parameters of the same cv-qualifiers and ref-qualifier */
-    friend bool operator==(ParameterList a, ParameterList b);
+    [[nodiscard]] bool same_as(ParameterList b) const;
+    friend bool operator==(ParameterList a, ParameterList b)
+    {
+        return a.same_as(b);
+    }
     /* the parameter-type-lists alone are ([over.load]/2.2, /2.3; with
        clang's enable_if conditions, which make overloads too) */
     [[nodiscard]] bool same_types(ParameterList b) const;
@@ -570,6 +573,9 @@ class Function : public Declaration
        clause's rule to decide): */
     /* [dcl.inline]/2: inline */
     void mark_inline(Context &context);
+    /* [class.mfct]/1, [class.friend]/7: ... defined in a class, inline if it
+       is attached to the global module, or declared so (`written`) */
+    void mark_defined_in_class(Context &context, bool written);
     /* ... a member's, declared so outside its class */
     void mark_inline_out_of_class(Context &context);
     void mark_declared_outside(Context &context);

@@ -68,7 +68,7 @@ template <typename T> T *reserve(size_t count)
 void arrays_init()
 {
     Arrays *a = &simplify_arrays;
-    constexpr size_t values = VIR_MAX_INS, blocks = VIR_MAX_BLK;
+    constexpr size_t values = vir::MAX_INS, blocks = vir::MAX_BLK;
 
     if (a->ready)
         return;
@@ -101,10 +101,10 @@ void arrays_init()
     a->loop_parent = reserve<uint32_t>(blocks);
     a->loop_is_merged = reserve<uint8_t>(blocks);
     a->reordered = reserve<uint8_t>(blocks);
-    a->escaped = reserve<uint8_t>(VIR_MAX_SLOT);
-    a->slot_text_state = reserve<uint8_t>(VIR_MAX_SLOT);
-    a->slot_text = reserve<const char *>(VIR_MAX_SLOT);
-    a->slot_text_size = reserve<uint64_t>(VIR_MAX_SLOT);
+    a->escaped = reserve<uint8_t>(vir::MAX_SLOT);
+    a->slot_text_state = reserve<uint8_t>(vir::MAX_SLOT);
+    a->slot_text = reserve<const char *>(vir::MAX_SLOT);
+    a->slot_text_size = reserve<uint64_t>(vir::MAX_SLOT);
     a->ready = true;
 }
 
@@ -228,7 +228,7 @@ bool uses_count(State *state)
 
         if (in->op == vir::Op::Load && in->type == vir::Type::I64 &&
             !(in->flags & (vir::VirInsnFlagVol | vir::VirInsnFlagMs)) &&
-            VIR_INSN_FLAG_WIDTH_LOG2(in->flags) == 3 && pointer_copies[q] &&
+            vir::insn_width_log2(in->flags) == 3 && pointer_copies[q] &&
             pointer_copies[q] == state->use_counts[q])
             in->type = vir::Type::Ptr;
     }
@@ -309,7 +309,7 @@ void address_offsets_fold(State *state)
         for (uint32_t q = state->first[b], pq = 0; q;
              pq = q, q = state->next[q]) {
             vir::Insn in = f->insns[q];
-            uint32_t w = 1u << VIR_INSN_FLAG_WIDTH_LOG2(in.flags);
+            uint32_t w = 1u << vir::insn_width_log2(in.flags);
             int64_t k = 0;
 
             if ((in.op != vir::Op::Load && in.op != vir::Op::Store &&
@@ -330,7 +330,7 @@ void address_offsets_fold(State *state)
                 continue; /* (its own already) */
             uint32_t n = f->insn_count;
 
-            if (n >= VIR_MAX_INS) {
+            if (n >= vir::MAX_INS) {
                 state->full = true;
                 return;
             }
@@ -664,7 +664,7 @@ bool literal_load_value(State *state, uint32_t q, uint32_t *value)
     if ((in.type != vir::Type::I32 && in.type != vir::Type::I64) ||
         (in.flags & vir::VirInsnFlagVol))
         return false;
-    uint32_t width = 1u << VIR_INSN_FLAG_WIDTH_LOG2(in.flags);
+    uint32_t width = 1u << vir::insn_width_log2(in.flags);
 
     address_decompose(state, in.a, &address);
     if (!address.slot || address.off < 0 ||
@@ -698,7 +698,7 @@ bool literal_load_value(State *state, uint32_t q, uint32_t *value)
 bool constant_data_load_value(State *state, uint32_t q, uint32_t *value)
 {
     const vir::Insn in = state->f->insns[q];
-    const uint32_t width = 1u << VIR_INSN_FLAG_WIDTH_LOG2(in.flags);
+    const uint32_t width = 1u << vir::insn_width_log2(in.flags);
 
     const bool is_float =
         in.type == vir::Type::F32 || in.type == vir::Type::F64;

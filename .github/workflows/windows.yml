@@ -26,6 +26,12 @@ jobs:
       - run: cd src && cmake --workflow --preset windows
         env:
           CCACHE_DIR: ${{ runner.temp }}\ccache
+      # for windows-arm64.yml
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-vtest
+          path: build/windows/src/vtest.exe
+          retention-days: 1
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

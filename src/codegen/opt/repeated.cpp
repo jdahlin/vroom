@@ -7,14 +7,23 @@
  * volatile or atomic, no asm name.  Anything that another thread or a signal handler could change
  * is excluded by those rules.  -O1 and up.  Used by the shared walker and arm64's expression code.
  */
-#include "../codegen-internal.h"
+module;
+
+#include <stdint.h>
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
-VPRIV int em_repeated_integer(CodegenContext *e, uint32_t n)
+int em_repeated_integer(CodegenContext *e, uint32_t n)
 {
     cc::Unit *c = e->compile_context;
-    const cc::Node *x = N(n), *a = nullptr, *b = nullptr;
+    const cc::Node *x = ast_node(c, n), *a = nullptr, *b = nullptr;
     const cc::Sym *s = nullptr;
     cc::AstQualifiedType t = 0;
     uint64_t size = 0;
@@ -29,12 +38,11 @@ VPRIV int em_repeated_integer(CodegenContext *e, uint32_t n)
          x->aux != lex::LexTokenLessEqual &&
          x->aux != lex::LexTokenGreaterEqual))
         return EmIdNone;
-    a = N(x->a);
-    b = N(x->b);
+    a = ast_node(c, x->a);
+    b = ast_node(c, x->b);
     if (a->op != cc::AstNodeVariable || b->op != cc::AstNodeVariable ||
         a->a != b->a ||
-        AST_QUALIFIED_TYPE_UNQUALIFIED(a->ty) !=
-            AST_QUALIFIED_TYPE_UNQUALIFIED(b->ty) ||
+        cc::ast_type_unqualified(a->ty) != cc::ast_type_unqualified(b->ty) ||
         !codegen_type_is_integer(c, a->ty) || codegen_type_is_bitint(c, a->ty))
         return EmIdNone;
     s = &c->syms[a->a];
@@ -44,8 +52,8 @@ VPRIV int em_repeated_integer(CodegenContext *e, uint32_t n)
         s->kind != cc::AstSymbolVariable || s->sc == cc::AstStorageStatic ||
         s->sc == cc::AstStorageExtern ||
         (s->flags & cc::AstSymbolFlagAddressTaken) ||
-        (AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AstQualifierVolatile) ||
-        (T(c, t)->flags & cc::AstTypeFlagAtomic) || !size || size > 8 ||
+        (cc::ast_type_qualifiers(t) & cc::AstQualifierVolatile) ||
+        (ast_type(c, t)->flags & cc::AstTypeFlagAtomic) || !size || size > 8 ||
         codegen_symbol_attributes(c, a->a)->asmname)
         return EmIdNone;
     switch (x->aux) {
@@ -64,3 +72,5 @@ VPRIV int em_repeated_integer(CodegenContext *e, uint32_t n)
     }
 }
 } // namespace codegen
+
+} // extern "C++"

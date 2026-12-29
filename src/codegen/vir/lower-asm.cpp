@@ -1,28 +1,36 @@
 /* The walker's lowering interface for inline assembly with operands (arm64
    and x86-64): an asm instruction whose operands the builder fixes to
-   registers (SPEC-vir.md 8.6, 15.10; the descriptors in builder.h) */
-#include <algorithm>
-#include "common/keep-extremum.h"
+   registers (SPEC-vir.md 8.6, 15.10; the descriptors in builder.cppm) */
+module;
+
 #include <array>
 #include <bit>
 #include <optional>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include "common/literal.h"
-#include "../walk/walk.h"
-#include "../walk/proto.h"
-#include "../../arch/x64/codegen/x64-internal.h"
-#include "builder.h"
-#include "codegen/gen.h"
-#include "common/softfloat.h"
-#include "port/cpu.h"
+#include "port/stack-guard.h"
+
+module codegen;
+
+import :internal;
+import :walk;
+import :x64;
+import :builder;
+
+extern "C++" {
+
 namespace codegen
 {
 
 /* the operands as VIR holds them (SPEC-vir.md 8.6): the counts, the outputs' descriptors,
    each input's descriptor and value, the clobbers.  words has the descriptors, values the
    inputs' count and values */
-VPRIV uint32_t virbuild_asm_operands_append(CodegenContext *e,
-                                            const uint32_t *words,
-                                            const uint32_t *values)
+uint32_t virbuild_asm_operands_append(CodegenContext *e, const uint32_t *words,
+                                      const uint32_t *values)
 {
     uint32_t outputs = words[0], inputs = words[1];
     uint32_t o = virbuild_extra_append(e, words, 2 + outputs);
@@ -44,7 +52,7 @@ namespace
 {
     snprintf(e->vir_builder->failure_detail,
              sizeof e->vir_builder->failure_detail, "%s", why);
-    virbuild_fail(e, VIRBUILD_FAILURE(inline_assembly));
+    virbuild_fail(e, virbuild_failure(VirbuildFailureInlineAssembly));
 }
 
 /* an operand as the builder plans it */
@@ -192,9 +200,9 @@ bool asm_is_pair(CodegenContext *e, const char *cs, uint32_t en)
 {
     cc::Unit *c = e->compile_context;
 
-    if (CODEGEN_IS_X64(c))
-        return strchr(cs, 'A') && codegen_type_size(c, N(en)->ty) > 8;
-    return strpbrk(cs, "rg") && codegen_type_is_wide(c, N(en)->ty);
+    if (target_is_x64(c))
+        return strchr(cs, 'A') && codegen_type_size(c, ast_node(c, en)->ty) > 8;
+    return strpbrk(cs, "rg") && codegen_type_is_wide(c, ast_node(c, en)->ty);
 }
 
 /* arm64: two consecutive free general registers for a pair, the first */
@@ -211,9 +219,10 @@ uint8_t asm_register_pair_take(CodegenContext *e, uint32_t *used)
 /* an expression the builder can take the address of */
 bool asm_is_lvalue(cc::Unit *c, uint32_t en)
 {
-    return N(en)->op == cc::AstNodeVariable || N(en)->op == cc::AstNodeIndex ||
-           N(en)->op == cc::AstNodeMember ||
-           N(en)->op == cc::AstNodeDereference;
+    return ast_node(c, en)->op == cc::AstNodeVariable ||
+           ast_node(c, en)->op == cc::AstNodeIndex ||
+           ast_node(c, en)->op == cc::AstNodeMember ||
+           ast_node(c, en)->op == cc::AstNodeDereference;
 }
 
 /* x86-64: the address of an x87 input's value: an lvalue's own, else a
@@ -221,16 +230,17 @@ bool asm_is_lvalue(cc::Unit *c, uint32_t en)
 uint32_t asm_x87_address(CodegenContext *e, uint32_t en)
 {
     cc::Unit *c = e->compile_context;
-    cc::AstQualifiedType t = N(en)->ty;
+    cc::AstQualifiedType t = ast_node(c, en)->ty;
     CodegenLvalue l{};
 
-    if (codegen_type_size(c, t) > 8 && N(en)->op == cc::AstNodeFloatNumber) {
+    if (codegen_type_size(c, t) > 8 &&
+        ast_node(c, en)->op == cc::AstNodeFloatNumber) {
         /* a long double constant: its x87 bytes in a slot */
         U128 q = 0;
         std::array<uint8_t, 10> bytes;
         std::array<uint64_t, 2> image = {0, 0};
 
-        memcpy(&q, &c->fpool[N(en)->a + 1], sizeof q);
+        memcpy(&q, &c->fpool[ast_node(c, en)->a + 1], sizeof q);
         common::softfloat_to_x87(q, bytes.data());
         memcpy(image.data(), bytes.data(), sizeof bytes);
         l = {.kind = CodegenLvalueFrame,
@@ -381,12 +391,12 @@ const char *asm_any_letters(CodegenContext *e, const AstAsmStatement *a,
 {
     cc::Unit *c = e->compile_context;
     uint32_t en = a->ops[k].expr;
-    cc::AstQualifiedType t = N(en)->ty;
+    cc::AstQualifiedType t = ast_node(c, en)->ty;
     uint64_t size = codegen_type_size(c, t);
 
     if (codegen_type_is_vector(c, t) || codegen_type_is_float(c, t)) {
         const bool vector = codegen_type_is_vector(c, t);
-        if (!CODEGEN_IS_X64(c))
+        if (!target_is_x64(c))
             return "w";
         if ((vector && size == 16) || (!vector && size <= 8))
             return "x";
@@ -394,7 +404,7 @@ const char *asm_any_letters(CodegenContext *e, const AstAsmStatement *a,
     }
     if (codegen_type_is_pointer(c, t)) {
         /* (a function's name, an object's address in a register) */
-        if (k >= a->nout && codegen_type_is_function(c, T(c, t)->base))
+        if (k >= a->nout && codegen_type_is_function(c, ast_type(c, t)->base))
             return "ri";
         return "r";
     }
@@ -422,15 +432,16 @@ int asm_vector_register_variable(CodegenContext *e, uint32_t en)
 {
     cc::Unit *c = e->compile_context;
 
-    if (N(en)->op != cc::AstNodeVariable ||
-        !codegen_symbol_is_local_variable(c, N(en)->a))
+    if (ast_node(c, en)->op != cc::AstNodeVariable ||
+        !codegen_symbol_is_local_variable(c, ast_node(c, en)->a))
         return -1;
-    const Attrs *at = codegen_symbol_attributes(c, N(en)->a);
-    if (SymbolInfo::of(c, N(en)->a, false).storage != cc::AstStorageRegister ||
+    const Attrs *at = codegen_symbol_attributes(c, ast_node(c, en)->a);
+    if (SymbolInfo::of(c, ast_node(c, en)->a, false).storage !=
+            cc::AstStorageRegister ||
         !at->asmname)
         return -1;
     vir::Target target = vir::Target::A64Linux;
-    if (CODEGEN_IS_X64(c))
+    if (target_is_x64(c))
         target = vir::Target::X8664linux;
     if (auto number =
             gen::asm_vector_register(target, c->strs[at->asmname - 1].s))
@@ -464,7 +475,7 @@ char asm_bound_letter(CodegenContext *e, const AstAsmStatement *a, uint32_t k)
     cc::Unit *c = e->compile_context;
     const char *written = c->strs[a->ops[k].constraint - 1].s;
     const uint32_t en = a->ops[k].expr;
-    const bool x64 = CODEGEN_IS_X64(c);
+    const bool x64 = target_is_x64(c);
 
     if (asm_vector_register_variable(e, en) >= 0) {
         if (!asm_constraint_has(written, "rgqRXabcdSDA"))
@@ -473,10 +484,11 @@ char asm_bound_letter(CodegenContext *e, const AstAsmStatement *a, uint32_t k)
             return 'x';
         return 'w';
     }
-    if (N(en)->op != cc::AstNodeVariable ||
-        !codegen_symbol_is_local_variable(c, N(en)->a) ||
-        SymbolInfo::of(c, N(en)->a, false).storage != cc::AstStorageRegister ||
-        !codegen_symbol_attributes(c, N(en)->a)->asmname ||
+    if (ast_node(c, en)->op != cc::AstNodeVariable ||
+        !codegen_symbol_is_local_variable(c, ast_node(c, en)->a) ||
+        SymbolInfo::of(c, ast_node(c, en)->a, false).storage !=
+            cc::AstStorageRegister ||
+        !codegen_symbol_attributes(c, ast_node(c, en)->a)->asmname ||
         !asm_constraint_has(written, "wxyv"))
         return 0;
     return 'r';
@@ -496,13 +508,13 @@ void asm_constraints_normalize(CodegenContext *e, const AstAsmStatement *a,
         const char *written = c->strs[a->ops[i].constraint - 1].s;
 
         cons[i] = written;
-        if (!CODEGEN_IS_X64(c) && strstr(written, "Up") &&
-            !codegen_type_is_sve(c, N(a->ops[i].expr)->ty))
+        if (!target_is_x64(c) && strstr(written, "Up") &&
+            !codegen_type_is_sve(c, ast_node(c, a->ops[i].expr)->ty))
             asm_fail(e, "a predicate register operand of this type");
         const char bound = asm_bound_letter(e, a, i);
         /* (WebAssembly's "r" is a local of the operand's own type) */
-        if (CODEGEN_IS_WASM(c) && strchr(written, 'r') &&
-            codegen_type_is_float(c, N(a->ops[i].expr)->ty)) {
+        if (target_is_wasm(c) && strchr(written, 'r') &&
+            codegen_type_is_float(c, ast_node(c, a->ops[i].expr)->ty)) {
             char *at = buffer;
             for (const char *p = written; *p; p++) {
                 char letter = *p;
@@ -531,7 +543,7 @@ void asm_constraints_normalize(CodegenContext *e, const AstAsmStatement *a,
         }
         buffer += 3 * strlen(written) + 1;
         for (const char *p = written; *p; p++) {
-            if (*p == 'Y' && CODEGEN_IS_X64(c)) {
+            if (*p == 'Y' && target_is_x64(c)) {
                 /* ("Yz" is xmm0: asm_vector_register_fixed; Ym is an MMX
                    register, Yk a mask, the others any xmm) */
                 p++;
@@ -739,13 +751,13 @@ vir::Type asm_vector_type(CodegenContext *e, cc::AstQualifiedType t, int *lane)
     /* an integer's or a pointer's bits: on x86-64 of 4 or 8 bytes, as clang */
     vir::Type integer = asm_integer_type(e, t);
     if (integer != vir::Type::Void) {
-        if (size < 4 && CODEGEN_IS_X64(c))
+        if (size < 4 && target_is_x64(c))
             return vir::Type::Void;
         if (integer == vir::Type::I32)
             return vir::Type::F32;
         return vir::Type::F64;
     }
-    if (size == 16 && !CODEGEN_IS_X64(c) &&
+    if (size == 16 && !target_is_x64(c) &&
         (codegen_type_is_wide(c, t) || codegen_type_is_float(c, t))) {
         *lane = 8; /* (an __int128's or a long double's 16 bytes) */
         return vir::Type::I64x2;
@@ -767,7 +779,7 @@ uint32_t asm_vector_value(CodegenContext *e, uint32_t en, vir::Type vt,
     cc::Unit *c = e->compile_context;
     uint32_t x = 0;
 
-    if (lane && !codegen_type_is_vector(c, N(en)->ty)) {
+    if (lane && !codegen_type_is_vector(c, ast_node(c, en)->ty)) {
         /* (an __int128 or a long double) */
         if (!asm_is_lvalue(c, en))
             asm_fail(e, "a 16-byte vector register input not an lvalue");
@@ -846,10 +858,10 @@ uint32_t asm_wide_value_address(CodegenContext *e, uint32_t en)
     cc::Unit *c = e->compile_context;
     std::array<uint32_t, 2> words = {};
 
-    if (!codegen_type_is_integer(c, N(en)->ty))
+    if (!codegen_type_is_integer(c, ast_node(c, en)->ty))
         asm_fail(e, "a 16-byte register input not an lvalue");
     CodegenValue v = virbuild_walk_value_emit(e, en);
-    if (codegen_type_size(c, N(en)->ty) == 16) {
+    if (codegen_type_size(c, ast_node(c, en)->ty) == 16) {
         virbuild_wide_unpack(e, v, words.data());
     } else {
         words[0] = virbuild_walker_value_get(e, &v, vir::Type::I64);
@@ -878,11 +890,11 @@ uint32_t asm_wide_value_address(CodegenContext *e, uint32_t en)
    v0-v7 only, for "x" and "y"); a VIR register byte */
 uint8_t asm_vector_register_take(CodegenContext *e, uint32_t *used, bool low)
 {
-    if (CODEGEN_IS_X64(e->compile_context)) { /* xmm0-xmm13 */
+    if (target_is_x64(e->compile_context)) { /* xmm0-xmm13 */
         for (uint8_t r = 0; r < 14; r++)
             if (!(*used >> r & 1)) {
                 *used |= 1u << r;
-                return VIR_REGISTER_MAKE(1, r);
+                return vir::register_make(1, r);
             }
         asm_fail(e, "out of vector registers");
     }
@@ -892,7 +904,7 @@ uint8_t asm_vector_register_take(CodegenContext *e, uint32_t *used, bool low)
     for (uint8_t r : order)
         if ((!low || r < 8) && !(*used >> r & 1)) {
             *used |= 1u << r;
-            return VIR_REGISTER_MAKE(1, r);
+            return vir::register_make(1, r);
         }
     asm_fail(e, "out of vector registers");
 }
@@ -904,7 +916,7 @@ int asm_vector_register_fixed(CodegenContext *e, const AstAsmStatement *a,
 {
     cc::Unit *c = e->compile_context;
 
-    if (CODEGEN_IS_X64(c) && strstr(c->strs[a->ops[k].constraint - 1].s, "Yz"))
+    if (target_is_x64(c) && strstr(c->strs[a->ops[k].constraint - 1].s, "Yz"))
         return 0;
     return asm_vector_register_variable(e, a->ops[k].expr);
 }
@@ -916,13 +928,13 @@ int asm_register_variable(CodegenContext *e, uint32_t en)
     cc::Unit *c = e->compile_context;
 
     if (asm_vector_register_variable(e, en) >= 0 ||
-        N(en)->op != cc::AstNodeVariable ||
-        !codegen_symbol_is_local_variable(c, N(en)->a))
+        ast_node(c, en)->op != cc::AstNodeVariable ||
+        !codegen_symbol_is_local_variable(c, ast_node(c, en)->a))
         return -1;
-    if (CODEGEN_IS_X64(c)) {
-        const Attrs *at = codegen_symbol_attributes(c, N(en)->a);
+    if (target_is_x64(c)) {
+        const Attrs *at = codegen_symbol_attributes(c, ast_node(c, en)->a);
 
-        if (SymbolInfo::of(c, N(en)->a, false).storage !=
+        if (SymbolInfo::of(c, ast_node(c, en)->a, false).storage !=
                 cc::AstStorageRegister ||
             !at->asmname)
             return -1;
@@ -931,7 +943,7 @@ int asm_register_variable(CodegenContext *e, uint32_t en)
             asm_fail(e, "a register variable not in a general register");
         return r;
     }
-    int r = regvar_reg(c, N(en)->a);
+    int r = regvar_reg(c, ast_node(c, en)->a);
     if (r > 30)
         asm_fail(e, "a register variable not in x0-x30");
     return r;
@@ -954,7 +966,7 @@ uint8_t asm_register_take(CodegenContext *e, uint32_t *used, uint8_t first = 0)
             }
         asm_fail(e, "out of general registers");
     }
-    if (CODEGEN_IS_X64(e->compile_context)) {
+    if (target_is_x64(e->compile_context)) {
         for (uint8_t r : x64_asm_order)
             if (!(*used >> r & 1) &&
                 (r != R12 || e->walk_state->frame_alignment <= 16)) {
@@ -984,7 +996,7 @@ bool asm_address_fits(bool x64, const char *cs)
  * asm goto: the block ends in an asmgoto whose targets are a block per label
  * that only jumps to it (8.6: a target has the asmgoto's block as its only
  * predecessor), then the fallthrough block; values has room for the
- * successors after the input values (builder.h)
+ * successors after the input values (builder.cppm)
  */
 /* the register outputs of an asm goto, from their slots into their lvalues
    (in the block being built) */
@@ -1051,7 +1063,7 @@ bool asm_address_is_direct(cc::Unit *c, const vir::Function &f, uint32_t value,
         static_cast<int64_t>(uint64_t{address.c} << 32 | address.b);
     return address.op == vir::Op::Symaddr && offset >= INT32_MIN / 2 &&
            offset <= INT32_MAX / 2 &&
-           CODEGEN_REFERENCE_KIND(address.a) == CodegenReferenceSymbol &&
+           reference_kind(address.a) == CodegenReferenceSymbol &&
            !codegen_symbol_needs_got(c, address.a);
 }
 
@@ -1212,13 +1224,13 @@ uint64_t asm_constant_bits(Scalar s)
 
 /* asm statement a with operands as a VIR asm (arm64, x86-64), true; false
    when it is not one this handles (the function then falls back) */
-VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
+bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
 {
     cc::Unit *c = e->compile_context;
     const AstAsmStatement *a = &c->asms[index];
     uint32_t nops = a->nout + a->nin, used = 0, fixed_used = 0;
     uint32_t clobbered_integer = 0, clobbered_float = 0;
-    bool bad = false, x64 = CODEGEN_IS_X64(c);
+    bool bad = false, x64 = target_is_x64(c);
     AsmLetters letters = asm_letters(x64);
 
     if (!a->tmpl)
@@ -1242,7 +1254,7 @@ VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
         for (uint32_t i = 0; i < nops; i++)
             if ((i < a->nout && strchr(cons[i], 'f')) ||
                 (strchr(cons[i], 'A') &&
-                 codegen_type_size(c, N(a->ops[i].expr)->ty) > 16))
+                 codegen_type_size(c, ast_node(c, a->ops[i].expr)->ty) > 16))
                 asm_fail(e, "an x86-64 constraint VIR does not take");
     }
     for (uint32_t clobber : a->clobbers_range()) {
@@ -1285,10 +1297,10 @@ VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
     std::array<CodegenValue, 64> bound;
     uint64_t bound_mask = 0;
     for (uint32_t i = a->nout; i < nops && i < 64; i++)
-        if (N(a->ops[i].expr)->op == cc::AstNodeVariable &&
+        if (ast_node(c, a->ops[i].expr)->op == cc::AstNodeVariable &&
             strpbrk(written[i], "in") &&
-            virbuild_walk_parameter_constant_get(e, N(a->ops[i].expr)->a,
-                                                 &bound[i]))
+            virbuild_walk_parameter_constant_get(
+                e, ast_node(c, a->ops[i].expr)->a, &bound[i]))
             bound_mask |= 1ull << i;
     auto *plan = VALLOCA(AsmPlan, nops + 1);
     memset(plan, 0, (nops + 1) * sizeof(AsmPlan));
@@ -1344,7 +1356,7 @@ VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
             reg_ok = false;
             mem_ok = true;
         }
-        o->ast_type = N(en)->ty;
+        o->ast_type = ast_node(c, en)->ty;
         o->inout = strchr(cs, '+') != nullptr;
         o->early = strchr(cs, '&') != nullptr;
         if (asm_is_pair(e, cs, en)) {
@@ -1514,8 +1526,8 @@ VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
             if (i < 64 && strpbrk(cs, letters.reg) &&
                 strpbrk(cs, letters.mem) && !strpbrk(cs, "0123456789") &&
                 asm_fixed_letter(true, cs) < 0 &&
-                (codegen_type_is_integer(c, N(en)->ty) ||
-                 codegen_type_is_pointer(c, N(en)->ty)) &&
+                (codegen_type_is_integer(c, ast_node(c, en)->ty) ||
+                 codegen_type_is_pointer(c, ast_node(c, en)->ty)) &&
                 !cc::eval(c, en, &constant)) {
                 force_memory |= uint64_t{1} << i;
                 need--;
@@ -1541,7 +1553,7 @@ VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
             reg_ok = false;
             mem_ok = true;
         }
-        o->ast_type = N(en)->ty;
+        o->ast_type = ast_node(c, en)->ty;
         if (const char *number = strpbrk(cs, "0123456789"))
             tied = atoi(number);
         if (asm_is_pair(e, cs, en) ||
@@ -1615,10 +1627,10 @@ VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
             if (vector_budget > 0)
                 vector_budget--;
             else
-                spill = N(en)->op == cc::AstNodeVariable ||
-                        N(en)->op == cc::AstNodeIndex ||
-                        N(en)->op == cc::AstNodeMember ||
-                        N(en)->op == cc::AstNodeDereference;
+                spill = ast_node(c, en)->op == cc::AstNodeVariable ||
+                        ast_node(c, en)->op == cc::AstNodeIndex ||
+                        ast_node(c, en)->op == cc::AstNodeMember ||
+                        ast_node(c, en)->op == cc::AstNodeDereference;
         }
         if (strpbrk(cs, letters.vector) && !reg_ok && !spill) {
             vir::Type vt = asm_vector_type(e, o->ast_type, &o->lane);
@@ -1636,10 +1648,11 @@ VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
             continue;
         }
         if (mem_ok && !reg_ok && !strpbrk(cs, "inIJKLMNZ")) {
-            if (N(en)->op == cc::AstNodeCast &&
-                N(en)->aux == cc::AstCastArrayDecay &&
+            if (ast_node(c, en)->op == cc::AstNodeCast &&
+                ast_node(c, en)->aux == cc::AstCastArrayDecay &&
                 !(i < 64 && (force_memory >> i & 1)))
-                en = N(en)->a; /* an array as a memory operand: the array
+                en = ast_node(c, en)
+                         ->a; /* an array as a memory operand: the array
                                   (a "g" kept out of a register is the
                                   pointer's value, in a slot) */
             CodegenLvalue l = {};
@@ -1726,7 +1739,7 @@ VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
             immediate = asm_address_fits(x64, cs);
         } else if (v.kind == CodegenValueConstant) {
             uint64_t bits = codegen_type_size(c, o->ast_type) * 8;
-            if (KIND(c, o->ast_type) == cc::AstTypeBool)
+            if (ast_type_kind(c, o->ast_type) == cc::AstTypeBool)
                 bits = 1;
             int64_t printed = 0;
             immediate =
@@ -1788,7 +1801,7 @@ VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
             if (bound_vector >= 0) {
                 o->bits = gen::asm_vector_stand_in_bits(
                     target, static_cast<uint32_t>(bound_vector));
-                o->reg = VIR_REGISTER_MAKE(1, bound_vector);
+                o->reg = vir::register_make(1, bound_vector);
                 if (!o->bits)
                     continue;
                 clobbered_float |= 1u << bound_vector;
@@ -1820,7 +1833,7 @@ VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
                 if (n >= 8)
                     asm_fail(e, "more than 8 SVE predicate operands");
             } else {
-                n = VIR_REGISTER_NUMBER(
+                n = vir::register_number(
                     asm_vector_register_take(e, &used_float, false));
                 clobbered_float |= 1u << n;
             }
@@ -1848,12 +1861,12 @@ VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
             plan[i].bits = plan[plan[i].reg].bits;
             plan[i].reg = plan[plan[i].reg].reg;
         }
-    /* the operand list (builder.h) */
+    /* the operand list (builder.cppm) */
     uint32_t nreg = 0, nin = 0;
     for (uint32_t i = 0; i < a->nout; i++) {
         if (plan[i].kind == A64AsmOperandVectorRegister) {
             nreg++;
-            clobbered_float |= 1u << VIR_REGISTER_NUMBER(plan[i].reg);
+            clobbered_float |= 1u << vir::register_number(plan[i].reg);
             if (plan[i].inout)
                 nin++;
         } else if (plan[i].kind == A64AsmOperandRegister) {
@@ -1912,7 +1925,7 @@ VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
         }
         nreg = 0;
     }
-    if (nin > VIR_REGISTER_CONSTRAINT_MAX)
+    if (nin > vir::REGISTER_CONSTRAINT_MAX)
         asm_fail(e, "more input operands than the allocator's constraint has");
     auto *words = VALLOCA(uint32_t, 4 + nreg + nin);
     auto *values = VALLOCA(uint32_t, 3 + nin + a->nlabel);
@@ -2010,15 +2023,15 @@ VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
 }
 
 /* the fixed register of output k of asm instruction in */
-VPRIV uint8_t vir_asm_output_register(const vir::Function *f,
-                                      const vir::Insn *in, uint32_t k)
+uint8_t vir_asm_output_register(const vir::Function *f, const vir::Insn *in,
+                                uint32_t k)
 {
     return vir_asm_descriptor_register(f->extra[in->b + 2 + k]);
 }
 
 /* the asm's fixed operands and clobbers (the lowerings' fixed-register hooks) */
-VPRIV void vir_asm_fixed_get(const vir::Function *f, const vir::Insn *in,
-                             vir::RegisterConstraint *x)
+void vir_asm_fixed_get(const vir::Function *f, const vir::Insn *in,
+                       vir::RegisterConstraint *x)
 {
     uint32_t no = f->extra[in->b], ni = f->extra[in->b + 1];
     uint32_t clobbers = in->b + 2 + no + 2 * ni;
@@ -2038,3 +2051,5 @@ VPRIV void vir_asm_fixed_get(const vir::Function *f, const vir::Insn *in,
         x->result = vir_asm_output_register(f, in, 0);
 }
 } // namespace codegen
+
+} // extern "C++"

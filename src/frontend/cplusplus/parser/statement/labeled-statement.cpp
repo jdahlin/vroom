@@ -10,6 +10,15 @@
  * label."  P2324R2 (C++23) lets a label end a compound-statement; before
  * it that is clang's extension, of which analysis warns.
  */
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 #include "ambiguity-resolution.h"
 
 namespace cplusplus
@@ -57,3 +66,5 @@ NodeIndex Parser::labeled_statement()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

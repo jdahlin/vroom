@@ -5,12 +5,6 @@
 #ifndef VCC_FRONTEND_RUST_FEATURES_H
 #define VCC_FRONTEND_RUST_FEATURES_H
 
-#include <stdint.h>
-
-#include <string_view>
-
-#include "common/vector.h"
-
 namespace rust
 {
 

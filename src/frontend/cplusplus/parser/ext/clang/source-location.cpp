@@ -27,7 +27,15 @@
  * analyses those, and gives them their own).  __builtin_LINE and
  * __builtin_COLUMN are unsigned int; the others const char*.
  */
-#include "../../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -44,3 +52,5 @@ NodeIndex Parser::clang_source_location_expression()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

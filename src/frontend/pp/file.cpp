@@ -1,11 +1,19 @@
 /* vcc preprocessor: process-wide allocation, the per-file token skeleton, arenas */
+module;
+
 #include <atomic>
 #include <bit>
-#include "port/memory.h"
-#include "common/attributes.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
 #include "common/literal.h"
-#include "pp-internal.h"
-#include "common/vector.h"
+
+module pp;
+
+import :internal;
+
+extern "C++" {
 
 namespace pp
 {
@@ -18,7 +26,7 @@ std::atomic<size_t> shared_region_used;
     (1ull                                                                      \
      << 34) /* address space; the header cache stops storing at pp_header_cache_memory_limit (8 GB) */
 
-VPRIV void *shared_allocate(size_t n)
+void *shared_allocate(size_t n)
 {
     char *b0 =
         std::atomic_ref(pp::shared_region_base).load(std::memory_order_acquire);
@@ -45,14 +53,14 @@ VPRIV void *shared_allocate(size_t n)
     return b0 + off;
 }
 
-VPRIV const char *shared_base()
+const char *shared_base()
 {
     return std::atomic_ref(pp::shared_region_base)
         .load(std::memory_order_acquire);
 }
 
-VPRIV bool token_spelling_equals(const lex::File *f, const lex::Token *v,
-                                 const char *s)
+bool token_spelling_equals(const lex::File *f, const lex::Token *v,
+                           const char *s)
 {
     size_t n = strlen(s);
 
@@ -233,7 +241,7 @@ static pp::Skeleton *skeleton_build(const lex::File *f)
 }
 
 /* *fresh: built by this call (the file's first entry in the process) */
-VPRIV const pp::Skeleton *skeleton_get(const lex::File *f, bool *fresh)
+const pp::Skeleton *skeleton_get(const lex::File *f, bool *fresh)
 {
     auto *w = const_cast<lex::File *>(f);
     void *fi = std::atomic_ref(w->pp).load(std::memory_order_acquire),
@@ -252,8 +260,8 @@ VPRIV const pp::Skeleton *skeleton_get(const lex::File *f, bool *fresh)
 }
 
 /* 1-based line of byte offset off */
-VPRIV uint32_t file_line_of_offset(const lex::File *f, const pp::Skeleton *cfi,
-                                   uint32_t off)
+uint32_t file_line_of_offset(const lex::File *f, const pp::Skeleton *cfi,
+                             uint32_t off)
 {
     auto *fi = const_cast<pp::Skeleton *>(cfi);
     uint32_t *l = std::atomic_ref(fi->line_offsets)
@@ -299,8 +307,8 @@ VPRIV uint32_t file_line_of_offset(const lex::File *f, const pp::Skeleton *cfi,
     return lo + 1;
 }
 
-VPRIV uint32_t file_line_start_of_offset(const lex::File *f,
-                                         const pp::Skeleton *cfi, uint32_t off)
+uint32_t file_line_start_of_offset(const lex::File *f, const pp::Skeleton *cfi,
+                                   uint32_t off)
 {
     uint32_t line = pp::file_line_of_offset(f, cfi, off);
     if (line == 1)
@@ -318,7 +326,7 @@ void line_tables_complete(const pp::Context *p)
                                     0);
 }
 
-VPRIV void file_text_need(const pp::FileEntry *e)
+void file_text_need(const pp::FileEntry *e)
 {
     const uint32_t *ends = nullptr;
     uint32_t count = 0;
@@ -334,3 +342,5 @@ VPRIV void file_text_need(const pp::FileEntry *e)
 }
 
 } // namespace pp
+
+} // extern "C++"

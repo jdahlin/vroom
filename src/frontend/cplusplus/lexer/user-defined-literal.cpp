@@ -2,8 +2,17 @@
  * user-defined-literal.cpp: [lex.ext] User-defined literals: the ud-suffix
  * after a literal.
  */
+module;
+
 #include <array>
-#include "../cplusplus-internal.h"
+#include <stdint.h>
+#include <string.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -43,8 +52,8 @@ uint32_t Lexer::scan_ud_suffix(uint32_t at, PreprocessingToken &token)
             return at;
         extended = true;
     } else if (t.character >= 0x80) {
-        if (!decode_utf8(file.physical_characters + at + t.extent - 1,
-                         file.size - at, &code_point))
+        if (!common::utf8_decode(file.physical_characters + at + t.extent - 1,
+                                 file.size - at, &code_point))
             return at;
         extended = true;
     }
@@ -102,3 +111,5 @@ uint32_t Lexer::scan_ud_suffix(uint32_t at, PreprocessingToken &token)
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

@@ -2,23 +2,27 @@
  * context.cpp: sema2's context: the model's records, and where analysis
  * is.
  */
-#include "context.h"
-#include "class-layout.h"
-#include "evaluation/subobject.h"
-#include "../model/subobject-initializers.h"
-#include "overriders.h"
-#include "lists.h"
-#include "expression-nodes.h"
-#include "../storage/expression-shape.h"
-#include "statement-nodes.h"
-#include "../syntax/syntax.h"
-#include "frontend/sema2-x86-builtins.h"
-#include "../model/wasm-builtin-table.h"
-#include "frontend/vector-layout.h"
+module;
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <ranges>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include <string_view>
+#include <utility>
+#include "common/fail.h"
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :model;
+import :syntax;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -1184,6 +1188,14 @@ bool Context::in_template() const
     return false;
 }
 
+bool Context::body_waits(Function function) const
+{
+    if (waiting_bodies.empty())
+        return false;
+    auto found = waiting_bodies.find(function.index().hashed());
+    return found != waiting_bodies.end() && found->second.imported;
+}
+
 Optional<DeclarationIndex>
 Context::namespace_limit(Optional<DeclarationIndex> before) const
 {
@@ -1337,9 +1349,30 @@ ScopeIndex Context::region(Optional<DeclarationIndex> owner, ScopeKind kind)
          .last = none_value});
 }
 
+/* [module.interface]/2: "A namespace-definition is exported if" it
+   "contains an export-declaration" */
+void Context::export_around(Scope in)
+{
+    if (!exporting)
+        return;
+    for (Optional<Declaration> around = in.owner();
+         around && around->as_namespace(); around = around->scope().owner())
+        storage.declarations[around->index()].exported = true;
+}
+
+void Context::export_again(Declaration known)
+{
+    if (!exporting || current.kind() != ScopeKind::Namespace)
+        return;
+    export_around(current);
+    storage.module_units.share(known.index(), storage.module_units.current(),
+                               true);
+}
+
 DeclarationIndex Context::create(Name name, Location at, Declared declared,
                                  Scope in)
 {
+    export_around(in);
     /* [dcl.link]/5: "A C language linkage is ignored in determining the
        language linkage of the names of class members", and a local name
        has none */
@@ -1545,14 +1578,201 @@ void Context::nominate(Namespace nominated, Location at)
     if (!nominated.is_unnamed())
         token = at.token_number();
     Storage::ScopeRecord &here = storage.scopes[current.index()];
-    here.directives =
-        storage.using_directives.append({.nominated = nominated.index(),
-                                         .before = next_declaration(),
-                                         .next = here.directives,
-                                         .token = token});
+    here.directives = storage.using_directives.append(
+        {.nominated = nominated.index(),
+         .before = next_declaration(),
+         .next = here.directives,
+         .token = token,
+         .unit = storage.module_units.current()});
     if (current.kind() == ScopeKind::Namespace)
         gains(PrefixSearched::Kind::Directives, current.index().hashed(),
               {.number = UINT64_MAX, .token = token});
+}
+
+/* [basic.scope.namespace]/2: a using-directive is seen by the units of its
+   module alone */
+bool Context::sees_directive(UsingDirectiveIndex directive) const
+{
+    const ModuleUnits &units = storage.module_units;
+    ModuleUnitNumber unit = storage.using_directives[directive].unit;
+    return !units.filters || unit == units.current() ||
+           units.sight(units.current(), unit) == ModuleUnits::Sight::SameModule;
+}
+
+void Context::follow_module_units()
+{
+    storage.module_units.several = true;
+    storage.module_units.filters = true;
+    units = storage.module_units;
+}
+
+void Context::enter_module(ModuleUnitPart part, Name module)
+{
+    /* (a private fragment is its interface unit's) */
+    module_initializer = part != ModuleUnitPart::Implementation;
+    unit_part = part;
+    named_module = module;
+    attached = true;
+    /* the module's name, without the partition's */
+    size_t length = 0;
+    const char *spelled = spelling(module, &length);
+    OwnedBuffer primary;
+    for (size_t i = 0; i < length && spelled[i] != ':'; i++)
+        common::buffer_append(primary.get(), spelled + i, 1);
+    common::buffer_append(primary.get(), "", 1);
+    storage.module_units.name(storage.module_units.current(),
+                              name_of(primary.data()), next_declaration());
+}
+
+ImportedUnit::ImportedUnit(Context &context, ModuleUnitNumber unit,
+                           TokenIndex first, TokenIndex end)
+    : context(context), importer(context.storage.module_units.current()),
+      end(end), importer_attaches(context.attached),
+      c_language(context.c_language, false),
+      cxx_language(context.cxx_language, false),
+      linkage_direct(context.linkage_direct, false),
+      module_initializer(context.module_initializer, false),
+      attached(context.attached, false), exporting(context.exporting, false),
+      unit_part(context.unit_part, ModuleUnitPart::Global),
+      named_module(context.named_module, none_value),
+      current(context.current, context.global),
+      analysed(context.analysed_declaration)
+{
+    context.enter_module_unit(unit);
+    context.enter_module_text(first);
+}
+
+ImportedUnit::~ImportedUnit()
+{
+    context.enter_module_unit(importer);
+    context.storage.module_units.enter_text(end.index(), importer,
+                                            importer_attaches);
+}
+
+InstantiationUnit::InstantiationUnit(Context &context, Location pattern)
+    : context(context), from(context.storage.module_units.current()),
+      attached(context.attached), exporting(context.exporting, false),
+      filters(context.storage.module_units.filters,
+              context.storage.module_units.several)
+{
+    if (!context.several_module_units())
+        return;
+    context.instantiation_units.append(from);
+    ModuleUnits::Text written =
+        context.module_units().text_at(Context::number(pattern));
+    context.enter_module_unit(written.unit);
+    context.attached = written.attached;
+}
+
+InstantiationUnit::~InstantiationUnit()
+{
+    if (!context.several_module_units())
+        return;
+    context.instantiation_units.resize(context.instantiation_units.size() - 1);
+    context.enter_module_unit(from);
+}
+
+bool Context::sees_from_context(Declaration declared) const
+{
+    const ModuleUnits &units = storage.module_units;
+    if (!units.filters || storage.seen_from(units.current(), declared.index()))
+        return true;
+    for (ModuleUnitNumber unit : instantiation_units)
+        if (storage.seen_from(unit, declared.index()))
+            return true;
+    return false;
+}
+
+void Context::enter_module_unit(ModuleUnitNumber unit)
+{
+    storage.module_units.enter(unit, next_declaration());
+}
+
+void Context::share_with_unit(DeclarationIndex from, DeclarationIndex to)
+{
+    ModuleUnits &units = storage.module_units;
+    for (DeclarationIndex d = from; d.precedes(to);
+         d = storage.declarations.following(d))
+        if (Declaration(storage, d).scope().kind() == ScopeKind::Namespace &&
+            !storage.declarations[d].attached)
+            units.share(d, units.current(), exporting);
+}
+
+void Context::share_global(DeclarationIndex declared)
+{
+    const Storage::DeclarationRecord &known = storage.declarations[declared];
+    if (!known.attached && !known.internal)
+        storage.module_units.share(declared, storage.module_units.current(),
+                                   exporting);
+}
+
+/* [basic.link]/8: what the global module's declarations of a name in the
+   current scope declare, in whichever units, is what a new one there may
+   declare again */
+void Context::share_name(Name name)
+{
+    for (auto d = storage.names_first(current.index(), name); d;
+         d = storage.declarations[*d].same_name)
+        share_global(*d);
+    for (auto d = storage.scopes[current.index()].hidden_types; d;
+         d = storage.declarations[*d].same_name)
+        if (storage.declarations[*d].name == name)
+            share_global(*d);
+}
+
+void Context::share_with_friend(Scope region, Name name)
+{
+    ModuleUnits &units = storage.module_units;
+    if (!units.several || region.kind() != ScopeKind::Namespace)
+        return;
+    Restore<Scope> in(current, region);
+    share_name(name);
+    if (!attached)
+        return;
+    auto module = units.module_of(units.current());
+    for (auto d = storage.names_first(region.index(), name); d;
+         d = storage.declarations[*d].same_name) {
+        const Storage::DeclarationRecord &known = storage.declarations[*d];
+        if (known.attached && !known.internal && module &&
+            units.module_of(units.unit_of(*d)) == module)
+            units.share(*d, units.current(), false);
+    }
+}
+
+bool Context::is_other_units(Declaration entity) const
+{
+    const ModuleUnits &units = storage.module_units;
+    if (!units.several)
+        return false;
+    /* (a definition apart from the first declaration may be another unit's) */
+    Optional<Location> defined;
+    if (auto f = entity.as_function(); f && f->body())
+        defined = f->body()->where();
+    else if (auto v = entity.as_variable(); v && v->is_defined())
+        defined = v->definition_where();
+    Declaration named = entity;
+    for (;;) {
+        Explicitly how = Explicitly::No;
+        if (auto f = named.as_function())
+            how = f->explicitly();
+        else if (auto v = named.as_variable())
+            how = v->explicitly();
+        else if (auto c = named.as_class())
+            how = c->explicitly();
+        if (how == Explicitly::Instantiated || how == Explicitly::Specialized)
+            return !units.is_shared(named.index(), own_module_unit);
+        Optional<Scope> around = named.scope();
+        while (around && around->kind() != ScopeKind::Namespace &&
+               !around->owner())
+            around = around->enclosing();
+        if (!around || around->kind() == ScopeKind::Namespace)
+            break;
+        named = *around->owner();
+    }
+    if (defined && units.text_at(number(*defined)).unit == own_module_unit)
+        return false;
+    return units.unit_of(named.index()) != own_module_unit &&
+           !units.is_shared(named.index(), own_module_unit);
 }
 
 DeclarationIndex Context::declared_after(UsingDirectiveIndex directive) const
@@ -1580,12 +1800,16 @@ LookupResult Context::found_together(CheckedSpan<const Declaration> found)
 
 Declaration Context::declare_using(Location at, Declaration target, Name name)
 {
+    export_around(current);
+    bool namespace_member = current.kind() == ScopeKind::Namespace;
     DeclarationIndex made = storage.declarations.append(
         {.name = name,
          .where = at,
          .defined = true,
          .internal = false,
          .c_language = false,
+         .attached = attached && namespace_member,
+         .exported = exporting && namespace_member,
          .detail = DeclarationDetail::using_target(target.index()),
          .scope = current.index(),
          .next = none_value,
@@ -1994,6 +2218,9 @@ Class Context::declare_hidden_class(Scope target, Location at, Name name,
 void Context::reveal(Declaration hidden)
 {
     DeclarationIndex made = hidden.index();
+    /* (befriended in one unit, declared in another: it is that one's too) */
+    if (storage.module_units.several)
+        share_global(made);
     if (storage.watch)
         (*storage.watch).revealed(made.hashed());
     Storage::DeclarationRecord &record = storage.declarations[made];
@@ -3502,6 +3729,10 @@ void Context::define_class(Class defined)
 {
     substituted_types.found_otherwise();
     storage.declarations[defined.index()].defined = true;
+    /* (declared in another, its definition is this unit's) */
+    if (storage.module_units.several)
+        storage.module_units.share(defined.index(),
+                                   storage.module_units.current(), exporting);
     get_record(defined).empty = holds_nothing(defined);
     /* (a member refused: no layout, so nothing reads a wrong one) */
     if (!get_record(defined).member_refused) {
@@ -4016,6 +4247,10 @@ bool Context::name_refused(SyntaxElement d, Lost lost)
 {
     if (!d)
         return false;
+    if (d.is_identifier() && lost.redeclares) {
+        share_name(name(d));
+        return true;
+    }
     if (d.is_identifier()) {
         bool ill_formed = lost.why == Failure::Diagnosed;
         uint32_t origin = last_refusal();
@@ -4079,7 +4314,13 @@ void Context::names_refused(SyntaxElement e, Lost lost)
         MemberSimpleDeclaration::accepts(e.kind())) {
         /* (its declarators are its other children, one of any kind or a
            list; a structured binding's identifiers) */
+        SyntaxElement specifiers;
+        if (SimpleDeclaration::accepts(e.kind()))
+            specifiers = SimpleDeclaration(e).decl_specifier_seq();
         for (SyntaxElement child : e.elements()) {
+            /* (a type's name alone is a specifier that is used) */
+            if (lost.redeclares && child.is_token() && child == specifiers)
+                continue;
             if (!child.is_token() && DeclSpecifierSeq::accepts(child.kind())) {
                 names_refused(child, lost);
             } else if (!child.is_token() &&
@@ -4100,9 +4341,11 @@ void Context::names_refused(SyntaxElement e, Lost lost)
         name_refused(syntax::function_declarator(d), lost);
         return;
     }
+    /* (an ill-formed one of these is refused as any other) */
+    Lost introduced{.redeclares = lost.redeclares};
     if (AliasDeclaration::accepts(e.kind())) {
         if (lost.why != Failure::Diagnosed)
-            name_refused(AliasDeclaration(e).identifier());
+            name_refused(AliasDeclaration(e).identifier(), introduced);
         return;
     }
     if (ClassSpecifier::accepts(e.kind())) {
@@ -4110,47 +4353,47 @@ void Context::names_refused(SyntaxElement e, Lost lost)
            class-virt-specifier) */
         auto head = ClassSpecifier(e).class_head();
         if (!head.class_head_name())
-            name_refused(head.identifier());
+            name_refused(head.identifier(), introduced);
         return;
     }
     if (ElaboratedClassSpecifier::accepts(e.kind())) {
-        name_refused(ElaboratedClassSpecifier(e).identifier());
+        name_refused(ElaboratedClassSpecifier(e).identifier(), introduced);
         return;
     }
     if (EnumSpecifier::accepts(e.kind())) {
         EnumSpecifier written(e);
         if (EnumHead head = written.enum_head())
-            name_refused(head.identifier());
+            name_refused(head.identifier(), introduced);
         else
-            name_refused(written.identifier());
+            name_refused(written.identifier(), introduced);
         ScratchFrame<SyntaxElement> definitions(scratch);
         syntax::enumerator_definitions(written, &definitions);
         for (SyntaxElement definition : definitions) {
             /* (an enumerator-definition's identifier is among its
                children; its value is an initializer of it) */
             if (definition.is_token()) {
-                name_refused(definition);
+                name_refused(definition, introduced);
                 continue;
             }
-            name_refused(*definition.elements().begin());
+            name_refused(*definition.elements().begin(), introduced);
         }
         return;
     }
     if (OpaqueEnumDeclaration::accepts(e.kind())) {
-        name_refused(OpaqueEnumDeclaration(e).identifier());
+        name_refused(OpaqueEnumDeclaration(e).identifier(), introduced);
         return;
     }
     if (ConceptDefinition::accepts(e.kind())) {
-        name_refused(syntax::concept_name(ConceptDefinition(e)));
+        name_refused(syntax::concept_name(ConceptDefinition(e)), introduced);
         return;
     }
     if (NamedNamespaceDefinition::accepts(e.kind())) {
-        name_refused(NamedNamespaceDefinition(e).identifier());
+        name_refused(NamedNamespaceDefinition(e).identifier(), introduced);
         return;
     }
     if (NamespaceAliasDefinition::accepts(e.kind())) {
         /* (the alias, before the namespace it names) */
-        name_refused(e);
+        name_refused(e, introduced);
         return;
     }
     if (UsingDeclaration::accepts(e.kind())) {
@@ -4161,7 +4404,7 @@ void Context::names_refused(SyntaxElement e, Lost lost)
             SyntaxElement last;
             for (SyntaxElement child : one.written.elements())
                 last = child;
-            name_refused(last);
+            name_refused(last, introduced);
         }
         return;
     }
@@ -4240,3 +4483,5 @@ bool Context::destroyed_by_callee(Type type) const
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

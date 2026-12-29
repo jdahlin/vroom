@@ -6,26 +6,6 @@
  */
 #pragma once
 
-#include <string_view>
-
-#include <stddef.h>
-#include <stdint.h>
-#include <string.h>
-
-#include <array>
-
-#include "frontend/c/os-log.h"
-#include "diagnostic-text.h"
-#include "../model/expression.h"
-#include "common/constant-arithmetic.h"
-#include "../model/constant-value.h"
-#include "big-integer.h"
-#include "common/int128.h"
-#include "../model/name.h"
-#include "../model/type.h"
-#include "frontend/cplusplus/syntax.h"
-#include "../syntax/syntax.h"
-
 namespace cplusplus::sema2
 {
 
@@ -77,6 +57,11 @@ class SourceReader
   public:
     explicit SourceReader(TokenStream &tokens) : tokens(tokens)
     {
+    }
+    /* [module.import]: the module units whose tokens are among the unit's */
+    const ModuleImports &module_imports() const
+    {
+        return tokens.modules;
     }
     /* where the syntax was written (a node: its first token) */
     /* clang's extension `id` is an error at `at`: no -W option, pragma or
@@ -214,6 +199,9 @@ class SourceReader
     /* the file, line and column of a place */
     SourcePosition position(Location at) const;
     SourcePosition position(SourceLocation at) const;
+    /* ... whose file's name the program has (__builtin_FILE()) */
+    SourcePosition named_position(Location at) const;
+    SourcePosition named_position(SourceLocation at) const;
     /* where the #include of the place's file is (0: it was not included) */
     SourceLocation source_location(Location at) const;
     /* [basic.pre]/4: the name an identifier is a use of */

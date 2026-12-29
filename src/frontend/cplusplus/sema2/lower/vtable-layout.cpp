@@ -2,10 +2,18 @@
  * vtable-layout.cpp: the components of virtual tables and VTTs
  * (vtable-layout.h).
  */
-#include "vtable-layout.h"
+module;
 
-#include <algorithm>
 #include <ranges>
+#include <stdint.h>
+#include "common/fail.h"
+
+module cplusplus;
+
+import :internal;
+import :lower;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -549,3 +557,5 @@ Optional<uint32_t> VttLayout::secondary_pointer(Class base,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

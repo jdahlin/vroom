@@ -14,7 +14,15 @@
  * constant-expression, if supplied, shall be a contextually converted
  * constant expression of type bool": a semantic rule.
  */
-#include "../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -37,3 +45,5 @@ NodeIndex Parser::explicit_specifier()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

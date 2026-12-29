@@ -5,13 +5,23 @@
  * context/source.cpp's binary_value, their warnings initialization.cpp's
  * check_full_expression).
  */
-#include "expressions.h"
-#include "../overload/overloaded-address.h"
-#include "../template/templates.h"
-#include "../../context/expression-nodes.h"
-#include "../conversion/standard-conversions.h"
-#include "../initialization/initialization.h"
-#include "../conversion/composite-types.h"
+module;
+
+#include <array>
+#include <stdint.h>
+#include "common/fail.h"
+
+module cplusplus;
+
+import :internal;
+import :rules_expression;
+import :rules_overload;
+import :rules_template;
+import :context;
+import :rules_conversion;
+import :rules_initialization;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -575,3 +585,5 @@ Failed ExpressionRules::invalid_operands(Location op, Expression left,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

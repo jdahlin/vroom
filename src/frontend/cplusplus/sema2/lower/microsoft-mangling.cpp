@@ -4,11 +4,21 @@
  * their types are in microsoft-types.cpp, template arguments in
  * microsoft-arguments.cpp.
  */
-#include "microsoft-mangling.h"
-#include "linkage.h"
+module;
 
-#include "common/digest.h"
-#include "frontend/cplusplus/print.h"
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include <string_view>
+#include "common/fail.h"
+
+module cplusplus;
+
+import :internal;
+import :lower;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -1052,3 +1062,5 @@ void MicrosoftMangler::variable_encoding(Variable variable)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

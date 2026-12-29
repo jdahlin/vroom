@@ -259,6 +259,9 @@ jobs:
   windows:
     if: ${{ !inputs.only || inputs.only == 'all' || inputs.only == 'tests' }}
     uses: ./.github/workflows/windows.yml
+  windows-arm64:
+    needs: [msvc, windows]
+    uses: ./.github/workflows/windows-arm64.yml
   musl:
     if: ${{ !inputs.only || inputs.only == 'all' || inputs.only == 'tests' }}
     strategy:

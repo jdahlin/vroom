@@ -24,7 +24,15 @@
  * (atomic_class_value_type).  Other atomic types, ++ and --, are not
  * analysed yet.
  */
-#include "../../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -48,3 +56,5 @@ NodeIndex Parser::clang_atomic_type_specifier()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

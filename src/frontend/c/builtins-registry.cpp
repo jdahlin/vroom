@@ -1,29 +1,33 @@
 /* vcc front end: the builtin table (name, id, signature), its name directory and the library-signature decoder. A new builtin's other facts: its id in frontend/c/builtin-ids.h, its typing in builtins-call.cpp or builtins-atomic.cpp, its folding in builtins-fold.cpp, and its code in codegen/walk/expression.cpp */
-#include <atomic>
+module;
+
 #include <array>
+#include <atomic>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
 #include "common/fail.h"
-#include "common/startup.h"
-#include "cc-internal.h"
-#include "frontend/c/builtin-stubs.h"
-#include "frontend/c/target-builtins.h"
-#include "frontend/integer-builtins.h"
-#include "frontend/stdc-builtins.h"
-#include "frontend/wasm-builtins.h"
-#include "frontend/x86-instructions.h"
-#include "frontend/x86-stencil-names.h"
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
 
 /* "too few/many arguments", as clang: the caret after the arguments, the callee's name underlined */
-CC_PRIVATE void builtin_arity_check(cc::Context *c, uint32_t loc, unsigned want,
-                                    const cc::IdList *args)
+void builtin_arity_check(cc::Context *c, uint32_t loc, unsigned want,
+                         const cc::IdList *args)
 {
     diag::Span r = {.b = loc, .e = pp::token_end_find(c->p, loc)};
     unsigned have = args->size();
 
     if (have &&
-        AST_NODE_IS_ERROR(
+        cc::node_is_error(
+            c,
             args->data()
                 [have -
                  1])) /* the ')' was missing (cc_builtin_arguments_parse): said */
@@ -35,7 +39,7 @@ CC_PRIVATE void builtin_arity_check(cc::Context *c, uint32_t loc, unsigned want,
     } else {
         selected = "many";
     }
-    cc::report(c, "error", c->prevloc, &r, 1, nullptr, 0,
+    cc::report(c, "error", c->previous.loc, &r, 1, nullptr, 0,
                "too %s arguments to function call, expected %u, have %u",
                selected, want, have);
 }
@@ -1541,9 +1545,9 @@ static constexpr uint32_t builtin_stdc_count()
    table, in their rows' order, after the target builtins
    (frontend/c/target-builtins.h) and the instructions
    (frontend/x86-instructions.h) */
-constexpr uint32_t stencil_first =
+static constexpr uint32_t stencil_first =
     cc::target_builtins.size() + frontend::x86_instructions.size();
-constexpr uint32_t stencil_count = frontend::x86_stencil_names.size();
+static constexpr uint32_t stencil_count = frontend::x86_stencil_names.size();
 
 using BuiltinTable = std::array<
     cc::Builtin,
@@ -1605,7 +1609,7 @@ static constexpr BuiltinTable builtin_table_make()
 static constexpr BuiltinTable builtin_table = builtin_table_make();
 
 /* name of a library builtin (sym val of an AST_SYMBOL_BUILTIN) */
-CC_PRIVATE const cc::Builtin *builtin_table_get()
+const cc::Builtin *builtin_table_get()
 {
     return cc::builtin_table.data();
 }
@@ -1678,7 +1682,7 @@ const char *builtin_library_signature(const char *name, int *clang_enc)
     return cc::library_builtin_signature(b.data());
 }
 
-CC_PRIVATE cc::AstQualifiedType builtin_signature_type(cc::Context *c, char ch)
+cc::AstQualifiedType builtin_signature_type(cc::Context *c, char ch)
 {
     switch (ch) {
     case 'v':
@@ -1746,19 +1750,19 @@ CC_PRIVATE cc::AstQualifiedType builtin_signature_type(cc::Context *c, char ch)
         return cc::type_pointer(c, cc::type_basic(cc::AstTypeVoid));
     case 'P':
         return cc::type_pointer(
-            c, AST_QUALIFIED_TYPE(cc::AstTypeVoid, cc::AstQualifierConst));
+            c, cc::ast_qualified_type(cc::AstTypeVoid, cc::AstQualifierConst));
     case 'R':
         return cc::type_pointer(c, cc::type_basic(cc::AstTypeUnsignedLongLong));
     case 's':
         return cc::type_pointer(c, cc::type_basic(cc::AstTypeChar));
     case 'S':
         return cc::type_pointer(
-            c, AST_QUALIFIED_TYPE(cc::AstTypeChar, cc::AstQualifierConst));
+            c, cc::ast_qualified_type(cc::AstTypeChar, cc::AstQualifierConst));
     case 'M': /* x86-64: __builtin_ms_va_list, a char * (as Darwin's va_list: the emitter takes the operand's address) */
         return cc::type_pointer(c, cc::type_basic(cc::AstTypeChar));
     case 'V': /* a parameter: x86-64's array type is adjusted to the element pointer */
-        return AST_TYPE_KIND(c, c->t_valist) == cc::AstTypeArray
-                   ? cc::type_pointer(c, AST_TYPE(c, c->t_valist)->base)
+        return cc::type_kind(c, c->t_valist) == cc::AstTypeArray
+                   ? cc::type_pointer(c, cc::type_at(c, c->t_valist)->base)
                    : c->t_valist;
     default:
         VBUG("unhandled va_list kind in a builtin signature");
@@ -1768,8 +1772,7 @@ CC_PRIVATE cc::AstQualifiedType builtin_signature_type(cc::Context *c, char ch)
 /* the next type of a signature: a letter; a vector of 8, 16, 32 or 64 bytes
    as '3', '4', '5' or '6' and its element's letter; '*' or '^' (a pointer to
    const) before the pointed-to type */
-CC_PRIVATE cc::AstQualifiedType builtin_signature_next(cc::Context *c,
-                                                       const char **s)
+cc::AstQualifiedType builtin_signature_next(cc::Context *c, const char **s)
 {
     char ch = *(*s)++;
 
@@ -1786,8 +1789,8 @@ CC_PRIVATE cc::AstQualifiedType builtin_signature_next(cc::Context *c,
 }
 
 /* the function type of a signature in vcc's letters (sigtype) */
-CC_PRIVATE cc::AstQualifiedType builtin_signature_function_type(cc::Context *c,
-                                                                const char *sig)
+cc::AstQualifiedType builtin_signature_function_type(cc::Context *c,
+                                                     const char *sig)
 {
     std::array<cc::AstQualifiedType, 18> par;
     uint32_t n = 0;
@@ -1805,8 +1808,7 @@ CC_PRIVATE cc::AstQualifiedType builtin_signature_function_type(cc::Context *c,
     return cc::type_function(c, result, par.data(), n, fl);
 }
 
-CC_PRIVATE cc::AstQualifiedType builtin_type(cc::Context *c,
-                                             const cc::Builtin *b)
+cc::AstQualifiedType builtin_type(cc::Context *c, const cc::Builtin *b)
 {
     return cc::builtin_signature_function_type(c, b->sig);
 }
@@ -1830,12 +1832,12 @@ static const cc::Builtin *builtin_stencil_first()
     return cc::builtin_table.data() + cc::stencil_first;
 }
 
-CC_PRIVATE uint32_t builtin_stencil_row(const cc::Builtin *b)
+uint32_t builtin_stencil_row(const cc::Builtin *b)
 {
     return static_cast<uint32_t>(b - cc::builtin_stencil_first());
 }
 
-CC_PRIVATE const cc::Builtin *builtin_stencil_named(const char *name)
+const cc::Builtin *builtin_stencil_named(const char *name)
 {
     for (const cc::Builtin *b = cc::builtin_stencil_first();
          b->id == cc::CcBuiltinX86Stencil; b++)
@@ -1872,7 +1874,7 @@ static void builtin_hook_register()
     pp::builtin_known = cc::builtin_is_known;
 }
 
-CC_PRIVATE void builtin_table_init()
+void builtin_table_init()
 {
     static bool done;
 
@@ -1937,7 +1939,7 @@ static const cc::Builtin *builtin_stencil_search(uint32_t id)
     return nullptr;
 }
 
-CC_PRIVATE const cc::Builtin *builtin_lookup(uint32_t id)
+const cc::Builtin *builtin_lookup(uint32_t id)
 {
     uint32_t *pg = cc::builtin_directory[id >> CC_DIRECTORY_BITS];
     uint32_t i = 0;
@@ -1953,17 +1955,15 @@ CC_PRIVATE const cc::Builtin *builtin_lookup(uint32_t id)
 }
 
 /* Search only when a call failed the normal builtin and library lookup. */
-CC_PRIVATE bool builtin_stub_known(cc::Context *c, uint32_t id)
+bool builtin_stub_known(cc::Context *c, uint32_t id)
 {
     static constexpr char prefix[] = "__builtin_";
     const char *name = cc::identifier_string(id);
     auto length = static_cast<size_t>(cc::identifier_length(id));
     size_t skip = sizeof prefix - 1;
-    unsigned target =
-        CC_X86_64(c) ? 2u
-        : (c->o->target == pp::PpLinuxAarch64 || c->o->target == pp::PpDarwin)
-            ? 1u
-            : 0u;
+    unsigned target = cc::target_is_x86_64(c)             ? 2u
+                      : pp::target_is_arm64(c->o->target) ? 1u
+                                                          : 0u;
     if (!target || length <= skip || memcmp(name, prefix, skip))
         return false;
     name += skip;
@@ -2000,3 +2000,5 @@ bool cc_is_signed(cc::Unit *unit, cc::AstQualifiedType t)
 }
 
 } // namespace cc
+
+} // extern "C++"

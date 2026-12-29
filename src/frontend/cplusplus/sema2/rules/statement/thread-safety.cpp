@@ -8,9 +8,25 @@
  * is no such path, a function with a goto, a constructor and a destructor
  * are not analysed, the last two as in clang.
  */
-#include "thread-safety.h"
-#include "../../syntax/syntax.h"
-#include "../expression/expressions.h"
+module;
+
+#include <algorithm>
+#include <array>
+#include <string_view>
+#include <utility>
+#include <stdint.h>
+#include <stddef.h>
+#include <string.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_statement;
+import :syntax;
+import :rules_expression;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -1357,3 +1373,4 @@ void ThreadSafetyRules::body(Function f)
 }
 
 } // namespace cplusplus::sema2
+} // extern "C++"

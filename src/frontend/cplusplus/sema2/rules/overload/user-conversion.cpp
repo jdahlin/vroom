@@ -3,18 +3,22 @@
  * user-conversion.h.  Ported from sema/overload/user-defined-conversion.cpp
  * and sema/class/conversion-function.cpp.
  */
-#include "user-conversion.h"
-#include "enable-if.h"
-#include "../../context/expression-nodes.h"
-#include "../class/access.h"
-#include "../declaration/declarations.h"
-#include "../expression/constant-expression.h"
-#include "../expression/lambda.h"
-#include "../initialization/initialization.h"
-#include "../template/templates.h"
-#include "best-choice.h"
-#include "overload-resolution.h"
-#include "../declaration/placeholder-deduction.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_overload;
+import :context;
+import :rules_class;
+import :rules_declaration;
+import :rules_expression;
+import :rules_initialization;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -450,3 +454,5 @@ UserConversionRules::to_integral(Expression a)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

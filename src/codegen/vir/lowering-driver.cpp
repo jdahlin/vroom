@@ -1,23 +1,34 @@
-/* The lowering driver (lowering-driver.h): the block loop, the allocator's edits, the edge blocks and the layout, for both targets. */
+/* The lowering driver (builder.cppm): the block loop, the allocator's edits, the edge blocks and the layout, for both targets. */
+module;
+
 #include <algorithm>
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
 #include <utility>
-#include "lowering-driver.h"
-#include "common/span.h"
+
+module codegen;
+
+import :internal;
+import :builder;
+
+extern "C++" {
+
 namespace codegen
 {
 
 /* callee k (a symbol's address) returns twice */
-VPRIV bool virbuild_call_returns_twice(CodegenContext *e,
-                                       const vir::Insn *callee)
+bool virbuild_call_returns_twice(CodegenContext *e, const vir::Insn *callee)
 {
     cc::Unit *c = e->compile_context;
     uint32_t s = 0;
 
     if (callee->op != vir::Op::Symaddr ||
-        CODEGEN_REFERENCE_KIND(callee->a) != CodegenReferenceSymbol)
+        reference_kind(callee->a) != CodegenReferenceSymbol)
         return false;
-    s = codegen_symbol_canonical(c, CODEGEN_REFERENCE_INDEX(callee->a));
+    s = codegen_symbol_canonical(c, reference_index(callee->a));
     return (codegen_symbol_attributes(c, s)->flags &
             CcAttributeFlagTailReturnsTwice) ||
            codegen_name_returns_twice(SymbolInfo::of(c, s, false).name_id);
@@ -119,14 +130,14 @@ void virbuild_skipped_mark(const VirbuildLowering *d, uint32_t i)
 }
 } // namespace
 
-VPRIV void virbuild_lower_edge_block(const VirbuildLowering *d, uint32_t label,
-                                     uint32_t g)
+void virbuild_lower_edge_block(const VirbuildLowering *d, uint32_t label,
+                               uint32_t g)
 {
     d->target->label(d->ctx, label);
     d->target->edge_moves(d->ctx, g);
 }
 
-VPRIV void virbuild_lower_block(const VirbuildLowering *d, uint32_t b)
+void virbuild_lower_block(const VirbuildLowering *d, uint32_t b)
 {
     const VirbuildLoweringTarget *t = d->target;
     void *ctx = d->ctx;
@@ -168,7 +179,7 @@ VPRIV void virbuild_lower_block(const VirbuildLowering *d, uint32_t b)
             uint8_t r = o->operand_registers[pos++];
             uint32_t v = k->first + q;
 
-            if (o->slot[v] != VIR_BLOCK_NONE && o->spill_defined[v] &&
+            if (o->slot[v] != vir::BLOCK_NONE && o->spill_defined[v] &&
                 r != vir::VirRegisterNone)
                 t->result_spill(ctx, r, o->slot[v]);
         }
@@ -219,7 +230,8 @@ VPRIV void virbuild_lower_block(const VirbuildLowering *d, uint32_t b)
                 if (f->insns[*p].type == vir::Type::Multi)
                     continue;
                 if (n == d->max_operands)
-                    t->fail(ctx, VIRBUILD_FAILURE(too_many_operands));
+                    t->fail(ctx,
+                            virbuild_failure(VirbuildFailureTooManyOperands));
                 d->operand_value[n] = *p;
                 d->operand_reg[n++] = o->operand_registers[pos++];
             }
@@ -245,7 +257,7 @@ VPRIV void virbuild_lower_block(const VirbuildLowering *d, uint32_t b)
             virbuild_point_pending_mark(d);
         }
         /* (an invoke ends its block: its lowering stores the result, before the jump) */
-        if (res != vir::VirRegisterNone && o->slot[i] != VIR_BLOCK_NONE &&
+        if (res != vir::VirRegisterNone && o->slot[i] != vir::BLOCK_NONE &&
             o->spill_defined[i] && x.op != vir::Op::Invoke)
             t->result_spill(ctx, res, o->slot[i]);
         if (!parameter && i + 1 < last)
@@ -264,7 +276,7 @@ static bool virbuild_block_tops_loop(const VirbuildLowering *d, uint32_t b)
     const vir::Function *f = d->f;
     const vir::Block *k = &f->blocks[b];
 
-    if (d->lp->inner[b] == VIR_BLOCK_NONE)
+    if (d->lp->inner[b] == vir::BLOCK_NONE)
         return false;
     for (uint32_t i = 0; i < k->predecessor_count; i++)
         if (d->position[f->extra[k->predecessor_first + i]] >= d->position[b])
@@ -281,13 +293,12 @@ static bool virbuild_block_only_returns(const vir::Function *f,
            f->insns[k.first + k.insn_count - 1].op == vir::Op::Ret;
 }
 
-VPRIV uint32_t virbuild_save_point_order(const VirbuildLowering *d,
-                                         uint32_t save)
+uint32_t virbuild_save_point_order(const VirbuildLowering *d, uint32_t save)
 {
     vir::Function *f = d->f;
     uint32_t n = f->block_count, before = 0, behind = 0;
 
-    if (save == VIR_BLOCK_NONE)
+    if (save == vir::BLOCK_NONE)
         return save;
     for (auto b : common::vspan(d->order, n))
         if (vir::block_dominates(f, save, b))
@@ -300,7 +311,7 @@ VPRIV uint32_t virbuild_save_point_order(const VirbuildLowering *d,
         d->position[d->order[p]] = p;
     /* (never the case in dominator order; the order stays) */
     if (d->chase[save] != save || d->order[before] != save)
-        return VIR_BLOCK_NONE;
+        return vir::BLOCK_NONE;
     for (uint32_t p = before; p < n; p++) {
         const vir::Block &k = f->blocks[d->order[p]];
         vir::Insn t = f->insns[k.first + k.insn_count - 1];
@@ -310,12 +321,12 @@ VPRIV uint32_t virbuild_save_point_order(const VirbuildLowering *d,
         while ((x = vir::operand_iterator_next(&it)))
             if (!vir::block_dominates(f, save, d->chase[*x]) &&
                 !virbuild_block_only_returns(f, f->blocks[d->chase[*x]]))
-                return VIR_BLOCK_NONE;
+                return vir::BLOCK_NONE;
     }
     return save;
 }
 
-VPRIV void virbuild_lower_body(const VirbuildLowering *d)
+void virbuild_lower_body(const VirbuildLowering *d)
 {
     const VirbuildLoweringTarget *t = d->target;
     vir::Function *f = d->f;
@@ -484,8 +495,8 @@ static const char *virbuild_tail_call_scan(CodegenContext *e,
     return nullptr;
 }
 
-VPRIV const char *virbuild_tail_call_reason(CodegenContext *e,
-                                            const vir::Function *f, uint8_t *d)
+const char *virbuild_tail_call_reason(CodegenContext *e, const vir::Function *f,
+                                      uint8_t *d)
 {
     auto *points = static_cast<uint64_t *>(
         calloc(static_cast<size_t>(f->insn_count) + 1, sizeof(uint64_t)));
@@ -513,7 +524,7 @@ static uint32_t virbuild_pass_through_skip(const vir::Function *f, bool ret32,
               (ret32 &&
                ((x->op == vir::Op::Trunc && x->type == vir::Type::I32) ||
                 (x->op == vir::Op::Ext &&
-                 VIR_INSN_FLAG_WIDTH_LOG2(x->flags) == 2)))))
+                 vir::insn_width_log2(x->flags) == 2)))))
             break;
         *res = j;
     }
@@ -532,7 +543,7 @@ static uint32_t virbuild_pass_through_value(const vir::Function *f, bool ret32,
               (ret32 &&
                ((x->op == vir::Op::Trunc && x->type == vir::Type::I32) ||
                 (x->op == vir::Op::Ext &&
-                 VIR_INSN_FLAG_WIDTH_LOG2(x->flags) == 2)))))
+                 vir::insn_width_log2(x->flags) == 2)))))
             return v;
         v = x->a;
     }
@@ -598,9 +609,8 @@ static bool virbuild_call_results_returned(const vir::Function *f, uint32_t b,
 
 /* the call at i, in b, is a sibling call: what the ret after it returns is its result (or
  * nothing), also through brs to blocks of only what passes the result on */
-VPRIV bool virbuild_call_is_sibling(CodegenContext *e, const vir::Function *f,
-                                    bool ret32, bool tail, uint32_t b,
-                                    uint32_t i)
+bool virbuild_call_is_sibling(CodegenContext *e, const vir::Function *f,
+                              bool ret32, bool tail, uint32_t b, uint32_t i)
 {
     const vir::Block *k = &f->blocks[b];
     const vir::Insn *r = nullptr, *t = &f->insns[f->insns[i].a];
@@ -609,16 +619,16 @@ VPRIV bool virbuild_call_is_sibling(CodegenContext *e, const vir::Function *f,
     if (f->insns[i].op ==
         vir::Op::Invoke) /* (its frame must stay for the landing pad) */
         return false;
-    if (!tail || (t->op == vir::Op::Symaddr &&
-                  CODEGEN_REFERENCE_KIND(t->a) == CodegenReferenceSymbol &&
-                  !em_tail_target_ok(e, codegen_symbol_canonical(
-                                            e->compile_context,
-                                            CODEGEN_REFERENCE_INDEX(t->a)))))
+    if (!tail ||
+        (t->op == vir::Op::Symaddr &&
+         reference_kind(t->a) == CodegenReferenceSymbol &&
+         !em_tail_target_ok(e, codegen_symbol_canonical(
+                                   e->compile_context, reference_index(t->a)))))
         return false;
     /* a result in memory: the callee writes where this call says, which a
        jump would not tell it (arm64's x8 is no argument register of a tail
        call; x86-64 would return that address, not this function's own) */
-    if (VIR_GROUP_KIND(f->extra[f->insns[i].b + 1]) == vir::VirGroupSret)
+    if (vir::group_kind(f->extra[f->insns[i].b + 1]) == vir::VirGroupSret)
         return false;
     if (f->insns[i].type == vir::Type::Multi)
         return virbuild_call_results_returned(f, b, i);
@@ -650,3 +660,5 @@ VPRIV bool virbuild_call_is_sibling(CodegenContext *e, const vir::Function *f,
                 virbuild_pass_through_value(f, ret32, res));
 }
 } // namespace codegen
+
+} // extern "C++"

@@ -6,8 +6,6 @@
  */
 #pragma once
 
-#include "../../context/context.h"
-
 namespace cplusplus::sema2
 {
 

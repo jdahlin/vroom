@@ -5,24 +5,27 @@
  * [lex.separate]/1: "The text of the program is kept in units called source
  * files in this document."
  */
-#include <stdio.h>
+module;
 
-#include "common/bytes.h"
-#include "frontend/pp/pp.h"
-#include "port/memory.h"
-#include "port/path.h"
-#include "port/fd.h"
-#include "../cplusplus-internal.h"
-#include "frontend/cplusplus/compile.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <utility>
 #include "simd-search.h"
-#include "frontend/cplusplus/print.h"
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
 
 /* the padding after the physical characters: lookahead never checks the end */
 /* OPTIMIZATION: 64, the widest load of simd-search.h (AVX-512) */
-constexpr uint32_t source_file_padding = 64;
+static constexpr uint32_t source_file_padding = 64;
 static_assert(SourceFile::no_characters.size() == source_file_padding);
 
 /* the characters (already followed by the padding) become the file's */
@@ -444,6 +447,12 @@ void SourceFiles::prefix_declared_in_scope(SourceLocation location) const
         pp::prefix_declared_in_scope(&*c_preprocessor, c_location(location));
 }
 
+void SourceFiles::prefix_path_read(SourceLocation location) const
+{
+    if (c_preprocessor)
+        pp::prefix_path_read(&*c_preprocessor, c_location(location));
+}
+
 Optional<const char *> SourceFiles::prefix_file(SourceLocation location) const
 {
     if (!c_preprocessor)
@@ -579,9 +588,8 @@ uint64_t SourceFiles::pragmas_hash() const
                uint64_t{layout_pragma.unknown} << 16 |
                uint64_t{layout_pragma.initializer_segment} << 17 |
                uint64_t{pack_pragma} << 24 | uint64_t{target_pragma} << 32);
-    hash = common::hash_combine(
-        hash, static_cast<uint64_t>(visibility_pragma.value) |
-                  static_cast<uint64_t>(floating_point_pragma) << 8);
+    hash = common::hash_combine(hash,
+                                static_cast<uint64_t>(floating_point_pragma));
     /* (each with its length: one's end is not another's beginning) */
     hash = common::hash_combine(hash, pack_stack.size());
     for (uint32_t i = 0; i < pack_stack.size(); i++)
@@ -593,14 +601,27 @@ uint64_t SourceFiles::pragmas_hash() const
     hash = common::hash_combine(hash, target_stack.size());
     for (uint32_t target : target_stack)
         hash = common::hash_combine(hash, target);
-    hash = common::hash_combine(hash, visibility_stack.size());
-    for (const VisibilityPragma &visibility : visibility_stack)
-        hash =
-            common::hash_combine(hash, static_cast<uint64_t>(visibility.value));
     hash = common::hash_combine(hash, floating_point_pragma_stack.size());
     for (FloatingRoundingMode mode : floating_point_pragma_stack)
         hash = common::hash_combine(hash, static_cast<uint64_t>(mode));
     return hash;
+}
+
+uint64_t SourceFiles::visibility_hash() const
+{
+    uint64_t hash =
+        common::hash_combine(visibility_stack.size(),
+                             static_cast<uint64_t>(visibility_pragma.value));
+    for (const VisibilityPragma &visibility : visibility_stack)
+        hash =
+            common::hash_combine(hash, static_cast<uint64_t>(visibility.value));
+    return hash;
+}
+
+void SourceFiles::prefix_diagnostics_read(SourceLocation location) const
+{
+    if (c_preprocessor)
+        pp::prefix_diagnostics_read(&*c_preprocessor, c_location(location));
 }
 
 bool SourceFiles::pragmas_in_effect() const
@@ -614,3 +635,5 @@ bool SourceFiles::pragmas_in_effect() const
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

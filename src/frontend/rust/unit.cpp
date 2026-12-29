@@ -2,19 +2,24 @@
  * unit.cpp: a crate's memory, source texts, interned names and diagnostics
  * (unit.h).
  */
-#include "macros.h"
-
-#include <errno.h>
-#include <stdio.h>
-#include <stdlib.h>
+module;
 
 #include <algorithm>
 #include <array>
+#include <errno.h>
+#include <stdarg.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <string_view>
 
-#include "frontend/pp/pp.h"
-#include "port/fd.h"
-#include "port/file.h"
-#include "port/path.h"
+module rust;
+
+import :internal;
+
+extern "C++" {
 
 namespace rust
 {
@@ -336,3 +341,5 @@ void Unit::unsupported(Location at, const char *what)
 }
 
 } // namespace rust
+
+} // extern "C++"

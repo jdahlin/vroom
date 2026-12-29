@@ -2,11 +2,22 @@
  * builtin.cpp: [impl.clang] the builtins clang evaluates in constant
  * expressions (evaluator.h).
  */
-#include "common/int128.h"
+module;
+
+#include <algorithm>
 #include <array>
 #include <bit>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
 #include "frontend/builtin-fold.h"
-#include "evaluator.h"
+
+module cplusplus;
+
+import :internal;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -862,3 +873,5 @@ Evaluated Evaluator::lock_free_query(Expression call, BuiltinId id)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

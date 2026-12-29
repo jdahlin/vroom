@@ -1,22 +1,27 @@
 /* vcc front end: __atomic_*, __c11_atomic_* and __sync_* calls; see builtin-table.c for where a builtin's other facts live */
-#include <algorithm>
-#include "common/keep-extremum.h"
+module;
 
-#include "common/indexed-table.h"
-#include "cc-internal.h"
-#include "common/span.h"
+#include <algorithm>
+#include <stdint.h>
+#include <string.h>
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
 
 /*
  * GNU __atomic_* calls.  Argument layout (P: pointer to the atomic object
- * of type AST_TYPE, size 1/2/4/8/16; M: memory order, converted to int):
- *   load_n(P, M) -> AST_TYPE            store_n(P, AST_TYPE, M)          exchange_n(P, AST_TYPE, M) -> AST_TYPE
- *   compare_exchange_n(P, AST_TYPE *expected, AST_TYPE desired, bool weak, M, M) -> bool
- *   load(P, AST_TYPE *ret, M)           store(P, AST_TYPE *val, M)       exchange(P, AST_TYPE *val, AST_TYPE *ret, M)
- *   compare_exchange(P, AST_TYPE *expected, AST_TYPE *desired, bool weak, M, M) -> bool
- *   fetch_op / op_fetch(P, AST_TYPE, M) -> AST_TYPE (integers; pointers: bytes, as GCC)
+ * of type T, size 1/2/4/8/16; M: memory order, converted to int):
+ *   load_n(P, M) -> T            store_n(P, T, M)          exchange_n(P, T, M) -> T
+ *   compare_exchange_n(P, T *expected, T desired, bool weak, M, M) -> bool
+ *   load(P, T *ret, M)           store(P, T *val, M)       exchange(P, T *val, T *ret, M)
+ *   compare_exchange(P, T *expected, T *desired, bool weak, M, M) -> bool
+ *   fetch_op / op_fetch(P, T, M) -> T (integers; pointers: bytes, as GCC)
  */
 /* the number of arguments the builtin's node has (the orders included) */
 static int atomic_arguments(int id)
@@ -44,7 +49,7 @@ static int atomic_arguments(int id)
 }
 
 /* whether b is one of the calls cc_builtin_atomic_build makes */
-CC_PRIVATE bool builtin_is_atomic(const cc::Builtin *b)
+bool builtin_is_atomic(const cc::Builtin *b)
 {
     int id = b->id;
     return (id >= cc::CcBuiltinAtomicLoadN &&
@@ -58,8 +63,7 @@ CC_PRIVATE bool builtin_is_atomic(const cc::Builtin *b)
 
 /* the arguments of a call of b as written, and what it returns: 0 void, 1
    bool, 2 the type pointed to by the first argument, 3 int, 4 unsigned */
-CC_PRIVATE void builtin_atomic_shape(const cc::Builtin *b, int *written,
-                                     int *result)
+void builtin_atomic_shape(const cc::Builtin *b, int *written, int *result)
 {
     int id = b->id;
     *written = atomic_arguments(id);
@@ -95,8 +99,8 @@ CC_PRIVATE void builtin_atomic_shape(const cc::Builtin *b, int *written,
     }
 }
 
-CC_PRIVATE uint32_t builtin_atomic_build(cc::Context *c, const cc::Builtin *b,
-                                         uint32_t loc)
+uint32_t builtin_atomic_build(cc::Context *c, const cc::Builtin *b,
+                              uint32_t loc)
 {
     cc::IdList args;
 
@@ -118,9 +122,8 @@ CC_PRIVATE uint32_t builtin_atomic_build(cc::Context *c, const cc::Builtin *b,
 
 /* the call of b with the arguments parsed (or built by another front end):
    their conversions and the node */
-CC_PRIVATE uint32_t builtin_atomic_apply(cc::Context *c, const cc::Builtin *b,
-                                         cc::IdList *argument_list,
-                                         uint32_t loc)
+uint32_t builtin_atomic_apply(cc::Context *c, const cc::Builtin *b,
+                              cc::IdList *argument_list, uint32_t loc)
 {
     int id = b->id, want = atomic_arguments(id);
     cc::IdList &args = *argument_list;
@@ -169,7 +172,7 @@ CC_PRIVATE uint32_t builtin_atomic_apply(cc::Context *c, const cc::Builtin *b,
         cc::builtin_arity_check(c, loc, static_cast<unsigned>(want), &args);
         return cc::node_integer_new(c, 0, cc::type_basic(cc::AstTypeInt), loc);
     }
-    pt = AST_NODE(args[0])->ty;
+    pt = cc::node_at(c, args[0])->ty;
     if (!cc::type_is_pointer(c, pt)) {
         diag::Span r = cc::node_range(c, args[0]);
 
@@ -192,7 +195,7 @@ CC_PRIVATE uint32_t builtin_atomic_apply(cc::Context *c, const cc::Builtin *b,
 
         args[0] = cc::conversion_apply(
             c, args[0], cc::type_pointer(c, (it | cc::AstQualifierVolatile)));
-        pt = AST_NODE(args[0])->ty;
+        pt = cc::node_at(c, args[0])->ty;
     }
     if (id == cc::CcBuiltinAtomicTestAndSet || id == cc::CcBuiltinAtomicClear) {
         /* (p, order) on the byte at p: __atomic_exchange_n(p, 1, o) != 0 / __atomic_store_n(p, 0, o) */
@@ -204,8 +207,8 @@ CC_PRIVATE uint32_t builtin_atomic_apply(cc::Context *c, const cc::Builtin *b,
         cc::id_list_append(
             &a, cc::cast_insert(
                     c, args[0],
-                    cc::type_pointer(c, (bt | (AST_QUALIFIED_TYPE_QUALIFIERS(
-                                                   AST_TYPE(c, pt)->base) &
+                    cc::type_pointer(c, (bt | (cc::ast_type_qualifiers(
+                                                   cc::type_at(c, pt)->base) &
                                                cc::AstQualifierVolatile))),
                     cc::AstCastNop));
         I128 selected_2 = 0;
@@ -224,11 +227,11 @@ CC_PRIVATE uint32_t builtin_atomic_apply(cc::Context *c, const cc::Builtin *b,
         r = cc::builtin_node_new(c, cc::CcBuiltinAtomicExchangeN, bt, loc, &a);
         return cc::conversion_apply(c, r, cc::type_basic(cc::AstTypeBool));
     }
-    t = AST_QUALIFIED_TYPE_UNQUALIFIED(AST_TYPE(c, pt)->base);
+    t = cc::ast_type_unqualified(cc::type_at(c, pt)->base);
     tp = cc::type_pointer(c, t);
-    if (!(AST_TYPE(c, t)->size == 1 || AST_TYPE(c, t)->size == 2 ||
-          AST_TYPE(c, t)->size == 4 || AST_TYPE(c, t)->size == 8 ||
-          AST_TYPE(c, t)->size == 16) &&
+    if (!(cc::type_at(c, t)->size == 1 || cc::type_at(c, t)->size == 2 ||
+          cc::type_at(c, t)->size == 4 || cc::type_at(c, t)->size == 8 ||
+          cc::type_at(c, t)->size == 16) &&
         !(((id >= cc::CcBuiltinAtomicLoad &&
             id <= cc::CcBuiltinAtomicCmpxchg) ||
            !strncmp(b->name, "__c11_atomic_", 13)) &&
@@ -293,7 +296,7 @@ CC_PRIVATE uint32_t builtin_atomic_apply(cc::Context *c, const cc::Builtin *b,
     case cc::CcBuiltinAtomicMaxFetch:
     case cc::CcBuiltinAtomicMinFetch:
         if (!cc::type_is_integer(c, t) ||
-            AST_TYPE_KIND(c, t) ==
+            cc::type_kind(c, t) ==
                 cc::AstTypeBool) /* floating max/min: not supported yet */
             cc::report_error(c, loc,
                              "address argument to atomic operation must be a "
@@ -323,7 +326,7 @@ CC_PRIVATE uint32_t builtin_atomic_apply(cc::Context *c, const cc::Builtin *b,
             /* clang: the C11 forms add a number of elements, as pointer
                arithmetic does; GNU's __atomic_* and __sync_* a number of
                bytes */
-            uint64_t size = cc::type_size(c, AST_TYPE(c, t)->base);
+            uint64_t size = cc::type_size(c, cc::type_at(c, t)->base);
             if (size > 1)
                 args[1] = cc::node_binary_new(
                     c, lex::LexTokenStar, c->t_ptrdiff, args[1],
@@ -353,9 +356,8 @@ CC_PRIVATE uint32_t builtin_atomic_apply(cc::Context *c, const cc::Builtin *b,
 /* The always query is a constant expression; its pointer is unevaluated.
  * Only widths emitted as native atomic operations are guaranteed lock-free.
  * In particular, Linux 16-byte accesses currently use libatomic. */
-CC_PRIVATE uint32_t builtin_atomic_lock_free_build(cc::Context *c,
-                                                   const cc::Builtin *b,
-                                                   uint32_t loc)
+uint32_t builtin_atomic_lock_free_build(cc::Context *c, const cc::Builtin *b,
+                                        uint32_t loc)
 {
     cc::IdList args;
     cc::builtin_arguments_parse(c, &args);
@@ -363,10 +365,8 @@ CC_PRIVATE uint32_t builtin_atomic_lock_free_build(cc::Context *c,
 }
 
 /* the query with its arguments parsed (or built by another front end) */
-CC_PRIVATE uint32_t builtin_atomic_lock_free_apply(cc::Context *c,
-                                                   const cc::Builtin *b,
-                                                   cc::IdList *argument_list,
-                                                   uint32_t loc)
+uint32_t builtin_atomic_lock_free_apply(cc::Context *c, const cc::Builtin *b,
+                                        cc::IdList *argument_list, uint32_t loc)
 {
     cc::IdList &args = *argument_list;
     unsigned want = 2;
@@ -386,9 +386,9 @@ CC_PRIVATE uint32_t builtin_atomic_lock_free_apply(cc::Context *c,
         pointer = cc::node_integer_new(c, 0, c->t_size, loc);
     }
     uint64_t alignment = 0;
-    if (cc::type_is_pointer(c, AST_NODE(pointer)->ty)) {
-        alignment =
-            cc::type_alignment(c, AST_TYPE(c, AST_NODE(pointer)->ty)->base);
+    if (cc::type_is_pointer(c, cc::node_at(c, pointer)->ty)) {
+        alignment = cc::type_alignment(
+            c, cc::type_at(c, cc::node_at(c, pointer)->ty)->base);
     } else {
         alignment = 1;
     }
@@ -414,11 +414,11 @@ CC_PRIVATE uint32_t builtin_atomic_lock_free_apply(cc::Context *c,
         }
     }
     uint32_t address = pointer;
-    while (AST_NODE(address)->op == cc::AstNodeCast)
-        address = AST_NODE(address)->a;
-    if (AST_NODE(address)->op == cc::AstNodeAddress &&
-        AST_NODE(AST_NODE(address)->a)->op == cc::AstNodeMember) {
-        const cc::Node *member = AST_NODE(AST_NODE(address)->a);
+    while (cc::node_at(c, address)->op == cc::AstNodeCast)
+        address = cc::node_at(c, address)->a;
+    if (cc::node_at(c, address)->op == cc::AstNodeAddress &&
+        cc::node_at(c, cc::node_at(c, address)->a)->op == cc::AstNodeMember) {
+        const cc::Node *member = cc::node_at(c, cc::node_at(c, address)->a);
         uint64_t member_align = c->types.tags[member->b].f[member->c].align;
         common::keep_min(alignment, member_align);
     }
@@ -444,11 +444,13 @@ CC_PRIVATE uint32_t builtin_atomic_lock_free_apply(cc::Context *c,
     args.clear();
     cc::id_list_append(&args, size);
     cc::id_list_append(&args, pointer);
-    if (c->o->target == pp::PpLinuxAarch64 || CC_X86_64(c) ||
-        pp::target_is_wasm(c->o->target))
+    if (c->o->target == pp::PpLinuxAarch64 || c->o->target == pp::PpWinArm64 ||
+        cc::target_is_x86_64(c) || pp::target_is_wasm(c->o->target))
         return cc::atomic_wide_lock_free_runtime_build(c, &args, loc);
     return cc::builtin_node_new(c, cc::CcBuiltinAtomicLockFree,
                                 cc::type_basic(cc::AstTypeBool), loc, &args);
 }
 
 } // namespace cc
+
+} // extern "C++"

@@ -1,10 +1,21 @@
 /* The diagnostic record: ids, level names and the builder that fills it. */
+module;
+
 #include <array>
+#include <stdarg.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
 #include <string_view>
 #include "common/literal.h"
-#include "diag-internal.h"
 #include "diagnostic-ids.h"
-#include "port/cpu.h"
+
+module diag;
+
+import :internal;
+
+extern "C++" {
 
 namespace diag
 {
@@ -61,7 +72,7 @@ const char *level_name(int level)
     return level_names[static_cast<size_t>(level)];
 }
 
-VPRIV int level_from_name(const char *what)
+int level_from_name(const char *what)
 {
     switch (what[0]) {
     case 'e':
@@ -281,7 +292,7 @@ void record_macro_set(diag::Record *d, const char *ms, uint32_t mlen)
     d->ms = ms, d->mlen = mlen;
 }
 
-VPRIV void record_note_append(diag::Record *d, diag::Record *k)
+void record_note_append(diag::Record *d, diag::Record *k)
 {
     if (d->klast)
         d->klast->next = k;
@@ -322,3 +333,5 @@ diag::Record *record_note_add(diag::Engine *engine, diag::Record *d,
    a range over all of it, and a note at the macro's body */
 
 } // namespace diag
+
+} // extern "C++"

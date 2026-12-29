@@ -15,7 +15,7 @@
 #           intrinsics, no inline asm.
 #   AR      the archiver (default: `ar` from PATH; llvm-ar works too).
 #   CFLAGS  extra flags.
-#   SRC     the sources (default: every .c and .S here).
+#   SRC     the sources (default: every .c and .S here but arm64's, NAME-arm64.S).
 #
 # The library must need nothing outside itself: the sources use no operation
 # a compiler for the target lowers to one of these helpers (no 128-bit
@@ -34,7 +34,7 @@ if [ -z "${CC:-}" ]; then
 	CC="$bin/v++ --target=x86_64-w64-mingw32"
 fi
 CFLAGS=${CFLAGS:-}
-SRC=${SRC:-$(cd "$here" && ls *.c *.S 2>/dev/null || true)}
+SRC=${SRC:-$(cd "$here" && ls *.c *.S 2>/dev/null | grep -v -e '-arm64\.' || true)}
 AR=${AR:-ar}
 objs=
 for f in $SRC; do

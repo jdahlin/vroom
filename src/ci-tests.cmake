@@ -191,6 +191,8 @@ ci_test(tsan task-test "" [=[   "$B/task-test"]=])
 ci_test(gcc task-test "" [=["$BUILD/task-test"]=])
 ci_test(gcc virtest-selftest "" [=["$BUILD/virtest" --selftest]=])
 ci_test(gcc vtest-vcc "" [=["$BUILD/vtest" vcc -j "$J"]=])
+# (what GCC makes of the C++ front end)
+ci_test(gcc vtest-cxx "" [=["$BUILD/vtest" diag -j "$J" && for L in $(echo "$CXX_RUN_LEVELS" | sed 's/./& /g'); do "$BUILD/vtest" cxx-run -j "$J" -O "$L" || exit 1; done]=])
 ci_test(macos task-test "" [=["$BUILD/task-test"]=])
 # our own regression tests, natively on the Mac: vtest links with vlink (Mach-O, libSystem) and runs each image;
 # what does not apply to the target says `skip when=os:darwin` in its source
@@ -207,13 +209,10 @@ ci_test(macos self-host "" [=[D="$BUILD/../self-host" && rm -rf "$D" && mkdir -p
 # (the whole `vtest` is not here: it passes on the Mac, in five minutes on ten cores)
 # (no sanitizer builds or runs on the Mac: they are the x86 job's asan and tsan, Linux only)
 ci_test(macos vlink-macho "" [=[python3 src/scripts/vlink-macho.py --base "$BUILD"]=])
-ci_test(apple-clang task-test "" [=["$BUILD/task-test"]=])
-ci_test(apple-clang virtest-selftest "" [=["$BUILD/virtest" --selftest]=])
-ci_test(apple-clang vtest-vcc "" [=["$BUILD/vtest" vcc -j "$J"]=])
 # x86_64-pc-windows-msvc, the Linux half (.github/workflows/msvc.yml): the headers of the Windows
 # runner are in build/msvc-win (the workflow unpacks its artifact); the archives the Windows job takes go to build/msvc-out
 # (one test: the steps depend on each other's files)
-ci_test(msvc archives "" [=[rm -rf build/msvc-out && mkdir -p build/msvc-out && sh src/scripts/msvc-libcxx-headers.sh build/msvc-libcxx && sh src/scripts/msvc-header-links.sh build/msvc-win && python3 src/scripts/msvc-self.py --out build/msvc-out -j "$J" && "$BUILD/vtest" --msvc-run emit build/msvc-out/runtests.tgz -n "${MSVC_RUN_N:-150}" && cp "$BUILD/vtest" build/msvc-out/vtest && tar -czf build/msvc-out/support.tgz build/msvc-libcxx build/msvc-clang-include && ls build/msvc-out/vccself-objs.tgz build/msvc-out/vccut.tgz build/msvc-out/runtests.tgz build/msvc-out/vtest]=])
+ci_test(msvc archives "" [=[rm -rf build/msvc-out && mkdir -p build/msvc-out && sh src/scripts/msvc-libcxx-headers.sh build/msvc-libcxx && sh src/scripts/msvc-header-links.sh build/msvc-win && python3 src/scripts/msvc-self.py --out build/msvc-out -j "$J" && "$BUILD/vtest" --msvc-run emit build/msvc-out/runtests.tgz -n "${MSVC_RUN_N:-150}" && "$BUILD/vtest" --msvc-run emit-arm64 build/msvc-out/runtests-arm64.tgz -n "${MSVC_RUN_N:-150}" && cp "$BUILD/vccrt-arm64.lib" build/msvc-out/ && cp "$BUILD/vtest" build/msvc-out/vtest && tar -czf build/msvc-out/support.tgz build/msvc-libcxx build/msvc-clang-include && ls build/msvc-out/vccself-objs.tgz build/msvc-out/vccut.tgz build/msvc-out/runtests.tgz build/msvc-out/runtests-arm64.tgz build/msvc-out/vtest]=])
 # vtest's loader is glibc's, so the C suites cannot run on a musl host (they ran under qemu-system with
 # vcc-ctests.py, which is now macOS's alone): the musl job builds every tool with
 # clang 23 and runs what needs no loader: the thread pool, VIR's builder self-test, and vcc compiling and

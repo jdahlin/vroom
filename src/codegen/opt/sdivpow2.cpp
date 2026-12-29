@@ -2,14 +2,23 @@
    zero. For |d| = 2^k, bias = ((unsigned)(n >> (w-1))) >> (w-k).
    Quotient = (n+bias) >> k, negated for d<0; remainder =
    ((n+bias) & (|d|-1)) - bias. Callers retain operand evaluation. */
+module;
+
 #include <bit>
+#include <stdint.h>
 #include "common/literal.h"
-#include "../codegen-internal.h"
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
-VPRIV bool em_sdivpow2(cc::Unit *c, cc::AstQualifiedType ty, int op, I128 rhs,
-                       EmSdivpow2Recipe *r)
+bool em_sdivpow2(cc::Unit *c, cc::AstQualifiedType ty, int op, I128 rhs,
+                 EmSdivpow2Recipe *r)
 {
     I128 d = 0;
     uint64_t mag = 0;
@@ -38,3 +47,5 @@ VPRIV bool em_sdivpow2(cc::Unit *c, cc::AstQualifiedType ty, int op, I128 rhs,
     return true;
 }
 } // namespace codegen
+
+} // extern "C++"

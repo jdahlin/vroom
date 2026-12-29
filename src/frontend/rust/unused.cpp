@@ -6,7 +6,16 @@
  * among them; what is said of a variable waits until its function and all that
  * is in it has been looked at.
  */
-#include "flow.h"
+module;
+
+#include <stdint.h>
+
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -231,3 +240,5 @@ void report_name(Unit &unit, const Local &local)
 }
 
 } // namespace rust
+
+} // extern "C++"

@@ -7,9 +7,6 @@
  */
 #pragma once
 
-#include "../../context/context.h"
-#include "../../syntax/syntax.h"
-
 namespace cplusplus::sema2
 {
 

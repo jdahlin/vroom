@@ -39,7 +39,7 @@ void blocks_reorder(vir::Function *f, const uint32_t *order)
 
     if (!placed_blocks)
         placed_blocks = static_cast<vir::Block *>(port::vreserve(
-            static_cast<size_t>(VIR_MAX_BLK) * sizeof(vir::Block),
+            static_cast<size_t>(vir::MAX_BLK) * sizeof(vir::Block),
             "vir: block order"));
     for (uint32_t i = 0; i < n; i++) {
         renumbered[order[i]] = i;
@@ -90,7 +90,7 @@ struct LoopGroups {
     uint32_t outermost(uint32_t b) const
     {
         uint32_t l = loop[b];
-        while (parent[l] != VIR_BLOCK_NONE)
+        while (parent[l] != vir::BLOCK_NONE)
             l = parent[l];
         return l;
     }
@@ -103,9 +103,9 @@ struct LoopGroups {
             const uint32_t p = f->extra[k.predecessor_first + j];
             const uint32_t l = loop[p];
             if (place[p] <= place[h] || l == h ||
-                (l != VIR_BLOCK_NONE && outermost(p) == h))
+                (l != vir::BLOCK_NONE && outermost(p) == h))
                 continue;
-            if (l == VIR_BLOCK_NONE) {
+            if (l == vir::BLOCK_NONE) {
                 loop[p] = h;
                 worklist[(*count)++] = p;
             } else {
@@ -127,7 +127,7 @@ struct LoopGroups {
         if (!is_header)
             return;
         /* (a block of an irreducible region that is in another loop already stays there) */
-        if (loop[h] != VIR_BLOCK_NONE)
+        if (loop[h] != vir::BLOCK_NONE)
             return;
         loop[h] = h;
         uint32_t count = 0;
@@ -153,33 +153,33 @@ void loops_group(vir::Function *f, uint32_t *order, uint32_t n)
                          .last = x->bs[7]};
     for (uint32_t i = 0; i < n; i++) {
         place[order[i]] = i;
-        groups.loop[i] = groups.parent[i] = VIR_BLOCK_NONE;
-        groups.next[i] = groups.first[i] = VIR_BLOCK_NONE;
+        groups.loop[i] = groups.parent[i] = vir::BLOCK_NONE;
+        groups.next[i] = groups.first[i] = vir::BLOCK_NONE;
     }
     for (uint32_t i = n; i-- > 0;)
         groups.find(order[i]);
-    uint32_t outside = VIR_BLOCK_NONE;
+    uint32_t outside = vir::BLOCK_NONE;
     for (uint32_t i = 0; i < n; i++) {
         const uint32_t b = order[i], l = groups.around(b);
         uint32_t *last = &outside;
-        if (l != VIR_BLOCK_NONE)
+        if (l != vir::BLOCK_NONE)
             last = &groups.last[l];
-        if (l != VIR_BLOCK_NONE && groups.first[l] == VIR_BLOCK_NONE)
+        if (l != vir::BLOCK_NONE && groups.first[l] == vir::BLOCK_NONE)
             groups.first[l] = b;
-        else if (*last != VIR_BLOCK_NONE)
+        else if (*last != vir::BLOCK_NONE)
             groups.next[*last] = b;
         *last = b;
     }
     uint32_t *grouped = x->bs[0], count = 0;
-    for (uint32_t b = order[0]; b != VIR_BLOCK_NONE;) {
+    for (uint32_t b = order[0]; b != vir::BLOCK_NONE;) {
         grouped[count++] = b;
-        if (groups.first[b] != VIR_BLOCK_NONE) {
+        if (groups.first[b] != vir::BLOCK_NONE) {
             b = groups.first[b];
             continue;
         }
-        while (b != VIR_BLOCK_NONE && groups.next[b] == VIR_BLOCK_NONE)
+        while (b != vir::BLOCK_NONE && groups.next[b] == vir::BLOCK_NONE)
             b = groups.around(b);
-        if (b != VIR_BLOCK_NONE)
+        if (b != vir::BLOCK_NONE)
             b = groups.next[b];
     }
     if (count != n)

@@ -2,9 +2,15 @@
  * unused-parentheses.cpp: the lint unused_parens: parentheses around all of a
  * value, pattern or type that say nothing.
  */
-#include "lints.h"
-#include "parser.h"
-#include "unit.h"
+module;
+
+#include <stdint.h>
+
+module rust;
+
+import :internal;
+
+extern "C++" {
 
 namespace rust
 {
@@ -283,3 +289,5 @@ void Parser::check_parentheses(uint32_t from)
 }
 
 } // namespace rust
+
+} // extern "C++"

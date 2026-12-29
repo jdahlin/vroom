@@ -3,22 +3,22 @@
  * generator's unit today (frontend/c/ast-builder.h).  No C AST node is made:
  * a function's body is VIR, a variable's value bytes.
  */
-#include "common/softfloat.h"
-#include "back-end.h"
+module;
 
 #include <algorithm>
-
 #include <array>
 #include <bit>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include <string_view>
 
-#include "common/bytes.h"
+module cplusplus;
 
-#include "codegen/emit.h"
-#include "frontend/c/ast-builder.h"
-#include "frontend/c/cc.h"
-#include "frontend/cplusplus/print.h"
-#include "frontend/lex/lex.h"
-#include "obj/obj.h"
+import :internal;
+import :lower;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -33,6 +33,8 @@ vir::Target BackEnd::target() const
         return vir::Target::X8664linux;
     case pp::PpDarwin:
         return vir::Target::A64Darwin;
+    case pp::PpWinArm64:
+        return vir::Target::A64Windows;
     case pp::PpWasm32:
         return vir::Target::Wasm32;
     case pp::PpWasm64:
@@ -103,13 +105,18 @@ BackEnd::ExceptionSymbols BackEnd::exception_symbols()
 
 bool BackEnd::windows() const
 {
+    return pp::target_is_windows(cc::ast_builder_options(&unit)->target);
+}
+
+bool BackEnd::microsoft_convention() const
+{
     return cc::ast_builder_options(&unit)->target == pp::PpWin64;
 }
 
 bool BackEnd::thread_runtime() const
 {
     int target = cc::ast_builder_options(&unit)->target;
-    return target != pp::PpWin64;
+    return !pp::target_is_windows(target);
 }
 
 bool BackEnd::hides_thread_objects() const
@@ -629,7 +636,7 @@ void BackEnd::in_group(Symbol member, const char *name, size_t length)
 bool BackEnd::elf() const
 {
     int target = cc::ast_builder_options(&unit)->target;
-    return target != pp::PpDarwin && target != pp::PpWin64;
+    return target != pp::PpDarwin && !pp::target_is_windows(target);
 }
 
 void BackEnd::named(Symbol object)
@@ -957,11 +964,13 @@ Symbol BackEnd::declared_bytes(const char *name, size_t length, uint64_t size,
     return Symbol(s);
 }
 
-Symbol BackEnd::start_function(const char *name, size_t length)
+Symbol BackEnd::start_function(const char *name, size_t length, bool internal)
 {
-    Symbol made = defined_function(name, length, true);
+    Symbol made = defined_function(name, length, internal);
     cc::ast_builder_symbol_constructor(&unit, made.reference());
     return made;
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

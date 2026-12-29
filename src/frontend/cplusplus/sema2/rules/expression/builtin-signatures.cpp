@@ -2,13 +2,21 @@
  * builtin-signatures.cpp: the custom-checked builtins but the atomics
  * (builtin-signatures.h).
  */
+module;
+
 #include <array>
 #include <bit>
-#include "builtin-signatures.h"
-#include "constant-expression.h"
-#include "../class/special-members.h"
-#include "../overload/user-conversion.h"
-#include "../template/templates.h"
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_expression;
+import :rules_class;
+import :rules_overload;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -604,3 +612,5 @@ Analysed<Type> BuiltinSignatures::signature()
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -10,19 +10,20 @@
  * The compiler's run-time library is taken from a -resource-dir, where clang has it; without one it is not named, and
  * a helper it would give is an undefined symbol.  emcc has a link line of its own and runs the linker itself.
  */
-#include "driver-internal.h"
+module;
 
-#include <array>
 #include <limits.h>
+#include <array>
+#include <stddef.h>
+#include <stdio.h>
+#include <string.h>
 #include <string_view>
 
-#include "common/block-arena.h"
-#include "common/vector.h"
-#include "port/response-files.h"
-#include "port/fd.h"
-#include "port/file.h"
-#include "port/path.h"
-#include "port/resources.h"
+module driver;
+
+import :internal;
+
+extern "C++" {
 
 namespace driver
 {
@@ -347,3 +348,5 @@ int wasm_link_run(int argc, char **argv, const driver::Environment *env,
 }
 
 } // namespace driver
+
+} // extern "C++"

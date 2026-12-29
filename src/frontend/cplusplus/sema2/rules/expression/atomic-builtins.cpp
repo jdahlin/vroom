@@ -5,10 +5,20 @@
  * type of the object their first argument points to
  * (builtin-signatures.h).
  */
-#include "builtin-signatures.h"
-#include "../declaration/atomic-type.h"
-#include "../initialization/initialization.h"
-#include "../template/templates.h"
+module;
+
+#include <stdint.h>
+#include <string.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_expression;
+import :rules_declaration;
+import :rules_initialization;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -397,3 +407,5 @@ Analysed<Type> BuiltinSignatures::sync()
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

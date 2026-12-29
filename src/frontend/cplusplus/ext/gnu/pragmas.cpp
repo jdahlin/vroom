@@ -13,7 +13,15 @@
  *
  * clang spells GCC's also #pragma clang ...
  */
-#include "../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -78,3 +86,5 @@ bool Preprocessor::gnu_pragma(const PreprocessingToken *t, size_t count)
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

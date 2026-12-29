@@ -1,6 +1,5 @@
 /* vcc code generator, arm64: registers, condition codes and the instruction records
- * the code generator builds (included by codegen/codegen-internal.h before the emitter state) */
-#include "arch/a64/a64.h"
+ * the code generator builds (included by codegen/internal.cppm before the emitter state) */
 
 /* ---------------- instruction records ---------------- */
 
@@ -14,8 +13,8 @@ enum {
     RX16 = 16,
     RX17 = 17
 };
-#define A64_REGISTER_FRAME_BASE                                                \
-    28 /* frame base of a realigned dynamic frame (ecx.falign, a64_function_finish) */
+/* frame base of a realigned dynamic frame (ecx.falign, a64_function_finish) */
+inline constexpr int A64_REGISTER_FRAME_BASE = 28;
 
 enum {
     A64OpLabel, /* label */
@@ -118,7 +117,8 @@ enum {
 enum {
     A64TlsLocalExec = 1,
     A64TlsInitialExec,
-    A64TlsDescriptor
+    A64TlsDescriptor,
+    A64TlsWindows /* _tls_index and the thread block's array */
 }; /* A64_OP_TLV.cond on ELF */
 /* A64_OP_BL/A64_OP_BLR.cond: sh is the mask of the x0-x7 the call's arguments are in (VIR's lowering;
  * otherwise a call reads x0-x8) */
@@ -147,11 +147,15 @@ enum {
 inline constexpr auto A64_RAW_HAS_REGISTER_MASKS = 2;
 
 /* lrefc: a label that inline asm (asm goto) or a label address (&&l) may reach */
-#define CODEGEN_LABEL_EXTERNAL (1u << 31)
+inline constexpr uint32_t CODEGEN_LABEL_EXTERNAL = 1u << 31;
 
 /* A64_OP_NOP.cond: where VIR's lowering wants the prologue (shrink-wrapping: the records in front
  * of it run without the frame; a64_function_finish checks that they can, else it goes to the top) */
-enum { A64NopPrologue = 0xc0 };
+enum {
+    A64NopPrologue = 0xc0,
+    /* Windows: a whole epilogue (frame-windows.cpp) */
+    A64NopWindowsEpilogue = 0xc4
+};
 /* A64_OP_TAIL.sh: 1 on a return or sibling call (cond 2-4) in front of A64_NOP_PROLOGUE: no epilogue */
 
 struct A64Record {

@@ -1,7 +1,25 @@
 /* compile.cpp: one C++ translation unit for the driver (parse, analyse, lower, write). */
+module;
+
 #include <array>
-#include <string_view>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <string_view>
+#include "codegen/emit.h"
+#include "port/fd.h"
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :sema2;
+
+extern "C++" {
+#include "../dump/dump.h"
+
 /*
  * compile.cpp: one C++ translation unit for the driver
  * (include/frontend/cplusplus/compile.h).
@@ -15,15 +33,6 @@
  * front end reads the file, and its developer outputs (-fcxx-dump=,
  * dump/dump.h), it reads itself from o->arguments.
  */
-#include "common/format.h"
-#include "../cplusplus-internal.h"
-#include "../dump/dump.h"
-#include "codegen/emit.h"
-#include "frontend/cplusplus/compile.h"
-#include "../sema2/sema2.h"
-#include "common/span.h"
-#include "frontend/cplusplus/print.h"
-#include "port/reserve.h"
 
 namespace cplusplus
 {
@@ -100,10 +109,11 @@ compile_behavior(const CplusplusCompileOptions *o, const cc::Options *co)
             b.pointer_width = 32;
         }
     }
-    if (co->target == pp::PpWin64) {
-        /* Windows x64 is LLP64; MinGW uses x87 long double, unlike MSVC. */
-        b.x86_64 = true;
-        b.bit_precise_maximum_width = 8388608;
+    if (pp::target_is_windows(co->target)) {
+        /* Windows is LLP64; MinGW uses x87 long double, unlike MSVC. */
+        b.x86_64 = co->target == pp::PpWin64;
+        if (b.x86_64)
+            b.bit_precise_maximum_width = 8388608;
         b.long_width = 32;
         b.wchar_t_width = 16;
         b.wchar_t_is_signed = false;
@@ -432,7 +442,8 @@ struct PrefixReached {
                     common::hash_combine(common::hash_combine(other, asked),
                                          tokens.files.pragmas_hash()),
                 .tokens = made,
-                .c_linkage = scope == LinkageC};
+                .c_linkage = scope == LinkageC,
+                .visibility = tokens.files.visibility_hash()};
     }
     /* [dcl.link]/1: functions and variables have a language linkage.  A file
        has none for certain when it is typedefs, and classes and enumerations
@@ -451,9 +462,8 @@ struct PrefixReached {
                !tokens.spells(at, "mutable") && !tokens.spells(at, "do") &&
                !tokens.spells(at, "else");
     }
-    static bool has_linkage(void *context, uint32_t from)
+    static bool has_linkage(const PrefixReached &reached, uint32_t from)
     {
-        const auto &reached = *static_cast<PrefixReached *>(context);
         TokenStream &tokens = reached.tokens;
         const auto made = static_cast<uint32_t>(tokens.made());
         while (from < made) {
@@ -496,6 +506,34 @@ struct PrefixReached {
             from++;
         }
         return false;
+    }
+    /* a typedef has no visibility; a class or enumeration does, also one a
+       typedef is the first to name */
+    static bool has_visibility(const PrefixReached &reached, uint32_t from)
+    {
+        TokenStream &tokens = reached.tokens;
+        const auto made = static_cast<uint32_t>(tokens.made());
+        bool begins = true;
+        for (; from < made; from++) {
+            const TokenIndex at(from);
+            if (begins && !tokens.spells(at, "typedef") &&
+                !tokens.spells(at, "__extension__"))
+                return true;
+            if (tokens.spells(at, "struct") || tokens.spells(at, "class") ||
+                tokens.spells(at, "union") || tokens.spells(at, "enum") ||
+                tokens[at].op_or_punc == PreprocessingOpOrPunc::LeftBrace)
+                return true;
+            begins =
+                tokens[at].op_or_punc == PreprocessingOpOrPunc::Semicolon ||
+                (begins && tokens.spells(at, "__extension__"));
+        }
+        return false;
+    }
+    static pp::PrefixDeclares declares(void *context, uint32_t from)
+    {
+        const auto &reached = *static_cast<PrefixReached *>(context);
+        return {.linkage = has_linkage(reached, from),
+                .visibility = has_visibility(reached, from)};
     }
     uint32_t brace(uint32_t at)
     {
@@ -565,19 +603,25 @@ static bool leading_part(const CplusplusCompileOptions *o, pp::Context *p,
     if (o->prefix_watch) {
         pp::prefix_track(p);
         pp::prefix_around_set(p, {.within = PrefixReached::within,
-                                  .has_linkage = PrefixReached::has_linkage,
+                                  .declares = PrefixReached::declares,
                                   .context = &reached});
         analysis.watched_by(*o->prefix_watch);
     }
     OwnedArray<NodeIndex> leading;
-    (*parse.parser).prefix_declarations(&leading);
+    if (o->units_ahead)
+        (*parse.parser).units_ahead(&leading);
+    else
+        (*parse.parser).prefix_declarations(&leading);
     if (!diagnostics.error_count && !diagnostics.fatal_count &&
         !pp::error_count(p)) {
         diag::fatal_returns_set(pp::diagnostics(p));
         /* (the parser's messages so far before the analysis's; those of
            the main file's parse come after these, not before) */
         reporter.messages(diagnostics);
-        analysis.leading_declarations(leading);
+        if (o->units_ahead)
+            analysis.units_ahead(leading);
+        else
+            analysis.leading_declarations(leading);
         diag::fatal_returns_set(pp::diagnostics(p), false);
         part.kept = SyntaxRelease::so_far(*parse.tree);
         part.analysis_errors = static_cast<unsigned>(pp::error_count(p));
@@ -586,6 +630,11 @@ static bool leading_part(const CplusplusCompileOptions *o, pp::Context *p,
             part.missed = true;
             *o->boundary_missed = true;
         }
+    }
+    /* (the unit's own import finds a unit read, whose analysis is here) */
+    if (o->units_ahead && !part.analysed) {
+        part.missed = true;
+        *o->boundary_missed = true;
     }
     /* (what a file leaves in effect would be in effect in a unit that does
        not include that file) */
@@ -745,6 +794,9 @@ analyse_translation_unit(const CplusplusCompileOptions *o, pp::Context *p,
         else
             lowered = unit;
     }
+    if (o->prefix_watch)
+        if (const char *path = pp::prefix_path_misread(p))
+            reached.tell(cplusplus::PrefixFact::ReachedByOtherPath, path, 0);
     if (analysis.errors() && older_than_cplusplus20(o->edition))
         diag::closing_note_set(
             pp::diagnostics(p),
@@ -968,7 +1020,8 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
 {
     if (co->target != pp::PpLinuxAarch64 && co->target != pp::PpDarwin &&
         co->target != pp::PpLinuxX8664 && co->target != pp::PpWin64 &&
-        co->target != pp::PpWasm32 && co->target != pp::PpWasm64) {
+        co->target != pp::PpWasm32 && co->target != pp::PpWasm64 &&
+        co->target != pp::PpWinArm64) {
         dprintf(o->errfd, "vcc: error: C++ is not compiled for this target "
                           "yet\n");
         return 1;
@@ -1026,6 +1079,10 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
             OwnedObject<TokenStream> tokens_object(pp);
             TokenStream &tokens = *tokens_object;
             tokens.read_c_preprocessor(*p);
+            tokens.follows_modules = behavior.has(LanguageFeature::Modules);
+            tokens.modules.configure(
+                {o->arguments, static_cast<size_t>(o->argument_count)},
+                o->directory, o->edition);
             if (request.has(DumpOutput::ParserTokens))
                 dump_parser_tokens(request, files, tokens, diagnostics,
                                    out.get());
@@ -1055,3 +1112,5 @@ int cplusplus_compile(const CplusplusCompileOptions *o, pp::Context *p,
 {
     return cplusplus::compile_pipeline(o, p, co);
 }
+
+} // extern "C++"

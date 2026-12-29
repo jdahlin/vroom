@@ -1,9 +1,14 @@
 /* vcc front end: record layout (clang's ItaniumRecordLayoutBuilder, AArch64) */
-#include <algorithm>
-#include "common/bytes.h"
-#include "common/keep-extremum.h"
+module;
+
 #include <bit>
-#include "cc-internal.h"
+#include <stdint.h>
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -135,7 +140,8 @@ static void layout_bitfield_place(cc::Context *c, cc::RecordLayout *l,
         l->unfilled = l->data_size - ns;
     }
     common::keep_max(l->size, l->data_size);
-    if (!l->ms_struct && c->o->target != pp::PpLinuxAarch64 && !f->name)
+    if (!l->ms_struct && c->o->target != pp::PpLinuxAarch64 &&
+        c->o->target != pp::PpWinArm64 && !f->name)
         falign = ufalign =
             8; /* Apple (no useZeroLengthBitfieldAlignment): unnamed bit-fields leave the record's alignment */
     cc::layout_update(l, falign, ufalign);
@@ -167,11 +173,11 @@ static void layout_field_place(cc::Context *c, cc::RecordLayout *l,
         int k = 0;
 
         while (cc::type_is_array(c, b))
-            b = AST_TYPE(c, b)->base;
-        k = AST_TYPE_KIND(c, b);
+            b = cc::type_at(c, b)->base;
+        k = cc::type_kind(c, b);
         if (k >= cc::AstTypeBool && k <= cc::AstTypeFloat128 &&
-            !AST_TYPE(c, b)->n &&
-            !(AST_TYPE(c, b)->flags & cc::AstTypeFlagAtomic)) {
+            !cc::type_at(c, b)->n &&
+            !(cc::type_at(c, b)->flags & cc::AstTypeFlagAtomic)) {
             uint64_t sz = cc::type_size(c, b) * 8u;
 
             if (sz > falign && std::has_single_bit(sz))
@@ -179,7 +185,7 @@ static void layout_field_place(cc::Context *c, cc::RecordLayout *l,
         }
     }
     if (cc::type_is_array(c, f->ty) &&
-        (AST_TYPE(c, f->ty)->flags & cc::AstTypeFlagIncomplete)) {
+        (cc::type_at(c, f->ty)->flags & cc::AstTypeFlagIncomplete)) {
         fsize = 0;
     } else {
         fsize = cc::type_size(c, f->ty) * 8;
@@ -227,8 +233,8 @@ static void layout_field_place(cc::Context *c, cc::RecordLayout *l,
 }
 
 /* fa[i]/fp[i]: per-field aligned() and packed attributes */
-CC_PRIVATE void layout_record(cc::Context *c, cc::Tag *r, const uint32_t *fa,
-                              const uint8_t *fp)
+void layout_record(cc::Context *c, cc::Tag *r, const uint32_t *fa,
+                   const uint8_t *fp)
 {
     /* clang's RecordDecl::isMsStruct: ms_struct, #pragma ms_struct on or -mms-bitfields (Windows'
 	   default), unless gcc_struct */
@@ -256,7 +262,7 @@ CC_PRIVATE void layout_record(cc::Context *c, cc::Tag *r, const uint32_t *fa,
             c, r->loc,
             "structure '%.*s' is too large, which exceeds "
             "maximum allowed size of %llu bytes",
-            CC_IDENTIFIER(r->name),
+            cc::identifier_length(r->name), cc::identifier_string(r->name),
             static_cast<unsigned long long>(record_size_limit / 8));
         l.size = l.align;
     }
@@ -267,3 +273,5 @@ CC_PRIVATE void layout_record(cc::Context *c, cc::Tag *r, const uint32_t *fa,
 }
 
 } // namespace cc
+
+} // extern "C++"

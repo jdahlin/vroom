@@ -1,11 +1,22 @@
 /* Reporting: the queue, de-duplication, counting, fatal errors and the end of a run. */
+module;
+
 #include <array>
+#include <errno.h>
+#include <setjmp.h>
+#include <stdarg.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include "common/attributes.h"
-#include "port/path.h"
-#include "port/fd.h"
-#include "diag-internal.h"
-#include "port/cpu.h"
-#include "port/file.h"
+
+module diag;
+
+import :internal;
+
+extern "C++" {
 
 namespace diag
 {
@@ -235,3 +246,5 @@ void finish(diag::Engine *engine)
 }
 
 } // namespace diag
+
+} // extern "C++"

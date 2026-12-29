@@ -5,9 +5,6 @@
  */
 #pragma once
 
-#include "frontend/cplusplus/optional.h"
-#include "frontend/cplusplus/parse.h"
-
 namespace cplusplus::sema2
 {
 

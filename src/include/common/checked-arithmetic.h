@@ -39,7 +39,7 @@ template <class A, class B, class R>
     return !overflow_multiply(a, b, r);
 }
 
-static inline bool checked_range(uint64_t off, uint64_t n, uint64_t size)
+inline bool checked_range(uint64_t off, uint64_t n, uint64_t size)
 {
     uint64_t end = 0;
 

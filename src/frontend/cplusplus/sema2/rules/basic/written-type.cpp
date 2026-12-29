@@ -2,7 +2,21 @@
  * written-type.cpp: [impl.clang] a type as the program wrote it, read from
  * the tokens of its declaration (written-type.h).
  */
-#include "written-type.h"
+module;
+
+#include <algorithm>
+#include <string_view>
+#include <stdint.h>
+#include <stddef.h>
+#include <string.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_basic;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -211,3 +225,4 @@ void WrittenType::quote(const DiagnosticText &canonical,
 }
 
 } // namespace cplusplus::sema2
+} // extern "C++"

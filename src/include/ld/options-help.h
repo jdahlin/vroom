@@ -10,7 +10,7 @@
 namespace ld
 {
 
-static inline void linker_options_print()
+inline void linker_options_print()
 {
     puts(
         "ELF options\n"
@@ -88,7 +88,7 @@ static inline void linker_options_print()
         "  --vroom-stubs\n");
 }
 
-static inline void objcopy_options_print()
+inline void objcopy_options_print()
 {
     puts("Object copy options\n"
          "  -S --strip-all --only-keep-debug -g --strip-debug -w --wildcard -O "
@@ -103,7 +103,7 @@ static inline void objcopy_options_print()
          "  --prefix-alloc-sections VALUE");
 }
 
-static inline void nm_options_print()
+inline void nm_options_print()
 {
     puts("Symbol options\n"
          "  -p --no-sort -n -v --numeric-sort -S --print-size -u "

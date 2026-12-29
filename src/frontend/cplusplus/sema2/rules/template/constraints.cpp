@@ -18,23 +18,27 @@
  * substituted, where a substitution failure is "not satisfied"
  * ([temp.constr.atomic]/3), then evaluated.
  */
+module;
 
-#include "port/stack-guard.h"
-#include "../class/access.h"
-#include "templates.h"
-#include "constraint-order.h"
-#include "../class/access.h"
-#include "../overload/overloaded-address.h"
-#include "../expression/decltype-operand.h"
-#include "../expression/decltype-type.h"
-#include "../expression/expressions.h"
-#include "../initialization/initialization.h"
-#include "../../context/expression-printer.h"
-#include "../../context/expression-nodes.h"
-#include "../../syntax/syntax.h"
-#include "../../context/specializations.h"
-#include "../basic/name-lookup.h"
-#include "../basic/qualified-lookup.h"
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string_view>
+
+module cplusplus;
+
+import :internal;
+import :rules_class;
+import :rules_template;
+import :rules_overload;
+import :rules_expression;
+import :rules_initialization;
+import :context;
+import :syntax;
+import :rules_basic;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -1180,3 +1184,5 @@ Checked TemplateRules::constraints_hold(
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -1,6 +1,15 @@
 /* The first half of the symbol table: which locals are kept, counting them, and writing a symbol record. */
+module;
 
-#include "ld-internal.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
@@ -35,7 +44,7 @@ static bool local_symbol_is_kept(ld::Context *ctx, const ld::Object *o,
 }
 
 /* which locals go to .symtab, remembered (index, name length) for ld_local_symbols_write */
-VPRIV void local_symbols_count(void *arg, size_t i)
+void local_symbols_count(void *arg, size_t i)
 {
     auto *ctx = static_cast<ld::Context *>(arg);
     struct Kept {
@@ -66,8 +75,7 @@ VPRIV void local_symbols_count(void *arg, size_t i)
     o->local_string_bytes = str;
 }
 
-VPRIV uint16_t symbol_section_index_of_input_section(ld::Context *ctx,
-                                                     uint32_t sec)
+uint16_t symbol_section_index_of_input_section(ld::Context *ctx, uint32_t sec)
 {
     uint32_t os = ld::input_section_output_section(ctx, sec);
     if (os == LD_NONE || os == LD_OUTPUT_SECTION_DISCARD)
@@ -75,18 +83,16 @@ VPRIV uint16_t symbol_section_index_of_input_section(ld::Context *ctx,
     return static_cast<uint16_t>(ctx->script.sections[os].section_header_index);
 }
 
-VPRIV uint64_t symbol_table_value(ld::Context *ctx, uint32_t type,
-                                  uint64_t address)
+uint64_t symbol_table_value(ld::Context *ctx, uint32_t type, uint64_t address)
 {
     if (type == ld::SttTls && ctx->layout.has_tls)
         return address - ctx->layout.tls_start;
     return address;
 }
 
-VPRIV void symbol_record_store(ld::ElfSymbol *d, uint8_t *strbuf,
-                               uint64_t *stroff, const char *name, uint8_t info,
-                               uint8_t other, uint16_t shndx, uint64_t val,
-                               uint64_t size)
+void symbol_record_store(ld::ElfSymbol *d, uint8_t *strbuf, uint64_t *stroff,
+                         const char *name, uint8_t info, uint8_t other,
+                         uint16_t shndx, uint64_t val, uint64_t size)
 {
     size_t n = strlen(name);
     memcpy(strbuf + *stroff, name, n + 1);
@@ -100,3 +106,5 @@ VPRIV void symbol_record_store(ld::ElfSymbol *d, uint8_t *strbuf,
 }
 
 } // namespace ld
+
+} // extern "C++"

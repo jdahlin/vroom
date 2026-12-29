@@ -4,9 +4,16 @@
  * #[cfg_attr] that does; an attribute's program is given the item's own
  * attributes so, and what is in it as it is written.
  */
-#include <algorithm>
+module;
 
-#include "parser.h"
+#include <algorithm>
+#include <stdint.h>
+
+module rust;
+
+import :internal;
+
+extern "C++" {
 
 namespace rust
 {
@@ -170,3 +177,5 @@ void Parser::configure(uint32_t end, const AttributeMacro &by,
 }
 
 } // namespace rust
+
+} // extern "C++"

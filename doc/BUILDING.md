@@ -1,6 +1,6 @@
 # Building and testing with CMake
 
-vcc is built with CMake and Ninja. The presets are in `src/CMakePresets.json`, so run these commands from `src/`. You need CMake 3.25 or later, Ninja, Python 3 and clang (or MSVC on Windows, below).
+vcc is built with CMake and Ninja. The presets are in `src/CMakePresets.json`, so run these commands from `src/`. You need CMake 3.28 or later (for C++ modules), Ninja, Python 3 and clang (or MSVC on Windows, below).
 
 ## Build
 
@@ -34,8 +34,7 @@ Each has its own build tree, and its tools go to their own directory.
 | `release` | the tools with ThinLTO, in `build/release/src/`: for a release and for benchmarks (below) |
 | `vcc-asan` | AddressSanitizer and UBSan |
 | `vcc-tsan` | ThreadSanitizer |
-| `vcc-gcc` | built with GCC |
-| `vcc-apple-clang` | built with Apple's clang |
+| `vcc-gcc` | built with GCC, 15 or later |
 
 ### Release build
 
@@ -106,7 +105,7 @@ build/linux/src/vtest --tests --preset packages
 
 ## Workflows: a whole CI job
 
-A workflow preset configures, builds and tests (its last step builds `tests-NAME`, which runs `vtest --tests --preset NAME`) in one command. The names match the CI jobs: `arm64`, `generic`, `x86`, `checks`, `passes`, `asan`, `tsan`, `musl`, `macos`, `msvc`, `windows`, `gcc`, `apple-clang`, and for the nightly `nightly` and `nightly-wasm`.
+A workflow preset configures, builds and tests (its last step builds `tests-NAME`, which runs `vtest --tests --preset NAME`) in one command. The names match the CI jobs: `arm64`, `generic`, `x86`, `checks`, `passes`, `asan`, `tsan`, `musl`, `macos`, `msvc`, `windows`, `gcc`, and for the nightly `nightly` and `nightly-wasm`.
 
 ```bash
 cmake --workflow --preset x86

@@ -1,9 +1,16 @@
 /* vcc front end: the __builtin_object_size analysis; see builtin-table.c for where a builtin's other facts live */
-#include <algorithm>
-#include "common/keep-extremum.h"
+module;
 
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 #include "common/literal.h"
-#include "cc-internal.h"
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -19,11 +26,12 @@ static uint64_t builtin_object_size_initializer_extent(cc::Context *c,
     uint64_t size = cc::type_size(c, ty);
     if (!init || depth > 64)
         return size;
-    const cc::Node *x = AST_NODE(init);
+    const cc::Node *x = cc::node_at(c, init);
     if (cc::type_is_array(c, ty) && x->op == cc::AstNodeString) {
         const Cstr *s = &c->strs[x->a];
         uint64_t n = static_cast<uint64_t>(s->n) * s->esz;
-        if ((AST_TYPE(c, ty)->flags & cc::AstTypeFlagIncomplete) && n > size) {
+        if ((cc::type_at(c, ty)->flags & cc::AstTypeFlagIncomplete) &&
+            n > size) {
             return n;
         }
         return size;
@@ -32,15 +40,15 @@ static uint64_t builtin_object_size_initializer_extent(cc::Context *c,
         return size;
     const uint32_t *v = &c->lists[x->b];
     if (x->aux == 1) {
-        if (!(AST_TYPE(c, ty)->flags & cc::AstTypeFlagIncomplete))
+        if (!(cc::type_at(c, ty)->flags & cc::AstTypeFlagIncomplete))
             return size;
-        uint64_t es = cc::type_size(c, AST_TYPE(c, ty)->base);
+        uint64_t es = cc::type_size(c, cc::type_at(c, ty)->base);
         for (uint32_t i = 0; i < x->c; i++) {
             uint64_t end = (static_cast<uint64_t>(v[3 * i + 1]) + 1) * es;
             common::keep_max(size, end);
         }
     } else if (cc::type_is_record(c, ty)) {
-        const cc::Tag *r = &c->types.tags[AST_TYPE(c, ty)->aux];
+        const cc::Tag *r = &c->types.tags[cc::type_at(c, ty)->aux];
         for (uint32_t i = 0; i < x->c && i < r->nfield; i++) {
             const cc::Field *f = &r->f[i];
             if (!v[i] || f->bitfield || (x->aux == 2 && i != x->a))
@@ -61,7 +69,7 @@ static bool builtin_object_size_is_flexible_member(cc::Context *c,
     cc::AstQualifiedType t = cc::node_member_field(c, x)->ty;
     if (!cc::type_is_array(c, t) || x->c + 1 != c->types.tags[x->b].nfield)
         return false;
-    if (AST_TYPE(c, t)->flags & cc::AstTypeFlagIncomplete)
+    if (cc::type_at(c, t)->flags & cc::AstTypeFlagIncomplete)
         return true;
     uint64_t n = cc::type_array_length(c, t);
     return c->o->strict_flex_arrays == 0 ||
@@ -75,7 +83,7 @@ static bool builtin_object_size_lvalue_bound(cc::Context *c, uint32_t n,
 {
     if (!n || depth > 64)
         return false;
-    const cc::Node *x = AST_NODE(n);
+    const cc::Node *x = cc::node_at(c, n);
     cc::Value index{};
     switch (x->op) {
     case cc::AstNodeVariable:
@@ -89,8 +97,8 @@ static bool builtin_object_size_lvalue_bound(cc::Context *c, uint32_t n,
         const cc::Sym *s = &c->syms[selected];
         if (s->kind != cc::AstSymbolVariable ||
             (cc::type_is_array(c, s->ty) &&
-             ((AST_TYPE(c, s->ty)->flags & cc::AstTypeFlagVla) ||
-              ((AST_TYPE(c, s->ty)->flags & cc::AstTypeFlagIncomplete) &&
+             ((cc::type_at(c, s->ty)->flags & cc::AstTypeFlagVla) ||
+              ((cc::type_at(c, s->ty)->flags & cc::AstTypeFlagIncomplete) &&
                !s->body))))
             return false;
         *b = VCC_LITERAL(cc::ObjectBound,
@@ -115,7 +123,7 @@ static bool builtin_object_size_lvalue_bound(cc::Context *c, uint32_t n,
             /* The array's declared subobject bound is independent of the
 			   unknown enclosing allocation. Do not invent a whole bound. */
             if (!cc::type_is_array(c, f->ty) ||
-                (AST_TYPE(c, f->ty)->flags & cc::AstTypeFlagIncomplete) ||
+                (cc::type_at(c, f->ty)->flags & cc::AstTypeFlagIncomplete) ||
                 (flexible && mode != 3))
                 return false;
             *b = VCC_LITERAL(cc::ObjectBound, .whole = -1,
@@ -131,7 +139,7 @@ static bool builtin_object_size_lvalue_bound(cc::Context *c, uint32_t n,
 		   Raw allocations/reinterpreted storage still permit the struct hack. */
         if (mode == 3 || !flexible ||
             (b->storage &&
-             !(AST_TYPE(c, f->ty)->flags & cc::AstTypeFlagIncomplete)))
+             !(cc::type_at(c, f->ty)->flags & cc::AstTypeFlagIncomplete)))
             b->sub = b->offset + cc::type_size(c, f->ty);
         b->storage = f->ty;
         return true;
@@ -142,16 +150,17 @@ static bool builtin_object_size_lvalue_bound(cc::Context *c, uint32_t n,
             !cc::constant_eval(c, x->b, &index) ||
             index.kind != cc::CcValueInteger)
             return false;
-        b->offset += index.i * cc::pointer_element_size(c, AST_NODE(x->a)->ty);
+        b->offset +=
+            index.i * cc::pointer_element_size(c, cc::node_at(c, x->a)->ty);
         if (cc::type_is_record(c, x->ty) && b->storage &&
-            (AST_QUALIFIED_TYPE_UNQUALIFIED(b->storage) ==
-                 AST_QUALIFIED_TYPE_UNQUALIFIED(x->ty) ||
+            (cc::ast_type_unqualified(b->storage) ==
+                 cc::ast_type_unqualified(x->ty) ||
              (cc::type_is_array(c, b->storage) &&
-              AST_QUALIFIED_TYPE_UNQUALIFIED(AST_TYPE(c, b->storage)->base) ==
-                  AST_QUALIFIED_TYPE_UNQUALIFIED(x->ty))))
+              cc::ast_type_unqualified(cc::type_at(c, b->storage)->base) ==
+                  cc::ast_type_unqualified(x->ty))))
             b->sub = b->offset + cc::type_size(c, x->ty);
         if (b->storage && cc::type_is_array(c, b->storage))
-            b->storage = AST_TYPE(c, b->storage)->base;
+            b->storage = cc::type_at(c, b->storage)->base;
         return true;
     case cc::AstNodeDereference:
         return cc::builtin_object_size_pointer_bound(c, x->a, b, depth + 1,
@@ -161,13 +170,13 @@ static bool builtin_object_size_lvalue_bound(cc::Context *c, uint32_t n,
     }
 }
 
-CC_PRIVATE bool builtin_object_size_pointer_bound(cc::Context *c, uint32_t n,
-                                                  cc::ObjectBound *b,
-                                                  unsigned depth, unsigned mode)
+bool builtin_object_size_pointer_bound(cc::Context *c, uint32_t n,
+                                       cc::ObjectBound *b, unsigned depth,
+                                       unsigned mode)
 {
     if (!n || depth > 64)
         return false;
-    const cc::Node *x = AST_NODE(n);
+    const cc::Node *x = cc::node_at(c, n);
     cc::Value index{};
     if (x->op == cc::AstNodeVariable &&
         (c->syms[x->a].flags & cc::AstSymbolFlagObjectSizeInitializer))
@@ -175,12 +184,12 @@ CC_PRIVATE bool builtin_object_size_pointer_bound(cc::Context *c, uint32_t n,
                                                      depth + 1, mode);
     if (x->op == cc::AstNodeCall && !c->o->no_builtin) {
         uint32_t callee = x->a;
-        while (AST_NODE(callee)->op == cc::AstNodeCast ||
-               AST_NODE(callee)->op == cc::AstNodeAddress)
-            callee = AST_NODE(callee)->a;
-        if (AST_NODE(callee)->op != cc::AstNodeVariable)
+        while (cc::node_at(c, callee)->op == cc::AstNodeCast ||
+               cc::node_at(c, callee)->op == cc::AstNodeAddress)
+            callee = cc::node_at(c, callee)->a;
+        if (cc::node_at(c, callee)->op != cc::AstNodeVariable)
             return false;
-        const cc::Sym *s = &c->syms[AST_NODE(callee)->a];
+        const cc::Sym *s = &c->syms[cc::node_at(c, callee)->a];
         if (s->kind != cc::AstSymbolFunction ||
             !(s->flags & cc::AstSymbolFlagGlobal) ||
             s->sc == cc::AstStorageStatic || s->asmname ||
@@ -200,7 +209,7 @@ CC_PRIVATE bool builtin_object_size_pointer_bound(cc::Context *c, uint32_t n,
             ai = 1;
         else
             return false;
-        const cc::Ctype *ft = AST_TYPE(c, s->ty);
+        const cc::Ctype *ft = cc::type_at(c, s->ty);
         uint32_t nargs = 0;
         if (multiply || ai) {
             nargs = 2;
@@ -212,14 +221,14 @@ CC_PRIVATE bool builtin_object_size_pointer_bound(cc::Context *c, uint32_t n,
              (cc::AstTypeFlagNoPrototype | cc::AstTypeFlagVariadic)) ||
             ft->n != nargs || x->c != nargs ||
             !cc::type_is_pointer(c, ft->base) ||
-            !cc::type_is_void(c, AST_TYPE(c, ft->base)->base))
+            !cc::type_is_void(c, cc::type_at(c, ft->base)->base))
             return false;
         for (uint32_t i = 0; i < nargs; i++) {
             cc::AstQualifiedType p = c->types.params[ft->aux + i];
             if (ai && i == 0 ? (!cc::type_is_pointer(c, p) ||
-                                !cc::type_is_void(c, AST_TYPE(c, p)->base))
-                             : AST_QUALIFIED_TYPE_UNQUALIFIED(p) !=
-                                   AST_QUALIFIED_TYPE_UNQUALIFIED(c->t_size))
+                                !cc::type_is_void(c, cc::type_at(c, p)->base))
+                             : cc::ast_type_unqualified(p) !=
+                                   cc::ast_type_unqualified(c->t_size))
                 return false;
         }
         if (!cc::constant_eval(c, c->lists[x->b + ai], &index) ||
@@ -243,18 +252,18 @@ CC_PRIVATE bool builtin_object_size_pointer_bound(cc::Context *c, uint32_t n,
         return cc::builtin_object_size_lvalue_bound(c, x->a, b, depth + 1,
                                                     mode);
     if (x->op == cc::AstNodeCast &&
-        cc::type_is_pointer(c, AST_NODE(x->a)->ty)) {
+        cc::type_is_pointer(c, cc::node_at(c, x->a)->ty)) {
         if (!cc::builtin_object_size_pointer_bound(c, x->a, b, depth + 1, mode))
             return false;
         if (cc::type_is_pointer(c, x->ty) &&
-            cc::type_is_record(c, AST_TYPE(c, x->ty)->base)) {
-            cc::AstQualifiedType base = AST_TYPE(c, x->ty)->base;
-            if (!b->storage || (AST_QUALIFIED_TYPE_UNQUALIFIED(b->storage) !=
-                                    AST_QUALIFIED_TYPE_UNQUALIFIED(base) &&
-                                !(cc::type_is_array(c, b->storage) &&
-                                  AST_QUALIFIED_TYPE_UNQUALIFIED(
-                                      AST_TYPE(c, b->storage)->base) ==
-                                      AST_QUALIFIED_TYPE_UNQUALIFIED(base)))) {
+            cc::type_is_record(c, cc::type_at(c, x->ty)->base)) {
+            cc::AstQualifiedType base = cc::type_at(c, x->ty)->base;
+            if (!b->storage ||
+                (cc::ast_type_unqualified(b->storage) !=
+                     cc::ast_type_unqualified(base) &&
+                 !(cc::type_is_array(c, b->storage) &&
+                   cc::ast_type_unqualified(cc::type_at(c, b->storage)->base) ==
+                       cc::ast_type_unqualified(base)))) {
                 b->sub = b->whole;
                 b->storage = 0;
             }
@@ -266,16 +275,16 @@ CC_PRIVATE bool builtin_object_size_pointer_bound(cc::Context *c, uint32_t n,
     if (x->op == cc::AstNodeBinary &&
         (x->aux == lex::LexTokenPlus || x->aux == lex::LexTokenMinus)) {
         uint32_t p = x->a, i = x->b;
-        if (!cc::type_is_pointer(c, AST_NODE(p)->ty) &&
+        if (!cc::type_is_pointer(c, cc::node_at(c, p)->ty) &&
             x->aux == lex::LexTokenPlus)
             p = x->b, i = x->a;
-        if (!cc::type_is_pointer(c, AST_NODE(p)->ty) ||
+        if (!cc::type_is_pointer(c, cc::node_at(c, p)->ty) ||
             !cc::builtin_object_size_pointer_bound(c, p, b, depth + 1, mode) ||
             !cc::constant_eval(c, i, &index) ||
             index.kind != cc::CcValueInteger)
             return false;
         b->offset += (x->aux == lex::LexTokenMinus ? -index.i : index.i) *
-                     cc::pointer_element_size(c, AST_NODE(p)->ty);
+                     cc::pointer_element_size(c, cc::node_at(c, p)->ty);
         return true;
     }
     return false;
@@ -306,3 +315,5 @@ bool builtin_object_size(cc::Unit *unit, uint32_t pointer, unsigned mode,
 }
 
 } // namespace cc
+
+} // extern "C++"

@@ -10,10 +10,6 @@
  */
 #pragma once
 
-#include "../context/context.h"
-#include "../context/overriders.h"
-#include "frontend/cplusplus/hash-table.h"
-
 namespace cplusplus::sema2
 {
 

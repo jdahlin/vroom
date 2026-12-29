@@ -7,13 +7,19 @@
  *     deduction-guide:
  *         explicit-specifier_opt template-name '(' parameter-declaration-clause ')' '->' simple-template-id ';'
  */
-#include "../basic/name-lookup.h"
-#include "../class/deferred-members.h"
-#include "../declaration/declarations.h"
-#include "constraint-expressions.h"
-#include "template-arguments.h"
-#include "template-declaration.h"
-#include "templates.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_basic;
+import :rules_class;
+import :rules_declaration;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -198,3 +204,5 @@ void TemplateDeclarationRules::deduction_guide(
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -15,8 +15,16 @@
  * enumeration is in ([basic.scope.enum]); a scoped one in the
  * enumeration's own, which declared_names does not keep.
  */
-#include "../../cplusplus-internal.h"
-#include "frontend/cplusplus/syntax.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -485,3 +493,5 @@ NodeIndex Parser::using_enum_declaration()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

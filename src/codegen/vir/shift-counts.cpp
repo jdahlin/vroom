@@ -7,12 +7,22 @@
  * Runs on the finished VIR, after the builder's rewrites, which expect a count
  * of the shifted value's type; canon removes a conversion left without a use.
  */
-#include "../walk/walk.h"
-#include "builder.h"
+module;
+
+#include <stdint.h>
+
+module codegen;
+
+import :internal;
+import :walk;
+import :builder;
+
+extern "C++" {
+
 namespace codegen
 {
 
-VPRIV bool virbuild_shift_counts_narrow(CodegenContext *e)
+bool virbuild_shift_counts_narrow(CodegenContext *e)
 {
     vir::Function *f = &e->vir_builder->f;
     bool changed = false;
@@ -38,3 +48,5 @@ VPRIV bool virbuild_shift_counts_narrow(CodegenContext *e)
     return changed;
 }
 } // namespace codegen
+
+} // extern "C++"

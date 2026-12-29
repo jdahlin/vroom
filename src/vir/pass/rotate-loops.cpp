@@ -520,7 +520,7 @@ bool rotate(const LoopAccesses &loop, const Rotation &r, vir::Editor &ed,
 
         if (d.value < old.first || d.value >= old.first + old.insn_count)
             continue;
-        uint32_t home = VIR_BLOCK_NONE;
+        uint32_t home = vir::BLOCK_NONE;
         if (d.before < ed.old_insn_count)
             home = hoist_home(&loop, d.before);
         const uint32_t at = r.in_exit.find(d.value);

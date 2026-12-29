@@ -1,17 +1,23 @@
 /* vcc arm64 code generator: frame slots, addresses and typed loads and stores that VIR's lowering shares with the walker */
-#include <algorithm>
-#include "common/bytes.h"
-#include "common/keep-extremum.h"
+module;
 
-#include "port/jump.h"
+#include <atomic>
+#include <algorithm>
+#include <stdint.h>
 #include "common/literal.h"
-#include "../../../codegen/codegen-internal.h"
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
 /* a stack slot: returns its offset (A64_REGISTER_FRAME base) */
-VPRIV int64_t a64_frame_slot_allocate(CodegenContext *e, uint64_t size,
-                                      uint32_t align)
+int64_t a64_frame_slot_allocate(CodegenContext *e, uint64_t size,
+                                uint32_t align)
 {
     align = std::max<uint32_t>(align, 1);
     e->frame_alignment = std::max(
@@ -30,7 +36,7 @@ VPRIV int64_t a64_frame_slot_allocate(CodegenContext *e, uint64_t size,
     e->frame_offset = static_cast<int64_t>(common::align_up_power(
         static_cast<uint64_t>(e->frame_offset) + size, align));
     common::keep_max(e->frame_maximum, e->frame_offset);
-    if (e->slot_allocation_count < CODEGEN_SLOT_ALLOCATION_CAPACITY) {
+    if (e->slot_allocation_count < slot_allocation_capacity) {
         e->slot_allocations[e->slot_allocation_count] =
             VCC_LITERAL(CodegenSlotAllocation, -e->frame_offset, size);
         e->live_slots[e->live_slot_count++] = e->slot_allocation_count;
@@ -40,8 +46,8 @@ VPRIV int64_t a64_frame_slot_allocate(CodegenContext *e, uint64_t size,
 }
 
 /* tag record i (frame offset off, len bytes; -1: an address) with its live allocation */
-VPRIV void a64_record_slot_tag(CodegenContext *e, A64Record *i, int64_t off,
-                               int64_t len)
+void a64_record_slot_tag(CodegenContext *e, A64Record *i, int64_t off,
+                         int64_t len)
 {
     uint32_t lo = 0, hi = e->live_slot_count;
 
@@ -86,19 +92,25 @@ VPRIV void a64_record_slot_tag(CodegenContext *e, A64Record *i, int64_t off,
 }
 
 /* address of a symbol into rd */
-VPRIV void a64_reference_address_emit(CodegenContext *e, int rd, uint32_t ref,
-                                      int64_t off)
+void a64_reference_address_emit(CodegenContext *e, int rd, uint32_t ref,
+                                int64_t off)
 {
     cc::Unit *c = e->compile_context;
 
     codegen_reference_note(e, ref);
     if (codegen_symbol_needs_got(c, ref)) {
+        if (target_is_windows(c) && e->unit->refptr &&
+            sym_win64_indirect(c, ref) == Win64Refptr)
+            std::atomic_store_explicit(
+                &e->unit->refptr[codegen_symbol_canonical(
+                    c, reference_index(ref))],
+                1, std::memory_order_relaxed);
         a64_record_emit_symbol(e, A64OpLdgot, 1, 0, rd, 0, ref, 0);
         if (off)
             a64_record_emit_immediate(e, A64OpAddi, 1, rd, rd, off);
         return;
     }
-    if (!CODEGEN_SYMBOL_OFFSET_FITS(c, off)) {
+    if (!symbol_offset_fits(c, off)) {
         a64_record_emit_symbol(e, A64OpAdrp, 1, 0, rd, 0, ref, 0);
         a64_record_emit_symbol(e, A64OpAddlo, 1, 0, rd, rd, ref, 0);
         a64_record_emit_immediate(e, A64OpAddi, 1, rd, rd, off);
@@ -109,8 +121,8 @@ VPRIV void a64_reference_address_emit(CodegenContext *e, int rd, uint32_t ref,
 }
 
 /* base register + offset for a memory access; may load a symbol page into x16 */
-VPRIV int a64_lvalue_base_register(CodegenContext *e, const CodegenLvalue *l,
-                                   int64_t *off, int size)
+int a64_lvalue_base_register(CodegenContext *e, const CodegenLvalue *l,
+                             int64_t *off, int size)
 {
     switch (l->kind) {
     case CodegenLvalueFrame:
@@ -130,7 +142,7 @@ VPRIV int a64_lvalue_base_register(CodegenContext *e, const CodegenLvalue *l,
     }
 }
 
-VPRIV int a64_size_log2(uint64_t n)
+int a64_size_log2(uint64_t n)
 {
     if (n == 1) {
         return 0;
@@ -151,14 +163,13 @@ static uint32_t a64_reference_alignment(CodegenContext *e,
     cc::Unit *c = e->compile_context;
     uint32_t a = 0;
 
-    switch (CODEGEN_REFERENCE_KIND(l->reference)) {
+    switch (reference_kind(l->reference)) {
     case CodegenReferenceSymbol:
         a = codegen_symbol_alignment(
-            c,
-            codegen_symbol_canonical(c, CODEGEN_REFERENCE_INDEX(l->reference)));
+            c, codegen_symbol_canonical(c, reference_index(l->reference)));
         break;
     case CodegenReferenceString:
-        a = c->strs[CODEGEN_REFERENCE_INDEX(l->reference)].esz;
+        a = c->strs[reference_index(l->reference)].esz;
         break;
     case CodegenReferenceLabel:
         a = 1;
@@ -173,8 +184,8 @@ static uint32_t a64_reference_alignment(CodegenContext *e,
 }
 
 /* load a scalar of size n (1,2,4,8) into rd; ext: 0 zero, 1 sign to x */
-VPRIV void a64_lvalue_load(CodegenContext *e, int rd, const CodegenLvalue *l,
-                           int n, int ext)
+void a64_lvalue_load(CodegenContext *e, int rd, const CodegenLvalue *l, int n,
+                     int ext)
 {
     int64_t off = 0;
     int sz = a64_size_log2(static_cast<uint64_t>(n));
@@ -183,7 +194,7 @@ VPRIV void a64_lvalue_load(CodegenContext *e, int rd, const CodegenLvalue *l,
         !codegen_symbol_needs_got(e->compile_context, l->reference) &&
         a64_reference_alignment(e, l) >= static_cast<uint32_t>(n) &&
         (l->offset & (n - 1)) == 0 &&
-        CODEGEN_SYMBOL_OFFSET_FITS(e->compile_context, l->offset)) {
+        symbol_offset_fits(e->compile_context, l->offset)) {
         codegen_reference_note(e, l->reference);
         a64_record_emit_symbol(e, A64OpAdrp, 1, 0, RX16, 0, l->reference,
                                l->offset);
@@ -198,8 +209,8 @@ VPRIV void a64_lvalue_load(CodegenContext *e, int rd, const CodegenLvalue *l,
     }
 }
 
-VPRIV void a64_lvalue_store(CodegenContext *e, int rs, const CodegenLvalue *l,
-                            int64_t extra, int n)
+void a64_lvalue_store(CodegenContext *e, int rs, const CodegenLvalue *l,
+                      int64_t extra, int n)
 {
     int64_t off = 0;
     int sz = a64_size_log2(static_cast<uint64_t>(n));
@@ -208,7 +219,7 @@ VPRIV void a64_lvalue_store(CodegenContext *e, int rs, const CodegenLvalue *l,
         !codegen_symbol_needs_got(e->compile_context, l->reference) &&
         a64_reference_alignment(e, l) >= static_cast<uint32_t>(n) &&
         ((l->offset + extra) & (n - 1)) == 0 &&
-        CODEGEN_SYMBOL_OFFSET_FITS(e->compile_context, l->offset + extra)) {
+        symbol_offset_fits(e->compile_context, l->offset + extra)) {
         codegen_reference_note(e, l->reference);
         a64_record_emit_symbol(e, A64OpAdrp, 1, 0, RX16, 0, l->reference,
                                l->offset + extra);
@@ -223,3 +234,5 @@ VPRIV void a64_lvalue_store(CodegenContext *e, int rs, const CodegenLvalue *l,
     }
 }
 } // namespace codegen
+
+} // extern "C++"

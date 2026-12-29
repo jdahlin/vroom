@@ -17,15 +17,20 @@
  * libraries, -nostartfiles the start files, -nostdlib++ the C++ library.  -fuse-ld=, -rtlib= and the like
  * are ignored: the linker is vlink.  -v prints the line.  The linker is the caller's, as for MinGW.
  */
-#include "common/attributes.h"
-#include "port/response-files.h"
-#include "driver-internal.h"
-#include "port/fd.h"
-#include "port/path.h"
-#include "port/file.h"
+module;
 
 #include <array>
-#include <limits.h>
+#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "frontend/c/cc.h"
+
+module driver;
+
+import :internal;
+
+extern "C++" {
 
 namespace driver
 {
@@ -45,7 +50,7 @@ struct LinuxTarget {
     std::array<const char *, 5> libc_directories;
 };
 
-constexpr LinuxTarget x64_target = {
+static constexpr LinuxTarget x64_target = {
     .architecture = "x86_64-",
     .emulation = "elf_x86_64",
     .dynamic_linker = "/lib64/ld-linux-x86-64.so.2",
@@ -56,7 +61,7 @@ constexpr LinuxTarget x64_target = {
     .libc_directories = {"/usr/lib/x86_64-linux-gnu", "/lib/x86_64-linux-gnu",
                          "/usr/x86_64-linux-gnu/lib", "/usr/lib64", "/lib64"}};
 
-constexpr LinuxTarget a64_target = {
+static constexpr LinuxTarget a64_target = {
     .architecture = "aarch64-",
     .emulation = "aarch64linux",
     .dynamic_linker = "/lib/ld-linux-aarch64.so.1",
@@ -566,3 +571,5 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
 }
 
 } // namespace driver
+
+} // extern "C++"

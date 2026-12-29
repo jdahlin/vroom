@@ -1,17 +1,22 @@
 /*
  * big-integer.cpp: BigInteger over common/bigint.h.
  */
-#include "big-integer.h"
-#include "context.h"
+module;
 
 #include "common/bigint.h"
-#include "common/bytes.h"
-#include "common/hash.h"
-#include "common/softfloat.h"
-
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <stdint.h>
+#include <stddef.h>
+#include <string.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -412,3 +417,4 @@ uint32_t BigIntegers::intern(const BigInteger &value)
 }
 
 } // namespace cplusplus::sema2
+} // extern "C++"

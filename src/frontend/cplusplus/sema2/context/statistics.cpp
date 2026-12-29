@@ -7,11 +7,19 @@
  * a test's threshold, since a new rule may rightly grow a record.  The
  * invariants are static_asserts, in invariants.cpp.
  */
+module;
+
 #include <bit>
+#include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 
-#include "../context/context.h"
-#include "port/fd.h"
+module cplusplus;
+
+import :internal;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -141,3 +149,5 @@ void Context::print_statistics(int fd, const Measurement &analysis) const
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

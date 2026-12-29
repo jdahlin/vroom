@@ -2,9 +2,19 @@
  * names-style.cpp: the lints non_camel_case_types, non_snake_case and
  * non_upper_case_globals: how the names that a program gives are written.
  */
-#include "program.h"
+module;
 
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string_view>
+
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -41,7 +51,7 @@ struct CaseRange {
 
 /* the letters of the scripts that have two cases; where the two alternate,
    written is that of an even one */
-constexpr auto cases = std::to_array<CaseRange>({
+static constexpr auto cases = std::to_array<CaseRange>({
     {.first = 'A', .last = 'Z', .written = Case::Upper},
     {.first = 'a', .last = 'z', .written = Case::Lower},
     {.first = 0xC0, .last = 0xD6, .written = Case::Upper},
@@ -66,7 +76,7 @@ bool is_georgian(uint32_t c)
     return 0x10D0 <= c && c <= 0x10FA;
 }
 
-constexpr auto alternating = std::to_array<CaseRange>({
+static constexpr auto alternating = std::to_array<CaseRange>({
     {.first = 0x100, .last = 0x137, .written = Case::Upper},
     {.first = 0x139, .last = 0x148, .written = Case::Lower},
     {.first = 0x14A, .last = 0x177, .written = Case::Upper},
@@ -314,3 +324,5 @@ void check_style(Unit &unit)
 }
 
 } // namespace rust
+
+} // extern "C++"

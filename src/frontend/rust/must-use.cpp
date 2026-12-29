@@ -4,13 +4,22 @@
  * (reference.attributes.diagnostics.must_use).  And must_not_suspend: what a
  * coroutine has where it stops, by its type.
  */
-#include "checker.h"
-#include "flow.h"
+module;
 
+#include <algorithm>
 #include <array>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <string_view>
 #include <utility>
+
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -323,3 +332,5 @@ void report_held(Program &program, Type *t, Location at)
 }
 
 } // namespace rust
+
+} // extern "C++"

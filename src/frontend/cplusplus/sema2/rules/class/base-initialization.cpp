@@ -2,19 +2,22 @@
  * base-initialization.cpp: [class.base.init] Initializing bases and
  * members: a constructor's ctor-initializer.
  */
-#include "../template/unexpanded-packs.h"
-#include "../expression/source-location.h"
-#include "../basic/name-lookup.h"
-#include "../declaration/declarations.h"
-#include "../expression/constant-expression.h"
-#include "../expression/expressions.h"
-#include "../initialization/initialization.h"
-#include "classes.h"
-#include "constructor-initializer.h"
-#include "special-members.h"
-#include "../../context/unexpanded.h"
-#include "../basic/name-lookup.h"
-#include "../template/implied-checks.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_template;
+import :rules_expression;
+import :rules_basic;
+import :rules_declaration;
+import :rules_initialization;
+import :rules_class;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -404,3 +407,5 @@ Analysed<Expression> ConstructorInitializerRules::subobject_initializer(
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

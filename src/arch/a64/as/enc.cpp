@@ -2986,7 +2986,7 @@ static int ftype(const A64Op *o)
 namespace as
 {
 /* fmov #imm: +-(16..31)/16 * 2^(-3..4) as abcdefgh */
-VPRIV int fp_imm8(double v, unsigned *imm8)
+int fp_imm8(double v, unsigned *imm8)
 {
     unsigned sgn = v < 0;
     if (sgn)

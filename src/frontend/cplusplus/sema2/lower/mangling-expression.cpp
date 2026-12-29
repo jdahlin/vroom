@@ -7,15 +7,22 @@
  * temporary object) is not encoded, nor are parentheses: "the encoding is
  * of the expression as it appears in the source".
  */
-#include "common/softfloat.h"
-#include "mangling.h"
-#include "../context/encodable.h"
-#include "../context/restore.h"
-#include "../model/type-trait.h"
+module;
 
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 #include "common/fail.h"
 
-#include <bit>
+module cplusplus;
+
+import :internal;
+import :lower;
+import :context;
+import :model;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -1298,3 +1305,5 @@ void Mangler::decltype_type(Expression operand)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

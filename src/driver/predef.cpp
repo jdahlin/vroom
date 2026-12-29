@@ -11,10 +11,14 @@
  * it byte for byte.  The Darwin system and framework directory lists live here because they come out
  * of the same generated data.
  */
-#include "common/indexed-table.h"
+module;
+
 #include <array>
+#include <stddef.h>
+#include <stdio.h>
+#include <string.h>
+#include <string_view>
 #include "common/attributes.h"
-#include "driver-internal.h"
 #include "predef-data.h"
 #include "predef-data-x86.h"
 #include "predef-data-win64.h"
@@ -22,13 +26,18 @@
 #include "x86-predefines.h"
 #include "predef-data-msvc.h"
 #include "predef-data-cxx.h"
-#include <string_view>
+
+module driver;
+
+import :internal;
+
+extern "C++" {
 
 namespace driver
 {
 
 /* -D NAME[=VALUE] as a line of the predefines */
-VPRIV void define_append(common::Buffer *b, const char *d)
+void define_append(common::Buffer *b, const char *d)
 {
     const char *eq = strchr(d, '=');
 
@@ -133,7 +142,7 @@ static VNOINLINE VCOLD void predef_c23_append(common::Buffer *pre, int darwin,
 }
 
 /* the -dD order and the predefine text of the job */
-VPRIV void predef_build(driver::Job *job)
+void predef_build(driver::Job *job)
 {
     std::string_view base = driver::predef_aarch64_linux;
 
@@ -152,7 +161,7 @@ VPRIV void predef_build(driver::Job *job)
         job->pp_options.ndd_order =
             static_cast<int>(driver::predef_order_darwin.size());
         base = driver::predef_darwin;
-    } else if (job->target_win64) {
+    } else if (job->target_windows) {
         job->pp_options.dd_order = driver::predef_order_win64.data();
         job->pp_options.ndd_order =
             static_cast<int>(driver::predef_order_win64.size());
@@ -178,6 +187,10 @@ VPRIV void predef_build(driver::Job *job)
         common::buffer_append(&job->predefines,
                               driver::predef_msvc_delta.data(),
                               driver::predef_msvc_delta.size());
+    if (job->target_msvc && !job->target_x64 && !job->undefine_predefined)
+        common::buffer_append(&job->predefines,
+                              driver::predef_msvc_arm64_delta.data(),
+                              driver::predef_msvc_arm64_delta.size());
     if (job->target_msvc && !job->cxx && !job->undefine_predefined)
         common::buffer_string_append(&job->predefines, predef_msvc_c_keywords);
     if (job->cxx && !job->undefine_predefined) {
@@ -192,7 +205,7 @@ VPRIV void predef_build(driver::Job *job)
             t = pp::PpDarwin;
         } else if (job->target_msvc) {
             t = driver::MsvcPredefTarget;
-        } else if (job->target_win64) {
+        } else if (job->target_windows) {
             t = pp::PpWin64;
         } else if (job->target_x64) {
             t = pp::PpLinuxX8664;
@@ -251,7 +264,7 @@ VPRIV void predef_build(driver::Job *job)
         if (job->strict_standard)
             common::buffer_string_append(
                 &job->predefines,
-                job->target_win64
+                job->target_windows
                     ? "#define __STRICT_ANSI__ 1\n#undef WIN32\n#undef "
                       "WIN64\n#undef WINNT\n"
                     : "#define __STRICT_ANSI__ 1\n#undef linux\n#undef unix\n");
@@ -261,7 +274,7 @@ VPRIV void predef_build(driver::Job *job)
             long_long = 2;
         if (job->standard == 23)
             driver::predef_c23_append(&job->predefines, long_long,
-                                      job->target_win64);
+                                      job->target_windows);
     } else if (!job->undefine_predefined && !job->asm_mode) {
         common::buffer_string_append(
             &job->predefines,
@@ -335,8 +348,10 @@ VPRIV void predef_build(driver::Job *job)
         job->pp_options.target = pp::PpWasm64;
     } else if (job->darwin) {
         job->pp_options.target = pp::PpDarwin;
-    } else if (job->target_win64) {
-        job->pp_options.target = pp::PpWin64;
+    } else if (job->target_windows) {
+        job->pp_options.target = pp::PpWinArm64;
+        if (job->target_x64)
+            job->pp_options.target = pp::PpWin64;
     } else if (job->target_x64) {
         job->pp_options.target = pp::PpLinuxX8664;
     } else {
@@ -354,7 +369,7 @@ VPRIV void predef_build(driver::Job *job)
         common::buffer_string_append(&job->predefines,
                                      "#define __OPTIMIZE_SIZE__ 1\n");
     if ((job->pie || job->pic) && !job->undefine_predefined &&
-        !job->target_win64) { /* Windows: always __PIC__ 2 (the table) */
+        !job->target_windows) { /* Windows: always __PIC__ 2 (the table) */
         std::array<char, 160> b;
         int l = 0;
         if (job->pie) {
@@ -407,7 +422,7 @@ VPRIV void predef_build(driver::Job *job)
             &job->predefines, job->darwin, job->target_linux,
             job->unsigned_char,
             job->target_x64 || job->target_wasm
-                ? job->math_flags & ~(job->target_win64 ? 32 | 8 : 32)
+                ? job->math_flags & ~(job->target_windows ? 32 | 8 : 32)
                 : job->math_flags); /* no __ARM_FP_FAST on x86, no _REENTRANT on Windows */
     if (job->darwin && job->macos_minimum_version &&
         !job->undefine_predefined) {
@@ -429,7 +444,7 @@ VPRIV void predef_build(driver::Job *job)
                  vv, vv);
         common::buffer_string_append(&job->predefines, b.data());
     }
-    if (((job->target_x64 && !job->target_win64) || job->target_wasm) &&
+    if (((job->target_x64 && !job->target_windows) || job->target_wasm) &&
         job->short_wchar &&
         !job->undefine_predefined) /* (Windows' wchar_t is 2 bytes already) */
         common::buffer_string_append(
@@ -490,7 +505,7 @@ VPRIV void predef_build(driver::Job *job)
         if (job->general_regs_only || job->no_mmx)
             common::buffer_string_append(&job->predefines, "#undef __MMX__\n");
     }
-    if (job->cfi && !job->undefine_predefined && !job->target_win64)
+    if (job->cfi && !job->undefine_predefined && !job->target_windows)
         common::buffer_string_append(
             &job->predefines,
             "#define __GCC_HAVE_DWARF2_CFI_ASM 1\n"); /* Windows: SEH, not CFI */
@@ -526,3 +541,5 @@ VPRIV void predef_build(driver::Job *job)
 }
 
 } // namespace driver
+
+} // extern "C++"

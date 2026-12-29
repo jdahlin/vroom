@@ -10,10 +10,17 @@
  * 4 issues its diagnostics in the order of the source, so the mapping in
  * effect when one is issued is the one at its place.
  */
+module;
+
 #include <array>
+#include <stddef.h>
 #include <stdio.h>
 
-#include "../../cplusplus-internal.h"
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -92,3 +99,5 @@ void Preprocessor::gnu_pragma_diagnostic(const PreprocessingToken *t,
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

@@ -568,19 +568,19 @@ bool slot_copies_run(vir::Function *f, vir::PassContext *ctx)
         return false;
     if (!slot_accesses)
         slot_accesses = static_cast<SlotAccess *>(port::vreserve(
-            static_cast<size_t>(VIR_MAX_SLOT) * sizeof(SlotAccess),
+            static_cast<size_t>(vir::MAX_SLOT) * sizeof(SlotAccess),
             "vir: slot-copies"));
     if (!slot_fields)
         slot_fields = static_cast<SlotFields *>(port::vreserve(
-            static_cast<size_t>(VIR_MAX_SLOT) * sizeof(SlotFields),
+            static_cast<size_t>(vir::MAX_SLOT) * sizeof(SlotFields),
             "vir: slot-copies' fields"));
     if (!parameter_block)
         parameter_block = static_cast<uint32_t *>(
-            port::vreserve(static_cast<size_t>(VIR_MAX_INS) * sizeof(uint32_t),
+            port::vreserve(static_cast<size_t>(vir::MAX_INS) * sizeof(uint32_t),
                            "vir: slot-copies' parameters"));
     if (!blocks_before)
         blocks_before = static_cast<vir::Block *>(port::vreserve(
-            static_cast<size_t>(VIR_MAX_BLK) * sizeof(vir::Block),
+            static_cast<size_t>(vir::MAX_BLK) * sizeof(vir::Block),
             "vir: slot-copies' blocks"));
     if (!vir::cfg_build(f))
         return false;

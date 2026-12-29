@@ -5,21 +5,24 @@
  * from sema/expression/pointer-to-member-operator.cpp and
  * pointer-to-member-conversions.cpp.
  */
-#include "../class/defaulted-comparison.h"
-#include "../class/conversion-functions.h"
-#include "../class/special-members.h"
-#include "../overload/enable-if.h"
-#include "../overload/user-conversion.h"
-#include "expressions.h"
-#include "constant-expression.h"
-#include "../basic/qualified-lookup.h"
-#include "../class/access.h"
-#include "../conversion/composite-types.h"
-#include "../conversion/standard-conversions.h"
-#include "../initialization/initialization.h"
-#include "../template/templates.h"
-#include "../../context/expression-nodes.h"
-#include "../declaration/declarations.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_class;
+import :rules_overload;
+import :rules_expression;
+import :rules_basic;
+import :rules_conversion;
+import :rules_initialization;
+import :rules_template;
+import :context;
+import :rules_declaration;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -520,3 +523,5 @@ Analysed<Expression> ExpressionRules::member_pointer_cast(Location at,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

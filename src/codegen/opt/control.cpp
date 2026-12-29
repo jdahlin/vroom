@@ -5,7 +5,17 @@
  * callbacks retain their existing policy, including A64 dry generation with
  * rollback; this helper never commits target instructions.
  */
-#include "../codegen-internal.h"
+module;
+
+#include <stdint.h>
+#include <string.h>
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -15,37 +25,41 @@ static uint32_t em_control_decay(cc::Unit *c, uint32_t n)
 {
     unsigned left = 16;
 
-    while (left-- && N(n)->op == cc::AstNodeCast &&
-           (N(n)->aux == cc::AstCastNop || N(n)->aux == cc::AstCastArrayDecay ||
-            N(n)->aux == cc::AstCastFunctionDecay ||
-            (N(n)->aux == cc::AstCastPointerToPointer &&
-             codegen_type_is_pointer(c, N(n)->ty) &&
-             codegen_type_is_pointer(c, N(N(n)->a)->ty) &&
-             AST_QUALIFIED_TYPE_UNQUALIFIED(T(c, N(n)->ty)->base) ==
-                 AST_QUALIFIED_TYPE_UNQUALIFIED(T(c, N(N(n)->a)->ty)->base))))
-        n = N(n)->a;
+    while (left-- && ast_node(c, n)->op == cc::AstNodeCast &&
+           (ast_node(c, n)->aux == cc::AstCastNop ||
+            ast_node(c, n)->aux == cc::AstCastArrayDecay ||
+            ast_node(c, n)->aux == cc::AstCastFunctionDecay ||
+            (ast_node(c, n)->aux == cc::AstCastPointerToPointer &&
+             codegen_type_is_pointer(c, ast_node(c, n)->ty) &&
+             codegen_type_is_pointer(c, ast_node(c, ast_node(c, n)->a)->ty) &&
+             cc::ast_type_unqualified(ast_type(c, ast_node(c, n)->ty)->base) ==
+                 cc::ast_type_unqualified(
+                     ast_type(c, ast_node(c, ast_node(c, n)->a)->ty)->base))))
+        n = ast_node(c, n)->a;
     return n;
 }
 
-VPRIV bool em_const_strcmp(cc::Unit *c, uint32_t n, I128 *value)
+bool em_const_strcmp(cc::Unit *c, uint32_t n, I128 *value)
 {
-    const cc::Node *x = N(n);
+    const cc::Node *x = ast_node(c, n);
     uint32_t fn = 0, a = 0, b = 0;
 
     if (x->op != cc::AstNodeCall || x->c != 2)
         return false;
     fn = em_control_decay(c, x->a);
-    if (N(fn)->op != cc::AstNodeVariable ||
-        c->syms[N(fn)->a].kind != cc::AstSymbolBuiltin ||
-        cc::builtin_library_kind(c->syms[N(fn)->a].val) !=
+    if (ast_node(c, fn)->op != cc::AstNodeVariable ||
+        c->syms[ast_node(c, fn)->a].kind != cc::AstSymbolBuiltin ||
+        cc::builtin_library_kind(c->syms[ast_node(c, fn)->a].val) !=
             cc::CcLibraryKindStrcmp)
         return false;
     a = em_control_decay(c, c->lists[x->b]);
     b = em_control_decay(c, c->lists[x->b + 1]);
-    if (N(a)->op != cc::AstNodeString || N(b)->op != cc::AstNodeString ||
-        c->strs[N(a)->a].esz != 1 || c->strs[N(b)->a].esz != 1)
+    if (ast_node(c, a)->op != cc::AstNodeString ||
+        ast_node(c, b)->op != cc::AstNodeString ||
+        c->strs[ast_node(c, a)->a].esz != 1 ||
+        c->strs[ast_node(c, b)->a].esz != 1)
         return false;
-    int r = strcmp(c->strs[N(a)->a].s, c->strs[N(b)->a].s);
+    int r = strcmp(c->strs[ast_node(c, a)->a].s, c->strs[ast_node(c, b)->a].s);
     if (r < 0) {
         *value = -1;
     } else {
@@ -59,7 +73,7 @@ static bool em_control_int(CodegenContext *e, uint32_t n,
                            unsigned *left, I128 *out)
 {
     cc::Unit *c = e->compile_context;
-    const cc::Node *x = N(n);
+    const cc::Node *x = ast_node(c, n);
     I128 a = 0;
 
     if (!*left || !codegen_type_is_integer(c, x->ty) ||
@@ -121,8 +135,8 @@ static bool em_control_int(CodegenContext *e, uint32_t n,
     }
 }
 
-VPRIV int em_const_truth(CodegenContext *e, uint32_t n,
-                         int (*constant_p)(CodegenContext *, uint32_t))
+int em_const_truth(CodegenContext *e, uint32_t n,
+                   int (*constant_p)(CodegenContext *, uint32_t))
 {
     unsigned left = 64;
     I128 value = 0;
@@ -133,3 +147,5 @@ VPRIV int em_const_truth(CodegenContext *e, uint32_t n,
     return -1;
 }
 } // namespace codegen
+
+} // extern "C++"

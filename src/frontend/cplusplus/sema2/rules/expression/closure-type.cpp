@@ -8,14 +8,24 @@
  * lambda's is a member function template, whose specializations read the
  * enclosing templates' arguments when a call makes them.
  */
-#include "../class/class-completion.h"
-#include "lambda.h"
-#include "../../context/expression-nodes.h"
-#include "../../context/specializations.h"
-#include "../class/special-members.h"
-#include "../initialization/initialization.h"
-#include "../template/templates.h"
-#include "../declaration/placeholder-deduction.h"
+module;
+
+#include <algorithm>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_class;
+import :rules_expression;
+import :context;
+import :rules_initialization;
+import :rules_template;
+import :rules_declaration;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -577,3 +587,5 @@ bool TemplateRules::enclose(Closure closure, Substitution &substitution)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

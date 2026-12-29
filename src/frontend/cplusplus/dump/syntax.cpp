@@ -3,15 +3,20 @@
  * expression-claims, declarator-claims, declarations and parser-stats,
  * which src/scripts/cxx-parse.py checks with clang; and the parser's selftest.
  */
-#include <array>
-#include <string.h>
+module;
 
-#include "../cplusplus-internal.h"
-#include "dump.h"
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 #include "../lexer/simd-search.h"
-#include "common/span.h"
-#include "frontend/cplusplus/print.h"
-#include "frontend/cplusplus/syntax.h"
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
+#include "dump.h"
 #include "syntax-conformance-tables.h"
 
 namespace cplusplus
@@ -442,3 +447,5 @@ void dump_parsing(const DumpRequest &r, const SyntaxTree &tree,
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

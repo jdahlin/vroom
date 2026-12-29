@@ -29,6 +29,7 @@
 #include <queue>
 #include <sstream>
 #include <thread>
+#include <unordered_set>
 
 #include <spawn.h>
 #include <sys/resource.h>
@@ -219,7 +220,8 @@ static bool compile_mode(const std::vector<std::string> &w, size_t from)
 {
     for (size_t i = from; i < w.size(); i++) {
         if (w[i] == "-c" || w[i] == "-S" || w[i] == "-E" ||
-            w[i] == "-fsyntax-only" || w[i] == "-M" || w[i] == "-MM")
+            w[i] == "-fsyntax-only" || w[i] == "-M" || w[i] == "-MM" ||
+            w[i] == "--precompile")
             return true;
     }
     return false;
@@ -564,6 +566,28 @@ std::vector<std::string> sources_of(const Edge *e)
     return paths;
 }
 
+// The words of a compile that shares its imports with its response files' in
+// their place: CMake's tell it where the modules are
+bool with_module_options(const std::string &cwd,
+                         std::vector<std::string> *words)
+{
+    std::vector<std::string> expanded;
+    if (!expand_response_files(*words, &expanded, cwd))
+        return false;
+    *words = std::move(expanded);
+    return true;
+}
+
+// The module that a -fmodule-file=NAME=FILE is of
+std::string module_named(const std::string &word)
+{
+    return word.substr(0, word.find('=', sizeof "-fmodule-file=" - 1));
+}
+
+// Fewer compiles than this do not make a group of their own when they can be
+// in a larger one that shares fewer imports: a server costs what it shares
+constexpr size_t import_group_least = 4;
+
 // Move each accepted output aside on its own filesystem. The original
 // command must see its original paths (including for debug info and -MT).
 struct VerificationFile {
@@ -617,7 +641,7 @@ struct VerificationFile {
 struct Summary {
     int64_t began = now_ms();
     size_t compiles = 0, others = 0;
-    size_t shared = 0, missed = 0;
+    size_t shared = 0, shared_own = 0, missed = 0;
     int64_t cpu_ms = 0, tried_cpu_ms = 0, peak_rss_kb = 0;
     // of a miss, its reason's first word: how many files
     std::map<std::string, size_t> reasons;
@@ -633,12 +657,13 @@ struct Summary {
         }
         compiles++;
         shared += f.shared == SharedResult::Shared;
+        shared_own += f.shared_own;
         // (not one compiled alone because it was the only one, or whose
         // group had no server)
-        const bool is_missed = f.shared == SharedResult::Missed ||
-                               f.shared == SharedResult::Failed;
-        missed += is_missed;
-        if (is_missed)
+        const bool missed_all = f.shared == SharedResult::Missed ||
+                                f.shared == SharedResult::Failed;
+        missed += missed_all;
+        if (missed_all || f.shared_own)
             reasons[f.shared == SharedResult::Failed
                         ? "failed"
                         : f.why.substr(0, f.why.find(' '))]++;
@@ -662,9 +687,11 @@ struct Summary {
                         1024);
         if (!servers)
             return;
-        std::printf("vbuild: headers shared by %zu of %zu compiles, %zu tried "
-                    "and compiled alone\n",
-                    shared, compiles, missed);
+        std::printf("vbuild: headers shared by %zu of %zu compiles", shared,
+                    compiles);
+        if (shared_own)
+            std::printf(" (%zu of them only the -include file)", shared_own);
+        std::printf(", %zu tried and compiled alone\n", missed);
         std::printf("vbuild: sharing took %d servers, %.1f s of CPU time, "
                     "largest %lld MB; %.1f s more in tries not used\n",
                     servers, double(server_cpu_ms) / 1000,
@@ -718,14 +745,29 @@ struct Runner {
         Finished r{edge, -1, std::string(), 0, 0, 0, SharedResult::Alone};
         JobSlot slot;
         int64_t t0 = now_ms();
+        struct timespec started;
+        clock_gettime(CLOCK_REALTIME_COARSE, &started);
+        r.started_ns = int64_t(started.tv_sec) * 1000000000 + started.tv_nsec;
         if (group) {
             std::vector<std::string> words;
             std::string cwd, key;
             SharedJob job;
             if (compile_argv(edge, &words, &cwd) &&
+                (edge->imports.empty() || with_module_options(cwd, &words)) &&
                 shared_compile_key(words, cwd, sources_of(edge),
-                                   added_prefix(edge), &key, &job))
+                                   added_prefix(edge), &key, &job,
+                                   edge->imports))
                 r.shared = group->compile(cwd, job, &r);
+            if (r.shared != SharedResult::Shared && group->own) {
+                SharedJob own;
+                const std::string why = r.why;
+                if (shared_compile_key(words, cwd, sources_of(edge), "", &key,
+                                       &own))
+                    r.shared = group->own->compile(cwd, own, &r);
+                r.shared_own = r.shared == SharedResult::Shared;
+                if (r.shared_own)
+                    r.why = why;
+            }
             if (r.shared == SharedResult::Shared) {
                 if (verify)
                     verify_result(r, job, cwd, cmd, t0);
@@ -924,6 +966,7 @@ struct Builder {
         struct Command {
             std::vector<std::string> argv;
             std::string added;
+            std::string own_key; // of the group that shares its own -include
             std::vector<Edge *> edges;
         };
         std::unordered_map<
@@ -946,6 +989,10 @@ struct Builder {
                     command.argv = words;
                     if (job.added)
                         command.added = prefix;
+                    SharedJob own;
+                    if (job.own_includes)
+                        shared_compile_key(words, cwd, sources_of(e), "",
+                                           &command.own_key, &own);
                 }
                 command.edges.push_back(e);
             }
@@ -962,6 +1009,9 @@ struct Builder {
                 SharedGroup *made =
                     make_group(key, command.argv, defines, command.added);
                 add_to_group(made, command.edges);
+                if (!command.own_key.empty())
+                    made->own =
+                        make_group(command.own_key, command.argv, {}, "");
                 made->alike = command.edges.size();
                 if (command.edges.size() > most) {
                     most = command.edges.size();
@@ -976,6 +1026,120 @@ struct Builder {
             if (largest)
                 add_to_group(largest, alone);
         }
+    }
+
+    // The wanted compiles no dyndep file is of whose command says itself where
+    // the modules are.  (A response file or a source that the build makes may
+    // not be there yet, or be the last build's.)
+    std::vector<Edge *> edges_naming_modules() const
+    {
+        std::vector<Edge *> found;
+        for (Edge *e : wanted) {
+            std::vector<std::string> words;
+            std::string cwd;
+            if (!e->get("dyndep").empty() || !compile_argv(e, &words, &cwd))
+                continue;
+            bool names = false, responds = false;
+            for (const std::string &word : words) {
+                names = names || word.starts_with("-fmodule-file=") ||
+                        word.starts_with("-fprebuilt-module-path=");
+                responds = responds || word.starts_with("@");
+            }
+            for (size_t i = 0; i < e->explicit_ins; i++)
+                responds = responds || e->inputs[i]->in_edge;
+            if (names && !responds)
+                found.push_back(e);
+        }
+        return found;
+    }
+
+    // Groups of two compiles or more, of those whose dyndep file is there now
+    // (which modules they import is known, and where those will be) or whose
+    // command names the modules, whose sources have the same imports, or the
+    // same first ones.  The most that a group can share comes first
+    void find_import_groups(const std::vector<Edge *> &edges)
+    {
+        if (opts.dry_run || opts.no_share_headers)
+            return;
+        struct Compile {
+            Edge *edge;
+            std::vector<std::string> argv, sources, modules, lines;
+            std::string cwd;
+        };
+        std::vector<Compile> compiles;
+        size_t most = 0;
+        for (Edge *e : edges) {
+            Compile c{.edge = e, .sources = sources_of(e)};
+            std::vector<std::string> words;
+            if (!e->wanted || group_of.contains(e) || c.sources.size() != 1 ||
+                e->get("vbuild_prefix") == "none" ||
+                !compile_argv(e, &words, &c.cwd))
+                continue;
+            c.lines = leading_imports(c.sources[0]);
+            if (c.lines.empty() || !with_module_options(c.cwd, &words))
+                continue;
+            // (one for a module that a compile does not import means nothing
+            // to it: the server has those of all its compiles)
+            for (std::string &word : words) {
+                if (word.rfind("-fmodule-file=", 0) == 0)
+                    c.modules.push_back(std::move(word));
+                else
+                    c.argv.push_back(std::move(word));
+            }
+            most = std::max(most, c.lines.size());
+            compiles.push_back(std::move(c));
+        }
+        for (size_t count = most; count > 0; count--) {
+            std::map<std::string, std::vector<Compile *>> commands;
+            for (Compile &c : compiles) {
+                if (group_of.contains(c.edge) || c.lines.size() < count)
+                    continue;
+                std::string key, imports;
+                SharedJob job;
+                for (size_t i = 0; i < count; i++)
+                    imports += c.lines[i];
+                if (!shared_compile_key(c.argv, c.cwd, c.sources, std::string(),
+                                        &key, &job, imports))
+                    continue;
+                commands[key].push_back(&c);
+            }
+            for (auto &[key, all] : commands)
+                if (all.size() >= import_group_least || count == 1)
+                    make_import_group(key, all, count);
+        }
+    }
+
+    // (a compile that has another file for a module of the group is left out)
+    template <typename Compile>
+    void make_import_group(const std::string &key,
+                           const std::vector<Compile *> &all, size_t count)
+    {
+        std::map<std::string, std::string> files;
+        std::vector<Edge *> edges;
+        for (const Compile *c : all) {
+            bool same = true;
+            for (const std::string &word : c->modules) {
+                auto known = files.find(module_named(word));
+                same = same && (known == files.end() || known->second == word);
+            }
+            if (!same)
+                continue;
+            for (const std::string &word : c->modules)
+                files[module_named(word)] = word;
+            edges.push_back(c->edge);
+        }
+        if (edges.size() < 2)
+            return;
+        std::vector<std::string> argv = all[0]->argv;
+        for (const auto &[name, word] : files)
+            argv.push_back(word);
+        SharedGroup *made = make_group(key, argv, {}, "");
+        for (size_t i = 0; i < count; i++)
+            made->imports += all[0]->lines[i];
+        for (Edge *e : edges)
+            e->imports = made->imports;
+        made->alike = edges.size();
+        add_to_group(made, edges);
     }
 
     SharedGroup *make_group(const std::string &key,
@@ -1032,10 +1196,11 @@ struct Builder {
             scans, jobs, log.path.substr(0, log.path.rfind('/')), group->key);
         for (Edge *e : edges) {
             e->prefix = group->added;
-            if (group->added.empty())
+            if (group->added.empty() && !group->own)
                 group_of.erase(e);
         }
-        return !group->added.empty();
+        // (nothing beyond the commands' own file: the group shares that)
+        return !group->added.empty() || group->own;
     }
 
     SharedGroup *group(Edge *e) const
@@ -1144,6 +1309,10 @@ struct Builder {
             }
             oldest = std::min(oldest, t);
         }
+        // restat: a command that leaves its output alone was run all the same
+        auto ran = log.entries.find(e->outputs[0]->path);
+        if (ran != log.entries.end() && !e->get("restat").empty())
+            oldest = std::max(oldest, ran->second.mtime);
         size_t checked = e->explicit_ins + e->implicit_ins;
         for (size_t k = 0; k < checked; k++) {
             Node *i = e->inputs[k];
@@ -1202,8 +1371,120 @@ struct Builder {
         return true;
     }
 
-    void on_done(Edge *e, std::vector<Edge *> &ready)
+    // The dyndep files wanted edges name, each with those edges.
+    std::unordered_map<Node *, std::vector<Edge *>> dyndeps;
+
+    void find_dyndeps(size_t from)
     {
+        for (size_t k = from; k < wanted.size(); k++) {
+            std::string file = wanted[k]->get("dyndep");
+            if (!file.empty())
+                dyndeps[state.node(canonicalize_path(file))].push_back(
+                    wanted[k]);
+        }
+    }
+
+    // How many of the edge's inputs are still to be built.
+    static int inputs_awaited(const Edge *e)
+    {
+        int awaited = 0;
+        for (Node *i : e->inputs) {
+            if (i->in_edge && i->in_edge->wanted && !i->in_edge->done)
+                awaited++;
+        }
+        return awaited;
+    }
+
+    // The dyndep file n is up to date: what it says of its edges, which all
+    // wait for it, and of what those now need.
+    bool load_dynamic(Node *n, std::vector<Edge *> &ready)
+    {
+        auto named = dyndeps.find(n);
+        if (named == dyndeps.end())
+            return true;
+        std::vector<Edge *> waiting_for = std::move(named->second);
+        dyndeps.erase(named);
+        std::vector<DynamicDependency> found;
+        if (!load_dyndep(state, n->path, &found, &err))
+            return false;
+        for (const Edge *e : waiting_for) {
+            bool is_named = false;
+            for (const DynamicDependency &one : found)
+                is_named = is_named || one.edge == e;
+            if (!is_named) {
+                err = "'" + e->outputs[0]->path +
+                      "' not mentioned in its dyndep file '" + n->path + "'";
+                return false;
+            }
+        }
+        size_t from = wanted.size();
+        for (DynamicDependency &one : found) {
+            Edge *e = one.edge;
+            size_t at = e->explicit_ins + e->implicit_ins;
+            e->inputs.insert(e->inputs.begin() + ptrdiff_t(at),
+                             one.inputs.begin(), one.inputs.end());
+            e->implicit_ins += one.inputs.size();
+            for (Node *i : one.inputs)
+                i->out_edges.push_back(e);
+        }
+        for (Edge *e : waiting_for) {
+            for (Node *i : e->inputs) {
+                std::vector<Node *> stack = e->outputs;
+                if (!want(i, stack))
+                    return false;
+            }
+        }
+        // (cycles among edges that were wanted before)
+        for (Edge *e : waiting_for) {
+            if (!acyclic(e))
+                return false;
+        }
+        find_dyndeps(from);
+        find_import_groups(waiting_for);
+        for (Edge *e : waiting_for)
+            e->pending = inputs_awaited(e);
+        for (size_t k = from; k < wanted.size(); k++) {
+            wanted[k]->pending = inputs_awaited(wanted[k]);
+            if (wanted[k]->pending == 0)
+                ready.push_back(wanted[k]);
+        }
+        return true;
+    }
+
+    // Whether no input of e, directly or not, is made by e.
+    bool acyclic(Edge *e)
+    {
+        std::vector<Edge *> todo{e};
+        std::unordered_set<Edge *> met;
+        while (!todo.empty()) {
+            Edge *at = todo.back();
+            todo.pop_back();
+            for (Node *i : at->inputs) {
+                Edge *made_by = i->in_edge;
+                if (!made_by || made_by->done)
+                    continue;
+                if (made_by == e) {
+                    err = "dependency cycle: " + i->path + " -> " +
+                          at->outputs[0]->path;
+                    return false;
+                }
+                if (met.insert(made_by).second)
+                    todo.push_back(made_by);
+            }
+        }
+        return true;
+    }
+
+    // Edge e is up to date; false with err set when a dyndep file it made is
+    // wrong.
+    bool on_done(Edge *e, std::vector<Edge *> &ready)
+    {
+        if (!opts.dry_run) {
+            for (size_t k = 0; k < e->outputs.size(); k++) {
+                if (!load_dynamic(e->outputs[k], ready))
+                    return false;
+            }
+        }
         e->done = true;
         for (Node *o : e->outputs) {
             for (Edge *d : o->out_edges) {
@@ -1213,6 +1494,7 @@ struct Builder {
                     ready.push_back(d);
             }
         }
+        return true;
     }
 
     void record(const Finished &f)
@@ -1230,14 +1512,25 @@ struct Builder {
         for (Node *o : e->outputs) {
             o->mtime = -1;
             entry.mtime = node_mtime(o);
+            if (!e->get("restat").empty())
+                entry.mtime = std::max(entry.mtime, f.started_ns);
             log.entries[o->path] = entry;
         }
+        const char *shared = shared_result_name(f.shared);
+        if (f.shared_own)
+            shared = "shared-own";
         if (report)
             std::fprintf(report, "%s\t%s\t%lld\t%lld\t%lld\t%s\t%s\n",
                          edge_kind_name(e->kind()), e->outputs[0]->path.c_str(),
                          (long long)f.duration_ms, (long long)f.cpu_ms,
-                         (long long)f.peak_rss_kb, f.why.c_str(),
-                         shared_result_name(f.shared));
+                         (long long)f.peak_rss_kb, f.why.c_str(), shared);
+    }
+
+    bool give_up()
+    {
+        std::fprintf(stderr, "vbuild: error: %s\n", err.c_str());
+        failures++;
+        return true;
     }
 
     int run(const std::vector<Node *> &targets)
@@ -1254,16 +1547,26 @@ struct Builder {
                 return 1;
             }
         }
+        std::vector<Edge *> ready;
+        find_dyndeps(0);
+        // the dyndep files no edge makes
+        for (size_t k = 0; k < wanted.size(); k++) {
+            std::string file = wanted[k]->get("dyndep");
+            if (file.empty())
+                continue;
+            Node *n = state.node(canonicalize_path(file));
+            if (!n->in_edge && !load_dynamic(n, ready)) {
+                std::fprintf(stderr, "vbuild: error: %s\n", err.c_str());
+                return 1;
+            }
+        }
+        ready.clear();
         compute_priorities();
         if (!opts.dry_run && !opts.no_share_headers)
             find_groups();
-        std::vector<Edge *> ready;
+        find_import_groups(edges_naming_modules());
         for (Edge *e : wanted) {
-            e->pending = 0;
-            for (Node *i : e->inputs) {
-                if (i->in_edge && i->in_edge->wanted)
-                    e->pending++;
-            }
+            e->pending = inputs_awaited(e);
             if (e->pending == 0)
                 ready.push_back(e);
         }
@@ -1295,20 +1598,20 @@ struct Builder {
                 Edge *e = ready.back();
                 ready.pop_back();
                 if (e->is_phony()) {
-                    on_done(e, ready);
+                    if (!on_done(e, ready))
+                        stop = give_up();
                     continue;
                 }
                 bool dirty = false;
                 if (!is_dirty(e, &dirty)) {
-                    std::fprintf(stderr, "vbuild: error: %s\n", err.c_str());
-                    stop = true;
-                    failures++;
+                    stop = give_up();
                     break;
                 }
                 if (!dirty) {
                     finished++;
                     clean++;
-                    on_done(e, ready);
+                    if (!on_done(e, ready))
+                        stop = give_up();
                     continue;
                 }
                 if (opts.explain)
@@ -1340,7 +1643,8 @@ struct Builder {
                 if (opts.dry_run) {
                     e->ran = true;
                     finished++;
-                    on_done(e, ready);
+                    if (!on_done(e, ready))
+                        stop = give_up();
                     continue;
                 }
                 for (Node *o : e->outputs)
@@ -1390,8 +1694,11 @@ struct Builder {
             finished++;
             ran_any = true;
             if (auto in = group_of.find(e);
-                in != group_of.end() && --in->second->unfinished == 0)
+                in != group_of.end() && --in->second->unfinished == 0) {
                 in->second->end();
+                if (in->second->own)
+                    in->second->own->end();
+            }
             summary.add(f);
             if (f.status != 0) {
                 std::string outs;
@@ -1413,7 +1720,8 @@ struct Builder {
             std::fflush(stdout);
             e->ran = true;
             record(f);
-            on_done(e, ready);
+            if (!on_done(e, ready))
+                stop = give_up();
         }
         // the servers end; what each group's used, a row of its own
         for (const std::unique_ptr<SharedGroup> &g : groups) {

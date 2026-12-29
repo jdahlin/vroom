@@ -3,11 +3,19 @@
  * duration that no constant expression initializes, when every part of its
  * initializer folds (evaluator.h, EvaluationPurpose::StaticData).
  */
-#include "common/softfloat.h"
+module;
+
+#include <algorithm>
+#include <stdint.h>
 #include <string.h>
-#include "../../model/subobject-initializers.h"
-#include "evaluator.h"
-#include "subobject.h"
+
+module cplusplus;
+
+import :internal;
+import :model;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -259,3 +267,5 @@ bool Evaluator::fold_value(Expression e, Type type, uint64_t offset,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

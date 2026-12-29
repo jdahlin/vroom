@@ -13,7 +13,15 @@
  * defining-type-specifier-seq: [dcl.type]/3's rule that a type-specifier-seq
  * has no class-specifier or enum-specifier is a semantic one.
  */
-#include "../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -43,3 +51,5 @@ NodeIndex Parser::type_id()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

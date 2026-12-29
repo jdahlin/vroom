@@ -1,6 +1,16 @@
 /* vcc front end: floating-point builtin call construction. */
+module;
+
 #include <array>
-#include "cc-internal.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -8,8 +18,7 @@ namespace cc
 /* __builtin_fpclassify(nan, infinite, normal, subnormal, zero, x)'s
    tree of conditionals on its arguments v[0..6) (also the C++ front end's,
    through ast_builder_builtin_call) */
-CC_PRIVATE uint32_t fpclassify_build(cc::Context *c, const uint32_t *v,
-                                     uint32_t loc)
+uint32_t fpclassify_build(cc::Context *c, const uint32_t *v, uint32_t loc)
 {
     uint32_t saved[6], pre[6];
 
@@ -49,9 +58,8 @@ CC_PRIVATE uint32_t fpclassify_build(cc::Context *c, const uint32_t *v,
 
 /* __builtin_isfpclass(x, mask) of its two arguments (the C++ front end's
    calls too, ast-builder.cpp) */
-CC_PRIVATE uint32_t builtin_isfpclass_build(cc::Context *c,
-                                            const cc::Builtin *b,
-                                            const uint32_t *argv, uint32_t loc)
+uint32_t builtin_isfpclass_build(cc::Context *c, const cc::Builtin *b,
+                                 const uint32_t *argv, uint32_t loc)
 {
     I128 mask = 0;
     uint32_t pre = 0;
@@ -59,11 +67,11 @@ CC_PRIVATE uint32_t builtin_isfpclass_build(cc::Context *c,
     cc::id_list_init(c, &args);
     cc::id_list_append(&args, argv[0]);
     cc::id_list_append(&args, argv[1]);
-    if (!cc::type_is_float(c, AST_NODE(args[0])->ty)) {
-        cc::report_error(c, AST_NODE(args[0])->loc,
+    if (!cc::type_is_float(c, cc::node_at(c, args[0])->ty)) {
+        cc::report_error(c, cc::node_at(c, args[0])->loc,
                          "floating point classification requires argument "
                          "of floating point type (passed in '%s')",
-                         cc::tyname(c, AST_NODE(args[0])->ty));
+                         cc::tyname(c, cc::node_at(c, args[0])->ty));
         return cc::node_error_new(c, loc);
     }
     if (!cc::constant_integer(c, args[1], &mask)) {
@@ -117,9 +125,8 @@ CC_PRIVATE uint32_t builtin_isfpclass_build(cc::Context *c,
     return cc::lowering_sequence(c, pre, n);
 }
 
-CC_PRIVATE uint32_t builtin_math_call_build(cc::Context *c,
-                                            const cc::Builtin *b, uint32_t loc,
-                                            bool *handled)
+uint32_t builtin_math_call_build(cc::Context *c, const cc::Builtin *b,
+                                 uint32_t loc, bool *handled)
 {
     cc::IdList args;
     *handled = false;
@@ -142,11 +149,11 @@ CC_PRIVATE uint32_t builtin_math_call_build(cc::Context *c,
             cc::builtin_arity_check(c, loc, 6, &args);
             return cc::node_error_new(c, loc);
         }
-        if (!cc::type_is_float(c, AST_NODE(args[5])->ty)) {
-            cc::report_error(c, AST_NODE(args[5])->loc,
+        if (!cc::type_is_float(c, cc::node_at(c, args[5])->ty)) {
+            cc::report_error(c, cc::node_at(c, args[5])->loc,
                              "floating point classification requires argument "
                              "of floating point type (passed in '%s')",
-                             cc::tyname(c, AST_NODE(args[5])->ty));
+                             cc::tyname(c, cc::node_at(c, args[5])->ty));
             return cc::node_error_new(c, loc);
         }
         return cc::fpclassify_build(c, args.data(), loc);
@@ -158,8 +165,8 @@ CC_PRIVATE uint32_t builtin_math_call_build(cc::Context *c,
 
 /* abs, labs and llabs (name[0..length)) of an argument of their own type,
    computed here, as clang: x < 0 ? 0 - x : x; 0 for any other call */
-CC_PRIVATE uint32_t builtin_abs_build(cc::Context *c, const char *name,
-                                      size_t length, uint32_t arg, uint32_t loc)
+uint32_t builtin_abs_build(cc::Context *c, const char *name, size_t length,
+                           uint32_t arg, uint32_t loc)
 {
     static const struct {
         const char *name;
@@ -170,7 +177,7 @@ CC_PRIVATE uint32_t builtin_abs_build(cc::Context *c, const char *name,
 
     for (const auto &f : functions) {
         if (strlen(f.name) != length || memcmp(f.name, name, length) ||
-            AST_TYPE_KIND(c, AST_NODE(arg)->ty) != f.kind)
+            cc::type_kind(c, cc::node_at(c, arg)->ty) != f.kind)
             continue;
         cc::AstQualifiedType t = cc::type_basic(f.kind);
         uint32_t pre = 0, x = cc::lowering_once(c, arg, &pre);
@@ -188,3 +195,5 @@ CC_PRIVATE uint32_t builtin_abs_build(cc::Context *c, const char *name,
 }
 
 } // namespace cc
+
+} // extern "C++"

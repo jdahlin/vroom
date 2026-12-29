@@ -1,7 +1,17 @@
 /* vcc preprocessor: token contexts: the stack of token sources pp_token_next reads from */
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 #include "common/attributes.h"
 #include "common/literal.h"
-#include "pp-internal.h"
+
+module pp;
+
+import :internal;
+
+extern "C++" {
 
 namespace pp
 {
@@ -24,7 +34,7 @@ static inline void token_eof_make(pp::Ptok *t)
     t->kind = lex::LexTokenEof;
 }
 
-VPRIV size_t splice_length(const char *s, size_t i, size_t n)
+size_t splice_length(const char *s, size_t i, size_t n)
 {
     size_t j = 0;
 
@@ -67,7 +77,7 @@ const char *token_spell(const pp::Ptok *t, char *buf, size_t *len)
 }
 
 /* clean spelling appended to dst; returns the new end */
-VPRIV char *token_spell_to(char *dst, const pp::Ptok *t)
+char *token_spell_to(char *dst, const pp::Ptok *t)
 {
     size_t n = 0;
     const char *s = pp::token_spell(t, dst, &n);
@@ -78,7 +88,7 @@ VPRIV char *token_spell_to(char *dst, const pp::Ptok *t)
 }
 
 /* sv[base..svn) to tmp; svn = base */
-VPRIV pp::Ptok *scratch_tokens_take(pp::Context *p, size_t base, uint32_t *n)
+pp::Ptok *scratch_tokens_take(pp::Context *p, size_t base, uint32_t *n)
 {
     size_t k = p->scratch_token_count - base;
     auto *r = static_cast<pp::Ptok *>(common::region_alloc(
@@ -90,8 +100,8 @@ VPRIV pp::Ptok *scratch_tokens_take(pp::Context *p, size_t base, uint32_t *n)
     return r;
 }
 
-VPRIV void context_tokens_push(pp::Context *p, const pp::Ptok *t, uint32_t n,
-                               uint32_t mid, uint8_t first, int barrier)
+void context_tokens_push(pp::Context *p, const pp::Ptok *t, uint32_t n,
+                         uint32_t mid, uint8_t first, int barrier)
 {
     pp::PpContext *c = pp::context_push(p);
 
@@ -105,8 +115,8 @@ VPRIV void context_tokens_push(pp::Context *p, const pp::Ptok *t, uint32_t n,
 }
 
 /* tokens [b, e) of the current directive line as a barrier context */
-VPRIV void context_directive_line_push(pp::Context *p, const pp::PpContext *fc,
-                                       uint32_t b, uint32_t e)
+void context_directive_line_push(pp::Context *p, const pp::PpContext *fc,
+                                 uint32_t b, uint32_t e)
 {
     pp::PpContext *c = pp::context_push(p);
 
@@ -124,7 +134,7 @@ VPRIV void context_directive_line_push(pp::Context *p, const pp::PpContext *fc,
 }
 
 /* pop everything down to and including the barrier context at depth d */
-VPRIV void context_pop_to(pp::Context *p, int d)
+void context_pop_to(pp::Context *p, int d)
 {
     while (p->context_depth > d) {
         pp::PpContext *c = &p->contexts[p->context_depth - 1];
@@ -139,8 +149,8 @@ VPRIV void context_pop_to(pp::Context *p, int d)
 }
 
 /* a top-level region event (pp_top_events) at the current delivered position */
-VPRIV void top_event_record(pp::Context *p, const void *e, uint32_t base,
-                            unsigned ctr, uint8_t end, uint8_t hit)
+void top_event_record(pp::Context *p, const void *e, uint32_t base,
+                      unsigned ctr, uint8_t end, uint8_t hit)
 {
     if (p->top_events_full)
         return;
@@ -156,7 +166,7 @@ VPRIV void top_event_record(pp::Context *p, const void *e, uint32_t base,
 }
 
 /* the next token, no macro expansion; runs directives in file contexts */
-VPRIV VNOINLINE void token_raw_next(pp::Context *p, pp::Ptok *t)
+VNOINLINE void token_raw_next(pp::Context *p, pp::Ptok *t)
 {
     for (;;) {
         pp::PpContext *c = &p->contexts[p->context_depth - 1];
@@ -222,6 +232,10 @@ VPRIV VNOINLINE void token_raw_next(pp::Context *p, pp::Ptok *t)
         if (c->type == pp::PpContextFile) {
             if (p->output_text_mode > 1) [[unlikely]]
                 pp::comments_flush(p, c, c->source + c->lex_file->size);
+            if (pp::warning_is_possible(p, pp::PpWarningInvalidUtf8))
+                [[unlikely]]
+                pp::comment_encoding_check(p, c, c->lex_file->size,
+                                           c->lex_file->size);
             if (p->file_context_count == 1) {
                 if (!p->unused_macros.empty()) [[unlikely]]
                     pp::unused_macros_report(p);
@@ -260,7 +274,7 @@ VPRIV VNOINLINE void token_raw_next(pp::Context *p, pp::Ptok *t)
 }
 
 /* pp_token_raw_fast_next's fallback: pops exhausted macro contexts (as pp_token_raw_next() does) without pp_token_raw_next()'s frame */
-VPRIV VNOINLINE void token_raw_pop(pp::Context *p, pp::Ptok *t)
+VNOINLINE void token_raw_pop(pp::Context *p, pp::Ptok *t)
 {
     pp::PpContext *c = &p->contexts[p->context_depth - 1];
 
@@ -310,8 +324,8 @@ static bool next_is_left_paren(const pp::Context *p)
 }
 
 /* pp_token_expanded_next() from an identifier t whose entry e is a macro (or disabled) */
-VPRIV VNOINLINE void token_expanded_next_slow(pp::Context *p, pp::Ptok *t,
-                                              pp::MacroEntry e)
+VNOINLINE void token_expanded_next_slow(pp::Context *p, pp::Ptok *t,
+                                        pp::MacroEntry e)
 {
     for (;;) {
         const pp::Macro *m = nullptr;
@@ -341,9 +355,15 @@ VPRIV VNOINLINE void token_expanded_next_slow(pp::Context *p, pp::Ptok *t,
             (t->flags & pp::PpTokenFlagNoExpand))
             return;
         e = pp::macro_read_token(p, t, 0);
-        if (!e) [[likely]]
+        if (!e) [[likely]] {
+            /* (after a macro that is nothing, as any other identifier) */
+            if (p->identifier_hooks) [[unlikely]]
+                pp::identifier_hooks_run(p, t);
             return;
+        }
     }
 }
 
 } // namespace pp
+
+} // extern "C++"

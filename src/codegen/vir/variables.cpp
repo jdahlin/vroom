@@ -1,13 +1,22 @@
 /* The walker's registers across blocks.  A variable is a value per block; a read in a block that
    has not written it is a load from a slot of its own, and after the walk the nearest writing
    predecessors store into that slot.  `promote` makes the slots SSA again. */
+module;
+
 #include <algorithm>
-#include "vir/edit.h"
-#include "../walk/walk.h"
-#include "../walk/proto.h"
-#include "common/vector.h"
-#include "builder.h"
-#include "common/span.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+module codegen;
+
+import :internal;
+import :walk;
+import :builder;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -18,8 +27,7 @@ static uint64_t virbuild_variable_key(uint32_t b, uint32_t var)
     return static_cast<uint64_t>(b) << 32 | var;
 }
 
-VPRIV uint32_t *virbuild_variable_find(CodegenContext *e, uint32_t b,
-                                       uint32_t var)
+uint32_t *virbuild_variable_find(CodegenContext *e, uint32_t b, uint32_t var)
 {
     auto &definitions = e->vir_builder->variable_definitions;
     auto at = definitions.find(virbuild_variable_key(b, var));
@@ -28,8 +36,8 @@ VPRIV uint32_t *virbuild_variable_find(CodegenContext *e, uint32_t b,
     return &at->second;
 }
 
-VPRIV void virbuild_variable_write(CodegenContext *e, uint32_t var, uint32_t b,
-                                   uint32_t v)
+void virbuild_variable_write(CodegenContext *e, uint32_t var, uint32_t b,
+                             uint32_t v)
 {
     /* (the block writes a variable: not empty, whatever its instructions) */
     e->vir_builder->f.blocks[b].pad |= VIRBUILD_BLOCK_WRITES;
@@ -45,7 +53,7 @@ static vir::Type virbuild_join_type(vir::Type ty)
     return ty;
 }
 
-VPRIV uint32_t virbuild_type_bytes(vir::Type ty)
+uint32_t virbuild_type_bytes(vir::Type ty)
 {
     if (ty == vir::Type::I64x4)
         return 32;
@@ -63,8 +71,8 @@ static uint32_t virbuild_slot_access(vir::Type ty)
                                       virbuild_type_bytes(ty), false);
 }
 
-VPRIV uint32_t virbuild_slot_load(CodegenContext *e, uint32_t b, uint32_t slot,
-                                  vir::Type ty)
+uint32_t virbuild_slot_load(CodegenContext *e, uint32_t b, uint32_t slot,
+                            vir::Type ty)
 {
     uint32_t a = virbuild_constant_make(e, vir::Op::Slotaddr, vir::Type::Ptr,
                                         slot, 0, 0);
@@ -74,8 +82,8 @@ VPRIV uint32_t virbuild_slot_load(CodegenContext *e, uint32_t b, uint32_t slot,
     return v;
 }
 
-VPRIV void virbuild_slot_store(CodegenContext *e, uint32_t b, uint32_t slot,
-                               uint32_t v)
+void virbuild_slot_store(CodegenContext *e, uint32_t b, uint32_t slot,
+                         uint32_t v)
 {
     uint32_t flags = virbuild_slot_access(e->vir_builder->f.insns[v].type);
     uint32_t a = virbuild_constant_make(e, vir::Op::Slotaddr, vir::Type::Ptr,
@@ -84,7 +92,7 @@ VPRIV void virbuild_slot_store(CodegenContext *e, uint32_t b, uint32_t slot,
                                v, 0);
 }
 
-VPRIV uint32_t virbuild_undefined_value(CodegenContext *e, vir::Type ty)
+uint32_t virbuild_undefined_value(CodegenContext *e, vir::Type ty)
 {
     if (ty == vir::Type::F32 || ty == vir::Type::F64)
         return virbuild_constant_make(e, vir::Op::Fconst, ty, 0, 0, 0);
@@ -92,8 +100,8 @@ VPRIV uint32_t virbuild_undefined_value(CodegenContext *e, vir::Type ty)
 }
 
 /* var's value in block b at its end (during the walk: at the current point of the current block) */
-VPRIV uint32_t virbuild_variable_read(CodegenContext *e, uint32_t var,
-                                      uint32_t b, vir::Type ty)
+uint32_t virbuild_variable_read(CodegenContext *e, uint32_t var, uint32_t b,
+                                vir::Type ty)
 {
     VirbuildContext *context = e->vir_builder;
     uint32_t *d = virbuild_variable_find(e, b, var);
@@ -163,7 +171,7 @@ static void virbuild_joins_find(CodegenContext *e)
 
 /* the joins' stores, each block that takes some rebuilt with them before its branch (the
    `canon` row puts the function in canonical form) */
-VPRIV bool virbuild_joins_store(CodegenContext *e)
+bool virbuild_joins_store(CodegenContext *e)
 {
     VirbuildContext *context = e->vir_builder;
     vir::Function *f = &context->f;
@@ -204,3 +212,5 @@ VPRIV bool virbuild_joins_store(CodegenContext *e)
     return editor.rename();
 }
 } // namespace codegen
+
+} // extern "C++"

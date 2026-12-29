@@ -82,7 +82,7 @@ struct State {
     Entry *pool; /* the tables at the end of each block, one after another */
     uint32_t *table_at; /* per block: its table's first entry in pool */
     uint32_t
-        *table_size; /* per block: its entries; VIR_BLOCK_NONE not swept yet */
+        *table_size; /* per block: its entries; vir::BLOCK_NONE not swept yet */
     uint32_t *rep;   /* per value: the value that replaces it */
     CallUses *call_args_only; /* per value */
     uint8_t *
@@ -101,13 +101,13 @@ template <typename T> void reserve(T **p, uint64_t bytes)
 
 void state_reserve()
 {
-    reserve(&state.escaped, VIR_MAX_SLOT);
+    reserve(&state.escaped, vir::MAX_SLOT);
     reserve(&state.pool, POOL_BYTES);
-    reserve(&state.table_at, sizeof(uint32_t) * VIR_MAX_BLK);
-    reserve(&state.table_size, sizeof(uint32_t) * VIR_MAX_BLK);
-    reserve(&state.rep, sizeof(uint32_t) * VIR_MAX_INS);
-    reserve(&state.call_args_only, VIR_MAX_INS);
-    reserve(&state.stored_only, VIR_MAX_INS);
+    reserve(&state.table_at, sizeof(uint32_t) * vir::MAX_BLK);
+    reserve(&state.table_size, sizeof(uint32_t) * vir::MAX_BLK);
+    reserve(&state.rep, sizeof(uint32_t) * vir::MAX_INS);
+    reserve(&state.call_args_only, vir::MAX_INS);
+    reserve(&state.stored_only, vir::MAX_INS);
 }
 
 uint32_t resolve(uint32_t v)
@@ -366,7 +366,7 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
     for (uint32_t v = 0; v < f->insn_count; v++)
         state.rep[v] = v;
     for (uint32_t b = 0; b < f->block_count; b++)
-        state.table_size[b] = VIR_BLOCK_NONE;
+        state.table_size[b] = vir::BLOCK_NONE;
     for (uint32_t v = 0; pointer_words && v < f->insn_count; v++)
         state.call_args_only[v] = vir::slot_forwarding::CallUses::None;
     for (uint32_t i = f->constant_count; pointer_words && i < f->insn_count;
@@ -391,7 +391,7 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
         /* (a store of the value's whole width: a narrower one keeps an integer operand) */
         bool store = f->insns[i].op == vir::Op::Store &&
                      f->insns[i].b < f->insn_count &&
-                     (1u << VIR_INSN_FLAG_WIDTH_LOG2(f->insns[i].flags)) ==
+                     (1u << vir::insn_width_log2(f->insns[i].flags)) ==
                          vir::type_size(f->insns[f->insns[i].b].type);
 
         vir::OperandIterator it = vir::operand_iterator(f, &f->insns[i], false);
@@ -408,7 +408,7 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
         if (kb->predecessor_count == 1) {
             uint32_t p = f->extra[kb->predecessor_first];
 
-            if (p < b && state.table_size[p] != VIR_BLOCK_NONE) {
+            if (p < b && state.table_size[p] != vir::BLOCK_NONE) {
                 t.size = state.table_size[p];
                 for (uint32_t i = 0; i < t.size; i++)
                     t.entries[i] = state.pool[state.table_at[p] + i];

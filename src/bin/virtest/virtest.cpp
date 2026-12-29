@@ -44,7 +44,6 @@
  * --run prints each function's log, `; status` first; --args gives the argument pieces.
  */
 #include "common/format.h"
-#include "vir/diff-form.h"
 #include <algorithm>
 #include <array>
 #include <string_view>
@@ -54,12 +53,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "vir/vir.h"
-#include "vir/build.h"
-#include "vir/coroutine.h"
-#include "vir/interpret.h"
-#include "vir/layout.h"
-#include "vir/pass.h"
+#include "common/buffer.h"
 #include "common/fail.h"
 #include "common/span.h"
 #include "common/vector.h"
@@ -68,6 +62,8 @@
 #include "gen-test.h"
 #include "program-test.h"
 #include "rule-units.h"
+
+import vir;
 
 /* the streams of the call in progress (one per thread: run_to) */
 static thread_local FILE *virtest_out = stdout, *virtest_err = stderr;
@@ -153,9 +149,9 @@ static int virtest_selftest()
     vir::Function f{};
     common::Buffer out = {.p = nullptr}, ver = {.p = nullptr};
     std::array<uint32_t, 5> sg = {
-        VIR_SIGNATURE_HEADER(1, 0),
-        VIR_GROUP_WORD0(vir::VirGroupReg, 1, vir::VirClassInt, 0, 0, 0, 0), 0,
-        VIR_GROUP_WORD0(vir::VirGroupReg, 1, vir::VirClassInt, 0, 0, 0, 0), 0};
+        vir::signature_header(1, false),
+        vir::group_word0(vir::VirGroupReg, 1, vir::VirClassInt, 0, 0, 0, 0), 0,
+        vir::group_word0(vir::VirGroupReg, 1, vir::VirClassInt, 0, 0, 0, 0), 0};
     uint32_t sym{};
     uint32_t p{};
     uint32_t c5{};
@@ -297,7 +293,7 @@ static int virtest_selftest()
         uint32_t chase[4] = {0, 1, 2, 3}, order[4], position[4], rotation[4],
                  path[4];
         vir::Loop loop = {
-            .head = 1, .end = 2, .parent = VIR_BLOCK_NONE, .depth = 1};
+            .head = 1, .end = 2, .parent = vir::BLOCK_NONE, .depth = 1};
         vir::Loops lp = {.loops = &loop, .count = 1};
         vir::layout_order(&f, &lp, chase, false, order, position, rotation);
         VIRTEST_CHECK(order[0] == 0 && order[1] == 1 && order[2] == 2 &&
@@ -318,11 +314,11 @@ static int virtest_selftest()
             vir::layout_duplicate(&f, &lp, rotation, 0, 3, 1, 0, true));
         f.blocks[1].flags |= vir::VirBlockFlagAddr;
         vir::layout_order(&f, &lp, chase, true, order, position, rotation);
-        VIRTEST_CHECK(order[1] == 1 && rotation[1] == VIR_BLOCK_NONE);
+        VIRTEST_CHECK(order[1] == 1 && rotation[1] == vir::BLOCK_NONE);
         f.blocks[1].flags &= ~vir::VirBlockFlagAddr;
         uint32_t soff[5] = {0, 1, 3, 4, 4},
-                 eidx[4] = {VIR_BLOCK_NONE, VIR_BLOCK_NONE, VIR_BLOCK_NONE,
-                            VIR_BLOCK_NONE},
+                 eidx[4] = {vir::BLOCK_NONE, vir::BLOCK_NONE, vir::BLOCK_NONE,
+                            vir::BLOCK_NONE},
                  boff[10] = {0};
         vir::AllocOut o = {
             .block_offsets = boff, .edge_indices = eidx, .slot_offsets = soff};
@@ -362,7 +358,7 @@ static int virtest_selftest()
         std::array<uint32_t, 5> chase = {0, 1, 2, 3, 4}, order = {},
                                 position = {}, rotation = {};
         vir::Loop loop = {
-            .head = 1, .end = 3, .parent = VIR_BLOCK_NONE, .depth = 1};
+            .head = 1, .end = 3, .parent = vir::BLOCK_NONE, .depth = 1};
         vir::Loops lp = {.loops = &loop, .count = 1};
         vir::layout_order(&skipping, &lp, chase.data(), true, order.data(),
                           position.data(), rotation.data());
@@ -387,8 +383,8 @@ static int virtest_selftest()
         vir::Function g = {
             .insns = ins, .insn_count = 3, .blocks = blk, .block_count = 3};
         vir::Loops lp = {.loops = nullptr};
-        std::array<uint32_t, 3> rotation = {VIR_BLOCK_NONE, VIR_BLOCK_NONE,
-                                            VIR_BLOCK_NONE};
+        std::array<uint32_t, 3> rotation = {vir::BLOCK_NONE, vir::BLOCK_NONE,
+                                            vir::BLOCK_NONE};
         VIRTEST_CHECK(
             vir::layout_duplicate(&g, &lp, rotation.data(), 0, 1, 2, 0, true));
         VIRTEST_CHECK(!vir::layout_duplicate(&g, &lp, rotation.data(), 0, 1, 2,
@@ -437,7 +433,7 @@ static int virtest_selftest()
         VIRTEST_CHECK(vir::sign_extend_shift_match(&g, 2, &shift) && !shift);
         VIRTEST_CHECK(
             !vir::sign_extend_shift_match(&g, 3, &shift) &&
-            !vir::sign_extend_shift_match(&g, VIR_BLOCK_NONE, &shift));
+            !vir::sign_extend_shift_match(&g, vir::BLOCK_NONE, &shift));
     }
     /* vir_function_compact: an instruction a pass made a nop and the constant only it used are dropped, the rest keeps its
 	 * order and is renumbered (operands in a list too), the source location runs follow, the analyses stay valid */
@@ -528,7 +524,7 @@ static int virtest_selftest()
     }
     /* the limit of the constant table: the 2^23+1st constant fails, and the next function starts clean */
     vir::function_begin(&f, vir::Target::X8664linux, sym, 0);
-    for (uint32_t i = 0; i <= VIR_MAX_CONST; i++)
+    for (uint32_t i = 0; i <= vir::MAX_CONST; i++)
         if (!vir::constant_add(&f, vir::Op::Iconst, vir::Type::I64, 0, i, 0))
             break;
     VIRTEST_CHECK(vir::is_failed());
@@ -560,13 +556,13 @@ static int virtest_selftest()
     /* a block takes 65 535 parameters; one more fails instead of wrapping the 16-bit count */
     vir::function_begin(&f, vir::Target::X8664linux, sym, 0);
     vir::block_add(&f, 0);
-    for (uint32_t i = 0; i < VIR_MAX_BPARAM; i++)
+    for (uint32_t i = 0; i < vir::MAX_BPARAM; i++)
         vir::insn_add(&f, vir::Op::Bparam, vir::Type::I64, 0, 0, 0, 0);
     VIRTEST_CHECK(!vir::is_failed() &&
-                  f.blocks[0].parameter_count == VIR_MAX_BPARAM);
+                  f.blocks[0].parameter_count == vir::MAX_BPARAM);
     VIRTEST_CHECK(
         vir::insn_add(&f, vir::Op::Bparam, vir::Type::I64, 0, 0, 0, 0) == 0 &&
-        vir::is_failed() && f.blocks[0].parameter_count == VIR_MAX_BPARAM);
+        vir::is_failed() && f.blocks[0].parameter_count == vir::MAX_BPARAM);
     vir::function_begin(&f, vir::Target::X8664linux, sym, 0);
     VIRTEST_CHECK(!vir::is_failed());
 #undef VIRTEST_CHECK
@@ -2339,7 +2335,7 @@ int run_to(int argc, char **argv, FILE *out_stream, FILE *err_stream)
                 continue;
             }
             for (uint32_t b = 0; b < f.block_count; b++)
-                if (f.blocks[b].immediate_dominator == VIR_BLOCK_NONE)
+                if (f.blocks[b].immediate_dominator == vir::BLOCK_NONE)
                     common::buffer_format_append(&out,
                                                  "; dom @%s b%u unreachable\n",
                                                  vir::function_name(&u, &f), b);

@@ -6,12 +6,18 @@
  * they were not there and moved by their room, known once the alignments
  * are.
  */
+module;
+
+#include <array>
 #include <algorithm>
 #include <stdint.h>
 
-#include "common/bytes.h"
-#include "class-layout.h"
-#include "overriders.h"
+module cplusplus;
+
+import :internal;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -609,3 +615,5 @@ void MicrosoftClassLayout::finalize()
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

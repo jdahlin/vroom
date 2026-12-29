@@ -3,8 +3,21 @@
  * memory with an optional "size ptr") parsed into the same XOp the AT&T parser
  * makes, then the operand order and the few differing mnemonics turned into
  * AT&T's, so both syntaxes share the instruction families and encodings. */
-#include "x64as.h"
-#include "common/span.h"
+module;
+
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <string_view>
+
+module as;
+
+import :internal;
+import :x64;
+
+extern "C++" {
 
 namespace as
 {
@@ -261,8 +274,8 @@ static int x64_intel_operand_body(as::Context *a, const char *p,
                                   const char *end, as::XOp *o,
                                   int *memory_size);
 
-VPRIV int x64_intel_operand(as::Context *a, const char **pp, const char *e,
-                            as::XOp *o, int *memory_size)
+int x64_intel_operand(as::Context *a, const char **pp, const char *e,
+                      as::XOp *o, int *memory_size)
 {
     const char *p = as::whitespace_skip(*pp, e), *end = p;
     int depth = 0;
@@ -391,7 +404,7 @@ static void x64_intel_x87_reverse(char *mn, size_t capacity,
         memmove(mn + 5, mn + 4, n - 3), mn[4] = 'r';
 }
 
-VPRIV char x64_intel_suffix(int bytes)
+char x64_intel_suffix(int bytes)
 {
     switch (bytes) {
     case 1:
@@ -422,8 +435,8 @@ static void x64_intel_branch_target(std::string_view mn, int bytes, as::XOp *o)
         o->kind = as::XkExpr;
 }
 
-VPRIV int x64_intel_convert(as::Context *a, char *mn, size_t capacity,
-                            as::XOp *o, int nops, int memory_size)
+int x64_intel_convert(as::Context *a, char *mn, size_t capacity, as::XOp *o,
+                      int nops, int memory_size)
 {
     bool branch = *mn == 'j' || !strcmp(mn, "call") || !strncmp(mn, "loop", 4);
 
@@ -478,3 +491,5 @@ VPRIV int x64_intel_convert(as::Context *a, char *mn, size_t capacity,
 }
 
 } // namespace as
+
+} // extern "C++"

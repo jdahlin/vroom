@@ -5,7 +5,17 @@
  * a macro's path begins with.  What a `*` or another macro's call gives does
  * not hide what is farther out from them.
  */
-#include "macros.h"
+module;
+
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+
+module rust;
+
+import :internal;
+
+extern "C++" {
 
 namespace rust
 {
@@ -249,3 +259,5 @@ void check_ambiguous(Unit &unit)
 }
 
 } // namespace rust
+
+} // extern "C++"

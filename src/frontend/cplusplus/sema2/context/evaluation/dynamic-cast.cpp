@@ -2,7 +2,16 @@
  * dynamic-cast.cpp: [expr.dynamic.cast] in constant evaluation: the casts
  * the operand's dynamic type decides.
  */
-#include "evaluator.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -107,3 +116,5 @@ Evaluated Evaluator::cast_dynamically(Expression e)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

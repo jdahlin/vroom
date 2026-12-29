@@ -135,7 +135,7 @@ struct KnownBitsSweep {
             return known_bits_constant(y->b | static_cast<uint64_t>(y->c) << 32,
                                        w);
         case vir::Op::Load: {
-            uint32_t n = 8u << VIR_INSN_FLAG_WIDTH_LOG2(y->flags);
+            uint32_t n = 8u << vir::insn_width_log2(y->flags);
 
             if (y->flags & vir::VirInsnFlagMs)
                 return known_bits_pack(w, n, w);

@@ -13,33 +13,24 @@
  * alone, with no declarator, is analysed; a class named as the type of
  * something is refused.
  */
-#include "../template/unexpanded-packs.h"
-#include "base-classes.h"
-#include "class-completion.h"
-#include "classes.h"
-#include "../../context/written-signature.h"
-#include "conversion-functions.h"
-#include "deferred-members.h"
-#include "abstract-classes.h"
-#include "access.h"
-#include "defaulted-comparison.h"
-#include "local-class.h"
-#include "../overload/enable-if.h"
-#include "../declaration/declarations.h"
-#include "../basic/allocation-functions.h"
-#include "../template/specializations.h"
-#include "../template/template-arguments.h"
-#include "../template/template-declaration.h"
-#include "../template/templates.h"
-#include "../basic/function-name.h"
-#include "../basic/name-lookup.h"
-#include "../basic/qualified-lookup.h"
-#include "../initialization/initialization.h"
-#include "../expression/expressions.h"
-#include "members.h"
-#include "special-members.h"
-#include "virtual-functions.h"
-#include "../basic/available.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_template;
+import :rules_class;
+import :context;
+import :rules_overload;
+import :rules_declaration;
+import :rules_basic;
+import :rules_initialization;
+import :rules_expression;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -125,14 +116,14 @@ Checked ClassRules::class_attributes(syntax::ClassSpecifier written,
         context.nullable_class(written.class_head(), name);
     context.class_head_assertions.clear();
     /* (may_alias of a union, as libstdc++'s std::function has, says nothing new) */
-    const bool may_alias = context.has_may_alias;
+    const size_t may_alias = context.may_alias.size();
     if (Checked checked =
             attributes(context, written.class_head().attribute_specifier_seq(),
                        AttributeSubject::Class, effects);
         !checked)
         return checked;
     if (class_key(syntax::class_key(written.class_head())) == ClassKey::Union)
-        context.has_may_alias = may_alias;
+        context.may_alias.truncate(may_alias);
     if (pattern_of) {
         /* (a class template's declarations are the template's) */
         if (SyntaxElement id = written.class_head().identifier())
@@ -1500,3 +1491,5 @@ static Analysed<Type> base_class(Context &context,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

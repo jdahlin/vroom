@@ -3,9 +3,19 @@
  * argument-dependent-lookup.h.  Moved from the call's analysis
  * (expression/function-call.cpp), which had it from sema/'s.
  */
-#include "argument-dependent-lookup.h"
-#include "../expression/expressions.h"
-#include "../template/templates.h"
+module;
+
+#include <array>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_basic;
+import :rules_expression;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -197,9 +207,61 @@ void ArgumentDependentLookup::associate_namespace_of(Declaration entity,
         }
     while (region.kind() != ScopeKind::Namespace)
         region = *region.enclosing();
+    if (context.several_module_units())
+        associate_module(entity, region);
     NameLookup::associated_namespace(region, namespaces);
     if (context.watch() && !base)
         NameLookup::associated_namespace(region, direct);
+}
+
+/* the innermost namespace around `region` that is not inline */
+static Scope not_inline(Scope region)
+{
+    for (auto owner = region.owner(); owner; owner = region.owner()) {
+        auto named = owner->as_namespace();
+        if (!named || !named->is_inline())
+            break;
+        region = named->scope();
+    }
+    return region;
+}
+
+void ArgumentDependentLookup::associate_module(Declaration entity, Scope region)
+{
+    Declaration outermost = entity;
+    while (outermost.scope().kind() != ScopeKind::Namespace &&
+           outermost.scope().owner())
+        outermost = *outermost.scope().owner();
+    if (auto c = outermost.as_class())
+        if (auto made = c->specialization())
+            outermost = made->of();
+    if (!outermost.is_attached_to_module())
+        return;
+    const ModuleUnits &units = context.module_units();
+    if (auto module = units.module_of(units.unit_of(outermost.index())))
+        attached.append({.module = *module, .region = not_inline(region)});
+}
+
+/* /4.4: "Any exported declaration D in N declared within the purview of a
+   named module M ([module.interface]) is visible if there is an associated
+   entity attached to M with the same innermost enclosing non-inline namespace
+   as D."; /4.5: "If the lookup is for a dependent name ..., any declaration D
+   in N is visible if D would be visible to qualified name lookup
+   ([namespace.qual]) at any point in the instantiation context
+   ([module.context]) of the lookup" */
+bool ArgumentDependentLookup::is_visible(Declaration d) const
+{
+    if (context.sees_from_context(d))
+        return true;
+    if (!d.is_exported())
+        return false;
+    const ModuleUnits &units = context.module_units();
+    auto module = units.module_of(units.unit_of(d.index()));
+    Scope region = not_inline(d.scope());
+    for (const AttachedEntity &entity : attached)
+        if (module && entity.module == *module && entity.region == region)
+            return true;
+    return false;
 }
 
 /* [basic.lookup.argdep]/2: a class template specialization's associated
@@ -266,7 +328,10 @@ void ArgumentDependentLookup::for_operands(
     if (!context.early_definitions && !context.watch())
         return;
     operand_count = operands.size();
+    /* (what is asked of them decides no answer: an unknown one may match) */
+    context.aside(true);
     operand_types = told_operands(context, operands.span());
+    context.aside(false);
     if (context.watch())
         with =
             context.searched_with(searched_operands(context, operands.span()));
@@ -438,27 +503,48 @@ static bool may_be_viable(Context &context, Declaration d,
     return in_order || reversed;
 }
 
+/* `d` would be in the answer: the watched unit may not have it, nor what
+   looked it up, and a call may have no use for it (none: true, it is stale) */
+static bool found_since(Context &context, uint32_t number, Declaration d)
+{
+    if (!context.watch())
+        return true;
+    if (uint32_t with = context.early_lookups[number].with) {
+        const Context::SearchedWith &given = context.searches_with[with - 1];
+        /* (one that waits is looked up again when its operands are known) */
+        context.aside(true);
+        const bool may = given.waits || context.may_match(d, given);
+        context.aside(false);
+        if (!may)
+            return false;
+    }
+    (*context.watch()).finds_since(number, d.watched());
+    return false;
+}
+
 /* the class of `searched`, which had no definition then, has one now that
    gives the lookup something: a friend of its own or of a base class, or a
    function of a base class's namespace */
 static bool gives_since(Context &context, Class c, Scope around,
-                        const Context::EarlyLookup &searched)
+                        const Context::EarlyLookup &searched, uint32_t number)
 {
     if (!c.is_defined())
         return false;
     auto friends = c.first_friend();
     while (auto hidden = context.next_hidden_friend(searched.name, friends))
-        if (may_be_viable(context, *hidden, searched))
+        if (may_be_viable(context, *hidden, searched) &&
+            found_since(context, number, *hidden))
             return true;
     Scope region = Declaration(c).scope();
     while (region.kind() != ScopeKind::Namespace)
         region = *region.enclosing();
     if (region.index() != around.index())
         for (Declaration d : context.declared_in(region, searched.name))
-            if (may_be_viable(context, d, searched))
+            if (may_be_viable(context, d, searched) &&
+                found_since(context, number, d))
                 return true;
     for (BaseClass of : c.bases())
-        if (gives_since(context, of.base, around, searched))
+        if (gives_since(context, of.base, around, searched, number))
             return true;
     return false;
 }
@@ -476,17 +562,15 @@ bool ArgumentDependentLookup::early_ones_stale(Context &context)
             while (around.kind() != ScopeKind::Namespace)
                 around = *around.enclosing();
             is_stale = gives_since(context, *region.owner()->as_class(), around,
-                                   searched);
+                                   searched, number);
             region = around;
         }
         for (Declaration d : context.declared_in(region, searched.name))
             is_stale = is_stale || (!d.index().precedes(*context.early_end) &&
-                                    may_be_viable(context, d, searched));
-        if (is_stale && !context.watch())
-            return true;
-        /* (the unit may not have what looked it up) */
+                                    may_be_viable(context, d, searched) &&
+                                    found_since(context, number, d));
         if (is_stale)
-            (*context.watch()).finds_since(number);
+            return true;
         number++;
     }
     return false;
@@ -507,7 +591,8 @@ void ArgumentDependentLookup::record_undefined(Scope of_class)
     context.early_lookups.append({.region = of_class.index(),
                                   .name = name,
                                   .operand_count = operand_count,
-                                  .operands = operand_types});
+                                  .operands = operand_types,
+                                  .with = with});
     if (context.watch())
         (*context.watch()).looks_up(context.early_lookups.size() - 1);
 }
@@ -559,7 +644,8 @@ Optional<Declaration> ArgumentDependentLookup::next()
                                                     .name = name,
                                                     .operand_count =
                                                         operand_count,
-                                                    .operands = operand_types};
+                                                    .operands = operand_types,
+                                                    .with = with};
             if (context.early_definitions &&
                 (context.early_lookups.empty() ||
                  context.early_lookups.back() != searching))
@@ -576,12 +662,21 @@ Optional<Declaration> ArgumentDependentLookup::next()
                     (*context.watch())
                         .looks_up(context.early_lookups.size() - 1);
             }
+            /* (what each unit has there: is_visible() says which are in Y) */
+            ReachableNames every_unit(context);
             at = context.lookup_in(region, name).begin();
         }
         if (befriending)
             continue;
         Declaration d = *at;
-        ++at;
+        bool visible = !context.several_module_units() ||
+                       is_visible(at.entry().introduction());
+        {
+            ReachableNames every_unit(context);
+            ++at;
+        }
+        if (!visible)
+            continue;
         /* (in a template's body that waited: as at its definition) */
         if (auto limit = context.namespace_limit(none_value);
             limit && !d.index().precedes(*limit))
@@ -594,3 +689,5 @@ Optional<Declaration> ArgumentDependentLookup::next()
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

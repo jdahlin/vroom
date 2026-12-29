@@ -143,7 +143,7 @@ bool is_worth_register(const vir::Function *f, const vir::Insn &in,
         return false;
     case vir::Op::Ext:
         return (in.flags & vir::VirInsnFlagMs) ||
-               VIR_INSN_FLAG_WIDTH_LOG2(in.flags) < 2;
+               vir::insn_width_log2(in.flags) < 2;
     case vir::Op::Vsplat:
         return in.a >= f->constant_count;
     case vir::Op::Ptradd:
@@ -288,7 +288,7 @@ bool loop_values_move(Values *s, uint32_t header, uint32_t pre)
     std::sort(s->order, s->order + s->count,
               [](uint32_t a, uint32_t b) { return a < b; });
     /* (a first test that is known to go on: the body runs then too) */
-    uint32_t without = VIR_BLOCK_NONE;
+    uint32_t without = vir::BLOCK_NONE;
     if (loop_first_round_runs(s, header, pre))
         without = header;
     s->inner_cycle = false;
@@ -348,7 +348,7 @@ bool values_round(vir::Function *f, vir::PassContext *ctx, bool *failed)
         return false;
     if (!known)
         known = static_cast<uint32_t *>(
-            port::vreserve(static_cast<size_t>(VIR_MAX_INS) * sizeof(uint32_t),
+            port::vreserve(static_cast<size_t>(vir::MAX_INS) * sizeof(uint32_t),
                            "vir: hoist-loop-values"));
     values.ctx = ctx;
     hoist_values_home(&values, f, ctx);

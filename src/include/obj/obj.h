@@ -94,7 +94,7 @@ struct ElfChunk {
     uint32_t used, cap;
 };
 
-static inline uint8_t *elf_chunk_data(obj::ElfChunk *p)
+inline uint8_t *elf_chunk_data(obj::ElfChunk *p)
 {
     return reinterpret_cast<uint8_t *>(p + 1);
 }
@@ -223,21 +223,21 @@ struct ElfObj {
 obj::ElfObj *elf_new();
 void elf_reset(obj::ElfObj *o);
 enum { EmX8664 = 62, EmAarch64 = 183 };
-static inline void elf_set_machine(obj::ElfObj *o, int m)
+inline void elf_set_machine(obj::ElfObj *o, int m)
 {
     o->machine = static_cast<uint16_t>(m);
 } /* kept across elf_reset */
-/* The file format the object is written in.  OBJ_COFF (x86-64 only, the Windows x64 target): elf_finish,
+/* The file format the object is written in.  OBJ_COFF (Windows, x64 and arm64): elf_finish,
  * elf_emit and elf_write_file write a COFF object (platform/win/coff.cpp) and the model's sections and
  * symbols carry COFF meanings, see "COFF" below. */
 enum { ObjElf = 0, ObjCoff = 1, ObjMachO = 2 };
-static inline void set_format(obj::ElfObj *o, int f)
+inline void set_format(obj::ElfObj *o, int f)
 {
     o->format = static_cast<uint8_t>(f);
 } /* kept across elf_reset */
 /* COFF objects for link.exe: a COMDAT function's unwind sections are associative with it (MC for MSVC),
  * where MinGW's are COMDATs of their own that lld pairs by name */
-static inline void set_coff_msvc(obj::ElfObj *o, int msvc)
+inline void set_coff_msvc(obj::ElfObj *o, int msvc)
 {
     o->coff_msvc = static_cast<uint8_t>(msvc);
 } /* kept across elf_reset */
@@ -267,22 +267,21 @@ uint32_t elf_subsection(obj::ElfObj *o, uint32_t sec,
 /* a new frag right after `frag` in its section and subsection: what follows
  * goes there, so bytes can still be appended to `frag` (variable padding) */
 uint32_t elf_split(obj::ElfObj *o, uint32_t frag);
-static inline obj::ElfSec *elf_sec(obj::ElfObj *o, uint32_t s)
+inline obj::ElfSec *elf_sec(obj::ElfObj *o, uint32_t s)
 {
     return reinterpret_cast<obj::ElfSec *>(o->secs.base) + s;
 }
-static inline obj::ElfFrag *elf_frag(obj::ElfObj *o, uint32_t f)
+inline obj::ElfFrag *elf_frag(obj::ElfObj *o, uint32_t f)
 {
     return reinterpret_cast<obj::ElfFrag *>(o->frags.base) + f;
 }
-static inline obj::ElfSym *elf_symp(obj::ElfObj *o, uint32_t s)
+inline obj::ElfSym *elf_symp(obj::ElfObj *o, uint32_t s)
 {
     return reinterpret_cast<obj::ElfSym *>(o->syms.base) + s;
 }
 
 /* the object writers (ELF, Mach-O, COFF): section s's laid-out bytes (its frags at their bases) to d */
-static inline void elf_section_bytes_copy(obj::ElfObj *o, uint32_t s,
-                                          uint8_t *d)
+inline void elf_section_bytes_copy(obj::ElfObj *o, uint32_t s, uint8_t *d)
 {
     for (uint32_t f = s; f; f = obj::elf_frag(o, f)->next) {
         obj::ElfFrag *fr = obj::elf_frag(o, f);
@@ -307,7 +306,7 @@ static inline void elf_section_bytes_copy(obj::ElfObj *o, uint32_t s,
 /* Emission.  elf_grow() returns room for n contiguous bytes at the end of
  * the frag (frag offset elf_frag(o,f)->size before the call). */
 uint8_t *elf_grow_slow(obj::ElfObj *o, uint32_t frag, size_t n);
-static inline uint8_t *elf_grow(obj::ElfObj *o, uint32_t frag, size_t n)
+inline uint8_t *elf_grow(obj::ElfObj *o, uint32_t frag, size_t n)
 {
     obj::ElfFrag *f = obj::elf_frag(o, frag);
     obj::ElfChunk *c = f->tail;
@@ -322,17 +321,17 @@ static inline uint8_t *elf_grow(obj::ElfObj *o, uint32_t frag, size_t n)
 void elf_code_slow(obj::ElfObj *o, uint32_t frag);
 void elf_x86_nops(uint8_t *p, uint64_t n); /* MC's x86-64 nop padding */
 void elf_data_slow(obj::ElfObj *o, uint32_t frag);
-static inline void elf_code(obj::ElfObj *o, uint32_t frag)
+inline void elf_code(obj::ElfObj *o, uint32_t frag)
 {
     if (obj::elf_sec(o, obj::elf_frag(o, frag)->sec)->map != 1)
         obj::elf_code_slow(o, frag);
 }
-static inline void elf_data(obj::ElfObj *o, uint32_t frag)
+inline void elf_data(obj::ElfObj *o, uint32_t frag)
 {
     if (obj::elf_sec(o, obj::elf_frag(o, frag)->sec)->map != 2)
         obj::elf_data_slow(o, frag);
 }
-static inline void elf_insn(obj::ElfObj *o, uint32_t frag, uint32_t w)
+inline void elf_insn(obj::ElfObj *o, uint32_t frag, uint32_t w)
 {
     obj::elf_code(o, frag);
     uint8_t *p = obj::elf_grow(o, frag, 4);
@@ -357,17 +356,17 @@ uint32_t elf_sym_anon(obj::ElfObj *o, const char *name,
                       uint32_t len); /* never merged by name */
 void elf_define(obj::ElfObj *o, uint32_t sym, uint32_t frag, uint64_t off);
 void elf_define_abs(obj::ElfObj *o, uint32_t sym, uint64_t value);
-static inline void elf_bind(obj::ElfObj *o, uint32_t s, int bind)
+inline void elf_bind(obj::ElfObj *o, uint32_t s, int bind)
 {
     obj::ElfSym *y = obj::elf_symp(o, s);
     y->bind = static_cast<uint8_t>(bind);
     y->flags |= obj::EsymBindset;
 }
-static inline void elf_type(obj::ElfObj *o, uint32_t s, int type)
+inline void elf_type(obj::ElfObj *o, uint32_t s, int type)
 {
     obj::elf_symp(o, s)->type = static_cast<uint8_t>(type);
 }
-static inline void elf_vis(obj::ElfObj *o, uint32_t s, int vis)
+inline void elf_vis(obj::ElfObj *o, uint32_t s, int vis)
 {
     obj::ElfSym *y = obj::elf_symp(o, s);
     y->vis = static_cast<uint8_t>((y->vis & 0x80) | vis);
@@ -384,7 +383,7 @@ int elf_expr_op(int op, int64_t p, int64_t q, int64_t *r);
  * defined, given an attribute, or used in an emitted value/instruction).
  * elf_define(), elf_fixup() and the mapping symbols register on their own. */
 void elf_reg_slow(obj::ElfObj *o, uint32_t sym);
-static inline void elf_reg(obj::ElfObj *o, uint32_t s)
+inline void elf_reg(obj::ElfObj *o, uint32_t s)
 {
     if (s && !obj::elf_symp(o, s)->reg)
         obj::elf_reg_slow(o, s);
@@ -516,6 +515,10 @@ const char *coff_seh_save_reg(obj::ElfObj *o, uint32_t label, unsigned reg,
 const char *coff_seh_save_xmm(obj::ElfObj *o, uint32_t label, unsigned reg,
                               uint64_t offset);
 const char *coff_seh_push_frame(obj::ElfObj *o, uint32_t label, int code);
+/* arm64 (platform/win/unwind-arm64.cpp): the unwind code, 1 to 4 bytes, of the
+   instruction before it, in the prologue or an open epilogue */
+const char *coff_seh_arm64_code(obj::ElfObj *o, const uint8_t *bytes,
+                                uint32_t length);
 const char *coff_seh_end_prologue(obj::ElfObj *o, uint32_t label);
 const char *
 coff_seh_epilogue(obj::ElfObj *o, int start,

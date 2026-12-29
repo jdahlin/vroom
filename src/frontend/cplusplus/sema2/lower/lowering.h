@@ -6,11 +6,8 @@
 #pragma once
 
 #include "bit-field-units.h"
-#include "../context/context.h"
 #include "microsoft-tables.h"
 #include "vtable-layout.h"
-#include "../context/evaluation/evaluator.h"
-#include "../model/index-set.h"
 #include "back-end.h"
 #include "debug-information.h"
 #include "visibility.h"
@@ -125,7 +122,9 @@ class Lowering
           conditions(context, EvaluationPurpose::Language),
           visibilities(context, back_end.default_visibility(),
                        back_end.hides_inlines()),
-          debug(context, back_end)
+          debug(context, back_end),
+          types_alias_apart(back_end.strict_aliasing() &&
+                            !context.has_may_alias())
     {
     }
     uint64_t constant_visits() const
@@ -242,7 +241,14 @@ class Lowering
         /* [abi:non-trivial-parameters]: the address of an object the caller
            makes and destroys, a pointer to the signature */
         bool by_address = false;
+        /* a floating-point scalar of a variadic function's on arm64 Windows:
+           in a general register */
+        bool as_integer = false;
     };
+    /* arm64 Windows: p, passed to a variadic function (Microsoft, "ARM64 ABI
+       conventions", addendum: variadic functions) */
+    Passed passed_as_variadic(Passed p) const;
+    static codegen::gen::Scalar piece_scalar(const Passed &p);
     codegen::gen::Value rounding_mode(codegen::gen::FunctionBuilder &b);
     codegen::gen::Value thread_pointer(Expression e,
                                        codegen::gen::FunctionBuilder &b);
@@ -278,7 +284,8 @@ class Lowering
     codegen::gen::PassingRules passing_rules() const
     {
         codegen::gen::PassingRules rules = {.target = back_end.target(),
-                                            .microsoft = back_end.windows(),
+                                            .microsoft =
+                                                back_end.microsoft_convention(),
                                             .vector_bytes = vectors.bytes};
         if (context.is_wasm()) {
             rules.binary128_align =
@@ -345,9 +352,12 @@ class Lowering
         Described described = Described::Whole;
         bool has_result = false;
         /* Microsoft's ABI: the address for a class a member function
-           returns is a parameter after the object's (result_group), and is
-           returned */
-        bool result_after_object = false;
+           returns, and on arm64 for one no register holds by the rules of
+           C++ (returned_in_memory), is a parameter, after the object's, and
+           is returned */
+        bool result_is_parameter = false;
+        /* its group */
+        uint32_t result_group = 0;
         /* the group of the shape's hidden parameter */
         uint32_t hidden_group = 0;
         Passed result;
@@ -359,7 +369,7 @@ class Lowering
 
         void add(const Passed &passed, bool unnamed);
     };
-    static constexpr uint32_t object_group = 0, result_group = 1;
+    static constexpr uint32_t object_group = 0;
     static uint32_t piece_count(const Passed &p);
     void abi_signature(const CallShape &shape, AbiSignature &out) const;
     /* Apple's arm64 ABI ("C++ ABI: Constructors and destructors ... return
@@ -479,6 +489,10 @@ class Lowering
     static void end_elements(const ElementLoop &loop,
                              codegen::gen::FunctionBuilder &b);
     void scope(Scope region);
+    void namespace_function(Function f);
+    void hidden_friends(Class c);
+    /* (two classes may befriend one) */
+    IndexSet<DeclarationIndex> friends_defined;
     void aliases(Scope region);
     void alias(Declaration entity, Name target);
     Optional<Symbol> symbol_of(Declaration entity);
@@ -501,6 +515,13 @@ class Lowering
                             codegen::gen::FunctionBuilder &b);
     bool initialized_without_effects(Variable v);
     bool initialized_with_effects(Variable v);
+    bool defined_elsewhere(Variable v);
+    /* [impl.clang]: the imported unit has something to initialize, or one
+       that it imports: its initializer is to be called */
+    bool has_initializer(ModuleUnitNumber unit);
+    bool has_initialized_objects(Scope region, ModuleUnitNumber unit);
+    bool imports_initialized_units();
+    void call_imported_initializers(codegen::gen::FunctionBuilder &b);
     /* those not made unless used, whose warnings were given */
     IndexSet<DeclarationIndex> warned_static_storage;
     bool constant_object(Variable v);
@@ -1180,6 +1201,7 @@ class Lowering
     bool runs_by_itself(const DynamicInitializer &d);
     void order_of_initializers();
     void dynamic_initialization(const char *main_path);
+    void module_initializer(const OwnedArray<Symbol> &calls);
     void check_inlined_features(Function f, Location at);
     void refuse(Location at, const char *subclause, const char *what);
 
@@ -1190,6 +1212,8 @@ class Lowering
     Evaluator conditions;
     SymbolVisibilities visibilities;
     DebugInformation debug;
+    /* objects of different types are apart: alias_tag */
+    const bool types_alias_apart;
     void give_visibility(Symbol made, SymbolVisibility v);
     void entity_visibility(Symbol made, Declaration entity,
                            const SymbolAttributes &asked);

@@ -13,11 +13,15 @@
  * namespace.  However such a declaration does not introduce the member name
  * in its namespace scope."
  */
-#include "../basic/linkage.h"
-#include "declarations.h"
-#include "../basic/name-lookup.h"
-#include "functions.h"
-#include "variables.h"
+module;
+
+module cplusplus;
+
+import :internal;
+import :rules_basic;
+import :rules_declaration;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -299,3 +303,5 @@ VariableRules::block_variable(SyntaxElement id, Type type,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -4,13 +4,17 @@
  * type's arguments, a method's trait) it is what takes the least to write, as
  * rustc weighs them, and of two such the first.
  */
+module;
+
+#include <stdint.h>
 #include <utility>
 
-#include "checker.h"
-#include "program.h"
-#include "syntax.h"
-#include "types.h"
-#include "unit.h"
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -372,3 +376,5 @@ void Checker::refuse_unknown(Location at, const char *code, Type *unknown)
 }
 
 } // namespace rust
+
+} // extern "C++"

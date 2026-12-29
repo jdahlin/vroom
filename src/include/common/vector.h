@@ -37,7 +37,7 @@ namespace common
 {
 
 /* the next capacity (8, then doubling) that holds `need` elements of `size` bytes, or 0 when the byte count overflows */
-static inline size_t vector_capacity(size_t cap, size_t need, size_t size)
+inline size_t vector_capacity(size_t cap, size_t need, size_t size)
 {
     size_t bytes = 0;
 

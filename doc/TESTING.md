@@ -234,7 +234,7 @@ The pre-commit hook and CI's `format-lint` job run them on changed files.
 | Area | Suites |
 | --- | --- |
 | C programs | `vcc` (ours), `gcc`, `gcc-dg`, `gcc-execute`, `tcc`, `inline`, `alias`, `bitint`, `atomic`, `volatile`, `stress` |
-| C++ | `cxx-run`, `sema2`, `sema2-growth`, `cxx-spec`, `cxx-abi`, `cxx-mangle`, `cxx-mangle-unit`, `cxx-depfile`, `cxx-include-guard`, `cxx-debug-lines`, `cxx-target` |
+| C++ | `cxx-run`, `sema2`, `sema2-growth`, `cxx-spec`, `cxx-abi`, `cxx-mangle`, `cxx-mangle-unit`, `cxx-depfile`, `cxx-modules`, `cxx-modules-refused`, `cxx-include-guard`, `cxx-debug-lines`, `cxx-target` |
 | ABI and exceptions | `abi`, `cxx-abi`, `eh`, `eh-lsda`, `bflayout`, `ldconst` |
 | Run-time library and headers | `own-toolchain` |
 | VIR and optimization | `vir`, `vir-shape`, `vir-vectorize`, `vir-equiv`, `vir-equiv-a64`, `vir-roundtrip`, `vir-run-check`, `vir-mutate`, `vir-slots`, `vir-random`, `asm-shape`, `asm-random`, `opt-debug` |
@@ -280,7 +280,7 @@ src/scripts/vcc-sema.py run -j 6          # v++ -fsyntax-only on every C TU
 src/scripts/vcc-sema.py batch -j 6        # the same in one v++ --batch process: ~3 s instead of ~35 s
 src/scripts/vcc-sema.py layout -j 6       # layouts/constants/decl types checked by clang (~70 s)
 build/linux/src/vtest vlink-msvc-cmdline   # vlink in link.exe mode on small MSVC-target objects; the PE headers are read in process (<1 s)
-build/linux/src/vtest msvc-run | gcc-directives   # the MSVC job's cxx/run selection and verdict (`vtest --msvc-run emit|judge`, doc/PLAN-msvc.md), the DejaGnu subset the GCC suites collect with (<1 s)
+build/linux/src/vtest msvc-run | gcc-directives   # the MSVC job's cxx/run selection and verdict (`vtest --msvc-run emit|emit-arm64|run|judge`, doc/PLAN-msvc.md), the DejaGnu subset the GCC suites collect with (<1 s)
 build/linux/src/vtest cfi     # -fasynchronous-unwind-tables over src/test/vcc and gcc-torture: .eh_frame per function (llvm-dwarfdump, llvm-nm), .text unchanged (~5 s; Python ~16 s)
 build/linux/src/vtest dwarf   # -g line tables, aarch64 and x86-64 Linux over src/test/vcc and gcc-torture: dwarfdump --verify, .text unchanged, -c = assembling -S in process (~8 s; needs llvm-dwarfdump)
 build/linux/src/vtest onboarding   # 25 beginner C repair stories, x86-64 and arm64 targets: exact messages, JSON contracts, known gaps (src/test/onboarding; <0.1 s)
@@ -324,6 +324,8 @@ build/linux/src/vtest debug-info   # -g's function signatures, C types and inlin
 build/linux/src/vtest debug-values   # the values gdb prints from -g programs (src/test/debug-info "PRINT", expectations = clang's, checked in); vcc objects linked in process; needs gdb (<1 s)
 build/linux/src/vtest debug-coverage   # how much of its function -g -O2 locates each variable for (src/test/debug-coverage floors, llvm-dwarfdump; <0.1 s)
 build/linux/src/vtest cxx-debug-lines   # C++ -g line tables: the marked lines of src/test/cxx/debug-lines have rows (also -fvir-cxx=only), functions = subprograms, dwarfdump --verify (llvm-dwarfdump; <0.1 s)
+build/linux/src/vtest cxx-modules [-O 0123] [-k PAT]   # programs of C++20 module units (src/test/cxx/modules, a directory each: the .cppm files in name order, then the .cpp ones), built and run natively
+build/linux/src/vtest cxx-modules-refused [--bless]   # what importing refuses (src/test/cxx/modules-refused): main.cpp's diagnostics
 build/linux/src/vtest cxx-mangle-unit [-k PAT] # the mangler's unit tests (src/test/cxx/mangle, a file per ABI section): every `// MANGLE: SYMBOL` in v++ -c's object (<2 s)
 build/linux/src/vtest own-toolchain [-O L]   # a system without GCC and clang: programs compiled, linked and run with libc, libc++ and our own headers and libvcc.a alone; ends with what is not ours yet (x86-64 Linux; needs libc++.a; <1 s)
 build/linux/src/vtest cxx-mangle   # clang's Itanium mangling tests, the passing files, against clang's symbols (src/test/cxx/mangle-clang; needs fetch-testsuites.sh llvm)

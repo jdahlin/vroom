@@ -9,9 +9,18 @@
  * it go on with its fields as columns.  A value is missed when no row is
  * left for one.  References are looked through: they have one constructor.
  */
-#include <algorithm>
+module;
 
-#include "checker.h"
+#include <algorithm>
+#include <stddef.h>
+#include <stdint.h>
+
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -678,3 +687,5 @@ void check_reached(Program &program, const Module &in, const List<Arm> &arms,
 }
 
 } // namespace rust
+
+} // extern "C++"

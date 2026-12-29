@@ -1795,15 +1795,13 @@ int generate(Context &c)
         w(o, "    /* a node of one of its kinds, as this view: the kind is "
              "checked */");
         wf(o, "    %s(const SyntaxRef &r,", t);
-        w(o,
-          "        std::source_location at = std::source_location::current())");
+        w(o, "        SyntaxPlace at = SyntaxPlace::current())");
         wf(o, "        : SyntaxExtra<%s>(r)", t);
         w(o, "    {");
         w(o, "        narrow(!r || accepts(r.kind()), at);");
         w(o, "    }");
         wf(o, "    %s(const SyntaxElement &e,", t);
-        w(o,
-          "        std::source_location at = std::source_location::current())");
+        w(o, "        SyntaxPlace at = SyntaxPlace::current())");
         wf(o, "        : SyntaxExtra<%s>(e)", t);
         w(o, "    {");
         w(o, "        narrow(!e.is_token() && (!e || accepts(e.kind())), at);");
@@ -2004,7 +2002,8 @@ int generate(Context &c)
     write_head(conformance,
                "syntax-conformance-tables.h: what "
                "-fcxx-dump=syntax-conformance checks a tree against",
-               "#include <array>\n\n#include \"frontend/cplusplus/syntax.h\"");
+               "/* (it is included after a module declaration: the file that "
+               "includes it has\n   <array> and the syntax) */");
     w(conformance,
       "/* per node kind, the kinds its productions allow as a child node");
     w(conformance, "   ((unparsed) and (erroneous) anywhere) */");

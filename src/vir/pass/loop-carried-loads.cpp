@@ -49,7 +49,7 @@ bool carried_find(LoopAccesses *loop, uint32_t h, Carried *c)
     c->one_block = false;
     if (!count || header.parameter_count >= CARRY_PARAMETERS_MAX ||
         !hoist_writers_collect(loop, count) || !loop->writer_count ||
-        !hoist_runs_mark(loop, h, count, VIR_BLOCK_NONE, &inner_cycle) ||
+        !hoist_runs_mark(loop, h, count, vir::BLOCK_NONE, &inner_cycle) ||
         inner_cycle)
         return false;
     for (uint32_t i = 0; i < header.predecessor_count; i++) {

@@ -1,7 +1,17 @@
 /*
  * wasm-builtins.cpp: wasm-builtins.h.
  */
-#include "wasm-builtins.h"
+module;
+
+#include <array>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :lower;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -57,3 +67,5 @@ WasmBuiltins::Value WasmBuiltins::call(Expression e, Optional<Value> into)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

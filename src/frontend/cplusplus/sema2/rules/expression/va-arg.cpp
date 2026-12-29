@@ -2,13 +2,20 @@
  * va-arg.cpp: [ext:gnu_va_arg] __builtin_va_arg(list, type), what
  * <stdarg.h>'s va_arg expands to ([cstdarg.syn]).
  */
-#include "builtin-signatures.h"
-#include "constant-expression.h"
-#include "expressions.h"
-#include "../conversion/standard-conversions.h"
-#include "../declaration/declarations.h"
-#include "../initialization/initialization.h"
-#include "../template/templates.h"
+module;
+
+#include "common/fail.h"
+
+module cplusplus;
+
+import :internal;
+import :rules_expression;
+import :rules_conversion;
+import :rules_declaration;
+import :rules_initialization;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -122,3 +129,5 @@ Analysed<Expression> ExpressionRules::va_arg_value(Location place,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

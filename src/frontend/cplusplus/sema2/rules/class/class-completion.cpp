@@ -2,16 +2,20 @@
  * class-completion.cpp: what a class is once it is complete, see
  * class-completion.h.
  */
-#include "class-completion.h"
-#include "access.h"
-#include "special-members.h"
-#include "../declaration/attributes.h"
-#include "../../context/overriders.h"
-#include "../expression/class-traits.h"
-#include "../expression/expressions.h"
-#include "../expression/literal-type.h"
+module;
 
 #include <algorithm>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_class;
+import :rules_declaration;
+import :context;
+import :rules_expression;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -467,3 +471,5 @@ void ClassCompletion::complete(Class defined)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

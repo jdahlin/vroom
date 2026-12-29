@@ -10,13 +10,21 @@
  * an element that is itself one (the packs of a template-id written in
  * another template).
  */
-#include <array>
+module;
 
-#include "../expression/expressions.h"
-#include "templates.h"
-#include "../initialization/initialization.h"
-#include "../../context/expression-nodes.h"
-#include "../../context/specializations.h"
+#include <array>
+#include <stdint.h>
+#include <stdio.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_expression;
+import :rules_template;
+import :rules_initialization;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -716,3 +724,5 @@ Analysed<Expression> Substitution::pack_count(Expression pattern)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

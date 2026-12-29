@@ -474,7 +474,7 @@ other than to equal values, must clear its UB flags (R2).
 | 67 | `tlsaddr` | ptr | # emitter ref | # model (0 local-exec, 1 initial-exec, 2 general dynamic, 3 Darwin's TLV thunk) | - | R | Address of a thread-local; based on its symbol |
 | 68 | `asm` | void or multi | # asm template id | @x operands | - | C or less (8.6) | Inline assembly without label operands |
 | 69 | `barrier` | void | - | - | - | R,W | Reads and writes all exposed memory; no code |
-| 70 | `frameaddr` | ptr | # level | - | - | R | `__builtin_frame_address(level)` |
+| 70 | `frameaddr` | ptr | # level | - | - | R | `__builtin_frame_address(level)`; level 4294967295 (arm64-windows): the stack pointer at the function's entry, the frame `_setjmpex` is told |
 | 71 | `retaddr` | ptr | # level | - | - | R | `__builtin_return_address(level)` |
 | 100 | `alloca` | ptr | v:i64 size | - | - | R,W | `a` bytes rounded up to 16 below the stack pointer, which moves down; their address. Freed by a `stackrestore` to a `stacksave` from before it or at the return |
 | 101 | `stacksave` | ptr | - | - | - | R,W | The stack pointer, for `stackrestore` |
@@ -732,7 +732,7 @@ with respect to memory but never removed or duplicated.
 
 In the compiler (arm64 and x86-64) the template id is the AST's asm statement and
 the builder resolves the constraints itself (codegen/vir/lower-asm.cpp,
-the words in codegen/vir/builder.h): a descriptor also holds the register it
+the words in codegen/vir/builder.cppm): a descriptor also holds the register it
 fixed the operand to and the operand's kind (register, vector register,
 memory, immediate, zero), immediates and zero are constant inputs that need
 no register, an in-out output is an input with its output's register, and
@@ -917,7 +917,7 @@ quotes with C escapes.
 
 ```
 unit      = "vir" INT NL "target" TARGET NL { decl } .
-TARGET    = "x86_64-linux" | "arm64-linux" | "arm64-darwin" .
+TARGET    = "x86_64-linux" | "arm64-linux" | "arm64-darwin" | "arm64-windows" .
 decl      = sigdecl | asmdecl | datadecl | externdecl | func .
 sigdecl   = "sig" SIG "=" "(" [ group { "," group } [ "," "..." ] ] ")" "->" group NL .
 group     = "none" | "empty" | [ "pad" ":" ] piece { ":" piece } | "mem" INT "align" INT | "sret" .

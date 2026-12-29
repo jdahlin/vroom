@@ -23,8 +23,18 @@
  * it acquires both after a successful conversion to an integer-literal token
  * or a floating-point-literal token."
  */
+module;
+
 #include <array>
-#include "../cplusplus-internal.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -103,8 +113,8 @@ uint32_t Lexer::scan_pp_number(uint32_t at, bool *spelling_differs)
             continue;
         } else if (c >= 0x80) {
             uint32_t code_point = 0,
-                     n = decode_utf8(p + at + t.extent - 1, file.size - at,
-                                     &code_point);
+                     n = common::utf8_decode(p + at + t.extent - 1,
+                                             file.size - at, &code_point);
             if (!n || !is_identifier_continue(code_point))
                 return at;
             at += t.extent - 1 + n;
@@ -131,8 +141,8 @@ uint32_t Lexer::scan_pp_number(uint32_t at, bool *spelling_differs)
  * underscore for the standard library; as clang, only those the library uses
  * are taken, any other is an invalid suffix.
  */
-VPRIV bool is_valid_ud_suffix(const ImplementationDefinedBehavior &b,
-                              const char *s, size_t n)
+bool is_valid_ud_suffix(const ImplementationDefinedBehavior &b, const char *s,
+                        size_t n)
 {
     if (!b.has(LanguageFeature::UserDefinedLiterals) || !n)
         return false;
@@ -499,3 +509,5 @@ bool Lexer::analyze_pp_number(const char *s, size_t n, SourceLocation at,
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

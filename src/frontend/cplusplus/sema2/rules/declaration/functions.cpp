@@ -2,19 +2,23 @@
  * functions.cpp: [dcl.fct], [over.load], [dcl.fct.default] the function a
  * declarator declares, new or redeclared.
  */
-#include "../class/deferred-members.h"
-#include "../template/constraint-expressions.h"
-#include "../template/template-declaration.h"
-#include "../basic/linkage.h"
-#include "functions.h"
-#include "operator-function.h"
-#include "x86-header-functions.h"
-#include "declarations.h"
-#include "symbol-pragmas.h"
-#include "../basic/allocation-functions.h"
-#include "../template/templates.h"
-#include "../basic/main-function.h"
-#include "../../context/exception-specification.h"
+module;
+
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string_view>
+
+module cplusplus;
+
+import :internal;
+import :rules_class;
+import :rules_template;
+import :rules_basic;
+import :rules_declaration;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -867,3 +871,5 @@ static Failed exception_specification_mismatch(Context &context,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

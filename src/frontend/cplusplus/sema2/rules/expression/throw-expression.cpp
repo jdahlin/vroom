@@ -6,11 +6,20 @@
  *
  * Ported from the old analysis's sema/expression/throw-expression.cpp.
  */
-#include "../../context/expression-nodes.h"
-#include "../class/access.h"
-#include "../initialization/initialization.h"
-#include "../template/templates.h"
-#include "expressions.h"
+module;
+
+#include <array>
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :rules_class;
+import :rules_initialization;
+import :rules_template;
+import :rules_expression;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -144,3 +153,5 @@ void ExpressionRules::copied_by_library(Class c, Location at)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

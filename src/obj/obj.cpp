@@ -3,16 +3,24 @@
  * and its layout.  Resolving fixups is per CPU (arch/<cpu>/obj/fixup.c),
  * writing the file per format (platform/linux/elf.cpp, platform/darwin/macho.cpp).
  */
+module;
+
 #include <algorithm>
 #include <array>
-#include "common/hash.h"
-#include "common/bytes.h"
-#include "port/memory.h"
+#include <stdarg.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
 #include "common/literal.h"
-#include "objimpl.h"
-#include "port/job-regions.h"
 
-constexpr auto FRAG_CAP =
+module obj;
+
+import :internal;
+
+extern "C++" {
+
+static constexpr auto FRAG_CAP =
     1u << 23; /* frag ids: sections grow up, subsections down (address space
                  only: it is mapped where touched) */
 #define ARENA_CAP ((size_t)1 << 31)
@@ -671,12 +679,14 @@ void elf_code_slow(obj::ElfObj *o, uint32_t frag)
     } /* (no mapping symbols, no minimum alignment) */
     s->map = 1;
     s->align = std::max<uint32_t>(s->align, 2);
+    if (o->format == obj::ObjCoff) /* (mapping symbols are ELF's) */
+        return;
     mapsym(o, frag, "$x");
 }
 void elf_data_slow(obj::ElfObj *o, uint32_t frag)
 {
     obj::elf_sec(o, obj::elf_frag(o, frag)->sec)->map = 2;
-    if (o->machine == obj::EmX8664)
+    if (o->machine == obj::EmX8664 || o->format == obj::ObjCoff)
         return;
     mapsym(o, frag, "$d");
 }
@@ -831,3 +841,5 @@ void elf_layout(obj::ElfObj *o)
 }
 
 } // namespace obj
+
+} // extern "C++"

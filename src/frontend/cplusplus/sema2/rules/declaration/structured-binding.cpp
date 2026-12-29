@@ -13,18 +13,23 @@
  * Not analysed: thread_local; with static storage duration, /1's array
  * copied and /4's variables; a bit-field bound.
  */
-#include "declarations.h"
-#include "../basic/qualified-lookup.h"
-#include "../class/access.h"
-#include "../expression/expressions.h"
-#include "../initialization/initialization.h"
-#include "../template/templates.h"
-#include "../../context/expression-nodes.h"
-#include "../../context/specializations.h"
-#include "placeholder-deduction.h"
-#include "structured-binding.h"
-#include "variables.h"
+module;
+
 #include <array>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_declaration;
+import :rules_basic;
+import :rules_class;
+import :rules_expression;
+import :rules_initialization;
+import :rules_template;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -734,6 +739,7 @@ Analysed<Optional<uint64_t>> StructuredBindingRules::binding_size(Location at,
 /* the class template `name` of namespace std, if one is declared */
 Optional<Template> std_class_template(Context &context, const char *name)
 {
+    ReachableNames reachable(context);
     auto found = context.global_scope().find(context.name_of("std"));
     if (!found)
         return none_value;
@@ -856,6 +862,8 @@ Analysed<Expression> StructuredBindingRules::tuple_get(Expression e, uint32_t i)
                                                 *found, arguments, written, at,
                                                 none_value, given);
     arguments.append(e);
+    /* ([impl.clang]: of a class that an import names, its unit's) */
+    ReachableNames every_unit(context);
     return expressions.named_call(SyntaxElement(), at, get, LookupResult(),
                                   true, arguments, written, none_value, given);
 }
@@ -936,3 +944,5 @@ StructuredBindingRules::bind_tuple_element(Variable e, Type type,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

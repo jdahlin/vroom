@@ -6,12 +6,21 @@
  * order.  Unsigned types of up to 8 bytes only (signed division needs a bias: sdivpow2.c).  Called by
  * the shared walker, and arm64's arithmetic.
  */
+module;
+
 #include <bit>
-#include "../codegen-internal.h"
+#include <stdint.h>
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
-VPRIV bool em_divpow2(cc::Unit *c, cc::AstQualifiedType ty, int *op, I128 *rhs)
+bool em_divpow2(cc::Unit *c, cc::AstQualifiedType ty, int *op, I128 *rhs)
 {
     uint64_t d = 0;
 
@@ -33,3 +42,5 @@ VPRIV bool em_divpow2(cc::Unit *c, cc::AstQualifiedType ty, int *op, I128 *rhs)
     return true;
 }
 } // namespace codegen
+
+} // extern "C++"

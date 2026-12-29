@@ -1,20 +1,24 @@
 /*
  * diagnostics.cpp: the errors analysis reports, as clang prints one.
  */
-#include "diagnostics.h"
-#include "../storage/storage.h"
-#include "common/softfloat.h"
-
-#include "../model/class.h"
-#include "../model/enumeration.h"
-#include "../model/namespace.h"
-#include "../model/template.h"
+module;
 
 #include <array>
-#include <bit>
 #include <math.h>
+#include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <string_view>
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :model;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -141,9 +145,13 @@ Checked Diagnostics::extension_error(Location at, const char *group,
 
 /* [impl.clang]: no warning in a system header, whatever its severity, but
    for those clang's DiagnosticSemaKinds.td marks ShowInSystemHeader:
-   diagnose_if's here */
+   diagnose_if's here; and none of an imported unit's text, whose own compile
+   gave it, but for a specialization made here */
 bool Diagnostics::shows_warning(Location at, const char *group) const
 {
+    if (units && !instantiating &&
+        (*units).text_at(number(at)).unit != own_module_unit)
+        return false;
     return !in_system_header(at) || !strcmp(group, "user-defined-warnings");
 }
 
@@ -944,7 +952,7 @@ void Diagnostics::append_unnamed(DiagnosticText &out, Declaration d) const
             break;
         }
     }
-    SourcePosition p = position(d.where());
+    SourcePosition p = named_position(d.where());
     /* (a closure type "(lambda at ...)") */
     const char *how = "(unnamed ";
     const char *what = kind;
@@ -1063,3 +1071,5 @@ void DiagnosticText::append_floating(double value, unsigned precision)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

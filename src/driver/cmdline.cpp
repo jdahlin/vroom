@@ -6,22 +6,25 @@
  * table (option_defs).  Exact-match options are indexed into a static hash
  * table for O(1) lookup, avoiding long strcmp chains.
  */
-#include <array>
+module;
+
+#include <algorithm>
 #include <ctype.h>
+#include <host/posix.h>
+#include <array>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <string_view>
-#include <unistd.h>
-#include "common/hash-table.h"
 #include "common/attributes.h"
-#include "common/cmdlib.h"
-#include "frontend/cplusplus/compile.h"
-#include "frontend/rust/compile.h"
-#include "driver/clang-options.h"
-#include "driver/options-help.h"
-#include "driver-internal.h"
-#include "ld/usage.h"
-#include "port/fd.h"
+
+module driver;
+
+import :internal;
+
+extern "C++" {
 
 namespace driver
 {
@@ -319,17 +322,26 @@ bool handle_language_x(Job *job, const char *, const char *lang)
     job->pch_build = job->pch_emit || !strcmp(lang, "c-header") ||
                      !strcmp(lang, "c++-header");
     if (!strcmp(lang, "c++") || !strcmp(lang, "c++-header") ||
-        !strcmp(lang, "c++-cpp-output") || objective_cxx) {
+        !strcmp(lang, "c++-cpp-output") || !strcmp(lang, "c++-module") ||
+        objective_cxx) {
         if (!job->cxx)
             job->cxx = -1;
     } else if (!job->cxx_given) {
         job->cxx = 0;
     }
+    job->module_unit = static_cast<int>(!strcmp(lang, "c++-module"));
     job->rust = static_cast<int>(!strcmp(lang, "rust"));
     job->raw_assembler = static_cast<int>(!strcmp(lang, "assembler"));
     job->language_given = strcmp(lang, "none") != 0;
     if (!job->language_given)
         job->raw_assembler = -1; /* by the input's suffix, as without -x */
+    return true;
+}
+
+bool handle_module_output(Job *job, const char *, const char *file)
+{
+    job->module_output = 1;
+    job->module_output_file = file;
     return true;
 }
 
@@ -991,7 +1003,8 @@ bool target_has_code(const char *triple)
             return !darwin;
     for (const char *name : arm64)
         if (target_architecture_is(triple, name))
-            return !windows;
+            /* (Windows on arm64: Microsoft's ABI alone) */
+            return !windows || strstr(system, "msvc");
     return false;
 }
 
@@ -1015,15 +1028,19 @@ bool handle_target(Job *job, const char *, const char *triple)
         !job->target_wasm && !job->darwin &&
         (strstr(triple, "x86_64") || target_architecture_is(triple, "amd64"));
     job->target_without_code = !driver::target_has_code(triple);
-    job->target_win64 = job->target_x64 &&
-                        (strstr(triple, "mingw32") ||
-                         strstr(triple, "windows") || strstr(triple, "win32"));
-    if (strstr(triple, "msvc") && !job->target_win64) {
+    bool arm64_msvc = (target_architecture_is(triple, "aarch64") ||
+                       target_architecture_is(triple, "arm64")) &&
+                      strstr(triple, "windows") && strstr(triple, "msvc");
+    job->target_windows =
+        arm64_msvc || (job->target_x64 &&
+                       (strstr(triple, "mingw32") ||
+                        strstr(triple, "windows") || strstr(triple, "win32")));
+    if (strstr(triple, "msvc") && !job->target_windows) {
         dprintf(job->errfd, "vcc: error: unsupported target '%s'\n", triple);
         job->status = 1;
         return false;
     }
-    job->target_msvc = job->target_win64 && strstr(triple, "msvc");
+    job->target_msvc = job->target_windows && strstr(triple, "msvc");
     /* the host's own triple, however its vendor is spelled, keeps the host's
        system headers, as clang does */
     job->hosted = 0;
@@ -1171,7 +1188,7 @@ bool handle_debug_flag(Job *job, const char *a, const char *)
  * and storage/handler all in one place.
  * ------------------------------------------------------------------------- */
 
-constexpr auto option_defs = std::to_array<OptionDef>({
+static constexpr auto option_defs = std::to_array<OptionDef>({
     /* Compilation modes and output */
     opt_flag(OptionGroup::Modes, "-E", "Run only the preprocessor.",
              &Job::preprocess_explicit, 1),
@@ -1843,6 +1860,22 @@ constexpr auto option_defs = std::to_array<OptionDef>({
     opt_ignore(OptionGroup::Pch, "-fpch-instantiate-templates"),
     opt_ignore(OptionGroup::Pch, "-fno-pch-timestamp"),
 
+    /* C++20 modules (module-interface.cpp; the front end reads the first two
+       itself: is_cxx_argument) */
+    opt_help(OptionGroup::Cxx, "-fmodule-file=", "NAME=FILE",
+             "Import module NAME from the module file FILE."),
+    opt_help(OptionGroup::Cxx, "-fprebuilt-module-path=", "DIR",
+             "Look for the module files of imports in DIR."),
+    opt_flag(OptionGroup::Cxx, "--precompile",
+             "Write only the module file of a module unit.", &Job::precompile,
+             1),
+    opt_fn(OptionGroup::Cxx, "-fmodule-output", nullptr,
+           "Write the module file of a module unit beside its object.",
+           ArgKind::Flag, handle_module_output),
+    opt_fn(OptionGroup::Cxx, "-fmodule-output=", "FILE",
+           "Write the module file of a module unit to FILE.", ArgKind::Equals,
+           handle_module_output),
+
     /* Linker forwarding (parsed by vlink) */
     opt_help(OptionGroup::Link, "-Wl,ARG,...", nullptr,
              "Forward comma-separated arguments to the linker (vlink)."),
@@ -1918,7 +1951,7 @@ constexpr common::FixedHashIndex<512> make_exact_index()
     return index;
 }
 
-constexpr auto exact_index = make_exact_index();
+static constexpr auto exact_index = make_exact_index();
 
 const OptionDef *exact_option_find(const char *arg)
 {
@@ -2050,8 +2083,29 @@ const char *matching_suffix(const char *path,
     return nullptr;
 }
 
+} // namespace
+
+bool has_module_suffix(const char *path)
+{
+    static constexpr auto module_sfx =
+        std::to_array<const char *const>({".cppm", ".ccm", ".cxxm", ".c++m"});
+    return matching_suffix(path, module_sfx) != nullptr;
+}
+
+bool has_module_file_suffix(const char *path)
+{
+    static constexpr auto module_file_sfx =
+        std::to_array<const char *const>({".pcm"});
+    return matching_suffix(path, module_file_sfx) != nullptr;
+}
+
+namespace
+{
+
 bool has_cxx_suffix(const char *path)
 {
+    if (has_module_suffix(path) || has_module_file_suffix(path))
+        return true;
     static constexpr auto cxx_sfx = std::to_array<const char *const>(
         {".cpp", ".cp", ".cc", ".cxx", ".c++", ".C", ".hpp", ".hh", ".hxx",
          ".ii", ".mm", ".mii"});
@@ -2064,13 +2118,17 @@ bool input_is_source(const char *a)
         {".c",  ".h",   ".i",  ".S",   ".s",   ".sx", ".dts",
          ".cp", ".cpp", ".cc", ".cxx", ".c++", ".C",  ".hpp",
          ".hh", ".hxx", ".ii", ".rs",  ".mm",  ".mii"});
-    return matching_suffix(a, sfx) != nullptr;
+    return has_module_suffix(a) || has_module_file_suffix(a) ||
+           matching_suffix(a, sfx) != nullptr;
 }
 
 /* the C++ front end's own developer options; -fcxx-exceptions and
    -fcxx-modules are clang's, in the table */
 bool is_front_end_option(const char *a)
 {
+    if (!strncmp(a, "-fmodule-file=", 14) ||
+        !strncmp(a, "-fprebuilt-module-path=", 23))
+        return true;
     return !strncmp(a, "-fcxx-", 6) && strcmp(a, "-fcxx-exceptions") != 0 &&
            strcmp(a, "-fcxx-modules") != 0;
 }
@@ -2182,6 +2240,11 @@ bool parse_input_file(Job *job, const char *a)
     if (!job->language_given)
         job->rust = l > 3 && !strcmp(a + l - 3, ".rs");
     if (!job->language_given)
+        job->module_file_input = has_module_file_suffix(a);
+    if (!job->language_given)
+        job->module_unit =
+            static_cast<int>(has_module_suffix(a) || job->module_file_input);
+    if (!job->language_given)
         job->objective_cxx =
             static_cast<int>((l > 3 && !strcmp(a + l - 3, ".mm")) ||
                              (l > 4 && !strcmp(a + l - 4, ".mii")));
@@ -2213,7 +2276,7 @@ struct GroupInfo {
     bool hidden;
 };
 
-constexpr auto option_groups = std::to_array<GroupInfo>({
+static constexpr auto option_groups = std::to_array<GroupInfo>({
     {.group = OptionGroup::Modes,
      .title = "Compilation modes and output",
      .hidden = false},
@@ -2316,7 +2379,7 @@ struct HelpTable {
     }
 };
 
-constexpr HelpTable help_entries{};
+static constexpr HelpTable help_entries{};
 
 } // namespace
 
@@ -2366,7 +2429,7 @@ void compiler_options_print(bool show_hidden, FILE *out)
 }
 
 /* the target --version and -v name */
-VPRIV const char *selected_triple(const driver::Job &job)
+const char *selected_triple(const driver::Job &job)
 {
     if (job.target_name)
         return job.target_name;
@@ -2377,7 +2440,7 @@ VPRIV const char *selected_triple(const driver::Job &job)
     return "aarch64-unknown-linux-gnu";
 }
 
-VPRIV bool option_value_follows(const char *a)
+bool option_value_follows(const char *a)
 {
     for (const auto &opt : option_defs)
         if ((opt.arg == ArgKind::Separate ||
@@ -2389,7 +2452,7 @@ VPRIV bool option_value_follows(const char *a)
 }
 
 /* 0 to continue; 1 to end the job (job->status is set). */
-VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
+VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
 {
     /* Unwrap -Xclang X into X (CMake PCH passes -Xclang -include -Xclang F),
        and -Xpreprocessor X. */
@@ -2530,7 +2593,7 @@ static void resource_dir_print(driver::Job *job, int outfd)
 }
 
 /* Check for invalid option values or missing input.  0 to continue; 1 to end. */
-VPRIV int cmdline_check(driver::Job *job, int outfd)
+int cmdline_check(driver::Job *job, int outfd)
 {
     if (job->bad_value_option) {
         const char *eq = strchr(job->bad_value_option, '=');
@@ -2591,3 +2654,5 @@ VPRIV int cmdline_check(driver::Job *job, int outfd)
 }
 
 } // namespace driver
+
+} // extern "C++"

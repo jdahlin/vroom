@@ -8,12 +8,20 @@
  *     jump-statement:
  *         goto identifier ;
  */
-#include "../../context/statement-nodes.h"
-#include "statements.h"
-#include "../declaration/attributes.h"
-#include "../expression/expressions.h"
-#include "../expression/lambda.h"
-#include "../initialization/initialization.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :rules_statement;
+import :rules_declaration;
+import :rules_expression;
+import :rules_initialization;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -462,3 +470,5 @@ Checked StatementRules::check_jumps(bool complete)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

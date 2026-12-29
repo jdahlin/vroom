@@ -11,6 +11,7 @@
 #include <atomic>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <windows.h>
 #include <psapi.h> /* PSAPI_WORKING_SET_EX_INFORMATION */
 

@@ -6,21 +6,24 @@
  * ([temp.deduct]/11).  A type invalid with the arguments is none, nothing
  * reported ([temp.deduct]/8).
  */
-#include "../declaration/atomic-type.h"
-#include "../declaration/type-transformation.h"
-#include "../class/abstract-classes.h"
-#include "../../context/specializations.h"
-#include "templates.h"
-#include "../expression/lambda.h"
-#include "../basic/qualified-lookup.h"
-#include "../class/access.h"
-#include "../class/member-lookup.h"
-#include "../declaration/declarations.h"
-#include "../expression/decltype-operand.h"
-#include "../expression/decltype-type.h"
-#include "../expression/expressions.h"
-#include "../initialization/initialization.h"
-#include "../basic/available.h"
+module;
+
+#include <utility>
+#include <initializer_list>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_declaration;
+import :rules_class;
+import :context;
+import :rules_template;
+import :rules_expression;
+import :rules_basic;
+import :rules_initialization;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -1254,3 +1257,5 @@ Substituted<Type> Substitution::parameter_type(Type pattern)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

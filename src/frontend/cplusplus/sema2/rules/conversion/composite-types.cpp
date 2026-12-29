@@ -2,10 +2,19 @@
  * composite-types.cpp: [conv.qual] cv-combined types and [expr.type]/3 the
  * composite pointer type, see composite-types.h.
  */
-#include "composite-types.h"
-#include "standard-conversions.h"
-#include "../overload/overloaded-address.h"
-#include "../template/templates.h"
+module;
+
+#include <initializer_list>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_conversion;
+import :rules_overload;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -302,3 +311,5 @@ Analysed<Optional<Type>> composite_pointer_type(Context &context, Expression a,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

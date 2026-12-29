@@ -25,7 +25,15 @@
  * statement or handler", so the exception-declaration's name is declared
  * in a scope around the handler's compound-statement.
  */
-#include "../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -127,3 +135,5 @@ NodeIndex Parser::exception_declaration()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

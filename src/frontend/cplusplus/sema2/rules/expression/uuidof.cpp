@@ -13,12 +13,21 @@
  * arguments and lowering see nothing new; only in a template, of a dependent
  * operand, is it a node of its own.
  */
-#include "../../context/expression-nodes.h"
-#include "../../context/restore.h"
-#include "../declaration/declarations.h"
-#include "../template/templates.h"
-#include "constant-expression.h"
-#include "expressions.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :rules_declaration;
+import :rules_template;
+import :rules_expression;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -234,3 +243,5 @@ Analysed<Variable> ExpressionRules::guid_object(Location at, Class guid,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

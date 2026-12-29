@@ -2,14 +2,26 @@
  * No CFG or allocation is needed: every label and opaque record starts a
  * conservatively reachable region, even when no direct branch names it.
  */
-#include "../codegen-internal.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
-VPRIV uint32_t
-record_unreachable_remove(void *records, uint32_t count, size_t stride,
-                          size_t op_offset, const uint8_t *flow, size_t nflow,
-                          void (*remap)(void *, uint32_t, uint32_t), void *ctx)
+uint32_t record_unreachable_remove(void *records, uint32_t count, size_t stride,
+                                   size_t op_offset, const uint8_t *flow,
+                                   size_t nflow,
+                                   void (*remap)(void *, uint32_t, uint32_t),
+                                   void *ctx)
 {
     auto *base = static_cast<unsigned char *>(records);
     uint32_t n = 0;
@@ -43,3 +55,5 @@ record_unreachable_remove(void *records, uint32_t count, size_t stride,
     return n;
 }
 } // namespace codegen
+
+} // extern "C++"

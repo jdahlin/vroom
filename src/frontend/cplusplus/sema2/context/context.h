@@ -6,30 +6,14 @@
  */
 #pragma once
 
-#include "../model/source-location.h"
-
-#include <array>
-
 #include "evaluation/memory.h"
-#include "../model/class.h"
-#include "../model/enumeration.h"
-#include "../model/function.h"
-#include "../model/index-set.h"
-#include "../model/namespace.h"
-#include "../model/lookup.h"
-#include "../model/scope.h"
-#include "../model/variable.h"
-#include "../storage/storage.h"
 #include "analysed.h"
 #include "block-entities.h"
 #include "diagnostics.h"
 #include "list-conversions.h"
-#include "../storage/member-pointer-value.h"
 #include "measurement.h"
 #include "restore.h"
 #include "source.h"
-#include "frontend/cplusplus/syntax.h"
-#include "frontend/wasm-builtins.h"
 
 namespace cplusplus::sema2
 {
@@ -1019,6 +1003,9 @@ class Context : public Diagnostics
            not say what the operand converts to */
         uint32_t operand_count = 0;
         std::array<Optional<Type>, 2> operands = {};
+        /* (storage.watch) the operands, a call's too: searched_with's number,
+           0 when they are not told */
+        uint32_t with = 0;
         bool operator==(const EarlyLookup &) const = default;
     };
     /* [impl.sema2] prefix-fact.h, storage.watch: what it asks */
@@ -1361,22 +1348,26 @@ class Context : public Diagnostics
     };
     OwnedArray<ComparisonDeclaredBefore> comparisons_declared_before;
     Optional<DeclarationIndex> comparing;
-    /* ... or a substitution of one is under way: the declarations met are
-       the specialization's, no longer the template's */
-    bool instantiating = false;
     /* a class has asked for trivial_abi: what follows from it for another
        is looked for only then */
     bool has_trivial_abi = false;
     /* [ext:gnu_attributes]: alias("symbol") was written */
     bool has_alias = false;
-    /* [ext:gnu_attributes]: may_alias was written, of anything but a union
-       (no access of a union's member has a type's alias tag as it is): the
-       types do not keep it, so no access of the unit has one */
-    bool has_may_alias = false;
+    /* [ext:gnu_attributes]: where may_alias was written, of anything but a
+       union (no access of a union's member has a type's alias tag as it is):
+       the types do not keep it, so no access of the unit has one */
+    OwnedArray<Location> may_alias;
+    bool has_may_alias() const
+    {
+        for (Location at : may_alias)
+            if (!is_beyond_unit(at))
+                return true;
+        return false;
+    }
     /* [abi:non-trivial-parameters]: the classes passed or returned that
        were not complete yet: how each is passed is settled once it is, at
        the latest before the lowering asks */
-    OwnedArray<Class> unsettled_passing;
+    OwnedArray<Class> unsettled_passing{};
     /* ... `c` among them, once */
     void settle_passing_later(Class c);
     /* [temp.res]/8: a template's definition is being analysed, whose types
@@ -2324,6 +2315,8 @@ class Context : public Diagnostics
     struct Lost {
         Failure why = Failure::Unsupported;
         bool of_template = false;
+        /* not lost: the names an analysed declaration may declare again */
+        bool redeclares = false;
     };
     void names_refused(SyntaxElement e)
     {
@@ -2398,12 +2391,62 @@ class Context : public Diagnostics
 
     /* [module.unit]: the part of the translation unit analysed now, and the
        module it is of (none: no module unit) */
-    void enter_module(ModuleUnitPart part, Name module)
+    void enter_module(ModuleUnitPart part, Name module);
+    /* [module.import]: the translation unit's text has other module units'
+       in it, whose declarations are apart */
+    void follow_module_units();
+    bool several_module_units() const
     {
-        unit_part = part;
-        named_module = module;
-        attached = true;
+        return storage.module_units.several;
     }
+    void enter_module_unit(ModuleUnitNumber unit);
+    ModuleUnits &common_declarations()
+    {
+        return storage.module_units;
+    }
+    void repeated_declares(uint32_t entry, DeclarationIndex first)
+    {
+        storage.module_units.repeated_declares(entry, first,
+                                               next_declaration());
+    }
+    /* the text from here on: of the unit analysed, attached or not */
+    void enter_module_text(TokenIndex first)
+    {
+        storage.module_units.enter_text(
+            first.index(), storage.module_units.current(), attached);
+    }
+    /* the unit analysed imports `unit` */
+    void import_module_unit(ModuleUnitNumber unit, bool exported)
+    {
+        storage.module_units.import(storage.module_units.current(), unit,
+                                    exported);
+    }
+    const ModuleUnits &module_units() const
+    {
+        return storage.module_units;
+    }
+    /* what was declared from `from` to `to` in namespaces the unit analysed
+       declares as well; so do the global module's declarations of `name` in
+       the current scope */
+    void share_with_unit(DeclarationIndex from, DeclarationIndex to);
+    void share_name(Name name);
+    /* ... of the name in `region` that a friend declaration is about to
+       declare: also what another unit of the module declared */
+    void share_with_friend(Scope region, Name name);
+    /* its definition is in the object of another module unit, unless one is
+       made wherever it is used */
+    bool is_other_units(Declaration entity) const;
+    bool sees_directive(UsingDirectiveIndex directive) const;
+    /* the unit analysed sees a declaration of a namespace */
+    bool sees(Declaration declared) const
+    {
+        return !storage.module_units.filters ||
+               storage.seen_from(storage.module_units.current(),
+                                 declared.index());
+    }
+    /* ... or another unit of the instantiation context does
+       ([module.context]) */
+    bool sees_from_context(Declaration declared) const;
     /* [module.import]/7: ... or it needs one that is not found: nothing after
        it is analysed */
     void lose_module()
@@ -2431,6 +2474,12 @@ class Context : public Diagnostics
     {
         return named_module;
     }
+    /* [impl.clang]: the unit is an interface unit or a partition, which has
+       an initializer of its own */
+    bool has_module_initializer() const
+    {
+        return named_module && module_initializer;
+    }
     /* [module.unit]/7: a declaration made now is attached to the named
        module */
     bool attaches_to_module() const
@@ -2441,6 +2490,15 @@ class Context : public Diagnostics
     bool exports() const
     {
         return exporting;
+    }
+    /* /5: an exported using-declaration of what the scope has already, which
+       makes no declaration: `known` is exported here */
+    void export_again(Declaration known);
+    /* what is declared in `region` is so by an export-declaration there, not
+       by one around a namespace-definition */
+    bool exports_directly(Scope region) const
+    {
+        return exporting && exported_in == region;
     }
 
     /* [dcl.fct.def.general]: the function whose body is being analysed */
@@ -2543,8 +2601,23 @@ class Context : public Diagnostics
         Location at;
         /* the declarations made from here on were not there for it */
         DeclarationIndex next;
+        /* no template's: an imported unit's function, whose own compile
+           reported its errors; asked for by a use */
+        bool imported = false, asked = false;
     };
     unordered_map<uint32_t, WaitingBody> waiting_bodies;
+    /* what is analysed now, several files may go on from
+       (Analysis::leading_declarations) */
+    bool leading = false;
+    /* ... and has the units that the translation unit is going to import
+       (Analysis::units_ahead) */
+    bool units_ahead = false;
+    /* `function`, of an imported unit, has its body's analysis to come:
+       what uses it asks for that (TemplateRules::define_later) */
+    bool body_waits(Function function) const;
+    /* what was used before its definition, once there are several units: the
+       use asks for the body when that comes */
+    IndexSet<DeclarationIndex> used_undefined_yet;
     /* [temp.res]/9: "When looking for the declaration of a name used in a
        template definition, the usual lookup rules are used for non-
        dependent names": as they were at the definition.  The body that
@@ -2610,7 +2683,7 @@ class Context : public Diagnostics
         }
         uint64_t generations = 0;
         uint32_t findings = 0;
-        std::array<Entry, count> entries;
+        std::array<Entry, count> entries{};
     };
     SubstitutedTypes substituted_types;
     /* the limit of a lookup in a namespace: `before` (the point a dependent
@@ -2977,6 +3050,7 @@ class Context : public Diagnostics
         return name_refused(d, {});
     }
     bool name_refused(SyntaxElement d, Lost lost);
+    void share_global(DeclarationIndex declared);
     /* the slots `new (context)` gives expression nodes, in turn */
     alignas(16) std::array<std::array<unsigned char, 16 + 64>, 8> node_slots{};
     uint32_t next_node_slot = 0;
@@ -2998,6 +3072,9 @@ class Context : public Diagnostics
     friend class ConceptScope;
     friend class LinkageSpecified;
     friend class ExportedDeclarations;
+    friend class ImportedUnit;
+    friend class InstantiationUnit;
+    friend class ReachableNames;
     Storage::DeclarationRecord &get_declaration(Declaration declaration)
     {
         check_element(declaration.stored_in(storage));
@@ -3041,6 +3118,8 @@ class Context : public Diagnostics
         bool internal = false;
     };
     DeclarationIndex declare(Name name, Location at, Declared declared);
+    /* the namespaces around `in` are exported, where what is declared is */
+    void export_around(Scope in);
     /* a declaration's record, a member of `in` that no lookup finds yet */
     DeclarationIndex create(Name name, Location at, Declared declared,
                             Scope in);
@@ -3090,11 +3169,11 @@ class Context : public Diagnostics
     Optional<Type> object;
     Optional<Class> va_list_class;
     /* (in step with BuiltinTemplate) */
-    std::array<Optional<Template>, builtin_template_count> builtin_templates;
+    std::array<Optional<Template>, builtin_template_count> builtin_templates{};
     /* (in step with builtin_table) */
     std::array<Optional<Function>, builtin_table.size() + x86_builtin_count +
                                        frontend::wasm_builtins.size()>
-        builtin_functions;
+        builtin_functions{};
     LibraryNames library_names_made;
     bool library_names_known = false;
     /* (a custom-checked builtin's further signatures) */
@@ -3176,11 +3255,17 @@ class Context : public Diagnostics
     bool c_language = false;
     bool cxx_language = false;
     bool linkage_direct = false;
+    bool module_initializer = false;
     bool attached = false;
     bool exporting = false;
+    /* the region the export-declaration is in */
+    Optional<Scope> exported_in;
     ModuleUnitPart unit_part = ModuleUnitPart::Global;
     Optional<Name> named_module;
     bool module_lost = false;
+    /* [module.context]/1: the units the instantiations under way are from
+       and are asked for in */
+    OwnedArray<ModuleUnitNumber> instantiation_units;
 };
 
 /* [dcl.link]/2: while it lives, the declarations analysed have the
@@ -3211,12 +3296,73 @@ class ExportedDeclarations
   public:
     /* (`allowed`: the export-declaration may be where it is) */
     ExportedDeclarations(Context &context, bool allowed)
-        : exporting(context.exporting, allowed)
+        : exporting(context.exporting, allowed),
+          exported_in(context.exported_in, context.current)
     {
     }
 
   private:
     Restore<bool> exporting;
+    Restore<Optional<Scope>> exported_in;
+};
+
+/* [module.import]/7: while it lives, the declarations analysed are those of
+   the imported unit `unit`, written from `first` to `end` */
+class ImportedUnit
+{
+  public:
+    ImportedUnit(Context &context, ModuleUnitNumber unit, TokenIndex first,
+                 TokenIndex end);
+    ~ImportedUnit();
+    ImportedUnit(const ImportedUnit &) = delete;
+    ImportedUnit &operator=(const ImportedUnit &) = delete;
+
+  private:
+    Context &context;
+    ModuleUnitNumber importer;
+    TokenIndex end;
+    bool importer_attaches;
+    Restore<bool> c_language, cxx_language, linkage_direct;
+    Restore<bool> module_initializer, attached, exporting;
+    Restore<ModuleUnitPart> unit_part;
+    Restore<Optional<Name>> named_module;
+    Restore<Scope> current;
+    Restore<SyntaxElement> analysed;
+};
+
+/* while it lives, what is written at `pattern` is instantiated: its names are
+   looked up, and what it declares is, where it was written; and in argument-
+   dependent lookup from where the instantiation is asked for too
+   ([module.context]/3, /5) */
+class InstantiationUnit
+{
+  public:
+    InstantiationUnit(Context &context, Location pattern);
+    ~InstantiationUnit();
+    InstantiationUnit(const InstantiationUnit &) = delete;
+    InstantiationUnit &operator=(const InstantiationUnit &) = delete;
+
+  private:
+    Context &context;
+    ModuleUnitNumber from;
+    Restore<bool> attached, exporting;
+    /* (not the ReachableNames of what asked for it) */
+    Restore<bool> filters;
+};
+
+/* [module.reach]: while it lives, a lookup the language makes itself (of a
+   library class that an expression's meaning names) finds what is declared in
+   any unit, visible or not */
+class ReachableNames
+{
+  public:
+    explicit ReachableNames(Context &context)
+        : filters(context.storage.module_units.filters, false)
+    {
+    }
+
+  private:
+    Restore<bool> filters;
 };
 
 /* [namespace.def]/1, [class.mem]/1: while it lives, analysis is in the

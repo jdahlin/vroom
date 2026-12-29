@@ -1,15 +1,23 @@
 /* The in-memory stub object that defines the symbols the -O0 kernel references only in dead branches. */
+module;
 
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 #include "common/literal.h"
-#include "ld-internal.h"
-#include "common/span.h"
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
 
 /* ---------------- stubs for unresolved symbols (-O0 dead branches) ---------------- */
 
-VPRIV bool string_before(const char *a, const char *b)
+bool string_before(const char *a, const char *b)
 {
     return strcmp(a, b) < 0;
 }
@@ -22,8 +30,7 @@ VPRIV bool string_before(const char *a, const char *b)
  * object is synthesized here, in memory, so the result is identical to
  * that retry without running anything.
  */
-VPRIV ld::Object *stub_object_create(ld::Context *ctx, const char **names,
-                                     uint32_t n)
+ld::Object *stub_object_create(ld::Context *ctx, const char **names, uint32_t n)
 {
     size_t strsz = 1 + 3;
     for (const auto *name : common::vspan(names, n))
@@ -100,3 +107,5 @@ VPRIV ld::Object *stub_object_create(ld::Context *ctx, const char **names,
 }
 
 } // namespace ld
+
+} // extern "C++"

@@ -4,15 +4,19 @@
  * on, where that is seen: a destructor runs at another time, or the closure has
  * another set of traits.
  */
+module;
+
 #include <algorithm>
 #include <array>
+#include <stdint.h>
 #include <utility>
 
-#include "checker.h"
-#include "lints.h"
-#include "program.h"
-#include "types.h"
-#include "unit.h"
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -54,7 +58,7 @@ class NewerCaptures
 };
 
 /* (deeper is a type in ever larger ones) */
-constexpr uint32_t deepest = 40;
+static constexpr uint32_t deepest = 40;
 
 bool NewerCaptures::drops_visibly(Type *t, uint32_t depth)
 {
@@ -200,3 +204,5 @@ void check_newer_captures(Program &program, const Expression &made,
 }
 
 } // namespace rust
+
+} // extern "C++"

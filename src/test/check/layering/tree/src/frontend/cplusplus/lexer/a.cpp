@@ -1,2 +1,2 @@
-#include "../cplusplus-internal.h"
+#include "../internal.cppm"
 #include "../parser/kinds.inc"

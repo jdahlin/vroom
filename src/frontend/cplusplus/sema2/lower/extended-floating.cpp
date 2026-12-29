@@ -8,11 +8,19 @@
  * (libgcc's) functions.  Where long double is double it is a scalar like
  * any other.
  */
-#include <array>
+module;
 
-#include "common/softfloat.h"
-#include "big-integers.h"
-#include "lowering.h"
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+module cplusplus;
+
+import :internal;
+import :lower;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -700,3 +708,5 @@ Value Lowering::wide_nan(Expression e, Value text, FunctionBuilder &b,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

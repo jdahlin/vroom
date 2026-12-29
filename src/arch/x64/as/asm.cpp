@@ -4,11 +4,23 @@
  * with clang's for the same text.  Jumps to labels are variable items the
  * assembler relaxes (as/variable-items.cpp: as_variable_item_branch_add).
  */
+module;
+
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <string_view>
-#include "x64as.h"
-#include "common/bytes.h"
-#include "common/span.h"
+#include "common/fail.h"
+
+module as;
+
+import :internal;
+import :x64;
+
+extern "C++" {
 
 namespace as
 {
@@ -90,7 +102,7 @@ static int x64_legacy_gpr(const char *b, size_t n, as::XOp *o)
     return 0;
 }
 
-VPRIV int x64_regname(const char *s, size_t n, as::XOp *o)
+int x64_regname(const char *s, size_t n, as::XOp *o)
 {
     char b[16];
 
@@ -253,7 +265,7 @@ static int x64_decoration(as::Context *a, const char *p, const char *e,
     return 0;
 }
 
-VPRIV const char *x64_decorations_start(const char *p, const char *e)
+const char *x64_decorations_start(const char *p, const char *e)
 {
     while (e > p && (e[-1] == ' ' || e[-1] == '\t'))
         e--;
@@ -273,8 +285,7 @@ VPRIV const char *x64_decorations_start(const char *p, const char *e)
     return first;
 }
 
-VPRIV int x64_decorations(as::Context *a, const char *p, const char *e,
-                          as::XOp *o)
+int x64_decorations(as::Context *a, const char *p, const char *e, as::XOp *o)
 {
     /* left to right, so that {k1} is read before {z} */
     for (p = as::whitespace_skip(p, e); p < e; p = as::whitespace_skip(p, e)) {
@@ -294,8 +305,7 @@ VPRIV int x64_decorations(as::Context *a, const char *p, const char *e,
 }
 
 /* a register at p (after %): its name's end */
-VPRIV const char *x64_reg(as::Context *a, const char *p, const char *e,
-                          as::XOp *o)
+const char *x64_reg(as::Context *a, const char *p, const char *e, as::XOp *o)
 {
     const char *q = p;
 
@@ -328,8 +338,8 @@ VPRIV const char *x64_reg(as::Context *a, const char *p, const char *e,
 }
 
 /* an expression with an optional @MOD: [p, e) up to a top-level ( or , */
-VPRIV int x64_expr(as::Context *a, const char **pp, const char *e, as::Value *v,
-                   uint8_t *mod)
+int x64_expr(as::Context *a, const char **pp, const char *e, as::Value *v,
+             uint8_t *mod)
 {
     const char *p = *pp, *q = p, *at = nullptr;
     int depth = 0;
@@ -570,11 +580,11 @@ static void x64_field_store(uint8_t *dst, uint64_t value, int width)
     }
 }
 
-VPRIV int fits8(int64_t v)
+int fits8(int64_t v)
 {
     return v >= -128 && v <= 127;
 }
-VPRIV int fits32(int64_t v)
+int fits32(int64_t v)
 {
     return v >= INT32_MIN && v <= INT32_MAX;
 }
@@ -592,7 +602,7 @@ static bool x64_immediate_fits(const as::Context *a, const as::XForm *f)
 }
 
 /* a constant Val (no symbol): its value */
-VPRIV int isconst(as::Context *a, as::Value *v, int64_t *c)
+int isconst(as::Context *a, as::Value *v, int64_t *c)
 {
     as::value_fold(a, v);
     if (v->add || v->sub)
@@ -602,7 +612,7 @@ VPRIV int isconst(as::Context *a, as::Value *v, int64_t *c)
 }
 
 /* the relocation type of a displacement or immediate with modifier mod */
-VPRIV int x64_rtype(int mod, int pcrel, int size, int sgn, int rexw, int gotx)
+int x64_rtype(int mod, int pcrel, int size, int sgn, int rexw, int gotx)
 {
     switch (mod) {
     case as::XmPlt:
@@ -714,7 +724,7 @@ static bool x64_vex_commutes(const as::XForm *f)
     return false;
 }
 
-VPRIV int x64_emit(as::Context *a, as::XForm *f)
+int x64_emit(as::Context *a, as::XForm *f)
 {
     as::XForm derived{};
 
@@ -1041,7 +1051,7 @@ VPRIV int x64_emit(as::Context *a, as::XForm *f)
 }
 
 /* raw bytes (no operands) */
-VPRIV int x64_raw(as::Context *a, const uint8_t *b, int n)
+int x64_raw(as::Context *a, const uint8_t *b, int n)
 {
     uint32_t fr = a->fragment_current;
 
@@ -1061,7 +1071,7 @@ static constexpr const char *const ccn[16][3] = {
 };
 
 /* the condition a suffix names, -1 for none */
-VPRIV int x64_cc(const char *s)
+int x64_cc(const char *s)
 {
     for (int i = 0; i < 16; i++)
         for (int k = 0; k < 3 && ccn[i][k]; k++)
@@ -1070,7 +1080,7 @@ VPRIV int x64_cc(const char *s)
     return -1;
 }
 
-VPRIV int sfxsize(char c)
+int sfxsize(char c)
 {
     if (c == 'b') {
         return 1;
@@ -1088,7 +1098,7 @@ VPRIV int sfxsize(char c)
 }
 
 /* an operand's size from its register, 0 for none */
-VPRIV int opsize(const as::XOp *o)
+int opsize(const as::XOp *o)
 {
     if (o->kind == as::XkReg && o->cls == as::XrGpr) {
         return static_cast<int>(o->size);
@@ -1096,38 +1106,38 @@ VPRIV int opsize(const as::XOp *o)
     return 0;
 }
 
-VPRIV int x64_operands_refused(as::Context *a)
+int x64_operands_refused(as::Context *a)
 {
     return as::error_report(a, "invalid operand for instruction");
 }
 
-VPRIV bool x64_is_general(const as::XOp *o, int size)
+bool x64_is_general(const as::XOp *o, int size)
 {
     return o->kind == as::XkReg && o->cls == as::XrGpr && o->size == size;
 }
 
-VPRIV bool x64_general_or_memory(as::XOp *o, int size)
+bool x64_general_or_memory(as::XOp *o, int size)
 {
     if (o->kind == as::XkExpr)
         o->kind = as::XkMem;
     return o->kind == as::XkMem || x64_is_general(o, size);
 }
 
-VPRIV bool x64_is_sse_register(const as::Context *a, const as::XOp *o, int cls)
+bool x64_is_sse_register(const as::Context *a, const as::XOp *o, int cls)
 {
     if (o->kind != as::XkReg || o->cls != cls)
         return false;
     return cls == as::XrMm || o->size == 16 || a->x64_vex_derived;
 }
 
-VPRIV bool x64_sse_or_memory(const as::Context *a, as::XOp *o, int cls)
+bool x64_sse_or_memory(const as::Context *a, as::XOp *o, int cls)
 {
     if (o->kind == as::XkExpr)
         o->kind = as::XkMem;
     return o->kind == as::XkMem || as::x64_is_sse_register(a, o, cls);
 }
 
-VPRIV int x64_imm(as::Context *a, const as::XOp *o, as::XForm *f, int64_t *k)
+int x64_imm(as::Context *a, const as::XOp *o, as::XForm *f, int64_t *k)
 {
     as::Value v = o->v;
 
@@ -1147,7 +1157,7 @@ VPRIV int x64_imm(as::Context *a, const as::XOp *o, as::XForm *f, int64_t *k)
 }
 
 /* the size of a two-operand instruction: its suffix, else a register operand's */
-VPRIV int x64_size(as::Context *a, int sfx, const as::XOp *s, const as::XOp *d)
+int x64_size(as::Context *a, int sfx, const as::XOp *s, const as::XOp *d)
 {
     int sz = 0;
     if (sfx) {
@@ -1163,14 +1173,14 @@ VPRIV int x64_size(as::Context *a, int sfx, const as::XOp *s, const as::XOp *d)
     return sz;
 }
 
-VPRIV int rex8(const as::XOp *o)
+int rex8(const as::XOp *o)
 {
     return o->kind == as::XkReg && o->cls == as::XrGpr && o->size == 1 &&
            o->needrex;
 }
 
 /* a mnemonic stem and its size suffix: "addq" -> "add", 8 (tried when the full name is unknown) */
-VPRIV int split_sfx(const char *mn, char *stem, int *sz)
+int split_sfx(const char *mn, char *stem, int *sz)
 {
     size_t n = strlen(mn);
 
@@ -1182,7 +1192,7 @@ VPRIV int split_sfx(const char *mn, char *stem, int *sz)
     return 1;
 }
 
-VPRIV int x64_alu(as::Context *a, int n, int sz, as::XOp *o, int nops)
+int x64_alu(as::Context *a, int n, int sz, as::XOp *o, int nops)
 {
     as::XOp *s = &o[0], *d = &o[1];
     int w = sz == 8, p16 = sz == 2, b = sz == 1;
@@ -1192,20 +1202,29 @@ VPRIV int x64_alu(as::Context *a, int n, int sz, as::XOp *o, int nops)
         return as::error_report(a, "invalid operand count");
     if (s->kind == as::XkImm) {
         int64_t k = 0;
-        as::XForm f = F(.w = w, .opsz16 = p16, .reg = n, .rm = d,
-                        .rex8 = as::rex8(d), .immsgn = 1);
+        auto f = as::XForm{.w = w,
+                           .opsz16 = p16,
+                           .reg = n,
+                           .rm = d,
+                           .rex8 = as::rex8(d),
+                           .immsgn = 1};
         int sym = as::x64_imm(a, s, &f, &k);
 
         if (!b && !sym && as::fits8(k)) {
             f.op = common::text_bytes("\x83"), f.nop = 1, f.isz = 1, f.imm = k;
         } else if (d->kind == as::XkReg && d->reg == 0 && !d->hi8) {
             /* the accumulator's short form */
-            as::XForm g = F(.w = w, .opsz16 = p16, .nop = 1, .imm = k,
-                            .isz = b         ? 1
-                                   : sz == 2 ? 2
-                                             : 4,
-                            .immv = f.immv, .immsym = f.immsym, .immsgn = 1,
-                            .immmod = f.immmod);
+            auto g = as::XForm{.w = w,
+                               .opsz16 = p16,
+                               .nop = 1,
+                               .imm = k,
+                               .isz = b         ? 1
+                                      : sz == 2 ? 2
+                                                : 4,
+                               .immv = f.immv,
+                               .immsym = f.immsym,
+                               .immsgn = 1,
+                               .immmod = f.immmod};
             auto op = static_cast<uint8_t>(n * 8 + (b ? 4 : 5));
 
             g.op = &op;
@@ -1223,23 +1242,33 @@ VPRIV int x64_alu(as::Context *a, int n, int sz, as::XOp *o, int nops)
     if (s->kind == as::XkReg) {
         auto op = static_cast<uint8_t>(n * 8 + (b ? 0 : 1));
 
-        return as::x64_emit_form(a, F(.w = w, .opsz16 = p16, .op = &op,
-                                      .nop = 1, .reg = s->reg, .rm = d,
-                                      .rex8 = as::rex8(s) || as::rex8(d)));
+        return as::x64_emit_form(a,
+                                 as::XForm{.w = w,
+                                           .opsz16 = p16,
+                                           .op = &op,
+                                           .nop = 1,
+                                           .reg = s->reg,
+                                           .rm = d,
+                                           .rex8 = as::rex8(s) || as::rex8(d)});
     }
     if (d->kind == as::XkReg) {
         auto op = static_cast<uint8_t>(n * 8 + (b ? 2 : 3));
 
         /* (a load form relaxes GOTPCRELX, MC's list: adc add and cmp or sbb sub xor) */
-        return as::x64_emit_form(a, F(.w = w, .opsz16 = p16, .op = &op,
-                                      .nop = 1, .reg = d->reg, .rm = s,
-                                      .rex8 = as::rex8(d), .gotx = 2));
+        return as::x64_emit_form(a, as::XForm{.w = w,
+                                              .opsz16 = p16,
+                                              .op = &op,
+                                              .nop = 1,
+                                              .reg = d->reg,
+                                              .rm = s,
+                                              .rex8 = as::rex8(d),
+                                              .gotx = 2});
     }
     return as::error_report(a, "invalid operand for instruction");
 }
 
 /* a jump or call to a target expression: jumps relax (as.c), calls are rel32 */
-VPRIV int x64_branch(as::Context *a, int cc, obj::ElfVal target, int mod)
+int x64_branch(as::Context *a, int cc, obj::ElfVal target, int mod)
 {
     if (cc < 0) {
         uint32_t fr = a->fragment_current;
@@ -1263,25 +1292,29 @@ VPRIV int x64_branch(as::Context *a, int cc, obj::ElfVal target, int mod)
 }
 
 /* SSE: [prefix] [REX] 0f op ModRM */
-VPRIV int x64_sse(as::Context *a, int pfx, int op, int w, int reg,
-                  const as::XOp *rm)
+int x64_sse(as::Context *a, int pfx, int op, int w, int reg, const as::XOp *rm)
 {
     std::array<uint8_t, 2> ops = {0x0f, static_cast<uint8_t>(op)};
 
-    return as::x64_emit_form(
-        a, F(.w = w, .opsz16 = pfx == 0x66, .rep = pfx == 0x66 ? 0 : pfx,
-             .op = ops.data(), .nop = 2, .reg = reg, .rm = rm));
+    return as::x64_emit_form(a, as::XForm{.w = w,
+                                          .opsz16 = pfx == 0x66,
+                                          .rep = pfx == 0x66 ? 0 : pfx,
+                                          .op = ops.data(),
+                                          .nop = 2,
+                                          .reg = reg,
+                                          .rm = rm});
 }
 
 /* x87 with a memory operand: op /digit */
-VPRIV int x64_x87m(as::Context *a, int op, int digit, const as::XOp *m)
+int x64_x87m(as::Context *a, int op, int digit, const as::XOp *m)
 {
     auto b = static_cast<uint8_t>(op);
 
-    return as::x64_emit_form(a, F(.op = &b, .nop = 1, .reg = digit, .rm = m));
+    return as::x64_emit_form(
+        a, as::XForm{.op = &b, .nop = 1, .reg = digit, .rm = m});
 }
 
-VPRIV int x64_x87r(as::Context *a, int op, int base, int i)
+int x64_x87r(as::Context *a, int op, int base, int i)
 {
     uint8_t b[2] = {static_cast<uint8_t>(op), static_cast<uint8_t>(base + i)};
 
@@ -1373,8 +1406,8 @@ static int x64_string_operands(as::Context *a, std::string_view mn,
     return as::X64Next;
 }
 
-VPRIV int x64_as_instruction_assemble(as::Context *a, const char *p,
-                                      const char *e, size_t wn)
+int x64_as_instruction_assemble(as::Context *a, const char *p, const char *e,
+                                size_t wn)
 {
     std::array<char, 32> mn;
     as::XOp o[4];
@@ -1881,3 +1914,5 @@ int x64_insn(as::Context *a, char *mn, as::XOp *o, int nops)
 }
 
 } // namespace as
+
+} // extern "C++"

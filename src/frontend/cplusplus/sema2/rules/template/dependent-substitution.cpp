@@ -4,21 +4,23 @@
  * of its form on the substituted operands, or kept while they are dependent
  * still (a member template's own parameters).
  */
-#include "../../context/specializations.h"
-#include "../basic/dependent-base-lookup.h"
-#include "class-deduction.h"
-#include "templates.h"
-#include "../basic/argument-dependent-lookup.h"
-#include "../expression/lambda.h"
-#include "../../context/expression-nodes.h"
-#include "../basic/name-lookup.h"
-#include "../basic/qualified-lookup.h"
-#include "../class/member-lookup.h"
-#include "../declaration/coroutine-definition.h"
-#include "../declaration/declarations.h"
-#include "../expression/expressions.h"
-#include "../initialization/initialization.h"
-#include "../overload/overloaded-address.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :rules_basic;
+import :rules_template;
+import :rules_expression;
+import :rules_class;
+import :rules_declaration;
+import :rules_initialization;
+import :rules_overload;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -916,3 +918,5 @@ Analysed<Expression> Substitution::dependent_new(Expression pattern)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -1,8 +1,17 @@
 /* A fixed-size direct-mapped table; collisions discard opportunities only. */
+module;
+
 #include <bit>
-#include "common/hash.h"
+#include <stdint.h>
+#include <string.h>
 #include "common/literal.h"
-#include "../codegen-internal.h"
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -27,14 +36,14 @@ static bool em_values_step(EmValueTable *t)
     return true;
 }
 
-VPRIV void em_values_reset(EmValueTable *t, uint32_t budget)
+void em_values_reset(EmValueTable *t, uint32_t budget)
 {
     memset(t->entries, 0, sizeof(t->entries));
     t->budget = budget;
     t->active = budget != 0;
 }
 
-VPRIV uint32_t em_values_lookup(EmValueTable *t, EmValueKey key)
+uint32_t em_values_lookup(EmValueTable *t, EmValueKey key)
 {
     if (!em_values_step(t))
         return 0;
@@ -48,7 +57,7 @@ VPRIV uint32_t em_values_lookup(EmValueTable *t, EmValueKey key)
     return 0;
 }
 
-VPRIV bool em_values_insert(EmValueTable *t, EmValueKey key, uint32_t value)
+bool em_values_insert(EmValueTable *t, EmValueKey key, uint32_t value)
 {
     if (!em_values_step(t) || !value)
         return false;
@@ -57,3 +66,5 @@ VPRIV bool em_values_insert(EmValueTable *t, EmValueKey key, uint32_t value)
     return true;
 }
 } // namespace codegen
+
+} // extern "C++"

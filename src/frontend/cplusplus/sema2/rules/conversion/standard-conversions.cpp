@@ -2,12 +2,19 @@
  * standard-conversions.cpp: [conv] Standard conversions: [conv.rank],
  * [conv.prom], [conv.integral], [conv.bool].
  */
-#include "../overload/implicit-conversion-sequence.h"
-#include "../template/templates.h"
-#include "standard-conversions.h"
-#include "../../context/expression-nodes.h"
+module;
 
 #include <array>
+
+module cplusplus;
+
+import :internal;
+import :rules_overload;
+import :rules_template;
+import :rules_conversion;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -814,3 +821,5 @@ Analysed<Expression> ConversionRules::promote(Expression prvalue)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -1,15 +1,20 @@
 /* Declaring the symbols a script defines or references (lld's addScriptReferencedSymbolsToSymTable and declareSymbols). */
+module;
 
+#include <stdint.h>
 #include "common/literal.h"
-#include "ld-internal.h"
-#include "common/span.h"
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
 
-VPRIV void script_assignments_for_each(ld::Context *ctx,
-                                       void (*fn)(ld::Context *,
-                                                  ld::Assignment *))
+void script_assignments_for_each(ld::Context *ctx,
+                                 void (*fn)(ld::Context *, ld::Assignment *))
 {
     for (uint32_t c = 0; c < ctx->script.commands.size(); c++) {
         ld::Command *cm = &ctx->script.commands[c];
@@ -24,12 +29,12 @@ VPRIV void script_assignments_for_each(ld::Context *ctx,
     }
 }
 
-VPRIV bool global_symbol_is_referenced(ld::Context *ctx, uint32_t g)
+bool global_symbol_is_referenced(ld::Context *ctx, uint32_t g)
 {
     return ld::key_load(&ctx->symbols.globals[g].first_occurrence) !=
            UINT64_MAX;
 }
-VPRIV bool global_symbol_is_defined_by_object(ld::Context *ctx, uint32_t g)
+bool global_symbol_is_defined_by_object(ld::Context *ctx, uint32_t g)
 {
     return ld::key_load(&ctx->symbols.globals[g].definition) != UINT64_MAX;
 }
@@ -63,7 +68,7 @@ static void script_symbol_declare(ld::Context *ctx, ld::Assignment *a)
 }
 
 /* addScriptReferencedSymbolsToSymTable() + declareSymbols() */
-VPRIV void script_symbols_declare(ld::Context *ctx)
+void script_symbols_declare(ld::Context *ctx)
 {
     ctx->symbols.script_order =
         static_cast<uint64_t>(ctx->inputs.objects.size() + 1) << 32;
@@ -109,3 +114,5 @@ VPRIV void script_symbols_declare(ld::Context *ctx)
 }
 
 } // namespace ld
+
+} // extern "C++"

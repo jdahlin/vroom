@@ -3,8 +3,20 @@
  * through the expression that makes it, and through the parameters of calls
  * declared [[clang::lifetimebound]] (dangling.h).
  */
-#include "dangling.h"
-#include "../overload/overload-resolution.h"
+module;
+
+#include <stdint.h>
+#include <stddef.h>
+#include <string.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_initialization;
+import :rules_overload;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -241,3 +253,4 @@ Checked DanglingRules::returned(Type returns, Expression value)
 }
 
 } // namespace cplusplus::sema2
+} // extern "C++"

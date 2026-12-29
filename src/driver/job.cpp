@@ -16,22 +16,24 @@
  *
  *   VXX_TIME=1   report the preprocessing time on the error fd
  */
-#include "port/file.h"
-#include "port/path.h"
-#include "port/clock.h"
-#include "port/phase-times.h"
+module;
+
 #include <array>
-#include "port/fd.h"
-#include "arch/wasm/as/wasmas.h"
-#include "arch/wasm/features.h"
-#include "port/response-files.h"
+#include <atomic>
+#include <errno.h>
+#include <setjmp.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include "common/attributes.h"
-#include "codegen/emit.h"
-#include "driver-internal.h"
-#include "frontend/cplusplus/compile.h"
-#include "frontend/cplusplus/owned.h"
-#include "frontend/pp/dircache.h"
-#include "frontend/rust/compile.h"
+
+module driver;
+
+import :internal;
+
+extern "C++" {
 
 namespace driver
 {
@@ -50,8 +52,7 @@ static const char *debug_directory(const driver::Job *job,
 }
 
 /* a variable of the job's environment: the job's own */
-VPRIV const char *environment_get(const driver::Environment *env,
-                                  const char *name)
+const char *environment_get(const driver::Environment *env, const char *name)
 {
     size_t l = strlen(name);
 
@@ -118,7 +119,7 @@ static void job_assemble_buffer(driver::Job *job,
         obj::elf_set_machine(driver::object, obj::EmX8664);
     else
         obj::elf_set_machine(driver::object, obj::EmAarch64);
-    if (job->target_win64)
+    if (job->target_windows)
         obj::set_format(driver::object, obj::ObjCoff);
     else if (job->darwin)
         obj::set_format(driver::object, obj::ObjMachO);
@@ -194,7 +195,8 @@ static void job_pp_options_prepare(driver::Job *job,
     job->pp_options.show_skipped_includes = job->show_skipped_includes;
     job->pp_options.comments = job->comments;
     job->pp_options.dump_defines = job->dump_defines;
-    job->target_linux = !job->darwin && !job->target_x64 && !job->target_wasm;
+    job->target_linux = !job->darwin && !job->target_x64 &&
+                        !job->target_windows && !job->target_wasm;
     job->pp_options.fatal_continue = !job->emit_assembly && !job->object_mode &&
                                      !job->syntax_only && !job->layout_checks &&
                                      !job->token_hash;
@@ -249,7 +251,7 @@ static void job_pp_options_finish(driver::Job *job,
         job->pp_options.markers = 1;
     }
     job->pp_options.predef_cmdl = static_cast<unsigned>(job->predefines.n);
-    if (job->target_win64 &&
+    if (job->target_windows &&
         job->unicode) /* clang's driver: -municode is -DUNICODE, before the user's -D */
         common::buffer_string_append(&job->predefines, "#define UNICODE 1\n");
     size_t before_header = job->command_line_defines.n;
@@ -272,6 +274,8 @@ static void job_pp_options_finish(driver::Job *job,
     if (job->include_text.n)
         common::buffer_append(&job->predefines, job->include_text.p,
                               job->include_text.n);
+    if (env->cxx_first_lines && driver::stops_at_boundary(job, env))
+        common::buffer_string_append(&job->predefines, env->cxx_first_lines);
     job->pp_options.imacros = job->include_macros_text.n != 0;
     job->pp_options.no_header_cache = job->cxx && !job->preprocess_explicit;
     if (job->cxx) {
@@ -361,11 +365,11 @@ static void job_defaults(driver::Job *job)
     /* Linux defaults as clang's: PIE, asynchronous unwind tables (CFI); Windows has neither (its
 	   unwind tables are SEH's, PLAN-win64.md WIN3), macOS the tables (compact unwind) */
     {
-        int hl = !job->darwin && !job->target_win64 && !job->target_wasm;
+        int hl = !job->darwin && !job->target_windows && !job->target_wasm;
 
         /* Windows: SEH unless -fno-asynchronous-unwind-tables without -funwind-tables (clang) */
         job->no_seh =
-            job->target_win64 && job->cfi == 0 && job->unwind_tables != 1;
+            job->target_windows && job->cfi == 0 && job->unwind_tables != 1;
         if (job->pie < 0) {
             if (hl && !job->pic) {
                 job->pie = 2;
@@ -374,9 +378,9 @@ static void job_defaults(driver::Job *job)
             }
         }
         if (job->cfi < 0)
-            job->cfi = !job->target_win64 && !job->freestanding;
+            job->cfi = !job->target_windows && !job->freestanding;
         /* exceptions need unwind tables, whatever -f[no-]asynchronous-unwind-tables said (clang) */
-        if (!job->target_win64 && driver::exceptions(job))
+        if (!job->target_windows && driver::exceptions(job))
             job->cfi = 1;
     }
 }
@@ -400,7 +404,9 @@ static void cxx_boundary_reached(void *context, const char **path,
                                    .output_file = job->output_file,
                                    .depfile = job->depfile,
                                    .depfile_target = job->depfile_target,
-                                   .definitions = nullptr};
+                                   .definitions = nullptr,
+                                   .includes = job->predefines.p +
+                                               job->pp_options.predef_incl};
     common::vector<const char *> read;
     pp::prefix_file_names(b->p, &read);
     files.read = read.data();
@@ -456,7 +462,8 @@ static int job_compile_cplusplus(driver::Job *job, pp::Context *p,
     o.embed_directory_count = job->embed_count;
     {
         size_t l = strlen(main);
-        o.preprocessed_input = (l > 2 && !strcmp(main + l - 2, ".i")) ||
+        o.preprocessed_input = job->module_file_input ||
+                               (l > 2 && !strcmp(main + l - 2, ".i")) ||
                                (l > 3 && !strcmp(main + l - 3, ".ii"));
     }
     driver::CxxBoundary boundary = {
@@ -465,8 +472,10 @@ static int job_compile_cplusplus(driver::Job *job, pp::Context *p,
         o.boundary = driver::cxx_boundary_reached;
         o.boundary_context = &boundary;
         o.boundary_missed = env->cxx_boundary_missed;
+        o.units_ahead = env->cxx_first_lines != nullptr;
         o.prefix_watch = env->cxx_prefix_watch;
     }
+    o.module_unit = job->module_unit;
     int failed = cplusplus::compile_pipeline(&o, p, co) || pp::error_count(p);
     pp::options_restore(p, &job->pp_options);
     return failed;
@@ -576,9 +585,9 @@ static cc::Options job_build_cc_options(const driver::Job *job,
         .strict_flex_arrays = job->strict_flex_arrays,
         .trap_array_bounds =
             job->sanitize_array_bounds && job->sanitize_trap_array_bounds,
-        .short_wchar = job->short_wchar || job->target_win64,
+        .short_wchar = job->short_wchar || job->target_windows,
         .ms_bitfields =
-            job->ms_bitfields >= 0 ? job->ms_bitfields : job->target_win64,
+            job->ms_bitfields >= 0 ? job->ms_bitfields : job->target_windows,
         .std = job->standard,
         .implicit_int = job->standard == 89 || job->allow_implicit_int,
         .gnu89_inline = job->gnu89_inline,
@@ -627,24 +636,24 @@ static cc::Options job_build_cc_options(const driver::Job *job,
         .cfi = job->cfi > 0,
         /* (WebAssembly: its own exceptions, -fwasm-exceptions; no unwind tables) */
         .eh = driver::exceptions(job) && !job->ignore_exceptions &&
-              !job->target_win64 &&
+              !job->target_windows &&
               (job->target_wasm ? job->wasm_exceptions != 0 : job->cfi > 0),
         .ms_eh = driver::exceptions(job) && !job->ignore_exceptions &&
-                 job->target_win64,
+                 job->target_windows,
         .rtti = !job->no_rtti,
         .no_exceptions = job->no_exceptions,
         .ignore_exceptions = job->ignore_exceptions ||
                              (job->target_wasm && !job->wasm_exceptions),
         /* [ext:microsoft_seh] the exception handler is registered by the SEH tables: exceptions keep them */
         .no_seh =
-            job->no_seh && !(driver::exceptions(job) && job->target_win64),
+            job->no_seh && !(driver::exceptions(job) && job->target_windows),
         .dbg_name = job->main_file,
         .fail_walk = job->fail_walk,
         .tlsmodel = job->tls_model,
-        .pic = job->target_win64 ? 0
-               : job->pic        ? 2
-               : job->pie        ? 1
-                                 : 0,
+        .pic = job->target_windows ? 0
+               : job->pic          ? 2
+               : job->pie          ? 1
+                                   : 0,
         .default_visibility = driver::symbol_visibility(job),
         .inlines_hidden = job->inlines_hidden,
         .merge_constants = job->merge_constants,
@@ -820,13 +829,20 @@ static void job_preprocess(driver::Job *job, pp::Context *p,
     }
     if (pp::error_count(p)) {
         /* clang: -E to stdout still prints the text; with -o it writes no file */
-        if (!job->compare_file && !job->object_mode &&
+        if (!job->compare_file && !job->object_mode && !job->module_scan &&
             !job->dependency_print_mode &&
             (!job->output_file ||
              !strcmp(job->output_file, "-"))) /* -M: nothing */
             driver::output_write(env->cwd, job->output_file, env->outfd, text,
                                  length, job->errfd);
         job->status = 1;
+    } else if (job->module_scan) {
+        job->status = driver::module_scan_write(job, env, {text, length});
+        if (!job->status && job->depfile)
+            job->status = driver::depfile_write(
+                p, env->cwd, job->depfile, job->depfile_target,
+                job->depfile_omit_system, job->dependency_phony,
+                job->depfile_first_input, nullptr, -1, job->errfd);
     } else if (job->compare_file) {
         job->status = driver::tokens_compare(text, length, job->compare_file,
                                              !job->compare_no_cache);
@@ -1080,6 +1096,24 @@ static bool job_resolve_mode_and_outputs(driver::Job *job,
         job->status = 1;
         return false;
     }
+    if (env->module_scan) {
+        job->module_scan = true;
+        job->preprocess_explicit = 1;
+    }
+    /* (the unit is preprocessed again for it, from the files the lexer keeps) */
+    if (cplusplus::process_ends_after_job && job->module_unit &&
+        (job->precompile || job->module_output))
+        cplusplus::process_ends_after_job = false;
+    if (job->precompile && job->module_file_input) { /* (as clang) */
+        dprintf(job->errfd, "vcc: warning: %s: 'compiler' input unused\n",
+                job->main_file);
+        return false;
+    }
+    if (job->precompile) {
+        job->object_mode = 0;
+        job->emit_assembly = 0;
+        job->syntax_only = 1;
+    }
     if (job->preprocess_explicit) { /* clang: -E wins over -c, -S, -fsyntax-only */
         job->object_mode = 0;
         job->emit_assembly = 0;
@@ -1180,6 +1214,10 @@ static void job_execute(driver::Job *job, pp::Context *p,
     }
     if (job->syntax_only) {
         driver::job_compile(job, p, env);
+        /* ([impl.clang]: -fmodule-output is of module units alone) */
+        if (!job->status && job->module_unit &&
+            (job->precompile || job->module_output))
+            job->status = driver::module_file_write(job, env);
         if (job->pch_build && !job->status)
             job->status = driver::pch_write(job, p, env->cwd, job->output_file,
                                             argc, argv);
@@ -1290,3 +1328,5 @@ static VNOINLINE int job_run_one(int argc, char **argv,
 }
 
 } // namespace driver
+
+} // extern "C++"

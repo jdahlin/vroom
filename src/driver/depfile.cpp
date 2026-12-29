@@ -9,10 +9,17 @@
  * .d) in the job.  The text is built in a job buffer and written with driver_output_file_write/driver_output_write; a failure
  * is reported on the job's error fd and returned as 1.
  */
-#include "common/scoped-cleanup.h"
-#include "port/path.h"
-#include "driver-internal.h"
-#include "port/fd.h"
+module;
+
+#include <stddef.h>
+#include <stdio.h>
+#include <string.h>
+
+module driver;
+
+import :internal;
+
+extern "C++" {
 
 namespace driver
 {
@@ -21,10 +28,9 @@ namespace driver
 /* the make rule, as clang's DependencyFileGenerator: lines wrapped at 75
  * columns, -MMD/-MM without system headers, -MP phony targets.
  * depfile NULL: to -o or stdout (-M/-MM). */
-VPRIV int depfile_write(const pp::Context *p, const char *cwd,
-                        const char *depfile, const char *target, int nosys,
-                        int phony, const char *first, const char *out,
-                        int outfd, int errfd)
+int depfile_write(const pp::Context *p, const char *cwd, const char *depfile,
+                  const char *target, int nosys, int phony, const char *first,
+                  const char *out, int outfd, int errfd)
 {
     /* (not kept between jobs: vbuild's job threads end without freeing) */
     common::Owned<common::vector<const char *>> names;
@@ -105,7 +111,7 @@ void depfile_target_add(char *targets, size_t size, const char *target,
 }
 
 /* the dependency file's target and name */
-VPRIV void depfile_names(driver::Job *job)
+void depfile_names(driver::Job *job)
 {
     /* dependency rules, as clang: the target is -o (not for -M/-MM) or the
 	   source's basename with .o; -MD's file is the target's with .d */
@@ -155,3 +161,5 @@ VPRIV void depfile_names(driver::Job *job)
 }
 
 } // namespace driver
+
+} // extern "C++"

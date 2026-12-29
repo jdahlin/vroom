@@ -12,10 +12,19 @@
  * out, an inline namespace left out where it is redundant, and an
  * instantiated specialization's preferred_name typedef.
  */
-#include "function-name.h"
-#include "../../context/evaluation/subobject.h"
-#include "../../context/restore.h"
-#include "../template/templates.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_basic;
+import :context;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -672,8 +681,10 @@ void keep_function_declarator(Context &context, Function function,
                               SyntaxElement definition)
 {
     /* (a friend a class template defines and a local class's member are
-       not templated themselves) */
+       not templated themselves; an imported unit's body may be analysed
+       from any place) */
     if (!function.is_templated() && !context.scope().is_templated() &&
+        context.module_units().current() == own_module_unit &&
         !FunctionDefinition(definition).function_body().defaulted())
         return;
     keep_declarator(context, function, definition, true);
@@ -769,3 +780,5 @@ bool append_pretty_function_name(Context &context, DiagnosticText &out,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

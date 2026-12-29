@@ -1,16 +1,24 @@
 /*
  * enable-if.cpp: [ext:gnu_attributes] clang's enable_if, see enable-if.h.
  */
-#include "enable-if.h"
-#include "../expression/constant-expression.h"
-#include "../../context/evaluation/evaluator.h"
-#include "../../context/expression-printer.h"
-#include "../expression/expressions.h"
-#include "../initialization/initialization.h"
-#include "../expression/source-location.h"
-#include "../template/templates.h"
-#include "../template/unexpanded-packs.h"
-#include "../basic/available.h"
+module;
+
+#include <stddef.h>
+#include <bit>
+#include <array>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_basic;
+import :rules_overload;
+import :context;
+import :rules_expression;
+import :rules_initialization;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -608,3 +616,5 @@ int EnableIfRules::order(Function f, Function g) const
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

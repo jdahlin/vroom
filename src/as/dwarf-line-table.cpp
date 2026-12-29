@@ -19,15 +19,20 @@
  * DWARF5 https://dwarfstd.org/doc/DWARF5.pdf: 6.2.4 the line number program header, 6.2.5 the
  * program (standard opcodes 6.2.5.2, extended 6.2.5.3, special 6.2.5.1), 7.22 the encodings.
  * The names (dwarf::DW_*, the header's fields) are the specification's. */
+module;
+
 #include <array>
-#include "common/format.h"
-#include "common/bytes.h"
-#include "common/digest.h"
-#include "port/fd.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
 #include "common/literal.h"
-#include "common/dwarf.h"
-#include "as-internal.h"
-#include "common/span.h"
+
+module as;
+
+import :internal;
+
+extern "C++" {
 
 namespace as
 {
@@ -74,7 +79,7 @@ static uint32_t dwarf_directory_find(as::Context *a, as::Text d)
 
 /* .file N ["dir"] "name" [md5 0x...]
    DWARF5 6.2.4: an entry of the header's file_names (the .file directive) */
-VPRIV int directive_file(as::Context *a, const char *p, const char *e)
+int directive_file(as::Context *a, const char *p, const char *e)
 {
     uint64_t n = 0;
     if (as::dwarf_number_parse(a, &p, e, &n))
@@ -211,7 +216,7 @@ VPRIV int directive_file(as::Context *a, const char *p, const char *e)
    N|discriminator N|view V]
    DWARF5 6.2.2: the state machine registers .loc sets (line, column, is_stmt, isa,
    discriminator, ...) */
-VPRIV int directive_loc(as::Context *a, const char *p, const char *e)
+int directive_loc(as::Context *a, const char *p, const char *e)
 {
     uint64_t fi = 0, ln = 0, col = 0;
     if (as::dwarf_number_parse(a, &p, e, &fi))
@@ -284,7 +289,7 @@ static as::DwarfRow *dwarf_line_row_new(as::Context *a)
 }
 
 /* DWARF5 6.2.5: append a row at the current address */
-VPRIV void dwarf_line_row_append(as::Context *a)
+void dwarf_line_row_append(as::Context *a)
 {
     a->dwarf_row_is_pending = 0;
     as::DwarfRow *l = as::dwarf_line_row_new(a);
@@ -380,7 +385,7 @@ static uint32_t dwarf_line_str_add(obj::ElfObj *o, uint32_t ls, as::Text s)
 }
 
 /* DWARF5 6.2.4, the header, then 6.2.5, one sequence per section ending in DW_LNE_end_sequence */
-VPRIV void dwarf_line_program_finish(as::Context *a)
+void dwarf_line_program_finish(as::Context *a)
 {
     obj::ElfObj *o = a->object;
     int v5 = a->dwarf_version >= 5, coff = o->format == obj::ObjCoff;
@@ -710,7 +715,7 @@ static void gen_dwarf_section_push(as::Context *a, uint32_t sec)
 }
 
 /* the first snippet: the main file (DWARF 5: the root, with its MD5), .text the first section */
-VPRIV void gen_dwarf_start(as::Context *a, const char *text, size_t len)
+void gen_dwarf_start(as::Context *a, const char *text, size_t len)
 {
     a->gen_dwarf = 1;
     const char *name = nullptr;
@@ -771,7 +776,7 @@ static int gen_dwarf_in_section(as::Context *a)
     return 0;
 }
 
-VPRIV void gen_dwarf_section(as::Context *a, uint32_t sec)
+void gen_dwarf_section(as::Context *a, uint32_t sec)
 {
     if (a->gen_dwarf == 1 && a->object->format != obj::ObjCoff)
         as::gen_dwarf_section_push(a, sec);
@@ -792,7 +797,7 @@ static uint32_t gen_dwarf_line(as::Context *a)
 }
 
 /* an instruction: a row at the outermost statement's line (a cpp marker's file: its own number) */
-VPRIV int gen_dwarf_instruction(as::Context *a)
+int gen_dwarf_instruction(as::Context *a)
 {
     int k = 0;
     if (as::gen_dwarf_enabled(a)) {
@@ -838,7 +843,7 @@ VPRIV int gen_dwarf_instruction(as::Context *a)
 
 /* x86: MC parses a one-byte prefix before an instruction on its line (rex64 data16 addr32 xacquire
    xrelease, a segment) as an instruction of its own, so the rest has a row of its own one byte on */
-VPRIV void gen_dwarf_prefix(as::Context *a, as::Text w, const char *e)
+void gen_dwarf_prefix(as::Context *a, as::Text w, const char *e)
 {
     static constexpr const char *const split[] = {
         "rex64", "data16", "addr32", "xacquire", "xrelease", "cs",
@@ -856,7 +861,7 @@ VPRIV void gen_dwarf_prefix(as::Context *a, as::Text w, const char *e)
 
 /* a label: its DW_TAG_label (MC drops a leading '_' of the name), at the source's own line
    DWARF5 3.6: DW_TAG_label */
-VPRIV void gen_dwarf_label(as::Context *a, const char *s, size_t n)
+void gen_dwarf_label(as::Context *a, const char *s, size_t n)
 {
     if (!as::gen_dwarf_enabled(a) || (n >= 2 && s[0] == '.' && s[1] == 'L') ||
         (n && as::char_is_digit(static_cast<unsigned char>(s[0]))) ||
@@ -952,7 +957,7 @@ static void gen_string(as::ByteSpan *b, const char *s, size_t n)
 
 /* DWARF5 6.1.2 (.debug_aranges), 7.5.1 (the unit header), 7.5.3 (abbreviations), 7.28 (range
    lists).  MCGenDwarfInfo::Emit: .debug_info, .debug_abbrev, .debug_aranges and the ranges, in MC's order */
-VPRIV void gen_dwarf_finish(as::Context *a)
+void gen_dwarf_finish(as::Context *a)
 {
     obj::ElfObj *o = a->object;
     int coff = o->format == obj::ObjCoff, x86 = o->machine == obj::EmX8664,
@@ -1188,3 +1193,5 @@ VPRIV void gen_dwarf_finish(as::Context *a)
 }
 
 } // namespace as
+
+} // extern "C++"
