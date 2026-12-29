@@ -24,6 +24,10 @@ function(ci_test job name guard)
   if(body MATCHES "-j \"\\$J\"" OR body MATCHES "vtest\" sema2" OR body MATCHES "vtest\" cfi" OR body MATCHES "vtest\" dwarf" OR body MATCHES "--check syntax-audit")
     vcc_test_properties(${job}.${name} PROPERTIES PROCESSORS ${JOBS})
   endif()
+  # (ninja does not lock its tree: two builds in it at once take each other's temporary files)
+  if(body MATCHES "cmake --build")
+    vcc_test_properties(${job}.${name} PROPERTIES RESOURCE_LOCK build-tree)
+  endif()
 endfunction()
 
 # The WebAssembly targets (doc/PLAN-wasm.md): v++'s objects linked against emscripten's sysroot and run by
