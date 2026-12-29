@@ -157,6 +157,20 @@ static bool inlined_alone(Function f)
     return f.symbol_attributes().gnu_inline && !f.has_internal_linkage();
 }
 
+/* [temp.explicit]/14: the definition of an explicit instantiation declaration's
+   function is another unit's, that of an inline one here for inlining alone
+   ([impl.clang]; an always_inline one is made here) */
+bool Lowering::inlined_from_elsewhere(Function f) const
+{
+    if (f.explicitly() != Explicitly::InstantiatedElsewhere || !f.body() ||
+        back_end.is_unoptimized() || context.is_imported(f))
+        return false;
+    SymbolAttributes asked = asked_of(f);
+    return !asked.always_inline && !asked.asks(SymbolRequest::Noinline) &&
+           (f.is_declared_inline() ||
+            f.constexpr_kind() != ConstexprKind::None);
+}
+
 /* ... and an implicit instantiation likewise ([abi:vague]) */
 bool Lowering::made_where_used(Function f)
 
@@ -216,9 +230,8 @@ void Lowering::translation_unit(const char *main_path)
         } else if (next_destructor < destructor_bodies.size()) {
             DestructorBody body = destructor_bodies[next_destructor++];
             destructor_body(body);
-        } else if (next_constructor < complete_constructors.size()) {
-            CompleteConstructor made =
-                complete_constructors[next_constructor++];
+        } else if (next_constructor < complete_structors.size()) {
+            CompleteStructor made = complete_structors[next_constructor++];
             if (made.emitted)
                 function(made.function, made.symbol);
         } else if (next_thunk < thunks.size()) {
@@ -2685,7 +2698,8 @@ void Lowering::give_visibility(Symbol made, SymbolVisibility v)
 void Lowering::entity_visibility(Symbol made, Declaration entity,
                                  const SymbolAttributes &asked)
 {
-    if (entity.is_defined()) {
+    auto f = entity.as_function();
+    if (entity.is_defined() && !(f && inlined_from_elsewhere(*f))) {
         give_visibility(made, visibilities.of_entity(entity, asked));
         return;
     }
@@ -2902,7 +2916,8 @@ Symbol Lowering::function_symbol(Function f)
     back_end.preserve(made, f.parameters().declared().convention);
     /* ([impl.clang]: one gnu_inline and always_inline has a body for the
        calls here, its symbol another unit's) */
-    bool copied = inlined_alone(f) && f.body() && asked_of(f).always_inline;
+    bool copied = (inlined_alone(f) && f.body() && asked_of(f).always_inline) ||
+                  inlined_from_elsewhere(f);
     if (copied || (emitted && made_where_used(f)))
         inline_used.append(f);
     symbols[f.index()] = made;
@@ -3011,7 +3026,7 @@ Symbol Lowering::constructor_symbol(Function f, bool complete)
 /* the C1 symbol of `f`, made once: a call's and the definition's */
 Symbol Lowering::complete_constructor(Function f)
 {
-    for (const CompleteConstructor &made : complete_constructors)
+    for (const CompleteStructor &made : complete_structors)
         if (made.function == f)
             return made.symbol;
     OwnedBuffer name;
@@ -3021,11 +3036,13 @@ Symbol Lowering::complete_constructor(Function f)
     Symbol symbol = variant_symbol(f, unit_local(f, mangler), name, emitted);
     back_end.preserve(symbol, f.parameters().declared().convention);
     variant_attributes(symbol, f, *f.object_class());
-    /* (without virtual bases the definition makes C1 itself) */
-    complete_constructors.append(
+    /* (without virtual bases the definition makes C1 itself, but not
+       another unit's) */
+    complete_structors.append(
         {.function = f,
          .symbol = symbol,
-         .emitted = emitted && f.object_class()->has_virtual_bases()});
+         .emitted = (emitted && f.object_class()->has_virtual_bases()) ||
+                    inlined_from_elsewhere(f)});
     return symbol;
 }
 

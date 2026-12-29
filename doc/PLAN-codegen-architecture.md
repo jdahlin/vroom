@@ -238,8 +238,12 @@ Over CA1 to CA3: at most 1.25 times clang's instructions in the four files (1.62
   one lies between in the order of the blocks.  A value's stores become one where a block that dominates them runs
   no more often than they do together (`block-frequency.cpp`), which replaces the rule by loop depth.
   Spills are 42,900 to 41,300 accesses only: the most are of values that a call too many made live across it, not
-  of a bad choice of register.  In `elements` 255 calls were of one accessor that returns `this`: what clang inlines and
-  we do not comes before the splitting of ranges.
+  of a bad choice of register.
+- **Done**: calls that are not needed.  The inline members of a class with an explicit instantiation declaration
+  (`extern template`) have their bodies for inlining, as clang's: V8's `FactoryBase<Factory>` and hash tables, libc++'s
+  string and streams.  `elements` had 255 calls of one accessor that returns `this`.  A function whose body has no
+  `ret` never returns, and what is behind a call of it goes.  Ten files 1.32 to 1.31 times clang's instructions, calls
+  1.22 to 1.20, jumps 1.45 to 1.41, at no cost in compile time.
 
 ### CA4: one promotion of slots
 

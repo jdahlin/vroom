@@ -318,6 +318,23 @@ static const vir::Function *virbuild_inline_callee(void *context, uint32_t s,
     return g;
 }
 
+/* no call of s returns: this unit's own function, not one of several copies of which another
+   may be linked, has no way to a `ret` */
+static bool virbuild_never_returns(void *context, uint32_t s)
+{
+    const auto *e = static_cast<const CodegenContext *>(context);
+    cc::Unit *c = e->compile_context;
+
+    if (s >= codegen_symbol_count(c) || e->unit->options->opt < 1)
+        return false;
+    const vir::Function *g = c->prebuilt_functions->find(s);
+    if (!g || !vir::never_returns(g))
+        return false;
+    const SymbolInfo y = SymbolInfo::of(c, s, false);
+    return !(y.flags & (cc::AstSymbolFlagWeak | cc::AstSymbolFlagLinkonce)) &&
+           (y.flags & cc::AstSymbolFlagDefined) && !y.attributes->alias;
+}
+
 /* a variable's address taken, or the stack moved (alloca) */
 static bool virbuild_address_taken(const vir::Function *f)
 {
@@ -435,6 +452,7 @@ static bool virbuild_calls_inline(CodegenContext *e, uint32_t s, uint32_t *made)
         vir::InlineHost host = {.context = e,
                                 .callee = virbuild_inline_callee,
                                 .always = virbuild_inline_always,
+                                .never_returns = virbuild_never_returns,
                                 .caller_max = INLINE_CALLER_MAX,
                                 .caller_always_max = INLINE_CALLER_ALWAYS_MAX,
                                 .rounds = INLINE_ROUNDS};

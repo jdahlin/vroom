@@ -441,10 +441,17 @@ struct Inlining {
         return nullptr;
     }
 
+    static bool never_returns(void *context, uint32_t symbol)
+    {
+        const vir::Function *g = callee(context, symbol, nullptr);
+        return g && vir::never_returns(g);
+    }
+
     uint32_t run(uint32_t caller_max = 1000)
     {
         vir::InlineHost host = {.context = this,
                                 .callee = callee,
+                                .never_returns = never_returns,
                                 .caller_max = caller_max,
                                 .caller_always_max = caller_max,
                                 .rounds = 1};
@@ -483,6 +490,25 @@ int inline_calls()
         if (t.run() != 1 ||
             t.f.personality != t.unit.functions[0].personality) {
             printf("selftest: inline: two personalities in one function\n");
+            failures++;
+        }
+    }
+    {
+        /* a callee without a `ret`: what is behind its call goes, the block it led to as well */
+        common::Buffer text = {.p = nullptr};
+
+        common::buffer_string_append(&text, INLINE_HEAD);
+        common::buffer_string_append(
+            &text, "func @a %i {\nb0:\n  v0:i64 = param 0.0\n"
+                   "  v1:i64 = call @g %i (v0)\n  trap\n}\n"
+                   "func @f %i {\nb0:\n  v0:i64 = param 0.0\n"
+                   "  v1:i64 = call @a %i (v0)\n  v2:i64 = call @g %i (v1)\n"
+                   "  br b1\nb1:\n  ret v2\n}\n");
+        Inlining t(text.p, text.n);
+        free(text.p);
+        t.run(0);
+        if (t.f.block_count != 1 || !vir::never_returns(&t.f)) {
+            printf("selftest: inline: code behind a call that never returns\n");
             failures++;
         }
     }

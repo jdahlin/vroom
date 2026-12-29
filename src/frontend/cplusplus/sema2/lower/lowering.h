@@ -1027,6 +1027,7 @@ class Lowering
        its class has no virtual bases */
     Symbol constructor_symbol(Function f, bool complete);
     bool complete_variant_elsewhere(Function f);
+    bool inlined_from_elsewhere(Function f) const;
     void refuse_condition_alone(Function f, const OwnedBuffer &name);
     /* a function with an enable_if condition has a symbol */
     bool conditions_used = false;
@@ -1252,12 +1253,12 @@ class Lowering
     Symbol implicit_member(Class c, bool destructor, bool complete);
     /* the complete object constructors of classes with virtual bases used
        and not lowered yet, by constructor */
-    struct CompleteConstructor {
+    struct CompleteStructor {
         Function function;
         Symbol symbol;
         bool emitted = false;
     };
-    OwnedArray<CompleteConstructor> complete_constructors;
+    OwnedArray<CompleteStructor> complete_structors;
     void implicit_member_body(const ImplicitMember &member);
     /* [stmt.jump]/2, [stmt.dcl]/2: the objects of automatic storage
        duration with a destructor to call, in the order made; a block

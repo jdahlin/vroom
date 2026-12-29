@@ -949,6 +949,37 @@ void outer_pads_split(vir::Function *f, const vir::InlineHost &host)
 
 /* one round: the calls it inlined */
 /* a call of f may be inlined still: before the function is put in order for another round */
+/* the calls of functions that never return are noreturn ones: what is behind them goes, with the
+   blocks only they lead to.  An UNREACHABLE() in a function of its own, V8's
+   TypedElementsAccessor<...>::FromScalar for the types a kind of element cannot have.  How many */
+uint32_t calls_end(vir::Function *f, const vir::InlineHost &host)
+{
+    uint32_t made = 0;
+
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        vir::Block &block = f->blocks[b];
+        for (uint32_t i = block.first; i < block.first + block.insn_count;
+             i++) {
+            vir::Insn &in = f->insns[i];
+            if (in.op != vir::Op::Call ||
+                (in.flags & (vir::VirInsnFlagCallNoreturn |
+                             vir::VirInsnFlagCallMusttail)) ||
+                f->insns[in.a].op != vir::Op::Symaddr || f->insns[in.a].b ||
+                f->insns[in.a].c ||
+                !host.never_returns(host.context, f->insns[in.a].a))
+                continue;
+            in.flags |= vir::VirInsnFlagCallNoreturn;
+            for (uint32_t k = i + 1; k < block.first + block.insn_count; k++)
+                f->insns[k] = {.op = vir::Op::Nop, .type = vir::Type::Void};
+            block.insn_count = i + 2 - block.first;
+            f->insns[i + 1] = {.op = vir::Op::Trap, .type = vir::Type::Void};
+            made++;
+            break;
+        }
+    }
+    return made;
+}
+
 bool has_site(const vir::Function *f, const vir::InlineHost &host)
 {
     for (const vir::Block &block : f->blocks_range())
@@ -1259,11 +1290,25 @@ void unwinds_resume(vir::Function *f)
     }
 }
 
+bool never_returns(const vir::Function *g)
+{
+    for (uint32_t b = 0; b < g->block_count; b++) {
+        const vir::Op last = g->insns[vir::block_terminator(g, b)].op;
+        if (last == vir::Op::Ret || last == vir::Op::Ibr)
+            return false;
+    }
+    return g->block_count != 0;
+}
+
 uint32_t inline_calls(vir::Function *f, const vir::InlineHost &host)
 {
     uint32_t made = 0;
     ExpandedSizes sizes(host);
     for (uint32_t r = 0; r < host.rounds && !vir::is_failed(); r++) {
+        if (host.never_returns && calls_end(f, host) && !vir::canon(f)) {
+            vir::context_get()->fail = true;
+            break;
+        }
         uint32_t n = round_run(f, host, sizes, r == 0);
         if (!n)
             break;
