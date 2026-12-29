@@ -41,9 +41,9 @@ compile server may come back on `vbuild`.
   how code cites it), `PLAN-sema-migration.md` (where the rewrite stands).
 - GitHub issues: open defects and missing features ("Issues" below).  `TODO.md` holds the
   older ones until they are moved; add nothing to it.
-- A plan holds what is left to do.  When a step is done, update its status; when a
-  plan is done, delete it and move what still matters to the module's README, a
-  specification or an issue.  Git history keeps the rest.
+- A plan holds the design and the steps left, each with its issue.  When a step
+  is done, update its status; when a plan is done, delete it and move what still matters to
+  the module's README, a specification or an issue.  Git history keeps the rest.
 - `packages/`: the vcpkg manifest, overlay ports and triplets.
 - `work/` (git-ignored): inputs that are not ours.  `work/spec/` is the C++ standard as
   one Markdown file per subclause (`[expr.add]` is `cxx-spec/expr/expr.add.md`), the
@@ -137,6 +137,19 @@ jobs work is in `.github/workflows/win64.yml`.
 Open work is in GitHub issues, written so that someone who has read nothing else can act on
 them.  The forms are in `.github/ISSUE_TEMPLATE/`; `gh issue create` does not apply them, so
 follow #1825: the problem and why it matters, an example, **Today**, **Done when**, **Context**.
+
+Findings go to issues, not to a Markdown file: no new `TODO.md` item, `doc/REVIEW-*.md`, notes
+or list of what is left.  A review's findings are one issue each.  A `doc/PLAN-*.md` is for the
+design of larger work and links the issues of its steps.
+
+Where the gap has a place in the code, mark it there, with the issue and why the code is as it is:
+```cpp
+// TODO: #12345 the count wraps from 65,280 sections; needs SHT_SYMTAB_SHNDX
+```
+- One comment, where the fix would go, instead of one at every place that is affected.
+- No `TODO` without an issue, and none where the code shows nothing (a missing feature with no
+  place yet).
+- The fix removes the comment: `git grep '#12345'` before closing.
 
 Before filing:
 - Reproduce it on current main.  If you only read the code, write "By reading, not
