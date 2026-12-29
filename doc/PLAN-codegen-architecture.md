@@ -271,8 +271,11 @@ Over CA1 to CA3: at most 1.25 times clang's instructions in the four files (1.62
   `mark-compact`'s marking loop, one function with everything inlined: 1,533 accesses, clang's 149.  Two values that
   each inlined loop reads are loaded again behind each call (250 times each), as the registers that a call
   keeps go to what the loop changes (above); three that change at each join are stored in front of each loop that
-  does not read them.  To give a value that many loops read such a register, the allocator has to weigh it over the
-  function, not loop by loop.
+  does not read them.
+- **Tried**: weighing a value over the whole function at each loop's head would not help, as this plan said it
+  would.  The rule there compares reads with a store and a load a round, and every inlined loop asks the same: the number
+  of loops is on both sides.  With its threshold at 0, 1, 2 (now) and 4 the ten files have 46,746, 45,701, 45,725 and 45,717
+  frame accesses.  The choice of register is not where they come from; what is in slots, and how much is alive at once, is.
 
 ### CA4: one promotion of slots
 
