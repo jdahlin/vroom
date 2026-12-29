@@ -9,6 +9,7 @@ server/capabilities.cpp
 include/arch/x64/vexforms.h
 scripts/env/host-include/**
 scripts/data/**
+driver/clang-options.h
 driver/explain-pages.h
 diag/diagnostic-ids.h
 frontend/cplusplus/ext/clang/feature-checks.h

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* [temp.mem], [temp.expl.spec]/16: members defined outside their classes with
    several template-heads, specializations of members, and abbreviated member
    templates: each declaration has its own template-heads */

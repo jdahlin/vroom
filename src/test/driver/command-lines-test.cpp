@@ -280,8 +280,38 @@ void clang_front_end_options()
     CHECK(run({LINUX, "-x", "c++", "-c", "-fcxx-not-an-option", "a.c"}) != 0);
     CHECK(run({LINUX, "-x", "c++", "-c", "-Wno-deprecated", "-fno-sized-deallocation", "-fno-aligned-allocation", "a.c"}) == 0);
     CHECK(!contains("messages", "warning"));
-    CHECK(run({LINUX, "-x", "objective-c++", "-c", "a.c"}) != 0);
+    CHECK(run({LINUX, "-x", "objective-c", "-c", "a.c"}) != 0);
     CHECK(contains("messages", "Objective-C is not supported"));
+}
+
+/* an option clang has not is an error, as a configure script's probe of one asks; one that vcc does
+   nothing for is taken, with its value where that is joined to it */
+void unknown_options()
+{
+    for (const char *option : {"-this_is_not_a_flag_any_compiler_has", "-fnot-an-option", "-print-nothing", "--nonsense"}) {
+        CHECK(run({LINUX, "-c", option, "a.c"}) == 1);
+        CHECK(contains("messages", "unknown argument"));
+    }
+    for (const char *option : {"-fno-plt", "-lm", "-Wl,--as-needed,-O1", "-ftemplate-backtrace-limit=0",
+          "-fmacro-backtrace-limit=3", "-falign-loops=8", "-Qunused-arguments", "-fcheck-new"})
+        CHECK(run({LINUX, "-c", option, "a.c"}) == 0);
+    CHECK(run({LINUX, "-c", "-Wnot-a-warning", "a.c"}) == 0);
+    CHECK(contains("messages", "warning: unknown warning option '-Wnot-a-warning'"));
+    CHECK(run({LINUX, "-c", "-Wno-unknown-warning-option", "-Wnot-a-warning", "a.c"}) == 0);
+    CHECK(!contains("messages", "unknown"));
+    CHECK(run({LINUX, "-c", "-Werror", "-Wnot-a-warning", "a.c"}) == 1);
+}
+
+/* Objective-C++ is C++ with clang's macros of it; what is written with '@' is an error */
+void objective_cxx()
+{
+    write_text("block.mm", "using Block = void (^)(void);\n#ifdef __OBJC__\nint in_block(Block b) { return !b; }\n#endif\n");
+    CHECK(run({LINUX, "-c", "-fblocks", "block.mm"}) == 0);
+    CHECK(contains("block.o", "in_block"));
+    remove_here("block.o");
+    CHECK(run({LINUX, "-x", "objective-c++", "-c", "a.c"}) == 0);
+    write_text("class.mm", "@interface A\n@end\n");
+    CHECK(run({LINUX, "-c", "class.mm"}) != 0);
 }
 
 /* TEXT as verify.cpp, checked by -verify with OPTIONS: the exit status */
@@ -750,6 +780,8 @@ int main(int argc, char **argv)
     user_directory_that_is_systems();
     included_files();
     clang_front_end_options();
+    unknown_options();
+    objective_cxx();
     verify_mode();
     failure_on_helper();
     failure_in_walk();

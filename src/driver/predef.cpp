@@ -307,6 +307,23 @@ VPRIV void predef_build(driver::Job *job)
         common::buffer_string_append(&job->predefines, deprecated);
         common::buffer_string_append(&job->predefines, aligned_new);
         common::buffer_string_append(&job->predefines, sized_deallocation);
+        if (job->objective_cxx)
+            common::buffer_string_append(
+                &job->predefines,
+                "#define __OBJC__ 1\n"
+                "#define OBJC_NEW_PROPERTIES 1\n"
+                "#define IBAction void)__attribute__((ibaction)\n"
+                "#define IBInspectable\n"
+                "#define IBOutlet __attribute__((iboutlet))\n"
+                "#define IBOutletCollection(ClassName) "
+                "__attribute__((iboutletcollection(ClassName)))\n"
+                "#define IB_DESIGNABLE\n"
+                "#define __autoreleasing "
+                "__attribute__((objc_ownership(autoreleasing)))\n"
+                "#define __strong __attribute__((objc_ownership(strong)))\n"
+                "#define __unsafe_unretained "
+                "__attribute__((objc_ownership(none)))\n"
+                "#define __weak __attribute__((objc_ownership(weak)))\n");
     }
     job->pp_options.ms_pragma = job->cxx && job->target_msvc;
     /* (after C++'s rows: a wasm OS changes some of them) */

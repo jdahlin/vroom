@@ -13,7 +13,7 @@ move here.  Change a row only when the owner changes the decision.
 | Linker | One linker core with output formats, not three linkers | partly: the ELF and Mach-O linkers share the entry, the file and archive readers and the diagnostics; the PE linker came later.  Symbol resolution, layout and writing are per format.  Two questions were left to the owner: whether resolution must be one (Mach-O would have to follow lld's rules), and whether files are written in place (ELF) or renamed into place (Mach-O) |
 | Errors | Bad input, limits and memory end one job with a diagnostic, never the process that runs several; `abort` only for an internal inconsistency, through one macro | [PLAN-robustness.md](PLAN-robustness.md) |
 | Diagnostics | A module of its own below the preprocessor, behind a small source-map interface; the assembler, linker and driver report through it and keep the wording of llvm-mc and lld | partly: `src/diag/` is a module below the preprocessor (`diag::SourceMap`); the assembler, linker and driver do not use it yet (TODO.md, R24-64) |
-| Options | One option table per tool, read by the parser, the capability list and `--help`.  An unknown option is an error, as clang's | not reached: `v++` accepts an unknown `-f`, `-W` or `--` option without a message.  See "Open contradictions" |
+| Options | One option table per tool, read by the parser, the capability list and `--help`.  An unknown option is an error, as clang's | `v++` refuses what clang refuses (`driver/clang-options.h`, clang's own list); one that clang takes and vcc does nothing for is still silent (TODO.md, "Options accepted and ignored") |
 | Environment variables | Product settings become options that travel with the job; test aids go in one registry read from the job's environment; finished experiments are deleted | no registry (TODO.md, R24-65); about 100 calls of `getenv` are left; no new ones |
 | Passes | One pass per file and a named table that can time, disable and verify each; joining walks comes later, from the timings per pass | done for VIR; no walks joined |
 | Proof of a change | Byte-identical output is the proof as long as nothing better exists, not a goal for ever.  A step that changes output says so and is validated another way | holds |
@@ -51,8 +51,9 @@ Written in plans that were followed; the plans do not say who set them.
 
 - **Unknown options.**  2026-11-09, for the release: a warning, not an error, so that
   `CC=vcc` gets through every `configure`.  2026-11-13, for the code: an error, as
-  clang's.  The code does neither: it says nothing for most of them.  (clang: an error
-  for an unknown `-f` or `--` option, a warning for `-W`.)
+  clang's.  Since 2026-12-29 the code does the second: an error for an unknown `-f` or
+  `--` option, a warning for `-W`; a `configure` that asks whether an option is taken
+  gets clang's answer.
 
 ## Open questions
 

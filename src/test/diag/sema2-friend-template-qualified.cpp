@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* A friend declared in a class is no member of it: its trailing requires-clause
    has no 'this', also when its name is qualified. */
 namespace N { template <class T> void known(T); struct M { template <class T> void in(T); }; }

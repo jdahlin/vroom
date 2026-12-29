@@ -19,6 +19,7 @@
 #include "frontend/rust/compile.h"
 #include "driver/options-help.h"
 #include "driver-internal.h"
+#include "clang-options.h"
 #include "ld/usage.h"
 #include "port/fd.h"
 
@@ -301,7 +302,14 @@ bool handle_language_x(Job *job, const char *, const char *lang)
         job->status = 1;
         return false;
     }
-    if (strstr(lang, "objective-c") || strstr(lang, "objc")) {
+    /* Objective-C++ is C++ with blocks and its macros; what is written with
+       '@' is an error of the C++ front end's */
+    bool objective_cxx = !strcmp(lang, "objective-c++") ||
+                         !strcmp(lang, "objective-c++-cpp-output") ||
+                         !strcmp(lang, "objc++-cpp-output");
+    job->objective_cxx = static_cast<int>(objective_cxx);
+    if (!objective_cxx &&
+        (strstr(lang, "objective-c") || strstr(lang, "objc"))) {
         dprintf(job->errfd, "vcc: error: Objective-C is not supported\n");
         job->status = 1;
         return false;
@@ -310,7 +318,7 @@ bool handle_language_x(Job *job, const char *, const char *lang)
     job->pch_build = job->pch_emit || !strcmp(lang, "c-header") ||
                      !strcmp(lang, "c++-header");
     if (!strcmp(lang, "c++") || !strcmp(lang, "c++-header") ||
-        !strcmp(lang, "c++-cpp-output")) {
+        !strcmp(lang, "c++-cpp-output") || objective_cxx) {
         if (!job->cxx)
             job->cxx = -1;
     } else if (!job->cxx_given) {
@@ -2023,6 +2031,31 @@ int match_prefix_option(Job *job, const char *a, int &i, int argc, char **argv)
  * Input file suffixes, warning forwarding, and C++ argument forwarding
  * ------------------------------------------------------------------------- */
 
+/* `name`, between spaces, is in `list` */
+bool is_listed(std::string_view list, std::string_view name)
+{
+    size_t at = list.find(name);
+    while (at != std::string_view::npos) {
+        if (list[at - 1] == ' ' && list[at + name.size()] == ' ')
+            return true;
+        at = list.find(name, at + 1);
+    }
+    return false;
+}
+
+/* an option clang's driver takes */
+bool is_clang_option(std::string_view option)
+{
+    if (!option.contains(' ') && is_listed(clang_options, option))
+        return true;
+    for (size_t length = option.size(); length > 1; length--) {
+        std::string_view name = option.substr(0, length);
+        if (!name.contains(' ') && is_listed(clang_joined_options, name))
+            return true;
+    }
+    return false;
+}
+
 /* the entry of `suffixes` that `path` ends in, after at least one byte, or
    nullptr */
 template <size_t N>
@@ -2040,17 +2073,18 @@ const char *matching_suffix(const char *path,
 
 bool has_cxx_suffix(const char *path)
 {
-    static constexpr auto cxx_sfx =
-        std::to_array<const char *const>({".cpp", ".cp", ".cc", ".cxx", ".c++",
-                                          ".C", ".hpp", ".hh", ".hxx", ".ii"});
+    static constexpr auto cxx_sfx = std::to_array<const char *const>(
+        {".cpp", ".cp", ".cc", ".cxx", ".c++", ".C", ".hpp", ".hh", ".hxx",
+         ".ii", ".mm", ".mii"});
     return matching_suffix(path, cxx_sfx) != nullptr;
 }
 
 bool input_is_source(const char *a)
 {
     static constexpr auto sfx = std::to_array<const char *const>(
-        {".c", ".h", ".i", ".S", ".s", ".sx", ".dts", ".cp", ".cpp", ".cc",
-         ".cxx", ".c++", ".C", ".hpp", ".hh", ".hxx", ".ii", ".rs"});
+        {".c",  ".h",   ".i",  ".S",   ".s",   ".sx", ".dts",
+         ".cp", ".cpp", ".cc", ".cxx", ".c++", ".C",  ".hpp",
+         ".hh", ".hxx", ".ii", ".rs",  ".mm",  ".mii"});
     return matching_suffix(a, sfx) != nullptr;
 }
 
@@ -2168,6 +2202,10 @@ bool parse_input_file(Job *job, const char *a)
         job->raw_assembler = 1;
     if (!job->language_given)
         job->rust = l > 3 && !strcmp(a + l - 3, ".rs");
+    if (!job->language_given)
+        job->objective_cxx =
+            static_cast<int>((l > 3 && !strcmp(a + l - 3, ".mm")) ||
+                             (l > 4 && !strcmp(a + l - 4, ".mii")));
     if (!job->language_given && has_cxx_suffix(a) && !(job->cxx > 0))
         job->cxx = -1;
     return true;
@@ -2472,6 +2510,12 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
         if (a[0] == '@') {
             dprintf(job->errfd, "vcc: error: no such file or directory: '%s'\n",
                     a);
+            job->status = 1;
+            return 1;
+        }
+
+        if (a[0] == '-' && a[1] && !is_clang_option(a) && !is_cxx_argument(a)) {
+            dprintf(job->errfd, "clang: error: unknown argument: '%s'\n", a);
             job->status = 1;
             return 1;
         }

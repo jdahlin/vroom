@@ -1,15 +1,15 @@
 /*
- * warning-groups.c: make `-Werror=unknown-warning-option` work: a -W option that names no clang
- * warning group fails the job, as with clang.
+ * warning-groups.cpp: -Wunknown-warning-option: a -W option that names no clang warning group is a
+ * warning, and with -Werror or -Werror=unknown-warning-option fails the job, as with clang.
  *
  * kbuild's cc-option probes depend on this: a gcc-only flag must fail the probe.  The list of groups
  * is frontend/warning-group-names.h, taken from clang's `diagtool tree` (the
- * only place it lives; nothing runs clang at build time).  Only when -Werror=unknown-warning-option
- * is given are the -W options checked; -Wno-X and -Werror=X are checked by X, and only
+ * only place it lives; nothing runs clang at build time).  -Wno-X and -Werror=X are checked by X, and only
  * frame-larger-than, larger-than and format take a value (`-Wfoo=5` is unknown).  The job ends with
  * status 1 and clang's message on its error fd.
  */
 #include <array>
+#include <string_view>
 #include "driver-internal.h"
 #include "frontend/warning-group-names.h"
 #include "common/span.h"
@@ -18,6 +18,10 @@
 namespace driver
 {
 
+/* the warnings vcc has and clang has not */
+constexpr std::array own_groups = {std::string_view("lambda-escape"),
+                                   std::string_view("vcc-lint-naming")};
+
 /* 0 to go on; 1: the job ends (status and message set) */
 VPRIV int warning_groups_check(driver::Job *job)
 {
@@ -25,12 +29,23 @@ VPRIV int warning_groups_check(driver::Job *job)
         /* clang: a -W option naming no warning group is -Wunknown-warning-option, which kbuild's
 		   cc-option probes make an error: gcc-only flags must fail as with clang */
         bool strict = false;
+        bool silent = false;
 
-        for (const auto *warning_argument :
-             common::vspan(job->warning_arguments, job->warning_argument_count))
-            if (!strcmp(warning_argument, "-Werror=unknown-warning-option"))
+        for (const auto *warning_argument : common::vspan(
+                 job->warning_arguments, job->warning_argument_count)) {
+            std::string_view given(warning_argument);
+            if (given == "-Werror" || given == "-Werror=unknown-warning-option")
                 strict = true;
-        for (int i = 0; strict && i < job->warning_argument_count; i++) {
+            else if (given == "-Wno-error" ||
+                     given == "-Wno-error=unknown-warning-option")
+                strict = false;
+            if (given == "-Wno-unknown-warning-option" || given == "-w")
+                silent = true;
+            else if (given == "-Wunknown-warning-option" ||
+                     given == "-Werror=unknown-warning-option")
+                silent = false;
+        }
+        for (int i = 0; !silent && i < job->warning_argument_count; i++) {
             const char *w = job->warning_arguments[i] + 2;
             std::array<char, 128> name;
             size_t n = 0;
@@ -60,7 +75,14 @@ VPRIV int warning_groups_check(driver::Job *job)
                 strcmp(name.data(), "format"))
                 found =
                     false; /* (clang takes a value for these only: -Wimplicit-fallthrough=5 is unknown) */
-            if (!found) {
+            for (std::string_view own : own_groups)
+                found = found || own == name.data();
+            if (!found && !strict)
+                dprintf(job->errfd,
+                        "warning: unknown warning option '%s' "
+                        "[-Wunknown-warning-option]\n",
+                        job->warning_arguments[i]);
+            if (!found && strict) {
                 dprintf(job->errfd,
                         "error: unknown warning option '%s' "
                         "[-Werror,-Wunknown-warning-option]\n",

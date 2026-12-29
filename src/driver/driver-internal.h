@@ -150,7 +150,8 @@ struct Job {
     int wasm_sjlj; /* -mllvm -wasm-enable-sjlj: setjmp/longjmp through wasm exceptions */
     int hosted, target_linux_gnu, no_standard_includes, asm_mode,
         undefine_predefined, raw_assembler,
-        language_given; /* raw_asm -1: by the suffix; xlang: -x given */
+        language_given;    /* raw_asm -1: by the suffix; xlang: -x given */
+    int objective_cxx = 0; /* -x objective-c++, or a .mm: its macros */
     const char *
         debug_compilation_dir; /* -fdebug-compilation-dir=DIR: the compilation directory -g records (NULL: the job's directory) */
     const char *
