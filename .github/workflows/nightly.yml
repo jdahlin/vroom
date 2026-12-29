@@ -239,7 +239,9 @@ jobs:
       - name: what the ports take from the system
         run: |
           apt-get update -q
-          apt-get install -y -q --no-install-recommends autoconf autoconf-archive automake bison flex gettext \
+          # (fonts-dejavu-core: Skia's tests draw text and need a font)
+          apt-get install -y -q --no-install-recommends autoconf autoconf-archive automake bison flex \
+            fonts-dejavu-core gettext \
             libegl-dev libgl-dev libgles2-mesa-dev libltdl-dev libtool libx11-dev nasm perl pkg-config python3-venv \
             tzdata unzip zip
       - uses: actions/download-artifact@v8
@@ -281,6 +283,7 @@ jobs:
             build/linux/src/vtest-tests-out/
             build/linux/vcpkg/buildtrees/*/*.log
             build/linux/vcpkg/buildtrees/postgresql/*-rel/src/test/regress/regression.diffs
+            build/linux/vcpkg/buildtrees/postgresql/*-rel/src/test/regress/log/
           if-no-files-found: ignore
 
   # One prerelease, `nightly`, whose tag, notes and archives move: the releases page keeps one entry for it and

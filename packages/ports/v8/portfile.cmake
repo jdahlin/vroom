@@ -80,7 +80,7 @@ else()
 endif()
 vcpkg_configure_gn(
     SOURCE_PATH "${SOURCE_PATH}"
-    OPTIONS_RELEASE "is_debug=false is_component_build=false target_cpu=\"${v8_cpu}\" use_custom_libcxx=true use_sysroot=false is_clang=true clang_base_path=\"${toolchain}\" clang_version=\"23\" clang_use_chrome_plugins=false treat_warnings_as_errors=false symbol_level=0 use_siso=false use_remoteexec=false v8_monolithic=true v8_use_external_startup_data=false v8_enable_i18n_support=false v8_enable_temporal_support=false v8_enable_sandbox=true enable_rust=false"
+    OPTIONS_RELEASE "is_debug=false is_component_build=false target_cpu=\"${v8_cpu}\" use_custom_libcxx=true use_sysroot=false is_clang=true clang_base_path=\"${toolchain}\" clang_version=\"23\" clang_use_chrome_plugins=false treat_warnings_as_errors=false symbol_level=0 use_siso=false use_remoteexec=false v8_monolithic=true v8_use_external_startup_data=false v8_enable_i18n_support=false v8_enable_temporal_support=false v8_enable_sandbox=true enable_rust=false use_glib=false"
 )
 vcpkg_install_gn(
     SOURCE_PATH "${SOURCE_PATH}"
