@@ -231,8 +231,9 @@ CMake goes from 3.25 to 3.28 at least, for `FILE_SET CXX_MODULES`.
 
   The self-build after it (`v++ vlink vtest`, `-j 6`): 1,620-1,640 G instructions with what `vbuild` shares
   (1,920 before), 5,361 G with `--no-share-headers`, each compile on its own as under Ninja (6,087 before;
-  1,885 before there were modules).  Not parsing unused bodies can take at most about a fifth of that
-  away, so only the analysis in the `.pcm` file would bring a build by Ninja near `vbuild`'s.
+  1,885 before there were modules).  Not parsing unused bodies can take 7 to 11 % at most of a
+  compile away (`import fmt;` and two of vcc's files; their tokens are read in any case, to find a body's end), and
+  needs the parser during the analysis: not worth it.  Only the analysis in the `.pcm` file would bring a build by Ninja near `vbuild`'s.
 
   Part 2 of the file, looked at on 2026-12-29 and not begun: the analysis's state is about 220 arrays and hash
   tables under `sema2/{storage,model,context}` (counted by grep) and the front end has some 90 mentions of `thread_local`, so
