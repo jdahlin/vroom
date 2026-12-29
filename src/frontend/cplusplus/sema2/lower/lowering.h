@@ -828,7 +828,17 @@ class Lowering
         /* [impl.clang]: a builtin's, which calls libatomic's functions of
            the object's size; a written access calls the generic ones */
         bool sized = false;
+        codegen::gen::MemoryOrder order =
+            codegen::gen::MemoryOrder::SequentiallyConsistent;
     };
+    /* an atomic builtin's load or store with the memory order that its
+       argument `written`, of value `order`, names */
+    void atomic_load_ordered(AtomicAccess object, codegen::gen::Value to,
+                             Expression written, codegen::gen::Value order,
+                             codegen::gen::FunctionBuilder &b);
+    void atomic_store_ordered(AtomicAccess object, codegen::gen::Value from,
+                              Expression written, codegen::gen::Value order,
+                              codegen::gen::FunctionBuilder &b);
 
   private:
     Optional<codegen::gen::Value>

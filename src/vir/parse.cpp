@@ -1277,6 +1277,8 @@ static void parse_flags(vir::ParseState *p, vir::Insn *in)
         {.n = "byte", .bit = vir::VirInsnFlagNarrowByte, .low = true},
         {.n = "half", .bit = vir::VirInsnFlagNarrowHalf, .low = true},
         {.n = "signed", .bit = vir::VirInsnFlagMs, .low = true},
+        {.n = "relaxed", .bit = vir::VirInsnFlagRelaxed, .low = false},
+        {.n = "release", .bit = vir::VirInsnFlagRelease, .low = false},
         {.n = "nonnull", .bit = vir::VirInsnFlagNonnull, .low = true},
         {.n = "volatile", .bit = vir::VirInsnFlagVol, .low = false},
         {.n = "noreturn", .bit = vir::VirInsnFlagCallNoreturn, .low = true},

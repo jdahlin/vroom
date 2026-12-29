@@ -574,12 +574,20 @@ Value FunctionBuilder::absolute(Value a)
 Value FunctionBuilder::atomic_load(const Place &p)
 {
     vir::Type t = scalar_type(p.scalar);
-    return emit<vir::Op::Aload>(t, memory_flags(p), p.address);
+    uint16_t flags = memory_flags(p);
+    if (p.order == MemoryOrder::Relaxed)
+        flags |= vir::VirInsnFlagRelaxed;
+    return emit<vir::Op::Aload>(t, flags, p.address);
 }
 
 void FunctionBuilder::atomic_store(const Place &p, Value v)
 {
-    emit<vir::Op::Astore>(memory_flags(p), p.address, v);
+    uint16_t flags = memory_flags(p);
+    if (p.order == MemoryOrder::Relaxed)
+        flags |= vir::VirInsnFlagRelaxed;
+    else if (p.order == MemoryOrder::Release)
+        flags |= vir::VirInsnFlagRelease;
+    emit<vir::Op::Astore>(flags, p.address, v);
 }
 
 Value FunctionBuilder::atomic_exchange(const Place &p, Value v)

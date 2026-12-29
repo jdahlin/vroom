@@ -3871,6 +3871,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             x64_vir_text_append(context, "\tlock orl\t$0, -64(%rsp)\n");
         return;
     case vir::Op::Astore:
+        /* (a sequentially consistent one: x64_vir_atomics_plain) */
         x64_record_emit_three_registers(
             e, X64OpMov,
             sz = x64_vir_type_size(context->function->insns[i->b].type),

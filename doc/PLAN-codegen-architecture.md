@@ -170,8 +170,15 @@ Over CA1 to CA3: at most 1.25 times clang's instructions in the four files (1.62
   spill places and the choice of a register read it, in place of the rules with fixed numbers.
 - A value has a home register, so that what was evicted in a loop comes back to the same one.
 - Moves: two-address operands and parameters are hints the allocator knows before it assigns.
-- Count first: which moves and frame accesses come from calls, joins, two-address forms or
-  pressure.  The largest class goes first.
+- **Counted** (`elements`, `js-objects`, ours and clang's): stores and loads that save and restore registers are as
+  many as clang's.  Too many are copies whose source is dead behind them (a value given a second register),
+  moves on edges, and accesses of slots that clang has in registers: it takes the address of a slot 862 times in `elements`,
+  we 5,884.  The last are CA4's, not the allocator's.
+- **Done**: on x86-64 what reads a pointer cast to a number, or back, reads the original (as arm64 did): one register, no copy.
+- **Done**, found on the way: every atomic operation was sequentially consistent, whatever order was asked for, so
+  each store of a tagged field in V8 was a locked `xchg` (2,061 in `elements`, none by clang).  Loads and
+  stores have their order now.  Read-modify-write operations do not, which costs on arm64 only.
+  With the casts: moves 2.26 to 1.91 times clang's, instructions 1.61 to 1.55.
 
 ### CA4: one promotion of slots
 

@@ -79,6 +79,10 @@ enum class AliasTag : uint8_t {
 };
 
 /* a place in memory: an address and what is there */
+/* what an atomic access orders besides itself, as far as the code generators tell orders apart: an
+   acquire load is a sequentially consistent one to them */
+enum class MemoryOrder : uint8_t { SequentiallyConsistent, Release, Relaxed };
+
 struct Place {
     Value address;
     Scalar scalar = Scalar::I64;
@@ -88,6 +92,8 @@ struct Place {
        which are unit bytes (at most 8); width 0: none */
     uint8_t shift = 0, width = 0, unit = 0;
     AliasTag tag = AliasTag::Anything;
+    MemoryOrder order =
+        MemoryOrder::SequentiallyConsistent; /* atomic_load, atomic_store */
 };
 
 struct Label {

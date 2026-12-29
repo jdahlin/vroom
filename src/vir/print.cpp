@@ -464,6 +464,11 @@ static void print_flags_append(vir::PrintState *p, const vir::Insn *in)
     case vir::Op::Axchg:
     case vir::Op::Axadd:
     case vir::Op::Acas:
+        if ((op == vir::Op::Aload || op == vir::Op::Astore) &&
+            (fl & vir::VirInsnFlagRelaxed))
+            vir::print_append(p, " relaxed");
+        if (op == vir::Op::Astore && (fl & vir::VirInsnFlagRelease))
+            vir::print_append(p, " release");
         if (fl & vir::VirInsnFlagVol)
             vir::print_append(p, " volatile");
         if (VIR_INSN_FLAG_ALIGN_LOG2(fl))

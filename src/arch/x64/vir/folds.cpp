@@ -918,9 +918,10 @@ uint32_t copied_value(const vir::Function *f, uint32_t v, bool scalar)
 {
     for (;;) {
         const vir::Insn &in = f->insns[v];
-        const bool cast = in.op == vir::Op::Bitcast &&
-                          vir::type_is_vector(in.type) &&
-                          vir::type_is_vector(f->insns[in.a].type);
+        const bool cast =
+            in.op == vir::Op::I2p || in.op == vir::Op::P2i ||
+            (in.op == vir::Op::Bitcast && vir::type_is_vector(in.type) &&
+             vir::type_is_vector(f->insns[in.a].type));
         const bool low = scalar && in.op == vir::Op::Vextract && !in.b &&
                          vir::register_class(in.type);
         const bool half =
@@ -982,9 +983,33 @@ void readers_mark(vir::Function *f, bool whole)
 
 } // namespace
 
-/* A cast between vectors is no instruction, but its result is a value of its own to the allocator:
+/* No pass moves accesses any more.  What is left of an atomic load, and of a store that is not
+   sequentially consistent, is an ordinary mov (Intel's manual, volume 3, "Memory Ordering":
+   loads are not reordered with loads, nor stores with stores or older loads): it takes the addresses and the immediates that one does.
+   Volatile, since each is performed once. */
+VPRIV void x64_vir_atomics_plain(vir::Function *f)
+{
+    constexpr uint16_t weaker =
+        vir::VirInsnFlagRelaxed | vir::VirInsnFlagRelease;
+
+    for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
+        vir::Insn &in = f->insns[i];
+
+        if (in.op == vir::Op::Aload)
+            in.op = vir::Op::Load;
+        else if (in.op == vir::Op::Astore && (in.flags & weaker))
+            in.op = vir::Op::Store;
+        else
+            continue;
+        in.flags =
+            static_cast<uint16_t>((in.flags & ~weaker) | vir::VirInsnFlagVol);
+    }
+}
+
+/* A cast between vectors, or between a pointer and a number, is no instruction, but its result is a
+   value of its own to the allocator:
    where both live on, a second register and a copy.  What reads the cast reads what it casts
-   (arm64 does so with i2p and p2i), a scalar operation the vector that its operand is the low lane
+   (arm64 does so with i2p and p2i too), a scalar operation the vector that its operand is the low lane
    of.  So is the low half of a number (a counter of 64 bits that a sum reads as an int): what reads
    it reads the number, when that leaves no reader of the half, else both registers live on.  The types no longer fit after this, which only the lowering sees. */
 VPRIV void x64_vir_copies_bypass(vir::Function *f)

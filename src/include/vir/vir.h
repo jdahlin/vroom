@@ -385,6 +385,10 @@ enum {
     VirInsnFlagNarrowHalf = 2,
     /* param: a pointer that is not null (a reference); bits 4-7: the log2 of its alignment */
     VirInsnFlagNonnull = 0x100,
+    /* aload, astore: atomic, and no order between it and other accesses is asked for; astore: what
+       was written before it is seen by who reads it, and no more (neither: sequentially consistent) */
+    VirInsnFlagRelaxed = 4,
+    VirInsnFlagRelease = 8,
     VirInsnFlagVol = 0x100, /* load store atomics: volatile */
     VirInsnFlagCopyVolatile =
         0x1000, /* memcpy: both sides volatile, whose bit 8 is an alignment's */

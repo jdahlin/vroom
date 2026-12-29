@@ -488,7 +488,11 @@ them, drops a conversion in front of a count.
 treated as R,W on a location nothing else touches (it may be neither removed,
 merged nor reordered with other F operations or calls). `A`: atomic operations
 are sequentially consistent, are never removed or merged, and other threads
-may observe and change the memory between any two instructions.
+may observe and change the memory between any two instructions.  An `aload` or
+`astore` with bit 2 (`relaxed`) asks for no order, an `astore` with bit 3
+(`release`) for that of a release store: only the choice of the machine
+instruction reads them, and a pass takes every atomic operation for a
+sequentially consistent one.
 
 Opcodes 128-255 are reserved for target instructions introduced by lowering;
 they never appear in canonical 1.0 VIR.
@@ -1658,7 +1662,7 @@ with fewer locals promoted, and then it is an error.
 | O2 | Two distinct symbols are treated as possibly the same object (aliases, weak symbols). Is a "distinct definition" flag worth it? | Later, with measurements from `mem` |
 | O3 | `f2s`/`f2u` out of range as immediate UB differs from "defined by default" | Keep: no build flag defines it in C either |
 | O4 | Bit-field extract and insert as dedicated ops (arm64 `ubfx`/`bfi`) | Not in 1.0; lowering matches shift-and-mask pairs |
-| O5 | Atomic orderings other than sequentially consistent | Three flag bits reserved when the walker passes an ordering |
+| O5 | Atomic orderings other than sequentially consistent | `aload` and `astore` have `relaxed` and `release`; read-modify-write operations have none |
 | O6 | A binary on-disk form for a cache | After 1.0; the arrays are already position-independent |
 | O7 | The alias tag field on `load`/`store` | Defined in 7.2 (type-based alias class; 0 any), since `hoist-loop-loads` uses it; the interpreter does not check it yet |
 
@@ -1672,7 +1676,7 @@ now than after more passes rely on it.
 | P1 | UB flags are immediate UB and are cleared when an instruction moves (R2), instead of poison | Speculation loses `NSW` and the like, which stronger loop optimizations use. The 2026-12-24 review read sixteen passes for it and found none that forgets | Read the rest; reconsider when an optimization is blocked by it |
 | P2 | The interpreter is the specification and precedes the first pass (R7) | Partly followed: passes existed before it; since 2026-12-07 `vir::run` executes one function (13.10) and checks the UB rules, not provenance (6.5) | Provenance per pointer value, data items, whole units (13.2) |
 | P3 | One alias rule, type tags as a reserved field (R5, O7) | Whether the field is enough once type-based aliasing is wanted | Tags are defined (7.2) and used by `hoist-loop-loads`; the interpreter's check (a store of one tag changing bytes a load of another tag read) is not written |
-| P4 | Atomics are sequentially consistent only (O5) | Weaker orderings are reserved bits with no semantics | Define them when the walker passes an ordering |
+| P4 | Read-modify-write atomics are sequentially consistent only (O5) | arm64 has weaker ones | Flags as `astore`'s, when a program needs them |
 | P5 | The refinement rules of 10 | Tested pass by pass on drawn inputs (`vtest vir-equiv`), which is a test and not a proof | A formal check of the simplifier's rules, after the C++ work |
 
 ## 21. Traceability
