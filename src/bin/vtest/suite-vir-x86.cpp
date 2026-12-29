@@ -566,7 +566,9 @@ char *judge_cxx_options(Context *c)
             if (!body)
                 return why;
             bool guarded = strstr(body, "__stack_chk_fail") != nullptr;
-            bool want = !strcmp(name, "array") || !strcmp(name, "address");
+            /* (at -O2 the array is a value, and nothing is left to overrun) */
+            bool want = !strcmp(name, "address") ||
+                        (!strcmp(name, "array") && !strcmp(level, "-O0"));
             if (guarded != want)
                 return text_format("-fstack-protector-strong %s: %s guarded=%d",
                                    level, name, guarded);
