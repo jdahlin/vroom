@@ -1,0 +1,36 @@
+; FORMAT: diff
+-; PASSES: canon,switch-tree
+-; CHANGES: yes
+-; numbers of 64 bits; a range that starts at 0 and one that ends at the largest take one compare each, and what
+-; is all that a side has left is a jump
+vir 1
+target x86_64-linux
+-sig %s = (int) -> int
++sig %s0 = (int) -> int
++
+-func @f %s {
++func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+-  switch v0, b9 [0..9: b1, 4294967296: b2, 8589934592..17179869183: b3, 17179869184..18446744073709551615: b1]
++  v1:i32 = icmp.ult v0, 8589934592
++  brif v1, b3, b1
+b1:
++  switch v0, b6 [8589934592..17179869183: b2, 17179869184..-1: b5]
++b2:
++  ret 3:i64
++b3:
++  switch v0, b6 [0..9: b5, 4294967296: b4]
++b4:
++  ret 2:i64
++b5:
+  ret 1:i64
++b6:
+-b2:
+-  ret 2:i64
+-b3:
+-  ret 3:i64
+-b9:
+  ret 9:i64
+}
++; pass switch-tree @f: changed, 6 instructions

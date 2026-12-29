@@ -1660,6 +1660,13 @@ Analysed<DeclaratorMeaning> DeclarationRules::declared_function(
         SyntaxRef(whole).has(SyntaxFact::Constructor) &&
         syntax::is_template_id(id))
         id = syntax::unqualified_name(id).name;
+    /* [diff.cpp03.class]/2: before C++11 a destructor without an exception
+       specification may throw anything, as any other function: as if
+       noexcept(false) were written */
+    if (id && syntax::destructor_declarator_id(id) &&
+        !context.has(
+            LanguageFeature::DestructorsWithImplicitExceptionSpecification))
+        parameters.noexcept_written = true;
     bool template_id =
         reads_template_id(place) && id && syntax::is_template_id(id);
     if (!id || (!id.is_identifier() && !syntax::destructor_declarator_id(id) &&

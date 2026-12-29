@@ -1,0 +1,86 @@
+; FORMAT: diff
+-; A constant taken from and added to an integer address is the offset of a pointer, for each of the accesses;
+-; a scaled index is its index.  The sum that something else reads stays the base.
+-; PASSES: canon,integer-addresses
+-; CHANGES: yes
+vir 1
+target x86_64-linux
+-sig %one = (int) -> int
++sig %s0 = (int) -> int
+-sig %two = (int, int) -> int
++sig %s1 = (int, int) -> int
+
+-func @tagged %one {
++func @tagged %s0 {
+b0:
+  v0:i64 = param 0.0
++  v1:ptr = i2p v0 exposed
++  v2:ptr = ptradd v1, 7
+-  v1:i64 = sub v0, 1
+-  v2:i64 = add v1, 8
+-  v3:ptr = i2p v2
+-  v4:i64 = load.8u v3 align 1
++  v3:i64 = load.8u v2
+-  v5:i64 = add v1, 16
+-  v6:ptr = i2p v5
++  v4:ptr = i2p v0 exposed
++  v5:ptr = ptradd v4, 15
+-  v7:i64 = load.8u v6 align 1
++  v6:i64 = load.8u v5
+-  v8:i64 = add v4, v7
++  v7:i64 = add v3, v6
+-  ret v8
++  ret v7
+}
++
+-func @indexed %two {
++func @indexed %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = mul v1, 8
+-  v3:i64 = add v2, 7
++  v3:ptr = i2p v0 exposed
+-  v4:i64 = add v3, v0
++  v4:ptr = ptradd v3, v2
+-  v5:ptr = i2p v4
++  v5:ptr = ptradd v4, 7
+-  v6:i64 = load.8u v5 align 1
++  v6:i64 = load.8u v5
+  ret v6
+}
++
+-func @read_twice %two {
++func @read_twice %s1 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = mul v1, 8
+  v3:i64 = add v0, v2
+-  v4:i64 = add v3, 8
++  v4:ptr = i2p v3 exposed
+-  v5:ptr = i2p v4
++  v5:ptr = ptradd v4, 8
+-  v6:i64 = load.8u v5 align 1
++  v6:i64 = load.8u v5
+  v7:i64 = add v6, v3
+  ret v7
+}
++
+-func @address_of_pointer %one {
++func @address_of_pointer %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = p2i v0
+-  v2:i64 = add v1, 8
++  v2:ptr = i2p v1 exposed
+-  v3:ptr = i2p v2
++  v3:ptr = ptradd v2, 8
+-  v4:i64 = load.8u v3 align 1
++  v4:i64 = load.8u v3
+  ret v4
+}
++; pass integer-addresses @tagged: changed, 16 instructions
++; pass integer-addresses @indexed: changed, 12 instructions
++; pass integer-addresses @read_twice: changed, 12 instructions
++; pass integer-addresses @address_of_pointer: changed, 9 instructions

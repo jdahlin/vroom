@@ -1,0 +1,95 @@
+/*
+ * What the shared passes know of a target: facts and costs, by what they are and not by whose.  A pass
+ * asks target_traits(f) and never which target it is (`vtest --check layering`), so a new target,
+ * or a new answer for one, is a row here.
+ */
+#pragma once
+#include <array>
+#include <cstdint>
+#include <utility>
+
+#include "vir/vir.h"
+
+namespace vir
+{
+
+/* integer and float registers */
+using RegisterCounts = std::array<uint32_t, 2>;
+
+struct TargetTraits {
+    /* an access addresses base + index * (1, 2, 4 or 8) + a 32-bit offset */
+    bool scaled_addresses = false;
+    /* a 32-bit signed constant is an operand of every integer operation; else 12 bits, of some */
+    bool wide_immediates = false;
+    /* a value made in another block is read again from its register: keeping an integer costs less
+       than making it */
+    bool keeps_integers = false;
+    /* a value known to be wide enough is its own extension (a 4-byte operation clears the rest) */
+    bool narrow_results_are_wide = false;
+    /* two doubles are joined and stored as fast as one by one */
+    bool joins_doubles = false;
+    /* a choice each round is no slower than the branch that is mostly not taken */
+    bool chained_selects = false;
+    /* (x > y) - (x < y) is shorter than a choice of 1, 0 and -1 */
+    bool orders_by_difference = false;
+    /* a bit of an integer turns a float's sign for less than a choice of the float and its negative */
+    bool signs_by_bits = false;
+    /* an integer may be made an address: it is no other thing than a pointer */
+    bool pointers_are_integers = true;
+    /* the sign of a NaN goes through a conversion of floats */
+    bool keeps_nan_signs = true;
+    uint32_t pointer_bytes = 8;
+    /* a copy up to this size is its fields, when that lets the object go */
+    int64_t split_copy_bytes = 32;
+    /* the values that a loop may hold in registers, without a call in it and with one */
+    RegisterCounts loop_values = {24, 26}, loop_values_over_calls = {9, 7};
+
+    /* lanes: the widest vector, 0 for one that the option says; ... */
+    uint32_t vector_bytes_max = 16;
+    /* 8-byte integers are compared as lanes */
+    bool compares_long_lanes = true;
+    /* any bytes of two vectors are one Vshuffle */
+    bool shuffles_bytes = false;
+    /* the fields of records are taken apart in lanes */
+    bool record_lanes = false;
+    /* lanes taken out one by one in order are worth it for a maximum */
+    bool ordered_lanes_pay = false;
+    /* the costs that slp has are this target's */
+    bool slp = false;
+};
+
+inline constexpr TargetTraits x64_traits = {.scaled_addresses = true,
+                                            .wide_immediates = true,
+                                            .keeps_integers = true,
+                                            .narrow_results_are_wide = true,
+                                            .joins_doubles = true,
+                                            .chained_selects = true,
+                                            .orders_by_difference = true,
+                                            .signs_by_bits = true,
+                                            .split_copy_bytes = 16,
+                                            .loop_values = {11, 12},
+                                            .loop_values_over_calls = {5, 0},
+                                            .vector_bytes_max = 64,
+                                            .compares_long_lanes = false,
+                                            .shuffles_bytes = true,
+                                            .record_lanes = true,
+                                            .ordered_lanes_pay = true,
+                                            .slp = true};
+
+/* by vir::Target */
+inline constexpr std::array<TargetTraits, vir::target_count> all_target_traits =
+    {{{},
+      x64_traits,
+      {},
+      {},
+      {.pointers_are_integers = false,
+       .keeps_nan_signs = false,
+       .pointer_bytes = 4},
+      {.pointers_are_integers = false, .keeps_nan_signs = false}}};
+
+constexpr const TargetTraits &target_traits(const vir::Function *f)
+{
+    return all_target_traits[std::to_underlying(f->target)];
+}
+
+} // namespace vir

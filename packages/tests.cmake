@@ -54,7 +54,7 @@ CACHE = '${PKG_BUILD}/emscripten/cache'
 
   # the installs: the libraries first (the programs of the next ports link them), then the
   # projects; nlohmann-json-tests, openttd, postgresql, skia, v8, webkit-jsc, webkit-wpe, chromium, boost-tests and libreoffice test inside their install (the port runs the project's
-  # tests / `openttd -h` / `make check-world` / `dm` / `d8 -e` / `jsc -e` / a page in a headless view;
+  # tests / `openttd -h` / `make check-world` / `dm` / `mjsunit` / `jsc -e` / a page in a headless view;
   # chromium loads one in headless_shell; libreoffice's `make unitcheck slowcheck`)
   set(libraries zlib liblzma libpng lzo sqlite3)
   foreach(port ${libraries} stockfish nlohmann-json-tests openttd postgresql skia v8 webkit-jsc webkit-wpe chromium boost-tests libreoffice)

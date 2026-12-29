@@ -1694,6 +1694,19 @@ bool Function::is_inline_out_of_class() const
     return record().inline_out_of_class;
 }
 
+bool Function::is_declared_inline() const
+{
+    Function declared = *this;
+    for (;;) {
+        Optional<Declaration> from = declared.instantiated_from();
+        if (auto made = declared.specialization(); made && !from)
+            from = made->of().pattern();
+        if (!from || !from->as_function())
+            return declared.is_inline();
+        declared = *from->as_function();
+    }
+}
+
 bool Function::is_declared_outside() const
 {
     return record().declared_outside;

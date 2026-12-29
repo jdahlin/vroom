@@ -918,9 +918,10 @@ uint32_t copied_value(const vir::Function *f, uint32_t v, bool scalar)
 {
     for (;;) {
         const vir::Insn &in = f->insns[v];
-        const bool cast = in.op == vir::Op::Bitcast &&
-                          vir::type_is_vector(in.type) &&
-                          vir::type_is_vector(f->insns[in.a].type);
+        const bool cast =
+            in.op == vir::Op::I2p || in.op == vir::Op::P2i ||
+            (in.op == vir::Op::Bitcast && vir::type_is_vector(in.type) &&
+             vir::type_is_vector(f->insns[in.a].type));
         const bool low = scalar && in.op == vir::Op::Vextract && !in.b &&
                          vir::register_class(in.type);
         const bool half =
@@ -982,9 +983,33 @@ void readers_mark(vir::Function *f, bool whole)
 
 } // namespace
 
-/* A cast between vectors is no instruction, but its result is a value of its own to the allocator:
+/* No pass moves accesses any more.  What is left of an atomic load, and of a store that is not
+   sequentially consistent, is an ordinary mov (Intel's manual, volume 3, "Memory Ordering":
+   loads are not reordered with loads, nor stores with stores or older loads): it takes the addresses and the immediates that one does.
+   Volatile, since each is performed once. */
+VPRIV void x64_vir_atomics_plain(vir::Function *f)
+{
+    constexpr uint16_t weaker =
+        vir::VirInsnFlagRelaxed | vir::VirInsnFlagRelease;
+
+    for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
+        vir::Insn &in = f->insns[i];
+
+        if (in.op == vir::Op::Aload)
+            in.op = vir::Op::Load;
+        else if (in.op == vir::Op::Astore && (in.flags & weaker))
+            in.op = vir::Op::Store;
+        else
+            continue;
+        in.flags =
+            static_cast<uint16_t>((in.flags & ~weaker) | vir::VirInsnFlagVol);
+    }
+}
+
+/* A cast between vectors, or between a pointer and a number, is no instruction, but its result is a
+   value of its own to the allocator:
    where both live on, a second register and a copy.  What reads the cast reads what it casts
-   (arm64 does so with i2p and p2i), a scalar operation the vector that its operand is the low lane
+   (arm64 does so with i2p and p2i too), a scalar operation the vector that its operand is the low lane
    of.  So is the low half of a number (a counter of 64 bits that a sum reads as an int): what reads
    it reads the number, when that leaves no reader of the half, else both registers live on.  The types no longer fit after this, which only the lowering sees. */
 VPRIV void x64_vir_copies_bypass(vir::Function *f)
@@ -1454,9 +1479,30 @@ VPRIV void x64_vir_memory_block_lower(X64VirContext *context,
     }
 }
 
+/* the `and` just emitted made `value`, which nothing reads but a condition: a test, which writes no register and
+   needs no copy of an operand that lives on */
+static void and_made_test(X64VirContext *context, uint32_t value, Record *made)
+{
+    if (context->uses[value] != 1 ||
+        context->allocation->slot[value] != VIR_BLOCK_NONE)
+        return;
+    made->registers[0] = X64RegisterNone;
+    if (made->opcode == X64OpAnd) {
+        made->opcode = X64OpTestr;
+    } else {
+        made->opcode = X64OpTesti;
+        /* (the same flags from fewer bytes, as long as the sign stays 0) */
+        if (made->immediate >= 0 && made->immediate <= INT8_MAX)
+            made->size = 1;
+        else if (made->immediate >= 0 && made->size == 8)
+            made->size = 4;
+    }
+    virbuild_value_unwritten(&context->drv, value);
+}
+
 /*
  * Whether the last record computed reg, which holds `value`, and its flags answer `reg CONDITION constant`: *condition
- * is then the condition to ask them for.  A label or an allocator's move would be the last record.
+ * is then the condition to ask them for.  Moves of other registers may be behind it, a label may not.
  *   - a bitwise operation leaves what `test reg, reg` does;
  *   - an addition or subtraction, compared with 0: equal and unequal, and an order by the sign
  *     alone (the overflow flag is the addition's), or any signed one when it cannot overflow;
@@ -1470,16 +1516,28 @@ VPRIV bool x64_vir_flags_are_of_result(X64VirContext *context, uint32_t value,
 
     if (!e->x64_context->record_count)
         return false;
-    const Record *last =
-        &e->x64_context->records[e->x64_context->record_count - 1];
+    /* (a select's constants stand between: what leaves the flags and reg alone) */
+    constexpr uint32_t BETWEEN_MAX = 4;
+    uint32_t at = e->x64_context->record_count - 1;
+    for (uint32_t passed = 0; at && passed < BETWEEN_MAX; at--, passed++) {
+        const Record &between = e->x64_context->records[at];
+        if ((between.opcode != X64OpMovi && between.opcode != X64OpMov) ||
+            between.registers[0] == reg)
+            break;
+    }
+    Record *last = &e->x64_context->records[at];
     if (last->registers[0] != reg || last->size != size)
         return false;
     const uint8_t asked = *condition;
     const bool equality = asked == X64ConditionE || asked == X64ConditionNe;
     switch (last->opcode) {
     case X64OpAnd:
-    case X64OpAndn:
     case X64OpAndi:
+        if (constant)
+            return false;
+        and_made_test(context, value, last);
+        return true;
+    case X64OpAndn:
     case X64OpOr:
     case X64OpXor:
         return !constant;

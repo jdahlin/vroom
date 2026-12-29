@@ -73,6 +73,7 @@
 #include "vir/alias.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
+#include "vir/target-traits.h"
 #include <array>
 #include <utility>
 
@@ -237,7 +238,7 @@ struct State {
     uint32_t test_block{}; /* ends in the exit test: the header, or the latch */
     bool
         bottom_tested{}; /* ... the latch: the body runs before the first test */
-    bool x64{};          /* the target is x86-64 */
+    const vir::TargetTraits *traits{};
     uint32_t preheader_block{}, vector_header_block{}, vector_body_block{},
         vector_exit_block{}, join_block{};
     std::array<Access, 64> accesses{};
@@ -376,21 +377,6 @@ uint32_t vectorize_reject_value(State *state, const char *why)
 {
     vectorize_reject(state, why);
     return 0;
-}
-
-bool integer_constant(const vir::Function *f, uint32_t v, int64_t *k)
-{
-    const vir::Insn *in = &f->insns[v];
-
-    if (in->op != vir::Op::Iconst)
-        return false;
-    if (in->type == vir::Type::I32) {
-        *k = static_cast<int64_t>(static_cast<int32_t>(in->b));
-    } else {
-        *k = static_cast<int64_t>(static_cast<uint64_t>(in->b) |
-                                  static_cast<uint64_t>(in->c) << 32);
-    }
-    return true;
 }
 
 /* the source location of value v (the run that holds it), as the editing layer finds it */
@@ -607,7 +593,7 @@ bool clamped_sub_match(State *state, uint32_t q, uint32_t *m, uint32_t *w)
         std::swap(zero_arm, difference_arm);
     else if ((test.flags & 15) != 6 /* ult */)
         return false;
-    if (!integer_constant(f, zero_arm, &zero) || zero)
+    if (!vir::alias::signed_constant(f, zero_arm, &zero) || zero)
         return false;
     vir::Insn difference = f->insns[difference_arm];
     /* an extension from 8 bits narrows the 16-bit lane: not this shape */
@@ -701,8 +687,8 @@ bool same_small_value(const State *state, uint32_t x, uint32_t y)
     int64_t k = 0, l = 0;
 
     x = unwidened(state, x), y = unwidened(state, y);
-    return x == y || (integer_constant(state->f, x, &k) &&
-                      integer_constant(state->f, y, &l) && k == l);
+    return x == y || (vir::alias::signed_constant(state->f, x, &k) &&
+                      vir::alias::signed_constant(state->f, y, &l) && k == l);
 }
 
 /* q is `a < b ? a : b` or the like, a and b known to be from 0 to 65535 (however they are
@@ -759,7 +745,7 @@ uint64_t mix_maximum(const State *state, const vir::Insn &in, uint32_t budget)
             std::swap(q[0], q[1]);
         const vir::Insn &complement = state->insn(p[0]);
         if (complement.op != vir::Op::Sub || complement.b != q[0] ||
-            !integer_constant(state->f, complement.a, &k) || k < 0 ||
+            !vir::alias::signed_constant(state->f, complement.a, &k) || k < 0 ||
             maximum_find(state, q[0], budget - 1) > static_cast<uint64_t>(k))
             continue;
         const uint64_t a = maximum_find(state, p[1], budget - 1),
@@ -779,7 +765,7 @@ uint64_t maximum_find(const State *state, uint32_t v, uint32_t budget)
     const vir::Insn &in = state->insn(v);
     int64_t k = 0;
 
-    if (integer_constant(state->f, v, &k)) {
+    if (vir::alias::signed_constant(state->f, v, &k)) {
         if (k >= 0)
             return static_cast<uint64_t>(k);
         return NO_MAXIMUM;
@@ -817,8 +803,8 @@ uint64_t maximum_find(const State *state, uint32_t v, uint32_t budget)
         return width;
     }
     if (in.op == vir::Op::Lshr || in.op == vir::Op::Ashr) {
-        if (a == NO_MAXIMUM || !integer_constant(state->f, in.b, &k) || k < 0 ||
-            k > 31)
+        if (a == NO_MAXIMUM ||
+            !vir::alias::signed_constant(state->f, in.b, &k) || k < 0 || k > 31)
             return NO_MAXIMUM;
         return a >> k;
     }
@@ -827,7 +813,7 @@ uint64_t maximum_find(const State *state, uint32_t v, uint32_t budget)
         return std::min(a, b);
     /* (255 - x and the like: the constant is the most, and x is no more) */
     if (in.op == vir::Op::Sub) {
-        if (integer_constant(state->f, in.a, &k) && b <= a)
+        if (vir::alias::signed_constant(state->f, in.a, &k) && b <= a)
             return a;
         return NO_MAXIMUM;
     }
@@ -862,18 +848,18 @@ DivisionBy255 division_by_255(const State *state, const vir::Insn &in)
     DivisionBy255 r;
     int64_t k = 0;
 
-    if (!integer_constant(state->f, in.b, &k) || k != 16)
+    if (!vir::alias::signed_constant(state->f, in.b, &k) || k != 16)
         return {};
     vir::Insn product = state->insn(in.a);
     if (product.op == vir::Op::Add &&
-        integer_constant(state->f, product.b, &k)) {
+        vir::alias::signed_constant(state->f, product.b, &k)) {
         if (k < 0 || k > 0xffff * 257 || k % 257)
             return {};
         r.rounding = k / 257;
         product = state->insn(product.a);
     }
     if (product.op != vir::Op::Mul ||
-        !integer_constant(state->f, product.b, &k) || k != 257)
+        !vir::alias::signed_constant(state->f, product.b, &k) || k != 257)
         return {};
     const uint64_t most = lane_maximum(state, product.a);
     if (most > 0xffff)
@@ -926,7 +912,7 @@ bool value_counts_rounds(const State *state, uint32_t v)
             f->insns[f->extra[f->insns[t].c + (v - header.first)]];
         int64_t step = 0;
         if (next.op == vir::Op::Add && next.a == v &&
-            integer_constant(f, next.b, &step) && step)
+            vir::alias::signed_constant(f, next.b, &step) && step)
             return true;
     }
     return false;
@@ -1338,11 +1324,12 @@ bool insn_classify(State *state, uint32_t q)
             break;
         case vir::Op::Icmp: {
             /* (x86-64's lowering compares 4-byte lanes only: SSE2 has no pcmpeqq or pcmpgtq) */
-            bool x64_wide_lanes = state->x64 && state->ity == vir::Type::I64;
+            const bool is_long = !state->traits->compares_long_lanes &&
+                                 state->ity == vir::Type::I64;
 
             if (allinv)
                 info_opaque_set(state, q, &r);
-            else if (f->insns[w[0]].type == state->ity && !x64_wide_lanes &&
+            else if (f->insns[w[0]].type == state->ity && !is_long &&
                      info_is_lane(o[0]) && info_is_lane(o[1]))
                 r.kind = Kind::Mask;
             else
@@ -1714,7 +1701,8 @@ void records_find(State *state)
     const auto size = static_cast<int64_t>(state->esz);
 
     state->record_count = 0;
-    if (!state->x64 || state->lg < 2 || state->words || state->rest)
+    if (!state->traits->record_lanes || state->lg < 2 || state->words ||
+        state->rest)
         return;
     for (uint32_t i = 0; i < state->access_count; i++) {
         const Access like = state->accesses[i];
@@ -1950,20 +1938,22 @@ uint32_t insn_append(State *state, uint32_t b, vir::Op op, vir::Type ty,
 
     if (vir::type_is_vector(ty))
         return insn_make(state, b, op, ty, fl, a, bb, c);
-    if (op == vir::Op::Ext && integer_constant(f, a, &left) && !left)
+    if (op == vir::Op::Ext && vir::alias::signed_constant(f, a, &left) && !left)
         return constant_integer(state, b, ty, 0);
     if (op == vir::Op::Mul || op == vir::Op::Shl) {
-        if (integer_constant(f, a, &left) && !left && f->insns[a].type == ty)
+        if (vir::alias::signed_constant(f, a, &left) && !left &&
+            f->insns[a].type == ty)
             return a;
-        if (integer_constant(f, bb, &right) && f->insns[a].type == ty &&
-            right == (op == vir::Op::Mul))
+        if (vir::alias::signed_constant(f, bb, &right) &&
+            f->insns[a].type == ty && right == (op == vir::Op::Mul))
             return a;
     }
     if (op == vir::Op::Add || op == vir::Op::Sub || op == vir::Op::Ptradd) {
-        if (integer_constant(f, bb, &right) && !right && f->insns[a].type == ty)
+        if (vir::alias::signed_constant(f, bb, &right) && !right &&
+            f->insns[a].type == ty)
             return a;
-        if (op == vir::Op::Add && integer_constant(f, a, &left) && !left &&
-            f->insns[bb].type == ty)
+        if (op == vir::Op::Add && vir::alias::signed_constant(f, a, &left) &&
+            !left && f->insns[bb].type == ty)
             return bb;
     }
     return insn_make(state, b, op, ty, fl, a, bb, c);
@@ -2195,7 +2185,7 @@ uint32_t address_advance(State *state, uint32_t block, uint32_t number_block,
 {
     int64_t constant = 0;
 
-    if (integer_constant(state->f, by, &constant) && !constant)
+    if (vir::alias::signed_constant(state->f, by, &constant) && !constant)
         return a;
     if (!address_is_integer(state, v))
         return insn_append(state, block, vir::Op::Ptradd, vir::Type::Ptr, 0, a,
@@ -2466,7 +2456,7 @@ uint32_t lanes_join(State *state, const uint32_t *val, vir::Type scalar_type)
     vir::Type vt = vector_type(state, scalar_type);
     uint32_t (*code)(const char *) = state->ctx->x86_operator_code;
 
-    if (state->x64 && code && (state->vf == 4 || state->vf == 2) &&
+    if (code && (state->vf == 4 || state->vf == 2) &&
         (state->esz == 4 || state->esz == 8)) {
         std::array<uint32_t, 4> sp = {};
 
@@ -2610,7 +2600,7 @@ uint32_t lanes_after(State *state, uint32_t x, uint32_t y, vir::Type vt)
 {
     const uint32_t vb = state->vector_body_block;
 
-    if (state->x64) {
+    if (state->traits->shuffles_bytes) {
         std::array<uint32_t, 4> choices = {}; /* 16 bytes of x and y */
         for (uint32_t k = 0; k < 16; k++)
             choices[k / 4] |= (k + 16 - state->esz) << (8 * (k % 4));
@@ -2655,7 +2645,7 @@ uint32_t clamped_sub_lanes(State *state, uint32_t m, uint32_t bound,
              a = 0, b = 0, c = 0, r = 0;
     uint32_t (*x86_operator_code)(const char *) = state->ctx->x86_operator_code;
 
-    if (state->x64 && x86_operator_code) {
+    if (x86_operator_code) {
         /* x86-64: psubusw m, min(w, 65535); a bound above 65535 is above every m, and 65535
            leaves every lane 0 as well */
         if (!(a = vector_make(state, m)) ||
@@ -2771,7 +2761,7 @@ uint32_t extremum_lanes(State *state, const Extremum &extremum, vir::Type vt)
     if (!a || !b)
         return 0;
     uint32_t above = 0;
-    if (state->x64 && state->ctx->x86_operator_code) {
+    if (state->ctx->x86_operator_code) {
         above = insn_append(state, vb, vir::Op::X86, vt, 0, a, b,
                             state->ctx->x86_operator_code("psubusw"));
     } else {
@@ -2837,8 +2827,8 @@ uint32_t high_words_of(const State *state, uint32_t v)
     const vir::Insn &in = state->insn(v);
     int64_t k = 0;
 
-    if (in.op == vir::Op::Ashr && integer_constant(state->f, in.b, &k) &&
-        k == 16)
+    if (in.op == vir::Op::Ashr &&
+        vir::alias::signed_constant(state->f, in.b, &k) && k == 16)
         return in.a;
     return 0;
 }
@@ -2850,7 +2840,8 @@ uint32_t low_words_of(const State *state, uint32_t v)
     int64_t k = 0;
 
     if (high && state->insn(high).op == vir::Op::Shl &&
-        integer_constant(state->f, state->insn(high).b, &k) && k == 16)
+        vir::alias::signed_constant(state->f, state->insn(high).b, &k) &&
+        k == 16)
         return state->insn(high).a;
     return 0;
 }
@@ -2910,13 +2901,14 @@ uint32_t bounded_by(const State *state, uint32_t v, int64_t bound,
     const vir::Insn &test = state->insn(in.a);
     const uint32_t cc = test.flags & 15; /* 2 slt, 3 sle, 4 sgt, 5 sge */
     if (test.op != vir::Op::Icmp || cc < 2 || cc > 5 ||
-        !integer_constant(state->f, test.b, &tested))
+        !vir::alias::signed_constant(state->f, test.b, &tested))
         return 0;
     const bool is_less = cc < 4;
     uint32_t x = in.b, k = in.c;
     if (is_less != is_minimum)
         std::swap(x, k);
-    if (x != test.a || !integer_constant(state->f, k, &taken) || taken != bound)
+    if (x != test.a || !vir::alias::signed_constant(state->f, k, &taken) ||
+        taken != bound)
         return 0;
     /* (x < k + 1 is x <= k; and at x = k either way gives k) */
     const int64_t edge = tested - bound;
@@ -3378,7 +3370,7 @@ bool step_chain_find(State *state, uint32_t p, uint32_t nx, int64_t *k_value,
             return false;
         }
         uint32_t a = insn.a, b = insn.b;
-        if (integer_constant(f, b, &k)) {
+        if (vir::alias::signed_constant(f, b, &k)) {
             if (insn.op == vir::Op::Sub) {
                 sum -= static_cast<uint64_t>(k);
             } else {
@@ -3618,11 +3610,11 @@ bool byte_distance_match(const State *state, uint32_t v, uint32_t *x,
         return false;
     *x = d.a, *y = d.b;
     if (test.a == otherwise)
-        return cc < 6 && integer_constant(f, test.b, &k) &&
+        return cc < 6 && vir::alias::signed_constant(f, test.b, &k) &&
                (!k || (k == -1 && cc == 4 /* sgt */)) &&
                ((negated.op == vir::Op::Neg && negated.a == otherwise) ||
                 (negated.op == vir::Op::Sub && negated.b == otherwise &&
-                 integer_constant(f, negated.a, &k) && !k));
+                 vir::alias::signed_constant(f, negated.a, &k) && !k));
     return test.a == *x && test.b == *y && negated.op == vir::Op::Sub &&
            negated.a == *y && negated.b == *x;
 }
@@ -3788,7 +3780,7 @@ bool extremum_reduction_match(const State *state, uint32_t p, uint32_t nx,
 
     /* (x86-64's lowering compares 4-byte lanes only) */
     if (in.op != vir::Op::Select || in.type != state->ity || state->halves ||
-        (state->x64 && state->ity == vir::Type::I64))
+        (!state->traits->compares_long_lanes && state->ity == vir::Type::I64))
         return false;
     const vir::Insn &test = f->insns[in.a];
     const uint32_t cc = test.flags & 15;
@@ -4651,9 +4643,9 @@ uint32_t clamped_by_narrowing(const State *state, uint32_t v)
         extremum.is_maximum)
         return v;
     int64_t k = 0;
-    if (integer_constant(state->f, extremum.a, &k))
+    if (vir::alias::signed_constant(state->f, extremum.a, &k))
         std::swap(extremum.a, extremum.b);
-    if (integer_constant(state->f, extremum.b, &k) && k == 0xff &&
+    if (vir::alias::signed_constant(state->f, extremum.b, &k) && k == 0xff &&
         lane_maximum(state, extremum.a) <= 0x7fff)
         return extremum.a;
     return v;
@@ -5339,7 +5331,7 @@ bool loop_vectorize(State *state)
      * loop with a vector load in front.  Measured on arm64 (TSVC s314, s316: a maximum by
      * compare and select, nine times slower than the scalar loop); On x86-64 so is
      * one of 8-byte integers (a maximum on Zen 5: 3.4 cycles an element, the scalar loop 2.0). */
-    bool ordered_pays = state->x64;
+    bool ordered_pays = state->traits->ordered_lanes_pay;
     for (uint32_t i = 0; i < state->nfold; i++)
         if (f->insns[state->fold[i].p].type == vir::Type::I64)
             ordered_pays = false;
@@ -5462,7 +5454,7 @@ bool byte_or_reduce(State *state)
     uint32_t index = cmp.a;
     int64_t limit = 0, initial = 0;
     if (f->insns[index].op != vir::Op::Bparam || state->block_of[index] != h ||
-        !integer_constant(f, cmp.b, &limit))
+        !vir::alias::signed_constant(f, cmp.b, &limit))
         return false;
     /* Normalize the common i < count and i <= last forms. */
     uint32_t cc = cmp.flags & 15;
@@ -5487,15 +5479,15 @@ bool byte_or_reduce(State *state)
     }
     if (!acc)
         return false;
-    if (!integer_constant(f, incoming(state, index, state->predecessor),
-                          &initial) ||
+    if (!vir::alias::signed_constant(
+            f, incoming(state, index, state->predecessor), &initial) ||
         initial)
         return false;
     uint32_t step = incoming(state, index, state->latch);
     uint32_t update = incoming(state, acc, state->latch);
     vir::Insn add = f->insns[step], merge = f->insns[update];
     if (add.op != vir::Op::Add || add.a != index ||
-        !integer_constant(f, add.b, &initial) || initial != 1 ||
+        !vir::alias::signed_constant(f, add.b, &initial) || initial != 1 ||
         merge.op != vir::Op::Or)
         return false;
     uint32_t left = merge.a, right = merge.b, load = left;
@@ -5687,7 +5679,7 @@ void loop_constants_pin(State *state, uint32_t pre)
                 uint32_t *w = &(&f->insns[q].a)[k], v = *w, j = 0;
 
                 if (state->block_of[v] != VIR_BLOCK_NONE ||
-                    !vir::constant_is_pinned(state->x64, in, f->insns[v]))
+                    !vir::constant_is_pinned(state->f, in, f->insns[v]))
                     continue;
                 for (j = 0; j < n && from[j] != v; j++)
                     ;
@@ -5992,7 +5984,7 @@ bool loops_vectorize(vir::Function *f, vir::PassContext *ctx, bool rest)
                   .block_of = f->scratch,
                   .touched = vectorize_arrays.touched,
                   .in_loop = vectorize_arrays.in_loop,
-                  .x64 = f->target == vir::Target::X8664linux,
+                  .traits = &vir::target_traits(f),
                   .sum_accumulators = ctx->sum_accumulators,
                   .rest = rest,
                   .old_block_count = f->block_count,
@@ -6056,7 +6048,7 @@ bool loops_vectorize(vir::Function *f, vir::PassContext *ctx, bool rest)
             const StagingMark mark(state);
             done = !ctx->no_vectorize && loop_vectorize(&state);
             /* (what the 16-bit lanes refused: once more on 32-bit ones) */
-            if (!done && !ctx->no_vectorize && !rest && state.x64 &&
+            if (!done && !ctx->no_vectorize && !rest &&
                 ctx->x86_operator_code) {
                 const char *refused = state.why;
                 mark.restore(&state);

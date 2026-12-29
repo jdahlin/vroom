@@ -1,6 +1,6 @@
 /* Two boxes' overlap in a loop: the array's address is made once, in front of the loop.
  *
- * Why: pair-compares made the addresses of its loads again from the symbol, inside the loop, so
+ * Why: the pass for such compares made the addresses of its loads again from the symbol, inside the loop, so
  * each round had an lea of it, a copy and a jump back (the speed suite's boxes).
  *
  * TARGET: x86_64-linux-gnu

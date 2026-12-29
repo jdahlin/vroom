@@ -27,6 +27,7 @@
 #include "vir/alias.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
+#include "vir/target-traits.h"
 #include "accessed-bytes.h"
 
 namespace vir
@@ -158,8 +159,8 @@ void addresses_drop(vir::Function *f, const uint8_t *escaped, uint32_t *mark)
 bool wide_stores_run(vir::Function *f, vir::PassContext *ctx)
 {
     if (ctx->vector_bytes < 2 * HALF || ctx->no_vectors ||
-        ctx->aligned_accesses || f->target != vir::Target::X8664linux ||
-        !vir::cfg_build(f))
+        ctx->aligned_accesses ||
+        vir::target_traits(f).vector_bytes_max < 2 * HALF || !vir::cfg_build(f))
         return false;
     const uint8_t *escaped = vir::alias::slots_escaping(f);
     uint32_t *mark = f->scratch;

@@ -19,6 +19,7 @@
 #include <array>
 
 #include "../vir-internal.h"
+#include "vir/alias.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
 #include "sum-tree.h"
@@ -28,18 +29,6 @@ namespace vir
 
 namespace
 {
-
-bool factor_constant(const vir::Function *f, uint32_t v, uint64_t *k)
-{
-    const vir::Insn &c = f->insns[v];
-
-    if (v >= f->constant_count || c.op != vir::Op::Iconst)
-        return false;
-    *k = c.b;
-    if (c.type != vir::Type::I32)
-        *k |= static_cast<uint64_t>(c.c) << 32;
-    return true;
-}
 
 } // namespace
 
@@ -74,7 +63,7 @@ bool factor_sums_run(vir::Function *f, vir::PassContext *ctx)
                 uint64_t k = 0;
 
                 if (m.op != vir::Op::Mul || sums.uses[t_tree.leaf[i]] != 1 ||
-                    !factor_constant(f, m.b, &k))
+                    !vir::alias::integer_constant(f, m.b, &k))
                     continue;
                 for (uint32_t j = i + 1; j < t_tree.leaf_count; j++) {
                     const vir::Insn &n = f->insns[t_tree.leaf[j]];
@@ -131,7 +120,7 @@ bool factor_sums_run(vir::Function *f, vir::PassContext *ctx)
                 uint32_t l = t_value->leaf[i];
                 uint64_t k = 0;
 
-                if (factor_constant(f, l, &k)) {
+                if (vir::alias::integer_constant(f, l, &k)) {
                     constants += k;
                     continue;
                 }
@@ -139,7 +128,7 @@ bool factor_sums_run(vir::Function *f, vir::PassContext *ctx)
                     f->insns[l]; /* (a copy: an insert may move the array) */
 
                 if (m.op == vir::Op::Mul && sums.uses[l] == 1 &&
-                    factor_constant(f, m.b, &k)) {
+                    vir::alias::integer_constant(f, m.b, &k)) {
                     uint32_t g = 0;
 
                     while (g < groups && group_key[g] != m.b)

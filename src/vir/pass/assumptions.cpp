@@ -10,13 +10,18 @@
  *
  * What __builtin_assume, [[assume]] and __builtin_unreachable leave.  The simplifier reads the branch as
  * it reads any: behind it the condition holds.  Then the branch goes, and with it what only the
- * condition needed.
+ * condition needed.  What it says of the low bits of a value just loaded stays with the load (`zeros`,
+ * SPEC-vir.md 7.2), for a caller that this is inlined into.
  *
  * The block may do no more than a program could leave out: a call in front of the trap may not
  * return, so that the trap is not reached though the block is.
  */
 #include "../vir-internal.h"
+#include "vir/alias.h"
 #include "vir/pass.h"
+
+#include <algorithm>
+#include <bit>
 
 namespace vir
 {
@@ -40,6 +45,41 @@ bool block_is_unreachable(const vir::Function *f, uint32_t b)
     return true;
 }
 
+/* What block b's branch at t, which goes to `to`, says of a load in b for good: that its low bits are zero
+   (V8_ASSUME((base & mask) == base) of a cage's base).  Whoever loads it comes to the branch */
+void zero_bits_keep(vir::Function *f, uint32_t b, uint32_t t, uint32_t to)
+{
+    const vir::Insn &out = f->insns[t];
+    const vir::Insn &compare = f->insns[out.a];
+    int64_t zero = 0, mask = 0;
+
+    if (compare.op != vir::Op::Icmp || (compare.flags & 15) > 1 ||
+        ((compare.flags & 15) == 0) != (to == out.b) ||
+        !vir::alias::integer_constant(f, compare.b, &zero) || zero)
+        return;
+    const vir::Insn &low = f->insns[compare.a];
+    uint32_t bits = 0;
+    if (low.op == vir::Op::Ext && !(low.flags & vir::VirInsnFlagMs)) {
+        bits = 8U << VIR_INSN_FLAG_WIDTH_LOG2(low.flags);
+    } else if (low.op == vir::Op::And &&
+               vir::alias::integer_constant(f, low.b, &mask) && mask > 0) {
+        bits =
+            static_cast<uint32_t>(std::countr_one(static_cast<uint64_t>(mask)));
+    }
+    const uint32_t v = low.a;
+    if (!bits || v < f->blocks[b].first || v >= t)
+        return;
+    vir::Insn &load = f->insns[v];
+    if (load.op != vir::Op::Load || (load.flags & vir::VirInsnFlagVol) ||
+        (load.type != vir::Type::I64 && load.type != vir::Type::I32) ||
+        bits >= 8 * vir::type_size(load.type))
+        return;
+    for (uint32_t i = v + 1; i < t; i++)
+        if (!vir::value_removable(f, i) && f->insns[i].op != vir::Op::Store)
+            return; /* (it may not return) */
+    load.c = std::max(load.c, bits);
+}
+
 } // namespace
 
 bool assumptions_run(vir::Function *f, vir::PassContext *ctx)
@@ -59,6 +99,7 @@ bool assumptions_run(vir::Function *f, vir::PassContext *ctx)
             to = out.c;
         if (to == VIR_BLOCK_NONE)
             continue;
+        zero_bits_keep(f, b, t, to);
         out = vir::Insn{.op = vir::Op::Br, .type = vir::Type::Void, .a = to};
         dropped++;
     }

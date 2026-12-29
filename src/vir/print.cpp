@@ -444,6 +444,10 @@ static void print_flags_append(vir::PrintState *p, const vir::Insn *in)
             vir::print_append_format(p, " align %u",
                                      1u << VIR_INSN_FLAG_ALIGN_LOG2(fl));
         break;
+    case vir::Op::I2p:
+        if (fl & vir::VirInsnFlagExposed)
+            vir::print_append(p, " exposed");
+        break;
     case vir::Op::Clz:
     case vir::Op::Ctz:
         if (fl & vir::VirInsnFlagNz)
@@ -464,6 +468,11 @@ static void print_flags_append(vir::PrintState *p, const vir::Insn *in)
     case vir::Op::Axchg:
     case vir::Op::Axadd:
     case vir::Op::Acas:
+        if ((op == vir::Op::Aload || op == vir::Op::Astore) &&
+            (fl & vir::VirInsnFlagRelaxed))
+            vir::print_append(p, " relaxed");
+        if (op == vir::Op::Astore && (fl & vir::VirInsnFlagRelease))
+            vir::print_append(p, " release");
         if (fl & vir::VirInsnFlagVol)
             vir::print_append(p, " volatile");
         if (VIR_INSN_FLAG_ALIGN_LOG2(fl))
@@ -471,6 +480,8 @@ static void print_flags_append(vir::PrintState *p, const vir::Insn *in)
                                      1u << VIR_INSN_FLAG_ALIGN_LOG2(fl));
         if (op == vir::Op::Load && in->b)
             vir::print_append_format(p, " tag %u", in->b);
+        if (op == vir::Op::Load && in->c)
+            vir::print_append_format(p, " zeros %u", in->c);
         if (op == vir::Op::Store && in->c)
             vir::print_append_format(p, " tag %u", in->c);
         break;
@@ -672,6 +683,19 @@ static void print_insn_append(vir::PrintState *p, const vir::Insn *in,
             if (k)
                 vir::print_append(p, ",");
             vir::print_append_format(p, " 0x%x", p->function->extra[in->a + k]);
+        }
+        return;
+    }
+    case vir::VirFormData: {
+        vir::print_append(p, "data");
+        const uint32_t n =
+            in->a < p->function->extra_count ? p->function->extra[in->a] : 0;
+        for (uint32_t k = 0;
+             k < n && uint64_t{in->a} + n < p->function->extra_count; k++) {
+            if (k)
+                vir::print_append(p, ",");
+            vir::print_append_format(p, " 0x%x",
+                                     p->function->extra[in->a + 1 + k]);
         }
         return;
     }

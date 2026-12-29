@@ -605,6 +605,12 @@ void BackEnd::always_inline(Symbol function)
     codegen::codegen_prebuilt_functions(&unit, target())->always_inline_note();
 }
 
+void BackEnd::inline_written(Symbol function)
+{
+    codegen::codegen_prebuilt_functions(&unit, target())
+        ->inline_written_note(function.reference());
+}
+
 void BackEnd::preserve(Symbol function, CallingConvention convention)
 {
     if (convention == CallingConvention::Standard)

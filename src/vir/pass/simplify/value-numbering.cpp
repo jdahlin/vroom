@@ -4,6 +4,7 @@
 #include <bit>
 #include "common/hash.h"
 #include "simplify-internal.h"
+#include "vir/alias.h"
 
 namespace vir::simplify
 {
@@ -328,7 +329,7 @@ ValueEntry pure_key(const State *state, uint32_t q)
     const bool floating = vir::opcode_info(in.op).effects & vir::VirEffectF;
 
     if (in.op == vir::Op::Icmp || in.op == vir::Op::Fcmp ||
-        (!state->x64 && !floating))
+        (!state->traits->keeps_integers && !floating))
         generation = state->block;
     /* (SPEC-vir.md 7.3: a floating-point operation reads an environment that only a write, a
        call or a store through a pointer, may change, where the function says so) */
@@ -766,7 +767,8 @@ Step insn_number(State *state, uint32_t q)
         return Step::Next;
     }
     t = value_table_lookup(state, &key);
-    if (op == vir::Op::Ext && !t->value && state->x64) {
+    if (op == vir::Op::Ext && !t->value &&
+        state->traits->narrow_results_are_wide) {
         if (ext_widen_known(state, q))
             key = pure_key(state, q);
         /* (also after a miss of the widening's own lookup: it set the slot value_add uses) */

@@ -708,25 +708,29 @@ VPRIV void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
     case vir::Op::Memset:
         a64_vir_memory_block_lower(context, in);
         return;
-    case vir::Op::Aload: /* ldar: sequentially consistent with stlr */
+    case vir::Op::
+        Aload: /* ldar: sequentially consistent with stlr; relaxed: ldr */
         a64_record_emit_word(
-            e, 0x08dffc00u |
-                   static_cast<unsigned>(VIR_INSN_FLAG_WIDTH_LOG2(in->flags))
-                       << 30 |
-                   static_cast<unsigned>(
-                       a64_vir_operand_general_register(context, 0, RX16))
-                       << 5 |
-                   static_cast<unsigned>(rd));
+            e,
+            (in->flags & vir::VirInsnFlagRelaxed ? 0x39400000u : 0x08dffc00u) |
+                static_cast<unsigned>(VIR_INSN_FLAG_WIDTH_LOG2(in->flags))
+                    << 30 |
+                static_cast<unsigned>(
+                    a64_vir_operand_general_register(context, 0, RX16))
+                    << 5 |
+                static_cast<unsigned>(rd));
         return;
     case vir::Op::Astore: {
         int p = a64_vir_operand_general_register(context, 0, RX16),
             v = a64_vir_operand_general_register(context, 1, RX17);
 
+        /* (stlr is a release store as well; relaxed: str) */
         a64_record_emit_word(
-            e, 0x089ffc00u |
-                   static_cast<unsigned>(VIR_INSN_FLAG_WIDTH_LOG2(in->flags))
-                       << 30 |
-                   static_cast<unsigned>(p) << 5 | static_cast<unsigned>(v));
+            e,
+            (in->flags & vir::VirInsnFlagRelaxed ? 0x39000000u : 0x089ffc00u) |
+                static_cast<unsigned>(VIR_INSN_FLAG_WIDTH_LOG2(in->flags))
+                    << 30 |
+                static_cast<unsigned>(p) << 5 | static_cast<unsigned>(v));
         return;
     }
     case vir::Op::

@@ -33,7 +33,12 @@ enum class LibraryFunction : uint8_t {
     Strcmp,
     Malloc,
     Memcpy,
+    Memmove,
     Memset,
+    /* __memcpy_chk and its like: the object's size is the last argument */
+    MemcpyChecked,
+    MemmoveChecked,
+    MemsetChecked,
     Calloc,
     Free,
     /* called by a new- or delete-expression (no call of the program's own: C++ [expr.new]/13) */
@@ -94,6 +99,8 @@ const vir::RoundingFunction *rounding_function_find(const char *name,
                                                     size_t length);
 /* x rounded to an integer in the direction; every float is a double, and so is its result */
 double number_round(double x, vir::RoundingFunction::Direction direction);
+/* the function of the C library by that name, None: no pass knows it */
+vir::LibraryFunction library_function_find(const char *name, size_t length);
 /* SimplifyHost::library_symbol: there is none */
 inline constexpr uint32_t NO_LIBRARY_SYMBOL = UINT32_MAX;
 /* SimplifyHost::constant_data's answer */
@@ -134,7 +141,7 @@ struct SimplifyHost {
        (nullptr: no host) */
     bool (*constant_data)(const void *host, uint32_t reference, int64_t offset,
                           uint32_t width, vir::ConstantData *data);
-    /* the symbol to call the C library's memset or memcpy by; NO_LIBRARY_SYMBOL where the
+    /* the symbol to call the C library's memset, memcpy or memmove by; NO_LIBRARY_SYMBOL where the
        compiler may make no such call (-ffreestanding, -fno-builtin, or the function is itself
        one of them) */
     uint32_t (*library_symbol)(const void *host, vir::LibraryFunction function);
@@ -188,6 +195,8 @@ struct PassContext {
     bool bisect_print;
     const char *bisect_function; /* limit this function alone; NULL all */
     const char *function_name; /* the function being built, when bisect is on */
+    uint32_t
+        table_cases_min; /* a jump table has so many cases (the target's lowering); 0: 6 */
     uint8_t
         ccmp; /* -fvir-ccmp: 0 select (default), 1 all, 2 none (cc.h's CcCcmp*) */
     /* x86-64: the X86 opcode's operator code of an instruction mnemonic (the target's
@@ -206,7 +215,9 @@ enum {
     VirPassTargetFacts =
         1, /* reads vir_target_facts_get (there is no such table yet) */
     VirPassLate =
-        2 /* makes what holds only where it stands (a carry behind its sum): no pass that rewrites sums may follow */
+        2, /* makes what holds only where it stands (a carry behind its sum): no pass that rewrites sums may follow */
+    VirPassLoops =
+        4 /* its work is on loops: not run on a function that has none (vir::pass_run) */
 };
 
 struct PassInfo {
@@ -265,21 +276,14 @@ bool known_bits_compute(vir::Function *f, vir::PassContext *ctx, uint32_t *out);
 bool address_clone_run(vir::Function *f, vir::PassContext *ctx);
 /* a constant added in front of an index is added behind it (vir/pass/row-offsets.cpp) */
 bool row_offsets_run(vir::Function *f, vir::PassContext *ctx);
+bool integer_addresses_run(vir::Function *f, vir::PassContext *ctx);
 bool address_offsets_run(vir::Function *f, vir::PassContext *ctx);
 bool address_sink_run(vir::Function *f, vir::PassContext *ctx);
-bool slot_halves_run(vir::Function *f, vir::PassContext *ctx);
 bool float_extremes_run(vir::Function *f, vir::PassContext *ctx);
 /* a store to a slot's bytes that no path reads (vir/pass/unread-stores.cpp) */
 bool unread_stores_run(vir::Function *f, vir::PassContext *ctx);
-/* two floats that a loop carries and computes alike are two lanes (vir/pass/loop-pairs.cpp) */
-bool loop_pairs_run(vir::Function *f, vir::PassContext *ctx);
 /* what straight code computes alike is computed in lanes (vir/pass/slp.cpp) */
 bool slp_run(vir::Function *f, vir::PassContext *ctx);
-/* two floats computed alike and stored side by side are two lanes (vir/pass/float-pairs.cpp) */
-bool float_pairs_run(vir::Function *f, vir::PassContext *ctx);
-/* two chained compares of floats side by side in memory are one of two lanes
-   (vir/pass/pair-compares.cpp) */
-bool pair_compares_run(vir::Function *f, vir::PassContext *ctx);
 /* a block from which every path traps is marked cold, which puts it behind the others
    (vir/pass/cold-blocks.cpp) */
 bool cold_blocks_run(vir::Function *f, vir::PassContext *ctx);
@@ -308,6 +312,7 @@ bool factor_sums_run(vir::Function *f, vir::PassContext *ctx);
 bool group_invariants_run(vir::Function *f, vir::PassContext *ctx);
 bool vector_scalars_run(vir::Function *f, vir::PassContext *ctx);
 bool loop_bases_run(vir::Function *f, vir::PassContext *ctx);
+bool strided_indexes_run(vir::Function *f, vir::PassContext *ctx);
 bool thread_branches_run(vir::Function *f, vir::PassContext *ctx);
 bool switch_values_run(vir::Function *f, vir::PassContext *ctx);
 bool wide_products_run(vir::Function *f, vir::PassContext *ctx);
@@ -326,8 +331,6 @@ bool guard_loops_run(vir::Function *f, vir::PassContext *ctx);
 bool float_parameters_run(vir::Function *f, vir::PassContext *ctx);
 /* a sum of more than one word takes the carry of the word before from the flags (carry-chains.cpp) */
 bool sum_order_run(vir::Function *f, vir::PassContext *ctx);
-/* neighbours in memory that a sum adds up are lanes (load-sums.cpp) */
-bool load_sums_run(vir::Function *f, vir::PassContext *ctx);
 /* a copied record of two fields is read and written by field (copied-fields.cpp) */
 bool copied_fields_run(vir::Function *f, vir::PassContext *ctx);
 /* a float constant that a block reads more than once is loaded once */
@@ -335,8 +338,8 @@ bool shared_constants_run(vir::Function *f, vir::PassContext *ctx);
 bool carry_chains_run(vir::Function *f, vir::PassContext *ctx);
 /* a number put together from bytes loaded side by side is one load (byte-loads.cpp) */
 bool byte_loads_run(vir::Function *f, vir::PassContext *ctx);
-/* shifts and ors that reverse a value's bytes: bswap (byte-swap.cpp) */
-bool byte_swap_run(vir::Function *f, vir::PassContext *ctx);
+/* shifts and ors that reverse a value's bytes: bswap (byte-order.cpp) */
+bool byte_order_run(vir::Function *f, vir::PassContext *ctx);
 /* what every round stores in one place is stored behind the loop (sink-loop-stores.cpp) */
 bool sink_loop_stores_run(vir::Function *f, vir::PassContext *ctx);
 bool loop_carried_loads_run(vir::Function *f, vir::PassContext *ctx);
@@ -380,9 +383,13 @@ bool vector_constants_run(vir::Function *f, vir::PassContext *ctx);
 bool vector_elements_run(vir::Function *f, vir::PassContext *ctx);
 /* a memcpy of one register of a slot is a load and a store (vir/pass/slot-copies.cpp) */
 bool slot_copies_run(vir::Function *f, vir::PassContext *ctx);
-/* a load of bytes stored in pieces, or inside something wider, is made of the values stored
-   (vir/pass/pair-loads.cpp) */
-bool pair_loads_run(vir::Function *f, vir::PassContext *ctx);
+/* a switch that no one table does is a search over tables and single cases (vir/pass/switch-tree.cpp) */
+bool switch_tree_run(vir::Function *f, vir::PassContext *ctx);
+/* a case that does what the default does for its value goes (vir/pass/default-cases.cpp) */
+bool default_cases_run(vir::Function *f, vir::PassContext *ctx);
+/* memcpy, memmove and memset of a few bytes in place, and the checked ones unchecked where the
+   check cannot fail (vir/pass/memory-calls.cpp) */
+bool memory_calls_run(vir::Function *f, vir::PassContext *ctx);
 /* sqrt, fmin, fmax and fabs of the C library computed in place (vir/pass/math-calls.cpp) */
 bool math_calls_run(vir::Function *f, vir::PassContext *ctx);
 /* memory that is only written and freed is not allocated (vir/pass/unused-allocations.cpp) */
@@ -405,8 +412,8 @@ bool falling_indexes_run(vir::Function *f, vir::PassContext *ctx);
 bool fill_loops_run(vir::Function *f, vir::PassContext *ctx);
 /* a branch to a block the program does not come to is a jump past it (vir/pass/assumptions.cpp) */
 bool assumptions_run(vir::Function *f, vir::PassContext *ctx);
-/* equal blocks that end in a trap are one (vir/pass/merge-traps.cpp) */
-bool merge_traps_run(vir::Function *f, vir::PassContext *ctx);
+/* equal blocks that end alike are one (vir/pass/merge-blocks.cpp) */
+bool merge_blocks_run(vir::Function *f, vir::PassContext *ctx);
 bool join_blocks_run(vir::Function *f, vir::PassContext *ctx);
 bool redundant_extensions_run(vir::Function *f, vir::PassContext *ctx);
 /* an extension of which nobody reads the extended bytes is its operand

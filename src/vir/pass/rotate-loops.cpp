@@ -41,6 +41,7 @@
 #include "block-copy.h"
 #include "integer-fold.h"
 #include "loop-accesses.h"
+#include "vir/alias.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
 

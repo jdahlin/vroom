@@ -17,6 +17,7 @@
 
 #include "../vir-internal.h"
 #include "common/vector.h"
+#include "natural-loop.h"
 #include "vir/alias.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
@@ -244,20 +245,6 @@ void values_read_outside(vir::Function *f, common::vector<Loop> &loops,
     }
 }
 
-/* whether v is header parameter p advanced: p + step, or p - step */
-bool advances(const vir::Function *f, uint32_t v, uint32_t p, int64_t *step)
-{
-    const vir::Insn &in = f->insns[v];
-
-    if ((in.op != vir::Op::Add && in.op != vir::Op::Sub) || in.a != p ||
-        !vir::alias::integer_constant(f, in.b, step) || !*step ||
-        *step == INT64_MIN)
-        return false;
-    if (in.op == vir::Op::Sub)
-        *step = -*step;
-    return true;
-}
-
 /* whether `x <stay> bound` with x advancing by step cannot hold for ever */
 bool ends(vir::IntCondition stay, int64_t step, uint16_t flags)
 {
@@ -323,7 +310,7 @@ bool exit_is_reached(const vir::Function *f, const Loop *loop, uint32_t b)
                 next = f->extra[latch.c + i];
             else
                 continue;
-            if ((x == p || x == next) && advances(f, next, p, &step) &&
+            if ((x == p || x == next) && loop_step(f, p, next, &step) &&
                 ends(c, step, f->insns[next].flags))
                 return true;
         }

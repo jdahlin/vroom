@@ -79,6 +79,10 @@ enum class AliasTag : uint8_t {
 };
 
 /* a place in memory: an address and what is there */
+/* what an atomic access orders besides itself, as far as the code generators tell orders apart: an
+   acquire load is a sequentially consistent one to them */
+enum class MemoryOrder : uint8_t { SequentiallyConsistent, Release, Relaxed };
+
 struct Place {
     Value address;
     Scalar scalar = Scalar::I64;
@@ -88,6 +92,8 @@ struct Place {
        which are unit bytes (at most 8); width 0: none */
     uint8_t shift = 0, width = 0, unit = 0;
     AliasTag tag = AliasTag::Anything;
+    MemoryOrder order =
+        MemoryOrder::SequentiallyConsistent; /* atomic_load, atomic_store */
 };
 
 struct Label {
@@ -860,6 +866,9 @@ class PrebuiltFunctions
         stack_objects[s] |= 1;
     }
     bool unprotected(uint32_t s) const;
+    /* s is written `inline`: larger ones are inlined than of others */
+    void inline_written_note(uint32_t s);
+    bool inline_written(uint32_t s) const;
     /* vir::inline_cost of s's function, made once when it was added (the
        function does not change); 0 for a symbol with none */
     uint32_t inline_cost(uint32_t s) const
@@ -960,7 +969,7 @@ class PrebuiltFunctions
     bool are_reduced;   /* reduce_note */
     common::Owned<common::vector<uint8_t>>
         stack_objects; /* by symbol: 1 an object, 2
-                                     no_stack_protector */
+                                     no_stack_protector, 4 inline_written_note */
     common::Owned<common::vector<uint32_t>>
         by_symbol; /* symbol -> function + 1 */
     common::Owned<common::vector<uint32_t>>

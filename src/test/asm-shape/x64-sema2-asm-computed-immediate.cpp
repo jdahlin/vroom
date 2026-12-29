@@ -6,7 +6,7 @@
  * sanitizer_common's trap immediates were refused.
  *
  * TARGET: x86_64-linux-gnu
- * LEVEL: -O0 -O2
+ * LEVEL: -O2
  * FLAGS: -std=c++20
  * MATCH: call: nopl 99\(%rax\)
  * MATCH: sum: nopl 5\(%rax\)

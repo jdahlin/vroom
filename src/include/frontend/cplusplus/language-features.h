@@ -33,6 +33,7 @@ enum class LanguageFeature : uint8_t {
     UserDefinedLiterals,
     Cplusplus11Keywords,
     LessColonColonIsLess,
+    DestructorsWithImplicitExceptionSpecification,
     UniversalCharacterNamesForBasicCharactersInLiterals,
     AggregatesWithDefaultMemberInitializers,
     DigitSeparators,
@@ -145,6 +146,7 @@ inline constexpr auto language_features = std::to_array<LanguageFeatureDescripti
     {.feature = LanguageFeature::UserDefinedLiterals, .name = "user_defined_literals", .since = StandardEdition::Cplusplus11, .until = StandardEdition::Never, .reference = "[diff.cpp03.lex]/2: User-defined literal string support"},
     {.feature = LanguageFeature::Cplusplus11Keywords, .name = "cplusplus_11_keywords", .since = StandardEdition::Cplusplus11, .until = StandardEdition::Never, .reference = "[diff.cpp03.lex]/3: New keywords"},
     {.feature = LanguageFeature::LessColonColonIsLess, .name = "less_colon_colon_is_less", .since = StandardEdition::Cplusplus11, .until = StandardEdition::Never, .reference = "[lex.pptoken]/3.2: <:: not followed by : or > is < ::, new in C++11"},
+    {.feature = LanguageFeature::DestructorsWithImplicitExceptionSpecification, .name = "destructors_with_implicit_exception_specification", .since = StandardEdition::Cplusplus11, .until = StandardEdition::Never, .reference = "[diff.cpp03.class]/2: User-declared destructors have an implicit exception specification"},
     {.feature = LanguageFeature::UniversalCharacterNamesForBasicCharactersInLiterals, .name = "universal_character_names_for_basic_characters_in_literals", .since = StandardEdition::Cplusplus11, .until = StandardEdition::Never, .reference = "[lex.charset]/2: allowed inside literals; C++03 forbade them everywhere"},
     /* C++14 */
     {.feature = LanguageFeature::AggregatesWithDefaultMemberInitializers, .name = "aggregates_with_default_member_initializers", .since = StandardEdition::Cplusplus14, .until = StandardEdition::Never, .reference = "[diff.cpp11.dcl.dcl]/2: classes with default member initializers can be aggregates"},

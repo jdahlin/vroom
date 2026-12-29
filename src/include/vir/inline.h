@@ -17,7 +17,8 @@ namespace vir
 struct CallSite {
     const vir::Function *f = nullptr;
     uint32_t insn = 0;
-    /* the call is in a block that is seldom reached */
+    /* the call is in a block that is seldom reached: marked cold, or run on fewer than every fiftieth call
+       of f (block_frequencies), as an arm of a large switch is */
     bool cold = false;
 };
 
@@ -33,6 +34,9 @@ struct InlineHost {
     bool (*always)(void *context, uint32_t symbol);
     /* f's own */
     uint32_t symbol;
+    /* whether no call of symbol returns, by its body: every way through it
+       ends in a trap or another such call, or throws */
+    bool (*never_returns)(void *context, uint32_t symbol);
     /* a caller stops growing at this many instructions */
     uint32_t caller_max;
     /* ... and those it is to inline whatever its size */
@@ -40,6 +44,9 @@ struct InlineHost {
     /* calls inside an inlined copy are inlined too, to this depth */
     uint32_t rounds;
 };
+
+/* g has no `ret`: each way through it ends in a trap, a throw or a loop */
+bool never_returns(const vir::Function *g);
 
 /* the instructions of g that a copy is likely to leave: not its parameters,
    jumps, returns and the loads and stores of its own slots, which

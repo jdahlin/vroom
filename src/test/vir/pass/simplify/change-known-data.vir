@@ -1,0 +1,23 @@
+; FORMAT: diff
+-; PASSES: canon,simplify
+-; CHANGES: yes
+-; EQUIV: @f 0 5
+-; a table whose index inlining made known
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> int
++sig %s0 = (int, int) -> int
++
+-func @f %s {
++func @f %s0 {
+b0:
++  ret -2003195052:i64
+-  v0:ptr = data 0x11223344, 0x8899aabb
+-  v1:ptr = ptradd v0, 4
+-  v2:i64 = load.4s v1 align 4
+-  v3:ptr = ptradd v0, 6
+-  v4:i64 = load.1u v3
+-  v5:i64 = add v2, v4
+-  ret v5
+}
++; pass simplify @f: changed, 6 instructions

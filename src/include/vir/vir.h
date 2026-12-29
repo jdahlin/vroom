@@ -293,9 +293,22 @@ enum class Op : uint8_t {
         128, /* x86-64: a - b - c, c the i32 0 or 1 that a word before borrowed */
     Carry =
         129, /* x86-64: whether the add, sub, addc or subb a, right in front of it, carried or borrowed */
+    Data =
+        130, /* the address of constant 32-bit words that the instruction has itself: f->extra[a] is their number, and they follow */
     TargetFirst = 144, /* 144-255: target instructions introduced by lowering */
 };
 inline constexpr uint32_t op_count = 256;
+/* the words of a `data` */
+inline constexpr uint32_t DATA_WORDS_MAX = 512;
+/* byte `at` of them (little-endian), and that byte written; list: their count, then the words */
+constexpr uint8_t data_byte(const uint32_t *list, uint64_t at)
+{
+    return static_cast<uint8_t>(list[1 + at / 4] >> (at % 4 * 8));
+}
+constexpr void data_byte_set(uint32_t *list, uint64_t at, uint8_t byte)
+{
+    list[1 + at / 4] |= uint32_t{byte} << (at % 4 * 8); /* (it was 0) */
+}
 
 /* ---- 7.6.3: what an x87 instruction does (its c; a is an object's address) ---- */
 enum class X87Op : uint8_t {
@@ -385,6 +398,12 @@ enum {
     VirInsnFlagNarrowHalf = 2,
     /* param: a pointer that is not null (a reference); bits 4-7: the log2 of its alignment */
     VirInsnFlagNonnull = 0x100,
+    /* i2p: based on the exposed set, also when the integer is a pointer's address (SPEC-vir 6.7) */
+    VirInsnFlagExposed = 1,
+    /* aload, astore: atomic, and no order between it and other accesses is asked for; astore: what
+       was written before it is seen by who reads it, and no more (neither: sequentially consistent) */
+    VirInsnFlagRelaxed = 4,
+    VirInsnFlagRelease = 8,
     VirInsnFlagVol = 0x100, /* load store atomics: volatile */
     VirInsnFlagCopyVolatile =
         0x1000, /* memcpy: both sides volatile, whose bit 8 is an alignment's */
@@ -646,6 +665,8 @@ struct Function {
         scratch; /* per value: scratch for the running pass, undefined between passes */
     uint32_t
         valid; /* VIR_VALID_*: the analyses whose results in blk[] are current (vir_analyses_invalidate) */
+    bool
+        has_loops; /* an edge goes to its own block or an earlier one; valid after vir_cfg_build */
 
     /* the block_count elements at blocks */
     auto blocks_range() const
@@ -656,11 +677,16 @@ struct Function {
 
 /* ---- a switch's cases (SPEC 6: extra[c] = n, then per case lo, hi, block; an i64 selector's
    bounds are two words each, low first) ---- */
+/* (a lowering that looks through `p2i` has the pointer itself as the selector: the bounds are an i64's) */
+static inline bool switch_is_wide(vir::Type selector_type)
+{
+    return selector_type != vir::Type::I32;
+}
+
 static inline uint32_t switch_stride(vir::Type selector_type)
 {
-    if (selector_type == vir::Type::I64) {
+    if (switch_is_wide(selector_type))
         return 5;
-    }
     return 3;
 }
 
@@ -678,7 +704,7 @@ static inline vir::SwitchCase switch_case_get(const vir::Function *f,
                                               const vir::Insn *in, uint32_t k)
 {
     vir::SwitchCase r{};
-    bool wide = f->insns[in->a].type == vir::Type::I64;
+    const bool wide = vir::switch_is_wide(f->insns[in->a].type);
     const uint32_t *w =
         &f->extra[in->c + 1 + static_cast<size_t>(k) * (wide ? 5 : 3)];
 
@@ -719,7 +745,7 @@ static inline bool switch_is_dense(const vir::Function *f, const vir::Insn *in,
 
     if (n) {
         uint64_t mask = ~uint64_t{0};
-        if (f->insns[in->a].type != vir::Type::I64)
+        if (!vir::switch_is_wide(f->insns[in->a].type))
             mask = 0xffffffffu;
         lo = vir::switch_case_get(f, in, 0).lo;
         sp = vir::switch_case_get(f, in, n - 1).hi - lo;
@@ -771,7 +797,7 @@ static inline int32_t switch_table_case(const vir::Function *f,
 {
     uint32_t n = vir::switch_count(f, in);
     uint64_t mask = ~uint64_t{0};
-    if (f->insns[in->a].type != vir::Type::I64)
+    if (!vir::switch_is_wide(f->insns[in->a].type))
         mask = 0xffffffffu;
     while (*cursor < n) {
         uint32_t k = (first + *cursor) % n;
@@ -941,6 +967,7 @@ enum { /* text forms, 11.4 */
        VirFormTls,
        VirFormVshuffle,   /* `vshuffle v1, v2, n0, n1, ...` */
        VirFormVconst,     /* `vconst w0, w1, ...` */
+       VirFormData,       /* `data w0, w1, ...` */
        VirFormInvoke,     /* call's, then `-> bN unwind bM` */
        VirFormLandingpad, /* `landingpad [cleanup] [catch @T | catch 0]...` */
        VirFormSymbol,     /* `ehtypeid @T` */
@@ -1101,6 +1128,21 @@ static inline void analyses_invalidate(
         *f) /* blocks, edges or terminators changed: every analysis is stale */
 {
     f->valid = 0;
+}
+/* the block that holds value v, no constant, of a canonical function: the blocks are in the order of their values */
+static inline uint32_t block_holding(const vir::Function *f, uint32_t v)
+{
+    uint32_t low = 0, high = f->block_count;
+
+    while (high - low > 1) {
+        const uint32_t middle = low + (high - low) / 2;
+
+        if (f->blocks[middle].first <= v)
+            low = middle;
+        else
+            high = middle;
+    }
+    return low;
 }
 static inline bool block_dominates(const vir::Function *f, uint32_t a,
                                    uint32_t b) /* a dominates b (reflexive) */
