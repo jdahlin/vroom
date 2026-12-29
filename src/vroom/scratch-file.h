@@ -36,6 +36,11 @@ class ScratchFile
         handle = port::file_temporary("vroom", path.data(), path.size());
         return handle >= 0;
     }
+    bool is_open() const
+    {
+        return handle >= 0;
+    }
+    /* -1: it is not open */
     int descriptor() const
     {
         return handle;

@@ -289,6 +289,11 @@ struct Context {
     char messages
         [4096]; /* the errors so far, one per line group (clang goes on after one) */
     uint32_t message_length, error_count;
+    const common::MessageSink *sink;
+    uint32_t error_text; /* the last error's, in `messages` */
+    uint32_t error_line;
+    bool error_in_macro;  /* error_line counts from the start of its body */
+    bool error_is_untold; /* to the sink */
     int failed;
 };
 

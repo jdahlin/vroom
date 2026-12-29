@@ -70,6 +70,7 @@ static Workspace *workspace_take()
 
 static void workspace_give(Workspace *workspace)
 {
+    as::message_sink_set(workspace->assembler, nullptr);
     const port::Lock lock(workspace_mutex);
     workspace->next = workspaces_free;
     workspaces_free = workspace;
@@ -107,8 +108,10 @@ struct Compile {
     CompileTarget target;
     Storage storage;
 
-    ScratchFile messages, output, listing;
-    ScratchFiles scratch;
+    MessageCollector messages;
+    LastWords last_words;
+    ScratchFile assembly, listing; /* open when something goes there */
+    LayerOutputs layer_outputs = {.messages = &messages.sink()};
     port::MappedFile source_mapped;
     List<char> source_text; /* padded, when it is read here */
     SourceText source;
@@ -122,7 +125,7 @@ struct Compile {
     char *translated = nullptr;
     char *macros = nullptr;
 
-    /* the main output: these bytes, or what `output` has */
+    /* the main output: these bytes, or what `assembly` has */
     List<uint8_t> main;
     bool has_main = false;
     bool failed = false; /* by the front end's own word */
@@ -356,11 +359,10 @@ static void assemble(Compile &compile, SourceText text)
             text = {.text = compile.translated, .size = size};
     }
     const char *message = nullptr;
+    as::message_sink_set(assembler, compile.layer_outputs.messages);
     if (as::run(assembler, object, text.text, text.size,
                 source_name(job, storage), &message)) {
         compile.failed = true;
-        text_collect(storage.text_join({"error: ", message}),
-                     compile.result.diagnostics);
         return;
     }
     object_make(compile);
@@ -390,8 +392,8 @@ static void compile_code(Compile &compile)
     else if (makes_object)
         emit = 2;
     cc::Options options =
-        generator_options(job, compile.target, compile.setup, compile.scratch,
-                          emit, compile.storage);
+        generator_options(job, compile.target, compile.setup,
+                          compile.layer_outputs, emit, compile.storage);
     options.nthreads = static_cast<int>(compile.threads);
     if (compile.workspace) {
         options.as = compile.workspace->assembler;
@@ -404,13 +406,13 @@ static void compile_code(Compile &compile)
 
     if (compile.is_rust()) {
         const rust::CompileOptions rust =
-            rust_options(job, compile.target, compile.source, compile.scratch,
-                         compile.storage);
+            rust_options(job, compile.target, compile.source,
+                         compile.layer_outputs, compile.storage);
         compile.failed = rust::compile(rust, compile.unit, &options) != 0;
     } else if (compile.setup.options.cxx) {
         const CplusplusCompileOptions cxx =
-            cxx_options(job, compile.setup, compile.source, compile.scratch,
-                        compile.storage);
+            cxx_options(job, compile.setup, compile.source,
+                        compile.layer_outputs, compile.storage);
         compile.failed =
             cplusplus::compile_pipeline(&cxx, compile.unit, &options) != 0;
         pp::options_restore(compile.unit, &compile.setup.options);
@@ -467,9 +469,8 @@ static Ended guarded(void (*run)(Compile &), Compile &compile,
                      bool &shared_is_whole)
 {
     Stage stage = {.run = run, .compile = &compile};
-    const JobEnd end = job_guarded(stage_enter, &stage,
-                                   {.messages = compile.scratch.messages,
-                                    .name = compile.setup.options.main});
+    const JobEnd end = job_guarded(
+        stage_enter, &stage, compile.setup.options.main, compile.last_words);
     if (end.how == Ended::ByBug) {
         compile.workspace = nullptr; /* it may be in any state */
         if (end.held_lock)
@@ -549,23 +550,14 @@ static void rule_append(const Compile &compile, common::Buffer &text)
 
 /* ---- the end ---- */
 
-static std::string_view text_of(const List<uint8_t> &bytes)
-{
-    const void *text = bytes.data();
-    return {static_cast<const char *>(text), bytes.size()};
-}
-
-/* the messages of every layer; false: the scratch files cannot be read */
-static bool messages_collect(Compile &compile)
+/* the messages of every layer */
+static void messages_collect(Compile &compile)
 {
     if (compile.unit)
         records_collect(*pp::diagnostics(compile.unit),
                         compile.result.diagnostics);
-    List<uint8_t> text;
-    const bool is_read = compile.messages.read(text) &&
-                         compile.listing.read(compile.result.listing);
-    text_collect(text_of(text), compile.result.diagnostics);
-    return is_read;
+    compile.messages.give(compile.result.diagnostics);
+    compile.last_words.give(compile.result.diagnostics);
 }
 
 static Status outputs_write(Compile &compile)
@@ -631,7 +623,9 @@ static Status status_of(const Compile &compile, Ended ended)
 
 static Status unit_finish(Compile &compile, Ended ended, const StopFlag *stop)
 {
-    const bool is_read = messages_collect(compile);
+    messages_collect(compile);
+    const bool is_read = !compile.listing.is_open() ||
+                         compile.listing.read(compile.result.listing);
     Status status = status_of(compile, ended);
     if (status == Status::Ok && !is_read)
         status = refuse(compile.result.diagnostics, Status::SystemFailed,
@@ -644,7 +638,7 @@ static Status unit_finish(Compile &compile, Ended ended, const StopFlag *stop)
         return Status::Cancelled;
     if (status == Status::Ok && compile.job.action == CompileAction::Assembly &&
         !compile.has_main) {
-        compile.has_main = compile.output.read(compile.main);
+        compile.has_main = compile.assembly.read(compile.main);
         if (!compile.has_main)
             status = refuse(compile.result.diagnostics, Status::SystemFailed,
                             "scratch-file",
@@ -689,14 +683,13 @@ static Status stages_run(Compile &compile, const StopFlag *stop,
     }
     if (const Status status = source_read(compile); status != Status::Ok)
         return status;
-    if (!compile.messages.open() || !compile.output.open() ||
-        !compile.listing.open())
+    if ((job.action == CompileAction::Assembly && !compile.assembly.open()) ||
+        (job.inspection != InspectionOptions{} && !compile.listing.open()))
         return refuse(compile.result.diagnostics, Status::SystemFailed,
                       "scratch-file",
                       {"cannot make a scratch file: ", strerror(errno)});
-    compile.scratch = {.messages = compile.messages.descriptor(),
-                       .output = compile.output.descriptor(),
-                       .listing = compile.listing.descriptor()};
+    compile.layer_outputs.assembly = compile.assembly.descriptor();
+    compile.layer_outputs.listing = compile.listing.descriptor();
     if (job.action == CompileAction::Object && !compile.target.is_wasm())
         compile.workspace = workspace_take();
     if (only_assembles)
@@ -705,8 +698,8 @@ static Status stages_run(Compile &compile, const StopFlag *stop,
 
     if (const Status status = layers_read(compile); status != Status::Ok)
         return status;
-    preprocessor_setup(job, compile.target, compile.source, compile.scratch,
-                       compile.storage, compile.setup);
+    preprocessor_setup(job, compile.target, compile.source,
+                       compile.layer_outputs, compile.storage, compile.setup);
     Ended ended = guarded(unit_open, compile, shared_is_whole);
     if (compile.unit) {
         if (stop_requested(stop)) {

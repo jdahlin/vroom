@@ -9,6 +9,7 @@
 #include "frontend/cplusplus/prefix-fact.h"
 #include "frontend/cplusplus/c-front-end.h"
 
+#include "common/message.h"
 #include "diag/warning-choice.h"
 
 #include <optional>
@@ -77,7 +78,10 @@ struct CplusplusCompileOptions {
     const char *predefines;
     size_t predefines_length;
     const pp::Opts *search; /* the include search path (dirs, nquote, ...) */
-    int errfd;              /* where diagnostics go */
+    /* who takes the messages that are at no place in a source; NULL: they are
+       written to errfd */
+    const common::MessageSink *messages;
+    int errfd; /* what developers ask for beside co->outfd's, and the above */
     const cplusplus::FrontEndOptions *options; /* NULL: in `arguments` */
     /* the options as a command's words, in order:
        -W..., -w, -pedantic, -pedantic-errors, -fms-extensions,

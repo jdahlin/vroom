@@ -67,7 +67,7 @@ uint32_t Unit::add_source(const char *path, const char *text, size_t length)
     }
     /* (a Location is 32 bits) */
     if (length >= size_t{UINT32_MAX} - base) {
-        dprintf(errfd, "error: `%s` is too large\n", path);
+        say("`%s` is too large", path);
         errors++;
         text = "";
         length = 0;
@@ -218,8 +218,7 @@ Location Unit::outermost_call(Location at) const
     return at;
 }
 
-/* the source line of `place` with a caret below its column */
-static void show_line(int fd, const Place &place)
+static std::string_view source_line(const Place &place)
 {
     /* (the text may have NULs) */
     const char *line = place.source->text;
@@ -227,10 +226,19 @@ static void show_line(int fd, const Place &place)
     for (uint32_t n = 1; n < place.line; line++)
         if (*line == '\n')
             n++;
-    int length = 0;
+    size_t length = 0;
     while (line + length < end && line[length] != '\n')
         length++;
-    dprintf(fd, "%5u | %.*s\n      | ", place.line, length, line);
+    return {line, length};
+}
+
+/* the source line of `place` with a caret below its column */
+static void show_line(int fd, const Place &place)
+{
+    const std::string_view text = source_line(place);
+    const char *line = text.data();
+    dprintf(fd, "%5u | %.*s\n      | ", place.line,
+            static_cast<int>(text.size()), line);
     uint32_t column = 1;
     for (const char *c = line; column < place.column; c++) {
         if ((c[1] & 0xc0) != 0x80)
@@ -242,6 +250,46 @@ static void show_line(int fd, const Place &place)
             dprintf(fd, "%c", shown);
     }
     dprintf(fd, "^\n");
+}
+
+/* a message about `place` */
+static void tell(const Unit &unit, common::MessageLevel level,
+                 const Place &place, std::string_view text,
+                 std::string_view id = {})
+{
+    if (unit.messages) {
+        unit.messages->take(unit.messages->context,
+                            {.level = level,
+                             .id = id,
+                             .text = text,
+                             .path = place.source->path,
+                             .line = place.line,
+                             .column = place.column,
+                             .source_line = source_line(place)});
+        return;
+    }
+    const char *kind = "error";
+    if (level == common::MessageLevel::Note)
+        kind = "note";
+    else if (level == common::MessageLevel::Warning)
+        kind = "warning";
+    dprintf(unit.errfd, "%s:%u:%u: %s: %.*s\n", place.source->path, place.line,
+            place.column, kind, static_cast<int>(text.size()), text.data());
+    show_line(unit.errfd, place);
+}
+
+void Unit::say(const char *format, ...)
+{
+    va_list arguments;
+    va_start(arguments, format);
+    if (messages) {
+        common::message_give(*messages, {}, format, arguments);
+    } else {
+        std::array<char, 4096> text{};
+        vsnprintf(text.data(), text.size(), format, arguments);
+        dprintf(errfd, "error: %s\n", text.data());
+    }
+    va_end(arguments);
 }
 
 bool Unit::is_first(Location at, const char *code)
@@ -279,34 +327,27 @@ void Unit::report(Location at, const char *code, const char *format,
     vsnprintf(message.data(), message.size(), format, arguments);
     if (code && !is_first(at, code))
         return;
-    Place place = place_of(at);
-    dprintf(errfd, "%s:%u:%u: error: %s", place.source->path, place.line,
-            place.column, message.data());
-    if (code)
-        dprintf(errfd, " [%s]", code);
-    dprintf(errfd, "\n");
-    show_line(errfd, place);
+    std::array<char, 1100> whole{};
+    snprintf(whole.data(), whole.size(), code ? "%s [%s]" : "%s",
+             message.data(), code);
+    tell(*this, common::MessageLevel::Error, place_of(at), whole.data(),
+         code ? code : "");
     if (!at.expansion)
         return;
     const Expansion &from = expansions[at.expansion];
-    Place call = place_of(outermost_call(at));
-    dprintf(errfd, "%s:%u:%u: note: in a call of `%.*s!`", call.source->path,
-            call.line, call.column, length_of(from.macro->name),
-            text_of(from.macro->name));
-    if (from.call.expansion)
-        dprintf(errfd, " that this one led to");
-    dprintf(errfd, "\n");
-    show_line(errfd, call);
+    snprintf(whole.data(), whole.size(), "in a call of `%.*s!`%s",
+             length_of(from.macro->name), text_of(from.macro->name),
+             from.call.expansion ? " that this one led to" : "");
+    tell(*this, common::MessageLevel::Note, place_of(outermost_call(at)),
+         whole.data());
 }
 
 void Unit::warn(Location at, std::string_view message)
 {
     if (quiet)
         return;
-    const Place place = place_of(outermost_call(at));
-    dprintf(errfd, "%s:%u:%u: warning: %.*s\n", place.source->path, place.line,
-            place.column, static_cast<int>(message.size()), message.data());
-    show_line(errfd, place);
+    tell(*this, common::MessageLevel::Warning, place_of(outermost_call(at)),
+         message);
 }
 
 std::string_view Unit::string_of(const Token &t)

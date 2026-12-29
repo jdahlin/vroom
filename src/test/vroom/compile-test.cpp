@@ -488,6 +488,61 @@ vroom::CompileResult given_compile(vroom::Session &session, const char *line,
     return session.compile(prepared.job);
 }
 
+bool is_at(const vroom::Diagnostic &one, vroom::Severity severity,
+           uint32_t line, std::string_view text)
+{
+    return one.severity == severity && one.location.path == "given" &&
+           one.location.line == line && one.message == text;
+}
+
+/* what the layers without an engine say: as records too, one for each */
+void messages_of_every_layer()
+{
+    vroom::Session session(no_machine());
+    const vroom::CompileResult assembled =
+        given_compile(session,
+                      "clang --target=x86_64-linux-gnu -x assembler -c given "
+                      "-o -",
+                      "given",
+                      ".macro twice\n bogus\n.endm\n"
+                      "  absent r1\n.warning \"careful\"\n twice\n");
+    const auto errors = assembled.diagnostics.all();
+    check(assembled.status == vroom::Status::Failed && errors.size() == 3,
+          "each message of the assembler is one");
+    if (errors.size() == 3) {
+        check(is_at(errors[0], vroom::Severity::Error, 4,
+                    "invalid instruction mnemonic 'absent'") &&
+                  errors[0].source_line.contains("absent r1"),
+              "an error of the assembler has its place and its statement");
+        check(is_at(errors[1], vroom::Severity::Warning, 5, "careful"),
+              ".warning is a warning, in its place among the errors");
+        check(errors[2].notes.size() == 1 &&
+                  is_at(errors[2].notes[0], vroom::Severity::Note, 6,
+                        "while in macro instantiation"),
+              "an error in a macro says where that is called");
+    }
+    const vroom::CompileResult rust = given_compile(
+        session, "clang --target=x86_64-linux-gnu -x rust -c given -o -",
+        "given", "fn main() {\n    let x: u32 = \"a\";\n}\n");
+    const auto mismatch = rust.diagnostics.all();
+    check(rust.status == vroom::Status::Failed && mismatch.size() == 1 &&
+              mismatch[0].id == "E0308" && mismatch[0].location.line == 2 &&
+              mismatch[0].location.column == 18 &&
+              mismatch[0].source_line == "    let x: u32 = \"a\";",
+          "an error of Rust's front end has its code, place and line");
+
+    /* a layer that gives up */
+    file_make("walked.c", "int walked(int x) { return x + 1; }\n");
+    Prepared prepared(session, "clang -c walked.c -o made.o");
+    prepared.job.inspection.failing_function = "walked";
+    const vroom::CompileResult ended = session.compile(prepared.job);
+    const auto words = ended.diagnostics.all();
+    check(ended.status == vroom::Status::SystemFailed && words.size() == 1 &&
+              words[0].severity == vroom::Severity::Error &&
+              words[0].message == "out of memory",
+          "a layer that gives up is heard");
+}
+
 void groups_and_promotion()
 {
     vroom::Session session(no_machine());
@@ -827,6 +882,7 @@ int main(int count, char **arguments)
     port::path_make_directory(outputs);
     same_bytes();
     messages_are_records();
+    messages_of_every_layer();
     groups_and_promotion();
     given_sources();
     precompiled_headers();

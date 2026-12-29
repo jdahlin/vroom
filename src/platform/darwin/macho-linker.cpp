@@ -2233,11 +2233,15 @@ static MachoContext *macho_context_new(FILE *err, const LinkHost *host)
 {
     auto *ctx = static_cast<MachoContext *>(calloc(1, sizeof(MachoContext)));
     if (!ctx) {
-        fputs("vld: out of memory\n", err ? err : stderr);
+        if (host)
+            host->messages->take(host->messages->context,
+                                 {.text = "out of memory"});
+        else
+            fputs("vld: out of memory\n", err ? err : stderr);
         return nullptr;
     }
     ctx->diagnostics.reset(err, "vld", 20);
-    ctx->host = host;
+    ctx->host = ctx->diagnostics.host = host;
     ctx->text_section = ctx->stubs_section = ctx->got_section =
         ctx->unwind_section = MACHO_NONE;
     ctx->file_type = ld::MhExecute;
@@ -2354,10 +2358,10 @@ static const char *macho_text_keep(MachoContext *ctx, std::string_view text)
     return copy;
 }
 
-int macho_link(const LinkRequest &request, port::Dir dirfd, FILE *err,
+int macho_link(const LinkRequest &request, port::Dir dirfd,
                const LinkHost &host)
 {
-    MachoContext *ctx = macho_context_new(err, &host);
+    MachoContext *ctx = macho_context_new(nullptr, &host);
     if (!ctx)
         return 1;
     MachoAsked asked;

@@ -1,8 +1,10 @@
 /*
- * link-host.h: what a caller inside the process gives a link beside its words.
+ * link-host.h: what a caller inside the process gives a link beside its
+ * request.
  *
  * Purpose: vroom's library has objects in memory and wants to know which files
- * decided the result; a command line can say neither.
+ * decided the result, and takes messages as such; a command line can say none
+ * of it.
  * Boundary: a link without a host (vlink) works as if this were not here.
  * Threads: `seen` is called from any of the link's threads.
  */
@@ -15,6 +17,7 @@
 #include <string.h>
 
 #include "common/hash-table.h"
+#include "common/message.h"
 #include "port/fd.h"
 #include "port/file.h"
 
@@ -37,7 +40,21 @@ struct LinkHost {
     void (*seen)(void *context, const char *path, const uint8_t *bytes,
                  size_t size) = nullptr;
     int64_t time = 0; /* what an output that has a date says */
+    /* never null.  A message's first line says it, the others explain it
+       (">>> referenced by ...") */
+    const common::MessageSink *messages = nullptr;
 };
+
+/* a linker's message of `host`'s link; false: it has no host, so it is text */
+VFORMAT(3, 0)
+inline bool message_say(const LinkHost *host, common::MessageLevel level,
+                        const char *format, va_list arguments)
+{
+    if (host)
+        common::message_give(*host->messages, {.level = level}, format,
+                             arguments);
+    return host;
+}
 
 /* null: the caller has no such file */
 inline const GivenInput *input_given(const LinkHost *host, const char *path)

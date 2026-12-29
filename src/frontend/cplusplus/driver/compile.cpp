@@ -31,6 +31,31 @@ namespace cplusplus
 static bool compile_write(int fd, const OwnedBuffer &b);
 
 /* the implementation's choices for the target the driver compiles for */
+static void message_say(const CplusplusCompileOptions *o,
+                        common::MessageLevel level, const char *format, ...)
+    VFORMAT(3, 4);
+static void message_say(const CplusplusCompileOptions *o,
+                        common::MessageLevel level, const char *format, ...)
+{
+    va_list arguments;
+    va_start(arguments, format);
+    if (o->messages) {
+        common::message_give(*o->messages, {.level = level}, format, arguments);
+    } else {
+        std::array<char, 4096> text{};
+        vsnprintf(text.data(), text.size(), format, arguments);
+        dprintf(o->errfd, "vcc: %s: %s\n",
+                level == common::MessageLevel::Note ? "note" : "error",
+                text.data());
+    }
+    va_end(arguments);
+}
+
+static void error_say(const CplusplusCompileOptions *o, const char *text)
+{
+    message_say(o, common::MessageLevel::Error, "%s", text);
+}
+
 static ImplementationDefinedBehavior
 compile_behavior(const CplusplusCompileOptions *o, const cc::Options *co)
 {
@@ -617,7 +642,8 @@ static bool leading_part(const CplusplusCompileOptions *o, pp::Context *p,
         main.text_length = o->text_length;
     }
     if (!pp::main_enter(p, main)) {
-        dprintf(o->errfd, "vcc: error: cannot read %s\n", part.path);
+        message_say(o, common::MessageLevel::Error, "cannot read %s",
+                    part.path);
         return false;
     }
     tokens.resume();
@@ -681,12 +707,13 @@ analyse_translation_unit(const CplusplusCompileOptions *o, pp::Context *p,
     const bool notes = tokens.files.behavior.analysis_notes;
     if (diagnostics.fatal_count || (syntax_errors && (co->emit || claims))) {
         if (notes)
-            dprintf(o->errfd, "vcc: note: not analysed after syntax errors\n");
+            message_say(o, common::MessageLevel::Note,
+                        "not analysed after syntax errors");
         return 1;
     }
     if (syntax_errors && notes)
-        dprintf(o->errfd,
-                "vcc: note: analysed what parsed, after syntax errors\n");
+        message_say(o, common::MessageLevel::Note,
+                    "analysed what parsed, after syntax errors");
     /* (the parser's messages before the analysis's) */
     diag::fatal_returns_set(pp::diagnostics(p));
     reporter.messages(diagnostics);
@@ -862,29 +889,30 @@ bool language_word_read(const char *word, FrontEndOptions &options)
     return true;
 }
 
-/* the outputs named in `list`; false after an error on errfd, or the help */
-static bool outputs_read(int errfd, std::string_view list, DumpRequest &request)
+/* the outputs named in `list`; false after an error, or the help */
+static bool outputs_read(const CplusplusCompileOptions *o,
+                         std::string_view list, DumpRequest &request)
 {
     if (list == "help") {
         OwnedBuffer help;
         dump_help(help.get());
-        (void)!write(errfd, help.data(), help.size());
+        (void)!write(o->errfd, help.data(), help.size());
         return false;
     }
     std::string_view bad;
     if (dump_request_parse(list, request, bad))
         return true;
-    dprintf(errfd,
-            "vcc: error: unknown output '%.*s' in -fcxx-dump=%.*s "
-            "(-fcxx-dump=help lists them)\n",
-            static_cast<int>(bad.size()), bad.data(),
-            static_cast<int>(list.size()), list.data());
+    message_say(o, common::MessageLevel::Error,
+                "unknown output '%.*s' in -fcxx-dump=%.*s "
+                "(-fcxx-dump=help lists them)",
+                static_cast<int>(bad.size()), bad.data(),
+                static_cast<int>(list.size()), list.data());
     return false;
 }
 
 /* a command's words in `options` and `warnings`, which the options then name;
    the outputs, which several words can add to, in `request`.  False after an
-   error on errfd */
+   error */
 static bool words_read(const CplusplusCompileOptions *o,
                        FrontEndOptions &options,
                        OwnedArray<diag::WarningChoice> &warnings,
@@ -900,7 +928,7 @@ static bool words_read(const CplusplusCompileOptions *o,
         if (text.starts_with("--pedantic"))
             text.remove_prefix(1);
         if (text.starts_with(outputs)) {
-            if (!outputs_read(o->errfd, word + outputs.size(), request))
+            if (!outputs_read(o, word + outputs.size(), request))
                 return false;
         } else if (text == "-fcxx-phase4-diagnostics-only") {
             options.only_lexical_diagnostics = true;
@@ -914,7 +942,8 @@ static bool words_read(const CplusplusCompileOptions *o,
             options.speculation_limit =
                 static_cast<uint32_t>(decimal_at(word + speculation.size()));
         } else if (text.starts_with("-fcxx-")) {
-            dprintf(o->errfd, "vcc: error: unknown argument: '%s'\n", word);
+            message_say(o, common::MessageLevel::Error,
+                        "unknown argument: '%s'", word);
             return false;
         } else if (text == "-w") {
             options.warnings_off = true;
@@ -969,8 +998,7 @@ static void language_apply(const FrontEndOptions &options,
 }
 
 /* the front end's own options (compile.h), given or as words: what they change
-   in behavior and settings, the outputs they ask for; false after an error on
-   errfd.  `warnings` holds what was read of the words */
+   in behavior and settings, the outputs they ask for; false after an error.  `warnings` holds what was read of the words */
 static bool options_apply(const CplusplusCompileOptions *o,
                           OwnedArray<diag::WarningChoice> &warnings,
                           ImplementationDefinedBehavior &behavior,
@@ -981,7 +1009,7 @@ static bool options_apply(const CplusplusCompileOptions *o,
         options = *o->options;
     else if (!words_read(o, options, warnings, r))
         return false;
-    if (!options.outputs.empty() && !outputs_read(o->errfd, options.outputs, r))
+    if (!options.outputs.empty() && !outputs_read(o, options.outputs, r))
         return false;
     language_apply(options, behavior);
     r.phase4_diagnostics_only = options.only_lexical_diagnostics;
@@ -1000,14 +1028,13 @@ static bool options_apply(const CplusplusCompileOptions *o,
         one.outputs = r.outputs & (1u << i);
         if (one.outputs && one.phase() != phase &&
             one.phase() != DumpPhase::None) {
-            dprintf(o->errfd, "vcc: error: -fcxx-dump= asks for outputs of "
-                              "different phases\n");
+            error_say(o, "-fcxx-dump= asks for outputs of different phases");
             return false;
         }
     }
     if (r.has(DumpOutput::ParserTokens) &&
         r.outputs != (1u << static_cast<uint32_t>(DumpOutput::ParserTokens))) {
-        dprintf(o->errfd, "vcc: error: -fcxx-dump=parser-tokens goes alone\n");
+        error_say(o, "-fcxx-dump=parser-tokens goes alone");
         return false;
     }
     return true;
@@ -1061,15 +1088,14 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
     if (co->target != pp::PpLinuxAarch64 && co->target != pp::PpDarwin &&
         co->target != pp::PpLinuxX8664 && co->target != pp::PpWin64 &&
         co->target != pp::PpWasm32 && co->target != pp::PpWasm64) {
-        dprintf(o->errfd, "vcc: error: C++ is not compiled for this target "
-                          "yet\n");
+        error_say(o, "C++ is not compiled for this target yet");
         return 1;
     }
     /* analysed, not lowered: MinGW's names are Itanium's on Windows' calling
        convention, which the lowering does not have together */
     if (co->emit && co->target == pp::PpWin64 && !co->microsoft_abi) {
-        dprintf(o->errfd, "vcc: error: C++ code is not generated for this "
-                          "target yet (-fsyntax-only analyses it)\n");
+        error_say(o, "C++ code is not generated for this target yet "
+                     "(-fsyntax-only analyses it)");
         return 1;
     }
     OwnedObject<DiagnosticOptions> settings_object;

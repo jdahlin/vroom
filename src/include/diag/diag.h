@@ -24,30 +24,30 @@ namespace diag
 
 /* what the command line says of the diagnostics */
 struct Options {
-    const char *main; /* the source file, as given */
+    const char *main{}; /* the source file, as given */
     const char
-        *cwd;  /* relative paths are relative to this (NULL: process cwd) */
-    int errfd; /* diagnostics (0: stderr) */
-    int cxx;   /* C++ (its standard's year); 0: C */
-    int c23;   /* -std=c23/gnu23 */
-    int diag_color; /* diagnostics: 1 colors, -1 none, 0 when errfd is a terminal */
-    int diag_nocaret; /* -fno-caret-diagnostics: no source lines */
-    int diag_show_id; /* -fdiagnostics-show-id: " [id]" after the flag */
-    int diag_format; /* -fdiagnostics-format=: FormatText, FormatJson (a record per line), FormatSarif */
-    int diag_style; /* -fdiagnostics-style=: StyleVcc (default), StyleClang, StyleNarrated */
-    int diag_unicode; /* -fdiagnostics-text-art-charset=unicode: box-drawing gutter and connectors */
-    int diag_parseable; /* -fdiagnostics-parseable-fixits: clang's fix-it:"file":{l:c-l:c}:"text" lines */
-    int diag_patch; /* -fdiagnostics-generate-patch: the fix-its as a unified diff (GCC's) */
-    int fix_apply; /* --fix: machine-applicable fix-its written to the files */
+        *cwd{};  /* relative paths are relative to this (NULL: process cwd) */
+    int errfd{}; /* diagnostics (0: stderr) */
+    int cxx{};   /* C++ (its standard's year); 0: C */
+    int c23{};   /* -std=c23/gnu23 */
+    int diag_color{}; /* diagnostics: 1 colors, -1 none, 0 when errfd is a terminal */
+    int diag_nocaret{}; /* -fno-caret-diagnostics: no source lines */
+    int diag_show_id{}; /* -fdiagnostics-show-id: " [id]" after the flag */
+    int diag_format{}; /* -fdiagnostics-format=: FormatText, FormatJson (a record per line), FormatSarif */
+    int diag_style{}; /* -fdiagnostics-style=: StyleVcc (default), StyleClang, StyleNarrated */
+    int diag_unicode{}; /* -fdiagnostics-text-art-charset=unicode: box-drawing gutter and connectors */
+    int diag_parseable{}; /* -fdiagnostics-parseable-fixits: clang's fix-it:"file":{l:c-l:c}:"text" lines */
+    int diag_patch{}; /* -fdiagnostics-generate-patch: the fix-its as a unified diff (GCC's) */
+    int fix_apply{}; /* --fix: machine-applicable fix-its written to the files */
     const char *
-        sarif_file; /* -fdiagnostics-add-output=sarif:file=F: SARIF there too */
+        sarif_file{}; /* -fdiagnostics-add-output=sarif:file=F: SARIF there too */
     const char *
-        html_file; /* -fdiagnostics-add-output=html:file=F: a page of the records */
-    char *const *argv; /* the command line (SARIF's invocation) */
-    int argc;
+        html_file{}; /* -fdiagnostics-add-output=html:file=F: a page of the records */
+    char *const *argv{}; /* the command line (SARIF's invocation) */
+    int argc{};
     common::VspanRange<const WarningChoice> warnings; /* in order */
-    bool warnings_off;                                /* -w */
-    int fatal_continue; /* -E text: a fatal error (file not found) does not end the TU, as clang */
+    bool warnings_off{};                              /* -w */
+    int fatal_continue{}; /* -E text: a fatal error (file not found) does not end the TU, as clang */
 };
 
 /* ---------------- where locations point ---------------- */

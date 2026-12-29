@@ -24,6 +24,8 @@ struct TokenInspection {
     bool compared_uncached = false;
     bool hashed = false;
     bool counted = false;
+
+    bool operator==(const TokenInspection &) const = default;
 };
 
 /* the C++ front end */
@@ -34,6 +36,8 @@ struct CxxInspection {
     bool statistics = false;
     bool notes = false;
     std::optional<uint32_t> speculation_limit; /* the parser's tries */
+
+    bool operator==(const CxxInspection &) const = default;
 };
 
 /* which pairs of compares become one conditional compare */
@@ -59,6 +63,8 @@ struct VirInspection {
     uint16_t probes = 0; /* a nop after each allocator edit of these kinds */
     bool edits_mapped = false;
     std::string_view mapped_function; /* empty: every one */
+
+    bool operator==(const VirInspection &) const = default;
 };
 
 struct InspectionOptions {
@@ -68,6 +74,8 @@ struct InspectionOptions {
     bool style_checked = false;        /* the names and style of the source */
     bool layouts_listed = false;       /* checks of each record's layout */
     std::string_view failing_function; /* its walk runs out of memory */
+
+    bool operator==(const InspectionOptions &) const = default;
 };
 
 } // namespace vroom

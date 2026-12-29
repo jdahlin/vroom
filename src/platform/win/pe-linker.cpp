@@ -110,18 +110,32 @@ static char *pe_format(const char *fmt, ...)
 
 /* ---------------- diagnostics ---------------- */
 
+static VFORMAT(2, 0) void pe_say(common::MessageLevel level, const char *fmt,
+                                 va_list ap)
+{
+    if (message_say(pe_host, level, fmt, ap))
+        return;
+    fprintf(pe_err_stream, "%s: %s: ", pe_prog,
+            level == common::MessageLevel::Error ? "error" : "warning");
+    vfprintf(pe_err_stream, fmt, ap);
+    fputc('\n', pe_err_stream);
+}
+
 static void pe_error(const char *fmt, ...) VFORMAT(1, 2);
 static void pe_error(const char *fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);
     if (pe_error_count++ < 20) {
-        fprintf(pe_err_stream, "%s: error: ", pe_prog);
-        vfprintf(pe_err_stream, fmt, ap);
-        fputc('\n', pe_err_stream);
-    } else if (pe_error_count == 21)
-        fprintf(pe_err_stream,
-                "%s: error: too many errors emitted, stopping now\n", pe_prog);
+        pe_say(common::MessageLevel::Error, fmt, ap);
+    } else if (pe_error_count == 21) {
+        static constexpr const char *text =
+            "too many errors emitted, stopping now";
+        if (pe_host)
+            pe_host->messages->take(pe_host->messages->context, {.text = text});
+        else
+            fprintf(pe_err_stream, "%s: error: %s\n", pe_prog, text);
+    }
     va_end(ap);
 }
 
@@ -130,13 +144,11 @@ static void pe_warn(const char *fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);
-    if (cfg.fatal_warnings) {
-        fprintf(pe_err_stream, "%s: error: ", pe_prog);
+    if (cfg.fatal_warnings)
         pe_error_count++;
-    } else
-        fprintf(pe_err_stream, "%s: warning: ", pe_prog);
-    vfprintf(pe_err_stream, fmt, ap);
-    fputc('\n', pe_err_stream);
+    pe_say(cfg.fatal_warnings ? common::MessageLevel::Error
+                              : common::MessageLevel::Warning,
+           fmt, ap);
     pe_warning_count++;
     va_end(ap);
 }
@@ -274,10 +286,9 @@ int pe_link(int argc, char **argv, port::Dir dirfd, FILE *err)
     return pe_passes_run();
 }
 
-int pe_link(const LinkRequest &request, port::Dir dirfd, FILE *err,
-            const LinkHost &host)
+int pe_link(const LinkRequest &request, port::Dir dirfd, const LinkHost &host)
 {
-    const PeLinkScope scope(dirfd, err, &host);
+    const PeLinkScope scope(dirfd, nullptr, &host);
     pe_request_apply(request);
     return pe_passes_run();
 }

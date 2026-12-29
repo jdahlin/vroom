@@ -23,7 +23,11 @@ static void report(Link *l, const char *kind, const char *format, va_list ap)
 {
     /* lld's: a message of several lines stands apart from its neighbours */
     bool multiline = strchr(format, '\n') != nullptr;
-    if (l->fatal)
+    if (l->fatal ||
+        message_say(l->host,
+                    strcmp(kind, "warning") ? common::MessageLevel::Error
+                                            : common::MessageLevel::Warning,
+                    format, ap))
         return;
     if (l->reported && (multiline || l->last_multiline))
         fputc('\n', l->err);
@@ -37,11 +41,15 @@ static void report(Link *l, const char *kind, const char *format, va_list ap)
 static void error_count(Link *l)
 {
     l->errors++;
-    if (l->errors == error_limit)
-        fprintf(l->err,
-                "%s: error: too many errors emitted, stopping now (use "
-                "--error-limit=0 to see all errors)\n",
-                l->program);
+    if (l->errors != error_limit)
+        return;
+    static constexpr const char *text = "too many errors emitted, stopping now "
+                                        "(use --error-limit=0 to see all "
+                                        "errors)";
+    if (l->host)
+        l->host->messages->take(l->host->messages->context, {.text = text});
+    else
+        fprintf(l->err, "%s: error: %s\n", l->program, text);
 }
 
 void error(Link *l, const char *format, ...)
@@ -1174,10 +1182,9 @@ void request_inputs(Link *l, const LinkRequest &request,
     }
 }
 
-int link_run(const LinkRequest &request, port::Dir dirfd, FILE *err,
-             const LinkHost &host)
+int link_run(const LinkRequest &request, port::Dir dirfd, const LinkHost &host)
 {
-    Link *l = link_new(dirfd, err, &host);
+    Link *l = link_new(dirfd, nullptr, &host);
     if (!l)
         return 1;
     Options *o = &l->options;
@@ -1222,10 +1229,9 @@ int wasm_link(int argc, char **argv, port::Dir dirfd, FILE *err)
     return wasmlink::link_run(argc, argv, dirfd, err);
 }
 
-int wasm_link(const LinkRequest &request, port::Dir dirfd, FILE *err,
-              const LinkHost &host)
+int wasm_link(const LinkRequest &request, port::Dir dirfd, const LinkHost &host)
 {
-    return wasmlink::link_run(request, dirfd, err, host);
+    return wasmlink::link_run(request, dirfd, host);
 }
 
 static bool names_wasm_ld(const char *program)

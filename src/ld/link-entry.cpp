@@ -31,13 +31,18 @@ static int elf_link(const ElfLink &asked, port::Dir dirfd, FILE *err, FILE *out,
     if (ctx && out)
         ctx->out = out;
     if (ctx) {
+        ctx->diagnostics.host = host;
         if (asked.request)
             rc = ld::link_run(ctx, *asked.request);
         else
             rc = ld::link_run(ctx, asked.argc, asked.argv);
         ld::context_destroy(ctx);
     } else {
-        fprintf(error_stream, "vld: error: out of memory\n");
+        if (host)
+            host->messages->take(host->messages->context,
+                                 {.text = "out of memory"});
+        else
+            fprintf(error_stream, "vld: error: out of memory\n");
         rc = 1;
     }
     ld::regions_free();
@@ -46,17 +51,17 @@ static int elf_link(const ElfLink &asked, port::Dir dirfd, FILE *err, FILE *out,
     return rc;
 }
 
-int link(const LinkRequest &request, port::Dir dirfd, FILE *err, FILE *out,
+int link(const LinkRequest &request, port::Dir dirfd, FILE *out,
          const LinkHost &host)
 {
     const LinkFormat &format = request.options.format;
     if (std::holds_alternative<MachLinkOptions>(format))
-        return ld::macho_link(request, dirfd, err, host);
+        return ld::macho_link(request, dirfd, host);
     if (std::holds_alternative<PeLinkOptions>(format))
-        return ld::pe_link(request, dirfd, err, host);
+        return ld::pe_link(request, dirfd, host);
     if (std::holds_alternative<WasmLinkOptions>(format))
-        return ld::wasm_link(request, dirfd, err, host);
-    return ld::elf_link({.request = &request}, dirfd, err, out, &host);
+        return ld::wasm_link(request, dirfd, host);
+    return ld::elf_link({.request = &request}, dirfd, nullptr, out, &host);
 }
 
 int ld_main(int argc, char **argv, port::Dir dirfd, FILE *err, FILE *out)

@@ -166,7 +166,7 @@ static void marks_put(List<char> &line, uint32_t begin, uint32_t end, char with)
 void Printer::source(const Diagnostic &diagnostic)
 {
     const SourceLocation &at = diagnostic.location;
-    if (diagnostic.source_line.empty() || !at.line || !at.column)
+    if (diagnostic.source_line.empty() || !at.line)
         return;
     List<uint32_t> columns;
     columns_find(diagnostic.source_line, columns);
@@ -187,7 +187,8 @@ void Printer::source(const Diagnostic &diagnostic)
             marks_put(marks, begin, end, '~');
     }
     const uint32_t caret = column_of(columns, at.column);
-    marks_put(marks, caret, caret + 1, '^');
+    if (at.column)
+        marks_put(marks, caret, caret + 1, '^');
     for (const vroom::DiagnosticFix &fix : diagnostic.fixes) {
         if (fix.range.begin.path != at.path ||
             fix.range.begin.line != at.line || fix.replacement.contains('\n') ||
@@ -213,6 +214,8 @@ void Printer::source(const Diagnostic &diagnostic)
             add({{&diagnostic.source_line[i], 1}});
     }
     add({"\n"});
+    if (marks.empty())
+        return;
     fill(width, " ");
     add({" | "});
     color(color_mark);

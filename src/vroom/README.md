@@ -76,15 +76,19 @@ are used.  `vroom-scheduler-test --measure N` says what N kept commands cost.
 | `compile-target` | the target's processor and features, looked up once |
 | `predefined-macros` | clang's macros for the job's choices |
 | `compile-options`, `generator-options` | the job in the options of the preprocessor, front ends and code generator; all typed, none is written as a word (C++: `cplusplus::FrontEndOptions`; warnings: `diag::WarningChoice`, which everyone shares) |
-| `diagnostic-collect` | the engine's records and the layers' loose lines as `Diagnostics` |
+| `diagnostic-collect` | the engine's records, and what the other layers give to a `common::MessageSink`, as `Diagnostics` |
 | `depfile` | make's rule |
 | `output-files` | all files of a job, or none |
-| `job-boundary` | where a layer that gives up lands; the link's too |
-| `scratch-file` | a file in memory for a layer that can only write to one |
+| `job-boundary` | where a layer that gives up lands, and its last words; the link's too |
+| `scratch-file` | a file for a layer that can only write to one |
 
 - The layers give up by a jump, which runs no destructor.  `job_guarded()` is the one place it lands;
   what a stage must give back is in `Compile`, outside of it.
-- A layer that can only write to a file descriptor gets a scratch file in memory, read back at the end.
+- No message is read back from text.  A layer without a diagnostic engine (the assembler, Rust's front
+  end, the linkers) gives each to a sink (`common/message.h`); what it says when it gives up is kept
+  without taking memory.
+- Assembly, and what developers ask to see (`inspection.h`), still come by a scratch file.  An ordinary
+  compile or link opens none.
 - A failure is `Failed` when the program is wrong, `SystemFailed` for a limit, no memory or a file
   that cannot be read or written, `InternalError` for a bug of ours.  The session ends only if that
   bug was met with a lock held.

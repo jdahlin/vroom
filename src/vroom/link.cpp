@@ -127,7 +127,9 @@ struct Link {
     const LinkJob &job;
     ld::LinkRequest request;
     port::Dir directory = port::CURRENT_DIR;
-    ScratchStream messages, listing;
+    MessageCollector messages{"linker"};
+    LastWords last_words;
+    ScratchStream listing; /* open when something goes there */
     ld::LinkHost host;
     int status = 1;
 
@@ -306,9 +308,8 @@ static void request_make(const LinkJob &job,
 static void linker_enter(void *context)
 {
     auto *link = static_cast<Link *>(context);
-    link->status =
-        ld::link(link->request, link->directory, link->messages.stream,
-                 link->listing.stream, link->host);
+    link->status = ld::link(link->request, link->directory,
+                            link->listing.stream, link->host);
 }
 
 /* whether a file that the job names could not be found: no wrong program */
@@ -349,24 +350,22 @@ static Status stages_run(Link &link,
                            "': ", strerror(errno)});
         link.directory = place.dir();
     }
-    if (!link.messages.open() || !link.listing.open())
+    if (link.job.options.garbage_listed && !link.listing.open())
         return refuse(result.diagnostics, Status::SystemFailed, "linker",
                       {"cannot make a scratch file: ", strerror(errno)});
     Recorder recorder(result.dependencies);
     link.host.context = &recorder;
     link.host.seen = Recorder::seen;
     link.host.time = link.job.time;
+    link.host.messages = &link.messages.sink();
 
-    const JobEnd end = job_guarded(
-        linker_enter, &link,
-        {.messages = link.messages.file.descriptor(), .name = "the link"});
+    const JobEnd end =
+        job_guarded(linker_enter, &link, "the link", link.last_words);
     recorder.sort();
-    List<uint8_t> text;
+    link.messages.give(result.diagnostics);
+    link.last_words.give(result.diagnostics);
     const bool is_read =
-        link.messages.read(text) && link.listing.read(result.listing);
-    const void *messages = text.data();
-    linker_text_collect({static_cast<const char *>(messages), text.size()},
-                        result.diagnostics);
+        !link.job.options.garbage_listed || link.listing.read(result.listing);
     if (end.how != Ended::ByReturn) {
         /* (a linker's state is guarded by its lock) */
         if (end.held_lock || end.how == Ended::ByBug)

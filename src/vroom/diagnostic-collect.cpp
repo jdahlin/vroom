@@ -174,186 +174,71 @@ void records_collect(const diag::Engine &engine, Diagnostics &diagnostics)
             {.severity = Severity::Note, .message = engine.closing_note});
 }
 
-/* ---- text ---- */
+/* ---- messages ---- */
 
-struct LineStart {
-    std::string_view word;
-    Severity severity = Severity::Error;
-    std::string_view id;
-};
-static constexpr auto line_starts = std::to_array<LineStart>({
-    {.word = "fatal error: ", .severity = Severity::Fatal},
-    {.word = "internal error: ",
-     .severity = Severity::Fatal,
-     .id = "vroom-internal-error"},
-    {.word = "error: ", .severity = Severity::Error},
-    {.word = "warning: ", .severity = Severity::Warning},
-    {.word = "note: ", .severity = Severity::Note},
-});
-
-/* the severity that `line` begins with, taken off it; null: with none */
-static const LineStart *start_take(std::string_view &line)
+Severity severity_of(common::MessageLevel level)
 {
-    for (const LineStart &start : line_starts)
-        if (line.starts_with(start.word)) {
-            line.remove_prefix(start.word.size());
-            return &start;
-        }
-    return nullptr;
-}
-
-/* a ":NUMBER" at the end of `text`, taken off it; 0: there is none */
-static uint32_t number_take(std::string_view &text)
-{
-    const size_t colon = text.rfind(':');
-    if (colon == text.npos || colon + 1 == text.size())
-        return 0;
-    uint32_t value = 0;
-    for (size_t i = colon + 1; i < text.size(); i++) {
-        if (text[i] < '0' || text[i] > '9')
-            return 0;
-        value = value * 10 + static_cast<uint32_t>(text[i] - '0');
+    switch (level) {
+    case common::MessageLevel::Note:
+        return Severity::Note;
+    case common::MessageLevel::Remark:
+        return Severity::Remark;
+    case common::MessageLevel::Warning:
+        return Severity::Warning;
+    case common::MessageLevel::Error:
+        break;
+    case common::MessageLevel::Fatal:
+        return Severity::Fatal;
     }
-    text.remove_suffix(text.size() - colon);
-    return value;
+    return Severity::Error;
 }
 
-/* "FILE:LINE:COLUMN: error: ..." */
-static bool located_read(std::string_view line, Diagnostic &found)
+/* the first line of `text`, which begins behind it then */
+static std::string_view line_take(std::string_view &text)
 {
-    for (const LineStart &start : line_starts) {
-        const size_t at = line.find(start.word);
-        if (at == line.npos || at < 2 || line[at - 1] != ' ' ||
-            line[at - 2] != ':')
-            continue;
-        std::string_view place = line;
-        place.remove_suffix(line.size() - (at - 2));
-        const uint32_t column = number_take(place);
-        const uint32_t number = number_take(place);
-        if (!column || !number || place.empty())
-            continue;
-        line.remove_prefix(at + start.word.size());
-        found = {.severity = start.severity,
-                 .message = line,
-                 .location = {.path = place, .line = number, .column = column}};
-        return true;
+    std::string_view line = text;
+    const size_t end = text.find('\n');
+    if (end != text.npos)
+        line.remove_suffix(text.size() - end);
+    text.remove_prefix(end == text.npos ? text.size() : end + 1);
+    return line;
+}
+
+void MessageCollector::take(void *context, const common::Message &message)
+{
+    static constexpr std::string_view mark = ">>> "; /* a linker's */
+    auto &all = *static_cast<MessageCollector *>(context);
+    const port::Lock lock(all.mutex);
+    Storage &storage = all.storage;
+    std::string_view rest = message.text;
+    all.heard.push_back(
+        {.severity = severity_of(message.level),
+         .id = message.id.empty() ? all.id : storage.text_copy(message.id),
+         .message = storage.text_copy(line_take(rest)),
+         .location = {.path = storage.text_copy(message.path),
+                      .line = message.line,
+                      .column = message.column},
+         .source_line = storage.text_copy(message.source_line)});
+    while (!rest.empty()) {
+        std::string_view line = line_take(rest);
+        if (line.starts_with(mark))
+            line.remove_prefix(mark.size());
+        if (!line.empty())
+            all.heard.push_back({.severity = Severity::Note,
+                                 .message = storage.text_copy(line)});
     }
-    return false;
 }
 
-/* blanks and marks alone, as under a source line */
-static bool is_underline(std::string_view line)
+void MessageCollector::give(Diagnostics &diagnostics) const
 {
-    return line.contains('^') && line.find_first_not_of(" \t^~") == line.npos;
-}
-
-static Diagnostic line_read(std::string_view line)
-{
-    Diagnostic found;
-    if (located_read(line, found))
-        return found;
-    std::string_view rest = line;
-    for (const std::string_view program : {"vcc: ", "v++: ", "clang: "})
-        if (rest.starts_with(program))
-            rest.remove_prefix(program.size());
-    if (const LineStart *start = start_take(rest))
-        return {.severity = start->severity, .id = start->id, .message = rest};
-    return {.severity = Severity::Remark, .message = line};
-}
-
-void text_collect(std::string_view text, Diagnostics &diagnostics)
-{
-    std::optional<Diagnostic> last; /* waits for its source line and notes */
-    List<Diagnostic> notes;
-    while (!text.empty()) {
-        std::string_view line = text;
-        const size_t end = text.find('\n');
-        if (end != text.npos)
-            line.remove_suffix(text.size() - end);
-        text.remove_prefix(end == text.npos ? text.size() : end + 1);
-        if (line.empty())
-            continue;
-
-        const Diagnostic next = line_read(line);
-        if (last && next.severity == Severity::Remark) {
-            Diagnostic &above = notes.empty() ? *last : notes.back();
-            if (is_underline(line))
-                continue;
-            if (above.location.line && above.source_line.empty()) {
-                above.source_line = line;
-                continue;
-            }
-        }
-        if (last && next.severity == Severity::Note) {
-            notes.push_back(next);
-            continue;
-        }
-        if (last) {
-            last->notes = notes;
-            diagnostics.add(*last);
-        }
-        last = next;
-        notes.clear();
+    for (uint32_t i = 0; i < heard.size();) {
+        Diagnostic whole = heard[i++];
+        const uint32_t first = i;
+        while (i < heard.size() && heard[i].severity == Severity::Note)
+            i++;
+        whole.notes = {heard.data() + first, heard.data() + i};
+        diagnostics.add(whole);
     }
-    if (!last)
-        return;
-    last->notes = notes;
-    diagnostics.add(*last);
-}
-
-/* a linker's line, or null when it goes on with the message before */
-static const LineStart *linker_start_take(std::string_view &line)
-{
-    /* (their names for themselves) */
-    for (const std::string_view program :
-         {"vld: ", "vlink: ", "link: ", "wasm-ld: "}) {
-        if (!line.starts_with(program))
-            continue;
-        std::string_view rest = line;
-        rest.remove_prefix(program.size());
-        const LineStart *start = start_take(rest);
-        if (start)
-            line = rest;
-        return start;
-    }
-    return start_take(line);
-}
-
-void linker_text_collect(std::string_view text, Diagnostics &diagnostics)
-{
-    static constexpr std::string_view mark = ">>> ";
-    Diagnostic last;
-    bool has_last = false;
-    List<Diagnostic> notes;
-    while (!text.empty()) {
-        std::string_view line = text;
-        const size_t end = text.find('\n');
-        if (end != text.npos)
-            line.remove_suffix(text.size() - end);
-        text.remove_prefix(end == text.npos ? text.size() : end + 1);
-        if (line.empty())
-            continue;
-        const LineStart *start = linker_start_take(line);
-        if (!start && has_last) {
-            if (line.starts_with(mark))
-                line.remove_prefix(mark.size());
-            notes.push_back({.severity = Severity::Note, .message = line});
-            continue;
-        }
-        if (has_last) {
-            last.notes = notes;
-            diagnostics.add(last);
-        }
-        last = {.severity = start ? start->severity : Severity::Remark,
-                .id = "linker",
-                .message = line};
-        has_last = true;
-        notes.clear();
-    }
-    if (!has_last)
-        return;
-    last.notes = notes;
-    diagnostics.add(last);
 }
 
 } // namespace vroom

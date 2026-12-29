@@ -312,7 +312,7 @@ static int line_markers(const CompileJob &job)
 }
 
 void preprocessor_setup(const CompileJob &job, const CompileTarget &target,
-                        const SourceText &source, const ScratchFiles &scratch,
+                        const SourceText &source, const LayerOutputs &outputs,
                         Storage &storage, PreprocessorSetup &setup)
 {
     const PreprocessorOptions &asked = job.preprocessor;
@@ -321,7 +321,7 @@ void preprocessor_setup(const CompileJob &job, const CompileTarget &target,
     options.main_src = source.text;
     options.main_len = source.size;
     options.cwd = storage.text_copy(job.place.directory).data();
-    options.errfd = scratch.messages;
+    options.errfd = -1; /* (the records are read, not written) */
     options.diag_color = -1;
     options.diag_format = diag::FormatRecords;
     options.error_limit = limit_of(job.diagnostics.error_limit);
@@ -375,7 +375,7 @@ void preprocessor_setup(const CompileJob &job, const CompileTarget &target,
 CplusplusCompileOptions cxx_options(const CompileJob &job,
                                     const PreprocessorSetup &setup,
                                     const SourceText &source,
-                                    const ScratchFiles &scratch,
+                                    const LayerOutputs &outputs,
                                     Storage &storage)
 {
     const auto *cxx = std::get_if<CxxOptions>(&job.source.language);
@@ -389,7 +389,8 @@ CplusplusCompileOptions cxx_options(const CompileJob &job,
     options.predefines = setup.macros.p;
     options.predefines_length = setup.macros_size;
     options.search = &setup.options;
-    options.errfd = scratch.messages;
+    options.messages = outputs.messages;
+    options.errfd = outputs.listing;
     options.options = &setup.front_end;
     options.embed_directories = setup.embed_directories.data();
     options.embed_directory_count =
@@ -462,7 +463,7 @@ static uint32_t edition_year(RustEdition edition)
 rust::CompileOptions rust_options(const CompileJob &job,
                                   const CompileTarget &target,
                                   const SourceText &source,
-                                  const ScratchFiles &scratch, Storage &storage)
+                                  const LayerOutputs &outputs, Storage &storage)
 {
     const auto *asked = std::get_if<RustOptions>(&job.source.language);
     List<char> conditions, attributes, externals, levels;
@@ -501,7 +502,8 @@ rust::CompileOptions rust_options(const CompileJob &job,
             .has_ub_checks = *asked->unsafe_checks,
             .debug_format = static_cast<rust::DebugFormat>(asked->debug_format),
             .is_msvc = target.is_microsoft(),
-            .errfd = scratch.messages};
+            .messages = outputs.messages,
+            .errfd = -1};
 }
 
 } // namespace vroom

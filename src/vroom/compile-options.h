@@ -30,11 +30,13 @@ struct SourceText {
     size_t size = 0;
 };
 
-/* the scratch files that a layer writes to, which has no other way out */
-struct ScratchFiles {
-    int messages = -1; /* text for people */
-    int output = -1;   /* assembly */
-    int listing = -1;  /* what developers ask to see */
+/* where a layer puts what is no object */
+struct LayerOutputs {
+    const common::MessageSink *messages = nullptr;
+    /* scratch files, for layers that have no other way out; -1: nothing that
+       the job asks for is written there */
+    int assembly = -1;
+    int listing = -1; /* what developers ask to see */
 };
 
 /* The preprocessor's options.  Not copied or moved: the options point into the
@@ -57,26 +59,26 @@ struct PreprocessorSetup {
 };
 
 void preprocessor_setup(const CompileJob &job, const CompileTarget &target,
-                        const SourceText &source, const ScratchFiles &scratch,
+                        const SourceText &source, const LayerOutputs &outputs,
                         Storage &storage, PreprocessorSetup &setup);
 
 /* the code generator's.  `emit`: 0 none, 1 assembly, 2 an object */
 cc::Options generator_options(const CompileJob &job,
                               const CompileTarget &target,
                               const PreprocessorSetup &setup,
-                              const ScratchFiles &scratch, int emit,
+                              const LayerOutputs &outputs, int emit,
                               Storage &storage);
 
 CplusplusCompileOptions cxx_options(const CompileJob &job,
                                     const PreprocessorSetup &setup,
                                     const SourceText &source,
-                                    const ScratchFiles &scratch,
+                                    const LayerOutputs &outputs,
                                     Storage &storage);
 
 rust::CompileOptions rust_options(const CompileJob &job,
                                   const CompileTarget &target,
                                   const SourceText &source,
-                                  const ScratchFiles &scratch,
+                                  const LayerOutputs &outputs,
                                   Storage &storage);
 
 /* the source as messages name it */

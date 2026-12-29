@@ -231,7 +231,7 @@ static void protection_set(const CodegenOptions &codegen,
 cc::Options generator_options(const CompileJob &job,
                               const CompileTarget &target,
                               const PreprocessorSetup &setup,
-                              const ScratchFiles &scratch, int emit,
+                              const LayerOutputs &outputs, int emit,
                               Storage &storage)
 {
     const CodegenOptions &codegen = job.codegen;
@@ -302,11 +302,11 @@ cc::Options generator_options(const CompileJob &job,
     protection_set(codegen, target, storage, options);
 
     /* (one for both: a listing is assembly's when that is asked for) */
-    options.outfd = emit == 1 ? scratch.output : scratch.listing;
+    options.outfd = emit == 1 ? outputs.assembly : outputs.listing;
     options.lint = job.inspection.style_checked;
     options.dump_layouts = job.inspection.layouts_listed;
     options.fail_walk = c_text(job.inspection.failing_function, storage);
-    options.vir_aid = vir_aids(job.inspection.vir, scratch.listing, storage);
+    options.vir_aid = vir_aids(job.inspection.vir, outputs.listing, storage);
     return options;
 }
 
