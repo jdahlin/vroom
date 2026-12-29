@@ -131,10 +131,14 @@ int main()
     potential_results(1, false);
     elements<int>(1, false);
     elements<double>(1, false);
+#ifdef __FLT16_MANT_DIG__
     elements<_Float16>(1, false);
+#endif
     elements<__int128>(1, false);
     elements<long double>(1, false);
+#if __BITINT_MAXWIDTH__ >= 200
     elements<_BitInt(200)>(1, false);
+#endif
     vectors<int>(Lanes{1, 2, 9, 0}, true);
     member_pointers(false);
 }
