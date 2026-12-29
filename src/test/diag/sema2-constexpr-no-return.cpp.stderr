@@ -16,4 +16,7 @@ sema2-constexpr-no-return.cpp:9:24: error: no return statement in constexpr func
 sema2-constexpr-no-return.cpp:10:15: error: no return statement in constexpr function [dcl.constexpr]
    10 | constexpr int f6(){ for(;;); }
       |               ^
-6 errors generated.
+sema2-constexpr-no-return.cpp:15:69: error: no return statement in constexpr function [dcl.constexpr]
+   15 |   constexpr R&r(){throw 1;} constexpr T t(){throw 1;} constexpr int i(){throw 1;} };
+      |                                                                     ^
+7 errors generated.

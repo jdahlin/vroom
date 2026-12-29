@@ -1121,7 +1121,7 @@ Checked FunctionDefinitionRules::constexpr_result(Function f, bool complete,
 {
     if (f.constexpr_kind() == ConstexprKind::None || f.is_constructor() ||
         Declaration(f).name().is_destructor() || f.return_type().is_void() ||
-        f.return_type().is_dependent() ||
+        f.return_type().is_instantiation_dependent() ||
         f.declared_return_type().has_placeholder() || f.has_diagnosed_body())
         return done;
     auto coroutine = context.coroutine.failed;
