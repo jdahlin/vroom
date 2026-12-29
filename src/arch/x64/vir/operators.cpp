@@ -31,7 +31,9 @@
  *   - x ^ x, and zeros shifted: zeros; the high half of x and then zeros, or zeros and then the low
  *     half (shufps with a vector of zeros): x shifted by 8 bytes (_mm_srli_si128);
  *   - x + 2^31, 64 bits (half of a fixed-point number): x - -2^31, whose constant is an immediate;
- *     x - 2^31 the same way.
+ *     x - 2^31 the same way;
+ *   - and, or, xor of a float's bits, for a float (copysign, a sign flipped by a bit): in the
+ *     vector registers.
  *
  * What the rewrites leave unused goes through vir::dead_values_remove.
  */
@@ -1288,6 +1290,128 @@ static uint32_t halves_subtract(vir::Function *f)
     return made;
 }
 
+/* v, an integer read once, joins bits (and, or, xor) of which some are a float's */
+static bool joins_float_bits(const vir::Function *f, const uint32_t *uses,
+                             uint32_t v, uint32_t depth)
+{
+    const vir::Insn &in = f->insns[v];
+
+    if ((in.op != vir::Op::And && in.op != vir::Op::Or &&
+         in.op != vir::Op::Xor) ||
+        vir::type_is_vector(in.type) || uses[v] != 1 || !depth)
+        return false;
+    for (const uint32_t o : {in.a, in.b})
+        if ((f->insns[o].op == vir::Op::Bitcast && o >= f->constant_count) ||
+            joins_float_bits(f, uses, o, depth - 1))
+            return true;
+    return false;
+}
+
+constexpr uint32_t FLOAT_BITS_DEPTH = 3; /* (copysign's is two) */
+
+/* the bits v in the low lane of a vector, for the reader q */
+static uint32_t float_bits_make(vir::Function *f, vir::Editor &ed,
+                                const uint32_t *uses, uint32_t v,
+                                uint32_t depth, uint32_t q)
+{
+    const vir::Insn in = f->insns[v];
+    vir::Type lanes = vir::Type::F64x2, scalar = vir::Type::F64;
+
+    if (in.type == vir::Type::I32) {
+        lanes = vir::Type::F32x4;
+        scalar = vir::Type::F32;
+    }
+    if (joins_float_bits(f, uses, v, depth)) {
+        const uint32_t a = float_bits_make(f, ed, uses, in.a, depth - 1, q),
+                       b = float_bits_make(f, ed, uses, in.b, depth - 1, q);
+        const char *name = "pxor";
+
+        if (in.op == vir::Op::And)
+            name = "pand";
+        else if (in.op == vir::Op::Or)
+            name = "por";
+        return ed.insert({.op = vir::Op::X86,
+                          .type = lanes,
+                          .a = a,
+                          .b = b,
+                          .c = x64_x86_operator_code(name)},
+                         q);
+    }
+    if (in.op == vir::Op::Iconst) {
+        vir::Type integers = vir::Type::I64x2;
+
+        if (in.type == vir::Type::I32)
+            integers = vir::Type::I32x4;
+        const uint32_t splat =
+            ed.insert({.op = vir::Op::Vsplat, .type = integers, .a = v}, q);
+        return ed.insert({.op = vir::Op::Bitcast, .type = lanes, .a = splat},
+                         q);
+    }
+    uint32_t from = in.a;
+    if (in.op != vir::Op::Bitcast)
+        from = ed.insert({.op = vir::Op::Bitcast, .type = scalar, .a = v}, q);
+    return ed.insert({.op = vir::Op::X86,
+                      .type = lanes,
+                      .a = from,
+                      .b = from,
+                      .c = x64_x86_operator_code("movq")},
+                     q);
+}
+
+/* a float made of bits joined with a float's (copysign, a sign flipped by a bit) is joined in the
+   vector registers it goes from and to: a move between the two kinds of register is 3 cycles or
+   more, each way.  How many */
+static uint32_t float_bits_join(vir::Function *f, uint32_t *uses)
+{
+    uint32_t made = 0;
+    const uint32_t block_count = f->block_count;
+    vir::Editor ed(f);
+
+    for (uint32_t v = 0; v < f->insn_count; v++)
+        uses[v] = 0;
+    for (uint32_t b = 0; b < block_count; b++)
+        for (uint32_t v = f->blocks[b].first;
+             v < f->blocks[b].first + f->blocks[b].insn_count; v++) {
+            vir::OperandIterator it =
+                vir::operand_iterator(f, &f->insns[v], false);
+            for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
+                uses[*o]++;
+        }
+    const auto is_joined = [&](const vir::Insn &in) {
+        return in.op == vir::Op::Bitcast &&
+               (in.type == vir::Type::F64 || in.type == vir::Type::F32) &&
+               joins_float_bits(f, uses, in.a, FLOAT_BITS_DEPTH);
+    };
+    for (uint32_t b = 0; b < block_count; b++) {
+        const vir::Block old = f->blocks[b];
+        bool here = false;
+
+        for (uint32_t q = old.first; q < old.first + old.insn_count; q++)
+            here = here || is_joined(f->insns[q]);
+        if (!here)
+            continue;
+        ed.block_restart(b);
+        for (uint32_t q = old.first; q < old.first + old.insn_count; q++) {
+            const vir::Insn in = f->insns[q];
+            if (!is_joined(in)) {
+                ed.copy(q);
+                continue;
+            }
+            const uint32_t lanes =
+                float_bits_make(f, ed, uses, in.a, FLOAT_BITS_DEPTH, q);
+            ed.replace(q, ed.insert({.op = vir::Op::Vextract,
+                                     .type = in.type,
+                                     .a = lanes,
+                                     .b = 0},
+                                    q));
+            made++;
+        }
+    }
+    if (made && ed.finish())
+        vir::dead_values_remove(f);
+    return made;
+}
+
 /* a constant offset from a symbol that the code reaches without the GOT: symbol+offset(%rip) is
    one address.  Through the GOT each offset would load the symbol's address again.  (16 MB: how
    far from a symbol the small code model may reach, clang's limit too) */
@@ -1455,12 +1579,13 @@ VPRIV bool x64_vir_operators_combine(cc::Unit *c, vir::Function *f, bool sse41,
                                      uint64_t *changes)
 {
     const uint32_t constants = constants_broadcast(f);
+    const uint32_t floats = float_bits_join(f, f->scratch);
     const bool combined = operators_combine(f, sse41, changes);
     const uint32_t lanes = low_lanes_last(f);
     const uint32_t halves = halves_subtract(f);
     const uint32_t symbols = symbols_offset(c, f);
 
-    *changes += constants + lanes + halves + symbols;
-    return combined || constants || lanes || halves || symbols;
+    *changes += constants + floats + lanes + halves + symbols;
+    return combined || constants || floats || lanes || halves || symbols;
 }
 } // namespace codegen
