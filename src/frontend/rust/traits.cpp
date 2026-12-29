@@ -1673,29 +1673,35 @@ bool Program::match_self(Impl &i, Type *t, List<Type *> &arguments)
         arguments);
 }
 
-/* whether nothing is left to find out about t, not what a closure in it takes
-   and gives either; or, if it may_be_open, nothing that t does not show */
+/* whether t shows all that is left to find out about it.  what the closures in
+   it take and give it does not: what of that is not known yet goes to `open` */
 static bool is_settled(TypeTable &types, Type *t, uint32_t depth,
-                       bool may_be_open)
+                       OwnedArray<Type *> &open)
 {
     constexpr uint32_t deepest = 50;
     t = types.resolve(t, false);
-    if ((t->has_unknown && !may_be_open) || depth > deepest)
+    if (depth > deepest)
         return false;
     if (!t->has_closure)
         return true;
     if (t->closure) {
-        if (!t->closure->result ||
-            !is_settled(types, t->closure->result, depth + 1, false))
+        const ClosureType &c = *t->closure;
+        if (!c.result || !is_settled(types, c.result, depth + 1, open))
             return false;
-        for (Type *parameter : t->closure->parameters)
-            if (!is_settled(types, parameter, depth + 1, false))
+        if (Type *result = types.resolve(c.result, false); result->has_unknown)
+            open.push_back(result);
+        for (Type *parameter : c.parameters) {
+            if (!is_settled(types, parameter, depth + 1, open))
                 return false;
+            Type *known = types.resolve(parameter, false);
+            if (known->has_unknown)
+                open.push_back(known);
+        }
     }
-    if (t->element && !is_settled(types, t->element, depth + 1, may_be_open))
+    if (t->element && !is_settled(types, t->element, depth + 1, open))
         return false;
     for (Type *argument : t->arguments)
-        if (!is_settled(types, argument, depth + 1, may_be_open))
+        if (!is_settled(types, argument, depth + 1, open))
             return false;
     return true;
 }
@@ -1713,13 +1719,14 @@ static bool has_newer(const Type &t, uint32_t serial)
 }
 
 /* where the answer to wanted is or is to be; null: it may still change */
-Program::Answer *Program::answer_for(const TraitRef &wanted)
+Program::Answer *Program::answer_for(const TraitRef &wanted,
+                                     OwnedArray<Type *> &open)
 {
     if (!matching || coherent_in || (scope && scope->is_converting))
         return nullptr;
     uint64_t hash = address_of(wanted.trait);
     for (Type *argument : wanted.arguments) {
-        if (!is_settled(types, argument, 0, true))
+        if (!is_settled(types, argument, 0, open))
             return nullptr;
         hash = common::hash_combine(
             hash, TypeTable::hash_of(types.resolve(argument, false)));
@@ -1727,23 +1734,39 @@ Program::Answer *Program::answer_for(const TraitRef &wanted)
     return &answers[hash % answers.size()];
 }
 
-/* t, a part of an answer, has no unknown that the question made */
-bool Program::is_answered(Type *t, uint32_t first_newer)
+/* t, a part of an answer, has no unknown that the question made, nor a closure
+   with one that the question, which has `open`, does not show */
+bool Program::is_answered(Type *t, uint32_t first_newer,
+                          const OwnedArray<Type *> &open)
 {
-    return is_settled(types, t, 0, true) &&
-           !has_newer(*types.resolve(t, false), first_newer);
+    OwnedArray<Type *> own;
+    if (!is_settled(types, t, 0, own) ||
+        has_newer(*types.resolve(t, false), first_newer))
+        return false;
+    for (const Type *one : own) {
+        bool is_shown = false;
+        for (const Type *known : open)
+            is_shown = is_shown || TypeTable::is_same(one, known);
+        if (!is_shown)
+            return false;
+    }
+    return true;
 }
 
 Match Program::find_impl(const TraitRef &wanted, bool commits, FoundImpl &out)
 {
     Answer *kept = nullptr;
+    OwnedArray<Type *> open;
     if (!retraced)
-        kept = answer_for(wanted);
+        kept = answer_for(wanted, open);
     if (!kept)
         return search_impls(wanted, commits, out);
     bool is_known = kept->is_erased == is_erased &&
                     kept->serial == answers_serial && kept->scope == scope &&
-                    kept->trait == wanted.trait;
+                    kept->trait == wanted.trait &&
+                    kept->open.count == open.size();
+    for (uint32_t n = 0; is_known && n < open.size(); n++)
+        is_known = TypeTable::is_same(kept->open[n], open[n]);
     for (uint32_t n = 0; is_known && n < wanted.arguments.count; n++)
         is_known = TypeTable::is_same(
             kept->wanted[n], types.resolve(wanted.arguments[n], false));
@@ -1769,10 +1792,10 @@ Match Program::find_impl(const TraitRef &wanted, bool commits, FoundImpl &out)
                     !types.found_older(mark, first_newer);
     has_open_constants = has_open_constants || had_open_constants;
     for (Type *argument : found.arguments)
-        is_final = is_final && is_answered(argument, first_newer);
+        is_final = is_final && is_answered(argument, first_newer, open);
     for (const MatchedImpl &general : found.general)
         for (Type *argument : general.arguments)
-            is_final = is_final && is_answered(argument, first_newer);
+            is_final = is_final && is_answered(argument, first_newer, open);
     if (!commits)
         types.undo(mark);
     if (!is_final)
@@ -1782,6 +1805,7 @@ Match Program::find_impl(const TraitRef &wanted, bool commits, FoundImpl &out)
              .scope = scope,
              .trait = wanted.trait,
              .wanted = unit.pool.list(arguments),
+             .open = unit.pool.list(open),
              .match = match,
              .found = found};
     return match;

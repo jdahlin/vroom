@@ -933,13 +933,15 @@ class Program
         const GenericScope *scope = nullptr;
         const Trait *trait = nullptr;
         List<Type *> wanted;
+        List<Type *> open; /* what closures in it take and give */
         Match match = Match::None;
         FoundImpl found;
     };
     std::array<Answer, 256> answers = {};
     uint32_t answers_serial = 1;
-    Answer *answer_for(const TraitRef &wanted);
-    bool is_answered(Type *t, uint32_t first_newer);
+    Answer *answer_for(const TraitRef &wanted, OwnedArray<Type *> &open);
+    bool is_answered(Type *t, uint32_t first_newer,
+                     const OwnedArray<Type *> &open);
     List<MatchedImpl> more_general(const OwnedArray<MatchedImpl> &found,
                                    const Impl &only);
     Match search_impls(const TraitRef &wanted, bool commits, FoundImpl &out);
