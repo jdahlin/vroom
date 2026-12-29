@@ -975,14 +975,17 @@ int x64_emit(as::Context *a, as::XForm *f)
         if (f->rep)
             *out++ = static_cast<uint8_t>(f->rep);
         /* with a REX prefix the encodings of ah..bh mean spl..dil */
-        if (a->x64_high_byte && (rex != 0x40 || f->rex8)) {
+        /* (this instruction's only: the code generator encodes the next one
+           without setting it) */
+        const int high_byte = std::exchange(a->x64_high_byte, 0);
+        if (high_byte && (rex != 0x40 || f->rex8)) {
             static std::array<const char *const, 4> names = {"ah", "ch", "dh",
                                                              "bh"};
             return as::error_report(
                 a,
                 "can't encode '%s' in an instruction "
                 "requiring a REX prefix",
-                names[static_cast<size_t>(a->x64_high_byte - 4)]);
+                names[static_cast<size_t>(high_byte - 4)]);
         }
         if (rex != 0x40 || f->rex8)
             *out++ = static_cast<uint8_t>(rex);
