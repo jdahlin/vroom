@@ -382,11 +382,14 @@ one that is undeclared, hides another or is left out where nothing says which it
 is an error.  A type does not have them: a body's regions are beside its types.
 
 rustc 1.97's own tests of `tests/ui` that are to run (`//@ run-pass`), by hand
-with 1.97's library: 3616 of 3876 pass, and 106 are for
-other targets or for LLVM.
+with 1.97's library: 3662 of 3884 pass, and 107 are for
+other targets or for LLVM.  85 are refused
+and 30 misbehave: 12 ask for a bug of LLVM (`equal-pointers-unequal`), 6 fail with
+rustc in the same container too.  Of those that are to panic or crash 281 of 306 pass
+and 22 are for others.
 
-Of the 11478 cases, a test for each of its revisions, that are to be refused, 6816 give
-exactly the errors that are marked, on the same lines with the same codes; 1425 are
+Of the 11478 cases, a test for each of its revisions, that are to be refused, 6971 give
+exactly the errors that are marked, on the same lines with the same codes; 1400 are
 still accepted, most of them for a bound, a lifetime or two impls that overlap.
 
 Behind a syntax error the rest of its block, list or `match` is left out and all that
@@ -395,7 +398,11 @@ is outside is read and checked, as rustc does it (`recover.cpp`; the test is
 end it.  Not as rustc does it: a parameter that is declared twice is also said to be
 unused, and an `if` without `else` in a macro is E0317 where rustc has E0308.
 
-Of the 4034 that are only to compile (`check-pass`, `build-pass`), 3655 pass; the gaps with
+Of the 4782 that are only to compile (4104 `check-pass`, 678 `build-pass`), 4203 pass
+and 238 are for others.  Two crash (`normalize-opaque-with-bound-vars.rs` in
+`async-await/in-trait`, `const-generics/issues/issue-83288.rs`).  Three that are to be
+refused do not end: `traits/next-solver/overflow/recursive-self-normalization{,-2}.rs`
+and `impl-trait/associated-type-cycle.rs`.  Of the first, the gaps with
 most tests are associated types with parameters, inherent associated types and
 `#![no_core]`.
 
