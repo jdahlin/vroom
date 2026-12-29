@@ -166,8 +166,7 @@ inline VNONNULL(1) bool buffer_append(common::Buffer *b, const void *s,
 }
 
 /* the bytes of a value, in the host's order */
-static inline VNONNULL(1) bool buffer_append(common::Buffer *b,
-                                             std::string_view text)
+inline VNONNULL(1) bool buffer_append(common::Buffer *b, std::string_view text)
 {
     return common::buffer_append(b, text.data(), text.size());
 }
