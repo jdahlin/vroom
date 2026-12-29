@@ -45,6 +45,7 @@ DeclarationRules::typeof_specifier(SyntaxElement written,
                                    "a typedef-name of another alignment");
         *alias = *carried;
     }
+    context.carry_pointer(e->type());
     return e->type();
 }
 

@@ -4289,13 +4289,24 @@ uint32_t Lowering::access_alignment(Expression e, Scalar scalar) const
    aligned as its type unless it may be one to such a typedef-name's */
 uint32_t Lowering::pointee_alignment(Expression e, uint32_t wanted) const
 {
+    /* (a pointer variable's value points where the variable does) */
+    if (e.kind() == ExpressionKind::LvalueToRvalue && e.type().as_pointer() &&
+        e.operand().kind() == ExpressionKind::Name)
+        e = e.operand();
     Type type = e.type();
     if (auto pointer = type.as_pointer())
         type = pointer->pointee();
     if (type.qualifiers().unaligned_)
         return 1;
     uint32_t weakest = context.weakest_alignment(type, wanted);
-    if (weakest == wanted || e.kind() != ExpressionKind::Name)
+    if (weakest == wanted)
+        return weakest;
+    const bool is_pointer_as_typed =
+        e.type().as_pointer() && !context.pointer_carries_alignment(e.type());
+    if (e.kind() == ExpressionKind::Conversion && e.is_explicit() &&
+        is_pointer_as_typed)
+        return wanted;
+    if (e.kind() != ExpressionKind::Name)
         return weakest;
     auto variable = e.named().as_variable();
     /* (an object declared so is as aligned as its type) */
@@ -4305,8 +4316,12 @@ uint32_t Lowering::pointee_alignment(Expression e, uint32_t wanted) const
     if (uint32_t asked = variable->symbol_attributes().alias_alignment)
         return asked;
     /* (a parameter's type is as written, but for a template's) */
-    if (variable->scope().kind() == ScopeKind::FunctionParameters &&
-        parameters_as_written)
+    const bool is_parameter =
+        variable->scope().kind() == ScopeKind::FunctionParameters;
+    if (is_parameter && !parameters_as_written)
+        return weakest;
+    if (is_pointer_as_typed ||
+        (is_parameter && variable->type().as_reference()))
         return wanted;
     return weakest;
 }

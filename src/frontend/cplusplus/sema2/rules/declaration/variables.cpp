@@ -92,6 +92,9 @@ Checked VariableRules::deduced_alias(Variable variable)
         type = pointer->pointee();
     if (!context.has_realigned(type))
         return done;
+    /* (each instance asks again) */
+    if (source.is_value_dependent())
+        return done;
     Optional<AliasAlignment> alias;
     if (pointer && source.kind() == ExpressionKind::AddressOf) {
         alias = expression_alias(context, source.operand());
@@ -99,6 +102,13 @@ Checked VariableRules::deduced_alias(Variable variable)
         if (source.kind() == ExpressionKind::Name &&
             source.named().as_variable())
             alias = source.named().symbol_attributes().alias();
+        /* (a cast's type, or a pointer declared as its type is) */
+        const bool is_as_typed =
+            alias || (source.kind() == ExpressionKind::Conversion &&
+                      source.is_explicit());
+        if (is_as_typed && !(alias && *alias) &&
+            !context.pointer_carries_alignment(source.type()))
+            return done;
         if (alias && !*alias)
             alias = none_value;
     } else if (!type.as_array()) {

@@ -925,6 +925,7 @@ Checked DeclarationRules::named_type(SyntaxElement specifiers,
             return type.failure();
     }
     named.type = *type;
+    carry_alias(named.type, named.alias);
     return done;
 }
 
@@ -1885,6 +1886,9 @@ void DeclarationRules::carry_alias(Type declared, AliasAlignment alias,
     }
     if (function)
         context.carry_alignment(declared, Context::Carried::Result);
+    /* (a pointer to one of an array's elements) */
+    if (declared.as_array())
+        context.carry_alignment(declared, Context::Carried::Pointee);
     declared = declared.element_type();
     if (auto reference = declared.as_reference())
         context.carry_alignment(reference->referred(),

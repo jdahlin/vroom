@@ -95,6 +95,7 @@ DeclarationRules::decltype_specifier(DecltypeSpecifier written,
     }
     Type kept = decltype_of_operand(context, *e, e->parentheses() != 0);
     context.keeps_written_parameters(kept);
+    context.carry_pointer(kept);
     return kept;
 }
 
