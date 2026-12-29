@@ -2527,8 +2527,12 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
        named, though nothing of it is read */
     case ExpressionKind::Name:
         if (auto variable = e.named().as_variable();
-            variable && !variable->binding())
+            variable && !variable->binding()) {
             variable_named(*variable);
+            /* ([basic.start.dynamic]/7: initialized before the thread's first
+               odr-use, which naming it is) */
+            (void)thread_object(*variable, b);
+        }
         /* ([basic.def.odr]/10: an odr-use, as [impl.clang] has it) */
         if (auto function = e.named().as_function())
             back_end.named(function_symbol(*function));
