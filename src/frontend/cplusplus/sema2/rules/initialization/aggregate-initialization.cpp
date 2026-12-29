@@ -314,7 +314,17 @@ Analysed<Expression> InitializationRules::empty_list_initialize(Type type,
     if (auto atomic = type.as_atomic(); atomic && !atomic->value().as_class())
         return value_initialize(type, at);
     ScratchFrame<Expression> none(context.scratch);
-    return list_initialize(type, new (context) BracedListNode(at, none), true);
+    Expression list = new (context) BracedListNode(at, none);
+    /* (C++03's /7, value-initialized: nobody wrote the list) */
+    if (auto c = type.as_class();
+        c && !type.is_dependent() &&
+        !context.has(LanguageFeature::ListInitialization)) {
+        if (Checked made = complete(type); !made)
+            return made.failure();
+        if (!c->is_aggregate())
+            return class_list_initialize(*c, list, true);
+    }
+    return list_initialize(type, list, true);
 }
 
 /* [class.union.anon]/1: the member `name` is `member`, or one of the

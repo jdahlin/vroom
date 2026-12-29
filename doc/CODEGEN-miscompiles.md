@@ -2779,7 +2779,7 @@ Template:
   that is the caller's object gets neither from the front end.  The test returns 1 at `-O1` to `-O3` without it;
   `test/asm-shape/pure-calls-in-memory.cpp` has the calls.
 - **Class**: an attribute of the source language taken for a stronger promise of the intermediate one.
-- **Structure**: VIR's verifier refuses the pure and const flags on a call whose signature has a group in memory.
+- **Structure**: VIR's verifier refuses a pure or const call whose result is in memory (A5, with this fix).
 
 ### 2026-12-29 Before C++17, `throw()` calls std::terminate and not std::unexpected
 - **Symptom**: with `-std=c++98` to `c++14` an exception out of a function declared `throw()` never reached the handler

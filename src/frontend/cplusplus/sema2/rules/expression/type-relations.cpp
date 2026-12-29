@@ -147,6 +147,7 @@ ExpressionRules::direct_initialization(Location at,
     ScratchFrame<Expression> arguments(context.scratch);
     for (uint32_t i = 1; i <= given; i++)
         arguments.append(declared_value(context, at, types[i]));
+    initialization.direct = true;
     if (c)
         return unrelated(context, [&]() -> Analysed<Expression> {
             return initialization.construct(SyntaxElement{}, at, *c, arguments);

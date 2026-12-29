@@ -1046,6 +1046,7 @@ internal compiler error with a dump.
 | A2 | `ret` values match the function's result group |
 | A3 | A `NORETURN` call is followed only by `trap`; a `NORETURN` invoke's normal block ends in `trap` |
 | A4 | Asm: operand counts match the template; a memory operand's value is `ptr` |
+| A5 | A `pure` or `const` call has no result in memory (`sret`): it would write |
 | F1 | `VF_NOFP`: no `f32`/`f64` value and no `fconst` |
 | F2 | Not `VF_VARIADIC`: no `va_start` |
 | M1 | Slot `align` is a power of two; `size` fits; `VS_EXPOSED` equals the result of 6.4 when the function claims it is computed |

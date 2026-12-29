@@ -414,7 +414,7 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
        constructor that is a better candidate) */
     bool copies = arguments.size() == 1 && arguments[0].type().as_class();
     /* ([dcl.init]/17.6.2.2: an aggregate's first element otherwise) */
-    if (c.is_aggregate())
+    if (c.is_aggregate() && context.has(LanguageFeature::GuaranteedCopyElision))
         copies = copies && (of_class(arguments[0].type(), c) ||
                             derived_to_base(arguments[0].type(), type));
     if (copies)
@@ -434,6 +434,9 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
         resolution.nested_list_for(c);
     if (entity.copied_subobject)
         resolution.no_user_conversions();
+    if (direct && arguments.size() == 1 &&
+        !context.has(LanguageFeature::GuaranteedCopyElision))
+        resolution.directly_initializes(c);
     if (Checked found = consider_constructors(resolution, at, c, arguments);
         !found)
         return found.failure();
@@ -509,6 +512,17 @@ void InitializationRules::initialize_defaults(Location at, Class c,
     }
 }
 
+/* [over.match.copy]/1.2 before C++17: what the one argument is converted by
+   may be explicit, where `constructor` copies or moves it */
+bool InitializationRules::copies_directly(
+    Function constructor, Class c,
+    const ScratchFrame<Expression> &arguments) const
+{
+    return direct && arguments.size() == 1 &&
+           !context.has(LanguageFeature::GuaranteedCopyElision) &&
+           copy_member(constructor, c);
+}
+
 Analysed<Expression> InitializationRules::constructor_call(
     SyntaxElement written, Location at, Class c, Function constructor,
     const ScratchFrame<Expression> &arguments,
@@ -540,6 +554,7 @@ Analysed<Expression> InitializationRules::constructor_call(
                         .place = at,
                         .constructed = c};
         InitializationRules binding(context, bound_to);
+        binding.direct = copies_directly(constructor, c, arguments);
         /* ([over.ics.list]: a list makes the temporary bound) */
         Analysed<Expression> bound = Failed{Failure::Diagnosed};
         if (arguments[0].kind() != ExpressionKind::BracedList)
@@ -566,6 +581,7 @@ Analysed<Expression> InitializationRules::constructor_call(
                   .constructed = c,
                   .from_list = list_arguments});
     initialization.tried = tried;
+    initialization.direct = copies_directly(constructor, c, arguments);
     ScratchFrame<Expression> converted(context.scratch);
     /* a refused initialization says nothing of the others'; a diagnosed one
        makes the function not viable, reported once ([over.match.viable]/4) */
@@ -1369,6 +1385,7 @@ InitializationRules::class_list_initialize(Class c, Expression list, bool copy)
     } else {
         for (Expression clause : list.arguments())
             arguments.append(clause);
+        Restore<bool> directly(direct, !copy);
         made = construct(written, at, c, arguments, true);
     }
     if (!made || made->kind() != ExpressionKind::Construct)

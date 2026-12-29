@@ -538,11 +538,12 @@ Analysed<Expression> ExpressionRules::class_cast(Location at, Type to, Class c,
     }
     ScratchFrame<Expression> arguments(context.scratch);
     arguments.append(operand);
-    auto made = InitializationRules(context,
-                                    {.kind = InitializedEntity::Kind::Temporary,
-                                     .place = at,
-                                     .cast = cast_spelling(kinds)})
-                    .construct({}, at, c, arguments);
+    InitializationRules initialization(
+        context, {.kind = InitializedEntity::Kind::Temporary,
+                  .place = at,
+                  .cast = cast_spelling(kinds)});
+    initialization.direct = true;
+    auto made = initialization.construct({}, at, c, arguments);
     if (made)
         context.constructed(*made, kinds, arguments.span());
     return made;

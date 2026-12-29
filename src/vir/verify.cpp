@@ -953,8 +953,15 @@ static void verify_call_check(vir::VerifyState *v, uint32_t b, uint32_t i,
             vir::verify_type_name(in->type));
         return;
     }
-    if (VIR_GROUP_KIND(f->extra[off + 1]) == vir::VirGroupSret)
+    if (VIR_GROUP_KIND(f->extra[off + 1]) == vir::VirGroupSret) {
         want[expect++] = vir::Type::Ptr;
+        if (in->flags &
+            (vir::VirInsnFlagCallPure | vir::VirInsnFlagCallConst)) {
+            vir::verify_fail(v, "A5", b, i,
+                             "call: a pure call writes its result in memory");
+            return;
+        }
+    }
     for (uint32_t g = 0; g < ng; g++) {
         std::array<vir::Type, 8> pt;
         uint32_t m = vir::verify_group_types(f->extra[off + 3 + 2 * g],

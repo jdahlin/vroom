@@ -20,6 +20,7 @@ int refused() { auto K = 1; return K; }
 /* [dcl.init.aggr]/1: a list initializes an aggregate alone */
 struct Atomic { Atomic(); Atomic(bool); int x; };
 Atomic atomic = {false};
+Atomic omitted[2] = {};
 /* a move member deletes no copy member */
 struct Movable { Movable(); Movable(Movable &&) = default; Movable &operator=(Movable &&) = default; };
 int copied(const Movable &a) { Movable b(a); return sizeof b; }

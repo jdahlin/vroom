@@ -1029,13 +1029,13 @@ OverloadResolution::built_in_against(const Attempt &attempt, uint32_t row)
     return BuiltIn::Worse;
 }
 
-bool OverloadResolution::takes_listed(Type parameter) const
+bool OverloadResolution::takes(Type parameter, Optional<Class> c)
 {
-    if (!listed)
+    if (!c)
         return false;
     if (auto reference = parameter.as_reference())
         parameter = reference->referred();
-    return parameter.as_class() == listed;
+    return parameter.as_class() == c;
 }
 
 /* [over.best.ics]/4: "the second phase of [over.match.list] when the
@@ -1050,7 +1050,9 @@ OverloadResolution::to_parameter(Expression argument, Type parameter,
 {
     Restore<bool> considered(ranking.user_defined,
                              converts_by_user &&
-                                 !(first && takes_listed(parameter)));
+                                 !(first && takes(parameter, listed)));
+    Restore<bool> with_explicit(ranking.explicit_too,
+                                first && takes(parameter, direct_copy));
     return ranking.implicit(argument, parameter);
 }
 
@@ -1210,7 +1212,7 @@ Analysed<Optional<Function>> OverloadResolution::choose(Attempt &attempt)
                 designated =
                     designated || clause.kind() == ExpressionKind::Designated;
             if (!designated && !parameter.as_array() &&
-                !(first && takes_listed(declared)))
+                !(first && takes(declared, listed)))
                 continue;
             auto sequence = to_parameter(argument, declared, first);
             if (!sequence)
