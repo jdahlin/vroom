@@ -72,3 +72,49 @@ template <class T> struct Defaulted {
     Defaulted(int);
 };
 template <> Defaulted<int>::Defaulted(int) = default;
+
+/* [expr.type.conv]/2 */
+typedef int Pair[2];
+int *array_value = Pair();
+
+/* [class.abstract]/2: nothing overrides it in this instantiation */
+struct Pure {
+    virtual void foo() = 0;
+};
+template <typename T> struct Nothing {
+};
+template <typename T> struct Abstract : Nothing<T>, Pure {
+    void make()
+    {
+        Abstract made;
+    }
+};
+void make_abstract(Abstract<int> *a)
+{
+    a->make();
+}
+
+/* [expr.prim.lambda.capture]/8: no reference in this instantiation */
+int global;
+template <typename T> void capture_none()
+{
+    T local = global;
+    auto f = [] { local++; };
+}
+template void capture_none<int>();
+
+/* [namespace.udecl]/14: of C++ language linkage */
+namespace linkage {
+extern "C" int with_c;
+}
+using linkage::with_c;
+int with_c = 0;
+
+/* [temp.deduct.call]/6.2: no member of the set matches */
+template <typename T> void takes(void (*)(T));
+int returns(char);
+long returns(int);
+void no_match()
+{
+    takes(returns);
+}

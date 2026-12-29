@@ -3760,6 +3760,7 @@ Checked TemplateRules::instantiate_using(Substitution &substitution, Class made,
     /* (a member its qualifier names that the class may not is the
        using-declaration's error) */
     Restore<Location> naming(substitution.point, at);
+    Restore<bool> of_member(substitution.names_class, true);
     auto valid = expanded(substitution, written, qualifiers);
     if (!valid)
         return valid.failure();

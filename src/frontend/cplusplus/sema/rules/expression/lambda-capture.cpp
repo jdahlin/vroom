@@ -464,6 +464,13 @@ Analysed<Expression> LambdaRules::named(Location at, Declaration entity)
     if (variable)
         if (auto object = static_referent(*variable))
             return new (context) VariableName(at, *object);
+    /* (of a dependent type, it may be such a reference: each instantiation's to
+       refuse) */
+    if (variable && variable->type().is_dependent() &&
+        variable->initializer() && lambda->in_template &&
+        lambda->capture_default == CaptureDefault::None &&
+        !find(*lambda->closure.closure(), entity))
+        return new (context) VariableName(at, *variable);
     /* [basic.def.odr]/4: the name of a variable usable in constant
        expressions is no odr-use where the lvalue-to-rvalue conversion is
        applied to it: known once the body is analysed */

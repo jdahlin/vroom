@@ -1721,13 +1721,26 @@ bool TemplateRules::deduce_function_type(FunctionType function, Type argument,
         actual.non_throwing = false;
     if (!(expected == actual))
         return false;
-    if (!deduce_type(function.return_type(), a->return_type(), deduced))
-        return false;
+    /* (no conversion makes one function type's return type another's: a member
+       of an overload set that differs there is none) */
+    if (!function.return_type().is_dependent() &&
+        !function.return_type().has_placeholder() &&
+        !a->return_type().is_dependent() && !a->return_type().has_placeholder())
+        return function.return_type() == a->return_type() &&
+               deduce_parameter_types(function, *a, deduced);
+    return deduce_type(function.return_type(), a->return_type(), deduced) &&
+           deduce_parameter_types(function, *a, deduced);
+}
+
+bool TemplateRules::deduce_parameter_types(FunctionType function,
+                                           FunctionType a,
+                                           ScratchFrame<Deduced> &deduced)
+{
     OwnedArray<TemplateArgument> ps;
     OwnedArray<TemplateArgument> as;
     for (Type p : function.parameter_types())
         ps.append(parameter_argument(p));
-    for (Type given : a->parameter_types())
+    for (Type given : a.parameter_types())
         as.append(parameter_argument(given));
     return deduce_list({ps.data(), ps.size()}, {as.data(), as.size()}, deduced);
 }

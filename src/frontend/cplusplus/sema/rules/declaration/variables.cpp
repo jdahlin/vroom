@@ -758,8 +758,9 @@ Checked VariableRules::object_type(const ObjectDeclaration &object, Type type)
        initializer ... except when the declaration contains an explicit
        extern specifier ..., is a class member ... declaration within a
        class definition" */
-    bool excepted =
-        object.extern_ || (place.in_class && !object.has_constexpr());
+    bool excepted = object.extern_ ||
+                    (place.in_class && !object.has_constexpr()) ||
+                    object.in_class;
     return reference_initialized(id, type, object.initializer || excepted);
 }
 
@@ -843,8 +844,15 @@ VariableRules::earlier_variable(const ObjectDeclaration &object)
         !LookupEntry(*introduced).target().as_data_member()) {
         if (object.block && LookupEntry(*introduced).is_block_declaration())
             return redefinition(context, id, introduced->where());
-        return using_conflict(context, context.location(id),
-                              LookupEntry(*introduced));
+        /* [dcl.link]/7: "Two declarations for a variable with C language
+           linkage with the same name ... that appear in different namespace
+           scopes refer to the same variable" */
+        Declaration target = LookupEntry(*introduced).target();
+        if (object.block || !context.c_linkage() || !target.as_variable() ||
+            !target.has_c_language_linkage())
+            return using_conflict(context, context.location(id),
+                                  LookupEntry(*introduced));
+        previous = target;
     }
     /* [basic.link]/6: a variable a block-scope declaration first
        declared: this declaration introduces its name */

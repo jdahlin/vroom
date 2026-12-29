@@ -56,6 +56,35 @@ sema-valid-code-limits.cpp:70:15: note: in instantiation of function template sp
 sema-valid-code-limits.cpp:74:46: error: only special member functions and comparison operators may be defaulted [dcl.fct.def.default]
    74 | template <> Defaulted<int>::Defaulted(int) = default;
       |                                              ^
+sema-valid-code-limits.cpp:78:20: error: array types cannot be value-initialized [expr.type.conv]
+   78 | int *array_value = Pair();
+      |                    ^
+sema-valid-code-limits.cpp:102:19: error: variable 'local' cannot be implicitly captured in a lambda with no capture-default specified [expr.prim.lambda.capture]
+  101 |     T local = global;
+      |       - 'local' declared here
+  102 |     auto f = [] { local++; };
+      |              -    ^
+      |              |
+      |              lambda expression begins here
+  103 | }
+  104 | template void capture_none<int>();
+      |               - in instantiation of function template specialization 'capture_none' requested here
+sema-valid-code-limits.cpp:101:7: note: 'local' declared here
+sema-valid-code-limits.cpp:102:14: note: lambda expression begins here
+sema-valid-code-limits.cpp:104:15: note: in instantiation of function template specialization 'capture_none' requested here
+sema-valid-code-limits.cpp:111:5: error: declaration conflicts with target of using declaration already in scope [namespace.udecl]
+  108 | extern "C" int with_c;
+      |                - target of using declaration
+  109 | }
+  110 | using linkage::with_c;
+      |                - using declaration
+  111 | int with_c = 0;
+      |     ^
+sema-valid-code-limits.cpp:108:16: note: target of using declaration
+sema-valid-code-limits.cpp:110:16: note: using declaration
+sema-valid-code-limits.cpp:119:5: error: no matching function for call to 'takes' [over.match.viable]
+  119 |     takes(returns);
+      |     ^
 sema-valid-code-limits.cpp:22:24: error: variable 'c' cannot be implicitly captured in a lambda with no capture-default specified [expr.prim.lambda.capture]
    21 |     const int c = c1;
       |               - 'c' declared here
@@ -69,4 +98,11 @@ sema-valid-code-limits.cpp:22:24: error: variable 'c' cannot be implicitly captu
 sema-valid-code-limits.cpp:21:15: note: 'c' declared here
 sema-valid-code-limits.cpp:22:12: note: lambda expression begins here
 sema-valid-code-limits.cpp:24:36: note: in instantiation of function template specialization 'instantiated<false>' requested here
-11 errors generated.
+sema-valid-code-limits.cpp:89:18: error: variable type 'Abstract<int>' is an abstract class [class.abstract]
+   89 |         Abstract made;
+      |                  ^
+  ...
+   94 |     a->make();
+      |        - in instantiation of member function 'Abstract<int>::make' requested here
+sema-valid-code-limits.cpp:94:8: note: in instantiation of member function 'Abstract<int>::make' requested here
+16 errors generated.

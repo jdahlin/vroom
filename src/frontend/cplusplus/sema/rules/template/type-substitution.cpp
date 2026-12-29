@@ -776,6 +776,11 @@ Substituted<Type> Substitution::member_type(Type written)
     LookupFor which = LookupFor::Any;
     if (parts->keyword != ElaboratedKeyword::None)
         which = LookupFor::Type;
+    /* [basic.lookup.qual]/1: before a ::, "lookup of the name preceding that ::
+       considers only namespaces, types, and templates whose specializations
+       are types" */
+    if (names_class && !parts->arguments)
+        which = LookupFor::Qualifier;
     auto found = QualifiedNameRules(context).lookup(
         QualifiedRegion::of_class(*c), parts->name, point, which);
     if (!found)
