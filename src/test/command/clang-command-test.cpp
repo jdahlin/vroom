@@ -944,6 +944,67 @@ void refusals()
     refuses({}, "no input files");
 }
 
+/* what build systems read of a command that is not run as they think */
+void answers()
+{
+    const command::ParsedCommand named = parse({"-print-prog-name=ld"});
+    check(asks(named, command::Question::ProgramPath) &&
+              named.query()->subject == "ld",
+          "-print-prog-name");
+    const command::ParsedCommand libgcc = parse({"-print-libgcc-file-name"});
+    check(asks(libgcc, command::Question::FilePath) &&
+              libgcc.query()->subject == "libgcc.a",
+          "-print-libgcc-file-name");
+
+    constexpr std::array given = {
+        vroom::GivenFile{.path = "/a.c", .content = ""},
+        vroom::GivenFile{.path = "/lib/two/libm.so", .content = ""}};
+    vroom::Files files({.directory = "/", .given = given, .disk = false});
+    constexpr std::array directories = {std::string_view("/lib/one"),
+                                        std::string_view("/lib/two")};
+    vroom::Toolchain toolchain;
+    for (const std::string_view directory : directories)
+        toolchain.library_directories.push_back(directory);
+    common::Buffer text = {};
+    command::clang::file_path_print(toolchain, "libm.so", files, text);
+    command::clang::file_path_print(toolchain, "no.a", files, text);
+    check(std::string_view(text.p, text.n) == "/lib/two/libm.so\nno.a\n",
+          "a file's path, or its name");
+
+    const command::ParsedCommand option =
+        parse({"-c", "/a.c", "/Qoption", "-lm"});
+    vroom::Diagnostics diagnostics;
+    check(command::clang::inputs_check(*option.invocation(), files,
+                                       diagnostics) == vroom::Status::Failed &&
+              diagnostics.all().size() == 1 &&
+              diagnostics.all()[0].message ==
+                  "no such file or directory: '/Qoption'",
+          "an input that is not there, of a compile that does not read it");
+
+    vroom::Plan plan;
+    plan.compiles.push_back({.source = {.path = "a.c"}});
+    constexpr std::array inputs = {
+        vroom::PlannedLinkInput(vroom::LinkInput{.text = "/crt 1.o"}),
+        vroom::PlannedLinkInput(vroom::CompiledInput{}),
+        vroom::PlannedLinkInput(
+            vroom::LinkInput{.kind = vroom::LinkInputKind::AsNeededOn}),
+        vroom::PlannedLinkInput(vroom::LinkInput{
+            .kind = vroom::LinkInputKind::Library, .text = "m"})};
+    plan.link = vroom::LinkJob{
+        .options = {.output = "a.out",
+                    .kind = vroom::LinkOutput::PositionIndependentExecutable},
+        .inputs = inputs,
+        .system_library_directories = directories,
+        .dynamic_linker = "/lib/ld.so"};
+    text.n = 0;
+    command::clang::link_print(plan, text);
+    check(std::string_view(text.p, text.n) ==
+              " ld.vlink -pie -dynamic-linker /lib/ld.so -o a.out -L/lib/one "
+              "-L/lib/two \"/crt 1.o\" a.c.o --as-needed -lm\n",
+          "a link as ld's command");
+    common::buffer_release(&text);
+}
+
 void more_questions()
 {
     const command::ParsedCommand version = parse({"--version"});
@@ -1095,6 +1156,7 @@ int main()
     output_names();
     emulations();
     presentation();
+    answers();
     more_questions();
     developer();
     linker_options();

@@ -56,6 +56,23 @@ void search_directories_print(const vroom::Toolchain &toolchain,
                               std::string_view resource_directory,
                               common::Buffer &text);
 
+/* the answer to -print-file-name=NAME: its path in the first library directory
+   that has it, or, as clang says it, the name alone */
+void file_path_print(const vroom::Toolchain &toolchain, std::string_view name,
+                     vroom::Files &files, common::Buffer &text);
+
+/* clang refuses a command with an input that is not there, also one that a
+   compile alone would not read: build systems try options that way (MSVC's
+   "/option" is the name of a file).  Adds an error for each */
+[[nodiscard]] vroom::Status inputs_check(const vroom::Invocation &invocation,
+                                         vroom::Files &files,
+                                         vroom::Diagnostics &diagnostics);
+
+/* what -v says of a link, as the command of ld that it stands for: CMake reads
+   the library directories, the libraries and the startup files from it.  There
+   is no such process; of the options it has those that say what is linked */
+void link_print(const vroom::Plan &plan, common::Buffer &text);
+
 /* what -v says of a toolchain: the GCC installations, and which is used */
 void toolchain_print(const vroom::Toolchain &toolchain, common::Buffer &text);
 

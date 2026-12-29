@@ -59,6 +59,8 @@ enum class Question : uint8_t {
     Explanation,       /* of the diagnostic Query::subject */
     CxxInspectionHelp, /* the outputs of vroom::CxxInspection */
     SearchDirectories,
+    ProgramPath, /* of the tool Query::subject */
+    FilePath,    /* of Query::subject in the library directories */
     ResourceDirectory
 };
 
@@ -73,7 +75,8 @@ struct Query {
     /* as the command has it, known or not; `toolchain` has the default target
        in place of an unknown one */
     std::string_view triple;
-    std::string_view subject; /* of Explanation: the diagnostic's id */
+    /* of Explanation: the diagnostic's id; of the paths: the name */
+    std::string_view subject;
 };
 
 /* What a command line said.  Ok with an invocation or a query, or a status with

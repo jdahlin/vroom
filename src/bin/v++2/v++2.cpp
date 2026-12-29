@@ -156,13 +156,24 @@ Status answer(const command::Query &query, std::string_view directory,
     case command::Question::ResourceDirectory:
         line_add(text, query.toolchain.resource_directory);
         break;
+    case command::Question::ProgramPath:
+        /* (clang's answer for a tool it does not find: vroom has none of its
+           own to run) */
+        line_add(text, query.subject);
+        break;
+    case command::Question::FilePath:
     case command::Question::SearchDirectories: {
         vroom::Files files({.directory = directory});
         const vroom::Result<vroom::Toolchain> found =
             vroom::toolchain_find(query.toolchain, files);
         console.say(found.diagnostics);
         status = found.status;
-        if (status == Status::Ok)
+        if (status != Status::Ok)
+            break;
+        if (query.question == command::Question::FilePath)
+            command::clang::file_path_print(found.value, query.subject, files,
+                                            text);
+        else
             command::clang::search_directories_print(
                 found.value, query.toolchain.resource_directory, text);
         break;
@@ -192,6 +203,7 @@ void jobs_show(const vroom::PreparedCommand &prepared, std::string_view triple,
     command::clang::toolchain_print(*prepared.toolchain, text);
     for (const vroom::CompileJob &job : prepared.plan.compiles)
         command::clang::include_directories_print(job, text);
+    command::clang::link_print(prepared.plan, text);
     console.write(standard_error, text);
 }
 
@@ -215,9 +227,15 @@ void standard_input_give(vroom::Invocation &invocation)
 }
 
 Status command_run(command::ParsedCommand &parsed, std::string_view triple,
-                   Console &console)
+                   vroom::Files &files, Console &console)
 {
     vroom::Invocation &invocation = *parsed.invocation();
+    vroom::Diagnostics absent;
+    const Status inputs =
+        command::clang::inputs_check(invocation, files, absent);
+    console.say(absent);
+    if (inputs != Status::Ok)
+        return inputs;
     standard_input_give(invocation);
     vroom::Session session(
         {.one_command = true, .job_threads = parsed.threads});
@@ -275,7 +293,8 @@ int program_run(int count, char **arguments)
     if (status == Status::Ok && parsed.query())
         status = answer(*parsed.query(), process.line.directory, console);
     else if (status == Status::Ok)
-        status = command_run(parsed, process.line.default_target, console);
+        status =
+            command_run(parsed, process.line.default_target, files, console);
     if (parsed.show_time)
         console.time_say(port::clock_seconds() - start);
     if (status == Status::Ok && !console.all_written())

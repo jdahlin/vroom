@@ -53,10 +53,17 @@ static void ask(Reading &reading, const Argument & /*argument*/)
     reading.question = Asked;
 }
 
-static void explain(Reading &reading, const Argument &argument)
+template <Question Asked>
+static void ask_about(Reading &reading, const Argument &argument)
 {
-    reading.question = Question::Explanation;
+    reading.question = Asked;
     reading.subject = argument.value;
+}
+
+static void ask_libgcc(Reading &reading, const Argument & /*argument*/)
+{
+    reading.question = Question::FilePath;
+    reading.subject = "libgcc.a";
 }
 
 template <bool Run>
@@ -446,6 +453,13 @@ static constexpr OptionTable options(
             .two_dashes(),
         Row::flag("print-search-dirs", ask<Question::SearchDirectories>)
             .either_dash(),
+        Row::equals("print-prog-name", ask_about<Question::ProgramPath>, "NAME",
+                    "Show the path of a tool")
+            .either_dash(),
+        Row::equals("print-file-name", ask_about<Question::FilePath>, "FILE",
+                    "Show the path of a library")
+            .either_dash(),
+        Row::flag("print-libgcc-file-name", ask_libgcc).either_dash(),
         Row::flag("print-resource-dir", ask<Question::ResourceDirectory>)
             .either_dash(),
         Row::flag("print-targets", ask<Question::Targets>,
@@ -454,8 +468,8 @@ static constexpr OptionTable options(
         Row::flag("help-hidden", ask<Question::DeveloperHelp>,
                   "Show this and the options for vroom's developers")
             .two_dashes(),
-        Row::equals_or_separate("explain", explain, "ID",
-                                "Explain the diagnostic ID")
+        Row::equals_or_separate("explain", ask_about<Question::Explanation>,
+                                "ID", "Explain the diagnostic ID")
             .two_dashes(),
         Row::flag("fix",
                   set<&R::presentation, &Presentation::fixes_applied, true>,
