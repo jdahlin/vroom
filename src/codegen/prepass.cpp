@@ -15,6 +15,7 @@
  */
 module;
 
+#include <algorithm>
 #include <math.h>
 #include <atomic>
 #include <stddef.h>

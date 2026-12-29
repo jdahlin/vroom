@@ -263,7 +263,8 @@ Lexer::CChar Lexer::evaluate_c_char(const char *s, size_t n, size_t *i,
             c.error = true;
             return c;
         }
-        uint32_t value = code_point_of_unicode_name(s + j + 1, close - j - 1);
+        uint32_t value =
+            lex::code_point_of_unicode_name(s + j + 1, close - j - 1);
         if (value == UINT32_MAX) {
             /* at the name, after \N{ */
             d.issue(DiagnosticId::ErrInvalidUcnName,

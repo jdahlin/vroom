@@ -1,7 +1,6 @@
 /* vcc preprocessor: include search, entering files, #include */
 module;
 
-#include <source_location>
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -324,7 +323,7 @@ static void include_lookup_record(pp::Context *p, const pp::PpContext *from,
     pp::HeaderCacheLookup *l = nullptr;
 
     if (r->lookup_count >= PP_HEADER_CACHE_LOOKUP_MAX || nlen >= 4096) {
-        pp::header_cache_region_reject(p);
+        pp::header_cache_region_reject(p, __LINE__);
         return;
     }
     l = &r->lookups[r->lookup_count++];

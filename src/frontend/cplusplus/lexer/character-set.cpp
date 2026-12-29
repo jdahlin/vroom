@@ -120,7 +120,7 @@ uint32_t Lexer::scan_universal_character_name(uint32_t at, uint32_t *code_point,
         }
         uint32_t value = UINT32_MAX;
         if (length)
-            value = code_point_of_unicode_name(name, length);
+            value = lex::code_point_of_unicode_name(name, length);
         if (issue) {
             if (value == UINT32_MAX)
                 diagnostics.issue(DiagnosticId::ErrInvalidUcnName, at)

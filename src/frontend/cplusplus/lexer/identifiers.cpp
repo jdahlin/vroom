@@ -90,7 +90,7 @@ size_t universal_character_name(const char *s, size_t n, size_t i, uint32_t *c)
         if (close >= n)
             return 0;
         if (kind == 'N')
-            v = code_point_of_unicode_name(s + j + 1, close - j - 1);
+            v = lex::code_point_of_unicode_name(s + j + 1, close - j - 1);
         else
             for (size_t k = j + 1; k < close; k++) {
                 if (!is_hexadecimal_digit(static_cast<unsigned char>(s[k])))

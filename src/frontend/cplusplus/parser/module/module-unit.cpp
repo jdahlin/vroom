@@ -157,11 +157,11 @@ void Parser::imported_unit()
 uint32_t Parser::module_read(ModuleUnitNumber unit) const
 {
     std::string_view name = tokens.modules.unit_name(unit);
-    std::string_view module = name.substr(0, name.find(':'));
+    std::string_view module = without_partition(name);
     ModuleUnitNumber first = own_module_unit;
     while (first < unit) {
         std::string_view other = tokens.modules.unit_name(first);
-        if (other.substr(0, other.find(':')) == module)
+        if (without_partition(other) == module)
             break;
         first++;
     }

@@ -34,6 +34,10 @@ else()
   set(CMAKE_CXX_IMPLICIT_LINK_DIRECTORIES "")
 endif()
 
+# CMake 4.5 gives every target that scans for modules the C++ library's, built with the target's own flags; none here
+# imports it.  (Empty: there is none.)
+set(CMAKE_CXX_STDLIB_MODULES_JSON "")
+
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
   set(vcc_clang ON)
 elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR MSVC)

@@ -1,7 +1,6 @@
 /* vcc preprocessor: the -E printer: spacing, line markers, comments and the output buffer */
 module;
 
-#include <source_location>
 #include <algorithm>
 #include <array>
 #include <ctype.h>
@@ -750,7 +749,8 @@ static inline void token_render(pp::Context *p, const pp::Ptok *t)
         [[unlikely]] {
         if (!sol)
             pp::header_cache_region_reject(
-                p); /* its separator depends on what was printed before */
+                p,
+                __LINE__); /* its separator depends on what was printed before */
         pp::header_cache_text_start(p, sol);
     }
     if (t->kind == pp::PpTokenKindDirectiveLine && t->id) {
@@ -874,7 +874,7 @@ spaced:
                                 p->output_length + c->offset, c->length,
                                 c->value);
             else
-                pp::header_cache_region_reject(p);
+                pp::header_cache_region_reject(p, __LINE__);
         }
     p->line_start_name_active = 0;
     p->previous_after_period = p->previous_kind == lex::LexTokenPeriod;

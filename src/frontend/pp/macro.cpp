@@ -1,7 +1,6 @@
 /* vcc preprocessor: the macro table, #define, content-canonical macros */
 module;
 
-#include <source_location>
 #include <atomic>
 #include <stddef.h>
 #include <stdint.h>
@@ -159,7 +158,7 @@ static VNOINLINE VCOLD void macro_named_variadic_warn(pp::Context *p,
                     &p->diagnostics, "variadic-macros", false, g, &d,
                     "named variadic macros are a GNU extension"))
                 pp::header_cache_region_reject(
-                    p); /* (a replay would not say it) */
+                    p, __LINE__); /* (a replay would not say it) */
             return;
         }
 }

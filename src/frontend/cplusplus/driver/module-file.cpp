@@ -24,11 +24,13 @@ static constexpr std::string_view magic = "VCCPCM 1\n";
 static std::string_view take_line(std::string_view &text)
 {
     size_t length = text.find('\n');
-    std::string_view line = text.substr(0, length);
-    if (length == text.npos)
+    std::string_view line = text;
+    if (length == text.npos) {
         text = {};
-    else
+    } else {
+        line = {text.data(), length};
         text.remove_prefix(length + 1);
+    }
     return line;
 }
 
@@ -59,7 +61,7 @@ static Optional<size_t> take_number(std::string_view &text)
 }
 
 /* phase 4 leaves such a declaration on a line of its own ([cpp.module],
-   [cpp.import]): the preprocessing keyword is spelled as [ext:clang] -E prints
+   [cpp.import]): the preprocessing keyword is spelled as clang's -E prints
    it, so no other line begins so.  Its attributes are left out */
 bool module_line_next(std::string_view &text, ModuleLine &line,
                       common::Buffer &name)

@@ -60,16 +60,16 @@ pp::LineMark *line_mark_add(pp::Context *p, uint32_t file, uint32_t offset)
     if (last) {
         const pp::LineMark *before = &p->line_marks[last - 1];
         /* (as far back again as its two jumps are, when these are alike) */
-        const pp::LineMark *far = before, *further = before;
+        const pp::LineMark *jumped = before, *before_that = before;
         if (before->jump)
-            far = &p->line_marks[before->jump - 1];
-        if (far->jump)
-            further = &p->line_marks[far->jump - 1];
+            jumped = &p->line_marks[before->jump - 1];
+        if (jumped->jump)
+            before_that = &p->line_marks[jumped->jump - 1];
         m->depth = before->depth + 1;
         m->jump = last;
-        if (far->jump &&
-            before->depth - far->depth == far->depth - further->depth)
-            m->jump = far->jump;
+        if (jumped->jump &&
+            before->depth - jumped->depth == jumped->depth - before_that->depth)
+            m->jump = jumped->jump;
     }
     last = p->line_mark_count;
     return m;

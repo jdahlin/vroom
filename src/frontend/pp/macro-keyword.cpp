@@ -2,7 +2,6 @@
    macro */
 module;
 
-#include <source_location>
 #include <algorithm>
 #include <array>
 #include <stddef.h>
@@ -180,7 +179,8 @@ VNOINLINE VCOLD void macro_keyword_warn(pp::Context *p, const pp::Macro *m,
     if (diag::warning_report(&p->diagnostics, "keyword-macro", false,
                              groups.data(), &d,
                              "keyword is hidden by macro definition"))
-        pp::header_cache_region_reject(p); /* (a replay would not say it) */
+        pp::header_cache_region_reject(
+            p, __LINE__); /* (a replay would not say it) */
 }
 
 } // namespace pp

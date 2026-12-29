@@ -64,7 +64,7 @@ static std::string_view importable_text(std::string_view text)
          at = text.find(keyword, at + 1)) {
         size_t next = text.find_first_not_of(' ', at + keyword.size());
         if (next != text.npos && text[next] == ':')
-            return text.substr(0, at + 1);
+            return {text.data(), at + 1};
     }
     return text;
 }
@@ -145,7 +145,8 @@ ModuleImport ModuleImports::import(pp::Context &p, std::string_view wanted)
         value.remove_prefix(file_option.size());
         if (value.size() > wanted.size() && value.starts_with(wanted) &&
             value[wanted.size()] == '=')
-            named = value.substr(wanted.size() + 1);
+            named = {value.data() + wanted.size() + 1,
+                     value.size() - wanted.size() - 1};
     }
     if (named.data()) {
         /* (an argument's tail: it ends with the argument) */
@@ -197,8 +198,7 @@ void ModuleImports::declared(pp::Context &p, uint32_t semicolon)
             return;
     } else if (written.starts_with(':')) {
         /* [module.import]/4: a partition of the unit's own module */
-        std::string_view module = unit_name(current());
-        module = module.substr(0, module.find(':'));
+        std::string_view module = without_partition(unit_name(current()));
         common::buffer_append(whole.get(), module.data(), module.size());
     }
     common::buffer_append(whole.get(), written.data(), written.size());

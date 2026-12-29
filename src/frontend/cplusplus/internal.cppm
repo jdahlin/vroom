@@ -163,7 +163,6 @@ constexpr bool is_white_space_character(unsigned char c)
            c == '\r';
 }
 
-using lex::code_point_of_unicode_name;
 /* the length of the universal-character-name at s[i] of n characters, and its
    code point; 0: none, or of no character */
 size_t universal_character_name(const char *s, size_t n, size_t i,

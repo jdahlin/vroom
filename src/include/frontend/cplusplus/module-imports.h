@@ -43,6 +43,15 @@ struct ModuleImport {
     uint32_t file; /* file_name()'s, where the outcome names one */
 };
 
+/* [module.unit]: the module-name of a unit's name `M` or `M:P` */
+inline std::string_view without_partition(std::string_view name)
+{
+    size_t colon = name.find(':');
+    if (colon != std::string_view::npos)
+        name.remove_suffix(name.size() - colon);
+    return name;
+}
+
 class ModuleImports
 {
   public:

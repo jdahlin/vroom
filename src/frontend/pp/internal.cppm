@@ -13,7 +13,6 @@ module;
 #include <limits.h>
 #include <limits>
 #include <setjmp.h>
-#include <source_location>
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -1429,14 +1428,14 @@ inline void macro_table_enable(pp::Context *p, uint32_t id)
     e = e.enabled();
 }
 
-/* the open regions are not cacheable (something in them depends on more than we record) */
-inline void header_cache_region_reject(pp::Context *p,
-                                       std::source_location at = std::source_location::current())
+/* the open regions are not cacheable (something in them depends on more than we record); line: the caller's __LINE__
+   (GCC up to 15 loses the object of a std::source_location that an imported function has as its default) */
+inline void header_cache_region_reject(pp::Context *p, int line)
 {
     if (!p->recording.level_count)
         return;
     p->recording.uncacheable_levels = p->recording.level_count;
-    p->recording.uncacheable_line = static_cast<int>(at.line());
+    p->recording.uncacheable_line = line;
 }
 
 /* the innermost level's touch entry for id (new if *isnew) */
@@ -1451,7 +1450,7 @@ header_cache_touch(pp::Context *p, uint32_t id, bool *isnew)
         return &p->recording.touches[static_cast<uint32_t>(*s)];
     }
     if (p->recording.touch_count == PP_HEADER_CACHE_TOUCH_MAX) [[unlikely]] {
-        pp::header_cache_region_reject(p);
+        pp::header_cache_region_reject(p, __LINE__);
         *isnew = false;
         return nullptr;
     }

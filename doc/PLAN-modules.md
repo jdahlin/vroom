@@ -149,7 +149,8 @@ The compilers that build vcc must all take named modules:
 |---|---|---|
 | clang 23 (Linux, Homebrew on macOS) | main compiler | works |
 | v++ itself | CI | works; it is its own scanner |
-| GCC 14 | CI (`debian13-gcc14`) | works |
+| GCC 15 | not in CI | works: builds v++ and vtest, which pass the suites at -O0 to -O3 |
+| GCC 14 | CI (`debian13-gcc14`, which only builds) | does not: see "GCC 14" below |
 | MSVC | cl on Windows | has them; to be tried in MO7 |
 | Apple's clang | was preset `vcc-apple-clang` | CMake does not support modules with it: removed (MD1) |
 
@@ -370,3 +371,17 @@ CMake goes from 3.25 to 3.28 at least, for `FILE_SET CXX_MODULES`.
   Six of the seven tests of `cxx-modules`, linked by `link.exe`, run under Wine.  All of v++ (958 objects, before
   `driver` was a module) compiles for it, links with `link.exe` and gives the same objects as v++ on Linux for 23 files
   of those tests.
+- GCC 14 (14.3) cannot build vcc's modules.  GCC 15.2 has none of these faults:
+  - A defaulted function of a class that one partition completes and another uses first is not generated (the link fails).
+  - A class that one partition names and another completes keeps alignment 1 for who imports both:
+    `Optional<uint64_t>` in `ConversionSequence` is at 42 in one file and at 48 in another.  Nothing is reported; with the
+    first fault worked round, v++ links and crashes on `<utility>`.
+  - It fails internally on that case reduced to three files of twenty lines, and refuses to read some of the partitions it wrote.
+  - GCC 15 too loses the object of a `std::source_location::current()` that an imported function has as its default
+    argument: the preprocessor's callers pass `__LINE__`.
+- Not of modules: GCC 14 and 15 leave two members out of `UnresolvedNameNode`'s designated initializer (main as well);
+  they are assigned in the constructor.
+- CMake 4.5 gives every target that scans for modules an `import std` target, which `cl` fails on: `src/CMakeLists.txt`
+  empties `CMAKE_CXX_STDLIB_MODULES_JSON`.
+- `cl` lays an anonymous union with members of class type out larger when it reads it from a module: such a union has a name.
+- The unit tests that include an implementation file (`src/unit-tests.cmake`) are made into units of its module.

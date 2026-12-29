@@ -2,7 +2,6 @@
 module;
 
 #include "port/cpu.h"
-#include <source_location>
 #include <algorithm>
 #include <array>
 #include <stddef.h>
@@ -487,7 +486,7 @@ static void macro_argument_stringify(pp::Context *p, const pp::Ptok *t,
                         runs[nr] = rc;
                         roff[nr++] = static_cast<uint32_t>(w - b);
                     } else {
-                        pp::header_cache_region_reject(p);
+                        pp::header_cache_region_reject(p, __LINE__);
                     }
                     rc = p->recording.counter_provenance[rc].next_run;
                 }
@@ -501,7 +500,7 @@ static void macro_argument_stringify(pp::Context *p, const pp::Ptok *t,
                 *w++ = s[j];
             }
             if (rc)
-                pp::header_cache_region_reject(p);
+                pp::header_cache_region_reject(p, __LINE__);
         } else {
             for (; rc; rc = p->recording.counter_provenance[rc].next_run) {
                 if (nr < 64) {
@@ -509,7 +508,7 @@ static void macro_argument_stringify(pp::Context *p, const pp::Ptok *t,
                     roff[nr++] = static_cast<uint32_t>(w - b) +
                                  p->recording.counter_provenance[rc].offset;
                 } else {
-                    pp::header_cache_region_reject(p);
+                    pp::header_cache_region_reject(p, __LINE__);
                 }
             }
             w = pp::token_spell_to_padded(w, &t[i]); /* (cap has 16 to spare) */

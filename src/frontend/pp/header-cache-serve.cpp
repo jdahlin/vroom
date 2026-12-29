@@ -1,7 +1,6 @@
 /* vcc preprocessor: header cache: serving a valid entry, as tokens to pp_token_next or as text to pp_text_render */
 module;
 
-#include <source_location>
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -210,7 +209,7 @@ static void header_cache_entry_apply(pp::Context *p,
                     r->token_count += e->total_length;
                     reserve = true;
                 } else {
-                    pp::header_cache_region_reject(p);
+                    pp::header_cache_region_reject(p, __LINE__);
                 }
             }
             pp::header_cache_serve_push(p, e, p->next_location_base, c0, 1,
@@ -237,7 +236,7 @@ static void header_cache_entry_apply(pp::Context *p,
                     VCC_LITERAL(pp::HeaderCacheRecordedSegment, st,
                                 p->output_length, e, c0, 0);
             else
-                pp::header_cache_region_reject(p);
+                pp::header_cache_region_reject(p, __LINE__);
         }
     }
     if (p->output_mode != 2 && p->output_text_mode)
@@ -260,7 +259,7 @@ static void header_cache_entry_apply(pp::Context *p,
             if (r->once_mark_count < PP_HEADER_CACHE_ONCE_MARK_MAX)
                 r->once_marks[r->once_mark_count++] = e->once_marks[i];
             else
-                pp::header_cache_region_reject(p);
+                pp::header_cache_region_reject(p, __LINE__);
         }
         for (uint32_t i = 0; i < e->counter_name_read_count; i++) {
             const pp::HeaderCacheCounterNameRead *c = &e->counter_name_reads[i];
@@ -270,7 +269,7 @@ static void header_cache_entry_apply(pp::Context *p,
                     VCC_LITERAL(pp::HeaderCacheCounterRead, c->s, c->len,
                                 c->off, c->digit_length, c0 + c->relative);
             else
-                pp::header_cache_region_reject(p);
+                pp::header_cache_region_reject(p, __LINE__);
         }
     }
     for (uint32_t i = 0; i < e->file_count; i++) {

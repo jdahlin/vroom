@@ -1091,6 +1091,9 @@ struct UnresolvedNameNode : ExpressionNode {
                                          .before = before}})
     {
         typed(made_in().dependent_type());
+        /* (again: GCC 14 and 15 leave these two of the initializer out) */
+        record.payload.unresolved.written = written;
+        record.payload.unresolved.builtin = builtin;
         if (only)
             record.payload.unresolved.only = only->index();
     }
@@ -1161,11 +1164,11 @@ struct DependentScopeNameNode : ExpressionNode {
                          ExpressionKind::DependentScopeName,
                          {.scoped = {.named = named.stored(),
                                      .written = written,
-                                     .alias = alias.name}})
+                                     .alias = {.name = alias.name}}})
     {
         record.payload.scoped.alias_members = alias.members;
         if (alias.template_id) {
-            record.payload.scoped.alias_id = *alias.template_id;
+            record.payload.scoped.alias.id = *alias.template_id;
             record.payload.scoped.alias_template = true;
         }
         typed(made_in().dependent_type());

@@ -3,7 +3,8 @@
 /* syntax-conformance-tables.h: what -fcxx-dump=syntax-conformance checks a tree against */
 #pragma once
 
-
+/* (it is included after a module declaration: the file that includes it has
+   <array> and the syntax) */
 
 namespace cplusplus
 {

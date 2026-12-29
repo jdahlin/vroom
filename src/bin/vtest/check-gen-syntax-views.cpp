@@ -2004,7 +2004,8 @@ int generate(Context &c)
     write_head(conformance,
                "syntax-conformance-tables.h: what "
                "-fcxx-dump=syntax-conformance checks a tree against",
-               "#include <array>\n\n#include \"frontend/cplusplus/syntax.h\"");
+               "/* (it is included after a module declaration: the file that "
+               "includes it has\n   <array> and the syntax) */");
     w(conformance,
       "/* per node kind, the kinds its productions allow as a child node");
     w(conformance, "   ((unparsed) and (erroneous) anywhere) */");

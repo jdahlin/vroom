@@ -369,9 +369,9 @@ WrittenAlias Expression::scoped_alias() const
     const auto &scoped =
         home->expressions[slot].of(ExpressionKind::DependentScopeName).scoped;
     if (scoped.alias_template)
-        return {.template_id = scoped.alias_id,
+        return {.template_id = scoped.alias.id,
                 .members = scoped.alias_members};
-    return {.name = scoped.alias, .members = scoped.alias_members};
+    return {.name = scoped.alias.name, .members = scoped.alias_members};
 }
 
 Type Expression::written_variable_type() const

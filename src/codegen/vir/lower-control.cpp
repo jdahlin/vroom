@@ -6,6 +6,7 @@ module;
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include <string_view>
 #include <utility>
 #include "common/attributes.h"
 #include "common/literal.h"

@@ -1,7 +1,6 @@
 /* vcc preprocessor: directives: conditionals, #pragma, #line, the dispatcher */
 module;
 
-#include <source_location>
 #include <initializer_list>
 #include "port/cpu.h"
 #include <stddef.h>
@@ -330,7 +329,8 @@ static void pragma_poison_warn(pp::Context *p, const char *text, const char *s,
         memcpy(b, w, n);
         memset(b + n, 0, 17);
         if (pp::macro_read(p, port::intern_copy(b, n)).macro()) {
-            pp::header_cache_region_reject(p); /* (a replay would not warn) */
+            pp::header_cache_region_reject(
+                p, __LINE__); /* (a replay would not warn) */
             uint32_t at = loc;
 
             if (sloc)
@@ -476,7 +476,8 @@ static void pragma_operands_expand(pp::Context *p, pp::Ptok *out,
 
     if (!pp::pragma_names_macro(p, text, text + length))
         return;
-    pp::header_cache_region_reject(p); /* (a replay would keep the text) */
+    pp::header_cache_region_reject(
+        p, __LINE__); /* (a replay would keep the text) */
     pp::text_file_lex(p, &lexed, "<scratch space>", text, length);
     pp::PpContext line{};
     line.lexed_tokens = lexed.tok;
@@ -528,7 +529,7 @@ int pragma_run(pp::Context *p, const char *s, size_t n, uint32_t loc,
     if (pp::pragma_word_match(&q, e, "push_macro")) {
         uint32_t id = pp::pragma_macro_name_read(q, static_cast<size_t>(e - q));
 
-        pp::header_cache_region_reject(p);
+        pp::header_cache_region_reject(p, __LINE__);
         if (id && p->pushed_macro_count < 4096) {
             p->pushed_macros[p->pushed_macro_count].id = id;
             p->pushed_macros[p->pushed_macro_count++].m =
@@ -539,7 +540,7 @@ int pragma_run(pp::Context *p, const char *s, size_t n, uint32_t loc,
     if (pp::pragma_word_match(&q, e, "pop_macro")) {
         uint32_t id = pp::pragma_macro_name_read(q, static_cast<size_t>(e - q));
 
-        pp::header_cache_region_reject(p);
+        pp::header_cache_region_reject(p, __LINE__);
         if (p->prefix) [[unlikely]]
             pp::prefix_pops(p, id);
         for (uint32_t i = p->pushed_macro_count; i-- > 0;)
@@ -604,7 +605,8 @@ int pragma_run(pp::Context *p, const char *s, size_t n, uint32_t loc,
         if ((pp::pragma_word_match(&r, e, "clang") ||
              pp::pragma_word_match(&r, e, "GCC")) &&
             pp::pragma_word_match(&r, e, "diagnostic")) {
-            pp::header_cache_region_reject(p); /* (a replay would not run it) */
+            pp::header_cache_region_reject(
+                p, __LINE__); /* (a replay would not run it) */
             diag::pragma_handle(
                 &p->diagnostics, r, e,
                 loc); /* (and kept in the output, as clang -E) */

@@ -553,10 +553,13 @@ struct Storage {
                are written after it */
             uint8_t alias_members : 7 = 0;
             uint8_t alias_template : 1 = 0;
-            union {
-                Name alias{0};
-                SpecializationIndex alias_id;
+            /* (a type of its own: cl gives an anonymous union 8 bytes in a
+               file that has the record from a module) */
+            union Alias {
+                Name name{0};
+                SpecializationIndex id;
             };
+            Alias alias;
             /* Expression::only_function */
             Optional<DeclarationIndex> only;
         };

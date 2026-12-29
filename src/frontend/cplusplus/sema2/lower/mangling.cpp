@@ -1916,25 +1916,17 @@ Optional<Declaration> Mangler::module_member(Declaration entity) const
 }
 
 /*
- * [impl.clang]:
- *
- *     <unqualified-name> ::= [<module-name>] ...
- *     <module-name> ::= <module-subname>
- *                   ::= <module-name> <module-subname>
- *                   ::= <substitution>
- *     <module-subname> ::= W <source-name>
- *
- * the module a namespace's member is attached to, without its partition: a
- * <module-subname> for each identifier between dots, and each beginning of
- * the module's name a substitution candidate
+ * [impl.clang]: the ABI has no names of modules.  The one a namespace's member
+ * is attached to, without its partition, comes before its unqualified name: W
+ * and a source-name for each identifier between dots.  Each beginning of the
+ * module's name is a substitution candidate.
  */
 void Mangler::module_name(Name module)
 {
     size_t length = 0;
     const char *spelled = context.spelling(module, &length);
     std::string_view name(spelled, length);
-    name = name.substr(0, name.find(':'));
-    module_subnames(module, name);
+    module_subnames(module, without_partition(name));
 }
 
 /* ... ahead of `entity`'s <unqualified-name>, where it has one */
@@ -1964,8 +1956,8 @@ void Mangler::module_subnames(Name module, std::string_view name)
     size_t dot = name.rfind('.');
     std::string_view last = name;
     if (dot != std::string_view::npos) {
-        module_subnames(module, name.substr(0, dot));
-        last = name.substr(dot + 1);
+        module_subnames(module, {name.data(), dot});
+        last.remove_prefix(dot + 1);
     }
     writer.write(itanium::Terminal::WModuleName);
     writer.source_name(last.data(), last.size());
@@ -1990,7 +1982,9 @@ void Mangler::module_initializer_symbol(Name module)
     bool first = true;
     while (!partition.empty()) {
         size_t dot = partition.find('.');
-        std::string_view one = partition.substr(0, dot);
+        std::string_view one = partition;
+        if (dot != std::string_view::npos)
+            one = {partition.data(), dot};
         if (first)
             writer.write(itanium::Terminal::WPModulePartition);
         else
