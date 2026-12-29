@@ -69,6 +69,53 @@ Template:
 
 ## Entries
 
+### 2026-12-29 C++: `this` converted to a pointer to a virtual base in a base's initializer
+- **Symptom**: a crash, or a wrong pointer, in the constructor.  Every level, every target with the Itanium ABI.
+- **Reduced**: `struct C : virtual A, B { C() : B(this) {} };` with `B(A *)`; found by running GCC's `g++.dg` run tests.
+- **Root cause**: the virtual base is found through the virtual table, and the constructor stored its pointers behind all the bases.
+  That nothing reads them before was assumed; [class.cdtor]/3 allows this conversion.
+- **Why nothing caught it**: the tests of virtual bases pass `this` in bodies and member initializers.
+- **Fix and test**: the pointers are stored in front of such an initializer too, as clang does;
+  `cxx/run/this-to-virtual-base-in-base-initializer.cpp` crashes without it.
+- **Class**: an order of construction taken for granted.
+- **Structure**: a conversion that reads the virtual table while its pointer is not stored is an internal error.
+
+### 2026-12-29 C++: `typeid((x, *p))` of a null `p` crashes
+- **Symptom**: a null pointer is read in place of a thrown `std::bad_typeid`; behind a comma or in a conditional.  Every level.
+- **Reduced**: `cxx/run/typeid-null-pointer-behind-comma.cpp`; found by `g++.dg/rtti/typeid10.C`.
+- **Root cause**: the lowering asked whether the operand is an indirection, not whether it designates what one does.
+- **Why nothing caught it**: the tests of a null pointer write `typeid(*p)`.
+- **Fix and test**: `designates_pointee` looks through both operators, as clang; the test crashes without it.
+- **Class**: a question asked of the outermost node only.
+- **Structure**: none known.
+
+### 2026-12-29 C++: the temporary of a discarded immediate invocation is not destroyed
+- **Symptom**: `A{};` with a `consteval` constructor does not run `~A`.  Every level and target.
+- **Reduced**: `cxx/run/consteval-temporary-destroyed.cpp`; found by `g++.dg/cpp2a/consteval27.C`.
+- **Root cause**: a constant's evaluation has no effect, so `discarded` dropped it; the destruction of its object has one.
+- **Why nothing caught it**: the tests of immediate invocations use the value.
+- **Fix and test**: a constant of a class with a destructor that does something makes its temporary; the test fails without it.
+- **Class**: an object taken for its value.
+- **Structure**: none known.
+
+### 2026-12-29 C++: `i[p]` evaluates `p` first
+- **Symptom**: the side effects of `index()[pointer()]` in the wrong order, in constant expressions too.  Every level and target.
+- **Reduced**: `cxx/run/subscript-integer-first-order.cpp`; found by `g++.dg/cpp1z/eval-order3.C`.
+- **Root cause**: the analysis keeps a sum's pointer as the left operand; the order they were written in was not kept.
+- **Why nothing caught it**: the tests of [expr.sub]'s order have the pointer first.
+- **Fix and test**: such a sum is marked `right_first`, which the lowering and the evaluator follow; the test fails without it.
+- **Class**: a normal form that loses what the source said.
+- **Structure**: a node keeps its operands in source order, and says which is the pointer.
+
+### 2026-12-29 C++98: a destructor that throws calls `std::terminate`
+- **Symptom**: the program ends where a handler should run.  `-std=c++98`, every level and target.
+- **Reduced**: `cxx/run/destructor-throws-before-cxx11.cpp`; found by `g++.dg/eh/dtor3.C`.
+- **Root cause**: [except.spec]/8's implicit exception specification was given in every edition; C++11 brought it.
+- **Why nothing caught it**: the C++98 tests are of what is refused, not of what runs.
+- **Fix and test**: a row of `language-features.h` ([diff.cpp03.class]/2); the test ends in `abort` without it.
+- **Class**: a rule of a later edition applied to an earlier one.
+- **Structure**: none known.
+
 ### 2026-12-28 C on wasm: a union of one scalar is passed by its address
 - **Symptom**: a function that takes or returns such a union, or a structure of one, disagreed with clang's objects and
   with vcc's own C++, in variadic calls too.  wasm32 and wasm64, every level.
