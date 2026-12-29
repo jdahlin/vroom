@@ -168,7 +168,7 @@ last unmarked one changed the function.
 | `tail-recursion-again`, `trivial-recursion`* | `-O1` | `return x + f(y)` is a jump to the start with the sum so far in a parameter |
 | `null-checks` | `-O1` | a compare with null of a pointer that was read or written through before is known |
 | `narrow-parameters`, `simplify-narrowed`* | `-O1` | a loop's 64-bit value that needs only 32 |
-| `switch-values` | `-O1` | a switch that only chooses values is a range check and arithmetic |
+| `switch-values` | `-O1` | a switch that only chooses values is a range check and arithmetic, or a load from a table of constants |
 | `condition-merge`, `thread-branches` | `-O1` | `a && b`, `a \|\| b` as one compare chain (arm64: `ccmp`); a jump is threaded through up to 32 blocks that only hand values on; a branch that an earlier one on the same condition decides is not made again |
 | `unread-stores`, `slot-halves-unread`, `promote-unread` | `-O1` | a store to a frame slot whose bytes no path from it reads goes, and the slot that has one width then is a value; slots of at most 64 bytes |
 | `if-conversion` | `-O1` | small diamonds and triangles become selects (`csel`, `cmov`), a clamp both of its choices, `a < b && c < d` of floats one value; not a choice of where the next round of a loop loads from |

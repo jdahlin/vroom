@@ -604,6 +604,7 @@ any vector type, I(V) the integer and F(V) the float vector of V's lane width.
 | 109 | `rotl` | i32 i64 | v:T | v:T | - | P | `a` rotated left by `b` modulo the width.  `rotate-form` makes it with a constant `b` in 1 .. width - 1, all the x86-64 lowering takes (arm64 has no lowering yet) |
 | 94 | `x86` | V | v | v | code | P | An x86 instruction on `a` and `b` (a unary one reads `a`): `c` names it (bits 0-11 the mnemonic, 12 from the builtin table, 13 an immediate, 14 unary, 16-23 the immediate). Pure: it reads no memory and no state |
 | 125 | `wasm` | V, `i32` `i64` `f32` `f64` | v | v | code | P | WebAssembly: the instruction `c` names, on `a` and `b` (one of a single operand reads `a`): 7.5.1e |
+| 130 | `data` | `ptr` | extra: count, words | - | - | P | the address of constant words that the instruction has itself, `data w0, w1, ...`: 32-bit, low byte first, 1 to 512, aligned to 8 bytes.  Nothing may write them.  Whether two `data` have one address is not said.  Before lowering, the row `data-addresses` puts them behind the function and makes each a `symaddr` |
 | 126 | `wasmeffect` | V, `i32` `i64` `f32` `f64` | v | v | v | R W U | WebAssembly: the instruction row N of the flags names, `wasmeffect a, b, c row N`: 7.5.1e |
 
 Lane indices must be smaller than the number of lanes (T2). Insert and extract

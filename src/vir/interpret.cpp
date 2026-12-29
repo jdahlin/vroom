@@ -249,6 +249,7 @@ class Machine
     /* ---- a program's run ---- */
     const RunHost *host_ = nullptr;
     common::vector<Object> objects_;
+    common::vector<const uint32_t *> data_; /* data_address's words */
     uint8_t *result_ = nullptr;
     uint64_t result_size_ = 0;
     uint64_t stack_ = SLOT_BASE; /* the end of the frames' slots */
@@ -346,6 +347,12 @@ class Machine
         return slot_of_number_[number % slot_number_count_];
     }
     uint64_t symbol_address(uint32_t s, uint64_t addend);
+    uint64_t data_address(const uint32_t *words);
+    const uint32_t *data_at(uint64_t addr) const;
+    static constexpr uint64_t data_address_first()
+    {
+        return SYMBOL_BASE + (uint64_t{1} << 54);
+    }
     Value constant(const vir::Insn *in);
     Value argument(const vir::Insn *in);
     void value_log(vir::Type t, Value v)
@@ -557,6 +564,12 @@ uint64_t Machine::unwritten_word(uint64_t seed, uint64_t addr) const
 
 uint8_t Machine::byte_read(uint64_t addr)
 {
+    if (const uint32_t *words = data_at(addr)) {
+        const uint64_t at = addr & 0xfffffff;
+        if (at >= uint64_t{words[0]} * 4)
+            return 0;
+        return vir::data_byte(words, at);
+    }
     Page *p = page(addr & ~(PAGE - 1), false);
     uint64_t o = addr & (PAGE - 1);
     bool written = p && (p->written[o / 64] >> (o % 64) & 1);
@@ -602,8 +615,28 @@ bool Machine::in_literal(uint64_t addr) const
     return false;
 }
 
+/* the words that addr is in, those of a `data`; nullptr: it is in none.  They are in no page: what the program
+   wrote is compared, and these it did not write */
+const uint32_t *Machine::data_at(uint64_t addr) const
+{
+    if (addr < data_address_first() || addr >= ARGUMENT_BASE)
+        return nullptr;
+    const uint64_t k = (addr - data_address_first()) >> 28;
+    return k < data_.size() ? data_[static_cast<uint32_t>(k)] : nullptr;
+}
+
 bool Machine::read(uint64_t addr, uint64_t n, uint8_t *out)
 {
+    if (const uint32_t *words = data_at(addr)) {
+        const uint64_t from = addr & 0xfffffff;
+        if (from + n > uint64_t{words[0]} * 4) {
+            fail(vir::RunStatus::Ub, "a read outside the words of a data");
+            return false;
+        }
+        for (uint64_t i = 0; i < n; i++)
+            out[i] = vir::data_byte(words, from + i);
+        return true;
+    }
     if (!check(addr, n))
         return false;
     if (!report_.literal && in_literal(addr))
@@ -677,7 +710,8 @@ bool Machine::library_power(std::string_view name, const vir::Insn &call,
 
 bool Machine::write(uint64_t addr, uint64_t n, const uint8_t *in)
 {
-    if (const Block *block = block_at(addr); block && block->is_global) {
+    const Block *block = block_at(addr);
+    if ((block && block->is_global) || data_at(addr)) {
         fail(vir::RunStatus::Ub, "a write to what is read-only");
         return false;
     }
@@ -725,6 +759,20 @@ uint64_t Machine::symbol_address(uint32_t s, uint64_t addend)
         s = options_.symbol_numbers[s];
     return SYMBOL_BASE + ((static_cast<uint64_t>(s) & 0x3ffffff) << 28) +
            addend;
+}
+
+/* the words of a `data`, words[0] of them: the same ones have one address.  Behind the symbols */
+uint64_t Machine::data_address(const uint32_t *words)
+{
+    uint32_t k = 0;
+
+    while (k < data_.size() &&
+           !std::equal(words, words + 1 + words[0], data_[k]))
+        k++;
+    const uint64_t at = data_address_first() + (uint64_t{k} << 28);
+    if (k == data_.size())
+        data_.push_back(words);
+    return at;
 }
 
 Value Machine::constant(const vir::Insn *in)
@@ -2173,6 +2221,9 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
         return true;
     case vir::Op::Vjoin:
         r = {.lo = a.lo, .hi = a.hi, .top = {b.lo, b.hi}};
+        break;
+    case vir::Op::Data:
+        r.lo = data_address(f_->extra + in->a);
         break;
     case vir::Op::Vhalf:
         r = {.lo = a.lo, .hi = a.hi};

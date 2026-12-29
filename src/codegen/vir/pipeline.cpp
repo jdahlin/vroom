@@ -137,6 +137,64 @@ static bool virbuild_pass_is_of_target(const CodegenContext *e,
            virbuild_has_wasm_simd(e);
 }
 
+/* each `data` is an address in the object behind the function (function-data.cpp), equal ones the same.  Behind
+   the passes and no row of theirs: a dump of the function would not have what is in the tables */
+static void virbuild_data_place(CodegenContext *e)
+{
+    vir::Function *f = &e->vir_builder->f;
+    const uint32_t symbol = e->walk_state->function_symbol;
+    common::vector<uint32_t> words;
+    bool any = false;
+
+    for (uint32_t v = f->constant_count; v < f->insn_count && !any; v++)
+        any = f->insns[v].op == vir::Op::Data;
+    if (!any) {
+        e->function_data.clear();
+        return;
+    }
+    const uint32_t count = f->block_count;
+    vir::Editor ed(f);
+    for (uint32_t b = 0; b < count; b++) {
+        const vir::Block block = f->blocks[b];
+        bool has = false;
+
+        for (uint32_t v = block.first; v < block.first + block.insn_count; v++)
+            has = has || f->insns[v].op == vir::Op::Data;
+        if (!has)
+            continue;
+        ed.block_restart(b);
+        for (uint32_t v = block.first; v < block.first + block.insn_count;
+             v++) {
+            if (f->insns[v].op != vir::Op::Data) {
+                ed.copy(v);
+                continue;
+            }
+            const uint32_t *own = &f->extra[f->insns[v].a];
+            uint32_t at = 0; /* (aligned as a 64-bit element is) */
+            while (at < words.size() &&
+                   (at + own[0] > words.size() ||
+                    !std::equal(own + 1, own + 1 + own[0], &words[at])))
+                at += 2;
+            if (at >= words.size()) {
+                at = words.size();
+                for (uint32_t i = 0; i < own[0]; i++)
+                    words.push_back(own[1 + i]);
+                if (words.size() % 2)
+                    words.push_back(0);
+            }
+            ed.replace(v, ed.insert({.op = vir::Op::Symaddr,
+                                     .type = vir::Type::Ptr,
+                                     .a = CODEGEN_REFERENCE_MAKE(
+                                         CodegenReferenceTable, symbol),
+                                     .b = at * 4},
+                                    v));
+        }
+    }
+    function_data_queue(e, symbol, words.data(), words.size());
+    if (!ed.finish())
+        virbuild_fail(e, VIRBUILD_FAILURE(build_failed));
+}
+
 /* the rows of the table (pass-table.c) from first_row up to end_row in order; with -fvir-passes given, through the instrumented
    step (timing, leaving out, checking); false: the function cannot go through VIR (V->why) */
 VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
@@ -222,6 +280,8 @@ VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
     }
     if (w->dump_after_all && dumps)
         codegen::virbuild_dump_slots_unnumber(e);
+    if (!measures)
+        virbuild_data_place(e);
     return true;
 }
 } // namespace codegen

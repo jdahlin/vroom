@@ -697,8 +697,7 @@ bool constant_data_load_value(State *state, uint32_t q, uint32_t *value)
     const bool is_float =
         in.type == vir::Type::F32 || in.type == vir::Type::F64;
     if ((in.type != vir::Type::I32 && in.type != vir::Type::I64 &&
-         in.type != vir::Type::Ptr && !is_float) ||
-        !state->host || !state->host->constant_data)
+         in.type != vir::Type::Ptr && !is_float))
         return false;
     Address address = {};
     address_decompose(state, in.a, &address);
@@ -706,11 +705,24 @@ bool constant_data_load_value(State *state, uint32_t q, uint32_t *value)
         return false;
     const vir::Insn &base = state->f->insns[address.base];
     vir::ConstantData data = {};
-    if (base.op != vir::Op::Symaddr ||
-        !state->host->constant_data(
-            state->host->host, base.a,
-            address.off + static_cast<int64_t>(uint64_t{base.c} << 32 | base.b),
-            width, &data))
+    if (base.op == vir::Op::Data) {
+        const uint32_t *words = &state->f->extra[base.a];
+        if (address.off < 0 ||
+            static_cast<uint64_t>(address.off) + width > uint64_t{*words} * 4)
+            return false;
+        uint64_t bytes = 0;
+        for (uint32_t i = 0; i < width; i++)
+            bytes |= uint64_t{vir::data_byte(
+                         words, static_cast<uint64_t>(address.off) + i)}
+                     << (8 * i);
+        data.value = static_cast<int64_t>(bytes);
+    } else if (!state->host || !state->host->constant_data ||
+               base.op != vir::Op::Symaddr ||
+               !state->host->constant_data(
+                   state->host->host, base.a,
+                   address.off +
+                       static_cast<int64_t>(uint64_t{base.c} << 32 | base.b),
+                   width, &data))
         return false;
     if (data.is_address) {
         const auto addend = static_cast<uint64_t>(data.value);
@@ -1132,6 +1144,37 @@ bool unread_invokes_fold(vir::Function *f)
     return any;
 }
 
+/* where switch `in` goes when its selector is a constant; NONE: it is not one, or a block whose address
+   is taken would lose an edge */
+uint32_t switch_constant_target(const vir::Function *f, const vir::Insn &in)
+{
+    const vir::Insn &selector = f->insns[in.a];
+
+    if (selector.op != vir::Op::Iconst)
+        return NONE;
+    uint64_t value = selector.b;
+    if (selector.type == vir::Type::I64)
+        value |= uint64_t{selector.c} << 32;
+    uint32_t target = in.b;
+    const uint32_t count = vir::switch_count(f, &in);
+    for (uint32_t k = 0; k < count; k++) {
+        const vir::SwitchCase c = vir::switch_case_get(f, &in, k);
+
+        if (value >= c.lo && value <= c.hi)
+            target = c.block;
+    }
+    if (target != in.b && (f->blocks[in.b].flags & vir::VirBlockFlagAddr))
+        return NONE;
+    for (uint32_t k = 0; k < count; k++) {
+        const uint32_t dropped = vir::switch_case_get(f, &in, k).block;
+
+        if (dropped != target &&
+            (f->blocks[dropped].flags & vir::VirBlockFlagAddr))
+            return NONE;
+    }
+    return target;
+}
+
 bool constant_branches_fold(vir::Function *f)
 {
     bool any = false;
@@ -1139,6 +1182,15 @@ bool constant_branches_fold(vir::Function *f)
     for (uint32_t b = 0; b < f->block_count; b++) {
         uint32_t t = vir::block_terminator(f, b);
 
+        if (t && f->insns[t].op == vir::Op::Switch) {
+            const uint32_t target = switch_constant_target(f, f->insns[t]);
+            if (target == NONE)
+                continue;
+            f->insns[t] = vir::Insn{
+                .op = vir::Op::Br, .type = vir::Type::Void, .a = target};
+            any = true;
+            continue;
+        }
         if (!t || f->insns[t].op != vir::Op::Brif ||
             f->insns[f->insns[t].a].op != vir::Op::Iconst)
             continue;

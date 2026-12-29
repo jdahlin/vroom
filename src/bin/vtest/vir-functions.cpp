@@ -805,16 +805,25 @@ struct Writer {
     }
     void switch_of_values(int depth, Values *values)
     {
-        const std::array<size_t, 3> of = {type_any(), random.below(2), 0};
+        std::array<size_t, 3> of = {type_any(), random.below(2), 0};
         const size_t count = 1 + random.below(2);
         const size_t cases = 2 + random.below(5);
-        const bool computes = chance(40);
+        /* (only numbers, of any size: a table of them) */
+        const bool chooses = chance(30);
+        const bool computes = !chooses && chance(40);
+        const bool is_decided = chance(10);
         const int first = next_block,
                   meet = first + static_cast<int>(cases) + 1;
         const int selector = compute("i:and %i, 7", *values);
         next_block = meet + 1;
-        fprintf(out, "  switch v%d, b%d [", selector,
-                first + static_cast<int>(cases));
+        if (chooses)
+            of[0] = random.below(2);
+        if (is_decided) /* (as inlining leaves one) */
+            fprintf(out, "  switch %zu:i32, b%d [", random.below(8),
+                    first + static_cast<int>(cases));
+        else
+            fprintf(out, "  switch v%d, b%d [", selector,
+                    first + static_cast<int>(cases));
         for (size_t k = 0; k < cases; k++) {
             const char *before = ", ";
             if (!k)
@@ -828,9 +837,29 @@ struct Writer {
             if (computes)
                 statements(depth + 1, 1, &here);
             fprintf(out, "  br b%d", meet);
-            arguments(of, count, here);
+            if (chooses)
+                numbers(of, count);
+            else
+                arguments(of, count, here);
         }
         join(meet, of, count, values);
+    }
+
+    /* the arguments of a jump, each a number of 4 to 31 bits */
+    void numbers(const std::array<size_t, 3> &of, size_t count)
+    {
+        const auto down = static_cast<uint32_t>(1 + random.below(28));
+
+        for (size_t k = 0; k < count; k++) {
+            const auto bits = static_cast<uint32_t>(random.below(1u << 31));
+            const char *before = ", ";
+            if (!k)
+                before = "(";
+            fprintf(out, "%s%d:%s", before,
+                    static_cast<int>(bits >> down) - (8 << (31 - down) / 4),
+                    types[of[k]].name);
+        }
+        fputs(")\n", out);
     }
 
     /* a loop of a few rounds that tests in front or behind and carries up to three values */

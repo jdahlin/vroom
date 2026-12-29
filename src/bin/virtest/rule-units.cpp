@@ -55,7 +55,9 @@ constexpr auto shapes = std::to_array<Shape>({
     {.name = "fold",
      .body = "v9:$T = $0 $1:$T, $2;$r v9",
      .pools = {"add|sub|mul|and|or|xor|sdiv|udiv|srem|urem", "$C", "$C"},
-     .rewritten = {3532, 2188}},
+     /* (0 / 0 and 0 % 0: undefined before) */
+     .rewritten = {3536, 2192},
+     .uncompared = {4, 4}},
     {.name = "fold-shift",
      .body = "v9:$T = $0 $1:$T, $2;$r v9",
      .pools = {"shl|lshr|ashr", "$C", "$S"},
@@ -85,7 +87,7 @@ constexpr auto shapes = std::to_array<Shape>({
      .body = "v9:$T = $0 $x, $1;$r v9",
      .pools = {"add|sub|mul|and|or|xor|sdiv|udiv|srem|urem|shl|lshr|ashr",
                "$C"},
-     .rewritten = {19, 16}},
+     .rewritten = {25, 22}},
     {.name = "identity-left",
      .body = "v9:$T = $0 $1:$T, $x;$r v9",
      .pools = {"add|sub|mul|and|or|xor|shl|lshr|ashr", "$C"},
@@ -204,7 +206,7 @@ constexpr auto shapes = std::to_array<Shape>({
                "select $d, v5, v6|select $d, v5, 1|select $d, v5, 2|"
                "ext.1u v5|ext.1s v5|and $c, 1",
                "eq|ne", "0|1"},
-     .rewritten = {20, 20}},
+     .rewritten = {21, 21}},
     {.name = "exact-quotient",
      .body = "v8:$T = $0 exact;v9:$T = $1;$r v9",
      .pools = {"sdiv $x, 3|sdiv $x, 8|ashr $x, 3|ashr $x, 1|ashr $x, 30|"
@@ -280,7 +282,12 @@ constexpr auto shapes = std::to_array<Shape>({
     {.name = "select-boolean",
      .body = "v7:i32 = icmp.slt $x, $y;v9:i32 = select $0, $1;$r32 v9",
      .pools = {"$c|v7|$a", "1, 0|0, 1|1, 1|2, 1|-1, 0"},
-     .rewritten = {4, 4}},
+     .rewritten = {7, 7}},
+    {.name = "cancelling-pair",
+     .body = "v8:$T = $0 $x, $y;v9:$T = $1 $2;$r v9",
+     .pools = {"add|sub|and|or|xor", "add|sub|and|or|xor",
+               "v8, $x|v8, $y|$x, v8|$y, v8"},
+     .rewritten = {25, 25}},
     {.name = "order-greater-first",
      .body = "v7:i32 = icmp.$0 $x, $y;v8:i32 = icmp.$1 $2;"
              "v6:i32 = select v8, $3, $4;v9:i32 = select v7, 1, v6;$r32 v9",

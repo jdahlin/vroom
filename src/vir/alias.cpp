@@ -261,6 +261,9 @@ bool pointers_distinct(const Pointers &pointers, uint32_t a, uint32_t b)
         return false;
     if (a == pointers.result || b == pointers.result)
         return true;
+    /* (nothing writes an instruction's constant words) */
+    if (f->insns[a].op == vir::Op::Data || f->insns[b].op == vir::Op::Data)
+        return true;
     if (f->insns[a].op == vir::Op::Symaddr &&
         f->insns[b].op == vir::Op::Symaddr)
         return symbols_distinct(pointers, f->insns[a], f->insns[b]);

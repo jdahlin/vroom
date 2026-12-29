@@ -83,7 +83,7 @@ Shape shape_of(const vir::Function *g)
         if (in.op == vir::Op::Call || in.op == vir::Op::Invoke ||
             in.op == vir::Op::Asm || in.op == vir::Op::Ret ||
             in.op == vir::Op::Br || in.op == vir::Op::Switch ||
-            in.op == vir::Op::Landingpad)
+            in.op == vir::Op::Landingpad || in.op == vir::Op::Data)
             continue;
         /* any other list of extra words is not copied */
         for (uint8_t kind : vir::opcode_info(in.op).operand_kinds)
@@ -553,6 +553,9 @@ void Splicer::splice(Site &s, uint16_t block_flags, uint32_t *ids)
                 break;
             case vir::Op::Vconst:
                 in.a = extra(&g->extra[from.a], vir::type_size(from.type) / 4);
+                break;
+            case vir::Op::Data:
+                in.a = extra(&g->extra[from.a], 1 + g->extra[from.a]);
                 break;
             case vir::Op::Landingpad:
                 if (invoke)

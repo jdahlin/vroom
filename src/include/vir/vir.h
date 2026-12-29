@@ -293,9 +293,22 @@ enum class Op : uint8_t {
         128, /* x86-64: a - b - c, c the i32 0 or 1 that a word before borrowed */
     Carry =
         129, /* x86-64: whether the add, sub, addc or subb a, right in front of it, carried or borrowed */
+    Data =
+        130, /* the address of constant 32-bit words that the instruction has itself: f->extra[a] is their number, and they follow */
     TargetFirst = 144, /* 144-255: target instructions introduced by lowering */
 };
 inline constexpr uint32_t op_count = 256;
+/* the words of a `data` */
+inline constexpr uint32_t DATA_WORDS_MAX = 512;
+/* byte `at` of them (little-endian), and that byte written; list: their count, then the words */
+constexpr uint8_t data_byte(const uint32_t *list, uint64_t at)
+{
+    return static_cast<uint8_t>(list[1 + at / 4] >> (at % 4 * 8));
+}
+constexpr void data_byte_set(uint32_t *list, uint64_t at, uint8_t byte)
+{
+    list[1 + at / 4] |= uint32_t{byte} << (at % 4 * 8); /* (it was 0) */
+}
 
 /* ---- 7.6.3: what an x87 instruction does (its c; a is an object's address) ---- */
 enum class X87Op : uint8_t {
@@ -947,6 +960,7 @@ enum { /* text forms, 11.4 */
        VirFormTls,
        VirFormVshuffle,   /* `vshuffle v1, v2, n0, n1, ...` */
        VirFormVconst,     /* `vconst w0, w1, ...` */
+       VirFormData,       /* `data w0, w1, ...` */
        VirFormInvoke,     /* call's, then `-> bN unwind bM` */
        VirFormLandingpad, /* `landingpad [cleanup] [catch @T | catch 0]...` */
        VirFormSymbol,     /* `ehtypeid @T` */

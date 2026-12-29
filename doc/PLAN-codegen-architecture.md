@@ -209,8 +209,14 @@ Over CA1 to CA3: at most 1.25 times clang's instructions in the four files (1.62
 - **Done**: `merge-traps` is `merge-blocks`.  Blocks that return the same, or jump to one place with the same
   values, are one too: `return false` in the many places of an inlined function was a move and a jump for each.  The
   last copy stands for the others, so that jumps go forward.  Ten files 1.49 to 1.45 times clang's instructions,
-  jumps 1.97 to 1.70, `elements` 1.54 to 1.44.  Constants to a register are still 10,000 to 2,100 there: the
-  `switch` whose cases choose different numbers needs a table in memory, which a VIR pass cannot make yet.
+  jumps 1.97 to 1.70, `elements` 1.54 to 1.44.
+- **Done**: a pass can make a table.  `data w0, w1, ...` is an operation with its words in it (`doc/SPEC-vir.md`):
+  passes read what is in it, the inliner copies it, and `codegen/function-data.cpp` places it when the function is
+  lowered.  `switch-values` makes one of cases that choose numbers, for C and C++ on every target; the C front end's
+  own version, which C++ never had, is deleted.  With it came what no pass did: a `switch` and a `select` on a
+  constant, `x & 0`, `x % 1`, `(x + y) - y`, `(x - y) == 0`, a tag taken off a pointer and put back.  Ten files 1.45
+  to 1.37 times clang's instructions, `elements` 1.44 to 1.29; the functions that only our `elements` has went from
+  25,732 instructions to 7,882.  Not yet in a table: floats, and holes whose default is somewhere else.
 
 ### CA4: one promotion of slots
 

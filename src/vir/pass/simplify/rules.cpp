@@ -2289,6 +2289,170 @@ static bool magnitude_simplify(State *state, uint32_t q)
     return true;
 }
 
+/* the other operand of `in`, an `op` of two integers one of which is v; 0: it is none */
+static uint32_t other_operand(const State *state, const vir::Insn &in,
+                              vir::Op op, uint32_t v)
+{
+    if (in.op != op)
+        return 0;
+    const uint32_t a = state->resolve(in.a), b = state->resolve(in.b);
+    if (b == v)
+        return a;
+    return a == v ? b : 0;
+}
+
+/* what is left where the second of two operations undoes the first, or adds nothing to it: 0 if neither.
+   one and other: operand and the other of an operation that has no order, asked both ways */
+static uint32_t pair_identity(const State *state, vir::Op op, uint32_t one,
+                              uint32_t other)
+{
+    const vir::Insn &in = state->f->insns[one];
+
+    switch (op) {
+    case vir::Op::Add: /* (x - y) + y */
+        if (in.op == vir::Op::Sub && state->resolve(in.b) == other)
+            return state->resolve(in.a);
+        return 0;
+    case vir::Op::Xor: /* (x ^ y) ^ y */
+        return other_operand(state, in, vir::Op::Xor, other);
+    case vir::Op::And: /* (x & y) & y, (x | y) & y */
+        if (other_operand(state, in, vir::Op::And, other))
+            return one;
+        return other_operand(state, in, vir::Op::Or, other) ? other : 0;
+    case vir::Op::Or: /* (x | y) | y, (x & y) | y */
+        if (other_operand(state, in, vir::Op::Or, other))
+            return one;
+        return other_operand(state, in, vir::Op::And, other) ? other : 0;
+    default:
+        return 0;
+    }
+}
+
+/* what integer operation or choice `in` gives whatever its other operand is, or with two equal ones: a value,
+   0 if nothing is known.  The front end folds what the source has; these come of inlining (`address & (size - 1)`
+   with size 1).  A division by zero is undefined: x / x is 1 */
+static uint32_t integer_identity(State *state, const vir::Insn &in)
+{
+    if (in.op == vir::Op::Select) {
+        int64_t chosen = 0;
+        if (in.b == in.c)
+            return in.b;
+        /* x == k ? k : x, x != k ? x : k */
+        const vir::Insn &test = state->f->insns[in.a];
+        if (test.op == vir::Op::Icmp && (test.flags & 15) < 2 &&
+            in.type != vir::Type::Ptr &&
+            other_operand(state, test, vir::Op::Icmp, in.b) == in.c)
+            return test.flags & 15 ? in.b : in.c;
+        if (!value_integer_constant(state, in.a, &chosen))
+            return 0;
+        return chosen ? in.b : in.c;
+    }
+    if (in.type != vir::Type::I32 && in.type != vir::Type::I64)
+        return 0;
+    const bool same = in.a == in.b;
+    int64_t left = 1, right = 0;
+    const bool by_constant = value_integer_constant(state, in.b, &right);
+    if (in.type == vir::Type::I32)
+        right = static_cast<int32_t>(right);
+    if (const uint32_t v = pair_identity(state, in.op, in.a, in.b))
+        return v;
+    if (const uint32_t v = pair_identity(state, in.op, in.b, in.a))
+        return v;
+
+    switch (in.op) {
+    case vir::Op::And:
+        if (same)
+            return in.a;
+        if (by_constant && !right)
+            return in.b;
+        return 0;
+    case vir::Op::Or:
+        if (same)
+            return in.a;
+        if (by_constant && right == -1)
+            return in.b;
+        return 0;
+    case vir::Op::Sub: { /* (x + y) - y, x - (x - y) */
+        const vir::Insn &less = state->f->insns[in.b];
+        if (const uint32_t v =
+                other_operand(state, state->f->insns[in.a], vir::Op::Add, in.b))
+            return v;
+        if (less.op == vir::Op::Sub && state->resolve(less.a) == in.a)
+            return state->resolve(less.b);
+        [[fallthrough]];
+    }
+    case vir::Op::Xor:
+        if (same)
+            return constant_integer(state, in.type, 0);
+        return 0;
+    case vir::Op::Sdiv:
+    case vir::Op::Udiv:
+        if (by_constant && right == 1)
+            return in.a;
+        if (same)
+            return constant_integer(state, in.type, 1);
+        break;
+    case vir::Op::Srem:
+    case vir::Op::Urem:
+        if (same || (by_constant && right == 1))
+            return constant_integer(state, in.type, 0);
+        break;
+    default:
+        return 0;
+    }
+    if (value_integer_constant(state, in.a, &left) && !left)
+        return in.a; /* 0 / x, 0 % x */
+    return 0;
+}
+
+/* (x - y) == 0 and (x ^ y) == 0 are x == y, when nothing else reads the difference (whose instruction has
+   the flags already) */
+static bool difference_compared(State *state, uint32_t q)
+{
+    vir::Function *f = state->f;
+    const vir::Insn in = f->insns[q];
+    int64_t k = 0;
+
+    if (in.op != vir::Op::Icmp || (in.flags & 15) > 1 ||
+        !value_integer_constant(state, in.b, &k) || k ||
+        state->use_counts[in.a] != 1)
+        return false;
+    const vir::Insn difference = f->insns[in.a];
+    if ((difference.op != vir::Op::Sub && difference.op != vir::Op::Xor) ||
+        (difference.type != vir::Type::I32 &&
+         difference.type != vir::Type::I64))
+        return false;
+    const uint32_t x = state->resolve(difference.a),
+                   y = state->resolve(difference.b);
+    use_count_increment(state, x), use_count_increment(state, y);
+    use_count_decrement(state, in.a), use_count_decrement(state, in.b);
+    f->insns[q].a = x, f->insns[q].b = y;
+    return true;
+}
+
+/* the integer of p - k, and k added to it, is that of p (a tagged pointer without its tag, and with it) */
+static bool address_steps_back(State *state, uint32_t q)
+{
+    vir::Function *f = state->f;
+    const vir::Insn in = f->insns[q];
+    int64_t k = 0, step = 0;
+
+    if (in.op != vir::Op::Add || in.type != vir::Type::I64 ||
+        f->insns[in.a].op != vir::Op::P2i ||
+        !value_integer_constant(state, in.b, &k))
+        return false;
+    const vir::Insn &address = f->insns[state->resolve(f->insns[in.a].a)];
+    if (address.op != vir::Op::Ptradd ||
+        !value_integer_constant(state, state->resolve(address.b), &step) ||
+        static_cast<uint64_t>(k) + static_cast<uint64_t>(step) != 0)
+        return false;
+    const uint32_t p = state->resolve(address.a);
+    use_count_increment(state, p);
+    use_count_decrement(state, in.a), use_count_decrement(state, in.b);
+    f->insns[q] = vir::Insn{.op = vir::Op::P2i, .type = vir::Type::I64, .a = p};
+    return true;
+}
+
 /* q rewritten in place (true), or the value that replaces it in *r (q itself: none) */
 bool insn_simplify(State *state, uint32_t q, uint32_t *r)
 {
@@ -2303,6 +2467,12 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
             *r = q;
         return false;
     }
+    if (const uint32_t known = integer_identity(state, in)) {
+        *r = known;
+        return false;
+    }
+    if (difference_compared(state, q) || address_steps_back(state, q))
+        return true;
     bool rewritten = false;
     /* a divisor that became a constant 2^k only here */
     if ((in.op == vir::Op::Udiv || in.op == vir::Op::Urem) &&

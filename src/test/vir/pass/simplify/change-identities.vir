@@ -1,0 +1,119 @@
+; FORMAT: diff
+-; PASSES: canon,simplify
+-; CHANGES: yes
+-; EQUIV: @f0 9 4 ; @f0 -7 3 ; @f1 9 4 ; @f1 -7 3 ; @f2 9 4 ; @f2 -7 3 ; @f3 9 4 ; @f3 -7 3 ; @f4 9 4 ; @f4 -7 3 ; @f5 9 4 ; @f5 -7 3 ; @f6 9 4 ; @f6 -7 3 ; @f7 9 4 ; @f7 -7 3 ; @f8 9 4 ; @f8 -7 3 ; @f9 9 4 ; @f9 -7 3 ; @f10 9 4 ; @f10 -7 3
+-; what inlining leaves of `address & (alignment - 1)` and its like
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> int
++sig %s0 = (int, int) -> int
++
+-func @f0 %s {
++func @f0 %s0 {
+b0:
+  v0:i64 = param 0.0
++  ret 0:i64
+-  v1:i64 = and v0, 0
+-  ret v1
+}
++
+-func @f1 %s {
++func @f1 %s0 {
+b0:
+  v0:i64 = param 0.0
+-  v1:i64 = and v0, v0
+-  ret v1
++  ret v0
+}
++
+-func @f2 %s {
++func @f2 %s0 {
+b0:
+  v0:i64 = param 0.0
+-  v1:i64 = or v0, v0
+-  ret v1
++  ret v0
+}
++
+-func @f3 %s {
++func @f3 %s0 {
+b0:
+  v0:i64 = param 0.0
++  ret -1:i64
+-  v1:i64 = or v0, -1
+-  ret v1
+}
++
+-func @f4 %s {
++func @f4 %s0 {
+b0:
+  v0:i64 = param 0.0
++  ret 0:i64
+-  v1:i64 = xor v0, v0
+-  ret v1
+}
++
+-func @f5 %s {
++func @f5 %s0 {
+b0:
+  v0:i64 = param 0.0
++  ret 0:i64
+-  v1:i64 = sub v0, v0
+-  ret v1
+}
++
+-func @f6 %s {
++func @f6 %s0 {
+b0:
+  v0:i64 = param 0.0
+-  v1:i64 = sdiv v0, 1
+-  ret v1
++  ret v0
+}
++
+-func @f7 %s {
++func @f7 %s0 {
+b0:
+  v0:i64 = param 0.0
++  ret 0:i64
+-  v1:i64 = srem v0, 1
+-  ret v1
+}
++
+-func @f8 %s {
++func @f8 %s0 {
+b0:
+  v0:i64 = param 0.0
++  ret 1:i64
+-  v1:i64 = udiv v0, v0
+-  ret v1
+}
++
+-func @f9 %s {
++func @f9 %s0 {
+b0:
+  v0:i64 = param 0.0
++  ret 0:i64
+-  v1:i64 = urem v0, v0
+-  ret v1
+}
++
+-func @f10 %s {
++func @f10 %s0 {
+b0:
+  v0:i64 = param 0.0
++  ret 0:i64
+-  v1:i64 = sdiv 0, v0
+-  ret v1
+}
++; pass simplify @f0: changed, 1 instructions
++; pass simplify @f1: changed, 1 instructions
++; pass simplify @f2: changed, 1 instructions
++; pass simplify @f3: changed, 1 instructions
++; pass simplify @f4: changed, 1 instructions
++; pass simplify @f5: changed, 1 instructions
++; pass simplify @f6: changed, 1 instructions
++; pass simplify @f7: changed, 1 instructions
++; pass simplify @f8: changed, 1 instructions
++; pass simplify @f9: changed, 1 instructions
++; pass simplify @f10: changed, 1 instructions

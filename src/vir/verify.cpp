@@ -491,6 +491,12 @@ static bool verify_lists_in_range_check(vir::VerifyState *v, uint32_t b,
         vir_alloc_check_failure_add =
             in->a == 0 || uint64_t{in->a} + vir::type_size(in->type) / 4 > ne;
         break;
+    case vir::Op::Data: /* the number of words, the words */
+        vir_alloc_check_failure_add =
+            in->a == 0 || in->a >= ne || !f->extra[in->a] ||
+            f->extra[in->a] > vir::DATA_WORDS_MAX ||
+            uint64_t{in->a} + 1 + f->extra[in->a] > ne;
+        break;
     case vir::Op::Landingpad: /* flags, the clause count, the clauses */
         vir_alloc_check_failure_add =
             in->a == 0 || static_cast<uint64_t>(in->a) + 2 > ne ||
