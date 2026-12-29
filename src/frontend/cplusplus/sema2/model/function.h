@@ -173,8 +173,10 @@ struct FunctionParameters {
     /* a noexcept-specifier was written ([except.spec]/8: a destructor
        without one has its subobjects') */
     bool noexcept_written = false;
-    /* a dynamic-exception-specification that names types, before C++17 */
+    /* a dynamic-exception-specification, before C++17: the function allows
+       the exceptions of these types alone (none: throw ( )) */
     bool dynamic_exceptions = false;
+    Run<StoredType> allowed_exceptions;
     /* [dcl.fct]/2: declared with a trailing-return-type, which follows the
        parameters in lexical order ([temp.deduct]/7) */
     bool trailing_return = false;
@@ -209,6 +211,7 @@ struct FunctionParameters {
         non_throwing = other.non_throwing;
         noexcept_written = other.noexcept_written;
         dynamic_exceptions = other.dynamic_exceptions;
+        allowed_exceptions = other.allowed_exceptions;
         trailing_return = other.trailing_return;
         exception = other.exception;
         conditions = other.conditions;
@@ -308,6 +311,15 @@ class ParameterList
     {
         return list.trailing_return;
     }
+    [[nodiscard]] bool dynamic_exceptions() const
+    {
+        return list.dynamic_exceptions;
+    }
+    [[nodiscard]] uint32_t allowed_exception_count() const
+    {
+        return list.allowed_exceptions.count;
+    }
+    [[nodiscard]] Type allowed_exception(uint32_t i) const;
     [[nodiscard]] bool noexcept_written() const
     {
         return list.noexcept_written;

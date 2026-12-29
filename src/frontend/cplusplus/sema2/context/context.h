@@ -319,6 +319,7 @@ class Context : public Diagnostics
     Run<StatementIndex> listed(CheckedSpan<const Statement> statements);
     Run<DeclarationIndex> listed(CheckedSpan<const Variable> variables);
     Run<DeclarationIndex> listed(CheckedSpan<const Declaration> declarations);
+    Run<StoredType> listed(CheckedSpan<const Type> types);
     TypeTraitIndex asked(TypeTraitKind trait, CheckedSpan<const Type> arguments,
                          Optional<Expression> operand);
     /* [dcl.ptr]/1: "pointer to" `pointee`, interned once in the

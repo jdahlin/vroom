@@ -308,4 +308,10 @@ sema2-deprecated.cpp:24:77: warning: 'g<std::S<std::Q>>' is deprecated [-Wdeprec
       |                                        |
       |                                        'g<std::S<std::Q>>' has been explicitly marked deprecated here
 sema2-deprecated.cpp:24:40: note: 'g<std::S<std::Q>>' has been explicitly marked deprecated here
-52 warnings generated.
+sema2-deprecated.cpp:30:26: warning: 'X' is deprecated [-Wdeprecated-declarations]
+   30 | template <class T> using member_warned = typename T::X;
+      |                          ^
+sema2-deprecated.cpp:9:62: note: 'X' has been explicitly marked deprecated here
+    9 | template <class T> struct U { [[deprecated]] void m(); using X [[deprecated]] = T; [[deprecated]] int d; [[deprecated]] U(int); U(); [[deprecated]] ~U(); [[deprecated]] static int st; };
+      |                                                              ^
+53 warnings generated.

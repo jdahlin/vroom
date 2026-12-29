@@ -22,3 +22,11 @@ S fr(S s) { return s; }
 struct D : S { }; struct D2 : O { D2() {} };
 namespace std { inline namespace __1 { template <class T> struct S {}; struct Q {int a;}; } }
 template <class T> [[deprecated]] void g(T, int); void inline_namespace() { g(std::S<std::Q>(), 1); }
+struct [[deprecated]] Out { Out &operator=(Out &&); Out *get(); }; Out &Out::operator=(Out &&) { return *this; } inline Out *Out::get() { return this; }
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+template <class T> using member_quiet = typename T::X;
+#pragma clang diagnostic pop
+template <class T> using member_warned = typename T::X;
+template <template <class> class O, class T> struct Detect { using type = O<T>; };
+using D1 = Detect<member_quiet, U<int>>::type; using D2_ = Detect<member_warned, U<char>>::type;

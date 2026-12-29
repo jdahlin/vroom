@@ -524,15 +524,14 @@ by its effect, whoever found it and however sure it is.
 - [ ] **R24-197 vbuild on macOS.**  It has never built there (`pipe2`, `/proc/self/exe`, `st_mtim`; no job builds the
   target); header sharing adds `memfd_create`, `SOCK_SEQPACKET` and `/proc/self/status`.  *Validate:* the target in
   `macos.yml`, `vtest vbuild-boundary` there.
-- [ ] **R24-162 Rules of C++98 to C++17 that sema2 lacks.**  Refused: the definition of a function whose dynamic exception
-  specification names types (`std::unexpected` is not called; a declaration is fine), C++98's implicit copies,
+- [ ] **R24-162 Rules of C++98 to C++17 that sema2 lacks.**  Refused: C++98's implicit copies,
   value-initialization and explicit instantiation in another namespace, `auto int x = 3;`, a constant conversion in a
   bit-field's width.  `noexcept(p())` of a `noexcept` function pointer is false before C++17 (clang: true).  Accepted though ill-formed: return type deduction and generic lambdas in C++11.  `__is_pod` of a class
   with a base is true in C++98 too (libstdc++'s `_Rb_tree_impl<..., false>` is `true` in our names).  Of every tenth program
   of `cxx/run` with `-fsyntax-only`, 318 of 411 were taken as C++11 (the first analysis: 352), 336 as C++14 (354), 343 as
   C++17 (359), before `std::pair`'s constructors were.  *Validate:* the tests removed with the first analysis: in
-  `289b103f21`, `src/test/cxx/run/{*cxx98*,*cxx03*,*cxx11*,vir-direct-exception-specification,vir-direct-many-handlers,
-  explicit-instantiation-other-scope,bit-field-width-folded-new}.cpp`, `src/test/eh/cxx_dynamic_spec*.cpp` and the
+  `289b103f21`, `src/test/cxx/run/{*cxx98*,*cxx03*,*cxx11*,vir-direct-many-handlers,
+  explicit-instantiation-other-scope,bit-field-width-folded-new}.cpp` and the
   `-std=c++98` to `c++17` cases of `src/test/diag/cxx*`.
 - [ ] **R24-163 C++ warnings that are not given**: `-Wpsabi` of vectors over 16 bytes, and extension warnings before C++11 and
   C++20.  *Validate:* `src/test/diag/{psabi_x86_vector_cxx*,cxx_new_array_class_bound,cxx_new_array_const_class_bound,

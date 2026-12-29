@@ -491,7 +491,10 @@ Checked FunctionDefinitionRules::literal_signature(Context &context,
     Type returned = defined.return_type();
     if (!defined.is_constructor() && !defined.name().is_destructor() &&
         !defined.declared_return_type().has_placeholder() &&
-        !returned.is_dependent() && !is_literal(returned))
+        !returned.is_dependent() &&
+        (!is_literal(returned) ||
+         (returned.is_void() &&
+          !context.has(LanguageFeature::RelaxedConstexpr))))
         return context.ill_formed(defined.where(), "dcl.constexpr",
                                   "{} {}'s return type '{}' is not a literal "
                                   "type",
@@ -969,9 +972,6 @@ Analysed<Statement> FunctionDefinitionRules::function_body_statement(
                                "a member function's body");
     /* (the body is analysed all the same, for its own errors) */
     if (defined)
-        (void)rules.unexpected_exceptions(context.location(written),
-                                          parameters);
-    if (defined)
         (void)return_type_complete(context, *defined);
     if (defined)
         if (Checked checked = signature_not_abstract(context, *defined);
@@ -1133,7 +1133,9 @@ Checked FunctionDefinitionRules::constexpr_result(Function f, bool complete,
         return done;
     if (diagnosed)
         f.mark_diagnosed_body(context);
-    if (context.has(LanguageFeature::ConstexprWithoutConstantResult))
+    /* (clang's: asked of the template alone, whose type may be dependent) */
+    if (context.has(LanguageFeature::ConstexprWithoutConstantResult) ||
+        f.instantiated_from())
         return done;
     const char *kind = "constexpr";
     if (f.constexpr_kind() == ConstexprKind::Consteval)

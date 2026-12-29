@@ -942,19 +942,24 @@ Run<ExpressionIndex> Context::listed(CheckedSpan<const Expression> expressions)
     return run;
 }
 
+Run<StoredType> Context::listed(CheckedSpan<const Type> types)
+{
+    Run<StoredType> run{.first = storage.listed_types.next(),
+                        .count = types.size()};
+    for (Type type : types)
+        storage.listed_types.append(type.stored());
+    return run;
+}
+
 TypeTraitIndex Context::asked(TypeTraitKind trait,
                               CheckedSpan<const Type> arguments,
                               Optional<Expression> operand)
 {
-    Run<StoredType> run{.first = storage.trait_arguments.next(),
-                        .count = arguments.size()};
-    for (Type argument : arguments)
-        storage.trait_arguments.append(argument.stored());
     Optional<ExpressionIndex> held;
     if (operand)
         held = operand->index();
     return storage.type_traits.append(
-        {.arguments = run, .trait = trait, .operand = held});
+        {.arguments = listed(arguments), .trait = trait, .operand = held});
 }
 
 void *StagedNode::operator new(size_t size, Context &context)

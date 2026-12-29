@@ -102,6 +102,8 @@ enum class LanguageFeature : uint8_t {
     WarningDirective,
     ElifdefDirectives,
     RightAngleBrackets,
+    ImplicitlyDeletedCopies,
+    ConstexprSpecifier,
     VariadicTemplates,
     AliasTemplates,
     ExternTemplates,
@@ -230,6 +232,8 @@ inline constexpr auto language_features = std::to_array<LanguageFeatureDescripti
     {.feature = LanguageFeature::ElifdefDirectives, .name = "elifdef_directives", .since = StandardEdition::Cplusplus23, .until = StandardEdition::Never, .reference = "P2334R1: #elifdef and #elifndef ([cpp.cond])"},
     /* templates (P7 of doc/PLAN-cxx-parse.md) */
     {.feature = LanguageFeature::RightAngleBrackets, .name = "right_angle_brackets", .since = StandardEdition::Cplusplus11, .until = StandardEdition::Never, .reference = "[diff.cpp03.temp]/1: >> ends two template-argument-lists (N1757)"},
+    {.feature = LanguageFeature::ImplicitlyDeletedCopies, .name = "implicitly_deleted_copies", .since = StandardEdition::Cplusplus11, .until = StandardEdition::Never, .reference = "[class.copy.ctor]/6: a move member deletes the implicit copy members (N3053)"},
+    {.feature = LanguageFeature::ConstexprSpecifier, .name = "constexpr_specifier", .since = StandardEdition::Cplusplus11, .until = StandardEdition::Never, .reference = "N2235: constexpr functions and constructors, implicit ones too"},
     {.feature = LanguageFeature::VariadicTemplates, .name = "variadic_templates", .since = StandardEdition::Cplusplus11, .until = StandardEdition::Never, .reference = "N2242: parameter packs and pack expansions"},
     {.feature = LanguageFeature::AliasTemplates, .name = "alias_templates", .since = StandardEdition::Cplusplus11, .until = StandardEdition::Never, .reference = "N2258: alias templates"},
     {.feature = LanguageFeature::ExternTemplates, .name = "extern_templates", .since = StandardEdition::Cplusplus11, .until = StandardEdition::Never, .reference = "N1987: extern template"},

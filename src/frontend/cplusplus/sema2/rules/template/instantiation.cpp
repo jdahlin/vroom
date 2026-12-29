@@ -1470,6 +1470,28 @@ Checked TemplateRules::instantiate_body(Substitution &substitution,
     return substituted_body(substitution, used, pattern);
 }
 
+/* the types of the dynamic-exception-specification of `pattern`, before
+   C++17 */
+Checked TemplateRules::substituted_exceptions(Substitution &substitution,
+                                              Function pattern,
+                                              FunctionParameters &named)
+{
+    ParameterList written = pattern.definition_parameters();
+    OwnedArray<Type> allowed;
+    for (uint32_t i = 0; i < written.allowed_exception_count(); i++) {
+        auto made =
+            expanded(substitution, written.allowed_exception(i), allowed);
+        if (!made)
+            return made.failure();
+        if (!*made)
+            return context.ill_formed(pattern.where(), "except.spec",
+                                      "an exception specification invalid "
+                                      "with the template's arguments");
+    }
+    named.allowed_exceptions = context.listed({allowed.data(), allowed.size()});
+    return done;
+}
+
 Checked TemplateRules::substituted_body(Substitution &substitution,
                                         Function used, Function pattern)
 {
@@ -1519,6 +1541,9 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
         !counted)
         return counted;
     FunctionParameters named = named_parameters(used, definition, counts);
+    if (Checked allowed = substituted_exceptions(substitution, pattern, named);
+        !allowed)
+        return allowed;
     FunctionScope scope(context, used.return_type(), used.parameters(), used,
                         context.parameter_list(named));
     Scope parameter_scope = context.scope();

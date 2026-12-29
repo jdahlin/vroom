@@ -474,6 +474,11 @@ Analysed<Expression> InitializationRules::list_initialize(Type destination,
            value-initialized."; /3.6: "Otherwise, if T is a specialization
            of std::initializer_list<E>, the object is constructed as
            described below." */
+        if (!context.has(LanguageFeature::ListInitialization))
+            return context.ill_formed(list.where(), "dcl.init.aggr",
+                                      "non-aggregate type '{}' cannot be "
+                                      "initialized with an initializer list",
+                                      destination);
         if (auto element = initializer_list_element(destination))
             return initializer_list_object(*c, *element, list);
         return class_list_initialize(*c, list, copy);

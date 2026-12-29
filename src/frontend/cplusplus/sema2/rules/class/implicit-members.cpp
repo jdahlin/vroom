@@ -490,7 +490,11 @@ void SpecialMemberRules::declare_copies(Class c)
           CopyMember::CopyAssignment, CopyMember::MoveAssignment}) {
         if (declared[static_cast<size_t>(kind)] || (is_move(kind) && any))
             continue;
-        declare_copy(c, kind, moves);
+        /* ([impl.clang]: before C++11, whose move members are clang's
+           extension there, they delete no copy member) */
+        declare_copy(c, kind,
+                     moves &&
+                         context.has(LanguageFeature::ImplicitlyDeletedCopies));
     }
     /* [abi:non-trivial-parameters]: a non-trivial copy or move constructor
        or destructor, or no copy or move constructor that is not deleted */

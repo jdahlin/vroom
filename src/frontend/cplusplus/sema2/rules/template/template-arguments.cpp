@@ -1070,6 +1070,7 @@ Substituted<Type> TemplateRules::aliased_type(
         return Optional<Type>();
     Substitution substitution(context, at, of.depth(), arguments);
     substitution.empty_arrays = !context.is_trapping();
+    substitution.alias_place = Declaration(of).where();
     (void)enclose(of, substitution);
     if (of_class)
         substitution.enclosing(static_cast<uint16_t>(of.depth() - 1),

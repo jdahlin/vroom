@@ -172,11 +172,13 @@ bool InitializationRules::constructed_in_instances(
 }
 
 /* [class.conv.fct]/2, CWG2327: a conversion function of the argument's class
-   may make the object */
+   may make the object (clang: since C++17, where no constructor is called
+   after it) */
 Analysed<Optional<Expression>> InitializationRules::construct_by_conversion(
     Type type, const ScratchFrame<Expression> &arguments)
 {
-    if (arguments.size() == 1 && arguments[0].type().as_class() &&
+    if (context.has(LanguageFeature::GuaranteedCopyElision) &&
+        arguments.size() == 1 && arguments[0].type().as_class() &&
         !of_class(arguments[0].type(), *type.as_class()) &&
         !derived_to_base(arguments[0].type(), type)) {
         UserConversionRules conversions(context, true);
@@ -460,8 +462,28 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
     auto best = resolution.best_viable_function(attempt);
     if (!best)
         return best.failure();
-    return constructor_call(written, at, c, *best, arguments, attempt.sequences,
-                            list_arguments);
+    auto made = constructor_call(written, at, c, *best, arguments,
+                                 attempt.sequences, list_arguments);
+    if (!made)
+        return made;
+    return without_copy(*made, c);
+}
+
+/* [class.copy.elision]/1.3 before C++17: "when a temporary class object that
+   has not been bound to a reference would be copied/moved to a class object
+   with the same cv-unqualified type", what a conversion function returned: the
+   value of `made`, a call of one of the constructors of `c`, made in place */
+Expression InitializationRules::without_copy(Expression made, Class c) const
+{
+    if (entity.kind == InitializedEntity::Kind::Base ||
+        made.kind() != ExpressionKind::Construct || made.argument_count() != 1)
+        return made;
+    Expression argument = made.argument(0);
+    if (argument.kind() != ExpressionKind::Materialize ||
+        !of_class(argument.operand().type(), c) ||
+        !copy_member(made.called(), c))
+        return made;
+    return argument.operand();
 }
 
 /* [dcl.fct.default]/5: the parameters after the first `given` of a

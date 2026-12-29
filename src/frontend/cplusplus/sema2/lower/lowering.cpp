@@ -784,7 +784,8 @@ void Lowering::function(Function f, Optional<Symbol> as)
     CoroutineLowering coroutine;
     if (f.is_coroutine() && !coroutine_body(f, coroutine))
         return;
-    begin_function(symbol, non_throwing(f));
+    begin_function(symbol, non_throwing(f) && !filters_exceptions(f));
+    allow_exceptions(f);
     if (f.is_coroutine())
         suspending = coroutine;
     lowered = f;
@@ -2767,6 +2768,16 @@ void Lowering::code_attributes(const SymbolAttributes &asked, Symbol made)
     }
 }
 
+/* whether a parameter of f is an object its caller makes and destroys */
+static bool has_parameter_of_caller(Function f)
+{
+    for (Parameter parameter : f.parameters())
+        if (auto c = parameter.type.as_class())
+            if (c->is_nontrivial_for_calls().value_or(true))
+                return true;
+    return false;
+}
+
 void Lowering::symbol_attributes(Declaration entity, Symbol made)
 {
     SymbolAttributes asked = asked_of(entity);
@@ -2800,6 +2811,12 @@ void Lowering::symbol_attributes(Declaration entity, Symbol made)
         back_end.imported(made);
     if (asked.used && entity.is_defined())
         back_end.keep(made);
+    /* ([abi:non-trivial-parameters]: such a parameter is the caller's object,
+       which the function may change) */
+    if (auto f = entity.as_function(); f && has_parameter_of_caller(*f)) {
+        asked.pure = false;
+        asked.const_ = false;
+    }
     back_end.requests(made, asked);
     auto variable = entity.as_variable();
     if (asked.asks(SymbolRequest::Retain) && variable &&

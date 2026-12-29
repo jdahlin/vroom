@@ -927,6 +927,8 @@ class Lowering
                     codegen::gen::FunctionBuilder &b);
     /* a bit-field of an integer of several words: its value in the object
        at `out`, and the object at `from` stored in it */
+    bool wide_constant_read(Expression e, codegen::gen::Value at,
+                            codegen::gen::FunctionBuilder &b);
     void load_wide_bit_field(DataMember field, codegen::gen::Value at,
                              bool is_volatile, codegen::gen::Value out,
                              codegen::gen::FunctionBuilder &b);
@@ -1863,6 +1865,11 @@ class Lowering
     /* [except.spec]/5: an exception leaving the function calls
        std::terminate */
     bool function_terminates = false;
+    /* [diff.cpp14.except]/1, before C++17: ... one that is of none of these
+       types calls std::unexpected */
+    bool function_filters = false;
+    OwnedArray<uint32_t> allowed_exceptions;
+    Optional<codegen::gen::Label> filter_pad;
     /* the parameters' entries of `live`: not destroyed before that call
        ([impl.clang]; [except.terminate]/2 leaves it to the implementation) */
     uint32_t parameters_live = 0;
@@ -1883,6 +1890,11 @@ class Lowering
     Optional<BackEnd::ExceptionSymbols> exception_symbols;
     /* a function's state above and the objects', made empty for the next */
     void begin_unwinding(bool terminates);
+    [[nodiscard]] bool filters_exceptions(Function f) const;
+    void allow_exceptions(Function f);
+    void receive_exception(codegen::gen::Label pad,
+                           const OwnedArray<uint32_t> &types, bool cleanup,
+                           bool caught, codegen::gen::FunctionBuilder &b);
     /* -finstrument-functions: the hooks around the body begun, of symbol
        `self` */
     void instrument(Symbol self, codegen::gen::FunctionBuilder &b);

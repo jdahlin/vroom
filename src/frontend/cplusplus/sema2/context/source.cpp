@@ -717,6 +717,9 @@ bool SourceReader::written_type_from(Location first, DiagnosticText &out,
     /* (a named cast begins with its keyword) */
     if (tokens.spells(t, "static_cast"))
         return false;
+    /* (::new) */
+    if (tokens.spells(t, "::") && tokens.spells(t + 1, "new"))
+        t++;
     bool allocated = tokens.spells(t, "new");
     if (allocated)
         t++;

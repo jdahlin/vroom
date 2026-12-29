@@ -271,6 +271,7 @@ class InitializationRules
     Analysed<Optional<Expression>>
     construct_by_conversion(Type type,
                             const ScratchFrame<Expression> &arguments);
+    Expression without_copy(Expression made, Class c) const;
     Analysed<Expression>
     construct_implicitly(SyntaxElement written, Location at, Class c,
                          const ScratchFrame<Expression> &arguments,

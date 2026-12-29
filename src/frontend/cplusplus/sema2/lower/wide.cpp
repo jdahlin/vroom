@@ -495,6 +495,28 @@ Value Lowering::assign_wide(Expression e, FunctionBuilder &b)
     return left;
 }
 
+/* [basic.def.odr]/4: a read of a variable usable in constant expressions,
+   v or o.v, needs no object: its value is made at `at`; false: `e` reads no
+   such variable */
+bool Lowering::wide_constant_read(Expression e, Value at, FunctionBuilder &b)
+{
+    Expression named = e.operand();
+    while (named.kind() == ExpressionKind::Comma)
+        named = named.right();
+    if (named.kind() != ExpressionKind::Name)
+        return false;
+    auto variable = named.named().as_variable();
+    if (!variable || variable->type().as_reference() ||
+        !variable->type().is_const())
+        return false;
+    /* (a value means that nothing before v does anything) */
+    auto known = folding.evaluate(e);
+    if (known.status != EvaluationStatus::Value)
+        return false;
+    store_wide_constant(at, known.value, e.type(), b);
+    return true;
+}
+
 /* the value of the wide prvalue `e` made in the object at `at`; false: one
    any object is made by (initialize_object) */
 bool Lowering::wide_value(Expression e, Value at, FunctionBuilder &b)
@@ -607,23 +629,8 @@ bool Lowering::wide_value(Expression e, Value at, FunctionBuilder &b)
                        "lowering this read of a bit-field of an __int128");
             return true;
         }
-        /* (a constexpr variable's value needs no object) */
-        if (e.operand().kind() == ExpressionKind::Name)
-            if (auto variable = e.operand().named().as_variable();
-                variable && variable->is_constexpr() &&
-                !variable->type().as_reference() && !is_volatile &&
-                variable->constant_state() == ConstantState::Constant) {
-                /* (a _Float16's and a __bf16's is the value itself) */
-                if (is_half(kind)) {
-                    store_wide_constant(
-                        at, ConstantValue::of(variable->constant_value()),
-                        e.type(), b);
-                    return true;
-                }
-                copy_constant(static_cast<uint32_t>(variable->constant_value()),
-                              at, e.where(), b, layout.size);
-                return true;
-            }
+        if (!is_volatile && wide_constant_read(e, at, b))
+            return true;
         if (!is_volatile)
             return false;
         Value from = accessed_address(e.operand(), b);

@@ -1429,6 +1429,12 @@ Parameter ParameterList::Iterator::operator*() const
     return parameter;
 }
 
+Type ParameterList::allowed_exception(uint32_t i) const
+{
+    Run<StoredType> run = list.allowed_exceptions;
+    return Type::bound(*home, home->listed_types[run.first.after(i)]);
+}
+
 ExceptionState ParameterList::exception_state() const
 {
     if (!list.exception)
@@ -2357,7 +2363,7 @@ Type Expression::trait_argument(uint32_t i) const
 {
     const auto &v = home->expressions[slot].of(ExpressionKind::TypeTrait);
     Run<StoredType> run = home->type_traits[v.type_trait.record].arguments;
-    return Type::bound(*home, home->trait_arguments[run.first.after(i)]);
+    return Type::bound(*home, home->listed_types[run.first.after(i)]);
 }
 
 Optional<Expression> Expression::trait_operand() const

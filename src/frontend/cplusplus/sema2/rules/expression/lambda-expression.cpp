@@ -315,15 +315,6 @@ Checked LambdaRules::declarator_specifiers(LambdaDeclarator declared,
         context.closure_written_constexpr(closure);
     }
     lambda.mutable_ = static_cast<bool>(specifiers.mutable_);
-    if (specifiers.throws) {
-        FunctionParameters thrown;
-        DeclarationRules rules(context);
-        rules.dynamic_exceptions(specifiers.throws, thrown);
-        if (Checked checked = rules.unexpected_exceptions(
-                context.location(specifiers.throws), thrown);
-            !checked)
-            return checked;
-    }
     if (specifiers.static_)
         if (Checked checked =
                 static_lambda(specifiers, closure.has_lambda_capture());
@@ -435,6 +426,8 @@ lambda_parameters(DeclarationRules &declarations, LambdaDeclarator written,
         syntax::noexcept_argument(written.noexcept_specifier());
     if (!argument) {
         list.non_throwing = true;
+        list.dynamic_exceptions =
+            declarations.calls_unexpected(written.noexcept_specifier());
         return list;
     }
     auto found = declarations.exception_specification(argument);
@@ -550,6 +543,8 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
         if (!clause)
             return clause.failure();
         list = *clause;
+        if (specifiers.throws)
+            declarations.dynamic_exceptions(specifiers.throws, list);
         context.closures_before(inner, closure);
         if (Checked checked = captures_not_shadowed(closure, list, parameters);
             !checked)
@@ -681,6 +676,8 @@ Analysed<Expression> LambdaRules::block(ClangBlockLiteral written)
         if (!clause)
             return clause.failure();
         list = *clause;
+        if (specifiers.throws)
+            declarations.dynamic_exceptions(specifiers.throws, list);
     }
     list.object_cv = {.const_ = true};
     declare_operator(lambda, none, Type::placeholder(), list,

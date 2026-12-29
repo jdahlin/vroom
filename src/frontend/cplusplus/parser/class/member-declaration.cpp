@@ -107,6 +107,19 @@ bool Parser::at_virt_specifier(unsigned ahead)
            at_word("sealed", ahead);
 }
 
+/* the current token is override or final (clang: an extension before C++11) */
+void Parser::virt_specifier_extension()
+{
+    if (!later_edition_extension(LanguageFeature::OverrideControl, position))
+        return;
+    const char *spelled = "final";
+    if (at_word("override"))
+        spelled = "override";
+    diagnostics.issue(DiagnosticId::ExtOverrideControlKeyword,
+                      tokens.location(position))
+        << spelled;
+}
+
 /*
  *     virt-specifier-seq:
  *         virt-specifier
@@ -117,14 +130,12 @@ bool Parser::at_virt_specifier(unsigned ahead)
  * kept in the virt-specifier-seq node.
  *
  * One virt-specifier alone passes through as its token.  N3272 (C++11); before
- * it they are [ext.clang] clang's extension, P9's.
+ * it they are clang's extension ([ext:clang_later_edition_features]).
  */
 NodeIndex Parser::virt_specifier_seq()
 {
     if (!at_virt_specifier())
         return 0;
-    if (!tokens.files.behavior.has(LanguageFeature::OverrideControl))
-        return beyond_this_step();
     size_t mark = begin_node();
     TokenIndex first = position;
     /* [class.mem]/14: "A virt-specifier-seq shall contain at most one of
@@ -138,6 +149,7 @@ NodeIndex Parser::virt_specifier_seq()
             return violates("each virt-specifier at most once", "class.mem",
                             position);
         *seen = true;
+        virt_specifier_extension();
         add_token();
     }
     bool attributes = at_gnu_attribute();

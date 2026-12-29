@@ -251,6 +251,11 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written,
                                       "target of a friend declaration");
         return nominated;
     }
+    /* [dcl.attr.deprecated]/4: a member of a deprecated class is declared, its
+       return type in front of its name too */
+    if (region->kind() == QualifiedRegion::Kind::Class &&
+        region->members().owner()->use_advice().deprecated)
+        context.deprecated_place.deprecated = true;
     /* [impl.clang] */
     bool specialized = declared == QualifiedOf::Specialization;
     if (region->kind() == QualifiedRegion::Kind::Class &&

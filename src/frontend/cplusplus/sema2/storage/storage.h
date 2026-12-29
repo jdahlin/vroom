@@ -1517,7 +1517,8 @@ struct Storage {
         Optional<ExpressionIndex> operand;
     };
     Table<TypeTraitIndex, TypeTraitRecord> type_traits;
-    List<StoredType> trait_arguments;
+    /* a TypeTrait's, and those of a dynamic-exception-specification */
+    List<StoredType> listed_types;
     Table<TemplateParameterIndex, TemplateParameter> template_parameters;
     List<TemplateArgument> template_arguments;
     /* [temp.deduct]/8: a partial specialization's or function template's

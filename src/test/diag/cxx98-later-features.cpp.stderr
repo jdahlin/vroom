@@ -1,0 +1,26 @@
+cxx98-later-features.cpp:6:8: error: a space is required between consecutive right angle brackets (use '> >')
+    6 | V<V<int>> two;
+      |        ^
+cxx98-later-features.cpp:7:10: error: a space is required between consecutive right angle brackets (use '> >')
+    7 | V<V<V<int>>> three;
+      |          ^
+cxx98-later-features.cpp:12:16: warning: 'final' keyword is a C++11 extension [-Wc++11-extensions]
+   12 | struct Derived final : Base { void f() override; void g() final; ~Derived(); };
+      |                ^
+cxx98-later-features.cpp:12:40: warning: 'override' keyword is a C++11 extension [-Wc++11-extensions]
+   12 | struct Derived final : Base { void f() override; void g() final; ~Derived(); };
+      |                                        ^
+cxx98-later-features.cpp:12:59: warning: 'final' keyword is a C++11 extension [-Wc++11-extensions]
+   12 | struct Derived final : Base { void f() override; void g() final; ~Derived(); };
+      |                                                           ^
+cxx98-later-features.cpp:19:24: error: expected a declarator ([dcl.decl])
+   19 | int refused() { auto K = 1; return K; }
+      |                        ^
+cxx98-later-features.cpp:22:17: error: non-aggregate type 'Atomic' cannot be initialized with an initializer list [dcl.init.aggr]
+   22 | Atomic atomic = {false};
+      |                 ^
+cxx98-later-features.cpp:29:32: warning: unused variable 'p' [-Wunused-variable]
+   29 | void unused() { Mutex m; Plain p; }
+      |                                ^
+4 warnings and 4 errors generated.
+vcc: note: vcc's C++ analysis has the rules of C++20 and later only; an older -std= is analysed by C++20's

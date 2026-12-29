@@ -285,7 +285,10 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
     case TypeTraitKind::IsPod:
         return object && is_pod(context, e);
     case TypeTraitKind::IsLiteral:
-        return is_literal(t);
+        /* (void since N3652) */
+        return is_literal(t) &&
+               !(t.is_void() &&
+                 !context.has(LanguageFeature::RelaxedConstexpr));
     /* [dcl.init.aggr]/1: an array, or a class with "no user-declared or
        inherited constructors", "no private or protected direct non-static
        data members" and "no virtual, private, or protected direct base

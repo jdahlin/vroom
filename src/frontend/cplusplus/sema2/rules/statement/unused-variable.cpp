@@ -27,16 +27,18 @@ Optional<Expression> value_of(Variable v)
 /* whether an object of `c` is made by a constructor that runs code */
 bool constructed(Context &context, Class c, Optional<Expression> value)
 {
+    /* (no constructor is constexpr before C++11) */
+    bool constexpr_ = context.has(LanguageFeature::ConstexprSpecifier);
     if (!value)
         return !c.has_trivial_default_constructor() &&
-               !c.has_constexpr_default_constructor();
+               !(constexpr_ && c.has_constexpr_default_constructor());
     /* (which constructor is not known yet) */
     if (value->is_type_dependent())
         return true;
     if (value->kind() != ExpressionKind::Construct ||
         value->called().is_trivial())
         return false;
-    if (value->is_value_dependent())
+    if (value->is_value_dependent() || !constexpr_)
         return true;
     Evaluator evaluator(context, EvaluationPurpose::Language);
     return evaluator.evaluate_result(*value).status != EvaluationStatus::Value;

@@ -915,6 +915,8 @@ class TemplateRules
     /* [temp.inst]/4: a function's body from its pattern's */
     Checked instantiate_body(Substitution &substitution, Function used,
                              Function pattern);
+    Checked substituted_exceptions(Substitution &substitution, Function pattern,
+                                   FunctionParameters &named);
     Checked substituted_body(Substitution &substitution, Function used,
                              Function pattern);
     /* [temp.deduct.partial]/3.2: the return type of the conversion function
@@ -1146,6 +1148,9 @@ class Substitution
     /* the member alias template whose type is substituted: the names in it
        are its class's own ([class.access]/4) */
     Optional<Declaration> member_alias;
+    /* the alias template whose type is substituted: a deprecated name in it
+       is warned of there, not where the alias is named */
+    Optional<Location> alias_place;
     /* [ext:gnu_zero_length_array]: an array of no elements may be made, as
        in a member's declaration or a body (else substituting it is a deduction failure,
        clang's) */

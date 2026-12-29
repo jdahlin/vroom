@@ -2010,6 +2010,7 @@ class Parser
                                 size_t mark, TokenIndex first, bool first_one,
                                 bool *definition, bool &placeholder_parameter);
     /* virt-specifier-seq_opt: 0 when there is none */
+    void virt_specifier_extension();
     NodeIndex virt_specifier_seq();
     bool at_virt_specifier(unsigned ahead = 0);
     /* an identifier with the special meaning word ([lex.name]/2 Table 4) */
@@ -2282,6 +2283,7 @@ class Parser
                                                      uint32_t member);
     bool names_dependent(unsigned first, unsigned end);
     unsigned angle_group_end(unsigned ahead);
+    unsigned angle_group_end(unsigned ahead, bool right_angles);
     /* angle_group_end of the current token, then a ( or a :: */
     bool angle_group_follows_call();
     bool angle_group_compares();
@@ -2340,6 +2342,7 @@ class Parser
     /* the token ends a template-argument-list: '>', or '>>', '>=', '>>='
        of which the first '>' does ([temp.names]/3) */
     bool at_closing_angle();
+    bool at_greater_as_closing_angle();
     bool accept_closing_angle();
     /* template-declaration, explicit-specialization or
        explicit-instantiation at template (or extern template); declaration

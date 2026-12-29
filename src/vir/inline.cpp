@@ -38,7 +38,18 @@ struct Shape {
     bool pads = false;    /* invokes, landing pads or resumes of its own */
     bool resumes = false; /* a resume that has no selector */
     bool tails = false;   /* musttail calls of its own */
+    bool filters = false; /* a landing pad with a filter */
 };
+
+/* whether a clause of the landing pad's list at extra offset `at` is a
+   filter */
+bool has_filter(const vir::Function *g, uint32_t at)
+{
+    for (uint32_t i = 0; i < g->extra[at + 1]; i++)
+        if (g->extra[at + 2 + i] & vir::LANDINGPAD_FILTER)
+            return true;
+    return false;
+}
 
 Shape shape_of(const vir::Function *g)
 {
@@ -65,11 +76,14 @@ Shape shape_of(const vir::Function *g)
         case vir::Op::Frameaddr:
         case vir::Op::Retaddr:
             return s;
+        case vir::Op::Landingpad:
+            s.filters = s.filters || has_filter(g, in.a);
+            s.pads = true;
+            break;
         case vir::Op::Resume:
             s.resumes = true;
             [[fallthrough]];
         case vir::Op::Invoke:
-        case vir::Op::Landingpad:
         case vir::Op::Unwind:
             s.pads = true;
             break;
@@ -819,7 +833,11 @@ uint32_t sites_find(vir::Function *f, const vir::InlineHost &host,
             if (!first && calls_symbol(g, f->insns[in.a].a))
                 continue;
             Shape shape = shape_of(g);
-            if (!shape.usable || (shape.resumes && in.op == vir::Op::Invoke) ||
+            /* (a filter is the last clause of its pad: none of the pad
+               around the copy could follow it) */
+            if (!shape.usable ||
+                ((shape.resumes || shape.filters) &&
+                 in.op == vir::Op::Invoke) ||
                 (shape.pads && in.op == vir::Op::Invoke &&
                  outer_pad_of(f, invoke_pad(f, in)).goes_on == VIR_BLOCK_NONE))
                 continue;
