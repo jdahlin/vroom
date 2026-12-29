@@ -630,7 +630,12 @@ Substituted<Type> Substitution::decltype_type(Expression operand,
         if (Checked reached = reached_alias(*alias); !reached)
             return reached.failure();
     }
-    Type named = decltype_of_operand(context, **e, parenthesized);
+    /* (E1.E2 of a static member or enumerator, E1 evaluated first) */
+    Expression entity = **e;
+    if (!parenthesized && entity.kind() == ExpressionKind::Comma &&
+        operand.kind() == ExpressionKind::DependentMember)
+        entity = entity.right();
+    Type named = decltype_of_operand(context, entity, parenthesized);
     if (named.as_reference() || named.as_function_type())
         return made(named);
     return made(context.qualified(named, cv));

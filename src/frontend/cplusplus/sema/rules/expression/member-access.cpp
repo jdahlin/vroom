@@ -128,6 +128,32 @@ static Optional<Class> cast_to_known_class(Expression object)
     return c;
 }
 
+/* whether `d`, a class's member, is of the class alone: a static member or an
+   enumerator */
+static bool names_no_object(Declaration d)
+{
+    if (auto f = d.as_function())
+        return !f->object_class();
+    return d.as_variable() || d.as_enumerator();
+}
+
+/* whether `object` names a structured binding of an initializer whose type is
+   known in the template's definition, though the binding waits for the
+   instantiation (StructuredBindingRules::bind) */
+static bool names_known_binding(Expression object)
+{
+    if (object.kind() != ExpressionKind::Name)
+        return false;
+    auto variable = object.named().as_variable();
+    if (!variable || !variable->binding() ||
+        variable->binding()->kind() != ExpressionKind::Name)
+        return false;
+    auto bound = variable->binding()->named().as_variable();
+    return bound && bound->initializer() &&
+           !bound->initializer()->is_type_dependent() &&
+           !bound->initializer()->type().is_dependent();
+}
+
 /* [temp.names]/4: `id`, followed by template arguments, names a member
    template of the class `c`, known in the template's definition */
 Checked ExpressionRules::names_member_template(SyntaxElement id, Class c)
@@ -274,7 +300,8 @@ ExpressionRules::member_lookup(PostfixOperationMemberAccess written)
         if (known) {
             if (Checked named = names_member_template(id, *known); !named)
                 return named.failure();
-        } else if (parts.template_id && !names_class_template(id)) {
+        } else if (parts.template_id && !names_class_template(id) &&
+                   !names_known_binding(*object)) {
             if (Checked keyword =
                     TemplateArgumentRules::after_template_keyword(context, id);
                 !keyword)
@@ -455,14 +482,27 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(
             return context.ill_formed(member, "class.qual",
                                       "'{}' is not a member of class '{}'",
                                       name, type.unqualified());
-        if (Checked checked = InitializationRules(context).base_conversion(
-                op, *class_, *naming, false);
-            !checked)
-            return checked.failure();
-        if (object.category() == ValueCategory::Prvalue)
-            object = new (context) Materialize(object);
-        object = new (context) BaseSubobject(object, *naming);
-        type = object.type();
+        /* (/6.1, /6.3.1, /6.5: a member that is of no object converts none:
+           its class may be a base class more than once) */
+        bool converted = class_->find_base(*naming).count == 1 || conversion;
+        if (!converted) {
+            auto named =
+                MemberLookupRules(context).lookup(*naming, name, member);
+            if (!named)
+                return named.failure();
+            for (Declaration d : named->found)
+                converted = converted || !names_no_object(d);
+        }
+        if (converted) {
+            if (Checked checked = InitializationRules(context).base_conversion(
+                    op, *class_, *naming, false);
+                !checked)
+                return checked.failure();
+            if (object.category() == ValueCategory::Prvalue)
+                object = new (context) Materialize(object);
+            object = new (context) BaseSubobject(object, *naming);
+            type = object.type();
+        }
         through = class_;
         class_ = naming;
     }

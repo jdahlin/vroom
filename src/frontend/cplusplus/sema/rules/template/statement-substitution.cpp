@@ -1033,6 +1033,8 @@ Checked Substitution::block_function(Function pattern)
     if (!function)
         return function.failure();
     rename(pattern, *function);
+    if (auto body = context.scope().function())
+        context.record_local_instance(pattern, *function, *body);
     return done;
 }
 

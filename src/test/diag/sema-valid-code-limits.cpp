@@ -169,3 +169,32 @@ try {
 } catch (...) {
     int _;
 }
+
+/* [expr.ref]/7: a member of an object of the base class that is there twice */
+struct TwiceBase {
+    int member;
+    static int shared;
+};
+struct TwiceLeft : TwiceBase {};
+struct TwiceRight : TwiceBase {};
+struct Twice : TwiceLeft, TwiceRight {};
+void through_twice(Twice t)
+{
+    t.TwiceBase::shared = 1;
+    t.TwiceBase::member = 1;
+}
+/* [class.local]/1: known once `T` is no reference */
+template <class T> void local_use(T value)
+{
+    struct Local {
+        static void f()
+        {
+            value++;
+        }
+    };
+    Local::f();
+}
+void uses_local()
+{
+    local_use<int>(1);
+}

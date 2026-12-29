@@ -2056,8 +2056,11 @@ class Context : public Diagnostics
        body, which a lambda may name without capturing it, and the variable
        an instantiation's body has for it; the first of a function counts */
     void record_local_instance(Variable pattern, Variable instance);
-    Optional<Variable> local_instance(Variable pattern,
-                                      Function function) const;
+    /* ... the function that `body`'s block declares for the pattern's */
+    void record_local_instance(Function pattern, Function instance,
+                               Function body);
+    Optional<Declaration> local_instance(Declaration pattern,
+                                         Function function) const;
     /* [class.local], [dcl.enum]: the classes and enumerations declared in
        the blocks of `function`, in order */
     BlockEntities<BlockType>::Walk

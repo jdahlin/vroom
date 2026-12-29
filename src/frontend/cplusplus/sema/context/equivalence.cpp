@@ -640,7 +640,9 @@ Equivalence equivalent(const Context &context, Type a, Type b)
         if (!(na->name == nb->name) || na->keyword != nb->keyword ||
             na->arguments.has_value() != nb->arguments.has_value())
             return Equivalence::Different;
-        Equivalence result = equivalent(context, na->qualifier, nb->qualifier);
+        /* (`const T::x` of a T that was cv-qualified is the member T::x) */
+        Equivalence result = equivalent(context, na->qualifier.unqualified(),
+                                        nb->qualifier.unqualified());
         if (na->arguments)
             result = both(result,
                           equivalent_arguments(

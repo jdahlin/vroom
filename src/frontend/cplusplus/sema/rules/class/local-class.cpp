@@ -94,8 +94,8 @@ Checked LocalClassRules::named(Location at, Variable variable)
         (void)odr_used(at, variable);
         return done;
     }
-    if (variable.is_potentially_constant() ||
-        (variable.type().is_dependent() && variable.type().is_const()))
+    /* ([impl.clang]: `T` that may be a reference too) */
+    if (variable.is_potentially_constant() || variable.type().is_dependent())
         return done;
     /* [expr.const]/4: a reference is usable in constant expressions when its
        initializer is a constant expression: not one to an automatic object */

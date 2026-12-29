@@ -1196,6 +1196,9 @@ class Substitution
                          const ScratchFrame<Variable> &to);
     void record_local(Variable pattern, Variable instance);
     Optional<Variable> enclosing_instance(Variable pattern) const;
+    /* what the bodies around the current scope, through lambda-expressions,
+       have for `pattern`, a declaration of theirs */
+    Optional<Declaration> instance_around(Declaration pattern) const;
     /* ... the last binding of `from`, if one */
     Optional<Declaration> renamed(Declaration from) const;
     /* [temp.variadic]/7: which element of its packs the expansion being

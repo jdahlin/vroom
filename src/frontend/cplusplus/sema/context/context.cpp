@@ -1487,15 +1487,25 @@ void Context::record_local_instance(Variable pattern, Variable instance)
                                     Declaration(pattern).index());
 }
 
-Optional<Variable> Context::local_instance(Variable pattern,
-                                           Function function) const
+void Context::record_local_instance(Function pattern, Function instance,
+                                    Function body)
 {
     check_element(Declaration(pattern).stored_in(storage) &&
+                  Declaration(instance).stored_in(storage) &&
+                  Declaration(body).stored_in(storage));
+    storage.local_instances.try_emplace(
+        {Declaration(pattern).index(), Declaration(body).index()},
+        Declaration(instance).index());
+}
+
+Optional<Declaration> Context::local_instance(Declaration pattern,
+                                              Function function) const
+{
+    check_element(pattern.stored_in(storage) &&
                   Declaration(function).stored_in(storage));
-    if (auto found =
-            kept_in(storage.local_instances, {Declaration(pattern).index(),
-                                              Declaration(function).index()}))
-        return Declaration(storage, *found).as_variable();
+    if (auto found = kept_in(storage.local_instances,
+                             {pattern.index(), Declaration(function).index()}))
+        return Declaration(storage, *found);
     return none_value;
 }
 

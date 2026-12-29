@@ -1551,8 +1551,8 @@ struct Storage {
        noexcept-specifier's constrained aliases require, to be true where
        it is instantiated */
     unordered_map<ExpressionIndex, ExpressionIndex> initializer_checks;
-    /* [temp.inst], [expr.prim.lambda.capture]/7: the variable a function's
-       body has for a pattern's, by the pattern's and the function's
+    /* [temp.inst], [expr.prim.lambda.capture]/7: the variable or
+       block-scope function a function's body has for a pattern's, by the pattern's and the function's
        declarations */
     unordered_map<IndexPair<DeclarationIndex, DeclarationIndex>,
                   DeclarationIndex>

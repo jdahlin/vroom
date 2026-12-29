@@ -133,6 +133,9 @@ sema-valid-code-limits.cpp:170:9: error: redefinition of '_' [basic.scope.block]
   170 |     int _;
       |         ^
 sema-valid-code-limits.cpp:167:30: note: previous definition is here
+sema-valid-code-limits.cpp:184:6: error: ambiguous conversion from derived class 'Twice' to base class 'TwiceBase' [conv.ptr]
+  184 |     t.TwiceBase::member = 1;
+      |      ^
 sema-valid-code-limits.cpp:22:24: error: variable 'c' cannot be implicitly captured in a lambda with no capture-default specified [expr.prim.lambda.capture]
    21 |     const int c = c1;
       |               - 'c' declared here
@@ -153,4 +156,14 @@ sema-valid-code-limits.cpp:89:18: error: variable type 'Abstract<int>' is an abs
    94 |     a->make();
       |        - in instantiation of member function 'Abstract<int>::make' requested here
 sema-valid-code-limits.cpp:94:8: note: in instantiation of member function 'Abstract<int>::make' requested here
-2 warnings and 25 errors generated.
+sema-valid-code-limits.cpp:192:13: error: reference to local variable 'value' declared in enclosing function 'local_use' [class.local]
+  187 | template <class T> void local_use(T value)
+      |                                     - 'value' declared here
+  ...
+  192 |             value++;
+      |             ^
+sema-valid-code-limits.cpp:187:37: note: 'value' declared here
+sema-valid-code-limits.cpp:199:5: note: in instantiation of function template specialization 'local_use<int>' requested here
+  199 |     local_use<int>(1);
+      |     ^
+2 warnings and 27 errors generated.

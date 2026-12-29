@@ -1423,7 +1423,12 @@ bool TemplateRules::deduce_argument(TemplateArgument p, TemplateArgument a,
         auto position = context.named_template(p).parameter_position();
         if (position && position->depth == depth)
             return deduce_parameter(*position, a, deduced);
-        return position.has_value() || same(p, a);
+        /* (a member template of the class template around: which it is here, the
+           substituted list says) */
+        auto around = Declaration(context.named_template(p)).scope().owner();
+        bool member =
+            around && around->as_class() && around->as_class()->is_pattern();
+        return position.has_value() || member || same(p, a);
     }
     case TemplateArgumentKind::Pack:
         break;
