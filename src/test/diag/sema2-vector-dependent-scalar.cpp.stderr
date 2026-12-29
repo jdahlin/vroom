@@ -8,13 +8,13 @@ sema2-vector-dependent-scalar.cpp:9:40: error: cannot convert between scalar typ
     9 | template <int N> V bad(V x) { return x * (N + 100000); }
       |                                        ^
    10 | V r = bad<0>(V{});
-      |       - in instantiation of function template specialization 'bad' requested here
-sema2-vector-dependent-scalar.cpp:10:7: note: in instantiation of function template specialization 'bad' requested here
+      |       - in instantiation of function template specialization 'bad<0>' requested here
+sema2-vector-dependent-scalar.cpp:10:7: note: in instantiation of function template specialization 'bad<0>' requested here
 sema2-vector-dependent-scalar.cpp:7:44: error: cannot convert between scalar type 'int' and vector type '__attribute__((__vector_size__(4 * sizeof(short)))) short' as implicit conversion would cause truncation [ext:gnu_vector_size]
     7 | template <int N> V a(V x) { return (x % 5) * N; }
       |                                            ^
   ...
    12 | V big = a<70000>(V{});
-      |         - in instantiation of function template specialization 'a' requested here
-sema2-vector-dependent-scalar.cpp:12:9: note: in instantiation of function template specialization 'a' requested here
+      |         - in instantiation of function template specialization 'a<70000>' requested here
+sema2-vector-dependent-scalar.cpp:12:9: note: in instantiation of function template specialization 'a<70000>' requested here
 4 errors generated.

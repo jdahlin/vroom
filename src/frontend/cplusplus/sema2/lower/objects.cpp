@@ -54,6 +54,10 @@ bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
         out.append({.offset = base, .scalar = Scalar::F64, .vector = 16});
         return true;
     }
+    if (is_big(kind)) {
+        out.append({.offset = base, .memory = true});
+        return true;
+    }
     /* (two words) */
     if (kind != WideKind::None) {
         out.append(
@@ -78,6 +82,13 @@ bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
         return true;
     }
     /* [ext:gnu_vector_size]: a whole register ([abi:calls]) */
+    if (auto vector = type.as_vector();
+        vector && is_extended(wide_kind(vector->element()))) {
+        if (context.layout(type)->size == 16)
+            return fields_of(vector->element(), base, out);
+        out.append({.offset = base, .memory = true});
+        return true;
+    }
     if (auto vector = type.as_vector()) {
         auto layout = context.layout(type);
         const bool sysv = back_end.target() == vir::Target::X8664linux;
@@ -94,6 +105,14 @@ bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
            i128, which are none of the AAPCS64's: not yet) */
         if (words && !sysv)
             return false;
+        /* ([impl.clang]: one of 1, 2 or 4 bytes is an integer's class, and no
+           base type of a homogeneous aggregate) */
+        if (layout &&
+            (layout->size == 1 || layout->size == 2 || layout->size == 4)) {
+            for (uint64_t byte = 0; byte < layout->size; byte++)
+                out.append({.offset = base + byte, .scalar = Scalar::U8});
+            return true;
+        }
         if (!layout || is_bool_vector(*vector) ||
             (!scalar_of(vector->element()) && !words &&
              !is_half(wide_kind(vector->element()))) ||
@@ -270,7 +289,8 @@ bool Lowering::passed_as(Type type, bool result, Passed &out) const
         return false;
     out.aggregate = true;
     PassingRules rules = passing_rules();
-    if (is_wide(type)) {
+    if (WideKind kind = wide_kind(type);
+        kind != WideKind::None && !is_big(kind)) {
         out.passing = wide_passing(wide_kind(type), result);
         return true;
     }

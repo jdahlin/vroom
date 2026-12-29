@@ -1,4 +1,5 @@
 #include "gcc-directives.h"
+#include "driver/clang-options.h"
 #include "collect.h"
 #include <ctype.h>
 #include <host/posix.h>
@@ -619,6 +620,11 @@ const char *dg_legacy_options(const char *path, const char *opt,
             return nullptr;
     }
     return "unsupported legacy .x script";
+}
+
+bool is_gcc_option(const char *flag)
+{
+    return flag[0] == '-' && flag[1] && !driver::is_clang_option(flag);
 }
 
 } // namespace vtest_suite

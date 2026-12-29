@@ -340,6 +340,8 @@ not move an access to a slot across an access to a slot overlaid with it
 (`vir::alias::slots_overlaid`). The slots of an inlined copy have their places
 behind the caller's, the same ones in every copy of one round: no copy runs
 while another does.
+The lowering's frame (`vir::slots_pack`) puts two slots at one place too when no
+use of either's address reaches a use of the other's, exposed or not.
 
 6.9 The address of a slot compares unequal to the address of a different slot
 only if neither is overlaid with the other; a pass must not fold a comparison
@@ -1064,6 +1066,7 @@ internal compiler error with a dump.
 | A2 | `ret` values match the function's result group |
 | A3 | A `NORETURN` call is followed only by `trap`; a `NORETURN` invoke's normal block ends in `trap` |
 | A4 | Asm: operand counts match the template; a memory operand's value is `ptr` |
+| A5 | A `pure` or `const` call has no result in memory (`sret`): it would write |
 | F1 | `VF_NOFP`: no `f32`/`f64` value and no `fconst` |
 | F2 | Not `VF_VARIADIC`: no `va_start` |
 | M1 | Slot `align` is a power of two; `size` fits; `VS_EXPOSED` equals the result of 6.4 when the function claims it is computed |

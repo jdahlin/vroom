@@ -17,10 +17,17 @@ sema2-half-by-value.cpp:14:25: error: non-constant-expression cannot be narrowed
    14 | __fp16 list = {narrowed + 1};
       |                         ^ insert an explicit cast to silence this issue
 sema2-half-by-value.cpp:14:25: note: insert an explicit cast to silence this issue
-sema2-half-by-value.cpp:16:24: error: variable has incomplete type 'Is<__fp16>' [basic.def]
+sema2-half-by-value.cpp:16:24: error: implicit instantiation of undefined template 'Is<__fp16>' [temp.inst]
+   15 | template <class T> struct Is;
+      |                           - template is declared here
    16 | Is<decltype(narrowed)> is_half;
       |                        ^
-sema2-half-by-value.cpp:17:35: error: variable has incomplete type 'Is<float>' [basic.def]
+sema2-half-by-value.cpp:15:27: note: template is declared here
+sema2-half-by-value.cpp:17:35: error: implicit instantiation of undefined template 'Is<float>' [temp.inst]
+   15 | template <class T> struct Is;
+      |                           - template is declared here
+   16 | Is<decltype(narrowed)> is_half;
    17 | Is<decltype(narrowed + narrowed)> is_float;
       |                                   ^
+sema2-half-by-value.cpp:15:27: note: template is declared here
 8 errors generated.

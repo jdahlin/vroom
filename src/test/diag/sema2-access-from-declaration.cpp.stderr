@@ -25,11 +25,11 @@ sema2-access-from-declaration.cpp:5:22: note: implicitly declared private here
     5 |     static const int p = 1;
       |                      ^
 sema2-access-from-declaration.cpp:15:7: note: in instantiation of default function argument expression for 'F::f' required here
-sema2-access-from-declaration.cpp:19:27: error: no matching function for call [over.match.viable]
+sema2-access-from-declaration.cpp:19:34: error: cannot initialize a parameter of type 'char *' with an lvalue of type 'int' [dcl.init]
    19 |     int f(int a) { return change(a); }
-      |                           ^
+      |                                  ^
   ...
    23 |     return c.f(1);
-      |              - in instantiation of member function 'Current::f' requested here
-sema2-access-from-declaration.cpp:23:14: note: in instantiation of member function 'Current::f' requested here
+      |              - in instantiation of member function 'Current<int>::f' requested here
+sema2-access-from-declaration.cpp:23:14: note: in instantiation of member function 'Current<int>::f' requested here
 4 errors generated.

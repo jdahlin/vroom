@@ -1,6 +1,7 @@
 /*
- * slot_colour: stack colouring.  Slots whose lifetimes never overlap get one
- * piece of frame storage (the lowerings lay out one object per group).
+ * slots_pack: stack colouring.  Slots whose lifetimes never overlap share
+ * frame storage: each gets an offset in one piece of the frame, the lowest
+ * where it meets none that it interferes with.
  *
  * A slot that is not exposed (6.4) is accessed only through pointers based on
  * it (6.3), and those uses are all visible: the operands of loads, stores,
@@ -9,8 +10,16 @@
  * reaches the point and an access follows it, so the slot is live where
  * "some access reaches here" and "some access is reachable from here" both
  * hold (no lifetime markers: a loop keeps a slot it accesses live through
- * the whole loop).  Two slots that are live together interfere.  Exposed,
- * incoming (param) and caller-pinned (`apart`) slots keep their own storage.
+ * the whole loop).  Two slots that are live together interfere.
+ *
+ * An exposed slot may be accessed anywhere behind its first visible use, and
+ * nowhere else.  It interferes with each slot that is used behind that, and
+ * with each that is live there: the cases of a dispatcher share storage,
+ * whatever functions their variables' addresses are given to.  Two exposed
+ * slots at places that overlap (6.8) are never in use together.
+ *
+ * Incoming (param), caller-pinned (`apart`) slots, and exposed ones without
+ * a visible use, keep their own storage.
  * The CFG includes invoke's edges to landing pads; a call that returns twice
  * is the caller's to see (it passes everything apart).
  */
@@ -18,6 +27,7 @@
 #include "common/keep-extremum.h"
 #include <bit>
 #include "vir-internal.h"
+#include "vir/alias.h"
 #include "common/span.h"
 
 namespace vir
@@ -31,21 +41,10 @@ struct SlotColourScratch {
     uint64_t *reach_in, *reach_out, *live_in, *live_out; /* per block */
     uint64_t *interfere;                                 /* per slot */
     uint64_t *after; /* per instruction of one block: live after it */
-    uint64_t *excluded, *active, *group_mask;
-    uint64_t *members; /* per group: its slots */
-    uint64_t *sealed;  /* groups that are an excluded slot's own (bits) */
+    uint64_t *excluded, *exposed, *active, *reached;
+    uint64_t *used; /* the slots an instruction accesses */
     uint32_t *succ_off, *succ, *order;
 };
-
-static void slot_colour_identity(const vir::Function *f, uint32_t *group,
-                                 uint64_t *group_size, uint32_t *group_align)
-{
-    for (uint32_t s = 0; s < f->slot_count; s++) {
-        group[s] = s;
-        group_size[s] = f->slot[s].size;
-        group_align[s] = f->slot[s].align;
-    }
-}
 
 static bool slot_colour_or(uint64_t *dst, const uint64_t *src, uint32_t w)
 {
@@ -90,23 +89,63 @@ static void slot_colour_clique(SlotColourScratch *x, const uint64_t *m,
         }
 }
 
-uint32_t slot_colour(vir::Function *f, const uint8_t *apart, uint32_t *group,
-                     uint64_t *group_size, uint32_t *group_align,
-                     uint8_t *alone)
+/* the slots in `used`, at a point where one of them is accessed, interfere with
+   every slot in `active` (the other direction: slot_colour_symmetric) */
+static void slot_colour_access(SlotColourScratch *x, const uint64_t *used,
+                               uint32_t w)
+{
+    for (uint32_t k = 0; k < w; k++)
+        for (uint64_t bits = used[k]; bits; bits &= bits - 1) {
+            uint32_t s = k * 64 + static_cast<uint32_t>(std::countr_zero(bits));
+
+            slot_colour_or(&x->interfere[static_cast<size_t>(s) * w], x->active,
+                           w);
+        }
+}
+
+static void slot_colour_symmetric(SlotColourScratch *x, uint32_t n, uint32_t w)
+{
+    for (uint32_t s = 0; s < n; s++)
+        for (uint32_t k = 0; k < w; k++)
+            for (uint64_t bits = x->interfere[static_cast<size_t>(s) * w + k];
+                 bits; bits &= bits - 1) {
+                uint32_t t =
+                    k * 64 + static_cast<uint32_t>(std::countr_zero(bits));
+
+                x->interfere[static_cast<size_t>(t) * w + s / 64] |=
+                    1ull << (s % 64);
+            }
+}
+
+/* slots s and t may not be at one place */
+static bool slot_colour_interfere(const SlotColourScratch *x,
+                                  const vir::Function *f, uint32_t s,
+                                  uint32_t t, uint32_t w)
+{
+    if (!(x->interfere[static_cast<size_t>(s) * w + t / 64] >> (t % 64) & 1))
+        return false;
+    const bool both_exposed = (x->exposed[s / 64] >> (s % 64) & 1) &&
+                              (x->exposed[t / 64] >> (t % 64) & 1);
+    return !both_exposed ||
+           ((f->slot[s].flags | f->slot[t].flags) & vir::VirSlotFlagEarly) ||
+           !vir::alias::slots_overlaid(f, s, t);
+}
+
+SlotsPacked slots_pack(vir::Function *f, const uint8_t *apart,
+                       uint64_t *offsets, uint8_t *alone)
 {
     uint32_t n = f->slot_count, nb = f->block_count, ni = f->insn_count,
-             w = (n + 63) / 64, nsucc = 0, longest = 0, groups = 0;
+             w = (n + 63) / 64, nsucc = 0, longest = 0;
+    SlotsPacked packed;
     SlotColourScratch x = {};
     bool changed = false;
     uint64_t *memory = nullptr;
     uint32_t *lists = nullptr;
     size_t words = 0;
 
-    slot_colour_identity(f, group, group_size, group_align);
-    if (alone)
-        memset(alone, 1, n);
+    memset(alone, 1, n);
     if (n < 2 || n > SLOT_COLOUR_MAX_SLOTS || !nb)
-        return n;
+        return packed;
     for (uint32_t b = 0; b < nb; b++) {
         uint32_t t = vir::block_terminator(f, b);
 
@@ -120,7 +159,7 @@ uint32_t slot_colour(vir::Function *f, const uint8_t *apart, uint32_t *group,
         }
     }
     words = (static_cast<size_t>(ni) * 2 + static_cast<size_t>(nb) * 4 +
-             2 * static_cast<size_t>(n) + longest + 4) *
+             static_cast<size_t>(n) + longest + 5) *
             w;
     memory = static_cast<uint64_t *>(calloc(words, sizeof(uint64_t)));
     lists = static_cast<uint32_t *>(
@@ -128,7 +167,7 @@ uint32_t slot_colour(vir::Function *f, const uint8_t *apart, uint32_t *group,
     if (!memory || !lists) {
         free(memory);
         free(lists);
-        return n;
+        return packed;
     }
     x.base = memory;
     x.access = x.base + static_cast<size_t>(ni) * w;
@@ -139,10 +178,10 @@ uint32_t slot_colour(vir::Function *f, const uint8_t *apart, uint32_t *group,
     x.interfere = x.live_out + static_cast<size_t>(nb) * w;
     x.after = x.interfere + static_cast<size_t>(n) * w;
     x.excluded = x.after + static_cast<size_t>(longest) * w;
-    x.active = x.excluded + w;
-    x.group_mask = x.active + w; /* the reached set while walking a block */
-    x.sealed = x.group_mask + w;
-    x.members = x.sealed + w;
+    x.exposed = x.excluded + w;
+    x.active = x.exposed + w;
+    x.reached = x.active + w; /* while walking a block */
+    x.used = x.reached + w;
     x.succ_off = lists;
     x.succ = x.succ_off + nb + 1;
     x.order = x.succ + nsucc;
@@ -195,11 +234,12 @@ uint32_t slot_colour(vir::Function *f, const uint8_t *apart, uint32_t *group,
     } while (changed);
 
     /* exposure and accesses: every non-derivation use is an access */
-    for (uint32_t s = 0; s < n; s++)
-        if ((f->slot[s].flags &
-             (vir::VirSlotFlagParam | vir::VirSlotFlagExposed)) ||
-            (apart && apart[s]))
+    for (uint32_t s = 0; s < n; s++) {
+        if ((f->slot[s].flags & vir::VirSlotFlagParam) || apart[s])
             x.excluded[s / 64] |= 1ull << (s % 64);
+        if (f->slot[s].flags & vir::VirSlotFlagExposed)
+            x.exposed[s / 64] |= 1ull << (s % 64);
+    }
     for (uint32_t i = f->constant_count; i < ni; i++) {
         vir::Insn in = f->insns[i];
         uint32_t *p = nullptr, out = 0;
@@ -219,11 +259,16 @@ uint32_t slot_colour(vir::Function *f, const uint8_t *apart, uint32_t *group,
             kind = vir::verify_exposure_use(
                 f, &in, i, slot_colour_position(f, &in, &it, p), &out);
             if (kind == vir::VirVerifyExposureSink)
-                slot_colour_or(x.excluded, m, w);
-            if (kind != vir::VirVerifyExposureFlow)
+                slot_colour_or(x.exposed, m, w);
+            if (kind != vir::VirVerifyExposureFlow) {
                 slot_colour_or(&x.access[static_cast<size_t>(i) * w], m, w);
+                slot_colour_or(x.used, m, w);
+            }
         }
     }
+    /* (what uses it is not to be seen) */
+    for (uint32_t k = 0; k < w; k++)
+        x.excluded[k] |= x.exposed[k] & ~x.used[k];
 
     /* reached by an access (forward) and followed by one (backward) */
     for (uint32_t b = 0; b < nb; b++) {
@@ -273,7 +318,7 @@ uint32_t slot_colour(vir::Function *f, const uint8_t *apart, uint32_t *group,
     for (uint32_t b = 0; b < nb; b++) {
         const vir::Block *k = &f->blocks[b];
         uint32_t count = k->insn_count;
-        uint64_t *reach = x.group_mask;
+        uint64_t *reach = x.reached;
 
         if (static_cast<uint64_t>(k->first) + count > ni)
             continue;
@@ -291,7 +336,8 @@ uint32_t slot_colour(vir::Function *f, const uint8_t *apart, uint32_t *group,
         }
         memcpy(reach, &x.reach_in[static_cast<size_t>(b) * w], w * 8);
         for (uint32_t q = 0; q < w; q++)
-            x.active[q] = reach[q] & x.live_in[static_cast<size_t>(b) * w + q];
+            x.active[q] = reach[q] & ~x.exposed[q] &
+                          x.live_in[static_cast<size_t>(b) * w + q];
         slot_colour_clique(&x, x.active, w);
         for (uint32_t j = 0; j < count; j++) {
             const uint64_t *acc =
@@ -301,69 +347,57 @@ uint32_t slot_colour(vir::Function *f, const uint8_t *apart, uint32_t *group,
                 continue;
             for (uint32_t q = 0; q < w; q++)
                 x.active[q] =
-                    (reach[q] | acc[q]) &
+                    (reach[q] | acc[q]) & ~x.exposed[q] &
                     (x.after[static_cast<size_t>(j) * w + q] | acc[q]);
             slot_colour_clique(&x, x.active, w);
+            for (uint32_t q = 0; q < w; q++)
+                x.active[q] |= (reach[q] | acc[q]) & x.exposed[q];
+            slot_colour_access(&x, acc, w);
             slot_colour_or(reach, acc, w);
         }
     }
 
-    /* greedy: largest first, into the first group none of whose members it meets */
-    {
-        uint32_t m = 0;
+    slot_colour_symmetric(&x, n, w);
 
-        for (uint32_t s = 0; s < n; s++)
-            if (!(x.excluded[s / 64] >> (s % 64) & 1))
-                x.order[m++] = s;
-        for (uint32_t i = 1; i < m; i++) {
-            uint32_t s = x.order[i], j = i;
-
-            while (j > 0 && f->slot[x.order[j - 1]].size < f->slot[s].size) {
-                x.order[j] = x.order[j - 1];
-                j--;
-            }
-            x.order[j] = s;
+    /* greedy: largest first, at the lowest offset clear of those placed that it interferes with */
+    uint32_t m = 0;
+    for (uint32_t s = 0; s < n; s++)
+        if (!(x.excluded[s / 64] >> (s % 64) & 1)) {
+            x.order[m++] = s;
+            alone[s] = 0;
         }
-        if (alone)
-            for (uint32_t s = 0; s < n; s++)
-                alone[s] =
-                    static_cast<uint8_t>(x.excluded[s / 64] >> (s % 64) & 1);
-        for (uint32_t s = 0; s < n; s++)
-            if (x.excluded[s / 64] >> (s % 64) & 1) {
-                group[s] = groups;
-                group_size[groups] = f->slot[s].size;
-                group_align[groups] = f->slot[s].align;
-                x.sealed[groups / 64] |= 1ull << (groups % 64);
-                groups++;
-            }
-        for (uint32_t i = 0; i < m; i++) {
-            uint32_t s = x.order[i], g = 0;
-            const uint64_t *intf = &x.interfere[static_cast<size_t>(s) * w];
-
-            for (g = 0; g < groups; g++) {
-                const uint64_t *members =
-                    &x.members[static_cast<size_t>(g) * w];
-                bool clash = (x.sealed[g / 64] >> (g % 64) & 1) != 0;
-
-                for (uint32_t q = 0; q < w && !clash; q++)
-                    clash = (intf[q] & members[q]) != 0;
-                if (!clash)
-                    break;
-            }
-            if (g == groups) {
-                group_size[g] = 0;
-                group_align[g] = 1;
-                groups++;
-            }
-            group[s] = g;
-            x.members[static_cast<size_t>(g) * w + s / 64] |= 1ull << (s % 64);
-            common::keep_max(group_size[g], f->slot[s].size);
-            common::keep_max(group_align[g], f->slot[s].align);
+    std::sort(x.order, x.order + m, [f](uint32_t a, uint32_t b) {
+        if (f->slot[a].size != f->slot[b].size)
+            return f->slot[a].size > f->slot[b].size;
+        return a < b;
+    });
+    /* x.order[0..i) is placed, by offset */
+    for (uint32_t i = 0; i < m; i++) {
+        const uint32_t s = x.order[i];
+        const uint32_t align = std::max(f->slot[s].align, 1u);
+        const uint64_t size = std::max<uint64_t>(f->slot[s].size, 1);
+        uint64_t at = 0;
+        for (uint32_t k = 0; k < i; k++) {
+            const uint32_t t = x.order[k];
+            if (!slot_colour_interfere(&x, f, s, t, w))
+                continue;
+            if (at + size <= offsets[t])
+                break;
+            common::keep_max(at, valign_up(offsets[t] + std::max<uint64_t>(
+                                                            f->slot[t].size, 1),
+                                           align));
         }
+        offsets[s] = at;
+        common::keep_max(packed.size, at + size);
+        common::keep_max(packed.align, align);
+        uint32_t k = i;
+        for (; k > 0 && offsets[x.order[k - 1]] > at; k--)
+            x.order[k] = x.order[k - 1];
+        x.order[k] = s;
     }
     free(memory);
     free(lists);
-    return groups;
+    return packed;
 }
 
 } // namespace vir

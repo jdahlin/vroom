@@ -251,6 +251,11 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written,
                                       "target of a friend declaration");
         return nominated;
     }
+    /* [dcl.attr.deprecated]/4: a member of a deprecated class is declared, its
+       return type in front of its name too */
+    if (region->kind() == QualifiedRegion::Kind::Class &&
+        region->members().owner()->use_advice().deprecated)
+        context.deprecated_place.deprecated = true;
     /* [impl.clang] */
     bool specialized = declared == QualifiedOf::Specialization;
     if (region->kind() == QualifiedRegion::Kind::Class &&
@@ -852,9 +857,22 @@ declarator_suffixes(Context &context,
             entity = written;
             continue;
         }
-        if (Checked checked = attributes(context, written, here, effects);
-            !checked)
-            return checked;
+        /* (more than one of GNU's are a seq: each to the declaration) */
+        ScratchFrame<SyntaxElement> own(context.scratch);
+        if (here == AttributeSubject::Type &&
+            written.is(SyntaxKind::AttributeSpecifierSeq))
+            syntax::attribute_specifiers(written, &own);
+        else
+            own.append(written);
+        for (SyntaxElement specifier : own) {
+            AttributeSubject of = here;
+            if (!specifier.is_token() &&
+                specifier.is(SyntaxKind::GnuAttributeSpecifier))
+                of = AttributeSubject::Declared;
+            if (Checked checked = attributes(context, specifier, of, effects);
+                !checked)
+                return checked;
+        }
     }
     suffixes.truncate(kept);
     return done;
@@ -1140,8 +1158,10 @@ DeclarationRules::ptr_operator(syntax::PtrOperator written, Type operand,
                                      AttributeSubject::Type, taking);
         !checked)
         return checked.failure();
-    if (of_pointer.object_size && parameter)
+    if ((of_pointer.object_size || of_pointer.nonnull) && parameter)
         parameter->merge(of_pointer);
+    if (parameter)
+        parameter->nonnull_pointer = false;
     /* [ext:gnu_attributes]: `void *__attribute__((target("x"))) f()` asks
        it of f, `T *__attribute__((cleanup(f))) v` of v, as clang */
     if (declared) {
@@ -1301,6 +1321,8 @@ DeclarationRules::ptr_operator(syntax::PtrOperator written, Type operand,
                                    "a qualifier of a pointer other than "
                                    "const and volatile");
     }
+    if (parameter)
+        parameter->nonnull_pointer = nullability.nonnull();
     if (!atomic)
         return in_address_space(context, space, pointer->qualified(cv));
     auto made = atomic_type(atomic, *pointer);
@@ -1872,6 +1894,9 @@ Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
             !checked)
             return checked.failure();
     }
+    if (effects)
+        list.object_lifetimebound =
+            std::exchange(effects->lifetimebound, false);
     list.object_cv = object_cv;
     list.object_ref = object_ref;
     if (SyntaxElement removed =
@@ -2405,6 +2430,11 @@ Checked DeclarationRules::parameter_adjusted(WrittenParameter &p,
 Checked DeclarationRules::parameter_attributes(WrittenParameter &p)
 {
     p.made.object_size = std::exchange(p.taken.object_size, uint8_t{0});
+    if (p.taken.nonnull_pointer)
+        p.made.null_argument = NullArgument::Qualified;
+    if (p.taken.nonnull)
+        p.made.null_argument = NullArgument::Named;
+    p.made.lifetimebound = p.taken.lifetimebound;
     /* [ext:gnu_attributes] the object's alignment, or of a pointer, its
        pointee's (Lowering::pointee_alignment) */
     if (auto pointer = p.made.type.as_pointer();

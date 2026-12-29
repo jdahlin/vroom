@@ -212,9 +212,86 @@ struct NoDebug {
     }
 };
 
+/* what warnings are asked for where the entity is used.  Like NoDebug it asks
+   nothing of the symbol, and attributes that differ in this alone are the
+   same */
+struct UseAdvice {
+    /* [dcl.attr.nodiscard]/2: a discarded call, or object of the type, is
+       warned of; the spelling is in the warning ([impl.clang]) */
+    enum class Discard : uint8_t {
+        Unsaid,
+        Nodiscard,
+        WarnUnusedResult,
+        GnuWarnUnusedResult,
+        ClangWarnUnusedResult,
+    };
+    /* [ext:gnu_attributes] pure, const: a call does nothing but return */
+    enum class Purity : uint8_t { Unsaid, Pure, Const };
+    Discard discard = Discard::Unsaid;
+    Purity purity = Purity::Unsaid;
+    Optional<Name> discard_message;
+    /* warn_unused: a class whose temporary object, made for nothing, is
+       warned of though its constructor may do something */
+    bool object = false;
+    /* [dcl.attr.unused]/1: "a name or entity is possibly intentionally
+       unused" */
+    bool maybe_unused = false;
+    /* [dcl.attr.deprecated]/1: "names and entities whose use is still allowed,
+       but is discouraged for some reason" */
+    bool deprecated = false;
+    Optional<Name> deprecated_message;
+
+    bool any() const
+    {
+        return object || maybe_unused || deprecated ||
+               discard != Discard::Unsaid || purity != Purity::Unsaid;
+    }
+    void merge(const UseAdvice &other)
+    {
+        if (other.discard != Discard::Unsaid) {
+            discard = other.discard;
+            discard_message = other.discard_message;
+        }
+        purity = std::max(purity, other.purity);
+        object = object || other.object;
+        maybe_unused = maybe_unused || other.maybe_unused;
+        if (other.deprecated) {
+            deprecated = true;
+            deprecated_message = other.deprecated_message;
+        }
+    }
+    friend bool operator==(const UseAdvice &, const UseAdvice &)
+    {
+        return true;
+    }
+};
+
 /* [ext:gnu_attributes], [ext:gnu_asm_labels]: what a function's or
    variable's declarations ask of its symbol beyond the standard */
+/* [impl.clang] the thread safety attributes of a declaration, a run of the
+   context's (LockAttribute); those of the last declaration that has any */
+struct LockAttributes {
+    uint32_t first = 0;
+    uint32_t count = 0;
+    void merge(LockAttributes later)
+    {
+        if (count && first + count == later.first)
+            count += later.count;
+        /* (those of the declarator were read before the specifiers') */
+        else if (later.count && later.first + later.count == first)
+            *this = {.first = later.first, .count = later.count + count};
+        else if (later.count)
+            *this = later;
+    }
+    /* (they ask nothing of a symbol: no difference between two) */
+    friend bool operator==(const LockAttributes &, const LockAttributes &)
+    {
+        return true;
+    }
+};
+
 struct SymbolAttributes {
+    LockAttributes locks;
     /* __asm__("name"): the symbol's name in place of the mangled one */
     Optional<Name> asm_label;
     /* section("name"): the section it is placed in */
@@ -248,6 +325,8 @@ struct SymbolAttributes {
     bool gnu_inline = false;
     /* its calls are inlined whatever the optimization */
     bool always_inline = false;
+    /* naked: its body is assembly alone, with no prologue and no epilogue */
+    bool naked = false;
     /* [dcl.inline]: written `inline`, which asks for its calls to be inlined where another function's might not be
        (being defined in a class, constexpr or a template's instance does not) */
     bool inline_written = false;
@@ -262,6 +341,7 @@ struct SymbolAttributes {
     bool unchecked_bounds = false;
     uint16_t requests = 0;
     NoDebug no_debug;
+    UseAdvice advice;
     /* tls_model("NAME"): of a thread_local variable */
     ThreadModel tls_model = ThreadModel::Unsaid;
     /* no_specializations, no_specializations("message"): of a class or
@@ -362,9 +442,11 @@ struct SymbolAttributes {
             abi_tag = other.abi_tag;
         requests |=
             other.requests & static_cast<uint16_t>(SymbolRequest::Excluded);
+        advice.merge(other.advice);
     }
     void drop_symbols()
     {
+        advice = {};
         visibility = SymbolVisibility::Unsaid;
         type_visibility = SymbolVisibility::Unsaid;
         abi_tag = none_value;
@@ -399,6 +481,7 @@ struct SymbolAttributes {
         used = used || other.used;
         gnu_inline = gnu_inline || other.gnu_inline;
         always_inline = always_inline || other.always_inline;
+        naked = naked || other.naked;
         inline_written = inline_written || other.inline_written;
         overloadable = overloadable || other.overloadable;
         nothrow = nothrow || other.nothrow;
@@ -406,6 +489,8 @@ struct SymbolAttributes {
         const_ = const_ || other.const_;
         unchecked_bounds = unchecked_bounds || other.unchecked_bounds;
         no_debug.asked = no_debug.asked || other.no_debug.asked;
+        advice.merge(other.advice);
+        locks.merge(other.locks);
         requests |= other.requests;
         if (other.tls_model != ThreadModel::Unsaid)
             tls_model = other.tls_model;
@@ -555,6 +640,8 @@ class Declaration : public Handle<DeclarationIndex>
     bool asks(SymbolRequest request) const;
     /* unavailable("message") of it or of what it is instantiated from */
     Optional<Name> unavailable_message() const;
+    /* ... and those of what it is instantiated from */
+    UseAdvice use_advice() const;
     /* [abi:mangle.abi-tag]: its own tag, or that of the pattern it was
        instantiated from */
     Optional<Name> abi_tag() const;
@@ -563,6 +650,7 @@ class Declaration : public Handle<DeclarationIndex>
        visibility gives there, unless a declaration asked for one, it is
        defined already, or it is a class's member that is no type */
     void add_pragma_visibility(Context &context, Location at) const;
+    void add_advice(Context &context, const UseAdvice &added) const;
     void add_symbol_attributes(Context &context,
                                const SymbolAttributes &added) const;
     /* [class.access]/1: a class member's access (a member of no class:

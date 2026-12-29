@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [class.mem]/6: what of a class waits for the outermost class around it, a
    nested class's in every form of member too; [dcl.fct.default]/3: a type's
    default argument waits for none */

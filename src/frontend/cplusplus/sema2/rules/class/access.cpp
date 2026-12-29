@@ -8,6 +8,7 @@
 #include "special-members.h"
 
 #include "../template/templates.h"
+#include "../basic/available.h"
 
 #include <ranges>
 
@@ -80,6 +81,21 @@ void AccessRules::check_deferred(uint32_t first)
         (void)accessible(use.at, use.member, use.naming);
 }
 
+/* [class.friend]/7: the class template's specialization that defines the
+   friend function `f`, or the friend template `f` is a specialization of */
+static Optional<Class> defining_instance(Function f)
+{
+    if (auto made = f.friend_of_instance())
+        return made;
+    auto of = f.specialization();
+    if (!of)
+        return none_value;
+    auto pattern = of->of().definition().pattern();
+    if (!pattern)
+        return none_value;
+    return pattern->as_function()->friend_of_instance();
+}
+
 AccessRules::Site AccessRules::here() const
 {
     if (of_declared) {
@@ -89,17 +105,19 @@ AccessRules::Site AccessRules::here() const
         return {.scope = context.used_by.region.value_or(context.scope()),
                 .instance = none_value,
                 .function = function,
-                .template_ = context.used_by.entity};
+                .template_ = context.used_by.entity,
+                .deduced = context.used_by.deduced};
     }
     Site site{.scope = context.scope(),
               .instance = none_value,
               .function = context.enclosing_function(),
-              .template_ = context.used_by.entity};
+              .template_ = context.used_by.entity,
+              .deduced = context.used_by.deduced};
     /* ([class.friend]/7: a friend a class template's specialization
        defines is in that class's lexical scope) */
     Optional<Class> defined_by;
     if (site.function)
-        defined_by = site.function->friend_of_instance();
+        defined_by = defining_instance(*site.function);
     if (defined_by)
         site.instance = defined_by->members();
     else if (site.function)
@@ -161,6 +179,9 @@ bool AccessRules::in_member_or_friend(const Site &r, Class n) const
     /* (a constructor's deduction guide has the constructor's access) */
     if (r.template_ && within_member_or_friend(r.template_->scope(), n))
         return true;
+    if (auto made = n.specialization(); r.deduced && made)
+        if (made->of().pattern() == Optional<Declaration>(*r.deduced))
+            return true;
     /* [impl.clang] a friend declaration clang does not support, of the class
        or its pattern, befriends everything */
     for (DeclarationIndex open : context.open_classes) {
@@ -188,9 +209,15 @@ bool AccessRules::within_member_or_friend(Optional<Scope> from, Class n) const
             return true;
         /* (an instantiation's local class is in its template's scope, but
            the function is the specialization's) */
-        if (auto f = local_in(*s);
-            f && (befriends(context, n, *f) ||
+        auto f = local_in(*s);
+        if (f && (befriends(context, n, *f) ||
                   within_member_or_friend(f->scope(), n)))
+            return true;
+        /* ([class.friend]/7: a friend's, of the class that defines it) */
+        Optional<Class> defined_by;
+        if (f)
+            defined_by = defining_instance(*f);
+        if (defined_by && within_member_or_friend(defined_by->members(), n))
             return true;
     }
     return false;
@@ -908,16 +935,21 @@ Checked AccessRules::virtual_bases_accessible(Class c)
 template <typename At>
 Checked AccessRules::destructor_access(At at, Class c, Destroyed what)
 {
-    if (!context.within.unevaluated && what == Destroyed::Deleted)
+    /* (what makes the object marks that: of a call's result, the callee) */
+    if (!context.within.unevaluated &&
+        (what == Destroyed::Deleted || what == Destroyed::Variable ||
+         what == Destroyed::Temporary))
         context.mark_constructed(c, context.location(at), ObjectUse::Destroyed);
-    else if (!context.within.unevaluated &&
-             (what == Destroyed::Variable || what == Destroyed::Temporary))
-        context.mark_constructed(c, context.location(at));
     /* [class.dtor]/14: an implicitly-defined destructor calls those of the
        virtual base classes too */
     if (!context.within.unevaluated && !c.destructor())
         if (Checked checked = virtual_bases_accessible(c); !checked)
             return checked;
+    if (auto destructor = c.destructor())
+        if (Checked usable =
+                available(context, context.location(at), *destructor);
+            !usable)
+            return usable;
     if (!c.has_restricted_destructor())
         return done;
     if (destruction(c).subobject_deleted) {

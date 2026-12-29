@@ -162,6 +162,12 @@ NodeIndex Parser::postfix_expression()
         if (is_simple_type_keyword(k) || extension_type) {
             add_token();
             type = true;
+        } else if (at(ExtensionKeyword::BitInt)) {
+            clang_bit_int_type_specifier();
+            type = true;
+        } else if (at(ExtensionKeyword::Typeof)) {
+            gnu_typeof_specifier();
+            type = true;
         } else if (pack_index_follows() && initializer_after_pack_index()) {
             /* [ext:clang_pack_indexing] a simple-type-specifier */
             clang_pack_index(SyntaxKind::ClangPackIndexSpecifier);

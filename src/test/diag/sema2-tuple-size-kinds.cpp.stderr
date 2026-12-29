@@ -1,0 +1,7 @@
+sema2-tuple-size-kinds.cpp:28:48: error: cannot bind this type; 'std::tuple_size<Function>::value' is not a valid integral constant expression [dcl.struct.bind]
+   28 | template <class = void> void function() { auto [... p] = Function{}; }
+      |                                                ^
+sema2-tuple-size-kinds.cpp:30:49: error: unexpected type name 'value': expected expression [dcl.struct.bind]
+   30 | template <class = void> void type_name() { auto [... p] = TypeName{}; }
+      |                                                 ^
+2 errors generated.

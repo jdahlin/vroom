@@ -1,6 +1,6 @@
-sema2-attribute-names.cpp:12:26: error: use of undeclared identifier 'missing' [basic.lookup.unqual]
+sema2-attribute-names.cpp:12:19: error: use of undeclared identifier 'missing' [basic.lookup.unqual]
    12 |     int d GUARDED(missing);
-      |                          ^
+      |                   ^
 sema2-attribute-names.cpp:17:45: error: use of undeclared identifier 'absent' [basic.lookup.unqual]
    17 | void lacks(int *p __attribute__((guarded_by(absent))));
       |                                             ^
@@ -15,6 +15,6 @@ sema2-attribute-names.cpp:27:31: error: function returns a type 'Task<char>' mar
       |                               ^
   ...
    30 |     made<char>();
-      |     - in instantiation of function template specialization 'made' requested here
-sema2-attribute-names.cpp:30:5: note: in instantiation of function template specialization 'made' requested here
+      |     - in instantiation of function template specialization 'made<char>' requested here
+sema2-attribute-names.cpp:30:5: note: in instantiation of function template specialization 'made<char>' requested here
 5 errors generated.

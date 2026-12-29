@@ -1,6 +1,10 @@
 sema2-review.cpp:9:1: error: constraints not satisfied for alias template 'Al' [with T = int] [temp.names]
+    7 |     requires false
+      |              - because 'false' evaluated to false
+    8 | using Al = T;
     9 | Al<int> x;
       | ^
+sema2-review.cpp:7:14: note: because 'false' evaluated to false
 sema2-review.cpp:12:14: error: requires clause differs in template redeclaration [temp.over.link]
    10 | template <class T> struct S;
       |                           - previous template declaration is here

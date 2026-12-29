@@ -63,6 +63,10 @@ class Scope : public Handle<ScopeIndex>
     /* [temp.local]/6: the region of a template-declaration's parameters
        (owned by no entity) */
     inline bool is_template_parameters() const;
+    /* [temp.mem.func]/1: ... of the template-heads of a member's definition
+       outside its class: the parameters of the class templates around it
+       have these names there, not those of their own template-heads */
+    inline bool renames_parameters() const;
     /* ... the innermost region around it, or it, that is none */
     Scope outside_template_parameters() const;
     /* [temp.mem]: how many template-heads are around what it declares (a

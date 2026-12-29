@@ -96,10 +96,10 @@ sema2-anonymous-members-ill-formed.cpp:30:41: error: union member 'a' has refere
    30 | template <class T> struct V { union { T a; int a2; }; T &g() { return a; } int h() { return nothere; } };
       |                                         ^
    31 | V<int &> v1;
-      |          - in instantiation of template class 'V::(unnamed union at sema2-anonymous-members-ill-formed.cpp:30:31)' requested here
+      |          - in instantiation of template class 'V<int &>::(unnamed union at sema2-anonymous-members-ill-formed.cpp:30:31)' requested here
       |          |
       |          in instantiation of template class 'V<int &>' requested here
-sema2-anonymous-members-ill-formed.cpp:31:10: note: in instantiation of template class 'V::(unnamed union at sema2-anonymous-members-ill-formed.cpp:30:31)' requested here
+sema2-anonymous-members-ill-formed.cpp:31:10: note: in instantiation of template class 'V<int &>::(unnamed union at sema2-anonymous-members-ill-formed.cpp:30:31)' requested here
 sema2-anonymous-members-ill-formed.cpp:31:10: note: in instantiation of template class 'V<int &>' requested here
 sema2-anonymous-members-ill-formed.cpp:32:95: error: no member named 'b' in 'W<int>' [expr.ref]
    32 | template <class T> struct W { union { T a; int T_; }; }; W<int> w1; void f11() { w1.a = 1; w1.b = 2; }

@@ -88,6 +88,8 @@ class Statement : public Handle<StatementIndex>
     StatementKind kind() const;
     /* where it was written */
     Location where() const;
+    /* a compound statement's closing brace (where(), of one not written) */
+    Location block_end() const;
     /* [stmt.return]/2: a return statement's operand, if it has one; an
        expression statement's expression; a computed goto's */
     Optional<Expression> operand() const;

@@ -13,6 +13,7 @@
 #include <algorithm>
 #include "common/keep-extremum.h"
 #include <array>
+#include <bit>
 #include "../cplusplus-internal.h"
 
 namespace cplusplus
@@ -113,7 +114,8 @@ void Lexer::convert_integer_literal(const PpNumberAnalysis &a, Token &out)
     if (a.bit_precise_suffix) {
         /* C23 6.4.4.1: the width N of _BitInt(N) is the smallest that holds
            the value, with a sign bit for the signed type (whose N is at least
-           2); clang's widest is BITINT_MAXWIDTH, 128 here */
+           2); clang's widest is BITINT_MAXWIDTH.  (Of a value of more than
+           128 bits, one no smaller than its digits need) */
         unsigned width = value_bits + !a.unsigned_suffix;
         unsigned narrowest = 2;
         out.set_type(FundamentalType::BitPreciseInt);
@@ -121,14 +123,21 @@ void Lexer::convert_integer_literal(const PpNumberAnalysis &a, Token &out)
             narrowest = 1;
             out.set_type(FundamentalType::UnsignedBitPreciseInt);
         }
+        if (beyond_128_bits) {
+            unsigned digits = 0;
+            for (size_t i = a.digits_begin; i < a.suffix_begin; i++)
+                digits += static_cast<unsigned>(a.spelling[i] != '\'');
+            width = std::max(129U, digits * static_cast<unsigned>(
+                                                std::bit_width(a.base - 1U)));
+        }
         common::keep_max(width, narrowest);
-        if (beyond_128_bits || width > behavior.bit_precise_maximum_width) {
+        if (width > behavior.bit_precise_maximum_width) {
             diagnostics.issue(DiagnosticId::ErrIntegerLiteralTooLarge, at)
                 << static_cast<int>(a.unsigned_suffix);
             out.value_known = false;
             return;
         }
-        out.value_known = value_bits <= 64;
+        out.value_known = !too_large;
         return;
     }
     if (too_large) {

@@ -52,23 +52,42 @@ Type Specializations::written(Template of,
     return Type::dependent_specialization(storage, *s);
 }
 
+void Specializations::left_out(Type named, uint16_t count)
+{
+    Storage &storage = context.storage;
+    Optional<SpecializationIndex> s = named.as_dependent_specialization();
+    if (auto c = named.as_class())
+        s = context.get_record(*c).specialization;
+    if (s && !storage.specializations[*s].left_out)
+        storage.specializations[*s].left_out = count;
+}
+
+/* `t` or its partial specialization that `pattern` is the class of */
+static Optional<Template> patterned(Template t, Class pattern)
+{
+    if (t.pattern() == Declaration(pattern))
+        return t;
+    for (auto partial = t.first_partial(); partial;
+         partial = partial->next_partial())
+        if (partial->pattern() == Declaration(pattern))
+            return *partial;
+    return none_value;
+}
+
 Optional<Template> Specializations::template_of(Class pattern)
 {
     Scope region = Declaration(pattern).scope();
     if (!region.is_template_parameters())
         return none_value;
-    for (Declaration found : context.declared_in(*region.enclosing(),
-                                                 Declaration(pattern).name())) {
-        auto t = found.as_template();
-        if (!t)
-            continue;
-        if (t->pattern() == Declaration(pattern))
-            return *t;
-        for (auto partial = t->first_partial(); partial;
-             partial = partial->next_partial())
-            if (partial->pattern() == Declaration(pattern))
-                return *partial;
-    }
+    for (Declaration found :
+         context.declared_in(*region.enclosing(), Declaration(pattern).name()))
+        if (auto t = found.as_template())
+            if (auto of = patterned(*t, pattern))
+                return of;
+    /* (a partial specialization declared in a namespace around the
+       template's, which a using-directive names it in) */
+    if (auto t = pattern.class_template())
+        return patterned(*t, pattern);
     return none_value;
 }
 
@@ -238,8 +257,10 @@ void Specializations::instantiated_elsewhere(Declaration member)
         return;
     auto from = member.instantiated_from();
     auto f = member.as_function();
-    if (f && from && from->as_function() && from->as_function()->body() &&
-        f->explicitly() == Explicitly::No)
+    /* (also of a member whose definition is only seen later) */
+    if (f && from && from->as_function() &&
+        !from->as_function()->is_defaulted() &&
+        !from->as_function()->is_deleted() && f->explicitly() == Explicitly::No)
         explicitly(*f, Explicitly::InstantiatedElsewhere);
     auto v = member.as_variable();
     if (v && from && v->explicitly() == Explicitly::No)

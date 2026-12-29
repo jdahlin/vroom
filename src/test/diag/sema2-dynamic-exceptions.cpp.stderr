@@ -1,7 +1,7 @@
 sema2-dynamic-exceptions.cpp:4:35: error: ISO C++17 does not allow dynamic exception specifications [diff.cpp14.except]
     4 | template <class T> struct C { C() throw(typename T::type); };
       |                                   ^
-sema2-dynamic-exceptions.cpp:4:41: error: a type invalid with the template's arguments [temp.inst]
+sema2-dynamic-exceptions.cpp:4:41: error: type 'int' cannot be used prior to '::' because it has no members [basic.lookup.qual]
     4 | template <class T> struct C { C() throw(typename T::type); };
       |                                         ^
     5 | struct D : C<void> {};

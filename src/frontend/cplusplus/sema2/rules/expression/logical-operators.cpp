@@ -9,6 +9,7 @@
 #include "expressions.h"
 #include "../overload/overloaded-address.h"
 #include "lambda.h"
+#include "../statement/statements.h"
 
 namespace cplusplus::sema2
 {
@@ -178,20 +179,6 @@ Analysed<Expression> ExpressionRules::comma_operation(SyntaxElement written,
     if (auto dependent = dependent_operation(written, DependentForm::Comma, 0,
                                              *left, *right))
         return *dependent;
-    /* [impl.clang] -Wunused-value: a left operand that is a literal or
-       names a variable or an enumerator (of the forms clang warns of, the
-       ones that are surely without effect; clang says nothing of a void
-       one, as libc++'s `decltype(f())()`) */
-    Expression plain = *left;
-    if (plain.kind() == ExpressionKind::LvalueToRvalue)
-        plain = plain.operand();
-    bool classes = left->type().as_class() || right->type().as_class();
-    if (!classes && !plain.type().is_void() &&
-        (plain.kind() == ExpressionKind::Literal ||
-         plain.kind() == ExpressionKind::Enumerator ||
-         (plain.kind() == ExpressionKind::Name && !plain.type().is_volatile())))
-        context.warning(context.location(parts.left), "unused-value",
-                        "left operand of comma operator has no effect");
     return comma_values(context.location(written), *left, *right);
 }
 
@@ -218,6 +205,7 @@ Analysed<Expression> ExpressionRules::comma_values(Location at, Expression left,
         *operand = *named;
     }
     /* /1: "the left expression is a discarded-value expression" */
+    StatementRules(context).unused_result(left, true);
     auto value = discarded(left);
     if (!value)
         return value.failure();

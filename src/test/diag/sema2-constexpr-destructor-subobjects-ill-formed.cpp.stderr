@@ -11,12 +11,12 @@ sema2-constexpr-destructor-subobjects-ill-formed.cpp:34:15: error: destructor ca
    34 |     constexpr ~Array() {}
       |               ^
 sema2-constexpr-destructor-subobjects-ill-formed.cpp:33:14: note: data member 'a' declared here
-sema2-constexpr-destructor-subobjects-ill-formed.cpp:37:15: error: destructor cannot be declared constexpr because base class 'Of' does not have a constexpr destructor [dcl.constexpr]
+sema2-constexpr-destructor-subobjects-ill-formed.cpp:37:15: error: destructor cannot be declared constexpr because base class 'Of<Plain>' does not have a constexpr destructor [dcl.constexpr]
    36 | struct Base : Of<Plain> {
-      |               - base class 'Of' declared here
+      |               - base class 'Of<Plain>' declared here
    37 |     constexpr ~Base() {}
       |               ^
-sema2-constexpr-destructor-subobjects-ill-formed.cpp:36:15: note: base class 'Of' declared here
+sema2-constexpr-destructor-subobjects-ill-formed.cpp:36:15: note: base class 'Of<Plain>' declared here
 sema2-constexpr-destructor-subobjects-ill-formed.cpp:41:15: error: destructor cannot be declared constexpr because data member 'v' does not have a constexpr destructor [dcl.constexpr]
    40 |     Virtual v;
       |             - data member 'v' declared here

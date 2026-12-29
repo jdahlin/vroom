@@ -67,6 +67,8 @@ Checked CandidateFunctions::consider(OverloadResolution &resolution,
         return candidate.failure();
     if (*candidate)
         resolution.consider(**candidate, introduction);
+    else
+        resolution.refused_template();
     return done;
 }
 

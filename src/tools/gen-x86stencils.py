@@ -61,6 +61,13 @@ VECTOR_BYTES = {8: '3', 16: '4', 32: '5', 64: '6'}
 UNFOLDED = {'__builtin_ia32_vfmaddsd3_maskz', '__builtin_ia32_vfmaddss3_maskz',
             '__builtin_ia32_vfmaddsh3_maskz'}
 
+# a builtin with a jump, whose two ways meet at once: clang's own code gives
+# each a ret.  An aborted transaction goes on after xbegin with its status in
+# eax, a started one with the -1 from before.
+WRITTEN = {'__builtin_ia32_xbegin':
+           '({ int status = -1; __asm__ volatile("xbegin 1f\\n1:" '
+           ': "+a"(status) : : "memory"); status; })'}
+
 
 class Skip(Exception):
     pass
@@ -177,6 +184,8 @@ class Builtin:
                     arguments.append(
                         f'*({volatile}T{i + 1} *)(p + {self.offsets[i]})')
             call = f'{self.name}({", ".join(arguments)})'
+            if self.name in WRITTEN:
+                call = WRITTEN[self.name]
             if self.result.size:
                 call = f'*(T0 *)p = {call}'
             lines.append(f'void s{n}(char *p) {{ {call}; }}')

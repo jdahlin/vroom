@@ -706,11 +706,21 @@ Substitution::requirements(Expression pattern,
         /* (named or not: each parameter's type is valid, /6; of a pack,
            one for each element) */
         ScratchFrame<Type> types(context.scratch);
+        Diagnostics::Trapped why(context);
         auto valid = expand_parameter(parameter.type, types);
         if (!valid)
             return valid.failure();
-        if (!*valid)
+        if (!*valid) {
+            /* ([dcl.fct]/4: "a parameter shall not have type cv void") */
+            if (explains_requirements && !parameter.type.as_pack_expansion())
+                if (auto given = type(parameter.type);
+                    given && *given && (*given)->is_void())
+                    context.invalidity = {.cause =
+                                              Invalidity::Cause::VoidParameter};
+            if (explains_requirements && pattern.operand_count())
+                explain_requirement(pattern.operand(0), why);
             return Satisfaction::Unsatisfied;
+        }
         for (Type type : types) {
             if (type.is_dependent())
                 requirement_waits = true;
@@ -795,11 +805,24 @@ Substitution::type_requirement(Expression pattern,
                                Optional<RebuiltRequires &> rebuilt)
 {
     ScratchFrame<Type> types(context.scratch);
-    auto valid = expand_parameter(pattern.requirement_type(), types, false);
-    if (!valid)
-        return valid.failure();
-    if (!*valid)
+    Diagnostics::Trapped why(context);
+    bool invalid = false;
+    {
+        Diagnostics::Trap trap(context);
+        auto valid = expand_parameter(pattern.requirement_type(), types, false);
+        if (!valid && valid.failure().why == Failure::Diagnosed &&
+            trap.sprung()) {
+            trap.answered();
+            invalid = true;
+        } else if (!valid)
+            return valid.failure();
+        else
+            invalid = !*valid;
+    }
+    if (invalid) {
+        explain_requirement(pattern, why);
         return Satisfaction::Unsatisfied;
+    }
     for (Type type : types) {
         if (type.is_dependent())
             requirement_waits = true;
@@ -823,6 +846,10 @@ Substitution::nested_requirement(Expression pattern,
     Restore<bool> waiting(may_wait, true);
     Restore<bool> nested(in_nested_requirement, true);
     auto held = satisfied(constraint);
+    /* (an erroneous one's error was its explanation) */
+    if (explains_requirements && held && !holds(*held) &&
+        !(constraint.where() == pattern.where()))
+        explain(constraint, "because");
     if (!held || !holds(*held) || !rebuilt)
         return held;
     auto made = trapped(constraint);
@@ -900,11 +927,14 @@ Substitution::requirement(Expression pattern,
     Deeper operand_of(context.within.unevaluated);
     Restore<uint32_t> destroys(context.within.requirement_unevaluated,
                                context.within.unevaluated);
+    Diagnostics::Trapped why(context);
     auto substituted = trapped(pattern.requirement_expression());
     if (!substituted)
         return substituted.failure();
-    if (!*substituted)
+    if (!*substituted) {
+        explain_requirement(pattern, why);
         return Satisfaction::Unsatisfied;
+    }
     Expression e = **substituted;
     bool waits = e.is_type_dependent() || e.is_value_dependent();
     requirement_waits = requirement_waits || waits;
@@ -920,6 +950,12 @@ Substitution::requirement(Expression pattern,
         auto throwing = ExpressionRules(context).potentially_throwing(e);
         if (!throwing)
             return throwing.failure();
+        if (*throwing && explains_requirements) {
+            DiagnosticText shown;
+            Location end = context.written_requirement(pattern.where(), shown);
+            context.note(end, "because '{}' may throw an exception",
+                         shown.text());
+        }
         if (*throwing)
             return Satisfaction::Unsatisfied;
     }
@@ -975,8 +1011,16 @@ Substitution::requirement(Expression pattern,
     }
     Template concept_ =
         context.specialization(constraint->written_variable()).of();
-    return TemplateRules(context).concept_satisfied(concept_, made.span(),
-                                                    point);
+    auto held =
+        TemplateRules(context).concept_satisfied(concept_, made.span(), point);
+    if (explains_requirements && held && !holds(*held)) {
+        DiagnosticText shown;
+        written_id(shown, *constraint, named);
+        TemplateRules(context).explain_concept(
+            TemplateRules(context).concept_id(concept_, made.span()),
+            constraint->where(), "because", {shown.text(), shown.size()});
+    }
+    return held;
 }
 
 Analysed<bool> TemplateRules::alias_obligations_hold(
@@ -1130,6 +1174,8 @@ Checked TemplateRules::constraints_hold(
     if (*satisfied == Satisfaction::UnsatisfiedByAssignment &&
         !context.is_trapping())
         explain_assignments(explained);
+    else if (!context.is_trapping())
+        explain_constraint(*constraint, of, written);
     return *failed;
 }
 

@@ -71,6 +71,16 @@ struct __declspec(align(2)) S { int x; };
 struct T { char c; S s; };   // cl: size 6, align 2, s at 2; clang: 8, 4, 4
 ```
 
+## 6. clang-tidy: a custom check of the file before reads freed options
+
+Found 2026-12-29 by clang-tidy 23.1.7 built with v++, where
+`clang-tidy/infrastructure/custom-query-check.cpp` crashed.  With
+`--experimental-custom-checks`, `custom::registerCustomChecks` returns for a file
+without custom checks before it takes the last file's away; their factories
+keep a reference to options that `ClangTidyContext::setCurrentFile` has freed.
+valgrind reports the same read in Debian's clang-tidy-23, whose freed memory
+happens to be intact.  `packages/ports/llvm-tests` has the fix as a patch.
+
 ## Related: warning analysis
 
 `vtest cxx-sema` also notes that clang 23's `-Wthread-safety` crashes on

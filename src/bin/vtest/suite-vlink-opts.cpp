@@ -6,6 +6,7 @@
  * with -T src/test/rt/link.ld where an image is compared.
  *   img, imgmsg  status, then the loaded image (objcopy -O binary: SHA-256, size) and the program
  *                headers; imgmsg: and lld's first error line when it fails
+ *   rela         the relocations --emit-relocs keeps (lld's, in the order of the output sections)
  *   out          standard output (--print-gc-sections: the sections removed, in order)
  *   nm           -r of lazy archive members: the symbols of the result
  *   rgrp         -r, then linking its result: the image, and the section groups -r made
@@ -297,7 +298,54 @@ char *dynamic_symbols_text(const char *path)
     return text;
 }
 
-/* argument: "msg", "rgrp", "add", "dyn" or "" */
+/* the relocations kept in a linked image, in the file's order: the section they are of, the place, the type and the
+   symbol (or its section) with the addend */
+char *kept_relocations_text(const char *path)
+{
+    size_t length = 0;
+    char *file = file_text(path, &length);
+    Elf64_Ehdr header = {};
+    char *text = text_dup("");
+    if (!file || length < sizeof header)
+        return text;
+    memcpy(&header, file, sizeof header);
+    common::vector<Elf64_Shdr> sections;
+    sections.resize(header.e_shnum);
+    const size_t bytes = size_t{header.e_shnum} * sizeof(Elf64_Shdr);
+    if (header.e_shoff > length || length - header.e_shoff < bytes)
+        return text_dup("sections past the end of the file\n");
+    memcpy(static_cast<void *>(sections.data()), file + header.e_shoff, bytes);
+    const char *section_names = file + sections[header.e_shstrndx].sh_offset;
+    for (const Elf64_Shdr &s : sections) {
+        if (s.sh_type != SHT_RELA || (s.sh_flags & SHF_ALLOC))
+            continue;
+        const Elf64_Shdr &symtab = sections[s.sh_link];
+        const char *names = file + sections[symtab.sh_link].sh_offset;
+        text = text_format("%s%s of %s\n", text, section_names + s.sh_name,
+                           section_names + sections[s.sh_info].sh_name);
+        for (size_t at = 0; at < s.sh_size; at += sizeof(Elf64_Rela)) {
+            Elf64_Rela r = {};
+            memcpy(&r, file + s.sh_offset + at, sizeof r);
+            Elf64_Sym symbol = {};
+            memcpy(&symbol,
+                   file + symtab.sh_offset +
+                       ELF64_R_SYM(r.r_info) * sizeof(Elf64_Sym),
+                   sizeof symbol);
+            const char *name = names + symbol.st_name;
+            if (ELF64_ST_TYPE(symbol.st_info) == STT_SECTION)
+                name = section_names + sections[symbol.st_shndx].sh_name;
+            text = text_format(
+                "%s%llx type %llu %s %lld\n", text,
+                static_cast<unsigned long long>(r.r_offset),
+                static_cast<unsigned long long>(ELF64_R_TYPE(r.r_info)), name,
+                static_cast<long long>(r.r_addend));
+        }
+    }
+    free(file);
+    return text;
+}
+
+/* argument: "msg", "rgrp", "add", "dyn", "rela" or "" */
 char *link_render(const char *base, const char *argument)
 {
     const bool rgrp = !strcmp(argument, "rgrp");
@@ -313,6 +361,11 @@ char *link_render(const char *base, const char *argument)
                            first_error(text_format("%s.p0.err", base)));
         if (file_exists(linked))
             text = text_format("status 0\n%s", dynamic_symbols_text(linked));
+        unlink(linked);
+        return text;
+    }
+    if (!strcmp(argument, "rela") && file_exists(linked)) {
+        text = kept_relocations_text(linked);
         unlink(linked);
         return text;
     }
@@ -423,6 +476,9 @@ void collect_vlink_opts(const Host &h, const Options &o, Collected *out)
                                          arguments),
                              false, "@OBJECT@");
                     rendered_add(test, "dyn", expect);
+                } else if (!strcmp(kind, "rela")) {
+                    link_add(test, arguments, false, "@OBJECT@");
+                    rendered_add(test, "rela", expect);
                 } else if (!strcmp(kind, "out")) {
                     link_add(test, arguments, true, "@OBJECT@",
                              ProbeFormat::Stdout, expect);

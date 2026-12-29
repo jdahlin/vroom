@@ -1,7 +1,7 @@
-sema2-explicit-instantiation.cpp:6:10: error: duplicate explicit instantiation of 'Twice' [temp.spec]
+sema2-explicit-instantiation.cpp:6:10: error: duplicate explicit instantiation of 'Twice<int>' [temp.spec]
     6 | template struct Twice<int>;
       |          ^
-sema2-explicit-instantiation.cpp:8:17: error: explicit instantiation declaration of 'Twice' after its definition [temp.explicit]
+sema2-explicit-instantiation.cpp:8:17: error: explicit instantiation declaration of 'Twice<char>' after its definition [temp.explicit]
     8 | extern template struct Twice<char>;
       |                 ^
 sema2-explicit-instantiation.cpp:10:10: error: explicit instantiation of undefined template 'Undefined<int>' [temp.explicit]
@@ -10,10 +10,10 @@ sema2-explicit-instantiation.cpp:10:10: error: explicit instantiation of undefin
    10 | template struct Undefined<int>;
       |          ^
 sema2-explicit-instantiation.cpp:9:27: note: explicit instantiation refers here
-sema2-explicit-instantiation.cpp:20:10: error: explicit instantiation of 'N::S' not in its template's namespace [temp.explicit]
+sema2-explicit-instantiation.cpp:20:10: error: explicit instantiation of 'N::S<int>' not in its template's namespace [temp.explicit]
    20 | template struct N::S<int>;
       |          ^
-sema2-explicit-instantiation.cpp:23:10: error: explicit instantiation of 'N::S' not in its template's namespace [temp.explicit]
+sema2-explicit-instantiation.cpp:23:10: error: explicit instantiation of 'N::S<char>' not in its template's namespace [temp.explicit]
    23 | template struct S<char>;
       |          ^
 sema2-explicit-instantiation.cpp:27:10: error: an explicit instantiation with a storage class, inline or consteval specifier [temp.explicit]

@@ -300,7 +300,7 @@ Analysed<Expression> CoroutineRules::promise_constructed(Function function,
 {
     Location where = definition(function);
     InitializationRules initialization(
-        context, {.kind = InitializedEntity::Kind::Temporary,
+        context, {.kind = InitializedEntity::Kind::Variable,
                   .written = {},
                   .place = where});
     /* ([impl.clang]: the copies are made at the keyword, an instantiation's

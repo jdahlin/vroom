@@ -64,8 +64,12 @@ compile_behavior(const CplusplusCompileOptions *o, const cc::Options *co)
        double, as clang's target info has them */
     b.plain_char_is_signed = !co->unsigned_char;
     b.exceptions = !co->no_exceptions;
+    /* (-verify compares with clang, which analyses every template) */
+    b.check_uninstantiated_templates =
+        o->search && o->search->verify_prefix_count;
     b.builtin_memcpy = cc::builtin_is_enabled(co, "memcpy", 6);
     b.builtin_alloca = o->gnu && cc::builtin_is_enabled(co, "alloca", 6);
+    b.objective_c = o->objective_cxx != 0;
     if (co->target == pp::PpDarwin) {
         b.wchar_t_is_signed = true;
         b.long_double_fraction_bits = 52;
@@ -99,6 +103,8 @@ compile_behavior(const CplusplusCompileOptions *o, const cc::Options *co)
     if (pp::target_is_windows(co->target)) {
         /* Windows is LLP64; MinGW uses x87 long double, unlike MSVC. */
         b.x86_64 = co->target == pp::PpWin64;
+        if (b.x86_64)
+            b.bit_precise_maximum_width = 8388608;
         b.long_width = 32;
         b.wchar_t_width = 16;
         b.wchar_t_is_signed = false;
@@ -841,8 +847,16 @@ static bool compile_arguments(const CplusplusCompileOptions *o,
             return false;
         } else if (!strncmp(a, "-fsanitize-address-field-padding=", 33))
             behavior.address_field_padding = decimal_at(a + 33) > 0;
-        else if (!strcmp(a, "-faligned-new") || !strcmp(a, "-fno-aligned-new"))
-            behavior.aligned_new = a[2] == 'a';
+        else if (!strcmp(a, "-faligned-new") ||
+                 !strcmp(a, "-faligned-allocation"))
+            behavior.aligned_new = true;
+        else if (!strcmp(a, "-fno-aligned-new") ||
+                 !strcmp(a, "-fno-aligned-allocation"))
+            behavior.aligned_new = false;
+        else if (!strcmp(a, "-fsized-deallocation"))
+            behavior.sized_deallocation = true;
+        else if (!strcmp(a, "-fno-sized-deallocation"))
+            behavior.sized_deallocation = false;
         else if (!strcmp(a, "-fcheck-uninstantiated-templates") ||
                  !strcmp(a, "-fno-check-uninstantiated-templates"))
             behavior.check_uninstantiated_templates = a[2] == 'c';
@@ -882,6 +896,10 @@ static bool compile_arguments(const CplusplusCompileOptions *o,
             settings.parse("-pedantic-errors");
         else
             settings.parse(a);
+        if (!strncmp(a, "-Wthread-safety", 15) ||
+            !strncmp(a, "-Werror=thread-safety", 21) ||
+            !strcmp(a, "-Weverything"))
+            behavior.thread_safety = true;
     }
     /* the outputs of one phase: each takes the translation unit as far as
        its phase, and parser-tokens stops before the parse */

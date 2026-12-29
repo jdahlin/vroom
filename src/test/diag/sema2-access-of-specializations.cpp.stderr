@@ -31,7 +31,7 @@ sema2-access-of-specializations.cpp:18:27: error: 'In' is a private member of 'K
 sema2-access-of-specializations.cpp:10:12: note: implicitly declared private here
    10 |     struct In { int x; };
       |            ^
-sema2-access-of-specializations.cpp:27:19: note: in instantiation of template class 'Use::Nested' requested here
+sema2-access-of-specializations.cpp:27:19: note: in instantiation of template class 'Use<char>::Nested' requested here
    27 | Use<char>::Nested in_refused;
       |                   ^
 5 errors generated.

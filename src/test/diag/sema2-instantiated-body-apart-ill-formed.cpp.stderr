@@ -15,10 +15,10 @@ sema2-instantiated-body-apart-ill-formed.cpp:16:12: error: call to consteval fun
       |            ^ - read of non-const variable 'z' is not allowed in a constant expression
    17 | }
    18 | void f(int a = in_argument(1));
-      |                - in instantiation of function template specialization 'in_argument' requested here
+      |                - in instantiation of function template specialization 'in_argument<int>' requested here
 sema2-instantiated-body-apart-ill-formed.cpp:16:14: note: read of non-const variable 'z' is not allowed in a constant expression
 sema2-instantiated-body-apart-ill-formed.cpp:15:7: note: declared here
-sema2-instantiated-body-apart-ill-formed.cpp:18:16: note: in instantiation of function template specialization 'in_argument' requested here
+sema2-instantiated-body-apart-ill-formed.cpp:18:16: note: in instantiation of function template specialization 'in_argument<int>' requested here
 sema2-instantiated-body-apart-ill-formed.cpp:23:12: error: call to consteval function 'k' is not a constant expression [expr.const]
    22 |     T z = t;
       |       - declared here
@@ -26,8 +26,8 @@ sema2-instantiated-body-apart-ill-formed.cpp:23:12: error: call to consteval fun
       |            ^ - read of non-const variable 'z' is not allowed in a constant expression
   ...
    26 |     int a = in_member(1);
-      |             - in instantiation of function template specialization 'in_member' requested here
+      |             - in instantiation of function template specialization 'in_member<int>' requested here
 sema2-instantiated-body-apart-ill-formed.cpp:23:14: note: read of non-const variable 'z' is not allowed in a constant expression
 sema2-instantiated-body-apart-ill-formed.cpp:22:7: note: declared here
-sema2-instantiated-body-apart-ill-formed.cpp:26:13: note: in instantiation of function template specialization 'in_member' requested here
+sema2-instantiated-body-apart-ill-formed.cpp:26:13: note: in instantiation of function template specialization 'in_member<int>' requested here
 3 errors generated.

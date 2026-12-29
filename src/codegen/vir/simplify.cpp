@@ -201,13 +201,32 @@ static uint16_t virbuild_call_purity(const CodegenContext *e,
     return 0;
 }
 
+/* the callee writes its result, or reads or changes an argument, in memory of the caller's: for
+   that call no function is pure (as clang's, whose attribute goes with an indirect value) */
+static bool virbuild_call_passes_memory(const vir::Function *f,
+                                        const vir::Insn &call)
+{
+    const uint32_t *signature = &f->extra[call.b];
+    const uint32_t count = VIR_SIGNATURE_GROUP_COUNT(signature[0]);
+
+    /* (the result's group, then each argument's) */
+    for (uint32_t i = 0; i <= count; i++) {
+        const uint32_t kind = VIR_GROUP_KIND(signature[1 + 2 * i]);
+        if (kind == vir::VirGroupSret || kind == vir::VirGroupMem)
+            return true;
+    }
+    return false;
+}
+
 VPRIV void virbuild_calls_note_purity(CodegenContext *e)
 {
     vir::Function *f = &e->vir_builder->f;
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
         vir::Insn &in = f->insns[i];
-        if (vir::op_is_call(in.op) && !(in.flags & (vir::VirInsnFlagCallPure |
-                                                    vir::VirInsnFlagCallConst)))
+        if (vir::op_is_call(in.op) &&
+            !(in.flags &
+              (vir::VirInsnFlagCallPure | vir::VirInsnFlagCallConst)) &&
+            !virbuild_call_passes_memory(f, in))
             in.flags |= virbuild_call_purity(e, &f->insns[in.a]);
     }
 }

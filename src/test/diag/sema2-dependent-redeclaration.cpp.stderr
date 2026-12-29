@@ -13,7 +13,7 @@ sema2-dependent-redeclaration.cpp:47:19: error: array initializer must be an ini
 sema2-dependent-redeclaration.cpp:7:5: error: typedef redefinition with different types ('long' vs 'int') [dcl.typedef]
     7 |     using A = U;
       |     ^
-sema2-dependent-redeclaration.cpp:13:13: note: in instantiation of function template specialization 'block' requested here
+sema2-dependent-redeclaration.cpp:13:13: note: in instantiation of function template specialization 'block<int, long>' requested here
    13 | int other = block<int, long>();
       |             ^
 5 errors generated.

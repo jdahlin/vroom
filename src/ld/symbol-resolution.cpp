@@ -79,7 +79,12 @@ VPRIV void object_symbols_resolve(void *arg, size_t i)
             ld::error_report(ctx, "%s: local symbol after sh_info", o->path);
             continue;
         }
-        uint32_t g = ld::global_name_intern(ctx, o->string_table + y->st_name);
+        const char *name = o->string_table + y->st_name;
+        if (strchr(name, '@')) [[unlikely]] {
+            o->versioned = true;
+            name = ld::resolved_name(ctx, name);
+        }
+        uint32_t g = ld::global_name_intern(ctx, name);
         o->global_slots[s - o->first_global_index] = g;
         ld::GlobalSymbol *gs = &ctx->symbols.globals[g];
         uint64_t k = ld::symbol_key(o->index, s);
@@ -123,6 +128,13 @@ VPRIV void duplicate_symbols_check(void *arg, size_t i)
         uint64_t d = ld::key_load(&g->definition);
         if ((d >> 62) == 0 && d != ld::symbol_key(o->index, s)) {
             ld::Object *first = ctx->inputs.objects[(d >> 32) & 0x3fffffff];
+            /* .symver f, f@@V makes both f and f@@V: one symbol (lld's
+               reportDuplicate) */
+            const ld::ElfSymbol *other =
+                &first->symbols[static_cast<uint32_t>(d)];
+            if (first == o && (strstr(o->string_table + y->st_name, "@@") ||
+                               strstr(o->string_table + other->st_name, "@@")))
+                continue;
             ld::error_report(
                 ctx,
                 "duplicate symbol: %s\n>>> defined in %s\n>>> defined in %s",

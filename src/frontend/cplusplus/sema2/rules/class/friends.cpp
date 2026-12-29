@@ -93,9 +93,10 @@ void FriendRules::friend_types(ClangFriendTypeDeclaration written)
     SyntaxElement extension = types[0].ellipsis;
     if (!extension)
         extension = types[1].specifiers;
-    context.extension_warning(
-        context.location(extension), "c++26-extensions",
-        "variadic 'friend' declarations are a C++2c extension");
+    if (!context.has(LanguageFeature::VariadicFriends))
+        context.extension_warning(
+            context.location(extension), "c++26-extensions",
+            "variadic 'friend' declarations are a C++2c extension");
     SyntaxElement friend_;
     for (syntax::FriendTypeSpecifier one : types) {
         DeclSpecifiers flags;
@@ -1088,8 +1089,7 @@ FriendRules::friend_class(syntax::ElaboratedClassSpecifier written)
     if (!declared) {
         declared = context.declare_hidden_class(
             target, context.location(written.identifier()), name, key);
-        if (!(effects.symbol == SymbolAttributes()))
-            declared->add_symbol_attributes(context, effects.symbol);
+        declared->add_symbol_attributes(context, effects.symbol);
         ClassRules(rules).note_displacement(written.identifier(), *declared);
     } else if (declared->where() != context.location(written.identifier())) {
         ClassRules(rules).note_displacement(written.identifier(), *declared);

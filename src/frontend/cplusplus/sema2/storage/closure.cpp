@@ -65,6 +65,7 @@ Capture Closure::capture(CaptureIndex which) const
                      .by_copy = record.by_copy,
                      .object = record.object,
                      .declared = record.declared,
+                     .directly = record.directly,
                      .pack = record.pack,
                      .expansion = record.expansion,
                      .from = record.from},

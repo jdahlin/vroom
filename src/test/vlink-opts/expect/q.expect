@@ -1,0 +1,25 @@
+.rela.rodata of .rodata
+200200 type 2 .text 24
+200204 type 2 .text 90
+200208 type 2 .text 65
+20020c type 2 .text 87
+200210 type 2 .text 51
+200214 type 2 .text 120
+.rela.eh_frame of .eh_frame
+200240 type 2 .text 0
+.rela.text of .text
+20128b type 2 .rodata -4
+20129f type 4 _Z1fi -4
+2012a9 type 4 _Z1fi -4
+2012b0 type 42 g -4
+2012bd type 19 t -4
+2012c5 type 4 __tls_get_addr -4
+2012ce type 42 h -4
+2012d9 type 42 g -4
+2012e7 type 42 s -4
+201301 type 4 main -4
+201313 type 42 q -4
+201333 type 42 h -4
+.rela.data of .data
+203348 type 1 .rodata 24
+203358 type 1 .rodata 24

@@ -435,6 +435,13 @@ bool PassingRules::vector(const VectorShape &of, bool result,
         out = general_registers(of.size, of.align);
         return true;
     }
+    /* [impl.clang]: an argument of up to 32 bits is one general register (Apple
+       packs it on the stack: not yet); a result is a lane to a register */
+    if (of.lane == Lane::Bit && arm64(*this) &&
+        target != vir::Target::A64Darwin && !result && of.size <= 4) {
+        out = one_register(vir::VirClassInt, of.size, of.align);
+        return true;
+    }
     if (of.lane == Lane::Bit && (arm64(*this) || of.size > 8))
         return false;
     /* AAPCS64 C.3, C.4 and SysV: one vector or floating-point register (a

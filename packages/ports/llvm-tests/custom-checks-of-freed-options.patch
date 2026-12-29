@@ -1,0 +1,15 @@
+--- a/clang-tools-extra/clang-tidy/custom/CustomTidyModule.cpp
++++ b/clang-tools-extra/clang-tidy/custom/CustomTidyModule.cpp
+@@ -16,10 +16,10 @@
+ static void registerCustomChecks(const ClangTidyOptions &Options,
+                                  ClangTidyCheckFactories &Factories) {
+   static llvm::SmallSet<SmallString<32>, 8> CustomCheckNames{};
+-  if (!Options.CustomChecks.has_value() || Options.CustomChecks->empty())
+-    return;
+   for (const SmallString<32> &Name : CustomCheckNames)
+     Factories.eraseCheck(Name);
++  if (!Options.CustomChecks.has_value() || Options.CustomChecks->empty())
++    return;
+   for (const ClangTidyOptions::CustomCheckValue &V :
+        Options.CustomChecks.value()) {
+     SmallString<32> Name = StringRef{"custom-" + V.Name};

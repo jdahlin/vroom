@@ -421,6 +421,13 @@ struct Signed {
     bool is_signed = false;
 };
 
+/* the types' symbols of the exceptions a landing pad's filter lets pass
+   (SPEC-vir.md 8.8): one of another type gives a negative selector */
+struct ExceptionFilter {
+    const uint32_t *types;
+    uint32_t count;
+};
+
 class FunctionBuilder
 {
   public:
@@ -708,12 +715,9 @@ class FunctionBuilder
     /* ... or one with a clause per caught type's symbol (0: catch (...)),
        and the selector, which selects() compares */
     Value landing_pad(Label pad, const uint32_t *types, uint32_t count,
-                      bool cleanup, Value &selector);
+                      bool cleanup, Value &selector,
+                      std::optional<ExceptionFilter> filter = std::nullopt);
     Value selects(Value selector, uint32_t type);
-    /* ... one that cleans up, with the filter of the types allowed (an
-       exception specification's): the selector too */
-    Value filter_pad(Label pad, const uint32_t *types, uint32_t count,
-                     Value *selector);
     void resume(Value exception);
     /* the same with the pad's selector: a function that may be copied to an invoke */
     void resume(Value exception, Value selector);
