@@ -451,7 +451,6 @@ void Lowering::implicit_member_body(const ImplicitMember &member)
 void Lowering::begin_function(Symbol symbol, bool terminates)
 {
     building = symbol;
-    popcount_instruction = back_end.has_popcount(symbol);
     vectors = back_end.vector_registers(symbol);
     parameters_as_written = false;
     /* (what the last one placed: the table is as long as the unit) */
@@ -3451,7 +3450,8 @@ Value Lowering::read(Expression glvalue, Scalar scalar, FunctionBuilder &b)
     Value read = b.load({.address = at,
                          .scalar = scalar,
                          .align = access_alignment(glvalue, scalar),
-                         .is_volatile = glvalue.type().is_volatile()});
+                         .is_volatile = glvalue.type().is_volatile(),
+                         .tag = alias_tag(glvalue)});
     if (padded_width(glvalue.type()))
         return extended(glvalue.type(), read, b);
     return read;
@@ -4130,7 +4130,8 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
         if (variable->type().as_reference())
             return b.load({.address = at,
                            .scalar = Scalar::Ptr,
-                           .align = scalar_bytes(Scalar::Ptr)});
+                           .align = scalar_bytes(Scalar::Ptr),
+                           .tag = alias_tag(variable->type())});
         return at;
     }
     /* [lex.string]/13: an object of static storage duration */
@@ -4150,10 +4151,10 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
         /* [dcl.ref]: a reference member holds the address of the object
            it refers to */
         if (e.accessed_member().type().as_reference())
-            return b.load(
-                {.address = at,
-                 .scalar = Scalar::Ptr,
-                 .align = alignment_of(e, scalar_bytes(Scalar::Ptr))});
+            return b.load({.address = at,
+                           .scalar = Scalar::Ptr,
+                           .align = alignment_of(e, scalar_bytes(Scalar::Ptr)),
+                           .tag = alias_tag(e.accessed_member().type())});
         return at;
     }
     case ExpressionKind::VectorElement:
@@ -4402,7 +4403,8 @@ Value Lowering::assign(Expression e, FunctionBuilder &b)
         .address = accessed_address(object, b),
         .scalar = *scalar,
         .align = access_alignment(object, *scalar),
-        .is_volatile = object.type().is_volatile()};
+        .is_volatile = object.type().is_volatile(),
+        .tag = alias_tag(object)};
     Optional<Value> old_left;
     if (e.compound_operator())
         old_left = b.load(access);

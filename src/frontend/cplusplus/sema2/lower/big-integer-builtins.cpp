@@ -44,8 +44,7 @@ bool BigIntegerLowering::is_builtin(const Lowering &lowering, Expression call)
 
 Value BigIntegerLowering::population(Value x, uint32_t count)
 {
-    BuiltinCode code(b, lowering.back_end.target(),
-                     lowering.popcount_instruction);
+    BuiltinCode code(b, lowering.back_end.target());
     Value total = cell(0);
     for (WordLoop i(b, count); i.next();) {
         Value ones = code.bits(BuiltinId::Popcountg,
@@ -59,8 +58,7 @@ Value BigIntegerLowering::population(Value x, uint32_t count)
 
 Value BigIntegerLowering::leading_zeros(Value x, uint32_t count)
 {
-    BuiltinCode code(b, lowering.back_end.target(),
-                     lowering.popcount_instruction);
+    BuiltinCode code(b, lowering.back_end.target());
     Value zeros = cell(0);
     for (WordLoop i(b, count); i.next();) {
         Value held = load(i.at(x));
@@ -77,8 +75,7 @@ Value BigIntegerLowering::leading_zeros(Value x, uint32_t count)
 
 Value BigIntegerLowering::trailing_zeros(Value x, uint32_t count)
 {
-    BuiltinCode code(b, lowering.back_end.target(),
-                     lowering.popcount_instruction);
+    BuiltinCode code(b, lowering.back_end.target());
     Value zeros = cell(0);
     for (WordLoop i(b, count, WordLoop::Order::Down); i.next();) {
         Value held = load(i.at(x));
@@ -108,8 +105,7 @@ void BigIntegerLowering::one_bit(Value out, Value n, Value present,
 void BigIntegerLowering::reversed(Value out, Value x, uint32_t count,
                                   uint32_t width, bool bits)
 {
-    BuiltinCode code(b, lowering.back_end.target(),
-                     lowering.popcount_instruction);
+    BuiltinCode code(b, lowering.back_end.target());
     BuiltinId id = BuiltinId::Bswapg;
     if (bits)
         id = BuiltinId::Bitreverseg;

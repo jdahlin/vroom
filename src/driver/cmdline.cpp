@@ -1201,6 +1201,9 @@ constexpr auto option_defs = std::to_array<OptionDef>({
              &Job::print_triple, 1),
     opt_flag(OptionGroup::Modes, "-print-target-triple",
              "Print the target triple.", &Job::print_triple, 1),
+    opt_flag(OptionGroup::Modes, "-print-resource-dir",
+             "Print the directory whose include/ has the compiler's headers.",
+             &Job::print_resource_dir, 1),
     opt_flag(OptionGroup::Modes, "-Wl,--version", nullptr, &Job::linker_version,
              1, true),
     opt_flag(OptionGroup::Modes, "-Wl,--help", nullptr, &Job::linker_version, 2,
@@ -2531,6 +2534,25 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
     return 0;
 }
 
+/* -print-resource-dir: -resource-dir's, or the one whose include/ this
+   compiler searches (searchpath.cpp) */
+static void resource_dir_print(driver::Job *job, int outfd)
+{
+    if (job->resource_dir) {
+        dprintf(outfd, "%s\n", job->resource_dir);
+        return;
+    }
+#ifdef VCC_RESDIR
+    const char *include = VCC_RESDIR;
+    dprintf(outfd, "%.*s\n", static_cast<int>(strrchr(include, '/') - include),
+            include);
+#else
+    dprintf(job->errfd, "vcc: error: this compiler has no resource "
+                        "directory\n");
+    job->status = 1;
+#endif
+}
+
 /* Check for invalid option values or missing input.  0 to continue; 1 to end. */
 VPRIV int cmdline_check(driver::Job *job, int outfd)
 {
@@ -2577,6 +2599,11 @@ VPRIV int cmdline_check(driver::Job *job, int outfd)
                 "model: posix\n",
                 selected);
         job->status = 0;
+        return 1;
+    }
+    if (job->print_resource_dir) {
+        job->status = 0;
+        resource_dir_print(job, outfd);
         return 1;
     }
     if (!job->main_file) {

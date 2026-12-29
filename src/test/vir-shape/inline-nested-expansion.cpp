@@ -1,8 +1,8 @@
 // A function of a few calls is small, but not what its copy brings when each
 // callee is inlined in turn: eight levels of three calls are 6561 leaves
 // (std::variant's visitors in flang's Evaluate/tools.cpp: 18 times clang's
-// code).  The limit is of the whole (codegen/vir/build-attempt.cpp:
-// virbuild_expansions_measure), so the top keeps calls of a lower level.
+// code).  Each function is weighed with what was inlined into it
+// (codegen/vir/build-attempt.cpp: virbuild_functions_reduce), so the top keeps calls of a lower level.
 // ROW: none
 // TARGETS: x64 a64
 // STAGE: redundant-extensions

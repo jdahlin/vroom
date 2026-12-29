@@ -163,10 +163,10 @@ constexpr auto rules = std::to_array<AttributeRule>({
     hint("alloc_align"),
     hint("malloc"),
     hint("malloc_span"),
-    rule("pure", AttributeMeaning::Purity, vendor, anything, "",
-         "dcl.attr.grammar"),
-    rule("const", AttributeMeaning::Purity, vendor, anything, "",
-         "dcl.attr.grammar"),
+    rule("pure", AttributeMeaning::Pure, vendor, anything, "",
+         "ext:gnu_attributes"),
+    rule("const", AttributeMeaning::Const, vendor, anything, "",
+         "ext:gnu_attributes"),
     hint("leaf"),
     rule("warn_unused_result", AttributeMeaning::Discard, vendor, anything, "",
          "dcl.attr.grammar"),
@@ -186,7 +186,8 @@ constexpr auto rules = std::to_array<AttributeRule>({
     hint("require_explicit_initialization"),
     hint("enforce_read_only_placement"),
     hint("reinitializes"),
-    hint("may_alias"),
+    rule("may_alias", AttributeMeaning::MayAlias, vendor, anything, "",
+         "ext:gnu_attributes"),
     hint("noescape"),
     hint("assume_aligned"),
     hint("align_value"),
@@ -1035,6 +1036,14 @@ Checked effect(Context &context, const syntax::SyntaxAttribute &a,
     case AttributeMeaning::Nothrow:
         effects.symbol.nothrow = true;
         return done;
+    case AttributeMeaning::Pure:
+        effects.symbol.pure = true;
+        effects.symbol.advice.purity = UseAdvice::Purity::Pure;
+        return done;
+    case AttributeMeaning::Const:
+        effects.symbol.const_ = true;
+        effects.symbol.advice.purity = UseAdvice::Purity::Const;
+        return done;
     case AttributeMeaning::Constructor:
     case AttributeMeaning::Destructor:
         return at_start_or_exit(context, a, r.meaning, effects);
@@ -1434,6 +1443,8 @@ static bool is_of_declaration(AttributeMeaning meaning)
     case AttributeMeaning::Visibility:
     case AttributeMeaning::GnuInline:
     case AttributeMeaning::Nothrow:
+    case AttributeMeaning::Pure:
+    case AttributeMeaning::Const:
     case AttributeMeaning::AlwaysInline:
     case AttributeMeaning::Naked:
     case AttributeMeaning::Aligned:
@@ -1548,6 +1559,9 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
         return done;
     case AttributeMeaning::Fallthrough:
         return done;
+    case AttributeMeaning::MayAlias:
+        context.has_may_alias = true;
+        return done;
     case AttributeMeaning::PreferredName:
         if (effects)
             effects->add_preferred(a.arguments);
@@ -1611,12 +1625,6 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
         context.deprecated_place.deprecated = true;
         if (taken)
             deprecated_advice(context, a, effects->symbol.advice);
-        return done;
-    case AttributeMeaning::Purity:
-        if (taken)
-            effects->symbol.advice.purity = token.names("const")
-                                                ? UseAdvice::Purity::Const
-                                                : UseAdvice::Purity::Pure;
         return done;
     case AttributeMeaning::Annotate:
         return annotation(context, a, subject);
@@ -1693,6 +1701,8 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
     case AttributeMeaning::Target:
     case AttributeMeaning::GnuInline:
     case AttributeMeaning::Nothrow:
+    case AttributeMeaning::Pure:
+    case AttributeMeaning::Const:
     case AttributeMeaning::Overloadable:
     case AttributeMeaning::AlwaysInline:
     case AttributeMeaning::Naked:
@@ -1711,6 +1721,8 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
             return effect(context, a, r, *effects);
         /* (it changes nothing where a function is not declared) */
         if (r.meaning == AttributeMeaning::AlwaysInline ||
+            r.meaning == AttributeMeaning::Pure ||
+            r.meaning == AttributeMeaning::Const ||
             r.request == SymbolRequest::Noinline)
             return done;
         break;

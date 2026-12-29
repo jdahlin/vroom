@@ -3,6 +3,7 @@
 #include "../walk/proto.h"
 #include "builder.h"
 #include "pass-table.h"
+#include "simplify.h"
 #include "common/span.h"
 #include <algorithm>
 namespace codegen
@@ -145,10 +146,15 @@ VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
     uint32_t n = 0;
     const VirbuildPass *t = virbuild_pass_list(&n);
     const bool measures = e->measures_inline_cost;
+    /* (all is also what is done to a function before it is inlined, for vtest vir-equiv) */
+    const bool dumps = !measures || (e->reduces_functions && w->dump_after_all);
     n = std::min(n, end_row);
     if (e->unit->options->fp_environment ||
         e->compile_context->floating_environment)
         e->vir_builder->f.flags |= vir::VirFunctionFlagFenv;
+    /* (here and not in a pass: a pass does not change what a call is) */
+    if (e->unit->options->opt >= 1)
+        virbuild_calls_note_purity(e);
     bool last =
         false; /* what the last row without VIRBUILD_PASS_FLAG_IF_PREVIOUS_CHANGED returned */
 
@@ -176,6 +182,8 @@ VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
             continue;
         if ((p->flags & VirbuildPassFlagIfPreviousChanged) && !last)
             continue;
+        if ((p->flags & VirbuildPassFlagOwnForm) && e->reduces_functions)
+            continue;
         /* (a function with a target's instructions is not inlined) */
         if ((p->flags & VirbuildPassFlagsTarget) &&
             (e->reduces_functions || !virbuild_pass_is_of_target(e, p))) {
@@ -202,7 +210,7 @@ VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
             (p->flags & VirbuildPassFlagTargetAsked))
             last =
                 changed || ((p->flags & VirbuildPassFlagWithPrevious) && last);
-        if (measures) /* (the function comes again, to be compiled) */
+        if (!dumps) /* (the function comes again, to be compiled) */
             continue;
         if (w->dump_after == i + 1 ||
             (w->dump_after_all && i + 1 >= w->dump_after &&
@@ -212,7 +220,7 @@ VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
                 break; /* (-fvir-dump-only: the later passes are not wanted) */
         }
     }
-    if (w->dump_after_all && !measures)
+    if (w->dump_after_all && dumps)
         codegen::virbuild_dump_slots_unnumber(e);
     return true;
 }

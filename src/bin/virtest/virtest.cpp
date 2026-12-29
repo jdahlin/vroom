@@ -344,6 +344,39 @@ static int virtest_selftest()
         vir::layout_chases_compute(&f, &o, chase, path);
         VIRTEST_CHECK(chase[2] == 2);
     }
+    /* A loop's step goes in front of the header when a branch of the body skips to it, unless the
+	 * source calls the skip unlikely. */
+    {
+        std::array<vir::Insn, 5> ins = {{{.op = vir::Op::Br, .a = 1},
+                                         {.op = vir::Op::Brif, .b = 3, .c = 2},
+                                         {.op = vir::Op::Brif, .b = 4, .c = 3},
+                                         {.op = vir::Op::Brif, .b = 1, .c = 4},
+                                         {.op = vir::Op::Ret}}};
+        std::array<vir::Block, 5> blk = {{{.first = 0, .insn_count = 1},
+                                          {.first = 1, .insn_count = 1},
+                                          {.first = 2, .insn_count = 1},
+                                          {.first = 3, .insn_count = 1},
+                                          {.first = 4, .insn_count = 1}}};
+        vir::Function skipping = {.insns = ins.data(), .blocks = blk.data()};
+        skipping.insn_count = skipping.block_count = 5;
+        std::array<uint32_t, 5> chase = {0, 1, 2, 3, 4}, order = {},
+                                position = {}, rotation = {};
+        vir::Loop loop = {
+            .head = 1, .end = 3, .parent = VIR_BLOCK_NONE, .depth = 1};
+        vir::Loops lp = {.loops = &loop, .count = 1};
+        vir::layout_order(&skipping, &lp, chase.data(), true, order.data(),
+                          position.data(), rotation.data());
+        VIRTEST_CHECK(order[0] == 0 && order[1] == 3 && order[2] == 1 &&
+                      order[3] == 2 && order[4] == 4 && position[3] == 1);
+        ins[1].flags = vir::VirInsnFlagUnlikely;
+        vir::layout_order(&skipping, &lp, chase.data(), true, order.data(),
+                          position.data(), rotation.data());
+        VIRTEST_CHECK(order[1] == 1 && order[2] == 2 && order[3] == 3);
+        ins[1].flags = 0;
+        vir::layout_order(&skipping, &lp, chase.data(), false, order.data(),
+                          position.data(), rotation.data());
+        VIRTEST_CHECK(order[1] == 1 && order[2] == 2 && order[3] == 3);
+    }
     /* ARM's dispatch-latch rule is shared too: one plain operation and br. */
     {
         vir::Insn ins[3] = {
@@ -983,11 +1016,44 @@ bool log_prefix(const common::Buffer &a, const common::Buffer &b)
     return !a.n || (a.n <= b.n && !memcmp(a.p, b.p, a.n));
 }
 
+/* the calls in a log that a pass may do away with and the interpreter cannot follow: of the library functions
+   the simplifier evaluates (codegen/vir/simplify.cpp), which it replaces by the result or by stores where the
+   interpreter's stub returns something else, and a dump does not hold the string literals they read; and those
+   that allocate, which unused-allocations leaves out with what is written there.  A change in the number of any
+   cannot be compared (one gone, the program runs on to another) */
+constexpr std::array REPLACEABLE = {"strlen(", "strcpy(", "strcmp(", "memcmp(",
+                                    "malloc(", "calloc(", "free(",   "_Znw",
+                                    "_Zna",    "_Zdl",    "_Zda"};
+using ReplaceableCalls = std::array<uint32_t, REPLACEABLE.size()>;
+
+/* a log's calls of the functions whose name and `(` begin so */
+uint32_t calls_count(const common::Buffer &log, const char *begin)
+{
+    std::array<char, 176> call{};
+    const auto length = static_cast<size_t>(
+        snprintf(call.data(), call.size(), "call @%s", begin));
+    uint32_t count = 0;
+    for (size_t i = 0; i + length < log.n; i++)
+        if ((!i || log.p[i - 1] == '\n') &&
+            !memcmp(log.p + i, call.data(), length))
+            count++;
+    return count;
+}
+
+ReplaceableCalls replaceable_calls(const common::Buffer &log)
+{
+    ReplaceableCalls count = {};
+    for (size_t k = 0; k < count.size(); k++)
+        count[k] = calls_count(log, REPLACEABLE[k]);
+    return count;
+}
+
 /* the verdict on a function's runs before and after, and the seed it is of.  Every seed: a difference on
    any wins; else equal if some seed showed it; else the first seed's reason why none could (UB before,
    unsupported, timeout) */
 const char *runs_compare(const Runs &before, const Runs &after, uint32_t seeds,
-                         uint32_t *at, bool compiler_data = false)
+                         uint32_t *at, bool compiler_data = false,
+                         bool of_dump = false)
 {
     const char *verdict = nullptr, *inconclusive = nullptr;
     uint32_t first = 0;
@@ -1034,6 +1100,15 @@ const char *runs_compare(const Runs &before, const Runs &after, uint32_t seeds,
             /* (compiler_data: the pass rewrote by a constant symbol's contents, which the
                compiler told it and the interpreter does not have) */
             if (b.literal || (compiler_data && b.symbols)) {
+                if (!inconclusive) {
+                    inconclusive = "unsupported";
+                    first = s;
+                }
+                continue;
+            }
+            /* (of a dump: such a call left out.  This run does not tell, the others do) */
+            if (of_dump && replaceable_calls(before.logs[s]) !=
+                               replaceable_calls(after.logs[s])) {
                 if (!inconclusive) {
                     inconclusive = "unsupported";
                     first = s;
@@ -1572,30 +1647,6 @@ virtest::PassResult *pass_result(virtest::PassResults *results,
     return r;
 }
 
-/* the calls in a log that a pass may do away with and the interpreter cannot follow: of the library functions
-   the simplifier evaluates (codegen/vir/simplify.cpp), which it replaces by the result or by stores where the
-   interpreter's stub returns something else, and a dump does not hold the string literals they read; and those
-   that allocate, which unused-allocations leaves out with what is written there.  A change in the number of any
-   cannot be compared (one gone, the program runs on to another) */
-constexpr std::array REPLACEABLE = {"strlen(", "strcpy(", "strcmp(", "memcmp(",
-                                    "malloc(", "calloc(", "free(",   "_Znw",
-                                    "_Zna",    "_Zdl",    "_Zda"};
-using ReplaceableCalls = std::array<uint32_t, REPLACEABLE.size()>;
-
-/* a log's calls of the functions whose name and `(` begin so */
-uint32_t calls_count(const common::Buffer &log, const char *begin)
-{
-    std::array<char, 176> call{};
-    const auto length = static_cast<size_t>(
-        snprintf(call.data(), call.size(), "call @%s", begin));
-    uint32_t count = 0;
-    for (size_t i = 0; i + length < log.n; i++)
-        if ((!i || log.p[i - 1] == '\n') &&
-            !memcmp(log.p + i, call.data(), length))
-            count++;
-    return count;
-}
-
 /* a log has calls of the function of the unit in text */
 bool calls_itself(const common::Buffer &log, const char *text, size_t length)
 {
@@ -1610,14 +1661,6 @@ bool calls_itself(const common::Buffer &log, const char *text, size_t length)
              static_cast<int>(std::min(unit.find(' '), unit.size())),
              unit.data());
     return calls_count(log, name.data()) != 0;
-}
-
-ReplaceableCalls replaceable_calls(const common::Buffer &log)
-{
-    ReplaceableCalls count = {};
-    for (size_t k = 0; k < count.size(); k++)
-        count[k] = calls_count(log, REPLACEABLE[k]);
-    return count;
 }
 
 /* a dump cut off at `at`: a failure, not the end of what there is to compare */
@@ -1662,7 +1705,7 @@ void chain_step(Chain *c, const char *pass, const char *text, size_t length,
         uint32_t at = 0;
         const bool compiler_data = !strcmp(pass, "sorted-table");
         const char *verdict =
-            runs_compare(c->runs, now, seeds, &at, compiler_data);
+            runs_compare(c->runs, now, seeds, &at, compiler_data, true);
         /* (a loop in place of its calls of itself, which the stub gives another result: with these run,
            in both.  More seeds: few arguments are neither where the recursion ends nor too deep) */
         const uint32_t own_seeds = std::min(4 * seeds, RUNS_MAX);
@@ -1677,13 +1720,11 @@ void chain_step(Chain *c, const char *pass, const char *text, size_t length,
             before = &own_before;
             after = &own_now;
             verdict = runs_compare(own_before, own_now, own_seeds, &at,
-                                   compiler_data);
+                                   compiler_data, true);
         }
         if (!strcmp(verdict, "equal"))
             k->equal++;
-        if (!strcmp(verdict, "differ") &&
-            replaceable_calls(before->logs[at]) ==
-                replaceable_calls(after->logs[at])) {
+        if (!strcmp(verdict, "differ")) {
             k->failed++;
             fprintf(virtest_out, "@%s: after %s: differs (seed %u)",
                     c->name.data(), pass, at + 1);

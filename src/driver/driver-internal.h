@@ -130,6 +130,7 @@ struct Job {
     int print_targets;
     int print_triple; /* -dumpmachine, -print-target-triple */
     int version; /* --version: the same banner on stdout, whatever else is given */
+    int print_resource_dir; /* -print-resource-dir */
     int linker_version; /* 1: -Wl,--version, 2: -Wl,--help: with no input, the
                            linker's banner or options */
     const char *target_name; /* --target=T as given */

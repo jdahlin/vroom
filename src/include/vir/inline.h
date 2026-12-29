@@ -13,11 +13,18 @@
 namespace vir
 {
 
+/* a call or invoke of f that is asked about */
+struct CallSite {
+    const vir::Function *f;
+    uint32_t insn;
+};
+
 struct InlineHost {
     void *context;
-    /* the function to copy for a direct call of symbol from f, or null to
-       keep the call */
-    const vir::Function *(*callee)(void *context, uint32_t symbol);
+    /* the function to copy for a direct call of symbol, or null to keep the
+       call; `site` is the call, null when no one call is meant */
+    const vir::Function *(*callee)(void *context, uint32_t symbol,
+                                   const vir::CallSite *site);
     /* whether symbol is always_inline: inlined through a musttail call, and
        with musttail calls of its own (LLVM inlines both: the copy leaves no
        frame to tail call from) */
@@ -41,8 +48,10 @@ uint32_t inline_cost(const vir::Function *g);
    or another type of the same bits takes no instruction for, and less when g is one block (which a
    copy leaves the caller's as well: +50% on the threshold) or computes with vectors (+150% when
    more than half its instructions do, +75% for more than a tenth).  A call costs its arguments
-   too, and what the copy saves, the call of g and its arguments, is taken off */
-uint32_t inline_optimized_cost(const vir::Function *g);
+   too, and what the copy saves, the call of g and its arguments, is taken off.  At a site also the
+   loads and stores of the caller's variables whose addresses it passes: they are values then */
+uint32_t inline_optimized_cost(const vir::Function *g,
+                               const vir::CallSite *site = nullptr);
 
 /* f's `unwind`s are `resume`s: f is compiled now, and copied nowhere any more.  The selector's
    load goes with it */

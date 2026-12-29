@@ -328,6 +328,8 @@ class Machine
     bool write(uint64_t addr, uint64_t n, const uint8_t *in);
     uint64_t pool_add(uint32_t n);
     const char *symbol_name(uint32_t s);
+    bool library_power(std::string_view name, const vir::Insn &call,
+                       const uint32_t *args, Value *result) const;
     std::string_view called_name(uint32_t s);
     uint32_t slot_number(uint32_t s) const
     {
@@ -610,6 +612,66 @@ bool Machine::read(uint64_t addr, uint64_t n, uint8_t *out)
         report_.symbols = true;
     for (uint64_t i = 0; i < n; i++)
         out[i] = byte_read(addr + i);
+    return true;
+}
+
+/* what const-calls makes of a call: a power of an int, as the run-time library computes it, or
+   pow's of the exponent 0 or 1, or of 1 */
+bool Machine::library_power(std::string_view name, const vir::Insn &call,
+                            const uint32_t *args, Value *result) const
+{
+    const bool is_single = call.type == vir::Type::F32;
+    const uint64_t base = values_[args[0]].lo, second = values_[args[1]].lo;
+    double x = 0, product = 1;
+
+    if ((!is_single && call.type != vir::Type::F64) ||
+        f_->insns[args[0]].type != call.type)
+        return false;
+    if (is_single)
+        x = as_f32(base);
+    else
+        x = as_f64(base);
+    if (name == "pow" || name == "powf") {
+        double exponent = 0;
+        if (is_single)
+            exponent = as_f32(second);
+        else
+            exponent = as_f64(second);
+        if (x != 1 && exponent != 0 && exponent != 1)
+            return false;
+        if (x != 1 && exponent == 1) {
+            result->lo = base;
+            return true;
+        }
+    } else if (name == "__powidf2" || name == "__powisf2") {
+        const auto n = static_cast<int32_t>(second);
+        auto left = static_cast<uint32_t>(n);
+        bool first = true;
+
+        if (n < 0)
+            left = 0 - left;
+        /* (each product rounded to its type) */
+        for (; left; left >>= 1) {
+            if (left & 1 && first)
+                product = x;
+            else if (left & 1)
+                product *= x;
+            first = first && !(left & 1);
+            x *= x;
+            if (is_single) {
+                product = static_cast<float>(product);
+                x = static_cast<float>(x);
+            }
+        }
+        if (n < 0)
+            product = 1 / product;
+    } else {
+        return false;
+    }
+    if (is_single)
+        result->lo = from_f32(static_cast<float>(product));
+    else
+        result->lo = from_f64(product);
     return true;
 }
 
@@ -1139,7 +1201,8 @@ uint64_t nan_as_one(vir::Type t, uint64_t bits)
     return bits;
 }
 
-/* the operations whose NaN has no sign and payload of its own (7.4.2); fmin and fmax return an operand */
+/* the operations whose NaN has no sign and payload of its own (7.4.2); fmin and fmax return
+   an operand, fext keeps its operand's sign */
 bool makes_nan(vir::Op op)
 {
     switch (op) {
@@ -1149,7 +1212,6 @@ bool makes_nan(vir::Op op)
     case vir::Op::Fdiv:
     case vir::Op::Fsqrt:
     case vir::Op::Fma:
-    case vir::Op::Fext:
     case vir::Op::Ftrunc:
         return true;
     default:
@@ -1469,8 +1531,10 @@ bool Machine::call(const vir::Insn *in, uint32_t id)
             return true;
         }
     }
+    if (direct && n == 2 && library_power(name, *in, args, &values_[id]))
+        return true;
     /* (the simplifier knows a literal's bytes, and so the result; the unit does not hold them) */
-    if (direct && (name == "strcmp" || name == "strlen"))
+    if (direct && (name == "strcmp" || name == "strlen" || name == "memcmp"))
         for (uint32_t k = 0; k < n; k++)
             if (in_literal(values_[args[k]].lo))
                 report_.literal = true;
@@ -1649,6 +1713,25 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
         pool_[r.lo].lo = static_cast<uint64_t>(product);
         pool_[r.lo + 1] = {};
         pool_[r.lo + 1].lo = static_cast<uint64_t>(product >> 64);
+        break;
+    }
+    case vir::Op::Addc:
+        r.lo = truncate(a.lo + b.lo + (c.lo & 1), in->type);
+        break;
+    case vir::Op::Subb:
+        r.lo = truncate(a.lo - b.lo - (c.lo & 1), in->type);
+        break;
+    case vir::Op::Carry: {
+        const vir::Insn &sum = f_->insns[in->a];
+        const uint64_t x = truncate(values_[sum.a].lo, sum.type),
+                       y = truncate(values_[sum.b].lo, sum.type);
+        uint64_t bit = 0;
+        if (sum.op == vir::Op::Addc || sum.op == vir::Op::Subb)
+            bit = values_[sum.c].lo & 1;
+        if (sum.op == vir::Op::Sub || sum.op == vir::Op::Subb)
+            r.lo = x < y || (bit && x == y);
+        else
+            r.lo = a.lo < x || (bit && a.lo == x);
         break;
     }
     case vir::Op::Proj:

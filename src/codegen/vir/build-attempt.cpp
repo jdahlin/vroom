@@ -18,8 +18,8 @@
  */
 #include "port/jump.h"
 #include "port/sync.h"
-#include <array>
 #include <algorithm>
+#include <array>
 #include "common/literal.h"
 #include "common/scoped-cleanup.h"
 #include "../walk/walk.h"
@@ -187,10 +187,9 @@ constexpr uint32_t INLINE_COST_DECLARED_MAX = 80;
 constexpr uint32_t INLINE_COST_ONCE_MAX = 2000;
 constexpr uint32_t INLINE_COST_OPTIMIZED_MAX = 45;
 constexpr uint32_t INLINE_COST_OPTIMIZED_DECLARED_MAX = 65;
+/* what a call saves of its callee is asked up to this many times the largest */
+constexpr uint32_t INLINE_SITE_FACTOR = 4;
 constexpr uint32_t INLINE_COST_MEASURED_MAX = 1000;
-/* ... with all that is inlined into it in turn, as the front end built it (it
-   is some four times its optimized cost): above it the function is measured */
-constexpr uint32_t INLINE_EXPANSION_MAX = 600;
 constexpr uint32_t INLINE_CALLER_MAX = 40000;
 /* ... for always_inline calls */
 constexpr uint32_t INLINE_CALLER_ALWAYS_MAX = 1000000;
@@ -222,15 +221,13 @@ static bool virbuild_inline_unsure(const CodegenUnit *unit, const cc::Unit *c,
         max = INLINE_COST_DECLARED_MAX;
     else if (y.flags & cc::AstSymbolFlagWeak)
         return false;
-    if (cost <= max &&
-        c->prebuilt_functions->expanded_cost(s) <= INLINE_EXPANSION_MAX)
-        return false;
-    return cost <= INLINE_COST_MEASURED_MAX &&
+    return cost > max && cost <= INLINE_COST_MEASURED_MAX &&
            !(y.flags & cc::AstSymbolFlagAlwaysInline) &&
            !codegen_is_noinline(unit, y.flags);
 }
 
-static const vir::Function *virbuild_inline_callee(void *context, uint32_t s)
+static const vir::Function *virbuild_inline_callee(void *context, uint32_t s,
+                                                   const vir::CallSite *site)
 {
     auto *e = static_cast<CodegenContext *>(context);
     cc::Unit *c = e->compile_context;
@@ -265,21 +262,21 @@ static const vir::Function *virbuild_inline_callee(void *context, uint32_t s)
         max = INLINE_COST_DECLARED_MAX;
         optimized_max = INLINE_COST_OPTIMIZED_DECLARED_MAX;
     }
-    bool small =
-        c->prebuilt_functions->inline_cost(s) <= max &&
-        c->prebuilt_functions->expanded_cost(s) <= INLINE_EXPANSION_MAX &&
-        c->prebuilt_functions->nested_cost(s) <= optimized_max;
     if (e->unit->once && (e->unit->once[s] & 1) &&
         y.storage == cc::AstStorageStatic && !y.attributes->used)
-        small = c->prebuilt_functions->inline_cost(s) <= INLINE_COST_ONCE_MAX;
+        max = INLINE_COST_ONCE_MAX;
     /* (while one is measured no other's measure is asked for, so that it does
        not depend on which was first) */
-    if (!always && !small &&
-        ((e->measures_inline_cost && !e->reduces_functions) ||
-         c->prebuilt_functions->nested_cost(s) > optimized_max ||
-         c->prebuilt_functions->optimized_cost(s) >
-             optimized_max - c->prebuilt_functions->nested_cost(s)))
-        return nullptr;
+    if (!always && c->prebuilt_functions->inline_cost(s) > max) {
+        if (e->measures_inline_cost && !e->reduces_functions)
+            return nullptr;
+        const uint32_t cost = c->prebuilt_functions->optimized_cost(s);
+        /* (a call does not save the most of a large one: not asked) */
+        if (cost > optimized_max &&
+            (!site || cost > INLINE_SITE_FACTOR * optimized_max ||
+             vir::inline_optimized_cost(g, site) > optimized_max))
+            return nullptr;
+    }
     /* a callee that calls setjmp is not inlined, as the walker's rule and
        LLVM's: in the caller, promotion would keep in registers what a
        longjmp to the copy's setjmp finds in memory */
@@ -507,27 +504,32 @@ static void virbuild_function_reduce(CodegenContext *e, uint32_t s)
     auto *c = e->compile_context;
     const uint32_t cost =
         std::min(virbuild_optimized_cost(e, s), UINT32_MAX - 1);
-    if (cost == UINT32_MAX - 1 || e->vir_failure_reason || vir::is_failed())
+    if (cost == UINT32_MAX - 1 || e->vir_failure_reason || vir::is_failed()) {
         c->prebuilt_functions->optimized_cost_set(s, UINT32_MAX - 1);
-    else
-        c->prebuilt_functions->reduced_set(s, &e->vir_builder->f, cost);
+        return;
+    }
+    c->prebuilt_functions->reduced_set(s, &e->vir_builder->f, cost);
+    /* (the objects of what was inlined are its own now: -fstack-protector) */
+    if (e->unit->options->sprot && e->walk_state->stack_pointer_needed)
+        c->prebuilt_functions->stack_object_note(s);
 }
 
-/* the functions built, each behind all that it calls but those that are on the
-   way to it (a recursion's) */
-static common::Owned<common::vector<uint32_t>>
-virbuild_callees_first(const codegen::gen::PrebuiltFunctions &functions)
+VPRIV void virbuild_functions_reduce(CodegenContext *e)
 {
+    const codegen::gen::PrebuiltFunctions &functions =
+        *e->compile_context->prebuilt_functions;
     const uint32_t span = functions.symbol_span();
+    /* the calls are followed depth first: a function is reduced behind all
+       that it calls, but one of those that is on the way to it */
     struct Visit {
         uint32_t symbol, next;
     };
-    common::Owned<common::vector<uint32_t>> order;
     common::AutoFree way =
         static_cast<Visit *>(malloc((size_t{span} + 1) * sizeof(Visit)));
     common::AutoFree seen = static_cast<uint8_t *>(calloc(size_t{span} + 1, 1));
     if (!way || !seen)
         common::out_of_memory();
+    e->vir_try = e->measures_inline_cost = e->reduces_functions = true;
     for (uint32_t root = 0; root < span; root++) {
         uint32_t depth = 0;
         if (functions.find(root) && !seen[root]) {
@@ -549,95 +551,15 @@ virbuild_callees_first(const codegen::gen::PrebuiltFunctions &functions)
                 way[depth++] = {.symbol = callee, .next = 1};
                 continue;
             }
-            order.push_back(at.symbol);
+            /* (once: a unit is emitted in several rounds) */
+            e->vir_failure_reason = nullptr;
+            if (functions.optimized_cost(at.symbol) == UINT32_MAX)
+                virbuild_function_reduce(e, at.symbol);
             depth--;
         }
     }
-    return order;
-}
-
-VPRIV void virbuild_functions_reduce(CodegenContext *e)
-{
-    const codegen::gen::PrebuiltFunctions &functions =
-        *e->compile_context->prebuilt_functions;
-    e->vir_try = e->measures_inline_cost = e->reduces_functions = true;
-    for (uint32_t s : virbuild_callees_first(functions)) {
-        /* (once: a unit is emitted in several rounds) */
-        e->vir_failure_reason = nullptr;
-        if (functions.optimized_cost(s) == UINT32_MAX)
-            virbuild_function_reduce(e, s);
-    }
     e->vir_failure_reason = nullptr;
     e->vir_try = e->measures_inline_cost = e->reduces_functions = false;
-}
-
-/*
- * What a copy of each function brings into its caller: its own cost and that
- * of what is inlined into it in turn (PrebuiltFunctions::expanded_cost).  A
- * function of one call is small, but a chain of such functions that ends in a
- * table of visitors is not: std::variant's, whose copies in each other made
- * flang's Evaluate/tools.cpp 18 times clang's code.  LLVM's inliner sees that
- * size because it works from the callees up.
- */
-VPRIV void virbuild_expansions_measure(CodegenContext *e)
-{
-    codegen::gen::PrebuiltFunctions &functions =
-        *e->compile_context->prebuilt_functions;
-    codegen::virbuild_walk_state(e);
-    e->measures_inline_cost = true;
-    for (uint32_t s : virbuild_callees_first(functions)) {
-        /* (once: a unit is emitted in several rounds) */
-        if (functions.expanded_cost(s))
-            continue;
-        const vir::Function *f = functions.find(s);
-        uint32_t cost = 1 + functions.inline_cost(s);
-        e->walk_state->function_symbol = s;
-        for (uint32_t i = f->constant_count;
-             i < f->insn_count && cost <= INLINE_CALLER_MAX; i++) {
-            const vir::Insn &in = f->insns[i];
-            if (!vir::op_is_call(in.op))
-                continue;
-            const vir::Insn &target = f->insns[in.a];
-            if (target.op == vir::Op::Symaddr && !target.b && !target.c &&
-                virbuild_inline_callee(e, target.a))
-                cost += functions.expanded_cost(target.a);
-        }
-        functions.expanded_cost_set(s, cost);
-    }
-    e->measures_inline_cost = false;
-}
-
-/*
- * A function was measured with its large callees as calls.  Those that turned
- * out small enough are inlined into it after all, so their costs are added to
- * its own, and one that is above the limit with them is not inlined: else a
- * chain of functions each just below the limit would all be copied into each
- * other.
- */
-VPRIV void virbuild_measures_nest(CodegenContext *e)
-{
-    codegen::gen::PrebuiltFunctions &functions =
-        *e->compile_context->prebuilt_functions;
-    for (uint32_t s : virbuild_callees_first(functions)) {
-        const vir::Function *f = functions.find(s);
-        uint32_t cost = 0;
-        e->walk_state->function_symbol = s;
-        for (uint32_t i = f->constant_count;
-             i < f->insn_count && cost <= INLINE_CALLER_MAX; i++) {
-            const vir::Insn &in = f->insns[i];
-            if (!vir::op_is_call(in.op))
-                continue;
-            const vir::Insn &target = f->insns[in.a];
-            if (target.op != vir::Op::Symaddr || target.b || target.c ||
-                !virbuild_inline_callee(e, target.a))
-                continue;
-            cost += functions.nested_cost(target.a);
-            if (functions.expanded_cost(target.a) > INLINE_EXPANSION_MAX &&
-                functions.optimized_cost(target.a) < UINT32_MAX - 1)
-                cost += functions.optimized_cost(target.a);
-        }
-        functions.nested_cost_set(s, cost);
-    }
 }
 
 /* the symbols the function refers to are emitted, as the walker notes each one
@@ -675,10 +597,12 @@ VPRIV bool virbuild_pass_inline_found(CodegenContext *e)
         return false;
     vir::Function *f = &e->vir_builder->f;
     bool any = false;
-    for (uint32_t i = f->constant_count; i < f->insn_count && !any; i++)
+    for (uint32_t i = f->constant_count; i < f->insn_count && !any; i++) {
+        const vir::CallSite site = {.f = f, .insn = i};
         any = vir::op_is_call(f->insns[i].op) &&
               f->insns[f->insns[i].a].op == vir::Op::Symaddr &&
-              virbuild_inline_callee(e, f->insns[f->insns[i].a].a);
+              virbuild_inline_callee(e, f->insns[f->insns[i].a].a, &site);
+    }
     if (!any)
         return false;
     uint32_t made = 0;

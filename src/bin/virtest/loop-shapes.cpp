@@ -326,6 +326,18 @@ constexpr auto shapes = std::to_array<Shape>({
      .pools = {"add|sub", "1|-1|8"},
      .rewritten = {6, 6},
      .pass = "increment-sink"},
+    /* the products that wrap around too, whose loops stay */
+    {.name = "scaled-test",
+     .body = "br b1($0, 0, 0);b1(v10:$T, v11:$T, v20:i32):;v12:$T = $1;"
+             "v13:i32 = icmp.$2 v12, $3;brif v13, b2, b3;b2:;"
+             "v14:$T = add v11, v10;v22:i32 = icmp.slt v20, 4;"
+             "brif v22, b4, b5;b4:;v21:i32 = add v20, 1;"
+             "v15:$T = add v10, $4;br b1(v15, v14, v21);b5:;$r v14;"
+             "b3:;$r v11",
+     .pools = {"0|1|5", "shl v10, 2|mul v10, 3|mul v10, 1000000000",
+               "slt|sle|ult|ule", "1|8|13|1000000001|2147483646", "1|3"},
+     .rewritten = {360, 271},
+     .pass = "scaled-tests"},
     {.name = "step-compare",
      .body = "v14:i32 = icmp.$0 $x, $1;v15:$T = $2;"
              "brif v14, b1, b2;b1:;$r v15;b2:;v16:$T = xor v15, 1;$r v16",
@@ -436,7 +448,7 @@ constexpr auto shapes = std::to_array<Shape>({
              "v19:i32 = add v11, v17;v13:i64 = add v10, 1 nsw;"
              "br b1(v13, v19);b3:;$r32 v11",
      .pools = {"4|8", "-16|-12|-8|-4|0|4"},
-     .rewritten = {4},
+     .rewritten = {6},
      .pass = "vectorize",
      .slot = FILLED},
     /* compared at run time: the pass does not see that the distance is a constant, which Z3 needs */

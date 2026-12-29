@@ -147,7 +147,6 @@ class BackEnd final : public codegen::gen::LaneTables
     {
     }
     vir::Target target() const;
-    bool has_popcount(Symbol function);
     /* the widest vector register the function uses, and the widest with
        integer instructions, in bytes (x86-64: 0 without SSE2) */
     struct VectorRegisters {
@@ -344,6 +343,8 @@ class BackEnd final : public codegen::gen::LaneTables
        though the code does not refer to it */
     void named(Symbol object);
     bool is_unoptimized() const;
+    /* -fstrict-aliasing */
+    bool strict_aliasing() const;
     /* [intro.progress]/1 is made use of: not with -fno-finite-loops */
     bool finite_loops() const;
     /* -fvisibility=, -fvisibility-inlines-hidden */

@@ -63,6 +63,21 @@ vir::Type scalar_type(Scalar s);
 /* an SSA value; id 0 is none */
 using Value = vir::TypedValue;
 
+/* the alias tag of an access (SPEC-vir.md 7.2): two of different tags but
+   Anything never touch the same bytes; the numbers mean nothing else */
+enum class AliasTag : uint8_t {
+    Anything,
+    Bool,
+    Short,
+    Int,
+    Long,
+    LongLong,
+    Float,
+    Double,
+    LongDouble,
+    Pointer,
+};
+
 /* a place in memory: an address and what is there */
 struct Place {
     Value address;
@@ -72,6 +87,7 @@ struct Place {
     /* a bit-field: width bits from bit shift of the bytes at address,
        which are unit bytes (at most 8); width 0: none */
     uint8_t shift = 0, width = 0, unit = 0;
+    AliasTag tag = AliasTag::Anything;
 };
 
 struct Label {
@@ -702,8 +718,6 @@ class FunctionBuilder
 
     /* clz, ctz, popcnt or bswap of an i32 or i64, of its type */
     Value bits(vir::Op op, Value a, uint16_t flags = 0);
-    /* the one bits of an i32 or i64; without the instruction, their sum */
-    Value population(Value x, bool instruction);
     /* x o y in infinite precision, `stored` its low bits; whether `to`
        does not hold it */
     Value mixed_overflow(Binary o, Signed x, Signed y, Scalar to,
@@ -828,6 +842,11 @@ class PrebuiltFunctions
     void add(uint32_t s, const vir::Function *f, const NamedBlocks &named);
     /* whether s has an array or class object (NamedBlocks) */
     bool stack_object(uint32_t s) const;
+    /* ... of a function s inlined */
+    void stack_object_note(uint32_t s)
+    {
+        stack_objects[s] |= 1;
+    }
     bool unprotected(uint32_t s) const;
     /* vir::inline_cost of s's function, made once when it was added (the
        function does not change); 0 for a symbol with none */
@@ -836,31 +855,6 @@ class PrebuiltFunctions
         if (s >= by_symbol.size() || !by_symbol[s])
             return 0;
         return inline_costs[by_symbol[s] - 1];
-    }
-    /* the cost of s's function with that of all that is inlined into it in
-       turn; 0 until it is set, by one thread before any reads it */
-    uint32_t expanded_cost(uint32_t s) const
-    {
-        if (s >= by_symbol.size() || !by_symbol[s])
-            return 0;
-        return expanded_costs[by_symbol[s] - 1];
-    }
-    void expanded_cost_set(uint32_t s, uint32_t cost)
-    {
-        expanded_costs[by_symbol[s] - 1] = cost;
-    }
-    /* what the large callees that are inlined into s's function after all
-       cost once they are optimized, those of its small callees too
-       (virbuild_measures_nest) */
-    uint32_t nested_cost(uint32_t s) const
-    {
-        if (s >= by_symbol.size() || !by_symbol[s])
-            return 0;
-        return nested_costs[by_symbol[s] - 1];
-    }
-    void nested_cost_set(uint32_t s, uint32_t cost)
-    {
-        nested_costs[by_symbol[s] - 1] = cost;
     }
     /* s's function's cost once it is optimized: UINT32_MAX until it is
        set, by the one thread that measures it, before any reads it */
@@ -873,7 +867,7 @@ class PrebuiltFunctions
     /* the functions are to be optimized before they are inlined, each after
        those it calls (virbuild_functions_reduce), so that a caller takes in
        what is left of them.  For a front end whose functions are many, small
-       and full of calls: Rust's */
+       and full of calls: C++'s and Rust's */
     void reduce_note()
     {
         are_reduced = true;
@@ -961,10 +955,6 @@ class PrebuiltFunctions
         inline_costs; /* by function: vir::inline_cost */
     common::Owned<common::vector<uint32_t>>
         optimized_costs; /* by function: optimized_cost */
-    common::Owned<common::vector<uint32_t>>
-        expanded_costs; /* by function: expanded_cost */
-    common::Owned<common::vector<uint32_t>>
-        nested_costs; /* by function: nested_cost */
     common::Owned<common::vector<uint8_t>>
         returns_twice; /* by function: returns_twice_state */
     /* the functions that name labels: symbol, count, dispatches, then the

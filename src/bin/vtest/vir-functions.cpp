@@ -1026,6 +1026,213 @@ struct Writer {
                 step, head, v + 6, v + 5, after);
         values->add(I64, v + 1);
     }
+    /* a loop whose test is of a multiple of its counter, which now and then wraps around before the loop ends */
+    void scaled_loop(Values *values)
+    {
+        constexpr std::array<const char *, 4> stays = {"ult", "ule", "slt",
+                                                       "sle"};
+        constexpr std::array<const char *, 4> leaves = {"uge", "ugt", "sge",
+                                                        "sgt"};
+        const size_t type = random.below(2);
+        const char *name = types[type].name;
+        const int head = block_make(), work = block_make(),
+                  after = block_make();
+        const size_t test = random.below(stays.size());
+        const char *condition = stays[test];
+        int taken = work, other = after;
+        std::array<char, 40> product = {};
+        size_t limit = random.below(200);
+        if (chance(30)) {
+            condition = leaves[test];
+            std::swap(taken, other);
+        }
+        if (chance(50))
+            snprintf(product.data(), product.size(), "shl v%d, %zu:%s",
+                     next_value, 1 + random.below(4), name);
+        else
+            snprintf(product.data(), product.size(), "mul v%d, %zu:%s",
+                     next_value, 2 + random.below(11), name);
+        if (type == I32 && test < 2 && chance(70)) {
+            snprintf(product.data(), product.size(), "mul v%d, 1000000007:i32",
+                     next_value);
+            limit = 2900000000 + random.below(1200000000);
+        }
+        const int counter = next_value;
+        next_value += 4;
+        fprintf(out,
+                "  br b%d(%zu:%s, 0:%s)\nb%d(v%d:%s, v%d:%s):\n"
+                "  v%d:%s = %s\n  v%d:i32 = icmp.%s v%d, %zu:%s\n"
+                "  brif v%d, b%d, b%d\nb%d:\n",
+                head, random.below(4), name, name, head, counter, name,
+                counter + 1, name, counter + 2, name, product.data(),
+                counter + 3, condition, counter + 2, limit, name, counter + 3,
+                taken, other, work);
+        fprintf(out,
+                "  v%d:%s = mul v%d, 3:%s\n  v%d:%s = add v%d, v%d\n"
+                "  v%d:%s = add v%d, %zu:%s\n  br b%d(v%d, v%d)\nb%d:\n",
+                next_value, name, counter + 1, name, next_value + 1, name,
+                next_value, counter, next_value + 2, name, counter,
+                1 + random.below(4), name, head, next_value + 2, next_value + 1,
+                after);
+        next_value += 3;
+        values->add(type, counter + 1);
+    }
+    /* a number put together from bytes side by side, in either order; sometimes one is another byte, or a store that
+       may write one is between the loads */
+    void bytes_joined(Values *values)
+    {
+        const size_t type = random.below(2);
+        const size_t count = size_t{2} << random.below(2 + type);
+        const bool reversed = chance(40);
+        const Operand base = base_any();
+        const size_t offset = random.below(16);
+        const char *name = types[type].name, *join = "or";
+        size_t stored = count, wrong = count;
+        int sum = 0;
+        if (chance(30))
+            join = "add";
+        if (chance(30))
+            stored = random.below(count);
+        else if (chance(15))
+            wrong = random.below(count);
+        for (size_t i = 0; i < count; i++) {
+            size_t at = offset + i + (i == wrong);
+            if (reversed)
+                at = offset + count - 1 - i + (i == wrong);
+            fprintf(out,
+                    "  v%d:ptr = ptradd %s, %zu:i64\n"
+                    "  v%d:%s = load.1u v%d\n",
+                    next_value, base.data(), at, next_value + 1, name,
+                    next_value);
+            int byte = next_value + 1;
+            next_value += 2;
+            if (i == stored) { /* (to a byte that is loaded already) */
+                const size_t old = random.below(i + 1);
+                size_t to = offset + old;
+                if (reversed)
+                    to = offset + count - 1 - old;
+                const Operand value = operand(I32, *values);
+                fprintf(out,
+                        "  v%d:ptr = ptradd %s, %zu:i64\n"
+                        "  store.1 v%d, %s\n",
+                        next_value, base.data(), to, next_value, value.data());
+                next_value++;
+            }
+            if (i) {
+                fprintf(out,
+                        "  v%d:%s = shl v%d, %zu:%s\n  v%d:%s = %s v%d, v%d\n",
+                        next_value, name, byte, 8 * i, name, next_value + 1,
+                        name, join, sum, next_value);
+                next_value += 2;
+                byte = next_value - 1;
+            }
+            sum = byte;
+        }
+        result_store(sum, types[type].size);
+        values->add(type, sum);
+    }
+    /* two numbers of a few words added or subtracted, with the carries as C has them; sometimes a compare asks
+       something else, or a sum is read once more */
+    void words_added(Values *values)
+    {
+        const size_t type = random.below(2);
+        const char *name = types[type].name, *operation = "add", *join = "or";
+        const size_t count = 1 + random.below(4);
+        const bool subtracts = chance(40);
+        size_t wrong = count;
+        int carry = 0;
+        if (subtracts)
+            operation = "sub";
+        if (chance(30))
+            join = "add";
+        if (chance(20))
+            wrong = random.below(count);
+        for (size_t i = 0; i < count; i++) {
+            const Operand x = operand(type, *values),
+                          y = operand(type, *values);
+            const int sum = next_value++;
+            fprintf(out, "  v%d:%s = %s %s, %s\n", sum, name, operation,
+                    x.data(), y.data());
+            const char *test = "ult";
+            if (i == wrong)
+                test = "ule";
+            const int first = next_value++;
+            if (subtracts)
+                fprintf(out, "  v%d:i32 = icmp.%s %s, %s\n", first, test,
+                        x.data(), y.data());
+            else
+                fprintf(out, "  v%d:i32 = icmp.%s v%d, %s\n", first, test, sum,
+                        x.data());
+            int total = sum;
+            if (!carry) {
+                carry = first;
+            } else {
+                int bit = carry;
+                if (type != I32) {
+                    bit = next_value++;
+                    fprintf(out, "  v%d:%s = ext.4u v%d\n", bit, name, carry);
+                }
+                total = next_value++;
+                fprintf(out, "  v%d:%s = %s v%d, v%d\n", total, name, operation,
+                        sum, bit);
+                if (i + 1 < count || chance(50)) {
+                    const int second = next_value;
+                    next_value += 2;
+                    if (subtracts)
+                        fprintf(out, "  v%d:i32 = icmp.ult v%d, v%d\n", second,
+                                sum, bit);
+                    else
+                        fprintf(out, "  v%d:i32 = icmp.ult v%d, v%d\n", second,
+                                total, sum);
+                    carry = second + 1;
+                    fprintf(out, "  v%d:i32 = %s v%d, v%d\n", carry, join,
+                            first, second);
+                }
+                if (chance(10))
+                    values->add(type, sum);
+            }
+            result_store(total, types[type].size);
+            values->add(type, total);
+        }
+        result_store(carry, 4);
+        values->add(I32, carry);
+    }
+    /* neighbours in memory added up, from any of them on; sometimes one is further away, or a store that may write one
+       is between the loads */
+    void neighbours_added(Values *values)
+    {
+        const size_t type = random.below(2), size = types[type].size;
+        const char *name = types[type].name;
+        const size_t count = 6 + random.below(8), from = random.below(count);
+        const Operand base = value_named(static_cast<int>(random.below(2)));
+        const size_t offset = size * random.below(4);
+        size_t stored = count, wrong = count;
+        if (chance(15))
+            stored = random.below(count);
+        else if (chance(15))
+            wrong = random.below(count);
+        Operand sum = operand(type, *values);
+        for (size_t i = 0; i < count; i++) {
+            size_t at = offset + (i + from) % count * size;
+            if (i == wrong)
+                at += count * size;
+            fprintf(out,
+                    "  v%d:ptr = ptradd %s, %zu:i64\n"
+                    "  v%d:%s = load.%zu v%d\n"
+                    "  v%d:%s = add %s, v%d\n",
+                    next_value, base.data(), at, next_value + 1, name, size,
+                    next_value, next_value + 2, name, sum.data(),
+                    next_value + 1);
+            sum = value_named(next_value + 2);
+            if (i == stored)
+                fprintf(out, "  store.%zu v%d, %s\n", size, next_value,
+                        sum.data());
+            next_value += 3;
+        }
+        const int total = next_value - 1;
+        result_store(total, size);
+        values->add(type, total);
+    }
     /* a number computed from two in memory at offset, or one of them and a constant: its value */
     int side_of_compare(const char *operation, size_t offset,
                         const char *constant)
@@ -1350,8 +1557,15 @@ struct Writer {
                 local_access(values);
             } else if (what < 72) {
                 stores_beside(values);
-            } else if (what < 75) {
+            } else if (what < 73) {
                 copy(*values);
+            } else if (what < 75) {
+                if (chance(50))
+                    bytes_joined(values);
+                else if (chance(60))
+                    words_added(values);
+                else
+                    neighbours_added(values);
             } else if (what < 86 && depth < 4) {
                 branch(depth, values);
             } else if (what < 89 && depth < 4) {
@@ -1363,6 +1577,8 @@ struct Writer {
                     wrapping_loop(values);
                 else if (chance(25))
                     search_loop(values);
+                else if (chance(40))
+                    scaled_loop(values);
                 else
                     array_loop(values);
             } else if (floats && depth < 3) {

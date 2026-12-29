@@ -129,6 +129,8 @@ Optional<X86Builtins::Value> X86Builtins::mask_operator(const char *name,
         {.name = "ktestc", .operation = MaskOperation::NoneBeyond},
         {.name = "kshiftli", .operation = MaskOperation::ShiftLeft},
         {.name = "kshiftri", .operation = MaskOperation::ShiftRight},
+        {.name = "lzcnt_u", .operation = MaskOperation::LeadingZeros},
+        {.name = "tzcnt_u", .operation = MaskOperation::TrailingZeros},
         {.name = "bzhi_", .operation = MaskOperation::ZeroHigh},
         {.name = "pext_", .operation = MaskOperation::Gather},
         {.name = "pdep_", .operation = MaskOperation::Scatter},
@@ -154,6 +156,11 @@ Optional<X86Builtins::Value> X86Builtins::mask_operator(const char *name,
             width = scalar_bytes(*from) * 8;
         i++;
     }
+    /* (the zeros of a word are its own: the instruction of 16 bits) */
+    if ((*operation == MaskOperation::LeadingZeros ||
+         *operation == MaskOperation::TrailingZeros) &&
+        width < 32)
+        return none_value;
     /* (the bits above a mask's lanes are clear) */
     Scalar bits = Scalar::U32;
     if (width == 64)
@@ -219,6 +226,10 @@ Optional<X86Builtins::Value> X86Builtins::mask_operator(const char *name,
             return result(op(Binary::Shr, x[0], by));
         return result(op(Binary::And, op(Binary::Shl, x[0], by), all));
     }
+    case MaskOperation::LeadingZeros:
+        return result(b.bits(vir::Op::Clz, x[0]));
+    case MaskOperation::TrailingZeros:
+        return result(b.bits(vir::Op::Ctz, x[0]));
     case MaskOperation::ZeroHigh:
         return result(general("bzhi"));
     case MaskOperation::Gather:
@@ -870,13 +881,14 @@ bool X86Builtins::shuffled(X86Operation operation, Expression e,
         VectorLowering::Operands with_zero = from;
         with_zero[1].at = b.slot(16, 16);
         b.fill(with_zero[1].at, 16, 0, 16);
-        auto by = static_cast<int64_t>(control & 0xff);
+        auto by = static_cast<int64_t>(std::min<uint64_t>(control & 0xff, 16));
         for (int64_t i = 0; i < 16; i++) {
             int64_t lane = i + by;
             if (left)
                 lane = i - by;
+            /* (any zero byte will do: this one makes the result 16 bytes in a row of the two) */
             if (lane < 0 || lane > 15)
-                lane = 16;
+                lane = 16 + (lane & 15);
             lanes.append(lane);
         }
         return vectors.shuffle(e, out, with_zero, lanes);

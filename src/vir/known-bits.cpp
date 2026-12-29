@@ -176,6 +176,7 @@ struct KnownBitsSweep {
         }
         case vir::Op::Icmp:
         case vir::Op::Fcmp:
+        case vir::Op::Carry:
             return known_bits_pack(1, 2, w);
         case vir::Op::And:
             return known_bits_pack(std::min(z(y->a), z(y->b)),

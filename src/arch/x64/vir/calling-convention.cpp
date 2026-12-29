@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <utility>
 #include "common/bytes.h"
 #include "common/literal.h"
 #include "common/keep-extremum.h"
@@ -259,6 +260,7 @@ VPRIV bool x64_vir_reads_float_constant(const X64VirContext *target,
 static bool x64_vir_operands_commute(const vir::Insn &in)
 {
     switch (in.op) {
+    case vir::Op::Addc:
     case vir::Op::Mul:
     case vir::Op::And:
     case vir::Op::Or:
@@ -275,6 +277,35 @@ static bool x64_vir_operands_commute(const vir::Insn &in)
                x64_vir_vector_commutes(x64_x86_code_mnemonic(in.c));
     default:
         return false;
+    }
+}
+
+/* v is an integer load that one instruction reads, whose operand it may be */
+static bool vir_is_loaded_once(const X64VirContext *context,
+                               const vir::Function *f, uint32_t v)
+{
+    const vir::Insn &in = f->insns[v];
+
+    return in.op == vir::Op::Load && !(in.flags & vir::VirInsnFlagVol) &&
+           context->uses[v] == 1 &&
+           vir::type_size(in.type) == 1u << VIR_INSN_FLAG_WIDTH_LOG2(in.flags);
+}
+
+/* a value loaded right in front of the one operation that reads it is its second operand where the
+   two commute: that one may stay in memory, and the first one's register is the result's */
+VPRIV void x64_vir_loaded_operands_exchange(const X64VirContext *context,
+                                            vir::Function *f)
+{
+    for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
+        vir::Insn &in = f->insns[i];
+        const bool commutes =
+            in.op == vir::Op::Add || x64_vir_operands_commute(in);
+
+        if (commutes && !vir::type_is_vector(in.type) &&
+            !vir::register_class(in.type) && in.b >= f->constant_count &&
+            in.b != in.a && vir_is_loaded_once(context, f, in.a) &&
+            (in.a == i - 1 || !vir_is_loaded_once(context, f, in.b)))
+            std::swap(in.a, in.b);
     }
 }
 
@@ -456,7 +487,8 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         x->operand_count = 2;
         x->mem = 2;
     }
-    if (x64_vir_is_constant_splat(f, i)) { /* (from memory, or made) */
+    if (x64_vir_is_constant_splat(f, i) ||
+        x64_vir_is_constant_float(f, *i)) { /* (from memory, or made) */
         x->operand_count = 1;
         x->mem |= 1;
     }
@@ -466,7 +498,8 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
          i->op == vir::Op::Ptradd || i->op == vir::Op::Psub ||
          i->op == vir::Op::And || i->op == vir::Op::Or ||
          i->op == vir::Op::Xor || i->op == vir::Op::Mul ||
-         i->op == vir::Op::Icmp) &&
+         i->op == vir::Op::Icmp || i->op == vir::Op::Addc ||
+         i->op == vir::Op::Subb) &&
         x64_vir_value_immediate(f, i->b, &k)) {
         x->operand_count = 2;
         x->mem |= 2;
@@ -494,6 +527,8 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         x->flags |= vir::VirConstraintFlagCommutative;
     switch (i->op) {
     case vir::Op::Crc32c64:
+    case vir::Op::Addc:
+    case vir::Op::Subb:
     case vir::Op::Sub:
     case vir::Op::Psub:
     case vir::Op::And:
@@ -522,6 +557,12 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
             vir::register_class(i->type))
             x->flags |= vir::VirConstraintFlagTied;
         break;
+    case vir::Op::Vbitsel:
+        /* (of floats: made over the mask, one move less than beside it) */
+        if (vir::type_element(i->type) == vir::Type::F32 ||
+            vir::type_element(i->type) == vir::Type::F64)
+            x->flags |= vir::VirConstraintFlagTied;
+        break;
     case vir::Op::Vshuffle:
         /* (pshufd and its kin have a destination of their own) */
         if (x64_vir_shuffle_in_place(f, *i))
@@ -531,6 +572,19 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         /* (by a constant, lea and imul have a destination of their own; shl has none) */
         if (!(x->mem & 2) || std::has_single_bit(static_cast<uint64_t>(k)))
             x->flags |= vir::VirConstraintFlagTied;
+        break;
+    case vir::Op::Add:
+        /* (an operand in memory: `addl (%rdi), %edx`, where lea wants it in a register) */
+        /* (nor can it be an lea whose carry is asked for) */
+        if (target && !vir_is_loaded_once(target, f, i->a) &&
+            target->uses[i->a] == 1 && vir_is_loaded_once(target, f, i->b))
+            x->flags |= vir::VirConstraintFlagTied;
+        else if ((target && (vir_is_loaded_once(target, f, i->a) ||
+                             vir_is_loaded_once(target, f, i->b))) ||
+                 (v + 1 < f->insn_count &&
+                  f->insns[v + 1].op == vir::Op::Carry))
+            x->flags |=
+                vir::VirConstraintFlagTied | vir::VirConstraintFlagCommutative;
         break;
     case vir::Op::Shl:
     case vir::Op::Lshr:

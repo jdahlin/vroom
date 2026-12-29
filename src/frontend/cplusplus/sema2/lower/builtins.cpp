@@ -89,7 +89,7 @@ Value BuiltinCode::bits(BuiltinId id, BuiltinOperand of, Scalar to)
             return b.bits(vir::Op::Bswap, of.value);
         if (id == BuiltinId::Popcount || id == BuiltinId::Popcountg ||
             id == BuiltinId::StdcCountOnes)
-            return b.convert(b.population(of.value, popcount), of.scalar, to);
+            return b.convert(b.bits(vir::Op::Popcnt, of.value), of.scalar, to);
     }
     uint64_t mask = ~uint64_t{0} >> (64 - width);
     Value x = op(Binary::And, b.convert(of.value, of.scalar, Scalar::I64),
@@ -120,13 +120,13 @@ Value BuiltinCode::bits(BuiltinId id, BuiltinOperand of, Scalar to)
     case BuiltinId::Popcountg:
     case BuiltinId::StdcCountOnes:
     case BuiltinId::StdcCountZeros:
-        made = b.population(inverted, popcount);
+        made = b.bits(vir::Op::Popcnt, inverted);
         break;
     case BuiltinId::Parity:
-        made = op(Binary::And, b.population(x, popcount), word(1));
+        made = op(Binary::And, b.bits(vir::Op::Popcnt, x), word(1));
         break;
     case BuiltinId::StdcHasSingleBit:
-        made = test(Compare::Eq, b.population(x, popcount), word(1));
+        made = test(Compare::Eq, b.bits(vir::Op::Popcnt, x), word(1));
         break;
     case BuiltinId::Clz:
     case BuiltinId::Clzg:
@@ -1269,7 +1269,7 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
                "lowering a builtin of this type");
         return none;
     }
-    BuiltinCode code(b, back_end.target(), popcount_instruction);
+    BuiltinCode code(b, back_end.target());
     auto pointee = [&](uint32_t i) {
         for (Expression argument : e.arguments())
             if (i-- == 0)

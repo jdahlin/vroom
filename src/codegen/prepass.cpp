@@ -600,6 +600,24 @@ static void codegen_inline_search_visit(CodegenUnit *unit, cc::Unit *c,
     state->on_stack[w] = 1;
 }
 
+/* the nodes a copy of t adds to its caller.  Of an always_inline function that is one return (an
+   intrinsic: header code for an instruction or two), the call, its designator, the block and the
+   return are gone, and each parameter's read is the argument, which the caller's size has */
+static uint32_t codegen_copy_size(const CodegenUnit *unit, const cc::Unit *c,
+                                  uint32_t t)
+{
+    const uint32_t size = unit->inline_sizes[t];
+    const auto *y = &c->syms[t];
+    if (!(y->flags & cc::AstSymbolFlagAlwaysInline) || !y->body)
+        return size;
+    const cc::Node *body = N(y->body);
+    if (body->op != cc::AstNodeBlock || body->c != 1 ||
+        N(c->lists[body->b])->op != cc::AstNodeReturn)
+        return size;
+    const uint32_t gone = 5 + 2 * body->aux;
+    return std::max(size, gone + 1) - gone;
+}
+
 /* Tarjan, iterative, from r; a group is finished callees first, so its sizes are computed there */
 static void codegen_inline_search(CodegenUnit *unit, cc::Unit *c, uint32_t r)
 {
@@ -681,13 +699,8 @@ static void codegen_inline_search(CodegenUnit *unit, cc::Unit *c, uint32_t r)
                                     unit, c, t, edge.call));
                     }
                 }
-                if (take) {
-                    if (z >= 65535u - unit->inline_sizes[t]) {
-                        z = 65535u;
-                    } else {
-                        z = z + unit->inline_sizes[t];
-                    }
-                }
+                if (take)
+                    z = std::min(z + codegen_copy_size(unit, c, t), 65535u);
             }
             if (z > 65535) {
                 unit->inline_sizes[s] = 65535;

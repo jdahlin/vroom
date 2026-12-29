@@ -55,6 +55,14 @@ struct AllocParallelMove {
     uint8_t kind;
 };
 
+/* the first value that an instruction of a loop wants in a fixed register, 0: none does; shared:
+   something else of the loop needs that register too */
+struct LoopSoleOperand {
+    uint32_t value;
+    uint8_t reg;
+    bool shared;
+};
+
 /* the thread's arrays; functions reach them through a->x (`ax`): a thread-local
  * access costs a call on Darwin */
 static thread_local struct Actx {
@@ -80,6 +88,7 @@ static thread_local struct Actx {
     /* per loop and class: the registers that instructions other than calls outside cold blocks
        write or want an operand in (the loops inside included) */
     uint64_t *loop_fixed;
+    LoopSoleOperand *loop_sole; /* per loop */
     uint64_t *
         loop_homes; /* per loop and class: its header's parameters' registers */
     uint16_t *nop;  /* per instruction: its operands in ostk (sweep 5 -> 6) */
@@ -229,6 +238,8 @@ static void alloc_thread_arrays_init()
     R(vir::alloc_thread_arrays_instance.rloop, static_cast<size_t>(1) << 27, 4);
     R(vir::alloc_thread_arrays_instance.loop_fixed,
       2 * static_cast<size_t>(VIR_MAX_BLK), 8);
+    R(vir::alloc_thread_arrays_instance.loop_sole, VIR_MAX_BLK,
+      sizeof(LoopSoleOperand));
     R(vir::alloc_thread_arrays_instance.loop_homes,
       2 * static_cast<size_t>(VIR_MAX_BLK), 8);
     R(vir::alloc_thread_arrays_instance.wout, nv, 1);
@@ -775,6 +786,69 @@ static uint64_t alloc_constraint_registers(const vir::RegisterConstraint &x,
     return o;
 }
 
+/* v alone needs register r in the rounds of loop l, which make no call: it may stay there */
+static bool alloc_loop_leaves_register(const vir::Allocator *a, uint32_t l,
+                                       uint32_t v, uint32_t r)
+{
+    const LoopSoleOperand &sole = ax.loop_sole[l];
+
+    return v && sole.value == v && sole.reg == r && !sole.shared &&
+           !ax.lcall[l];
+}
+
+/* an instruction of loop l with the constraint x and the operands a->operands; `before`: what
+   the loop's instructions met so far need */
+static void alloc_loop_sole_note(vir::Allocator *a, uint32_t l,
+                                 const vir::RegisterConstraint &x,
+                                 const std::array<uint64_t, 2> &before)
+{
+    LoopSoleOperand &sole = ax.loop_sole[l];
+
+    for (uint32_t j = 0; j < x.operand_count; j++) {
+        const uint32_t r = x.operands[j];
+
+        if (r == vir::VirRegisterNone)
+            continue;
+        if (!sole.value && !sole.shared) {
+            sole = {.value = a->operands[j],
+                    .reg = static_cast<uint8_t>(r),
+                    .shared = (before[VIR_REGISTER_CLASS(r)] >>
+                                   VIR_REGISTER_NUMBER(r) &
+                               1) != 0};
+        } else if (sole.reg == r && sole.value != a->operands[j]) {
+            sole.shared = true;
+        }
+    }
+    const uint32_t c = VIR_REGISTER_CLASS(sole.reg);
+    if (sole.value &&
+        (x.result == sole.reg || ((x.clobbered[c] | x.edge_clobbered[c]) >>
+                                      VIR_REGISTER_NUMBER(sole.reg) &
+                                  1)))
+        sole.shared = true;
+}
+
+/* ... and what loop l, inside p, needs, before p's loop_fixed has it */
+static void alloc_loop_sole_join(vir::Allocator *a, uint32_t p, uint32_t l)
+{
+    const LoopSoleOperand &inner = ax.loop_sole[l];
+    LoopSoleOperand &outer = ax.loop_sole[p];
+    auto needs = [&](uint32_t loop, uint32_t r) {
+        return (ax.loop_fixed[2 * static_cast<size_t>(loop) +
+                              VIR_REGISTER_CLASS(r)] >>
+                    VIR_REGISTER_NUMBER(r) &
+                1) != 0;
+    };
+
+    if (outer.value) {
+        if (needs(l, outer.reg) && (inner.value != outer.value ||
+                                    inner.reg != outer.reg || inner.shared))
+            outer.shared = true;
+    } else if (inner.value) {
+        outer = inner;
+        outer.shared = inner.shared || needs(p, inner.reg);
+    }
+}
+
 /* v is what the back edge of a loop deeper than l passes to its header: its register is that
    parameter's, whatever l wants (a loop's last value that is returned: a copy on the way out is
    made once, one on the back edge each round) */
@@ -819,6 +893,7 @@ static bool alloc_liveness_sweep(vir::Allocator *a)
     memset(ax.lcall, 0, lp->count);
     memset(ax.loop_fixed, 0, static_cast<size_t>(lp->count) * 16);
     memset(ax.loop_homes, 0, static_cast<size_t>(lp->count) * 16);
+    memset(ax.loop_sole, 0, lp->count * sizeof(LoopSoleOperand));
     a->operation_fixed = {0, 0};
     a->stack_count = a->operand_stack_count = 0;
     a->pool_count = 0;
@@ -916,10 +991,15 @@ static bool alloc_liveness_sweep(vir::Allocator *a)
                         ax.vfl[ax.wd[j]] |=
                             vir::VirAllocFlagLiveAfterCall |
                             (callloop ? vir::VirAllocFlagLiveAfterLoopCall : 0);
-            } else if (li != VIR_BLOCK_NONE && !cold &&
-                       in->op != vir::Op::Ret && !fix_is_clear(&fx)) {
+            }
+            const bool fixed_in_loop =
+                li != VIR_BLOCK_NONE && !cold && !vir::op_is_call(in->op) &&
+                in->op != vir::Op::Ret && !fix_is_clear(&fx);
+            std::array<uint64_t, 2> fixed_before = {0, 0};
+            if (fixed_in_loop) {
                 uint64_t *fixed = &ax.loop_fixed[2 * static_cast<size_t>(li)];
 
+                fixed_before = {fixed[0], fixed[1]};
                 for (uint32_t c = 0; c < 2; c++)
                     fixed[c] |= alloc_constraint_registers(fx, c);
             }
@@ -930,6 +1010,8 @@ static bool alloc_liveness_sweep(vir::Allocator *a)
             n = vir::alloc_insn_operands(a, i);
             if (a->failed)
                 return false;
+            if (fixed_in_loop)
+                alloc_loop_sole_note(a, li, fx, fixed_before);
             /* sweep 6 takes them from here, in the opposite order of instructions */
             memcpy(&ax.ostk[a->operand_stack_count], a->operands,
                    static_cast<size_t>(n) * 4);
@@ -1077,6 +1159,7 @@ static bool alloc_liveness_sweep(vir::Allocator *a)
                     std::max(ax.maxp[2 * l + static_cast<uint32_t>(c)],
                              ax.maxp[2 * p + static_cast<uint32_t>(c)]);
             ax.lcall[p] |= ax.lcall[l];
+            alloc_loop_sole_join(a, p, l);
             for (size_t c = 0; c < 2; c++)
                 ax.loop_fixed[2 * static_cast<size_t>(p) + c] |=
                     ax.loop_fixed[2 * static_cast<size_t>(l) + c];
@@ -1351,7 +1434,9 @@ static inline bool alloc_hint_prefers_callee_saved(const vir::Allocator *a,
 
 /* the registers of class c that the instructions after v's definition, up to its last use
    or from the instruction being assigned when that is later (a reload), up to its last use
-   (at most a few, in its block, none past a call), need for operands that are not v or for results */
+   (at most a few, in its block, none past a call), need for operands that are not v or for results.
+   Where the last use makes its result in v's place, as `x += y` does on x86-64, also those behind
+   it: rax for a product's operand while the sum lives on */
 static uint64_t alloc_registers_fixed_ahead(vir::Allocator *a, uint32_t v,
                                             uint32_t c)
 {
@@ -1364,19 +1449,31 @@ static uint64_t alloc_registers_fixed_ahead(vir::Allocator *a, uint32_t v,
     /* (from a reload on, v's last use can be anywhere: the window alone bounds it) */
     uint32_t start = std::max(v, a->position),
              end = std::min(start + window, a->position_end);
+    const uint32_t most = end;
     if (start == v)
         end = std::min(ax.endp[v], end);
-    for (uint32_t j = start + 1; j < end && j < f->insn_count; j++) {
+    uint32_t held = v;
+    for (uint32_t j = start + 1; j < most && j < f->insn_count; j++) {
         const vir::Insn *in = &f->insns[j];
 
         if (vir::op_is_call(in->op) || in->op == vir::Op::Bparam)
             break;
         vir::RegisterConstraint x = vir::alloc_fixed_registers(a, j);
+        if (j >= end) {
+            if (start != v || j != ax.endp[held] || in->a != held ||
+                !(x.flags & vir::VirConstraintFlagTied) ||
+                x.result != vir::VirRegisterNone ||
+                vir::alloc_value_class(f, j) != c)
+                break;
+            held = j;
+            end = std::min(ax.endp[j], most);
+            continue;
+        }
         const std::array<uint32_t, 3> operand = {in->a, in->b, in->c};
         for (uint32_t k = 0; k < x.operand_count; k++)
             if (x.operands[k] != vir::VirRegisterNone &&
                 VIR_REGISTER_CLASS(x.operands[k]) == c &&
-                (k >= 3 || operand[k] != v))
+                (k >= 3 || operand[k] != held))
                 o |= 1ull << VIR_REGISTER_NUMBER(x.operands[k]);
         if (x.result != vir::VirRegisterNone &&
             VIR_REGISTER_CLASS(x.result) == c && j != v)
@@ -1398,8 +1495,15 @@ static uint64_t alloc_registers_fixed_around(const vir::Allocator *a,
         return 0;
     for (uint32_t k = ax.rhead[v]; k != VIR_ALLOC_NO_WEB && seen < most;
          k = ax.rnext[k], seen++)
-        if (ax.rloop[k] != VIR_BLOCK_NONE)
-            o |= ax.loop_fixed[2 * static_cast<size_t>(ax.rloop[k]) + c];
+        if (const uint32_t l = ax.rloop[k]; l != VIR_BLOCK_NONE) {
+            uint64_t needed = ax.loop_fixed[2 * static_cast<size_t>(l) + c];
+            const uint32_t own = ax.loop_sole[l].reg;
+
+            if (VIR_REGISTER_CLASS(own) == c &&
+                alloc_loop_leaves_register(a, l, v, own))
+                needed &= ~(1ull << VIR_REGISTER_NUMBER(own));
+            o |= needed;
+        }
     return o;
 }
 
@@ -2236,7 +2340,9 @@ static void alloc_landing_pad_enter(vir::Allocator *a, uint32_t b)
 /* at b, the header of loop l: a value that the loop reads and that is in a register each round
    needs for something else (a parameter of the function where it arrived) starts the loop in
    another one, so that it is moved once and not away and back each round; as long as the
-   header's parameters have registers of that kind too */
+   header's parameters have registers of that kind too.  A value that alone needs such a register
+   (x86's count of all the shifts of a loop, in rcx) starts the loop in it, and is not copied there
+   in front of each */
 static void alloc_loop_fixed_leave(vir::Allocator *a, uint32_t b, uint32_t l)
 {
     const vir::Function *f = a->function;
@@ -2260,6 +2366,7 @@ static void alloc_loop_fixed_leave(vir::Allocator *a, uint32_t b, uint32_t l)
             if (static_cast<uint32_t>(std::popcount(others)) <= parameters)
                 break;
             if (!v || ax.reg[v] != r || vir::alloc_value_is_constant(f, v) ||
+                alloc_loop_leaves_register(a, l, v, r) ||
                 !vir::alloc_loop_uses(a, v, a->loops->loops[l].depth, true))
                 continue;
             const int to = vir::alloc_register_choose(a, v, c, needed);
@@ -2269,6 +2376,18 @@ static void alloc_loop_fixed_leave(vir::Allocator *a, uint32_t b, uint32_t l)
             vir::alloc_register_set(a, v, static_cast<uint32_t>(to));
         }
     }
+    const LoopSoleOperand &sole = ax.loop_sole[l];
+    const uint32_t v = sole.value, c = VIR_REGISTER_CLASS(sole.reg);
+    if (!alloc_loop_leaves_register(a, l, v, sole.reg) || v >= k->first ||
+        vir::alloc_value_is_constant(f, v))
+        return;
+    const uint32_t from = ax.reg[v];
+    if (from >= 128 || from == sole.reg || ax.regval[from] != v ||
+        !(ax.fr[c] & a->registers->alloc[c] &
+          1ull << VIR_REGISTER_NUMBER(sole.reg)))
+        return;
+    vir::alloc_register_clear(a, from);
+    vir::alloc_register_set(a, v, sole.reg);
 }
 
 /* v is not read in loop l, or only where the loop's rounds do not all pass (a reload there

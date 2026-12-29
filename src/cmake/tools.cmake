@@ -59,6 +59,9 @@ else()
   endif()
 endif()
 vcc_objects(vtest_main SOURCES ${vtest_files})
+# (nearly all include it: parsed once, and the C library's headers in one order,
+# which their declarations go by, so that vbuild --share-headers can share)
+target_precompile_headers(vtest_main PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${SRC}/bin/vtest/suite.h>")
 target_include_directories(vtest_main PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 vcc_tool(vtest HOST_LIBS OBJECTS vtest_main virtest_files lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${LD_LIB} ld_files
   LINK_FLAGS ${vcc_ldflags} ${vtest_link})

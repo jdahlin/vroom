@@ -86,6 +86,12 @@ inline constexpr std::array opcode_rows{
                        vir::VirTypeMaskI16x8,
                    T, T, None, vir::detail::opcode_table_arithmetic_flags,
                    vir::VirEffectP | vir::VirEffectUf),
+    VIR_OPCODE_ROW(vir::Op::Addc, "addc", vir::VirFormStd, vir::VirTypeMaskI, T,
+                   T, I, 0, vir::VirEffectP),
+    VIR_OPCODE_ROW(vir::Op::Subb, "subb", vir::VirFormStd, vir::VirTypeMaskI, T,
+                   T, I, 0, vir::VirEffectP),
+    VIR_OPCODE_ROW(vir::Op::Carry, "carry", vir::VirFormStd,
+                   vir::VirTypeMaskI32, I, None, None, 0, vir::VirEffectP),
     VIR_OPCODE_ROW(vir::Op::Mul, "mul", vir::VirFormStd,
                    vir::VirTypeMaskI | vir::VirTypeMaskI16x8 |
                        vir::VirTypeMaskI32x4,

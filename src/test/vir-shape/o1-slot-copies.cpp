@@ -3,6 +3,7 @@
 // Why: Skia loads every vector through memcpy; the object stayed in the frame.
 // ROW: slot-copies
 // LEVEL: -O1
+// FLAGS: -fno-inline
 // STAGE: promote
 // COUNT: sum: memcpy: 0
 // COUNT: sum: store: 0

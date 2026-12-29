@@ -328,6 +328,9 @@ struct SymbolAttributes {
     bool overloadable = false;
     /* a call of it throws nothing (its type does not say so) */
     bool nothrow = false;
+    /* pure: a call of it reads memory at most, const: not even that; its result is all it is for */
+    bool pure = false;
+    bool const_ = false;
     /* no_sanitize("array-bounds") */
     bool unchecked_bounds = false;
     uint16_t requests = 0;
@@ -475,6 +478,8 @@ struct SymbolAttributes {
         naked = naked || other.naked;
         overloadable = overloadable || other.overloadable;
         nothrow = nothrow || other.nothrow;
+        pure = pure || other.pure;
+        const_ = const_ || other.const_;
         unchecked_bounds = unchecked_bounds || other.unchecked_bounds;
         no_debug.asked = no_debug.asked || other.no_debug.asked;
         advice.merge(other.advice);

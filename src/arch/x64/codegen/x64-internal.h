@@ -101,6 +101,7 @@ enum {
     X64OpNot,   /* r0 = op r1 */
     X64OpCmp,   /* flags: r1 ? r2 */
     X64OpCmpi,  /* flags: r1 ? imm */
+    X64OpBt,    /* flags: carry = r1's bit imm */
     X64OpTest,  /* flags: r1 & r1 */
     X64OpSetcc, /* r0 = cond ? 1 : 0 (32 bits; X64SetccZeroed) */
     X64OpJmp,   /* label */

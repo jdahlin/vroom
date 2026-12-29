@@ -801,6 +801,14 @@ void ast_builder_symbol_flags_add(cc::Unit *unit, uint32_t s, uint32_t flags)
     unit->syms[s].flags |= flags;
 }
 
+void ast_builder_symbol_purity(cc::Unit *unit, uint32_t s, bool is_const)
+{
+    uint8_t &pure = ast_builder_attributes(cc::context_of(unit), s)->pure;
+    pure = 1;
+    if (is_const)
+        pure = 2;
+}
+
 void ast_builder_symbol_preserve(cc::Unit *unit, uint32_t s,
                                  AstPreserve preserve)
 {
@@ -1404,12 +1412,6 @@ uint32_t ast_builder_end_catch_function(cc::Unit *unit)
 bool ast_builder_exceptions_enabled(cc::Unit *unit)
 {
     return unit->o->eh != 0 || unit->o->ms_eh != 0;
-}
-
-bool ast_builder_has_popcount(cc::Unit *unit, uint32_t s)
-{
-    return !PP_IS_X86_64(unit->o->target) ||
-           x86_feature_has(cc::x86_features_get(unit, s), X86_FEATURE_POPCNT);
 }
 
 bool ast_builder_has_byte_shuffle(cc::Unit *unit, uint32_t s)

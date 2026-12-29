@@ -29,9 +29,8 @@ class BuiltinCode
     using Binary = codegen::gen::Binary;
     using Compare = codegen::gen::Compare;
 
-    BuiltinCode(codegen::gen::FunctionBuilder &b, vir::Target target,
-                bool popcount)
-        : b(b), x86(target == vir::Target::X8664linux), popcount(popcount)
+    BuiltinCode(codegen::gen::FunctionBuilder &b, vir::Target target)
+        : b(b), x86(target == vir::Target::X8664linux)
     {
     }
 
@@ -65,7 +64,6 @@ class BuiltinCode
 
     codegen::gen::FunctionBuilder &b;
     bool x86;
-    bool popcount;
 };
 
 } // namespace cplusplus::sema2

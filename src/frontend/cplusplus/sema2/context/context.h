@@ -1366,6 +1366,10 @@ class Context : public Diagnostics
     bool has_trivial_abi = false;
     /* [ext:gnu_attributes]: alias("symbol") was written */
     bool has_alias = false;
+    /* [ext:gnu_attributes]: may_alias was written, of anything but a union
+       (no access of a union's member has a type's alias tag as it is): the
+       types do not keep it, so no access of the unit has one */
+    bool has_may_alias = false;
     /* [abi:non-trivial-parameters]: the classes passed or returned that
        were not complete yet: how each is passed is settled once it is, at
        the latest before the lowering asks */

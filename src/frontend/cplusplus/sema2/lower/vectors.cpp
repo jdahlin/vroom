@@ -1752,8 +1752,7 @@ Optional<VectorLowering::Value> VectorLowering::elementwise(Expression e,
         refuse(e, "lowering a floating-point elementwise builtin");
         return none_value;
     }
-    BuiltinCode code(b, lowering.back_end.target(),
-                     lowering.popcount_instruction);
+    BuiltinCode code(b, lowering.back_end.target());
     BuiltinOperand of{.value = x, .scalar = s};
     switch (e.vector_operator()) {
     case VectorOperator::Minimum:

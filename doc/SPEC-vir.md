@@ -332,7 +332,10 @@ the exposed set.
 6.8 **Overlaid slots.** Two slots whose `hint` ranges overlap may occupy the
 same bytes. The builder guarantees that no byte stored to one is read after a
 store to the other. They are still different objects for 6.3-6.5. A pass must
-not move an access to a slot across an access to a slot overlaid with it.
+not move an access to a slot across an access to a slot overlaid with it
+(`vir::alias::slots_overlaid`). The slots of an inlined copy have their places
+behind the caller's, the same ones in every copy of one round: no copy runs
+while another does.
 
 6.9 The address of a slot compares unequal to the address of a different slot
 only if neither is overlaid with the other; a pass must not fold a comparison
@@ -371,7 +374,7 @@ terminator.
 | `ret` | 0 `BYTE`, 1 `HALF`: the caller reads the low 1 or 2 bytes of the one value |
 
 The alias tag of `load` (operand `b`) and `store` (operand `c`; text form `tag N`)
-is the type-based alias class of the access (C11 6.5p7, set by the C front end
+is the type-based alias class of the access (C11 6.5p7, set by the front ends
 with `-fstrict-aliasing`, on at `-O1` as clang's default): 0 means unknown, the access
 may touch any object; two accesses with different nonzero tags never touch the same
 bytes (the program has no defined behaviour if they do), two with the same tag or
@@ -584,6 +587,9 @@ any vector type, I(V) the integer and F(V) the float vector of V's lane width.
 | 114 | `fmin` | `f32`, `f64`, `f32x4`, `f64x2` | T | T | - | P F | x86-64, WebAssembly with simd128: `a < b ? a : b`: `b` where the two are equal (0.0 and -0.0) or unordered.  The `float-extremes` pass makes it |
 | 115 | `fmax` | `f32`, `f64`, `f32x4`, `f64x2` | T | T | - | P F | x86-64, WebAssembly with simd128: `a > b ? a : b`, `b` likewise |
 | 110 | `vconst` | V, `i64x4`, `i64x8` | list | - | - | P | x86-64, WebAssembly with simd128: a constant vector, `vconst w0, w1, ...`: its 32-bit words, low first, 4, 8 or 16 of them in `extra` from `a`.  Loaded from read-only data; the `vector-constants` pass makes it |
+| 127 | `addc` | i32 i64 | v:T | v:T | v:i32 | P | x86-64: `a + b + c`, `c` 0 or 1, the carry of the word before.  `carry-chains` makes it, and the two below |
+| 128 | `subb` | i32 i64 | v:T | v:T | v:i32 | P | x86-64: `a - b - c`, `c` 0 or 1, the borrow of the word before |
+| 129 | `carry` | i32 | v:I | - | - | P | x86-64: 1 when the unsigned `add` or `addc` `a` carried, or the `sub` or `subb` `a` borrowed, else 0.  Right behind `a` (T6): the flags have it |
 | 116 | `umulwide` | multi | v:i64 | v:i64 | - | P | x86-64: the unsigned 128-bit product, `proj 0` its low half and `proj 1` its high one, right behind it.  `wide-products` makes it of a `mul` and a `umulhi` of the same two values |
 | 109 | `rotl` | i32 i64 | v:T | v:T | - | P | `a` rotated left by `b` modulo the width.  `rotate-form` makes it with a constant `b` in 1 .. width - 1, all the x86-64 lowering takes (arm64 has no lowering yet) |
 | 94 | `x86` | V | v | v | code | P | An x86 instruction on `a` and `b` (a unary one reads `a`): `c` names it (bits 0-11 the mnemonic, 12 from the builtin table, 13 an immediate, 14 unary, 16-23 the immediate). Pure: it reads no memory and no state |

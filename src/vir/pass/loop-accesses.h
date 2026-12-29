@@ -163,8 +163,12 @@ inline bool hoist_bytes_unwritten(const LoopAccesses *hoist, uint32_t root,
         uint32_t r = 0;
         int64_t o = 0, sw = hoist_access_bytes(f, in);
 
-        if (!vir::may_alias(tag, vir::access_tag(in)))
-            continue; /* (a store of another C type: SPEC 7.2) */
+        /* (a store of another type: SPEC 7.2; to the very bytes, a program that reads them as two
+           types: the store is what it asked for, as in LLVM) */
+        const bool known = sw && hoist_address(f, in->a, &r, &o);
+        if (!vir::may_alias(tag, vir::access_tag(in)) &&
+            (!known || r != root || o != off))
+            continue;
         if (alias::accesses_distinct(
                 hoist->pointers,
                 {.address = in->a, .bytes = static_cast<uint32_t>(sw)},
@@ -172,8 +176,7 @@ inline bool hoist_bytes_unwritten(const LoopAccesses *hoist, uint32_t root,
                  .bytes = static_cast<uint32_t>(w),
                  .offset = off}))
             continue;
-        if (!sw || !hoist_address(f, in->a, &r, &o) ||
-            !hoist_bytes_apart(f, root, off, w, r, o, sw))
+        if (!known || !hoist_bytes_apart(f, root, off, w, r, o, sw))
             return false;
     }
     return true;

@@ -430,7 +430,8 @@ struct Inlining {
         vir::unit_free(&unit);
     }
 
-    static const vir::Function *callee(void *context, uint32_t symbol)
+    static const vir::Function *callee(void *context, uint32_t symbol,
+                                       const vir::CallSite * /*site*/)
     {
         const vir::Unit &u = static_cast<Inlining *>(context)->unit;
 
