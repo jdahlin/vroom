@@ -146,12 +146,13 @@ void FunctionLowering::finish_rest(const Rest &rest)
     }
 }
 
-/* a panic that comes while rest is not done does it, before all that is
+/* a panic that comes while rest is not done does it, or the end of a coroutine
+   that waits for a part of it; before all that is
    scheduled: a scope that ends has values of others that are inside `scope` */
 size_t FunctionLowering::leave(const Rest &rest)
 {
     const size_t first = scheduled.size();
-    if (!unwinds || is_cleaning)
+    if ((!unwinds && !awaits_drops) || is_cleaning)
         return first;
     auto *kept = unit.pool.make<Rest>();
     *kept = rest;
@@ -167,6 +168,7 @@ void FunctionLowering::finish_unwinding()
         return;
     VCHECK(b.is_terminated());
     is_cleaning = true;
+    awaits_drops = false;
     /* (what is in a coroutine's memory so far is dropped here: that is free for
        nothing else) */
     slots.clear();

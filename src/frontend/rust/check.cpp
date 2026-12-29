@@ -468,10 +468,13 @@ bool Checker::check_implementer(const Impl &i, Type *self)
 {
     const bool is_own =
         self->is(Type::Kind::Adt) && !self->adt->module->in_core;
-    if (i.trait == program.drop_trait && !is_own) {
+    if ((i.trait == program.drop_trait ||
+         i.trait == program.async_drop_trait) &&
+        !is_own) {
         unit.error(i.self_type->at, "E0120",
-                   "the `Drop` trait may only be implemented for local "
-                   "structs, enums, and unions");
+                   "the `%.*s` trait may only be implemented for local "
+                   "structs, enums, and unions",
+                   unit.length_of(i.trait->name), unit.text_of(i.trait->name));
         return false;
     }
     if (i.trait == program.reborrow_trait && self->is(Type::Kind::Adt) &&
@@ -592,9 +595,14 @@ void Checker::require_coherent(Impl &i)
     check_overlaps(i, *self, is_allowed);
     if (!is_allowed)
         return;
+    const auto before = unit.failures();
     if ((i.is_negative && i.trait->marker == Marker::Always) ||
-        (!i.is_negative && i.trait == program.drop_trait))
+        (!i.is_negative && (i.trait == program.drop_trait ||
+                            i.trait == program.async_drop_trait)))
         check_unspecialized(i);
+    if (!i.is_negative && i.trait == program.async_drop_trait &&
+        unit.failures() == before && !program.has_destructor(self))
+        unit.error(i.at, nullptr, "`AsyncDrop` impl without `Drop` impl");
     if (!i.is_negative && i.trait == program.copy_trait &&
         self->is(Type::Kind::Adt) && (self->adt->derives & derive::Copy))
         unit.error(self->adt->derived_at(derive::Copy), "E0119",

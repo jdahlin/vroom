@@ -234,6 +234,48 @@ bool Program::is_dropped(Type *t)
     return needs_drop(types.erase(t));
 }
 
+bool Program::is_drop_in_place(const ClosureType &coroutine) const
+{
+    return async_drop && coroutine.in && !coroutine.outer &&
+           coroutine.in->function == async_drop;
+}
+
+bool Program::awaits_drops(const ClosureType &coroutine) const
+{
+    if (!async_drop || coroutine.coroutine != Coroutine::Async || !coroutine.in)
+        return false;
+    return is_drop_in_place(coroutine) ||
+           unit.has_feature(*coroutine.in->function->module->root(),
+                            "async_drop");
+}
+
+bool Program::awaits_drop(Type *t)
+{
+    if (!async_drop || !needs_drop(t))
+        return false;
+    if (t->awaits_drop)
+        return *t->awaits_drop;
+    t->awaits_drop = false;
+    bool found = t->is_coroutine() && t->closure->coroutine == Coroutine::Async;
+    if (t->is(Type::Kind::Tuple))
+        for (Type *element : t->arguments)
+            found = found || awaits_drop(element);
+    if (t->is(Type::Kind::Array))
+        found = t->length && awaits_drop(t->element);
+    if (t->is(Type::Kind::Closure) && !t->is_coroutine())
+        for (const Capture &c : t->closure->captures)
+            found = found || awaits_drop(c.type);
+    if (t->is(Type::Kind::Adt) && !is_lang(*t, "manually_drop")) {
+        found = satisfies(t, *async_drop_trait);
+        if (!t->adt->is_union)
+            for (const Variant &v : t->adt->variants)
+                for (uint32_t i = 0; i < v.fields.count && !found; i++)
+                    found = awaits_drop(field_type(t, v, i));
+    }
+    t->awaits_drop = found;
+    return found;
+}
+
 bool Program::needs_drop(Type *t)
 {
     if (t->needs_drop)

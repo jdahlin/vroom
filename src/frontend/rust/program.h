@@ -664,6 +664,13 @@ class Program
     bool has_destructor(Type *t);
     bool is_lang(const Type &t, const char *name) const;
     bool needs_drop(Type *t);
+    /* t, or a part of it that is not behind a pointer, implements AsyncDrop or
+       is a future of an async body: such a body waits for its destructor */
+    bool awaits_drop(Type *t);
+    /* the body of a coroutine waits for destructors: it is in a crate with the
+       feature, or async_drop_in_place()'s */
+    bool awaits_drops(const ClosureType &coroutine) const;
+    bool is_drop_in_place(const ClosureType &coroutine) const;
     /* ... of some parameters it may have */
     bool may_need_drop(Type *t, uint32_t level = 0);
     /* ... of those of the function that is checked: any, or an instance's */
@@ -671,6 +678,8 @@ class Program
     bool drops_endlessly(Type *t, uint32_t level = 0);
     /* whether that of every value does something, so far as the type tells */
     bool always_drops(Type *t);
+    /* async_drop_in_place(); null: the library has none */
+    Function *async_drop = nullptr;
     bool is_box(const Type &t) const
     {
         return box && t.adt == box;
@@ -725,11 +734,11 @@ class Program
           *pointee_trait = nullptr, *library_receiver_trait = nullptr,
           *receiver_trait = nullptr, *dereference_trait = nullptr,
           *dereference_mutable_trait = nullptr, *drop_trait = nullptr,
-          *destruct_trait = nullptr, *index_trait = nullptr,
-          *index_mutable_trait = nullptr, *future_trait = nullptr,
-          *into_future_trait = nullptr, *async_iterator_trait = nullptr,
-          *coroutine_trait = nullptr, *unpin_trait = nullptr,
-          *sync_trait = nullptr;
+          *async_drop_trait = nullptr, *destruct_trait = nullptr,
+          *index_trait = nullptr, *index_mutable_trait = nullptr,
+          *future_trait = nullptr, *into_future_trait = nullptr,
+          *async_iterator_trait = nullptr, *coroutine_trait = nullptr,
+          *unpin_trait = nullptr, *sync_trait = nullptr;
     /* AsyncFn, AsyncFnMut and AsyncFnOnce, by Use */
     std::array<Trait *, 3> async_calls{};
     /* the coroutine that a call which takes the async closure makes: it has

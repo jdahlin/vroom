@@ -746,7 +746,14 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
      known when its body is lowered: `Program::lay_out_coroutine()`.  Open:
      - It is often larger than rustc's: a variable that was moved from has its
        bytes still, and so has one whose address a call was given.
-     - `async_drop`, which is as if it were not there.
+     - `#![feature(async_drop)]`: an async body waits for the destructors of
+       what it drops, by rustc's rules (not in a `Box`, an assignment or an
+       unwinding), and a future can end in the middle of one.  The body of
+       `async_drop_in_place::<T>()` is made in the lowering (`drop_in_place`,
+       `lower-coroutines.cpp`).  rustc 1.97 crashes, drops an element twice or
+       leaks in some of the programs of `run/async-drop-unfinished.rs`.  Its
+       `async-drop-initial.rs` asks for the sizes of its futures, of which four
+       are 32 bytes smaller here.
      - An assignment that nothing reaches to a variable without `mut` is an
        error.
   6. What `#[cfg]` or `#[test]` leaves out is skipped token by token

@@ -1,0 +1,69 @@
+vtest-expect exit=0
+locals
+a3~b3 S2 a1~b1 
+early
+a3~b3 a1~b1 
+early
+a1~b1 
+temp
+a1~b1 a2~b2 S4 a3~b3 end 
+assign
+sync1 set sync4 a3~b3 a5~b5 a2~b2 
+nested
+asyncAB8 a4~b4 S5 Both9 a1~b1 S2 a3~b3 
+enums
+a7~b7 a1~b1 
+enums
+a7~b7 S2 a3~b3 
+enums
+a7~b7 
+boxes
+sync5 sync4 sync2 sync3 sync1 
+params
+in S3 a2~b2 a1~b1 
+calls
+~inner a2~b2 a1~b1 back 
+unpolled
+not run sync1 
+looped
+a10~b10 a0~b0 a1~b1 a12~b12 a2~b2 
+cond
+after a1~b1 
+cond
+sync1 after 
+block
+a1~b1 7 a4~b4 
+mdrop
+
+matching
+arm a1~b1 a2~b2 iflet a3~b3 
+asks
+a1~b1 
+moved2
+sync1 m a2~b2 S3 
+heap
+x sync1 
+slice
+sync2 sync3 
+object
+sync4 
+vector
+sync5 
+clos
+a1~b1 
+brk
+a1~b1 3 
+late
+a2~b2 a1~b1 
+arg
+sync1 a2~b2 
+refs
+r a2~b2 a1~b1 
+uninit
+u 
+gen2
+a1~b1 a2~b2 
+borrow
+w1 a5~b5 a2~b2 a1~b1 
+stmts
+a1~b1 a2~b2 a3~b3 then m a4~b4 

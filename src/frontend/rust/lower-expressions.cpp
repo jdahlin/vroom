@@ -794,12 +794,15 @@ Value FunctionLowering::evaluate_assign(Expression *e)
                                .address = address,
                                .place = place,
                                .from = spill(t, v)});
+    /* (rustc does not wait for this one) */
+    const bool awaited = std::exchange(awaits_drops, false);
     if (place) {
         drop_owned(*place);
     } else {
         refuse_drop(t, e->left->at);
         drop_at(t, aligned(t, address, packed_around(*e->left)));
     }
+    awaits_drops = awaited;
     scheduled.resize(rest);
     store(t, address, v);
     if (place)

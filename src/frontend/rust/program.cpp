@@ -218,6 +218,9 @@ Program::Program(Unit &crate_unit) : unit(crate_unit), types(crate_unit, *this)
     into_iterator_trait = core_trait("IntoIterator");
     from_trait = core_trait("From");
     future_trait = lang_trait("future_trait");
+    async_drop_trait = lang_trait("async_drop");
+    if (async_drop_trait)
+        async_drop = lang_function("async_drop_in_place");
     into_future_trait = core_trait("IntoFuture");
     async_iterator_trait = lang_trait("async_iterator");
     coroutine_trait = lang_trait("coroutine");

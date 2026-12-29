@@ -719,11 +719,19 @@ class FunctionLowering
     /* what a coroutine's body is called with */
     struct Resumption {
         Value frame, given, out;
-        Value how; /* not 0: it is dropped */
+        Value how; /* a How */
         /* what it writes to `out` */
         Type *type = nullptr;
     };
     Resumption resumption;
+    /* for what a coroutine is run: until it stops; to be dropped; to be dropped
+       by one that waits for that, which is told at `out`, a byte, that it is not
+       done yet */
+    enum class How : uint8_t { Runs, Drops, DropsAwaiting };
+    /* it waits for the destructors of what it drops from here on */
+    bool awaits_drops = false;
+    /* the code is on the way of How::DropsAwaiting */
+    bool is_ending = false;
     /* what it has made and still uses: when it is done with one it says so.
        Of a function that is no coroutine: the large ones */
     OwnedArray<Value> slots;
@@ -776,6 +784,13 @@ class FunctionLowering
     Value evaluate_await(Expression *e, Value into);
     Value evaluate_yield(Expression *e, Value into);
     void drop_coroutine(Type *t, Value address);
+    void run_dropped(Type *t, Value address, How how, Value out);
+    Value is_run_for(How how);
+    void drop_all();
+    Value wait_for(Type *polls, Value future);
+    void drop_awaiting(Type *t, Value address);
+    void drop_in_place();
+    void wait_for_drop(Type *future, Value at);
 
     /* ---- patterns (lower-patterns.cpp) ---- */
     /* binds p's variables to what is at address, of type t, or goes to no */

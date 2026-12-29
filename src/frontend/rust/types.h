@@ -297,6 +297,8 @@ struct Type {
     std::optional<Type *> tail;
     /* whether it, or a part of it, has a destructor (Program::needs_drop) */
     std::optional<bool> needs_drop;
+    /* ... that is waited for in an async body (Program::awaits_drop) */
+    std::optional<bool> awaits_drop;
     /* whether what is dropped with it is of ever larger types; false while
        that is found (Program::drops_endlessly) */
     std::optional<bool> drops_endlessly;

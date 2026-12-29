@@ -492,14 +492,19 @@ bool FunctionLowering::has_scheduled(size_t first) const
    the block's) */
 void FunctionLowering::drop_scheduled(size_t first, size_t last)
 {
-    uint32_t dropped = UINT32_MAX;
+    /* (a coroutine may end while it waits for one of them) */
+    OwnedArray<bool> was_gone;
+    for (size_t i = first; i < last; i++)
+        was_gone.push_back(scheduled[i].is_gone);
+    /* (UINT32_MAX is the scope of what is half dropped: leave()) */
+    uint64_t dropped = uint64_t{UINT32_MAX} + 1;
     bool is_left = first < last, is_in_order = true;
     for (size_t i = first + 1; i < last; i++)
         is_in_order =
             is_in_order && scheduled[i - 1].scope <= scheduled[i].scope;
     for (size_t i = last; is_in_order && i-- > first && !b.is_terminated();) {
         scheduled[i].is_gone = true;
-        if (scheduled[i].value)
+        if (scheduled[i].value && !was_gone[i - first])
             drop_owned(*scheduled[i].value);
     }
     is_left = is_left && !is_in_order;
@@ -514,22 +519,22 @@ void FunctionLowering::drop_scheduled(size_t first, size_t last)
             if (scheduled[i].scope != innermost)
                 continue;
             scheduled[i].is_gone = true;
-            if (scheduled[i].value)
+            if (scheduled[i].value && !was_gone[i - first])
                 drop_owned(*scheduled[i].value);
         }
         dropped = innermost;
     }
     for (size_t i = first; i < last; i++)
-        scheduled[i].is_gone = false;
+        scheduled[i].is_gone = was_gone[i - first];
 }
 
 void FunctionLowering::drop_leaving(size_t first, Leaves by, Label to)
 {
-    leaves_by = by;
-    leaves_to = to;
+    const Leaves outer = std::exchange(leaves_by, by);
+    const Label outer_to = std::exchange(leaves_to, to);
     drop_scheduled(first, scheduled.size());
-    leaves_by = Leaves::End;
-    leaves_to = {};
+    leaves_by = outer;
+    leaves_to = outer_to;
 }
 
 void FunctionLowering::drop_failed(size_t first, size_t last)
@@ -748,6 +753,10 @@ void FunctionLowering::drop_at(Type *t, Value address)
 {
     if (b.is_terminated() || !program.needs_drop(t))
         return;
+    if (awaits_drops && program.awaits_drop(t)) {
+        drop_awaiting(t, address);
+        return;
+    }
     if (t->is(Type::Kind::Object)) {
         Label none = b.label();
         const Value drop = table_part(Scalar::Ptr, address, 0);
@@ -1106,10 +1115,13 @@ void FunctionLowering::drop_box(Type *t, Value address, Owned *place)
     const Value pointer = box_pointer(t, address);
     const size_t rest =
         leave({.kind = Rest::Kind::Box, .type = t, .address = address});
+    /* (rustc waits for nothing that is in a box) */
+    const bool awaited = std::exchange(awaits_drops, false);
     if (place)
         drop_owned(*place->first);
     else
         drop_at(content, pointer);
+    awaits_drops = awaited;
     scheduled.resize(rest);
     free_box(t, address);
 }
