@@ -50,7 +50,7 @@ and no pre-IR: older notes and commit messages that name them describe the past.
 | Target | Objects | Linking by `v++` | Checked by |
 |---|---|---|---|
 | x86-64 Linux | yes | yes, against glibc and the system's C++ library | CI, and this review |
-| arm64 Linux | yes | yes, programs; no `-shared` yet | CI |
+| arm64 Linux | yes | yes, programs and shared libraries | CI |
 | arm64 macOS | yes | yes, programs, dylibs and bundles against the SDK | CI: C, C++ and Rust programs, and `v++` building itself |
 | x86-64 Windows, MSVC | yes (#2082, #2083 and #2084 are what is refused) | no (`vlink` takes link.exe's command line) | CI: v++ compiles its own sources and runs there |
 | arm64 Windows, MSVC (2026-12-29) | yes, C and C++ with exceptions ([PLAN-win-arm64.md](PLAN-win-arm64.md)) | no (`vlink`) | CI: `cxx/run` programs run on Windows on arm64 |

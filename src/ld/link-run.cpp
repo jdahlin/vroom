@@ -108,7 +108,7 @@ static int passes_run(ld::Context *ctx)
             ctx, "-pie without shared objects is supported for x86-64 only");
         return 1;
     }
-    /* arm64: a dynamic executable only when a shared object is linked (the kernel's links are scripts, -shared or static) */
+    /* arm64: a dynamic executable only when a shared object is linked (the kernel's links have scripts or are static) */
     if (ctx->inputs.x86) {
         ctx->dyn.dynexe =
             !ctx->options.shared && !ctx->options.relocatable &&
@@ -131,8 +131,8 @@ static int passes_run(ld::Context *ctx)
         if (ctx->script.commands.empty() && !ctx->script.has_phdrs)
             ctx->options.script = nullptr;
     }
-    ctx->dyn.shlib = ctx->inputs.x86 && ctx->options.shared &&
-                     !ctx->options.script && !ctx->options.relocatable;
+    ctx->dyn.shlib = ctx->options.shared && !ctx->options.script &&
+                     !ctx->options.relocatable;
     if (ctx->dyn.shlib)
         ctx->dyn.dynexe = true;
     ctx->dyn.deflayout = !ctx->options.script && !ctx->options.relocatable &&
@@ -310,7 +310,7 @@ static int passes_run(ld::Context *ctx)
             }
     }
     /* shared objects: a pair of slots per general-dynamic TLS target, the
-       dynamic linker's DTPMOD64 and DTPOFF64 */
+       dynamic linker's DTPMOD64 and DTPOFF64 (arm64: one TLSDESC for both) */
     if (ctx->output.got_section != LD_NONE && ctx->options.shared) {
         auto next_slot = [&] {
             return ctx->output.got_symbols.size() +
@@ -331,7 +331,7 @@ static int passes_run(ld::Context *ctx)
                                                           .global = g,
                                                           .module = false});
             dyn_count++;
-            if (ld::tls_pair_is_symbolic(ctx, g))
+            if (ctx->inputs.x86 && ld::tls_pair_is_symbolic(ctx, g))
                 dyn_count++;
         }
         for (uint32_t i = 0; i < ctx->inputs.objects.size(); i++) {

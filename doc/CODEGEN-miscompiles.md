@@ -2747,7 +2747,7 @@ Template:
   reference, which only this link may satisfy, was bound to a library's definition.
 - **Why nothing caught it**: `malloc` was exported, since libgcc_s leaves it undefined.  `vlink-dyn` had
   programs that use a library's symbols, none that replaces one, and nothing compared `.dynsym` with lld's.
-- **Fix and test**: the commit that adds this entry; `vlink-dyn/interposed_imported.x86_64.c`, the `dyn-export-*` cases of
+- **Fix and test**: the commit that adds this entry; `vlink-dyn/interposed_imported.c`, the `dyn-export-*` cases of
   `vtest vlink-opts` (lld's `.dynsym`) and the reduced program fail without the fix.  `vlink-dyn/interposed_malloc.c`
   passed before it.
 - **Class**: a new one: the linker leaves out a symbol that another module needs, and says nothing.

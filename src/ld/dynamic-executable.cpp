@@ -64,6 +64,8 @@ uint32_t dyn_reloc_type(ld::Context *ctx, ld::DynRelocKind kind)
             return RX8664Copy;
         case ld::DynRelocKind::Irelative:
             return 37; /* R_X86_64_IRELATIVE */
+        case ld::DynRelocKind::TlsDesc:
+            return 36; /* R_X86_64_TLSDESC */
         }
     }
     switch (kind) {
@@ -82,8 +84,11 @@ uint32_t dyn_reloc_type(ld::Context *ctx, ld::DynRelocKind kind)
     case ld::DynRelocKind::Irelative:
         return RAarch64Irelative;
     case ld::DynRelocKind::DtpMod:
+        return 1028; /* R_AARCH64_TLS_DTPMOD64 */
     case ld::DynRelocKind::DtpOff:
-        return 0; /* (the arm64 linker has no general-dynamic TLS in shared objects yet) */
+        return 1029; /* R_AARCH64_TLS_DTPREL64 */
+    case ld::DynRelocKind::TlsDesc:
+        return 1031; /* R_AARCH64_TLSDESC */
     }
     return 0;
 }

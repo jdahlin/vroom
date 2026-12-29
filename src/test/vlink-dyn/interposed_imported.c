@@ -13,8 +13,10 @@ int replaced(void) { return 2; }
 __attribute__((weak)) int replaced_weak(void) { return 2; }
 __attribute__((visibility("hidden"))) int kept_hidden(void) { return 2; }
 int counter = 10;
-/* smaller than the library's: the linker makes room for the larger */
-__attribute__((common)) int wide[1];
+/* a common symbol smaller than the library's: the linker makes room for the larger.  (Assembly: v++ makes
+   __attribute__((common)) an ordinary definition) */
+__asm__(".comm wide, 4, 4");
+extern int wide[1];
 
 int main(void)
 {

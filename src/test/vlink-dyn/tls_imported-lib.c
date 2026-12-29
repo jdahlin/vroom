@@ -1,4 +1,4 @@
-/* the shared object tls_imported.x86_64.c is linked against */
+/* the shared object tls_imported.c is linked against */
 __thread int imported = 5;
 __thread long imported_two = 7;
 
