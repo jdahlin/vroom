@@ -161,13 +161,16 @@ static void linked_input_print(const vroom::Plan &plan,
         word_add(text, storage.text_join({source, ".o"}));
         return;
     }
-    const auto &linked = std::get<vroom::LinkInput>(input);
-    if (linked.kind == vroom::LinkInputKind::File)
-        word_add(text, linked.text);
-    else if (linked.kind == vroom::LinkInputKind::Library)
-        word_add(text, storage.text_join({"-l", linked.text}));
+    /* (std::get can throw, and libc++'s way to is not linked everywhere) */
+    const auto *linked = std::get_if<vroom::LinkInput>(&input);
+    if (!linked)
+        return;
+    if (linked->kind == vroom::LinkInputKind::File)
+        word_add(text, linked->text);
+    else if (linked->kind == vroom::LinkInputKind::Library)
+        word_add(text, storage.text_join({"-l", linked->text}));
     else
-        word_add(text, state_option(linked.kind));
+        word_add(text, state_option(linked->kind));
 }
 
 void link_print(const vroom::Plan &plan, common::Buffer &text)
