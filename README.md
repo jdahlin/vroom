@@ -348,7 +348,7 @@ For sanitizer builds, use `cmake --build --preset vcc-asan` or `vcc-tsan`. The [
 
 ## Continuous integration
 
-Every pull request runs [`premerge`](.github/workflows/premerge.yml), one reusable workflow per target.  Every job is a required check on `main`, except the macOS ones, `msvc / judge` and the two for Windows on arm64 (`msvc / windows-arm64`, `msvc / judge-arm64`).
+Every pull request runs [`premerge`](.github/workflows/premerge.yml), one reusable workflow per target.  Every job is a required check on `main`, except the macOS ones, `msvc / judge` and the one for Windows on arm64 (`windows-arm64 / windows11-arm64`).
 
 | Workflow | Runner | What it checks |
 | --- | --- | --- |
@@ -357,7 +357,8 @@ Every pull request runs [`premerge`](.github/workflows/premerge.yml), one reusab
 | [macos](.github/workflows/macos.yml) | macOS | the arm64 macOS suites, natively, and vcc built by itself |
 | [musl](.github/workflows/musl.yml) | ubuntu-24.04 | a musl host |
 | [windows](.github/workflows/windows.yml) | windows-2025 | vcc built with MSVC, its tests |
-| [msvc](.github/workflows/msvc.yml) | windows-2025, windows-11-arm + Linux | the `x86_64-pc-windows-msvc` target: v++ compiled by itself, run on Windows; the `aarch64-pc-windows-msvc` target: C++ programs run on Windows on arm64 |
+| [msvc](.github/workflows/msvc.yml) | windows-2025 + Linux | the `x86_64-pc-windows-msvc` target: v++ compiled by itself, run on Windows |
+| [windows-arm64](.github/workflows/windows-arm64.yml) | windows-11-arm | the `aarch64-pc-windows-msvc` target: C++ programs compiled on Linux, linked and run on Windows on arm64 |
 | [nightly](.github/workflows/nightly.yml) | ubuntu-24.04 | `vtest asm-random` with new seeds |
 
 Jobs run in the image built by [ci-image](.github/workflows/ci-image.yml) from [.github/ci/Dockerfile](.github/ci/Dockerfile). Latest runs: [actions](https://github.com/jdahlin/vroom/actions).

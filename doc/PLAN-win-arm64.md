@@ -49,7 +49,9 @@ wine hello.exe        # a Wine built for arm64
 
 - In the tree: `vas-obj` (`winarm64-*`: objects identical to clang's), `asm-shape/arm64-windows-*`,
   `driver-windows-arm64-image` (an image that vlink makes).
-- In CI (`msvc.yml`, `windows-arm64`): programs of `cxx/run`, compiled on Linux, linked by link.exe and run on an arm64 Windows.
+- In CI (`windows-arm64.yml`): programs of `cxx/run`, compiled on Linux by `msvc.yml`'s `cross` job, linked by link.exe, run and
+  judged on an arm64 Windows by `vtest --msvc-run run`, with the x64 `vtest.exe` of `windows.yml` (Windows emulates it).  A vtest
+  built for arm64 Windows would run the suites there: the host build (`src/msvc-environment.cmake`, `port/`) knows x64 alone.
 - By hand under an arm64 Wine 12.0-rc3, at `-O0` to `-O3` (2026-12-29): functions of both compilers calling each other,
   in C and C++, linked by vlink and by lld-link; GCC's torture programs; the programs of `cxx/run` that include no header.
 

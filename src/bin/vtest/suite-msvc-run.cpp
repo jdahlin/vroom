@@ -57,6 +57,33 @@ constexpr std::array<JudgeCase, 7> judge_cases = {{
      .report = "0 pass, 0 failed"},
 }};
 
+struct VerdictCase {
+    const char *name;
+    port::ChildExit how;
+    int want;
+    const char *line;
+};
+
+constexpr std::array<VerdictCase, 4> verdict_cases = {{
+    {.name = "verdict-low-byte",
+     .how = {.code = 256 + 7, .signal = 0},
+     .want = 7,
+     .line = "PASS  p\n"},
+    {.name = "verdict-negative",
+     .how = {.code = -1, .signal = 0},
+     .want = 255,
+     .line = "PASS  p\n"},
+    {.name = "verdict-exit",
+     .how = {.code = 3, .signal = 0},
+     .want = 0,
+     .line = "FAIL  p exit 3 want 0\n"},
+    /* (an exception is no exit status, whatever its low byte) */
+    {.name = "verdict-crash",
+     .how = {.code = 0, .signal = 5},
+     .want = 0,
+     .line = "FAIL  p crashed (5) want 0\n"},
+}};
+
 struct MsvcContext {
     const char *root =
         nullptr; /* the checkout: nothing to set up, the judge reads it */
@@ -78,6 +105,14 @@ char *judge_msvc(void *, const Instance &instance)
         if (!strstr(report, c.report))
             return text_format("%s: the report lacks \"%s\":\n%s", name,
                                c.report, report);
+        return nullptr;
+    }
+    for (const VerdictCase &c : verdict_cases) {
+        if (strcmp(c.name, name))
+            continue;
+        char *line = msvc_run_verdict("p", c.how, c.want);
+        if (strcmp(line, c.line))
+            return text_format("%s: got %s", name, line);
         return nullptr;
     }
     if (!strcmp(name, "select-150") || !strcmp(name, "select-5")) {
@@ -128,6 +163,8 @@ int run_msvc(const Host &h, const Options &o)
     context.root = h.source_root;
     Collector collector;
     for (const JudgeCase &c : judge_cases)
+        collector.test(c.name);
+    for (const VerdictCase &c : verdict_cases)
         collector.test(c.name);
     collector.test("select-150");
     collector.test("select-5");
