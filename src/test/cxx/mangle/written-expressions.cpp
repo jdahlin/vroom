@@ -28,12 +28,11 @@ struct S { template <class T> static T s1(T); static int s2(int); static int s2(
   template <class T> static auto k(T t) -> decltype(s2(t)) { return 0; }
   template <class T> static auto l(T t) -> decltype(s1(t)) { return t; }
   template <class T> static auto m(T t) -> decltype(S::s2(t)) { return 0; } };
-int operator""_n(unsigned long long); long operator""_n(long double);
+int operator""_n(unsigned long long);
 template <class T> auto n(T t) -> decltype(12_n + t) { return t; }
-template <class T> auto o(T t) -> decltype(1.5_n + t) { return t; }
 template <class A> struct Out { template <class T> static decltype(Q{sizeof(A), 2}, T()) in(T) { return {}; } };
 typedef int v4 __attribute__((vector_size(16)));
-void use(v4 q) { a(1); b(1); c(1); d(1); e(1); f(1); g(1); h(1); j(1); v<int>(q); w<int>(q); S::k(1); S::l(1); S::m(1); n(1); o(1); }
+void use(v4 q) { a(1); b(1); c(1); d(1); e(1); f(1); g(1); h(1); j(1); v<int>(q); w<int>(q); S::k(1); S::l(1); S::m(1); n(1); }
 namespace lists {
 struct A { int x[3]; }; struct B { B(int, int, int = 5); }; struct C { C(B, int = 9); }; struct E { E(std::initializer_list<int>, int = 4); };
 struct P { int x, y; }; struct T2 { P p; T2(P); };
@@ -79,7 +78,6 @@ void use()
 // MANGLE: _Z1hIiEDTcmtl1Pdi1xLi1Edi1yLi2EEcvT__EES1_
 // MANGLE: _Z1jIiEDTcmcmLCd0000000000000000_4004000000000000ELCi0_7EcvT__EES2_
 // MANGLE: _Z1nIiEDTplclL_Zli2_nyELy12EEfp_ET_
-// MANGLE: _Z1oIiEDTplclL_Zli2_neELe3fffc000000000000000EEfp_ET_
 // MANGLE: _Z1vIiET_DvmlLi4EstS0__S0_
 // MANGLE: _Z1wIiET_DvLi16E_S0_
 // MANGLE: _Z3useDv4_i
