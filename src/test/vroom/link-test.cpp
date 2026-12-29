@@ -44,8 +44,7 @@ void check(bool holds, std::string_view what, std::string_view more = {})
     if (holds)
         return;
     fprintf(stderr, "link-test: failed: %.*s%s%.*s\n",
-            static_cast<int>(what.size()), what.data(), more.empty() ? "" : ": ",
-            static_cast<int>(more.size()), more.data());
+            static_cast<int>(what.size()), what.data(), more.empty() ? "" : ": ", static_cast<int>(more.size()), more.empty() ? "" : more.data());
     failures++;
 }
 
@@ -728,11 +727,15 @@ void in_parallel()
 /* the compiler's own headers, without "include" */
 std::string_view resource_directory()
 {
+#ifdef VCC_RESDIR
     std::string_view directory = VCC_RESDIR;
     static constexpr std::string_view last = "/include";
     if (directory.ends_with(last))
         directory.remove_suffix(last.size());
     return directory;
+#else /* (a host whose build has none: what is compared reads no such header) */
+    return "/vroom";
+#endif
 }
 
 void prepared_print(void * /*context*/, const vroom::Diagnostics &diagnostics)

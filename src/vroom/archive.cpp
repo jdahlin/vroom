@@ -18,6 +18,7 @@
 #include "common/hash-table.h"
 #include "object-symbols.h"
 #include "output-files.h"
+#include "path.h"
 
 namespace vroom
 {
@@ -133,13 +134,13 @@ static void path_parts(std::string_view path, List<std::string_view> &parts)
    Empty: only the process knows */
 static std::string_view thin_name(Archive &archive, std::string_view path)
 {
-    if (path.starts_with('/'))
+    if (path_is_whole(path))
         return path;
     const std::string_view directory = archive.job.place.directory;
     const std::string_view output = archive.job.output;
-    const bool is_known = directory.starts_with('/');
+    const bool is_known = path_is_whole(directory);
     List<std::string_view> from, to;
-    if (output.starts_with('/')) {
+    if (path_is_whole(output)) {
         if (!is_known)
             return {};
         path_parts(directory, to);

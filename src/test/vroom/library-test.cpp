@@ -479,6 +479,33 @@ void stubs_say_so()
           "there are no worker processes yet");
 }
 
+/* a command and its text go, and the toolchain that it found stays */
+void toolchain_outlives_its_request()
+{
+    std::array<char, 10> places = {'/', 'g', 'i', 'v', 'e',
+                                   'n', '-', 'o', 'n', 'e'};
+    const std::string_view given(places.data(), places.size());
+    vroom::Files files({.disk = false});
+    const vroom::Result<vroom::Toolchain> msvc = vroom::toolchain_find(
+        {.target = {.system = vroom::System::Windows,
+                    .abi = vroom::Abi::Microsoft},
+         .windows = {.visual_studios = {&given, &given + 1}}},
+        files);
+    const vroom::Result<vroom::Toolchain> gnu =
+        vroom::toolchain_find({.gcc_directory = given}, files);
+    places.fill('X');
+    vroom::Storage storage;
+    check(vroom::toolchain_missing(msvc.value,
+                                   vroom::ToolchainPart::VisualStudio, storage)
+              .contains("/given-one"),
+          "a Visual Studio that was named");
+    check(vroom::toolchain_missing(gnu.value,
+                                   vroom::ToolchainPart::Gcc,
+                                   storage)
+              .contains("/given-one"),
+          "a GCC that was named");
+}
+
 } // namespace
 
 int main()
@@ -487,6 +514,7 @@ int main()
     plan_refuses();
     prepared_commands_are_whole();
     toolchains_are_shared();
+    toolchain_outlives_its_request();
     misses_what_is_used();
     links_in_stages();
     codegen_defaults();

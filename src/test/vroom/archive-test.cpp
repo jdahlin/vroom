@@ -35,8 +35,7 @@ void check(bool holds, std::string_view what, std::string_view more = {})
         return;
     fprintf(stderr, "archive-test: failed: %.*s%s%.*s\n",
             static_cast<int>(what.size()), what.data(),
-            more.empty() ? "" : ": ", static_cast<int>(more.size()),
-            more.data());
+            more.empty() ? "" : ": ", static_cast<int>(more.size()), more.empty() ? "" : more.data());
     failures++;
 }
 
@@ -169,7 +168,7 @@ void thin_names()
             continue;
         }
         const char *path =
-            texts[1].starts_with('/')
+            one.output.starts_with("OUT")
                 ? texts[1].data()
                 : storage.text_join({texts[0], "/", texts[1]}).data();
         {

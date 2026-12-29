@@ -1,6 +1,8 @@
 /* link-words.cpp: LinkJob to a linker's command line (link-words.h). */
 #include "link-words.h"
 
+#include "path.h"
+
 #include <array>
 #include <inttypes.h>
 #include <stdio.h>
@@ -335,7 +337,7 @@ static void mach_file_add(Writer &writer, std::string_view path)
 {
     const std::string_view directory = writer.job.place.directory;
     const bool is_library = path.ends_with(".dylib") || path.ends_with(".tbd");
-    if (is_library && !path.starts_with('/') && !directory.empty())
+    if (is_library && !path_is_whole(path) && !directory.empty())
         writer.add({directory, "/", path});
     else
         file_add(writer, path);
@@ -367,8 +369,8 @@ static void mach_words(Writer &writer, const MachLinkOptions &mach)
          {options.library_directories, job.system_library_directories})
         for (const std::string_view directory : list)
             writer.add({"-L",
-                        directory.starts_with('/') ? "" : job.place.directory,
-                        directory.starts_with('/') ? "" : "/", directory});
+                        path_is_whole(directory) ? "" : job.place.directory,
+                        path_is_whole(directory) ? "" : "/", directory});
     for (uint32_t i = 0; i < job.inputs.size(); i++) {
         const auto *input = std::get_if<LinkInput>(&job.inputs[i]);
         if (!input)

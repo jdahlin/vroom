@@ -79,10 +79,38 @@ static void usual_headers_make(Toolchain &toolchain)
 
 /* ---- finding ---- */
 
-Result<Toolchain> toolchain_find(const ToolchainRequest &request, Files &files)
+static common::VspanRange<const std::string_view>
+texts_copy(common::VspanRange<const std::string_view> texts, Storage &storage)
+{
+    common::Owned<common::vector<std::string_view>> copies;
+    for (const std::string_view text : texts)
+        copies.push_back(storage.text_copy(text));
+    return storage.array_copy<std::string_view>(copies);
+}
+
+/* A toolchain outlives the command that it was found for, and may keep any
+   text of the request: a directory that was named, or what was wrong with it */
+static ToolchainRequest request_copy(const ToolchainRequest &request,
+                                     Storage &storage)
+{
+    ToolchainRequest copy = request;
+    for (std::string_view *text :
+         {&copy.sysroot, &copy.resource_directory, &copy.gcc_directory,
+          &copy.sdk_directory, &copy.windows.kits})
+        *text = storage.text_copy(*text);
+    for (auto *texts :
+         {&copy.windows.visual_studios, &copy.windows.program_files,
+          &copy.windows.include_directories, &copy.windows.library_directories})
+        *texts = texts_copy(*texts, storage);
+    return copy;
+}
+
+Result<Toolchain> toolchain_find(const ToolchainRequest &its_request,
+                                 Files &files)
 {
     Result<Toolchain> result;
     Toolchain &found = result.value;
+    const ToolchainRequest request = request_copy(its_request, found.storage);
     found.target = {.architecture = request.target.architecture,
                     .system = request.target.system,
                     .abi = request.target.abi,
