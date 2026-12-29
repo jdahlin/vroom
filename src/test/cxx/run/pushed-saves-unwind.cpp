@@ -1,3 +1,4 @@
+//% flags -fexceptions
 // An exception passes frames whose callee-saved registers are pushed: the caller's values, which are in
 // those registers, are back at the handler.  With one to six of them, a slot below them, and a call with
 // arguments on the stack.
