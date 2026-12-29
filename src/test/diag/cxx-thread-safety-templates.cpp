@@ -47,3 +47,12 @@ int q(A<int> &a) { return a.need(a.rs) + a.needp(a.ps); }
    (libc++'s std::lock) */
 template <class X> [[clang::no_thread_safety_analysis]] void unchecked(X &m) T(acquire_capability(m)) { m.slow(); m.slow(); }
 void twice(M &m) { unchecked(m); unchecked(m); m.unlock(); }
+
+/* [temp.pre]/8, note 4: a friend defined in a class template is templated;
+   its loop over a dependent range is for the instantiation (V8's Torque) */
+template <class X> struct Held {
+    M mu; int v T(guarded_by(mu)); X all[3];
+    friend int sum(Held &h) { int s = 0; for (auto &x : h.all) s += x; return s + h.v; }
+    friend int locked(Held &h) { SL l(h.mu); int s = h.v; for (auto &x : h.all) s += [&] { int n = 0; for (auto &y : h.all) n += y; return n; }() + x; return s; }
+};
+int friends(Held<int> &h) { return sum(h) + locked(h); }

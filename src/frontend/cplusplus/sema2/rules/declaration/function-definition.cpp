@@ -1093,7 +1093,10 @@ Analysed<Statement> FunctionDefinitionRules::function_body_statement(
             !checked)
             return checked.failure();
         f.define(context, *body, parameters, parameter_scope);
-        ThreadSafetyRules(context).body(f);
+        /* ([temp.pre]/8: a friend a class template defines is templated too,
+           in the scope of a namespace) */
+        if (!context.scope().is_templated())
+            ThreadSafetyRules(context).body(f);
         if (returns && f.constexpr_kind() != ConstexprKind::None &&
             !f.specialization())
             if (Checked checked =
