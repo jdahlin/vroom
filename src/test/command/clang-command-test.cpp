@@ -337,11 +337,22 @@ void not_implemented()
           Words{"-c", "a.c", "-flto", "-Qunused-arguments"},
           Words{"-c", "a.c", "-flto", "-Wno-unused-command-line-argument"},
           Words{"-c", "a.cc", "-fcommon"},
+          Words{"-c", "a.cc", "-finput-charset=utf-8", "-fno-strict-enums"},
+          Words{"-c", "a.cc", "-finput-charset=UTF-8", "-fstrict-enums"},
+          Words{"-c", "a.c", "-fexcess-precision=standard"},
+          Words{"-c", "a.c", "-fexcess-precision=fast"},
           Words{"-c", "a.c", "-fsanitize=address,null", "-fno-sanitize=all"},
           Words{"-c", "a.cc", "-fsanitize=array-bounds", "-fsanitize-trap"}})
         check(parse(quiet).status == vroom::Status::Ok &&
                   parse(quiet).diagnostics.all().empty(),
               "no warning when it was taken back, or none is wanted");
+    says({"-c", "a.cc", "-Xclang", "-verify"}, vroom::Severity::Warning,
+         "-verify is not implemented yet: no message is compared with those "
+         "expected");
+    refuses({"-c", "a.c", "-finput-charset=latin1"},
+            "invalid value 'latin1' in '-finput-charset=latin1'");
+    refuses({"-c", "a.c", "-fexcess-precision=none"},
+            "invalid value 'none' in '-fexcess-precision=none'");
     says({"-c", "a.c", "-fno-gcse"}, vroom::Severity::Warning,
          "optimization flag '-fno-gcse' is not supported");
     says({"-c", "a.c", "-falign-jumps=8"}, vroom::Severity::Warning,

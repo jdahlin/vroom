@@ -567,6 +567,8 @@ static constexpr OptionTable options(
         /* (gcc's knobs; clang takes the option and has none of them) */
         Row::equals_or_separate("param", gcc_parameter).two_dashes(),
         Row::flag("emit-llvm", not_implemented<Unimplemented::LlvmOutput>),
+        Row::equals_or_alone(
+            "verify", not_implemented<Unimplemented::ExpectedDiagnostics>),
 
         /* warnings */
         Row::joined_or_empty("W", warning, "[no-]GROUP",

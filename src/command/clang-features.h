@@ -52,6 +52,27 @@ static void address_field_padding(Reading &reading, const Argument &argument)
     reading.cxx.address_field_padding = level != 0;
 }
 
+/* sources are UTF-8, which clang has as the only one too */
+static void source_encoding(Reading &reading, const Argument &argument)
+{
+    constexpr std::string_view name = "utf-8";
+    bool is_known = argument.value.size() == name.size();
+    for (size_t i = 0; is_known && i < name.size(); i++) {
+        const char c = argument.value[i];
+        is_known = (c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c) == name[i];
+    }
+    if (!is_known)
+        reading.value_refuse(argument);
+}
+
+/* No type of these targets is computed in a wider one but _Float16, as the
+   standard has it; "fast" lets that be.  "16" would change it */
+static void excess_precision(Reading &reading, const Argument &argument)
+{
+    if (argument.value != "standard" && argument.value != "fast")
+        reading.value_refuse(argument);
+}
+
 /* OLD=NEW */
 static void shown_prefix(Reading &reading, const Argument &argument)
 {
@@ -391,6 +412,9 @@ static constexpr OptionTable features(
         Row::toggle("aligned-new", toggle<&R::cxx, &CxxOptions::aligned_new>),
         Row::toggle("operator-names",
                     toggle<&R::cxx, &CxxOptions::operator_names>),
+        Row::equals("input-charset", source_encoding),
+        /* (nothing is concluded from an enumeration's range) */
+        Row::toggle("strict-enums", nullptr),
         Row::flag("enable-matrix",
                   set<&R::cxx, &CxxOptions::matrix_types, true>),
         Row::toggle(
@@ -569,6 +593,7 @@ static constexpr OptionTable features(
                float_exceptions>("fp-exception-behavior", "HOW", "... so far"),
         one_of<&R::floating, &FloatOptions::contraction, contractions>(
             "fp-contract", "HOW", "Whether a * b + c is one operation"),
+        Row::equals("excess-precision", excess_precision),
         Row::equals("fp-model", float_model, "MODEL",
                     "All of these: precise, strict, fast or aggressive"),
 
