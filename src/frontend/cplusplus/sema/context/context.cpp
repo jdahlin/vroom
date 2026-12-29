@@ -3403,12 +3403,38 @@ bool Context::is_bound_variable(Declaration entity)
     return bound_variable(entity).has_value();
 }
 
+/* the name of the first named data member of the anonymous union `c`, one of
+   an anonymous struct or union in it in its place */
+static Optional<Name> first_member_name(Class c)
+{
+    for (Declaration d : c.members()) {
+        auto member = d.as_data_member();
+        if (!member)
+            continue;
+        if (!(member->name() == Name(0)))
+            return member->name();
+        if (auto inner = member->anonymous_class())
+            if (auto name = first_member_name(*inner))
+                return name;
+    }
+    return none_value;
+}
+
+/* [impl.clang]: an anonymous union variable has its first named member's
+   name */
 Name Context::symbol_name(Declaration entity)
 {
-    if (auto variable = entity.as_variable())
-        if (auto binding = variable->held_binding())
-            return Declaration(*binding).name();
-    return entity.name();
+    auto variable = entity.as_variable();
+    if (!variable)
+        return entity.name();
+    if (auto binding = variable->held_binding())
+        return Declaration(*binding).name();
+    if (!(entity.name() == Name(0)))
+        return entity.name();
+    auto union_ = variable->type().as_class();
+    if (!union_ || !union_->anonymous_object())
+        return entity.name();
+    return first_member_name(*union_).value_or(Name(0));
 }
 
 /* [abi:mangle.name]: whether a block's entities have one name in a symbol:

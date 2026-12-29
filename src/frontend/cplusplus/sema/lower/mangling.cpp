@@ -1692,23 +1692,6 @@ bool Mangler::is_std(Declaration entity) const
     return region && region->is_std();
 }
 
-/* the name of the first named data member of the anonymous union `c`, one of
-   an anonymous struct or union in it in its place */
-static Optional<Name> first_member_name(Class c)
-{
-    for (Declaration d : c.members()) {
-        auto member = d.as_data_member();
-        if (!member)
-            continue;
-        if (!(member->name() == Name(0)))
-            return member->name();
-        if (auto inner = member->anonymous_class())
-            if (auto name = first_member_name(*inner))
-                return name;
-    }
-    return none_value;
-}
-
 /*
  * [abi:mangle.name]:
  *
@@ -2078,20 +2061,13 @@ void Mangler::unqualified_name_without_tags(Declaration entity)
     bool plain = !(entity.as_variable() && entity.name() == Name(0));
     if (internal && plain && !entity.scope().in_unnamed_namespace())
         writer.write(itanium::Terminal::LInternalLinkage);
-    /* [impl.clang]: an anonymous union variable has its first named member's
-       name */
-    if (auto variable = entity.as_variable();
-        variable && entity.name() == Name(0)) {
-        auto union_ = variable->type().as_class();
-        Optional<Name> first;
-        if (union_ && union_->anonymous_object())
-            first = first_member_name(*union_);
-        if (first) {
-            source_name(*first);
+    /* (... none, when it has none: such a union has no use) */
+    bool unnamed = Context::symbol_name(entity) == Name(0);
+    if (auto variable = entity.as_variable(); variable && unnamed)
+        if (auto union_ = variable->type().as_class();
+            union_ && union_->anonymous_object())
             return;
-        }
-    }
-    if (entity.name() == Name(0)) {
+    if (unnamed) {
         context.not_yet(entity.where(), "abi:mangling-unnamed",
                         "an unnamed class or enumeration in a mangled name");
         return;
