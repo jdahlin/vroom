@@ -865,28 +865,55 @@ void FunctionLowering::drop_partly(Value address, Owned &place)
    run's first element */
 void FunctionLowering::drop_array(Type *t, Value address, Owned &place)
 {
-    OwnedArray<uint32_t> order;
+    struct Run {
+        uint32_t from = 0, end = 0;
+    };
+    /* (longer ones are a loop) */
+    constexpr uint32_t most_alone = 64;
+    OwnedArray<Run> order;
     for (auto end = static_cast<uint32_t>(t->length); end;) {
-        uint32_t from = end - 1;
-        while (from && !find_part(place, Owned::Kind::Field, 0, from) &&
-               !find_part(place, Owned::Kind::Field, 0, from - 1))
-            from--;
-        for (uint32_t i = from; i < end; i++)
-            order.push_back(i);
+        /* the last part before end, and behind it what is beside none */
+        uint32_t behind = 0;
+        for (const Owned *part = place.first; part; part = part->next)
+            if (part->index < end)
+                behind = std::max(behind, part->index + 1);
+        uint32_t from = std::min(behind, end - 1);
+        if (end - from > most_alone) {
+            order.push_back({.from = from, .end = end});
+        } else {
+            for (uint32_t i = from; i < end; i++)
+                order.push_back({.from = i, .end = i + 1});
+        }
         end = from;
     }
     const size_t rest = scheduled.size();
-    for (size_t i = order.size(); i-- > 0;)
+    for (size_t i = order.size(); i-- > 0;) {
+        const Run run = order[i];
+        if (run.end - run.from > 1) {
+            const Value counter = make_slot(8, 8);
+            store_scalar(Scalar::U64, counter, size_constant(run.from));
+            leave({.kind = Rest::Kind::Elements,
+                   .type = t->element,
+                   .address = address,
+                   .counter = counter,
+                   .end = size_constant(run.end)});
+            continue;
+        }
         leave({.kind = Rest::Kind::Part,
                .type = t,
                .address = address,
                .part = t->element,
-               .index = order[i],
+               .index = run.from,
                .place = &place});
-    for (const uint32_t i : order) {
+    }
+    for (const Run &run : order) {
         if (scheduled.size() > rest)
             scheduled.pop_back();
-        drop_part(t, t->element, address, &place, 0, i);
+        if (run.end - run.from > 1)
+            drop_elements(t->element, address, size_constant(run.from),
+                          size_constant(run.end));
+        else
+            drop_part(t, t->element, address, &place, 0, run.from);
     }
 }
 
