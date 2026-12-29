@@ -128,6 +128,7 @@ Variant *Checker::variant_of_path(const Path &path, Namespace n, Type *&type)
 {
     const PathSegment &last = path.last();
     uint32_t segments = path.segments.count;
+    Type *of = nullptr;
     if (!path.of) {
         Resolved r = unit.resolve(path, segments, n, true);
         Variant *v = nullptr;
@@ -135,6 +136,15 @@ Variant *Checker::variant_of_path(const Path &path, Namespace n, Type *&type)
             v = r.found->variant;
         else if (r.found && r.next == segments)
             v = r.found->struct_variant;
+        /* (not a type alias of a block that has the struct's name) */
+        const bool is_constructor = !v && r.found && r.next == segments &&
+                                    n == Namespace::Value &&
+                                    r.found->constructor;
+        if (is_constructor)
+            of = types.adt(r.found->constructor,
+                           program.arguments_of(last,
+                                                r.found->constructor->generics,
+                                                environment));
         if (v) {
             /* (None::<T>: the enum's arguments) */
             type = types.adt(v->adt, program.arguments_of(
@@ -144,13 +154,13 @@ Variant *Checker::variant_of_path(const Path &path, Namespace n, Type *&type)
     }
     if (segments < 2 && !path.of) {
         /* (a type's) */
-    } else if (Type *of = program.type_of_path(path, path.segments.count - 1,
-                                               environment)) {
-        of = TypeTable::known(of);
-        if (of->is(Type::Kind::Adt) && of->adt->is_enum)
-            for (Variant &v : of->adt->variants)
+    } else if (Type *owner = program.type_of_path(path, path.segments.count - 1,
+                                                  environment)) {
+        owner = TypeTable::known(owner);
+        if (owner->is(Type::Kind::Adt) && owner->adt->is_enum)
+            for (Variant &v : owner->adt->variants)
                 if (v.name == last.name) {
-                    type = given_arguments(of, last);
+                    type = given_arguments(owner, last);
                     if (!path.is_made)
                         unit.require_stable(*environment.module, path.at, v.at,
                                             *v.adt->module);
@@ -163,7 +173,8 @@ Variant *Checker::variant_of_path(const Path &path, Namespace n, Type *&type)
                     return &v;
                 }
     }
-    Type *of = program.type_of_path(path, path.segments.count, environment);
+    if (!of)
+        of = program.type_of_path(path, path.segments.count, environment);
     if (!of || !TypeTable::known(of)->is(Type::Kind::Adt))
         return nullptr;
     type = TypeTable::known(of);

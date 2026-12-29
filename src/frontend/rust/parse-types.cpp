@@ -494,13 +494,16 @@ TypeSyntax *Parser::allowed_impl(TypeSyntax *t)
     Generic made{
         .name = unit.intern(kept.items), .at = t->at, .is_implicit = true};
     t = named_type(made.name, t->at);
-    OwnedArray<Predicate> predicates;
-    for (const Predicate &p : f.generics.predicates)
-        predicates.push_back(p);
+    OwnedArray<Predicate> own, predicates;
     open_impls++;
-    bounds_of(t, made.bounds, made.may_be_unsized, predicates);
+    bounds_of(t, made.bounds, made.may_be_unsized, own);
     open_impls--;
     made.outlives = bound_lifetimes;
+    /* (those of an `impl B` in its bounds are there by now) */
+    for (const Predicate &p : f.generics.predicates)
+        predicates.push_back(p);
+    for (const Predicate &p : own)
+        predicates.push_back(p);
     f.generics.predicates = unit.pool.list(predicates);
     OwnedArray<Generic> all;
     for (const Generic &g : f.generics)
@@ -708,6 +711,9 @@ void Parser::generic_arguments(PathSegment &s)
                      "associated const equality is incomplete");
             bindings.push_back(binding);
         } else if (at_associated(TokenKind::Colon)) {
+            /* (<I as A<T>>::Item: what is written so far is A's) */
+            s.lifetimes = unit.pool.list(named);
+            s.arguments = unit.pool.list(arguments);
             associated_bounds(s);
         } else if (at(TokenKind::Lifetime)) {
             named.push_back(lifetime());

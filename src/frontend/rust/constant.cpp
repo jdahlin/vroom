@@ -389,7 +389,8 @@ Evaluation Program::evaluate(const Expression &e, Type *type,
     case Expression::Kind::Character:
         bits = e.value;
         done = Evaluation::Done;
-        if (e.offset)
+        /* (without a module it is of a body, which is checked) */
+        if (e.offset && in.module)
             bits = offset_of(*e.offset, in);
         if (type->is(Type::Kind::Integer) && e.may_overflow)
             bits = integer_wrapped(bits, *type);

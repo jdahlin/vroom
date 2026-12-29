@@ -97,6 +97,17 @@ uint32_t RegionTable::region_of(Type *parameter)
                             known.push_back(
                                 {.longer = made, .shorter = static_region});
                 }
+    /* (impl A<B: 'static>) */
+    const Type *self = nullptr;
+    if (from)
+        self = TypeTable::known(from.self());
+    if (self && self->is(Type::Kind::Opaque) && self->bounds_in)
+        for (const Predicate &p : self->opaque_syntax().implied)
+            for (const Lifetime &one : p.outlives)
+                if (unit.is_named(one.name, "static") &&
+                    types.resolve(program.convert(*p.type, *self->bounds_in),
+                                  false) == parameter)
+                    known.push_back({.longer = made, .shorter = static_region});
     return made;
 }
 

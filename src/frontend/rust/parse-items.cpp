@@ -3610,15 +3610,14 @@ void Parser::module(Visibility visible, const Attributes &given)
     m->in_core = scope->in_core;
     m->edition = scope->edition;
     if (take(TokenKind::Semicolon)) {
-        bool in_block = false;
-        for (const Module *around = scope; around; around = around->parent)
-            in_block = in_block || around->is_block;
-        if (in_block)
-            unit.unsupported(m->at, "a module's file inside a block");
-        if (in_block)
+        if (scope->is_block && given.path.empty()) {
+            unit.error(m->at, nullptr,
+                       "cannot declare a file module inside a block unless it "
+                       "has a path attribute");
             unit.add(m);
-        else
-            file_module(m, given);
+            return;
+        }
+        file_module(m, given);
         return;
     }
     depth++;
@@ -3719,7 +3718,9 @@ static bool is_of_self(const Unit &unit, const TypeSyntax &t)
     const TypeSyntax *at = &t;
     while (at->kind == TypeSyntax::Kind::Path && at->path->of)
         at = at->path->of;
-    return at->kind == TypeSyntax::Kind::Path && at->path->segments.count > 1 &&
+    /* Self::A, <Self as B>::A */
+    return at->kind == TypeSyntax::Kind::Path &&
+           (at != &t || at->path->segments.count > 1) &&
            unit.is_named(at->path->segments[0].name, "Self");
 }
 

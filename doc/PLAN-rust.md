@@ -464,8 +464,11 @@ and leaves another that has a destructor.
 Found by a review of the first version, not fixed yet:
 
 - E0080 for a `panic!` does not give the panic's message.
-- A constant cannot be evaluated if it converts between a float and a 128-bit
-  integer or calls a function of the C library that does more than copy or round.
+- A constant cannot be evaluated if it calls a function of the C library that does
+  more than copy, convert or round.
+- Valid programs of stable Rust that are refused: a `ref` pattern's constant that would
+  have to be a static (`let N(ref x) = N(7); x`), and an impl whose header asks for
+  itself (`impl A<<B as C<Self>>::D> for E`, `traits/issue-90662-projection-caching.rs`).
 - Constants that rustc refuses, most of them through `unsafe`, are accepted: an
   access outside one local that hits another, a use of memory whose block or
   function has ended, memory never written (it reads as 0: the interpreter knows that a byte was not written, but not whether it is one of the value or of its padding, which a small

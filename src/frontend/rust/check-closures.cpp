@@ -290,6 +290,13 @@ Type *Checker::check_closure(Expression *e, Type *expected)
     result = wanted.result;
     if (c.coroutine == Coroutine::Async)
         result = expected_output(expected);
+    /* (what an async function gives, which its body may ask for: it is one
+       before that is checked) */
+    if (c.coroutine == Coroutine::Async && !outer_closure && checked &&
+        expected && checked->function->body &&
+        checked->function->body->tail == e &&
+        TypeTable::known(expected)->is(Type::Kind::Unknown))
+        static_cast<void>(types.unify(expected, made));
     if (e->annotation) {
         result = written_type(*e->annotation);
         /* (what the bound says of it may be open: fold's (0, a)) */

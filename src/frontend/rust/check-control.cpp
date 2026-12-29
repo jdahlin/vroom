@@ -200,14 +200,15 @@ void Checker::check_statement(Statement &s)
     }
     const bool diverges =
         TypeTable::known(s.value->type)->is(Type::Kind::Never);
-    if (diverges && fits_any(*s.pattern)) {
+    if (diverges && !s.annotation) {
+        /* what else is said of the variable, and of `let (a, b) = return;`
+           the pattern */
+        t = types.unknown();
+        adjust(s.value, Adjustment::Diverges, t);
+    } else if (diverges && fits_any(*s.pattern)) {
         /* `let _: _ = return;`: nothing else says of what type */
         if (TypeTable::known(t)->is(Type::Kind::Unknown))
             static_cast<void>(types.unify(t, types.never));
-    } else if (diverges && !s.annotation) {
-        /* `let (a, b) = return;`: the pattern says */
-        t = types.unknown();
-        adjust(s.value, Adjustment::Diverges, t);
     }
     if (s.otherwise) {
         bool before = ended;

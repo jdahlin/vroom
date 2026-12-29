@@ -577,6 +577,10 @@ const MacroRules *MacroSearch::imported_by(const Import &i, Name name,
         found = exported(of, name);
     else
         found = in_module(of, name);
+    /* (use env as get;) */
+    if (!found && !i.all && i.path->segments.count == 1 && !i.path->is_global &&
+        !i.in->in_core && unit.core)
+        found = in_module(unit.core, name);
     if (found && marks)
         i.is_used = true;
     return found;

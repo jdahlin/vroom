@@ -898,8 +898,16 @@ void Checker::coerce_cast(Expression *value, Type *to)
         return;
     types.undo(mark);
     adjust(value, Adjustment::None, nullptr);
-    /* (&[T; n] as *const _) */
     const Type *from = TypeTable::known(value->type);
+    /* (`Some as usize`: the function's address) */
+    if (value->is_constructor && from->is(Type::Kind::Closure) &&
+        (to->is(Type::Kind::Integer) || to->is(Type::Kind::Pointer))) {
+        const ClosureType &c = *from->closure;
+        static_cast<void>(
+            coerce(value, types.function(c.parameters, c.result, {})));
+        return;
+    }
+    /* (&[T; n] as *const _) */
     if (from->is(Type::Kind::Reference) && to->is(Type::Kind::Pointer)) {
         const Type *array = TypeTable::known(from->element);
         /* (a number's type is not decided by what it is cast to) */
@@ -1148,7 +1156,13 @@ Type *Checker::check_tuple(Expression *e, Type *expected)
             demand(e->items[i], expected->arguments[i]);
             elements.push_back(expected->arguments[i]);
         } else {
-            elements.push_back(check(e->items[i], nullptr));
+            /* (`(return, 1)`: what else is said of it) */
+            Type *element = check(e->items[i], nullptr);
+            if (TypeTable::known(element)->is(Type::Kind::Never)) {
+                element = types.unknown();
+                adjust(e->items[i], Adjustment::Diverges, element);
+            }
+            elements.push_back(element);
         }
     }
     return types.tuple(unit.pool.list(elements));
@@ -1184,6 +1198,9 @@ Type *Checker::check_array(Expression *e, Type *expected)
     for (Expression *item : e->items)
         join(j, item, element);
     if (e->items.empty() && !element)
+        j.type = types.unknown();
+    /* (`[return]`: what else is said of it) */
+    if (!element && !j.type)
         j.type = types.unknown();
     if (wanted && !element && !types.unify(wanted, joined(j)))
         mismatch(e->at, wanted, j.type);

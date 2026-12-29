@@ -481,7 +481,11 @@ Type *Checker::check_associated(Expression *e, Type *expected)
         return constant.type;
     }
     private_method = nullptr;
-    if (!of->is(Type::Kind::Unknown)) {
+    if (of->is(Type::Kind::Unknown)) {
+        /* (<_>::default(): a trait's, by its name) */
+        if (Type *found = find_of_trait(of, last, SelfMode::Any))
+            return found;
+    } else {
         passed_over = false;
         Type *found = find_associated(written, last, SelfMode::Any);
         if (!found && passed_over) {
@@ -1097,6 +1101,13 @@ Type *Checker::find_method(Expression *e, Type *receiver)
         if (Type *found =
                 find_of_trait(types.reference(t, true), s, SelfMode::Value))
             return found;
+        /* (a *mut T as the *const T that a trait's function takes) */
+        if (t->is(Type::Kind::Pointer) && t->is_mutable) {
+            e->borrows = e->borrows_mutable = false;
+            if (Type *found = find_associated(types.pointer(t->element, false),
+                                              s, SelfMode::Value))
+                return found;
+        }
         if (is_reference) {
             t = t->element;
             e->peeled++;
@@ -1266,7 +1277,9 @@ Type *Checker::check_method_call(Expression *e, Type *expected)
                         *found->function->module);
     if (found->function->trait && found->function->trait == program.drop_trait)
         unit.error(e->at, "E0040", "explicit use of destructor method");
-    if (found->function->is_unsafe)
+    if (found->function->is_unsafe &&
+        (!found->function->was_safe ||
+         environment.module->root()->edition >= 2024))
         require_unsafe(e->at, "call to unsafe method");
     require_features(e->at, *found->function);
     SignatureTypes signature = program.signature_of(found);
