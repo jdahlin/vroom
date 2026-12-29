@@ -22,6 +22,8 @@ struct InlineHost {
        with musttail calls of its own (LLVM inlines both: the copy leaves no
        frame to tail call from) */
     bool (*always)(void *context, uint32_t symbol);
+    /* f's own */
+    uint32_t symbol;
     /* a caller stops growing at this many instructions */
     uint32_t caller_max;
     /* ... and those it is to inline whatever its size */

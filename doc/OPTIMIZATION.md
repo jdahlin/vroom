@@ -115,7 +115,10 @@ Most passes start here ("The passes" below).  Besides them:
   same for C.  A callee too large as the front end built it is weighed again
   once it is optimized (`vir::inline_optimized_cost`), as LLVM does: 45
   instructions, 65 for an `inline` one, a call costing 5 and its arguments,
-  without the call and the arguments the copy saves.
+  without the call and the arguments the copy saves.  A function that calls
+  itself takes copies with 1024 bytes of objects together at most, for its
+  frame is there once a level (LLVM's `recursive-inline-max-stacksize`).
+  Functions that call each other are copied once, the call back staying a call.
 
 ### The passes
 

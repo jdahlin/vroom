@@ -420,6 +420,7 @@ static bool virbuild_calls_inline(CodegenContext *e, uint32_t s, uint32_t *made)
         vir::InlineHost host = {.context = e,
                                 .callee = virbuild_inline_callee,
                                 .always = virbuild_inline_always,
+                                .symbol = s,
                                 .caller_max = INLINE_CALLER_MAX,
                                 .caller_always_max = INLINE_CALLER_ALWAYS_MAX,
                                 .rounds = INLINE_ROUNDS};

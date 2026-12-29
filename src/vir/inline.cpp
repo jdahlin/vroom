@@ -24,6 +24,7 @@
 #include "common/scoped-cleanup.h"
 #include "common/span.h"
 #include <array>
+#include <optional>
 #include <stdlib.h>
 
 namespace vir
@@ -585,12 +586,29 @@ bool calls_symbol(const vir::Function *g, uint32_t symbol)
     return false;
 }
 
-/* g's instructions with those of the callees it would inline in turn (a copy of g in a caller
-   brings them all, as LLVM's bottom-up sizes), `budget` calls deep and wide at most.
-   Past `most` it is not counted on: the caller has no room for it */
-uint32_t expanded_size(const vir::Function *g, const vir::InlineHost &host,
-                       uint32_t depth, uint32_t most, uint32_t *budget)
+/* the functions being expanded, each inlined into the one before it */
+struct Expansion {
+    const vir::Function *callee;
+    const Expansion *into;
+
+    bool holds(const vir::Function *g) const
+    {
+        for (const Expansion *e = this; e; e = e->into)
+            if (e->callee == g)
+                return true;
+        return false;
+    }
+};
+
+/* the instructions of the callee expanded with those of the callees it would inline in turn (a copy of
+   it in a caller brings them all, as LLVM's bottom-up sizes), `budget` calls deep and wide at most.
+   Past `most` it is not counted on: the caller has no room for it.  A call back to a function being
+   expanded stays a call; *is_cyclic: one is of the first */
+uint32_t expanded_size(const Expansion &expansion, const vir::InlineHost &host,
+                       uint32_t depth, uint32_t most, uint32_t *budget,
+                       bool *is_cyclic)
 {
+    const vir::Function *g = expansion.callee;
     uint32_t size = g->insn_count;
 
     if (!depth)
@@ -604,10 +622,19 @@ uint32_t expanded_size(const vir::Function *g, const vir::InlineHost &host,
             continue;
         const vir::Function *h = host.callee(host.context, g->insns[in.a].a);
 
-        if (!h || h == g)
+        if (!h)
             continue;
+        if (expansion.holds(h)) {
+            const Expansion *first = &expansion;
+            while (first->into)
+                first = first->into;
+            *is_cyclic = *is_cyclic || first->callee == h;
+            continue;
+        }
         --*budget;
-        size += expanded_size(h, host, depth - 1, most - size, budget);
+        const Expansion next = {.callee = h, .into = &expansion};
+        size += expanded_size(next, host, depth - 1, most - size, budget,
+                              is_cyclic);
     }
     return size;
 }
@@ -635,31 +662,109 @@ class ExpandedSizes
     }
     bool fits(const vir::Function *g, uint32_t room)
     {
-        constexpr uint32_t depth = 32, calls = 4096;
-        Entry &e = entries[(std::bit_cast<uintptr_t>(g) >> 4) % entries.size()];
-        /* (a size above its `room` was not counted to the end) */
-        if (e.callee != g || (e.size > e.room && room > e.room)) {
-            uint32_t budget = calls;
-            e = {.callee = g,
-                 .size = expanded_size(g, host, depth, room, &budget),
-                 .room = room};
-        }
-        return e.size <= room;
+        return entry(g, room).size <= room;
+    }
+    /* g is called again by what is inlined into it */
+    bool is_cyclic(const vir::Function *g, uint32_t room)
+    {
+        return entry(g, room).is_cyclic;
     }
 
   private:
     struct Entry {
         const vir::Function *callee = nullptr;
         uint32_t size = 0, room = 0;
+        bool is_cyclic = false;
     };
     static constexpr size_t entry_count = 256;
+
+    const Entry &entry(const vir::Function *g, uint32_t room)
+    {
+        constexpr uint32_t depth = 32, calls = 4096;
+        Entry &e = entries[(std::bit_cast<uintptr_t>(g) >> 4) % entries.size()];
+        /* (a size above its `room` was not counted to the end) */
+        if (e.callee != g || (e.size > e.room && room > e.room)) {
+            uint32_t budget = calls;
+            bool is_cyclic = false;
+            const Expansion expansion = {.callee = g, .into = nullptr};
+            const uint32_t size = expanded_size(expansion, host, depth, room,
+                                                &budget, &is_cyclic);
+            e = {.callee = g,
+                 .size = size,
+                 .room = room,
+                 .is_cyclic = is_cyclic};
+        }
+        return e;
+    }
 
     const vir::InlineHost &host;
     std::array<Entry, entry_count> entries{};
 };
 
+/* What inlining adds to the frame of a function that calls itself, which each level of the recursion
+   pays for: a dispatcher with the locals of all it dispatches to runs out of stack (clang's
+   StmtVisitor over a deep expression).  LLVM's limit (recursive-inline-max-stacksize), here for all
+   the copies together: slots whose addresses leave the function share no storage */
+class RecursiveFrame
+{
+  public:
+    explicit RecursiveFrame(const vir::InlineHost &of) : host(of)
+    {
+    }
+    void round_begin()
+    {
+        recursive.reset();
+    }
+    bool fits(const vir::Function *f, const vir::Function *g)
+    {
+        uint64_t size = objects_size(g);
+        return !size || taken + size <= most || !is_recursive(f);
+    }
+    void add(const vir::Function *g)
+    {
+        taken += objects_size(g);
+    }
+
+  private:
+    static constexpr uint64_t most = 1024;
+    /* a slot of up to this size is taken for a value that promotion finds */
+    static constexpr uint64_t value_size = 16;
+
+    static uint64_t objects_size(const vir::Function *g)
+    {
+        uint64_t size = 0;
+        for (uint32_t k = 0; k < g->slot_count; k++)
+            if (g->slot[k].size > value_size)
+                size += g->slot[k].size;
+        return size;
+    }
+    /* f calls itself, or does when a function it calls is inlined */
+    bool is_recursive(const vir::Function *f)
+    {
+        if (recursive)
+            return *recursive;
+        recursive = calls_symbol(f, host.symbol);
+        for (uint32_t i = f->constant_count; i < f->insn_count && !*recursive;
+             i++) {
+            const vir::Insn &in = f->insns[i];
+            if (!vir::op_is_call(in.op) ||
+                f->insns[in.a].op != vir::Op::Symaddr)
+                continue;
+            const vir::Function *g =
+                host.callee(host.context, f->insns[in.a].a);
+            recursive = g && calls_symbol(g, host.symbol);
+        }
+        return *recursive;
+    }
+
+    const vir::InlineHost &host;
+    uint64_t taken = 0;
+    std::optional<bool> recursive;
+};
+
 uint32_t sites_find(vir::Function *f, const vir::InlineHost &host,
-                    ExpandedSizes &sizes, Site *sites, uint32_t max, bool first)
+                    ExpandedSizes &sizes, RecursiveFrame &frame, Site *sites,
+                    uint32_t max, bool first)
 {
     CallResults projections(f);
     /* (the instructions the function has once canon has dropped the dead
@@ -692,13 +797,19 @@ uint32_t sites_find(vir::Function *f, const vir::InlineHost &host,
             uint32_t most = host.caller_max;
             if (host.always && host.always(host.context, f->insns[in.a].a))
                 most = host.caller_always_max;
+            else if (!frame.fits(f, g))
+                continue;
             if ((size > most || !sizes.fits(g, most - size)) &&
                 (size > SMALL_CALLER_FACTOR * host.caller_max ||
                  !is_small_leaf(g)))
                 continue;
             /* (a recursive callee is copied into f once: the calls its copy
-               holds stay calls, as LLVM's inliner leaves them) */
-            if (!first && calls_symbol(g, f->insns[in.a].a))
+               holds stay calls, as LLVM's inliner leaves them; so are two
+               functions that call each other, a class's destructor and that
+               of what it owns) */
+            if (!first && (calls_symbol(g, f->insns[in.a].a) ||
+                           (most == host.caller_max && size <= most &&
+                            sizes.is_cyclic(g, most - size))))
                 continue;
             Shape shape = shape_of(g);
             if (!shape.usable || (shape.resumes && in.op == vir::Op::Invoke) ||
@@ -724,6 +835,7 @@ uint32_t sites_find(vir::Function *f, const vir::InlineHost &host,
                 personality = g->personality;
             }
             size += g->insn_count;
+            frame.add(g);
             sites[count++] = site;
         }
     return count;
@@ -875,7 +987,7 @@ void outer_pads_split(vir::Function *f, const vir::InlineHost &host)
 
 /* one round: the calls it inlined */
 uint32_t round_run(vir::Function *f, const vir::InlineHost &host,
-                   ExpandedSizes &sizes, bool first)
+                   ExpandedSizes &sizes, RecursiveFrame &frame, bool first)
 {
     constexpr uint32_t SITE_MAX = 512;
     auto *sites = static_cast<Site *>(malloc(SITE_MAX * sizeof(Site)));
@@ -883,7 +995,7 @@ uint32_t round_run(vir::Function *f, const vir::InlineHost &host,
         common::out_of_memory();
     called_variables_resolve(f);
     outer_pads_split(f, host);
-    uint32_t count = sites_find(f, host, sizes, sites, SITE_MAX, first);
+    uint32_t count = sites_find(f, host, sizes, frame, sites, SITE_MAX, first);
     if (!count) {
         free(sites);
         return 0;
@@ -1105,8 +1217,10 @@ uint32_t inline_calls(vir::Function *f, const vir::InlineHost &host)
 {
     uint32_t made = 0;
     ExpandedSizes sizes(host);
+    RecursiveFrame frame(host);
     for (uint32_t r = 0; r < host.rounds && !vir::is_failed(); r++) {
-        uint32_t n = round_run(f, host, sizes, r == 0);
+        frame.round_begin();
+        uint32_t n = round_run(f, host, sizes, frame, r == 0);
         if (!n)
             break;
         made += n;
