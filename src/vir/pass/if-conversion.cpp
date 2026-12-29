@@ -21,6 +21,8 @@
  * arguments are one value (or itself) is that value, to a fixed point; the parameter and its
  * arguments go (one whose arguments are all itself, in an unreachable cycle, stays).
  *
+ * A choice between x and -x by a bit is no select but the bit xor'ed into x's sign.
+ *
  * A choice stays a branch when the next round's condition loads from where it leads (the larger
  * child of a heap, half of a sorted array): a select makes each load wait for the one before, a
  * predicted branch does not (LLVM's X86CmovConversion; Shootout/heapsort).
@@ -29,6 +31,8 @@
  * (vir::parameters_trivial_remove, pass/trivial-parameters.cpp).
  */
 #include <array>
+#include <bit>
+#include <utility>
 #include "../vir-internal.h"
 #include "vir/alias.h"
 #include "vir/edit.h"
@@ -376,6 +380,8 @@ struct Pass {
 
     /* the conversion at b, if it qualifies */
     bool convert(uint32_t b);
+    /* ... of a choice between x and -x by a bit */
+    bool sign_convert(uint32_t b);
 };
 
 /* the values that a condition is computed from, in the order they are found */
@@ -437,6 +443,148 @@ bool Pass::loads_from_choice(uint32_t cond, uint32_t p) const
     return false;
 }
 
+/* cond is not zero when a bit of *masked, which has no other, is set (or when it is clear) */
+bool is_bit_test(const vir::Function *f, uint32_t cond, uint32_t *masked,
+                 uint32_t *bit, bool *when_clear)
+{
+    int64_t k = 0;
+    const vir::Insn *in = &f->insns[cond];
+
+    *when_clear = false;
+    *masked = cond;
+    if (in->op == vir::Op::Icmp && in->flags < 2 &&
+        alias::integer_constant(f, in->b, &k) && !k) {
+        *when_clear = !in->flags;
+        *masked = in->a;
+        in = &f->insns[in->a];
+    }
+    if (in->op != vir::Op::And || !alias::integer_constant(f, in->b, &k))
+        return false;
+    auto mask = static_cast<uint64_t>(k);
+    if (in->type == vir::Type::I32)
+        mask = static_cast<uint32_t>(k);
+    *bit = static_cast<uint32_t>(std::countr_zero(mask));
+    return std::has_single_bit(mask);
+}
+
+/* bit ? -x : x is x with the bit xor'ed into its sign (Perlin noise's gradients).  Only x86-64,
+   where a select of floats is a branch; the bits there never leave the vector registers but for
+   the move of the one (arch/x64/vir/operators.cpp). */
+bool Pass::sign_convert(uint32_t b)
+{
+    const uint32_t t = terminator(f, b);
+    const uint32_t t_arm = f->insns[t].b, f_arm = f->insns[t].c;
+    uint32_t cond = resolve(f->insns[t].a), masked = 0, bit = 0;
+    bool when_clear = false;
+
+    if (f->target != vir::Target::X8664linux || rebuilt[t_arm] ||
+        rebuilt[f_arm] || !is_bit_test(f, cond, &masked, &bit, &when_clear))
+        return false;
+    masked = resolve(masked);
+    for (const uint32_t arm : {t_arm, f_arm}) {
+        const vir::Block &k = blocks[arm];
+        const uint32_t end = terminator(f, arm);
+
+        if (arm == b || !end || f->insns[end].op != vir::Op::Br ||
+            k.predecessor_count != 1 || k.parameter_count ||
+            (k.flags & (vir::VirBlockFlagLpad | vir::VirBlockFlagAddr)))
+            return false;
+    }
+    const uint32_t t_br = terminator(f, t_arm), f_br = terminator(f, f_arm);
+    const uint32_t join = f->insns[t_br].a;
+    const uint32_t count = blocks[join].parameter_count;
+    std::array<uint32_t, SELECTS_MAX> arguments;
+    uint32_t at = NONE;
+
+    if (join != f->insns[f_br].a || join == b || !count ||
+        count > arguments.size())
+        return false;
+    for (uint32_t i = 0; i < count; i++) {
+        arguments[i] = resolve(br_argument(f, t_br, i));
+        if (arguments[i] == resolve(br_argument(f, f_br, i)))
+            continue;
+        if (at != NONE)
+            return false;
+        at = i;
+    }
+    if (at == NONE)
+        return false;
+    uint32_t minus = arguments[at], x = resolve(br_argument(f, f_br, at));
+    uint32_t minus_arm = t_arm, x_arm = f_arm;
+    if (f->insns[x].op == vir::Op::Fneg && resolve(f->insns[x].a) == minus) {
+        std::swap(minus, x);
+        std::swap(minus_arm, x_arm);
+        when_clear = !when_clear;
+    }
+    const vir::Type type = f->insns[x].type;
+    uint32_t begin = 0, end = 0, x_begin = 0, x_end = 0;
+    block_body(f, minus_arm, &begin, &end);
+    block_body(f, x_arm, &x_begin, &x_end);
+    if (f->insns[minus].op != vir::Op::Fneg ||
+        resolve(f->insns[minus].a) != x || end - begin != 1 || begin != minus ||
+        x_begin != x_end || (type != vir::Type::F64 && type != vir::Type::F32))
+        return false;
+
+    vir::Type integer = vir::Type::I64;
+    uint32_t sign = 63;
+    if (type == vir::Type::F32) {
+        integer = vir::Type::I32;
+        sign = 31;
+    }
+    const vir::Type from = f->insns[masked].type;
+    if (bit > sign || (when_clear && bit > 30))
+        return false;
+    const auto constant = [&](vir::Type ty, uint32_t k) {
+        return ed->insert({.op = vir::Op::Iconst, .type = ty, .b = k}, t);
+    };
+
+    block_body(f, b, &begin, &end);
+    ed->block_restart(b);
+    rebuilt[b] = rebuilt[t_arm] = rebuilt[f_arm] = 1;
+    inner |= blocks[b].predecessor_count == 1 && !blocks[b].parameter_count;
+    for (uint32_t q = blocks[b].first; q < end; q++)
+        if (resolve(q) == q)
+            ed->copy(q);
+    ed->debug_values_none(t_arm, true);
+    ed->debug_values_none(f_arm, true);
+    uint32_t bits = masked;
+    if (!bit) /* (the shift leaves no other) */
+        bits = resolve(f->insns[masked].a);
+    if (when_clear)
+        bits = ed->insert({.op = vir::Op::Xor,
+                           .type = from,
+                           .a = bits,
+                           .b = constant(from, uint32_t{1} << bit)},
+                          t);
+    if (from == vir::Type::I32 && integer == vir::Type::I64)
+        bits = ed->insert({.op = vir::Op::Ext,
+                           .type = integer,
+                           .flags = 2, /* (from 32 bits) */
+                           .a = bits},
+                          t);
+    else if (from != integer)
+        bits =
+            ed->insert({.op = vir::Op::Trunc, .type = integer, .a = bits}, t);
+    if (bit != sign)
+        bits = ed->insert({.op = vir::Op::Shl,
+                           .type = integer,
+                           .a = bits,
+                           .b = constant(integer, sign - bit)},
+                          t);
+    const uint32_t whole =
+        ed->insert({.op = vir::Op::Bitcast, .type = integer, .a = x}, t);
+    const uint32_t flipped = ed->insert(
+        {.op = vir::Op::Xor, .type = integer, .a = whole, .b = bits}, t);
+    arguments[at] =
+        ed->insert({.op = vir::Op::Bitcast, .type = type, .a = flipped}, t);
+    ed->insert({.op = vir::Op::Br,
+                .type = vir::Type::Void,
+                .a = join,
+                .c = vir::extra_add(f, arguments.data(), count)},
+               t);
+    return true;
+}
+
 bool Pass::convert(uint32_t b)
 {
     uint32_t t = terminator(f, b);
@@ -447,6 +595,8 @@ bool Pass::convert(uint32_t b)
              cond = resolve(f->insns[t].a);
     if (t_value == f_value)
         return false;
+    if (sign_convert(b))
+        return true;
     uint32_t nt = 0, nf = 0, j = 0;
     arm_values_reuse(t_value, b);
     arm_values_reuse(f_value, b);
