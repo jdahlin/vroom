@@ -1141,6 +1141,9 @@ struct Variant {
     bool is_open = false;
     /* a syntax error among its fields: some are not known */
     bool is_unfinished = false;
+    /* the closures made for it whose address is asked for, one of each type:
+       ClosureType::next_pointed */
+    Type *pointed = nullptr;
 };
 
 namespace derive

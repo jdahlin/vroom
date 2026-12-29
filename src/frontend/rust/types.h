@@ -202,8 +202,9 @@ struct ClosureType {
        itself (check_moves) */
     Use use = Use::Read;
     Use most = Use::Move;
-    bool is_most = false; /* a bound says which of them it is */
-    Type *next = nullptr; /* Expression::closure_types */
+    bool is_most = false;         /* a bound says which of them it is */
+    Type *next = nullptr;         /* Expression::closure_types */
+    Type *next_pointed = nullptr; /* Variant::pointed */
 };
 
 /* what a generic's body knows of its T, of Self in a trait, or of a type of

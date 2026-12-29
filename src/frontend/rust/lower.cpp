@@ -615,8 +615,25 @@ Symbol CrateLowering::closure_symbol(Type *closure)
     return closure->symbol;
 }
 
+/* a constructor's address is one, wherever it is named (`Some as usize`) */
+Type *CrateLowering::pointed_constructor(Type *closure)
+{
+    Variant *of = closure->closure->expression->left->variant;
+    if (!of)
+        return closure;
+    const Type *made = program.types.erase(closure->closure->result);
+    for (Type *one = of->pointed; one; one = one->closure->next_pointed)
+        if (program.types.erase(one->closure->result) == made)
+            return one;
+    closure->closure->next_pointed = of->pointed;
+    of->pointed = closure;
+    return closure;
+}
+
 Symbol CrateLowering::pointed_closure_symbol(Type *closure)
 {
+    if (closure->closure->expression->is_constructor)
+        closure = pointed_constructor(closure);
     const Symbol own = closure_symbol(closure);
     if (!program.is_tracked_closure(*closure))
         return own;

@@ -62,6 +62,7 @@ class CrateLowering
     Symbol closure_symbol(Type *closure);
     /* ... for a pointer to a function, whose call tells nothing */
     Symbol pointed_closure_symbol(Type *closure);
+    Type *pointed_constructor(Type *closure);
     /* the symbol of an instance, which is made if it is not yet */
     Symbol function_symbol(Type *definition);
     /* ... that a call by its name calls: with where that is, if the function
