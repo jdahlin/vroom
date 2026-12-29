@@ -28,6 +28,8 @@ const auto REFERENCES = std::to_array<Reference>({
      .counts = {166432, 18717, 5124, 20289, 7698, 6133, 957, 0, 1441}},
     {.name = "runtime-object",
      .counts = {7578, 1047, 285, 761, 294, 474, 39, 0, 100}},
+    {.name = "block-instrumentation-phase",
+     .counts = {85581, 14574, 2064, 5990, 1927, 3827, 424, 1, 343}},
 });
 
 } // namespace vtest_suite::code_size

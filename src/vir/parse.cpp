@@ -2711,6 +2711,14 @@ static void parse_function(vir::ParseState *p)
                                vir::parse_token_current(p), "early")) {
                     p->position++;
                     sfl |= vir::VirSlotFlagEarly;
+                } else if (vir::parse_token_is_identifier(
+                               vir::parse_token_current(p), "buffer")) {
+                    p->position++;
+                    sfl |= vir::VirSlotFlagBuffer;
+                } else if (vir::parse_token_is_identifier(
+                               vir::parse_token_current(p), "array")) {
+                    p->position++;
+                    sfl |= vir::VirSlotFlagArray;
                 } else {
                     break;
                 }

@@ -226,5 +226,8 @@ void virbuild_undecl(CodegenContext *e, const CodegenLvalue *l, uint64_t size);
    per hand-out. */
 void virbuild_slot(CodegenContext *e, int64_t off, uint64_t size,
                    uint32_t align, int kind);
+/* the object of type t at off: what the stack protector asks of it */
+void virbuild_slot_holds(CodegenContext *e, int64_t off,
+                         cc::AstQualifiedType t);
 void virbuild_finish(CodegenContext *e, uint32_t s);
 } // namespace codegen

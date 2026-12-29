@@ -61,10 +61,14 @@ set(cplusplus_interface_SRC frontend/cplusplus/cplusplus.cppm frontend/cplusplus
   frontend/cplusplus/sema2/rules/statement/rules_statement.cppm frontend/cplusplus/sema2/lower/lower.cppm
   frontend/cplusplus/sema2/sema2.cppm)
 set(interface_SRC ${rust_interface_SRC} ${cplusplus_interface_SRC} ${cc_interface_SRC} ${codegen_interface_SRC} ${driver_interface_SRC} ${diag_interface_SRC} ${pp_interface_SRC} ${obj_interface_SRC} ${as_interface_SRC} ${ld_interface_SRC} ${vir_interface_SRC})
-vcc_glob(vir_pass vir/pass/*.cpp)
+vcc_glob(vir_pass vir/pass/*.cpp vir/pass/slot-promotion/*.cpp vir/pass/slp/*.cpp)
 set(vir_SRC vir/opcode-table.cpp vir/vir.cpp vir/print.cpp vir/parse.cpp vir/verify.cpp
-  vir/slot-colouring.cpp vir/coroutine.cpp vir/facts.cpp vir/layout.cpp vir/loops.cpp vir/block-frequency.cpp vir/compact.cpp vir/dead-values.cpp vir/alias.cpp vir/edit.cpp vir/inline.cpp vir/known-bits.cpp vir/byte-shuffle.cpp vir/interpret.cpp vir/pass-list.cpp ${vir_pass})
-set(VIRA_SRC vir/dying-reloads.cpp vir/register-allocation.cpp vir/register-allocation-check.cpp vir/debug-locations.cpp
+  vir/slot-colouring.cpp vir/stack-protector.cpp vir/coroutine.cpp vir/facts.cpp vir/layout.cpp vir/loops.cpp vir/block-frequency.cpp vir/compact.cpp vir/dead-values.cpp vir/alias.cpp vir/edit.cpp vir/inline.cpp vir/known-bits.cpp vir/byte-shuffle.cpp vir/interpret.cpp vir/pass-list.cpp ${vir_pass})
+set(VIRA_SRC vir/dying-reloads.cpp vir/register-allocation.cpp
+  vir/register-allocation/state.cpp vir/register-allocation/webs.cpp vir/register-allocation/liveness.cpp vir/register-allocation/registers.cpp
+  vir/register-allocation/edge-moves.cpp vir/register-allocation/block-entry.cpp vir/register-allocation/loop-entry.cpp
+  vir/register-allocation/assignment.cpp vir/register-allocation/save-point.cpp vir/register-allocation/spill-slots.cpp vir/register-allocation/stores.cpp vir/register-allocation/early-moves.cpp
+  vir/register-allocation-check.cpp vir/debug-locations.cpp
   vir/register-allocation-print.cpp)
 set(obj_SRC obj/obj.cpp arch/a64/obj/fixup.cpp arch/x64/obj/fixup.cpp platform/linux/elf.cpp
   platform/win/coff.cpp platform/win/unwind.cpp platform/win/unwind-arm64.cpp)

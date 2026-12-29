@@ -1,6 +1,7 @@
 // promote-again: a compound literal whose address an inlined callee takes
 // reaches promotion as i2p(p2i $slot) first; once simplify folds that, the
 // second promotion removes the slot.
+// PASSES: -promote-simplified
 // ROW: promote-again
 // AFTER: promote-again
 // CHECK-NOT: bar: slot \$

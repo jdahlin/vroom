@@ -570,8 +570,7 @@ void BackEnd::imported(Symbol symbol)
 
 void BackEnd::weak(Symbol symbol)
 {
-    cc::ast_builder_symbol_flags_add(&unit, symbol.reference(),
-                                     cc::AstSymbolFlagWeak);
+    cc::ast_builder_symbol_weak(&unit, symbol.reference());
 }
 
 void BackEnd::visibility(Symbol symbol, const char *name)
@@ -665,6 +664,16 @@ bool BackEnd::hides_inlines() const
 bool BackEnd::merges_constants() const
 {
     return cc::ast_builder_options(&unit)->merge_constants != 0;
+}
+
+bool BackEnd::guards_any_array() const
+{
+    return cc::ast_builder_options(&unit)->target == pp::PpDarwin;
+}
+
+bool BackEnd::protects_stack() const
+{
+    return cc::ast_builder_options(&unit)->sprot != 0;
 }
 
 bool BackEnd::is_unoptimized() const

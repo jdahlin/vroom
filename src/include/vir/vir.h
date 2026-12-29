@@ -478,8 +478,20 @@ enum {
     VirSlotFlagPinned = 4,
     /* written before the walker handed out its frame range (a copy into it was retargeted,
        aggregate-copy): it does not take its walker distance as its own object (6.4b) */
-    VirSlotFlagEarly = 8
+    VirSlotFlagEarly = 8,
+    /* what the object's type holds, for the stack protector (SPEC-vir.md 6.4c): an array of eight
+       characters or more; any array */
+    VirSlotFlagBuffer = 16,
+    VirSlotFlagArray = 32
 };
+/* ... of an array of that many bytes; characters: of one byte each */
+constexpr uint32_t slot_holds_array(uint64_t bytes, bool characters)
+{
+    constexpr uint64_t BUFFER_MIN = 8; /* (LLVM's ssp-buffer-size) */
+    return characters && bytes >= BUFFER_MIN
+               ? VirSlotFlagArray | VirSlotFlagBuffer
+               : VirSlotFlagArray;
+}
 enum {
     VirFunctionFlagNofp = 1,
     VirFunctionFlagFenv = 2,
@@ -740,6 +752,20 @@ inline vir::SwitchCase switch_case_get(const vir::Function *f,
     }
     r.block = w[selected];
     return r;
+}
+
+/* the block switch `in` goes to with this selector, whose bits above its type do not count */
+inline uint32_t switch_target(const vir::Function *f, const vir::Insn *in,
+                              uint64_t value)
+{
+    if (!vir::switch_is_wide(f->insns[in->a].type))
+        value = static_cast<uint32_t>(value);
+    for (uint32_t k = 0; k < vir::switch_count(f, in); k++) {
+        const vir::SwitchCase one = vir::switch_case_get(f, in, k);
+        if (value >= one.lo && value <= one.hi)
+            return one.block;
+    }
+    return in->b;
 }
 
 /* The lowerings' rule for a jump table: six cases or more, a span under 4096 that the cases

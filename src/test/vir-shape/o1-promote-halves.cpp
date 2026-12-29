@@ -3,7 +3,7 @@
 // Why: Skia's SkPoint moved along and mapped each round (MatrixBench's mappt): the load of 8 bytes
 // waited for the store of 4, seven times clang's cycles.
 // ROW: promote
-// PASSES: -promote-again,-promote-sunk
+// PASSES: -promote-simplified,-promote-again,-promote-sunk
 // LEVEL: -O1
 // TARGETS: x64
 // STAGE: promote

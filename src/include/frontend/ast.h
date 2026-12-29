@@ -66,6 +66,7 @@ enum {
         << 5, /* ELF: in a section of its own, SHF_GNU_RETAIN */
     CcAttributeFlagNaked = 1u
         << 6, /* its body is assembly alone: no prologue, no epilogue */
+    CcAttributeFlagNoStackProtector = 1u << 7,
 };
 
 /*

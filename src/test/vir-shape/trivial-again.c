@@ -3,6 +3,7 @@
 // promotion removed, is a jump: the stores to p->t are never read, so the
 // branch on x == (i & 0x25) that guarded them goes (its test then is dead,
 // for simplify-again).
+// PASSES: -promote-simplified
 // ROW: trivial-again
 // AFTER: trivial-again
 // CHECK: bar: icmp.ne

@@ -144,6 +144,10 @@ void several_inputs()
     /* -fsyntax-only wins over -c and -S */
     CHECK(run({LINUX, "-c", "-fsyntax-only", "a.c", "b.c", "-o", "x.o"}) == 0);
     CHECK(run({LINUX, "-S", "-fsyntax-only", "a.c", "-o", "x.o"}) == 0);
+    /* -S over -c, in either order */
+    CHECK(run({LINUX, "-c", "-S", "a.c", "-o", "both.s"}) == 0);
+    CHECK(!object_machine("both.s") && contains("both.s", ".globl"));
+    remove_here("both.s");
     CHECK(!contains("x.o", "in_"));
     CHECK(run({LINUX, "-c", "-fsyntax-only", "-MD", "-MF", "x.d", "a.c"}) == 0);
     CHECK(contains("x.d", "a.c"));

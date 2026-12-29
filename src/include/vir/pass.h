@@ -381,8 +381,6 @@ bool lane_moves_run(vir::Function *f, vir::PassContext *ctx);
 /* a vector of constants stored in pieces is `vconst` (vir/pass/vector-constants.cpp; x86-64) */
 bool vector_constants_run(vir::Function *f, vir::PassContext *ctx);
 bool vector_elements_run(vir::Function *f, vir::PassContext *ctx);
-/* a memcpy of one register of a slot is a load and a store (vir/pass/slot-copies.cpp) */
-bool slot_copies_run(vir::Function *f, vir::PassContext *ctx);
 /* a switch that no one table does is a search over tables and single cases (vir/pass/switch-tree.cpp) */
 bool switch_tree_run(vir::Function *f, vir::PassContext *ctx);
 /* a case that does what the default does for its value goes (vir/pass/default-cases.cpp) */

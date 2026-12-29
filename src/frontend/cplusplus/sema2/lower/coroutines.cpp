@@ -226,7 +226,7 @@ void Lowering::coroutine_begin(Function f, FunctionBuilder &b)
         if (named)
             layout.alignment = std::max(layout.alignment,
                                         named->symbol_attributes().alignment);
-        Value copy = block_slot(layout.size, layout.alignment, b);
+        Value copy = block_slot(layout.size, layout.alignment, type, b);
         if (auto made = context.coroutine_copies[parts.first_copy + i]) {
             uint32_t mark = live.size();
             initialize_object(*made, copy, false, b);
@@ -524,7 +524,8 @@ void Lowering::coroutine_result(uint32_t unreturned, FunctionBuilder &b)
     Type type = parts.return_object.type();
     if (parts.converted) {
         ObjectLayout layout = *context.layout(type);
-        return_object = b.slot(layout.size, layout.alignment);
+        return_object =
+            b.slot(layout.size, layout.alignment, INT64_MIN, slot_holds(type));
         initialize(type, parts.return_object, return_object, false, b,
                    layout.alignment, false);
         end_full_expression(mark, b);

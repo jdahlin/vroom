@@ -14,6 +14,10 @@ uint32_t integer_operands(const vir::Insn &in);
    number of its type, in *r; false: it would trap, or is none of the operations above */
 bool integer_fold(const vir::Insn &in, int64_t k, int64_t k2, int64_t *r);
 
+/* ... or of an icmp, an ext or a trunc in f as well */
+bool constant_fold(const vir::Function *f, const vir::Insn &in, int64_t k,
+                   int64_t k2, int64_t *r);
+
 } // namespace vir
 
 #endif

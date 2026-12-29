@@ -178,8 +178,7 @@ char *judge_pass(void *, const Instance &instance)
     if (vir::pass_find(pass, strlen(pass))->flags & vir::VirPassLate)
         alone = "canon";
     char *list = text_format(
-        "canon,%s,slot-copies,promote,join-blocks,simplify,vectorize,%s", alone,
-        pass);
+        "canon,%s,promote,join-blocks,simplify,vectorize,%s", alone, pass);
     char *failure = nullptr;
     int changed = 0;
 
