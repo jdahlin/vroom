@@ -292,6 +292,18 @@ compiled 2.5% cheaper, but five `asm-shape` and `vir-shape` tests failed.  Such 
 `if-conversion` twice, and the second time finds what the first left.  Each of the five shows a row that stands
 too early; when those are found, the second run can go.
 
+The passes read an integer constant (`alias::integer_constant`, `alias::signed_constant`) and what a round adds
+to a header's parameter (`loop_step`) in one way each.  The second found an empty loop that `new char[n]()` left behind.
+
+Left: the forest under a bit of `f->valid`, slot escape beside it, and counters whose step is any value from
+outside the loop.  `tramp3d-v4` at `-O2` needs the last: its hot loops store to `p[i * stride + k]` with a
+stride that is loaded in front of the loop.  clang asks once whether the stride is 1 and has a vector loop for that, and
+else adds the stride each round; here `induction-offsets` knows constant steps only, and every round multiplies and
+extends.  Two such functions are 20% of the program's instructions, which are 1.29 times clang's.
+
+The limit of `tramp3d-v4` at `-O1` goes from 0.96 to 0.99 for `65f367ff53`, which said so of `-O2` only.  The program
+runs 2.1% more instructions and has 13% less code.
+
 ### CA6: one pass for lanes
 
 `slp` gets more places to start from: sums (`load-sums`), a loop's parameters (`loop-pairs`), pairs of floats
