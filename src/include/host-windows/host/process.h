@@ -11,6 +11,12 @@
 namespace port
 {
 
+/* the process's environment: "NAME=value" each, then a null */
+inline char **process_environment()
+{
+    return _environ;
+}
+
 /* CreateProcess accepts at most 32767 characters including the NUL. The
    first pass counts and validates, the second writes the same encoding. */
 inline bool process_command_char(char *out, size_t *length, char c)

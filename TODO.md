@@ -12,6 +12,14 @@ move from `.c` to `.cpp`; search for the function the item names.  Items that
 name the direct emitter or a fallback to it predate its removal (2026-12-03)
 and need rechecking against VIR.
 
+## Left by vcc's build with vcc2 (2026-12-29)
+
+- [ ] **[P] `if (a.empty()) return a; return a.substr(1);` keeps `substr`'s check** (`string_view`, `-O2`): the object refers to
+  `std::__throw_out_of_range_fmt`, clang's does not.  A program of C++ that is linked as C then needs `-lstdc++`: vcc's own
+  build with `CMAKE_C_COMPILER=vcc2` (`v++` always links as C++).  Validated by a shape test without the call.
+- [ ] **`-ffile-prefix-map` and `-fdebug-prefix-map`**: `v++` ignores both in silence; `v++2` has the macro half and warns
+  that debug information keeps the paths.  Validated by the `.file` lines of `-g -S`.
+
 ## Left by Qt (2026-12-27)
 
 Qt Base 6.12.1, static, compiles with vcc (1215 files at `-O0`, `-O2` and

@@ -504,30 +504,33 @@ done:
     return f;
 }
 
+/* `name` as __FILE__ has it ([ext] -fmacro-prefix-map): itself, or a copy with
+   another start */
+static const char *shown_path(pp::Context *p, const char *name)
+{
+    for (int i = p->options->nshown_prefixes - 1; i >= 0; i--) {
+        const pp::PathPrefix &prefix = p->options->shown_prefixes[i];
+        const size_t from = strlen(prefix.from), to = strlen(prefix.to);
+        if (strncmp(name, prefix.from, from) != 0)
+            continue;
+        const size_t rest = strlen(name + from) + 1;
+        char *shown = static_cast<char *>(
+            common::region_alloc(&p->permanent_region, to + rest));
+        memcpy(shown, prefix.to, to);
+        memcpy(shown + to, name + from, rest);
+        return shown;
+    }
+    return name;
+}
+
 static void file_entry_add(pp::Context *p, pp::PpContext *c, const lex::File *f,
                            const char *name)
 {
-    size_t nl = strlen(name);
-    const char *from = p->options->prefix_from;
     pp::FileEntry *e = &p->files[p->file_count];
 
     e->spelled_path = name;
-    if (from && !strncmp(name, from, strlen(from))) {
-        const char *to = nullptr;
-        if (p->options->prefix_to) {
-            to = p->options->prefix_to;
-        } else {
-            to = "";
-        }
-        size_t fl = strlen(from), tl = strlen(to);
-        char *d = static_cast<char *>(
-            common::region_alloc(&p->permanent_region, tl + nl - fl + 1));
-
-        memcpy(d, to, tl);
-        memcpy(d + tl, name + fl, nl - fl + 1);
-        name = d;
-        nl = tl + nl - fl;
-    }
+    name = shown_path(p, name);
+    const size_t nl = strlen(name);
     e->location_base = p->next_location_base;
     e->diagnostic_state = p->diagnostics.pragma_state;
     e->lex_file = f;

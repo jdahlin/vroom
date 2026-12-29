@@ -55,6 +55,11 @@ struct Ptok {
         ctr; /* pp internal: __COUNTER__ digits in the spelling (header cache) */
 };
 
+/* a path that begins with `from` is shown with `to` in its place */
+struct PathPrefix {
+    const char *from, *to;
+};
+
 /* main: the source file ("<stdin>" with main_src) */
 struct Opts : diag::Options {
     const char *
@@ -72,7 +77,9 @@ struct Opts : diag::Options {
         xc1; /* dirs[xc0..xc1) are extern "C" system directories (clang's ExternCSystem) */
     const char
         *predef; /* "<built-in>": #define/#undef/#include lines, run first */
-    const char *prefix_from, *prefix_to; /* -fmacro-prefix-map (one) */
+    const pp::PathPrefix *shown_prefixes; /* -fmacro-prefix-map, for __FILE__:
+                                             the last that fits */
+    int nshown_prefixes;
     const char *const
         *fwdirs; /* framework dirs: <A/b.h> -> DIR/A.framework/Headers/b.h */
     int nfwdirs;

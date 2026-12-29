@@ -188,6 +188,7 @@ struct Job {
     int stack_protector_guard_sysreg, stack_protector_guard_offset;
     pp::Opts pp_options;
     char *prefix_map;
+    pp::PathPrefix shown_prefix; /* prefix_map, cut at its = */
     double start_time;
     int comments, no_line_markers;
     int dump_macros, show_includes, dump_defines, syntax_only,

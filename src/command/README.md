@@ -7,7 +7,8 @@ text, and compiles, links and looks for nothing itself.
 | Header (`include/command/`) | Purpose | State |
 |---|---|---|
 | `command.h` | what all share: `CommandLine`, `ParsedCommand`, `parse` by dialect | written |
-| `clang.h` | `clang`, `clang++`, `gcc`, `g++` | parser written; printing is a stub |
+| `clang.h` | `clang`, `clang++`, `gcc`, `g++` | parser written; messages are printed in clang's look, the other formats (JSON, SARIF, HTML, applied fixes) are not |
+| `response-file.h` | `@FILE`, between a program's arguments and a parser | GNU's quoting written, cl's is a stub |
 | `gnu-linker.h` | `ld` | parser written |
 | `msvc.h` | `cl` | stub |
 | `presentation.h` | how a command wants its diagnostics shown | written |
@@ -34,6 +35,8 @@ graph and parses the commands in it with these.
 | `clang-reading.h` | what the rows write to |
 | `clang.cpp` | the loop over the words, and what depends on several of them |
 | `clang-answers.cpp` | `-print-search-dirs` and what `-v` says of the toolchain |
+| `clang-diagnostics.cpp` | messages as clang prints them |
+| `response-file.cpp` | the words in an `@FILE` |
 | `clang-sources.cpp` | the inputs: their languages and the names of their outputs |
 | `clang-warnings.cpp` | what a command asks for in vain |
 | `target-triple.h` | a triple as a `vroom::Target` |
@@ -65,7 +68,20 @@ differs is what clang adds: startup files, libraries, a PIE.
 in `-Wunused-command-line-argument`: `-flto`, `-fsanitize=address`, ...  A row without an
 effect is for what is so anyway (`-pipe`, `-m64`).
 
-Not there yet: response files, `C_INCLUDE_PATH` and its like, linker options of Mach-O and
+## Who does what
+
+| What | Where |
+|---|---|
+| arguments, environment, directory, clock, standard input, the streams, the exit status | the program (`bin/v++2/`): it alone asks the process |
+| `@FILE`, quoting | here, before the parser, reading through `vroom::Files` |
+| what an option or a variable means; the words of an answer or a message | here, one front end each |
+| whether a combination is possible, where a system's parts are, which jobs there are | `vroom/` |
+| what a job does | the layer that does it (`frontend/`, `codegen/`, `as/`, `ld/`) |
+
+A gap is closed where it belongs in this table, not where it is met: a program has no
+workaround for a front end, and a front end none for the library.
+
+Not there yet: `C_INCLUDE_PATH` and its like, linker options of Mach-O and
 PE, and options of clang's that the old driver has no row for either and took in silence:
 `-fno-plt`, `-fno-ident`, `-fno-semantic-interposition`, `-falign-functions=`,
 `-fno-access-control`, ...  An option without a row is an error, never ignored.  Left out on

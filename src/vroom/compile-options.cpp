@@ -145,16 +145,11 @@ static void definition_add(common::Buffer &text, std::string_view definition)
     text_add(text, "\n");
 }
 
-/* definitions first, then the files of which the macros are kept, then the
-   others: clang's order, whatever the command's was between the three */
-static void macros_make(const CompileJob &job, const CompileTarget &target,
-                        PreprocessorSetup &setup)
+/* the definitions of `actions` */
+static void definitions_add(common::VspanRange<const MacroAction> actions,
+                            common::Buffer &text)
 {
-    common::Buffer &text = setup.macros;
-    pp::Opts &options = setup.options;
-    predefined_macros_append(job, target, text);
-    options.predef_cmdl = static_cast<unsigned>(text.n);
-    for (const MacroAction &action : job.preprocessor.actions) {
+    for (const MacroAction &action : actions) {
         if (action.kind == MacroActionKind::Define) {
             definition_add(text, action.text);
         } else if (action.kind == MacroActionKind::Undefine) {
@@ -163,22 +158,56 @@ static void macros_make(const CompileJob &job, const CompileTarget &target,
             text_add(text, "\n");
         }
     }
-    options.predef_incl = static_cast<unsigned>(text.n);
-    for (const MacroAction &action : job.preprocessor.actions) {
+}
+
+static void include_add(std::string_view path, common::Buffer &text)
+{
+    text_add(text, "#include \"");
+    text_add(text, path);
+    text_add(text, "\"\n");
+}
+
+/* its files: those of which only the macros are kept, then the others */
+static void files_add(common::VspanRange<const MacroAction> actions,
+                      PreprocessorSetup &setup)
+{
+    for (const MacroAction &action : actions) {
         if (action.kind != MacroActionKind::IncludeMacros)
             continue;
-        options.imacros = 1;
-        text_add(text, "#__include_macros \"");
-        text_add(text, action.text);
-        text_add(text, "\"\n##\n");
+        setup.options.imacros = 1;
+        text_add(setup.macros, "#__include_macros \"");
+        text_add(setup.macros, action.text);
+        text_add(setup.macros, "\"\n##\n");
     }
-    for (const MacroAction &action : job.preprocessor.actions) {
-        if (action.kind != MacroActionKind::Include)
-            continue;
-        text_add(text, "#include \"");
-        text_add(text, action.text);
-        text_add(text, "\"\n");
+    for (const MacroAction &action : actions)
+        if (action.kind == MacroActionKind::Include)
+            include_add(action.text, setup.macros);
+}
+
+/* definitions first, then files: clang's order, whatever the command's was
+   between the two.  The same for each layer, and the command's own last */
+static void macros_make(const CompileJob &job, const CompileTarget &target,
+                        Storage &storage, PreprocessorSetup &setup)
+{
+    common::Buffer &text = setup.macros;
+    pp::Opts &options = setup.options;
+    predefined_macros_append(job, target, text);
+    options.predef_cmdl = static_cast<unsigned>(text.n);
+    const auto own =
+        actions_after(setup.layers, job.preprocessor.actions, storage);
+    /* (the text from predef_incl on is read as a command line's files) */
+    for (uint32_t i = 0; i < setup.layers.size(); i++) {
+        const HeaderLayer &layer = setup.layers[i];
+        definitions_add(layer.actions, text);
+        if (i == 0)
+            options.predef_incl = static_cast<unsigned>(text.n);
+        files_add(layer.actions, setup);
+        include_add(layer.header, text);
     }
+    definitions_add(own, text);
+    if (setup.layers.empty())
+        options.predef_incl = static_cast<unsigned>(text.n);
+    files_add(own, setup);
     setup.macros_size = text.n;
     /* (the lexers read ahead of the end) */
     static constexpr std::array<char, 256> padding{};
@@ -388,11 +417,13 @@ void preprocessor_setup(const CompileJob &job, const CompileTarget &target,
     /* (a header that the cache replays says neither what it looked for and did
        not find, nor how its tokens touch) */
     options.no_header_cache = 1;
-    if (!asked.shown_prefixes.empty()) {
-        const PathPrefix &prefix = *asked.shown_prefixes.begin();
-        options.prefix_from = storage.text_copy(prefix.from).data();
-        options.prefix_to = storage.text_copy(prefix.to).data();
-    }
+    common::Owned<common::vector<pp::PathPrefix>> prefixes;
+    for (const PathPrefix &prefix : asked.shown_prefixes)
+        prefixes.push_back({.from = storage.text_copy(prefix.from).data(),
+                            .to = storage.text_copy(prefix.to).data()});
+    options.shown_prefixes =
+        storage.array_copy<pp::PathPrefix>(prefixes).begin();
+    options.nshown_prefixes = static_cast<int>(prefixes.size());
     search_path_make(job, storage, setup);
     warnings_make(job.diagnostics, storage, setup);
     if (const auto *cxx = std::get_if<CxxOptions>(&job.source.language))
@@ -406,7 +437,7 @@ void preprocessor_setup(const CompileJob &job, const CompileTarget &target,
         options.asm_mode = options.split_dollars = 0;
         return;
     }
-    macros_make(job, target, setup);
+    macros_make(job, target, storage, setup);
 }
 
 /* ---- the front ends ---- */

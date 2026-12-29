@@ -40,8 +40,7 @@ void check(bool holds, std::string_view what, std::string_view more = {})
     if (holds)
         return;
     fprintf(stderr, "compile-test: failed: %.*s%s%.*s\n",
-            static_cast<int>(what.size()), what.data(), more.empty() ? "" : ": ",
-            static_cast<int>(more.size()), more.data());
+            static_cast<int>(what.size()), what.data(), more.empty() ? "" : ": ", static_cast<int>(more.size()), more.empty() ? "" : more.data());
     failures++;
 }
 
@@ -179,11 +178,15 @@ void old_run(std::string_view line, Made &made, List<char> &messages)
 /* where the old driver has the compiler's own headers, without "include" */
 std::string_view resource_directory()
 {
+#ifdef VCC_RESDIR
     std::string_view directory = VCC_RESDIR;
     static constexpr std::string_view last = "/include";
     if (directory.ends_with(last))
         directory.remove_suffix(last.size());
     return directory;
+#else /* (a host whose build has none: what is compared reads no such header) */
+    return "/vroom";
+#endif
 }
 
 /* a command as the library has it; nothing is looked for on this machine */
@@ -499,6 +502,13 @@ void given_sources()
     check(input.status == vroom::Status::Ok &&
               text_of(input.output).contains("int a = 1;"),
           "standard input is a given file");
+    const vroom::CompileResult shown = given_compile(
+        session,
+        "clang -E -P -ffile-prefix-map=d/=all/ -fmacro-prefix-map=d/e/=late/ "
+        "-ffile-prefix-map=no/=n/ d/e/a.c",
+        "d/e/a.c", "__FILE__ __BASE_FILE__\n");
+    check(text_of(shown.output).contains("\"late/a.c\""),
+          "the last of several path prefixes that fits", text_of(shown.output));
     const vroom::CompileResult empty = given_compile(
         session, "clang++ -c -o made.o given.cc", "given.cc", "");
     check(empty.status == vroom::Status::Ok && output_exists("made.o"),
@@ -522,6 +532,64 @@ void given_sources()
     prepared.job.place.given_files = {header.data(), header.data() + 1};
     check(session.compile(prepared.job).status == vroom::Status::Unimplemented,
           "a given header is refused, not left out");
+}
+
+/* one that stands on another, used, and used wrongly */
+void precompiled_headers()
+{
+    vroom::Session session(no_machine());
+    for (const char *line :
+         {"clang++ -std=c++20 -DBEFORE -DGONE=1 -x c++-header @first.hh -o "
+          "first.pch",
+          "clang++ -std=c++20 -DBEFORE -DGONE=1 -include-pch first.pch -x "
+          "c++-header @second.hh -o second.pch"}) {
+        const Prepared header(session, line);
+        const vroom::CompileResult made = session.compile(header.job);
+        check(made.status == vroom::Status::Ok && made.output.empty(),
+              "a header is precompiled", line);
+    }
+    /* (-DGONE is the headers' too, which undefined it; -DOWN is new) */
+    static constexpr std::string_view text =
+        "#ifdef GONE\n#error it is back\n#endif\n"
+        "int size = sizeof(Second) + OWN;\n";
+    const vroom::CompileResult used = given_compile(
+        session,
+        "clang++ -std=c++20 -DBEFORE -DGONE=1 -DOWN=1 -include-pch second.pch "
+        "-fsyntax-only given.cc",
+        "given.cc", text);
+    check(used.status == vroom::Status::Ok &&
+              used.diagnostics.all().empty(),
+          "a source begins with its precompiled headers");
+    bool is_read = false;
+    for (const vroom::FileRead &file : used.dependencies.read)
+        is_read = is_read || file.path.ends_with("second.pch");
+    check(is_read, "it depends on them");
+
+    struct Wrong {
+        const char *line;
+        std::string_view message;
+    };
+    for (const Wrong &wrong : std::to_array<Wrong>(
+             {{.line = "clang++ -std=c++20 -DOWN=1 -DBEFORE=2 -include-pch "
+                       "second.pch -fsyntax-only given.cc",
+               .message = "('1') and the command line ('2')"},
+              {.line = "clang++ -std=c++20 -DOWN=1 -O2 -include-pch "
+                       "second.pch -fsyntax-only given.cc",
+               .message = "OptimizationLevel differs"},
+              {.line = "clang++ -std=c++20 -DOWN=1 -include-pch @first.hh "
+                       "-fsyntax-only given.cc",
+               .message = "input is not a PCH file"},
+              {.line = "clang++ -std=c++20 -DOWN=1 -include-pch no.pch "
+                       "-fsyntax-only given.cc",
+               .message = "not found"}})) {
+        const vroom::CompileResult refused =
+            given_compile(session, wrong.line, "given.cc", text);
+        check(refused.status == vroom::Status::Failed &&
+                  message_find(refused, wrong.message),
+              "a precompiled header that does not fit", wrong.line);
+    }
+    output_remove("first.pch");
+    output_remove("second.pch");
 }
 
 void surroundings()
@@ -650,6 +718,7 @@ int main(int count, char **arguments)
     messages_are_records();
     groups_and_promotion();
     given_sources();
+    precompiled_headers();
     surroundings();
     dependencies();
     in_parallel();

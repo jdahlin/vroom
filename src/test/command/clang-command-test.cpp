@@ -5,12 +5,14 @@
  * Expectations are clang 23's.
  * Exit status 0: all hold.  The test clang-command.
  */
+#include <array>
 #include <initializer_list>
 #include <stdio.h>
 #include <string_view>
 
 #include "command/clang.h"
 #include "command/gnu-linker.h"
+#include "command/response-file.h"
 #include "common/vector.h"
 
 namespace
@@ -645,6 +647,17 @@ void preprocessing()
               options.shown_prefixes[0].from == "/work/" &&
               options.shown_prefixes[0].to == "./",
           "-fmacro-prefix-map");
+    const command::ParsedCommand both = parse(
+        {"-c", "a.c", "-ffile-prefix-map=a=b", "-fdebug-prefix-map=c=d"});
+    check(both.invocation() && both.diagnostics.all().empty() &&
+              both.invocation()->preprocessor.shown_prefixes.size() == 1,
+          "-ffile-prefix-map is also -fmacro-prefix-map");
+    check(parse({"-c", "-g", "a.c", "-ffile-prefix-map=a=b"})
+                  .diagnostics.all()
+                  .size() == 1,
+          "that debug information keeps the paths is said");
+    refuses({"-c", "a.c", "-ffile-prefix-map=a"},
+            "invalid value 'a' in '-ffile-prefix-map=a'");
     check(!parsed.invocation()->headers.compiler, "-nobuiltininc");
     check(options.actions.size() == 2 && options.actions[0].text == "X=1",
           "-Wp,A,B is A and B");
@@ -908,6 +921,116 @@ void more_questions()
     common::buffer_release(&help);
 }
 
+/* ---- response files ---- */
+
+constexpr auto response_files = std::to_array<vroom::GivenFile>({
+    {.path = "outer",
+     .content = "-c  'a b.c'\n\"-DX=\\\"q\\\"\" @inner '' \\-O2 x\"y z\"\n"},
+    {.path = "inner", .content = "\t-g\r\n@missing"},
+    {.path = "itself", .content = "@itself"},
+});
+
+void response_files_are_read()
+{
+    vroom::Files files(
+        {.directory = "/work", .given = response_files, .disk = false});
+    vroom::Storage storage;
+    vroom::Diagnostics diagnostics;
+    common::Owned<common::vector<std::string_view>> words;
+    static constexpr auto given =
+        std::to_array<std::string_view>({"@inner", "first", "@outer", "@"});
+    static constexpr auto expected = std::to_array<std::string_view>(
+        {"@inner", "first", "-c", "a b.c", "-DX=\"q\"", "-g", "@missing", "",
+         "-O2", "xy z", "@"});
+    check(command::response_files_expand(command::Dialect::Clang, given, files,
+                                         storage, diagnostics, words) ==
+                  vroom::Status::Ok &&
+              words.size() == expected.size(),
+          "a response file and one in it");
+    for (size_t i = 0; i < words.size() && i < expected.size(); i++)
+        check(words[i] == expected[i], "a response file's word");
+
+    static constexpr auto endless =
+        std::to_array<std::string_view>({"clang", "@itself"});
+    check(command::response_files_expand(command::Dialect::Clang, endless,
+                                         files, storage, diagnostics, words) ==
+                  vroom::Status::Failed &&
+              diagnostics.has_error(),
+          "a response file in itself");
+}
+
+/* ---- messages as text ---- */
+
+void prints(const vroom::Diagnostic &diagnostic,
+            const command::Presentation &look, std::string_view expected)
+{
+    vroom::Diagnostics diagnostics;
+    diagnostics.add(diagnostic);
+    common::Buffer text = {};
+    command::clang::diagnostics_print(diagnostics, look, {.program = "v"},
+                                      text);
+    const std::string_view made = {text.p, text.n};
+    if (made != expected) {
+        fprintf(stderr, "clang-command-test: failed: printed:\n%.*s",
+                static_cast<int>(made.size()), made.data());
+        failures++;
+    }
+    common::buffer_release(&text);
+}
+
+void messages_are_printed()
+{
+    prints({.message = "no input files"}, {}, "v: error: no input files\n");
+    static constexpr auto from = std::to_array<vroom::SourceLocation>(
+        {{.path = "b.h", .line = 2}, {.path = "a.c", .line = 1}});
+    /* the mark stands under the text: a tab is wider than a byte, and a
+       character of two bytes is not */
+    static constexpr std::string_view line = "\tf(\"\xc3\xa5\", b);";
+    static constexpr auto ranges = std::to_array<vroom::DiagnosticRange>(
+        {{.range = {.begin = {.path = "c.h", .line = 3, .column = 2},
+                    .end_line = 3,
+                    .end_column = 3}}});
+    static constexpr auto fixes = std::to_array<vroom::DiagnosticFix>(
+        {{.range = {.begin = {.path = "c.h", .line = 3, .column = 10},
+                    .end_line = 3,
+                    .end_column = 11},
+          .replacement = "bb"}});
+    const vroom::Diagnostic whole = {
+        .severity = vroom::Severity::Warning,
+        .message = "odd",
+        .group = "odd-one",
+        .raised_to_error = true,
+        .location = {.path = "c.h", .line = 3, .column = 10},
+        .included_from = from,
+        .source_line = line,
+        .ranges = ranges,
+        .fixes = fixes};
+    prints(whole, {},
+           "In file included from a.c:1:\n"
+           "In file included from b.h:2:\n"
+           "c.h:3:10: warning: odd [-Werror,-Wodd-one]\n"
+           "    3 |         f(\"\xc3\xa5\", b);\n"
+           "      |         ~      ^\n"
+           "      |                bb\n");
+    prints(whole, {.source_lines = false},
+           "In file included from a.c:1:\n"
+           "In file included from b.h:2:\n"
+           "c.h:3:10: warning: odd [-Werror,-Wodd-one]\n");
+
+    vroom::Diagnostics two;
+    two.add({.severity = vroom::Severity::Warning, .message = "w"});
+    two.add({.severity = vroom::Severity::Error, .message = "e"});
+    two.add({.severity = vroom::Severity::Error, .message = "e"});
+    command::clang::Totals totals;
+    command::clang::totals_add(two, totals);
+    common::Buffer text = {};
+    command::clang::totals_print(totals, text);
+    check(std::string_view(text.p, text.n) ==
+              "1 warning and 2 errors generated.\n",
+          "how many there were");
+    common::buffer_release(&text);
+}
+
 } // namespace
 
 int main()
@@ -934,5 +1057,7 @@ int main()
     surroundings();
     refusals();
     questions();
+    response_files_are_read();
+    messages_are_printed();
     return failures != 0;
 }

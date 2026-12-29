@@ -65,6 +65,24 @@ static void shown_prefix(Reading &reading, const Argument &argument)
          .to = text_after(argument.value, equals + 1)});
 }
 
+static void debug_prefix(Reading &reading, const Argument &argument)
+{
+    if (!argument.value.contains('='))
+        reading.value_refuse(argument);
+    else
+        reading.unimplemented
+            .words[static_cast<size_t>(Unimplemented::DebugPrefixes)] =
+            argument.word;
+}
+
+/* in __FILE__ and in the debug information */
+static void file_prefix(Reading &reading, const Argument &argument)
+{
+    shown_prefix(reading, argument);
+    if (argument.value.contains('='))
+        debug_prefix(reading, argument);
+}
+
 /* ---- code generation ---- */
 
 static constexpr std::array visibilities = {
@@ -410,6 +428,10 @@ static constexpr OptionTable features(
             "Which last arrays have no known bound: 0 (any) to 3"),
         Row::equals("macro-prefix-map", shown_prefix, "OLD=NEW",
                     "Show paths in OLD as in NEW in __FILE__"),
+        Row::equals("file-prefix-map", file_prefix, "OLD=NEW",
+                    "-fmacro-prefix-map and -fdebug-prefix-map"),
+        Row::equals("debug-prefix-map", debug_prefix, "OLD=NEW",
+                    "Show paths in OLD as in NEW in debug information"),
         Row::flag(
             "pch-validate-input-files-content",
             set<&R::precompiled, &PrecompiledHeader::contents_compared, true>),

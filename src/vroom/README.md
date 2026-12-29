@@ -2,7 +2,8 @@
 
 Compile, link and archive by typed requests instead of command lines.  New code
 beside `driver/`, which it will replace: the interface is whole, planning, compiling,
-linking and archiving are written; what is not answers `Status::Unimplemented`.  No tool uses it yet.
+linking and archiving are written; what is not answers `Status::Unimplemented`.  `vcc2` and
+`v++2` (`bin/v++2/`) are clang's command line on it; `v++`, `vlink` and `vbuild` do not use it yet.
 
 ```
 command/            words -> Invocation, diagnostics -> text
@@ -25,6 +26,7 @@ frontend/ codegen/ as/ ld/
 | `staged-link.h` | a link that is given its objects as they are compiled | their order changes nothing | written; the work is still all in `finish` |
 | `stop.h` | asks running work to end | an argument of a call, never in a job | written |
 | `executor.h` | many compiles, in this process or in workers | knows no graph or priority | this process written, workers a stub |
+| `precompiled-header.h` (here) | `-emit-pch`, `-include-pch`: how to come to a header again | saves no analysis: that is `prefix.h`'s | written |
 | `kept.h` | a list of values that own something | add and look | written |
 | `prefix.h` | headers analysed once for many units | shows in nothing but time | stub |
 | `result.h` | what a job gives back | facts; what to do is the caller's | types |

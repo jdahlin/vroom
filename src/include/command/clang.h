@@ -25,9 +25,28 @@ namespace command::clang
    those for vroom's own developers */
 void help_print(common::Buffer &text, bool with_developer_options = false);
 
-/* `diagnostics` as clang prints them, added to `text` */
+/* what the messages are written on, as the program found it */
+struct Surface {
+    std::string_view program = "clang"; /* what a message of no file is from */
+    bool color = false;
+};
+
+/* `diagnostics` as clang prints them, added to `text`.  Of `presentation` only
+   source_lines counts yet: text in clang's style is all there is */
 void diagnostics_print(const vroom::Diagnostics &diagnostics,
+                       const Presentation &presentation, const Surface &surface,
                        common::Buffer &text);
+
+/* "1 warning and 2 errors generated.", which clang says of each source */
+struct Totals {
+    uint32_t warnings = 0, errors = 0;
+};
+void totals_add(const vroom::Diagnostics &diagnostics, Totals &totals);
+void totals_print(const Totals &totals, common::Buffer &text);
+
+/* --version, and the first lines of -v.  CMake and Meson look for "clang
+   version" in it */
+void version_print(std::string_view triple, common::Buffer &text);
 
 /* the answer to -print-search-dirs.  Its first line, where clang has the
    directories of programs it runs, is empty: vroom runs none */

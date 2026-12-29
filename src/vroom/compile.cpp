@@ -79,8 +79,13 @@ namespace
 {
 struct Compile {
     Compile(const CompileJob &its_job, CompileResult &its_result)
-        : job(its_job), result(its_result)
+        : job(its_job), result(its_result),
+          precompiles(its_job.source.is_header &&
+                      its_job.action >= CompileAction::Assembly)
     {
+        /* the header is analysed; its output is how to do that again */
+        if (precompiles)
+            job.action = CompileAction::Check;
     }
     Compile(const Compile &) = delete;
     Compile &operator=(const Compile &) = delete;
@@ -93,8 +98,9 @@ struct Compile {
             workspace_give(workspace);
     }
 
-    const CompileJob &job;
+    CompileJob job;
     CompileResult &result;
+    bool precompiles;
     CompileTarget target;
     Storage storage;
 
@@ -151,15 +157,9 @@ static Status supported(Compile &compile)
 {
     const CompileJob &job = compile.job;
     std::string_view missing;
-    if (job.source.is_header && job.action >= CompileAction::Assembly)
-        missing = "precompiling a header";
-    if (!job.preprocessor.precompiled.path.empty())
-        missing = "reading a precompiled header";
     for (const GivenFile &file : job.place.given_files)
         if (file.path != job.source.path)
             missing = "compiling with the contents of an included file given";
-    if (job.preprocessor.shown_prefixes.size() > 1)
-        missing = "showing more than one path prefix as another";
     const TokenInspection &tokens = job.inspection.tokens;
     if (!tokens.compared.empty() || tokens.hashed || tokens.counted)
         missing = "comparing, hashing and counting tokens";
@@ -606,6 +606,27 @@ static Status outputs_write(Compile &compile)
     return status;
 }
 
+/* the layers that a precompiled header stands for */
+static Status layers_read(Compile &compile)
+{
+    const PrecompiledHeader &header = compile.job.preprocessor.precompiled;
+    if (header.path.empty() || header.replaced)
+        return Status::Ok;
+    Files files({.directory = compile.job.place.directory,
+                 .given = compile.job.place.given_files});
+    const Status status = precompiled_header_read(
+        compile.job, files, compile.storage, compile.setup.layers,
+        compile.result.diagnostics);
+    /* the result depends on it, whether it fitted or not */
+    Dependencies &found = compile.result.dependencies;
+    for (const FileRead &file : files.dependencies().read)
+        found.read.push_back({.path = found.storage.text_copy(file.path),
+                              .digest = file.digest});
+    for (const std::string_view path : files.dependencies().absent)
+        found.absent.push_back(found.storage.text_copy(path));
+    return status;
+}
+
 /* what the stages' end and the messages come to */
 static Status status_of(const Compile &compile, Ended ended)
 {
@@ -637,6 +658,12 @@ static Status unit_finish(Compile &compile, Ended ended, const StopFlag *stop)
         if (!compile.has_main)
             status = refuse(compile, Status::SystemFailed, "scratch-file",
                             {"cannot read a scratch file: ", strerror(errno)});
+    }
+    if (status == Status::Ok && compile.precompiles) {
+        precompiled_header_write(compile.job, compile.setup.layers,
+                                 compile.result.dependencies.read,
+                                 compile.storage, compile.main);
+        compile.has_main = true;
     }
     if (status == Status::Ok)
         return outputs_write(compile);
@@ -684,6 +711,8 @@ static Status stages_run(Compile &compile, const StopFlag *stop,
         return unit_finish(
             compile, guarded(source_assemble, compile, shared_is_whole), stop);
 
+    if (const Status status = layers_read(compile); status != Status::Ok)
+        return status;
     preprocessor_setup(job, compile.target, compile.source, compile.scratch,
                        compile.storage, compile.setup);
     Ended ended = guarded(unit_open, compile, shared_is_whole);

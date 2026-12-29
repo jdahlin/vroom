@@ -346,8 +346,9 @@ static void job_pp_options_finish(driver::Job *job,
 
         if (eq) {
             *eq = 0;
-            job->pp_options.prefix_from = job->prefix_map;
-            job->pp_options.prefix_to = eq + 1;
+            job->shown_prefix = {.from = job->prefix_map, .to = eq + 1};
+            job->pp_options.shown_prefixes = &job->shown_prefix;
+            job->pp_options.nshown_prefixes = 1;
         }
     }
 }
@@ -1039,9 +1040,7 @@ static void job_init(driver::Job *job, const driver::Environment *env)
 #ifdef __APPLE__
         .darwin = 1,
 #endif
-#if defined(__x86_64__) && !defined(__APPLE__)
-        .gnu89_inline = -1, /* x86_64-linux-gnu */
-#endif
+        .gnu89_inline = -1, /* not said: as the standard has it */
     };
 }
 

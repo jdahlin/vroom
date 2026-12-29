@@ -114,11 +114,7 @@ static void words_read(Reading &reading,
     for (size_t i = 1; i < words.size(); i++) {
         const std::string_view word = words[i];
         if (only_inputs || word == "-" || !word.starts_with('-')) {
-            if (word.starts_with('@') && !only_inputs)
-                reading.command.status = vroom::unimplemented(
-                    reading.command.diagnostics, "reading a response file");
-            else
-                input_read(reading, word);
+            input_read(reading, word);
             continue;
         }
         if (word == "--") {
@@ -430,17 +426,6 @@ ParsedCommand parse(const CommandLine &line)
     }
     command_end(command);
     return command;
-}
-
-void diagnostics_print(const vroom::Diagnostics &diagnostics,
-                       common::Buffer &text)
-{
-    /* (the message alone, until the style is written) */
-    for (const vroom::Diagnostic &diagnostic : diagnostics.all()) {
-        common::buffer_append(&text, diagnostic.message.data(),
-                              diagnostic.message.size());
-        common::buffer_append(&text, "\n", 1);
-    }
 }
 
 } // namespace command::clang

@@ -24,11 +24,6 @@ void word_read(Reading &reading, std::string_view word)
                           {.word = reading.waiting_word, .value = word});
         return;
     }
-    if (word.starts_with('@')) {
-        reading.command.status = vroom::unimplemented(
-            reading.command.diagnostics, "reading a response file");
-        return;
-    }
     if (!word.starts_with('-')) {
         reading.invocation.inputs.push_back(
             vroom::LinkInput{.kind = LinkInputKind::File, .text = word});

@@ -92,6 +92,8 @@ void unimplemented_warn(Reading &reading)
     UnimplementedOptions &asked = reading.unimplemented;
     if (!has_c_source(reading)) /* tentative definitions are C's */
         asked.words[static_cast<size_t>(Unimplemented::CommonSymbols)] = {};
+    if (settings.debug.level == vroom::DebugInfo::None)
+        asked.words[static_cast<size_t>(Unimplemented::DebugPrefixes)] = {};
     for (size_t i = 0; i < unimplemented_count; i++)
         if (!asked.words[i].empty())
             unimplemented_warn_one(reading, {asked.words[i]},

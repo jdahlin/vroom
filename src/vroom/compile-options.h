@@ -19,6 +19,7 @@
 #include "frontend/cplusplus/compile.h"
 #include "frontend/pp/pp.h"
 #include "frontend/rust/compile.h"
+#include "precompiled-header.h"
 #include "vroom/plan.h"
 #include "vroom/storage.h"
 
@@ -48,6 +49,9 @@ struct PreprocessorSetup {
     PreprocessorSetup &operator=(const PreprocessorSetup &) = delete;
     ~PreprocessorSetup();
 
+    /* what the source begins with, in place of a precompiled header; to be set
+       before preprocessor_setup */
+    HeaderLayers layers;
     pp::Opts options = {};
     common::Buffer macros = {}; /* predefined, then the command's actions */
     size_t macros_size = 0;     /* of them, without the padding */

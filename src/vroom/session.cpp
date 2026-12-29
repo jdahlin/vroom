@@ -10,6 +10,7 @@
 #include "frontend/lex/lex.h"
 #include "archive.h"
 #include "link.h"
+#include "path.h"
 #include "vroom/kept.h"
 #include "vroom/prefix.h"
 #include "vroom/serialize.h"
@@ -84,8 +85,7 @@ ArchiveResult Session::archive(const ArchiveJob &job, const StopFlag *stop)
 /* a path of the request that means another file in another directory */
 static bool is_relative(std::string_view path)
 {
-    return !path.empty() && !path.starts_with('/') &&
-           !(path.size() > 1 && path[1] == ':');
+    return !path.empty() && !path_is_whole(path);
 }
 
 /* null: there is none, and `status` and `diagnostics` say why */
@@ -146,12 +146,17 @@ Status Session::run(Invocation invocation, const Reporter &reporter,
     const Result<PreparedCommand> prepared = prepare(std::move(invocation));
     if (reporter.prepared)
         reporter.prepared(reporter.context, prepared.diagnostics);
-    Status status = prepared.status;
-    if (status != Status::Ok)
-        return status;
+    if (prepared.status != Status::Ok)
+        return prepared.status;
+    return run(prepared.value, reporter, stop);
+}
 
+Status Session::run(const PreparedCommand &command, const Reporter &reporter,
+                    const StopFlag *stop)
+{
+    Status status = Status::Ok;
     /* (one after the other, until compile() gives any object) */
-    const Plan &plan = prepared.value.plan;
+    const Plan &plan = command.plan;
     Kept<CompileResult> results; /* the link reads their bytes */
     for (const CompileJob &job : plan.compiles) {
         const CompileResult &result = results.add(compile(job, stop));

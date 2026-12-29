@@ -5,6 +5,13 @@ vcc_objects(vxx_main SOURCES ${vxx_sources})
 set(vxx_ld ${vcc_ldflags} ${pthread_flag})
 vcc_tool(v++ HOST_LIBS OBJECTS vxx_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
   LINK_FLAGS ${vxx_ld})
+# vcc2 and v++2: clang's and clang++'s command line on the library (vroom/), beside v++ until it replaces it.  One
+# program: its name says which
+vcc_objects(vxx2_main SOURCES bin/v++2/v++2.cpp bin/v++2/process-line.cpp)
+vcc_tool(v++2 HOST_LIBS OBJECTS vxx2_main mod_vroom mod_command lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${LD_LIB} ld_files
+  LINK_FLAGS ${vxx_ld})
+add_custom_command(TARGET v++2 POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy
+  $<TARGET_FILE:v++2> $<TARGET_FILE_DIR:v++2>/vcc2${CMAKE_EXECUTABLE_SUFFIX})
 vcc_objects(virtest_files SOURCES bin/virtest/virtest.cpp bin/virtest/edit-test.cpp bin/virtest/gen-test.cpp
   bin/virtest/program-test.cpp bin/virtest/rule-units.cpp bin/virtest/loop-shapes.cpp)
 # vtest: compile, link (vlink) and run many tests in one process (x86-64 and arm64 Linux)

@@ -102,8 +102,10 @@ VPRIV bool header_cache_signatures_get(const pp::Opts *o, uint32_t *sig,
         ok = signature_append(b, &n, o->fwdirs[i]) && ok;
     ok = signature_append(b, &n, o->cwd) && ok;
     ok = signature_append(b, &n, o->target_triple) && ok;
-    ok = signature_append(b, &n, o->prefix_from) && ok;
-    ok = signature_append(b, &n, o->prefix_to) && ok;
+    for (int i = 0; i < o->nshown_prefixes; i++) {
+        ok = signature_append(b, &n, o->shown_prefixes[i].from) && ok;
+        ok = signature_append(b, &n, o->shown_prefixes[i].to) && ok;
+    }
     *sig = pp::header_cache_signature_intern(b, n);
     n = 0;
     psig[0] = pp::header_cache_signature_intern(b, 0);

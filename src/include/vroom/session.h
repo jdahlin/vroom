@@ -89,6 +89,11 @@ class Session
        nothing of its own to schedule.  The first status not Ok */
     [[nodiscard]] Status run(Invocation invocation, const Reporter &reporter,
                              const StopFlag *stop = nullptr);
+    /* the jobs of one that was prepared, for who looks at them first (-v);
+       reporter.prepared is not called */
+    [[nodiscard]] Status run(const PreparedCommand &command,
+                             const Reporter &reporter,
+                             const StopFlag *stop = nullptr);
 
     /* the single jobs, for who has a scheduler (vbuild) */
     [[nodiscard]] CompileResult compile(const CompileJob &job,
