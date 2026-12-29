@@ -462,5 +462,6 @@ follows CA5.
   `vir-random`, and a shape test that fails without the change.
 - `vtest speed` has no limit raised, except where the pull request says which and why.
 - CA0's numbers before and after, in this document.
-- `mjsunit` through the V8 port once a step, not once a commit.  Not done for any step yet: the port builds `d8` and runs
-  one line, so neither it nor the nightly runs the suite.
+- `mjsunit` through the V8 port once a step, not once a commit.  First run on 2026-12-29, behind CA1 to CA7: ten of 9,416 tests
+  never ended, by one miscompile that CA3 had brought to x86-64 (a switch over a pointer's bits).  With it fixed all
+  pass.  The port runs them now, so the nightly does.

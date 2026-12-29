@@ -677,11 +677,16 @@ struct Function {
 
 /* ---- a switch's cases (SPEC 6: extra[c] = n, then per case lo, hi, block; an i64 selector's
    bounds are two words each, low first) ---- */
+/* (a lowering that looks through `p2i` has the pointer itself as the selector: the bounds are an i64's) */
+static inline bool switch_is_wide(vir::Type selector_type)
+{
+    return selector_type != vir::Type::I32;
+}
+
 static inline uint32_t switch_stride(vir::Type selector_type)
 {
-    if (selector_type == vir::Type::I64) {
+    if (switch_is_wide(selector_type))
         return 5;
-    }
     return 3;
 }
 
@@ -699,7 +704,7 @@ static inline vir::SwitchCase switch_case_get(const vir::Function *f,
                                               const vir::Insn *in, uint32_t k)
 {
     vir::SwitchCase r{};
-    bool wide = f->insns[in->a].type == vir::Type::I64;
+    const bool wide = vir::switch_is_wide(f->insns[in->a].type);
     const uint32_t *w =
         &f->extra[in->c + 1 + static_cast<size_t>(k) * (wide ? 5 : 3)];
 
@@ -740,7 +745,7 @@ static inline bool switch_is_dense(const vir::Function *f, const vir::Insn *in,
 
     if (n) {
         uint64_t mask = ~uint64_t{0};
-        if (f->insns[in->a].type != vir::Type::I64)
+        if (!vir::switch_is_wide(f->insns[in->a].type))
             mask = 0xffffffffu;
         lo = vir::switch_case_get(f, in, 0).lo;
         sp = vir::switch_case_get(f, in, n - 1).hi - lo;
@@ -792,7 +797,7 @@ static inline int32_t switch_table_case(const vir::Function *f,
 {
     uint32_t n = vir::switch_count(f, in);
     uint64_t mask = ~uint64_t{0};
-    if (f->insns[in->a].type != vir::Type::I64)
+    if (!vir::switch_is_wide(f->insns[in->a].type))
         mask = 0xffffffffu;
     while (*cursor < n) {
         uint32_t k = (first + *cursor) % n;

@@ -480,13 +480,9 @@ vir::OperandIterator operand_iterator_lists(vir::Function *f, vir::Insn *in,
         if (in->a < f->insn_count)
             ty = f->insns[in->a].type;
         uint32_t st = 0;
-        if (ty == vir::Type::I32) {
-            st = 3;
-        } else if (ty == vir::Type::I64) {
-            st = 5;
-        } else {
-            st = 0;
-        }
+        if (ty == vir::Type::I32 || ty == vir::Type::I64 ||
+            ty == vir::Type::Ptr)
+            st = vir::switch_stride(ty);
 
         if (st &&
             static_cast<uint64_t>(in->c) + 1 + static_cast<uint64_t>(n) * st <=
