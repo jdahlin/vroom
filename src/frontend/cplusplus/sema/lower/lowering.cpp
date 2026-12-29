@@ -563,6 +563,20 @@ bool Lowering::finish_body(Location at, vir::Function &built,
     named.unprotected =
         lowered && asked_of(*lowered).asks(SymbolRequest::NoStackProtector);
     debug.finish(named);
+    if (back_end.warns_of_frames()) {
+        /* (one the lowering made up is of no declaration: an initializer) */
+        DiagnosticText name;
+        Location defined = at;
+        if (lowered) {
+            context.format(name, "{}", Declaration(*lowered));
+            /* (at is its first declaration) */
+            if (auto body = lowered->body())
+                defined = body->where();
+        } else
+            context.format(name, "a function made for the declaration");
+        back_end.frame_site(*building, context.engine_location(defined),
+                            name.text());
+    }
     back_end.function_body(*building, built, named);
     /* (no other body is this symbol's) */
     building = none_value;

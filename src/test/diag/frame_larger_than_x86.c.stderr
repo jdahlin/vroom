@@ -1,0 +1,7 @@
+frame_larger_than_x86.c:12:6: warning: stack frame size (4008) exceeds limit (1024) in 'large' [-Wframe-larger-than]
+   12 | void large(void) { char a[4000]; use(a); }
+      |      ^
+frame_larger_than_x86.c:13:6: warning: stack frame size (3016) exceeds limit (1024) in 'takes_inlined' [-Wframe-larger-than]
+   13 | void takes_inlined(void) { inlined(); }
+      |      ^
+2 warnings generated.
