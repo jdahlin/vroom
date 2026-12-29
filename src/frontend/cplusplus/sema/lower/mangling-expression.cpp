@@ -888,6 +888,16 @@ void Mangler::measured(Expression e)
     auto operand = e.measured_operand();
     /* "::= sZ <template-param>  # sizeof...(T), size of a template
        parameter pack", "::= sZ <function-param>" */
+    if (auto captured = e.captured_pack()) {
+        /* "::= sP <template-arg>* E  # sizeof...(T), size of a captured
+           template parameter pack from an alias template" */
+        writer.write(itanium::Terminal::SPSizeofCapturedPack);
+        Specialization elements = context.specialization(*captured);
+        for (TemplateArgument element : elements.arguments())
+            template_arg(element, false);
+        writer.write(itanium::Terminal::EEnd);
+        return;
+    }
     if (e.counts_pack()) {
         writer.write(itanium::Terminal::SZSizeofPack);
         /* (the <template-param> itself, no substitution candidate) */

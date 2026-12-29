@@ -255,6 +255,8 @@ bool encodable(const Context &context, Expression e)
         return all;
     }
     case ExpressionKind::SizeOf:
+        if (auto captured = e.captured_pack())
+            return encodable_arguments(context, *captured);
         if (auto operand = e.measured_operand();
             operand && e.is_value_dependent())
             return encodable(context, *operand);
