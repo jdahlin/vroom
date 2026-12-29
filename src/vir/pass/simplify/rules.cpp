@@ -840,6 +840,8 @@ static uint32_t value_low_zero_bits(const State *state, uint32_t v,
     switch (in.op) {
     case vir::Op::Param:
         return VIR_INSN_FLAG_ALIGN_LOG2(in.flags);
+    case vir::Op::Load:
+        return in.c;
     case vir::Op::I2p:
     case vir::Op::P2i:
         return value_low_zero_bits(state, state->resolve(in.a), depth - 1);
@@ -2430,6 +2432,23 @@ static bool difference_compared(State *state, uint32_t q)
     return true;
 }
 
+/* base | x is base + x where a load promised that base has zeros for all of x's bits: a sum is a part of an address
+   (V8's compressed pointers, whose 32 bits go below those of their cage's base) */
+static bool zero_bits_filled(State *state, uint32_t q)
+{
+    vir::Insn &in = state->f->insns[q];
+    const vir::Insn &a = state->f->insns[in.a], &b = state->f->insns[in.b];
+    const bool fits = (a.op == vir::Op::Load && a.c &&
+                       a.c >= 8 * value_zero_extended_bytes(state, in.b)) ||
+                      (b.op == vir::Op::Load && b.c &&
+                       b.c >= 8 * value_zero_extended_bytes(state, in.a));
+
+    if (!fits)
+        return false;
+    in.op = vir::Op::Add;
+    return true;
+}
+
 /* the integer of p - k, and k added to it, is that of p (a tagged pointer without its tag, and with it) */
 static bool address_steps_back(State *state, uint32_t q)
 {
@@ -2608,11 +2627,19 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
         break;
     }
     case vir::Op::Ext:
-        rewritten = ext_simplify(state, q, r);
+    case vir::Op::Trunc: {
+        uint32_t kept = 32;
+        if (in.op == vir::Op::Ext)
+            kept = 8U << VIR_INSN_FLAG_WIDTH_LOG2(in.flags);
+        /* (whether an aligned address is aligned, asked with a cast) */
+        if (value_low_zero_bits(state, in.a, 4) >= kept)
+            *r = constant_integer(state, in.type, 0);
+        else if (in.op == vir::Op::Ext)
+            rewritten = ext_simplify(state, q, r);
+        else
+            rewritten = trunc_simplify(state, q, r);
         break;
-    case vir::Op::Trunc:
-        rewritten = trunc_simplify(state, q, r);
-        break;
+    }
     /* (in a fenv function each of these rounds and may raise at run time: SPEC 7.3) */
     case vir::Op::S2f:
     case vir::Op::U2f:
@@ -2677,6 +2704,8 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
             rewritten = add_chain_simplify(state, q, in);
         else if (in.op == vir::Op::Or || in.op == vir::Op::Xor)
             rewritten = bitwise_chain_simplify(state, q, in);
+        if (!rewritten && *r == q && in.op == vir::Op::Or)
+            rewritten = zero_bits_filled(state, q);
         if (!rewritten && *r == q && in.op == vir::Op::Or &&
             value_integer_constant(state, in.b, &k))
             rewritten =

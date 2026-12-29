@@ -1035,6 +1035,7 @@ class Lowering
     /* [ext:gnu_attributes]: what is asked of a function's or variable's
        symbol, by its template too; done to the symbol made for it */
     SymbolAttributes asked_of(Declaration entity) const;
+    bool asks_inlining(Function f) const;
     std::string_view spelled(Optional<Name> name) const;
     void code_attributes(const SymbolAttributes &asked, Symbol made);
     void symbol_attributes(Declaration entity, Symbol made);

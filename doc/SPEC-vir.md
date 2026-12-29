@@ -392,6 +392,13 @@ has the same tag.  A volatile access or one of a vector has tag 0 (M2).  Without
 `-fstrict-aliasing` every tag is 0.  `hoist-loop-loads` is the first pass to use
 tags: a store of another nonzero tag does not stop a load from moving out of a loop.
 
+The zero bits of `load` (operand `c`; text form `zeros N`, 0: none said): the low `N` bits
+of the value loaded are 0.  It is immediate UB if they are not, so a pass that executes the
+load where it was not executed before drops the number, as a UB flag (R2).  It is of an
+i32, i64 or ptr, with `N` below the type's bits, and of no volatile load (M3).  The pass
+`assumptions` puts there what a program assumes of a value it has just loaded, for the
+functions that inline it.
+
 A flag bit not listed for an instruction must be 0. A pass that moves an
 instruction to where it was not executed before, or changes its operands
 other than to equal values, must clear its UB flags (R2).
@@ -449,7 +456,7 @@ other than to equal values, must clear its UB flags (R2).
 | 51 | `psub` | i64 | v:ptr | v:ptr | - | P | Address difference modulo 2^64 |
 | 52 | `p2i` | i64 | v:ptr | - | - | P | The address; exposes (6.4). In a unit for wasm32 its low 32 bits, zero-extended: all of a pointer there |
 | 53 | `i2p` | ptr | v:i64 | - | - | P | Pointer to that address, based on the exposed set |
-| 54 | `load` | i32 i64 f32 f64 ptr | v:ptr | # alias tag | - | R,U | The `W` bytes at `a`; the tag is 7.2's alias tag. Integer T: extended per `S`. f32 needs W=4; f64 and ptr W=8 |
+| 54 | `load` | i32 i64 f32 f64 ptr | v:ptr | # alias tag | # zero bits | R,U | The `W` bytes at `a`; the tag is 7.2's alias tag, `c` its zero bits. Integer T: extended per `S`. f32 needs W=4; f64 and ptr W=8 |
 | 55 | `store` | void | v:ptr | v value | # alias tag | W,U | The low `W` bytes of `b` to `a`. f32 needs W=4; f64 and ptr W=8 |
 | 56 | `memcpy` | void | v:ptr dst | v:ptr src | v:i64 size, an `iconst` | R,W,U | Copy; the ranges must be identical or disjoint, else immediate UB |
 | 57 | `memset` | void | v:ptr dst | v:i32 byte | v:i64 size, an `iconst` | W,U | Fill with the low 8 bits of `b` |
@@ -1061,6 +1068,7 @@ internal compiler error with a dump.
 | F2 | Not `VF_VARIADIC`: no `va_start` |
 | M1 | Slot `align` is a power of two; `size` fits; `VS_EXPOSED` equals the result of 6.4 when the function claims it is computed |
 | M2 | A `load` or `store` with an alias tag (7.2) is not volatile and not of a vector |
+| M3 | A `load` with zero bits (7.2) is not volatile, of i32, i64 or ptr, and has fewer than the type's bits |
 | N1 | Canonical form (2.4): no `nop` in blocks, no unused constant, constants in first-use order |
 
 Details the table leaves out, as implemented:

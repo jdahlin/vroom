@@ -117,8 +117,13 @@ Most passes start here ("The passes" below).  Besides them:
   same for C.  Each function is optimized before those that call it
   (`virbuild_functions_reduce`), and they inline what is left of it, as with LLVM.
   A callee too large as the front end built it is weighed as optimized
-  (`vir::inline_optimized_cost`): 45 instructions, 65 for an `inline` one, a call
-  costing 5 and its arguments, without what the copy saves: the call, its
+  (`vir::inline_optimized_cost`): 45 instructions, 65 for one written `inline` (not
+  for a member function defined in its class, a `constexpr` one or a template's
+  instance that are not), 9 where the call is cold: in a block marked so, or
+  one that runs on fewer than every fiftieth call of the caller by
+  `vir/block-frequency.cpp`'s estimate, as an arm of a large switch.  What an
+  `always_inline` function calls is decided in each function that takes it in.  A call
+  costs 5 and its arguments, and what the copy saves is taken off: the call, its
   arguments, and the loads and stores of the caller's variables whose addresses it
   passes.
 
@@ -242,7 +247,8 @@ last unmarked one changed the function.
 | `falling-indexes` | `-O1` | x86-64: what is left of a number when a loop's counter is taken from it (`r[k - i]`) counts down by itself |
 | `common-values` | `-O1` | x86-64: an integer that a dominating instruction has made is that one's: what the loop rows above made more than once |
 | `dead-values` | `-O1` | what the rows above left without a reader goes |
-| `assumptions` | `-O1` | a branch to `__builtin_unreachable`, or what `__builtin_assume` and `[[assume]]` make of a false condition, goes once the simplifier has read it |
+| `assumptions` | `-O1` | a branch to `__builtin_unreachable`, or what `__builtin_assume` and `[[assume]]` make of a false condition, goes once the simplifier has read it; what it says of the low bits of a value just loaded stays with the load |
+| `switch-tree` | `-O0` | a `switch` that no one jump table does is a search by halves over tables and rows of three compares; neighbouring cases that go to one place are one |
 | `merge-blocks` | `-O1` | equal blocks that end in a trap, a return, or a jump to one place with the same values are one: the reports of a library's checks after inlining, `return false` in many places |
 | `cold-blocks` | `-O1` | blocks from which every path traps and landing pads are marked `cold`; the layout puts them behind the others |
 

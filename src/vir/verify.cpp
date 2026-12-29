@@ -728,6 +728,16 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
             return;
         }
     }
+    /* M3: the zero bits of a load (SPEC 7.2) are some of those of a whole number */
+    if (op == vir::Op::Load && in->c &&
+        ((in->flags & vir::VirInsnFlagVol) ||
+         (in->type != vir::Type::I32 && in->type != vir::Type::I64 &&
+          in->type != vir::Type::Ptr) ||
+         in->c >= 8 * vir::type_size(in->type))) {
+        vir::verify_fail(v, "M3", b, i, "load: %u zero bits of %s", in->c,
+                         vir::verify_type_name(in->type));
+        return;
+    }
     /* T5 */
     if (op == vir::Op::Memcpy || op == vir::Op::Memset) {
         if (f->insns[in->c].op != vir::Op::Iconst) {

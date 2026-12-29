@@ -89,7 +89,7 @@ The targets are proposals, set from the table above; CA0's measurements may move
 |---|---|---|---|
 | CA0 | Measure large programs | the numbers are a `vtest` suite with limits that only go down | suite done; `d8` comparison open |
 | CA1 | Conditions stay conditions | zero extensions that are only tested: under 100 (1,148) | nearly: 110 in ten files, from 2,956; one threading open |
-| CA2 | Cold code | calls of `__libcpp_verbose_abort` at most 1.5 times clang's (10.8) | open |
+| CA2 | Cold code | calls of `__libcpp_verbose_abort` at most 1.5 times clang's (10.8) | done: 1.04 over ten files |
 | CA3 | The allocator's costs | frame accesses and moves at most 1.5 times clang's (2.9 and 2.0) | open |
 | CA4 | One promotion of slots | the preparing passes are deleted | open |
 | CA5 | One loop analysis | no pass finds a counter by itself | open |
@@ -220,6 +220,19 @@ Over CA1 to CA3: at most 1.25 times clang's instructions in the four files (1.62
 - **Done**: `test`.  A masked value that only a condition reads is `test`, with a register or an immediate, where it was
   an `and`: no copy of a value that lives on.  A field's shift goes into the mask.  Ten files 1.37 to 1.36 times
   clang's instructions, moves 1.69 to 1.61.
+- **Done**: the inliner asks what LLVM's does.  Every C++ member function, template instance and `constexpr` function
+  had the larger limit; it is for those written `inline`, and those nobody wrote (`PrebuiltFunctions::inline_written`).
+  `vir/block-frequency.cpp` estimates how often a block runs: a call that fewer than 2 % of the caller's calls come to,
+  as in an arm of a large `switch`, is inlined only if that is not longer than the call.  An `always_inline`
+  function's own calls are decided where it ends up.  A pointer as a number, and the end of a block behind a call that
+  does not return, cost nothing.  The allocator is to use the same estimate.  Compile time: 1 % more instructions.
+- **Done**: an assumption outlives the function that makes it.  `load ... zeros N` keeps what `V8_ASSUME` says of the
+  cage's base, so the functions that inline the accessor neither test it nor compute base | offset in a register.
+- **Done**: `switch-tree`.  A `switch` with one gap too wide for a table was a compare for each case, on x86-64 and
+  arm64; it is a search over its tables now, for every target.
+  The three together: ten files 1.36 to 1.32 times clang's instructions, `mark-compact` 1.51 to 1.38.
+  Three limits went up and are to come down again: `scavenger` (1.46 to 1.51) and `runtime-object` (1.38 to 1.43),
+  which inline less than before and as much as clang, and tramp3d's instructions run (1.25 to 1.31), likewise.
 
 ### CA4: one promotion of slots
 

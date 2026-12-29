@@ -1,0 +1,95 @@
+; FORMAT: diff
+-; PASSES: canon,assumptions
+-; CHANGES: yes
+-; what a branch to the unreachable says of the low bits of a value loaded in the same block stays with the load:
+-; asked by a mask, by an extension, the other way round; not where a call between may not return
+vir 1
+target x86_64-linux
+extern @base
+extern @g
+-sig %s = () -> int
++sig %s0 = () -> int
+-sig %v = () -> none
++sig %s1 = () -> none
++
+-func @mask %s {
++func @mask %s0 {
+b0:
++  v0:i64 = load.8u @base zeros 12
+-  v0:ptr = symaddr @base
+-  v1:i64 = load.8u v0
+-  v2:i64 = and v1, 4095
++  v1:i64 = and v0, 4095
+-  v3:i32 = icmp.eq v2, 0
++  v2:i32 = icmp.eq v1, 0
+-  brif v3, b2, b1
++  br b1
+b1:
+-  trap unreachable
+-b2:
+-  ret v1
++  ret v0
+}
++
+-func @extension %s {
++func @extension %s0 {
+b0:
++  v0:i64 = load.8u @base zeros 32
+-  v0:ptr = symaddr @base
+-  v1:i64 = load.8u v0
+-  v2:i64 = ext.4u v1
++  v1:i64 = ext.4u v0
+-  v3:i32 = icmp.ne v2, 0
++  v2:i32 = icmp.ne v1, 0
+-  brif v3, b1, b2
++  br b1
+b1:
+-  trap unreachable
+-b2:
+-  ret v1
++  ret v0
+}
++
+-func @call %s {
++func @call %s0 {
+b0:
+-  v0:ptr = symaddr @base
+-  v1:i64 = load.8u v0
++  v0:i64 = load.8u @base
+-  call @g %v ()
++  call @g %s1 ()
+-  v3:i64 = and v1, 4095
++  v1:i64 = and v0, 4095
+-  v4:i32 = icmp.eq v3, 0
++  v2:i32 = icmp.eq v1, 0
+-  brif v4, b2, b1
++  br b1
+b1:
+-  trap unreachable
+-b2:
+-  ret v1
++  ret v0
+}
++
+-func @not_zero %s {
++func @not_zero %s0 {
+b0:
+-  v0:ptr = symaddr @base
+-  v1:i64 = load.8u v0
++  v0:i64 = load.8u @base
+-  v2:i64 = and v1, 4095
++  v1:i64 = and v0, 4095
+-  v3:i32 = icmp.eq v2, 0
++  v2:i32 = icmp.eq v1, 0
+-  brif v3, b1, b2
++  br b1
+b1:
+-  trap unreachable
+-b2:
+-  ret v1
++  ret v0
+}
++; pass assumptions @mask: changed, 1 instructions
++; pass assumptions @extension: changed, 1 instructions
++; pass assumptions @call: changed, 1 instructions
++; pass assumptions @not_zero: changed, 1 instructions

@@ -81,8 +81,7 @@ bool integer_address_get(const vir::Function *f, const uint32_t *uses,
         const uint32_t a = without_offset(f, sum.a, &inside);
         const uint32_t b = without_offset(f, sum.b, &inside);
 
-        if (a >= f->constant_count && b >= f->constant_count &&
-            (inside || is_scaled(f, a) || is_scaled(f, b))) {
+        if (a >= f->constant_count && b >= f->constant_count) {
             address->base = a;
             address->index = b;
             if (is_scaled(f, a) && !is_scaled(f, b)) {

@@ -229,7 +229,7 @@ inline constexpr std::array opcode_rows{
                    vir::VirTypeMaskAny | vir::VirTypeMaskVec |
                        vir::VirTypeMaskI16x8 | vir::VirTypeMaskWide |
                        vir::VirTypeMaskExternref,
-                   Ptr, Imm, None, 0x1f7, vir::VirEffectR | vir::VirEffectU),
+                   Ptr, Imm, Imm, 0x1f7, vir::VirEffectR | vir::VirEffectU),
     VIR_OPCODE_ROW(vir::Op::Store, "store", vir::VirFormStore,
                    vir::VirTypeMaskV, Ptr, Any, Imm, 0x1f3,
                    vir::VirEffectW | vir::VirEffectU),

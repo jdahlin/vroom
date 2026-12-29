@@ -353,7 +353,7 @@ struct Pass {
     }
 
     /* copy c of an arm's instruction now runs whichever way the branch goes: what would make it
-       undefined on the other way goes (nsw, nuw, exact; LLVM drops them when it speculates).
+       undefined on the other way goes (nsw, nuw, exact, a load's zero bits; LLVM drops them when it speculates).
        The pre-IR kept them. */
     void speculate(uint32_t c) const
     {
@@ -372,6 +372,9 @@ struct Pass {
         case vir::Op::Lshr:
         case vir::Op::Ashr:
             in->flags &= static_cast<uint16_t>(~vir::VirInsnFlagExact);
+            break;
+        case vir::Op::Load:
+            in->c = 0;
             break;
         default:
             break;

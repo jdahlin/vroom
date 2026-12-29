@@ -1376,6 +1376,12 @@ static void parse_flags(vir::ParseState *p, vir::Insn *in)
                 VIR_PARSE_ERROR(p, t, "`tag` is not allowed on %s", oi->name);
             continue;
         }
+        if (in->op == vir::Op::Load &&
+            vir::parse_token_is_identifier(t, "zeros")) {
+            p->position++;
+            in->c = vir::parse_unsigned_expect(p, "the zero bits", 63);
+            continue;
+        }
         if (in->op == vir::Op::Memcpy &&
             vir::parse_token_is_identifier(t, "volatile")) {
             in->flags |= vir::VirInsnFlagCopyVolatile;

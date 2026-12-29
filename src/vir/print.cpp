@@ -480,6 +480,8 @@ static void print_flags_append(vir::PrintState *p, const vir::Insn *in)
                                      1u << VIR_INSN_FLAG_ALIGN_LOG2(fl));
         if (op == vir::Op::Load && in->b)
             vir::print_append_format(p, " tag %u", in->b);
+        if (op == vir::Op::Load && in->c)
+            vir::print_append_format(p, " zeros %u", in->c);
         if (op == vir::Op::Store && in->c)
             vir::print_append_format(p, " tag %u", in->c);
         break;

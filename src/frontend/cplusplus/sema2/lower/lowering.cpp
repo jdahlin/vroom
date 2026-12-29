@@ -2717,6 +2717,8 @@ void Lowering::variant_attributes(Symbol made, Optional<Function> f, Class c)
     /* ([ext:gnu_attributes]: each symbol of a weak one is) */
     if (f && asked_of(*f).weak)
         back_end.weak(made);
+    if (!f || asks_inlining(*f))
+        back_end.inline_written(made);
     if (visibilities.all_default() || has_local_symbol(c))
         return;
     if (f)
@@ -2747,6 +2749,15 @@ void Lowering::code_attributes(const SymbolAttributes &asked, Symbol made)
         const char *features = context.spelling(*asked.target, &length);
         back_end.target_features(made, features, length);
     }
+}
+
+/* [dcl.inline]: a call of f is better inlined than made: f is written `inline`, or nobody wrote it (an implicitly
+   declared member) or wrote it as a function (a lambda-expression).  Clang's inlinehint */
+bool Lowering::asks_inlining(Function f) const
+{
+    auto of = f.object_class();
+    return asked_of(f).inline_written || f.is_implicit() ||
+           (of && of->is_closure());
 }
 
 void Lowering::symbol_attributes(Declaration entity, Symbol made)
@@ -2798,6 +2809,8 @@ void Lowering::symbol_attributes(Declaration entity, Symbol made)
                             spelled(asked.export_name));
     if (asked.always_inline)
         back_end.always_inline(made);
+    if (auto f = entity.as_function(); f && asks_inlining(*f))
+        back_end.inline_written(made);
     if (entity.is_defined() && (asked.before_main || asked.after_main))
         back_end.run_at(made, asked.before_main, asked.after_main,
                         asked.priority);
