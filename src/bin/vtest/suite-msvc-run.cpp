@@ -59,7 +59,7 @@ constexpr std::array<JudgeCase, 7> judge_cases = {{
 
 struct VerdictCase {
     const char *name;
-    port::ChildExit how;
+    port::ChildExit how = {};
     int want;
     const char *line;
 };
