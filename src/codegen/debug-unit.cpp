@@ -1616,7 +1616,7 @@ static void debug_location_description_append(common::Buffer *b,
                                               bool two_byte_length,
                                               const char *half)
 {
-    std::array<uint8_t, 16> bytes;
+    std::array<uint8_t, 16> bytes{};
     uint32_t n = 0;
 
     auto sleb = [&](int64_t v) {
