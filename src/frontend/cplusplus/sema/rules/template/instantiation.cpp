@@ -3153,19 +3153,25 @@ Checked TemplateRules::instantiate_alignment(Substitution &substitution,
     asked.alias_alignment = of_pattern.alias_alignment;
     asked.dependent_of_alias = of_pattern.dependent_of_alias;
     if (of_pattern.dependent_alignment) {
-        /* (one, or each element of an expansion) */
+        /* (one or several, each perhaps an expansion's elements) */
+        Expression patterns =
+            context.expression(*of_pattern.dependent_alignment);
         ScratchFrame<Expression> values(context.scratch);
-        if (Checked substituted = substitution.operand_of_list(
-                context.expression(*of_pattern.dependent_alignment), values);
-            !substituted)
+        if (patterns.kind() == ExpressionKind::BracedList) {
+            for (Expression one : patterns.arguments())
+                if (Checked substituted =
+                        substitution.operand_of_list(one, values);
+                    !substituted)
+                    return substituted.failure();
+        } else if (Checked substituted =
+                       substitution.operand_of_list(patterns, values);
+                   !substituted) {
             return substituted.failure();
+        }
         for (Expression value : values) {
             /* (of a member template's class, for its own instantiation) */
             if (value.is_type_dependent() || value.is_value_dependent()) {
-                if (asked.dependent_alignment)
-                    return context.not_yet(made.where(), "dcl.align",
-                                           "a second dependent alignment");
-                asked.dependent_alignment = value.index();
+                add_dependent_alignment(context, asked, value);
                 continue;
             }
             auto bytes =

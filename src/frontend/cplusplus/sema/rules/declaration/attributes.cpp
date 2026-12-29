@@ -842,10 +842,7 @@ Checked alignment(Context &context, SyntaxElement at, SyntaxElement operand,
             return checked.failure();
         }
         if (value->is_type_dependent() || value->is_value_dependent()) {
-            if (effects.symbol.dependent_alignment)
-                return context.not_yet(at, "dcl.align",
-                                       "a second dependent alignment");
-            effects.symbol.dependent_alignment = value->index();
+            add_dependent_alignment(context, effects.symbol, *value);
             return done;
         }
         auto found = alignment_value(context, place, *value, alignas_);
@@ -1906,6 +1903,26 @@ Checked lock_names(Context &context, SyntaxElement arguments)
     if (failures)
         return failures.failed();
     return done;
+}
+
+void add_dependent_alignment(Context &context, SymbolAttributes &asked,
+                             Expression value)
+{
+    if (!asked.dependent_alignment) {
+        asked.dependent_alignment = value.index();
+        return;
+    }
+    Expression before = context.expression(*asked.dependent_alignment);
+    ScratchFrame<Expression> values(context.scratch);
+    if (before.kind() == ExpressionKind::BracedList) {
+        for (Expression one : before.arguments())
+            values.append(one);
+    } else {
+        values.append(before);
+    }
+    values.append(value);
+    asked.dependent_alignment =
+        Expression(new (context) BracedListNode(value.where(), values)).index();
 }
 
 Analysed<uint32_t> alignment_value(Context &context, Location at,
