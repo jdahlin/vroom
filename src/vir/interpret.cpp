@@ -1219,6 +1219,19 @@ bool makes_nan(vir::Op op)
     }
 }
 
+/* v, of type t, is or holds a NaN other than nan_as_one()'s: one that no arithmetic made */
+bool holds_other_nan(vir::Type t, const Value &v)
+{
+    if (!vir::type_is_vector(t))
+        return nan_as_one(t, v.lo) != v.lo;
+    for (uint32_t k = 0; k < lane_count(t); k++) {
+        const uint64_t lane = lane_get(v, t, k);
+        if (nan_as_one(vir::type_element(t), lane) != lane)
+            return true;
+    }
+    return false;
+}
+
 bool Machine::floating(const vir::Insn *in, Value a, Value b, Value c, Value *r)
 {
     if (in->type == vir::Type::F32)
@@ -2209,6 +2222,14 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
         return false;
     }
     if (options_.one_nan && makes_nan(in->op)) {
+        /* (x * 1 may be x: whether the result is the one NaN or x's is open) */
+        for (const uint32_t number : {in->a, in->b, in->c})
+            if (number &&
+                holds_other_nan(f_->insns[number].type, values_[number])) {
+                fail(vir::RunStatus::Unsupported, "arithmetic on a NaN whose "
+                                                  "bits are not arithmetic's");
+                return false;
+            }
         if (vir::type_is_vector(in->type))
             for (uint32_t k = 0; k < lane_count(in->type); k++)
                 lane_set(&r, in->type, k,
