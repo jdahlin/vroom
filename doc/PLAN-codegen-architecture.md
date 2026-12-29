@@ -340,10 +340,7 @@ fewer rows, and comes after the steps that are for the output.
   | `slot-copies-simplified` | -1,329 | copies seen after inlining: `SkM44` 206 shorter, `SkMaskBlurFilter` 1,610 longer |
   | `overwritten-stores-early` | +2,572 | a constructor's stores under a copy of the whole object; 123 files |
 
-  Three rows of `promote` are left, not two, and three of `slot-copies`, which divides a `memcpy` by the fields of its two
-  ends in front of promotion, where LLVM's SROA does it inside.  This plan said that moving it inside was not worth
-  the risk, since it saves no output.  That was the wrong test: two passes decide how a slot is divided, and each has to
-  know what the other leaves.  It moves (CA9).
+  (Counted before CA9, which took the three rows of `slot-copies` away.)
 
 ### CA5: one loop analysis
 
@@ -514,7 +511,13 @@ explained.  A step here is not judged by what it gains in the output.
    - **Done** for slp: the driver and six parts in `pass/slp/`, none above 600 lines, checked the same way and on every
      test of `asm-shape`.
 3. One jump threading: done under CA1.
-4. `slot-copies` moves into promotion.
+4. `slot-copies` moves into promotion: **done**.  This plan had said that it was not worth the risk, since it saves no output.
+   That was the wrong test: two passes decided how a slot is divided, and each had to know what the other leaves.
+   Promotion's first step now divides the copies (`slot-promotion/copies.cpp`), and finding the fields is a part of its own
+   (`fields.cpp`).  The pass, its three rows, its own record of the blocks and its exception for a class of two floats, which was
+   for a pass that is gone, are deleted; `promote` has one row more (`promote-simplified`, where the copies seen after inlining
+   were divided), as `slot-address-loads` behind it can only choose between slots whose copies are.  160 rows, from 162.
+   The output differs in little: ten V8 files 570,830 to 570,596 instructions, 14,322 functions of Skia 646,451 to 646,631.
 5. The rows that repeat a pass: the reason for each goes, then the row.
 
 ## Order

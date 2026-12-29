@@ -187,12 +187,6 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("memory-calls", 12)},
-    /* a memcpy of one register's bytes into or out of a slot is a load and a store, which
-       promotion can take (vir/pass/slot-copies.cpp) */
-    {.name = "slot-copies",
-     .run = nullptr,
-     .flags = VirbuildPassFlagFromO1,
-     .vir = vir::pass_find("slot-copies", 11)},
     /* a slot whose address does not escape becomes SSA values, then a block parameter whose
        operands are all one value is that value (vir/pass/slot-promotion.cpp) */
     {.name = "promote",
@@ -318,11 +312,10 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("join-blocks", 11)},
-    {.name =
-         "slot-copies-simplified", /* (the copies whose slots it would read as words) */
-     .run = nullptr,
+    {.name = "promote-simplified",
+     .run = virbuild_pass_slots_drop_unused,
      .flags = VirbuildPassFlagFromO1,
-     .vir = vir::pass_find("slot-copies", 11)},
+     .vir = vir::pass_find("promote", 7)},
     /* records copied no further than needed (a temporary's stores retargeted to the copy's
        destination, a callee's memory result written in place, a zeroed record's fields
        stored at the copy's destination): more slots promotable.  A temporary it empties is
@@ -389,12 +382,6 @@ static const VirbuildPass virbuild_passes[] = {
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious |
               VirbuildPassFlagOwnForm,
      .vir = vir::pass_find("merge-slot-stores", 17)},
-    /* ... and copied whole: the elements it was filled by were too many to copy one by one, the
-       vectors they are now are not; also copies whose addresses the simplifier found to be slots (a pattern of sixteen 16-bit lanes stored in a loop) */
-    {.name = "slot-copies-merged",
-     .run = nullptr,
-     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
-     .vir = vir::pass_find("slot-copies", 11)},
     /* a virtual call whose table the simplifier found is a call of a known function: inlined, the
        table runs again on what it brought (build-attempt.cpp) */
     {.name = "inline-found",

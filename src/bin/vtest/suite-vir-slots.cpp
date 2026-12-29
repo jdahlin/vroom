@@ -24,11 +24,14 @@ namespace
 constexpr int FUNCTIONS = 400; /* of a unit */
 
 /* (dead-stores and merge-stores find something in few of the functions, but in some of every unit) */
-constexpr std::array<const char *, 8> passes = {
-    "slot-address-loads", "slot-copies,slot-address-loads,promote,simplify",
-    "slot-copies",        "promote",
-    "slot-forwarding",    "dead-stores",
-    "aggregate-copy",     "slot-copies,promote,simplify"};
+constexpr std::array<const char *, 7> passes = {
+    "slot-address-loads",
+    "slot-address-loads,promote,simplify",
+    "promote",
+    "slot-forwarding",
+    "dead-stores",
+    "aggregate-copy",
+    "promote,simplify"};
 
 struct Access {
     const char *type = "";
