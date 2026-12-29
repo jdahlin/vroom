@@ -22,6 +22,7 @@
 
 #include "../vir-internal.h"
 #include "natural-loop.h"
+#include "vir/alias.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
 
@@ -51,13 +52,13 @@ uint64_t step_of(const vir::Function *f, const FallingLoop &loop, uint32_t j)
 {
     const vir::Insn &br = f->insns[vir::block_terminator(f, loop.latch)];
     const vir::Insn &next = f->insns[f->extra[br.c + j]];
+    uint64_t step = 0;
 
     if (next.op != vir::Op::Add || next.type != vir::Type::I64 ||
         next.a != f->blocks[loop.header].first + j ||
-        f->insns[next.b].op != vir::Op::Iconst)
+        !vir::alias::integer_constant(f, next.b, &step))
         return 0;
-    const vir::Insn &k = f->insns[next.b];
-    return k.b | static_cast<uint64_t>(k.c) << 32;
+    return step;
 }
 
 /* the loop of `header`: its one latch, and the differences to make counters of */

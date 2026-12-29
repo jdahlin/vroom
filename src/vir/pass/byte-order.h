@@ -30,15 +30,6 @@ struct ByteOrder {
     const vir::Function *f;
     const uint8_t *uses;
 
-    bool constant(uint32_t v, uint64_t *k) const
-    {
-        const vir::Insn &in = f->insns[v];
-
-        if (v >= f->constant_count || in.op != vir::Op::Iconst)
-            return false;
-        *k = in.b | static_cast<uint64_t>(in.c) << 32;
-        return true;
-    }
     ByteSources itself(uint32_t v) const;
     ByteSources find(uint32_t v, uint32_t depth) const;
     ByteSources operand(uint32_t v, uint32_t depth) const;
@@ -152,12 +143,13 @@ inline ByteSources ByteOrder::find(uint32_t v, uint32_t depth) const
     }
     case vir::Op::Shl:
     case vir::Op::Lshr:
-        if (constant(in.b, &k) &&
+        if (vir::alias::integer_constant(f, in.b, &k) &&
             shifted(operand(in.a, depth), k, in.op == vir::Op::Shl, size, &out))
             return out;
         break;
     case vir::Op::And:
-        if (constant(in.b, &k) && masked(operand(in.a, depth), k, size, &out))
+        if (vir::alias::integer_constant(f, in.b, &k) &&
+            masked(operand(in.a, depth), k, size, &out))
             return out;
         break;
     case vir::Op::Ext:

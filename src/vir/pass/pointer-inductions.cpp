@@ -23,6 +23,7 @@
 #include <array>
 
 #include "../vir-internal.h"
+#include "vir/alias.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
 
@@ -47,16 +48,6 @@ bool ptr_dominates(const vir::Function *f, uint32_t a, uint32_t b)
     return x->preorder <= y->preorder && y->preorder <= x->preorder_last;
 }
 
-bool ptr_constant(const vir::Function *f, uint32_t v, uint64_t *k)
-{
-    const vir::Insn *c = &f->insns[v];
-
-    if (v >= f->constant_count || c->op != vir::Op::Iconst)
-        return false;
-    *k = c->b | static_cast<uint64_t>(c->c) << 32;
-    return true;
-}
-
 /* argument j of the br that ends block b */
 uint32_t ptr_argument(const vir::Function *f, uint32_t b, uint32_t j)
 {
@@ -75,10 +66,10 @@ bool ptr_is_counter(const vir::Function *f, const Loop &loop, uint32_t j)
     if (f->insns[i].type != vir::Type::I32 &&
         f->insns[i].type != vir::Type::I64)
         return false;
-    if (!ptr_constant(f, init, &k) || k)
+    if (!vir::alias::integer_constant(f, init, &k) || k)
         return false;
-    if (a->op != vir::Op::Add || a->a != i || !ptr_constant(f, a->b, &k) ||
-        (k & 0xffffffffu) != 1)
+    if (a->op != vir::Op::Add || a->a != i ||
+        !vir::alias::integer_constant(f, a->b, &k) || (k & 0xffffffffu) != 1)
         return false;
     if (f->insns[i].type == vir::Type::I32)
         return a->flags & vir::VirInsnFlagNsw;
@@ -94,7 +85,7 @@ bool ptr_is_pointer(const vir::Function *f, const Loop &loop, uint32_t j)
     uint64_t k = 0;
 
     return f->insns[p].type == vir::Type::Ptr && a->op == vir::Op::Ptradd &&
-           a->a == p && ptr_constant(f, a->b, &k);
+           a->a == p && vir::alias::integer_constant(f, a->b, &k);
 }
 
 bool ptr_find(const vir::Function *f, Loop *loop)
@@ -168,7 +159,7 @@ uint32_t ptr_make(vir::Editor &ed, const vir::Function *f, const Loop &loop,
     uint64_t step = 0;
     uint32_t offset = wide;
 
-    ptr_constant(f, f->insns[next].b, &step);
+    vir::alias::integer_constant(f, f->insns[next].b, &step);
     if (step != 1) {
         uint32_t scale =
             ed.insert(vir::Insn{.op = vir::Op::Iconst,

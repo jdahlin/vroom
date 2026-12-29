@@ -52,6 +52,7 @@
 #include <array>
 
 #include "../vir-internal.h"
+#include "vir/alias.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
 
@@ -73,18 +74,6 @@ struct Table {
     uint64_t first, count; /* k and n = N - k */
     bool goes_on_if_true;  /* the icmp's brif goes to the latch on true */
 };
-
-bool table_constant(const vir::Function *f, uint32_t v, uint64_t *k)
-{
-    const vir::Insn *c = &f->insns[v];
-
-    if (v >= f->constant_count || c->op != vir::Op::Iconst)
-        return false;
-    *k = c->b | static_cast<uint64_t>(c->c) << 32;
-    if (c->type == vir::Type::I32)
-        *k &= 0xffffffffu;
-    return true;
-}
 
 bool table_in_block(const vir::Function *f, uint32_t b, uint32_t v)
 {
@@ -170,7 +159,7 @@ bool table_loop(const vir::Function *f, const vir::PassContext *ctx, uint32_t h,
     if (hb->insn_count == 4 && !table_index(f, t, hb->first + 1))
         return false;
     if (bound_test->op != vir::Op::Icmp || bound_test->a != t->index ||
-        !table_constant(f, bound_test->b, &bound))
+        !vir::alias::integer_constant(f, bound_test->b, &bound))
         return false;
     /* the loop goes on while i < N: the index starts below N and steps by 1, so `!=` and
        both `<` say the same */
@@ -231,7 +220,7 @@ bool table_loop(const vir::Function *f, const vir::PassContext *ctx, uint32_t h,
         const vir::Insn *scale = &f->insns[index];
 
         if (!table_in_block(f, t->body, index) ||
-            !table_constant(f, scale->b, &k) ||
+            !vir::alias::integer_constant(f, scale->b, &k) ||
             !((scale->op == vir::Op::Mul && k == t->width) ||
               (scale->op == vir::Op::Shl && k < 4 && (1ull << k) == t->width)))
             return false;
@@ -266,7 +255,7 @@ bool table_loop(const vir::Function *f, const vir::PassContext *ctx, uint32_t h,
     const vir::Insn *step = &f->insns[lb->first];
 
     if (step->op != vir::Op::Add || step->a != t->index ||
-        !table_constant(f, step->b, &k) || k != 1)
+        !vir::alias::integer_constant(f, step->b, &k) || k != 1)
         return false;
     if (table_in_block(f, h, value) || table_in_block(f, t->body, value) ||
         table_in_block(f, t->latch, value))
@@ -288,7 +277,7 @@ bool table_loop(const vir::Function *f, const vir::PassContext *ctx, uint32_t h,
     if (t->pre == h || t->pre == t->body || t->pre == t->latch || !pt ||
         f->insns[pt].op != vir::Op::Br || f->insns[pt].a != h ||
         (f->blocks[t->pre].flags & vir::VirBlockFlagLpad) ||
-        !table_constant(f, f->extra[f->insns[pt].c], &t->first))
+        !vir::alias::integer_constant(f, f->extra[f->insns[pt].c], &t->first))
         return false;
     if (bound > INT32_MAX || t->first >= bound)
         return false;

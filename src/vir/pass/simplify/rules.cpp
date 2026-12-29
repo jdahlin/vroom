@@ -12,6 +12,7 @@
 #include "../integer-fold.h"
 #include "../nonnegative.h"
 #include "simplify-internal.h"
+#include "vir/alias.h"
 
 namespace vir::simplify
 {
@@ -30,17 +31,7 @@ void use_count_decrement(State *state, uint32_t v)
 
 bool value_integer_constant(const State *state, uint32_t v, int64_t *k)
 {
-    const vir::Insn *in = &state->f->insns[v];
-
-    if (in->op != vir::Op::Iconst)
-        return false;
-    if (in->type == vir::Type::I32) {
-        *k = static_cast<int64_t>(static_cast<int32_t>(in->b));
-    } else {
-        *k = static_cast<int64_t>(static_cast<uint64_t>(in->b) |
-                                  static_cast<uint64_t>(in->c) << 32);
-    }
-    return true;
+    return vir::alias::signed_constant(state->f, v, k);
 }
 
 /* the value of the constant (op, ty, a, b, c), or v, which is it from now on */

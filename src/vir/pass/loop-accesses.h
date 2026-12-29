@@ -45,17 +45,6 @@ inline bool hoist_is_inside(const LoopAccesses *hoist, uint32_t v)
     return b != HOIST_NO_HOME && hoist->in_loop[b] == hoist->stamp;
 }
 
-/* v is an iconst: its value */
-inline bool hoist_constant(const vir::Function *f, uint32_t v, int64_t *k)
-{
-    const vir::Insn *c = &f->insns[v];
-
-    if (v >= f->constant_count || c->op != vir::Op::Iconst)
-        return false;
-    *k = static_cast<int64_t>(c->b | static_cast<uint64_t>(c->c) << 32);
-    return true;
-}
-
 /* the bytes an access reads or writes, 0: not known */
 inline uint32_t hoist_access_bytes(const vir::Function *f, const vir::Insn *in)
 {
@@ -75,7 +64,7 @@ inline bool hoist_address(const vir::Function *f, uint32_t v, uint32_t *root,
     int64_t k = 0, sum = 0;
 
     while (f->insns[v].op == vir::Op::Ptradd &&
-           hoist_constant(f, f->insns[v].b, &k)) {
+           vir::alias::integer_constant(f, f->insns[v].b, &k)) {
         if (!common::checked_add(sum, k, &sum))
             return false;
         if (sum <= -HOIST_OFFSET_MAX || sum >= HOIST_OFFSET_MAX)
@@ -197,7 +186,7 @@ inline bool hoist_chain(const LoopAccesses *hoist, uint32_t v,
         const vir::Insn *in = &f->insns[x];
 
         if (in->op != vir::Op::Ptradd || *n == chain->size() ||
-            !hoist_constant(f, in->b, &k))
+            !vir::alias::integer_constant(f, in->b, &k))
             return false;
         (*chain)[(*n)++] = x;
         x = in->a;
@@ -588,7 +577,8 @@ inline bool loop_first_number_is_not_zero(const LoopAccesses *hoist,
     int64_t number = 0;
 
     if (v < k.first + k.parameter_count &&
-        hoist_constant(f, f->extra[arguments + v - k.first], &number))
+        vir::alias::integer_constant(f, f->extra[arguments + v - k.first],
+                                     &number))
         return number != 0;
     if (front.predecessor_count != 1)
         return false;
@@ -629,7 +619,7 @@ inline bool loop_first_round_runs(const LoopAccesses *hoist, uint32_t header,
     for (uint32_t i = 0; i < 2; i++) {
         if (first[i] >= k.first && first[i] < k.first + k.parameter_count)
             first[i] = f->extra[entry.c + first[i] - k.first];
-        known = known && hoist_constant(f, first[i], &number[i]);
+        known = known && vir::alias::integer_constant(f, first[i], &number[i]);
     }
     if (known)
         return vir::compare_constants(static_cast<uint32_t>(stay),

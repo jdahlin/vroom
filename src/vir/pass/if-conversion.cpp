@@ -30,6 +30,7 @@
  */
 #include <array>
 #include "../vir-internal.h"
+#include "vir/alias.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
 #include "port/reserve.h"
@@ -50,19 +51,6 @@ using vir::snapshot::terminator;
 
 constexpr uint32_t NONE = VIR_BLOCK_NONE;
 constexpr uint32_t SELECTS_MAX = 8;
-
-bool integer_constant(const vir::Function *f, uint32_t v, int64_t *k)
-{
-    const vir::Insn *in = &f->insns[v];
-
-    if (in->op != vir::Op::Iconst)
-        return false;
-    *k = static_cast<int64_t>(static_cast<uint64_t>(in->b) |
-                              static_cast<uint64_t>(in->c) << 32);
-    if (in->type == vir::Type::I32)
-        *k = static_cast<int32_t>(in->b);
-    return true;
-}
 
 bool writes(const vir::Insn *in)
 {
@@ -114,8 +102,8 @@ struct Pass {
 
         return (in.op == vir::Op::Xor || in.op == vir::Op::Or) &&
                (in.type == vir::Type::I32 || in.type == vir::Type::I64) &&
-               resolve(in.a) == resolve(x) && integer_constant(f, in.b, &k) &&
-               k == 1;
+               resolve(in.a) == resolve(x) &&
+               vir::alias::signed_constant(f, in.b, &k) && k == 1;
     }
 
     /* a and b compute the same: the same pure expression, budget bounding the search */
@@ -262,7 +250,7 @@ struct Pass {
             return false;
         if (in->op == vir::Op::Icmp || in->op == vir::Op::Fcmp)
             return true;
-        if (integer_constant(f, v, &k))
+        if (vir::alias::signed_constant(f, v, &k))
             return k == 0 || k == 1;
         if (!depth--)
             return false;
@@ -587,8 +575,9 @@ bool Pass::convert(uint32_t b)
         /* a choice of 1 and 0 is the condition compared with zero (the condition itself when
            it is 0 or 1), not a select */
         if (ty == vir::Type::I32 && f->insns[cond].type == vir::Type::I32 &&
-            integer_constant(f, tv[k], &yes) &&
-            integer_constant(f, fv[k], &no) && (yes | no) == 1 && !(yes & no)) {
+            vir::alias::signed_constant(f, tv[k], &yes) &&
+            vir::alias::signed_constant(f, fv[k], &no) && (yes | no) == 1 &&
+            !(yes & no)) {
             if (yes && cond_is_boolean) {
                 args[sel[k]] = cond;
                 continue;

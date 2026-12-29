@@ -35,6 +35,7 @@
  */
 #include <array>
 #include "../vir-internal.h"
+#include "vir/alias.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
 #include "port/reserve.h"
@@ -75,19 +76,6 @@ void use_counts_reserve()
     if (!read_sides)
         read_sides = static_cast<uint8_t *>(
             port::vreserve(VIR_MAX_INS, "vir: condition-merge sides"));
-}
-
-bool integer_constant(const vir::Function *f, uint32_t v, int64_t *k)
-{
-    const vir::Insn *in = &f->insns[v];
-
-    if (in->op != vir::Op::Iconst)
-        return false;
-    *k = static_cast<int64_t>(static_cast<uint64_t>(in->b) |
-                              static_cast<uint64_t>(in->c) << 32);
-    if (in->type == vir::Type::I32)
-        *k = static_cast<int32_t>(in->b);
-    return true;
 }
 
 /* e is an edge block: a br alone, no parameters, one predecessor that does not end in br */
@@ -211,7 +199,7 @@ struct Pass {
         int cc = in->flags & 15;
         int64_t k = 0;
 
-        if (!integer_constant(f, in->b, &k))
+        if (!vir::alias::signed_constant(f, in->b, &k))
             return false;
         if (!k)
             return cc == 0 || cc == 1 || cc == 2 || cc == 5 || cc == 7 ||
@@ -325,14 +313,15 @@ struct Pass {
         if (in.op == vir::Op::Ext || in.op == vir::Op::Trunc)
             return in.a;
         if (in.op == vir::Op::Icmp) {
-            if (integer_constant(f, in.b, &k))
+            if (vir::alias::signed_constant(f, in.b, &k))
                 return in.a;
             return 0;
         }
         const uint32_t operands = vir::integer_operands(in);
-        if (operands == 1 || (operands == 2 && integer_constant(f, in.b, &k)))
+        if (operands == 1 ||
+            (operands == 2 && vir::alias::signed_constant(f, in.b, &k)))
             return in.a;
-        if (operands == 2 && integer_constant(f, in.a, &k))
+        if (operands == 2 && vir::alias::signed_constant(f, in.a, &k))
             return in.b;
         return 0;
     }
@@ -365,7 +354,7 @@ struct Pass {
             int64_t a = *value, b = 0;
 
             if (in.op == vir::Op::Icmp) {
-                integer_constant(f, in.b, &b);
+                vir::alias::signed_constant(f, in.b, &b);
                 *value =
                     compare_constants(in.flags & 15, f->insns[in.a].type, a, b);
             } else if (in.op == vir::Op::Trunc) {
@@ -379,10 +368,10 @@ struct Pass {
                 if (in.flags & vir::VirInsnFlagMs)
                     *value = static_cast<int64_t>(high) >> shift;
             } else {
-                if (integer_constant(f, in.a, &a))
+                if (vir::alias::signed_constant(f, in.a, &a))
                     b = *value;
                 else if (vir::integer_operands(in) == 2)
-                    integer_constant(f, in.b, &b);
+                    vir::alias::signed_constant(f, in.b, &b);
                 if (!vir::integer_fold(in, a, b, value))
                     return false;
             }
@@ -498,7 +487,7 @@ Pass::Way *Pass::ways_find(uint32_t m, uint32_t position, uint32_t *count) const
             if (!t || f->insns[t].op != vir::Op::Br)
                 continue;
             const uint32_t v = br_argument(f, t, at.position);
-            if (integer_constant(f, v, &constant)) {
+            if (vir::alias::signed_constant(f, v, &constant)) {
                 if (way_value(asked.data(), i, &constant))
                     ways_found[(*count)++] = {.block = from,
                                               .condition = 0,
@@ -562,7 +551,7 @@ bool Pass::fold_and_thread()
         bool known = false, nonzero = false;
         if (f->insns[cond].op == vir::Op::Slotaddr) {
             known = nonzero = true;
-        } else if (integer_constant(f, cond, &k)) {
+        } else if (vir::alias::signed_constant(f, cond, &k)) {
             known = true;
             nonzero = k != 0;
             if (f->insns[cond].type == vir::Type::I32)

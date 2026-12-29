@@ -34,6 +34,7 @@
 #include "library-calls.h"
 #include "loop-motion.h"
 #include "port/reserve.h"
+#include "vir/alias.h"
 #include "vir/register-allocation.h"
 
 namespace vir
@@ -147,9 +148,9 @@ bool is_worth_register(const vir::Function *f, const vir::Insn &in,
     case vir::Op::Ptradd:
         return in.b >= f->constant_count;
     case vir::Op::Shl:
-        return computed || !hoist_constant(f, in.b, &k) || k > 3;
+        return computed || !vir::alias::integer_constant(f, in.b, &k) || k > 3;
     case vir::Op::Mul:
-        return computed || !hoist_constant(f, in.b, &k) ||
+        return computed || !vir::alias::integer_constant(f, in.b, &k) ||
                (k != 2 && k != 4 && k != 8);
     default:
         return true;

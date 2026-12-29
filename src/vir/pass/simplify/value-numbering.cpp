@@ -4,6 +4,7 @@
 #include <bit>
 #include "common/hash.h"
 #include "simplify-internal.h"
+#include "vir/alias.h"
 
 namespace vir::simplify
 {

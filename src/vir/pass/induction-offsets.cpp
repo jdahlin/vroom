@@ -51,6 +51,7 @@
 #include <string.h>
 
 #include "../vir-internal.h"
+#include "vir/alias.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
 
@@ -88,16 +89,6 @@ struct Counter {
     uint32_t body;
 };
 
-bool ind_constant(const vir::Function *f, uint32_t v, uint64_t *k)
-{
-    const vir::Insn *c = &f->insns[v];
-
-    if (v >= f->constant_count || c->op != vir::Op::Iconst)
-        return false;
-    *k = c->b | static_cast<uint64_t>(c->c) << 32;
-    return true;
-}
-
 bool ind_dominates(const vir::Function *f, uint32_t a, uint32_t b)
 {
     const vir::Block *x = &f->blocks[a], *y = &f->blocks[b];
@@ -114,14 +105,14 @@ uint64_t ind_scale_of(const vir::Function *f, uint32_t v, uint32_t x)
     if (in->type != vir::Type::I64)
         return 0;
     if (in->op == vir::Op::Mul) {
-        if (in->a == x && ind_constant(f, in->b, &k))
+        if (in->a == x && vir::alias::integer_constant(f, in->b, &k))
             return k;
-        if (in->b == x && ind_constant(f, in->a, &k))
+        if (in->b == x && vir::alias::integer_constant(f, in->a, &k))
             return k;
         return 0;
     }
-    if (in->op == vir::Op::Shl && in->a == x && ind_constant(f, in->b, &k) &&
-        k < 63)
+    if (in->op == vir::Op::Shl && in->a == x &&
+        vir::alias::integer_constant(f, in->b, &k) && k < 63)
         return uint64_t{1} << k;
     return 0;
 }
@@ -167,7 +158,8 @@ bool ind_bounded(vir::Function *f, Counter *counter)
     uint64_t n = 0;
 
     /* i itself, or its widening against a bound of 64 bits (C++'s `i < N` with a size_t N) */
-    if (cmp->op != vir::Op::Icmp || !ind_constant(f, cmp->b, &n))
+    if (cmp->op != vir::Op::Icmp ||
+        !vir::alias::integer_constant(f, cmp->b, &n))
         return false;
     vir::IntCondition code = vir::int_condition(cmp);
     bool sign =
@@ -235,9 +227,9 @@ void ind_wide_bound(vir::Function *f, Counter *counter)
 
     if (br.op != vir::Op::Brif || f->insns[br.a].op != vir::Op::Icmp ||
         f->insns[br.a].a != counter->value ||
-        !ind_constant(f, f->insns[br.a].b, &n) ||
-        !ind_constant(f, f->extra[f->insns[entry].c + counter->index],
-                      &first) ||
+        !vir::alias::integer_constant(f, f->insns[br.a].b, &n) ||
+        !vir::alias::integer_constant(
+            f, f->extra[f->insns[entry].c + counter->index], &first) ||
         n >= LARGEST || first >= LARGEST)
         return;
     /* (both are no negative numbers: signed and unsigned order are one) */
@@ -295,7 +287,7 @@ bool ind_never_overflows(vir::Function *f, Counter *counter)
         const vir::Insn &cmp = f->insns[br.a];
         const vir::IntCondition code = vir::int_condition(&cmp);
         uint64_t n = 0;
-        const bool constant = ind_constant(f, cmp.b, &n);
+        const bool constant = vir::alias::integer_constant(f, cmp.b, &n);
 
         if ((code == vir::IntCondition::Slt || code == vir::IntCondition::Sle ||
              code == vir::IntCondition::Sgt ||
@@ -583,7 +575,8 @@ bool ind_counter(vir::Function *f, uint32_t h, uint32_t pre, uint32_t latch,
     counter->next = next;
     if ((f->insns[i].type != vir::Type::I32 &&
          f->insns[i].type != vir::Type::I64) ||
-        a->op != vir::Op::Add || a->a != i || !ind_constant(f, a->b, &c))
+        a->op != vir::Op::Add || a->a != i ||
+        !vir::alias::integer_constant(f, a->b, &c))
         return false;
     if (f->insns[i].type == vir::Type::I32)
         c &= 0xffffffffu;
@@ -685,7 +678,7 @@ bool ind_apply(vir::Function *f, vir::PassContext *ctx, const Counter *counter)
         for (uint32_t v = first; v < pre_t; v++)
             ed.copy(v);
         uint64_t kc = 0;
-        bool known = ind_constant(f, init, &kc);
+        bool known = vir::alias::integer_constant(f, init, &kc);
         uint32_t wide = init;
 
         uint16_t extension = 2;

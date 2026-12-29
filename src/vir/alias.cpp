@@ -30,24 +30,6 @@ uint32_t access_bytes(const vir::Function *f, const vir::Insn *in)
     return 1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
 }
 
-bool integer_constant(const vir::Function *f, uint32_t v, int64_t *value)
-{
-    if (v >= f->insn_count || f->insns[v].op != vir::Op::Iconst)
-        return false;
-    *value = static_cast<int64_t>(static_cast<uint64_t>(f->insns[v].b) |
-                                  static_cast<uint64_t>(f->insns[v].c) << 32);
-    return true;
-}
-
-bool signed_constant(const vir::Function *f, uint32_t v, int64_t *value)
-{
-    if (!integer_constant(f, v, value))
-        return false;
-    if (f->insns[v].type == vir::Type::I32)
-        *value = static_cast<int32_t>(*value);
-    return true;
-}
-
 uint32_t without_constants(const vir::Function *f, uint32_t v, uint64_t *offset)
 {
     int64_t k = 0;
