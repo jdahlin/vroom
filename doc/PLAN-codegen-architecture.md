@@ -93,7 +93,7 @@ The targets are proposals, set from the table above; CA0's measurements may move
 | CA3 | The allocator's costs | frame accesses and moves at most 1.5 times clang's (2.9 and 2.0) | open |
 | CA4 | One promotion of slots | the preparing passes are deleted | open |
 | CA5 | One loop analysis | no pass finds a counter by itself | done but for one point |
-| CA6 | One pass for lanes | four of the five passes are deleted | started: `float-pairs` and `loop-pairs` are gone |
+| CA6 | One pass for lanes | four of the five passes are deleted | started: `load-sums` is left |
 | CA7 | Target costs behind one interface | no `f->target` in `src/vir/pass/` | open |
 | CA8 | Profiles and link-time optimization | decided on, after CA3 | open |
 
@@ -343,6 +343,9 @@ Skia's numbers are taken before and after each.
   went and about 480 came.  New with it: two doubles, a sum with its operands exchanged, and selects by compares that
   are alike as lanes, in straight code as well.  Loads that a scalar operation takes from memory are counted lane by lane.
   Skia's 454 files: 659,943 to 659,724.
+- `pair-compares` is a start of `slp`: two compares alike that an `and`, an `or` or a branch joins.  525 lines went and
+  about 270 came.  New with it: one number against both sides, a value read again behind the test, one side from in
+  front of the loop.  Skia's 454 files: 659,724 to 659,593, `SkRTree`'s search is 4 instructions shorter.
 
 ### CA7: target costs behind one interface
 

@@ -14,6 +14,9 @@
  * which would be slow in them).  It starts from
  *   - stores side by side in memory,
  *   - two floats joined to one number of 8 bytes, a class of two that is copied or returned,
+ *   - two compares of floats of which both have to hold, or one (`a.x < b.x && a.y < b.y`: whether
+ *     two rectangles overlap), also when the second is behind a branch on the first: one compare
+ *     and one branch, where the processor guessed each,
  *   - two numbers that a loop carries round, the bounds of points or a sum of each coordinate
  *     (below), and
  *   - the terms of a sum of doubles (`s + f(x) + f(y)`: the sum itself keeps its order),
@@ -91,6 +94,7 @@ enum class GroupKind : uint8_t {
     Load,
     Store,
     Join, /* the instructions that join two floats to 8 bytes; the last is that value */
+    Test, /* the compare of a chain, or two and what joins them */
     Gather
 };
 
@@ -107,7 +111,7 @@ struct Group {
     uint8_t state = 0;
 };
 
-/* the values that a graph starts from: stores, a join, or terms of a sum */
+/* the values that a graph starts from: stores, a join, compares, or terms of a sum */
 struct Start {
     Lanes lanes = {};
     uint32_t count = 0;
@@ -124,6 +128,15 @@ struct Carried {
     std::array<uint32_t, 2> read =
         {}; /* how many of their uses read the vector */
     bool assumed = false;
+};
+
+/* the branch at the end of the block goes on to a second compare */
+struct Chain {
+    uint32_t first = 0, second = 0; /* the compares */
+    uint32_t to = 0, other = 0;     /* where both hold, or neither does; else */
+    uint32_t jump =
+        0; /* the chain is a value: the `br` that passes the second */
+    bool any = false; /* a || b */
 };
 
 struct Access {
@@ -214,6 +227,8 @@ bool are_opposite(vir::Op x, vir::Op y)
            (x == vir::Op::Fsub && y == vir::Op::Fadd);
 }
 
+struct LaneBuilder;
+
 struct Slp {
     vir::Function *f = nullptr;
     const uint8_t *escaped = nullptr;
@@ -236,6 +251,9 @@ struct Slp {
     std::array<Start, STARTS_MAX> starts = {};
     uint32_t start_count = 0;
     bool aligned_accesses = false;
+
+    uint32_t block = 0;
+    Chain chain = {};
 
     /* the loop whose parameters are paired: start i and pair i are of each other */
     std::array<Carried, PARAMETERS_MAX / 2> carried = {};
@@ -303,6 +321,18 @@ struct Slp {
     bool stores_start(const Lanes &stores, uint32_t count);
     void halves_start(const Lanes &stores, uint32_t count);
     void join_start(uint32_t v);
+    bool are_testable(uint32_t x, uint32_t y) const;
+    bool is_any(uint32_t joined) const;
+    void test_start(uint32_t v);
+    void chain_start();
+    bool test_build(const Start &start);
+    uint32_t test_make(const LaneBuilder &make, const Group &g) const;
+    bool chain_is_made() const
+    {
+        return chain.second && group(chain.first) != NONE &&
+               groups[group(chain.first)].kind == GroupKind::Test;
+    }
+    void chain_end(vir::Editor *ed) const;
     bool starts_build(uint32_t start, uint32_t count);
     bool starts_judge();
     void starts_try_alone();
@@ -722,6 +752,31 @@ uint32_t Slp::compares_build(const Lanes &selects, uint32_t count,
     return g;
 }
 
+bool Slp::test_build(const Start &start)
+{
+    uint32_t second = start.lanes[1];
+    if (start.count == 1)
+        second = chain.second;
+    const vir::Insn &x = f->insns[start.lanes[0]], &y = f->insns[second];
+    Lanes a = {x.a, y.a}, b = {x.b, y.b};
+    /* (either is the lower lane) */
+    if (score(y.a, x.a, SCORE_DEPTH) + score(y.b, x.b, SCORE_DEPTH) >
+        score(x.a, y.a, SCORE_DEPTH) + score(x.b, y.b, SCORE_DEPTH))
+        a = {y.a, x.a}, b = {y.b, x.b};
+    const uint32_t g = group_add({.kind = GroupKind::Test,
+                                  .type = vir::Type::I32,
+                                  .count = start.count,
+                                  .lanes = start.lanes});
+    if (g == NONE)
+        return false;
+    const uint32_t left = build(a, 2, 0);
+    if (left == NONE)
+        return false;
+    const uint32_t right = build(b, 2, 0);
+    groups[g].operands = {left, right, NONE};
+    return right != NONE;
+}
+
 bool Slp::start_build(const Start &start)
 {
     for (uint32_t i = 0; i < start.count; i++)
@@ -740,6 +795,8 @@ bool Slp::start_build(const Start &start)
         groups[join].operands[0] = halves;
         return halves != NONE;
     }
+    if (low.op == vir::Op::Fcmp)
+        return test_build(start);
     if (low.op != vir::Op::Store)
         return build(start.lanes, start.count, 0) != NONE;
     Lanes values = {};
@@ -770,6 +827,7 @@ bool Slp::shuffle_find(const Group &g, std::array<uint32_t, 2> *from,
     for (uint32_t i = 0; i < g.count; i++) {
         const uint32_t source = group(g.lanes[i]);
         if (source == NONE || groups[source].kind == GroupKind::Join ||
+            groups[source].kind == GroupKind::Test ||
             groups[source].op == vir::Op::Vfcmp)
             return false;
         uint32_t side = 0;
@@ -851,10 +909,10 @@ int Slp::folded_loads(const Group &g) const
 {
     int count = 0;
 
-    if (g.kind != GroupKind::Operation || g.op == vir::Op::Select ||
-        g.operands[1] == NONE)
+    if ((g.kind != GroupKind::Operation && g.kind != GroupKind::Test) ||
+        g.op == vir::Op::Select || g.operands[1] == NONE)
         return 0;
-    for (uint32_t i = 0; i < g.count; i++) {
+    for (uint32_t i = 0; i < groups[g.operands[0]].count; i++) {
         const uint32_t a = groups[g.operands[0]].lanes[i],
                        b = groups[g.operands[1]].lanes[i];
         count += is_overwritten(a) && is_overwritten(b) &&
@@ -879,7 +937,9 @@ int Slp::gain(const Group &g) const
     if (g.kind == GroupKind::Store)
         return count - 1;
     if (g.kind == GroupKind::Join)
-        return 1; /* (the unpcklps) */
+        return 1;                  /* (the unpcklps) */
+    if (g.kind == GroupKind::Test) /* (cmpps, movq and cmp; the branches) */
+        return -folded_loads(g);
     const vir::Type lane = f->insns[g.lanes[0]].type;
     int saved = count - 1;
     if (g.kind == GroupKind::Operation)
@@ -989,6 +1049,119 @@ void Slp::halves_start(const Lanes &stores, uint32_t count)
             i++;
 }
 
+/* two compares alike of floats, which one instruction reads each */
+bool Slp::are_testable(uint32_t x, uint32_t y) const
+{
+    const vir::Insn &p = f->insns[x], &q = f->insns[y];
+    return x != y && p.op == vir::Op::Fcmp && q.op == vir::Op::Fcmp &&
+           p.flags == q.flags && uses[x] == 1 && uses[y] == 1 &&
+           f->insns[p.a].type == vir::Type::F32 &&
+           f->insns[q.a].type == vir::Type::F32;
+}
+
+/* what joins two compares is their `or`, else it is their `and` */
+bool Slp::is_any(uint32_t joined) const
+{
+    const vir::Insn &in = f->insns[joined];
+    return in.op == vir::Op::Or ||
+           (in.op == vir::Op::Select && is_constant(in.b));
+}
+
+/* v joins two such compares: x & y, x | y, x ? y : 0, x ? 1 : y */
+void Slp::test_start(uint32_t v)
+{
+    const vir::Insn &in = f->insns[v];
+    uint32_t second = in.b;
+
+    if (in.type != vir::Type::I32)
+        return;
+    if (in.op == vir::Op::Select) {
+        uint32_t constant = in.c;
+        uint64_t k = 0;
+        if (is_any(v))
+            constant = in.b, second = in.c;
+        if (!address_integer(f, constant, &k) || k != uint64_t{is_any(v)})
+            return;
+    } else if (in.op != vir::Op::And && in.op != vir::Op::Or) {
+        return;
+    }
+    if (are_testable(in.a, second) && in_region(in.a) && in_region(second))
+        start_add({in.a, second, v}, 3);
+}
+
+/* the block an empty one without parameters leads on to, else b itself */
+uint32_t led_on(const vir::Function *f, uint32_t b)
+{
+    const vir::Block &k = f->blocks[b];
+    const vir::Insn &out = f->insns[vir::block_terminator(f, b)];
+
+    if (k.insn_count == 1 && out.op == vir::Op::Br &&
+        !f->blocks[out.a].parameter_count)
+        return out.a;
+    return b;
+}
+
+/* `jump` passes the compare once, and the block `away`, a jump to the same place, passes the
+   constant `known` there and otherwise the same */
+bool value_passed(const vir::Function *f, uint32_t jump, uint32_t compare,
+                  uint32_t away, uint64_t known)
+{
+    const vir::Insn &in = f->insns[jump];
+    const vir::Insn &out = f->insns[vir::block_terminator(f, away)];
+
+    if (f->blocks[away].insn_count != 1 || out.op != vir::Op::Br ||
+        out.a != in.a || f->blocks[in.a].parameter_count > PARAMETERS_MAX)
+        return false;
+    for (uint32_t i = 0; i < f->blocks[in.a].parameter_count; i++) {
+        const uint32_t x = f->extra[in.c + i], y = f->extra[out.c + i];
+        uint64_t k = 0;
+        if (x == compare) {
+            if (!address_integer(f, y, &k) || k != known)
+                return false;
+        } else if (x != y) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/* the block ends in a branch on the first of two such compares */
+void Slp::chain_start()
+{
+    const vir::Insn &out = f->insns[end];
+
+    if (end != vir::block_terminator(f, block) || out.op != vir::Op::Brif ||
+        !in_region(out.a))
+        return;
+    /* (`x || y`: the second compare is on the way where the first does not hold) */
+    for (const bool any : {false, true}) {
+        uint32_t next = out.b, away = out.c;
+        if (any)
+            std::swap(next, away);
+        const vir::Block &n = f->blocks[next];
+        if (n.predecessor_count != 1 || n.insn_count != 2 ||
+            (n.flags & (vir::VirBlockFlagLpad | vir::VirBlockFlagAddr)) ||
+            !are_testable(out.a, n.first))
+            continue;
+        const vir::Insn &branch = f->insns[n.first + 1];
+        chain = {.first = out.a, .second = n.first, .any = any};
+        if (branch.op == vir::Op::Brif && branch.a == n.first) {
+            chain.to = branch.b, chain.other = branch.c;
+            if (any)
+                std::swap(chain.to, chain.other);
+            if (led_on(f, away) != led_on(f, chain.other))
+                continue;
+        } else if (branch.op == vir::Op::Br &&
+                   value_passed(f, n.first + 1, n.first, away, any)) {
+            chain.jump = n.first + 1;
+        } else {
+            continue;
+        }
+        start_add({out.a}, 1);
+        return;
+    }
+}
+
 /* v is the lower 8 bytes of two floats that were put together for it (HalfBuilder::pair) */
 void Slp::join_start(uint32_t v)
 {
@@ -1057,8 +1230,11 @@ void Slp::starts_find()
     }
     if (found)
         halves_start(run, found);
-    for (uint32_t v = first; v < end; v++)
+    for (uint32_t v = first; v < end; v++) {
         join_start(v);
+        test_start(v);
+    }
+    chain_start();
 
     /* two terms added one after the other */
     for (uint32_t v = first; v < end; v++) {
@@ -1143,7 +1319,8 @@ bool Slp::starts_judge()
         const uint32_t part = part_of(g);
         sums[part] += gain(groups[g]);
         if (groups[g].kind == GroupKind::Store ||
-            groups[g].kind == GroupKind::Join)
+            groups[g].kind == GroupKind::Join ||
+            groups[g].kind == GroupKind::Test)
             least[part] = GAIN_LEAST;
     }
     bool loses = false;
@@ -1375,12 +1552,13 @@ struct LaneBuilder {
                        vir::extra_add(ed->f, words.data(), 4)),
                   type);
     }
-    /* 8 bytes as the lower two lanes.  Those above are read by nothing, or, when a loop carries
-       them, 0: what a load of 8 bytes leaves there */
+    /* 8 bytes as the lower two lanes.  Those above are read by nothing, but a load leaves 0 there
+       anyway, and a loop that carries them, or a compare, would take the time to make a copy */
     uint32_t lower(uint32_t v, vir::Type type) const
     {
         uint32_t both = insn(vir::Op::Vsplat, vir::Type::F64x2, v);
-        if (goes_round && !is_constant(ed->f->insns[v])) {
+        const vir::Insn &from = ed->f->insns[v];
+        if ((goes_round && !is_constant(from)) || from.op == vir::Op::Load) {
             const uint32_t zero = insn(vir::Op::Fconst, vir::Type::F64, 0);
             both = insn(vir::Op::Vinsert, vir::Type::F64x2, both, zero, 1);
         }
@@ -1400,6 +1578,55 @@ struct LaneBuilder {
         return insn(vir::Op::Vextract, vir::Type::F64, as(v, vir::Type::F64x2));
     }
 };
+
+/* whether both lanes hold, or one does; for a chain that ends in a branch, whether to go where it
+   goes for that (`to`) */
+uint32_t Slp::test_make(const LaneBuilder &make, const Group &g) const
+{
+    const vir::Insn &x = f->insns[g.lanes[0]];
+    const bool is_chain = g.count == 1;
+    bool any = chain.any;
+    if (!is_chain)
+        any = is_any(g.lanes[2]);
+    const uint32_t lanes =
+        make.insn(vir::Op::Vfcmp, vir::Type::I32x4, groups[g.operands[0]].value,
+                  groups[g.operands[1]].value, 0, x.flags);
+    const uint32_t both = make.insn(vir::Op::Vextract, vir::Type::I64,
+                                    make.as(lanes, vir::Type::I64x2));
+    uint32_t bits = ~uint32_t{0};
+    if (any)
+        bits = 0;
+    const uint32_t wanted =
+        make.insn(vir::Op::Iconst, vir::Type::I64, 0, bits, bits);
+    /* (neither lane: the value is that one does) */
+    auto condition = vir::IntCondition::Eq;
+    if (any && (!is_chain || chain.jump))
+        condition = vir::IntCondition::Ne;
+    return make.insn(vir::Op::Icmp, vir::Type::I32, both, wanted, 0,
+                     static_cast<uint16_t>(condition));
+}
+
+/* the end of the block whose chain is one compare now */
+void Slp::chain_end(vir::Editor *ed) const
+{
+    const LaneBuilder make = {.ed = ed, .at = end};
+    const uint32_t holds = groups[group(chain.first)].value;
+
+    if (!chain.jump) {
+        make.insn(vir::Op::Brif, vir::Type::Void, holds, chain.to, chain.other);
+        return;
+    }
+    const vir::Insn jump = f->insns[chain.jump];
+    std::array<uint32_t, PARAMETERS_MAX> passed = {};
+    const uint32_t count = f->blocks[jump.a].parameter_count;
+    for (uint32_t i = 0; i < count; i++) {
+        passed[i] = holds;
+        if (f->extra[jump.c + i] != chain.second)
+            passed[i] = ed->resolve(f->extra[jump.c + i]);
+    }
+    make.insn(vir::Op::Br, vir::Type::Void, jump.a, jump.b,
+              vir::extra_add(f, passed.data(), count));
+}
 
 /* the vector of scalars, or of lanes of other groups */
 uint32_t Slp::gathered(vir::Editor *ed, const Group &g) const
@@ -1518,6 +1745,11 @@ void Slp::group_make(vir::Editor *ed, Group *g)
             g->value = make.insn(vir::Op::Vbitsel, g->type, c, a, b);
         else
             g->value = make.insn(g->op, g->type, a, b, c, flags);
+    } else if (g->kind == GroupKind::Test) {
+        g->value = test_make(make, *g);
+        if (g->count == 3)
+            ed->replace(g->lanes[2], g->value);
+        return;
     } else if (g->kind == GroupKind::Join) {
         ed->replace(g->lanes[3], make.low_bytes(groups[g->operands[0]].value));
         return;
@@ -1900,7 +2132,7 @@ bool blocks_run(Slp *slp, vir::PassContext *ctx)
         return false;
     loops_note(f, loop_first);
     vir::Editor ed(f);
-    bool changed = false;
+    bool changed = false, chained = false;
     for (uint32_t b = 0; b < block_count; b++) {
         const vir::Block old = f->blocks[b];
         const uint32_t end = old.first + old.insn_count;
@@ -1918,6 +2150,7 @@ bool blocks_run(Slp *slp, vir::PassContext *ctx)
                 continue;
             if (!region_begin(slp))
                 continue;
+            slp->block = b, slp->chain = {};
             slp->starts_find();
             if (!slp->start_count || !slp->choose())
                 continue;
@@ -1929,12 +2162,19 @@ bool blocks_run(Slp *slp, vir::PassContext *ctx)
             slp->place(&ed);
             copied = to;
             ctx->changes += slp->group_count;
+            if (slp->chain_is_made()) {
+                slp->chain_end(&ed);
+                copied = end;
+                chained = true;
+            }
         }
         for (; rebuilt && copied < end; copied++)
             ed.copy(copied);
     }
     if (!changed || !ed.finish())
         return false;
+    if (chained)
+        vir::join_blocks_run(f, ctx);
     vir::dead_values_remove(f);
     return true;
 }

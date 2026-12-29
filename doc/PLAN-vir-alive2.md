@@ -253,7 +253,7 @@ rounds, 3 are unsupported and 39 are refuted.  A cause was found for each kind, 
 - 1 in `null-checks`: that an access near address 0 traps (SPEC-vir 6.6) is not translated.
 - 1 in `slot-forwarding`: a pointer stored as a number and read back, the round trip of finding 2 through memory.
 
-No proof at all, so only tests stand behind them: `pair-compares`, `load-sink`, `address-sink`,
+No proof at all, so only tests stand behind them: `load-sink`, `address-sink`,
 `lane-moves`.
 
 ## Found

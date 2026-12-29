@@ -1015,16 +1015,9 @@ static const VirbuildPass virbuild_passes[] = {
               VirbuildPassFlagTargetX64,
      .vir = vir::pass_find("float-extremes",
                            14)}, /* vir/pass/float-extremes.cpp */
-    /* two chained compares of the smaller and larger of floats that are side by side in memory: one
-       of two lanes (vir/pass/pair-compares.cpp); behind float-extremes, in front of load-sink,
-       which takes the scalar loads into their readers */
-    {.name = "pair-compares",
-     .run = nullptr,
-     .flags = VirbuildPassFlagTargetX64,
-     .vir = vir::pass_find("pair-compares", 13)},
     /* a value that only one way out of a branch reads: made there.  Behind the passes that turn
        branches into choices, which want short ways, those that move values up,
-       and pair-compares, which looks for both ways' values in front of the branch */
+       and slp, which looks for both ways' values in front of the branch */
     {.name = "branch-sink",
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
