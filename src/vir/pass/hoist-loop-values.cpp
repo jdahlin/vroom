@@ -34,7 +34,9 @@
 #include "library-calls.h"
 #include "loop-motion.h"
 #include "port/reserve.h"
+#include "vir/alias.h"
 #include "vir/register-allocation.h"
+#include "vir/target-traits.h"
 
 namespace vir
 {
@@ -147,9 +149,9 @@ bool is_worth_register(const vir::Function *f, const vir::Insn &in,
     case vir::Op::Ptradd:
         return in.b >= f->constant_count;
     case vir::Op::Shl:
-        return computed || !hoist_constant(f, in.b, &k) || k > 3;
+        return computed || !vir::alias::integer_constant(f, in.b, &k) || k > 3;
     case vir::Op::Mul:
-        return computed || !hoist_constant(f, in.b, &k) ||
+        return computed || !vir::alias::integer_constant(f, in.b, &k) ||
                (k != 2 && k != 4 && k != 8);
     default:
         return true;
@@ -267,14 +269,10 @@ ClassCounts values_choose(Values *s, uint32_t header, Taken taken, bool *any)
 /* no more values than registers, or than there were */
 bool fits(const Values *s, const ClassCounts &now, const ClassCounts &before)
 {
-    ClassCounts registers = {11, 12};
-    if (s->f->target != vir::Target::X8664linux)
-        registers = {24, 26};
-    if (s->calls) {
-        registers = {5, 0};
-        if (s->f->target != vir::Target::X8664linux)
-            registers = {9, 7};
-    }
+    const vir::TargetTraits &traits = vir::target_traits(s->f);
+    vir::RegisterCounts registers = traits.loop_values;
+    if (s->calls)
+        registers = traits.loop_values_over_calls;
     for (uint32_t c = 0; c < now.size(); c++)
         if (now[c] > registers[c] && now[c] > before[c])
             return false;

@@ -24,4 +24,6 @@ src/driver/job.cpp:1: src/frontend/cplusplus/cplusplus-internal.h is cplusplus-h
 src/common/a.cpp:11: common does no I/O (port does): it uses stderr
 src/common/a.cpp:7: common does no I/O (port does): it includes <sys/stat.h>
 src/common/a.cpp:6: common does no I/O (port does): it includes <unistd.h>
-layering: 36 files, 36 includes between modules; 1 known, 23 new, 1 stale
+src/vir/pass/target.cpp:4: a shared pass names no target (it asks vir/target-traits.h for a fact): X8664linux
+src/vir/pass/target.cpp:4: a shared pass names no target (it asks vir/target-traits.h for a fact): target_is_wasm
+layering: 37 files, 36 includes between modules; 1 known, 25 new, 1 stale

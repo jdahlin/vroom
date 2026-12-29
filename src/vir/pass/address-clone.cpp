@@ -36,8 +36,10 @@
  */
 #include "../vir-internal.h"
 #include "common/checked-arithmetic.h"
+#include "vir/alias.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
+#include "vir/target-traits.h"
 
 namespace vir
 {
@@ -146,21 +148,6 @@ uint32_t clone_address(const vir::Function *f, const uint32_t *s, uint32_t q)
     return in->a;
 }
 
-/* a constant integer value (an i32 sign-extended) */
-bool address_constant(const vir::Function *f, uint32_t v, int64_t *k)
-{
-    const vir::Insn *in = &f->insns[v];
-
-    if (v >= f->constant_count || in->op != vir::Op::Iconst)
-        return false;
-    if (in->type == vir::Type::I32)
-        *k = static_cast<int32_t>(in->b);
-    else
-        *k = static_cast<int64_t>(static_cast<uint64_t>(in->b) |
-                                  static_cast<uint64_t>(in->c) << 32);
-    return true;
-}
-
 /* the parts of an address p = ptradd(base, [mul(] sext(x +- c) [, scale)]) (SPLIT) */
 struct Split {
     uint32_t p, base, mul, extension, sum, x, row;
@@ -192,7 +179,7 @@ bool split_match(const vir::Function *f, const uint32_t *s, uint32_t q,
     if (ix >= f->constant_count && f->insns[ix].op == vir::Op::Mul &&
         f->insns[ix].type == vir::Type::I64 &&
         (!counts || uses_of(s, ix) == 1) &&
-        address_constant(f, f->insns[ix].b, &scale) &&
+        vir::alias::signed_constant(f, f->insns[ix].b, &scale) &&
         (scale == 2 || scale == 4 || scale == 8)) {
         mul =
             ix; /* (the index scaled by an element size: the displacement scales too) */
@@ -213,8 +200,8 @@ bool split_match(const vir::Function *f, const uint32_t *s, uint32_t q,
         return false;
     uint32_t x = f->insns[sum].a;
 
-    if (!address_constant(f, f->insns[sum].b, &k) ||
-        address_constant(f, x, &unused) ||
+    if (!vir::alias::signed_constant(f, f->insns[sum].b, &k) ||
+        vir::alias::signed_constant(f, x, &unused) ||
         f->insns[base].op == vir::Op::Slotaddr)
         return false;
     if (f->insns[sum].op == vir::Op::Sub)
@@ -225,7 +212,7 @@ bool split_match(const vir::Function *f, const uint32_t *s, uint32_t q,
     int64_t row_offset = 0, joined = 0;
 
     if (base >= f->constant_count && f->insns[base].op == vir::Op::Ptradd &&
-        address_constant(f, f->insns[base].b, &row_offset) &&
+        vir::alias::signed_constant(f, f->insns[base].b, &row_offset) &&
         f->insns[f->insns[base].a].op != vir::Op::Slotaddr &&
         (row_offset || f->insns[f->insns[base].a].op != vir::Op::Symaddr) &&
         common::checked_add(k, row_offset, &joined) &&
@@ -320,7 +307,7 @@ bool address_clone_run(vir::Function *f, vir::PassContext *ctx)
     uint32_t *s = f->scratch;
     bool any = false;
 
-    if (f->target != vir::Target::X8664linux)
+    if (!vir::target_traits(f).scaled_addresses)
         return false;
     for (uint32_t v = 0; v < f->insn_count; v++)
         s[v] = 0;

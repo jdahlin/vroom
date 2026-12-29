@@ -58,4 +58,57 @@ inline void block_body(const vir::Function *f, uint32_t b, uint32_t *begin,
         *end = t;
 }
 
+/* e is an edge block: a br alone, no parameters, one predecessor that does not end in br */
+inline bool edge_block(const vir::Function *f, uint32_t e)
+{
+    const vir::Block *k = &blocks[e];
+    uint32_t t = terminator(f, e);
+
+    if (k->parameter_count || k->insn_count != 1 || k->predecessor_count != 1 ||
+        (k->flags & vir::VirBlockFlagAddr) || !t ||
+        f->insns[t].op != vir::Op::Br)
+        return false; /* (an address-taken block is never bypassed: a labeladdr names it) */
+    uint32_t pt = terminator(f, predecessor(f, e, 0));
+    return pt && f->insns[pt].op != vir::Op::Br;
+}
+
+/* the block an edge to x reaches: behind x when x is an edge block */
+inline uint32_t behind(const vir::Function *f, uint32_t x)
+{
+    if (edge_block(f, x))
+        return f->insns[terminator(f, x)].a;
+    return x;
+}
+
+/* per value: its block (VIR_BLOCK_NONE: a constant), in the function's scratch, and how often it is read */
+struct ValueUses {
+    uint32_t *block_of, *uses;
+};
+
+inline thread_local uint32_t *use_counts;
+
+/* of the blocks as blocks_save left them */
+inline ValueUses value_uses_count(vir::Function *f)
+{
+    if (!use_counts)
+        use_counts = static_cast<uint32_t *>(
+            port::vreserve(static_cast<size_t>(VIR_MAX_INS) * sizeof(uint32_t),
+                           "vir: uses of a value"));
+    const ValueUses of = {.block_of = f->scratch, .uses = use_counts};
+
+    for (uint32_t v = 0; v < f->insn_count; v++)
+        of.uses[v] = 0, of.block_of[v] = VIR_BLOCK_NONE;
+    for (uint32_t b = 0; b < f->block_count; b++)
+        for (uint32_t i = blocks[b].first;
+             i < blocks[b].first + blocks[b].insn_count; i++) {
+            of.block_of[i] = b;
+            vir::OperandIterator it =
+                vir::operand_iterator(f, &f->insns[i], false);
+            while (const uint32_t *o = vir::operand_iterator_next(&it))
+                if (*o < f->insn_count)
+                    of.uses[*o]++;
+        }
+    return of;
+}
+
 } // namespace vir::snapshot

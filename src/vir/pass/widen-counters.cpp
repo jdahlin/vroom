@@ -57,29 +57,6 @@ struct WidenedCounter {
     uint32_t wide = 0; /* the new parameter */
 };
 
-uint32_t block_holding(const vir::Function *f, uint32_t v)
-{
-    uint32_t low = 0, high = f->block_count;
-
-    while (high - low > 1) {
-        const uint32_t middle = low + (high - low) / 2;
-
-        if (f->blocks[middle].first <= v)
-            low = middle;
-        else
-            high = middle;
-    }
-    return low;
-}
-
-bool comes_from_outside(const vir::Function *f, const WidenedCounter &counter,
-                        uint32_t v)
-{
-    return v < f->constant_count ||
-           counter.finder->in_loop[block_holding(f, v)] !=
-               counter.finder->stamp;
-}
-
 /* v is the counter, or its next value */
 bool counts(const WidenedCounter &counter, uint32_t v)
 {
@@ -103,9 +80,9 @@ bool is_linear(const vir::Function *f, const WidenedCounter &counter,
          in.op != vir::Op::Mul) ||
         !(in.flags & vir::VirInsnFlagNsw))
         return false;
-    if (comes_from_outside(f, counter, in.a))
+    if (counter.finder->is_outside(in.a))
         return is_linear(f, counter, in.b, depth - 1);
-    return comes_from_outside(f, counter, in.b) &&
+    return counter.finder->is_outside(in.b) &&
            is_linear(f, counter, in.a, depth - 1);
 }
 
@@ -171,7 +148,7 @@ void linear_mark(vir::Function *f, const WidenedCounter &counter, uint32_t v)
     if (counts(counter, v))
         return;
     for (const uint32_t o : {f->insns[v].a, f->insns[v].b})
-        if (!comes_from_outside(f, counter, o))
+        if (!counter.finder->is_outside(o))
             linear_mark(f, counter, o);
 }
 

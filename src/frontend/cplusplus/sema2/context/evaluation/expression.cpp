@@ -361,14 +361,22 @@ Evaluated Evaluator::binary(Expression e)
         return unsupported(e.where(), "expr.const",
                            "a comparison of block pointers in a constant "
                            "expression");
+    /* [expr.sub]/1: an integer written before the pointer added to it */
+    Evaluated right{};
+    if (e.right_first()) {
+        right = prvalue(r);
+        if (!right)
+            return right;
+    }
     Evaluated left = prvalue(l);
     if (!left) {
-        if (overlooked())
+        if (!e.right_first() && overlooked())
             (void)prvalue(r);
         return {};
     }
     ConstantValue x = held(left, left_type);
-    Evaluated right = prvalue(r);
+    if (!e.right_first())
+        right = prvalue(r);
     if (!right)
         return right;
     ConstantValue y = held(right, right_type);

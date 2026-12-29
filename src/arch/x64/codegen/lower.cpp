@@ -1,4 +1,5 @@
 /* vcc code generator, x86-64: the walker's operations as records (x64-internal.h) */
+#include <bit>
 #include <array>
 #include "common/literal.h"
 #include "x64-internal.h"
@@ -304,9 +305,23 @@ VPRIV void x64_begin(CodegenContext *e, uint32_t s)
     memset(context->callee_save_slots, 0, sizeof context->callee_save_slots);
     memset(context->vector_save_slots, 0, sizeof context->vector_save_slots);
     context->vector_save_bytes = 0;
+    context->pushed_registers = context->push_room = 0;
     e->debug_rows.clear();
     e->raw.n = 0;
     e->asm_statement_count = 0;
+}
+
+/* the first bytes of a frame from rsp are for `saved`, the allocator's callee-saved registers: a push
+   is a byte or two where a store is five.  In front of any other slot; one of them is in the
+   eight bytes that align the frame. */
+VPRIV void x64_pushes_reserve(CodegenContext *e, uint64_t saved)
+{
+    X64LoweringContext *context = e->x64_context;
+    constexpr uint64_t general = 0xffff;
+
+    context->push_room = static_cast<uint32_t>(std::popcount(saved & general));
+    if (context->push_room > 1)
+        walk_slot_permanent(e, uint64_t{8} * (context->push_room - 1), 8);
 }
 
 struct X64CompactDebug {
@@ -399,6 +414,7 @@ VPRIV void x64_finish(CodegenContext *e, uint32_t s, uint32_t result)
             X64OpCount, !e->debug_rows.empty() ? x64_compact_remap : nullptr,
             &d);
     d.cursor = 0;
+    e->x64_context->result_registers = result;
     x64_preserved_registers_save(e, s, result);
     /* (every level: clang's -O0 instruction selection emits no jump to the next block either) */
     e->x64_context->record_count = record_fallthrough_drop(
@@ -442,7 +458,7 @@ VPRIV void x64_finish(CodegenContext *e, uint32_t s, uint32_t result)
     }
     codegen_item_close(e, text);
     e->unit->function_total++;
-    em_switch_values_emit(e);
+    function_data_emit(e);
     codegen_chunk_add(e, static_cast<uint64_t>(s) << 1, start);
 }
 

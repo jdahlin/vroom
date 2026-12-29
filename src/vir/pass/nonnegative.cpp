@@ -18,21 +18,6 @@ namespace vir
 namespace
 {
 
-/* (the blocks lie in the order of their values) */
-uint32_t block_of_parameter(const vir::Function *f, uint32_t v)
-{
-    uint32_t low = 0, high = f->block_count;
-
-    while (high - low > 1) {
-        const uint32_t middle = low + (high - low) / 2;
-        if (f->blocks[middle].first <= v)
-            low = middle;
-        else
-            high = middle;
-    }
-    return low;
-}
-
 struct NonnegativeProof {
     const vir::Function *f = nullptr;
     const uint32_t *forward = nullptr;
@@ -53,7 +38,7 @@ struct NonnegativeProof {
 
 bool NonnegativeProof::parameter_holds(uint32_t v, uint32_t depth)
 {
-    const uint32_t b = block_of_parameter(f, v);
+    const uint32_t b = vir::block_holding(f, v);
     const uint32_t index = v - f->blocks[b].first;
 
     if (assumed_count == assumed.size() || !f->blocks[b].predecessor_count)

@@ -24,6 +24,7 @@
 
 #include "../vir-internal.h"
 #include "natural-loop.h"
+#include "vir/alias.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
 
@@ -57,54 +58,19 @@ struct Accesses {
     uint32_t count = 0;
 };
 
-bool integer_of(const vir::Function *f, uint32_t v, int64_t *k)
-{
-    const vir::Insn &in = f->insns[v];
-
-    if (in.op != vir::Op::Iconst)
-        return false;
-    *k = static_cast<int64_t>(static_cast<uint64_t>(in.b) |
-                              static_cast<uint64_t>(in.c) << 32);
-    if (in.type == vir::Type::I32)
-        *k = static_cast<int32_t>(in.b);
-    return true;
-}
-
-/* the block that holds value v (the blocks are in the order of their values) */
-uint32_t holder(const vir::Function *f, uint32_t v)
-{
-    uint32_t low = 0, high = f->block_count;
-
-    while (high - low > 1) {
-        const uint32_t middle = low + (high - low) / 2;
-
-        if (f->blocks[middle].first <= v)
-            low = middle;
-        else
-            high = middle;
-    }
-    return low;
-}
-
-bool is_outside(const LoopFinder &finder, uint32_t v)
-{
-    return v < finder.f->constant_count ||
-           finder.in_loop[holder(finder.f, v)] != finder.stamp;
-}
-
 /* everything that reads v, the scaled index of address p, is an address like it in p's block:
    `y[k + i] += a * x[k + i]`, whose two arrays each get a base, and v goes */
 bool read_by_addresses(const LoopFinder &finder, const uint8_t *uses,
                        uint32_t v, uint32_t p)
 {
     const vir::Function *f = finder.f;
-    const vir::Block &k = f->blocks[holder(f, p)];
+    const vir::Block &k = f->blocks[vir::block_holding(f, p)];
     uint32_t left = uses[v];
 
     for (uint32_t w = std::max(v + 1, k.first);
          left && w < k.first + k.insn_count; w++)
         if (f->insns[w].op == vir::Op::Ptradd && f->insns[w].b == v &&
-            is_outside(finder, f->insns[w].a))
+            finder.is_outside(f->insns[w].a))
             left--;
     return !left;
 }
@@ -119,7 +85,7 @@ bool access_of(const LoopFinder &finder, const uint8_t *uses, uint32_t p,
 
     *access = {.address = p, .base = f->insns[p].a};
     if ((f->insns[v].op == vir::Op::Mul || f->insns[v].op == vir::Op::Shl) &&
-        integer_of(f, f->insns[v].b, &k)) {
+        vir::alias::signed_constant(f, f->insns[v].b, &k)) {
         if (k <= 0 || k > INT32_MAX ||
             (f->insns[v].op == vir::Op::Shl && k > 30) ||
             (uses[v] != 1 && !read_by_addresses(finder, uses, v, p)))
@@ -138,28 +104,28 @@ bool access_of(const LoopFinder &finder, const uint8_t *uses, uint32_t p,
     }
     const vir::Insn &sum = f->insns[v];
     if ((sum.op != vir::Op::Add && sum.op != vir::Op::Sub) || uses[v] != 1 ||
-        is_outside(finder, v) ||
+        finder.is_outside(v) ||
         (access->narrow && !(sum.flags & vir::VirInsnFlagNsw)))
         return false;
     access->index = sum.a;
     access->fixed = sum.b;
-    if (sum.op == vir::Op::Add && is_outside(finder, sum.a)) {
+    if (sum.op == vir::Op::Add && finder.is_outside(sum.a)) {
         access->index = sum.b;
         access->fixed = sum.a;
     }
-    if (is_outside(finder, access->index) || !is_outside(finder, access->fixed))
+    if (finder.is_outside(access->index) || !finder.is_outside(access->fixed))
         return false;
     access->scale = access->step;
     if (sum.op == vir::Op::Sub)
         access->scale = -access->step;
-    if (integer_of(f, access->fixed, &access->offset)) {
+    if (vir::alias::signed_constant(f, access->fixed, &access->offset)) {
         access->constant = true;
         access->offset *= access->scale;
         /* (address-offsets has the 64-bit ones) */
         return access->narrow &&
                access->offset == static_cast<int32_t>(access->offset);
     }
-    return is_outside(finder, access->base);
+    return finder.is_outside(access->base);
 }
 
 bool same_base(const Access &a, const Access &b)
@@ -303,7 +269,8 @@ uint32_t field_make(vir::Editor &ed, const Accesses &accesses, uint32_t v)
     const vir::Insn in = ed.f->insns[v];
     int64_t k = 0;
 
-    if (in.op != vir::Op::Ptradd || !integer_of(ed.f, in.b, &k))
+    if (in.op != vir::Op::Ptradd ||
+        !vir::alias::signed_constant(ed.f, in.b, &k))
         return 0;
     for (uint32_t i = 0; i < accesses.count; i++) {
         const Access &access = accesses.list[i];

@@ -330,6 +330,8 @@ class BackEnd final : public codegen::gen::LaneTables
     /* a call of `function` is replaced by its body at every level, or at
        none */
     void always_inline(Symbol function);
+    /* a call of `function` is inlined up to the size an `inline` function's is */
+    void inline_written(Symbol function);
     /* [ext:gnu_attributes]: the function's calls and definition keep
        `convention`'s registers */
     void preserve(Symbol function, CallingConvention convention);

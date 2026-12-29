@@ -66,8 +66,56 @@ Template:
 | That an instruction reads the value is asked once, in front of every rule for how it may read it | 2026-12-27 (load in front of an fma) | open: each rule asks |
 | A multi-result instruction's outputs are live from the instruction, in the liveness model | 2026-12-15 | see PLAN-invariants.md |
 | A checker that does not share the checked code's view | 2026-12-15 | see PLAN-invariants.md |
+| The layout of an instruction's data is said by the instruction, not by the type of an operand that a rewrite may replace | 2026-12-29 (switch over a pointer) | one function answers for a switch; the width in the switch itself is open |
 
 ## Entries
+
+### 2026-12-29 C++: `this` converted to a pointer to a virtual base in a base's initializer
+- **Symptom**: a crash, or a wrong pointer, in the constructor.  Every level, every target with the Itanium ABI.
+- **Reduced**: `struct C : virtual A, B { C() : B(this) {} };` with `B(A *)`; found by running GCC's `g++.dg` run tests.
+- **Root cause**: the virtual base is found through the virtual table, and the constructor stored its pointers behind all the bases.
+  That nothing reads them before was assumed; [class.cdtor]/3 allows this conversion.
+- **Why nothing caught it**: the tests of virtual bases pass `this` in bodies and member initializers.
+- **Fix and test**: the pointers are stored in front of such an initializer too, as clang does;
+  `cxx/run/this-to-virtual-base-in-base-initializer.cpp` crashes without it.
+- **Class**: an order of construction taken for granted.
+- **Structure**: a conversion that reads the virtual table while its pointer is not stored is an internal error.
+
+### 2026-12-29 C++: `typeid((x, *p))` of a null `p` crashes
+- **Symptom**: a null pointer is read in place of a thrown `std::bad_typeid`; behind a comma or in a conditional.  Every level.
+- **Reduced**: `cxx/run/typeid-null-pointer-behind-comma.cpp`; found by `g++.dg/rtti/typeid10.C`.
+- **Root cause**: the lowering asked whether the operand is an indirection, not whether it designates what one does.
+- **Why nothing caught it**: the tests of a null pointer write `typeid(*p)`.
+- **Fix and test**: `designates_pointee` looks through both operators, as clang; the test crashes without it.
+- **Class**: a question asked of the outermost node only.
+- **Structure**: none known.
+
+### 2026-12-29 C++: the temporary of a discarded immediate invocation is not destroyed
+- **Symptom**: `A{};` with a `consteval` constructor does not run `~A`.  Every level and target.
+- **Reduced**: `cxx/run/consteval-temporary-destroyed.cpp`; found by `g++.dg/cpp2a/consteval27.C`.
+- **Root cause**: a constant's evaluation has no effect, so `discarded` dropped it; the destruction of its object has one.
+- **Why nothing caught it**: the tests of immediate invocations use the value.
+- **Fix and test**: a constant of a class with a destructor that does something makes its temporary; the test fails without it.
+- **Class**: an object taken for its value.
+- **Structure**: none known.
+
+### 2026-12-29 C++: `i[p]` evaluates `p` first
+- **Symptom**: the side effects of `index()[pointer()]` in the wrong order, in constant expressions too.  Every level and target.
+- **Reduced**: `cxx/run/subscript-integer-first-order.cpp`; found by `g++.dg/cpp1z/eval-order3.C`.
+- **Root cause**: the analysis keeps a sum's pointer as the left operand; the order they were written in was not kept.
+- **Why nothing caught it**: the tests of [expr.sub]'s order have the pointer first.
+- **Fix and test**: such a sum is marked `right_first`, which the lowering and the evaluator follow; the test fails without it.
+- **Class**: a normal form that loses what the source said.
+- **Structure**: a node keeps its operands in source order, and says which is the pointer.
+
+### 2026-12-29 C++98: a destructor that throws calls `std::terminate`
+- **Symptom**: the program ends where a handler should run.  `-std=c++98`, every level and target.
+- **Reduced**: `cxx/run/destructor-throws-before-cxx11.cpp`; found by `g++.dg/eh/dtor3.C`.
+- **Root cause**: [except.spec]/8's implicit exception specification was given in every edition; C++11 brought it.
+- **Why nothing caught it**: the C++98 tests are of what is refused, not of what runs.
+- **Fix and test**: a row of `language-features.h` ([diff.cpp03.class]/2); the test ends in `abort` without it.
+- **Class**: a rule of a later edition applied to an earlier one.
+- **Structure**: none known.
 
 ### 2026-12-28 C on wasm: a union of one scalar is passed by its address
 - **Symptom**: a function that takes or returns such a union, or a structure of one, disagreed with clang's objects and
@@ -2698,3 +2746,27 @@ Template:
 - **Fix and test**: `call_lower` gives such a call `memcpy`'s result and drops it.  The test traps without it.
 - **Class**: a builtin lowered to a library function of another type.
 - **Structure**: the type of each library function the lowering may call, beside its name, for every target.
+
+### 2026-12-29 The low half of a 64-bit counter becomes a counter
+- **Symptom**: none seen in a program: `(int)i * stride` with a 64-bit `i` kept growing where `i` passes 2^31.  -O1 and up.
+- **Reduced**: `test/vir/pass/strided-indexes/keep-never-low-half-of-counter.vir`; found by `virtest --loops`, whose shape
+  `strided-index-wide` counted a rewrite where none was expected.
+- **Root cause**: `strided-indexes` looked through `ext.4s` without asking whether it extends 32 bits or cuts 64.  The C++
+  front end writes a `trunc` in front, which stopped it.
+- **Why nothing caught it**: the shape's two numbers were the wrong way round, and its loops run too few rounds to wrap.
+- **Fix and test**: `find_product` asks for an `i32`.  The test changes without it.
+- **Class**: an extension whose operand is wider than what it extends.
+- **Structure**: one reader of "this value is the extension of that one", which has the operand's type in its answer.
+
+### 2026-12-29 A switch over a pointer's bits goes to the wrong cases
+- **Symptom**: `d8` never came back from its access check: ten of `mjsunit`'s tests.  x86-64, `-O1` and up; on arm64 the
+  allocation check refused the function, at `-O0` too.
+- **Reduced**: `test/cxx/run/switch-of-a-pointer.cpp`, `test/asm-shape/{a64,x64}-switch-of-a-pointer.cpp`; found by V8's `mjsunit`.
+- **Root cause**: a switch's cases are two words or four, by the type of its selector, and `== I64` was asked in six places.
+  The lowerings look through `p2i`, so the selector is a `ptr`: the bounds were read as an `i32`'s and the control-flow
+  graph had no edges to the cases.  arm64 always did so, x86-64 since its readers read the pointer too (CA3).
+- **Why nothing caught it**: no test switched on a pointer's bits, and `mjsunit` had not been run since that change.
+- **Fix and test**: `switch_is_wide` is the one answer, for `ptr` as well.  The tests fail without it.
+- **Class**: data whose layout depends on the type of an operand, which a rewrite of that operand changes.
+- **Structure**: the width of the cases belongs to the switch, not to its selector.
+

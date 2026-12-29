@@ -1,0 +1,108 @@
+; FORMAT: diff
+-; PASSES: canon,slp
+-; CHANGES: yes
+-; the same with an address that is made behind the last float that goes
+vir 1
+target x86_64-linux
+sig %s0 = (int, int, int, int, int) -> none
+
+func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:ptr = param 2.0
+  v3:ptr = param 3.0
+  v4:ptr = param 4.0
+  v5:f32 = bitcast 1073741824
+  v6:f32 = bitcast 1077936128
+  v7:f32 = bitcast 1084227584
+-  br b1(v0, v1, v2, 0x0p+0, 0x0p+0, 0x1p+0, 0x1p+0, 0x0p+0)
+-b1(v8:ptr, v9:ptr, v10:ptr, v11:f32, v12:f32, v13:f32, v14:f32, v15:f32):
+-  v16:ptr = ptradd v8, 4
+-  v17:i32 = load.4u v8 align 4
+-  v18:i32 = icmp.ne v17, 0
+-  brif v18, b2, b3
++  v8:f64x2 = vsplat 0x1.000003f8p-7
++  v9:f32x4 = bitcast v8
++  br b1(v0, v1, v2, 0x0p+0, 0x0p+0, 0x0p+0, v9)
++b1(v10:ptr, v11:ptr, v12:ptr, v13:f32, v14:f32, v15:f32, v16:f32x4):
++  v17:ptr = ptradd v10, 4
++  v18:i32 = load.4u v10 align 4
++  v19:i32 = icmp.ne v18, 0
++  brif v19, b2, b3
+b2:
+-  v19:f32 = fmul v11, v5
+-  v20:f32 = fadd v13, v19
+-  v21:f32 = fmul v20, v6
+-  v22:f32 = fsub v21, v11
+-  v23:f32 = fmul v12, v5
+-  v24:f32 = fadd v14, v23
+-  v25:f32 = fmul v24, v6
+-  v26:f32 = fsub v25, v12
+-  v27:ptr = ptradd v10, 4
+-  store.4 v10, v7 align 4
+-  v28:ptr = ptradd v9, 8
+-  v29:ptr = ptradd v9, 8
+-  v30:i32 = load.4u v29 align 4
+-  v31:i32 = mul v30, 2 nsw
+-  v32:i64 = ext.4s v31
+-  v33:i64 = mul v32, 4 nsw
+-  v34:ptr = ptradd v3, v33
+-  v35:f32 = load.4 v34 align 4
+-  v36:ptr = ptradd v34, 4
+-  v37:f32 = load.4 v36 align 4
+-  v38:f32 = fmul v35, v37
+-  v39:f32 = fadd v15, v38
+-  br b1(v16, v28, v27, v35, v37, v22, v26, v39)
++  v20:f32x4 = vsplat v13
++  v21:f32x4 = vinsert v20, v14, 1
++  v22:f64x2 = bitcast v21
++  v23:f64 = vextract v22, 0
++  v24:f64x2 = vsplat v23
++  v25:f64x2 = vinsert v24, 0x0p+0, 1
++  v26:f32x4 = bitcast v25
++  v27:f32x4 = vsplat v5
++  v28:f64x2 = bitcast v27
++  v29:f64 = vextract v28, 0
++  v30:f64x2 = vsplat v29
++  v31:f64x2 = vinsert v30, 0x0p+0, 1
++  v32:f32x4 = bitcast v31
++  v33:f32x4 = fmul v26, v32
++  v34:f32x4 = fadd v16, v33
++  v35:f32x4 = vsplat v6
++  v36:f64x2 = bitcast v35
++  v37:f64 = vextract v36, 0
++  v38:f64x2 = vsplat v37
++  v39:f64x2 = vinsert v38, 0x0p+0, 1
++  v40:f32x4 = bitcast v39
++  v41:f32x4 = fmul v34, v40
++  v42:f32x4 = fsub v41, v26
++  v43:ptr = ptradd v12, 4
++  store.4 v12, v7 align 4
++  v44:ptr = ptradd v11, 8
++  v45:ptr = ptradd v11, 8
++  v46:i32 = load.4u v45 align 4
++  v47:i32 = mul v46, 2 nsw
++  v48:i64 = ext.4s v47
++  v49:i64 = mul v48, 4 nsw
++  v50:ptr = ptradd v3, v49
++  v51:f32 = load.4 v50 align 4
++  v52:ptr = ptradd v50, 4
++  v53:f32 = load.4 v52 align 4
++  v54:f32 = fmul v51, v53
++  v55:f32 = fadd v15, v54
++  br b1(v17, v44, v43, v51, v53, v55, v42)
+b3:
+-  store.4 v4, v13 align 4
+-  v40:ptr = ptradd v4, 4
+-  store.4 v40, v14 align 4
+-  v41:ptr = ptradd v4, 8
+-  store.4 v41, v15 align 4
++  v56:f64x2 = bitcast v16
++  v57:f64 = vextract v56, 0
++  store.8 v4, v57 align 4
++  v58:ptr = ptradd v4, 8
++  store.4 v58, v15 align 4
+  ret
+}
++; pass slp @f: changed, 3 instructions

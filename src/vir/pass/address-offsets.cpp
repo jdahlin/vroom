@@ -16,6 +16,7 @@
 #include "../vir-internal.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
+#include "vir/target-traits.h"
 
 namespace vir
 {
@@ -54,7 +55,7 @@ bool has_offset_index(const vir::Function *f, uint32_t p, uint32_t first,
 
 bool address_offsets_run(vir::Function *f, vir::PassContext *ctx)
 {
-    if (f->target != vir::Target::X8664linux)
+    if (!vir::target_traits(f).scaled_addresses)
         return false;
     uint32_t *uses = f->scratch;
     uint32_t found = 0;

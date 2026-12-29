@@ -1,0 +1,89 @@
+; FORMAT: diff
+-; PASSES: canon,simplify
+-; CHANGES: yes
+-; EQUIV: @branch 8 1 ; @branch 7 1 ; @branch -1 0 ; @choice 512 3 ; @choice -513 3 ; @compare 224 0 ; @compare 31 0 ; @read 8 0 ; @wide 8 0
+-; a field of a word that is only asked whether it is zero needs no shift; one that is read does, and so does one whose mask
+-; would be no immediate where it is
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> int
++sig %s0 = (int, int) -> int
++
+-func @branch %s {
++func @branch %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+-  v2:i64 = ashr v0, 3
+-  v3:i64 = and v2, 1
++  v2:i64 = and v0, 8
+-  brif v3, b1, b2
++  brif v2, b1, b2
+b1:
+  ret v1
+b2:
+  ret 7:i64
+}
++
+-func @choice %s {
++func @choice %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+-  v2:i64 = lshr v0, 9
+-  v3:i32 = trunc v2
++  v2:i32 = trunc v0
+-  v4:i32 = and v3, 1
++  v3:i32 = and v2, 512
+-  v5:i64 = select v4, v1, 7:i64
++  v4:i64 = select v3, v1, 7
+-  ret v5
++  ret v4
+}
++
+-func @compare %s {
++func @compare %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+-  v2:i32 = lshr v1, 5
+-  v3:i32 = and v2, 7
++  v2:i32 = and v1, 224
+-  v4:i32 = icmp.eq v3, 0
++  v3:i32 = icmp.eq v2, 0
+-  v5:i64 = ext.4u v4
++  v4:i64 = ext.4u v3
+-  ret v5
++  ret v4
+}
++
+-func @read %s {
++func @read %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = lshr v0, 3
+  v2:i64 = and v1, 5
+  brif v2, b1, b2
+b1:
+  ret v2
+b2:
+  ret 7:i64
+}
++
+-func @wide %s {
++func @wide %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = lshr v0, 30
+  v2:i64 = and v1, 3
+  brif v2, b1, b2
+b1:
+  ret 1:i64
+b2:
+  ret 7:i64
+}
++; pass simplify @branch: changed, 2 instructions
++; pass simplify @choice: changed, 3 instructions
++; pass simplify @compare: changed, 2 instructions
++; pass simplify @read: unchanged
++; pass simplify @wide: unchanged

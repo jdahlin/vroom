@@ -1,0 +1,29 @@
+; FORMAT: diff
+-; An integer alone and a constant have no pointer in them that is better than what they are.
+-; PASSES: canon,integer-addresses
+-; CHANGES: no
+vir 1
+target x86_64-linux
+-sig %one = (int) -> int
++sig %s0 = (int) -> int
+
+-func @alone %one {
++func @alone %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:ptr = i2p v0
+-  v2:i64 = load.8u v1 align 1
++  v2:i64 = load.8u v1
+  ret v2
+}
++
+-func @constant %one {
++func @constant %s0 {
+b0:
+  v0:i64 = param 0.0
+-  v1:ptr = i2p 4096:i64
++  v1:ptr = i2p 4096
+  v2:i64 = p2i v1
+  v3:i64 = add v0, v2
+  ret v3
+}

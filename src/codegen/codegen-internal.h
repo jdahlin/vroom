@@ -788,8 +788,9 @@ struct CodegenContext {
     bool
         msabi; /* X86: the next WALK_LOWER(classify/call/params/va_*) uses the Microsoft x64 convention
 				   (the walker sets it from cc_func_abi right before each; PLAN-win64.md WIN2) */
-    struct EmSwitchValuesData
-        *switch_values; /* accepted tables of this real function */
+    common::vector<uint32_t>
+        function_data; /* function-data.cpp: the constant words behind the function */
+    uint32_t function_data_symbol;
 
     /* the record_count elements at records */
     auto records_range() const
@@ -1077,22 +1078,10 @@ struct CodegenEhNode {
 
 /* ---------------- across files ---------------- */
 
-/* opt/switch-values.c: bounded integer-result tables, no AST mutation. */
-struct EmSwitchValuesRecipe {
-    I128 lo;
-    uint64_t values[256], fallback;
-    cc::AstQualifiedType ty;
-    uint32_t destination;
-    uint16_t slots;
-    uint8_t selector_bits, element_bytes;
-    bool is_return;
-};
-VPRIV bool em_switch_values_plan(cc::Unit *c, uint32_t n,
-                                 EmSwitchValuesRecipe *r);
-VPRIV bool em_switch_values_queue(CodegenContext *e, uint32_t n,
-                                  const EmSwitchValuesRecipe *r);
-VPRIV void em_switch_values_reset(CodegenContext *e);
-VPRIV void em_switch_values_emit(CodegenContext *e);
+/* function-data.cpp: the constant words of the function's `data` instructions, one object behind it */
+VPRIV void function_data_queue(CodegenContext *e, uint32_t symbol,
+                               const uint32_t *words, uint32_t count);
+VPRIV void function_data_emit(CodegenContext *e);
 /* tu.c */
 VPRIV void *codegen_memory_reserve(size_t n);
 /* unit-emit.cpp: a definition emitted whether or not anything refers to it */

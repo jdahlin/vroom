@@ -23,7 +23,7 @@ __m128i update(__m128i acc, const __m128i *a, const __m128i *r)
     return _mm_add_epi16(acc, _mm_sub_epi16(_mm_loadu_si128(a), _mm_loadu_si128(r)));
 }
 
-/* two floats joined (pair-loads): one unpcklps (code 177 of the operator table) */
+/* two floats joined (promote): one unpcklps (code 177 of the operator table) */
 struct pair { float x, y; } joined(float x, float y)
 {
     struct pair p = {x, y};

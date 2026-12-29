@@ -2,8 +2,9 @@
  * atomic-operations.cpp: [impl.clang] the calls of the atomic builtins,
  * GNU's __atomic_ and __sync_ ones and C11's __c11_atomic_ ones
  * (atomic-builtins.cpp their signatures), on the objects of
- * atomic-values.cpp.  Every access is sequentially consistent, which is
- * stronger than any memory order asked for.
+ * atomic-values.cpp.  A load or a store has the memory order asked for;
+ * every other operation is sequentially consistent, which is stronger than
+ * any.
  */
 #include "arch/wasm/vector-operators.h"
 #include "lowering.h"
@@ -617,6 +618,97 @@ Value Lowering::atomic_result(Type value, Value from, uint32_t align,
     return object;
 }
 
+/* arm64 has loads and stores of each order */
+static bool is_arm64(vir::Target target)
+{
+    return target == vir::Target::A64Linux ||
+           target == vir::Target::A64Darwin ||
+           target == vir::Target::A64Windows;
+}
+
+/* the values of the __ATOMIC_ macros */
+constexpr int64_t relaxed_order = 0, sequential_order = 5;
+
+/* [impl.clang]: an order that is no constant is branched on, which goes once
+   the wrapper it is a parameter of (std::atomic_ref::store) is inlined.  Only
+   the order that the target has a cheaper instruction for is told apart, and
+   at -O0 none is */
+void Lowering::atomic_load_ordered(AtomicAccess object, Value to,
+                                   Expression written, Value order,
+                                   FunctionBuilder &b)
+{
+    using codegen::gen::MemoryOrder;
+    AtomicAccess relaxed = object;
+    relaxed.order = MemoryOrder::Relaxed;
+    if (auto known = constant(written)) {
+        if (*known == relaxed_order)
+            object = relaxed;
+        atomic_load_into(object, to, b);
+        return;
+    }
+    /* (a load of x86-64 is one instruction whatever its order) */
+    if (!object.lock_free || back_end.is_unoptimized() ||
+        !is_arm64(back_end.target())) {
+        atomic_load_into(object, to, b);
+        return;
+    }
+    codegen::gen::Label weak = b.label(), strong = b.label(),
+                        joined = b.label();
+    b.branch_if(b.compare(Compare::Eq, order,
+                          b.integer(vir::Type::I32, relaxed_order), true),
+                weak, strong);
+    b.place(weak);
+    atomic_load_into(relaxed, to, b);
+    b.branch(joined);
+    b.place(strong);
+    atomic_load_into(object, to, b);
+    b.branch(joined);
+    b.place(joined);
+}
+
+void Lowering::atomic_store_ordered(AtomicAccess object, Value from,
+                                    Expression written, Value order,
+                                    FunctionBuilder &b)
+{
+    using codegen::gen::MemoryOrder;
+    AtomicAccess weaker = object;
+    if (auto known = constant(written)) {
+        if (*known == relaxed_order)
+            object.order = MemoryOrder::Relaxed;
+        else if (*known != sequential_order)
+            object.order = MemoryOrder::Release;
+        atomic_store_from(object, from, b);
+        return;
+    }
+    if (!object.lock_free || back_end.is_unoptimized() ||
+        vir::target_is_wasm(back_end.target())) {
+        atomic_store_from(object, from, b);
+        return;
+    }
+    /* (arm64's release store is its sequentially consistent one, x86-64's its
+       relaxed one) */
+    codegen::gen::Label weak = b.label(), strong = b.label(),
+                        joined = b.label();
+    int64_t asked = sequential_order;
+    Compare is_weak = Compare::Ne;
+    weaker.order = MemoryOrder::Release;
+    if (is_arm64(back_end.target())) {
+        asked = relaxed_order;
+        is_weak = Compare::Eq;
+        weaker.order = MemoryOrder::Relaxed;
+    }
+    b.branch_if(
+        b.compare(is_weak, order, b.integer(vir::Type::I32, asked), true), weak,
+        strong);
+    b.place(weak);
+    atomic_store_from(weaker, from, b);
+    b.branch(joined);
+    b.place(strong);
+    atomic_store_from(object, from, b);
+    b.branch(joined);
+    b.place(joined);
+}
+
 /* [impl.clang]: a call of an atomic builtin */
 Value Lowering::atomic_call(Expression e, FunctionBuilder &b,
                             Optional<Value> into)
@@ -639,7 +731,8 @@ Value Lowering::atomic_call(Expression e, FunctionBuilder &b,
             .address = operands[0].value, .size = 1, .align = 1, .sized = true};
         Value given = atomic_slot(byte, b);
         if (id == BuiltinId::AtomicClear) {
-            atomic_store_from(byte, given, b);
+            atomic_store_ordered(byte, given, operands[1].written,
+                                 operands[1].value, b);
             return none;
         }
         b.store({.address = given, .scalar = Scalar::U8, .align = 1},
@@ -680,21 +773,24 @@ Value Lowering::atomic_call(Expression e, FunctionBuilder &b,
         }
         return none;
     case BuiltinId::AtomicLoad:
-        atomic_load_into(access, operands[1].value, b);
+        atomic_load_ordered(access, operands[1].value, operands[2].written,
+                            operands[2].value, b);
         return none;
     case BuiltinId::AtomicLoadN: {
         Value loaded = b.slot(access.size, access.align);
-        atomic_load_into(access, loaded, b);
+        atomic_load_ordered(access, loaded, operands[1].written,
+                            operands[1].value, b);
         return atomic_result(value, loaded, access.align, into, b);
     }
     case BuiltinId::AtomicStore:
-        atomic_store_from(access, operands[1].value, b);
+        atomic_store_ordered(access, operands[1].value, operands[2].written,
+                             operands[2].value, b);
         return none;
     case BuiltinId::AtomicStoreN:
-        atomic_store_from(access,
-                          atomic_operand_slot(access, operands[1].written,
-                                              operands[1].value, b),
-                          b);
+        atomic_store_ordered(access,
+                             atomic_operand_slot(access, operands[1].written,
+                                                 operands[1].value, b),
+                             operands[2].written, operands[2].value, b);
         return none;
     case BuiltinId::AtomicExchange:
         atomic_exchange_from(access, operands[1].value, operands[2].value, b);
@@ -732,6 +828,7 @@ Value Lowering::atomic_call(Expression e, FunctionBuilder &b,
         return atomic_result(value, expected, access.align, into, b);
     }
     case BuiltinId::SyncLockRelease:
+        access.order = codegen::gen::MemoryOrder::Release;
         atomic_store_from(access, atomic_slot(access, b), b);
         return none;
     default:

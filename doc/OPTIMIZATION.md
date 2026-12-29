@@ -117,8 +117,13 @@ Most passes start here ("The passes" below).  Besides them:
   same for C.  Each function is optimized before those that call it
   (`virbuild_functions_reduce`), and they inline what is left of it, as with LLVM.
   A callee too large as the front end built it is weighed as optimized
-  (`vir::inline_optimized_cost`): 45 instructions, 65 for an `inline` one, a call
-  costing 5 and its arguments, without what the copy saves: the call, its
+  (`vir::inline_optimized_cost`): 45 instructions, 65 for one written `inline` (not
+  for a member function defined in its class, a `constexpr` one or a template's
+  instance that are not), 9 where the call is cold: in a block marked so, or
+  one that runs on fewer than every fiftieth call of the caller by
+  `vir/block-frequency.cpp`'s estimate, as an arm of a large switch.  What an
+  `always_inline` function calls is decided in each function that takes it in.  A call
+  costs 5 and its arguments, and what the copy saves is taken off: the call, its
   arguments, and the loads and stores of the caller's variables whose addresses it
   passes.
 
@@ -134,8 +139,10 @@ last unmarked one changed the function.
 | `canon` | `-O0` | canonical form: blocks in reverse postorder, unreachable ones dropped (`vir/vir.cpp`) |
 | `x86-population` | `-O0`, required | x86-64 without POPCNT: a count of one bits is the sums of its bit fields; behind the inliner, so a header's helper uses the instruction where its caller has it (`arch/x64/vir/population.cpp`) |
 | `tail-recursion` | `-O1` | a self call in tail position is a loop (today also with `-fno-optimize-sibling-calls`: TODO.md) |
+| `default-cases` | `-O1` | a case of a `switch` that does what the default does for its number is the default's: a `memcpy` for each size and one for the others is one |
+| `memory-calls`, `memory-calls-again` | `-O1` | `memcpy` of up to 128 bytes, `memmove` and `memset` of up to 32 (zeros: 256) in place; the checked forms that `_FORTIFY_SOURCE` calls lose a check that cannot fail |
 | `slot-copies` | `-O1` | a copy into or out of a slot, of up to 64 bytes and sixteen fields, is loads and stores that promotion can take; a constant stored into part of a field (an empty `std::optional`'s byte) does not split it |
-| `promote`, `trivial-promoted`* | `-O1` | frame slots whose address does not escape become SSA values (`slot-promotion.cpp`); block parameters with one value go |
+| `promote`, `trivial-promoted`* | `-O1` | frame slots whose address does not escape become SSA values (`slot-promotion.cpp`), bytes that are written in one width and read in another among them: joined where they are written in parts, taken apart where they are written whole; block parameters with one value go |
 | `math-calls` | `-O0` | `sqrt`, `fmin`, `fmax`, `fabs` of the C library in place; `sqrt` keeps the call on a cold path for `errno` (`-fno-math-errno`: none; `-O0`: the call alone) |
 | `slot-forwarding` | `-O0` | a load of a slot is the value last stored there |
 | `dead-stores` | `-O0` | stores to slots nothing reads go; never a volatile store or a pinned slot |
@@ -156,19 +163,17 @@ last unmarked one changed the function.
 | `vector-constants` | `-O1` | x86-64, WebAssembly with simd128: a vector filled piece by piece from constants is loaded whole from read-only data |
 | `vector-elements`, `x86-vector-elements` | `-O2` | a vector built from the element stores that filled its slot; the 256- and 512-bit ones on x86-64 (`arch/x64/vir/vector-elements.cpp`; at `-O0` and `-O1` as `x86-vector-elements-below-o2`) |
 | `slot-address-loads` | `-O1` | a load through a choice of slot addresses, one of them perhaps a field outside the frame, is a choice of loaded values, so that the slots promote |
-| `slot-forwarding-joined`, `dead-stores-joined`*, `overwritten-stores-early`, `slot-copies-again` | `-O1` | the same passes again, on the joined blocks |
+| `slot-forwarding-joined`, `dead-stores-joined`*, `overwritten-stores-early` | `-O1` | the same passes again, on the joined blocks |
 | `merge-slot-stores`, `slot-copies-merged`* | `-O1` | a private slot filled in pieces and read whole is filled at once; then `slot-copies` on the vectors that fill it |
 | `lane-moves` | `-O1` | x86-64, WebAssembly with simd128: a vector put together of the lanes of one or two others is a shuffle, not stores and a load that waits for them; one of the same scalar in every lane is its splat |
-| `pair-loads` | `-O1` | a load of bytes stored in pieces, or inside a wider store, is made of the values stored |
-| `slot-halves` | `-O1` | 8 bytes that hold two floats get one width |
 | `inline-found` | `-O1` | a call whose callee the simplifier found (a virtual call of a new object, a function from a constant table) is inlined, and the pipeline starts again behind `canon`, at most 4 times |
 | `promote-again`, then `float-parameters`, `trivial-again`*, `simplify-again`*, `vector-constants-again` (x86-64), `dead-stores-again` | `-O1` | promotion again, now also of 16 bytes used as a vector and by its lanes; a block parameter that carries a float's bits carries the float |
 | `tail-recursion-again`, `trivial-recursion`* | `-O1` | `return x + f(y)` is a jump to the start with the sum so far in a parameter |
 | `null-checks` | `-O1` | a compare with null of a pointer that was read or written through before is known |
 | `narrow-parameters`, `simplify-narrowed`* | `-O1` | a loop's 64-bit value that needs only 32 |
-| `switch-values` | `-O1` | a switch that only chooses values is a range check and arithmetic |
-| `condition-merge`, `thread-branches` | `-O1` | `a && b`, `a \|\| b` as one compare chain (arm64: `ccmp`); a jump is threaded through up to 32 blocks that only hand values on; a branch that an earlier one on the same condition decides is not made again |
-| `unread-stores`, `slot-halves-unread`, `promote-unread` | `-O1` | a store to a frame slot whose bytes no path from it reads goes, and the slot that has one width then is a value; slots of at most 64 bytes |
+| `switch-values` | `-O1` | a switch that only chooses values is a range check and arithmetic, or a load from a table of constants |
+| `thread-branches`, `condition-merge` | `-O1` | a branch that the way to it decides, by a constant (also through up to 32 blocks that only hand values on) or by an earlier branch, is not made there, with a copy of up to 8 instructions in front of it; then `a && b`, `a \|\| b` as one compare chain (arm64: `ccmp`) |
+| `unread-stores` | `-O1` | a store to a frame slot whose bytes no path from it reads goes; slots of at most 64 bytes |
 | `if-conversion` | `-O1` | small diamonds and triangles become selects (`csel`, `cmov`), a clamp both of its choices, `a < b && c < d` of floats one value; `bit ? -x : x` of floats the bit xor'ed into the sign (x86-64); not a choice of where the next round of a loop loads from |
 | `unroll-converted`, `simplify-unrolled`*, `unroll-folded`*, `simplify-folded`* | `-O1` | unrolling of loops if-conversion made straight |
 | `constant-division` | `-O1` | an integer division or remainder by a constant is a product (`include/vir/integer-division.h`); `a / b` and `a % b` share one quotient, whatever b is; a pointer difference is exact ([expr.add]/5): a shift and a product, or nothing where only compared |
@@ -185,16 +190,17 @@ last unmarked one changed the function.
 | `overwritten-stores` | `-O1` | a store another store covers before any read |
 | `const-calls` | `-O1` | calls of `floor`, `ceil`, `trunc` and of functions declared `const` with the same arguments are one; of a constant, they are its value; `pow(x, 1)`, `pow(x, 0)` and `pow(1, x)` need no call, nor does `pow(x, 2)` with `-fno-math-errno` (the call sets `errno` when the square overflows); `__builtin_powi` with a constant exponent is its multiplications, not at `-Oz` |
 | `factor-sums`, `simplify-factored`* | `-O1` | `a*x + b*x` |
-| `load-sums` | `-O2`, x86-64, not `-Oz` | an integer sum that adds up eight neighbours in memory or more adds them as the lanes of vectors (`-fno-slp-vectorize`) |
 | `x86-operators`, `lane-moves-joined`* | `-O1` | x86-64's own operator rules (`arch/x64/vir/operators.cpp`), and `lane-moves` over the joins they make |
 | `wasm-operators` | `-O1` | WebAssembly's own operator rules (`arch/wasm/vir/operators.cpp`): `extmul`, `andnot`, a splat of bytes |
 | `lane-division` | `-O1` | x86-64: 16-bit lanes divided by a constant as a product (the lowering has no other way) |
+| `integer-addresses` | `-O1` | an address computed as an integer (`*(int *)(tagged - 1 + 8)`) is a pointer and an offset, which every access then folds |
 | `address-clone`, `row-offsets`, `address-offsets` | `-O1` | x86-64: accesses fold a shared address as their displacement, and the constant in front of or in an index |
 | `fused-chains` | `-O1` | x86-64 with FMA, on a CPU whose addition is faster than an fma (`fused_addend_waits`, `include/arch/x64/tuning.h`): a sum that a loop carries is a product and an addition again |
 | `multiply-steps` | `-O1`, not `-Oz` | x86-64: a product by a constant that two of `lea`, `shl`, `add` and `sub` make (24, 45, 31, 33) is those |
 | `carry-placement` | `-O1` | a carry or borrow test right behind its addition, whose flags the lowering reads |
 | `wide-stores` | `-O1` | x86-64 with AVX, behind `hoist-loop-values`: a loop that stores one 16-byte vector twice side by side stores 32 bytes |
 | `group-invariants` | `-O1` | the terms of a sum, a product or a bitwise operation that a loop does not change are one value, which `hoist-loop-values` then computes once |
+| `strided-indexes` | `-O1` | `p[i * stride + k]`, with a stride from in front of the loop, has a counter that grows by the stride; also makes a number of 32 bits one of 64 |
 | `hoist-loop-loads-early`, `hoist-loop-values`, `pointer-inductions`, `loop-bases`, `induction-offsets`, `dead-params-again`* | `-O1` | one counter where several move together; what a loop does not change of an index goes to the base |
 | `sink-loop-stores`, `promote-sunk`*, `trivial-sunk`*, `if-conversion-sunk`*, `simplify-sunk`* | `-O1` | a variable in memory that every round of a loop stores is a value in the loop, stored once at each way out; not where a round may store nothing, or another access may touch the bytes |
 | `steady-parameters`, `simplify-steady`* | `-O1` | a loop's variables that every round leaves with the constant they entered with, alone or together, are those constants (Misc/whetstone's integer module) |
@@ -217,17 +223,14 @@ last unmarked one changed the function.
 | `step-compare` | `-O1` | `n-- > 0` as a compare of the stepped value, whose flags x86-64 reads |
 | `increment-sink` | `-O1` | see the options below |
 | `float-extremes` | `-O0` | x86-64: a strict float compare and the select of its operands are `minss` or `maxss` |
-| `slp` | `-O2` | x86-64: what straight code computes several times alike (the re and im of a butterfly, the elements of a small matrix, two terms of a sum) is computed once, in lanes: two doubles or longs, four floats or ints (`-fslp-vectorize`).  Not yet (`src/test/vir/pass/slp/keep-todo-*`): bytes and shorts, the terms of a sum of floats, vectors of 32 bytes |
-| `loop-pairs` | `-O2` | x86-64: two floats that a loop carries round and computes alike (the smallest x and y of points) are two lanes of one vector |
-| `float-pairs` | `-O2` | x86-64: two floats computed alike and stored side by side (an x and a y), or joined to one number of 8 bytes, are two lanes of one vector |
-| `pair-compares` | `-O2` | x86-64: `a < b && c < d` on the smaller and larger of floats side by side in memory, or made in front of the loop, is one compare of two lanes and one branch |
+| `slp` | `-O2` | x86-64: what straight code computes several times alike (the re and im of a butterfly, the elements of a small matrix, two terms of a sum) is computed once, in lanes: two doubles or longs, four floats or ints, or two floats (an x and a y, also when joined to one number of 8 bytes) in half a vector, also two numbers that a loop carries round (the smallest x and y of points), and two compares of floats in a chain, which become one and one branch, and the terms of a sum of integers, eight neighbours in memory or more or what is computed alike of such (`-fslp-vectorize`).  Not yet (`src/test/vir/pass/slp/keep-todo-*`): bytes and shorts, the terms of a sum of floats, vectors of 32 bytes |
 | `branch-sink` | `-O1` | a value that only one way out of a branch reads is made on that way.  Not yet (`src/test/vir/pass/branch-sink/keep-todo-*`): a load, a copy for each of two ways |
 | `load-sink` | `-O1` | x86-64: a load moves to right before its one reader, which then reads memory itself.  Not yet (`src/test/vir/pass/load-sink/keep-todo-*`): a float compare's or conversion's load, one from another block |
 | `sum-order` | `-O1` | the terms of a chain of sums, or of an `and`, `or` or `xor`, are joined in the order in which they are there, when the result is there earlier for it |
 | `carry-chains` | `-O1` | x86-64: a sum or difference of more than one word is `adc` or `sbb`, with the carry of the word before still in the flags (`-fno-carry-flags`: off) |
 | `shared-constants` | `-O1` | a floating-point constant that a block reads more than once without a call between is loaded once, at most six at a time |
 | `byte-loads` | `-O1` | a number put together from bytes loaded side by side is one load, with a `bswap` for the opposite order (not under `-mstrict-align` unless known to be aligned) |
-| `byte-swap` | `-O1` | shifts, masks and ors that reverse a value's bytes are one `bswap` |
+| `byte-order` | `-O1` | shifts, masks and ors that put a number together from another's bytes are that number, its `bswap`, or a product that repeats a byte |
 | `rotate-form` | `-O1` | x86-64: rotates |
 | `scaled-indexes` | `-O1` | x86-64: an index that several loads and stores scale by 2, 4 or 8 is scaled in each one's address, not in a register |
 | `wide-products` | `-O1` | x86-64: both halves of a 128-bit product from one `mul` |
@@ -239,8 +242,9 @@ last unmarked one changed the function.
 | `falling-indexes` | `-O1` | x86-64: what is left of a number when a loop's counter is taken from it (`r[k - i]`) counts down by itself |
 | `common-values` | `-O1` | x86-64: an integer that a dominating instruction has made is that one's: what the loop rows above made more than once |
 | `dead-values` | `-O1` | what the rows above left without a reader goes |
-| `assumptions` | `-O1` | a branch to `__builtin_unreachable`, or what `__builtin_assume` and `[[assume]]` make of a false condition, goes once the simplifier has read it |
-| `merge-traps` | `-O1` | equal blocks that end in a trap are one: the reports of a library's checks after inlining |
+| `assumptions` | `-O1` | a branch to `__builtin_unreachable`, or what `__builtin_assume` and `[[assume]]` make of a false condition, goes once the simplifier has read it; what it says of the low bits of a value just loaded stays with the load |
+| `switch-tree` | `-O0` | a `switch` that no one jump table does is a search by halves over tables and rows of three compares; neighbouring cases that go to one place are one |
+| `merge-blocks` | `-O1` | equal blocks that end in a trap, a return, or a jump to one place with the same values are one: the reports of a library's checks after inlining, `return false` in many places |
 | `cold-blocks` | `-O1` | blocks from which every path traps and landing pads are marked `cold`; the layout puts them behind the others |
 
 After the table: register allocation (`vir/register-allocation.cpp`,

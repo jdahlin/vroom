@@ -248,8 +248,8 @@ symbols, and everything else ("outside memory": heap, other frames, device
 memory). Uninitialized bytes are unspecified but fixed (R1): a value that
 was loaded is one value for all its readers.  Two loads of a byte of a slot that nothing
 has written may give different values, since a pass may choose a value for such a byte
-where it replaces a load (`promote` and
-`pair-loads` choose 0, and `pair-loads` for the upper half of a vector the lower half) and leave another load.
+where it replaces a load (`promote` chooses 0,
+and for the upper half of a vector the lower half) and leave another load.
 
 6.2 An access is a `load`, `store`, `memcpy`, `memset`, atomic operation,
 `va_start`, `va_arg`, or the accesses a call or asm performs. An access outside
@@ -318,6 +318,10 @@ the distance to another object, gives a pointer based on the exposed set: no pas
 make `i2p(p2i q + i)` a `ptradd q, i`. LLVM folds the same round trips and keeps the same
 sum.
 
+`i2p v exposed` has no exception: its result is based on the exposed set whatever `v` is. So
+`i2p (v + n)` is `ptradd (i2p v exposed), n`, which `integer-addresses` makes of it, and stays
+so when `v` turns out to be a `p2i`.
+
 A `p2i` that nothing uses exposes nothing: a pass may drop it (LLVM does too).
 The same goes for one used only by a round trip that folds: the slot is no longer
 exposed after the fold. What is exposed is thus asked of the function as it is
@@ -361,6 +365,7 @@ terminator.
 | `add sub mul shl neg` | 0 `NSW`, 1 `NUW` | Signed / unsigned overflow is immediate UB |
 | `sdiv udiv lshr ashr` | 2 `EXACT` | A nonzero remainder or shifted-out bit is immediate UB |
 | `clz ctz` | 3 `NZ` | A zero operand is immediate UB |
+| `i2p` | 0 `EXPOSED`: based on the exposed set, no round trip (6.7) |
 | `ptradd` | 4 `INB` | Reserved, must be 0 in 1.0 |
 | `load store` and atomics | 0-1 `W`: log2 of the width in bytes; 2 `S`: sign-extend (load); 4-7 log2 of the alignment; 8 `VOL` volatile |
 | `ext` | 0-1 log2 of the source width in bytes (1, 2, 4, 8); 2 `S` |
@@ -386,6 +391,13 @@ access (a merged load, a copy) gives it tag 0 unless every access it replaces
 has the same tag.  A volatile access or one of a vector has tag 0 (M2).  Without
 `-fstrict-aliasing` every tag is 0.  `hoist-loop-loads` is the first pass to use
 tags: a store of another nonzero tag does not stop a load from moving out of a loop.
+
+The zero bits of `load` (operand `c`; text form `zeros N`, 0: none said): the low `N` bits
+of the value loaded are 0.  It is immediate UB if they are not, so a pass that executes the
+load where it was not executed before drops the number, as a UB flag (R2).  It is of an
+i32, i64 or ptr, with `N` below the type's bits, and of no volatile load (M3).  The pass
+`assumptions` puts there what a program assumes of a value it has just loaded, for the
+functions that inline it.
 
 A flag bit not listed for an instruction must be 0. A pass that moves an
 instruction to where it was not executed before, or changes its operands
@@ -444,7 +456,7 @@ other than to equal values, must clear its UB flags (R2).
 | 51 | `psub` | i64 | v:ptr | v:ptr | - | P | Address difference modulo 2^64 |
 | 52 | `p2i` | i64 | v:ptr | - | - | P | The address; exposes (6.4). In a unit for wasm32 its low 32 bits, zero-extended: all of a pointer there |
 | 53 | `i2p` | ptr | v:i64 | - | - | P | Pointer to that address, based on the exposed set |
-| 54 | `load` | i32 i64 f32 f64 ptr | v:ptr | # alias tag | - | R,U | The `W` bytes at `a`; the tag is 7.2's alias tag. Integer T: extended per `S`. f32 needs W=4; f64 and ptr W=8 |
+| 54 | `load` | i32 i64 f32 f64 ptr | v:ptr | # alias tag | # zero bits | R,U | The `W` bytes at `a`; the tag is 7.2's alias tag, `c` its zero bits. Integer T: extended per `S`. f32 needs W=4; f64 and ptr W=8 |
 | 55 | `store` | void | v:ptr | v value | # alias tag | W,U | The low `W` bytes of `b` to `a`. f32 needs W=4; f64 and ptr W=8 |
 | 56 | `memcpy` | void | v:ptr dst | v:ptr src | v:i64 size, an `iconst` | R,W,U | Copy; the ranges must be identical or disjoint, else immediate UB |
 | 57 | `memset` | void | v:ptr dst | v:i32 byte | v:i64 size, an `iconst` | W,U | Fill with the low 8 bits of `b` |
@@ -488,7 +500,11 @@ them, drops a conversion in front of a count.
 treated as R,W on a location nothing else touches (it may be neither removed,
 merged nor reordered with other F operations or calls). `A`: atomic operations
 are sequentially consistent, are never removed or merged, and other threads
-may observe and change the memory between any two instructions.
+may observe and change the memory between any two instructions.  An `aload` or
+`astore` with bit 2 (`relaxed`) asks for no order, an `astore` with bit 3
+(`release`) for that of a release store: only the choice of the machine
+instruction reads them, and a pass takes every atomic operation for a
+sequentially consistent one.
 
 Opcodes 128-255 are reserved for target instructions introduced by lowering;
 they never appear in canonical 1.0 VIR.
@@ -583,7 +599,7 @@ any vector type, I(V) the integer and F(V) the float vector of V's lane width.
 | 88 | `vextract` | lane type | V | lane immediate | - | P | Extract lane `b` of `a` |
 | 108 | `x87` | V, i32, i64, f32, f64 | ptr | v | code | R W | An x87 instruction on the 16-byte objects at `a` (and `b`): 7.6.3 |
 | 111 | `vshuffle` | 16-byte V | V | V | list | P | x86-64, WebAssembly with simd128: `vshuffle a, b, n0, ..., n15`: byte i is byte `n` of `a` (0-15) or `b` (16-31), or zero (32); the choices in `extra` from `c`, 4 to a word.  Only what `vir/byte-shuffle.h` classifies can be lowered on x86-64; the `lane-moves` pass makes no other |
-| 112 | `vjoin` | `i64x4`, `i64x8` | V of half the size | V of half the size | - | P | x86-64: the vector whose low half is `a` and whose high half is `b`.  The `pair-loads` pass makes it |
+| 112 | `vjoin` | `i64x4`, `i64x8` | V of half the size | V of half the size | - | P | x86-64: the vector whose low half is `a` and whose high half is `b`.  `promote` makes it |
 | 113 | `vhalf` | 16-byte V, `i64x4` | the vector of twice the size | half immediate | - | P | x86-64: the low (`b` 0) or high (`b` 1) half of `a`, of any lanes |
 | 114 | `fmin` | `f32`, `f64`, `f32x4`, `f64x2` | T | T | - | P F | x86-64, WebAssembly with simd128: `a < b ? a : b`: `b` where the two are equal (0.0 and -0.0) or unordered.  The `float-extremes` pass makes it |
 | 115 | `fmax` | `f32`, `f64`, `f32x4`, `f64x2` | T | T | - | P F | x86-64, WebAssembly with simd128: `a > b ? a : b`, `b` likewise |
@@ -595,6 +611,7 @@ any vector type, I(V) the integer and F(V) the float vector of V's lane width.
 | 109 | `rotl` | i32 i64 | v:T | v:T | - | P | `a` rotated left by `b` modulo the width.  `rotate-form` makes it with a constant `b` in 1 .. width - 1, all the x86-64 lowering takes (arm64 has no lowering yet) |
 | 94 | `x86` | V | v | v | code | P | An x86 instruction on `a` and `b` (a unary one reads `a`): `c` names it (bits 0-11 the mnemonic, 12 from the builtin table, 13 an immediate, 14 unary, 16-23 the immediate). Pure: it reads no memory and no state |
 | 125 | `wasm` | V, `i32` `i64` `f32` `f64` | v | v | code | P | WebAssembly: the instruction `c` names, on `a` and `b` (one of a single operand reads `a`): 7.5.1e |
+| 130 | `data` | `ptr` | extra: count, words | - | - | P | the address of constant words that the instruction has itself, `data w0, w1, ...`: 32-bit, low byte first, 1 to 512, aligned to 8 bytes.  Nothing may write them.  Whether two `data` have one address is not said.  Before lowering, the row `data-addresses` puts them behind the function and makes each a `symaddr` |
 | 126 | `wasmeffect` | V, `i32` `i64` `f32` `f64` | v | v | v | R W U | WebAssembly: the instruction row N of the flags names, `wasmeffect a, b, c row N`: 7.5.1e |
 
 Lane indices must be smaller than the number of lanes (T2). Insert and extract
@@ -1051,6 +1068,7 @@ internal compiler error with a dump.
 | F2 | Not `VF_VARIADIC`: no `va_start` |
 | M1 | Slot `align` is a power of two; `size` fits; `VS_EXPOSED` equals the result of 6.4 when the function claims it is computed |
 | M2 | A `load` or `store` with an alias tag (7.2) is not volatile and not of a vector |
+| M3 | A `load` with zero bits (7.2) is not volatile, of i32, i64 or ptr, and has fewer than the type's bits |
 | N1 | Canonical form (2.4): no `nop` in blocks, no unused constant, constants in first-use order |
 
 Details the table leaves out, as implemented:
@@ -1155,7 +1173,8 @@ change is inconclusive).
 - `virtest --equiv` takes every NaN that arithmetic makes for the same one
   (`RunOptions::one_nan`), since 7.4.2 leaves its sign and payload open.  Arithmetic
   on another NaN (of a `bitcast`, or from memory) ends the run as unsupported:
-  `x * 1` may be `x` or that one NaN.
+  `x * 1` may be `x` or that one NaN.  So does `fmin` or `fmax` of `+0` and `-0`:
+  C leaves open which one it gives (F.10.9.2).
 - Memory is one 64-bit space of 4 KiB pages.  Each slot is an object of its
   own (an access outside `[0, size)` is UB; bytes nobody wrote are drawn from
   the seed), each `alloca` too (at most 1 MiB).  Everything else, symbols
@@ -1658,7 +1677,7 @@ with fewer locals promoted, and then it is an error.
 | O2 | Two distinct symbols are treated as possibly the same object (aliases, weak symbols). Is a "distinct definition" flag worth it? | Later, with measurements from `mem` |
 | O3 | `f2s`/`f2u` out of range as immediate UB differs from "defined by default" | Keep: no build flag defines it in C either |
 | O4 | Bit-field extract and insert as dedicated ops (arm64 `ubfx`/`bfi`) | Not in 1.0; lowering matches shift-and-mask pairs |
-| O5 | Atomic orderings other than sequentially consistent | Three flag bits reserved when the walker passes an ordering |
+| O5 | Atomic orderings other than sequentially consistent | `aload` and `astore` have `relaxed` and `release`; read-modify-write operations have none |
 | O6 | A binary on-disk form for a cache | After 1.0; the arrays are already position-independent |
 | O7 | The alias tag field on `load`/`store` | Defined in 7.2 (type-based alias class; 0 any), since `hoist-loop-loads` uses it; the interpreter does not check it yet |
 
@@ -1672,7 +1691,7 @@ now than after more passes rely on it.
 | P1 | UB flags are immediate UB and are cleared when an instruction moves (R2), instead of poison | Speculation loses `NSW` and the like, which stronger loop optimizations use. The 2026-12-24 review read sixteen passes for it and found none that forgets | Read the rest; reconsider when an optimization is blocked by it |
 | P2 | The interpreter is the specification and precedes the first pass (R7) | Partly followed: passes existed before it; since 2026-12-07 `vir::run` executes one function (13.10) and checks the UB rules, not provenance (6.5) | Provenance per pointer value, data items, whole units (13.2) |
 | P3 | One alias rule, type tags as a reserved field (R5, O7) | Whether the field is enough once type-based aliasing is wanted | Tags are defined (7.2) and used by `hoist-loop-loads`; the interpreter's check (a store of one tag changing bytes a load of another tag read) is not written |
-| P4 | Atomics are sequentially consistent only (O5) | Weaker orderings are reserved bits with no semantics | Define them when the walker passes an ordering |
+| P4 | Read-modify-write atomics are sequentially consistent only (O5) | arm64 has weaker ones | Flags as `astore`'s, when a program needs them |
 | P5 | The refinement rules of 10 | Tested pass by pass on drawn inputs (`vtest vir-equiv`), which is a test and not a proof | A formal check of the simplifier's rules, after the C++ work |
 
 ## 21. Traceability

@@ -1,0 +1,55 @@
+; FORMAT: diff
+-; PASSES: canon,simplify
+-; CHANGES: yes
+-; a load whose low 32 bits are zero: a cast of it to 32 bits is 0, through a pointer too, and a number of 32 bits
+-; is added where it was put in with an or.  One of 64 bits, and one bit more than are zero, are not
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> int
++sig %s0 = (int, int) -> int
++
+-func @casts %s {
++func @casts %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:ptr = i2p v0
+  v2:i64 = load.8u v1 zeros 32
+-  v3:i64 = ext.4u v2
+-  v4:ptr = i2p v2
+-  v5:i64 = p2i v4
+-  v6:i32 = trunc v5
+-  v7:i64 = ext.4s v6
+-  v8:i64 = add v3, v7
+-  v9:i64 = add v8, v2
+-  ret v9
++  ret v2
+}
++
+-func @filled %s {
++func @filled %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:ptr = i2p v0
+  v3:i64 = load.8u v2 zeros 32
+  v4:i64 = ext.4u v1
+-  v5:i64 = or v3, v4
++  v5:i64 = add v3, v4
+  ret v5
+}
++
+-func @whole %s {
++func @whole %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:ptr = i2p v0
+  v3:i64 = load.8u v2 zeros 31
+  v4:i64 = or v3, v1
+  v5:i64 = ext.4u v3
+  v6:i64 = add v4, v5
+  ret v6
+}
++; pass simplify @casts: changed, 7 instructions
++; pass simplify @filled: changed, 1 instructions
++; pass simplify @whole: unchanged

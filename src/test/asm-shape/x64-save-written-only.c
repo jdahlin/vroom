@@ -7,10 +7,10 @@
  * LEVEL: -O2
  * NO-TEXT: add: %rbx
  * NO-TEXT: add: %rsp
- * TEXT: across_call: movq\t%rbx, \d*\(%rsp\)
- * TEXT: across_call: movq\t\d*\(%rsp\), %rbx
- * TEXT: clobbered: movq\t%rbx, -?\d*\(%rsp\)
- * TEXT: result: movq\t%rbx, -?\d*\(%rsp\)
+ * TEXT: across_call: pushq\t%rbx
+ * TEXT: across_call: popq\t%rbx
+ * TEXT: clobbered: pushq\t%rbx
+ * TEXT: result: pushq\t%rbx
  */
 void g(void);
 void add(unsigned char *p, int n, unsigned char a)
