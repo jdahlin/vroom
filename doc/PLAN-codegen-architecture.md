@@ -320,6 +320,11 @@ when it does, and leaves it only in `hoist-loop-values-again`.
 (`float-pairs`), chained compares (`pair-compares`), with one cost model.  Each of the four is
 deleted when its shape tests pass without it.
 
+Measured (2026-12-29), functions changed at `-O2` in llvm-test-suite's benchmarks and applications / six V8 files:
+`slp` 119 / 0, `load-sums` 100 / 0 (all in Adobe's `loop_unroll`), `float-pairs` 4 / 0, `loop-pairs` 0 / 0, `pair-compares`
+0 / 0.  The last two, 1,188 lines, are for Skia's points and rectangles alone.  To be decided with Skia's numbers: whether
+they are worth a start in `slp`, or go.  `load-sums` and `float-pairs` are the ones to move first.
+
 ### CA7: target costs behind one interface
 
 What a pass wants to know of the target (immediates of a store, the widest vector, addressing
