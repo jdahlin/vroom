@@ -737,6 +737,8 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
     e->walk_state->label_count = 0;
     e->walk_state->stack_pointer_needed = false;
     e->walk_state->canary = 0;
+    if (spframe && outgoing_align <= 16)
+        x64_pushes_reserve(e, context->allocation.callee[0]);
     if (interrupt) {
         /* the hardware frame's address in rdi, the error code (or vector) in rsi: where the
            parameters' constraints expect them (rbp + 8: the error code, if any) */

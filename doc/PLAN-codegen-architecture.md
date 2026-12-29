@@ -185,6 +185,11 @@ Over CA1 to CA3: at most 1.25 times clang's instructions in the four files (1.62
   switch over 17 sizes, one call.  Calls 1.55 to 1.33 times clang's, frame accesses 3.88 to 3.54,
   moves to 1.83, instructions to 1.52.  `json-parser` and `mark-compact` are 1 to 2% larger than before it (1.42 to
   1.45, 1.63 to 1.64): moves in place of calls.
+- **Done**: callee-saved registers are pushed (a byte or two) where each was a store to `rsp + n` (five), and
+  popped at each return.  Text of `elements` 1,243,766 to 1,185,826 bytes, `js-objects` 131,286 to 124,715,
+  `scavenger` 153,965 to 146,419: 5% less, for as many instructions.  The frame accesses that
+  are left are spills and slots, 2.10 times clang's.  (Functions with landing pads keep a frame from
+  `rbp` and store.)  The text is still 1.45 to 1.9 times clang's.
 
 ### CA4: one promotion of slots
 

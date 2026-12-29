@@ -11,13 +11,13 @@
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O2
- * TEXT: saved: retq(.|\n)*%rbx, -?\d*\(%rsp\)
- * NO-TEXT: saved: %rbx, -?\d*\(%rsp\)(.|\n)*testq\t%rsi
+ * TEXT: saved: retq(.|\n)*pushq\t%rbx
+ * NO-TEXT: saved: pushq\t%rbx(.|\n)*testq\t%rsi
  * TEXT: spilled: retq(.|\n)*subq\t\$\d+, %rsp
  * NO-TEXT: spilled: subq\t\$\d+, %rsp(.|\n)*testq\t%rdi
  *
  * keep, never: every way needs the registers; the values live from the entry are saved there
- * NO-TEXT: every: retq(.|\n)*movq\t%rbx, -?\d*\(%rsp\)
+ * NO-TEXT: every: retq(.|\n)*pushq\t%rbx
  */
 typedef unsigned long long Word;
 extern "C" Word saved(const Word *p, Word n)

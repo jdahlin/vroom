@@ -270,6 +270,10 @@ struct X64LoweringContext {
         variadic_save_slot{}; /* variadic: the register save area's slot (0: none) */
     int64_t callee_save_slots
         [16]{}; /* callee saves for asm and register locals: prologue/epilogue + CFI */
+    /* a frame from rsp: the callee-saved registers pushed in front of it, as many as there is room
+       for in its first bytes (x64_pushes_reserve); others have a slot */
+    uint32_t pushed_registers{}, push_room{};
+    uint32_t result_registers{}; /* (bit = register) */
     /* PLAN-win64.md: the function's convention is Microsoft's (msfn); its frame is the Windows
 	   one (winframe: Windows, or an ms_abi function: print.c saves the callee-saved registers
 	   the body writes, below rbp, and Windows gets the .seh_* directives); csmask: registers
@@ -298,6 +302,7 @@ static inline int x64_argument_register(int i)
     return r[i];
 }
 VPRIV X64LoweringContext *x64_context_get(CodegenContext *e);
+VPRIV void x64_pushes_reserve(CodegenContext *e, uint64_t saved);
 VPRIV Record *x64_record_emit_three_registers(CodegenContext *e, int op, int sz,
                                               int r0, int r1, int r2);
 VPRIV void x64_record_emit_memory(CodegenContext *e, int op, int sz, int r,
