@@ -2943,3 +2943,14 @@ Template:
   the deleted `operator==` without it.
 - **Class**: an order that the ABI fixes, taken from the order of the implementation.
 - **Structure**: clang's tests of virtual tables compared by the entries of the table, as `cxx-mangle` does symbols.
+
+### 2026-12-29 `dynamic_cast` to a reference to a const base class gives one that is not const
+- **Symptom**: `dynamic_cast<const Base &>(derived).f()` called `f()` and not `f() const`.  Every level and target.
+- **Reduced**: `test/cxx/run/dynamic-cast-qualified-reference.cpp`; found by GCC's `cpp0x/dyncast1.C`, whose static
+  assertions failed.
+- **Root cause**: a cast to an lvalue reference to the same class or a base was made by binding a reference, whose result has
+  the operand's cv-qualifiers.  The casts to an rvalue reference made the type written.
+- **Why nothing caught it**: the tests of `dynamic_cast` looked at the address, and GCC's file was among those refused.
+- **Fix and test**: both kinds of reference are made as `static_cast`'s.  The test returns 1 without it.
+- **Class**: an expression whose type is that of what it was made of, not the one written.
+- **Structure**: every cast's result type is checked against the type written, once, where casts are made.

@@ -85,6 +85,22 @@ sema-valid-code-limits.cpp:110:16: note: using declaration
 sema-valid-code-limits.cpp:119:5: error: no matching function for call to 'takes' [over.match.viable]
   119 |     takes(returns);
       |     ^
+sema-valid-code-limits.cpp:124:12: error: a data member of an incomplete type [class.mem]
+  124 |     Itself member;
+      |            ^
+  125 | };
+  126 | Itself<int> itself;
+      |             - in instantiation of template class 'Itself<int>' requested here
+sema-valid-code-limits.cpp:126:13: note: in instantiation of template class 'Itself<int>' requested here
+sema-valid-code-limits.cpp:137:11: error: dynamic_cast from 'const Both' to 'Both &' casts away qualifiers [expr.dynamic.cast]
+  137 |     (void)dynamic_cast<Both &>(c);
+      |           ^
+sema-valid-code-limits.cpp:138:12: error: ambiguous conversion from derived class 'Both' to base class 'Pure' [conv.ptr]
+  138 |     return dynamic_cast<Pure &>(b);
+      |            ^
+sema-valid-code-limits.cpp:143:25: error: use 'template' keyword to treat 'Inner' as a dependent template name [temp.names]
+  143 |     typename Dependent::Inner<A>::type member;
+      |                         ^
 sema-valid-code-limits.cpp:22:24: error: variable 'c' cannot be implicitly captured in a lambda with no capture-default specified [expr.prim.lambda.capture]
    21 |     const int c = c1;
       |               - 'c' declared here
@@ -105,4 +121,4 @@ sema-valid-code-limits.cpp:89:18: error: variable type 'Abstract<int>' is an abs
    94 |     a->make();
       |        - in instantiation of member function 'Abstract<int>::make' requested here
 sema-valid-code-limits.cpp:94:8: note: in instantiation of member function 'Abstract<int>::make' requested here
-16 errors generated.
+20 errors generated.

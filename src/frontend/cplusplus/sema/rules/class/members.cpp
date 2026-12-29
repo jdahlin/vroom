@@ -1415,7 +1415,8 @@ Analysed<DataMember> MemberRules::data_member(SyntaxElement id, Type type,
     /* (the current instantiation is dependent, and incomplete in every
        specialization: of the class being defined, not one around it,
        whose members' classes are defined with it complete) */
-    bool own = element.as_class() &&
+    /* ([impl.clang]: of a class template, only its specializations') */
+    bool own = element.as_class() && !element.as_class()->is_pattern() &&
                context.scope().owner() == Declaration(*element.as_class());
     bool incomplete =
         !object.is_complete() &&

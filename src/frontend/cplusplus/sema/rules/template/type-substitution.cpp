@@ -1162,8 +1162,19 @@ Substituted<Type> Substitution::function_type(FunctionType pattern)
             expression(context.expression(pattern.dependent_exception()));
         if (!value)
             return value.failure();
-        auto known = ExpressionRules(context).exception_specification(
-            point, *value, "noexcept specifier argument");
+        /* [temp.deduct]/8: a condition that is no constant makes the type
+           invalid */
+        Analysed<ExceptionSpecification> known = Failed{Failure::Diagnosed};
+        if (diagnoses_failures && !context.is_trapping()) {
+            known = ExpressionRules(context).exception_specification(
+                point, *value, "noexcept specifier argument");
+        } else {
+            Diagnostics::Trap trap(context);
+            known = ExpressionRules(context).exception_specification(
+                point, *value, "noexcept specifier argument");
+            if (!known && !known.unsupported() && trap.sprung())
+                return unexplained();
+        }
         if (!known)
             return known.failure();
         qualifiers.dependent_noexcept = false;

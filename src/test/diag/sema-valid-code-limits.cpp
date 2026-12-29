@@ -118,3 +118,27 @@ void no_match()
 {
     takes(returns);
 }
+
+/* [class.mem]/14: the class of a specialization is incomplete */
+template <typename> struct Itself {
+    Itself member;
+};
+Itself<int> itself;
+
+/* [expr.dynamic.cast]/2, [conv.ptr]/3 */
+struct Left : Pure {
+};
+struct Right : Pure {
+};
+struct Both : Left, Right {
+};
+Pure &one_of_two(const Both &c, Both &b)
+{
+    (void)dynamic_cast<Both &>(c);
+    return dynamic_cast<Pure &>(b);
+}
+
+/* [temp.names]/4 */
+template <typename A> struct Dependent : Nothing<A> {
+    typename Dependent::Inner<A>::type member;
+};
