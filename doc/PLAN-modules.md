@@ -241,6 +241,25 @@ CMake goes from 3.25 to 3.28 at least, for `FILE_SET CXX_MODULES`.
   39.9 G by Ninja, 14.4 G by `vbuild`.
 
   Not shared: files compiled with `-g`, and files with an `#include` before the imports.
+
+  That is what vcc's own files have, and there it counts.  vcc built by v++ and `vbuild --share-headers`
+  (`v++`, `vlink` and `vtest`, from nothing, `-j 6`, 2026-12-29):
+
+  | | before modules (`9ef466dad0`) | components as modules |
+  |---|---:|---:|
+  | instructions | 1,885 G | 6,087 G |
+  | time | 99 s | 339 s |
+  | compiles that shared headers or imports | 947 of 1,210 | 262 of 1,252 |
+
+  With clang the two cost nearly the same (MO8), so MO8's gate did not show this.  Of the 893 files
+  with imports 881 are module units, with a global module fragment that differs from file to file
+  (295 have one in common with another file) before imports that do not: 701 have the same module and
+  imports as another, in 40 groups, and 386 of the C++ front end's 387 begin with `import :internal;`.
+  So the next step is that `vbuild` shares the analysis of the units a group imports, made before the file's own
+  first line: they are analysed, not visible, until the file's import names them.  Nothing in an
+  imported unit depends on what the importer has before it; the merging of global module fragments has to give the
+  same in this order, which `--verify-shared` checks.  It needs no new file format; Ninja gains nothing from it.
+
   Part 2, what is left: the owner chose on 2026-12-28 to go on with it.  Of the 3.4 G, parsing is about 40 %
   (tokens 15 %, function bodies 16 %) and the analysis of declarations and classes most of the rest.  Ways on,
   the first without a new file format:
@@ -254,6 +273,9 @@ CMake goes from 3.25 to 3.28 at least, for `FILE_SET CXX_MODULES`.
     [RESEARCH-header-sharing.md](RESEARCH-header-sharing.md), option F, advises against it too.
   - Leaving out what the module does not use of its global module fragment ([module.global.frag]/3) saves
     little: by name it keeps 75 % of {fmt}'s tokens, and clang's reduced file is 16 % smaller.  Not taken.
+- vcc builds itself with v++, its components modules, and the result passes `vcc`, `diag`, `cxx-run -O 0`,
+  `cxx-modules` and `cxx-modules-refused` (2026-12-29; CI's job `self-host`).  What that needed is in the test
+  `cxx-modules/language-linkage`.
 - MO7: done, but for MSVC, macOS and musl, which CI tries.  `vir` is a module (`vcc_cxx_module` in
   `cmake/functions.cmake`), imported by `virtest`, `viralloc`, `vtest`'s suites of vir, `codegen/gen.h` and so by
   `sema2/lower` and the Rust front end.  Its macros are constants and functions of namespace `vir`, but for the
