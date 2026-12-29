@@ -113,8 +113,6 @@ VPRIV uint32_t alloc_save_point_find(vir::Allocator *a,
             case vir::Op::Invoke:
             case vir::Op::Landingpad:
             case vir::Op::Resume:
-                need = true;
-                break;
             case vir::Op::Asm:
             case vir::Op::Asmgoto:
             case vir::Op::Memcpy:

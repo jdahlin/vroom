@@ -133,13 +133,13 @@ VPRIV uint32_t alloc_insn_operands(vir::Allocator *a, uint32_t i)
     if (in.op < vir::Op::TargetFirst &&
         !(ax.vfm[std::to_underlying(in.op)] &
           8)) { /* the fields alone: no iterator */
-        uint32_t m = ax.vfm[std::to_underlying(in.op)],
-                 w[3] = {in.a, in.b, in.c};
+        uint32_t m = ax.vfm[std::to_underlying(in.op)];
+        const std::array<uint32_t, 3> fields = {in.a, in.b, in.c};
 
-        for (int k = 0; k < 3; k++)
+        for (uint32_t k = 0; k < fields.size(); k++)
             if ((m >> k & 1) &&
-                a->function->insns[w[k]].type != vir::Type::Multi)
-                a->operands[n++] = w[k];
+                a->function->insns[fields[k]].type != vir::Type::Multi)
+                a->operands[n++] = fields[k];
         return n;
     }
 

@@ -68,7 +68,7 @@ VPRIV bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i,
     vir::Function *f = a->function;
     const vir::Insn *in = &f->insns[i];
     uint32_t n = ax.nop[i], *ops = &ax.ostk[a->operand_stack_count -= n];
-    uint64_t lock[2] = {0, 0}, fixm[2], av[2];
+    std::array<uint64_t, 2> lock{}, fixm{}, av{};
 
     a->position = i;
     a->position_end = f->blocks[b].first + f->blocks[b].insn_count;
@@ -178,7 +178,7 @@ VPRIV bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i,
             dies = w && ax.dmark[w] == i;
             av[0] = lock[0] | fixm[0] | (dies ? 0 : fx.clobbered[0]);
             av[1] = lock[1] | fixm[1] | (dies ? 0 : fx.clobbered[1]);
-            vir::alloc_register_displace(a, r_value, av, i);
+            vir::alloc_register_displace(a, r_value, av.data(), i);
         free:
             if (vir::alloc_value_is_in_register(a, v)) {
                 vir::alloc_edit_add(a, i, vir::VirEditMove, r_value, ax.reg[v],
@@ -272,7 +272,7 @@ VPRIV bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i,
                 ax.regval[r] == v && (ax.reg[v] != r || ax.dmark[v] == i))
                 vir::alloc_register_clear(a, r);
         }
-        vir::alloc_clobbers_apply(a, &fx, lock, fixm, i);
+        vir::alloc_clobbers_apply(a, &fx, lock.data(), fixm.data(), i);
         /* (an invoke's result: defined at the end of its block, on the normal edge; 5 below) */
         if (in->op != vir::Op::Invoke || in->type == vir::Type::Void ||
             in->type == vir::Type::Multi) {
@@ -292,7 +292,7 @@ VPRIV bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i,
                 vir::alloc_register_clear(a, ax.reg[v]);
         }
         /* 4: clobbers: live values leave the clobbered registers */
-        vir::alloc_clobbers_apply(a, &fx, lock, fixm, i);
+        vir::alloc_clobbers_apply(a, &fx, lock.data(), fixm.data(), i);
     }
     /* 5: the result */
     if (in->type != vir::Type::Void && in->type != vir::Type::Multi) {
@@ -307,7 +307,7 @@ VPRIV bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i,
             av[0] = lock[0] | fixm[0];
             av[1] = lock[1] | fixm[1];
             if (ax.regval[fx.result])
-                vir::alloc_register_displace(a, fx.result, av, i);
+                vir::alloc_register_displace(a, fx.result, av.data(), i);
             r = fx.result;
         } else if (ax.vfl[i] & vir::VirAllocFlagDead) {
             r = vir::alloc_register_choose(a, i, c, lock[c]);

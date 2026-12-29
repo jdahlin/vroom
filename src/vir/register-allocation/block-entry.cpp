@@ -147,7 +147,7 @@ static int alloc_argument_register_vote(vir::Allocator *a, uint32_t b,
  *    them.  Measured on arm64 (SQLite speedtest1 --size 100, instructions
  *    retired): the few-registers rule makes it 0.84 % slower.
  * The target says which it is through its register description. */
-enum { VirAllocManyCalleeSaved = 8 };
+constexpr int MANY_CALLEE_SAVED = 8;
 static bool alloc_late_parameter_keeps_callee_saved(const vir::Allocator *a,
                                                     uint32_t c, uint32_t r)
 {
@@ -155,8 +155,7 @@ static bool alloc_late_parameter_keeps_callee_saved(const vir::Allocator *a,
 
     if (!(callee >> VIR_REGISTER_NUMBER(r) & 1))
         return false;
-    if (std::popcount(callee & a->registers->alloc[c]) <
-        vir::VirAllocManyCalleeSaved)
+    if (std::popcount(callee & a->registers->alloc[c]) < MANY_CALLEE_SAVED)
         return true;
     return std::popcount(static_cast<uint64_t>(
                ax.fr[c] & callee & ~(1ull << VIR_REGISTER_NUMBER(r)))) >= 2;

@@ -87,6 +87,12 @@ static bool alloc_scratch_may_hold(const vir::Allocator *a, uint32_t n)
     return holds;
 }
 
+/* the pending moves that read location l (alloc_moves_sequence) */
+static uint32_t alloc_readers_left(const vir::Allocator *a, uint32_t l)
+{
+    return ax.lcs[l] == ax.lgen ? ax.lcnt[l] : 0;
+}
+
 /* sequence the n parallel moves in ax.pm (unique destinations) into a->move; nmask: the
  * registers of the target's entry state (not free as temporaries) */
 static void alloc_moves_sequence(vir::Allocator *a, uint32_t n,
@@ -116,21 +122,20 @@ static void alloc_moves_sequence(vir::Allocator *a, uint32_t n,
             ax.lcnt[s]++;
         }
     }
-#define VIR_ALLOC_LIVE_COUNT(l) (ax.lcs[l] == g ? ax.lcnt[l] : 0)
     /* a worklist of moves whose destination nobody still reads; a move done may free the
 	 * move that writes its source */
     uint32_t *rq = ax.rq, nr = 0,
              h = 0; /* a queue: moves keep their order where they can */
 
     for (uint32_t i = 0; i < n; i++)
-        if (!VIR_ALLOC_LIVE_COUNT(vir::alloc_location_index(pm[i].dst)))
+        if (!alloc_readers_left(a, vir::alloc_location_index(pm[i].dst)))
             rq[nr++] = i;
     while (done < n) {
         while (h < nr) {
             uint32_t i = rq[h++], d = 0, kind = pm[i].kind;
 
             if (kind == 0xff ||
-                VIR_ALLOC_LIVE_COUNT(d = vir::alloc_location_index(pm[i].dst)))
+                alloc_readers_left(a, d = vir::alloc_location_index(pm[i].dst)))
                 continue;
             vir::alloc_move_add(a, kind, pm[i].dst, pm[i].src, pm[i].value);
             ax.lds[d] = 0;
@@ -171,7 +176,7 @@ static void alloc_moves_sequence(vir::Allocator *a, uint32_t n,
                         VIR_REGISTER_MAKE(c, vir::alloc_mask_lowest_bit(m));
 
                     m &= m - 1;
-                    if (!VIR_ALLOC_LIVE_COUNT(r) && ax.lds[r] != g) {
+                    if (!alloc_readers_left(a, r) && ax.lds[r] != g) {
                         t = r;
                         break;
                     }
@@ -229,10 +234,9 @@ static void alloc_moves_sequence(vir::Allocator *a, uint32_t n,
         }
         for (uint32_t i = 0; i < n; i++) /* what the break freed */
             if (pm[i].kind != 0xff &&
-                !VIR_ALLOC_LIVE_COUNT(vir::alloc_location_index(pm[i].dst)))
+                !alloc_readers_left(a, vir::alloc_location_index(pm[i].dst)))
                 rq[nr++] = i;
     }
-#undef VIR_ALLOC_LIVE_COUNT
 }
 
 /* the edge from p (its successor number k) to b: moves that turn p's end state into b's entry state */
