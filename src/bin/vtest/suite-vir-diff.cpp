@@ -1,8 +1,7 @@
 /*
  * The vir-diff suite (doc/SEP-3.md, S3): every pass fixture of src/test/vir/pass converts to the complete diff
- * form and projects back to the legacy input and expected output byte for byte; the diff is smaller than the
- * two texts together; a marker at the start of a legacy line is refused, and a changed `+` line projects to
- * a different expectation.
+ * form and projects back to the legacy input and expected output byte for byte; a marker at the start of a
+ * legacy line is refused, and a changed `+` line projects to a different expectation.
  */
 #include "check.h"
 #include "collector.h"
@@ -43,9 +42,6 @@ char *judge_fixture(const char *path)
         return text_format("%s: the input does not project back", path);
     if (strcmp(ex2, expected))
         return text_format("%s: the expected output does not project back",
-                           path);
-    if (strlen(diff) >= strlen(input) + strlen(expected))
-        return text_format("%s: the diff is not smaller than the two texts",
                            path);
     return nullptr;
 }

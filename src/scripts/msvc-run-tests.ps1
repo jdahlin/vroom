@@ -1,7 +1,8 @@
 # -Work/-Archive/-Self/-Root: where the programs are built, the archive, the linked vxx-self.exe and its libvccrt.a
 # directory, the tree holding the sources and build/msvc-* headers (the VM's defaults: C:\run, Z:\).
+# -Level: the optimization level -Compile compiles at.
 param([switch]$Compile, [string]$Work = 'C:\run', [string]$Archive = 'C:\runtests.tgz',
-      [string]$Self = 'C:\vccself', [string]$Root = 'Z:\', [int]$Width = 16)
+      [string]$Self = 'C:\vccself', [string]$Root = 'Z:\', [int]$Width = 16, [int]$Level = 1)
 . "$PSScriptRoot\msvc-common.ps1"
 # an argument of ProcessStartInfo.Arguments with spaces in it needs quotes
 function Q($p) { return '"' + $p + '"' }
@@ -49,7 +50,7 @@ foreach ($l in Get-Content $Work\expected.txt) { $f = $l -split ' '; $want[$f[0]
 if ($Compile) {
     # compile on Windows: vxx-self.exe (vcc built for this target, linked by link.exe) on the sources of the share
     $inc = @("$Root/build/msvc-libcxx/v1", "$Root/build/msvc-clang-include") + (Get-ChildItem "$Root/build/msvc-win" -Directory | Sort-Object { [int]$_.Name } | ForEach-Object { "$Root/build/msvc-win/$($_.Name)" })
-    $flags = '--target=x86_64-pc-windows-msvc -std=c++20 -w -O1 -x c++ -c ' + (($inc | ForEach-Object { "-isystem $(Q $_)" }) -join ' ')
+    $flags = '--target=x86_64-pc-windows-msvc -std=c++20 -w ' + "-O$Level" + ' -x c++ -c ' + (($inc | ForEach-Object { "-isystem $(Q $_)" }) -join ' ')
     # a line of sources.txt, split: the name, the source, its flags if it has any (2..1 would count down, and give the source again)
     function Compile-Job($f) {
         $own = ($f | Select-Object -Skip 2) -join ' '

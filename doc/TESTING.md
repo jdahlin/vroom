@@ -32,7 +32,7 @@ There is no CTest: configuring writes the tests of `src/tests.cmake` to
 
 | Use | When |
 | --- | --- |
-| `vtest --tests` | everything registered.  Labels (`-L`): `fast`, `vtest`, `vir`, `x86`, `arm64`, `generic` (no `work/` corpora).  `--preset vir`, `x86`, `arm64`, `generic`, `checks`, `passes`, `asan`, `tsan`, `musl`, `macos`, `msvc` or `packages` runs one group.  `-N` lists, `-R PAT` selects, `-V` shows every output; a failure's log is `build/linux/src/vtest-tests-out/NAME.log` |
+| `vtest --tests` | everything registered.  Labels (`-L`): `fast`, `vtest`, `vir`, `x86`, `arm64`, `generic` (no `work/` corpora).  `--preset vir`, `x86`, `arm64`, `generic`, `checks`, `passes`, `asan`, `tsan`, `musl`, `macos`, `msvc`, `nightly` (every program at `-O0` to `-O3`, also `--pie` and `--pic`), `nightly-wasm` or `packages` runs one group.  `-N` lists, `-R PAT` selects, `-V` shows every output; a failure's log is `build/linux/src/vtest-tests-out/NAME.log` |
 | `cmake --workflow --preset x86` (or `arm64`, ...), in `src/` | exactly what one CI job runs |
 | `vtest SUITE ...` | iterating on one suite, case selection, `--bless` |
 

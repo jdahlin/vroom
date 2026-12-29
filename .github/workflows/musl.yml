@@ -6,13 +6,23 @@
 name: musl
 on:
   workflow_call:
+    inputs:
+      arch:
+        description: x64 or arm64
+        type: string
+        default: x64
   workflow_dispatch:
+    inputs:
+      arch:
+        description: x64 or arm64
+        type: string
+        default: x64
 permissions:
   contents: read
 jobs:
   test:
-    name: alpine3.25-x64-clang23
-    runs-on: ubuntu-24.04
+    name: alpine3.25-${{ inputs.arch }}-clang23
+    runs-on: ${{ inputs.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
@@ -36,8 +46,8 @@ jobs:
           path: |
             build/linux/src/ctests/ref
             build/linux/src/ctests/pass
-          key: ci-musl-${{ steps.tools.outputs.toolfp }}-${{ github.sha }}
-          restore-keys: ci-musl-${{ steps.tools.outputs.toolfp }}-
+          key: ci-musl-${{ runner.arch }}-${{ steps.tools.outputs.toolfp }}-${{ github.sha }}
+          restore-keys: ci-musl-${{ runner.arch }}-${{ steps.tools.outputs.toolfp }}-
       - name: cmake --workflow --preset musl
         env:
           CI_FULL: ${{ github.ref == 'refs/heads/main' && '1' || '' }}
@@ -49,6 +59,6 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: alpine3.25-x64-clang23-logs
+          name: alpine3.25-${{ inputs.arch }}-clang23-logs
           path: build/linux/ci-logs/
           if-no-files-found: ignore
