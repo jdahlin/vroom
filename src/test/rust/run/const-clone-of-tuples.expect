@@ -1,0 +1,2 @@
+vtest-expect exit=0
+() (42, 100) (1, ('a', true)) 1
