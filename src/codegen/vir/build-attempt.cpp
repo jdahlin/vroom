@@ -508,6 +508,7 @@ static void virbuild_function_reduce(CodegenContext *e, uint32_t s)
         c->prebuilt_functions->optimized_cost_set(s, UINT32_MAX - 1);
         return;
     }
+    vir::slot_places_pack(&e->vir_builder->f);
     c->prebuilt_functions->reduced_set(s, &e->vir_builder->f, cost);
     /* (the objects of what was inlined are its own now: -fstack-protector) */
     if (e->unit->options->sprot && e->walk_state->stack_pointer_needed)

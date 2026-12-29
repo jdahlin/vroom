@@ -57,6 +57,11 @@ uint32_t inline_optimized_cost(const vir::Function *g,
    load goes with it */
 void unwinds_resume(vir::Function *f);
 
+/* the places f's slots propose (SPEC-vir.md 6.8), without the gaps that slots no longer used left:
+   slots at one place stay at their distances, others stay apart.  A copy of f takes no more of its
+   caller's frame then than it uses, and those made at different calls overlie each other */
+void slot_places_pack(vir::Function *f);
+
 /* f canonical, canonical again afterwards; the number of calls replaced.
    A failure (vir::is_failed) leaves f unusable */
 uint32_t inline_calls(vir::Function *f, const vir::InlineHost &host);

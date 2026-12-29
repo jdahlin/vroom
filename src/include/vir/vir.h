@@ -1082,14 +1082,16 @@ bool cfg_build(
 bool dominators_build(
     vir::Function *
         f); /* blocks[].immediate_dominator/preorder/preorder_last (Cooper-Harvey-Kennedy), computed once until invalidated; needs vir_cfg_build */
-/* stack colouring: slots whose lifetimes never overlap share storage.  group[s] is slot s's
- * group (one frame object each, group_size/group_align of it, arrays of slot_count); returns the
- * number of groups.  Exposed and param slots, and those apart[s] marks (may be null), keep their own;
- * alone[s] (may be null) is 1 for each slot kept to itself, so also every slot of a function too
- * large to analyse. */
-uint32_t slot_colour(vir::Function *f, const uint8_t *apart, uint32_t *group,
-                     uint64_t *group_size, uint32_t *group_align,
-                     uint8_t *alone);
+/* stack colouring: slots whose lifetimes never overlap share storage.  offsets[s] is slot s's place
+ * in one frame object of the size and alignment returned.  Param slots, those apart[s] marks and
+ * exposed ones nothing is seen to use are not in it: alone[s] is 1, as for each slot of a function
+ * too large to analyse. */
+struct SlotsPacked {
+    uint64_t size = 0;
+    uint32_t align = 1;
+};
+SlotsPacked slots_pack(vir::Function *f, const uint8_t *apart,
+                       uint64_t *offsets, uint8_t *alone);
 static inline void analyses_invalidate(
     vir::Function
         *f) /* blocks, edges or terminators changed: every analysis is stale */

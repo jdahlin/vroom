@@ -334,8 +334,10 @@ same bytes. The builder guarantees that no byte stored to one is read after a
 store to the other. They are still different objects for 6.3-6.5. A pass must
 not move an access to a slot across an access to a slot overlaid with it
 (`vir::alias::slots_overlaid`). The slots of an inlined copy have their places
-behind the caller's, the same ones in every copy of one round: no copy runs
-while another does.
+behind those in use at the call (the caller's, and those of the copies the call
+is in), the same ones as every other copy's: no copy runs while another does.
+The lowering's frame (`vir::slots_pack`) puts two slots at one place too when no
+use of either's address reaches a use of the other's, exposed or not.
 
 6.9 The address of a slot compares unequal to the address of a different slot
 only if neither is overlaid with the other; a pass must not fold a comparison

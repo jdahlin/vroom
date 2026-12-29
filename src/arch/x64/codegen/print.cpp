@@ -609,9 +609,10 @@ static void x64w_epilogue(CodegenContext *e, common::Buffer *b, uint64_t saves,
     common::vtext_string_append(b, selected);
 }
 
-/* Windows: the function's jump tables (a label, then X64_OP_JTE words) in .rdata, as clang: the unwinder
-   decodes .text, and a table there could read as an epilogue */
-static void x64w_tables(CodegenContext *e, common::Buffer *b, uint32_t s)
+/* the function's jump tables (a label, then X64OpJte words) among the read-only data, as clang and GCC:
+   what decodes .text (Windows' unwinder, BOLT, objtool) would read a table there as instructions */
+static void x64_jump_tables_append(CodegenContext *e, common::Buffer *b,
+                                   uint32_t s)
 {
     X64LoweringContext *context = e->x64_context;
     bool any = false;
@@ -622,7 +623,7 @@ static void x64w_tables(CodegenContext *e, common::Buffer *b, uint32_t s)
         if (i->opcode == X64OpLabel && k + 1 < context->record_count &&
             context->records[k + 1].opcode == X64OpJte) {
             if (!any)
-                common::vtext_string_append(b, "\t.section\t.rdata,\"dr\"\n");
+                codegen_jump_table_section_append(e->compile_context, b, s);
             any = true;
             common::vtext_string_append(b, "\t.p2align\t2\n");
             x64_label_name_append(b, s, i->label);
@@ -635,6 +636,8 @@ static void x64w_tables(CodegenContext *e, common::Buffer *b, uint32_t s)
             common::vtext_char_append(b, '\n');
         }
     }
+    if (any)
+        common::vtext_string_append(b, "\t.popsection\n");
 }
 
 /* Windows: the pointer a symbol is reached through (__imp_NAME, .refptr.NAME; the tail emits the
@@ -762,15 +765,30 @@ static void x64_epilogue_leave_append(CodegenContext *e, common::Buffer *b,
     }
 }
 
-/* musttail (X64_OP_TAILCALL): the epilogue in the body, then the jump; with unwind tables the
-   frame's rows are kept aside for what follows */
+/* whether the epilogue changes the unwind table's rows: a function without a frame has the caller's
+   all the way */
+static bool x64_epilogue_has_rows(const CodegenContext *e, int64_t frame)
+{
+    const X64LoweringContext *context = e->x64_context;
+
+    if (e->walk_state->frame_alignment > 16 ||
+        (context->stack_pointer_frame ? frame != 0 : !context->frame_free))
+        return true;
+    for (int r = 0; r < 16; r++)
+        if (context->vector_save_slots[r] || context->callee_save_slots[r])
+            return true;
+    return false;
+}
+
+/* musttail (X64_OP_TAILCALL): the epilogue in the body, then the jump; the frame's rows in the
+   unwind table are kept aside for what follows (`keeps_rows`) */
 static void x64_tail_call_append(CodegenContext *e, common::Buffer *b,
                                  const Record *i, uint32_t s, int64_t frame,
-                                 bool cfi, uint64_t wsaves)
+                                 bool cfi, bool keeps_rows, uint64_t wsaves)
 {
     cc::Unit *c = e->compile_context;
 
-    if (cfi)
+    if (keeps_rows)
         common::vtext_string_append(b, "\t.cfi_remember_state\n");
     x64_epilogue_restores_append(e, b, s, cfi);
     if (e->x64_context->winframe) {
@@ -803,7 +821,7 @@ static void x64_tail_call_append(CodegenContext *e, common::Buffer *b,
              codegen_symbol_needs_got(c, i->reference)))
             common::vtext_string_append(b, "@PLT");
     }
-    if (cfi)
+    if (keeps_rows)
         common::vtext_string_append(b, "\n\t.cfi_restore_state");
 }
 
@@ -821,14 +839,15 @@ static void x64_return_append(const CodegenContext *e, common::Buffer *b)
 
 /* X64OpReturn: the epilogue in the body; the frame's rows are kept aside for the cold blocks */
 static void x64_return_in_body_append(CodegenContext *e, common::Buffer *b,
-                                      uint32_t s, int64_t frame, bool cfi)
+                                      uint32_t s, int64_t frame, bool cfi,
+                                      bool keeps_rows)
 {
-    if (cfi)
+    if (keeps_rows)
         common::vtext_string_append(b, "\t.cfi_remember_state\n");
     x64_epilogue_restores_append(e, b, s, cfi);
     x64_epilogue_leave_append(e, b, frame, cfi);
     x64_return_append(e, b);
-    if (cfi)
+    if (keeps_rows)
         common::vtext_string_append(b, "\n\t.cfi_restore_state");
 }
 
@@ -880,6 +899,20 @@ static bool x64_end_is_reached(const CodegenContext *e)
         return true;
     for (uint32_t k = 0; k < last; k++)
         if (context->records[k].label == context->return_label)
+            return true;
+    return false;
+}
+
+/* whether code that has the frame follows record k, a return or a tail call */
+static bool x64_frame_goes_on(const CodegenContext *e, uint32_t k,
+                              bool end_reached)
+{
+    const X64LoweringContext *context = e->x64_context;
+
+    if (end_reached || e->walk_state->stack_pointer_needed)
+        return true;
+    for (k++; k < context->record_count; k++)
+        if (context->records[k].opcode != X64OpLabel)
             return true;
     return false;
 }
@@ -1200,6 +1233,8 @@ VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
     bool vex = x86_feature_has(cc::x86_features_get(c, s), X86_FEATURE_AVX);
     bool user_text = false;
     size_t printed = SIZE_MAX; /* where the last record's text begins */
+    const bool end_reached = x64_end_is_reached(e);
+    const bool epilogue_has_rows = cfi && x64_epilogue_has_rows(e, frame);
 
     for (uint32_t k = 0; k < context->record_count; k++) {
         const Record *i = &context->records[k];
@@ -1222,11 +1257,10 @@ VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
         }
         codegen::debug_rows_append(e, b, s, &dj, k);
 
-        if (CODEGEN_IS_WIN64(c) &&
-            (i->opcode == X64OpJte ||
-             (i->opcode == X64OpLabel && k + 1 < context->record_count &&
-              context->records[k + 1].opcode == X64OpJte)))
-            continue; /* Windows: jump tables in .rdata after the function (x64w_tables), code only in .text */
+        if (i->opcode == X64OpJte ||
+            (i->opcode == X64OpLabel && k + 1 < context->record_count &&
+             context->records[k + 1].opcode == X64OpJte))
+            continue; /* (x64_jump_tables_append, after the function) */
         if (codegen_context_is_direct(e)) {
             Record encoded{};
             bool code = !(vex && x64_record_uses_xmm(i)) &&
@@ -1620,10 +1654,15 @@ VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
                 x64_return_append(e, b);
                 break;
             }
-            x64_return_in_body_append(e, b, s, frame, cfi);
+            x64_return_in_body_append(e, b, s, frame, cfi,
+                                      epilogue_has_rows &&
+                                          x64_frame_goes_on(e, k, end_reached));
             break;
         case X64OpTailcall:
-            x64_tail_call_append(e, b, i, s, frame, cfi, wsaves);
+            x64_tail_call_append(e, b, i, s, frame, cfi,
+                                 epilogue_has_rows &&
+                                     x64_frame_goes_on(e, k, end_reached),
+                                 wsaves);
             break;
         case X64OpCall:
             if (CODEGEN_IS_WIN64(c) &&
@@ -1727,12 +1766,6 @@ VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
             x64_register_name_append(b, i->registers[2], sz);
             common::vtext_string_append(b, ", ");
             x64_memory_operand_append(e, b, i);
-            break;
-        case X64OpJte:
-            common::vtext_string_append(b, "\t.long\t");
-            x64_label_name_append(b, s, i->label);
-            common::vtext_char_append(b, '-');
-            x64_label_name_append(b, s, i->reference);
             break;
         case X64OpLeal:
             common::vtext_string_append(b, "\tleaq\t");
@@ -2302,7 +2335,6 @@ VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
         codegen_fatal_report(
             e, e->current_location,
             "internal error: unbalanced VIR outgoing arguments");
-    const bool end_reached = x64_end_is_reached(e);
     if (end_reached)
         x64_epilogue_restores_append(e, b, s, cfi);
     codegen::debug_rows_append(e, b, s, &dj, UINT32_MAX);
@@ -2385,7 +2417,7 @@ VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
     codegen_debug_scopes_store(e, s);
     if (CODEGEN_IS_WIN64(c)) { /* (COFF: no .size) */
         common::vtext_string_append(b, ":\n");
-        x64w_tables(e, b, s);
+        x64_jump_tables_append(e, b, s);
         if (seh && c->o->ms_eh && x64_eh_wanted(e)) {
             common::vtext_string_append(b, "\t.pushsection\t.rdata,\"dr\"\n");
             x64_lsda_append(e, b, s);
@@ -2403,6 +2435,7 @@ VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
     common::vtext_char_append(b, '-');
     codegen_symbol_name_append(c, b, s);
     common::vtext_char_append(b, '\n');
+    x64_jump_tables_append(e, b, s);
     /* the constants X64OpFld loads, as clang's .LCPI: merged across the program */
     if (context->float_pool_count) {
         common::vtext_string_append(

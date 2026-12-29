@@ -1730,6 +1730,9 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
                                         uint32_t align);
 VPRIV void codegen_constructor_entry_append(cc::Unit *c, common::Buffer *b,
                                             uint32_t s, bool fini);
+/* the .pushsection of function s's jump tables */
+VPRIV void codegen_jump_table_section_append(cc::Unit *c, common::Buffer *b,
+                                             uint32_t s);
 /* arch/a64/codegen/darwin.cpp */
 VPRIV void a64_darwin_start_table_append(cc::Unit *c, common::Buffer *b,
                                          const CodegenUnit &unit);
