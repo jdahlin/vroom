@@ -8,15 +8,22 @@
  *         coroutine-return-statement
  *         goto identifier ;
  */
-#include "../initialization/dangling.h"
-#include "../template/unexpanded-packs.h"
-#include "../overload/overloaded-address.h"
-#include "../../context/statement-nodes.h"
-#include "statements.h"
-#include "../declaration/declarations.h"
-#include "../expression/expressions.h"
-#include "../initialization/initialization.h"
-#include "../declaration/placeholder-deduction.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_template;
+import :rules_overload;
+import :context;
+import :rules_statement;
+import :rules_declaration;
+import :rules_expression;
+import :rules_initialization;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -192,3 +199,5 @@ StatementRules::returned(Location at, Optional<Expression> value, bool checked)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -60,7 +60,7 @@ uint32_t extended_half(const vir::Function *f, uint32_t v)
 
     if (in.op != vir::Op::Ext || in.type != vir::Type::I64 ||
         (in.flags & vir::VirInsnFlagMs) ||
-        VIR_INSN_FLAG_WIDTH_LOG2(in.flags) != 2 ||
+        vir::insn_width_log2(in.flags) != 2 ||
         f->insns[in.a].type != vir::Type::I32)
         return 0;
     if (const uint32_t number = bits_of(f, in.a, vir::Type::F32))
@@ -172,7 +172,7 @@ struct Fields {
                     return false;
                 if (in.op == vir::Op::Load) {
                     if (vir::type_size(in.type) != 8 ||
-                        VIR_INSN_FLAG_WIDTH_LOG2(in.flags) != 3)
+                        vir::insn_width_log2(in.flags) != 3)
                         continue;
                     if (in.type != vir::Type::I64 ||
                         (in.flags & vir::VirInsnFlagVol) ||
@@ -183,7 +183,7 @@ struct Fields {
                     const vir::Type type = f->insns[in.b].type;
                     if (vir::type_size(type) != 8)
                         continue;
-                    if (VIR_INSN_FLAG_WIDTH_LOG2(in.flags) != 3)
+                    if (vir::insn_width_log2(in.flags) != 3)
                         continue;
                     if ((in.flags & vir::VirInsnFlagVol) ||
                         !halves_joined(f, in.b, &halves))
@@ -200,7 +200,7 @@ struct Fields {
 uint16_t field_flags(uint16_t flags)
 {
     const uint32_t alignment =
-        std::min<uint32_t>(VIR_INSN_FLAG_ALIGN_LOG2(flags), 2);
+        std::min<uint32_t>(vir::insn_align_log2(flags), 2);
 
     return static_cast<uint16_t>(2u | alignment << 4);
 }
@@ -297,7 +297,7 @@ bool copied_fields_run(vir::Function *f, vir::PassContext *ctx)
         ed.block_restart(b);
         for (uint32_t v = block.first; v < end; v++) {
             const vir::Insn in = f->insns[v];
-            const bool wide = VIR_INSN_FLAG_WIDTH_LOG2(in.flags) == 3;
+            const bool wide = vir::insn_width_log2(in.flags) == 3;
             if (wide && in.op == vir::Op::Load && vir::type_size(in.type) == 8)
                 load_split(ed, fields, v, end);
             else if (wide && in.op == vir::Op::Store &&

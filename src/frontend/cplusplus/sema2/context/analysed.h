@@ -11,13 +11,6 @@
  */
 #pragma once
 
-#include <type_traits>
-
-#include <stdint.h>
-
-#include "common/fail.h"
-#include "frontend/cplusplus/optional.h"
-
 namespace cplusplus::sema2
 {
 

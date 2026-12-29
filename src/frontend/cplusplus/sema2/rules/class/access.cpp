@@ -2,17 +2,21 @@
  * access.cpp: [class.access] Member access control (new: the old sema
  * checked no access), with the friends of [class.friend].
  */
-#include "access.h"
-#include "../expression/expressions.h"
-#include "member-lookup.h"
-#include "special-members.h"
-
-#include "../template/templates.h"
-#include "../basic/available.h"
-
-#include <ranges>
+module;
 
 #include <algorithm>
+#include <ranges>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_basic;
+import :rules_class;
+import :rules_expression;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -1065,3 +1069,5 @@ Checked AccessRules::injected_unambiguous(SyntaxElement at,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

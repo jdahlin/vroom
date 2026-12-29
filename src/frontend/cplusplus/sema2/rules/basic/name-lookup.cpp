@@ -2,10 +2,20 @@
  * name-lookup.cpp: [basic.lookup.unqual], [namespace.def]/7 and
  * [namespace.udir], see name-lookup.h.
  */
-#include "../../context/unexpanded.h"
-#include "name-lookup.h"
-#include "../../model/namespace.h"
-#include "../class/member-lookup.h"
+module;
+
+#include <stdint.h>
+#include "common/fail.h"
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :rules_basic;
+import :model;
+import :rules_class;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -94,6 +104,8 @@ LookupResult NameLookup::declared_in(Scope region, Name name) const
 
 bool NameLookup::follows(Scope region, UsingDirectiveIndex directive) const
 {
+    if (!context.sees_directive(directive))
+        return false;
     if (!limited())
         return true;
     auto limit = limit_in(region);
@@ -193,8 +205,9 @@ Analysed<LookupResult> NameLookup::resolved(Context &context,
         auto position = first->template_parameter_position();
         if ((position && position->pack) || names_pack(*first))
             context.pack_named = true;
-        if (auto second = std::next(found->begin());
-            second != found->end() && is_name_independent(*first) &&
+        auto second = found->begin();
+        ++second;
+        if (second != found->end() && is_name_independent(*first) &&
             is_name_independent(*second) && name == context.name_of("_")) {
             Failed failed = context.ill_formed(
                 at, "basic.lookup",
@@ -578,3 +591,5 @@ NameLookup::together(const ScratchFrame<Declaration> &found, Name name,
    the set.  If an associated namespace directly contains inline
    namespaces, those inline namespaces are also included in the set." */
 } // namespace cplusplus::sema2
+
+} // extern "C++"

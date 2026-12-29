@@ -8,18 +8,20 @@
  * arguments arranged among that template's parameters (its defaults and
  * packs, [temp.arg.template]/3).
  */
-#include "../../syntax/packs.h"
-#include "../../context/expression-nodes.h"
-#include "../basic/name-lookup.h"
-#include "../basic/qualified-lookup.h"
-#include "../declaration/declarations.h"
-#include "../../context/specializations.h"
-#include "../../context/unexpanded.h"
-#include "constraint-expressions.h"
-#include "constraint-order.h"
-#include "template-arguments.h"
-#include "template-parameters.h"
-#include "templates.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :syntax;
+import :context;
+import :rules_basic;
+import :rules_declaration;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -442,3 +444,5 @@ Checked TemplateParameterRules::template_template_parameter(
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -62,13 +62,13 @@ int test_main()
     assert(x64_asm_register_find("r8junk") == R8 && x64_asm_register_find("xmm") == Xmm0);
 
     port::intern_ents = names.data();
-    assert(!CODEGEN_IDENTIFIER_IS(0, "main"));
-    setname("main"); assert(CODEGEN_IDENTIFIER_IS(1, "main") && !CODEGEN_IDENTIFIER_IS(1, "mains"));
-    setname("setjmp"); assert(CODEGEN_IDENTIFIER_IS(1, "setjmp") && !CODEGEN_IDENTIFIER_IS(1, "longjmp"));
-    setname("12345678"); assert(CODEGEN_IDENTIFIER_IS(1, "12345678") && !CODEGEN_IDENTIFIER_IS(1, "12345679"));
-    setname("123456789"); assert(CODEGEN_IDENTIFIER_IS(1, "123456789") && !CODEGEN_IDENTIFIER_IS(1, "123456780"));
-    setname("123456789abcdefg"); assert(CODEGEN_IDENTIFIER_IS(1, "123456789abcdefg") && !CODEGEN_IDENTIFIER_IS(1, "123456789abcdefh"));
-    assert(!CODEGEN_IDENTIFIER_IS(1, "123456789abcdefgh"));
+    assert(!codegen_identifier_is(0, "main"));
+    setname("main"); assert(codegen_identifier_is(1, "main") && !codegen_identifier_is(1, "mains"));
+    setname("setjmp"); assert(codegen_identifier_is(1, "setjmp") && !codegen_identifier_is(1, "longjmp"));
+    setname("12345678"); assert(codegen_identifier_is(1, "12345678") && !codegen_identifier_is(1, "12345679"));
+    setname("123456789"); assert(codegen_identifier_is(1, "123456789") && !codegen_identifier_is(1, "123456780"));
+    setname("123456789abcdefg"); assert(codegen_identifier_is(1, "123456789abcdefg") && !codegen_identifier_is(1, "123456789abcdefh"));
+    assert(!codegen_identifier_is(1, "123456789abcdefgh"));
     puts("emitter identifier and x86 register-name contracts pass");
     return 0;
 }

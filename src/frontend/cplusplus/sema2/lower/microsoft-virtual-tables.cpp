@@ -9,14 +9,22 @@
  * Microsoft documents none of it: the rules are clang's
  * (MicrosoftCXXABI.cpp), compared with cl.exe's objects.
  */
-#include "linkage.h"
-#include "lowering.h"
-#include "microsoft-mangling.h"
+module;
 
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
 #include <string.h>
+#include <string_view>
+#include <utility>
 
-#include "../model/class.h"
+module cplusplus;
+
+import :internal;
+import :lower;
+import :model;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -619,3 +627,5 @@ Value Lowering::polymorphic_part(Class c, Value at, Value &offset,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

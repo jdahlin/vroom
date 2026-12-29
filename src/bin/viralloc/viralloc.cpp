@@ -35,9 +35,10 @@
 #include <string.h>
 #include <time.h>
 
-#include "vir/register-allocation.h"
-#include "vir/synthetic-target.h"
+#include "common/buffer.h"
 #include "common/span.h"
+
+import vir;
 
 static char *viralloc_file_read(const char *path, size_t *n)
 {
@@ -131,7 +132,7 @@ static uint32_t asm_over_limit(const vir::Function *f)
     for (uint32_t v = 0; v < f->insn_count; v++) {
         const vir::Insn *in = &f->insns[v];
         if ((in->op == vir::Op::Asm || in->op == vir::Op::Asmgoto) &&
-            f->extra[in->b + 1] > VIR_REGISTER_CONSTRAINT_MAX)
+            f->extra[in->b + 1] > vir::REGISTER_CONSTRAINT_MAX)
             return v;
     }
     return 0;
@@ -259,7 +260,7 @@ uint8_t mutant_fixed_result(const Mutants *m, uint32_t v)
 /* another register of r's class */
 uint8_t mutant_other_register(uint8_t r)
 {
-    if (VIR_REGISTER_NUMBER(r))
+    if (vir::register_number(r))
         return static_cast<uint8_t>(r - 1);
     return static_cast<uint8_t>(r + 1);
 }
@@ -299,7 +300,7 @@ void mutant_write_on_edge(Mutants *m, uint32_t b, uint32_t to, uint8_t r,
     uint32_t successor = o.slot_offsets[b], old = o.edge_indices[successor];
     uint32_t moves = 0;
 
-    if (old != VIR_BLOCK_NONE)
+    if (old != vir::BLOCK_NONE)
         moves = o.edge[old].count;
     o.edge = mutant_copy(m->out->edge, o.edge_count, 1);
     o.move = mutant_copy(m->out->move, o.move_count, moves + 1);
@@ -444,7 +445,7 @@ void mutants_of_rest(Mutants *m)
              i < k.first + k.insn_count; i++) {
             vir::Insn &in = f->insns[i];
             vir::RegisterConstraint fixed = {};
-            std::array<uint32_t, VIR_REGISTER_CONSTRAINT_MAX> placed{};
+            std::array<uint32_t, vir::REGISTER_CONSTRAINT_MAX> placed{};
             uint32_t first = at, n = 0;
 
             fixed = vir::fix_none();
@@ -706,8 +707,8 @@ int main(int argc, char **argv)
         uint32_t wide = viralloc::asm_over_limit(&f);
         if (wide) {
             common::buffer_format_append(
-                &out, "@%s: asm v%u has more than %d inputs\n",
-                vir::function_name(&u, &f), wide, VIR_REGISTER_CONSTRAINT_MAX);
+                &out, "@%s: asm v%u has more than %u inputs\n",
+                vir::function_name(&u, &f), wide, vir::REGISTER_CONSTRAINT_MAX);
             nbad++;
             continue;
         }
@@ -778,10 +779,10 @@ int main(int argc, char **argv)
 
                     if (r == vir::VirRegisterNone || r >= 128)
                         continue;
-                    o.operand_registers[x] = VIR_REGISTER_MAKE(
-                        VIR_REGISTER_CLASS(r),
-                        (VIR_REGISTER_NUMBER(r) + 1 + VIRALLOC_RANDOM() % 3) %
-                            (VIR_REGISTER_CLASS(r) ? regs[1] : regs[0]));
+                    o.operand_registers[x] = vir::register_make(
+                        vir::register_class_of(r),
+                        (vir::register_number(r) + 1 + VIRALLOC_RANDOM() % 3) %
+                            (vir::register_class_of(r) ? regs[1] : regs[0]));
                     if (o.operand_registers[x] == r)
                         continue;
                 } else if (what == 1 && o.edit_count) {
@@ -792,33 +793,34 @@ int main(int argc, char **argv)
                     if (e->kind ==
                         vir::
                             VirEditStore) /* (its dst is unused: the register it stores from) */
-                        e->src = VIR_REGISTER_MAKE(
-                            VIR_REGISTER_CLASS(e->src),
-                            (VIR_REGISTER_NUMBER(e->src) + 1) %
-                                (VIR_REGISTER_CLASS(e->src) ? regs[1]
-                                                            : regs[0]));
+                        e->src = vir::register_make(
+                            vir::register_class_of(e->src),
+                            (vir::register_number(e->src) + 1) %
+                                (vir::register_class_of(e->src) ? regs[1]
+                                                                : regs[0]));
                     else
-                        e->dst = VIR_REGISTER_MAKE(
-                            VIR_REGISTER_CLASS(e->dst),
-                            (VIR_REGISTER_NUMBER(e->dst) + 1) %
-                                (VIR_REGISTER_CLASS(e->dst) ? regs[1]
-                                                            : regs[0]));
+                        e->dst = vir::register_make(
+                            vir::register_class_of(e->dst),
+                            (vir::register_number(e->dst) + 1) %
+                                (vir::register_class_of(e->dst) ? regs[1]
+                                                                : regs[0]));
                 } else if (what == 2 && o.move_count) {
                     vir::EdgeMove *e =
                         &o.move[VIRALLOC_RANDOM() % o.move_count];
 
-                    if (e->dst & VIR_LOCATION_SLOT || e->dst >= 128)
+                    if (e->dst & vir::LOCATION_SLOT || e->dst >= 128)
                         continue;
-                    e->dst = VIR_REGISTER_MAKE(
-                        VIR_REGISTER_CLASS(e->dst),
-                        (VIR_REGISTER_NUMBER(e->dst) + 1) %
-                            (VIR_REGISTER_CLASS(e->dst) ? regs[1] : regs[0]));
+                    e->dst = vir::register_make(
+                        vir::register_class_of(e->dst),
+                        (vir::register_number(e->dst) + 1) %
+                            (vir::register_class_of(e->dst) ? regs[1]
+                                                            : regs[0]));
                 } else if (what == 3 && o.spill_count > 1) {
                     uint32_t v =
                         f.constant_count +
                         VIRALLOC_RANDOM() % (f.insn_count - f.constant_count);
 
-                    if (o.slot[v] == VIR_BLOCK_NONE)
+                    if (o.slot[v] == vir::BLOCK_NONE)
                         continue;
                     o.slot[v] = (o.slot[v] + 1) % o.spill_count;
                 } else {

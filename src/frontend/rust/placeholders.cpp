@@ -7,7 +7,16 @@
  * 'static.  Only what is found for this 'a, which are the regions that are made
  * after it, may be the same as it is.
  */
-#include "flow.h"
+module;
+
+#include <stdint.h>
+
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -190,3 +199,5 @@ void check_placeholders(Unit &unit, RegionTable &regions)
 }
 
 } // namespace rust
+
+} // extern "C++"

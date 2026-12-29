@@ -2,13 +2,23 @@
  * literal.cpp: [expr.prim.literal] Literals, [lex.icon] Integer literals,
  * [lex.fcon] Floating-point literals, [lex.string] String literals.
  */
+module;
+
 #include <algorithm>
 #include <bit>
-#include "source-location.h"
-#include "expressions.h"
-#include "../template/templates.h"
-#include "../../context/expression-nodes.h"
-#include "../basic/name-lookup.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <string_view>
+
+module cplusplus;
+
+import :internal;
+import :rules_expression;
+import :rules_template;
+import :context;
+import :rules_basic;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -461,3 +471,5 @@ Analysed<Expression> ExpressionRules::floating_literal(SyntaxElement token)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

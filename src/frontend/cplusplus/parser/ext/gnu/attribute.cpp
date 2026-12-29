@@ -54,8 +54,18 @@
  * possibly empty comma-separated list of expressions.")  What an attribute
  * means, and which of them it takes, is not grammar.
  */
+module;
+
 #include <array>
-#include "../../../cplusplus-internal.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -448,3 +458,5 @@ NodeIndex Parser::clang_availability_arguments()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

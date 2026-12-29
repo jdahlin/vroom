@@ -8,20 +8,6 @@
  */
 #pragma once
 
-#include <array>
-#include <stddef.h>
-#include <stdint.h>
-#include <string.h>
-
-#include "codegen/gen.h"
-#include "codegen/lane-operations.h"
-#include "codegen/x86-stencil.h"
-#include "common/bytes.h"
-#include "frontend/c/cc.h"
-#include "frontend/cplusplus/optional.h"
-#include "frontend/cplusplus/owned.h"
-#include "../model/declaration.h"
-
 namespace cc
 {
 struct Unit;
@@ -399,7 +385,8 @@ class BackEnd final : public codegen::gen::LaneTables
     Symbol string_literal(const uint8_t *bytes, uint32_t count, uint8_t size);
     /* a function `void name()` local to the object file, that the
        program's start runs ([basic.start.dynamic]/5) */
-    Symbol start_function(const char *name, size_t length);
+    Symbol start_function(const char *name, size_t length,
+                          bool internal = true);
     /* a variable of external linkage defined in another translation unit */
     Symbol declared_object(const char *name, size_t length,
                            codegen::gen::Scalar scalar);

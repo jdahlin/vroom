@@ -1,12 +1,25 @@
 /*
  * x86-builtins.cpp: x86-builtins.h (ported from vir-build/x86-builtins.cpp).
  */
-#include "x86-builtins.h"
+module;
 
+#include <utility>
+#include <algorithm>
+#include <array>
 #include <bit>
 #include <limits>
+#include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 #include <string_view>
+#include "common/fail.h"
+
+module cplusplus;
+
+import :internal;
+import :lower;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -1092,3 +1105,5 @@ X86Builtins::Value X86Builtins::lanes(X86Operation operation, Expression e,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

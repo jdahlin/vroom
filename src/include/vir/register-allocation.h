@@ -21,6 +21,7 @@
 #ifndef VCC_VIR_ALLOC_H
 #define VCC_VIR_ALLOC_H
 
+#include <concepts>
 #include "common/literal.h"
 #include "common/vector.h"
 #include "vir/loops.h"
@@ -37,24 +38,35 @@ enum {
 /* the most value operands an instruction may have: a call of more arguments
    is refused */
 inline constexpr uint32_t OPERANDS_MAX = 1024;
-#define VIR_REGISTER_CLASS(r)                                                  \
-    ((r) >> 6 & 1) /* 0 integer, 1 float (not for VR_* specials) */
-#define VIR_REGISTER_NUMBER(r) ((r) & 63)
-#define VIR_REGISTER_MAKE(c, n)                                                \
-    (static_cast<uint8_t>(static_cast<unsigned>(c) << 6 |                      \
-                          static_cast<unsigned>(n)))
-#define VIR_REGISTER_SCRATCH(c)                                                \
-    ((c) ? vir::VirRegisterScratch1 : vir::VirRegisterScratch0)
+/* 0 integer, 1 float (not for VirRegisterNone and the scratch registers) */
+constexpr uint8_t register_class_of(std::integral auto r)
+{
+    return (r >> 6) & 1;
+}
+constexpr uint8_t register_number(std::integral auto r)
+{
+    return r & 63;
+}
+constexpr uint8_t register_make(std::integral auto register_class,
+                                std::integral auto number)
+{
+    return static_cast<uint8_t>(static_cast<unsigned>(register_class) << 6 |
+                                static_cast<unsigned>(number));
+}
+constexpr uint8_t register_scratch(std::integral auto register_class)
+{
+    return register_class ? VirRegisterScratch1 : VirRegisterScratch0;
+}
 
 /* the register class of a value type: 1 for f32/f64 and vectors, 0 otherwise */
-static inline uint32_t register_class(vir::Type ty)
+inline uint32_t register_class(vir::Type ty)
 {
     return ty == vir::Type::F32 || ty == vir::Type::F64 ||
            vir::type_is_vector(ty);
 }
 
 /* ---- 15.1: what the target says about one instruction ---- */
-#define VIR_REGISTER_CONSTRAINT_MAX 32
+inline constexpr uint32_t REGISTER_CONSTRAINT_MAX = 32;
 enum {
     VirConstraintFlagTied =
         1, /* the result must be in the first operand's register (x86 two-address) */
@@ -72,7 +84,8 @@ struct RegisterConstraint {
     uint8_t flags;     /* VFX_* */
     uint8_t pad;
     uint8_t operands
-        [VIR_REGISTER_CONSTRAINT_MAX]; /* per value operand (vir_operand_iterator order): its register, VIR_REGISTER_NONE: any */
+        [vir::
+             REGISTER_CONSTRAINT_MAX]; /* per value operand (vir_operand_iterator order): its register, VIR_REGISTER_NONE: any */
     uint32_t
         mem; /* bit i: operand i may be memory or an immediate, so needs no register */
     uint64_t clobbered
@@ -81,7 +94,7 @@ struct RegisterConstraint {
         [2]; /* written before: no operand without a fixed register may be in one */
 };
 
-static inline vir::RegisterConstraint fix_none()
+inline vir::RegisterConstraint fix_none()
 {
     vir::RegisterConstraint x = {};
     for (auto &operand : x.operands)
@@ -90,7 +103,7 @@ static inline vir::RegisterConstraint fix_none()
     return x;
 }
 /* x says nothing: as fix_none made it */
-static inline bool fix_is_clear(const vir::RegisterConstraint *x)
+inline bool fix_is_clear(const vir::RegisterConstraint *x)
 {
     if (x->operand_count || x->result != vir::VirRegisterNone || x->flags ||
         x->mem || x->clobbered[0] || x->clobbered[1] || x->edge_clobbered[0] ||
@@ -134,8 +147,8 @@ struct Edit {     /* 12 bytes */
     uint32_t value; /* the value moved */
 };
 
-/* a location of an edge move: a register byte, or VIR_LOCATION_SLOT | spill slot */
-#define VIR_LOCATION_SLOT 0x80000000u
+/* a location of an edge move: a register byte, or vir::LOCATION_SLOT | spill slot */
+inline constexpr uint32_t LOCATION_SLOT = 0x80000000u;
 struct EdgeMove { /* one step of an edge's sequenced parallel move */
     uint32_t dst,
         src; /* VIR_EDIT_MOVE dst <- src (either may be a slot); VIR_EDIT_REMATERIALIZE dst <- constant v; VIR_EDIT_EXCHANGE dst <-> src */
@@ -162,7 +175,7 @@ struct AllocStatistics {
 };
 
 struct AllocOut {
-    uint32_t *slot; /* per value: its spill slot, VIR_BLOCK_NONE none */
+    uint32_t *slot; /* per value: its spill slot, vir::BLOCK_NONE none */
     uint8_t *
         spill_defined; /* per value with a slot: 1 stored at its definition (a bparam: at its block's
 				 * top); 0 the slot is written by VIR_EDIT_STORE edits and edge moves on the paths
@@ -179,7 +192,7 @@ struct AllocOut {
     vir::EdgeMove *move;
     uint32_t move_count;
     uint32_t *
-        edge_indices; /* per successor (soff[b] + k): its vir_alloc_edge, VIR_BLOCK_NONE none */
+        edge_indices; /* per successor (soff[b] + k): its vir_alloc_edge, vir::BLOCK_NONE none */
     uint32_t *slot_offsets; /* successor offsets per block, nblk+1 */
     uint8_t *slot_sizes;    /* per spill slot: 4, 8 or 16 (a vector) */
     uint32_t spill_count;
@@ -189,7 +202,7 @@ struct AllocOut {
     uint32_t
         save_point; /* shrink-wrapping (15.12): the block in front of which the frame is set up; the
 				 * blocks it does not dominate were given no callee-saved register when one
-				 * could be avoided.  VIR_BLOCK_NONE: none (the function's entry) */
+				 * could be avoided.  vir::BLOCK_NONE: none (the function's entry) */
     vir::AllocStatistics statistics;
     char error_message[160]; /* why vir_alloc returned false */
 };

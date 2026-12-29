@@ -32,10 +32,10 @@ struct A64WindowsFrame {
 };
 
 /* with .seh_endprologue */
-VPRIV void a64_windows_prologue_append(common::Buffer *b,
-                                       const A64WindowsFrame &frame);
+void a64_windows_prologue_append(common::Buffer *b,
+                                 const A64WindowsFrame &frame);
 /* .seh_startepilogue to .seh_endepilogue; the return follows */
-VPRIV void a64_windows_epilogue_append(common::Buffer *b,
-                                       const A64WindowsFrame &frame);
+void a64_windows_epilogue_append(common::Buffer *b,
+                                 const A64WindowsFrame &frame);
 
 } // namespace codegen

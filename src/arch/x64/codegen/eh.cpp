@@ -6,22 +6,33 @@
  * its enclosing nodes' to the outermost, then _Unwind_Resume(exception).  x64_lsda_append (print.c) writes
  * .gcc_except_table, each call a call site, its landing pad that node's (0: none), action 0: a cleanup.
  */
-#include "common/vector.h"
-#include "x64-internal.h"
-#include "common/span.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+module codegen;
+
+import :internal;
+import :x64;
+
+extern "C++" {
+
 namespace codegen
 {
 
 /* the index of a new call site (no limit: a function without all of them in its table would let an
    exception pass its handlers and destructors, [except.ctor]) */
-VPRIV uint32_t x64_eh_call_site_new(WalkState *state)
+uint32_t x64_eh_call_site_new(WalkState *state)
 {
     state->eh_sites.push_back({});
     return state->eh_sites.size() - 1;
 }
 
 /* the function's exception table, after its code: .cfi_lsda named it (print.c, with .cfi_personality) */
-VPRIV bool x64_eh_wanted(CodegenContext *e)
+bool x64_eh_wanted(CodegenContext *e)
 {
     WalkState *state = e->walk_state;
 
@@ -62,7 +73,7 @@ static uint32_t x64_eh_call_site_action(CodegenContext *e, uint32_t node)
     return codegen_eh_action_record(e, &state->eh_lsda, &k);
 }
 
-VPRIV void x64_lsda_append(CodegenContext *e, common::Buffer *b, uint32_t s)
+void x64_lsda_append(CodegenContext *e, common::Buffer *b, uint32_t s)
 {
     WalkState *state = e->walk_state;
     cc::Unit *c = e->compile_context;
@@ -153,3 +164,5 @@ VPRIV void x64_lsda_append(CodegenContext *e, common::Buffer *b, uint32_t s)
     free(cs_action);
 }
 } // namespace codegen
+
+} // extern "C++"

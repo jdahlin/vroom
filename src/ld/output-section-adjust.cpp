@@ -1,7 +1,13 @@
 /* lld's adjustOutputSections: which output sections survive. */
+module;
 
-#include "ld-internal.h"
-#include "common/span.h"
+#include <stdint.h>
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
@@ -26,7 +32,7 @@ static bool output_section_is_discardable(ld::OutputSection *os)
     return true;
 }
 
-VPRIV void output_sections_adjust(ld::Context *ctx)
+void output_sections_adjust(ld::Context *ctx)
 {
     uint64_t flags = ld::ShfAlloc;
     for (uint32_t c = 0; c < ctx->script.commands.size(); c++) {
@@ -59,3 +65,5 @@ VPRIV void output_sections_adjust(ld::Context *ctx)
 }
 
 } // namespace ld
+
+} // extern "C++"

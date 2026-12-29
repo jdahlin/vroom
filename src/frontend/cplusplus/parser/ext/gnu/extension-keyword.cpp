@@ -19,7 +19,15 @@
  *
  * The keyword changes no meaning: only which diagnostics are issued.
  */
-#include "../../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -52,3 +60,5 @@ NodeIndex Parser::gnu_extension_expression()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

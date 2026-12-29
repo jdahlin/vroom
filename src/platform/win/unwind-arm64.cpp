@@ -17,8 +17,21 @@
  * and offsets are label differences the layout resolves
  * (RVccCoffWords18): a function may have alignment inside.
  */
-#include "../../obj/objimpl.h"
+module;
+
+#include <algorithm>
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 #include "common/span.h"
+#include "obj/obj.h"
+
+module obj;
+
+import :internal;
+
+extern "C++" {
 
 namespace obj
 {
@@ -86,9 +99,8 @@ const char *coff_seh_arm64_code(obj::ElfObj *o, const uint8_t *bytes,
     return nullptr;
 }
 
-VPRIV const char *coff_arm64_unwind_info_write(obj::ElfObj *o,
-                                               obj::CoffSehFrame *f,
-                                               uint32_t frag, uint32_t end)
+const char *coff_arm64_unwind_info_write(obj::ElfObj *o, obj::CoffSehFrame *f,
+                                         uint32_t frag, uint32_t end)
 {
     obj::CoffState *c = o->coff;
     Bytes bytes{common::RegionAllocator{&o->arena}};
@@ -138,3 +150,5 @@ VPRIV const char *coff_arm64_unwind_info_write(obj::ElfObj *o,
 }
 
 } // namespace obj
+
+} // extern "C++"

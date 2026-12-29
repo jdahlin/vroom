@@ -3,11 +3,17 @@
  * against its matchers, before any call of it, and those of the macros that it
  * defines.
  */
+module;
+
+#include <stdint.h>
 #include <utility>
 
-#include "lints.h"
-#include "macros.h"
-#include "program.h"
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -236,3 +242,5 @@ void check_macro_variables(Unit &unit)
 }
 
 } // namespace rust
+
+} // extern "C++"

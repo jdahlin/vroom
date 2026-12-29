@@ -16,15 +16,20 @@
  * Requires node, decided when the arguments are substituted
  * (Substitution::requirements); with none, it is decided here.
  */
-#include "../template/implied-checks.h"
-#include "../../context/restore.h"
-#include "expressions.h"
-#include "../declaration/declarations.h"
-#include "../template/constraint-expressions.h"
-#include "../template/templates.h"
-#include "../template/unexpanded-packs.h"
-#include "../../context/expression-nodes.h"
-#include "../../syntax/syntax.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_template;
+import :context;
+import :rules_expression;
+import :rules_declaration;
+import :syntax;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -262,3 +267,5 @@ ExpressionRules::requirement(cplusplus::Requirement written)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -14,8 +14,6 @@
 #ifndef VCC_FRONTEND_RUST_CHECKER_H
 #define VCC_FRONTEND_RUST_CHECKER_H
 
-#include "macros.h"
-#include "port/stack-guard.h"
 #include "program.h"
 
 namespace rust
@@ -97,7 +95,7 @@ void check_newer_captures(Program &program, const Expression &made,
 
 /* how a method takes its receiver */
 /* (rustc's limit is its recursion_limit too) */
-static constexpr uint32_t most_dereferences = 128;
+inline constexpr uint32_t most_dereferences = 128;
 
 enum class SelfMode : uint8_t {
     Any,

@@ -3,15 +3,8 @@
  */
 #pragma once
 
-#include "../../context/context.h"
-#include "../expression/constant-expression.h"
-#include "../overload/implicit-conversion-sequence.h"
-#include "../../syntax/syntax.h"
-
 namespace cplusplus::sema2
 {
-
-struct ConversionSequence;
 
 /* the error of a reference to `referred` bound to a value of type `value`,
    which has a cv-qualifier that is not in it, in clang's words */
@@ -92,9 +85,6 @@ struct ListCursor {
         return list.argument(next);
     }
 };
-
-class OverloadResolution;
-struct ViableConversion;
 
 /* [over.match.copy], [over.match.list]/1.1: the constructors of one argument
    that are candidates */

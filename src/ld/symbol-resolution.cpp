@@ -1,6 +1,16 @@
 /* Symbol resolution: COMDAT groups, each object's definitions and references into the global table, duplicate checks and symbol finalisation. */
+module;
 
-#include "ld-internal.h"
+#include <string.h>
+#include <atomic>
+#include <stddef.h>
+#include <stdint.h>
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
@@ -34,7 +44,7 @@ static void group_members_link(ld::Context *ctx, const ld::Object *o,
  * one's members are dropped.  Their definitions still take part in resolution
  * (lld postParse); one that wins is demoted (ld_symbols_demote), and relocations
  * against it fail as lld's "refers to a symbol in a discarded section" */
-VPRIV void comdat_groups_deduplicate(ld::Context *ctx)
+void comdat_groups_deduplicate(ld::Context *ctx)
 {
     common::Owned<common::unordered_set<common::StringKey>> signatures;
 
@@ -66,7 +76,7 @@ VPRIV void comdat_groups_deduplicate(ld::Context *ctx)
     }
 }
 
-VPRIV void object_symbols_resolve(void *arg, size_t i)
+void object_symbols_resolve(void *arg, size_t i)
 {
     auto *ctx = static_cast<ld::Context *>(arg);
     ld::Object *o = ctx->inputs.objects[i];
@@ -112,7 +122,7 @@ VPRIV void object_symbols_resolve(void *arg, size_t i)
     }
 }
 
-VPRIV void duplicate_symbols_check(void *arg, size_t i)
+void duplicate_symbols_check(void *arg, size_t i)
 {
     auto *ctx = static_cast<ld::Context *>(arg);
     ld::Object *o = ctx->inputs.objects[i];
@@ -144,7 +154,7 @@ VPRIV void duplicate_symbols_check(void *arg, size_t i)
 }
 
 /* fill state/value of every global from its winning definition */
-VPRIV void global_symbol_finish(void *arg, size_t i)
+void global_symbol_finish(void *arg, size_t i)
 {
     auto *ctx = static_cast<ld::Context *>(arg);
     uint32_t g = ctx->symbols.order[i];
@@ -215,3 +225,5 @@ VPRIV void global_symbol_finish(void *arg, size_t i)
 }
 
 } // namespace ld
+
+} // extern "C++"

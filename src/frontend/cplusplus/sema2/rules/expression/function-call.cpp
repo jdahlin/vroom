@@ -4,38 +4,25 @@
  *     postfix-expression:
  *         postfix-expression ( expression-list_opt )
  */
+module;
+
 #include <algorithm>
-#include "common/hash.h"
-#include "source-location.h"
-#include "../basic/dependent-base-lookup.h"
-#include "../template/implied-checks.h"
-#include "../template/template-arguments.h"
-#include "../template/templates.h"
-#include "../class/conversion-functions.h"
-#include "../class/special-members.h"
-#include "../../context/specializations.h"
-#include "../basic/allocation-functions.h"
-#include "expressions.h"
-#include "decltype-operand.h"
-#include "lambda.h"
-#include "../overload/overloaded-address.h"
-#include "../../context/expression-nodes.h"
-#include "../basic/argument-dependent-lookup.h"
-#include "../basic/name-lookup.h"
-#include "../class/access.h"
-#include "../class/member-lookup.h"
-#include "constant-expression.h"
-#include "../basic/qualified-lookup.h"
-#include "../declaration/declarations.h"
-#include "../conversion/standard-conversions.h"
-#include "../initialization/initialization.h"
-#include "../overload/enable-if.h"
-#include "../overload/candidate-functions.h"
-#include "../overload/overload-resolution.h"
-#include "../overload/user-conversion.h"
-#include "../class/member-lookup.h"
-#include "../declaration/functions.h"
-#include "../declaration/using-declaration.h"
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_expression;
+import :rules_basic;
+import :rules_template;
+import :rules_class;
+import :context;
+import :rules_overload;
+import :rules_declaration;
+import :rules_conversion;
+import :rules_initialization;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -2471,3 +2458,5 @@ Checked ExpressionRules::not_deleted(Location at, Function function)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

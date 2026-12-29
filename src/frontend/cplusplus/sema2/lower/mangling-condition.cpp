@@ -2,9 +2,17 @@
  * mangling-condition.cpp: [impl.clang]: the enable_if conditions of a
  * function ([ext:gnu_attributes]) in its name.
  */
-#include "mangling.h"
-#include "../context/encodable.h"
-#include "../context/restore.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :lower;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -278,3 +286,5 @@ void Mangler::parameter(Variable of)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

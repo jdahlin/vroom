@@ -12,13 +12,22 @@
  * library's less, equal and greater are -1, 0 and 1, and its unordered is
  * kept in the operation.
  */
-#include "comparison-category.h"
-#include "constant-expression.h"
-#include "expressions.h"
-#include "../../context/expression-nodes.h"
-#include "../../model/namespace.h"
-#include "../basic/qualified-lookup.h"
-#include "../template/templates.h"
+module;
+
+#include <array>
+#include <stdint.h>
+#include "common/fail.h"
+
+module cplusplus;
+
+import :internal;
+import :rules_expression;
+import :context;
+import :model;
+import :rules_basic;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -62,14 +71,15 @@ bool is_bool(Type type)
            type.unqualified() == Type::fundamental(FundamentalType::Bool);
 }
 
-constexpr std::array categories{ComparisonCategory::Partial,
-                                ComparisonCategory::Weak,
-                                ComparisonCategory::Strong};
+static constexpr std::array categories{ComparisonCategory::Partial,
+                                       ComparisonCategory::Weak,
+                                       ComparisonCategory::Strong};
 
 } // namespace
 
 Optional<Class> ComparisonCategoryRules::type(ComparisonCategory category)
 {
+    ReachableNames reachable(context);
     auto std_ = context.global_scope().find(context.library_names().std_);
     if (!std_ || !std_->as_namespace())
         return none_value;
@@ -273,3 +283,5 @@ Analysed<Expression> ExpressionRules::three_way(Location at, Expression left,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

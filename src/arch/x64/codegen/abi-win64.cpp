@@ -15,28 +15,38 @@
  * The callee-saved set (rbx rbp rdi rsi r12-r15 xmm6-xmm15) is print.c's: its prologue saves those
  * the body writes.
  */
+module;
+
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
 #include "common/literal.h"
-#include "x64-internal.h"
-#include "common/span.h"
+
+module codegen;
+
+import :internal;
+import :x64;
+
+extern "C++" {
+
 namespace codegen
 {
 
 static std::array<const uint8_t, 4> x64w_gpr = {Rcx, Rdx, R8, R9};
 
-VPRIV int x64w_argreg(int i)
+int x64w_argreg(int i)
 {
     return x64w_gpr[static_cast<size_t>(i)];
 }
 
 /* the classes: n 1 one 8-byte word in a register (cls WALK_ARGUMENT_INTEGER or WALK_ARGUMENT_SSE); up: returned in xmm0
    (16 bytes), passed by reference; is_in_memory: by reference both ways; n 0 and not is_in_memory: nothing */
-VPRIV void x64w_classify(CodegenContext *e, cc::AstQualifiedType t,
-                         WalkArgument *a, bool unnamed)
+void x64w_classify(CodegenContext *e, cc::AstQualifiedType t, WalkArgument *a,
+                   bool unnamed)
 {
     cc::Unit *c = e->compile_context;
     uint64_t size = codegen_type_size(c, t);
-    int k = KIND(c, t);
+    int k = ast_type_kind(c, t);
 
     *a = VCC_LITERAL(WalkArgument, .is_vector = codegen_type_is_vector(c, t),
                      .is_unnamed = unnamed,
@@ -57,11 +67,11 @@ VPRIV void x64w_classify(CodegenContext *e, cc::AstQualifiedType t,
             a->is_in_memory = true;
         return;
     }
-    if (codegen_type_is_vector(c, t) && T(c, t)->n == 1 &&
+    if (codegen_type_is_vector(c, t) && ast_type(c, t)->n == 1 &&
         !codegen_type_is_bool_vector(c, t) && size <= 8) {
         /* one lane: LLVM scalarizes it, so the element's register (v1hi in rax, v1sf in xmm0) */
         a->eightbyte_count = 1;
-        if (codegen_type_is_float(c, T(c, t)->base)) {
+        if (codegen_type_is_float(c, ast_type(c, t)->base)) {
             a->classes[0] = WalkArgumentSse;
         } else {
             a->classes[0] = WalkArgumentInteger;
@@ -92,7 +102,7 @@ VPRIV void x64w_classify(CodegenContext *e, cc::AstQualifiedType t,
         a->is_sse_up = true; /* MinGW: returned in xmm0 */
         return;
     }
-    if (k == cc::AstTypeLongDouble && !CODEGEN_IS_WIN64(c)) {
+    if (k == cc::AstTypeLongDouble && !target_is_win64(c)) {
         a->is_in_memory = a->is_x87 =
             true; /* ms_abi elsewhere (no MinGW rule): by reference, returned in st(0) */
         return;
@@ -111,3 +121,5 @@ VPRIV void x64w_classify(CodegenContext *e, cc::AstQualifiedType t,
         x64_nofp(e);
 }
 } // namespace codegen
+
+} // extern "C++"

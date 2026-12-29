@@ -8,25 +8,30 @@
  * between only.  driver_object_write lays out the object (ELF, or Mach-O for Darwin targets) and writes it
  * with one write.  Failures are reported on the job's error fd and returned as 1.
  */
-#include "common/bytes.h"
-#include "port/file.h"
-#include "port/path.h"
-#include "port/clock.h"
-#include "port/memory.h"
-#include "port/fd.h"
-#include "port/job-regions.h"
-#include "port/phase-times.h"
-#include "port/sync.h"
+module;
+
 #include <array>
-#include "driver-internal.h"
-#include "port/reserve.h"
+#include <atomic>
+#include <errno.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "port/sync.h"
+
+module driver;
+
+import :internal;
+
+extern "C++" {
 
 namespace driver
 {
 
 /* path relative to cwd (if set) */
-VPRIV const char *path_resolve(const char *cwd, const char *path, char *buf,
-                               size_t cap)
+const char *path_resolve(const char *cwd, const char *path, char *buf,
+                         size_t cap)
 {
     if (!cwd || port::path_is_absolute(path))
         return path;
@@ -40,7 +45,7 @@ VPRIV const char *path_resolve(const char *cwd, const char *path, char *buf,
 thread_local bool
     direct_output; /* the running job's Environment::direct_output */
 
-VPRIV bool output_temporary_name(char *t, size_t cap, const char *f)
+bool output_temporary_name(char *t, size_t cap, const char *f)
 {
     static std::atomic<unsigned> seq;
     port::FileStat st{};
@@ -60,8 +65,8 @@ VPRIV bool output_temporary_name(char *t, size_t cap, const char *f)
     return true;
 }
 
-VPRIV int output_file_write(const char *cwd, const char *path, const char *s,
-                            size_t n, int errfd)
+int output_file_write(const char *cwd, const char *path, const char *s,
+                      size_t n, int errfd)
 {
     std::array<char, 8192> b;
     std::array<char, 8300> t;
@@ -83,8 +88,8 @@ VPRIV int output_file_write(const char *cwd, const char *path, const char *s,
     return 0;
 }
 
-VPRIV int output_write(const char *cwd, const char *out, int outfd,
-                       const char *s, size_t n, int errfd)
+int output_write(const char *cwd, const char *out, int outfd, const char *s,
+                 size_t n, int errfd)
 {
     if (out && strcmp(out, "-"))
         return driver::output_file_write(cwd, out, s, n, errfd);
@@ -96,7 +101,7 @@ VPRIV int output_write(const char *cwd, const char *out, int outfd,
 
 std::atomic<unsigned long long> object_bytes, tokens_taken, tokens_skipped;
 
-VPRIV unsigned long long clock_nanoseconds()
+unsigned long long clock_nanoseconds()
 {
     return static_cast<unsigned long long>(port::clock_seconds() * 1e9);
 }
@@ -121,7 +126,7 @@ static struct ObjectState {
 static thread_local driver::ObjectState *object_state_current;
 static port::Mutex object_state_lock = PORT_MUTEX_INIT;
 
-VPRIV void object_state_acquire()
+void object_state_acquire()
 {
     driver::ObjectState *s = nullptr;
 
@@ -144,7 +149,7 @@ VPRIV void object_state_acquire()
     driver::object_buffer = s->buffer;
 }
 
-VPRIV void object_state_release()
+void object_state_release()
 {
     driver::ObjectState *s = driver::object_state_current;
 
@@ -161,8 +166,8 @@ VPRIV void object_state_release()
 
 /* lay out driver_object and write it to out */
 
-VPRIV int object_write(const char *cwd, const char *out, int outfd, int errfd,
-                       int macho)
+int object_write(const char *cwd, const char *out, int outfd, int errfd,
+                 int macho)
 {
     unsigned long long t0 = driver::clock_nanoseconds();
     port::Perf v0 = port::performance_now();
@@ -210,7 +215,7 @@ VPRIV int object_write(const char *cwd, const char *out, int outfd, int errfd,
 }
 
 /* the default object name: the source's basename with .o */
-VPRIV const char *object_name(const char *main_file, char *buf, size_t cap)
+const char *object_name(const char *main_file, char *buf, size_t cap)
 {
     const char *b = nullptr;
     if (port::path_last_separator(main_file)) {
@@ -231,3 +236,5 @@ VPRIV const char *object_name(const char *main_file, char *buf, size_t cap)
 }
 
 } // namespace driver
+
+} // extern "C++"

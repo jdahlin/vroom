@@ -2,10 +2,18 @@
  * bit-field-units.cpp: a class's bit-fields divided into the units they are
  * accessed in, as clang's CGRecordLowering::accumulateBitFields does.
  */
-#include "bit-field-units.h"
+module;
 
 #include <algorithm>
 #include <bit>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :lower;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -14,7 +22,7 @@ namespace
 {
 
 /* the size of a general register: no wider unit is put together */
-constexpr uint64_t register_bytes = 8;
+static constexpr uint64_t register_bytes = 8;
 
 /* a member of the class as its layout has it, unnamed bit-fields too */
 struct PlacedMember {
@@ -249,3 +257,5 @@ void divide_bit_fields(Context &context, Class c, BitFieldUnitRules rules,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

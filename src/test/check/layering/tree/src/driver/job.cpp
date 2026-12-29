@@ -1,1 +1,1 @@
-#include "../frontend/cplusplus/cplusplus-internal.h"
+#include "../frontend/cplusplus/lexer/tokens.inc"

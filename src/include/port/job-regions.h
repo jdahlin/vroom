@@ -69,7 +69,7 @@ struct JobRegion {
 #define VJOB_REGION_PAGE                                                       \
     ((size_t)16384) /* arm64 macOS; a smaller real page only means more zeroing */
 
-static inline VUSE VRETNONNULL void *job_region_map(size_t n)
+inline VUSE VRETNONNULL void *job_region_map(size_t n)
 {
     void *p = port::vaddress_reserve(n);
 
@@ -109,7 +109,7 @@ extern int
 int job_region_debug_init(); /* reads the environment (once), returns the mode */
 VNOINLINE VCOLD void job_region_debug_release(port::JobRegion *r, size_t used);
 
-static inline int job_region_debug()
+inline int job_region_debug()
 {
     int m =
         std::atomic_ref(port::job_region_debug_mode)
@@ -135,9 +135,8 @@ inline bool job_region_trim_scratch = false;
 inline size_t job_region_keep_bytes = VJOB_REGION_KEEP;
 
 /* at least n bytes, zero (or, for a scratch region, whatever the last job left) */
-static inline VUSE VNONNULL(1) void *job_region_acquire(port::JobRegion *r,
-                                                        size_t n,
-                                                        const char *name)
+inline VUSE VNONNULL(1) void *job_region_acquire(port::JobRegion *r, size_t n,
+                                                 const char *name)
 {
     if (r->cap < n || r->busy) [[unlikely]] {
         if (r->p) {
@@ -158,7 +157,7 @@ static inline VUSE VNONNULL(1) void *job_region_acquire(port::JobRegion *r,
 }
 
 /* the job is done with it; [0, used) may have been written (VJOB_REGION_SCRATCH: keep as is) */
-static inline void job_region_release(port::JobRegion *r, size_t used)
+inline void job_region_release(port::JobRegion *r, size_t used)
 {
     /* (still busy: whoever takes it all the same gets a fresh one) */
     if (port::process_shares_job)
@@ -199,7 +198,7 @@ struct JobRegionPool {
 
 #define VJOB_REGION_POOL_INIT(nreg) {PORT_MUTEX_INIT, (nreg), NULL}
 
-static inline port::JobRegion *job_region_pool_take(port::JobRegionPool *pl)
+inline port::JobRegion *job_region_pool_take(port::JobRegionPool *pl)
 {
     void **s = nullptr;
 
@@ -218,8 +217,7 @@ static inline port::JobRegion *job_region_pool_take(port::JobRegionPool *pl)
     return reinterpret_cast<port::JobRegion *>(s + 1);
 }
 
-static inline void job_region_pool_give(port::JobRegionPool *pl,
-                                        port::JobRegion *r)
+inline void job_region_pool_give(port::JobRegionPool *pl, port::JobRegion *r)
 {
     void **s = reinterpret_cast<void **>(r) - 1;
 
@@ -232,7 +230,7 @@ static inline void job_region_pool_give(port::JobRegionPool *pl,
 /* ---------------- reservations, regions, arenas ---------------- */
 
 /* n bytes of anonymous memory fails the job with msg and errno when the mapping fails */
-static inline VUSE VRETNONNULL void *vreserve(size_t n, const char *msg)
+inline VUSE VRETNONNULL void *vreserve(size_t n, const char *msg)
 {
     void *p = port::vaddress_reserve(n);
 

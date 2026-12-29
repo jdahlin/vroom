@@ -66,6 +66,8 @@ CACHE = '${PKG_BUILD}/emscripten/cache'
       simdcompressionandintersection simdjson simdutf streamvbyte xor-singleheader)
     package_install(${library} ${library}-tests ${pkg_arch}-linux-vcc)
   endforeach()
+  # {fmt} with its C++20 module and the test that imports it
+  package_install(fmt fmt-tests ${pkg_arch}-linux-vcc)
   # (39,000 steps, 4.3 hours on six processors)
   vcc_test_properties(packages.chromium.${pkg_arch}-linux-vcc PROPERTIES TIMEOUT 36000)
   # (16,000 files and 628 test programs: 1.2 hours on four processors)

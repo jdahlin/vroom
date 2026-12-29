@@ -123,11 +123,11 @@ static bool equal_blocks_merge(vir::Function *f, vir::PassContext *ctx)
             vir::OperandIterator it =
                 vir::operand_iterator(f, &f->insns[t], true);
             while (const uint32_t *to = vir::operand_iterator_next(&it))
-                stands_for[*to] = VIR_BLOCK_NONE;
+                stands_for[*to] = vir::BLOCK_NONE;
         }
     /* (the last copy stands for the others: each jump to it goes forward, as before) */
     for (uint32_t b = f->block_count; b-- > 0;) {
-        if (stands_for[b] == VIR_BLOCK_NONE) {
+        if (stands_for[b] == vir::BLOCK_NONE) {
             stands_for[b] = b;
             continue;
         }

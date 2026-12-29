@@ -1,24 +1,29 @@
 /* vcc preprocessor: opening, closing and describing one translation unit (pp_open, pp_close) */
-#include "port/memory.h"
-#include "port/path.h"
-#include "common/attributes.h"
-#include "port/fd.h"
-#include "port/sync.h"
-#include <array>
-#include <bit>
+module;
+
 #include <string_view>
-#include "common/hash-table.h"
-#include "pp-internal.h"
-#include "common/hash.h"
-#include "port/reserve.h"
-#include "common/fail.h"
+#include <algorithm>
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include "common/attributes.h"
+#include "port/job-regions.h"
+#include "port/sync.h"
+
+module pp;
+
+import :internal;
+
+extern "C++" {
 
 namespace pp
 {
 
 /* address space, backed as touched: NORESERVE, or Linux's heuristic overcommit
    refuses the 16 GB shared region on a machine with less RAM + swap */
-VPRIV void *address_space_reserve(size_t n)
+void *address_space_reserve(size_t n)
 {
     void *p = port::vaddress_reserve(n);
 
@@ -119,8 +124,8 @@ static VNOINLINE VCOLD const lex::File *stdin_file_lex(pp::Context *p,
 
 /* a buffer of the TU's own, lexed; its bytes immortal (interned identifiers
    point into it) */
-VPRIV void text_file_lex(pp::Context *p, lex::File *f, const char *name,
-                         const char *text, size_t n)
+void text_file_lex(pp::Context *p, lex::File *f, const char *name,
+                   const char *text, size_t n)
 {
     char *src = static_cast<char *>(pp::shared_allocate(n + 129));
     auto *tok = static_cast<lex::Token *>(common::region_alloc(
@@ -221,9 +226,9 @@ pp::Context *pp_open(const pp::Opts *o)
     p->pushed_macros =
         static_cast<decltype(p->pushed_macros)>(common::region_alloc(
             &p->permanent_region, 4096 * sizeof(*p->pushed_macros)));
-    p->line_marks = static_cast<pp::LineMark *>(
-        port::job_region_acquire(&pp::translation_unit_regions[6],
-                                 65536 * sizeof(*p->line_marks), "pp.lm"));
+    p->line_marks = static_cast<pp::LineMark *>(port::job_region_acquire(
+        &pp::translation_unit_regions[6],
+        LINE_MARKS_MAX * sizeof(*p->line_marks), "pp.lm"));
     {
         static port::Once once = PORT_ONCE_INIT;
 
@@ -351,7 +356,7 @@ void options_restore(pp::Context *p, const pp::Opts *o)
     p->warning_cache_options = nullptr;
 }
 
-VPRIV void warning_cache_fill(pp::Context *p)
+void warning_cache_fill(pp::Context *p)
 {
     static constexpr const char *const g[] = {"pedantic", nullptr};
     const diag::Engine *d = &p->diagnostics;
@@ -447,13 +452,18 @@ void fatal_jump_set(pp::Context *p, jmp_buf *jb)
     p->diagnostics.fatal_jump = jb;
 }
 
-/* the distinct file names in entry order (a hash set: TUs enter ~1000 files) */
+/* the distinct file names in entry order (a hash set: TUs enter ~1000 files),
+   module files after the others: a compile that shares the analysis of what it
+   imports read them first */
 void file_names(const pp::Context *p, common::vector<const char *> *names,
                 int nosys)
 {
     common::Owned<common::unordered_set<common::StringKey>> met;
 
-    for (uint32_t i = 0; i < p->file_count; i++) {
+    for (uint32_t at = 0; at < 2 * p->file_count; at++) {
+        const uint32_t i = at % p->file_count;
+        if (p->files[i].module_file != (at >= p->file_count))
+            continue;
         const char *s = p->files[i].spelled_path;
 
         /* (no spelled path: source_add's, not a dependency) */
@@ -1242,8 +1252,8 @@ static void prefix_show(pp::Context *p, uint32_t i, const char *path,
 /* the unit includes f: not read, its guard or #pragma once known
    (skipped), or read by the unit itself, which then has what each of its
    records has */
-VPRIV void prefix_reached(pp::Context *p, const lex::File *f, const char *path,
-                          uint8_t sys, int32_t sdir, bool skipped)
+void prefix_reached(pp::Context *p, const lex::File *f, const char *path,
+                    uint8_t sys, int32_t sdir, bool skipped)
 {
     pp::PrefixState *s = p->prefix;
 
@@ -1278,9 +1288,9 @@ static void prefix_declares(pp::PrefixState *s, uint32_t file, uint32_t made)
 }
 
 /* an #include of `to` in the file of `from` is run */
-VPRIV void prefix_included(pp::Context *p, const pp::PpContext *from,
-                           const lex::File *to, const char *path, uint8_t sys,
-                           int32_t sdir)
+void prefix_included(pp::Context *p, const pp::PpContext *from,
+                     const lex::File *to, const char *path, uint8_t sys,
+                     int32_t sdir)
 {
     pp::PrefixState *s = p->prefix;
 
@@ -1315,8 +1325,8 @@ VPRIV void prefix_included(pp::Context *p, const pp::PpContext *from,
 
 /* a file is looked for in the file of `from` and found, but not included: a
    dependency of whatever includes that one */
-VPRIV void prefix_named(pp::Context *p, const pp::PpContext *from,
-                        const char *path, uint8_t sys)
+void prefix_named(pp::Context *p, const pp::PpContext *from, const char *path,
+                  uint8_t sys)
 {
     pp::PrefixState *s = p->prefix;
 
@@ -1336,7 +1346,7 @@ VPRIV void prefix_named(pp::Context *p, const pp::PpContext *from,
 
 /* ... and the file is entered, in context c: its first record's, or a
    record of its own when the file was entered before */
-VPRIV void prefix_entered(pp::Context *p, const pp::PpContext *c)
+void prefix_entered(pp::Context *p, const pp::PpContext *c)
 {
     pp::PrefixState *s = p->prefix;
 
@@ -1378,7 +1388,7 @@ VPRIV void prefix_entered(pp::Context *p, const pp::PpContext *c)
 
 /* (what its includer has after it would be another in a unit that does not
    reach the file, or reaches the includer's other files alone) */
-VPRIV void prefix_left(pp::Context *p, const pp::PpContext *c)
+void prefix_left(pp::Context *p, const pp::PpContext *c)
 {
     pp::PrefixState *s = p->prefix;
     const uint32_t record = p->files[c->file_index].prefix_file;
@@ -1397,7 +1407,7 @@ VPRIV void prefix_left(pp::Context *p, const pp::PpContext *c)
     pp::prefix_declares(s, record, now.tokens);
 }
 
-VPRIV void prefix_asks_next(pp::Context *p)
+void prefix_asks_next(pp::Context *p)
 {
     const pp::PpContext *c = pp::file_context_current(p);
 
@@ -1406,7 +1416,7 @@ VPRIV void prefix_asks_next(pp::Context *p)
             p->prefix->files[record - 1].asks_next = 1;
 }
 
-VPRIV void prefix_pops(pp::Context *p, uint32_t id)
+void prefix_pops(pp::Context *p, uint32_t id)
 {
     const pp::PpContext *c = pp::file_context_current(p);
 
@@ -1431,8 +1441,7 @@ bool prefix_unbalanced(const pp::Context *p)
 }
 
 /* macro id is about to be defined as `now`, or undefined (null) */
-VPRIV void prefix_macro_defined(pp::Context *p, uint32_t id,
-                                const pp::Macro *now)
+void prefix_macro_defined(pp::Context *p, uint32_t id, const pp::Macro *now)
 {
     pp::PrefixState *s = p->prefix;
     const pp::PpContext *c = pp::file_context_current(p);
@@ -1631,8 +1640,8 @@ void prefix_declared_in_scope(const pp::Context *p, uint32_t loc)
             s->declared_once[group.once].otherwise = true;
 }
 
-VPRIV bool prefix_condition(pp::Context *p, const pp::PpContext *c,
-                            const pp::DirectiveSpan *d)
+bool prefix_condition(pp::Context *p, const pp::PpContext *c,
+                      const pp::DirectiveSpan *d)
 {
     pp::PrefixState *s = p->prefix;
     const pp::DirectiveSpan *end = &c->skeleton->directives[d->next_in_group];
@@ -1661,7 +1670,7 @@ VPRIV bool prefix_condition(pp::Context *p, const pp::PpContext *c,
     return false;
 }
 
-VPRIV bool prefix_macro_is_hidden(const pp::Context *p, uint32_t id)
+bool prefix_macro_is_hidden(const pp::Context *p, uint32_t id)
 {
     const pp::PrefixState *s = p->prefix;
 
@@ -1671,8 +1680,7 @@ VPRIV bool prefix_macro_is_hidden(const pp::Context *p, uint32_t id)
 
 /* the file being read reads macro id, which is `macro` (null: not defined):
    expanded, or asked whether defined */
-VPRIV void prefix_macro_read(pp::Context *p, uint32_t id,
-                             const pp::Macro *macro)
+void prefix_macro_read(pp::Context *p, uint32_t id, const pp::Macro *macro)
 {
     pp::PrefixState *s = p->prefix;
 
@@ -1713,7 +1721,7 @@ VPRIV void prefix_macro_read(pp::Context *p, uint32_t id,
     s->reads.push_back(read);
 }
 
-VPRIV void prefix_name_read(pp::Context *p, uint32_t id, const pp::Macro *macro)
+void prefix_name_read(pp::Context *p, uint32_t id, const pp::Macro *macro)
 {
     if (!p->prefix->hiding)
         pp::prefix_macro_read(p, id, macro);
@@ -1900,3 +1908,5 @@ bool names_time_or_main(const pp::Context *p)
 }
 
 } // namespace pp
+
+} // extern "C++"

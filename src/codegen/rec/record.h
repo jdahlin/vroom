@@ -10,7 +10,6 @@
  */
 #ifndef VCC_CODEGEN_RECORD_H
 #define VCC_CODEGEN_RECORD_H
-#include <stdint.h>
 
 struct Record {
     uint8_t opcode, size; /* the CPU's opcode; width or access size in bytes */
@@ -22,7 +21,7 @@ struct Record {
         struct {
             int32_t offset;
             uint32_t reference;
-        }; /* memory: displacement, symbol (CODEGEN_REFERENCE_MAKE(), 0: none) */
+        }; /* memory: displacement, symbol (reference_make(), 0: none) */
         uint32_t label;
     };
 };

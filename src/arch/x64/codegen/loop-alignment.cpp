@@ -14,15 +14,26 @@
  *
  * The length is an estimate, since instructions get theirs from the encoder.  One that is a
  * little too long costs a few nops in front of the loop, one too short leaves the loop as it was. */
-#include "x64-internal.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+module codegen;
+
+import :internal;
+import :x64;
+
+extern "C++" {
+
 namespace codegen
 {
 
 /* (a longer loop takes several lines anyway, or has rounds enough to be slow for another reason) */
-constexpr uint32_t LOOP_LINE_BYTES = 40;
+static constexpr uint32_t LOOP_LINE_BYTES = 40;
 
-VPRIV bool x64_record_is_loop_alignment(const CodegenContext *e,
-                                        const Record *i)
+bool x64_record_is_loop_alignment(const CodegenContext *e, const Record *i)
 {
     constexpr size_t bytes = sizeof x64_loop_alignment - 1;
 
@@ -93,7 +104,7 @@ static uint32_t loop_bytes(const CodegenContext *e, uint32_t k)
     return 0;
 }
 
-VPRIV void x64_loops_align(CodegenContext *e)
+void x64_loops_align(CodegenContext *e)
 {
     const X64LoweringContext *x = e->x64_context;
 
@@ -116,3 +127,5 @@ VPRIV void x64_loops_align(CodegenContext *e)
     }
 }
 } // namespace codegen
+
+} // extern "C++"

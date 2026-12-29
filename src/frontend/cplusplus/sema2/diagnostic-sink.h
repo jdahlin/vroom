@@ -3,8 +3,6 @@
  */
 #pragma once
 
-#include "frontend/cplusplus/cplusplus.h"
-
 namespace cplusplus::sema2
 {
 

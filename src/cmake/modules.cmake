@@ -1,28 +1,29 @@
 # The modules and the object groups the tools share.  After sources.cmake.
 # ---- modules: their files, each compiled alone ----
 # A module's internal header is parsed once (precompiled): the headers are ~30 %
-# of a file's compile time.  The C++ front end's is below.
-set(cc_PCH frontend/c/cc-internal.h)
-set(diag_PCH diag/diag-internal.h)
-set(pp_PCH frontend/pp/pp-internal.h)
-set(codegen_PCH codegen/codegen-internal.h)
-set(driver_PCH driver/driver-internal.h)
-set(as_PCH as/as-internal.h)
-set(obj_PCH obj/objimpl.h)
-set(rust_PCH frontend/rust/unit.h)
+# of a file's compile time.
 set(vir_PCH vir/vir-internal.h)
+# NAME_importers_SRC, of NAME_SRC: the files that import C++ modules, as the group mod_NAME_importers
 function(vcc_module name)
   cmake_parse_arguments(PARSE_ARGV 1 A "" "" "FLAGS")
-  vcc_objects(mod_${name} SOURCES ${${name}_SRC} FLAGS ${A_FLAGS})
+  set(files ${${name}_SRC})
+  set(groups mod_${name})
+  if(${name}_importers_SRC)
+    list(REMOVE_ITEM files ${${name}_importers_SRC})
+    vcc_objects(mod_${name}_importers SOURCES ${${name}_importers_SRC} FLAGS ${A_FLAGS})
+    list(APPEND groups mod_${name}_importers)
+  endif()
+  vcc_objects(mod_${name} SOURCES ${files} FLAGS ${A_FLAGS})
   if(${name}_PCH)
-    target_precompile_headers(mod_${name} PRIVATE "${SRC}/${${name}_PCH}")
+    foreach(group IN LISTS groups)
+      target_precompile_headers(${group} PRIVATE "${SRC}/${${name}_PCH}")
+    endforeach()
   endif()
 endfunction()
 foreach(m cc diag pp codegen driver as obj vir)
   vcc_module(${m})
 endforeach()
 vcc_module(cplusplus FLAGS ${CPLUSPLUS_FLAGS})
-target_precompile_headers(mod_cplusplus PRIVATE "${SRC}/frontend/cplusplus/cplusplus-internal.h")
 vcc_module(rust FLAGS ${CPLUSPLUS_FLAGS})
 
 # ---- object groups shared by the tools ----
@@ -41,10 +42,11 @@ vcc_objects(vira SOURCES ${VIRA_SRC})
 vcc_objects(mod_gen SOURCES ${gen_SRC})
 
 vcc_objects(ld_files SOURCES ${LD_SRC})
-set(AS_OBJ as_files mod_as mod_obj)
-set(PP_OBJ pp_files mod_cc mod_diag mod_pp mod_codegen mod_driver mod_vir mod_gen vira mod_cplusplus mod_rust)
+set(AS_OBJ as_files mod_as mod_obj obj_interface as_interface)
+set(PP_OBJ pp_files mod_cc cc_interface mod_diag diag_interface mod_pp pp_interface mod_codegen codegen_interface mod_codegen_importers mod_driver driver_interface mod_vir vir_interface
+  mod_gen vira mod_cplusplus cplusplus_interface mod_rust rust_interface)
 # the ELF linker with main() for vlink, and without it (ld_main) for vtest
 vcc_objects(ld_parts SOURCES ${LD_PARTS})
 vcc_objects(ld_main SOURCES ld/vlink-main.cpp FLAGS -DVLD_MAIN)
-set(VLINK_LD ld_parts ld_main)
-set(LD_LIB ld_parts)
+set(VLINK_LD ld_parts ld_main ld_interface)
+set(LD_LIB ld_parts ld_interface)

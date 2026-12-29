@@ -7,17 +7,25 @@
  * ([basic.start.term]).  Ported from emit/static-storage.cpp,
  * emit/constant-data.cpp and vir-build/declarations.cpp.
  */
-#include "lowering.h"
-#include "linkage.h"
-#include "microsoft-mangling.h"
-#include "symbol-name.h"
-#include "../model/class.h"
-#include "../context/exception-specification.h"
-#include "../context/restore.h"
+module;
 
-#include "frontend/cplusplus/print.h"
 #include <algorithm>
-#include <bit>
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <string_view>
+
+module cplusplus;
+
+import :internal;
+import :lower;
+import :model;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -266,6 +274,16 @@ bool Lowering::initialized_with_effects(Variable v)
         return false;
     OperandEffects effects = temporary_effects(*v.initializer());
     return effects.side_effects || effects.calls;
+}
+
+/* its definition is another module unit's, and is no inline variable's or
+   implicit instantiation's */
+bool Lowering::defined_elsewhere(Variable v)
+{
+    if (!context.is_other_units(v) || has_local_symbol(v))
+        return false;
+    ObjectLinkage linkage = object_linkage(v);
+    return !is_vague(linkage) || v.explicitly() == Explicitly::Instantiated;
 }
 
 /* the object of `v`, and its initialization or destruction by the code
@@ -680,6 +698,7 @@ void Lowering::dynamic_initialization(const char *main_path)
         if (!dynamic_initializers[i].lowered)
             dynamic_initializer(i);
     order_of_initializers();
+    /* (a module unit's too, [impl.clang]: no importer calls its initializer) */
     if (context.microsoft_layout()) {
         initializer_tables();
         return;
@@ -694,7 +713,11 @@ void Lowering::dynamic_initialization(const char *main_path)
             calls.append(*d.function);
     }
     initialize_by_priority(prioritized);
-    if (calls.empty())
+    if (context.has_module_initializer()) {
+        module_initializer(calls);
+        return;
+    }
+    if (calls.empty() && !imports_initialized_units())
         return;
     OwnedBuffer name;
     common::buffer_string_append(name.get(), "_GLOBAL__sub_I_");
@@ -715,8 +738,116 @@ void Lowering::dynamic_initialization(const char *main_path)
     vir::Function built{};
     begin_function(start, false);
     FunctionBuilder b = body_builder(built, signature);
+    call_imported_initializers(b);
     call_each(calls, b);
-    (void)finish_void_body(dynamic_initializers[0].of.where(), built, b);
+    (void)finish_void_body(context.location(context.translation_unit), built,
+                           b);
+}
+
+bool Lowering::has_initialized_objects(Scope region, ModuleUnitNumber unit)
+{
+    const ModuleUnits &units = context.module_units();
+    for (Declaration d : region) {
+        if (auto inner = d.as_namespace()) {
+            if (has_initialized_objects(inner->members(), unit))
+                return true;
+            continue;
+        }
+        if (units.unit_of(d.index()) != unit &&
+            !units.is_shared(d.index(), unit))
+            continue;
+        if (auto v = d.as_variable()) {
+            if (v->is_defined() && !v->is_pattern() && !v->binding() &&
+                initialized_with_effects(*v))
+                return true;
+        } else if (auto c = d.as_class(); c && !d.is_pattern()) {
+            for (Declaration member : c->members())
+                if (auto object = member.as_variable();
+                    object && object->is_defined() &&
+                    initialized_with_effects(*object))
+                    return true;
+        }
+    }
+    return false;
+}
+
+bool Lowering::has_initializer(ModuleUnitNumber unit)
+{
+    if (has_initialized_objects(context.global_scope(), unit))
+        return true;
+    uint32_t next = 0;
+    while (auto imported = context.module_units().direct_import(unit, next))
+        if (has_initializer(*imported))
+            return true;
+    return false;
+}
+
+bool Lowering::imports_initialized_units()
+{
+    uint32_t next = 0;
+    while (auto imported =
+               context.module_units().direct_import(own_module_unit, next))
+        if (has_initializer(*imported))
+            return true;
+    return false;
+}
+
+/* [basic.start.dynamic]/2, [impl.clang]: what the imported interface units and
+   partitions initialize comes before the unit's own */
+void Lowering::call_imported_initializers(FunctionBuilder &b)
+{
+    OwnedArray<Symbol> calls;
+    uint32_t next = 0;
+    while (auto imported =
+               context.module_units().direct_import(own_module_unit, next)) {
+        if (!has_initializer(*imported))
+            continue;
+        OwnedBuffer whole;
+        std::string_view name = context.module_imports().unit_name(*imported);
+        common::buffer_append(whole.get(), name.data(), name.size());
+        common::buffer_append(whole.get(), "", 1);
+        OwnedBuffer symbol;
+        Mangler(context, symbol.get())
+            .module_initializer_symbol(context.name_of(whole.data()));
+        calls.append(back_end.declared_function(symbol.data(), symbol.size()));
+    }
+    call_each(calls, b);
+}
+
+/* [module.unit], [impl.clang]: the initializer of a module interface unit or
+   partition, a function that the units importing it call before their own
+   initialization and that the program's start runs too: with something to
+   initialize, it does so the first time alone */
+void Lowering::module_initializer(const OwnedArray<Symbol> &calls)
+{
+    OwnedBuffer name;
+    Mangler(context, name.get())
+        .module_initializer_symbol(*context.module_name());
+    Symbol start = back_end.start_function(name.data(), name.size(), false);
+    vir::Function built{};
+    codegen::gen::Signature signature;
+    begin_function(start, false);
+    FunctionBuilder b = body_builder(built, signature);
+    if (!calls.empty() || imports_initialized_units()) {
+        common::buffer_string_append(name.get(), "__in_chrg");
+        Symbol guard = back_end.object(name.data(), name.size(), 1, 1, false,
+                                       ObjectLinkage::Internal);
+        const codegen::gen::Place first = {
+            .address = static_address(guard, ObjectLinkage::Internal, b),
+            .scalar = Scalar::U8,
+            .align = 1};
+        BlockLabel run = b.label();
+        BlockLabel ran = b.label();
+        b.branch_if(b.load(first), ran, run);
+        b.place(run);
+        b.store(first, b.integer(vir::Type::I32, 1));
+        call_imported_initializers(b);
+        call_each(calls, b);
+        b.branch(ran);
+        b.place(ran);
+    }
+    (void)finish_void_body(context.location(context.translation_unit), built,
+                           b);
 }
 
 /* [impl.clang]: one function per init_priority, _GLOBAL__I_ and the
@@ -937,7 +1068,7 @@ Optional<Symbol> Lowering::variable_symbol(Variable v)
         return back_end.declared_bytes(name.data(), name.size(), layout->size,
                                        layout->alignment, false);
     }
-    if (!v.is_defined() || context.is_imported(v) ||
+    if (!v.is_defined() || context.is_imported(v) || defined_elsewhere(v) ||
         v.explicitly() == Explicitly::InstantiatedElsewhere) {
         /* (an array of unknown bound: its size is its definition's) */
         Type object = v.type();
@@ -975,3 +1106,5 @@ Optional<Symbol> Lowering::variable_symbol(Variable v)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

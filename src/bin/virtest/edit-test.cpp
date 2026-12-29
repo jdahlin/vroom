@@ -4,15 +4,16 @@
  * verifier and, where the edit keeps the meaning, the interpreter's log before and after.
  */
 #include <array>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include "common/buffer.h"
+#include "common/span.h"
 #include "edit-test.h"
-#include "vir/edit.h"
-#include "vir/inline.h"
-#include "vir/interpret.h"
-#include "vir/pass.h"
+
+import vir;
 
 namespace
 {
@@ -396,7 +397,7 @@ int limits()
         vir::Editor ed(&t.f);
 
         ed.block_add(0);
-        for (uint32_t i = 0; i < VIR_MAX_BPARAM; i++)
+        for (uint32_t i = 0; i < vir::MAX_BPARAM; i++)
             ed.insert(parameter(), t.at(0, 0));
         t.check(!ed.failed, "the last parameter failed");
         ed.insert(parameter(), t.at(0, 0));
@@ -529,7 +530,7 @@ int inline_calls()
         size_t n = static_cast<size_t>(t.f.extra_count) * 4;
 
         common::buffer_append(&words, t.f.extra, n);
-        t.f.extra_count = VIR_MAX_EXTRA;
+        t.f.extra_count = vir::MAX_EXTRA;
         t.run();
         if (!vir::is_failed() || memcmp(words.p, t.f.extra, n)) {
             printf("selftest: inline: extra words changed after a failure\n");
@@ -704,7 +705,7 @@ int debug_values_full()
            "b0:\n  v0:i64 = param 0.0\n  v1:i64 = add v0, 1\n  ret v1\n");
     vir::Function *f = &t.f;
 
-    while (f->debug_value_count < VIR_MAX_DEBUG_VALUE)
+    while (f->debug_value_count < vir::MAX_DEBUG_VALUE)
         vir::debug_value_add(f, 1, 2); /* (2: the parameter) */
     t.check(f->debug_values[7].value == 2, "a record has no value");
     t.check(!vir::debug_value_add(f, 2, 2), "a record past the end");

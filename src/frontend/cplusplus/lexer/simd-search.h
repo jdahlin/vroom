@@ -173,7 +173,7 @@ inline uint32_t lex_search(LexStop kind, const unsigned char *p, uint32_t at)
 #elif CPLUSPLUS_LEX_AVX2 || CPLUSPLUS_LEX_SSE2
 #if CPLUSPLUS_LEX_AVX2
 typedef __m256i LexVector;
-constexpr uint32_t lex_vector_bytes = 32;
+inline constexpr uint32_t lex_vector_bytes = 32;
 #define LEX_SET1(c) _mm256_set1_epi8(static_cast<char>(c))
 #define LEX_EQ(a, b) _mm256_cmpeq_epi8(a, b)
 #define LEX_OR(a, b) _mm256_or_si256(a, b)
@@ -184,7 +184,7 @@ constexpr uint32_t lex_vector_bytes = 32;
 #define LEX_MASK(m) static_cast<uint32_t>(_mm256_movemask_epi8(m))
 #else
 using LexVector = __m128i;
-constexpr uint32_t lex_vector_bytes = 16;
+inline constexpr uint32_t lex_vector_bytes = 16;
 #define LEX_SET1(c) _mm_set1_epi8(static_cast<char>(c))
 #define LEX_EQ(a, b) _mm_cmpeq_epi8(a, b)
 #define LEX_OR(a, b) _mm_or_si128(a, b)

@@ -1,7 +1,16 @@
 /* arm64 lowering of VIR: vector instructions (NEON as encoded words). */
+module;
 
-#include "common/indexed-table.h"
-#include "lowering-internal.h"
+#include <stdint.h>
+#include <utility>
+
+module codegen;
+
+import :internal;
+import :a64_lowering;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -38,8 +47,8 @@ static void a64_vir_vector_select(A64VirContext *context, const vir::Insn *in,
 
 /* instruction i if it makes or consumes a vector: true when it was lowered here.  v31 is the
  * scratch of the two compares that need one, and of a select */
-VPRIV bool a64_vir_vector_lower(A64VirContext *context, const vir::Insn *in,
-                                uint8_t res)
+bool a64_vir_vector_lower(A64VirContext *context, const vir::Insn *in,
+                          uint8_t res)
 {
     CodegenContext *e = context->context;
     vir::Function *f = context->function;
@@ -115,8 +124,8 @@ VPRIV bool a64_vir_vector_lower(A64VirContext *context, const vir::Insn *in,
             t = vd;
         }
         if (t == 31 && (a == 31 || b == 31))
-            a64_vir_fail(context,
-                         VIRBUILD_FAILURE(vector_fma_without_register));
+            a64_vir_fail(context, virbuild_failure(
+                                      VirbuildFailureVectorFmaWithoutRegister));
         if (t != c)
             A64_VIR_VECTOR_WORD3(0x4ea01c00u, c, c, t);
         if (in->flags & vir::VirInsnFlagNegc)
@@ -311,7 +320,8 @@ VPRIV bool a64_vir_vector_lower(A64VirContext *context, const vir::Insn *in,
         default:   /* uno: not (a == a and b == b); one: a > b or b > a */
             if (a == 31 || b == 31 || vd == 31)
                 a64_vir_fail(context,
-                             VIRBUILD_FAILURE(vector_compare_without_scratch));
+                             virbuild_failure(
+                                 VirbuildFailureVectorCompareWithoutScratch));
             if ((in->flags & 15) == 6) {
                 A64_VIR_VECTOR_WORD3(0x4e20e400u | d_value, a, a, 31);
                 A64_VIR_VECTOR_WORD3(0x4e20e400u | d_value, b, b, vd);
@@ -440,3 +450,5 @@ VPRIV bool a64_vir_vector_lower(A64VirContext *context, const vir::Insn *in,
 
 #undef A64_VIR_VECTOR_WORD2
 } // namespace codegen
+
+} // extern "C++"

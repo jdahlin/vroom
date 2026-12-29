@@ -2,7 +2,18 @@
  * lower-patterns.cpp: patterns tested and their variables bound, one test
  * after the other in the order the arms are written.
  */
-#include "lower.h"
+module;
+
+#include <stdint.h>
+#include "common/fail.h"
+
+module rust;
+
+import :internal;
+import :check;
+import :lower;
+
+extern "C++" {
 
 namespace rust
 {
@@ -409,3 +420,5 @@ void FunctionLowering::match_pattern(Pattern *p, Type *t, Value address,
 }
 
 } // namespace rust
+
+} // extern "C++"

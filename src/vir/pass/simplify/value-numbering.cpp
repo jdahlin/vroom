@@ -117,7 +117,7 @@ bool load_from_store_rewrite(State *state, uint32_t q, uint32_t v)
 {
     vir::Function *f = state->f;
     vir::Insn in = f->insns[q];
-    uint32_t w = VIR_INSN_FLAG_WIDTH_LOG2(in.flags);
+    uint32_t w = vir::insn_width_log2(in.flags);
     vir::Type vt = f->insns[v].type;
 
     if (in.type == vir::Type::I32 && vt == vir::Type::I64 && w == 2)
@@ -214,7 +214,7 @@ bool load_retyped_rewrite(State *state, uint32_t q, uint32_t v)
                                 .b = 0,
                                 .c = 0};
     else if (in.type == vir::Type::I64 && vt == vir::Type::I32 &&
-             VIR_INSN_FLAG_WIDTH_LOG2(in.flags) < 3)
+             vir::insn_width_log2(in.flags) < 3)
         f->insns[q] = vir::Insn{
             .op = vir::Op::Ext,
             .type = vir::Type::I64,
@@ -295,8 +295,8 @@ void store_remember(State *state, uint32_t q)
 
     if (in.flags & vir::VirInsnFlagVol)
         return;
-    written_value_remember(state, in.a, VIR_INSN_FLAG_WIDTH_LOG2(in.flags),
-                           in.b, q);
+    written_value_remember(state, in.a, vir::insn_width_log2(in.flags), in.b,
+                           q);
 }
 
 /* a zero memset of 1, 2, 4 or 8 bytes: the entries of a store of 0 of that width */
@@ -367,7 +367,7 @@ bool ext_widen_known(State *state, uint32_t q)
     vir::Insn in = f->insns[q];
 
     if (in.type != vir::Type::I64 || (in.flags & vir::VirInsnFlagMs) ||
-        VIR_INSN_FLAG_WIDTH_LOG2(in.flags) >= 2 ||
+        vir::insn_width_log2(in.flags) >= 2 ||
         f->insns[in.a].type != vir::Type::I32)
         return false;
     ValueEntry key = {.opcode = vir::Op::Ext,
@@ -510,7 +510,7 @@ Step insn_number(State *state, uint32_t q)
             for (int step = 0; step < 8 && x < state->value_count &&
                                f->insns[x].op == vir::Op::Ext &&
                                f->insns[x].type == vir::Type::I64 &&
-                               VIR_INSN_FLAG_WIDTH_LOG2(f->insns[x].flags) == 2;
+                               vir::insn_width_log2(f->insns[x].flags) == 2;
                  step++)
                 x = state->resolve(f->insns[x].a);
             if (x != state->resolve(f->insns[q].a) &&
@@ -522,7 +522,7 @@ Step insn_number(State *state, uint32_t q)
                read for a compare, ackermann's M == 0, which x86 then does on the slot) */
             if (x < state->value_count && f->insns[x].op == vir::Op::Load &&
                 f->insns[x].type == vir::Type::I64 &&
-                VIR_INSN_FLAG_WIDTH_LOG2(f->insns[x].flags) == 2 &&
+                vir::insn_width_log2(f->insns[x].flags) == 2 &&
                 !(f->insns[x].flags & vir::VirInsnFlagVol) &&
                 state->use_counts[x] == 1) {
                 debug_values_narrow(state, x);
@@ -595,12 +595,12 @@ Step insn_number(State *state, uint32_t q)
            slot, not mov then movslq) */
         if (f->insns[q].op == vir::Op::Ext &&
             f->insns[q].type == vir::Type::I64 &&
-            VIR_INSN_FLAG_WIDTH_LOG2(f->insns[q].flags) == 2) {
+            vir::insn_width_log2(f->insns[q].flags) == 2) {
             uint32_t x = state->resolve(f->insns[q].a);
 
             if (x < state->value_count && f->insns[x].op == vir::Op::Load &&
                 f->insns[x].type == vir::Type::I32 &&
-                VIR_INSN_FLAG_WIDTH_LOG2(f->insns[x].flags) == 2 &&
+                vir::insn_width_log2(f->insns[x].flags) == 2 &&
                 !(f->insns[x].flags & vir::VirInsnFlagVol) &&
                 state->use_counts[x] == 1) {
                 debug_values_widen(state, x);
@@ -622,8 +622,8 @@ Step insn_number(State *state, uint32_t q)
                 (src.op == vir::Op::Load || src.op == vir::Op::Ext) &&
                 (src.flags & vir::VirInsnFlagMs) &&
                 !(src.flags & vir::VirInsnFlagVol) &&
-                VIR_INSN_FLAG_WIDTH_LOG2(src.flags) <=
-                    VIR_INSN_FLAG_WIDTH_LOG2(f->insns[q].flags)) {
+                vir::insn_width_log2(src.flags) <=
+                    vir::insn_width_log2(f->insns[q].flags)) {
                 value_forward(state, q, x);
                 return Step::Next;
             }
@@ -631,8 +631,8 @@ Step insn_number(State *state, uint32_t q)
         /* a store of 1, 2 or 4 bytes writes its value's low bytes: the value under truncs and
            extensions that keep at least those bytes (print_element's char of an int) */
         if (f->insns[q].op == vir::Op::Store &&
-            VIR_INSN_FLAG_WIDTH_LOG2(f->insns[q].flags) <= 2) {
-            uint32_t w = VIR_INSN_FLAG_WIDTH_LOG2(f->insns[q].flags);
+            vir::insn_width_log2(f->insns[q].flags) <= 2) {
+            uint32_t w = vir::insn_width_log2(f->insns[q].flags);
             uint32_t v = state->resolve(f->insns[q].b), x = v;
 
             for (int step = 0; step < 8; step++) { /* (bounded, as above) */
@@ -644,7 +644,7 @@ Step insn_number(State *state, uint32_t q)
                 if (in.op == vir::Op::Trunc && in.type == vir::Type::I32) {
                     next = state->resolve(in.a);
                 } else if (in.op == vir::Op::Ext &&
-                           VIR_INSN_FLAG_WIDTH_LOG2(in.flags) >= w) {
+                           vir::insn_width_log2(in.flags) >= w) {
                     next = state->resolve(in.a);
                 } else {
                     break;
@@ -741,16 +741,16 @@ Step insn_number(State *state, uint32_t q)
         if ((in.type == vir::Type::I32 || in.type == vir::Type::I64) &&
             !value_table_lookup(state, &key)->value) {
             /* the value a store of this width left: truncated or extended to the load's */
-            ValueEntry sk = {.opcode = vir::Op::Store,
-                             .type = vir::Type::Void,
-                             .flags = static_cast<uint32_t>(
-                                 VIR_INSN_FLAG_WIDTH_LOG2(in.flags)),
-                             .a = in.a,
-                             .b = 0,
-                             .c = 0,
-                             .generation = memory_generation_of(state, in.a),
-                             .value = 0,
-                             .far_load = false};
+            ValueEntry sk = {
+                .opcode = vir::Op::Store,
+                .type = vir::Type::Void,
+                .flags = static_cast<uint32_t>(vir::insn_width_log2(in.flags)),
+                .a = in.a,
+                .b = 0,
+                .c = 0,
+                .generation = memory_generation_of(state, in.a),
+                .value = 0,
+                .far_load = false};
             uint32_t v = value_table_lookup(state, &sk)->value;
 
             if (v && load_from_store_rewrite(state, q, state->resolve(v)))

@@ -10,12 +10,6 @@
  */
 #pragma once
 
-#include <stdint.h>
-
-#include "common/hash.h"
-#include "frontend/cplusplus/cplusplus.h"
-#include "frontend/cplusplus/optional.h"
-
 namespace cplusplus::sema2
 {
 

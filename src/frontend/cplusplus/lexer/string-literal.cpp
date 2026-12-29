@@ -3,8 +3,17 @@
  * way, [lex.ccon] Character literals, as preprocessing tokens: where each
  * ends.  Their values (phases 5 to 7) are not converted yet.
  */
-#include "../cplusplus-internal.h"
-#include "common/span.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -415,3 +424,5 @@ Token Lexer::concatenate(const SpellingSource &source, size_t count)
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

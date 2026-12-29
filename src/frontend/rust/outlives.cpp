@@ -8,7 +8,17 @@
  * or follows from the types of the signature, as in `&'b &'a u8`.  One error is
  * reported for each 'a, at the constraint on the way that says the most.
  */
-#include "flow.h"
+module;
+
+#include <initializer_list>
+#include <stdint.h>
+
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -568,3 +578,5 @@ void check_outlives(Program &program, RegionTable &regions,
 }
 
 } // namespace rust
+
+} // extern "C++"

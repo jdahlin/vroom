@@ -6,12 +6,21 @@
  * defined, and no shift node is built, so the caller's evaluation order and diagnostics are
  * unchanged.  Used by the shared walker.
  */
+module;
+
 #include <bit>
-#include "../codegen-internal.h"
+#include <stdint.h>
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
-VPRIV bool em_mulshift(cc::Unit *c, cc::AstQualifiedType ty, int *op, I128 *rhs)
+bool em_mulshift(cc::Unit *c, cc::AstQualifiedType ty, int *op, I128 *rhs)
 {
     if (*op != lex::LexTokenStar || !codegen_type_is_integer(c, ty) ||
         codegen_type_is_bitint(c, ty))
@@ -32,3 +41,5 @@ VPRIV bool em_mulshift(cc::Unit *c, cc::AstQualifiedType ty, int *op, I128 *rhs)
     return true;
 }
 } // namespace codegen
+
+} // extern "C++"

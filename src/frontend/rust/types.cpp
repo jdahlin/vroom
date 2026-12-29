@@ -1,15 +1,21 @@
 /*
  * types.cpp: making, finding and spelling types (types.h).
  */
-#include "common/hash.h"
-#include "types.h"
+module;
 
-#include "program.h"
-
-#include <stdio.h>
-
+#include <algorithm>
 #include <array>
 #include <bit>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -991,3 +997,5 @@ void TypeTable::spell(Type *t, OwnedArray<char> &out)
 }
 
 } // namespace rust
+
+} // extern "C++"

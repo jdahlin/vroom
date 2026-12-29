@@ -7,7 +7,19 @@
  * Read from the declaration's syntax.  An unusual declarator is not
  * followed.
  */
-#include "written-signature.h"
+module;
+
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -943,3 +955,5 @@ bool invented_parameter_name(Context &context, DiagnosticText &out,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -3,14 +3,22 @@
  * (reference.const-eval): array lengths, discriminants, patterns and the
  * initial values of statics.
  */
-#include <float.h>
-#include <math.h>
+module;
 
+#include <algorithm>
 #include <array>
+#include <float.h>
 #include <limits>
+#include <math.h>
+#include <stdint.h>
+#include <utility>
 
-#include "common/constant-arithmetic.h"
-#include "program.h"
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -891,3 +899,5 @@ Type *Program::constant_of(Expression &e, Type *of, const Environment &asked)
 }
 
 } // namespace rust
+
+} // extern "C++"

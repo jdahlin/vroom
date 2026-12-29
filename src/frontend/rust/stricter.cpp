@@ -5,8 +5,16 @@
  * The item's own parameters are made to have the bounds that the trait's item
  * gives to its, and each bound that the impl writes has to hold for them.
  */
-#include "checker.h"
-#include "regions.h"
+module;
+
+#include <stdint.h>
+
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -101,3 +109,5 @@ void Checker::require_declared(const Path &bound, Type *t,
 }
 
 } // namespace rust
+
+} // extern "C++"

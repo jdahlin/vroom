@@ -4,7 +4,16 @@
  * (rules/statement/musttail.cpp); what only the code made can tell is
  * refused here: never an ordinary call.
  */
-#include "lowering.h"
+module;
+
+#include <array>
+
+module cplusplus;
+
+import :internal;
+import :lower;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -116,3 +125,5 @@ const char *Lowering::no_tail_call(Expression e, bool non_throwing_callee,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

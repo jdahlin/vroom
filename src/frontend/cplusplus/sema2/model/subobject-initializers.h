@@ -6,7 +6,6 @@
  */
 #pragma once
 
-#include <utility>
 #include "class.h"
 #include "expression.h"
 #include "function.h"

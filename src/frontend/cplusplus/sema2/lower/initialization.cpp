@@ -4,15 +4,20 @@
  * temporaries whose lifetime a reference extends ([class.temporary]/6).
  * Ported from vir-build's initialize.cpp and cleanup.cpp.
  */
-#include "../context/evaluation/subobject.h"
-#include "../model/subobject-initializers.h"
-#include "lowering.h"
-#include "vectors.h"
-#include "../model/class.h"
-#include "../context/restore.h"
-#include "../context/exception-specification.h"
+module;
+
 #include <algorithm>
 #include <ranges>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :model;
+import :lower;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -768,3 +773,5 @@ void Lowering::initialize_aggregate(Expression aggregate, Value at,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -7,10 +7,6 @@
  */
 #pragma once
 
-#include "../context/context.h"
-#include "../model/class.h"
-#include "../model/function.h"
-
 namespace cplusplus::sema2
 {
 

@@ -6,12 +6,6 @@
  */
 #pragma once
 
-#include <stdint.h>
-
-#include "frontend/cplusplus/owned.h"
-#include "port/clock.h"
-#include "port/performance-counters.h"
-
 namespace cplusplus::sema2
 {
 

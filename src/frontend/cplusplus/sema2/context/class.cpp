@@ -4,9 +4,18 @@
  * context's storage.  Where each goes is ClassLayout's to decide
  * (class-layout.h).
  */
-#include <bit>
+module;
 
-#include "context.h"
+#include <algorithm>
+#include <bit>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -465,3 +474,5 @@ void Context::make_flexible_array(Class c)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

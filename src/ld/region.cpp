@@ -1,12 +1,16 @@
 /* Per-thread bump arenas that every allocation of a link comes from, and the release of big mappings. */
+module;
 
-#include "port/memory.h"
+#include <atomic>
+#include <stddef.h>
+#include <string.h>
 #include "port/sync.h"
-#include "common/asan.h"
-#include "common/attributes.h"
-#include "common/block-arena.h"
-#include "ld-internal.h"
-#include "common/fail.h"
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 /* ---------------- arenas ---------------- */
 
@@ -46,13 +50,13 @@ struct FileMap {
 };
 static common::vector<ld::FileMap> file_maps;
 
-VPRIV void file_map_record(const void *p, size_t n)
+void file_map_record(const void *p, size_t n)
 {
     VLOCK(ld::region_arenas_lock);
     ld::file_maps.push_back({.p = p, .n = n});
 }
 
-VPRIV void region_unmap(const void *p, size_t n)
+void region_unmap(const void *p, size_t n)
 {
     {
         VLOCK(ld::region_arenas_lock);
@@ -66,7 +70,7 @@ VPRIV void region_unmap(const void *p, size_t n)
     }
 }
 
-VPRIV void *region_large_alloc(size_t n)
+void *region_large_alloc(size_t n)
 {
     void *p = port::memory_map(n);
     if (p == nullptr) {
@@ -91,7 +95,7 @@ static void region_arena_start()
 }
 
 /* zeroed memory from this thread's arena */
-VPRIV void *region_alloc(size_t n)
+void *region_alloc(size_t n)
 {
     if (!ld::region_arena ||
         ld::region_thread_generation !=
@@ -100,7 +104,7 @@ VPRIV void *region_alloc(size_t n)
         ld::region_arena_start();
     return ld::region_arena->allocate_zeroed(n);
 }
-VPRIV void regions_free()
+void regions_free()
 {
     for (ld::RegionArena *arena : ld::region_arenas) {
         arena->release();
@@ -113,7 +117,7 @@ VPRIV void regions_free()
     ld::file_maps.clear();
     std::atomic_fetch_add(&ld::region_generation, 1);
 }
-VPRIV char *region_string_duplicate(const char *s)
+char *region_string_duplicate(const char *s)
 {
     size_t n = strlen(s);
     char *p = static_cast<char *>(ld::region_alloc(n + 1));
@@ -122,3 +126,5 @@ VPRIV char *region_string_duplicate(const char *s)
 }
 
 } // namespace ld
+
+} // extern "C++"

@@ -3,9 +3,17 @@
  * constant evaluation (evaluator.h).  A vector's value is the address of an
  * object of the evaluation, as a class's is; an operator works on the lanes.
  */
-#include "frontend/builtin-fold.h"
+module;
+
 #include <array>
-#include "evaluator.h"
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -609,3 +617,5 @@ Evaluated Evaluator::packed_lane(Expression e)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

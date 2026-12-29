@@ -10,14 +10,6 @@
 #ifndef VCC_FRONTEND_RUST_SYNTAX_H
 #define VCC_FRONTEND_RUST_SYNTAX_H
 
-#include <stdint.h>
-#include <string.h>
-
-#include "codegen/gen.h"
-#include "common/block-arena.h"
-#include "common/int128.h"
-#include "common/hash-table.h"
-#include "common/vector.h"
 #include "features.h"
 
 namespace rust

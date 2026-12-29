@@ -1,11 +1,22 @@
 /* vcc front end: #pragma pack, weak, visibility, ms_struct and STDC */
+module;
+
 #include <algorithm>
 #include <array>
 #include <ctype.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
 #include <string_view>
-#include "common/hash.h"
 #include "common/literal.h"
-#include "cc-internal.h"
+#include "frontend/lex/keywords.h"
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -355,7 +366,7 @@ static void pragma_attribute_parse(cc::Context *c, std::string_view text,
 }
 
 /* #pragma: STDC, pack, weak and clang attribute change semantics; the rest is ignored here */
-CC_PRIVATE void pragma_parse(cc::Context *c, const pp::Ptok *t)
+void pragma_parse(cc::Context *c, const pp::Ptok *t)
 {
     const char *s = t->s, *e = t->s + t->len;
 
@@ -450,3 +461,5 @@ CC_PRIVATE void pragma_parse(cc::Context *c, const pp::Ptok *t)
 }
 
 } // namespace cc
+
+} // extern "C++"

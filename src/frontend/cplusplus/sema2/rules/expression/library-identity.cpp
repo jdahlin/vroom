@@ -4,8 +4,18 @@
  * forward_like, as_const, addressof and __addressof are their argument, not
  * a call.
  */
-#include "../../context/expression-nodes.h"
-#include "expressions.h"
+module;
+
+#include <stddef.h>
+#include <string_view>
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :rules_expression;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -111,3 +121,5 @@ Failed ExpressionRules::library_identity_addressed(Context &context,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -16,6 +16,7 @@
     "croaring-tests",
     "ewahboolarray-tests",
     "fast-float-tests",
+    "fmt-tests",
     "fastbase64-tests",
     "fastmod-tests",
     "fastpfor-tests",

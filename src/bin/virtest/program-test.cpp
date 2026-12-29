@@ -4,15 +4,15 @@
  * coroutine that coroutine_split() has taken apart (SPEC-vir.md 8.9), called until it has ended.
  */
 #include "program-test.h"
-#include "vir/coroutine.h"
-#include "vir/interpret.h"
-#include "vir/vir.h"
+#include "common/buffer.h"
 #include <array>
 #include <bit>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include <string_view>
+
+import vir;
 
 namespace virtest
 {

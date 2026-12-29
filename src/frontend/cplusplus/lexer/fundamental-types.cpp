@@ -2,7 +2,15 @@
  * fundamental-types.cpp: [basic.fundamental] Fundamental types, and the
  * implementation-defined choices ([intro.defs]) that fix their properties.
  */
-#include "../cplusplus-internal.h"
+module;
+
+#include <utility>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -97,3 +105,5 @@ bool fundamental_type_is_signed(const ImplementationDefinedBehavior &behavior,
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

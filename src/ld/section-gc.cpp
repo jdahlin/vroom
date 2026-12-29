@@ -1,7 +1,18 @@
 /* --gc-sections as lld's MarkLive. */
+module;
 
-#include "ld-internal.h"
-#include "common/span.h"
+#include <atomic>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
@@ -14,7 +25,7 @@ namespace ld
  * __start_X/__stop_X reference keeps nothing (lld's default -z start-stop-gc).
  * Non-allocated sections outside groups are kept, and nothing for their sake: debug
  * information names every function */
-VPRIV void sections_garbage_collect(ld::Context *ctx, const char *entry)
+void sections_garbage_collect(ld::Context *ctx, const char *entry)
 {
     auto *live = static_cast<uint8_t *>(calloc(ctx->inputs.sections.size(), 1));
     uint32_t *work = static_cast<uint32_t *>(
@@ -186,3 +197,5 @@ VPRIV void sections_garbage_collect(ld::Context *ctx, const char *entry)
 }
 
 } // namespace ld
+
+} // extern "C++"

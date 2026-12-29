@@ -8,8 +8,6 @@
 #pragma once
 
 #include "storage.h"
-#include <array>
-#include <type_traits>
 
 namespace cplusplus::sema2
 {
@@ -18,7 +16,7 @@ namespace cplusplus::sema2
 template <class Record> struct ExpressionShape {
     template <class T>
     using Field = std::conditional_t<std::is_const_v<Record>, const T, T>;
-    std::array<Optional<Field<ExpressionIndex> &>, 4> fields;
+    std::array<Optional<Field<ExpressionIndex> &>, 4> fields{};
     uint32_t field_count = 0;
     /* the operands after the fields, of a call or a dependent operation */
     Optional<Field<Run<ExpressionIndex>> &> list;

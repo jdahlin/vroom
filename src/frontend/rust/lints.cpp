@@ -1,15 +1,21 @@
 /*
  * lints.cpp: the lints' names and levels (lints.h).
  */
-#include "lints.h"
-#include "macros.h"
-#include "unit.h"
+module;
 
 #include <algorithm>
 #include <array>
 #include <stdarg.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <string_view>
+
+module rust;
+
+import :internal;
+
+extern "C++" {
 
 namespace rust
 {
@@ -520,3 +526,5 @@ void Unit::report_lints()
 }
 
 } // namespace rust
+
+} // extern "C++"

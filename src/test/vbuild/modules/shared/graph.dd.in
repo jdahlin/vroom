@@ -1,0 +1,6 @@
+ninja_dyndep_version = 1
+build store.o | store.pcm: dyndep
+build first.o: dyndep | store.pcm
+build second.o: dyndep | store.pcm
+build third.o: dyndep | store.pcm
+build header-first.o: dyndep | store.pcm

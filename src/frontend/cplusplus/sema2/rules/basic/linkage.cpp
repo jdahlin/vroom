@@ -2,7 +2,14 @@
  * linkage.cpp: [basic.link] Program and linkage: types without linkage, and
  * the used entities that this translation unit must define.
  */
-#include "linkage.h"
+module;
+
+module cplusplus;
+
+import :internal;
+import :rules_basic;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -380,3 +387,5 @@ void LinkageRules::check_used()
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

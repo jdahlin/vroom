@@ -1,6 +1,14 @@
-/* arm64 relocation application: values into instruction fields, range checks, .rela.dyn (a part of the ELF linker, ld/ld-internal.h) */
+/* arm64 relocation application: values into instruction fields, range checks, .rela.dyn (a part of the ELF linker, ld/internal.cppm) */
+module;
 
-#include "../../../ld/ld-internal.h"
+#include <stdint.h>
+#include <string.h>
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
@@ -11,10 +19,10 @@ static void a64_ld_instruction_immediate_store(uint8_t *loc, uint32_t mask,
     vbytes_store_u32(loc, (vbytes_load_u32(loc) & ~mask) | v);
 }
 
-VPRIV int a64_ld_relocation_error_report(ld::Context *ctx, const ld::Object *o,
-                                         const ld::InputSection *is,
-                                         const ld::ElfRela *rl,
-                                         const char *what, int64_t v)
+int a64_ld_relocation_error_report(ld::Context *ctx, const ld::Object *o,
+                                   const ld::InputSection *is,
+                                   const ld::ElfRela *rl, const char *what,
+                                   int64_t v)
 {
     ld::error_report(ctx, "%s:(%s+0x%llx): relocation %u %s (value 0x%llx)",
                      o->path, is->name,
@@ -24,7 +32,7 @@ VPRIV int a64_ld_relocation_error_report(ld::Context *ctx, const ld::Object *o,
     return 0;
 }
 
-VPRIV bool value_fits_signed(int64_t v, int bits)
+bool value_fits_signed(int64_t v, int bits)
 {
     return v >= -(INT64_C(1) << (bits - 1)) && v < (INT64_C(1) << (bits - 1));
 }
@@ -44,8 +52,7 @@ static int64_t a64_ld_tls_offset(const ld::Context *ctx,
     return static_cast<int64_t>(t.address - ctx->layout.tls_thread_pointer);
 }
 
-VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
-                                         uint8_t *buf)
+void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si, uint8_t *buf)
 {
     ld::InputSection *is = &ctx->inputs.sections[si];
     ld::Object *o = ctx->inputs.objects[is->object];
@@ -446,3 +453,5 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
 }
 
 } // namespace ld
+
+} // extern "C++"

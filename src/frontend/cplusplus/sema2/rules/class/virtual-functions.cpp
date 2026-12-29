@@ -4,15 +4,21 @@
  * overriding; their slots in the class's virtual table
  * ([abi:vtable-components]).
  */
-#include "virtual-functions.h"
-#include "../declaration/declarations.h"
-#include "../template/templates.h"
-#include "../../context/exception-specification.h"
-#include "../../context/overriders.h"
-#include "../../model/index-set.h"
-#include "access.h"
-#include "special-members.h"
+module;
+
 #include <ranges>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_class;
+import :rules_declaration;
+import :rules_template;
+import :context;
+import :model;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -643,3 +649,5 @@ Checked VirtualFunctionRules::declared(SyntaxElement id, Function f, Class of,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

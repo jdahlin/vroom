@@ -1,6 +1,6 @@
 /*
  * CRC32C of 8-byte words, the hash of the identifier table (port/intern.h).
- * On arm64 it is ACLE's __crc32cd; on x86-64 the same names call through
+ * On arm64 it is the instruction; on x86-64 the same names call through
  * pointers chosen once at start-up (crc32c.c: a software loop or SSE4.2), with
  * the polynomial of ACLE, so both hosts give the same hash.  vcrc32c_two(h, a, b)
  * is two words in one step.
@@ -23,10 +23,24 @@ extern uint32_t (*crc32c_pair)(uint32_t, uint64_t, uint64_t);
 #define vcrc32c_two(h, a, b) port::crc32c_pair((h), (a), (b))
 #else
 } // namespace port
-#include <arm_acle.h>
+#include <stdint.h>
 namespace port
 {
-#define vcrc32c_two(h, a, b) __crc32cd(__crc32cd((h), (a)), (b))
+/* (not <arm_acle.h>'s: those are static, which no inline function of a C++
+   module's interface may use) */
+[[gnu::target("+crc")]] inline uint32_t crc32cd(uint32_t h, uint64_t w)
+{
+    __asm__("crc32cx %w0, %w0, %x1" : "+r"(h) : "r"(w));
+    return h;
+}
+[[gnu::target("+crc")]] inline uint32_t crc32cb(uint32_t h, uint8_t b)
+{
+    __asm__("crc32cb %w0, %w0, %w1" : "+r"(h) : "r"(b));
+    return h;
+}
+#define __crc32cd(h, w) port::crc32cd((h), (w))
+#define __crc32cb(h, b) port::crc32cb((h), (b))
+#define vcrc32c_two(h, a, b) port::crc32cd(port::crc32cd((h), (a)), (b))
 #endif
 
 } // namespace port

@@ -64,8 +64,8 @@ struct Buffer {
 };
 
 /* a buffer over `size` bytes of the caller's storage; fails when more is appended */
-static inline VNONNULL(1, 2) void buffer_fixed(common::Buffer *b, char *storage,
-                                               size_t size)
+inline VNONNULL(1, 2) void buffer_fixed(common::Buffer *b, char *storage,
+                                        size_t size)
 {
     b->p = storage;
     b->n = 0;
@@ -76,8 +76,8 @@ static inline VNONNULL(1, 2) void buffer_fixed(common::Buffer *b, char *storage,
 }
 
 /* a buffer that starts in `size` bytes of the caller's storage and moves to the heap when more is appended */
-static inline VNONNULL(1, 2) void buffer_inline(common::Buffer *b,
-                                                char *storage, size_t size)
+inline VNONNULL(1, 2) void buffer_inline(common::Buffer *b, char *storage,
+                                         size_t size)
 {
     b->p = storage;
     b->n = 0;
@@ -92,8 +92,8 @@ static inline VNONNULL(1, 2) void buffer_inline(common::Buffer *b,
    that does not call them is not warned */
 
 /* a failure: the flag, and the job unless the buffer is sticky (what: errno's text is added when `with_errno`) */
-VNOINLINE VCOLD VUNUSED static void
-buffer_fail(common::Buffer *b, const char *what, bool with_errno)
+VNOINLINE VCOLD inline void buffer_fail(common::Buffer *b, const char *what,
+                                        bool with_errno)
 {
     b->failed = true;
     if (b->flags & common::VbufferSticky)
@@ -104,13 +104,18 @@ buffer_fail(common::Buffer *b, const char *what, bool with_errno)
 }
 
 /* make room for `extra` more bytes and the NUL (it grows by doubling, or fails: see the flags) */
-VNOINLINE VUNUSED static bool buffer_make_room(common::Buffer *b, size_t extra)
+VNOINLINE inline bool buffer_make_room(common::Buffer *b, size_t extra)
 {
     size_t cap = 0;
     char *p = nullptr;
 
     if (b->flags & common::VbufferFixed) {
         common::buffer_fail(b, "text too long for a fixed buffer", false);
+        return false;
+    }
+    /* (a size the doubling below could not reach) */
+    if (extra > SIZE_MAX / 4) {
+        common::buffer_fail(b, "text too long", false);
         return false;
     }
     cap = 4096;
@@ -137,18 +142,18 @@ VNOINLINE VUNUSED static bool buffer_make_room(common::Buffer *b, size_t extra)
     return true;
 }
 
-static inline VNONNULL(1) bool buffer_reserve(common::Buffer *b, size_t extra)
+inline VNONNULL(1) bool buffer_reserve(common::Buffer *b, size_t extra)
 {
     if (b->failed)
         return false;
-    if (b->n + extra + 1 <= b->cap) [[likely]]
+    if (extra < b->cap - b->n) [[likely]] /* (n <= cap; room for a NUL) */
         return true;
     return common::buffer_make_room(b, extra);
 }
 
 /* append n bytes (n may be 0: the buffer then has storage and a NUL); false when the buffer has failed */
-static inline VNONNULL(1) bool buffer_append(common::Buffer *b, const void *s,
-                                             size_t n)
+inline VNONNULL(1) bool buffer_append(common::Buffer *b, const void *s,
+                                      size_t n)
 {
     if (!common::buffer_reserve(b, n))
         return false;
@@ -161,14 +166,14 @@ static inline VNONNULL(1) bool buffer_append(common::Buffer *b, const void *s,
 
 /* the bytes of a value, in the host's order */
 template <typename T>
-static inline bool buffer_value_append(common::Buffer *b, const T &value)
+inline bool buffer_value_append(common::Buffer *b, const T &value)
 {
     static_assert(std::is_trivially_copyable_v<T> && !std::is_pointer_v<T>);
     return common::buffer_append(b, &value, sizeof(T));
 }
 
 /* zeros until the length is a multiple of `alignment` */
-static inline bool buffer_align(common::Buffer *b, size_t alignment)
+inline bool buffer_align(common::Buffer *b, size_t alignment)
 {
     size_t zeros = (alignment - b->n % alignment) % alignment;
 
@@ -181,7 +186,7 @@ static inline bool buffer_align(common::Buffer *b, size_t alignment)
 
 /* the heap's storage given back, the buffer empty and as sticky as it was; the
    caller's stays its own */
-static inline void buffer_release(common::Buffer *b)
+inline void buffer_release(common::Buffer *b)
 {
     if (!(b->flags & (common::VbufferInline | common::VbufferFixed)))
         free(b->p);
@@ -189,13 +194,13 @@ static inline void buffer_release(common::Buffer *b)
               static_cast<unsigned char>(b->flags & common::VbufferSticky)};
 }
 
-static inline bool buffer_string_append(common::Buffer *b, const char *s)
+inline bool buffer_string_append(common::Buffer *b, const char *s)
 {
     return common::buffer_append(b, s, strlen(s));
 }
 
 VFORMAT(2, 3)
-static inline bool buffer_format_append(common::Buffer *b, const char *fmt, ...)
+inline bool buffer_format_append(common::Buffer *b, const char *fmt, ...)
 {
     va_list ap, again;
     size_t room = 0;

@@ -18,21 +18,33 @@
  * layout stays a64_function_finish's.  Edge moves of a branch that is not a `br`
  * go into a small block after the branch's own (a label, the moves, a jump).
  */
+module;
 
-#include "port/jump.h"
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <type_traits>
 #include "common/attributes.h"
 #include "common/literal.h"
-#include "lowering-internal.h"
-#include "../../../codegen/walk/walk.h"
-#include "common/span.h"
-#include "port/cpu.h"
+#include "port/stack-guard.h"
+
+module codegen;
+
+import :internal;
+import :a64_lowering;
+import :walk;
+
+extern "C++" {
+
 namespace codegen
 {
 
 thread_local A64VirThreadState a64_vir_thread_state_instance;
 
-/* The callbacks of the shared driver (codegen/vir/lowering-driver.h) */
+/* The callbacks of the shared driver (codegen/vir/builder.cppm) */
 
 static void vl_target_block_begin(void *ctx, uint32_t b)
 {
@@ -41,10 +53,10 @@ static void vl_target_block_begin(void *ctx, uint32_t b)
 
     l->flag_condition = -1, l->zero_test_register = -1, l->test_bit = -1;
     l->chain_high = 0;
-    l->carry_value = VIR_BLOCK_NONE;
+    l->carry_value = vir::BLOCK_NONE;
     l->folded_low = l->folded_high = 0;
     l->pointer_value = 0, l->index_value = 0,
-    l->chain_consumer = VIR_BLOCK_NONE;
+    l->chain_consumer = vir::BLOCK_NONE;
     l->edit_first = o->block_offsets[l->function->block_count + 1 + b],
     l->edit_end = o->block_offsets[l->function->block_count + 2 + b];
     l->edit_next = l->edit_first;
@@ -60,7 +72,7 @@ static void vl_target_block_enter(void *ctx, uint32_t b)
     if (b == l->save_point)
         a64_record_emit(l->context, A64OpNop)->condition = A64NopPrologue;
     l->is_before_save_point =
-        l->save_point != VIR_BLOCK_NONE &&
+        l->save_point != vir::BLOCK_NONE &&
         !vir::block_dominates(l->function, l->save_point, b);
     l->at = b;
     l->fallok = true;
@@ -111,8 +123,9 @@ static void vl_target_block_end(void *ctx, uint32_t b)
     auto *l_value = static_cast<A64VirContext *>(ctx);
 
     if (l_value->context->is_reachable)
-        a64_vir_fail(l_value,
-                     VIRBUILD_FAILURE(lowering_block_without_terminator));
+        a64_vir_fail(
+            l_value,
+            virbuild_failure(VirbuildFailureLoweringBlockWithoutTerminator));
     if (l_value
             ->edge_branch_count) { /* (a copy in a64_vir_goto_emit reuses L->tr) */
         uint32_t n = l_value->edge_branch_count;
@@ -148,7 +161,7 @@ static void vl_target_after_blocks(void *ctx)
     auto *l = static_cast<A64VirContext *>(ctx);
 
     for (uint32_t b = 0;
-         b < l->function->block_count && l->save_point != VIR_BLOCK_NONE; b++)
+         b < l->function->block_count && l->save_point != vir::BLOCK_NONE; b++)
         if (a64_vir_thread_state_instance.epilogue_labels
                 [b]) { /* a return in front of the save point, for the code behind it */
             a64_label_define_forced(
@@ -213,7 +226,7 @@ static const VirbuildLoweringTarget vl_lowering_target = {
  * the test's branch goes back to the body: one branch a round instead of two.  The edges
  * into the loop get a copy of the test (a64_vir_goto_emit), not a jump to it: with the jump,
  * speedtest1 ran more instructions than without the rotation (short loops).  a64_vir_thread_state_instance.hl[b] is
- * the loop of a header placed so, else VIR_BLOCK_NONE.  -fno-rotate-loops: VIR's order.  The driver
+ * the loop of a header placed so, else vir::BLOCK_NONE.  -fno-rotate-loops: VIR's order.  The driver
  * makes that layout; this puts the blocks in front of the save point first.
  */
 static void vl_target_order_adjust(void *ctx)
@@ -243,7 +256,7 @@ int a64_vir_dwarf_register(uint8_t r)
 }
 } // namespace
 
-VPRIV void a64_vir_function_body_lower(A64VirContext *context)
+void a64_vir_function_body_lower(A64VirContext *context)
 {
     virbuild_lower_body(&context->drv);
 }
@@ -325,8 +338,7 @@ static bool a64_vir_vectors_cross_call(vir::Function *f)
 }
 
 /* lower V->f (allocated in V->ao) for function s; false: why in *why, nothing emitted */
-VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
-                                  const char **why)
+bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
 {
     VirbuildContext *context = e->vir_builder;
     vir::Function *f = &context->f;
@@ -334,16 +346,16 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
     bool returns_twice = false;
     A64VirContext a64_vir_context = {.context = nullptr};
     cc::Unit *c = e->compile_context;
-    const cc::Ctype *ft = T(c, c->syms[s].ty);
+    const cc::Ctype *ft = ast_type(c, c->syms[s].ty);
 
     *why = nullptr;
     /* Keep the allocation policy the same with and without CFI at -O0 and
      * -O1. The unwinder cannot yet describe saved d registers. */
     a64_vir_registers_describe(
         &regs, e->unit->options->opt >= 2 && !e->unit->options->cfi &&
-                   !CODEGEN_IS_WINARM64(c) && !a64_vir_vectors_cross_call(f));
+                   !target_is_winarm64(c) && !a64_vir_vectors_cross_call(f));
     if (!vir::loops_build(f, &context->loops)) {
-        *why = VIRBUILD_FAILURE(loop_analysis);
+        *why = virbuild_failure(VirbuildFailureLoopAnalysis);
         return false;
     }
     /* i2p and p2i are copies here: their users read the operand (a load's address an add,
@@ -384,7 +396,7 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
                                                                  1);
         a64_vir_thread_state_instance.needs_fallthrough.resize_for_overwrite(
             f->insn_count + 1);
-        a64_vir_context.ret32 = KIND(c, ft->base) != cc::AstTypeVoid &&
+        a64_vir_context.ret32 = ast_type_kind(c, ft->base) != cc::AstTypeVoid &&
                                 codegen_type_is_integer(c, ft->base) &&
                                 codegen_type_size(c, ft->base) <= 4;
         a64_vir_context.tail =
@@ -397,11 +409,11 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
                            f->insn_count)));
         /* (a variadic function's save areas are stored at the entry, in the frame) */
         bool variadic_saves =
-            (f->flags & vir::VirFunctionFlagVariadic) && !CODEGEN_IS_DARWIN(c);
+            (f->flags & vir::VirFunctionFlagVariadic) && !target_is_darwin(c);
         if (e->unit->options->optimize.shrink_wrap &&
             !e->unit->cleanups_disabled && !variadic_saves &&
-            !(e->unit->options->cfi && !CODEGEN_IS_DARWIN(c)) &&
-            !CODEGEN_IS_WINARM64(c)) {
+            !(e->unit->options->cfi && !target_is_darwin(c)) &&
+            !target_is_winarm64(c)) {
             memset(a64_vir_thread_state_instance.needs_fallthrough.data(), 0,
                    f->insn_count);
             for (uint32_t b = 0; b < f->block_count; b++)
@@ -420,16 +432,16 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
                 a64_vir_thread_state_instance.needs_fallthrough.data();
         }
         if (!vir::alloc(f, &context->loops, &regs, &ao, &context->allocation)) {
-            *why = VIRBUILD_FAILURE(allocation_failed);
+            *why = virbuild_failure(VirbuildFailureAllocationFailed);
             snprintf(context->failure_detail, sizeof context->failure_detail,
                      "%s", context->allocation.error_message);
             return false;
         }
         a64_vir_context.save_point =
-            ao.shrink ? context->allocation.save_point : VIR_BLOCK_NONE;
+            ao.shrink ? context->allocation.save_point : vir::BLOCK_NONE;
     }
     if (!virbuild_allocation_check(e, f, &regs, returns_twice)) {
-        *why = VIRBUILD_FAILURE(allocation_check_failed);
+        *why = virbuild_failure(VirbuildFailureAllocationCheckFailed);
         return false;
     }
     codegen::debug_locations_build(e, f, &regs);
@@ -485,7 +497,7 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
     codegen::debug_points_lower(e, &a64_vir_context.drv, a64_vir_debug_mark,
                                 &e->record_count);
     a64_vir_context.drv.low32 = a64_vir_context.low32;
-    a64_vir_context.ret32 = KIND(c, ft->base) != cc::AstTypeVoid &&
+    a64_vir_context.ret32 = ast_type_kind(c, ft->base) != cc::AstTypeVoid &&
                             codegen_type_is_integer(c, ft->base) &&
                             codegen_type_size(c, ft->base) <= 4;
     a64_vir_context.tail =
@@ -520,7 +532,8 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
     /* (vtest: what a refusal does, before anything is lowered) */
     if ((f->flags & vir::VirFunctionFlagEh) &&
         (!e->eh_function || getenv("VCC_TEST_EXCEPTIONS_LOWERING") != nullptr))
-        a64_vir_fail(&a64_vir_context, VIRBUILD_FAILURE(exceptions_lowering));
+        a64_vir_fail(&a64_vir_context,
+                     virbuild_failure(VirbuildFailureExceptionsLowering));
     e->case_count = 0;
     e->jump_tables.clear();
     e->jump_table_labels.clear();
@@ -553,14 +566,15 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
             f->insns[k].op == vir::Op::Stackrestore)
             e->dynamic_frame = true;
     /* Windows: a landing pad runs below what threw (runtime/seh-handler.c) */
-    if (CODEGEN_IS_WINARM64(e->compile_context) && e->eh_function)
+    if (target_is_winarm64(e->compile_context) && e->eh_function)
         e->dynamic_frame = true;
     /* over-aligned slots: the prologue realigns sp (a64_function_finish); with sp moving too
        the realigned frame's base is x28, which the allocation must have left alone */
     for (uint32_t k = 0; k < f->slot_count; k++)
         if (f->slot[k].align > 16 && e->dynamic_frame &&
             (context->allocation.callee[0] >> A64_REGISTER_FRAME_BASE & 1))
-            a64_vir_fail(&a64_vir_context, VIRBUILD_FAILURE(over_aligned_slot));
+            a64_vir_fail(&a64_vir_context,
+                         virbuild_failure(VirbuildFailureOverAlignedSlot));
     codegen::virbuild_slots_place(e, f, a64_vir_context.slot_offsets,
                                   a64_frame_slot_allocate);
     virbuild_debug_locals_place(e, a64_vir_context.slot_offsets);
@@ -614,7 +628,8 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
     a64_label_define_forced(e, a64_vir_context.return_label);
     if (a64_vir_context.frame_is_at_risk &&
         e->frame_maximum + e->outgoing_argument_bytes_max + 128 > 4000)
-        a64_vir_fail(&a64_vir_context, VIRBUILD_FAILURE(large_frame_scratch));
+        a64_vir_fail(&a64_vir_context,
+                     virbuild_failure(VirbuildFailureLargeFrameScratch));
     for (int r = 19; r <= 28; r++)
         if (context->allocation.callee[0] >> r & 1)
             e->callee_saved_used |= 1u << r;
@@ -622,3 +637,5 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
     return true;
 }
 } // namespace codegen
+
+} // extern "C++"

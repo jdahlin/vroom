@@ -1,21 +1,27 @@
 /*
  * lowering.cpp: sema2's model to VIR and the back end's symbols.
  */
-#include "port/stack-guard.h"
-#include "../model/subobject-initializers.h"
-#include "inline-assembly.h"
-#include "lowering.h"
-#include "vectors.h"
-#include "complex.h"
-#include "../context/exception-specification.h"
-#include "linkage.h"
-#include "symbol-name.h"
+module;
 
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <ranges>
-#include <algorithm>
+#include <stddef.h>
+#include <stdint.h>
 #include <string.h>
+#include <string_view>
+#include <utility>
+#include "common/fail.h"
+
+module cplusplus;
+
+import :internal;
+import :model;
+import :lower;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -189,7 +195,8 @@ void Lowering::translation_unit(const char *main_path)
        specializations, used or not (first: a use finds the symbol) */
     for (uint32_t i = 0; i < context.explicit_instantiation_count(); i++)
         if (auto f = context.explicit_instantiation(i).as_function();
-            f && f->constexpr_kind() != ConstexprKind::Consteval &&
+            f && !context.is_other_units(*f) &&
+            f->constexpr_kind() != ConstexprKind::Consteval &&
             !f->is_templated()) {
             /* ([temp.expl.spec]/14, [dcl.inline]/6: an explicit
                specialization declared inline is defined where it is used,
@@ -318,7 +325,8 @@ void Lowering::kept_instantiations()
 void Lowering::explicit_specializations()
 {
     for (uint32_t i = 0; i < context.explicit_instantiation_count(); i++) {
-        if (auto c = context.explicit_instantiation(i).as_class()) {
+        if (auto c = context.explicit_instantiation(i).as_class();
+            c && !context.is_other_units(*c)) {
             if (c->explicitly() == Explicitly::Specialized)
                 scope(c->members());
             else if (c->is_dynamic())
@@ -335,7 +343,8 @@ void Lowering::explicit_variables(Optional<Location> at)
     for (; next_explicit < context.explicit_instantiation_count();
          next_explicit++) {
         auto v = context.explicit_instantiation(next_explicit).as_variable();
-        if (!v || !v->is_defined() || symbols[v->index()])
+        if (!v || !v->is_defined() || symbols[v->index()] ||
+            context.is_other_units(*v))
             continue;
         if (v->explicitly() == Explicitly::Specialized &&
             object_linkage(*v) == ObjectLinkage::Vague && !asked_of(*v).used)
@@ -561,6 +570,49 @@ bool Lowering::finish_body(Location at, vir::Function &built,
     return true;
 }
 
+/* a function of a namespace or a class */
+void Lowering::namespace_function(Function f)
+{
+    /* (a specialization or a class template specialization's
+       member: emitted where used, or as its explicit declaration
+       says) */
+    bool instantiated = f.specialization() || f.instantiated_from() ||
+                        f.explicitly() != Explicitly::No;
+    if (instantiated || inlined_alone(f))
+        return;
+    if (!defined_where_used(f)) {
+        if (context.is_other_units(f))
+            return;
+        number_closures(f);
+        function(f);
+        return;
+    }
+    if (f.body() && is_kept(asked_of(f)))
+        function_symbol(f);
+    /* [abi:vague-vtable]: a key function declared inline after its
+       class: the virtual table is where it is defined, used or not */
+    if (f.body() && f.is_inline_out_of_class())
+        if (auto of = f.object_class();
+            of && f.is_virtual() && key_function(*of) == f)
+            define_tables(*of);
+}
+
+/* [class.friend]/6: the functions friend declarations of `c` alone define: no
+   scope has them.  (Of a class attached to a named module they are not
+   implicitly inline, /7) */
+void Lowering::hidden_friends(Class c)
+{
+    for (Optional<FriendIndex> at = c.first_friend(); at;) {
+        auto friend_ = c.next_friend(at);
+        if (!friend_ || !friend_->is_hidden())
+            continue;
+        auto f = friend_->as_function();
+        if (f && f->body() && !f->is_templated() &&
+            friends_defined.insert(f->index()))
+            namespace_function(*f);
+    }
+}
+
 /* [impl.clang]: in the order of the declarations, which numbers the closure
    types without a function ($_0); a variable defined after a function that
    names it has its object at that use (variable_symbol()) */
@@ -568,34 +620,21 @@ void Lowering::scope(Scope region)
 {
     for (Declaration d : context.in_unit_order(region)) {
         if (auto f = d.as_function()) {
-            /* (a specialization or a class template specialization's
-               member: emitted where used, or as its explicit declaration
-               says) */
-            bool instantiated = f->specialization() || f->instantiated_from() ||
-                                f->explicitly() != Explicitly::No;
-            if (instantiated || inlined_alone(*f))
-                continue;
-            if (!defined_where_used(*f)) {
-                number_closures(*f);
-                function(*f);
-                continue;
-            }
-            if (f->body() && is_kept(asked_of(*f)))
-                function_symbol(*f);
-            /* [abi:vague-vtable]: a key function declared inline after its
-               class: the virtual table is where it is defined, used or not */
-            if (f->body() && f->is_inline_out_of_class())
-                if (auto of = f->object_class();
-                    of && f->is_virtual() && key_function(*of) == f)
-                    define_tables(*of);
+            namespace_function(*f);
         } else if (auto v = d.as_variable()) {
+            /* (an inline one of another module unit's: where it is used) */
+            if (context.is_other_units(d))
+                continue;
             explicit_variables(v->definition_where());
             variable(*v);
             initialize_dynamically(*v);
         } else if (auto n = d.as_namespace()) {
             scope(n->members());
         } else if (auto c = d.as_class()) {
+            if (c->has_module_tables() && !context.is_other_units(d))
+                define_tables(*c);
             scope(c->members());
+            hidden_friends(*c);
         }
     }
 }
@@ -769,6 +808,8 @@ void Lowering::function(Function f, Optional<Symbol> as)
     auto body = f.body();
     if (!body)
         return;
+    if (context.body_waits(f))
+        VBUG("an imported function is used, its body not analysed");
     /* [expr.const]/13: an immediate function is only evaluated, never
        emitted */
     if (f.constexpr_kind() == ConstexprKind::Consteval)
@@ -3187,6 +3228,7 @@ Symbol Lowering::variant_symbol(Optional<Function> f, bool local,
        suppressed, and no unit need define it) */
     emitted =
         !f || (f->body() && !inlined_alone(*f) && !context.is_imported(*f) &&
+               (made_where_used(*f) || !context.is_other_units(*f)) &&
                (f->explicitly() != Explicitly::InstantiatedElsewhere ||
                 asked_of(*f).always_inline));
     if (!emitted)
@@ -5012,3 +5054,5 @@ void Lowering::refuse(Location at, const char *subclause, const char *what)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

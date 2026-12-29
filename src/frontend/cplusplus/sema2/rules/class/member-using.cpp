@@ -5,16 +5,20 @@
  * ([temp.inst]/3), and the base's constructors ([class.inhctor.init],
  * inheriting-constructors.cpp).
  */
-#include "../template/unexpanded-packs.h"
-#include "../../context/specializations.h"
-#include "../basic/qualified-lookup.h"
-#include "../basic/usual-deallocation.h"
-#include "../declaration/declarations.h"
-#include "../template/templates.h"
-#include "access.h"
-#include "conversion-functions.h"
-#include "member-lookup.h"
-#include "../declaration/using-declaration.h"
+module;
+
+#include <array>
+
+module cplusplus;
+
+import :internal;
+import :rules_template;
+import :context;
+import :rules_basic;
+import :rules_declaration;
+import :rules_class;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -524,3 +528,5 @@ Checked UsingRules::hide_equivalent_templates(Location at, Template t)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

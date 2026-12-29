@@ -4,11 +4,18 @@
  * flow graph: a block, a condition and an arm are judged each on its own, and
  * of all that is behind one such expression only the first is reported.
  */
+module;
+
 #include <algorithm>
+#include <stdint.h>
 #include <utility>
 
-#include "checker.h"
-#include "flow.h"
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -316,3 +323,5 @@ void check_reachable(Unit &unit, const FlowBody &body)
 }
 
 } // namespace rust
+
+} // extern "C++"

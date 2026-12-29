@@ -1,14 +1,25 @@
-/* vcc code generator, x86-64: the walker's operations as records (x64-internal.h) */
+/* vcc code generator, x86-64: the walker's operations as records (x64.cppm) */
+module;
+
 #include <bit>
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
 #include "common/literal.h"
-#include "x64-internal.h"
-#include "common/span.h"
-#include "port/reserve.h"
+
+module codegen;
+
+import :internal;
+import :x64;
+
+extern "C++" {
+
 namespace codegen
 {
 
-constexpr auto X64_RECORD_MAX = 1u << 22;
+static constexpr auto X64_RECORD_MAX = 1u << 22;
 #define X64_RECORD_BUFFER                                                      \
     ((size_t)X64_RECORD_MAX *                                                  \
      3) /* twoaddr.c adds at most two records per record; the buffers swap */
@@ -17,7 +28,7 @@ constexpr auto X64_RECORD_MAX = 1u << 22;
 static std::array<const uint8_t, 8> x64_order = {R10, R9,  R8,  Rdi,
                                                  Rsi, Rdx, Rcx, Rax};
 
-VPRIV X64LoweringContext *x64_context_get(CodegenContext *e)
+X64LoweringContext *x64_context_get(CodegenContext *e)
 {
     X64LoweringContext *context = e->x64_context;
 
@@ -48,7 +59,7 @@ void x64_context_free(CodegenContext *e)
     e->x64_context = nullptr;
 }
 
-VPRIV Record *x64_record_emit(CodegenContext *e, int op)
+Record *x64_record_emit(CodegenContext *e, int op)
 {
     X64LoweringContext *context = e->x64_context;
     Record *r = nullptr;
@@ -74,8 +85,8 @@ VPRIV Record *x64_record_emit(CodegenContext *e, int op)
     return r;
 }
 
-VPRIV Record *x64_record_emit_three_registers(CodegenContext *e, int op, int sz,
-                                              int r0, int r1, int r2)
+Record *x64_record_emit_three_registers(CodegenContext *e, int op, int sz,
+                                        int r0, int r1, int r2)
 {
     Record *i = x64_record_emit(e, op);
 
@@ -86,7 +97,7 @@ VPRIV Record *x64_record_emit_three_registers(CodegenContext *e, int op, int sz,
     return i;
 }
 
-VPRIV void x64_mov(CodegenContext *e, int rd, int rs)
+void x64_mov(CodegenContext *e, int rd, int rs)
 {
     if (rd != rs)
         x64_record_emit_three_registers(e, X64OpMov, 8, rd, rs,
@@ -95,8 +106,8 @@ VPRIV void x64_mov(CodegenContext *e, int rd, int rs)
 
 /* the base register of l's memory operand (ref: its symbol, RIP-relative); a
    symbol reached through the GOT (-fPIC/-fPIE, an undefined weak) is loaded into r11 */
-VPRIV int x64_memory_base_register(CodegenContext *e, const CodegenLvalue *l,
-                                   uint32_t *ref)
+int x64_memory_base_register(CodegenContext *e, const CodegenLvalue *l,
+                             uint32_t *ref)
 {
     *ref = 0;
     if (l->kind == CodegenLvalueFrame) {
@@ -119,8 +130,8 @@ VPRIV int x64_memory_base_register(CodegenContext *e, const CodegenLvalue *l,
     return Rip;
 }
 
-VPRIV void x64_record_emit_memory(CodegenContext *e, int op, int sz, int r,
-                                  const CodegenLvalue *l, bool sgn)
+void x64_record_emit_memory(CodegenContext *e, int op, int sz, int r,
+                            const CodegenLvalue *l, bool sgn)
 {
     /* x86 memory displacements are signed 32-bit, but C address offsets are
 	   pointer-width. Materialize a full address before the final memory op. */
@@ -178,7 +189,7 @@ VPRIV void x64_record_emit_memory(CodegenContext *e, int op, int sz, int r,
 
 /* ---------------- registers ---------------- */
 
-VPRIV int x64_treg(CodegenContext *e)
+int x64_treg(CodegenContext *e)
 {
     X64LoweringContext *context = e->x64_context;
 
@@ -204,7 +215,7 @@ VPRIV int x64_treg(CodegenContext *e)
                          "x86-64: expression too complex (out of registers)");
 }
 
-VPRIV bool x64_target_has_feature(CodegenContext *e, unsigned feature)
+bool x64_target_has_feature(CodegenContext *e, unsigned feature)
 {
     uint32_t fn = 0;
     if (e->walk_state->inline_call) {
@@ -216,17 +227,17 @@ VPRIV bool x64_target_has_feature(CodegenContext *e, unsigned feature)
                            feature);
 }
 
-VPRIV bool x64_target_has_no_simd(CodegenContext *e)
+bool x64_target_has_no_simd(CodegenContext *e)
 {
     return !x64_target_has_feature(e, X86_FEATURE_SSE2);
 }
 
-VPRIV bool x64_target_has_no_x87(CodegenContext *e)
+bool x64_target_has_no_x87(CodegenContext *e)
 {
     return !x64_target_has_feature(e, X86_FEATURE_X87);
 }
 
-VPRIV void x64_nofp(CodegenContext *e)
+void x64_nofp(CodegenContext *e)
 {
     if (x64_target_has_no_simd(e))
         codegen_fatal_report(e, e->current_location,
@@ -236,7 +247,7 @@ VPRIV void x64_nofp(CodegenContext *e)
 
 /* ---------------- memory ---------------- */
 
-VPRIV void x64_record_emit_move_immediate(CodegenContext *e, int r, int64_t v)
+void x64_record_emit_move_immediate(CodegenContext *e, int r, int64_t v)
 {
     x64_record_emit_three_registers(e, X64OpMovi, 8, r, X64RegisterNone,
                                     X64RegisterNone)
@@ -250,7 +261,7 @@ VPRIV void x64_record_emit_move_immediate(CodegenContext *e, int r, int64_t v)
 /* ---------------- control ---------------- */
 
 /* -g: a line-table row at the next record (arm64's codegen_debug_row_add, on x86's records) */
-VPRIV void x64_dbgrow(CodegenContext *e, uint32_t loc)
+void x64_dbgrow(CodegenContext *e, uint32_t loc)
 {
     uint32_t file = 0, line = 0, col = 0, nin = e->x64_context->record_count;
     uint32_t inline_call = codegen::debug_location_decode(e, &loc);
@@ -265,25 +276,25 @@ VPRIV void x64_dbgrow(CodegenContext *e, uint32_t loc)
                                         col, inline_call, 0));
 }
 
-VPRIV void x64_label(CodegenContext *e, uint32_t l)
+void x64_label(CodegenContext *e, uint32_t l)
 {
     e->is_reachable = true;
     x64_record_emit(e, X64OpLabel)->label = l;
     walk_array_elements_clear(e, UINT32_MAX);
     /* (other edges come in: element values unknown) */ /* (the walker skips label-free statements after a jump) */
 }
-VPRIV void x64_jump(CodegenContext *e, uint32_t l)
+void x64_jump(CodegenContext *e, uint32_t l)
 {
     x64_record_emit(e, X64OpJmp)->label = l;
 }
-VPRIV void x64_named(CodegenContext *e, uint32_t ref)
+void x64_named(CodegenContext *e, uint32_t ref)
 {
     x64_record_emit(e, X64OpNamed)->reference = ref;
 }
 
 /* ---------------- the function ---------------- */
 
-VPRIV void x64_begin(CodegenContext *e, uint32_t s)
+void x64_begin(CodegenContext *e, uint32_t s)
 {
     X64LoweringContext *context = x64_context_get(e);
 
@@ -291,7 +302,7 @@ VPRIV void x64_begin(CodegenContext *e, uint32_t s)
     context->msfn =
         cc::func_abi(e->compile_context, e->compile_context->syms[s].ty) ==
         cc::CcFnabiMs;
-    context->winframe = CODEGEN_IS_WIN64(e->compile_context) || context->msfn;
+    context->winframe = target_is_win64(e->compile_context) || context->msfn;
     context->csmask = 0;
     context->allocated_callee_saved = 0;
     context->wsave = 0;
@@ -314,7 +325,7 @@ VPRIV void x64_begin(CodegenContext *e, uint32_t s)
 /* the first bytes of a frame from rsp are for `saved`, the allocator's callee-saved registers: a push
    is a byte or two where a store is five.  In front of any other slot; one of them is in the
    eight bytes that align the frame. */
-VPRIV void x64_pushes_reserve(CodegenContext *e, uint64_t saved)
+void x64_pushes_reserve(CodegenContext *e, uint64_t saved)
 {
     X64LoweringContext *context = e->x64_context;
     constexpr uint64_t general = 0xffff;
@@ -389,7 +400,7 @@ static void x64_allocated_registers_save(CodegenContext *e)
         }
 }
 
-VPRIV void x64_finish(CodegenContext *e, uint32_t s, uint32_t result)
+void x64_finish(CodegenContext *e, uint32_t s, uint32_t result)
 {
     static const RecordLayout layout = {
         .stride = sizeof(Record),
@@ -433,7 +444,7 @@ VPRIV void x64_finish(CodegenContext *e, uint32_t s, uint32_t result)
     codegen_symbol_header_append(e, b, s, true, "\t.text\n", 16);
     x64_function_print(e, b, s);
     size_t text = codegen_item_open(e, CodegenItemText);
-    if (e->unit->options->pfe_n && !CODEGEN_IS_WIN64(e->compile_context)) {
+    if (e->unit->options->pfe_n && !target_is_win64(e->compile_context)) {
         /* the patchable entry's address (the M nops before it, else the entry itself) */
         common::vtext_string_append(
             b,
@@ -466,7 +477,7 @@ VPRIV void x64_finish(CodegenContext *e, uint32_t s, uint32_t result)
 
 /* ---------------- atomics (sequentially consistent: x86 orders the rest) ---------------- */
 
-VPRIV void x64_debugtrap(CodegenContext *e, uint32_t immediate)
+void x64_debugtrap(CodegenContext *e, uint32_t immediate)
 {
     static constexpr char text[] = "\tint3\n";
     Record *r = x64_record_emit(e, X64OpRaw);
@@ -477,3 +488,5 @@ VPRIV void x64_debugtrap(CodegenContext *e, uint32_t immediate)
     common::vtext_string_append(&e->raw, text);
 }
 } // namespace codegen
+
+} // extern "C++"

@@ -3,7 +3,11 @@
 #define VCC_PASS_ORDER_H
 
 #include "common/vector.h"
-#include "vir/pass.h"
+
+namespace vir
+{
+struct PassInfo;
+} // namespace vir
 
 namespace codegen
 {

@@ -2,11 +2,16 @@
  * using-directive.cpp: [namespace.udir] Using directive and
  * [namespace.alias] Namespace alias.
  */
-#include "declarations.h"
-#include "../../model/namespace.h"
-#include "../basic/qualified-lookup.h"
-#include "using-declaration.h"
-#include "../basic/available.h"
+module;
+
+module cplusplus;
+
+import :internal;
+import :rules_declaration;
+import :model;
+import :rules_basic;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -136,7 +141,8 @@ void DeclarationRules::unnamed_namespace_definition(
     Optional<Namespace> extended;
     for (auto cursor = here.first_directive(); cursor;) {
         Namespace nominated = context.next_directive(cursor);
-        if (nominated.is_unnamed() && nominated.scope() == here)
+        if (nominated.is_unnamed() && nominated.scope() == here &&
+            context.sees(nominated))
             extended = nominated;
     }
     if (extended && inline_ && !extended->is_inline()) {
@@ -156,3 +162,5 @@ void DeclarationRules::unnamed_namespace_definition(
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

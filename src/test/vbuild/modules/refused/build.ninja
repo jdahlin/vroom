@@ -1,0 +1,7 @@
+rule copy
+  command = cp $in $out
+  description = COPY $out
+build one: copy source || graph
+  dyndep = graph
+build two: copy source || graph
+  dyndep = graph

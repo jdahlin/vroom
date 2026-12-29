@@ -14,9 +14,19 @@
  * C++'s lowered AST has no source locations: the lowering notes them
  * (ast-builder.h), a site without one is silent, and the report is C++'s.
  */
+module;
+
 #include <array>
-#include "codegen-internal.h"
-#include "frontend/c/ast-builder.h"
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -60,7 +70,7 @@ static void codegen_psabi_report_built(CodegenPsabi *psabi, uint32_t loc,
                                        const char *feature)
 {
     cc::Unit *c = psabi->c;
-    const cc::Ctype *vector = T(c, t);
+    const cc::Ctype *vector = ast_type(c, t);
     std::array<char, 238> text;
 
     snprintf(text.data(), sizeof text,
@@ -113,7 +123,7 @@ static void codegen_psabi_definition(CodegenPsabi *psabi, uint32_t s)
 
     if (y->sc == cc::AstStorageStatic)
         return;
-    cc::AstQualifiedType result = T(c, y->ty)->base;
+    cc::AstQualifiedType result = ast_type(c, y->ty)->base;
     int feature = codegen_psabi_feature(c, result);
 
     if (feature && !x86_feature_has(have, static_cast<unsigned>(feature)))
@@ -142,13 +152,13 @@ static void codegen_psabi_definition(CodegenPsabi *psabi, uint32_t s)
 static void codegen_psabi_call(CodegenPsabi *psabi, uint32_t n)
 {
     cc::Unit *c = psabi->c;
-    const cc::Node *x = N(n);
+    const cc::Node *x = ast_node(c, n);
     uint32_t reference = 0,
              callee = codegen_call_direct_callee(c, x->a, &reference);
-    const cc::Node *name = N(x->a);
+    const cc::Node *name = ast_node(c, x->a);
 
     while (name->op == cc::AstNodeCast)
-        name = N(name->a);
+        name = ast_node(c, name->a);
     uint32_t loc =
         codegen_psabi_location(c, cc::AstBuilderPsabiCall, n, name->loc);
 
@@ -170,7 +180,7 @@ static void codegen_psabi_call(CodegenPsabi *psabi, uint32_t n)
         const char *what = "return";
 
         if (i < x->c) {
-            t = N(c->lists[x->b + i])->ty;
+            t = ast_node(c, c->lists[x->b + i])->ty;
             what = "argument";
         }
         int feature = codegen_psabi_feature(c, t);
@@ -274,7 +284,7 @@ static void codegen_psabi_walk(CodegenPsabi *psabi, uint32_t n)
 
     if (!n)
         return;
-    const cc::Node *x = N(n);
+    const cc::Node *x = ast_node(c, n);
 
     switch (x->op) {
     case cc::AstNodeVariable:
@@ -377,10 +387,10 @@ static bool codegen_psabi_has_wide_vector(cc::Unit *c)
 }
 
 /* the number of warnings that -Werror made errors */
-VPRIV int codegen_psabi_warn(cc::Unit *c)
+int codegen_psabi_warn(cc::Unit *c)
 {
     /* a TU without a vector over 16 bytes has nothing to warn about */
-    if (!CODEGEN_IS_X64(c) || CODEGEN_IS_WINDOWS(c) ||
+    if (!target_is_x64(c) || target_is_windows(c) ||
         !codegen_psabi_has_wide_vector(c))
         return 0;
     CodegenPsabi psabi = {.c = c,
@@ -417,3 +427,5 @@ VPRIV int codegen_psabi_warn(cc::Unit *c)
     return psabi.errors;
 }
 } // namespace codegen
+
+} // extern "C++"

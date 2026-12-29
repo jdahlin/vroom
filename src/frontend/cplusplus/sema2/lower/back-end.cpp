@@ -3,22 +3,22 @@
  * generator's unit today (frontend/c/ast-builder.h).  No C AST node is made:
  * a function's body is VIR, a variable's value bytes.
  */
-#include "common/softfloat.h"
-#include "back-end.h"
+module;
 
 #include <algorithm>
-
 #include <array>
 #include <bit>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include <string_view>
 
-#include "common/bytes.h"
+module cplusplus;
 
-#include "codegen/emit.h"
-#include "frontend/c/ast-builder.h"
-#include "frontend/c/cc.h"
-#include "frontend/cplusplus/print.h"
-#include "frontend/lex/lex.h"
-#include "obj/obj.h"
+import :internal;
+import :lower;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -964,11 +964,13 @@ Symbol BackEnd::declared_bytes(const char *name, size_t length, uint64_t size,
     return Symbol(s);
 }
 
-Symbol BackEnd::start_function(const char *name, size_t length)
+Symbol BackEnd::start_function(const char *name, size_t length, bool internal)
 {
-    Symbol made = defined_function(name, length, true);
+    Symbol made = defined_function(name, length, internal);
     cc::ast_builder_symbol_constructor(&unit, made.reference());
     return made;
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

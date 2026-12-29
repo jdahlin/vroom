@@ -12,7 +12,7 @@
  * flow or operands must say so (vir_cfg_build's and vir_dominators_build's callers rely on it).  vir_canon is the form
  * every pass receives (the verifier rejects a builder-form function whose constants are not yet
  * in the constant region).
- * Running past a limit (VIR_MAX_INS, the
+ * Running past a limit (vir::MAX_INS, the
  * constant or extra tables) sets the thread's fail flag and the builder call returns 0; the caller
  * checks vir_is_failed() before using the function.
  */
@@ -46,38 +46,39 @@ vir::Context *context_get()
         common::out_of_memory();
     for (int i = 0; i < 2; i++) {
         c->insns[i] = static_cast<vir::Insn *>(port::vreserve(
-            static_cast<size_t>(VIR_MAX_INS) * sizeof(vir::Insn), "vir: ins"));
+            static_cast<size_t>(vir::MAX_INS) * sizeof(vir::Insn), "vir: ins"));
         c->blocks[i] = static_cast<vir::Block *>(port::vreserve(
-            static_cast<size_t>(VIR_MAX_BLK) * sizeof(vir::Block), "vir: blk"));
+            static_cast<size_t>(vir::MAX_BLK) * sizeof(vir::Block),
+            "vir: blk"));
         c->locations[i] = static_cast<vir::Location *>(port::vreserve(
-            static_cast<size_t>(VIR_MAX_LOC) * sizeof(vir::Location),
+            static_cast<size_t>(vir::MAX_LOC) * sizeof(vir::Location),
             "vir: loc"));
         c->debug_values[static_cast<size_t>(i)] =
             static_cast<vir::DebugValue *>(
-                port::vreserve(static_cast<size_t>(VIR_MAX_DEBUG_VALUE) *
+                port::vreserve(static_cast<size_t>(vir::MAX_DEBUG_VALUE) *
                                    sizeof(vir::DebugValue),
                                "vir: debug values"));
     }
     c->debug_anchor = static_cast<uint32_t *>(port::vreserve(
-        static_cast<size_t>(VIR_MAX_INS) * 4, "vir: debug anchors"));
+        static_cast<size_t>(vir::MAX_INS) * 4, "vir: debug anchors"));
     c->debug_joined = static_cast<uint32_t *>(port::vreserve(
-        static_cast<size_t>(VIR_MAX_INS) * 4, "vir: debug joins"));
+        static_cast<size_t>(vir::MAX_INS) * 4, "vir: debug joins"));
     c->debug_restart = static_cast<uint32_t *>(port::vreserve(
-        static_cast<size_t>(VIR_MAX_DEBUG_VALUE) * 12, "vir: debug restarts"));
+        static_cast<size_t>(vir::MAX_DEBUG_VALUE) * 12, "vir: debug restarts"));
     c->slots = static_cast<vir::Slot *>(port::vreserve(
-        static_cast<size_t>(VIR_MAX_SLOT) * sizeof(vir::Slot), "vir: slot"));
+        static_cast<size_t>(vir::MAX_SLOT) * sizeof(vir::Slot), "vir: slot"));
     c->extra_words = static_cast<uint32_t *>(
-        port::vreserve(static_cast<size_t>(VIR_MAX_EXTRA) * 4, "vir: extra"));
+        port::vreserve(static_cast<size_t>(vir::MAX_EXTRA) * 4, "vir: extra"));
     c->scratch = static_cast<uint32_t *>(
-        port::vreserve(static_cast<size_t>(VIR_MAX_INS) * 4, "vir: tmp"));
+        port::vreserve(static_cast<size_t>(vir::MAX_INS) * 4, "vir: tmp"));
     /* a word per value, after a word per block (join-blocks' block and value maps) */
     c->auxiliary = static_cast<uint32_t *>(port::vreserve(
-        (static_cast<size_t>(VIR_MAX_INS) + VIR_MAX_BLK) * 4, "vir: aux"));
+        (static_cast<size_t>(vir::MAX_INS) + vir::MAX_BLK) * 4, "vir: aux"));
     for (auto &b : c->bs)
         b = static_cast<uint32_t *>(port::vreserve(
-            static_cast<size_t>(VIR_MAX_BLK) * 4, "vir: block scratch"));
+            static_cast<size_t>(vir::MAX_BLK) * 4, "vir: block scratch"));
     c->sc = static_cast<uint32_t *>(port::vreserve(
-        static_cast<size_t>(VIR_MAX_EXTRA) * 4, "vir: successors"));
+        static_cast<size_t>(vir::MAX_EXTRA) * 4, "vir: successors"));
     vir::context_thread = c;
     return c;
 }
@@ -116,9 +117,9 @@ static inline bool constant_matches(const vir::Insn *x, vir::Op op,
 }
 
 /* the constant's value, or 0 when f has none */
-VPRIV uint32_t constant_find(const vir::Context *x, const vir::Function *f,
-                             vir::Op op, vir::Type ty, uint32_t a, uint32_t b,
-                             uint32_t c)
+uint32_t constant_find(const vir::Context *x, const vir::Function *f,
+                       vir::Op op, vir::Type ty, uint32_t a, uint32_t b,
+                       uint32_t c)
 {
     uint32_t v =
         x->constants.find(vir::constant_hash(op, ty, a, b, c), [&](uint32_t i) {
@@ -130,13 +131,13 @@ VPRIV uint32_t constant_find(const vir::Context *x, const vir::Function *f,
 }
 
 /* the value `v` from now on that of the constant k (constant_find found none) */
-VPRIV void constant_enter(vir::Context *x, const vir::Insn &k, uint32_t v)
+void constant_enter(vir::Context *x, const vir::Insn &k, uint32_t v)
 {
     x->constants.insert(vir::constant_hash(k.op, k.type, k.a, k.b, k.c), v);
 }
 
 /* the table of the constants [1, nconst) of f (after canon, a load, or the verifier) */
-VPRIV void constant_table_rebuild(vir::Function *f)
+void constant_table_rebuild(vir::Function *f)
 {
     vir::Context *x = vir::context_get();
 
@@ -146,7 +147,7 @@ VPRIV void constant_table_rebuild(vir::Function *f)
 
         if (vir::opcode_is_constant(c->op) &&
             !vir::constant_find(x, f, c->op, c->type, c->a, c->b, c->c) &&
-            x->constants.size() < VIR_MAX_CONST)
+            x->constants.size() < vir::MAX_CONST)
             vir::constant_enter(x, *c, j);
     }
 }
@@ -197,7 +198,7 @@ static uint32_t insn_push(vir::Function *f, vir::Op op, vir::Type ty,
     vir::Context *x = vir::context_get();
     vir::Insn *p = nullptr;
 
-    if (f->insn_count >= VIR_MAX_INS) {
+    if (f->insn_count >= vir::MAX_INS) {
         x->fail = true;
         return 0;
     }
@@ -229,7 +230,7 @@ uint32_t constant_add(vir::Function *f, vir::Op op, vir::Type ty, uint32_t a,
 
     if (v)
         return v;
-    if (x->constants.size() >= VIR_MAX_CONST) {
+    if (x->constants.size() >= vir::MAX_CONST) {
         x->fail = true;
         return 0;
     }
@@ -245,15 +246,15 @@ uint32_t block_add(vir::Function *f, uint16_t fl)
     vir::Context *x = vir::context_get();
     vir::Block *b = nullptr;
 
-    if (f->block_count >= VIR_MAX_BLK) {
+    if (f->block_count >= vir::MAX_BLK) {
         x->fail = true;
-        return VIR_BLOCK_NONE;
+        return vir::BLOCK_NONE;
     }
     b = &f->blocks[f->block_count];
     memset(b, 0, sizeof(*b));
     b->first = f->insn_count;
     b->flags = fl;
-    b->immediate_dominator = VIR_BLOCK_NONE;
+    b->immediate_dominator = vir::BLOCK_NONE;
     vir::analyses_invalidate(f);
     return f->block_count++;
 }
@@ -297,7 +298,8 @@ uint32_t insn_add(vir::Function *f, vir::Op op, vir::Type ty, uint32_t fl,
     k = &f->blocks[f->block_count - 1];
     if (op == vir::Op::Bparam && k->parameter_count == k->insn_count) {
         if (k->parameter_count >=
-            VIR_MAX_BPARAM) { /* (the count would wrap: a br's list has its length) */
+            vir::
+                MAX_BPARAM) { /* (the count would wrap: a br's list has its length) */
             vir::context_get()->fail = true;
             return 0;
         }
@@ -327,9 +329,9 @@ uint32_t slot_add(vir::Function *f, uint64_t size, uint32_t align, uint32_t fl,
 {
     vir::Slot *s = nullptr;
 
-    if (f->slot_count >= VIR_MAX_SLOT) {
+    if (f->slot_count >= vir::MAX_SLOT) {
         vir::context_get()->fail = true;
-        return VIR_BLOCK_NONE;
+        return vir::BLOCK_NONE;
     }
     s = &f->slot[f->slot_count];
     s->size = size;
@@ -343,7 +345,7 @@ uint32_t extra_add(vir::Function *f, const uint32_t *w, uint32_t n)
 {
     uint32_t off = f->extra_count;
 
-    if (n > VIR_MAX_EXTRA - off) {
+    if (n > vir::MAX_EXTRA - off) {
         vir::context_get()->fail = true;
         return 0;
     }
@@ -358,7 +360,7 @@ void location_add(vir::Function *f, uint32_t loc)
     if (f->location_count &&
         f->locations[f->location_count - 1].source_location == loc)
         return;
-    if (f->location_count >= VIR_MAX_LOC) {
+    if (f->location_count >= vir::MAX_LOC) {
         vir::context_get()->fail = true;
         return;
     }
@@ -372,7 +374,7 @@ vir::DebugValue *debug_value_push(vir::Function *f,
 {
     if (f->debug_values_dropped)
         return nullptr;
-    if (f->debug_value_count >= VIR_MAX_DEBUG_VALUE) {
+    if (f->debug_value_count >= vir::MAX_DEBUG_VALUE) {
         /* (the records stay, without values: an edit counts on their places) */
         for (auto &d : common::vspan(f->debug_values, f->debug_value_count)) {
             d.value = 0;
@@ -519,7 +521,7 @@ vir::OperandIterator operand_iterator_lists(vir::Function *f, vir::Insn *in,
 /* ---------------- control-flow graph ---------------- */
 
 /* index of the last real instruction of block b: what is in its range that is not a constant created inside it */
-VPRIV uint32_t block_terminator(const vir::Function *f, uint32_t b)
+uint32_t block_terminator(const vir::Function *f, uint32_t b)
 {
     const vir::Block *k = &f->blocks[b];
 
@@ -530,7 +532,7 @@ VPRIV uint32_t block_terminator(const vir::Function *f, uint32_t b)
 }
 
 /* successor lists of every block (CSR: succ[off[b] .. off[b+1])); false if a target is out of range or a range is */
-VPRIV bool successors_build(vir::Function *f, uint32_t *off, uint32_t *succ)
+bool successors_build(vir::Function *f, uint32_t *off, uint32_t *succ)
 {
     uint32_t e = 0;
 
@@ -546,7 +548,7 @@ VPRIV bool successors_build(vir::Function *f, uint32_t *off, uint32_t *succ)
         const vir::Insn &branch = f->insns[t];
         if (branch.op == vir::Op::Br || branch.op == vir::Op::Brif) {
             /* (nearly every block; the iterator is for the lists of the others) */
-            if (e + 2 > VIR_MAX_EXTRA)
+            if (e + 2 > vir::MAX_EXTRA)
                 return false;
             succ[e++] = branch.a;
             if (branch.op == vir::Op::Brif) {
@@ -563,7 +565,7 @@ VPRIV bool successors_build(vir::Function *f, uint32_t *off, uint32_t *succ)
 
             vir::OperandIterator it = vir::operand_iterator(f, &x, true);
             while ((p = vir::operand_iterator_next(&it))) {
-                if (*p >= f->block_count || e >= VIR_MAX_EXTRA)
+                if (*p >= f->block_count || e >= vir::MAX_EXTRA)
                     return false;
                 succ[e++] = *p;
             }
@@ -587,7 +589,7 @@ bool cfg_build(vir::Function *f)
     if (!vir::successors_build(f, off, succ))
         return false;
     ne = off[n];
-    if (ne > VIR_MAX_EXTRA - f->extra_count)
+    if (ne > vir::MAX_EXTRA - f->extra_count)
         return false;
     memset(cnt, 0, static_cast<size_t>(n) * 4);
     for (auto entry : common::vspan(succ, ne))
@@ -624,7 +626,7 @@ static uint32_t blocks_reverse_postorder(const vir::Function *f,
     if (!n)
         return 0;
     for (uint32_t b = 0; b < n; b++)
-        pos[b] = VIR_BLOCK_NONE;
+        pos[b] = vir::BLOCK_NONE;
     /* pos[] doubles as the visited mark (1 on the stack) while the DFS runs */
     stk[sp++] = 0;
     pos[0] = off[1] - off[0]; /* successors left to visit */
@@ -634,7 +636,7 @@ static uint32_t blocks_reverse_postorder(const vir::Function *f,
         if (pos[b]) {
             uint32_t s = succ[off[b] + --pos[b]];
 
-            if (pos[s] == VIR_BLOCK_NONE) {
+            if (pos[s] == vir::BLOCK_NONE) {
                 pos[s] = off[s + 1] - off[s];
                 stk[sp++] = s;
             }
@@ -651,7 +653,7 @@ static uint32_t blocks_reverse_postorder(const vir::Function *f,
         rpo[np - 1 - i] = t;
     }
     for (uint32_t b = 0; b < n; b++)
-        pos[b] = VIR_BLOCK_NONE;
+        pos[b] = vir::BLOCK_NONE;
     for (uint32_t i = 0; i < np; i++)
         pos[rpo[i]] = i;
     return np;
@@ -660,7 +662,7 @@ static uint32_t blocks_reverse_postorder(const vir::Function *f,
 /* Semi-NCA (Georgiadis; Lengauer and Tarjan's semidominators, then each immediate dominator as
  * the nearest common ancestor on the DFS tree): near linear, where Cooper, Harvey and Kennedy's
  * iteration took quadratic time on a long switch (each case's fall-through chain walked again).
- * id[b] is b's immediate dominator (id[0] = 0), VIR_BLOCK_NONE for an unreachable block.  w
+ * id[b] is b's immediate dominator (id[0] = 0), vir::BLOCK_NONE for an unreachable block.  w
  * holds six per block scratch arrays; the vertices are numbered in DFS preorder. */
 static void dominators_semi_nca(const vir::Function *f, const uint32_t *off,
                                 const uint32_t *succ, uint32_t *id,
@@ -672,7 +674,7 @@ static void dominators_semi_nca(const vir::Function *f, const uint32_t *off,
     uint32_t *it = id, *stk = semi; /* the DFS's own scratch, reused after it */
 
     for (uint32_t b = 0; b < n; b++)
-        dfn[b] = VIR_BLOCK_NONE;
+        dfn[b] = vir::BLOCK_NONE;
     dfn[0] = 0;
     vert[0] = 0;
     par[0] = 0;
@@ -684,7 +686,7 @@ static void dominators_semi_nca(const vir::Function *f, const uint32_t *off,
         if (it[b] < off[b + 1]) {
             uint32_t s = succ[it[b]++];
 
-            if (dfn[s] == VIR_BLOCK_NONE) {
+            if (dfn[s] == vir::BLOCK_NONE) {
                 dfn[s] = cnt;
                 vert[cnt] = s;
                 par[cnt] = dfn[b];
@@ -698,7 +700,7 @@ static void dominators_semi_nca(const vir::Function *f, const uint32_t *off,
     for (uint32_t v = 0; v < cnt; v++) {
         semi[v] = v;
         lab[v] = v;
-        anc[v] = VIR_BLOCK_NONE;
+        anc[v] = vir::BLOCK_NONE;
     }
     for (uint32_t v = cnt; v-- > 1;) {
         const vir::Block *k = &f->blocks[vert[v]];
@@ -706,13 +708,13 @@ static void dominators_semi_nca(const vir::Function *f, const uint32_t *off,
         for (uint32_t j = 0; j < k->predecessor_count; j++) {
             uint32_t u = dfn[f->extra[k->predecessor_first + j]];
 
-            if (u == VIR_BLOCK_NONE)
+            if (u == vir::BLOCK_NONE)
                 continue;
             if (anc[u] !=
-                VIR_BLOCK_NONE) { /* eval: compress u's path, iteratively */
+                vir::BLOCK_NONE) { /* eval: compress u's path, iteratively */
                 uint32_t top = 0, y = u;
 
-                while (anc[anc[y]] != VIR_BLOCK_NONE) {
+                while (anc[anc[y]] != vir::BLOCK_NONE) {
                     id[top++] = y; /* id is free until the last loop */
                     y = anc[y];
                 }
@@ -739,7 +741,7 @@ static void dominators_semi_nca(const vir::Function *f, const uint32_t *off,
         lab[v] = y;
     }
     for (uint32_t b = 0; b < n; b++)
-        id[b] = VIR_BLOCK_NONE;
+        id[b] = vir::BLOCK_NONE;
     for (uint32_t v = 0; v < cnt; v++)
         id[vert[v]] = vert[lab[v]];
 }
@@ -769,8 +771,8 @@ bool dominators_build(vir::Function *f)
     for (uint32_t i = np; i-- > 1;)
         sz[id[rpo[i]]] += sz[rpo[i]];
     for (auto &block : common::vspan(f->blocks, n)) {
-        block.immediate_dominator = VIR_BLOCK_NONE;
-        block.preorder = block.preorder_last = VIR_BLOCK_NONE;
+        block.immediate_dominator = vir::BLOCK_NONE;
+        block.preorder = block.preorder_last = vir::BLOCK_NONE;
     }
     f->blocks[0].immediate_dominator = 0;
     f->blocks[0].preorder = 0;
@@ -814,7 +816,7 @@ void uses_count(const vir::Function *f, uint8_t *cnt)
 /* The analyses of `which` marked valid in f are computed again and compared.  Debug runs only: it
  * copies what it compares (malloc), puts f back as it found it, and returns the name of the first
  * stale analysis or NULL. */
-VPRIV const char *analyses_stale(vir::Function *f, uint32_t which)
+const char *analyses_stale(vir::Function *f, uint32_t which)
 {
     vir::Context *x = vir::context_get();
     uint32_t was = f->valid, checked = was & which, nextra = f->extra_count,
@@ -899,7 +901,7 @@ bool canon(vir::Function *f, bool reverse_postorder)
    replaced is given (vir::Editor::finish's map, every chain followed to its end), so that
    the renaming and the renumbering are one sweep */
 /* the first debug value at or after instruction q (they are sorted by before) */
-VPRIV uint32_t debug_value_first(const vir::Function *f, uint32_t q)
+uint32_t debug_value_first(const vir::Function *f, uint32_t q)
 {
     uint32_t lo = 0, hi = f->debug_value_count;
 
@@ -937,7 +939,7 @@ static void debug_value_renumber(const vir::Function *f, vir::DebugValue d,
         d.constant = vir::Insn{}; /* (its block id is not renumbered: none) */
     }
     d.before = k;
-    if (*count < VIR_MAX_DEBUG_VALUE)
+    if (*count < vir::MAX_DEBUG_VALUE)
         out[(*count)++] = d;
 }
 
@@ -1004,11 +1006,11 @@ static bool canon_sweep(vir::Function *f, const uint32_t *replaced,
     }
     np = 0;
     for (uint32_t b = 0; b < n; b++)
-        np += f->blocks[b].immediate_dominator != VIR_BLOCK_NONE;
+        np += f->blocks[b].immediate_dominator != vir::BLOCK_NONE;
     /* keep the array order when every block comes after its immediate dominator */
     keep = !reverse_postorder;
     for (uint32_t b = 1; b < n; b++)
-        if (f->blocks[b].immediate_dominator != VIR_BLOCK_NONE &&
+        if (f->blocks[b].immediate_dominator != vir::BLOCK_NONE &&
             f->blocks[b].immediate_dominator > b)
             keep = false;
     order =
@@ -1016,12 +1018,12 @@ static bool canon_sweep(vir::Function *f, const uint32_t *replaced,
             [3]; /* [0, np): the new order of blocks (the dominators' nx is dead) */
     nb =
         x->bs
-            [0]; /* old block id -> new, VIR_BLOCK_NONE if dropped (off[] is dead now) */
+            [0]; /* old block id -> new, vir::BLOCK_NONE if dropped (off[] is dead now) */
     for (uint32_t b = 0; b < n; b++)
-        nb[b] = VIR_BLOCK_NONE;
+        nb[b] = vir::BLOCK_NONE;
     if (keep) {
         for (uint32_t b = 0; b < n; b++)
-            if (f->blocks[b].immediate_dominator != VIR_BLOCK_NONE)
+            if (f->blocks[b].immediate_dominator != vir::BLOCK_NONE)
                 order[nord++] = b;
     } else {
         for (auto entry : common::vspan(rpo, np))
@@ -1050,13 +1052,13 @@ static bool canon_sweep(vir::Function *f, const uint32_t *replaced,
             uint32_t h = 0;
 
             if (cc.op == vir::Op::Labeladdr) {
-                if (cc.a >= n || nb[cc.a] == VIR_BLOCK_NONE)
+                if (cc.a >= n || nb[cc.a] == vir::BLOCK_NONE)
                     return false;
                 cc.a = nb[cc.a];
             }
             h = vir::constant_find(x, &g, cc.op, cc.type, cc.a, cc.b, cc.c);
             if (!h) {
-                if (nc >= VIR_MAX_CONST)
+                if (nc >= vir::MAX_CONST)
                     return false;
                 h = nc++;
                 dst[h] = cc;
@@ -1118,7 +1120,7 @@ static bool canon_sweep(vir::Function *f, const uint32_t *replaced,
             /* the run that holds the block's first instruction: where the block in front of it ended, most often;
                then followed forward, as a block's instructions are in order.  location_at: where the next
                begins, or the block's own does */
-            uint32_t location_at = VIR_BLOCK_NONE;
+            uint32_t location_at = vir::BLOCK_NONE;
 
             if (location_count) {
                 if ((run && locations[run - 1].first > kb->first) ||
@@ -1152,7 +1154,7 @@ static bool canon_sweep(vir::Function *f, const uint32_t *replaced,
                     for (; dv < dv_end && f->debug_values[dv].before <= q; dv++)
                         vir::debug_value_renumber(f, f->debug_values[dv], k,
                                                   replaced, tmp, nd, &ndv);
-                if (k >= VIR_MAX_INS)
+                if (k >= vir::MAX_INS)
                     return false;
                 /* renumbered in place in its new slot (no field is both a value and a block) */
                 vir::Insn &z = dst[k];
@@ -1170,14 +1172,14 @@ static bool canon_sweep(vir::Function *f, const uint32_t *replaced,
                                          });
                 if (blocks)
                     while (uint32_t *p = vir::operand_iterator_next(&*blocks))
-                        *p = *p < n && nb[*p] != VIR_BLOCK_NONE ? nb[*p] : 0;
+                        *p = *p < n && nb[*p] != vir::BLOCK_NONE ? nb[*p] : 0;
                 if (z.op == vir::Op::Bparam && o->parameter_count == k - first)
                     o->parameter_count++;
                 tmp[q] = k;
                 if (q >= location_at) {
                     while (run < location_count && locations[run].first <= q)
                         run++;
-                    location_at = VIR_BLOCK_NONE;
+                    location_at = vir::BLOCK_NONE;
                     if (run < location_count)
                         location_at = locations[run].first;
                     uint32_t l = 0xffffffffu;
@@ -1187,7 +1189,7 @@ static bool canon_sweep(vir::Function *f, const uint32_t *replaced,
 
                     if (l != 0xffffffffu &&
                         (!nnl || nl[nnl - 1].source_location != l) &&
-                        nnl < VIR_MAX_LOC) {
+                        nnl < vir::MAX_LOC) {
                         nl[nnl].first = k;
                         nl[nnl].source_location = l;
                         nnl++;
@@ -1240,7 +1242,7 @@ void unit_init(vir::Unit *u)
     memset(static_cast<void *>(u), 0, sizeof(*u));
 }
 
-VPRIV const char *unit_string_copy(vir::Unit *u, const char *s, size_t n)
+const char *unit_string_copy(vir::Unit *u, const char *s, size_t n)
 {
     char *p = static_cast<char *>(u->memory.allocate(n + 1));
 

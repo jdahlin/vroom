@@ -16,14 +16,23 @@
  *   https://refspecs.linuxfoundation.org/LSB_5.0.0/LSB-Core-generic/LSB-Core-generic/ehframechpt.html
  * DWARF register numbers: x86-64 psABI https://gitlab.com/x86-psABIs/x86-64-ABI ; arm64
  *   https://github.com/ARM-software/abi-aa/blob/main/aadwarf64/aadwarf64.rst */
-#include "port/strings.h"
+module;
+
 #include <algorithm>
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
 #include <string_view>
 #include "common/literal.h"
-#include "as-internal.h"
-#include "common/dwarf.h"
-#include "common/span.h"
+#include "common/fail.h"
+
+module as;
+
+import :internal;
+
+extern "C++" {
 
 namespace as
 {
@@ -202,8 +211,7 @@ static uint32_t pointer_relocation(bool x86, uint32_t size, bool relative)
 }
 
 /* the .cfi_ directives: https://sourceware.org/binutils/docs/as/CFI-directives.html */
-VPRIV int directive_cfi(as::Context *a, as::Text w, const char *p,
-                        const char *e)
+int directive_cfi(as::Context *a, as::Text w, const char *p, const char *e)
 {
 #define AS_CFI_DIRECTIVE_IS(lit)                                               \
     (w.length == sizeof(lit) - 1 && !memcmp(w.text, lit, w.length))
@@ -391,7 +399,7 @@ VPRIV int directive_cfi(as::Context *a, as::Text w, const char *p,
  * it is new; entries padded to 4 with DW_CFA_nop
    DWARF5 6.4.1 (CIE and FDE), 6.4.2 (instructions: 6.4.2.1 row creation, 6.4.2.2 CFA,
    6.4.2.3 register rules, 6.4.2.4 row state) */
-VPRIV void eh_frame_emit(as::Context *a)
+void eh_frame_emit(as::Context *a)
 {
     obj::ElfObj *o = a->object;
     if (a->in_frame_description) {
@@ -921,3 +929,5 @@ VPRIV void eh_frame_emit(as::Context *a)
 }
 
 } // namespace as
+
+} // extern "C++"

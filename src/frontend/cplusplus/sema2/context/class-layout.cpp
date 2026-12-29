@@ -2,10 +2,18 @@
  * class-layout.cpp: a class's layout by the Itanium C++ ABI
  * (class-layout.h).
  */
-#include "common/bytes.h"
-#include "class-layout.h"
+module;
 
+#include <utility>
 #include <algorithm>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -768,3 +776,5 @@ Optional<uint64_t> Variable::object_alignment(const Context &context) const
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

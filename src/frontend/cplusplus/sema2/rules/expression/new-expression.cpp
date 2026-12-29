@@ -6,22 +6,27 @@
  * (/24-/28).  In a template the parts of a new-expression that depends on
  * its parameters are kept, and analysed by new_values at instantiation.
  */
-#include "../../context/expression-nodes.h"
-#include "../../syntax/new-expression.h"
-#include "../basic/allocation-functions.h"
-#include "../class/access.h"
-#include "../class/special-members.h"
-#include "../conversion/standard-conversions.h"
-#include "../declaration/declarations.h"
-#include "../initialization/initialization.h"
-#include "../overload/overload-resolution.h"
-#include "../template/class-deduction.h"
-#include "../template/templates.h"
-#include "../../context/exception-specification.h"
-#include "expressions.h"
-#include "lambda-escape.h"
-#include "../declaration/placeholder-deduction.h"
-#include "../declaration/variables.h"
+module;
+
+#include <ranges>
+#include <array>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :syntax;
+import :rules_basic;
+import :rules_class;
+import :rules_conversion;
+import :rules_declaration;
+import :rules_initialization;
+import :rules_overload;
+import :rules_template;
+import :rules_expression;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -1065,3 +1070,5 @@ ExpressionRules::placement_deallocation(const NewParts &parts,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -4,7 +4,7 @@
  * A translation unit as code generation is given it, by the C front end or by one that
  * builds its AST through frontend/c/ast-builder.h: the AST, what goes with it, and the
  * questions the C front end answers about its nodes.  The parser's own state is
- * frontend/c/context.h, which only the C front end includes.
+ * frontend/c/internal.cppm, which only the C front end includes.
  */
 #include <setjmp.h>
 #include "frontend/ast.h"
@@ -90,8 +90,8 @@ struct Value {
         sublabel; /* CC_VALUE_ADDRESS: minus &&sublabel (GNU label difference: a constant once laid out) */
 };
 
-#define AST_TYPE_OF(c, t) (&(c)->types.ty[AST_QUALIFIED_TYPE_INDEX(t)])
-#define AST_TYPE_KIND_OF(c, t) ((c)->types.ty[AST_QUALIFIED_TYPE_INDEX(t)].kind)
+#define AST_TYPE_OF(c, t) (&(c)->types.ty[cc::ast_type_index(t)])
+#define AST_TYPE_KIND_OF(c, t) ((c)->types.ty[cc::ast_type_index(t)].kind)
 #define AST_NODE_OF(c, i) (&(c)->nodes[i])
 
 bool eval(cc::Unit *unit, uint32_t n, cc::Value *v);
@@ -125,7 +125,7 @@ const char *builtin_library_signature(const char *name, int *clang_enc);
 uint32_t symbol_global_find(cc::Unit *unit, const char *s);
 
 /* A declaration's target state overrides the translation-unit default. */
-static inline X86Features x86_features_get(const cc::Unit *c, uint32_t fn)
+inline X86Features x86_features_get(const cc::Unit *c, uint32_t fn)
 {
     if (fn && c->syms[fn].attrs && c->attr[c->syms[fn].attrs].x86_target)
         return c->attr[c->syms[fn].attrs].x86_features;
@@ -141,13 +141,13 @@ static inline X86Features x86_features_get(const cc::Unit *c, uint32_t fn)
  * CC_FNABI_MS (Microsoft x64) or CC_FNABI_SYSV: the target's own unless ms_abi/sysv_abi said
  * otherwise (PLAN-win64.md WIN2).  Other targets: CC_FNABI_DEFAULT.
  */
-static inline int func_abi(const cc::Unit *c, cc::AstQualifiedType t)
+inline int func_abi(const cc::Unit *c, cc::AstQualifiedType t)
 {
-    const cc::Ctype *f = &c->types.ty[AST_QUALIFIED_TYPE_INDEX(t)];
+    const cc::Ctype *f = &c->types.ty[cc::ast_type_index(t)];
 
     if (f->kind == cc::AstTypePointer)
-        f = &c->types.ty[AST_QUALIFIED_TYPE_INDEX(f->base)];
-    if (!PP_IS_X86_64(c->o->target))
+        f = &c->types.ty[cc::ast_type_index(f->base)];
+    if (!pp::target_is_x86_64(c->o->target))
         return cc::CcFnabiDefault;
     if (f->kind == cc::AstTypeFunction && f->ext)
         return f->ext;
@@ -159,18 +159,17 @@ static inline int func_abi(const cc::Unit *c, cc::AstQualifiedType t)
 
 /* x86-64: a va_list operand of type t (the va_start/va_copy/va_end argument, or va_arg's) is the
    Microsoft one (a char *: Windows' __builtin_va_list, or __builtin_ms_va_list), not System V's */
-static inline bool valist_is_ms(const cc::Unit *c, cc::AstQualifiedType t)
+inline bool valist_is_ms(const cc::Unit *c, cc::AstQualifiedType t)
 {
-    const cc::Ctype *p = &c->types.ty[AST_QUALIFIED_TYPE_INDEX(t)];
+    const cc::Ctype *p = &c->types.ty[cc::ast_type_index(t)];
 
-    if (!PP_IS_X86_64(c->o->target))
+    if (!pp::target_is_x86_64(c->o->target))
         return false;
     if (p->kind ==
         cc::AstTypeArray) /* (System V's struct __va_list_tag[1], not decayed) */
         return false;
     return p->kind == cc::AstTypePointer &&
-           c->types.ty[AST_QUALIFIED_TYPE_INDEX(p->base)].kind !=
-               cc::AstTypeStruct;
+           c->types.ty[cc::ast_type_index(p->base)].kind != cc::AstTypeStruct;
 }
 
 } // namespace cc

@@ -12,16 +12,26 @@
  * attribute here is one clang knows: one with no row is one that changes
  * what is generated or laid out, and is refused.
  */
-#include "../template/unexpanded-packs.h"
-#include "attributes.h"
-#include "../statement/thread-safety.h"
+module;
 
-#include "../expression/expressions.h"
-#include "../initialization/initialization.h"
-#include "declarations.h"
-
-#include <bit>
 #include <algorithm>
+#include <array>
+#include <bit>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include <string_view>
+
+module cplusplus;
+
+import :internal;
+import :rules_statement;
+import :rules_template;
+import :rules_declaration;
+import :rules_expression;
+import :rules_initialization;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -40,15 +50,15 @@ constexpr uint16_t subject_bit(AttributeSubject s)
     return static_cast<uint16_t>(1u << static_cast<unsigned>(s));
 }
 
-constexpr uint8_t standard = scope_bit(Namespace::None);
-constexpr uint8_t vendor =
+static constexpr uint8_t standard = scope_bit(Namespace::None);
+static constexpr uint8_t vendor =
     scope_bit(Namespace::Gnu) | scope_bit(Namespace::Clang);
-constexpr uint16_t anything = 0xffff;
-constexpr uint16_t function = subject_bit(AttributeSubject::Function);
+static constexpr uint16_t anything = 0xffff;
+static constexpr uint16_t function = subject_bit(AttributeSubject::Function);
 /* [dcl.attr.deprecated]/2, [dcl.attr.unused]/2: "a class, a typedef-name,
    a variable, a non-static data member, a function, ..., an enumeration"
    (a parameter is a variable) */
-constexpr uint16_t declared_entities =
+static constexpr uint16_t declared_entities =
     function | subject_bit(AttributeSubject::Variable) |
     subject_bit(AttributeSubject::DataMember) |
     subject_bit(AttributeSubject::Parameter) |
@@ -97,7 +107,7 @@ constexpr AttributeRule request(const char *identifier, SymbolRequest asked)
     return r;
 }
 
-constexpr auto rules = std::to_array<AttributeRule>({
+static constexpr auto rules = std::to_array<AttributeRule>({
     /* [dcl.attr.depend]/1, [dcl.attr.deprecated]/1, [dcl.attr.unused]/1,
        [dcl.attr.nodiscard]/1, [dcl.attr.noreturn]/1: each a diagnostic or
        a promise; P2156R1's "at most once in each attribute-list", removed
@@ -2154,3 +2164,5 @@ Checked same_asm_label(Context &context, Declaration declared,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

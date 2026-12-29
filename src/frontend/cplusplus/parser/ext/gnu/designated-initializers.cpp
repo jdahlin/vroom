@@ -32,7 +32,15 @@
  * without one.  A '[' begins a designator when =, '.' or '[' follows its
  * group (otherwise a lambda-expression's lambda-introducer).
  */
-#include "../../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -175,3 +183,5 @@ NodeIndex Parser::gnu_initializer_list()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

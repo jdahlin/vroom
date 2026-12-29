@@ -3,7 +3,15 @@
  * front end can ask for a named change instead of comparing years.  The table
  * is language-features.h.
  */
-#include "../cplusplus-internal.h"
+module;
+
+#include <utility>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -38,3 +46,5 @@ bool ImplementationDefinedBehavior::has(Extension e) const
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

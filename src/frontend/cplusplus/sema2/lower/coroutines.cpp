@@ -11,11 +11,20 @@
  * final suspend point, the destroy function, the promise at its own alignment, then
  * CoroutineField's.
  */
-#include <algorithm>
-#include <string.h>
+module;
 
-#include "lowering.h"
-#include "symbol-name.h"
+#include <algorithm>
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include "common/fail.h"
+
+module cplusplus;
+
+import :internal;
+import :lower;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -563,3 +572,5 @@ void Lowering::coroutine_result(uint32_t unreturned, FunctionBuilder &b)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

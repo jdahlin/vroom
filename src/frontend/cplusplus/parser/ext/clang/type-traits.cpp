@@ -32,9 +32,17 @@
  * grammar.  With clang_type_trait_names the keyword is an identifier when
  * no '(' follows (parse/token-stream.cpp).
  */
+module;
+
+#include <stddef.h>
+#include <string.h>
 #include <string_view>
 
-#include "../../../cplusplus-internal.h"
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -110,3 +118,5 @@ NodeIndex Parser::clang_type_transformation()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

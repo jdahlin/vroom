@@ -1,5 +1,14 @@
 /* vcc code generator: instruction records, byte buffers, immediates, register names */
-#include "../../../codegen/codegen-internal.h"
+module;
+
+#include <stdint.h>
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -10,7 +19,7 @@ const char a64_condition_names[][8] = {"eq", "ne", "hs", "lo", "mi",
 /* ---------------- immediates ---------------- */
 
 /* AArch64 logical immediate: is v encodable for this width? */
-VPRIV bool a64_logical_immediate_is_encodable(uint64_t v, int x)
+bool a64_logical_immediate_is_encodable(uint64_t v, int x)
 {
     unsigned size = 64;
 
@@ -53,3 +62,5 @@ VPRIV bool a64_logical_immediate_is_encodable(uint64_t v, int x)
     }
 }
 } // namespace codegen
+
+} // extern "C++"

@@ -3,9 +3,19 @@
  * argument-dependent-lookup.h.  Moved from the call's analysis
  * (expression/function-call.cpp), which had it from sema/'s.
  */
-#include "argument-dependent-lookup.h"
-#include "../expression/expressions.h"
-#include "../template/templates.h"
+module;
+
+#include <array>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_basic;
+import :rules_expression;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -197,9 +207,61 @@ void ArgumentDependentLookup::associate_namespace_of(Declaration entity,
         }
     while (region.kind() != ScopeKind::Namespace)
         region = *region.enclosing();
+    if (context.several_module_units())
+        associate_module(entity, region);
     NameLookup::associated_namespace(region, namespaces);
     if (context.watch() && !base)
         NameLookup::associated_namespace(region, direct);
+}
+
+/* the innermost namespace around `region` that is not inline */
+static Scope not_inline(Scope region)
+{
+    for (auto owner = region.owner(); owner; owner = region.owner()) {
+        auto named = owner->as_namespace();
+        if (!named || !named->is_inline())
+            break;
+        region = named->scope();
+    }
+    return region;
+}
+
+void ArgumentDependentLookup::associate_module(Declaration entity, Scope region)
+{
+    Declaration outermost = entity;
+    while (outermost.scope().kind() != ScopeKind::Namespace &&
+           outermost.scope().owner())
+        outermost = *outermost.scope().owner();
+    if (auto c = outermost.as_class())
+        if (auto made = c->specialization())
+            outermost = made->of();
+    if (!outermost.is_attached_to_module())
+        return;
+    const ModuleUnits &units = context.module_units();
+    if (auto module = units.module_of(units.unit_of(outermost.index())))
+        attached.append({.module = *module, .region = not_inline(region)});
+}
+
+/* /4.4: "Any exported declaration D in N declared within the purview of a
+   named module M ([module.interface]) is visible if there is an associated
+   entity attached to M with the same innermost enclosing non-inline namespace
+   as D."; /4.5: "If the lookup is for a dependent name ..., any declaration D
+   in N is visible if D would be visible to qualified name lookup
+   ([namespace.qual]) at any point in the instantiation context
+   ([module.context]) of the lookup" */
+bool ArgumentDependentLookup::is_visible(Declaration d) const
+{
+    if (context.sees_from_context(d))
+        return true;
+    if (!d.is_exported())
+        return false;
+    const ModuleUnits &units = context.module_units();
+    auto module = units.module_of(units.unit_of(d.index()));
+    Scope region = not_inline(d.scope());
+    for (const AttachedEntity &entity : attached)
+        if (module && entity.module == *module && entity.region == region)
+            return true;
+    return false;
 }
 
 /* [basic.lookup.argdep]/2: a class template specialization's associated
@@ -600,12 +662,21 @@ Optional<Declaration> ArgumentDependentLookup::next()
                     (*context.watch())
                         .looks_up(context.early_lookups.size() - 1);
             }
+            /* (what each unit has there: is_visible() says which are in Y) */
+            ReachableNames every_unit(context);
             at = context.lookup_in(region, name).begin();
         }
         if (befriending)
             continue;
         Declaration d = *at;
-        ++at;
+        bool visible = !context.several_module_units() ||
+                       is_visible(at.entry().introduction());
+        {
+            ReachableNames every_unit(context);
+            ++at;
+        }
+        if (!visible)
+            continue;
         /* (in a template's body that waited: as at its definition) */
         if (auto limit = context.namespace_limit(none_value);
             limit && !d.index().precedes(*limit))
@@ -618,3 +689,5 @@ Optional<Declaration> ArgumentDependentLookup::next()
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

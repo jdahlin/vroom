@@ -2,18 +2,25 @@
  * compile.cpp: one crate through the front end: read, parsed, checked and
  * lowered (lower.h), then compiled (frontend/c/ast-builder.h).
  */
-#include "frontend/rust/compile.h"
+module;
 
+#include <array>
 #include <errno.h>
+#include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <string_view>
+#include "common/fail.h"
 
-#include "codegen/emit.h"
-#include "common/span.h"
-#include "lower.h"
-#include "macro-program.h"
-#include "macro-server.h"
+module rust;
+
+import :internal;
+import :check;
+import :lower;
+
+extern "C++" {
 
 namespace rust
 {
@@ -646,3 +653,5 @@ int compile(const CompileOptions &options, pp::Context *p,
 }
 
 } // namespace rust
+
+} // extern "C++"

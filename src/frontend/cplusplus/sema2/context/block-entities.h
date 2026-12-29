@@ -5,12 +5,6 @@
  */
 #pragma once
 
-#include <ranges>
-#include <stdint.h>
-
-#include "../model/function.h"
-#include "frontend/cplusplus/owned.h"
-
 namespace cplusplus::sema2
 {
 

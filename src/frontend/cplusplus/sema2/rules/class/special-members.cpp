@@ -3,13 +3,21 @@
  * deletion, and what a written constructor
  * initializes, decided by the same rule per subobject.
  */
-#include "special-members.h"
-#include "../template/templates.h"
-#include "../../context/well-formed.h"
-#include "../expression/expressions.h"
-#include "../expression/literal-type.h"
-#include "../initialization/initialization.h"
-#include "access.h"
+module;
+
+#include <stdint.h>
+#include "common/fail.h"
+
+module cplusplus;
+
+import :internal;
+import :rules_class;
+import :rules_template;
+import :context;
+import :rules_expression;
+import :rules_initialization;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -587,3 +595,5 @@ SpecialMemberRules::must_initialize(Location at, Class of,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

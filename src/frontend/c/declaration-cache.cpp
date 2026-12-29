@@ -22,18 +22,24 @@
  *
  * VCC_NODC=1 turns it off; VCC_DC_MAX_MB caps the memory (default 256).
  */
-#include <type_traits>
+module;
+
 #include <array>
-#include "common/hash.h"
-#include "port/memory.h"
-#include "port/sync.h"
 #include <atomic>
+#include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <type_traits>
+#include "common/asan.h"
+#include "port/sync.h"
 
-#include "cc-internal.h"
-#include "common/fail.h"
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 #define CC_SNAPSHOT_PAGE_SIZE ((size_t)16384)
 #define CC_SNAPSHOT_LOCATION_RELATIVE                                          \
@@ -407,7 +413,7 @@ static cc::Snapshot *snapshot_take(const cc::Context *c,
     s = static_cast<cc::Snapshot *>(cc::snapshot_allocate(sizeof(*s)));
     s->state = *c;
     cc::snapshot_state_translate(&k, &s->state, true);
-    s->state.prevloc = cc::snapshot_location_encode(&k, c->prevloc);
+    s->state.previous.loc = cc::snapshot_location_encode(&k, c->previous.loc);
     if (k.failed) {
         free(s);
         return nullptr;
@@ -538,7 +544,7 @@ static void snapshot_restore(cc::Context *c, const cc::Snapshot *s,
     c->next_n = 0,
     c->ext_off = -1; /* (ext_on's caches: the snapshot TU's options and pp) */
     cc::snapshot_state_translate(&k, c, false);
-    c->prevloc = cc::snapshot_location_decode(&k, s->state.prevloc);
+    c->previous.loc = cc::snapshot_location_decode(&k, s->state.previous.loc);
 #define DEC(l) cc::snapshot_location_decode(&k, (l))
     CC_SNAPSHOT_LOCATIONS(img, c,
                           DEC); /* (first: the tags' f is still coded) */
@@ -767,3 +773,5 @@ void declaration_cache_statistics_format(char *buf, size_t n)
 }
 
 } // namespace cc
+
+} // extern "C++"

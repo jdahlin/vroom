@@ -7,10 +7,20 @@
  * What only the code made can tell (arguments on the stack, temporaries) is
  * lowering's to refuse: never an ordinary call.
  */
-#include "../../context/statement-nodes.h"
-#include "statements.h"
-#include "../expression/expressions.h"
-#include "../overload/overloaded-address.h"
+module;
+
+#include <array>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :rules_statement;
+import :rules_expression;
+import :rules_overload;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -296,3 +306,5 @@ Analysed<Statement> StatementRules::tail_return(Statement made)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

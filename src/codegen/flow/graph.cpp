@@ -1,12 +1,21 @@
 /* Dense-ID CSR topology, for native records. */
-#include "../codegen-internal.h"
-#include "common/span.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
-VPRIV bool em_flow_build(EmFlowGraph *g, uint32_t blocks,
-                         const EmFlowEdge *edges, uint32_t count,
-                         bool predecessors)
+bool em_flow_build(EmFlowGraph *g, uint32_t blocks, const EmFlowEdge *edges,
+                   uint32_t count, bool predecessors)
 {
     g->valid = false;
     g->has_pred = false;
@@ -83,9 +92,11 @@ VPRIV bool em_flow_build(EmFlowGraph *g, uint32_t blocks,
     return true;
 }
 
-VPRIV void em_flow_graph_free(EmFlowGraph *g)
+void em_flow_graph_free(EmFlowGraph *g)
 {
     g->storage.release();
     *g = {};
 }
 } // namespace codegen
+
+} // extern "C++"

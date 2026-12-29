@@ -6,7 +6,17 @@
  * code (__rela_iplt_start), stores what the resolver returns there.  The PLT
  * entry is the function's one address, in calls, data and .got alike.
  */
-#include "ld-internal.h"
+module;
+
+#include <atomic>
+#include <stdint.h>
+#include "common/literal.h"
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
@@ -14,8 +24,7 @@ namespace ld
 static constexpr uint8_t stt_gnu_ifunc = 10;
 
 /* a relocation of O names its symbol SYMI: an ifunc defined here needs a PLT entry */
-VPRIV void ifunc_reference_note(ld::Context *ctx, const ld::Object *o,
-                                uint32_t symi)
+void ifunc_reference_note(ld::Context *ctx, const ld::Object *o, uint32_t symi)
 {
     if (symi < o->first_global_index) {
         if (o->local_ifunc &&
@@ -42,7 +51,7 @@ static bool ifunc_has_entry(ld::Context *ctx, const ld::GlobalSymbol *s)
 }
 
 /* ifuncs defined here get their PLT entries after the imported functions' */
-VPRIV void ifunc_assign(ld::Context *ctx)
+void ifunc_assign(ld::Context *ctx)
 {
     uint32_t count = 0;
 
@@ -92,7 +101,7 @@ VPRIV void ifunc_assign(ld::Context *ctx)
 }
 
 /* a static executable: sized by the ifuncs alone, or gone */
-VPRIV void ifunc_static_finish(ld::Context *ctx)
+void ifunc_static_finish(ld::Context *ctx)
 {
     uint32_t n = ctx->dyn.ifuncs.size();
 
@@ -116,7 +125,7 @@ VPRIV void ifunc_static_finish(ld::Context *ctx)
 
 /* a linker script's link: no section is made for the entries, and a call would reach the
    resolver in the function's place */
-VPRIV void ifunc_refuse(ld::Context *ctx)
+void ifunc_refuse(ld::Context *ctx)
 {
     ld::ifunc_assign(ctx);
     for (const ld::DynIfunc &f : ctx->dyn.ifuncs) {
@@ -144,7 +153,7 @@ static uint64_t ifunc_plt_address(ld::Context *ctx, uint32_t index)
 }
 
 /* the PLT entry that stands for the ifunc global G, or 0 when G is none or unused */
-VPRIV uint64_t ifunc_plt_global(ld::Context *ctx, uint32_t g)
+uint64_t ifunc_plt_global(ld::Context *ctx, uint32_t g)
 {
     const ld::GlobalSymbol *s = &ctx->symbols.globals[g];
 
@@ -153,8 +162,7 @@ VPRIV uint64_t ifunc_plt_global(ld::Context *ctx, uint32_t g)
     return 0;
 }
 
-VPRIV uint64_t ifunc_plt_local(ld::Context *ctx, const ld::Object *o,
-                               uint32_t symi)
+uint64_t ifunc_plt_local(ld::Context *ctx, const ld::Object *o, uint32_t symi)
 {
     if (!ctx->dyn.ifuncs.empty() && o->local_ifunc_index &&
         o->local_ifunc[symi])
@@ -163,9 +171,8 @@ VPRIV uint64_t ifunc_plt_local(ld::Context *ctx, const ld::Object *o,
 }
 
 /* a reference to an ifunc defined in the link goes to its PLT entry */
-VPRIV void ifunc_target_set(ld::Context *ctx, const ld::Object *o,
-                            uint32_t symi, bool alloc, int64_t addend,
-                            ld::RelocationTarget *t)
+void ifunc_target_set(ld::Context *ctx, const ld::Object *o, uint32_t symi,
+                      bool alloc, int64_t addend, ld::RelocationTarget *t)
 {
     uint64_t plt = 0;
 
@@ -185,8 +192,8 @@ VPRIV void ifunc_target_set(ld::Context *ctx, const ld::Object *o,
 }
 
 /* the .got.plt slot of an ifunc at address SLOT, and its relocation (addend: the resolver) */
-VPRIV void ifunc_slot_write(ld::Context *ctx, const ld::DynIfunc &f,
-                            uint8_t *data, uint64_t slot, ld::ElfRela *rela)
+void ifunc_slot_write(ld::Context *ctx, const ld::DynIfunc &f, uint8_t *data,
+                      uint64_t slot, ld::ElfRela *rela)
 {
     uint64_t resolver = 0;
 
@@ -208,3 +215,5 @@ VPRIV void ifunc_slot_write(ld::Context *ctx, const ld::DynIfunc &f,
 }
 
 } // namespace ld
+
+} // extern "C++"

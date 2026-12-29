@@ -17,7 +17,16 @@
  * contain an unexpanded pack, but not both."  The first half is a rule on
  * the form, checked; the packs are semantic.  N4295 (C++17).
  */
-#include "../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -365,3 +374,5 @@ NodeIndex Parser::requirement()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

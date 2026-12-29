@@ -13,7 +13,15 @@
  * (conversions, promotions, arithmetic) are not analysed yet: an
  * expression of the type is unsupported, and so is unsigned _BitInt(N).
  */
-#include "../../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -35,3 +43,5 @@ NodeIndex Parser::clang_bit_int_type_specifier()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

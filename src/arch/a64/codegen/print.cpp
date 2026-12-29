@@ -1,13 +1,23 @@
 /* vcc code generator: printer: records -> assembly text */
-#include "common/indexed-table.h"
+module;
+
 #include <array>
-#include "../../../codegen/codegen-internal.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
 /* ---------------- printer: records -> assembly text ---------------- */
 
-VPRIV void a64_print_label(common::Buffer *b, uint32_t fid, uint32_t l)
+void a64_print_label(common::Buffer *b, uint32_t fid, uint32_t l)
 {
     common::vtext_string_append(b, ".LBB");
     common::vtext_hex_digits_append(b, fid);
@@ -291,8 +301,8 @@ static bool a64_print_text_is_register(const char *p, size_t n)
     return r < 32;
 }
 
-VPRIV void a64_record_print(cc::Unit *c, common::Buffer *b, const A64Record *i,
-                            uint32_t fid, const char *raw)
+void a64_record_print(cc::Unit *c, common::Buffer *b, const A64Record *i,
+                      uint32_t fid, const char *raw)
 {
     switch (i->opcode) {
     case A64OpLabel:
@@ -581,9 +591,9 @@ VPRIV void a64_record_print(cc::Unit *c, common::Buffer *b, const A64Record *i,
             return;
         }
     case A64OpLdgot:
-        if (CODEGEN_IS_WINDOWS(c)) { /* a pointer: __imp_NAME, .refptr.NAME */
-            uint32_t s = codegen_symbol_canonical(
-                c, CODEGEN_REFERENCE_INDEX(i->reference));
+        if (target_is_windows(c)) { /* a pointer: __imp_NAME, .refptr.NAME */
+            uint32_t s =
+                codegen_symbol_canonical(c, reference_index(i->reference));
             const char *prefix = ".refptr.";
             if (sym_win64_indirect(c, i->reference) == Win64Imp)
                 prefix = "__imp_";
@@ -788,3 +798,5 @@ VPRIV void a64_record_print(cc::Unit *c, common::Buffer *b, const A64Record *i,
     }
 }
 } // namespace codegen
+
+} // extern "C++"

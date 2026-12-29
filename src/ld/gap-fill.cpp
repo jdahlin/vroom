@@ -1,9 +1,15 @@
 /* The script's =fill patterns between and after input sections. */
+module;
 
 #include <array>
-#include "common/bytes.h"
-#include "ld-internal.h"
-#include "common/span.h"
+#include <stdint.h>
+#include <string.h>
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
@@ -16,7 +22,7 @@ static void gap_fill(uint8_t *b, uint64_t n, const uint8_t f[4])
         memcpy(b + i, f, 4);
     memcpy(b + i, f, n - i);
 }
-VPRIV void gap_fills_write(ld::Context *ctx)
+void gap_fills_write(ld::Context *ctx)
 {
     for (uint32_t c = 0; c < ctx->script.commands.size(); c++) {
         if (ctx->script.commands[c].kind != ld::LdCommandOutputSection)
@@ -60,3 +66,5 @@ VPRIV void gap_fills_write(ld::Context *ctx)
 }
 
 } // namespace ld
+
+} // extern "C++"

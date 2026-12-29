@@ -13,13 +13,21 @@
  * namespace's or a block's members; a class's are
  * rules/class/member-using.cpp.
  */
+module;
 
-#include "declarations.h"
-#include "../module/modules.h"
-#include "../basic/qualified-lookup.h"
-#include "../template/templates.h"
-#include "../../syntax/syntax.h"
-#include "using-declaration.h"
+#include <array>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_declaration;
+import :rules_module;
+import :rules_basic;
+import :rules_template;
+import :syntax;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -245,6 +253,7 @@ Analysed<Optional<Declaration>> UsingRules::introduce(Location id,
                 context.note(earlier.where(), "conflicting declaration");
                 return failed;
             }
+            context.export_again(*hidden);
             return Optional<Declaration>();
         }
     for (auto entry = here.begin(); entry != here.end(); ++entry) {
@@ -254,6 +263,7 @@ Analysed<Optional<Declaration>> UsingRules::introduce(Location id,
            declarations are allowed": the same entity again */
         if (earlier == target || NameLookup::same_entity(earlier, target)) {
             context.declared_again(entry.entry().introduction(), id);
+            context.export_again(entry.entry().introduction());
             return Optional<Declaration>();
         }
         if (earlier.kind() == DeclarationKind::UnresolvedUsing &&
@@ -335,3 +345,5 @@ Analysed<Optional<Declaration>> UsingRules::introduce(Location id,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

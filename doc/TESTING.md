@@ -234,7 +234,7 @@ The pre-commit hook and CI's `format-lint` job run them on changed files.
 | Area | Suites |
 | --- | --- |
 | C programs | `vcc` (ours), `gcc`, `gcc-dg`, `gcc-execute`, `tcc`, `inline`, `alias`, `bitint`, `atomic`, `volatile`, `stress` |
-| C++ | `cxx-run`, `sema2`, `sema2-growth`, `cxx-spec`, `cxx-abi`, `cxx-mangle`, `cxx-mangle-unit`, `cxx-depfile`, `cxx-include-guard`, `cxx-debug-lines`, `cxx-target` |
+| C++ | `cxx-run`, `sema2`, `sema2-growth`, `cxx-spec`, `cxx-abi`, `cxx-mangle`, `cxx-mangle-unit`, `cxx-depfile`, `cxx-modules`, `cxx-modules-refused`, `cxx-include-guard`, `cxx-debug-lines`, `cxx-target` |
 | ABI and exceptions | `abi`, `cxx-abi`, `eh`, `eh-lsda`, `bflayout`, `ldconst` |
 | VIR and optimization | `vir`, `vir-shape`, `vir-vectorize`, `vir-equiv`, `vir-equiv-a64`, `vir-roundtrip`, `vir-run-check`, `vir-mutate`, `vir-slots`, `vir-random`, `asm-shape`, `asm-random`, `opt-debug` |
 | x86-64 | `x86-intrinsics`, `x86-intrinsics-cxx`, `x86features`, `x86target`, `x86-leaf-frame`, `vir-x86`, `interrupt`, `host-dispatch` |
@@ -323,6 +323,8 @@ build/linux/src/vtest debug-info   # -g's function signatures, C types and inlin
 build/linux/src/vtest debug-values   # the values gdb prints from -g programs (src/test/debug-info "PRINT", expectations = clang's, checked in); vcc objects linked in process; needs gdb (<1 s)
 build/linux/src/vtest debug-coverage   # how much of its function -g -O2 locates each variable for (src/test/debug-coverage floors, llvm-dwarfdump; <0.1 s)
 build/linux/src/vtest cxx-debug-lines   # C++ -g line tables: the marked lines of src/test/cxx/debug-lines have rows (also -fvir-cxx=only), functions = subprograms, dwarfdump --verify (llvm-dwarfdump; <0.1 s)
+build/linux/src/vtest cxx-modules [-O 0123] [-k PAT]   # programs of C++20 module units (src/test/cxx/modules, a directory each: the .cppm files in name order, then the .cpp ones), built and run natively
+build/linux/src/vtest cxx-modules-refused [--bless]   # what importing refuses (src/test/cxx/modules-refused): main.cpp's diagnostics
 build/linux/src/vtest cxx-mangle-unit [-k PAT] # the mangler's unit tests (src/test/cxx/mangle, a file per ABI section): every `// MANGLE: SYMBOL` in v++ -c's object (<2 s)
 build/linux/src/vtest cxx-mangle   # clang's Itanium mangling tests, the passing files, against clang's symbols (src/test/cxx/mangle-clang; needs fetch-testsuites.sh llvm)
 vtest --check syntax-audit [--casts]  # each reinterpret_cast/const_cast of the front end has a "name: why" comment (--casts: only that, as in CI); clang-tidy custom checks (src/frontend/cplusplus/syntax-audit.clang-tidy): an element's index() as a condition, a view stored in a field, a child read by position (n[0]) in the mangler (~2 s; the net behind them is -DVCC_CHECK_SYNTAX_VIEWS in cxx-run)

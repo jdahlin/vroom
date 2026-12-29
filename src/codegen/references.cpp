@@ -9,25 +9,35 @@
  * A referenced function whose body was never parsed is an internal error.  Nothing is noted when
  * the code is unreachable (e->reach false) or a dry run (e->dry).
  */
-#include "codegen-internal.h"
+module;
+
+#include <atomic>
+#include <stdint.h>
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
-VPRIV void codegen_reference_note(CodegenContext *e, uint32_t ref)
+void codegen_reference_note(CodegenContext *e, uint32_t ref)
 {
     if (!e->is_reachable || e->dry_run_depth)
         return;
     codegen_reference_claim(e, ref);
 }
 
-VPRIV void codegen_reference_claim(CodegenContext *e, uint32_t ref)
+void codegen_reference_claim(CodegenContext *e, uint32_t ref)
 {
     CodegenUnit *unit = e->unit;
     cc::Unit *c = e->compile_context;
 
     codegen_log_append(e, CodegenLogReference, ref);
-    if (CODEGEN_REFERENCE_KIND(ref) == CodegenReferenceString) {
-        uint32_t i = CODEGEN_REFERENCE_INDEX(ref);
+    if (reference_kind(ref) == CodegenReferenceString) {
+        uint32_t i = reference_index(ref);
 
         if (!std::atomic_load_explicit(&unit->strings_done[i],
                                        std::memory_order_relaxed) &&
@@ -35,10 +45,10 @@ VPRIV void codegen_reference_claim(CodegenContext *e, uint32_t ref)
             codegen_work_enqueue(unit, 0x80000000u | i);
         return;
     }
-    if (CODEGEN_REFERENCE_KIND(ref) != CodegenReferenceSymbol)
+    if (reference_kind(ref) != CodegenReferenceSymbol)
         return;
     {
-        uint32_t s = codegen_symbol_canonical(c, CODEGEN_REFERENCE_INDEX(ref));
+        uint32_t s = codegen_symbol_canonical(c, reference_index(ref));
         SymbolInfo y = SymbolInfo::of(c, s, false);
 
         /* an undefined symbol the tail names: .weak, or an explicit .hidden/.protected (clang
@@ -91,7 +101,7 @@ VPRIV void codegen_reference_claim(CodegenContext *e, uint32_t ref)
     }
 }
 
-VPRIV void codegen_claim_owned(CodegenUnit *unit, uint32_t s)
+void codegen_claim_owned(CodegenUnit *unit, uint32_t s)
 {
     for (uint32_t o = unit->owned_head[s]; o && o != UINT32_MAX;
          o = unit->owned_next[o])
@@ -99,9 +109,11 @@ VPRIV void codegen_claim_owned(CodegenUnit *unit, uint32_t s)
             codegen_work_enqueue(unit, o);
 }
 
-VPRIV void codegen_function_prepass_request(CodegenContext *e, uint32_t s)
+void codegen_function_prepass_request(CodegenContext *e, uint32_t s)
 {
     codegen_log_append(e, CodegenLogWalk, s);
     codegen_function_walk_ensure(e->unit, e->compile_context, s);
 }
 } // namespace codegen
+
+} // extern "C++"

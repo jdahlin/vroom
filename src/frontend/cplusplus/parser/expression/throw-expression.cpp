@@ -10,8 +10,16 @@
  * throw-expression with no operand rethrows the currently handled
  * exception").
  */
+module;
+
 #include <array>
-#include "../../cplusplus-internal.h"
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -50,3 +58,5 @@ NodeIndex Parser::throw_expression()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

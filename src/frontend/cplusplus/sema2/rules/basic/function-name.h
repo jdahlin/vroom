@@ -5,8 +5,6 @@
  */
 #pragma once
 
-#include "../../context/written-signature.h"
-
 namespace cplusplus::sema2
 {
 

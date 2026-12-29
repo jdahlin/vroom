@@ -7,11 +7,20 @@
  * in the data section.  Every backend and optimizer asks it, so a change here changes what gets a
  * register or a frame slot everywhere.
  */
-#include "codegen-internal.h"
+module;
+
+#include <stdint.h>
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
-VPRIV bool codegen_symbol_is_local_variable(cc::Unit *c, uint32_t s)
+bool codegen_symbol_is_local_variable(cc::Unit *c, uint32_t s)
 {
     const cc::Sym *y = &c->syms[s];
 
@@ -22,3 +31,5 @@ VPRIV bool codegen_symbol_is_local_variable(cc::Unit *c, uint32_t s)
              !(y->flags & cc::AstSymbolFlagGlobal)));
 }
 } // namespace codegen
+
+} // extern "C++"

@@ -1,12 +1,20 @@
 /* x86-64 fixups: pc-relative ones, how a value is stored, and whether a
  * fixup resolves in place or becomes a relocation (as LLVM MC's x86 ELF
  * writer).  Every x86 field is a little-endian integer at the fixup. */
-#include "../../../obj/objimpl.h"
+module;
+
+#include <stdint.h>
+
+module obj;
+
+import :internal;
+
+extern "C++" {
 
 namespace obj
 {
 
-VPRIV int x64_pcrel(uint32_t t)
+int x64_pcrel(uint32_t t)
 {
     switch (t) {
     case RX8664Pc8:
@@ -50,7 +58,7 @@ static int x64_fsize(uint32_t t)
     }
 }
 
-VPRIV void x64_patch(obj::ElfObj *o, obj::ElfFix *x, int64_t v)
+void x64_patch(obj::ElfObj *o, obj::ElfFix *x, int64_t v)
 {
     int n = x64_fsize(x->type);
 
@@ -71,7 +79,7 @@ VPRIV void x64_patch(obj::ElfObj *o, obj::ElfFix *x, int64_t v)
 }
 
 /* GOT and TLS relocations name their symbol (MC); TLS ones make it STT_TLS */
-VPRIV int x64_keepsym(uint32_t t, int *tls)
+int x64_keepsym(uint32_t t, int *tls)
 {
     *tls = t == RX8664Tlsgd || t == RX8664Tlsld || t == RX8664Gottpoff ||
            t == RX8664Tpoff32 || t == RX8664Tpoff64 || t == RX8664Dtpoff32 ||
@@ -81,7 +89,7 @@ VPRIV int x64_keepsym(uint32_t t, int *tls)
            t == RX8664Gotoff64 || t == RX8664Size32 || t == RX8664Size64;
 }
 
-VPRIV void x64_resolve(obj::ElfObj *o, Out *w, obj::ElfFix *x)
+void x64_resolve(obj::ElfObj *o, Out *w, obj::ElfFix *x)
 {
     obj::ElfFrag *f = obj::elf_frag(o, x->frag);
     uint32_t s = f->sec;
@@ -182,3 +190,5 @@ VPRIV void x64_resolve(obj::ElfObj *o, Out *w, obj::ElfFix *x)
 }
 
 } // namespace obj
+
+} // extern "C++"

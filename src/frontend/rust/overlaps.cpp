@@ -6,7 +6,18 @@
  * of what another is for replaces the items that the other says are `default`
  * (specialization, E0520).
  */
-#include "checker.h"
+module;
+
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -163,3 +174,5 @@ void Checker::check_replaced(Impl &i)
 }
 
 } // namespace rust
+
+} // extern "C++"

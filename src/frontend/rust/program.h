@@ -6,8 +6,6 @@
 #ifndef VCC_FRONTEND_RUST_PROGRAM_H
 #define VCC_FRONTEND_RUST_PROGRAM_H
 
-#include <array>
-
 #include "types.h"
 
 namespace rust
@@ -198,7 +196,7 @@ bool names_field(const Variant &v, uint32_t i, const Expression &e);
 
 /* an object has fewer bytes, as rustc has it: a size computed from this one
    does not wrap */
-constexpr uint64_t largest_object = uint64_t{1} << 61;
+inline constexpr uint64_t largest_object = uint64_t{1} << 61;
 
 class Program
 {
@@ -895,7 +893,7 @@ class Program
         Match match = Match::None;
         FoundImpl found;
     };
-    std::array<Answer, 256> answers;
+    std::array<Answer, 256> answers = {};
     uint32_t answers_serial = 1;
     Answer *answer_for(const TraitRef &wanted);
     List<MatchedImpl> more_general(const OwnedArray<MatchedImpl> &found,

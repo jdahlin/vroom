@@ -5,10 +5,21 @@
  * so is what is looked at.  The last lines are always this instruction's
  * operands: anything that branches or ends a block is a line of its own.
  */
-#include <array>
-#include <string.h>
+module;
 
-#include "lowering-internal.h"
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <string_view>
+
+module codegen;
+
+import :internal;
+import :wasm_lowering;
+
+extern "C++" {
 
 namespace codegen::wasm
 {
@@ -20,7 +31,7 @@ struct Inverse {
     std::string_view other;
 };
 
-constexpr std::array<Inverse, 5> inverses = {
+static constexpr std::array<Inverse, 5> inverses = {
     {{.one = "eq", .other = "ne"},
      {.one = "lt_s", .other = "ge_s"},
      {.one = "gt_s", .other = "le_s"},
@@ -28,7 +39,7 @@ constexpr std::array<Inverse, 5> inverses = {
      {.one = "gt_u", .other = "le_u"}}};
 } // namespace
 
-VPRIV std::string_view last_line(const Lowering *lowering)
+std::string_view last_line(const Lowering *lowering)
 {
     const common::Buffer *out = lowering->out;
 
@@ -108,7 +119,7 @@ static bool comparison_invert(Lowering *lowering)
     return false;
 }
 
-VPRIV bool line_combine(Lowering *lowering, std::string_view text)
+bool line_combine(Lowering *lowering, std::string_view text)
 {
     const auto widened = [&]() {
         return code_drop(lowering, "\ti64.extend_i32_u\n") ||
@@ -143,10 +154,12 @@ VPRIV bool line_combine(Lowering *lowering, std::string_view text)
     return false;
 }
 
-VPRIV void condition_shorten(Lowering *lowering)
+void condition_shorten(Lowering *lowering)
 {
     while (code_drop(lowering, "\ti32.const\t0\n\ti32.ne\n") ||
            code_drop(lowering, "\ti32.eqz\n\ti32.eqz\n")) {
     }
 }
 } // namespace codegen::wasm
+
+} // extern "C++"

@@ -46,7 +46,7 @@ constexpr uint8_t SideOther = 4;
 struct Jumps {
     vir::Function *f;
     vir::PassContext *ctx;
-    uint32_t *block_of; /* per value: its block, VIR_BLOCK_NONE a constant */
+    uint32_t *block_of; /* per value: its block, vir::BLOCK_NONE a constant */
     uint32_t *uses;     /* per value: its uses */
 
     /* a brif on a constant, or in a block that only tests a parameter */
@@ -212,7 +212,7 @@ Jumps::Way *Jumps::ways_find(uint32_t m, uint32_t position,
 
     if (!ways_found)
         ways_found = static_cast<Way *>(
-            port::vreserve(static_cast<size_t>(VIR_MAX_INS) * sizeof(Way),
+            port::vreserve(static_cast<size_t>(vir::MAX_INS) * sizeof(Way),
                            "vir: ways into a parameter"));
     asked[0].block = m;
     asked[0].position = position;
@@ -426,7 +426,7 @@ bool jumps_past_tests(vir::Function *f, vir::PassContext *ctx)
     jumps.uses = counted.uses;
     if (!read_sides)
         read_sides = static_cast<uint8_t *>(
-            port::vreserve(VIR_MAX_INS, "vir: sides a parameter is read on"));
+            port::vreserve(vir::MAX_INS, "vir: sides a parameter is read on"));
     jumps.read_sides_find();
     if (!jumps.make())
         return false;

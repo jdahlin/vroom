@@ -1,10 +1,20 @@
 /* Monotone backward may-liveness with explicit edge/work budget. */
-#include "../codegen-internal.h"
+module;
+
+#include <stdint.h>
+#include <stdlib.h>
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
-VPRIV bool em_flow_liveness(const EmFlowGraph *g, const EmFlowTransfer *t,
-                            EmFlowLive *live, uint32_t budget)
+bool em_flow_liveness(const EmFlowGraph *g, const EmFlowTransfer *t,
+                      EmFlowLive *live, uint32_t budget)
 {
     live->valid = false;
     live->work = 0;
@@ -63,7 +73,7 @@ VPRIV bool em_flow_liveness(const EmFlowGraph *g, const EmFlowTransfer *t,
     return true;
 }
 
-VPRIV void em_flow_live_free(EmFlowLive *live)
+void em_flow_live_free(EmFlowLive *live)
 {
     live->in.release();
     live->out.release();
@@ -72,3 +82,5 @@ VPRIV void em_flow_live_free(EmFlowLive *live)
     *live = {};
 }
 } // namespace codegen
+
+} // extern "C++"

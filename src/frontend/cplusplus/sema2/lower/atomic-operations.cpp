@@ -6,8 +6,20 @@
  * every other operation is sequentially consistent, which is stronger than
  * any.
  */
-#include "arch/wasm/vector-operators.h"
-#include "lowering.h"
+module;
+
+#include <string_view>
+#include <algorithm>
+#include <array>
+#include <stdint.h>
+#include "common/fail.h"
+
+module cplusplus;
+
+import :internal;
+import :lower;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -627,7 +639,7 @@ static bool is_arm64(vir::Target target)
 }
 
 /* the values of the __ATOMIC_ macros */
-constexpr int64_t relaxed_order = 0, sequential_order = 5;
+static constexpr int64_t relaxed_order = 0, sequential_order = 5;
 
 /* [impl.clang]: an order that is no constant is branched on, which goes once
    the wrapper it is a parameter of (std::atomic_ref::store) is inlined.  Only
@@ -837,3 +849,5 @@ Value Lowering::atomic_call(Expression e, FunctionBuilder &b,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -6,7 +6,6 @@
 #pragma once
 
 #include "usual-deallocation.h"
-#include "../../syntax/syntax.h"
 
 namespace cplusplus::sema2
 {

@@ -1,13 +1,21 @@
 /* One link's context: its creation, all zero but the fields named here, and its end. */
+module;
 
-#include "ld-internal.h"
+#include <stdio.h>
+#include <stdlib.h>
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
 
 /* a new context for one link: every field starts at zero but these; NULL
    when out of memory */
-VPRIV ld::Context *context_create(FILE *error_stream, port::Dir directory_fd)
+ld::Context *context_create(FILE *error_stream, port::Dir directory_fd)
 {
     auto *ctx = static_cast<ld::Context *>(calloc(1, sizeof(ld::Context)));
 
@@ -38,10 +46,12 @@ VPRIV ld::Context *context_create(FILE *error_stream, port::Dir directory_fd)
 
 /* the end of a link: the context's own memory (the rest of the link's memory
    is in the regions, which ld_regions_free unmaps) */
-VPRIV void context_destroy(ld::Context *ctx)
+void context_destroy(ld::Context *ctx)
 {
     ctx->inputs.lazy_symbols.release(); /* the one malloc'ed field */
     free(ctx);
 }
 
 } // namespace ld
+
+} // extern "C++"

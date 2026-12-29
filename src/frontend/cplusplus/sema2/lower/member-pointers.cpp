@@ -14,11 +14,19 @@
  * whose bases may need an adjustment, and never holds a table's entry: a
  * virtual function's is the address of a thunk that reads it.
  */
-#include "common/bytes.h"
+module;
+
+#include <algorithm>
+#include <stdint.h>
 #include <string.h>
-#include "lowering.h"
-#include "../model/class.h"
-#include "../model/type.h"
+
+module cplusplus;
+
+import :internal;
+import :lower;
+import :model;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -590,3 +598,5 @@ void Lowering::member_pointer_bytes(Type type, uint64_t value, ObjectData &data,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

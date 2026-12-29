@@ -1,9 +1,18 @@
 /* Physical-register and observable effects of x86 records. Keep this alongside
  * the printer: several records expand into multiple machine instructions.
  */
-#include "common/indexed-table.h"
+module;
+
+#include <stdint.h>
 #include "common/literal.h"
-#include "x64-internal.h"
+
+module codegen;
+
+import :internal;
+import :x64;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -271,7 +280,7 @@ static RecordRegisterMask x64_effect_register_mask(unsigned r)
     /* RIP is not a mutable register. */
 }
 
-VPRIV RecordEffects x64_record_effects(const CodegenContext *e, const Record *i)
+RecordEffects x64_record_effects(const CodegenContext *e, const Record *i)
 {
     if (i->opcode >= X64OpCount)
         return VCC_LITERAL(RecordEffects, .defines = X64_ALL_REGISTERS,
@@ -366,7 +375,7 @@ VPRIV RecordEffects x64_record_effects(const CodegenContext *e, const Record *i)
             f.flags |=
                 X_W; /* initial-exec uses addq, local-exec LEA does not */
         }
-        if (e && CODEGEN_IS_WIN64(e->compile_context))
+        if (e && target_is_win64(e->compile_context))
             f.defines |=
                 X64_REGISTER_BIT(R11); /* Windows: _tls_index through r11 */
     } else if (i->opcode == X64OpRep) {
@@ -401,7 +410,7 @@ VPRIV RecordEffects x64_record_effects(const CodegenContext *e, const Record *i)
 /* Separate one-byte control-flow view: unreachable cleanup need not decode
  * registers or inspect floating/implicit effects. Zero means opaque entry.
  */
-VPRIV const uint8_t *x64_flow_table()
+const uint8_t *x64_flow_table()
 {
     // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
     static constexpr auto flow = common::indexed_table<uint8_t, X64OpCount>(
@@ -463,3 +472,5 @@ VPRIV const uint8_t *x64_flow_table()
     return flow.data();
 }
 } // namespace codegen
+
+} // extern "C++"

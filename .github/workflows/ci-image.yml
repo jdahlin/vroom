@@ -7,6 +7,8 @@
 #   ghcr.io/OWNER/vroom-ci:TAG-amd64   base, for x86.yml
 #   ghcr.io/OWNER/vroom-ci:TAG-amd64-wasm   ... and node and emscripten's sysroot,
 #                                      for x86.yml's wasm job
+#   ghcr.io/OWNER/vroom-ci:TAG-amd64-gcc15   base on gcc:15-trixie (Debian 13's own GCC
+#                                      is older than vcc needs), for x86.yml's GCC job
 #   (VARIANT=win64 adds Wine and llvm-mingw; win64.yml is manual-only and
 #   installs in debian:trixie itself, so no job builds that variant now)
 #
@@ -34,6 +36,7 @@ jobs:
           - { variant: arm64, os: ubuntu-24.04-arm, arg: base }
           - { variant: amd64, os: ubuntu-24.04, arg: base }
           - { variant: amd64-wasm, os: ubuntu-24.04, arg: wasm }
+          - { variant: amd64-gcc15, os: ubuntu-24.04, arg: base, base: "gcc:15-trixie" }
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
     steps:
@@ -52,6 +55,7 @@ jobs:
           fi
           start=$(date +%s)
           docker build -f .github/ci/Dockerfile --build-arg VARIANT=${{ matrix.arg }} \
+            --build-arg BASE=${{ matrix.base || 'debian:trixie' }} \
             --label org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY -t "$img" .
           docker push "$img"
           echo "$img: built and pushed in $(( $(date +%s) - start )) s"

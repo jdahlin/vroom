@@ -1,7 +1,15 @@
 /*
  * header-name.cpp: [lex.header] Header names.
  */
-#include "../cplusplus-internal.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -45,3 +53,5 @@ uint32_t Lexer::scan_header_name(uint32_t at, bool *ok)
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

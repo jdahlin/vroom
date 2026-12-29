@@ -3,26 +3,21 @@
  * classes and functions, and [namespace.memdef]/3's functions a friend
  * declaration first declares.
  */
-#include "deferred-members.h"
-#include "classes.h"
-#include "conversion-functions.h"
-#include "friends.h"
-#include "local-class.h"
-#include "../template/constraint-expressions.h"
-#include "../template/specializations.h"
-#include "../template/unexpanded-packs.h"
-#include "../basic/linkage.h"
-#include "../basic/allocation-functions.h"
-#include "../declaration/declarations.h"
-#include "../basic/name-lookup.h"
-#include "access.h"
-#include "special-members.h"
-#include "../../context/exception-specification.h"
-#include "../basic/qualified-lookup.h"
-#include "../template/templates.h"
-#include "../../context/unexpanded.h"
-#include "../declaration/functions.h"
-#include "../declaration/operator-function.h"
+module;
+
+#include <algorithm>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_class;
+import :rules_template;
+import :rules_basic;
+import :rules_declaration;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -912,6 +907,7 @@ FriendRules::friend_function(const DeclaratorMeaning &meaning,
         return context.ill_formed(id, "basic.stc.dynamic.allocation",
                                   "'{}' cannot be declared inside a namespace",
                                   name);
+    context.share_with_friend(target, name);
     Optional<Function> earlier;
     /* [temp.friend]/9: "A non-template friend declaration with a
        requires-clause shall be a definition"; "Such a constrained friend
@@ -1039,6 +1035,7 @@ FriendRules::friend_class(syntax::ElaboratedClassSpecifier written)
        has been previously declared shall not consider any scopes outside
        the innermost enclosing namespace" */
     Scope target = befriended_scope(context.scope());
+    context.share_with_friend(target, name);
     /* (the same class whether it was declared before or is by this: the unit
        depends on neither) */
     context.aside(true);
@@ -1099,3 +1096,5 @@ FriendRules::friend_class(syntax::ElaboratedClassSpecifier written)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

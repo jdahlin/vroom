@@ -1,10 +1,17 @@
 /* vcc front end: -Wreturn-stack-address and clang's printing of a compound literal */
-#include <algorithm>
-#include "common/keep-extremum.h"
+module;
+
 #include <array>
 #include <ctype.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 
-#include "cc-internal.h"
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -99,11 +106,10 @@ static size_t return_stack_address_compound_literal_text(const char *t,
 }
 
 /* clang's -Wreturn-stack-address: the address of a local or parameter returned (addr: e's address is taken) */
-CC_PRIVATE void return_stack_address_check(cc::Context *c, uint32_t e,
-                                           bool addr)
+void return_stack_address_check(cc::Context *c, uint32_t e, bool addr)
 {
     while (e) {
-        const cc::Node *x = AST_NODE(e);
+        const cc::Node *x = cc::node_at(c, e);
 
         switch (x->op) {
         case cc::AstNodeCast:
@@ -170,7 +176,7 @@ CC_PRIVATE void return_stack_address_check(cc::Context *c, uint32_t e,
                 0, "address of stack memory associated with %s '%.*s' returned",
                 y->flags & cc::AstSymbolFlagParameter ? "parameter"
                                                       : "local variable",
-                CC_IDENTIFIER(y->name));
+                cc::identifier_length(y->name), cc::identifier_string(y->name));
             return;
         }
         default:
@@ -180,3 +186,5 @@ CC_PRIVATE void return_stack_address_check(cc::Context *c, uint32_t e,
 }
 
 } // namespace cc
+
+} // extern "C++"

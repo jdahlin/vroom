@@ -3,7 +3,7 @@
  * as LLVM MC's Win64EH writes it for x86_64-w64-mingw32 (UNWIND_INFO version 1).
  *
  * The caller (the assembler for .seh_*, or a code generator directly) defines a temporary label where a
- * directive stands and passes it; a frame keeps its labels and unwind codes (CoffState in objimpl.h).
+ * directive stands and passes it; a frame keeps its labels and unwind codes (CoffState in obj/internal.cppm).
  * At .seh_endproc (or .seh_handlerdata) the frame's UNWIND_INFO goes to the end of its .xdata section:
  *
  *   align 4 | Version 1 + Flags << 3 | SizeOfProlog | CountOfCodes | FrameRegister + FrameOffset |
@@ -21,9 +21,18 @@
  * The structures and their fields: Microsoft, "x64 exception handling",
  *   https://learn.microsoft.com/en-us/cpp/build/exception-handling-x64
  */
+module;
+
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
 #include "common/literal.h"
-#include "../../obj/objimpl.h"
-#include "common/span.h"
+
+module obj;
+
+import :internal;
+
+extern "C++" {
 
 #define SEH_NO_FRAME ".seh_ directive must appear within an active frame"
 
@@ -482,7 +491,7 @@ const char *coff_seh_end(obj::ElfObj *o, uint32_t label, uint32_t *section)
 }
 
 /* "struct RUNTIME_FUNCTION": the .pdata entries, image-relative */
-VPRIV void coff_pdata_write(obj::ElfObj *o)
+void coff_pdata_write(obj::ElfObj *o)
 {
     obj::CoffState *c = o->coff;
     if (c->current >= 0) {
@@ -511,3 +520,5 @@ VPRIV void coff_pdata_write(obj::ElfObj *o)
 }
 
 } // namespace obj
+
+} // extern "C++"

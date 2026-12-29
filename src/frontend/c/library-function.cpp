@@ -1,13 +1,23 @@
 /* vcc front end: clang's library builtins and standard functions, and implicit declarations of them */
+module;
+
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
 #include <string_view>
 #include "common/literal.h"
-#include "port/cpu.h"
-#include "cc-internal.h"
+#include "frontend/lex/keywords.h"
 #include "libbuiltins.h"
 #include "libfuncs.h"
 #include "libnames.h"
-#include "frontend/microsoft-long-double.h"
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -136,7 +146,7 @@ static bool library_signature_type(cc::Context *c, const char **p,
         t = cc::type_basic(cc::AstTypeVoid);
         break; /* FILE: only ever as P*, a void * */
     case 'W':
-        t = cc::type_basic(CC_I64(c, false));
+        t = cc::type_basic(cc::integer_64_kind(c, false));
         break; /* int64_t */
     case 'Z':
         t = cc::type_basic(cc::AstTypeInt);
@@ -155,12 +165,12 @@ static bool library_signature_type(cc::Context *c, const char **p,
             while (*s >= '0' && *s <= '9')
                 s++; /* address space */
         } else if (*s == 'C' || *s == 'D' || *s == 'R') {
-            t = AST_QUALIFIED_TYPE(AST_QUALIFIED_TYPE_INDEX(t),
-                                   AST_QUALIFIED_TYPE_QUALIFIERS(t) |
-                                       (*s == 'C' ? cc::AstQualifierConst
-                                        : *s == 'D'
-                                            ? cc::AstQualifierVolatile
-                                            : cc::AstQualifierRestrict));
+            t = cc::ast_qualified_type(cc::ast_type_index(t),
+                                       cc::ast_type_qualifiers(t) |
+                                           (*s == 'C' ? cc::AstQualifierConst
+                                            : *s == 'D'
+                                                ? cc::AstQualifierVolatile
+                                                : cc::AstQualifierRestrict));
             s++;
         } else if (*s == '&') {
             return false;
@@ -253,8 +263,8 @@ void builtin_disable(uint64_t *bits, const char *name)
     }
 }
 
-CC_PRIVATE bool library_builtin_is_disabled(const cc::Options *o,
-                                            const char *name, size_t len)
+bool library_builtin_is_disabled(const cc::Options *o, const char *name,
+                                 size_t len)
 {
     uint64_t any = 0;
     for (auto disabled_builtin : o->disabled_builtins)
@@ -275,12 +285,12 @@ bool builtin_is_enabled(const cc::Options *o, const char *name, size_t length)
 }
 
 /* __has_builtin: a library builtin vcc declares (the table holds only the readable ones) */
-CC_PRIVATE bool library_builtin_is_known(const char *n)
+bool library_builtin_is_known(const char *n)
 {
     return cc::library_builtin_find(n, strlen(n)) != nullptr;
 }
 
-CC_PRIVATE const char *library_builtin_signature(const char *n)
+const char *library_builtin_signature(const char *n)
 {
     const struct cc::LibraryBuiltinEntry *b =
         cc::library_builtin_find(n, strlen(n));
@@ -293,7 +303,7 @@ CC_PRIVATE const char *library_builtin_signature(const char *n)
 
 /* the symbol of the library builtin n (with its __builtin_ prefix), NULL if the
    generated table has none of that name */
-CC_PRIVATE const char *library_builtin_symbol(const char *n, size_t length)
+const char *library_builtin_symbol(const char *n, size_t length)
 {
     const struct cc::LibraryBuiltinEntry *b =
         cc::library_builtin_find(n, length);
@@ -308,8 +318,7 @@ CC_PRIVATE const char *library_builtin_symbol(const char *n, size_t length)
     return b->lib;
 }
 
-CC_PRIVATE uint32_t library_builtin_declare(cc::Context *c, uint32_t id,
-                                            uint32_t loc)
+uint32_t library_builtin_declare(cc::Context *c, uint32_t id, uint32_t loc)
 {
     const struct cc::LibraryBuiltinEntry *b = cc::library_builtin_find(
         cc::identifier_string(id),
@@ -335,7 +344,7 @@ CC_PRIVATE uint32_t library_builtin_declare(cc::Context *c, uint32_t id,
             else if (!strcmp(b->name, "__builtin_powif"))
                 lib = "__powisf2";
             else if (!strcmp(b->name, "__builtin_powil"))
-                lib = CC_X86_64(c)                 ? "__powixf2"
+                lib = cc::target_is_x86_64(c)      ? "__powixf2"
                       : cc::type_size(c, ret) == 8 ? "__powidf2"
                                                    : "__powitf2";
             if (c->o->microsoft_abi)
@@ -359,8 +368,7 @@ CC_PRIVATE uint32_t library_builtin_declare(cc::Context *c, uint32_t id,
 
 /* the type clang gives an implicitly declared library function (asin: double
    (double)), 0: not one (or -fno-builtin) */
-CC_PRIVATE cc::AstQualifiedType library_implicit_type(cc::Context *c,
-                                                      uint32_t id)
+cc::AstQualifiedType library_implicit_type(cc::Context *c, uint32_t id)
 {
     std::array<char, 128> nm;
     const char *p = nullptr;
@@ -396,12 +404,11 @@ CC_PRIVATE cc::AstQualifiedType library_implicit_type(cc::Context *c,
     return cc::type_function(c, ret, par.data(), np, fl);
 }
 
-CC_PRIVATE uint32_t library_implicit_declare(cc::Context *c, uint32_t id,
-                                             uint32_t loc,
-                                             cc::AstQualifiedType t)
+uint32_t library_implicit_declare(cc::Context *c, uint32_t id, uint32_t loc,
+                                  cc::AstQualifiedType t)
 {
     cc::DeclarationSpecifiers ds = {
-        .ty = AST_TYPE(c, t)->base, .sc = cc::AstStorageExtern, .loc = loc};
+        .ty = cc::type_at(c, t)->base, .sc = cc::AstStorageExtern, .loc = loc};
     cc::Declarator d = {.name = id, .loc = loc};
 
     return cc::declaration_bind(c, &ds, &d, t, c->depth == 0);
@@ -409,8 +416,7 @@ CC_PRIVATE uint32_t library_implicit_declare(cc::Context *c, uint32_t id,
 
 /* C89: a call to an undeclared id declares "extern int id();" in this scope */
 
-CC_PRIVATE uint32_t implicit_function_declare(cc::Context *c, uint32_t id,
-                                              uint32_t loc)
+uint32_t implicit_function_declare(cc::Context *c, uint32_t id, uint32_t loc)
 {
     cc::DeclarationSpecifiers ds = {.ty = cc::type_basic(cc::AstTypeInt),
                                     .sc = cc::AstStorageExtern,
@@ -467,7 +473,7 @@ library_function_find(cc::Context *c, uint32_t id)
 }
 
 /* the standard header that declares id, or NULL */
-CC_PRIVATE const char *library_header(cc::Context *c, uint32_t id)
+const char *library_header(cc::Context *c, uint32_t id)
 {
     const struct cc::LibraryFunctionEntry *f = cc::library_function_find(c, id);
     const struct cc::LibraryNameEntry *n = nullptr;
@@ -483,8 +489,8 @@ CC_PRIVATE const char *library_header(cc::Context *c, uint32_t id)
 }
 
 /* "#include <hdr>" as a fix-it on d, where the file's includes are (or at its top) */
-CC_PRIVATE void library_include_fixit(cc::Context *c, diag::Record *d,
-                                      uint32_t loc, const char *hdr)
+void library_include_fixit(cc::Context *c, diag::Record *d, uint32_t loc,
+                           const char *hdr)
 {
     uint32_t at = pp::include_point_find(c->p, loc);
     std::array<char, 96> b;
@@ -503,8 +509,7 @@ CC_PRIVATE void library_include_fixit(cc::Context *c, diag::Record *d,
  * warning) and the note naming the header.  0: not one (or a prototype vcc
  * cannot read): the caller declares "int id()".
  */
-CC_PRIVATE uint32_t library_function_declare(cc::Context *c, uint32_t id,
-                                             uint32_t loc)
+uint32_t library_function_declare(cc::Context *c, uint32_t id, uint32_t loc)
 {
     static constexpr const char *const none[] = {nullptr};
     const struct cc::LibraryFunctionEntry *f = cc::library_function_find(c, id);
@@ -535,14 +540,14 @@ CC_PRIVATE uint32_t library_function_declare(cc::Context *c, uint32_t id,
             d = diag::record_begin(
                 pp::diagnostics(c->p), lv, loc,
                 "implicitly declaring library function '%.*s' with type '%s'",
-                CC_IDENTIFIER(id), t);
+                cc::identifier_length(id), cc::identifier_string(id), t);
         else
             d = diag::record_begin(
                 pp::diagnostics(c->p), lv, loc,
                 "call to undeclared library function '%.*s' with type '%s'; "
                 "ISO C99 and "
                 "later do not support implicit function declarations",
-                CC_IDENTIFIER(id), t);
+                cc::identifier_length(id), cc::identifier_string(id), t);
         diag::record_flag_set(d, "implicit-function-declaration");
         d->werror =
             lv == diag::LevelError && (c->o->std == 89 || c->o->implicit_fn);
@@ -551,7 +556,8 @@ CC_PRIVATE uint32_t library_function_declare(cc::Context *c, uint32_t id,
         cc::report_note(c, loc,
                         "include the header <%s> or explicitly provide a "
                         "declaration for '%.*s'",
-                        f->hdr, CC_IDENTIFIER(id));
+                        f->hdr, cc::identifier_length(id),
+                        cc::identifier_string(id));
     }
     {
         cc::DeclarationSpecifiers ds = {
@@ -565,3 +571,5 @@ CC_PRIVATE uint32_t library_function_declare(cc::Context *c, uint32_t id,
 /* the declarations between a K&R definition's identifier list and its body */
 
 } // namespace cc
+
+} // extern "C++"

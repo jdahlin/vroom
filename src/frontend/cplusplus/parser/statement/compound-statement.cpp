@@ -12,6 +12,15 @@
  * local to that block; it has block scope."  A statement-seq of one
  * statement passes it on.
  */
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 #include "ambiguity-resolution.h"
 
 namespace cplusplus
@@ -40,3 +49,5 @@ NodeIndex Parser::compound_statement()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

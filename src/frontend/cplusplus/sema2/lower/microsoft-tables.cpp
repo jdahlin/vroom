@@ -1,12 +1,21 @@
 /*
  * microsoft-tables.cpp: see microsoft-tables.h.
  */
-#include "microsoft-tables.h"
-
-#include "../model/index-set.h"
+module;
 
 #include <algorithm>
 #include <ranges>
+#include <stdint.h>
+#include <utility>
+#include "common/fail.h"
+
+module cplusplus;
+
+import :internal;
+import :lower;
+import :model;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -622,3 +631,5 @@ Optional<VirtualSlot> MicrosoftTables::slot(Class c,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

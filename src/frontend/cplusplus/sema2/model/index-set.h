@@ -6,11 +6,6 @@
  */
 #pragma once
 
-#include <array>
-
-#include "frontend/cplusplus/hash-table.h"
-#include "frontend/cplusplus/optional.h"
-
 namespace cplusplus::sema2
 {
 
@@ -46,7 +41,10 @@ template <typename I> class IndexSet
     }
 
   private:
-    std::array<Optional<I>, 8> few;
+    /* (`{}`, here and at other members of this module's classes: GCC 14
+       fails internally on a member that a constructor in another unit
+       initializes by default, when a third has its type's constructor) */
+    std::array<Optional<I>, 8> few{};
     /* (of `few`; all are in the table when it has any) */
     uint32_t count = 0;
     unordered_set<uint32_t> table;

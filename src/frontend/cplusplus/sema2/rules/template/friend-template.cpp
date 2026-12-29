@@ -4,18 +4,20 @@
  * and a class template's friend function templates, made for each of its
  * specializations.
  */
-#include "../class/access.h"
-#include "../class/classes.h"
-#include "../declaration/attributes.h"
-#include "template-declaration.h"
-#include "templates.h"
-#include "../../context/equivalence.h"
-#include "../../context/restore.h"
-#include "../../context/unexpanded.h"
-#include "../basic/name-lookup.h"
-#include "../basic/qualified-lookup.h"
-#include "../declaration/declarations.h"
-#include "../class/friends.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_class;
+import :rules_declaration;
+import :rules_template;
+import :context;
+import :rules_basic;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -109,6 +111,7 @@ void FriendRules::friend_class_template(
     Scope region = of_class;
     for (Optional<Scope> s = of_class; s; s = s->enclosing()) {
         region = *s;
+        context.share_with_friend(region, name);
         /* (the same template whether it is found or declared here) */
         context.aside(true);
         LookupResult declared = context.declared_in(region, name);
@@ -435,6 +438,7 @@ Optional<MemberFunctionBody> FriendRules::friend_function_template(
        depends on a template parameter from an enclosing template shall be a
        definition." */
     bool constrained = constraints.joined || meaning.trailing_requires_clause;
+    context.share_with_friend(target, rules.declared_name(meaning));
     bool dependent = false;
     if (of_template && !definition && constrained) {
         uint16_t depth = parameters[0].position.depth;
@@ -513,7 +517,8 @@ Optional<MemberFunctionBody> FriendRules::friend_function_template(
     context.befriend(befriending, *declared);
     if (!definition)
         return none_value;
-    pattern.mark_inline(context);
+    pattern.mark_defined_in_class(context,
+                                  static_cast<bool>(specifiers.inline_));
     return MemberFunctionBody{.function = pattern,
                               .parameters = meaning.parameters,
                               .body = syntax::FunctionBody()};
@@ -633,3 +638,5 @@ Checked TemplateRules::instantiate_friend_template(Substitution &substitution,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -10,33 +10,23 @@
  *         = default ;
  *         = delete ;
  */
-#include "../basic/function-name.h"
-#include "../statement/thread-safety.h"
-#include "coroutine-definition.h"
-#include "../basic/allocation-functions.h"
-#include "../class/constructor-initializer.h"
-#include "../class/defaulted-comparison.h"
-#include "../class/abstract-classes.h"
-#include "../class/local-class.h"
-#include "../expression/literal-type.h"
-#include "declarations.h"
-#include "../basic/linkage.h"
-#include "../../context/specializations.h"
-#include "../../context/statement-nodes.h"
-#include "../class/special-members.h"
-#include "../template/constraint-expressions.h"
-#include "../template/specializations.h"
-#include "../template/template-declaration.h"
-#include "../template/templates.h"
-#include "../statement/statements.h"
-#include "../class/access.h"
-#include "../basic/qualified-lookup.h"
-#include "../../model/template.h"
-#include "../expression/constant-expression.h"
-#include "function-definition.h"
-#include "functions.h"
-#include "placeholder-deduction.h"
-#include "static-assert.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_basic;
+import :rules_declaration;
+import :rules_class;
+import :rules_expression;
+import :context;
+import :rules_template;
+import :rules_statement;
+import :model;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -895,6 +885,18 @@ static bool outside_functions(Scope from)
     return true;
 }
 
+/* OPTIMIZATION: the unit that defines an imported function was compiled, its
+   errors reported; what imports it needs the bodies of those it uses.  (One
+   that is not ready to be called without its body, for its type, does not
+   wait.  Nor does any where files share the import's analysis: each would
+   make them again) */
+bool FunctionDefinitionRules::waits_for_importer(Function defined) const
+{
+    return !context.leading &&
+           context.module_units().current() != own_module_unit &&
+           !defined.has_undeduced_return() && !defined.symbol_attributes().used;
+}
+
 /* [temp.res]/8: "The program is ill-formed, no diagnostic required, if: no
    valid specialization can be generated for a template ... and the template
    is not instantiated": the body of a templated function that is in no
@@ -908,7 +910,7 @@ bool FunctionDefinitionRules::waits(syntax::FunctionBody written,
         return false;
     if (written.defaulted() || written.deleted() || written.unparsed())
         return false;
-    if (!defined.is_templated())
+    if (!defined.is_templated() && !waits_for_importer(defined))
         return false;
     return outside_functions(defined.scope()) &&
            outside_functions(context.scope());
@@ -933,10 +935,15 @@ Analysed<Statement> FunctionDefinitionRules::function_body(
                                  .parameters = parameters,
                                  .around = context.scope(),
                                  .at = where,
-                                 .next = context.next_declaration()});
+                                 .next = context.next_declaration(),
+                                 .imported = !defined->is_templated()});
+        /* (where the body is: its declaration may be another unit's) */
         Statement placeholder(new (context) CompoundNode(
-            where, ScratchFrame<Statement>(context.scratch)));
+            context.location(written),
+            ScratchFrame<Statement>(context.scratch)));
         Function(*defined).await_body(context, placeholder);
+        if (context.used_undefined_yet.contains(defined->index()))
+            TemplateRules(context).define_later(*defined, where);
         return placeholder;
     }
     /* (what its other declarations gave it, the definition has) */
@@ -1145,3 +1152,5 @@ Checked FunctionDefinitionRules::constexpr_result(Function f, bool complete,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

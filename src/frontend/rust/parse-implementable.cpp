@@ -4,7 +4,13 @@
  * value of.  `name` is an attribute from there on, a macro without rules, that
  * marks what implements f.  implementable.cpp looks at what they fit.
  */
-#include "parser.h"
+module;
+
+module rust;
+
+import :internal;
+
+extern "C++" {
 
 namespace rust
 {
@@ -185,3 +191,5 @@ Implementable *Parser::implementable(const Attributes &given, Function *f,
 }
 
 } // namespace rust
+
+} // extern "C++"

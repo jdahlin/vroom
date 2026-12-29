@@ -8,12 +8,20 @@
  * one place.  A value that does not fit its field, a difference across sections, or an undefined
  * symbol in a subtraction is an error recorded in o->err (first one wins), never an abort.  The
  * rules mirror MC byte for byte: src/scripts/vas-obj.py compares objects with clang's. */
-#include "../../../obj/objimpl.h"
+module;
+
+#include <stdint.h>
+
+module obj;
+
+import :internal;
+
+extern "C++" {
 
 namespace obj
 {
 
-VPRIV int a64_pcrel(uint32_t t)
+int a64_pcrel(uint32_t t)
 {
     switch (t) {
     case RAarch64Prel64:
@@ -151,7 +159,7 @@ void elf_patch(obj::ElfObj *o, obj::ElfFix *x, int64_t v)
     common::bytes_store(p, w, 4);
 }
 
-VPRIV void elf_resolve(obj::ElfObj *o, Out *w, obj::ElfFix *x)
+void elf_resolve(obj::ElfObj *o, Out *w, obj::ElfFix *x)
 {
     if (o->machine == obj::EmX8664) {
         obj::x64_resolve(o, w, x);
@@ -243,3 +251,5 @@ VPRIV void elf_resolve(obj::ElfObj *o, Out *w, obj::ElfFix *x)
 }
 
 } // namespace obj
+
+} // extern "C++"

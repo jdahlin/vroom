@@ -8,7 +8,15 @@
  * [stmt.jump]/1 makes it a jump-statement.  co_return is a keyword from
  * C++20 ([lex.key]).
  */
-#include "../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -37,3 +45,5 @@ NodeIndex Parser::coroutine_return_statement()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

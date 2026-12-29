@@ -1,12 +1,18 @@
 /* ld -r: relocatable output. */
+module;
 
-#include <algorithm>
-#include "common/keep-extremum.h"
-
-#include "port/memory.h"
+#include <stdio.h>
+#include <atomic>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 #include "common/literal.h"
-#include "ld-internal.h"
-#include "common/span.h"
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
@@ -213,7 +219,7 @@ static void relocatable_input_section_write(void *arg, size_t j)
     }
 }
 
-VPRIV int relocatable_link(ld::Context *ctx)
+int relocatable_link(ld::Context *ctx)
 {
     /* global order and final binding */
     ld::global_order_build(ctx);
@@ -548,3 +554,5 @@ VPRIV int relocatable_link(ld::Context *ctx)
 }
 
 } // namespace ld
+
+} // extern "C++"

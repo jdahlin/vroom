@@ -1,13 +1,22 @@
 /* vcc preprocessor: header cache: may an #include be a region, and does an entry's recorded input match this TU */
-#include "common/hash.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 #include "common/literal.h"
-#include "pp-internal.h"
+
+module pp;
+
+import :internal;
+
+extern "C++" {
 
 namespace pp
 {
 
 /* can an #include here be a region? */
-VPRIV bool header_cache_region_is_allowed(const pp::Context *p)
+bool header_cache_region_is_allowed(const pp::Context *p)
 {
     /* (a header replayed from the cache would not say which macros it used) */
     return p->header_cache_on && p->unused_macros.empty() &&
@@ -62,23 +71,25 @@ static bool header_cache_own_reads_valid(pp::Context *p,
                                          const pp::HeaderCacheExclusionSet *xs,
                                          int lex_character_next)
 {
-    PP_HEADER_CACHE_VECTOR_FOR(e->guard_reads, pp::HeaderCacheRead, r)
-    if (static_cast<bool>(pp::macro_table_get(p, r->id)) !=
-            static_cast<bool>(r->value) &&
-        !(lex_character_next &&
-          pp::header_cache_exclusion_set_has(xs, lex_character_next, r->id)))
-        return false;
-    PP_HEADER_CACHE_VECTOR_FOR(e->undefined_reads, uint32_t, r)
-    if (pp::macro_table_get(p, *r) &&
-        !(lex_character_next &&
-          pp::header_cache_exclusion_set_has(xs, lex_character_next, *r)))
-        return false;
-    PP_HEADER_CACHE_VECTOR_FOR(e->value_reads, pp::HeaderCacheRead, r)
-    {
+    for (const pp::HeaderCacheRead *r :
+         pp::header_cache_elements<pp::HeaderCacheRead>(e->guard_reads))
+        if (static_cast<bool>(pp::macro_table_get(p, r->id)) !=
+                static_cast<bool>(r->value) &&
+            !(lex_character_next && pp::header_cache_exclusion_set_has(
+                                        xs, lex_character_next, r->id)))
+            return false;
+    for (const uint32_t *r :
+         pp::header_cache_elements<uint32_t>(e->undefined_reads))
+        if (pp::macro_table_get(p, *r) &&
+            !(lex_character_next &&
+              pp::header_cache_exclusion_set_has(xs, lex_character_next, *r)))
+            return false;
+    for (const pp::HeaderCacheRead *r :
+         pp::header_cache_elements<pp::HeaderCacheRead>(e->value_reads)) {
         pp::MacroEntry c = pp::macro_table_get(p, r->id).enabled(),
                        v = r->value;
 
-        if ((v == PP_HEADER_CACHE_DEFINED ? !c : c != v) &&
+        if ((v == pp::MacroEntry::defined_only() ? !c : c != v) &&
             !(lex_character_next && pp::header_cache_exclusion_set_has(
                                         xs, lex_character_next, r->id)))
             return false;
@@ -140,30 +151,31 @@ static bool header_cache_tree_valid(pp::Context *p,
            pp::header_cache_children_valid(p, e, xs, lex_character_next);
 }
 
-VPRIV bool header_cache_entry_is_valid(pp::Context *p,
-                                       const pp::HeaderCacheEntry *e)
+bool header_cache_entry_is_valid(pp::Context *p, const pp::HeaderCacheEntry *e)
 {
     pp::HeaderCacheExclusionSet xs[PP_HEADER_CACHE_LEVEL_MAX + 1];
 
     if (e->include_level >= 0 && e->include_level != p->file_context_count)
         return false;
-    PP_HEADER_CACHE_VECTOR_FOR(e->guard_reads, pp::HeaderCacheRead, r)
-    if (static_cast<bool>(pp::macro_table_get(p, r->id)) !=
-        static_cast<bool>(r->value))
-        return false;
+    for (const pp::HeaderCacheRead *r :
+         pp::header_cache_elements<pp::HeaderCacheRead>(e->guard_reads))
+        if (static_cast<bool>(pp::macro_table_get(p, r->id)) !=
+            static_cast<bool>(r->value))
+            return false;
     for (uint32_t i = 0; i < e->once_mark_count; i++)
         if ((pp::once_file_find(p, e->once_marks[i].f) >= 0) !=
             static_cast<bool>(e->once_marks[i].was_present))
             return false;
-    PP_HEADER_CACHE_VECTOR_FOR(e->undefined_reads, uint32_t, r)
-    if (pp::macro_table_get(p, *r))
-        return false;
-    PP_HEADER_CACHE_VECTOR_FOR(e->value_reads, pp::HeaderCacheRead, r)
-    {
+    for (const uint32_t *r :
+         pp::header_cache_elements<uint32_t>(e->undefined_reads))
+        if (pp::macro_table_get(p, *r))
+            return false;
+    for (const pp::HeaderCacheRead *r :
+         pp::header_cache_elements<pp::HeaderCacheRead>(e->value_reads)) {
         pp::MacroEntry c = pp::macro_table_get(p, r->id).enabled(),
                        v = r->value;
 
-        if (v == PP_HEADER_CACHE_DEFINED ? !c : c != v)
+        if (v == pp::MacroEntry::defined_only() ? !c : c != v)
             return false;
     }
     if (e->lookup_count && pp::header_cache_search_directories_differ(p, e) &&
@@ -192,3 +204,5 @@ VPRIV bool header_cache_entry_is_valid(pp::Context *p,
 }
 
 } // namespace pp
+
+} // extern "C++"

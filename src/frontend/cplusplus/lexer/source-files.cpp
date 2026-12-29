@@ -5,24 +5,27 @@
  * [lex.separate]/1: "The text of the program is kept in units called source
  * files in this document."
  */
-#include <stdio.h>
+module;
 
-#include "common/bytes.h"
-#include "frontend/pp/pp.h"
-#include "port/memory.h"
-#include "port/path.h"
-#include "port/fd.h"
-#include "../cplusplus-internal.h"
-#include "frontend/cplusplus/compile.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <utility>
 #include "simd-search.h"
-#include "frontend/cplusplus/print.h"
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
 
 /* the padding after the physical characters: lookahead never checks the end */
 /* OPTIMIZATION: 64, the widest load of simd-search.h (AVX-512) */
-constexpr uint32_t source_file_padding = 64;
+static constexpr uint32_t source_file_padding = 64;
 static_assert(SourceFile::no_characters.size() == source_file_padding);
 
 /* the characters (already followed by the padding) become the file's */
@@ -632,3 +635,5 @@ bool SourceFiles::pragmas_in_effect() const
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

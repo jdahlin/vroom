@@ -1,25 +1,27 @@
 /*
  * mangling.cpp: [abi:mangling] the symbols of sema2's entities.
  */
-#include "mangling.h"
+module;
 
 #include <algorithm>
 #include <array>
-#include <string_view>
-#include "linkage.h"
-#include "../context/encodable.h"
-#include "../context/equivalence.h"
-#include "../context/restore.h"
-#include "../context/specializations.h"
-#include "../model/type-trait.h"
-
-#include "common/fail.h"
-#include "common/keep-extremum.h"
-#include "frontend/cplusplus/print.h"
-
-#include <array>
 #include <ranges>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
 #include <string.h>
+#include <string_view>
+#include <utility>
+#include "common/fail.h"
+
+module cplusplus;
+
+import :internal;
+import :lower;
+import :context;
+import :model;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -67,7 +69,7 @@ bool Mangler::is_exempt(Declaration entity) const
         return false;
     /* ([impl.clang]: a variable with abi tags is mangled) */
     if (!entity.scope().is_global() || entity.declared_internal() ||
-        entity.abi_tag())
+        entity.abi_tag() || module_member(entity))
         return false;
     auto variable = entity.as_variable();
     return !variable || !type_has_tags(variable->type());
@@ -1191,6 +1193,7 @@ void Mangler::concept_name(Specialization written, Optional<Expression> id)
             writer.write(itanium::Terminal::StStdPrefix);
         else if (nested)
             prefix(*region.owner());
+        module_prefix(named);
         source_name(concept_.name());
         if (any)
             candidates.append({.declaration = named.index()});
@@ -1847,8 +1850,116 @@ void Mangler::abi_tags(Declaration entity, Optional<Name> own)
     }
 }
 
+/* [impl.clang]: what `entity` is named in a namespace as, when that is
+   attached to a named module and other units can name it: its template for a
+   specialization, else itself */
+Optional<Declaration> Mangler::module_member(Declaration entity) const
+{
+    Optional<Specialization> made;
+    if (auto c = entity.as_class())
+        made = c->specialization();
+    else if (auto function = entity.as_function())
+        made = function->specialization();
+    else if (auto variable = entity.as_variable())
+        made = variable->specialization();
+    Declaration named = entity;
+    if (made)
+        named = made->of();
+    /* (a function template's encoding is of its pattern) */
+    else if (signature_template && signature_of &&
+             Declaration(*signature_of) == entity)
+        named = *signature_template;
+    if (!named.is_attached_to_module() || named.as_namespace() ||
+        has_local_symbol(named))
+        return none_value;
+    return named;
+}
+
+/*
+ * [impl.clang]: the ABI has no names of modules.  The one a namespace's member
+ * is attached to, without its partition, comes before its unqualified name: W
+ * and a source-name for each identifier between dots.  Each beginning of the
+ * module's name is a substitution candidate.
+ */
+void Mangler::module_name(Name module)
+{
+    size_t length = 0;
+    const char *spelled = context.spelling(module, &length);
+    std::string_view name(spelled, length);
+    module_subnames(module, without_partition(name));
+}
+
+/* ... ahead of `entity`'s <unqualified-name>, where it has one */
+void Mangler::module_prefix(Declaration entity)
+{
+    auto member = module_member(entity);
+    if (!member)
+        return;
+    const ModuleUnits &units = context.module_units();
+    module_name(*units.module_of(units.unit_of(member->index())));
+}
+
+void Mangler::module_subnames(Name module, std::string_view name)
+{
+    size_t number = 0;
+    for (const Candidate &candidate : candidates) {
+        if (candidate.module_length == name.size()) {
+            size_t length = 0;
+            const char *written = context.spelling(*candidate.module, &length);
+            if (std::string_view(written, name.size()) == name) {
+                writer.substitution(number);
+                return;
+            }
+        }
+        number++;
+    }
+    size_t dot = name.rfind('.');
+    std::string_view last = name;
+    if (dot != std::string_view::npos) {
+        module_subnames(module, {name.data(), dot});
+        last.remove_prefix(dot + 1);
+    }
+    writer.write(itanium::Terminal::WModuleName);
+    writer.source_name(last.data(), last.size());
+    candidates.append({.module = module,
+                       .module_length = static_cast<uint32_t>(name.size())});
+}
+
+/* [impl.clang]: _ZGI <module-name>, the initializer of a module unit; a
+   partition's name after it as W P <source-name> */
+void Mangler::module_initializer_symbol(Name module)
+{
+    common::buffer_string_append(out, "_ZGI");
+    module_name(module);
+    size_t length = 0;
+    const char *spelled = context.spelling(module, &length);
+    std::string_view partition(spelled, length);
+    size_t colon = partition.find(':');
+    if (colon == std::string_view::npos)
+        return;
+    partition.remove_prefix(colon + 1);
+    /* (each identifier between dots is one here too, the first with P) */
+    bool first = true;
+    while (!partition.empty()) {
+        size_t dot = partition.find('.');
+        std::string_view one = partition;
+        if (dot != std::string_view::npos)
+            one = {partition.data(), dot};
+        if (first)
+            writer.write(itanium::Terminal::WPModulePartition);
+        else
+            writer.write(itanium::Terminal::WModuleName);
+        first = false;
+        writer.source_name(one.data(), one.size());
+        if (dot == std::string_view::npos)
+            return;
+        partition.remove_prefix(dot + 1);
+    }
+}
+
 void Mangler::unqualified_name_without_tags(Declaration entity)
 {
+    module_prefix(entity);
     /* [abi:mangling-special-ctor-dtor]: "<ctor-dtor-name> ::= C1  #
        complete object constructor ::= C2  # base object constructor" */
     if (entity.name().is_constructor()) {
@@ -2790,3 +2901,5 @@ void Mangler::ref_qualifier(RefQualifier ref)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

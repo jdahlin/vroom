@@ -9,7 +9,15 @@
  *         __uuidof ( type-id )
  *         __uuidof ( expression )
  */
-#include "../../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -37,3 +45,5 @@ NodeIndex Parser::microsoft_uuidof_expression()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

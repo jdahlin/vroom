@@ -3,16 +3,21 @@
  * selection and its order are sema1's (sema/overload/), restated on
  * sema2's overload sets.
  */
-#include "overloaded-address.h"
-#include "enable-if.h"
-#include "../../context/expression-nodes.h"
-#include "../declaration/declarations.h"
-#include "../class/access.h"
-#include "../expression/expressions.h"
-#include "../template/constraint-order.h"
-#include "../template/templates.h"
-#include "../../context/specializations.h"
-#include "../declaration/placeholder-deduction.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_overload;
+import :context;
+import :rules_declaration;
+import :rules_class;
+import :rules_expression;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -459,3 +464,5 @@ Failed OverloadedAddress::unresolved(Expression set)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

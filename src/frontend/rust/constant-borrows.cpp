@@ -5,7 +5,14 @@
  * is, so it is refused where it could be changed through the reference
  * (reference.const-eval.const-expr.borrows).
  */
-#include "checker.h"
+module;
+
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -187,3 +194,5 @@ void Checker::check_constant_borrows(const Expression &value, bool may_change)
 }
 
 } // namespace rust
+
+} // extern "C++"

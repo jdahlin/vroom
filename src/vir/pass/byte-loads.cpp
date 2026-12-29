@@ -135,8 +135,7 @@ bool ByteLoads::find(uint32_t q, uint32_t block_first, JoinedLoad *out) const
     return out->first != out->last && out->first >= block_first &&
            bytes.from[low] == 0 &&
            (!aligned ||
-            1u << VIR_INSN_FLAG_ALIGN_LOG2(f->insns[out->lowest].flags) >=
-                count) &&
+            1u << vir::insn_align_log2(f->insns[out->lowest].flags) >= count) &&
            !written_between(*out);
 }
 

@@ -20,7 +20,7 @@
 namespace vir::simplify
 {
 
-inline constexpr uint32_t NONE = VIR_BLOCK_NONE;
+inline constexpr uint32_t NONE = vir::BLOCK_NONE;
 
 struct ValueEntry {
     vir::Op opcode;
@@ -167,7 +167,7 @@ inline uint32_t access_bytes(const vir::Function *f, const vir::Insn *in)
         type = f->insns[in->b].type;
     if (vir::type_is_vector(type))
         return vir::type_size(type);
-    return 1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
+    return 1u << vir::insn_width_log2(in->flags);
 }
 
 /* rules.cpp */

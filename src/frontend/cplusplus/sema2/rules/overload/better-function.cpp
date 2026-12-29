@@ -1,10 +1,17 @@
 /*
  * better-function.cpp: [over.match.best]/2, see better-function.h.
  */
-#include "better-function.h"
-#include "../template/constraint-order.h"
-#include "../template/templates.h"
-#include "enable-if.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_overload;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -168,3 +175,5 @@ bool BetterFunction::same_parameters(Function a, Function b)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

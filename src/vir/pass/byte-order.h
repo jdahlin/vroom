@@ -55,7 +55,7 @@ inline uint32_t bytes_not_zero(const vir::Function *f, uint32_t v)
         if (in.op == vir::Op::Load && !is_signed)
             return std::min(size, vir::alias::access_bytes(f, &in));
         if (in.op == vir::Op::Ext && !is_signed)
-            size = std::min(size, 1u << VIR_INSN_FLAG_WIDTH_LOG2(in.flags));
+            size = std::min(size, 1u << vir::insn_width_log2(in.flags));
         else if (in.op == vir::Op::And &&
                  vir::alias::integer_constant(f, in.b, &mask) && mask == 0xff)
             size = 1;
@@ -178,8 +178,8 @@ inline ByteSources ByteOrder::find(uint32_t v, uint32_t depth) const
     case vir::Op::Ext:
         if (!(in.flags & vir::VirInsnFlagMs) &&
             masked(operand(in.a, depth),
-                   (1ull << (8u << VIR_INSN_FLAG_WIDTH_LOG2(in.flags))) - 1,
-                   size, &out))
+                   (1ull << (8u << vir::insn_width_log2(in.flags))) - 1, size,
+                   &out))
             return out;
         break;
     case vir::Op::Trunc:

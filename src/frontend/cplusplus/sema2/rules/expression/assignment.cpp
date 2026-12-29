@@ -4,20 +4,22 @@
  * analysis's assignment-expression.cpp, its rules on sema2's model;
  * a class's assignment operator is overload resolution's, not yet here).
  */
-#include "../overload/enable-if.h"
-#include "../overload/implicit-conversion-sequence.h"
-#include "constant-expression.h"
-#include "expressions.h"
-#include "lambda.h"
-#include "../overload/overloaded-address.h"
-#include "../../context/expression-nodes.h"
-#include "../class/access.h"
-#include "../class/member-lookup.h"
-#include "../class/special-members.h"
-#include "../overload/candidate-functions.h"
-#include "../overload/overload-resolution.h"
-#include "../template/templates.h"
-#include "../initialization/initialization.h"
+module;
+
+#include <array>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_overload;
+import :rules_expression;
+import :context;
+import :rules_class;
+import :rules_template;
+import :rules_initialization;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -572,3 +574,5 @@ Analysed<Expression> ExpressionRules::increment_values(Location at, uint8_t how,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

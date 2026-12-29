@@ -3,11 +3,17 @@
  * compound-statement in parentheses as an expression, and
  * [ext:gnu_labels_as_values] a label's address.
  */
-#include "../../context/expression-nodes.h"
-#include "../../context/statement-nodes.h"
-#include "statements.h"
-#include "../expression/expressions.h"
-#include "../initialization/initialization.h"
+module;
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :rules_statement;
+import :rules_expression;
+import :rules_initialization;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -98,3 +104,5 @@ Expression StatementRules::address_of_label(Location at, Name name)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -711,9 +711,10 @@ constexpr const WasmBuiltin *wasm_builtin_named(std::string_view name)
 {
     const WasmBuiltin *first = wasm_builtins.data();
     const WasmBuiltin *end = first + wasm_builtins.size();
-    const WasmBuiltin *found = std::ranges::lower_bound(
-        first, end, name, {},
-        [](const WasmBuiltin &row) { return std::string_view(row.name); });
+    const WasmBuiltin *found = std::lower_bound(
+        first, end, name, [](const WasmBuiltin &row, std::string_view wanted) {
+            return std::string_view(row.name) < wanted;
+        });
 
     if (found == end || found->name != name)
         return nullptr;

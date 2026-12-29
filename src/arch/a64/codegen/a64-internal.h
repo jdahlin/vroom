@@ -1,11 +1,11 @@
 namespace codegen
 {
 /* vcc code generator, arm64: register names, record emission, FP moves
- * (included at the end of codegen/codegen-internal.h) */
+ * (included at the end of codegen/internal.cppm) */
 
 /* ---------------- register names ---------------- */
 
-static inline void a64_register_name_append(common::Buffer *b, int r, int x)
+inline void a64_register_name_append(common::Buffer *b, int r, int x)
 {
     char *p = nullptr;
 
@@ -36,7 +36,7 @@ static inline void a64_register_name_append(common::Buffer *b, int r, int x)
 
 /* ---------------- record emission ---------------- */
 
-static inline A64Record *a64_record_emit(CodegenContext *e, int op)
+inline A64Record *a64_record_emit(CodegenContext *e, int op)
 {
     A64Record *i = nullptr;
 
@@ -49,9 +49,8 @@ static inline A64Record *a64_record_emit(CodegenContext *e, int op)
     return i;
 }
 
-static inline void a64_record_emit_three_registers(CodegenContext *e, int op,
-                                                   int x, int rd, int rn,
-                                                   int rm)
+inline void a64_record_emit_three_registers(CodegenContext *e, int op, int x,
+                                            int rd, int rn, int rm)
 {
     A64Record *i = nullptr;
 
@@ -62,8 +61,9 @@ static inline void a64_record_emit_three_registers(CodegenContext *e, int op,
     i->rn = static_cast<uint8_t>(rn), i->rm = static_cast<uint8_t>(rm);
 }
 
-static inline void a64_record_emit_three_registers_shifted(
-    CodegenContext *e, int op, int x, int rd, int rn, int rm, int kind, int sh)
+inline void a64_record_emit_three_registers_shifted(CodegenContext *e, int op,
+                                                    int x, int rd, int rn,
+                                                    int rm, int kind, int sh)
 {
     A64Record *i = nullptr;
 
@@ -76,9 +76,8 @@ static inline void a64_record_emit_three_registers_shifted(
     i->shift = static_cast<uint8_t>(sh);
 }
 
-static inline void a64_record_emit_four_registers(CodegenContext *e, int op,
-                                                  int x, int rd, int rn, int rm,
-                                                  int ra)
+inline void a64_record_emit_four_registers(CodegenContext *e, int op, int x,
+                                           int rd, int rn, int rm, int ra)
 {
     A64Record *i = nullptr;
 
@@ -90,8 +89,8 @@ static inline void a64_record_emit_four_registers(CodegenContext *e, int op,
     i->ra = static_cast<uint8_t>(ra);
 }
 
-static inline void a64_record_emit_immediate(CodegenContext *e, int op, int x,
-                                             int rd, int rn, int64_t imm)
+inline void a64_record_emit_immediate(CodegenContext *e, int op, int x, int rd,
+                                      int rn, int64_t imm)
 {
     A64Record *i = nullptr;
 
@@ -106,8 +105,8 @@ static inline void a64_record_emit_immediate(CodegenContext *e, int op, int x,
                             -1); /* an address: may point just past the end */
 }
 
-static inline void a64_record_emit_bitfield(CodegenContext *e, int op, int x,
-                                            int rd, int rn, int immr, int imms)
+inline void a64_record_emit_bitfield(CodegenContext *e, int op, int x, int rd,
+                                     int rn, int immr, int imms)
 {
     A64Record *i = nullptr;
 
@@ -119,20 +118,18 @@ static inline void a64_record_emit_bitfield(CodegenContext *e, int op, int x,
     i->immediate = immr, i->shift = static_cast<uint8_t>(imms);
 }
 
-static inline void a64_record_emit_move_immediate(CodegenContext *e, int x,
-                                                  int rd, int64_t v)
+inline void a64_record_emit_move_immediate(CodegenContext *e, int x, int rd,
+                                           int64_t v)
 {
     a64_record_emit_immediate(e, A64OpMovi, x, rd, 0, v);
 }
-static inline void a64_record_emit_move(CodegenContext *e, int x, int rd,
-                                        int rn)
+inline void a64_record_emit_move(CodegenContext *e, int x, int rd, int rn)
 {
     if (rd != rn)
         a64_record_emit_three_registers(e, A64OpMov, x, rd, rn, 0);
 }
 
-static inline void a64_record_emit_condition_set(CodegenContext *e, int rd,
-                                                 int cond)
+inline void a64_record_emit_condition_set(CodegenContext *e, int rd, int cond)
 {
     A64Record *i = nullptr;
 
@@ -145,8 +142,8 @@ static inline void a64_record_emit_condition_set(CodegenContext *e, int rd,
 
 /* the last record is `cset v.r, cond` (nothing since, no label: the flags still say it): cond, else -1.
  * The value is then 0/1 already, and a test of it can use the flags. */
-static inline int a64_record_condition_set_last(CodegenContext *e,
-                                                const CodegenValue *v)
+inline int a64_record_condition_set_last(CodegenContext *e,
+                                         const CodegenValue *v)
 {
     const A64Record *i = nullptr;
 
@@ -160,9 +157,8 @@ static inline int a64_record_condition_set_last(CodegenContext *e,
     return i->condition ^ 1;
 }
 
-static inline void a64_record_emit_memory(CodegenContext *e, int op, int sz,
-                                          int ext, int rd, int base,
-                                          int64_t off)
+inline void a64_record_emit_memory(CodegenContext *e, int op, int sz, int ext,
+                                   int rd, int base, int64_t off)
 {
     A64Record *i = nullptr;
 
@@ -177,9 +173,8 @@ static inline void a64_record_emit_memory(CodegenContext *e, int op, int sz,
         a64_record_slot_tag(e, i, off, static_cast<int64_t>(1) << sz);
 }
 
-static inline void a64_record_emit_symbol(CodegenContext *e, int op, int sz,
-                                          int ext, int rd, int rn, uint32_t ref,
-                                          int64_t off)
+inline void a64_record_emit_symbol(CodegenContext *e, int op, int sz, int ext,
+                                   int rd, int rn, uint32_t ref, int64_t off)
 {
     A64Record *i = nullptr;
 
@@ -202,30 +197,30 @@ static inline void a64_record_emit_symbol(CodegenContext *e, int op, int sz,
  * are folded with the host's IEEE arithmetic.  long double is double on
  * Darwin; _Float16 and 128-bit long double are not supported.
  */
-static inline void a64_record_emit_word(CodegenContext *e, uint32_t w)
+inline void a64_record_emit_word(CodegenContext *e, uint32_t w)
 {
     if (e->is_reachable)
         a64_record_emit(e, A64OpWord)->immediate = w;
 }
 
-static inline uint32_t a64_word_fmov_to_vector(int d, int vr, int r)
+inline uint32_t a64_word_fmov_to_vector(int d, int vr, int r)
 {
     return (d ? 0x9e670000u : 0x1e270000u) | static_cast<unsigned>(r) << 5 |
            static_cast<unsigned>(vr);
 } /* fmov v, x/w */
-static inline uint32_t a64_word_fmov_from_vector(int d, int r, int vr)
+inline uint32_t a64_word_fmov_from_vector(int d, int r, int vr)
 {
     return (d ? 0x9e660000u : 0x1e260000u) | static_cast<unsigned>(vr) << 5 |
            static_cast<unsigned>(r);
 } /* fmov x/w, v */
 
 /* fmov v<vr>.d[1], x<r> / fmov x<r>, v<vr>.d[1] */
-static inline uint32_t a64_word_fmov_high_to_vector(int vr, int r)
+inline uint32_t a64_word_fmov_high_to_vector(int vr, int r)
 {
     return 0x9eaf0000u | static_cast<unsigned>(r) << 5 |
            static_cast<unsigned>(vr);
 }
-static inline uint32_t a64_word_fmov_high_from_vector(int r, int vr)
+inline uint32_t a64_word_fmov_high_from_vector(int r, int vr)
 {
     return 0x9eae0000u | static_cast<unsigned>(vr) << 5 |
            static_cast<unsigned>(r);
@@ -255,18 +250,18 @@ enum {
     A64RecordPassTestBranchRelax,
     A64RecordPassCount
 };
-VPRIV void rp_snap(CodegenContext *e);
-VPRIV void rp_count(CodegenContext *e, int pass);
-VPRIV void rp_print(CodegenUnit *unit);
+void rp_snap(CodegenContext *e);
+void rp_count(CodegenContext *e, int pass);
+void rp_print(CodegenUnit *unit);
 /* a counter increment behind the statistics flag: without the switch, one untaken branch */
-#define A64_RECORD_PASS_BEGIN(e)                                               \
-    do {                                                                       \
-        if (e->unit->record_statistics) [[unlikely]]                           \
-            rp_snap(e);                                                        \
-    } while (0)
-#define A64_RECORD_PASS_END(e, p)                                              \
-    do {                                                                       \
-        if (e->unit->record_statistics) [[unlikely]]                           \
-            rp_count(e, p);                                                    \
-    } while (0)
+inline void record_pass_begin(CodegenContext *e)
+{
+    if (e->unit->record_statistics) [[unlikely]]
+        rp_snap(e);
+}
+inline void record_pass_end(CodegenContext *e, int pass)
+{
+    if (e->unit->record_statistics) [[unlikely]]
+        rp_count(e, pass);
+}
 } // namespace codegen

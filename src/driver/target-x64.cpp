@@ -11,10 +11,18 @@
  * clang, except -msse4 and -msse4.2 which clang only calls unused.  Called once per job, after the
  * option loop and before anything reads the feature fields.
  */
+module;
+
 #include <array>
-#include "driver-internal.h"
-#include "port/x86native.h"
-#include "port/fd.h"
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+module driver;
+
+import :internal;
+
+extern "C++" {
 
 namespace driver
 {
@@ -177,7 +185,7 @@ static x64::Tuning tuning_find(int argc, char **argv, const char *cpu)
 }
 
 /* 0 to go on; 1: the job ends (status and message set) */
-VPRIV int target_features_check(driver::Job *job, int argc, char **argv)
+int target_features_check(driver::Job *job, int argc, char **argv)
 {
     if (job->target_wasm)
         return driver::target_wasm_features_check(job, argc, argv);
@@ -251,3 +259,5 @@ VPRIV int target_features_check(driver::Job *job, int argc, char **argv)
 }
 
 } // namespace driver
+
+} // extern "C++"

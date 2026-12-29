@@ -1,7 +1,14 @@
 /*
  * candidate-functions.cpp: [over.match.funcs]/7, see candidate-functions.h.
  */
-#include "candidate-functions.h"
+module;
+
+module cplusplus;
+
+import :internal;
+import :rules_overload;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -86,3 +93,5 @@ Checked CandidateFunctions::consider(OverloadResolution &resolution,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

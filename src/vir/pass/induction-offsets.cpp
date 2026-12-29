@@ -351,7 +351,7 @@ bool ind_index_is_computed(const vir::Function *f, const Counter &counter)
 }
 
 /* set in a value's word of the auxiliary array: something widens it or scales it by a constant.  A
-   counter without that has nothing to gain (VIR_MAX_BLK is below it) */
+   counter without that has nothing to gain (vir::MAX_BLK is below it) */
 constexpr uint32_t IND_READER_MULTIPLIES = 1u << 31;
 
 /* the last block that reads each value, into the context's auxiliary array */

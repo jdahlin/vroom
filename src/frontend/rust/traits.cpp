@@ -2,8 +2,20 @@
  * traits.cpp: which types implement a trait (reference.items.impl.trait),
  * and the ones whose impls the compiler itself knows (Marker).
  */
-#include "common/hash.h"
-#include "program.h"
+module;
+
+#include <algorithm>
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <utility>
+
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -2191,3 +2203,5 @@ OpenQuestion Program::undecided(const TraitRef &asked, uint32_t nested)
 }
 
 } // namespace rust
+
+} // extern "C++"

@@ -3,9 +3,16 @@
  * of packs that are not part of a nested pack expansion", found by a walk
  * over a type or an expression that stops at the expansions inside it.
  */
-#include "unexpanded.h"
-#include "../model/closure.h"
-#include "../model/statement.h"
+module;
+
+#include <initializer_list>
+module cplusplus;
+
+import :internal;
+import :context;
+import :model;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -443,3 +450,5 @@ bool is_dedup_pack(const Context &context, const TemplateArgument &pattern)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

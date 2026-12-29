@@ -6,12 +6,6 @@
 #ifndef VCC_FRONTEND_RUST_UNIT_H
 #define VCC_FRONTEND_RUST_UNIT_H
 
-#include <stdarg.h>
-
-#include <string_view>
-
-#include "frontend/rust/compile.h"
-#include "common/attributes.h"
 #include "lints.h"
 #include "stability.h"
 #include "syntax.h"

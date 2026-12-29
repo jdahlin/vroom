@@ -7,7 +7,17 @@
  * What a body writes is not looked at here, nor the target of a `type`, whose
  * bounds count where it is used.
  */
-#include "checker.h"
+module;
+
+#include <stdint.h>
+#include <string_view>
+
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -875,3 +885,5 @@ void Checker::check_header(Impl &i)
 }
 
 } // namespace rust
+
+} // extern "C++"

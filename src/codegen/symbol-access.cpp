@@ -7,7 +7,17 @@
  * change it against clang's output.  Called by the arm64 and x86-64 lowerings (x86-64's VIR path included).
  * On Windows the answer is sym_win64_indirect's: there is no GOT, but a pointer read first.
  */
-#include "codegen-internal.h"
+module;
+
+#include <stdint.h>
+#include <string.h>
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -17,7 +27,7 @@ namespace codegen
  * with a body, a defined or tentative variable), as clang: a declaration keeps STV_DEFAULT.
  * -fvisibility= is ELF's alone here (Darwin's .private_extern and COFF are not done).
  */
-VPRIV int codegen_symbol_visibility(cc::Unit *c, uint32_t s)
+int codegen_symbol_visibility(cc::Unit *c, uint32_t s)
 {
     SymbolInfo y = SymbolInfo::of(c, s, false);
     const Attrs *a = codegen_symbol_attributes(c, s);
@@ -31,8 +41,8 @@ VPRIV int codegen_symbol_visibility(cc::Unit *c, uint32_t s)
             return obj::StvProtected;
         return obj::StvDefault;
     }
-    if (!c->o->default_visibility || CODEGEN_IS_DARWIN(c) ||
-        CODEGEN_IS_WINDOWS(c))
+    if (!c->o->default_visibility || target_is_darwin(c) ||
+        target_is_windows(c))
         return obj::StvDefault;
     /* (an alias is defined here) */
     if (a && a->alias)
@@ -42,41 +52,38 @@ VPRIV int codegen_symbol_visibility(cc::Unit *c, uint32_t s)
     return c->o->default_visibility;
 }
 
-VPRIV bool codegen_symbol_needs_got(cc::Unit *c, uint32_t ref)
+bool codegen_symbol_needs_got(cc::Unit *c, uint32_t ref)
 {
-    if (CODEGEN_REFERENCE_KIND(ref) == CodegenReferenceName)
-        return CODEGEN_IS_DARWIN(c);
-    if (CODEGEN_REFERENCE_KIND(ref) != CodegenReferenceSymbol)
+    if (reference_kind(ref) == CodegenReferenceName)
+        return target_is_darwin(c);
+    if (reference_kind(ref) != CodegenReferenceSymbol)
         return false;
-    if (CODEGEN_IS_WINDOWS(c))
+    if (target_is_windows(c))
         return sym_win64_indirect(c, ref) != 0;
     {
         SymbolInfo y = SymbolInfo::of(
-            c, codegen_symbol_canonical(c, CODEGEN_REFERENCE_INDEX(ref)),
-            false);
+            c, codegen_symbol_canonical(c, reference_index(ref)), false);
 
-        if (CODEGEN_IS_DARWIN(c) && y.name_id &&
+        if (target_is_darwin(c) && y.name_id &&
             y.storage != cc::AstStorageStatic &&
             (y.kind == cc::AstSymbolFunction ||
              y.kind == cc::AstSymbolVariable) &&
             (!codegen::symbol_defined_here(y) ||
              (y.flags & cc::AstSymbolFlagWeak)))
             return true; /* may live in a dylib: ld64 relaxes the GOT load when it does not */
-        if (!CODEGEN_IS_DARWIN(c) && c->o->pic && y.name_id &&
+        if (!target_is_darwin(c) && c->o->pic && y.name_id &&
             y.storage != cc::AstStorageStatic &&
             (y.kind == cc::AstSymbolFunction ||
              y.kind == cc::AstSymbolVariable)) {
             /* clang: -fPIC: every preemptible symbol; -fPIE: those not defined here.
 			 * Hidden/protected ones are direct. */
-            uint32_t s =
-                codegen_symbol_canonical(c, CODEGEN_REFERENCE_INDEX(ref));
+            uint32_t s = codegen_symbol_canonical(c, reference_index(ref));
             const Attrs *a = codegen_symbol_attributes(c, s);
 
             /* (WebAssembly has no other way to a weak symbol that may stay
                undefined: a base's sum is never null) */
             if (codegen_symbol_visibility(c, s) != obj::StvDefault)
-                return CODEGEN_IS_WASM(c) &&
-                       (y.flags & cc::AstSymbolFlagWeak) &&
+                return target_is_wasm(c) && (y.flags & cc::AstSymbolFlagWeak) &&
                        !(y.flags & cc::AstSymbolFlagDefined);
             if (c->o->pic == 2)
                 return true;
@@ -97,15 +104,15 @@ VPRIV bool codegen_symbol_needs_got(cc::Unit *c, uint32_t ref)
  * turns out to live in a DLL: an extern variable not defined here and not hidden, a weak undefined
  * function or variable; 0: directly, RIP-relative (definitions, functions).
  */
-VPRIV int sym_win64_indirect(cc::Unit *c, uint32_t ref)
+int sym_win64_indirect(cc::Unit *c, uint32_t ref)
 {
     uint32_t s = 0;
     SymbolInfo y{};
     const Attrs *a = nullptr;
 
-    if (CODEGEN_REFERENCE_KIND(ref) != CodegenReferenceSymbol)
+    if (reference_kind(ref) != CodegenReferenceSymbol)
         return 0;
-    s = codegen_symbol_canonical(c, CODEGEN_REFERENCE_INDEX(ref));
+    s = codegen_symbol_canonical(c, reference_index(ref));
     y = SymbolInfo::of(c, s, false);
     a = codegen_symbol_attributes(c, s);
     if (!y.name_id || y.storage == cc::AstStorageStatic ||
@@ -131,3 +138,5 @@ VPRIV int sym_win64_indirect(cc::Unit *c, uint32_t ref)
     return Win64Refptr;
 }
 } // namespace codegen
+
+} // extern "C++"

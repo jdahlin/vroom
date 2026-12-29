@@ -7,9 +7,15 @@
  * 32 bytes; a const parameter is its immediate byte.  Integers only: there is
  * no function on floats yet.
  */
+module;
+
 #include <string_view>
 
-#include "unit.h"
+module rust;
+
+import :internal;
+
+extern "C++" {
 
 namespace rust
 {
@@ -486,3 +492,5 @@ std::string_view arch_source(bool is_arm)
 }
 
 } // namespace rust
+
+} // extern "C++"

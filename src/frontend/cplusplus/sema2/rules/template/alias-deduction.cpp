@@ -11,9 +11,17 @@
  * a specialization of f' checks f's constraints and that the alias's
  * arguments are deducible from the class (/3, alias_guide_holds).
  */
-#include "class-deduction.h"
-#include "../../context/specializations.h"
-#include "../../context/unexpanded.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_template;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -509,3 +517,5 @@ Checked ClassDeduction::alias_guide(Template alias, Template of,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

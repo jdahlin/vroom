@@ -3,10 +3,20 @@
  * them, and what a call becomes parsed where it stands
  * (reference.macros-by-example, .macros.invocation).
  */
-#include <algorithm>
+module;
 
-#include "macro-server.h"
-#include "parser.h"
+#include <algorithm>
+#include <errno.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include <string_view>
+
+module rust;
+
+import :internal;
+
+extern "C++" {
 
 namespace rust
 {
@@ -1461,3 +1471,5 @@ void Parser::leave_item_macro(const ItemMacro &call)
 }
 
 } // namespace rust
+
+} // extern "C++"

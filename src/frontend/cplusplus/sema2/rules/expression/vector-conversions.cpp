@@ -3,11 +3,21 @@
  * [ext:clang_ext_vector_type]: the casts to and from vectors, the lists
  * that initialize them, and __builtin_convertvector.
  */
-#include "../../context/expression-nodes.h"
-#include "../conversion/standard-conversions.h"
-#include "../declaration/declarations.h"
-#include "../initialization/initialization.h"
-#include "expressions.h"
+module;
+
+#include <array>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :rules_conversion;
+import :rules_declaration;
+import :rules_initialization;
+import :rules_expression;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -125,3 +135,5 @@ Analysed<Expression> ExpressionRules::convert_vector(Location at, Type to,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

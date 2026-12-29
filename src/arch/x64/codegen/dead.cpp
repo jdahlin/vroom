@@ -1,14 +1,25 @@
 /* Bounded physical-register liveness before two-address lowering. Topology and
  * convergence are shared; x86 retains effects, flags and epilogue contracts.
  */
+module;
+
+#include <stdint.h>
+#include <stdlib.h>
 #include "common/literal.h"
-#include "x64-internal.h"
+
+module codegen;
+
+import :internal;
+import :x64;
+
+extern "C++" {
+
 namespace codegen
 {
 
-constexpr auto X_DEAD_BLOCKS = 256;
-constexpr auto X_DEAD_EDGES = 1024;
-constexpr auto X_DEAD_RECORDS = 65536;
+static constexpr auto X_DEAD_BLOCKS = 256;
+static constexpr auto X_DEAD_EDGES = 1024;
+static constexpr auto X_DEAD_RECORDS = 65536;
 #define X_DEAD_FLAGS (UINT64_C(1) << 63)
 #define X_DEAD_BIT(r) (UINT64_C(1) << (r))
 #define X_DEAD_DELETED UINT8_C(0xff)
@@ -76,7 +87,7 @@ static bool x64_dead_target(uint32_t label, uint32_t labels, uint32_t *target)
     return false;
 }
 
-VPRIV void x64_dead_budget(CodegenContext *e, uint32_t budget)
+void x64_dead_budget(CodegenContext *e, uint32_t budget)
 {
     X64LoweringContext *x = e->x64_context;
     uint32_t n = x->record_count, blocks = 1, labels = 0, edges = 0;
@@ -204,9 +215,11 @@ VPRIV void x64_dead_budget(CodegenContext *e, uint32_t budget)
     x->record_count = out;
 }
 
-VPRIV void x64_dead(CodegenContext *e)
+void x64_dead(CodegenContext *e)
 {
     if (e->discarded_scalar)
         x64_dead_budget(e, UINT32_MAX);
 }
 } // namespace codegen
+
+} // extern "C++"

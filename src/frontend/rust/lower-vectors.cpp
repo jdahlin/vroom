@@ -3,10 +3,19 @@
  * struct.  Such a vector is in memory, as the array that is its field, and
  * each lane is worked on by itself.
  */
-#include <array>
+module;
 
-#include "intrinsics.h"
-#include "lower.h"
+#include <array>
+#include <stdint.h>
+#include <string_view>
+
+module rust;
+
+import :internal;
+import :check;
+import :lower;
+
+extern "C++" {
 
 namespace rust
 {
@@ -589,3 +598,5 @@ Value FunctionLowering::lanes_intrinsic(Type *definition,
 }
 
 } // namespace rust
+
+} // extern "C++"

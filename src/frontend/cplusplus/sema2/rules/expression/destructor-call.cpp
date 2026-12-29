@@ -3,16 +3,20 @@
  * p->~T(), and of a scalar type a pseudo-destructor.  Ported from the old
  * analysis's sema/expression/destructor-call.cpp.
  */
-#include "../../context/expression-nodes.h"
-#include "../basic/name-lookup.h"
-#include "../basic/qualified-lookup.h"
-#include "../class/access.h"
-#include "../declaration/declarations.h"
-#include "../initialization/initialization.h"
-#include "../template/template-arguments.h"
-#include "../template/templates.h"
-#include "../basic/usual-deallocation.h"
-#include "expressions.h"
+module;
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :rules_basic;
+import :rules_class;
+import :rules_declaration;
+import :rules_initialization;
+import :rules_template;
+import :rules_expression;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -572,3 +576,5 @@ Analysed<Expression> ExpressionRules::destructor_values(Location at,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

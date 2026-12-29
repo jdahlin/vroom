@@ -3,7 +3,16 @@
  * signatures compared, their types and expressions as
  * context/equivalence.h has them.
  */
-#include "templates.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -127,3 +136,5 @@ Equivalence TemplateRules::equivalent(const FunctionSignature &a,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

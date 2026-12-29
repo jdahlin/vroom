@@ -9,14 +9,21 @@
  * The pointer is ([impl.clang]) to a static member function __invoke of the
  * closure type, which calls the operator on an object of its own.
  */
-#include "constant-expression.h"
-#include "lambda.h"
-#include "../../context/expression-nodes.h"
-#include "../initialization/initialization.h"
-#include "../overload/overload-resolution.h"
-#include "../statement/statements.h"
-#include "../template/templates.h"
-#include "../../context/statement-nodes.h"
+module;
+
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_expression;
+import :context;
+import :rules_initialization;
+import :rules_overload;
+import :rules_statement;
+import :rules_template;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -248,3 +255,5 @@ Checked LambdaRules::define_conversion(Function made)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

@@ -9,9 +9,6 @@
  */
 #pragma once
 
-#include "../../context/context.h"
-#include "../../model/index-set.h"
-
 namespace cplusplus::sema2
 {
 

@@ -1,8 +1,18 @@
 /*
  * usual-deallocation.cpp: [basic.stc.dynamic.deallocation] (the header's).
  */
-#include "usual-deallocation.h"
-#include "../../model/index-set.h"
+module;
+
+#include <array>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_basic;
+import :model;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -37,6 +47,7 @@ AllocationTypes allocation_types(Context &context)
         .destroying = none_value,
         .nothrow = none_value,
     };
+    ReachableNames reachable(context);
     for (Declaration named :
          context.declared_in(context.global_scope(), context.name_of("std")))
         if (auto std_ = named.as_namespace())
@@ -139,3 +150,5 @@ LookupResult class_deallocation_functions(Context &context, Class c, Name name)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

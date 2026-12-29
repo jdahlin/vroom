@@ -4,26 +4,31 @@
  * __builtin_is_constant_evaluated are rules here; the others are functions
  * declared on first use, so that arguments convert as of any call.
  */
+module;
+
+#include <array>
 #include <bit>
 #include <limits>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 #include <string_view>
-#include "expressions.h"
-#include "builtin-signatures.h"
-#include "dump-struct.h"
-#include "constant-expression.h"
-#include "../class/special-members.h"
-#include "../overload/candidate-functions.h"
-#include "../template/templates.h"
-#include "../initialization/initialization.h"
-#include "../conversion/standard-conversions.h"
-#include "../../context/expression-nodes.h"
-#include "../class/member-lookup.h"
-#include "../overload/overload-resolution.h"
-#include "../overload/overloaded-address.h"
-#include "../basic/allocation-functions.h"
-#include "frontend/c/cpu-supports.h"
-#include "frontend/sema2-x86-builtins.h"
-#include "../../model/wasm-builtin-table.h"
+#include "common/fail.h"
+
+module cplusplus;
+
+import :internal;
+import :rules_expression;
+import :rules_class;
+import :rules_overload;
+import :rules_template;
+import :rules_initialization;
+import :rules_conversion;
+import :context;
+import :rules_basic;
+import :model;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -1002,3 +1007,5 @@ bool is_library_function(const Context &context, Name name)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

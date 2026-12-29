@@ -6,6 +6,6 @@ namespace port
 
 std::atomic<unsigned long long> compile_nanoseconds, emit_nanoseconds,
     object_nanoseconds;
-thread_local PhaseCounters phase_counters;
+constinit thread_local PhaseCounters phase_counters;
 
 } // namespace port

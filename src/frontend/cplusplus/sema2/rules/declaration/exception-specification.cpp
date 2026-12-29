@@ -10,13 +10,20 @@
  * (C++20 has no dynamic-exception-specification; [diff.cpp17.except]/1
  * removed throw ( ), which clang still takes as noexcept(true) [impl.clang])
  */
-#include "../class/deferred-members.h"
-#include "../template/unexpanded-packs.h"
-#include "declarations.h"
-#include "../expression/expressions.h"
-#include "../initialization/initialization.h"
-#include "../template/implied-checks.h"
-#include "../template/templates.h"
+module;
+
+#include <array>
+
+module cplusplus;
+
+import :internal;
+import :rules_class;
+import :rules_template;
+import :rules_declaration;
+import :rules_expression;
+import :rules_initialization;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -279,3 +286,5 @@ ExpressionRules::exception_specification(Location at, Expression argument,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

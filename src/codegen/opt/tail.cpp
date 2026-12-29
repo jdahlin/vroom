@@ -13,13 +13,21 @@
  * default WebAssembly has no tail call and does not use this.  Called by arm64's and x86-64's tail
  * passes and, for the two rules, by arm64's VIR lowering (arch/a64/vir).
  */
-#include "../codegen-internal.h"
-#include "common/span.h"
+module;
+
+#include <stdint.h>
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
 /* the caller's options and attributes allow sibling calls */
-VPRIV bool em_tail_caller_ok(CodegenContext *e, uint32_t fn)
+bool em_tail_caller_ok(CodegenContext *e, uint32_t fn)
 {
     return e->unit->options->opt && !e->unit->cleanups_disabled &&
            e->unit->options->sibling_calls >= 0 &&
@@ -32,7 +40,7 @@ VPRIV bool em_tail_caller_ok(CodegenContext *e, uint32_t fn)
 }
 
 /* function s may be a sibling call's target (as for its attributes) */
-VPRIV bool em_tail_target_ok(CodegenContext *e, uint32_t s)
+bool em_tail_target_ok(CodegenContext *e, uint32_t s)
 {
     cc::Unit *c = e->compile_context;
     const cc::Sym *target = &c->syms[s];
@@ -49,7 +57,7 @@ VPRIV bool em_tail_target_ok(CodegenContext *e, uint32_t s)
 }
 
 /* s returns twice: such a function keeps the frame it was called from */
-VPRIV bool em_tail_returns_twice(CodegenContext *e, uint32_t s)
+bool em_tail_returns_twice(CodegenContext *e, uint32_t s)
 {
     cc::Unit *c = e->compile_context;
     const cc::Sym *target = &c->syms[s];
@@ -64,12 +72,13 @@ VPRIV bool em_tail_returns_twice(CodegenContext *e, uint32_t s)
 /* the call node under casts that keep the register's value, else 0 */
 static uint32_t em_tail_call_under(cc::Unit *c, uint32_t n)
 {
-    while (n && N(n)->op == cc::AstNodeCast &&
-           (N(n)->aux == cc::AstCastNop ||
-            N(n)->aux == cc::AstCastPointerToPointer ||
-            N(n)->aux == cc::AstCastVoid))
-        n = N(n)->a;
-    if (!n || N(n)->op != cc::AstNodeCall || N(n)->aux == cc::AstCallMusttail)
+    while (n && ast_node(c, n)->op == cc::AstNodeCast &&
+           (ast_node(c, n)->aux == cc::AstCastNop ||
+            ast_node(c, n)->aux == cc::AstCastPointerToPointer ||
+            ast_node(c, n)->aux == cc::AstCastVoid))
+        n = ast_node(c, n)->a;
+    if (!n || ast_node(c, n)->op != cc::AstNodeCall ||
+        ast_node(c, n)->aux == cc::AstCallMusttail)
         return 0;
     return n;
 }
@@ -79,15 +88,15 @@ static uint32_t em_tail_call_under(cc::Unit *c, uint32_t n)
    the callee drops it, which only a call that keeps the frame can rely on */
 static bool em_tail_arguments_outside_frame(cc::Unit *c, uint32_t call)
 {
-    const cc::Node *x = N(call);
+    const cc::Node *x = ast_node(c, call);
 
     for (uint32_t i = 0; i < x->c; i++) {
-        const cc::Node *a = N(c->lists[x->b + i]);
+        const cc::Node *a = ast_node(c, c->lists[x->b + i]);
 
         while (
             a->op == cc::AstNodeCast &&
             (a->aux == cc::AstCastNop || a->aux == cc::AstCastPointerToPointer))
-            a = N(a->a);
+            a = ast_node(c, a->a);
         if ((a->op == cc::AstNodeAddress ||
              (a->op == cc::AstNodeCast &&
               (a->aux == cc::AstCastArrayDecay ||
@@ -111,18 +120,18 @@ static void em_tail_statement(CodegenContext *e, uint32_t n,
 {
     cc::Unit *c = e->compile_context;
     const cc::Node *x = nullptr;
-    bool is_void = KIND(c, rt) == cc::AstTypeVoid;
+    bool is_void = ast_type_kind(c, rt) == cc::AstTypeVoid;
 
     if (!n)
         return;
-    x = N(n);
+    x = ast_node(c, n);
     switch (x->op) {
     case cc::AstNodeBlock:
         for (uint32_t i = 0; i < x->c; i++) {
             bool then_returns = last;
 
             if (i + 1 < x->c) {
-                const cc::Node *next = N(c->lists[x->b + i + 1]);
+                const cc::Node *next = ast_node(c, c->lists[x->b + i + 1]);
 
                 then_returns =
                     is_void && next->op == cc::AstNodeReturn && !next->a;
@@ -152,13 +161,12 @@ static void em_tail_statement(CodegenContext *e, uint32_t n,
 
         if (!call)
             return;
-        cc::AstQualifiedType t = N(call)->ty;
+        cc::AstQualifiedType t = ast_node(c, call)->ty;
 
         /* the callee leaves the result where this function's caller wants it */
-        if (AST_QUALIFIED_TYPE_UNQUALIFIED(t) ==
-                AST_QUALIFIED_TYPE_UNQUALIFIED(rt) ||
+        if (cc::ast_type_unqualified(t) == cc::ast_type_unqualified(rt) ||
             (codegen_type_is_pointer(c, t) && codegen_type_is_pointer(c, rt)) ||
-            (is_void && KIND(c, t) == cc::AstTypeVoid))
+            (is_void && ast_type_kind(c, t) == cc::AstTypeVoid))
             em_tail_site_add(e, call);
         return;
     }
@@ -172,10 +180,11 @@ static void em_tail_statement(CodegenContext *e, uint32_t n,
 
         if (!call)
             return;
-        cc::AstQualifiedType t = N(call)->ty;
+        cc::AstQualifiedType t = ast_node(c, call)->ty;
 
         /* a dropped result: not one left on the x87 stack or in memory */
-        if (KIND(c, t) == cc::AstTypeVoid || codegen_type_is_pointer(c, t) ||
+        if (ast_type_kind(c, t) == cc::AstTypeVoid ||
+            codegen_type_is_pointer(c, t) ||
             (codegen_type_is_integer(c, t) && codegen_type_size(c, t) <= 8))
             em_tail_site_add(e, call);
         return;
@@ -187,7 +196,7 @@ static void em_tail_statement(CodegenContext *e, uint32_t n,
 
 /* the calls in tail position of function fn, for the direct emitters: `return f(...);`, and in a
    void function a call after which it returns */
-VPRIV void em_tail_sites_find(CodegenContext *e, uint32_t fn)
+void em_tail_sites_find(CodegenContext *e, uint32_t fn)
 {
     cc::Unit *c = e->compile_context;
 
@@ -198,10 +207,11 @@ VPRIV void em_tail_sites_find(CodegenContext *e, uint32_t fn)
     codegen_function_walk_ensure(e->unit, c, fn);
     if (e->unit->function_flags[fn] & CodegenNodeFrameExposed)
         return;
-    em_tail_statement(e, c->syms[fn].body, T(c, c->syms[fn].ty)->base, true);
+    em_tail_statement(e, c->syms[fn].body, ast_type(c, c->syms[fn].ty)->base,
+                      true);
 }
 
-VPRIV bool em_tail_site(const CodegenContext *e, uint32_t call)
+bool em_tail_site(const CodegenContext *e, uint32_t call)
 {
     for (auto tail_site : common::vspan(e->tail_sites, e->tail_site_count))
         if (tail_site == call)
@@ -209,3 +219,5 @@ VPRIV bool em_tail_site(const CodegenContext *e, uint32_t call)
     return false;
 }
 } // namespace codegen
+
+} // extern "C++"

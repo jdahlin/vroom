@@ -656,7 +656,7 @@ static int sve_ldst2(Ctx *c, const char *mn, size_t n)
                        f); /* ldff1 */
 }
 
-VPRIV int k_sve(Ctx *c, const char *mn, size_t n)
+int k_sve(Ctx *c, const char *mn, size_t n)
 {
     const A64Op *o = c->op;
     int k = c->n;
@@ -1652,7 +1652,7 @@ VPRIV int k_sve(Ctx *c, const char *mn, size_t n)
 }
 
 /* any SVE operand, or a mnemonic only SVE has */
-VPRIV int sve_insn(const char *mn, size_t n, const A64Op *op, int nop)
+int sve_insn(const char *mn, size_t n, const A64Op *op, int nop)
 {
     for (int i = 0; i < nop && i < 2;
          i++) /* an SVE form has its Z/P operand first or second */

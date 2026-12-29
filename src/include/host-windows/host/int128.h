@@ -327,7 +327,7 @@ template <bool A, bool B> constexpr bool operator==(Wide<A> a, Wide<B> b)
     return a.lo == b.lo && a.hi == b.hi;
 }
 template <bool S, class T, class = std::enable_if_t<std::is_integral_v<T>>>
-constexpr bool operator==(Wide<S> a, T b)
+inline constexpr bool operator==(Wide<S> a, T b)
 {
     return a == Wide<S>(b);
 }
@@ -374,22 +374,22 @@ constexpr bool operator>(T a, Wide<S> b)
     return b < a;
 }
 template <bool S, class T, class = std::enable_if_t<std::is_integral_v<T>>>
-constexpr bool operator<=(T a, Wide<S> b)
+inline constexpr bool operator<=(T a, Wide<S> b)
 {
     return !(b < a);
 }
 template <bool S, class T, class = std::enable_if_t<std::is_integral_v<T>>>
-constexpr bool operator>=(T a, Wide<S> b)
+inline constexpr bool operator>=(T a, Wide<S> b)
 {
     return !(a < b);
 }
 template <bool S, class T, class = std::enable_if_t<std::is_integral_v<T>>>
-constexpr bool operator==(T a, Wide<S> b)
+inline constexpr bool operator==(T a, Wide<S> b)
 {
     return b == a;
 }
 template <bool S, class T, class = std::enable_if_t<std::is_integral_v<T>>>
-constexpr bool operator!=(T a, Wide<S> b)
+inline constexpr bool operator!=(T a, Wide<S> b)
 {
     return !(b == a);
 }

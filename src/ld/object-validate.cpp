@@ -1,8 +1,17 @@
 /* Validation of a relocatable ELF input (every offset and size is checked before use) and its parsing into an Obj. */
+module;
 
+#include <atomic>
 #include <bit>
-#include "ld-internal.h"
-#include "common/span.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
@@ -62,8 +71,8 @@ static bool string_table_is_valid(const ld::Object *o, uint32_t k)
 
 /* every offset, index and size the later passes use, checked once (as lld's
  * ObjFile: the message names what is wrong; the object is then dropped) */
-VPRIV bool object_is_valid(ld::Context *ctx, ld::Object *o,
-                           const ld::ElfFileHeader *eh)
+bool object_is_valid(ld::Context *ctx, ld::Object *o,
+                     const ld::ElfFileHeader *eh)
 {
 #define LD_OBJECT_INVALID(...)                                                 \
     do {                                                                       \
@@ -227,7 +236,7 @@ VPRIV bool object_is_valid(ld::Context *ctx, ld::Object *o,
 #undef LD_OBJECT_INVALID
 }
 
-VPRIV void object_parse(void *arg, size_t i)
+void object_parse(void *arg, size_t i)
 {
     auto *ctx = static_cast<ld::Context *>(arg);
     ld::Object *o = ctx->inputs.objects[i];
@@ -331,3 +340,5 @@ VPRIV void object_parse(void *arg, size_t i)
 }
 
 } // namespace ld
+
+} // extern "C++"

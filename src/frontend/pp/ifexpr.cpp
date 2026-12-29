@@ -1,9 +1,20 @@
 /* vcc preprocessor: #if expressions */
-#include "common/format.h"
+module;
+
 #include "port/cpu.h"
-#include "pp-internal.h"
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 #include <string_view>
+#include "common/attributes.h"
+#include "frontend/lex/keywords.h"
+
+module pp;
+
+import :internal;
+
+extern "C++" {
 
 namespace pp
 {
@@ -79,7 +90,7 @@ static void suffix_extension_report(pp::Context *p, const pp::Ptok *t,
                              "extension");
 }
 
-VPRIV pp::IfValue number_parse(pp::Context *p, const pp::Ptok *t)
+pp::IfValue number_parse(pp::Context *p, const pp::Ptok *t)
 {
     char *tmp = VALLOCA(char, t->len + 1);
     size_t n = 0, i = 0;
@@ -115,15 +126,16 @@ VPRIV pp::IfValue number_parse(pp::Context *p, const pp::Ptok *t)
 
     if (i == first_digit ||
         !pp::integer_suffix_parse({s + i, n - i}, p->options->cxx, &u))
-        PP_ERROR(p, t->loc,
-                 "invalid integer constant '%.*s' in preprocessor expression",
-                 static_cast<int>(n), s);
+        diag::report_at(
+            &p->diagnostics, t->loc, "error",
+            "invalid integer constant '%.*s' in preprocessor expression",
+            static_cast<int>(n), s);
     else
         pp::suffix_extension_report(p, t, {s + i, n - i});
     if (over)
-        PP_ERROR(p, t->loc,
-                 "integer literal is too large to be represented in any "
-                 "integer type");
+        diag::report_at(&p->diagnostics, t->loc, "error",
+                        "integer literal is too large to be represented in any "
+                        "integer type");
     r.v = v;
     r.u = u || v > INT64_MAX;
     return r;
@@ -308,16 +320,16 @@ static void alternative_token_replace(pp::Ptok *t)
 }
 
 /* [lex.key]/2: so none of them names a macro */
-VPRIV bool alternative_token_macro_name(pp::Context *p, uint32_t id,
-                                        uint32_t loc)
+bool alternative_token_macro_name(pp::Context *p, uint32_t id, uint32_t loc)
 {
     if (!p->options->cxx || p->options->no_operator_names)
         return false;
     const AlternativeToken *a = pp::alternative_token_find(id);
     if (!a)
         return false;
-    PP_ERROR(p, loc, "C++ operator '%s' (aka '%s') used as a macro name",
-             a->name, a->primary);
+    diag::report_at(&p->diagnostics, loc, "error",
+                    "C++ operator '%s' (aka '%s') used as a macro name",
+                    a->name, a->primary);
     return true;
 }
 
@@ -348,7 +360,8 @@ static pp::IfValue if_primary_parse_inner(pp::IfEvaluation *e, bool live)
     pp::Context *p = e->p;
 
     if (port::stack_guard_low()) {
-        PP_FATAL(p, e->lookahead.loc, "#if expression nested too deeply");
+        diag::report_at(&p->diagnostics, e->lookahead.loc, "fatal error",
+                        "#if expression nested too deeply");
         /* -E goes on after a fatal error: no operator is left to parse */
         e->failed = true;
         e->lookahead.kind = lex::LexTokenEof;
@@ -372,7 +385,8 @@ static pp::IfValue if_primary_parse_inner(pp::IfEvaluation *e, bool live)
         r = pp::if_comma_parse(e, live);
         if (e->lookahead.kind != lex::LexTokenRightParen) {
             if (!e->failed)
-                PP_ERROR(p, e->loc, "expected ')' in preprocessor expression");
+                diag::report_at(&p->diagnostics, e->loc, "error",
+                                "expected ')' in preprocessor expression");
             e->failed = true;
             return r;
         }
@@ -424,7 +438,8 @@ static pp::IfValue if_primary_parse_inner(pp::IfEvaluation *e, bool live)
             if (paren)
                 pp::token_raw_next(p, &n);
             if (n.kind != lex::LexTokenIdentifier) {
-                PP_ERROR(p, n.loc, "macro name must be an identifier");
+                diag::report_at(&p->diagnostics, n.loc, "error",
+                                "macro name must be an identifier");
                 e->failed = true;
                 return r;
             }
@@ -439,7 +454,8 @@ static pp::IfValue if_primary_parse_inner(pp::IfEvaluation *e, bool live)
             if (paren) {
                 pp::token_raw_next(p, &n);
                 if (n.kind != lex::LexTokenRightParen) {
-                    PP_ERROR(p, n.loc, "missing ')' after 'defined'");
+                    diag::report_at(&p->diagnostics, n.loc, "error",
+                                    "missing ')' after 'defined'");
                     e->failed = true;
                 }
             }
@@ -471,9 +487,10 @@ static pp::IfValue if_primary_parse_inner(pp::IfEvaluation *e, bool live)
                 pp::warning_is_possible(p, pp::PpWarningUndef)) [[unlikely]]
                 pp::undefined_identifier_report(p, id, loc);
             if (e->lookahead.kind == lex::LexTokenLeftParen && !e->failed) {
-                PP_ERROR(p, loc, "function-like macro '%.*s' is not defined",
-                         (int)port::intern_ents[id].len,
-                         port::intern_ents[id].s);
+                diag::report_at(&p->diagnostics, loc, "error",
+                                "function-like macro '%.*s' is not defined",
+                                (int)port::intern_ents[id].len,
+                                port::intern_ents[id].s);
                 e->failed = true;
             }
         }
@@ -481,12 +498,12 @@ static pp::IfValue if_primary_parse_inner(pp::IfEvaluation *e, bool live)
     default:
         if (!e->failed) {
             if (e->lookahead.kind == lex::LexTokenEof)
-                PP_ERROR(p, e->previous_location + 1,
-                         "expected value in expression");
+                diag::report_at(&p->diagnostics, e->previous_location + 1,
+                                "error", "expected value in expression");
             else
-                PP_ERROR(p, e->lookahead.loc,
-                         "invalid token at start of a preprocessor "
-                         "expression");
+                diag::report_at(&p->diagnostics, e->lookahead.loc, "error",
+                                "invalid token at start of a preprocessor "
+                                "expression");
         }
         e->failed = true;
         return r;
@@ -564,8 +581,9 @@ static pp::IfValue if_binary_parse(pp::IfEvaluation *e, int minp, bool live)
         case lex::LexTokenPercent:
             if (!r.v) {
                 if (live) {
-                    PP_ERROR(e->p, at,
-                             "division by zero in preprocessor expression");
+                    diag::report_at(
+                        &e->p->diagnostics, at, "error",
+                        "division by zero in preprocessor expression");
                     e->failed = true;
                 }
                 l.v = 0;
@@ -693,7 +711,8 @@ static pp::IfValue if_conditional_parse(pp::IfEvaluation *e, bool live)
     a = pp::if_comma_parse(e, live && c.v);
     if (e->lookahead.kind != lex::LexTokenColon) {
         if (!e->failed)
-            PP_ERROR(e->p, e->loc, "expected ':' in preprocessor expression");
+            diag::report_at(&e->p->diagnostics, e->loc, "error",
+                            "expected ':' in preprocessor expression");
         e->failed = true;
         return a;
     }
@@ -749,8 +768,8 @@ static void if_end_check(pp::IfEvaluation *e)
 }
 
 /* evaluate tokens [b, e) of fc's current file as an #if expression */
-VPRIV bool if_evaluate(pp::Context *p, const pp::PpContext *fc, uint32_t b,
-                       uint32_t e)
+bool if_evaluate(pp::Context *p, const pp::PpContext *fc, uint32_t b,
+                 uint32_t e)
 {
     int d = p->context_depth;
     uint32_t selected = 0;
@@ -764,7 +783,8 @@ VPRIV bool if_evaluate(pp::Context *p, const pp::PpContext *fc, uint32_t b,
     pp::IfValue r{};
 
     if (b >= e) {
-        PP_ERROR(p, evaluation.loc, "#if with no expression");
+        diag::report_at(&p->diagnostics, evaluation.loc, "error",
+                        "#if with no expression");
         return false;
     }
     pp::context_directive_line_push(p, fc, b, e);
@@ -778,8 +798,8 @@ VPRIV bool if_evaluate(pp::Context *p, const pp::PpContext *fc, uint32_t b,
     p->in_directive--;
     if (!evaluation.failed && p->options->cxx &&
         evaluation.lookahead.kind == lex::LexTokenComma) {
-        PP_ERROR(p, evaluation.lookahead.loc,
-                 "expected end of line in preprocessor expression");
+        diag::report_at(&p->diagnostics, evaluation.lookahead.loc, "error",
+                        "expected end of line in preprocessor expression");
         evaluation.failed = true;
     }
     pp::if_end_check(&evaluation);
@@ -790,8 +810,8 @@ VPRIV bool if_evaluate(pp::Context *p, const pp::PpContext *fc, uint32_t b,
 
 /* a constant expression of already expanded tokens (#embed's limit()): false if not one,
    with an error; *negative: its value is below 0 */
-VPRIV bool if_tokens_evaluate(pp::Context *p, const pp::Ptok *t, uint32_t n,
-                              uint64_t *v, bool *negative)
+bool if_tokens_evaluate(pp::Context *p, const pp::Ptok *t, uint32_t n,
+                        uint64_t *v, bool *negative)
 {
     int d = p->context_depth;
     uint32_t selected = 0;
@@ -811,7 +831,8 @@ VPRIV bool if_tokens_evaluate(pp::Context *p, const pp::Ptok *t, uint32_t n,
     r = pp::if_conditional_parse(&evaluation, true);
     p->in_directive--;
     if (!evaluation.failed && evaluation.lookahead.kind == lex::LexTokenComma) {
-        PP_ERROR(p, evaluation.lookahead.loc, "expected ')'");
+        diag::report_at(&p->diagnostics, evaluation.lookahead.loc, "error",
+                        "expected ')'");
         evaluation.failed = true;
     }
     pp::if_end_check(&evaluation);
@@ -822,3 +843,5 @@ VPRIV bool if_tokens_evaluate(pp::Context *p, const pp::Ptok *t, uint32_t n,
 }
 
 } // namespace pp
+
+} // extern "C++"

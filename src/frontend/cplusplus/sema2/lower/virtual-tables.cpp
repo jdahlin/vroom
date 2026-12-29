@@ -5,17 +5,21 @@
  * its constructors and destructor store, and the dispatch of a call of a
  * virtual function.
  */
-
-#include "lowering.h"
-#include "linkage.h"
-#include "microsoft-mangling.h"
+module;
 
 #include <array>
-#include <string.h>
 #include <ranges>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 
-#include "../model/class.h"
-#include "symbol-name.h"
+module cplusplus;
+
+import :internal;
+import :lower;
+import :model;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -71,10 +75,16 @@ Lowering::TableHome Lowering::found_table_home(Class c)
         if (how == Explicitly::Instantiated)
             return TableHome::Instantiated;
     }
+    /* (Microsoft's are defined where they are used, a module's as well) */
+    if (c.has_module_tables() && !context.microsoft_layout()) {
+        if (context.is_other_units(c))
+            return TableHome::Elsewhere;
+        return TableHome::Here;
+    }
     auto key = key_function(c);
     if (!key)
         return TableHome::Vague;
-    if (!key->body())
+    if (!key->body() || (!key->is_inline() && context.is_other_units(*key)))
         return TableHome::Elsewhere;
     /* ([impl.clang]: each unit that defines an inline one has the tables) */
     if (key->is_inline())
@@ -161,7 +171,8 @@ Symbol Lowering::vtable_data(const VtableRequest &asked,
     Explicitly how = Explicitly::No;
     bool explicit_ =
         asked.of.is_instantiated(how) && how == Explicitly::Instantiated;
-    bool kept = !asked.construction() && (explicit_ || key_function(asked.of));
+    bool kept = !asked.construction() && (explicit_ || key_function(asked.of) ||
+                                          asked.of.has_module_tables());
     Symbol made =
         back_end.defined_data(name, data, word, table_linkage(home), kept);
     if (home != TableHome::Unit)
@@ -827,3 +838,5 @@ void Lowering::thunk_body(const ThunkBody &body)
     (void)finish_body(at, built, b);
 }
 } // namespace cplusplus::sema2
+
+} // extern "C++"

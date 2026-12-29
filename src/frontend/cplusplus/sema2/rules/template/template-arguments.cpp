@@ -19,22 +19,24 @@
  * Pack of them ([temp.variadic]/3), so a specialization's arguments are one
  * for each parameter.
  */
-#include "implied-checks.h"
-#include "../../syntax/packs.h"
-#include "../declaration/declarations.h"
-#include "../expression/expressions.h"
-#include "../initialization/initialization.h"
-#include "../basic/name-lookup.h"
-#include "../basic/qualified-lookup.h"
-#include "../class/access.h"
-#include "template-arguments.h"
-#include "templates.h"
-#include "../../context/unexpanded.h"
-#include "../../context/expression-nodes.h"
-#include "../../context/specializations.h"
-#include "../declaration/placeholder-deduction.h"
-#include "../class/conversion-functions.h"
-#include "../basic/available.h"
+module;
+
+#include <array>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+import :rules_template;
+import :syntax;
+import :rules_declaration;
+import :rules_expression;
+import :rules_initialization;
+import :rules_basic;
+import :rules_class;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -1339,3 +1341,5 @@ bool TemplateRules::loses_pack(Type aliased,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

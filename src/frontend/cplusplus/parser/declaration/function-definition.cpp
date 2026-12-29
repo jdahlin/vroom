@@ -15,9 +15,15 @@
  * the end of that function declarator"), the ctor-initializer's included
  * ([class.base.init]), and into a function-try-block's handlers.
  */
-#include <array>
-#include "../../cplusplus-internal.h"
-#include "common/span.h"
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -145,3 +151,5 @@ NodeIndex Parser::function_body(const DeclaratorFacts &declarator, bool member)
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

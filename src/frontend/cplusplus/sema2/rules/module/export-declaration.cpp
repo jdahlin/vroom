@@ -13,11 +13,16 @@
  * As P2615R1 amends [module.interface]/3, a defect report against C++20
  * that clang follows: an exported declaration need not declare a name.
  */
-#include "modules.h"
-#include "../declaration/declarations.h"
-#include "../../model/class.h"
-#include "../../model/enumeration.h"
-#include "../../model/variable.h"
+module;
+
+module cplusplus;
+
+import :internal;
+import :rules_module;
+import :rules_declaration;
+import :model;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -52,28 +57,34 @@ void ModuleRules::purview(ModuleDeclaration written)
        export-keyword nor a module-partition implicitly imports the primary
        module interface unit of the module" */
     if (part == ModuleUnitPart::Implementation)
-        not_found(written, *context.module_name());
-}
-
-/* [module.import]/7: an import makes the names a module interface exports
-   visible.  vcc writes and reads no compiled module interfaces, so none is
-   ever found: clang's fatal error, after which nothing is analysed */
-void ModuleRules::not_found(SyntaxElement written, Name module)
-{
-    context.ill_formed(written, "module.import", "module '{}' not found",
-                       module);
-    context.lose_module();
+        import(written, written.imported_unit(), *context.module_name());
+    context.enter_module_text(written.end_token());
 }
 
 void ModuleRules::import_declaration(ModuleImportDeclaration written)
 {
-    not_found(written, module_name(context, written));
+    import(written, written.imported_unit(), module_name(context, written));
 }
 
 void ModuleRules::private_fragment(PrivateModuleFragment)
 {
     if (auto module = context.module_name())
         context.enter_module(ModuleUnitPart::Private, *module);
+}
+
+void ModuleRules::define_tables(Scope region)
+{
+    for (Declaration d : region) {
+        if (auto inner = d.as_namespace()) {
+            define_tables(inner->members());
+        } else if (auto c = d.as_class()) {
+            if (c->has_module_tables() && !context.is_other_units(*c))
+                context.mark_constructed(*c, d.where(),
+                                         ObjectUse::MadeAndDestroyed);
+            if (c->is_defined())
+                define_tables(c->members());
+        }
+    }
 }
 
 /* /1: "An export-declaration shall appear only at namespace scope and only in
@@ -143,13 +154,30 @@ void ModuleRules::exported_names(Optional<Declaration> last)
                                shown_name(declared));
 }
 
+/* the region a declaration being analysed is in (a template's is analysed in
+   its parameters' region) */
+static Scope declaring_region(const Context &context)
+{
+    Scope around = context.scope();
+    while (around.is_template_parameters())
+        around = *around.enclosing();
+    return around;
+}
+
+static bool at_namespace_scope(const Context &context)
+{
+    return declaring_region(context).kind() == ScopeKind::Namespace;
+}
+
 /* [module.interface]/5: of an exported using-declaration, "all entities to
    which all of the using-declarators ultimately refer (if any) shall have been
    introduced with a name having external linkage" (its note 1: not so of a
    typedef-name) */
 Checked ModuleRules::exported_target(SyntaxElement id, Declaration target)
 {
-    if (!context.exports() || target.as_type_alias())
+    /* (a function body's and a class's own are not exported) */
+    if (!context.exports() || target.as_type_alias() ||
+        !at_namespace_scope(context))
         return done;
     const char *linkage = "";
     /* ([basic.link]/3.3: "a data member of an anonymous union") */
@@ -168,21 +196,11 @@ Checked ModuleRules::exported_target(SyntaxElement id, Declaration target)
     return failed;
 }
 
-/* a declaration being analysed is a namespace's (a template's is analysed in
-   its parameters' region) */
-static bool at_namespace_scope(const Context &context)
-{
-    Scope around = context.scope();
-    while (around.is_template_parameters())
-        around = *around.enclosing();
-    return around.kind() == ScopeKind::Namespace;
-}
-
 Checked redeclared_in_module(Context &context, SyntaxElement id,
                              Declaration earlier)
 {
-    auto module = context.module_name();
-    if (!module || !at_namespace_scope(context))
+    if ((!context.module_name() && !context.several_module_units()) ||
+        !at_namespace_scope(context))
         return done;
     /* [module.unit]/7: a "replaceable global allocation or deallocation
        function" is attached to the global module wherever it is declared */
@@ -192,20 +210,31 @@ Checked redeclared_in_module(Context &context, SyntaxElement id,
     /* [basic.link]/10: "If a declaration would redeclare a reachable
        declaration attached to a different module, the program is ill-formed"
        (clang's words) */
-    if (earlier.is_attached_to_module() != context.attaches_to_module()) {
+    const ModuleUnits &units = context.module_units();
+    Optional<Name> mine, others;
+    if (context.attaches_to_module())
+        mine = units.module_of(units.current());
+    if (earlier.is_attached_to_module())
+        others = units.module_of(units.unit_of(earlier.index()));
+    if (!(mine == others)) {
         Failed failed = Failed();
-        if (context.attaches_to_module())
+        if (mine && others)
+            failed = context.ill_formed(id, "basic.link",
+                                        "declaration of '{}' in module {} "
+                                        "follows declaration in module {}",
+                                        earlier.name(), *mine, *others);
+        else if (mine)
             failed =
                 context.ill_formed(id, "basic.link",
                                    "declaration of '{}' in module {} follows "
                                    "declaration in the global module",
-                                   earlier.name(), *module);
+                                   earlier.name(), *mine);
         else
             failed =
                 context.ill_formed(id, "basic.link",
                                    "declaration of '{}' in the global module "
                                    "follows declaration in module {}",
-                                   earlier.name(), *module);
+                                   earlier.name(), *others);
         context.note(earlier.where(), "previous declaration is here");
         return failed;
     }
@@ -227,9 +256,12 @@ Checked redeclared_in_module(Context &context, SyntaxElement id,
     return done;
 }
 
+/* ([impl.clang]: a namespace-definition that is exported may define the
+   members of its classes) */
 void member_not_exported(Context &context, SyntaxElement id)
 {
-    if (context.exports() && at_namespace_scope(context))
+    if (at_namespace_scope(context) &&
+        context.exports_directly(declaring_region(context)))
         context.ill_formed(id, "module.interface",
                            "cannot export '{}' as it is not at namespace "
                            "scope",
@@ -237,3 +269,5 @@ void member_not_exported(Context &context, SyntaxElement id)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

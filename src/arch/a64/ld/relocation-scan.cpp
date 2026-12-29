@@ -1,7 +1,15 @@
-/* arm64 relocation scan: which relocations are supported, which need a dynamic relocation (a part of the ELF linker, ld/ld-internal.h) */
+/* arm64 relocation scan: which relocations are supported, which need a dynamic relocation (a part of the ELF linker, ld/internal.cppm) */
+module;
 
-#include "../../../ld/ld-internal.h"
-#include "common/span.h"
+#include <atomic>
+#include <stddef.h>
+#include <stdint.h>
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
@@ -9,10 +17,8 @@ namespace ld
 /* ---------------- relocation scan ---------------- */
 
 /* ld_relocation_target_find()'s abs/undef/discarded without computing the address */
-VPRIV void a64_ld_relocation_target_classify(ld::Context *ctx,
-                                             const ld::Object *o,
-                                             uint32_t symidx,
-                                             ld::RelocationTarget *t)
+void a64_ld_relocation_target_classify(ld::Context *ctx, const ld::Object *o,
+                                       uint32_t symidx, ld::RelocationTarget *t)
 {
     t->is_undefined = t->discarded = false;
     if (symidx >= o->first_global_index) {
@@ -52,7 +58,7 @@ static bool a64_ld_symbol_is_weak(ld::Context *ctx, const ld::Object *o,
                .binding == ld::StbWeak;
 }
 
-VPRIV void a64_ld_relocation_scan(void *arg, size_t i)
+void a64_ld_relocation_scan(void *arg, size_t i)
 {
     auto *ctx = static_cast<ld::Context *>(arg);
     ld::InputSection *is = &ctx->inputs.sections[i];
@@ -182,3 +188,5 @@ VPRIV void a64_ld_relocation_scan(void *arg, size_t i)
 }
 
 } // namespace ld
+
+} // extern "C++"

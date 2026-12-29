@@ -1,7 +1,18 @@
 /* vcc front end: function calls: argument checks, overload choice at the call, rewrites of library calls */
+module;
+
+#include <math.h>
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 #include "common/attributes.h"
-#include "cc-internal.h"
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -19,8 +30,8 @@ static void call_nonnull_check(cc::Context *c, uint32_t fs,
         all = 0;
     }
     uint32_t call_end =
-        c->prevloc; /* ')': where clang points for a plain nonnull */
-    const cc::Ctype *f = AST_TYPE(c, ft);
+        c->previous.loc; /* ')': where clang points for a plain nonnull */
+    const cc::Ctype *f = cc::type_at(c, ft);
 
     if (!all && !y->psyms)
         return;
@@ -39,7 +50,7 @@ static void call_nonnull_check(cc::Context *c, uint32_t fs,
 
         if (!pn && !idx && !any)
             continue;
-        if (!cc::type_is_pointer(c, AST_NODE(args[i])->ty) ||
+        if (!cc::type_is_pointer(c, cc::node_at(c, args[i])->ty) ||
             !cc::constant_eval(c, args[i], &cv) ||
             cv.kind != cc::CcValueInteger || cv.i)
             continue;
@@ -62,7 +73,7 @@ static void call_nonnull_check(cc::Context *c, uint32_t fs,
     }
 }
 
-CC_PRIVATE VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
+VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
 {
     uint32_t callee = 0;
     cc::IdList args{};
@@ -74,25 +85,25 @@ CC_PRIVATE VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
     bool have_args = false;
     unsigned aflags = 0; /* the arguments' NF_* together */
 
-    if (AST_NODE(fn)->op == cc::AstNodeVariable &&
-        (c->syms[AST_NODE(fn)->a].flags & cc::AstSymbolFlagOverload) &&
-        c->syms[AST_NODE(fn)->a].kind == cc::AstSymbolFunction) {
+    if (cc::node_at(c, fn)->op == cc::AstNodeVariable &&
+        (c->syms[cc::node_at(c, fn)->a].flags & cc::AstSymbolFlagOverload) &&
+        c->syms[cc::node_at(c, fn)->a].kind == cc::AstSymbolFunction) {
         uint32_t s = 0;
 
         cc::builtin_arguments_parse(c, &args);
         have_args = true;
-        s = cc::overload_pick(c, AST_NODE(fn)->a, &args, loc);
-        AST_NODE(fn)->a = s;
-        AST_NODE(fn)->ty = c->syms[s].ty;
+        s = cc::overload_pick(c, cc::node_at(c, fn)->a, &args, loc);
+        cc::node_at(c, fn)->a = s;
+        cc::node_at(c, fn)->ty = c->syms[s].ty;
         if (c->syms[s].flags & cc::AstSymbolFlagDeprecated) [[unlikely]]
-            cc::deprecated_use_report(c, AST_NODE(fn)->loc, c->syms[s].name,
-                                      &c->attr[c->syms[s].attrs],
-                                      c->syms[s].loc);
+            cc::deprecated_use_report(
+                c, cc::node_at(c, fn)->loc, c->syms[s].name,
+                &c->attr[c->syms[s].attrs], c->syms[s].loc);
         if (!c->unevaluated)
             c->syms[s].flags |= cc::AstSymbolFlagUsed;
         c->syms[s].flags |= cc::AstSymbolFlagReferenced;
     }
-    if (AST_NODE_IS_ERROR(fn))
+    if (cc::node_is_error(c, fn))
         [[unlikely]] { /* an invalid declaration (or expression): silent */
         if (!have_args)
             cc::builtin_arguments_parse(c, &args);
@@ -100,9 +111,9 @@ CC_PRIVATE VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
     }
     fn = cc::node_rvalue(c, fn);
     callee = fn;
-    ft = AST_NODE(fn)->ty;
+    ft = cc::node_at(c, fn)->ty;
     if (!cc::type_is_pointer(c, ft) ||
-        !cc::type_is_function(c, AST_TYPE(c, ft)->base)) {
+        !cc::type_is_function(c, cc::type_at(c, ft)->base)) {
         diag::Span r = cc::node_range(c, fn);
 
         cc::report(
@@ -113,27 +124,28 @@ CC_PRIVATE VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
             cc::builtin_arguments_parse(c, &args);
         return cc::node_error_new(c, loc);
     }
-    ft = AST_TYPE(c, ft)->base;
-    f = AST_TYPE(c, ft);
+    ft = cc::type_at(c, ft)->base;
+    f = cc::type_at(c, ft);
     if (!have_args)
         cc::builtin_arguments_parse(c, &args);
-    f = AST_TYPE(c, ft);
-    while (AST_NODE(callee)->op == cc::AstNodeCast && !c->span[callee].e)
-        callee = AST_NODE(callee)->a;
+    f = cc::type_at(c, ft);
+    while (cc::node_at(c, callee)->op == cc::AstNodeCast && !c->span[callee].e)
+        callee = cc::node_at(c, callee)->a;
     for (uint32_t i = f->n;
          (f->flags & cc::AstTypeFlagVariadic) && i < args.size(); i++)
-        if (cc::type_is_externref(c, AST_NODE(args[i])->ty)) {
-            cc::report_error(c, AST_NODE(args[i])->loc,
+        if (cc::type_is_externref(c, cc::node_at(c, args[i])->ty)) {
+            cc::report_error(c, cc::node_at(c, args[i])->loc,
                              "cannot pass expression of type '%s' to variadic "
                              "function",
-                             cc::tyname(c, AST_NODE(args[i])->ty));
+                             cc::tyname(c, cc::node_at(c, args[i])->ty));
             return cc::node_error_new(c, loc);
         }
     if (!(f->flags & cc::AstTypeFlagNoPrototype)) {
         if (args.size() < f->n ||
             (args.size() > f->n && !(f->flags & cc::AstTypeFlagVariadic))) {
             for (uint32_t i = 0; i < args.size(); i++)
-                if (AST_NODE_IS_ERROR(
+                if (cc::node_is_error(
+                        c,
                         args.data()
                             [i])) /* clang: no count check on an invalid argument list */
                     return cc::node_error_new(c, loc);
@@ -143,10 +155,10 @@ CC_PRIVATE VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
             } else {
                 v = "";
             }
-            uint32_t fs = AST_NODE(callee)->op == cc::AstNodeVariable &&
-                                  c->syms[AST_NODE(callee)->a].kind ==
+            uint32_t fs = cc::node_at(c, callee)->op == cc::AstNodeVariable &&
+                                  c->syms[cc::node_at(c, callee)->a].kind ==
                                       cc::AstSymbolFunction
-                              ? AST_NODE(callee)->a
+                              ? cc::node_at(c, callee)->a
                               : 0;
             uint32_t p1 = 0;
             if (fs && c->syms[fs].psyms && f->n == 1) {
@@ -160,13 +172,14 @@ CC_PRIVATE VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
                 p1 = 0;
             if (args.size() < f->n) {
                 if (p1)
-                    cc::report(c, "error", c->prevloc, &cr, 1, nullptr, 0,
+                    cc::report(c, "error", c->previous.loc, &cr, 1, nullptr, 0,
                                "too few arguments to function call, single "
                                "argument '%.*s' was not specified",
-                               CC_IDENTIFIER(c->syms[p1].name));
+                               cc::identifier_length(c->syms[p1].name),
+                               cc::identifier_string(c->syms[p1].name));
                 else
                     cc::report(
-                        c, "error", c->prevloc, &cr, 1, nullptr, 0,
+                        c, "error", c->previous.loc, &cr, 1, nullptr, 0,
                         "too few arguments to function call, %sexpected %u, "
                         "have %u",
                         v, f->n, args.size());
@@ -180,7 +193,9 @@ CC_PRIVATE VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
                     cc::report(c, "error", r[1].b, r.data(), 2, nullptr, 0,
                                "too many arguments to function call, expected "
                                "single argument '%.*s', have %u arguments",
-                               CC_IDENTIFIER(c->syms[p1].name), args.size());
+                               cc::identifier_length(c->syms[p1].name),
+                               cc::identifier_string(c->syms[p1].name),
+                               args.size());
                 else
                     cc::report(
                         c, "error", r[1].b, r.data(), 2, nullptr, 0,
@@ -206,18 +221,20 @@ CC_PRIVATE VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
                     pr.e = pr.b + static_cast<uint32_t>(len);
                 }
                 cc::report(c, "note", y->loc, &pr, t && len ? 1 : 0, nullptr, 0,
-                           "'%.*s' declared here", CC_IDENTIFIER(y->name));
+                           "'%.*s' declared here",
+                           cc::identifier_length(y->name),
+                           cc::identifier_string(y->name));
             }
             return cc::node_error_new(
                 c, loc); /* clang: the arguments are not converted */
         }
     }
     {
-        uint32_t fs =
-            AST_NODE(callee)->op == cc::AstNodeVariable &&
-                    c->syms[AST_NODE(callee)->a].kind == cc::AstSymbolFunction
-                ? AST_NODE(callee)->a
-                : 0;
+        uint32_t fs = cc::node_at(c, callee)->op == cc::AstNodeVariable &&
+                              c->syms[cc::node_at(c, callee)->a].kind ==
+                                  cc::AstSymbolFunction
+                          ? cc::node_at(c, callee)->a
+                          : 0;
 
         if (fs && cc::format_check_attribute(c, fs) && args.size() <= 64 &&
             !c->unevaluated) {
@@ -229,76 +246,76 @@ CC_PRIVATE VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
     for (uint32_t i = 0; i < args.size(); i++) {
         uint32_t a = args[i];
 
-        f = AST_TYPE(c, ft);
+        f = cc::type_at(c, ft);
         if (fmt) {
-            int k = AST_TYPE_KIND(c, AST_NODE(a)->ty);
+            int k = cc::type_kind(c, cc::node_at(c, a)->ty);
 
             if (k == cc::AstTypeArray) {
                 atd[i] = 0;
             } else {
                 atd[i] = cc::typedef_sugar_expression(c, a);
             }
-            aty[i] =
-                cc::node_bitfield(c, a) ? 0
-                : k == cc::AstTypeArray
-                    ? cc::type_pointer(c, AST_TYPE(c, AST_NODE(a)->ty)->base)
-                : k == cc::AstTypeFunction
-                    ? 0
-                    : AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(a)->ty);
+            aty[i] = cc::node_bitfield(c, a) ? 0
+                     : k == cc::AstTypeArray
+                         ? cc::type_pointer(
+                               c, cc::type_at(c, cc::node_at(c, a)->ty)->base)
+                     : k == cc::AstTypeFunction
+                         ? 0
+                         : cc::ast_type_unqualified(cc::node_at(c, a)->ty);
         }
         if (!(f->flags & cc::AstTypeFlagNoPrototype) && i < f->n) {
-            c->cv_fn = AST_NODE(callee)->op == cc::AstNodeVariable &&
-                               c->syms[AST_NODE(callee)->a].kind ==
+            c->cv_fn = cc::node_at(c, callee)->op == cc::AstNodeVariable &&
+                               c->syms[cc::node_at(c, callee)->a].kind ==
                                    cc::AstSymbolFunction
-                           ? AST_NODE(callee)->a
+                           ? cc::node_at(c, callee)->a
                            : 0;
             c->cv_arg = i;
             c->cv_callee = cc::node_range(c, callee).b;
             a = cc::conversion_apply_as(
                 c, cc::conversion_decay(c, a),
-                AST_QUALIFIED_TYPE_UNQUALIFIED(c->types.params[f->aux + i]),
+                cc::ast_type_unqualified(c->types.params[f->aux + i]),
                 cc::CcConversionContextArgument,
                 loc); /* (clang: the parameter type without its top-level qualifiers) */
             c->cv_fn = 0;
         } else {
             /* default argument promotions */
             a = cc::node_rvalue(c, a);
-            if (!(AST_NODE(a)->flags & cc::AstNodeFlagError) &&
-                !cc::type_complete(c, AST_NODE(a)->ty)) {
+            if (!(cc::node_at(c, a)->flags & cc::AstNodeFlagError) &&
+                !cc::type_complete(c, cc::node_at(c, a)->ty)) {
                 diag::Span r = cc::node_range(c, a);
 
                 cc::report(c, "error", r.b, &r, 1, nullptr, 0,
                            "argument type '%s' is incomplete",
-                           cc::tyname(c, AST_NODE(a)->ty));
-                cc::report_forward_note(c, AST_NODE(a)->ty);
-                a = cc::node_error_new(c, AST_NODE(a)->loc);
+                           cc::tyname(c, cc::node_at(c, a)->ty));
+                cc::report_forward_note(c, cc::node_at(c, a)->ty);
+                a = cc::node_error_new(c, cc::node_at(c, a)->loc);
             }
-            if (AST_TYPE_KIND(c, AST_NODE(a)->ty) == cc::AstTypeFloat)
+            if (cc::type_kind(c, cc::node_at(c, a)->ty) == cc::AstTypeFloat)
                 a = cc::cast_insert(c, a, cc::type_basic(cc::AstTypeDouble),
                                     cc::AstCastFloatToFloat);
         }
         args[i] = a;
-        aflags |= AST_NODE(a)->flags;
+        aflags |= cc::node_at(c, a)->flags;
     }
-    if (AST_NODE(callee)->op == cc::AstNodeVariable &&
-        c->syms[AST_NODE(callee)->a].kind == cc::AstSymbolFunction &&
+    if (cc::node_at(c, callee)->op == cc::AstNodeVariable &&
+        c->syms[cc::node_at(c, callee)->a].kind == cc::AstSymbolFunction &&
         !c->unevaluated)
-        cc::call_nonnull_check(c, AST_NODE(callee)->a, ft, args.data(),
+        cc::call_nonnull_check(c, cc::node_at(c, callee)->a, ft, args.data(),
                                args.size());
     if (fmt)
         cc::format_check(c, fmt, args.data(), aty.data(), atd.data(),
                          args.size());
     if (!c->o->no_builtin &&
         !cc::library_builtin_is_disabled(c->o, "strncmp", 7) &&
-        args.size() == 3 && AST_NODE(callee)->op == cc::AstNodeVariable &&
-        c->syms[AST_NODE(callee)->a].kind == cc::AstSymbolFunction &&
-        (c->syms[AST_NODE(callee)->a].flags & cc::AstSymbolFlagGlobal) &&
-        c->syms[AST_NODE(callee)->a].sc != cc::AstStorageStatic &&
-        !(c->syms[AST_NODE(callee)->a].attrs &&
-          c->attr[c->syms[AST_NODE(callee)->a].attrs].asmname)) {
+        args.size() == 3 && cc::node_at(c, callee)->op == cc::AstNodeVariable &&
+        c->syms[cc::node_at(c, callee)->a].kind == cc::AstSymbolFunction &&
+        (c->syms[cc::node_at(c, callee)->a].flags & cc::AstSymbolFlagGlobal) &&
+        c->syms[cc::node_at(c, callee)->a].sc != cc::AstStorageStatic &&
+        !(c->syms[cc::node_at(c, callee)->a].attrs &&
+          c->attr[c->syms[cc::node_at(c, callee)->a].attrs].asmname)) {
         int nl = 0;
         const char *nm =
-            cc::identifier_name(c->syms[AST_NODE(callee)->a].name, &nl);
+            cc::identifier_name(c->syms[cc::node_at(c, callee)->a].name, &nl);
         if (nl == 7 && !memcmp(nm, "strncmp", 7) && f->n == 3 &&
             !(f->flags &
               (cc::AstTypeFlagNoPrototype | cc::AstTypeFlagVariadic)) &&
@@ -309,9 +326,10 @@ CC_PRIVATE VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
                 return folded;
         }
     }
-    if (!c->o->no_builtin && AST_NODE(callee)->op == cc::AstNodeVariable &&
-        c->syms[AST_NODE(callee)->a].kind == cc::AstSymbolFunction) {
-        const cc::Sym *y = &c->syms[AST_NODE(callee)->a];
+    if (!c->o->no_builtin &&
+        cc::node_at(c, callee)->op == cc::AstNodeVariable &&
+        c->syms[cc::node_at(c, callee)->a].kind == cc::AstSymbolFunction) {
+        const cc::Sym *y = &c->syms[cc::node_at(c, callee)->a];
         if ((y->flags & cc::AstSymbolFlagGlobal) &&
             y->sc != cc::AstStorageStatic &&
             !(y->attrs && c->attr[y->attrs].asmname) && !c->in_musttail &&
@@ -328,28 +346,29 @@ CC_PRIVATE VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
                     static_cast<size_t>(cc::identifier_length(y->name)), ft,
                     &args, loc);
             if (result) {
-                AST_NODE(result)->flags |= aflags & cc::AstNodeFlagError;
+                cc::node_at(c, result)->flags |= aflags & cc::AstNodeFlagError;
                 return result;
             }
         }
     }
     if (!c->o->no_builtin && args.size() == 1 &&
-        AST_NODE(callee)->op == cc::AstNodeVariable &&
-        c->syms[AST_NODE(callee)->a].kind == cc::AstSymbolFunction &&
-        (c->syms[AST_NODE(callee)->a].flags & cc::AstSymbolFlagGlobal) &&
-        c->syms[AST_NODE(callee)->a].sc != cc::AstStorageStatic &&
-        !(c->syms[AST_NODE(callee)->a].attrs &&
-          c->attr[c->syms[AST_NODE(callee)->a].attrs].asmname) &&
+        cc::node_at(c, callee)->op == cc::AstNodeVariable &&
+        c->syms[cc::node_at(c, callee)->a].kind == cc::AstSymbolFunction &&
+        (c->syms[cc::node_at(c, callee)->a].flags & cc::AstSymbolFlagGlobal) &&
+        c->syms[cc::node_at(c, callee)->a].sc != cc::AstStorageStatic &&
+        !(c->syms[cc::node_at(c, callee)->a].attrs &&
+          c->attr[c->syms[cc::node_at(c, callee)->a].attrs].asmname) &&
         !cc::library_builtin_is_disabled(
-            c->o, cc::identifier_string(c->syms[AST_NODE(callee)->a].name),
-            static_cast<size_t>(
-                cc::identifier_length(c->syms[AST_NODE(callee)->a].name)))) {
+            c->o,
+            cc::identifier_string(c->syms[cc::node_at(c, callee)->a].name),
+            static_cast<size_t>(cc::identifier_length(
+                c->syms[cc::node_at(c, callee)->a].name)))) {
         /* clang: abs, labs and llabs declared with their library types are builtins (inline) */
-        int nl = 0, k = AST_TYPE_KIND(c, AST_TYPE(c, ft)->base);
+        int nl = 0, k = cc::type_kind(c, cc::type_at(c, ft)->base);
         const char *nm =
-            cc::identifier_name(c->syms[AST_NODE(callee)->a].name, &nl);
+            cc::identifier_name(c->syms[cc::node_at(c, callee)->a].name, &nl);
 
-        if (f->n == 1 && AST_TYPE_KIND(c, c->types.params[f->aux]) == k) {
+        if (f->n == 1 && cc::type_kind(c, c->types.params[f->aux]) == k) {
             uint32_t absolute = cc::builtin_abs_build(
                 c, nm, static_cast<size_t>(nl), args[0], loc);
             if (absolute)
@@ -358,8 +377,8 @@ CC_PRIVATE VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
         if (k == cc::AstTypeDouble && f->n == 1 &&
             !(f->flags &
               (cc::AstTypeFlagNoPrototype | cc::AstTypeFlagVariadic)) &&
-            AST_TYPE_KIND(c, c->types.params[f->aux]) == cc::AstTypeDouble &&
-            c->syms[AST_NODE(callee)->a].sc != cc::AstStorageStatic) {
+            cc::type_kind(c, c->types.params[f->aux]) == cc::AstTypeDouble &&
+            c->syms[cc::node_at(c, callee)->a].sc != cc::AstStorageStatic) {
             uint32_t narrowed = cc::builtin_narrow_math_build(
                 c, nm, static_cast<size_t>(nl), args[0], loc);
             if (narrowed)
@@ -380,7 +399,7 @@ CC_PRIVATE VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
         cc::Value cv{};
 
         if (k == cc::AstTypeDouble && f->n == 1 &&
-            AST_TYPE_KIND(c, c->types.params[f->aux]) == cc::AstTypeDouble &&
+            cc::type_kind(c, c->types.params[f->aux]) == cc::AstTypeDouble &&
             cc::eval(c, args[0], &cv) && cv.kind == cc::CcValueFloat)
             for (size_t q = 0; q < std::size(mf); q++)
                 if (static_cast<size_t>(nl) == strlen(mf[q].s) &&
@@ -393,15 +412,15 @@ CC_PRIVATE VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
                             c, r, cc::type_basic(cc::AstTypeDouble), loc);
                 }
     }
-    if (AST_NODE(callee)->op == cc::AstNodeVariable) {
-        const cc::Sym *fns = &c->syms[AST_NODE(callee)->a];
+    if (cc::node_at(c, callee)->op == cc::AstNodeVariable) {
+        const cc::Sym *fns = &c->syms[cc::node_at(c, callee)->a];
         if (fns->attrs && c->attr[fns->attrs].interrupt)
             cc::report_error(
                 c, loc, "interrupt service routine cannot be called directly");
     }
-    if (AST_NODE(callee)->op == cc::AstNodeVariable &&
+    if (cc::node_at(c, callee)->op == cc::AstNodeVariable &&
         !(aflags & cc::AstNodeFlagError)) {
-        const cc::Sym *y = &c->syms[AST_NODE(callee)->a];
+        const cc::Sym *y = &c->syms[cc::node_at(c, callee)->a];
         if (y->kind == cc::AstSymbolFunction && !y->body &&
             (y->flags & cc::AstSymbolFlagGlobal) &&
             !(y->flags & cc::AstSymbolFlagDefined) &&
@@ -417,9 +436,9 @@ CC_PRIVATE VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
     }
     /* a standard name means the library's function, whether or not this unit
        defines it, as clang (-fno-builtin-NAME: the program's own) */
-    if (AST_NODE(callee)->op == cc::AstNodeVariable &&
+    if (cc::node_at(c, callee)->op == cc::AstNodeVariable &&
         !(aflags & cc::AstNodeFlagError)) {
-        const cc::Sym *y = &c->syms[AST_NODE(callee)->a];
+        const cc::Sym *y = &c->syms[cc::node_at(c, callee)->a];
         const char *name = cc::identifier_string(y->name);
         auto length = static_cast<size_t>(cc::identifier_length(y->name));
         bool known = !c->o->no_builtin &&
@@ -441,22 +460,23 @@ CC_PRIVATE VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
             !(y->attrs && c->attr[y->attrs].asmname)) {
             uint32_t made = cc::library_forward_build(
                 c, name, length,
-                AST_QUALIFIED_TYPE_UNQUALIFIED(AST_TYPE(c, ft)->base),
-                args.data(), args.size(), loc);
+                cc::ast_type_unqualified(cc::type_at(c, ft)->base), args.data(),
+                args.size(), loc);
             if (made)
                 return made;
         }
     }
     n = cc::node_new(c, cc::AstNodeCall,
-                     AST_QUALIFIED_TYPE_UNQUALIFIED(AST_TYPE(c, ft)->base),
-                     loc);
-    AST_NODE(n)->a = fn;
-    AST_NODE(n)->b = cc::id_list_freeze(c, &args);
-    AST_NODE(n)->c = args.size();
-    AST_NODE(n)->flags |=
+                     cc::ast_type_unqualified(cc::type_at(c, ft)->base), loc);
+    cc::node_at(c, n)->a = fn;
+    cc::node_at(c, n)->b = cc::id_list_freeze(c, &args);
+    cc::node_at(c, n)->c = args.size();
+    cc::node_at(c, n)->flags |=
         aflags &
         cc::AstNodeFlagError; /* clang: a call with an invalid argument is invalid */
     return n;
 }
 
 } // namespace cc
+
+} // extern "C++"

@@ -1,0 +1,14 @@
+{
+  "name": "fmt-tests",
+  "version-date": "2026-12-28",
+  "description": "The test suite of {fmt}, with its C++20 module: building it is the test, running it is the build's last step",
+  "homepage": "https://github.com/fmtlib/fmt",
+  "license": "MIT",
+  "supports": "linux",
+  "dependencies": [
+    {
+      "name": "vcpkg-cmake",
+      "host": true
+    }
+  ]
+}

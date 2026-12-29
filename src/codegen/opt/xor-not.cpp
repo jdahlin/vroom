@@ -5,11 +5,20 @@
  * (codegen_integer_truncate), is all ones; 4- and 8-byte integers.  Used by the shared walker and arm64's arithmetic,
  * which then emit the complement.
  */
-#include "../codegen-internal.h"
+module;
+
+#include <stdint.h>
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
-VPRIV bool em_xor_not(cc::Unit *c, cc::AstQualifiedType ty, int op, I128 rhs)
+bool em_xor_not(cc::Unit *c, cc::AstQualifiedType ty, int op, I128 rhs)
 {
     if (op != lex::LexTokenCaret || !codegen_type_is_integer(c, ty) ||
         codegen_type_is_bitint(c, ty))
@@ -19,3 +28,5 @@ VPRIV bool em_xor_not(cc::Unit *c, cc::AstQualifiedType ty, int op, I128 rhs)
                                            codegen_integer_truncate(c, -1, ty);
 }
 } // namespace codegen
+
+} // extern "C++"

@@ -3,8 +3,15 @@
  * (frontend/pp/cxx.h).  The conversion is token.cpp's; this says what each
  * token is in this front end's terms.
  */
-#include "../cplusplus-internal.h"
-#include "frontend/pp/cxx.h"
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -150,7 +157,10 @@ static void c_token_fields(const pp::CxxToken &c, IdentifierTable &table,
         size_t length = 0;
 
         out.kind = K::Identifier;
-        if (t.id && !out.spelling_differs) {
+        /* (phase 4's import-keyword is spelled as no identifier with its
+           number is) */
+        if (t.id && !out.spelling_differs &&
+            pp::cxx_directive_keyword(c) == pp::CxxDirectiveKeyword::None) {
             out.identifier = table.intern_written(t.id, t.s, t.len) + 1;
             return;
         }
@@ -255,3 +265,5 @@ void Lexer::convert_into(Token &out, const pp::CxxToken *pieces, size_t count,
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

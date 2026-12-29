@@ -1,8 +1,19 @@
 /*
  * lower-control.cpp: blocks, branches, loops and returns.
  */
-#include "flow.h"
-#include "lower.h"
+module;
+
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+
+module rust;
+
+import :internal;
+import :check;
+import :lower;
+
+extern "C++" {
 
 namespace rust
 {
@@ -801,3 +812,5 @@ Value FunctionLowering::evaluate_try(Expression *e, Value into)
 }
 
 } // namespace rust
+
+} // extern "C++"

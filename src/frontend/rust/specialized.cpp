@@ -3,7 +3,17 @@
  * for all that the type stands for: neither for some of its arguments, nor
  * where more holds than the type itself asks for.
  */
-#include "checker.h"
+module;
+
+#include <initializer_list>
+#include <stdint.h>
+
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -177,3 +187,5 @@ void Checker::refuse_requirement(const Impl &i, Location at)
 }
 
 } // namespace rust
+
+} // extern "C++"

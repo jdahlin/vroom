@@ -1,0 +1,5 @@
+VCCPCM 1
+language 20 1
+module cut
+text 23
+export int one() { ret

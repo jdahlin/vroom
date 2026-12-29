@@ -19,6 +19,13 @@
  *         alias-declaration
  *         opaque-enum-declaration
  */
+module;
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 #include "ambiguity-resolution.h"
 
 namespace cplusplus
@@ -68,3 +75,5 @@ NodeIndex Parser::block_declaration()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

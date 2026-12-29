@@ -1,12 +1,22 @@
 /* vcc preprocessor: -Winvalid-utf8 (-pedantic), a comment with bytes that are
    not UTF-8.  Read from the file's text when a stretch of it is done, and only
    when the warning can be given: the lexer passes comments without looking */
+module;
+
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 
 #include "common/attributes.h"
 #include "common/bytes.h"
 #include "common/utf8.h"
-#include "pp-internal.h"
+
+module pp;
+
+import :internal;
+
+extern "C++" {
 
 namespace pp
 {
@@ -26,7 +36,8 @@ static void invalid_comment_warn(pp::Context *p, const pp::PpContext *c,
                     .mlen = 0};
     if (diag::warning_report(&p->diagnostics, "invalid-utf8", false,
                              groups.data(), &d, "invalid UTF-8 in comment"))
-        PP_HEADER_CACHE_REGION_REJECT(p); /* (a replay would not say it) */
+        header_cache_region_reject(p,
+                                   __LINE__); /* (a replay would not say it) */
 }
 
 /* whether the byte `at` of c's file is in no token.  Outside a comment only
@@ -45,9 +56,9 @@ static bool is_between_tokens(const pp::PpContext *c, uint32_t at)
     return low == c->lex_file->ntok || c->lexed_tokens[low].off > at;
 }
 
-VPRIV VNOINLINE VCOLD void comment_encoding_check(pp::Context *p,
-                                                  const pp::PpContext *c,
-                                                  uint32_t to, uint32_t next)
+VNOINLINE VCOLD void comment_encoding_check(pp::Context *p,
+                                            const pp::PpContext *c, uint32_t to,
+                                            uint32_t next)
 {
     const void *source = c->source;
     const auto *text = static_cast<const unsigned char *>(source);
@@ -82,8 +93,8 @@ VPRIV VNOINLINE VCOLD void comment_encoding_check(pp::Context *p,
     checked = next;
 }
 
-VPRIV void comment_encoding_skip(pp::Context *p, const pp::PpContext *c,
-                                 uint32_t after, uint32_t before)
+void comment_encoding_skip(pp::Context *p, const pp::PpContext *c,
+                           uint32_t after, uint32_t before)
 {
     const lex::Token &last = c->lexed_tokens[after];
     const char *from = pp::comment_line_end(c->source + last.off + last.len);
@@ -92,3 +103,5 @@ VPRIV void comment_encoding_skip(pp::Context *p, const pp::PpContext *c,
 }
 
 } // namespace pp
+
+} // extern "C++"

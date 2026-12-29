@@ -4,12 +4,20 @@
  * constant evaluation kept (context/evaluation/memory.h), its addresses
  * relocations; and the values of constant expressions in a function.
  */
-#include <algorithm>
+module;
 
-#include "frontend/cplusplus/print.h"
-#include "lowering.h"
-#include "mangling.h"
-#include "../context/expression-nodes.h"
+#include <algorithm>
+#include <array>
+#include <stdint.h>
+#include <string.h>
+
+module cplusplus;
+
+import :internal;
+import :lower;
+import :context;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -520,3 +528,5 @@ void Lowering::copy_constant(uint32_t block, Value to, Location at,
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

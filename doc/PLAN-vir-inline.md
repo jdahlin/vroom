@@ -100,7 +100,7 @@ profile-based hotness.
 Measured on this branch's base (x86-64 host, Stockfish x86-64-v2 `-O2`
 `bench 16 1 13`, best of 3 runs of user cycles; SQLite amalgamation `-O2 -c`):
 
-| vcc `WALK_INLINE_VIR_MAX` | Stockfish cycles | Stockfish text | SQLite compile instructions | SQLite text |
+| vcc `walk_inline_vir_max` | Stockfish cycles | Stockfish text | SQLite compile instructions | SQLite text |
 |---|---|---|---|---|
 | 40 | 122.8 G | 971 K | 2.89 G | 1.29 M |
 | 150 (today) | 12.5 G | 1091 K | 4.15 G | 1.78 M |

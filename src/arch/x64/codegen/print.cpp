@@ -1,14 +1,24 @@
-/* vcc code generator, x86-64: two-address form and the AT&T printer (x64-internal.h) */
-#include "common/bytes.h"
-#include "common/leb128.h"
-#include "common/dwarf.h"
-#include "common/indexed-table.h"
+/* vcc code generator, x86-64: two-address form and the AT&T printer (x64.cppm) */
+module;
+
+#include <algorithm>
 #include <array>
+#include <atomic>
 #include <bit>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
 #include <string_view>
+#include "common/fail.h"
 #include "common/literal.h"
-#include "x64-internal.h"
-#include "common/span.h"
+
+module codegen;
+
+import :internal;
+import :x64;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -79,7 +89,7 @@ static bool x64_setcc_zero_first(const CodegenContext *e, Record *o, uint32_t n,
     return true;
 }
 
-VPRIV void x64_two_address_convert(CodegenContext *e)
+void x64_two_address_convert(CodegenContext *e)
 {
     bool copies = e->unit->options->opt >= 1 && !e->unit->cleanups_disabled;
     /* (as clang's instruction selection folds a load into its reader, at every level) */
@@ -144,7 +154,7 @@ VPRIV void x64_two_address_convert(CodegenContext *e)
             if (kind == X64TiedCommutative) {
                 rhs = i->registers[1];
             } else {
-                int t = X64_REGISTER_IS_XMM(i->registers[2]) ? Xmm15 : R11;
+                int t = x64_register_is_xmm(i->registers[2]) ? Xmm15 : R11;
 
                 o[n++] = VCC_LITERAL(Record, .opcode = X64OpMov, .size = 8,
                                      .registers = {(uint8_t)t, i->registers[2],
@@ -175,14 +185,14 @@ VPRIV void x64_two_address_convert(CodegenContext *e)
 
 /* ---------------- printing ---------------- */
 
-/* x64_register_names_*: x64-internal.h */
+/* x64_register_names_*: x64.cppm */
 static const auto x64_condition_names = std::to_array<const char *const>(
     {"o", "no", "b", "ae", "e", "ne", "be", "a", "s", "ns", "p", "np", "l",
      "ge", "le", "g"});
 
-VPRIV void x64_register_name_append(common::Buffer *b, int r, int sz)
+void x64_register_name_append(common::Buffer *b, int r, int sz)
 {
-    if (X64_REGISTER_IS_XMM(r)) {
+    if (x64_register_is_xmm(r)) {
         if (sz == 64)
             common::vtext_string_append(b, "%zmm");
         else if (sz == 32)
@@ -221,7 +231,7 @@ static char x64_size_suffix(int sz)
     return 'b';
 }
 
-VPRIV void x64_label_name_append(common::Buffer *b, uint32_t s, uint32_t l)
+void x64_label_name_append(common::Buffer *b, uint32_t s, uint32_t l)
 {
     common::vtext_append(b, ".LBB", sizeof ".LBB" - 1);
     common::vtext_unsigned_append(b, s);
@@ -285,7 +295,7 @@ static void x64_memory_operand_append(CodegenContext *e, common::Buffer *b,
     common::vtext_char_append(b, ')');
 }
 
-VPRIV const char *x64_bits_mnemonic(int opcode)
+const char *x64_bits_mnemonic(int opcode)
 {
     switch (opcode) {
     case X64OpBsf:
@@ -328,7 +338,7 @@ static void x64_stack_guard_append(CodegenContext *e, common::Buffer *b)
 {
     const cc::Options *o = e->unit->options;
 
-    if (CODEGEN_IS_WIN64(e->compile_context) && !o->sp_sym && !o->sp_gs) {
+    if (target_is_win64(e->compile_context) && !o->sp_sym && !o->sp_gs) {
         /* MinGW: libssp's variable, extern data through its .refptr. pointer as clang */
         common::vtext_string_append(b,
                                     "\tmovq\t.refptr.__stack_chk_guard(%rip), "
@@ -442,7 +452,7 @@ static uint64_t x64w_textregs(const char *p, size_t n)
 
 /* the registers the body's records write; a call writes what its callee's convention does not
    preserve */
-VPRIV uint64_t x64_registers_written(CodegenContext *e)
+uint64_t x64_registers_written(CodegenContext *e)
 {
     X64LoweringContext *context = e->x64_context;
     uint64_t written = 0;
@@ -497,7 +507,7 @@ static void x64w_prologue(CodegenContext *e, common::Buffer *b, uint32_t s,
                           uint64_t saves, int64_t frame, uint32_t a)
 {
     cc::Unit *c = e->compile_context;
-    bool win = CODEGEN_IS_WIN64(c),
+    bool win = target_is_win64(c),
          seh = win && !c->o->no_seh; /* (seh: the unwind directives) */
     int64_t s_value = e->x64_context->wsave, off = 0;
 
@@ -580,7 +590,7 @@ static void x64w_epilogue(CodegenContext *e, common::Buffer *b, uint64_t saves,
                           bool aftercall)
 {
     bool seh =
-        CODEGEN_IS_WIN64(e->compile_context) && !e->compile_context->o->no_seh;
+        target_is_win64(e->compile_context) && !e->compile_context->o->no_seh;
     int64_t s = e->x64_context->wsave, off = 0;
 
     for (int r = Xmm0; r <= Xmm15; r++)
@@ -648,8 +658,7 @@ static void x64w_indirect(CodegenContext *e, common::Buffer *b,
                           uint32_t reference)
 {
     cc::Unit *c = e->compile_context;
-    uint32_t s =
-        codegen_symbol_canonical(c, CODEGEN_REFERENCE_INDEX(reference));
+    uint32_t s = codegen_symbol_canonical(c, reference_index(reference));
 
     const char *prefix = ".refptr.";
     if (sym_win64_indirect(c, reference) == Win64Imp) {
@@ -672,7 +681,7 @@ static bool x64_record_uses_xmm(const Record *i)
 {
     bool uses = false;
     for (uint8_t r : i->registers)
-        uses = uses || (r != X64RegisterNone && X64_REGISTER_IS_XMM(r));
+        uses = uses || (r != X64RegisterNone && x64_register_is_xmm(r));
     return uses;
 }
 
@@ -853,7 +862,7 @@ static void x64_tail_call_append(CodegenContext *e, common::Buffer *b,
         common::vtext_string_append(b, "\tjmp\t");
         codegen_reference_name_append(c, b, i->reference);
         if (c->o->pic &&
-            (CODEGEN_REFERENCE_KIND(i->reference) == CodegenReferenceName ||
+            (reference_kind(i->reference) == CodegenReferenceName ||
              codegen_symbol_needs_got(c, i->reference)))
             common::vtext_string_append(b, "@PLT");
     }
@@ -1083,7 +1092,7 @@ static bool x64_frame_is_made_later(CodegenContext *e)
     return later;
 }
 
-VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
+void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
 {
     cc::Unit *c = e->compile_context;
     X64LoweringContext *context = e->x64_context;
@@ -1145,7 +1154,7 @@ VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
         if (wsaves)
             context->frame_free = false;
         context->wsave = x64w_area(wsaves);
-        seh = CODEGEN_IS_WIN64(c) && !context->frame_free && !c->o->no_seh;
+        seh = target_is_win64(c) && !context->frame_free && !c->o->no_seh;
     }
     /* -g: the locals' offsets as x64_memory_operand_append writes them (DWARF registers r12 of a
        realigned frame, else rbp) */
@@ -1362,13 +1371,13 @@ VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
             common::vtext_string_append(b, ":\n");
             continue;
         case X64OpMov:
-            if (X64_REGISTER_IS_XMM(i->registers[0]) &&
-                X64_REGISTER_IS_XMM(i->registers[1]))
+            if (x64_register_is_xmm(i->registers[0]) &&
+                x64_register_is_xmm(i->registers[1]))
                 common::vtext_string_append(b, sz == 64   ? "\tvmovdqa64\t"
                                                : sz == 32 ? "\tvmovaps\t"
                                                           : "\tmovaps\t");
-            else if (X64_REGISTER_IS_XMM(i->registers[0]) ||
-                     X64_REGISTER_IS_XMM(i->registers[1]))
+            else if (x64_register_is_xmm(i->registers[0]) ||
+                     x64_register_is_xmm(i->registers[1]))
                 common::vtext_string_append(b,
                                             sz == 4 ? "\tmovd\t" : "\tmovq\t");
             else
@@ -1405,7 +1414,7 @@ VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
         }
         case X64OpLdx:
         case X64OpLd:
-            if (X64_REGISTER_IS_XMM(i->registers[0])) {
+            if (x64_register_is_xmm(i->registers[0])) {
                 const char *selected_5 = nullptr;
                 if (sz == 4) {
                     selected_5 = "\tmovss\t";
@@ -1472,7 +1481,7 @@ VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
             break;
         case X64OpStx:
         case X64OpSt:
-            if (X64_REGISTER_IS_XMM(i->registers[2]))
+            if (x64_register_is_xmm(i->registers[2]))
                 common::vtext_string_append(b, sz == 4    ? "\tmovss\t"
                                                : sz == 8  ? "\tmovsd\t"
                                                : sz == 32 ? "\tvmovups\t"
@@ -1743,7 +1752,7 @@ VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
                                  wsaves);
             break;
         case X64OpCall:
-            if (CODEGEN_IS_WIN64(c) &&
+            if (target_is_win64(c) &&
                 codegen_symbol_needs_got(c, i->reference)) {
                 common::vtext_string_append(b, "\tcallq\t*");
                 x64w_indirect(e, b, i->reference);
@@ -1753,7 +1762,7 @@ VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
             common::vtext_string_append(b, "\tcallq\t");
             codegen_reference_name_append(c, b, i->reference);
             if (c->o->pic &&
-                (CODEGEN_REFERENCE_KIND(i->reference) == CodegenReferenceName ||
+                (reference_kind(i->reference) == CodegenReferenceName ||
                  codegen_symbol_needs_got(c, i->reference)))
                 common::vtext_string_append(b, "@PLT");
             break;
@@ -1990,7 +1999,7 @@ VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
             x64_register_name_append(b, i->registers[0], 8);
             break;
         case X64OpGot:
-            if (CODEGEN_IS_WIN64(c)) {
+            if (target_is_win64(c)) {
                 common::vtext_string_append(b, "\tmovq\t");
                 x64w_indirect(e, b, i->reference);
                 common::vtext_string_append(b, "(%rip), ");
@@ -2015,7 +2024,7 @@ VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
                 x64_register_name_append(b, i->registers[0], 8);
                 break;
             }
-            if (CODEGEN_IS_WIN64(c)) {
+            if (target_is_win64(c)) {
                 /* the destination is r11, the register of _tls_index: the index scaled and added to
 				   the block pointer in the destination alone */
                 if (i->registers[0] == R11) {
@@ -2493,7 +2502,7 @@ VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
     common::vtext_string_append(b, selected_40);
     common::vtext_unsigned_append(b, s);
     codegen_debug_scopes_store(e, s);
-    if (CODEGEN_IS_WIN64(c)) { /* (COFF: no .size) */
+    if (target_is_win64(c)) { /* (COFF: no .size) */
         common::vtext_string_append(b, ":\n");
         x64_jump_tables_append(e, b, s);
         if (seh && c->o->ms_eh && x64_eh_wanted(e)) {
@@ -2551,3 +2560,5 @@ VPRIV void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
     codegen_item_close(e, objitem);
 }
 } // namespace codegen
+
+} // extern "C++"

@@ -2,9 +2,18 @@
  * names.cpp: what names mean: each module's definitions, `use`, paths and
  * visibility (reference.names, .items.use, .visibility).
  */
-#include <array>
+module;
 
-#include "macros.h"
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string_view>
+
+module rust;
+
+import :internal;
+
+extern "C++" {
 
 namespace rust
 {
@@ -1133,3 +1142,5 @@ bool collect_items(Unit &unit)
 }
 
 } // namespace rust
+
+} // extern "C++"

@@ -8,7 +8,14 @@
  * both, arm64 for __bf16) the operands that are themselves + - * / or
  * unary + - stay in float until something else needs the value.
  */
-#include "lowering.h"
+module;
+
+module cplusplus;
+
+import :internal;
+import :lower;
+
+extern "C++" {
 
 namespace cplusplus::sema2
 {
@@ -226,3 +233,5 @@ Value Lowering::half_truth(Value x, FunctionBuilder &b)
 }
 
 } // namespace cplusplus::sema2
+
+} // extern "C++"

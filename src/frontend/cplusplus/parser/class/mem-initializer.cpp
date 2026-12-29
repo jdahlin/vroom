@@ -16,7 +16,15 @@
  * definition."  The identifier is a member or a base: either way not an
  * expression, so what it names does not change the parse.
  */
-#include "../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -70,3 +78,5 @@ NodeIndex Parser::mem_initializer()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

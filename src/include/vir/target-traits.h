@@ -94,7 +94,7 @@ static_assert(all_target_traits[std::to_underlying(vir::Target::A64Windows)]
               all_target_traits[std::to_underlying(vir::Target::Wasm32)]
                       .pointer_bytes == 4);
 
-constexpr const TargetTraits &target_traits(const vir::Function *f)
+inline constexpr const TargetTraits &target_traits(const vir::Function *f)
 {
     return all_target_traits[std::to_underlying(f->target)];
 }

@@ -1,21 +1,28 @@
 /* The address-assignment state and the functions that turn a section or symbol into an address (lld's ExprValue). */
+module;
 
+#include <stdint.h>
 #include "common/literal.h"
-#include "ld-internal.h"
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
 
 /* ---------------- address-assignment state ---------------- */
 
-VPRIV uint64_t output_section_address(ld::Context *ctx, uint32_t o)
+uint64_t output_section_address(ld::Context *ctx, uint32_t o)
 {
     if (o == LD_OUTPUT_SECTION_AETHER) {
         return 0;
     }
     return ctx->script.sections[o].address;
 }
-VPRIV uint32_t output_section_header_index(ld::Context *ctx, uint32_t o)
+uint32_t output_section_header_index(ld::Context *ctx, uint32_t o)
 {
     if (o == LD_OUTPUT_SECTION_AETHER) {
         return 1;
@@ -51,7 +58,7 @@ static uint64_t input_section_output_offset(ld::Context *ctx, uint32_t s,
     }
     return is->offset + off;
 }
-VPRIV uint32_t input_section_output_section(ld::Context *ctx, uint32_t s)
+uint32_t input_section_output_section(ld::Context *ctx, uint32_t s)
 {
     ld::InputSection *is = &ctx->inputs.sections[s];
     if (is->kind == ld::LdSectionKindMergeInput &&
@@ -63,7 +70,7 @@ VPRIV uint32_t input_section_output_section(ld::Context *ctx, uint32_t s)
             .output_section;
     return is->output_section;
 }
-VPRIV uint64_t input_section_address(ld::Context *ctx, uint32_t s, uint64_t off)
+uint64_t input_section_address(ld::Context *ctx, uint32_t s, uint64_t off)
 {
     uint32_t o = ld::input_section_output_section(ctx, s);
     if (o == LD_NONE || o == LD_OUTPUT_SECTION_DISCARD)
@@ -72,8 +79,8 @@ VPRIV uint64_t input_section_address(ld::Context *ctx, uint32_t s, uint64_t off)
            ld::input_section_output_offset(ctx, s, off);
 }
 
-VPRIV uint64_t expression_value_section_address(ld::Context *ctx,
-                                                ld::ExpressionValue v)
+uint64_t expression_value_section_address(ld::Context *ctx,
+                                          ld::ExpressionValue v)
 {
     switch (v.kind) {
     case ld::LdValueKindOutputSection:
@@ -84,7 +91,7 @@ VPRIV uint64_t expression_value_section_address(ld::Context *ctx,
         return 0;
     }
 }
-VPRIV uint64_t expression_value_resolve(ld::Context *ctx, ld::ExpressionValue v)
+uint64_t expression_value_resolve(ld::Context *ctx, ld::ExpressionValue v)
 {
     uint64_t x = 0;
     switch (v.kind) {
@@ -99,23 +106,23 @@ VPRIV uint64_t expression_value_resolve(ld::Context *ctx, ld::ExpressionValue v)
     }
     return valign_up(x, v.alignment);
 }
-VPRIV uint64_t expression_value_section_offset(ld::Context *ctx,
-                                               ld::ExpressionValue v)
+uint64_t expression_value_section_offset(ld::Context *ctx,
+                                         ld::ExpressionValue v)
 {
     return ld::expression_value_resolve(ctx, v) -
            ld::expression_value_section_address(ctx, v);
 }
-VPRIV bool expression_value_is_absolute(ld::ExpressionValue v)
+bool expression_value_is_absolute(ld::ExpressionValue v)
 {
     return v.force_absolute || v.kind == ld::LdValueKindAbsolute;
 }
-VPRIV ld::ExpressionValue expression_value_absolute_make(uint64_t x)
+ld::ExpressionValue expression_value_absolute_make(uint64_t x)
 {
     return VCC_LITERAL(ld::ExpressionValue, .kind = ld::LdValueKindAbsolute,
                        .value = x, .alignment = 1);
 }
-VPRIV ld::ExpressionValue
-expression_value_in_section_make(ld::ExpressionValue a, bool fabs, uint64_t off)
+ld::ExpressionValue expression_value_in_section_make(ld::ExpressionValue a,
+                                                     bool fabs, uint64_t off)
 {
     return VCC_LITERAL(ld::ExpressionValue, .kind = a.kind,
                        .force_absolute = fabs, .index = a.index, .value = off,
@@ -123,8 +130,7 @@ expression_value_in_section_make(ld::ExpressionValue a, bool fabs, uint64_t off)
 }
 
 /* value of a global symbol as an expression value (getSymbolValue) */
-VPRIV ld::ExpressionValue global_symbol_expression_value(ld::Context *ctx,
-                                                         uint32_t g)
+ld::ExpressionValue global_symbol_expression_value(ld::Context *ctx, uint32_t g)
 {
     ld::GlobalSymbol *s = &ctx->symbols.globals[g];
     ld::ExpressionValue v = {.type = s->type, .alignment = 1};
@@ -150,7 +156,7 @@ VPRIV ld::ExpressionValue global_symbol_expression_value(ld::Context *ctx,
     return ld::expression_value_absolute_make(0);
 }
 
-VPRIV uint64_t global_symbol_address(ld::Context *ctx, uint32_t g)
+uint64_t global_symbol_address(ld::Context *ctx, uint32_t g)
 {
     ld::GlobalSymbol *s = &ctx->symbols.globals[g];
     if (s->state == ld::LdSymbolStateScript) {
@@ -172,7 +178,7 @@ VPRIV uint64_t global_symbol_address(ld::Context *ctx, uint32_t g)
     }
     return 0;
 }
-VPRIV bool global_symbol_is_absolute(ld::Context *ctx, uint32_t g)
+bool global_symbol_is_absolute(ld::Context *ctx, uint32_t g)
 {
     ld::GlobalSymbol *s = &ctx->symbols.globals[g];
     if (s->state == ld::LdSymbolStateScript)
@@ -183,3 +189,5 @@ VPRIV bool global_symbol_is_absolute(ld::Context *ctx, uint32_t g)
 }
 
 } // namespace ld
+
+} // extern "C++"

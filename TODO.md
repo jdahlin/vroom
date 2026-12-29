@@ -331,8 +331,8 @@ by its effect, whoever found it and however sure it is.
   `#pragma diagnostic` state is lost after 4,096 changes.
 - [ ] **R24-34 C++ syntax errors reported as unsupported**: `int x = a<3> 4;` gives "does not handle a declaration the
   parser kept as tokens yet" (`parser/declaration/simple-declaration.cpp`, left over from the first steps).
-- [ ] **R24-37 Modules, contracts and reflection** are missing.  sema2 parses and checks a
-  module unit but makes no code for it, and no compiled module interface is written or read, so every import fails.
+- [ ] **R24-37 Header units, contracts and reflection** are missing.  Named modules are done, but for a module file
+  as a compile's input (`-c M.pcm`): `doc/PLAN-modules.md`.
 - [ ] **R24-45 vlink options**: `-Map` and `--fatal-warnings` are accepted and do nothing (`ld/option-parse.cpp`);
   `v++ -s` is refused.
 - [ ] **R24-63 The x86-64 kernel with vcc alone.**  It booted Debian on 2026-11-11, linked by another linker and with 25

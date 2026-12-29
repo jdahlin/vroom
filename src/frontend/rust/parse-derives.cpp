@@ -3,12 +3,19 @@
  * is read where the type is (reference.attributes.derive).  The others' are
  * made as their functions are lowered (lower-calls.cpp).
  */
-#include <stdio.h>
+module;
 
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string_view>
 
-#include "macros.h"
-#include "parser.h"
+module rust;
+
+import :internal;
+
+extern "C++" {
 
 namespace rust
 {
@@ -456,3 +463,5 @@ void Parser::written_derives(const Adt &a, uint32_t derived,
 }
 
 } // namespace rust
+
+} // extern "C++"
