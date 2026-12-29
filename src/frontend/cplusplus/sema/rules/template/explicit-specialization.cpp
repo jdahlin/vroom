@@ -650,6 +650,18 @@ Checked SpecializationRules::explicit_function_specialization(
                                       .body = written.function_body()};
         return done;
     }
+    /* [dcl.fct.def.default]/5: a member's of a class template, defaulted for
+       one specialization */
+    if (written.function_body().defaulted() && chosen->object_class() &&
+        !ComparisonRules::is_comparison(chosen->name())) {
+        auto defaulted =
+            FunctionDefinitionRules(rules).defaulted_after_declaration(
+                written.function_body(), *chosen, meaning->parameters,
+                context.location(meaning->id));
+        if (!defaulted)
+            return defaulted.failure();
+        return done;
+    }
 
     auto body = FunctionDefinitionRules(rules).function_body(
         written.function_body(), meaning->type, meaning->parameters, *chosen,

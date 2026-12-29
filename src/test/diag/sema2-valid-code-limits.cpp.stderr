@@ -26,6 +26,36 @@ sema2-valid-code-limits.cpp:15:14: note: lambda expression begins here
 sema2-valid-code-limits.cpp:29:12: error: static_cast from 'P *' to 'Q *', which are not related by inheritance, is not allowed [expr.static.cast]
    29 |     return static_cast<Q *>(p);
       |            ^
+sema2-valid-code-limits.cpp:38:18: error: 'g' is a private member of 'Named<int>' [class.access]
+   38 |         return a.g();
+      |                  ^
+  ...
+   42 |     int g()
+      |         - declared private here
+sema2-valid-code-limits.cpp:42:9: note: declared private here
+sema2-valid-code-limits.cpp:47:10: note: in instantiation of member function 'Named<char>::f' requested here
+   47 | template struct Named<char>;
+      |          ^
+sema2-valid-code-limits.cpp:53:7: error: inherited virtual base class 'Destroyed' has private destructor [class.access.base]
+   51 | class Inherits : virtual Destroyed {
+      |                  - constrained by private inheritance here
+   52 | };
+   53 | class Outer : public Inherits {
+      |       ^
+sema2-valid-code-limits.cpp:51:18: note: constrained by private inheritance here
+sema2-valid-code-limits.cpp:62:8: error: no viable constructor or deduction guide for deduction of template arguments of 'Guided' [over.match.viable]
+   62 | Guided guided(1, 1);
+      |        ^
+sema2-valid-code-limits.cpp:68:17: error: no type named 'X' in 'Tagged' [temp.res]
+   68 |     struct T::X x;
+      |                 ^
+   69 | }
+   70 | template void elaborated<Tagged>();
+      |               - in instantiation of function template specialization 'elaborated' requested here
+sema2-valid-code-limits.cpp:70:15: note: in instantiation of function template specialization 'elaborated' requested here
+sema2-valid-code-limits.cpp:74:46: error: only special member functions and comparison operators may be defaulted [dcl.fct.def.default]
+   74 | template <> Defaulted<int>::Defaulted(int) = default;
+      |                                              ^
 sema2-valid-code-limits.cpp:22:24: error: variable 'c' cannot be implicitly captured in a lambda with no capture-default specified [expr.prim.lambda.capture]
    21 |     const int c = c1;
       |               - 'c' declared here
@@ -39,4 +69,4 @@ sema2-valid-code-limits.cpp:22:24: error: variable 'c' cannot be implicitly capt
 sema2-valid-code-limits.cpp:21:15: note: 'c' declared here
 sema2-valid-code-limits.cpp:22:12: note: lambda expression begins here
 sema2-valid-code-limits.cpp:24:36: note: in instantiation of function template specialization 'instantiated<false>' requested here
-6 errors generated.
+11 errors generated.

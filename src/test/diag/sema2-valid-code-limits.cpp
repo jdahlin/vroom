@@ -28,3 +28,47 @@ Q *q(P *p)
 {
     return static_cast<Q *>(p);
 }
+/* [class.access]: a specialization that the member is not one of; an
+   inaccessible virtual base class that its base destroys; a deduction guide of
+   a class that is no friend; [dcl.type.elab]; [dcl.fct.def.default]/1 */
+template <class T> struct Named {
+    int f()
+    {
+        Named<int> a;
+        return a.g();
+    }
+
+  private:
+    int g()
+    {
+        return 1;
+    }
+};
+template struct Named<char>;
+struct Destroyed {
+    ~Destroyed();
+};
+class Inherits : virtual Destroyed {
+};
+class Outer : public Inherits {
+};
+Outer outer;
+template <class T> class Holder {
+    using type = T;
+};
+template <class T> struct Guided {
+    Guided(T, typename Holder<T>::type);
+};
+Guided guided(1, 1);
+struct Tagged {
+    int X;
+};
+template <class T> void elaborated()
+{
+    struct T::X x;
+}
+template void elaborated<Tagged>();
+template <class T> struct Defaulted {
+    Defaulted(int);
+};
+template <> Defaulted<int>::Defaulted(int) = default;
