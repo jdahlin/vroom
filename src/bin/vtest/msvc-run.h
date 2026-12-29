@@ -18,14 +18,16 @@ struct MsvcSelection {
     int count = 0;
 };
 
-/* about COUNT of the programs the cxx-run suite runs for the target */
-MsvcSelection msvc_run_select(const char *root, int count);
+/* about COUNT of the programs the cxx-run suite runs for the target of CPU (x86_64, aarch64) */
+MsvcSelection msvc_run_select(const char *root, int count, const char *cpu);
 
 /* RESULTS: the Windows job's result lines (PASS, FAIL, LINK, COMPILE, CRASH, EMPTY ...).  The
    report (the failures and a summary) goes to *report, malloc'ed; the result is the exit status */
 int msvc_run_judge(const char *results, char **report);
 
-/* vtest --msvc-run emit TGZ [-n N] | judge RESULTS */
+/* vtest --msvc-run emit TGZ [-n N] | emit-arm64 TGZ [-n N] | judge RESULTS.  emit-arm64's archive
+   has the programs' objects too, compiled for aarch64-pc-windows-msvc by the v++ beside vtest (the
+   arm64 runner has no compiler of ours), and in compile.txt a COMPILE line for each refused */
 int msvc_run_main(int argc, char **argv);
 
 } // namespace vtest_suite

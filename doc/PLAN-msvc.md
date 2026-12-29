@@ -167,6 +167,9 @@ Its jobs run in `premerge.yml`, the same scripts as the local VM flow:
    unit tests of `src/test/common` and `src/test/port` link and run (`msvc-unit-tests.ps1`); `vxx-self.exe` compiles the
    selected programs, link.exe links them and they run, against the exit status of each test's own `.expect` file
    (`msvc-run-tests.ps1 -Compile`, judged by a Linux job, `vtest --msvc-run judge`; the `cross` job ships its vtest in the archive).
+4. `windows-arm64` (windows-11-arm): the programs `cross` compiled with `--target=aarch64-pc-windows-msvc`
+   (`vtest --msvc-run emit-arm64`), linked by the arm64 link.exe with `vccrt-arm64.lib` and run, judged the same way
+   ([PLAN-win-arm64.md](PLAN-win-arm64.md)).
 
 The scripts take `-Work/-Archive/-Root/-Self` (defaults: the VM's paths) and find vcvars with vswhere
 (`src/scripts/msvc-common.ps1`).

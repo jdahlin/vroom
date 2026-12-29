@@ -279,7 +279,7 @@ src/scripts/vcc-sema.py run -j 6          # v++ -fsyntax-only on every C TU
 src/scripts/vcc-sema.py batch -j 6        # the same in one v++ --batch process: ~3 s instead of ~35 s
 src/scripts/vcc-sema.py layout -j 6       # layouts/constants/decl types checked by clang (~70 s)
 build/linux/src/vtest vlink-msvc-cmdline   # vlink in link.exe mode on small MSVC-target objects; the PE headers are read in process (<1 s)
-build/linux/src/vtest msvc-run | gcc-directives   # the MSVC job's cxx/run selection and verdict (`vtest --msvc-run emit|judge`, doc/PLAN-msvc.md), the DejaGnu subset the GCC suites collect with (<1 s)
+build/linux/src/vtest msvc-run | gcc-directives   # the MSVC job's cxx/run selection and verdict (`vtest --msvc-run emit|emit-arm64|judge`, doc/PLAN-msvc.md), the DejaGnu subset the GCC suites collect with (<1 s)
 build/linux/src/vtest cfi     # -fasynchronous-unwind-tables over src/test/vcc and gcc-torture: .eh_frame per function (llvm-dwarfdump, llvm-nm), .text unchanged (~5 s; Python ~16 s)
 build/linux/src/vtest dwarf   # -g line tables, aarch64 and x86-64 Linux over src/test/vcc and gcc-torture: dwarfdump --verify, .text unchanged, -c = assembling -S in process (~8 s; needs llvm-dwarfdump)
 build/linux/src/vtest onboarding   # 25 beginner C repair stories, x86-64 and arm64 targets: exact messages, JSON contracts, known gaps (src/test/onboarding; <0.1 s)

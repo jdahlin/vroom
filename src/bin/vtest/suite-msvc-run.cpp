@@ -84,7 +84,7 @@ char *judge_msvc(void *, const Instance &instance)
         int count = 150;
         if (!strcmp(name, "select-5"))
             count = 5;
-        MsvcSelection s = msvc_run_select(context.root, count);
+        MsvcSelection s = msvc_run_select(context.root, count, "x86_64");
         char *lines = s.sources;
         int selected = s.count;
         if (selected < 1 || selected > count + count / 2 + 2)
@@ -109,7 +109,7 @@ char *judge_msvc(void *, const Instance &instance)
                 return text_format("%s: %s is not selectable", name, path);
         }
         /* (a twin is selected in place of the Itanium program) */
-        MsvcSelection all = msvc_run_select(context.root, 1 << 20);
+        MsvcSelection all = msvc_run_select(context.root, 1 << 20, "x86_64");
         if (strstr(all.sources, "cxx/run/vir-direct-popcount-bit-int.cpp") ||
             !strstr(all.sources, "run-msvc/vir-direct-popcount-bit-int.cpp"))
             return text_format("%s: a run-msvc twin is not used", name);

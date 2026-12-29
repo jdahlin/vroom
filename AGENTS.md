@@ -123,7 +123,8 @@ builds the fuzz targets and replays `test/fuzz/regress` (`cmake --build --preset
 Windows x64 is no longer paused (2026-12-17).  The MSVC host build
 (`windows.yml`) and the x86_64-pc-windows-msvc target (`msvc.yml`) run in
 premerge, with `msvc.yml`'s self-hosting (`cross`, and `windows` and
-`judge` after it: vcc's sources compiled by v++, linked and run).  The MinGW-w64 target's jobs in `win64.yml` are still `if: false`
+`judge` after it: vcc's sources compiled by v++, linked and run), and
+`windows-arm64` for aarch64-pc-windows-msvc (`doc/PLAN-win-arm64.md`).  The MinGW-w64 target's jobs in `win64.yml` are still `if: false`
 (manual only; VIR has no MinGW long double yet), its CI steps are gone from
 src/ci-tests.cmake, and `libvccrt.a` is only built with `-DVCC_WIN64=ON`, so
 the MinGW harnesses and commands in this file do not run in CI.  How those

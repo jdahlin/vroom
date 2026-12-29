@@ -1,6 +1,7 @@
 # -Work/-Archive/-Self/-Root: where the programs are built, the archive, the linked vxx-self.exe and its libvccrt.a
 # directory, the tree holding the sources and build/msvc-* headers (the VM's defaults: C:\run, Z:\).
-param([switch]$Compile, [string]$Work = 'C:\run', [string]$Archive = 'C:\runtests.tgz',
+# -Arm64: on an arm64 Windows, the objects are the archive's (vtest --msvc-run emit-arm64), and -Runtime is vccrt-arm64.lib.
+param([switch]$Compile, [switch]$Arm64, [string]$Runtime = '', [string]$Work = 'C:\run', [string]$Archive = 'C:\runtests.tgz',
       [string]$Self = 'C:\vccself', [string]$Root = 'Z:\', [int]$Width = 16)
 . "$PSScriptRoot\msvc-common.ps1"
 # an argument of ProcessStartInfo.Arguments with spaces in it needs quotes
@@ -20,9 +21,10 @@ Remove-Item $Work -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory $Work | Out-Null
 & $Tar -xzf $Archive -C $Work
 Set-Location $Work
-Import-Vcvars
+Import-Vcvars -Arm64:$Arm64
+if (-not $Runtime) { $Runtime = "$Self\msvc\libvccrt.a" }
 $Root = $Root.TrimEnd('\', '/')
-$libs = "msvcrt.lib vcruntime.lib ucrt.lib kernel32.lib oldnames.lib legacy_stdio_definitions.lib $(Q "$Self\msvc\libvccrt.a")"
+$libs = "msvcrt.lib vcruntime.lib ucrt.lib kernel32.lib oldnames.lib legacy_stdio_definitions.lib $(Q $Runtime)"
 # a rolling pool of $Width processes: a new one starts as soon as one ends
 $width = $Width
 $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -77,6 +79,8 @@ if ($Compile) {
         "$token  $nm $($why[$nm])"
         if ($token -eq 'CRASH') { foreach ($c in ($compiled | Where-Object { $_.Name -eq $nm })) { foreach ($e in (($c.Err.Result -split "`n") | Select-Object -First 12)) { [Console]::Error.WriteLine("  $nm | $($e.TrimEnd())") } } } } }
 }
+# what the cross-compiler refused
+if ($Arm64) { Get-Content $Work\compile.txt }
 $objs = Get-ChildItem $Work -Filter *.obj
 $linked = Start-Pool ($objs | ForEach-Object { @{ Name = $_.BaseName; File = (Get-Command link.exe).Source; Arguments = "/nologo /OUT:$($_.BaseName).exe /SUBSYSTEM:CONSOLE $(Q $_.FullName) $libs" } })
 "TIME link $($clock.Elapsed.TotalSeconds)"; $clock.Restart()

@@ -1,5 +1,6 @@
 # x86_64-pc-windows-msvc (doc/PLAN-msvc.md): vcc compiled by vcc for the MSVC target and run on a real Windows,
-# MSVC's own tools as the linker.  Three jobs:
+# MSVC's own tools as the linker; and aarch64-pc-windows-msvc (doc/PLAN-win-arm64.md), its programs cross-compiled
+# and run on a real arm64 Windows.  The jobs:
 #   headers  windows-2025: the MSVC and Windows SDK headers of the runner's Visual Studio, as a one-day artifact
 #            (not redistributable: never committed, never kept)
 #   cross    Linux (the CI image): builds v++, cross-compiles vcc's sources and the unit tests with
@@ -9,6 +10,9 @@
 #            run, and vxx-self.exe compiles the cxx/run programs, which link.exe links and which run against the
 #            exit status of each test's .expect file (src/scripts/msvc-run-tests.ps1), then a Linux job judges
 #            its result lines: every program must pass (vtest --msvc-run judge)
+#   windows-arm64  windows-11-arm: the cxx/run programs that the cross job compiled with
+#            v++ --target=aarch64-pc-windows-msvc, linked by the arm64 link.exe with vccrt-arm64.lib and run; judged
+#            as the x64 ones (judge-arm64)
 # The same scripts run on the local Windows VM (src/scripts/msvc-self.py).
 name: msvc
 on:
@@ -167,5 +171,48 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: msvc-results
+          path: msvc-results
+      - run: chmod +x msvc-out/vtest && msvc-out/vtest --msvc-run judge msvc-results/results.txt
+  windows-arm64:
+    needs: cross
+    runs-on: windows-11-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: src/scripts
+      - uses: actions/download-artifact@v8
+        with:
+          name: msvc-cross
+          path: msvc-out
+      - name: cxx/run programs, compiled on Linux, linked and run here
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $root = (Get-Location).Path
+          ./src/scripts/msvc-run-tests.ps1 -Arm64 -Work "$env:RUNNER_TEMP\run" -Archive "$root\msvc-out\runtests-arm64.tgz" `
+            -Runtime "$root\msvc-out\vccrt-arm64.lib" -Root $root -Width ($env:NUMBER_OF_PROCESSORS * 2) | Tee-Object -FilePath $root\results.txt
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: msvc-results-arm64
+          path: results.txt
+          retention-days: 1
+  judge-arm64:
+    needs: windows-arm64
+    # as judge: reported, not required, while the target is new
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: msvc-cross
+          path: msvc-out
+      - uses: actions/download-artifact@v8
+        with:
+          name: msvc-results-arm64
           path: msvc-results
       - run: chmod +x msvc-out/vtest && msvc-out/vtest --msvc-run judge msvc-results/results.txt
