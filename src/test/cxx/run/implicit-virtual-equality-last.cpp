@@ -39,7 +39,13 @@ int main()
     alignas(D) unsigned char room[sizeof(D)];
     D *made = reinterpret_cast<D *>(room);
     __builtin_memcpy(room, static_cast<void *>(&d), sizeof d);
+#ifdef __wasm__
+    /* ([impl.clang]: it returns `this` there, and a call through another type
+       traps) */
+    using Destructor = void *(*)(void *);
+#else
     using Destructor = void (*)(void *);
+#endif
     reinterpret_cast<Destructor>(table[4])(made);
     return destroyed != 1;
 }
