@@ -503,6 +503,8 @@ explained.  A step here is not judged by what it gains in the output.
      they share in `state.h`.  It is 245 lines more (headers and declarations), so it is ownership that it buys, not
      size.  The same objects, byte for byte: four V8 files, and SQLite at `-O0` to `-O3` on arm64 and `-O0` to `-O3` on x86-64.
      Compiling SQLite takes 0.3 % more instructions.
+   - **Done** for slp: the driver and six parts in `pass/slp/`, none above 600 lines, checked the same way and on every
+     test of `asm-shape`.
 3. One jump threading: done under CA1.
 4. `slot-copies` moves into promotion.
 5. The rows that repeat a pass: the reason for each goes, then the row.
