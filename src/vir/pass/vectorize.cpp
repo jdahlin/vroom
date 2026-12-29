@@ -6015,6 +6015,7 @@ bool loops_vectorize(vir::Function *f, vir::PassContext *ctx, bool rest)
             state.block_of[i] = b;
         uint32_t t = vir::block_terminator(f, b);
         if (k->predecessor_count == 2 && t &&
+            !(k->flags & vir::VirBlockFlagCold) &&
             (!rest || (k->flags & vir::VirBlockFlagShort)) &&
             (f->insns[t].op == vir::Op::Brif || f->insns[t].op == vir::Op::Br))
             candidates[nh++] = b;

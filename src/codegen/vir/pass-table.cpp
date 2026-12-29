@@ -283,6 +283,12 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
      .vir = vir::pass_find("simplify", 8)},
+    /* the simplifier has read what the program promises; from here on the branches that say it are in
+       the way (vir/pass/assumptions.cpp) */
+    {.name = "assumptions",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("assumptions", 11)},
     /* inlined bodies are chains of blocks until now, and what follows a slot's bytes (pair-loads,
        overwritten-stores) follows them in one block */
     {.name = "join-blocks-inlined",
@@ -546,12 +552,6 @@ static const VirbuildPass virbuild_passes[] = {
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged |
               VirbuildPassFlagWithPrevious,
      .vir = vir::pass_find("promote", 7)},
-    /* a merged or threaded condition can leave constants for the simplifier (xor $1 of a
-       known flag, a branch on a constant) */
-    {.name = "simplify-merged",
-     .run = nullptr,
-     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
-     .vir = vir::pass_find("simplify", 8)}, /* vir/pass/simplify.cpp */
     /* diamonds and triangles into selects, then the trivial parameters that leaves */
     {.name = "if-conversion",
      .run = nullptr,
@@ -1124,6 +1124,12 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("dead-values", 11)},
+    /* the reports of a library's checks, one of each.  Behind all else: in front of the inliner's
+       measurements each callee would seem cheaper, and more of them would be copied */
+    {.name = "merge-traps",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("merge-traps", 11)}, /* vir/pass/merge-traps.cpp */
     /* last, for the allocator and the layout: no block is made behind it */
     {.name = "cold-blocks",
      .run = nullptr,

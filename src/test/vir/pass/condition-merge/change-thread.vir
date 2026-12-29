@@ -6,9 +6,9 @@
 vir 1
 target x86_64-linux
 -sig %s = (int) -> int
--func @f %s {
 +sig %s0 = (int) -> int
 +
+-func @f %s {
 +func @f %s0 {
 b0:
   v0:i64 = param 0.0
@@ -16,7 +16,7 @@ b0:
 -  brif v1, b1, b2
 +  brif v1, b2, b1
 b1:
-+  br b4
++  br b3
 +b2:
   v2:i32 = icmp.ne v0, 0
 -  br b3(v2)
@@ -24,14 +24,12 @@ b1:
 -  br b3(0:i32)
 -b3(v3:i32):
 -  brif v3, b4, b5
-+  br b3
++  brif v2, b4, b3
 +b3:
-+  brif v2, b5, b4
-b4:
 +  ret 2:i64
-+b5:
+b4:
   ret 1:i64
 -b5:
 -  ret 2:i64
 }
-+; pass condition-merge @f: changed, 5 instructions
++; pass condition-merge @f: changed, 3 instructions

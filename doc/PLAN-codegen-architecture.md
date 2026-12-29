@@ -1,0 +1,227 @@
+# Code generation: fewer, more general mechanisms, and large C++ programs
+
+Status (2026-12-28): a proposal; no step has started.
+
+Two goals that turn out to need the same work:
+
+1. The optimizer stops growing by one pass per benchmark.
+2. Large C++ programs (V8, Chromium, WebKit) get faster and smaller code.  Their time is
+   spread over thousands of functions without a hot loop, so it is the ordinary scalar code
+   that counts, and how much of it there is.
+
+It builds on the reviews of [24 December](REVIEW-2026-12-24.md) (VP-, XB- and S5-numbers below
+are its track reports') and [25 December](REVIEW-codegen-2026-12-25.md).
+
+## Where we are
+
+### The optimizer
+
+| | `c08a8e4ac0` (24 December) | main, 28 December |
+|---|---|---|
+| Files in `vir/pass/` (`.cpp`) | 64 | 101 |
+| Rows of the pass table | 105 | 167 |
+| Lines in `vir/pass/` | | +19,749, -1,690 |
+
+The largest gains of these days came from general work: functions optimized before they are
+inlined (`ddb26eec12`: tramp3d-v4 8.3 to 1.2 MB of text), type-based aliasing for C++
+(`e4be69e9ca`: 1.7 to 1.3 times clang's cycles there), and statics that nothing writes
+(`4b80a67801`).
+
+Still open of the reviews' structural findings:
+
+- **Promotion takes a slot only with one width a field** (VP-A1), so other passes prepare slots for it.
+- **No shared loop analysis** (VP-D3).  Counter, step and trip count are found privately by the
+  unrollers, `induction-offsets`, `pointer-inductions`, `step-compare` and the vectorizer, and
+  since then by `search-loops`, `sorted-table`, `count-down` and `widen-counters`.
+- **Lanes are found by five passes**: `slp`, `float-pairs`, `loop-pairs`, `pair-compares`, `load-sums`.
+- **Target code in shared passes** (VP-A2): 23 passes in `src/vir/pass/` run in x86-64 rows only,
+  and shared passes test `f->target`.
+- **About 20 private "is it an integer constant" helpers** (VP-D6) beside `alias::integer_constant`.
+
+### V8
+
+Four files of V8 15.9.135 (`json-parser`, `scanner`, `preparser`, `scavenger`), with the port's own
+flags (`-O3`), by a `v++` of 28 December and by clang 23.  Counted in the disassembly:
+
+| | v++ | clang | v++ more |
+|---|---:|---:|---:|
+| Instructions | 190,765 | 118,056 | 72,709 |
+| Register to register moves | 22,305 | 11,206 | 11,099 |
+| Loads from and stores to the frame | 16,311 | 5,677 | 10,634 |
+| Conditional branches | 22,478 | 15,191 | 7,287 |
+| Calls | 9,932 | 5,197 | 4,735 |
+| Jumps | 9,233 | 5,656 | 3,577 |
+| Zero extensions of a register | 2,538 | 783 | 1,755 |
+| ... whose result is only tested next | 1,148 | 4 | 1,144 |
+
+- **Text: 1.52 to 1.69 times clang's**, by file.  The objects of 23 December were 2.4 to 3.1 times.
+- **It is not inlining**: with `-fno-inline` on both sides `json-parser` is 1.45 times clang's and
+  `scavenger` 1.55.
+- **It is not loops**: `json-parser` without the unrollers and the vectorizer is 0.5% smaller.
+- **Conditions pass through registers.**  In `Scanner::PeekAheadAhead` (11,683 bytes, clang 4,547) a way
+  that knows the answer makes 0, copies it, extends it, tests it and branches.
+- **Failure paths are not shared**: `json-parser` and `scavenger` have 1,505 calls of
+  `__libcpp_verbose_abort`, clang's 139.  No pass merges equal blocks.
+- **Branch hints do not reach VIR.**  `VirInsnFlagLikely` and `Unlikely` exist, but neither C's walker nor
+  sema2 sets them from `__builtin_expect` or `[[likely]]`; `vir/layout.cpp` is their only reader.
+  `cold-blocks` is the last row, so the inliner and the passes before it do not know what is cold.
+- **Fetching instructions costs**: `d8` built on 23 December, on a short script of parsing, JSON,
+  regular expressions and garbage collection, loses 33% of its dispatch slots to the front end of the
+  processor and 29% to the back end (Zen 5).  The code has shrunk since, so this is an upper bound.
+
+**Not known:** how V8 as a whole compares with clang's in time (there is no clang build), and
+whether these four files stand for the rest.  CA0 answers both.
+
+## Rules while this plan runs
+
+1. A new pass replaces an existing one, or helps two programs that have nothing to do with each other;
+   its pull request names them.
+2. A gap in one benchmark is first explained by which general mechanism missed it.  The answer goes to
+   the step below that owns the mechanism.  A narrow pass is the last resort.
+3. A step that generalizes deletes what it replaces in the same pull request, or the next one.
+4. Miscompiles are fixed at once, whatever the step.
+
+## Steps
+
+The targets are proposals, set from the table above; CA0's measurements may move them.
+
+| Step | What | Done when | Status |
+|---|---|---|---|
+| CA0 | Measure large programs | the numbers are a `vtest` suite with limits that only go down | suite done; `d8` comparison open |
+| CA1 | Conditions stay conditions | zero extensions that are only tested: under 100 (1,148) | nearly: 110 in ten files, from 2,956; one threading open |
+| CA2 | Cold code | calls of `__libcpp_verbose_abort` at most 1.5 times clang's (10.8) | open |
+| CA3 | The allocator's costs | frame accesses and moves at most 1.5 times clang's (2.9 and 2.0) | open |
+| CA4 | One promotion of slots | the preparing passes are deleted | open |
+| CA5 | One loop analysis | no pass finds a counter by itself | open |
+| CA6 | One pass for lanes | four of the five passes are deleted | open |
+| CA7 | Target costs behind one interface | no `f->target` in `src/vir/pass/` | open |
+| CA8 | Profiles and link-time optimization | decided on, after CA3 | open |
+
+Over CA1 to CA3: at most 1.25 times clang's instructions in the four files (1.62).
+
+### CA0: measure large programs
+
+- **Done**: `vtest code-size` (`doc/TESTING.md`, "Code of large programs"), ten files of V8 at `-O2`.
+  On 29 December, v++ / clang:
+
+  | | instructions | moves | frame | branches | jumps | calls | zero ext. | only tested | aborts |
+  |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+  | v++ | 820,930 | 123,595 | 75,480 | 76,777 | 35,146 | 53,892 | 7,300 | 2,956 | 22,929 |
+  | clang | 441,765 | 53,683 | 19,614 | 50,088 | 19,677 | 23,212 | 2,894 | 6 | 2,846 |
+  | ratio | 1.86 | 2.30 | 3.85 | 1.53 | 1.79 | 2.32 | 2.52 | | 8.06 |
+
+  The ten are worse than the four files above (1.62): these counts are at `-O2`, those at `-O3`, and
+  `js-objects`, `elements`, `runtime-object` and `mark-compact` are at 2.0 and more.
+- **The compiler's own cost**, user instructions for one SQLite source (3.55.0), measured with the builds of the day:
+
+  | | 15 Dec | 17 Dec | 19 Dec | 21 Dec | 23 Dec | 29 Dec |
+  |---|---:|---:|---:|---:|---:|---:|
+  | `-O0`, billions | 4.4 | 4.3 | 4.2 | 4.2 | 4.2 | 4.2 |
+  | `-O2`, billions | 11.7 | 12.2 | 11.2 | 11.2 | 11.2 | **24.3** |
+  | text at `-O2`, KB | 1,502 | 1,504 | 1,504 | 1,504 | 1,504 | 1,578 |
+
+  The optimizer's cost more than doubled in the week the passes were added, all of it above `-O0`.  A quarter is
+  `canon`, which every pass that changes something is followed by; the rest is spread over analyses that each
+  pass makes again (CA5).
+- One comparison of `d8` built through the port by `v++` and by clang, on a script that stays
+  in C++ (`--jitless`), with cycles, instructions and front-end stalls.
+
+### CA1: conditions stay conditions
+
+- **Done.** Why the case in `Scanner::PeekAheadAhead` survived: the relay between the constant and the branch
+  extended the `bool` again, and so did the block of the branch, in front of its compare with 0;
+  `condition-merge` took one step in the last block and none in a relay.  It now evaluates up to four steps in
+  each, and where a predecessor passes a compare made for the branch, that predecessor branches on the compare
+  itself.  The row `simplify-merged`, which folded what it left, is deleted.
+- **Done.** A zero-extended byte that is only tested is tested as a byte on x86-64 (`testb %al, %al`), and a compare
+  that a narrow value's range decides is a constant (an `unsigned short` below 0, in V8's templates over element types).
+- What it was worth: only-tested extensions 2,956 to 110, all extensions 7,300 to 4,706, but instructions 1.86 to 1.84
+  times clang's.  Conditions are not what makes V8's code large: calls, moves and the frame are (CA2, CA3).
+- Open: one jump threading for both: a way that knows a block's branch, by a constant, a dominating condition
+  or a known range, goes where the branch would.  One set of limits.
+- A `bool` keeps "0 or 1" through parameters, calls' results and loads, so that it is tested without
+  being extended.
+- A comparison whose only readers are branches is not made a value, also through a parameter.
+
+### CA2: cold code
+
+- **Done**: sema2 sets the branch flags from `__builtin_expect`, `[[likely]]` and `[[unlikely]]` of an `if`.  Not
+  taken: `__builtin_expect_with_probability`, the attributes on loops and `case` labels, and C's walker (legacy).
+- **Done**: `cold-blocks` runs when sema2 is done with a function, so coldness is known before inlining, a copy
+  keeps its marks, and again at the end for the layout.  A block is cold behind an unlikely branch too.
+- **Done**: in a cold block the inliner takes only what is about the size of its call
+  (`INLINE_COST_COLD_MAX`), and the vectorizer and the two loop unrollers with branches or two rounds nothing.
+  Worth less than expected: calls 1.56 to 1.55 and branches 1.31 to 1.28 times clang's, instructions the same at 1.61.
+  `scanner` is larger (1.67 to 1.90): its hot loop now keeps its values in registers that a call loses, and the
+  moves around calls stand in the unlikely blocks (frame accesses 4.61 to 3.1).
+- **Done**: equal cold tails are merged (`merge-traps`): blocks that trap and do the same.  Instructions 1.84 to 1.68
+  times clang's, calls 2.32 to 1.65, reports 8.06 to 2.62.  With debug information too: the report is of the first
+  copy's line.
+- **Done**: what the program promises is used.  A reference parameter is not null and aligned for its type
+  (`param nonnull align N`), and `__builtin_assume`, `[[assume]]` and `__builtin_unreachable` are branches to
+  `trap unreachable`, which the simplifier reads as any branch and `assumptions` then drops.  Most reports left were
+  two alignment checks of libc++ that clang proves from these.  Reports 2.62 to 1.39 times clang's (the
+  goal was 1.5), instructions 1.68 to 1.61.
+- A function's cold blocks in `.text.unlikely`, if CA0 shows front-end stalls after the rest.
+
+### CA3: the allocator's costs
+
+- One estimate of how often a block runs, from loop depth, the branch flags and coldness.  Eviction,
+  spill places and the choice of a register read it, in place of the rules with fixed numbers.
+- A value has a home register, so that what was evicted in a loop comes back to the same one.
+- Moves: two-address operands and parameters are hints the allocator knows before it assigns.
+- Count first: which moves and frame accesses come from calls, joins, two-address forms or
+  pressure.  The largest class goes first.
+
+### CA4: one promotion of slots
+
+Promotion divides a private slot's bytes by its accesses and rewrites each access to the
+parts it touches, `memcpy` and `memset` among the accesses, as LLVM's SROA.  To delete:
+`slot-copies`, `slot-halves`, `pair-loads`, `merge-slot-stores`, the early `overwritten-stores` and the slot
+cases of `vector-elements` and `vector-constants`.  `promote` has five rows today; the aim is two, before and
+after the simplifier.
+
+The biggest step and the one most likely to miscompile: it goes in behind an option of
+`-fvir-passes`, both ways compared by `vir-equiv`, `vir-slots` and `vir-random`, before the old passes go.
+
+### CA5: one loop analysis
+
+A forest with, for each loop, its preheader, latches, exits, and counters (start, step, bound, test,
+width, trip count), cached under a bit of `f->valid` and dropped by edits like the dominators.
+The passes move to it one by one, `count-down` and `widen-counters` first, the vectorizer last.
+With it, slot escape is cached the same way (VP-D4), and the constant helpers become the
+shared one.
+
+### CA6: one pass for lanes
+
+`slp` gets more places to start from: sums (`load-sums`), a loop's parameters (`loop-pairs`), pairs of floats
+(`float-pairs`), chained compares (`pair-compares`), with one cost model.  Each of the four is
+deleted when its shape tests pass without it.
+
+### CA7: target costs behind one interface
+
+What a pass wants to know of the target (immediates of a store, the widest vector, addressing
+modes, the cost of a product) is a record in `PassContext` that the target fills in.  Passes that make a target's
+own shapes move to `arch/x64/vir/`.  arm64 then gets the shared passes with its own
+numbers.  Goes along with the other steps: a pass is moved when it is touched.
+
+### CA8: profiles and link-time optimization
+
+Chromium's release builds use both.  They come last: a profile tells the inliner, allocator and
+layout which code is hot, which needs CA2 and CA3 to read it; and link-time inlining multiplies whatever
+size a function has.  To decide after CA3, with CA0's numbers.  Calls through virtual tables
+belong here too (a class with one implementation in the program).
+
+## Order
+
+CA0 first.  CA1, CA2 and CA3 are what V8 needs and come next, in that order: each makes the next
+one's numbers easier to read.  CA5 can go beside them, since it touches the loop passes only.  CA4 follows CA1, and CA6
+follows CA5.
+
+## How a step is verified
+
+- As any change to code generation ([TESTING.md](TESTING.md)): the suites at `-O0` to `-O3`, `vir-equiv`,
+  `vir-random`, and a shape test that fails without the change.
+- `vtest speed` has no limit raised, except where the pull request says which and why.
+- CA0's numbers before and after, in this document.
+- `mjsunit` through the V8 port once a step, not once a commit.

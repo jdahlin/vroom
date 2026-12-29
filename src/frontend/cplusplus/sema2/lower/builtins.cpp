@@ -1156,9 +1156,10 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
     if (e.called().builtin_descriptor()->atomic && id != BuiltinId::ThreadFence)
         return atomic_call(e, b, into);
     Value none = b.integer(vir::Type::I32, 0);
-    /* (no operand of these is evaluated) */
-    if (id == BuiltinId::Assume)
+    if (id == BuiltinId::Assume) {
+        assume(e.argument(0), b);
         return none;
+    }
     switch (id) {
     case BuiltinId::FltRounds:
         return rounding_mode(b);
@@ -1282,6 +1283,9 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
         return none;
     case BuiltinId::Trap:
         b.trap();
+        return none;
+    case BuiltinId::Unreachable:
+        b.unreachable();
         return none;
     /* [impl.clang]: libgcc's function, and nothing on x86-64, whose
        instruction cache follows what is written */
